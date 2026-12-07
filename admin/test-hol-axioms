@@ -227,6 +227,26 @@ def exit_without_ret(stmts):
     out["epilogues"][0] = [i for i in out["epilogues"][0] if ha.strip_comb(ha.term(i[2]))[0][1] != "RET"]
 
 
+def moves_rsp(stmts):
+    """`WORD_RECIP`'s core theorem's frame with RSP, so nothing shows the
+    block keeps the RSP its postcondition leaves unstated."""
+    key = ("theorem", "WORD_RECIP_CORRECT")
+    th = stmts[key]
+    mc = find(th, lambda t: (a := ha.app(t, "MAYCHANGE", 1)) is not None and ha.app(a[0], "CONS", 2) is not None)
+    regs = ha.app(mc, "MAYCHANGE", 1)[0]
+    reg = ha.app(regs, "CONS", 2)[0]
+    stmts[key] = replace(th, regs, ("A", ("A", regs[1][1], ("C", "RSP", reg[2])), regs))
+
+
+def short_list(stmts):
+    """`MLDSA_POLYZ_UNPACK_17`'s 576 bytes as 255 18-bit words, which hold
+    fewer bits than it reads, so the list it binds may be of no such length."""
+    key = ("theorem", "MLDSA_POLYZ_UNPACK_17_CORRECT")
+    th = stmts[key]
+    old = find(th, lambda t: (a := ha.app(t, "=", 2)) is not None and ha.app(a[0], "LENGTH", 1) is not None)
+    stmts[key] = replace(th, old, replace(old, ha.app(old, "=", 2)[1], ("N", 255)))
+
+
 REDUCE = ("theorem", "MLKEM_REDUCE_SUBROUTINE_CORRECT")
 
 
@@ -342,6 +362,16 @@ CASES = [
         "an exit whose epilogue does not end with a ret",
         lambda s, m: exit_without_ret(s),
         "does not end with a `ret`",
+    ),
+    (
+        "a postcondition leaving RSP unstated, whose core may move it",
+        lambda s, m: moves_rsp(s),
+        "no core theorem shows the block keeps RSP",
+    ),
+    (
+        "a list length whose words hold fewer bits than the read binding it",
+        lambda s, m: short_list(s),
+        "may not hold",
     ),
     (
         "a frame that writes an input",

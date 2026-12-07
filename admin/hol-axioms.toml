@@ -613,6 +613,76 @@ file = "x86/proofs/bignum_add.ml"
 theorem = "BIGNUM_ADD_SUBROUTINE_CORRECT"
 core = "BIGNUM_ADD_CORRECT"
 
+[[axiom]]
+name = "mlkem_tomont_generated"
+wrapper = "rind::low::x86_64::mlkem_tomont::mlkem_tomont"
+file = "x86/proofs/mlkem_tomont.ml"
+theorem = "MLKEM_TOMONT_SUBROUTINE_CORRECT"
+core = "MLKEM_TOMONT_CORRECT"
+
+[[axiom]]
+name = "mlkem_basemul_k2_generated"
+wrapper = "rind::low::x86_64::mlkem_basemul_k2::mlkem_basemul_k2"
+file = "x86/proofs/mlkem_basemul_k2.ml"
+theorem = "MLKEM_BASEMUL_K2_SUBROUTINE_CORRECT"
+core = "MLKEM_BASEMUL_K2_CORRECT"
+
+[[axiom]]
+name = "mlkem_basemul_k3_generated"
+wrapper = "rind::low::x86_64::mlkem_basemul_k3::mlkem_basemul_k3"
+file = "x86/proofs/mlkem_basemul_k3.ml"
+theorem = "MLKEM_BASEMUL_K3_SUBROUTINE_CORRECT"
+core = "MLKEM_BASEMUL_K3_CORRECT"
+
+[[axiom]]
+name = "mlkem_basemul_k4_generated"
+wrapper = "rind::low::x86_64::mlkem_basemul_k4::mlkem_basemul_k4"
+file = "x86/proofs/mlkem_basemul_k4.ml"
+theorem = "MLKEM_BASEMUL_K4_SUBROUTINE_CORRECT"
+core = "MLKEM_BASEMUL_K4_CORRECT"
+
+[[axiom]]
+name = "mlkem_frombytes_generated"
+wrapper = "rind::low::x86_64::mlkem_frombytes::mlkem_frombytes"
+file = "x86/proofs/mlkem_frombytes.ml"
+theorem = "MLKEM_FROMBYTES_SUBROUTINE_CORRECT"
+core = "MLKEM_FROMBYTES_CORRECT"
+
+[[axiom]]
+name = "mlkem_unpack_generated"
+wrapper = "rind::low::x86_64::mlkem_unpack::mlkem_unpack"
+file = "x86/proofs/mlkem_unpack.ml"
+theorem = "MLKEM_UNPACK_SUBROUTINE_CORRECT"
+core = "MLKEM_UNPACK_CORRECT"
+
+[[axiom]]
+name = "mldsa_nttunpack_generated"
+wrapper = "rind::low::x86_64::mldsa_nttunpack::mldsa_nttunpack"
+file = "x86/proofs/mldsa_nttunpack.ml"
+theorem = "MLDSA_NTTUNPACK_SUBROUTINE_CORRECT"
+core = "MLDSA_NTTUNPACK_CORRECT"
+
+[[axiom]]
+name = "mldsa_polyz_unpack_17_generated"
+wrapper = "rind::low::x86_64::mldsa_polyz_unpack_17::mldsa_polyz_unpack_17"
+file = "x86/proofs/mldsa_polyz_unpack_17.ml"
+theorem = "MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT"
+core = "MLDSA_POLYZ_UNPACK_17_CORRECT"
+
+[[axiom]]
+name = "mldsa_polyz_unpack_19_generated"
+wrapper = "rind::low::x86_64::mldsa_polyz_unpack_19::mldsa_polyz_unpack_19"
+file = "x86/proofs/mldsa_polyz_unpack_19.ml"
+theorem = "MLDSA_POLYZ_UNPACK_19_SUBROUTINE_CORRECT"
+core = "MLDSA_POLYZ_UNPACK_19_CORRECT"
+
+[[axiom]]
+name = "word_recip_spec_generated"
+wrapper = "rind::low::x86_64::word_recip::word_recip"
+file = "x86/proofs/word_recip.ml"
+theorem = "WORD_RECIP_SUBROUTINE_CORRECT"
+core = "WORD_RECIP_CORRECT"
+
 [[vocab]]
 hol = "/\\"
 type = "bool->bool->bool"
@@ -1036,14 +1106,14 @@ why = "when `n` is a valid encoding, one point of the group encodes as it, since
 [[vocab]]
 hol = "ival"
 type = "(16)word->int"
-lean = "{0}.bv.toInt"
-why = "`ival w` is the 16-bit word `w` read as two's complement, as `BitVec.toInt` reads the bits of any 16-bit scalar"
+lean = "{0}.toInt"
+why = "`ival w` is the 16-bit word `w` read as two's complement, as `BitVec.toInt` reads its bits"
 
 [[vocab]]
 hol = "ival"
 type = "(32)word->int"
-lean = "{0}.bv.toInt"
-why = "`ival w` is the 32-bit word `w` read as two's complement, as `BitVec.toInt` reads the bits of any 32-bit scalar"
+lean = "{0}.toInt"
+why = "`ival w` is the 32-bit word `w` read as two's complement, as `BitVec.toInt` reads its bits"
 
 [[vocab]]
 hol = "int_lt"
@@ -1080,3 +1150,311 @@ hol = "int_neg"
 type = "int->int"
 lean = "(-{0})"
 why = "`--`, an integer's negation"
+
+# Words and lists of them. A HOL Light `(N)word` is Lean's `BitVec N`, which
+# an `N`-bit scalar's `.bv` is.
+
+[[vocab]]
+hol = "="
+type = "(16)word->(16)word->bool"
+lean = "({0} = {1})"
+why = "equality of 16-bit words"
+
+[[vocab]]
+hol = "="
+type = "((16)word)list->((16)word)list->bool"
+lean = "({0} = {1})"
+why = "equality of lists of 16-bit words"
+
+[[vocab]]
+hol = "int_pow"
+type = "int->num->int"
+lean = "({0} ^ {1})"
+why = "`pow`, an integer to a natural power"
+
+[[vocab]]
+shape = "(== ?0 ?1 (int_mod ?2))"
+type = "bool"
+lean = "({0} ≡ {1} [ZMOD {2}])"
+why = "`(x == y) (mod n)` is `int_mod n x y`, `n divides (x - y)`, which `Int.ModEq n x y` is equivalent to (`Int.modEq_iff_dvd`, with the difference negated)"
+
+[[vocab]]
+shape = "(o ival ?0)"
+type = "num->int"
+lean = "(fun k => ({0} k).toInt)"
+why = "`ival o x` reads each word `x` gives as two's complement, as `BitVec.toInt` reads its bits, at any width"
+
+# ML-KEM. s2n-bignum's ML-KEM specs, which `Rind/S2nMlKem.lean` transliterates
+# at the revision `thirdparty/s2n-bignum` pins, citing each.
+
+[[vocab]]
+shape = "(MAP iword ?0)"
+type = "((16)word)list"
+lean = "({0}.map (BitVec.ofInt 16))"
+why = "`iword x` is the 16-bit word `x` is congruent to modulo `2 ^ 16`, as `BitVec.ofInt 16 x` is"
+
+[[vocab]]
+hol = "qdata_full"
+type = "(int)list"
+lean = "rind.x86_64.MlKemTables.qdataFull"
+import = "Rind.X86_64.MlKemTables"
+why = "`admin/prove` writes `qdataFull` from `qdata_full`'s definition in `x86/proofs/mlkem_ntt.ml`"
+
+[[vocab]]
+hol = "avx2_forward_ntt"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.avx2ForwardNtt {0} {1})"
+import = "Rind.S2nMlKem"
+why = "`avx2ForwardNtt` in `Rind/S2nMlKem.lean` transliterates `avx2_forward_ntt`"
+
+[[vocab]]
+hol = "avx2_inverse_ntt"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.avx2InverseNtt {0} {1})"
+import = "Rind.S2nMlKem"
+why = "`avx2InverseNtt` in `Rind/S2nMlKem.lean` transliterates `avx2_inverse_ntt`"
+
+[[vocab]]
+hol = "avx2_mulcache"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.avx2Mulcache {0} {1})"
+import = "Rind.S2nMlKem"
+why = "`avx2Mulcache` in `Rind/S2nMlKem.lean` transliterates `avx2_mulcache`"
+
+[[vocab]]
+hol = "tomont_3329"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.tomont3329 {0} {1})"
+import = "Rind.S2nMlKem"
+why = "`tomont3329` in `Rind/S2nMlKem.lean` transliterates `tomont_3329`"
+
+[[vocab]]
+hol = "pmulaccred0"
+type = "int->int->int->int->int->int->int->int->int->int->int"
+lean = "(rind.spec.s2n.pmulaccred0K2 {0} {1} {2} {3} {4} {5} {6} {7} {8} {9})"
+import = "Rind.S2nMlKem"
+why = "`pmulaccred0K2` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_basemul_k2.ml`'s `pmulaccred0`"
+
+[[vocab]]
+hol = "pmulaccred0_odd"
+type = "int->int->int->int->int->int->int->int->int->int->int"
+lean = "(rind.spec.s2n.pmulaccred0OddK2 {0} {1} {2} {3} {4} {5} {6} {7} {8} {9})"
+import = "Rind.S2nMlKem"
+why = "`pmulaccred0OddK2` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_basemul_k2.ml`'s `pmulaccred0_odd`"
+
+[[vocab]]
+hol = "pmulaccred1"
+type = "int->int->int->int->int->int->int->int->int->int->int"
+lean = "(rind.spec.s2n.pmulaccred1K2 {0} {1} {2} {3} {4} {5} {6} {7} {8} {9})"
+import = "Rind.S2nMlKem"
+why = "`pmulaccred1K2` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_basemul_k2.ml`'s `pmulaccred1`"
+
+[[vocab]]
+hol = "pmulaccred0_k3"
+type = "int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int"
+lean = "(rind.spec.s2n.pmulaccred0K3 {0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10} {11} {12} {13} {14})"
+import = "Rind.S2nMlKem"
+why = "`pmulaccred0K3` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_basemul_k3.ml`'s `pmulaccred0_k3`"
+
+[[vocab]]
+hol = "pmulaccred0_odd_k3"
+type = "int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int"
+lean = "(rind.spec.s2n.pmulaccred0OddK3 {0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10} {11} {12} {13} {14})"
+import = "Rind.S2nMlKem"
+why = "`pmulaccred0OddK3` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_basemul_k3.ml`'s `pmulaccred0_odd_k3`"
+
+[[vocab]]
+hol = "pmulaccred1_k3"
+type = "int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int"
+lean = "(rind.spec.s2n.pmulaccred1K3 {0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10} {11} {12} {13} {14})"
+import = "Rind.S2nMlKem"
+why = "`pmulaccred1K3` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_basemul_k3.ml`'s `pmulaccred1_k3`"
+
+[[vocab]]
+hol = "pmulaccred0_k4"
+type = "int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int"
+lean = "(rind.spec.s2n.pmulaccred0K4 {0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10} {11} {12} {13} {14} {15} {16} {17} {18} {19})"
+import = "Rind.S2nMlKem"
+why = "`pmulaccred0K4` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_basemul_k4.ml`'s `pmulaccred0_k4`"
+
+[[vocab]]
+hol = "pmulaccred0_odd_k4"
+type = "int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int"
+lean = "(rind.spec.s2n.pmulaccred0OddK4 {0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10} {11} {12} {13} {14} {15} {16} {17} {18} {19})"
+import = "Rind.S2nMlKem"
+why = "`pmulaccred0OddK4` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_basemul_k4.ml`'s `pmulaccred0_odd_k4`"
+
+[[vocab]]
+hol = "pmulaccred1_k4"
+type = "int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int->int"
+lean = "(rind.spec.s2n.pmulaccred1K4 {0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10} {11} {12} {13} {14} {15} {16} {17} {18} {19})"
+import = "Rind.S2nMlKem"
+why = "`pmulaccred1K4` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_basemul_k4.ml`'s `pmulaccred1_k4`"
+
+[[vocab]]
+hol = "num_of_wordlist"
+type = "((12)word)list->num"
+lean = "(rind.spec.s2n.numOfWords 12 ({0}.map (·.toNat)))"
+import = "Rind.MlKemPacking"
+why = "`num_of_wordlist` (`common/wordlist.ml`) is the number whose 12-bit digits, least significant first, are the words' values, as `numOfWords 12` in `Rind/MlKemPacking.lean` is of the words' `toNat`s, each below `2 ^ 12`"
+
+[[vocab]]
+hol = "num_of_wordlist"
+type = "((16)word)list->num"
+lean = "(rind.spec.s2n.numOfWords 16 ({0}.map (·.toNat)))"
+import = "Rind.MlKemPacking"
+why = "`num_of_wordlist` (`common/wordlist.ml`) is the number whose 16-bit digits, least significant first, are the words' values, as `numOfWords 16` in `Rind/MlKemPacking.lean` is of the words' `toNat`s, each below `2 ^ 16`"
+
+[[vocab]]
+hol = "num_of_wordlist"
+type = "((18)word)list->num"
+lean = "(rind.spec.s2n.numOfWords 18 ({0}.map (·.toNat)))"
+import = "Rind.MlKemPacking"
+why = "`num_of_wordlist` (`common/wordlist.ml`) is the number whose 18-bit digits, least significant first, are the words' values, as `numOfWords 18` in `Rind/MlKemPacking.lean` is of the words' `toNat`s, each below `2 ^ 18`"
+
+[[vocab]]
+hol = "num_of_wordlist"
+type = "((20)word)list->num"
+lean = "(rind.spec.s2n.numOfWords 20 ({0}.map (·.toNat)))"
+import = "Rind.MlKemPacking"
+why = "`num_of_wordlist` (`common/wordlist.ml`) is the number whose 20-bit digits, least significant first, are the words' values, as `numOfWords 20` in `Rind/MlKemPacking.lean` is of the words' `toNat`s, each below `2 ^ 20`"
+
+[[vocab]]
+hol = "num_of_wordlist"
+type = "((32)word)list->num"
+lean = "(rind.spec.s2n.numOfWords 32 ({0}.map (·.toNat)))"
+import = "Rind.MlKemPacking"
+why = "`num_of_wordlist` (`common/wordlist.ml`) is the number whose 32-bit digits, least significant first, are the words' values, as `numOfWords 32` in `Rind/MlKemPacking.lean` is of the words' `toNat`s, each below `2 ^ 32`"
+
+[[vocab]]
+hol = "LENGTH"
+type = "((18)word)list->num"
+lean = "{0}.length"
+why = "a list's length"
+
+[[vocab]]
+hol = "LENGTH"
+type = "((20)word)list->num"
+lean = "{0}.length"
+why = "a list's length"
+
+[[vocab]]
+hol = "LENGTH"
+type = "((32)word)list->num"
+lean = "{0}.length"
+why = "a list's length"
+
+[[vocab]]
+hol = "val"
+type = "(16)word->num"
+lean = "{0}.toNat"
+why = "`val w` is the 16-bit word `w` read as unsigned, as `BitVec.toNat` reads its bits"
+
+[[vocab]]
+hol = "val"
+type = "(32)word->num"
+lean = "{0}.toNat"
+why = "`val w` is the 32-bit word `w` read as unsigned, as `BitVec.toNat` reads its bits"
+
+[[vocab]]
+hol = "EL"
+type = "num->((32)word)list->(32)word"
+lean = "({1}[{0}]!)"
+why = "`EL i l` is `l`'s element `i`, as `l[i]!` is where `i < LENGTH l`; beyond it HOL Light leaves `EL` unspecified (`HD []`), so no theorem depends on its value there, and the theorem holds of Lean's default"
+
+[[vocab]]
+shape = "(MAP word_zx ?0)"
+type = "((16)word)list"
+lean = "({0}.map (BitVec.setWidth 16))"
+why = "`word_zx w` is `word (val w)`, `w`'s value modulo `2 ^ 16`, as `BitVec.setWidth 16` keeps its low 16 bits"
+
+[[vocab]]
+shape = "(MAP zunpack17 ?0)"
+type = "((32)word)list"
+lean = "({0}.map (fun x => BitVec.ofNat 32 (2 ^ 17) - x.setWidth 32))"
+why = "`zunpack17 x` is `word_sub (word (2 EXP 17)) (word_zx x)` (`common/mlkem_mldsa.ml`), the 32-bit difference of `2 ^ 17` and `x` zero-extended, as `BitVec`'s `-` and `setWidth 32` compute it"
+
+[[vocab]]
+shape = "(MAP zunpack19 ?0)"
+type = "((32)word)list"
+lean = "({0}.map (fun x => BitVec.ofNat 32 (2 ^ 19) - x.setWidth 32))"
+why = "`zunpack19 x` is `word_sub (word (2 EXP 19)) (word_zx x)` (`common/mlkem_mldsa.ml`), the 32-bit difference of `2 ^ 19` and `x` zero-extended, as `BitVec`'s `-` and `setWidth 32` compute it"
+
+[[vocab]]
+hol = "unpermute_list"
+type = "((12)word)list->((12)word)list"
+lean = "(rind.spec.s2n.unpermuteList {0})"
+import = "Rind.S2nMlKem"
+why = "`unpermuteList` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_frombytes.ml`'s and `mlkem_unpack.ml`'s `unpermute_list`, reading `EL` beyond the list as Lean's default, as `EL` says"
+
+[[vocab]]
+hol = "unpermute_list"
+type = "((16)word)list->((16)word)list"
+lean = "(rind.spec.s2n.unpermuteList {0})"
+import = "Rind.S2nMlKem"
+why = "`unpermuteList` in `Rind/S2nMlKem.lean` transliterates `x86/proofs/mlkem_frombytes.ml`'s and `mlkem_unpack.ml`'s `unpermute_list`, reading `EL` beyond the list as Lean's default, as `EL` says"
+
+[[vocab]]
+hol = "unpack_nttunpack"
+type = "((32)word)list->((32)word)list"
+lean = "(rind.spec.s2n.mldsa.unpackNttunpack {0})"
+import = "Rind.S2nMlDsa"
+why = "`unpackNttunpack` in `Rind/S2nMlDsa.lean` transliterates `x86/proofs/mldsa_nttunpack.ml`'s `unpack_nttunpack`, reading `EL` beyond the list as Lean's default, as `EL` says"
+
+[[vocab]]
+hol = "LENGTH"
+type = "((12)word)list->num"
+lean = "{0}.length"
+why = "a list's length"
+
+[[vocab]]
+hol = "LENGTH"
+type = "((16)word)list->num"
+lean = "{0}.length"
+why = "a list's length"
+
+[[vocab]]
+hol = "bit"
+type = "num->(64)word->bool"
+lean = "({1}.getLsbD {0})"
+why = "`bit i w` is bit `i` of the 64-bit word `w`, false at and above 64, as `BitVec.getLsbD` reads it"
+
+# Reals. HOL Light's `real` is Mathlib's `ℝ`; both take `x / 0 = 0`
+# (`REAL_DIV_0`, `div_zero`).
+
+[[vocab]]
+hol = "real_of_num"
+type = "num->real"
+lean = "(({0} : ℕ) : ℝ)"
+import = "Mathlib.Data.Real.Basic"
+why = "`&`, the real a number is"
+
+[[vocab]]
+hol = "real_add"
+type = "real->real->real"
+lean = "({0} + {1})"
+why = "`+` on reals"
+
+[[vocab]]
+hol = "real_div"
+type = "real->real->real"
+lean = "({0} / {1})"
+why = "`/` on reals, 0 when dividing by 0"
+
+[[vocab]]
+hol = "real_pow"
+type = "real->num->real"
+lean = "({0} ^ {1})"
+why = "`pow`, a real to a natural power"
+
+[[vocab]]
+hol = "real_lt"
+type = "real->real->bool"
+lean = "({0} < {1})"
+why = "`<` on reals"
+
+[[vocab]]
+hol = "real_le"
+type = "real->real->bool"
+lean = "({0} ≤ {1})"
+why = "`<=` on reals"

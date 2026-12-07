@@ -1112,12 +1112,27 @@ theorem bignum_bitsize_spec (x : Slice U64) :
 
 /-- `WORD_RECIP_SUBROUTINE_CORRECT`, whose `&2 pow 64 + &(val(C_RETURN s)) < &2 pow 128 / &(val a)`
 and `&2 pow 128 / &(val a) <= &2 pow 64 + &(val(C_RETURN s)) + &1` are over the reals, so are these
-products, for `a`'s top bit set,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/word_recip.ml#L725 -/
+products, for `a`'s top bit set, from `word_recip_spec_generated`, which `admin/hol-axioms`
+generates from its statement. -/
 @[step]
-axiom word_recip_spec (a : U64) (ha : 2 ^ 63 ≤ a.val) :
+theorem word_recip_spec (a : U64) (ha : 2 ^ 63 ≤ a.val) :
     low.x86_64.word_recip.word_recip a ⦃ r =>
-      (2 ^ 64 + r.val) * a.val < 2 ^ 128 ∧ 2 ^ 128 ≤ (2 ^ 64 + r.val + 1) * a.val ⦄
+      (2 ^ 64 + r.val) * a.val < 2 ^ 128 ∧ 2 ^ 128 ≤ (2 ^ 64 + r.val + 1) * a.val ⦄ :=
+  WP.spec_mono (word_recip_spec_generated a) fun r h => by
+    have hlt := a.bv.isLt
+    have hbit : a.bv.getLsbD 63 = true := by
+      have : a.val = a.bv.toNat := rfl
+      simp only [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_eq]
+      omega
+    obtain ⟨h1, h2⟩ := h hbit
+    have hpos : (0 : ℝ) < ((a.val : ℕ) : ℝ) := by exact_mod_cast (show 0 < a.val by omega)
+    rw [lt_div_iff₀ hpos] at h1
+    rw [div_le_iff₀ hpos] at h2
+    constructor
+    · have : (((2 ^ 64 + r.val) * a.val : ℕ) : ℝ) < ((2 ^ 128 : ℕ) : ℝ) := by push_cast at h1 ⊢; linarith
+      exact_mod_cast this
+    · have : ((2 ^ 128 : ℕ) : ℝ) ≤ (((2 ^ 64 + r.val + 1) * a.val : ℕ) : ℝ) := by push_cast at h2 ⊢; linarith
+      exact_mod_cast this
 
 /-- `BIGNUM_NEGMODINV_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_negmodinv.ml#L673 -/

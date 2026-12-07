@@ -3876,8 +3876,9 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `bignum_pair_from_memory`, `bignum_triple_from_memory`, and
   `bignum_quadruple_from_memory` read two, three, or four such numbers one
   after another, as a tuple; `wordlist_from_memory` reads words as a list,
-  and `read (memory :> bytes (p,k))` the number `k` bytes of a `u8` array
-  encode. A read of a slice must be of all of it, its length the variable
+  of `u8`, `i16`, `i32`, or `u64` as its words are 8, 16, 32, or 64 bits
+  wide, and `read (memory :> bytes (p,k))` the number `k` bytes of a `u8`
+  array encode, or of a wider array its words, least significant first. A read of a slice must be of all of it, its length the variable
   the block passes the slice's `len()` in. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
   wrapper's result, which must return the block's `rax` output `ret`
   through one of `RESULTS`' expressions (`ret`, `ret as usize`, `ret == 0`,
@@ -3886,15 +3887,25 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `if` on a proposition. A `&mut` slice's result keeps its length, which no
   code can change. `read (memory :> bytesN p) s` reads one element of an
   argument's array, its integers `N` bits wide, at a constant offset or at
-  `p + N/8 * i` for an index `i` every value of which a quantifier `!i. i <
-  k ==> ...` keeps inside the array; `!i. i < k ==> read ... = f i` binds
-  `f` to those `k` elements, and each use of `f` must stay below `k`. A row
-  of an array of arrays reads as that row. Every
+  `p` plus a constant and multiples of `N/8` times terms, such as `N/8 *
+  (32 * j + i)`, every value of each of which a quantifier `!i. i < k ==>
+  ...` keeps inside the array, or inside one row of an array of rows. A
+  word, read or passed by value, is its `BitVec`. `!i. i < k ==> !j. j < l
+  ==> read ... = f i j` binds `f` to the function reading those elements,
+  anywhere it is used, applied or not: the theorem holds of every `f` its
+  antecedent allows, and that function, whatever it reads past the bounds,
+  is one. A row of an array of arrays reads as that row. A theorem
+  variable bound in no role, such as `l` in `read (memory :> bytes (a,384))
+  s = num_of_wordlist l ==> LENGTH l = 256 ==> ...`, stays a variable: the
+  result quantifies it over the hypotheses and conjuncts that mention it,
+  which then state nothing of a run for an `l` no run has. Every
   other antecedent and precondition conjunct becomes a hypothesis, and every
   other postcondition conjunct the result. A quantifier inside one becomes
   Lean's, its variable renamed away from every other name the axiom uses,
   and a `let` its body with the bound term in place of its variable. The postcondition must set RIP to
-  the return address and pop it.
+  the return address and pop it, or leave RSP unstated for a block whose
+  core theorem's frame keeps RSP and which runs nothing outside its range
+  but the stripped `ret`, so returns with RSP where it found it.
 - **Vocabulary.** `admin/hol-axioms.toml` maps each HOL Light constant, at its
   type, or term shape to Lean, each with why the two mean the same; a shape
   may take subterms, which it translates in turn, as
@@ -3939,8 +3950,11 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   the block's own, placed by the prologue's depth, whose `sub` and `add`
   immediates are signed, and its precondition may only bind its variables,
   each in one role (an array's elements under a bounding quantifier, as
-  above), and name its arguments, stack pointer, entry, and bytes,
-  reading RSP at most once and loading its `_tmc` exactly once. Its entry and exits must be
+  above, or a list of words whose `num_of_wordlist` is a read of bytes,
+  which every number is, of any width), and name its arguments, stack pointer, entry, and bytes,
+  reading RSP at most once and loading its `_tmc` exactly once. An
+  antecedent `LENGTH l = n` of such a list holds of a list whose `n` words
+  hold as many bits as the read, so of one in every run. Its entry and exits must be
   `word pc` or `word (pc + n)` of the code's address, `n` a number or the
   length of its `_tmc`, or of all of it but its final `ret`, at the offsets
   HOL Light split the prologue and epilogues at. A subroutine theorem's frame lets every vector register
@@ -3951,7 +3965,9 @@ wrong routine, a constant missing from the vocabulary, a `nonoverlapping`
 between two `&` inputs, a frame writing an input or a register the block does
 not declare, one variable for two arguments or for the return address and
 the result pointer, a core theorem whose precondition fixes its code's address or whose range is not where the
-prologue and epilogues were split, an exit whose epilogue ends in no `ret`, one variable for two slices' lengths, a
+prologue and epilogues were split, an exit whose epilogue ends in no `ret`, a postcondition leaving RSP
+unstated whose core theorem may move it, a list length whose words hold
+fewer bits than the read binding the list, one variable for two slices' lengths, a
 slice read for another's length, a postcondition dropping the wrapper's
 result, code after the epilogue's `ret` without local subroutines, local
 subroutines without a core theorem, a result through an expression outside
