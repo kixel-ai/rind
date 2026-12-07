@@ -183,8 +183,9 @@ theorem round_step (four : Bool) (s : S) (hp : InRegions (s.vg.rd ++ s.vg.wr) (s
       out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
       I.eval (.vg .ne) out = some (s.vg.gpr .r11 != s.vg.gpr .rax + 16#64) ∧
       (∀ r ∉ .xmm2 :: roundRegs four, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
-      ∀ r ∈ roundRegs four, ∀ i < 2,
-        out.vg.lane r i = evalRound (s.vg.lane r i) (s.vg.mem.readW (s.vg.gpr .rax) 128) := by
+      (∀ r ∈ roundRegs four, ∀ i < 2,
+        out.vg.lane r i = evalRound (s.vg.lane r i) (s.vg.mem.readW (s.vg.gpr .rax) 128)) ∧
+      out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo := by
   cases four <;> refine ⟨?_, ?_, ?_⟩
   case false.refine_2 | true.refine_2 =>
     run_block [roundBody, roundRegs, v, ea_rax, load_round_key _ hp,
@@ -192,7 +193,7 @@ theorem round_step (four : Bool) (s : S) (hp : InRegions (s.vg.rd ++ s.vg.wr) (s
       execAlu, readSrc, Option.bind_some, gpr_arithFlags, gpr_setReg, vexec_gpr, setV_gpr]
     rfl
   all_goals
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl⟩
     · simp
     · intro r hr
       simp [gpr_setReg, hr, gpr_arithFlags, vexec_gpr, setV_gpr]
@@ -312,16 +313,18 @@ theorem round_loop (four : Bool) (s : S) (base : Addr) (alg : Algorithm) (ks : L
       out.vg.gpr .rax = roundAddr base (nr alg) ∧
       (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
       out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo ∧
       (∀ r ∉ .xmm2 :: roundRegs four, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
       ∀ r ∈ roundRegs four, ∀ i < 2,
         out.vg.lane r i = evalRounds (s.vg.lane r i) ks (nr alg - 1) := by
-  obtain ⟨out, run, ax, gp, mem, rd, wr, _, outside, lanes⟩ :=
-    schedule_loop (fun st => st.vg.lane) (fun _ => ()) (roundRegs four) .xmm2 2 (roundBody four) (by
+  obtain ⟨out, run, ax, gp, mem, rd, wr, fr, outside, lanes⟩ :=
+    schedule_loop (fun st => st.vg.lane) (fun st => (st.vg.mxcsr, st.lo)) (roundRegs four) .xmm2 2
+      (roundBody four) (by
       intro st hr
-      obtain ⟨out, run, ax, gp, mem, rd, wr, cond, outside, lanes⟩ := round_step four st hr
-      exact ⟨out, run, ax, gp, mem, rd, wr, rfl, cond, outside, lanes⟩)
+      obtain ⟨out, run, ax, gp, mem, rd, wr, cond, outside, lanes, mx, lo⟩ := round_step four st hr
+      exact ⟨out, run, ax, gp, mem, rd, wr, by rw [mx, lo], cond, outside, lanes⟩)
       s base alg ks hfirst hlast hread hkey
-  exact ⟨out, run, ax, gp, mem, rd, wr, outside, lanes⟩
+  exact ⟨out, run, ax, gp, mem, rd, wr, congrArg Prod.fst fr, congrArg Prod.snd fr, outside, lanes⟩
 
 private theorem tail_final (s : S) :
     ∃ out, execBlock I (EncUpdate.vaesencLoopTail2_1.take 2) s = some (out, []) ∧
@@ -352,7 +355,7 @@ theorem tail_cipher (s : S) (base : Addr) (alg : Algorithm) (ks : List Quad32)
         (loopTrace (fun j => [.addr (roundAddr base (j + 1))]) 1 0 (nr alg - 2)) out ∧
       out.vg.mem = s.vg.mem ∧
       ∀ r ∈ roundRegs false, ∀ i < 2, out.vg.lane r i = evalCipher alg (input r i) ks := by
-  obtain ⟨st, hx, -, -, hm, -, -, ho, hr⟩ := round_loop false s base alg ks hfirst hlast hread hkey
+  obtain ⟨st, hx, -, -, hm, -, -, -, -, ho, hr⟩ := round_loop false s base alg ks hfirst hlast hread hkey
   rw [tail_round_bodies.2.1] at hx
   obtain ⟨out, hdone, -, hm', hl⟩ := tail_final st
   refine ⟨out, by simpa only [List.append_nil] using Exec.seq hx (Exec.block hdone),

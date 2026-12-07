@@ -174,7 +174,7 @@ theorem first_bulk_gctr (s : S) (base : Addr) (alg : Algorithm) (kw : List (BitV
           pairLane s.vg .rdi (pairOffset j) i) ∧
       out.vg.mem = (List.range 4).foldl (fun mem j =>
         mem.writeW (s.vg.ea (m .rsi (pairOffset j))) (out.vg.ymm (roundRegs true)[j]!)) s.vg.mem := by
-  obtain ⟨a, ha, _, ga, ma, ra, wa, outside, lanes⟩ :=
+  obtain ⟨a, ha, _, ga, ma, ra, wa, -, -, outside, lanes⟩ :=
     round_loop true s base alg (keyToRoundKeys alg kw) first last keyRegion keyAt
   rw [first_round_body] at ha
   have src (j : Nat) : a.vg.ea (m .rdi (pairOffset j)) = s.vg.ea (m .rdi (pairOffset j)) := by

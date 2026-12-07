@@ -2994,6 +2994,8 @@ remaining length with 128. `Rind/X86_64/AesGcmAvx2Passes.lean` runs that
 pass until fewer than 128 bytes remain (`passes`): after `t` passes the
 first `t` batches of the buffer hold their GCTR output, the rest their
 input, and GHASH has absorbed every batch but, when encrypting, the last.
+`first_batch` proves the encrypting kernel's first batch reaches the first
+pass's state, GHASH not yet begun.
 [The VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers the full
 BoringSSL update contracts and their Rust composition.
 `Rind/S2nGcmAe.lean` proves s2n-bignum's SP 800-38D, `common/gcm.ml`, Vale's:

@@ -88,6 +88,25 @@ theorem extract_pair (a b : Quad32) (i : Nat) (hi : i < 2) :
   · simp only [Nat.mul_zero, ite_true]; bv_decide
   · simp only [Nat.mul_one, one_ne_zero, ite_false]; bv_decide
 
+/-- Lane `i` of a 256-bit read is the 128-bit read `16 i` bytes on. -/
+theorem readW256_lane (mem : Mem) (a : Addr) (i : Nat) (hi : i < 2) :
+    (mem.readW a 256).extractLsb' (128 * i) 128 = mem.readW (a + BitVec.ofNat 64 (16 * i)) 128 := by
+  have e : ∀ j < 16, mem (a + BitVec.ofNat 64 (16 * i) + BitVec.ofNat 64 j) =
+      ((mem.readW a 256).extractLsb' (128 * i) 128).extractLsb' (8 * j) 8 := by
+    intro j hj
+    rw [BitVec.add_assoc, BitVec.ofNat_add_ofNat, ← Mem.extractLsb'_read mem a (n := 32) (by omega)]
+    ext b hb
+    simp only [Mem.readW, BitVec.getElem_extractLsb', BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth]
+    have h1 : 8 * j + b < 128 := by omega
+    have h2 : 128 * i + (8 * j + b) < 256 := by omega
+    simp only [h1, h2, decide_true, Bool.true_and]
+    congr 1
+    omega
+  have r := Mem.read_eq_of_bytes (m := mem) (a := a + BitVec.ofNat 64 (16 * i)) (n := 16) e
+  simp only [Mem.readW, Nat.reduceDiv] at r ⊢
+  rw [r]
+  rfl
+
 /-! ## Loops with any trace -/
 
 /-- A loop that runs `n + 1` times from index `t`, each pass in range keeping `Inv`. -/
@@ -321,4 +340,176 @@ theorem passes (ENC : Bool) (s₀ : S) (mem₀ : Mem) (buf base : Addr) (len : N
 #guard_msgs in
 #print axioms rind.x86_64.aesgcmavx2asm.passes
 
+/-! ## The encrypting kernel's first batch -/
+
+theorem load_halves (s : S) (h7 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r9 128)) 32)
+    (h8 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r9 160)) 32) :
+    ∃ out tr, execBlock I (EncUpdate.begin_1.take 2) s = some (out, tr) ∧ Keeps s out ∧
+      out.vg.mem = s.vg.mem ∧ (∀ r ∉ [XReg.xmm7, .xmm8], ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
+      ∀ i < 2, out.vg.lane .xmm7 i = pairLane s.vg .r9 128 i ∧ out.vg.lane .xmm8 i = pairLane s.vg .r9 160 i := by
+  have l7 : s.vg.load256 (s.vg.ea (m .r9 128)) = some (s.vg.mem.readW (s.vg.ea (m .r9 128)) 256) := by
+    simp [State.load256, h7]
+  have l8 : s.vg.load256 (s.vg.ea (m .r9 160)) = some (s.vg.mem.readW (s.vg.ea (m .r9 160)) 256) := by
+    simp [State.load256, h8]
+  have step (g : G) (r : XReg) (x y : Quad32) (a : Addr) : (g.setV .l256 r x y).load256 a = g.load256 a := rfl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  pick_goal 3
+  · run_block [EncUpdate.begin_1, List.take_succ_cons, List.take_zero, setV_ea, step, l7, l8]
+    rfl
+  · refine ⟨by keeps, by simp only [setV_mem], ?_, ?_⟩
+    · intro r hr i
+      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+      obtain ⟨h₇, h₈⟩ := hr
+      lanes
+    · intro i hi
+      interval_cases i <;> refine ⟨?_, ?_⟩ <;> lanes <;> simp only [pairLane, Nat.reduceMul]
+
+theorem lea_rax (s : S) :
+    ∃ out, execBlock I [.lea .rax (m .rcx 16)] s = some (out, []) ∧
+      out.vg.gpr .rax = s.vg.gpr .rcx + 16#64 ∧ (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      (∀ r i, out.vg.lane r i = s.vg.lane r i) ∧ out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo := by
+  refine ⟨?_, ?_, ?_⟩
+  pick_goal 2
+  · run_block [m, State.ea, show BitVec.ofInt 64 16 = 16#64 from rfl, reduceCtorEq, ite_false]
+    rfl
+  · refine ⟨by simp only [gpr_setReg, ite_true], fun r h => by simp only [gpr_setReg, h, ite_false],
+      rfl, rfl, rfl, fun _ _ => rfl, rfl, rfl⟩
+
+theorem eval_below (out : S) (x : BitVec 64) (hc : out.vg.cf = some (decide (x.toNat < 127)))
+    (hz : out.vg.zf = some (x == 127#64)) : I.eval .be out = some (decide (x.toNat ≤ 127)) := by
+  have e : (x == 127#64) = decide (x.toNat = 127) := by
+    by_cases h : x = 127#64
+    · subst h; rfl
+    · have : x.toNat ≠ 127 := fun h' => h (BitVec.eq_of_toNat_eq h')
+      simp [h, this]
+  simp only [Rind.X86_64.eval, hc, hz, e, Option.bind_some, Option.map_some, Option.some.injEq]
+  rw [Bool.eq_iff_iff]
+  simp only [Bool.or_eq_true, decide_eq_true_eq]
+  constructor <;> intro <;> omega
+
+/-- The encrypting kernel's first batch after its entry block: it ciphers
+the buffer's first 128 bytes in place, which is the first pass's state,
+GHASH not yet begun, and compares what remains with 128. -/
+theorem first_batch (s : S) (buf base : Addr) (len : Nat) (alg : Algorithm) (kw : List (BitVec 32))
+    (icb h : Quad32)
+    (hrdi : s.vg.gpr .rdi = buf) (hrsi : s.vg.gpr .rsi = buf) (hrdx : s.vg.gpr .rdx = BitVec.ofNat 64 len)
+    (hlen : 128 ≤ len) (hlt : len < 2 ^ 64)
+    (hrcx : s.vg.gpr .rcx = base) (hr11 : s.vg.gpr .r11 = roundAddr base (nr alg))
+    (keyRegion : ∀ k, 1 ≤ k → k < nr alg → InRegions (s.vg.rd ++ s.vg.wr) (roundAddr base k) 16)
+    (keyAt : ∀ k, 1 ≤ k → k < nr alg → s.vg.mem.readW (roundAddr base k) 128 = (keyToRoundKeys alg kw)[k]!)
+    (keyFirst : ∀ i < 2, s.vg.lane .xmm9 i = (keyToRoundKeys alg kw)[0]!)
+    (keyLast : ∀ i < 2, s.vg.lane .xmm10 i = (keyToRoundKeys alg kw)[nr alg]!)
+    (hm : ∀ i < 2, s.vg.lane .xmm0 i = counterMask)
+    (hctr : ∀ i < 2, s.vg.lane .xmm11 i = inc32 icb i)
+    (hacc₁ : s.vg.lane .xmm1 1 = 0)
+    (region : InRegions s.vg.wr buf len)
+    (h7 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r9 128)) 32)
+    (h8 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r9 160)) 32) :
+    ∃ a b out t₁ t₂ t₃, Exec I (.block EncUpdate.begin_1) s t₁ a ∧
+      Exec I (.loop (.block EncUpdate.vaesencLoopFirst4Vecs) (.vg .ne)) a t₂ b ∧
+      Exec I (.block EncUpdate.vaesencLoopFirst4Vecs_1) b t₃ out ∧
+      Pass true out s.vg.mem buf len alg kw icb h (s.vg.lane .xmm1 0) 1 out ∧
+      out.vg.gpr .rax = roundAddr base (nr alg) ∧
+      (∀ r, r ≠ .rdi → r ≠ .rdx → r ≠ .rax → out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo ∧
+      (∀ r ∈ [XReg.xmm0, .xmm9, .xmm10], ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
+      (∀ i < 2, out.vg.lane .xmm7 i = pairLane s.vg .r9 128 i ∧ out.vg.lane .xmm8 i = pairLane s.vg .r9 160 i) ∧
+      I.eval .be out = some (decide (len < 256)) := by
+  obtain ⟨a₁, t₁, h₁, k₁, m₁, f₁, l₁⟩ := load_halves s h7 h8
+  obtain ⟨a₂, h₂, k₂, m₂, f₂, c₂, r₂⟩ := bulk_counter_batch a₁ icb 0 (keyToRoundKeys alg kw)[0]!
+    (fun i hi => by rw [f₁ _ (by decide)]; exact hm i hi) (fun i hi => by rw [f₁ _ (by decide), Nat.zero_add]; exact hctr i hi)
+    (fun i hi => by rw [f₁ _ (by decide)]; exact keyFirst i hi)
+  obtain ⟨a, h₃, ax, ga, ma, rda, wra, la, mxa, loa⟩ := lea_rax a₂
+  have hbegin : execBlock I EncUpdate.begin_1 s = some (a, t₁ ++ ([.addr 0] ++ [])) :=
+    execBlock_app h₁ (execBlock_app h₂ h₃)
+  have k12 := k₁.trans k₂
+  have ma2 : a.vg.mem = s.vg.mem := ma.trans (m₂.trans m₁)
+  have gpa (r : Reg) (hr : r ≠ .rax) : a.vg.gpr r = s.vg.gpr r := by rw [ga r hr, k12.gpr]
+  have rda2 : a.vg.rd ++ a.vg.wr = s.vg.rd ++ s.vg.wr := by rw [rda, wra, k12.rd, k12.wr]
+  obtain ⟨b, hb, bx, gb, mb, rdb, wrb, mxb, lob, ob, lb⟩ := round_loop true a base alg (keyToRoundKeys alg kw)
+    (by rw [ax, k12.gpr, hrcx]; rfl) (by rw [gpa .r11 (by decide)]; exact hr11)
+    (fun k h₁ h₂ => by rw [rda2]; exact keyRegion k h₁ h₂) (fun k h₁ h₂ => by rw [ma2]; exact keyAt k h₁ h₂)
+  rw [first_round_body] at hb
+  have gpb (r : Reg) (hr : r ≠ .rax) : b.vg.gpr r = s.vg.gpr r := by rw [gb r hr, gpa r hr]
+  have mb2 : b.vg.mem = s.vg.mem := mb.trans ma2
+  have eb (r : Reg) (hr : r ≠ .rax) (k : Nat) (hrr : s.vg.gpr r = buf) :
+      b.vg.ea (m r (pairOffset k)) = buf + BitVec.ofNat 64 (0 + 32 * k) :=
+    ea_pair _ _ _ _ _ (by rw [gpb r hr, hrr]; exact (BitVec.add_zero buf).symm)
+  obtain ⟨c, hc, kc, fc, lc, mc⟩ := first_bulk_cipher b
+    (fun k hk => by
+      rw [rdb, wrb, rda2, eb .rdi (by decide) k hrdi]
+      exact inRegions_wr (inRegions_sub region (by omega)))
+    (fun k hk => by
+      rw [wrb, wra, k12.wr, eb .rsi (by decide) k hrsi]
+      exact inRegions_sub region (by omega))
+  obtain ⟨out, ho, di, dx, go, mo, rdo, wro, xo, yo, mxo, loo, cfo, zfo⟩ := first_bulk_advance c
+  have lo' (r : XReg) (i : Nat) : out.vg.lane r i = c.vg.lane r i := by simp only [State.lane, xo, yo]
+  have yo' (r : XReg) : out.vg.ymm r = c.vg.ymm r := by simp only [State.ymm, xo, yo]
+  have hrun : execBlock I EncUpdate.vaesencLoopFirst4Vecs_1 b = some (out, _ ++ []) := execBlock_app hc ho
+  have keepB (r : XReg) (h₁ : r ∉ [XReg.xmm7, .xmm8]) (h₂ : r ∉ XReg.xmm2 :: XReg.xmm11 :: roundRegs true) (i : Nat) :
+      b.vg.lane r i = s.vg.lane r i := by
+    rw [ob r (by intro h; apply h₂; simp only [List.mem_cons] at h ⊢; tauto) i, la r i, f₂ r h₂ i, f₁ r h₁ i]
+  have keepOut (r : XReg) (h₀ : r ∉ lastKeyRegs ++ roundRegs true) (h₁ : r ∉ [XReg.xmm7, .xmm8])
+      (h₂ : r ∉ XReg.xmm2 :: XReg.xmm11 :: roundRegs true) (i : Nat) : out.vg.lane r i = s.vg.lane r i := by
+    rw [lo', fc r h₀ i, keepB r h₁ h₂ i]
+  have gpo (r : Reg) (h₁ : r ≠ .rdi) (h₂ : r ≠ .rdx) (h₃ : r ≠ .rax) : out.vg.gpr r = s.vg.gpr r := by
+    rw [go r h₁ h₂, kc.gpr, gpb r h₃]
+  have cdx : c.vg.gpr .rdx = BitVec.ofNat 64 len := by rw [kc.gpr, gpb .rdx (by decide), hrdx]
+  rw [cdx] at dx cfo zfo
+  have hdx : (BitVec.ofNat 64 len - 128#64).toNat = len - 128 := by
+    rw [BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega
+  have input (k : Nat) (hk : k < 4) (i : Nat) (hi : i < 2) :
+      pairLane b.vg .rdi (pairOffset k) i = inBlock s.vg.mem buf (8 * 0 + 2 * k + i) := by
+    simp only [pairLane]
+    rw [eb .rdi (by decide) k hrdi, mb2]
+    simp only [inBlock]
+    rw [show (8 * 0 + 2 * k + i) / 2 = k by omega, show (8 * 0 + 2 * k + i) % 2 = i by omega, Nat.zero_add]
+  have lane_out (k : Nat) (hk : k < 4) (i : Nat) (hi : i < 2) :
+      out.vg.lane (roundRegs true)[k]! i = outBlock alg kw icb s.vg.mem buf (8 * 0 + 2 * k + i) := by
+    have hreg : (roundRegs true)[k]! ∈ roundRegs true := by interval_cases k <;> decide
+    rw [lo', lc k hk i hi, lb _ hreg i hi, la _ i, r₂ k hk i hi, ob .xmm10 (by decide) i, la .xmm10 i,
+      f₂ .xmm10 (by decide) i, f₁ .xmm10 (by decide) i, keyLast i hi, input k hk i hi, outBlock,
+      aesEncrypt, evalCipher, shiftRows_subBytes]
+  refine ⟨a, b, out, _, _, _, Exec.block hbegin, hb, Exec.block hrun, ⟨?_, ?_, ?_, fun _ _ _ _ => rfl, rfl, rfl,
+    rfl, rfl, fun _ _ _ => rfl, ?_, ?_, ?_, ?_⟩, ?_, gpo, rdo.trans (kc.rd.trans (rdb.trans (rda.trans k12.rd))),
+    wro.trans (kc.wr.trans (wrb.trans (wra.trans k12.wr))),
+    mxo.trans (kc.mxcsr.trans (by rw [mxb, mxa, k12.mxcsr])),
+    loo.trans (kc.lo.trans (by rw [lob, loa, k12.lo])), ?_, ?_, ?_⟩
+  · rw [di, kc.gpr, gpb .rdi (by decide), hrdi]
+  · rw [go .rsi (by decide) (by decide), kc.gpr, gpb .rsi (by decide), hrsi]; simp [lag]
+  · rw [dx]; apply BitVec.eq_of_toNat_eq; rw [hdx, BitVec.toNat_ofNat]; omega
+  · intro i hi
+    rw [lo', fc _ (by decide) i, ob _ (by decide) i, la _ i, c₂ i hi]
+  · simp only [lag, ite_true, Nat.sub_self, Nat.mul_zero, List.range_zero, List.map_nil, ghashPoly_nil]
+    rw [keepOut .xmm1 (by decide) (by decide) (by decide) 0]
+  · rw [keepOut .xmm1 (by decide) (by decide) (by decide) 1]; exact hacc₁
+  · rw [mo, mc, mb2]
+    change _ = (List.range 4).foldl (fun mem k => mem.writeW (buf + BitVec.ofNat 64 (128 * 0 + 32 * k))
+      (outPair alg kw icb s.vg.mem buf 0 k)) s.vg.mem
+    apply List.foldl_ext
+    intro mm k hk
+    have hk4 := List.mem_range.mp hk
+    have hp : c.vg.ymm (roundRegs true)[k]! = outPair alg kw icb s.vg.mem buf 0 k := by
+      show c.vg.lane (roundRegs true)[k]! 1 ++ c.vg.lane (roundRegs true)[k]! 0 =
+        outPair alg kw icb s.vg.mem buf 0 k
+      rw [← lo' _ 1, ← lo' _ 0, lane_out k hk4 1 (by decide), lane_out k hk4 0 (by decide)]
+      rfl
+    rw [eb .rsi (by decide) k hrsi, hp, Nat.mul_zero]
+  · rw [go .rax (by decide) (by decide), kc.gpr, bx]
+  · intro r hr i
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl <;> exact keepOut _ (by decide) (by decide) (by decide) i
+  · intro i hi
+    refine ⟨?_, ?_⟩
+    · rw [lo', fc _ (by decide) i, ob _ (by decide) i, la _ i, f₂ _ (by decide) i]; exact (l₁ i hi).1
+    · rw [lo', fc _ (by decide) i, ob _ (by decide) i, la _ i, f₂ _ (by decide) i]; exact (l₁ i hi).2
+  · rw [eval_below out _ cfo zfo, hdx]
+    simp only [Option.some.injEq, decide_eq_decide]
+    omega
+
 end rind.x86_64.aesgcmavx2asm
+
+/-- info: 'rind.x86_64.aesgcmavx2asm.first_batch' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.x86_64.aesgcmavx2asm.first_batch
