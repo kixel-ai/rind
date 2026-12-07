@@ -77,7 +77,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/ChaCha20Poly1305`, `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, `bn_sqr8x_mont`, `bn_power5`, and `bn_powerx5` (x86_64) | `Aarch64/ChaCha20Poly1305`, `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaExp`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, `Rind/X86_64/Sqr8xInternal.lean`, `Rind/X86_64/Power5Proof.lean`, and `Rind/X86_64/Powerx5Proof.lean`, checked against the bytes rind's build emits |
 | rind's combined HOL Light theorem for the aarch64 Montgomery product | `Aarch64/RsaMont` | `BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and the address bounds are trusted in Lean |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
@@ -1064,8 +1064,8 @@ the `adrp` and `add` the linker fills and the final `ret`, as VG's are not.
 
 `verified-garbage/RindIsa/X86_64.lean` extends VG's x86_64 model the same
 way: its state is VG's with `lo`, the lowest address the stack may reach, and
-it adds the push, `lea`, `neg`, `dec`, `shrd`, aligned 128-bit load and
-store, and `ja` aws-lc's code uses, and the rest of what aws-lc's AVX2
+it adds the push, `lea` (and its 32-bit form), `neg`, `not`, `dec`, `shrd`,
+aligned 128-bit load and store, and `ja` aws-lc's code uses, and the rest of what aws-lc's AVX2
 ChaCha20-Poly1305 seal uses (pop, `add` and `sub` of `rsp`, `inc`, `cmov` on
 its own conditions, the signed branches and `jbe`, SSE4.1's byte insert and
 extract and `pextrq`, legacy SSE instructions with an aligned memory
@@ -1171,6 +1171,81 @@ none, do not.
   `Sqr8xRed*` the reduction, and `Sqr8xMontTail` and `Sqr8xMontProof` the
   routine around the call.
   `Rind/X86_64/RsaMont.lean` restates it as `sqr8x_spec`.
+
+- `Rind/X86_64/Powerx5Proof.lean`: `bn_powerx5_correct`, that
+  `low::x86_64::mont_exp::bn_powerx5`, rind's structured copy of aws-lc's
+  (`RindIsa/X86_64/Powerx5.lean`), which `mont_exp` runs given BMI1, BMI2,
+  and ADX, run from a state its `Pre` holds of, leaves the `k` words at `rp`
+  with `rp·2^(64k·32) ≡ a^32·b (mod n)`, `b` the table's entry `power`, for
+  a width that is a multiple of eight from eight and below `2^29`, a frame
+  of `40k + 760` bytes, and a stack pointer below `2^63`, keeps what the
+  System V ABI requires, and has a trace of its pointers, width, stack
+  pointer, and the static's address alone, not of `power`; and some state
+  meets `Pre`. Its multiplication `bn_mulx4x_internal` (`RindIsa/X86_64/Mulx4xInternal.lean`)
+  meets the contract `Mulx4xInternalSpec` states (`Mulx4xiProof`,
+  `internal_correct`): it gathers the table's entry `power` by masks, so its
+  trace does not depend on it, and writes the Montgomery product of `a` and
+  that entry, `V` or `V - n` for the passes' result `V`. `Mulx4xiGather`
+  proves the masks select the entry, `Mulx4xiAsm`, `Mulx4xiMul`, and
+  `Mulx4xiTail` the blocks, `Mulx4xiModel` the internal passes' word
+  arithmetic, `Mulx4xiPass` the passes on `bn_mulx4x_mont`'s invariants, and
+  `Mulx4xiArith` the final subtraction. Its five squares call the proven `bn_sqrx8x_internal` and
+  `bn_postx4x_internal` (`Postx4xProof`, `bn_postx4x_internal_correct`, which
+  subtracts the modulus from the square where it carried, by BMI1's
+  `andn`). `Powerx5Head` proves the prologue, frame, and page walk,
+  `Powerx5Tail` the blocks around the calls, and `Powerx5Square` each square.
+  `low::x86_64::mont_exp::bn_power5`, which `mont_exp` runs otherwise, is
+  likewise rind's structured copy of aws-lc's (`RindIsa/X86_64/Power5.lean`),
+  calling the proven `bn_sqr8x_internal` and its own `bn_post4x_internal` and
+  `bn_mul4x_internal` (`Post4x.lean`, `Mul4xInternal.lean`), whose bytes
+  `admin/prove lean` checks. `Post4xProof` proves `bn_post4x_internal`
+  (`bn_post4x_internal_correct`, `constant_time`), `bn_postx4x_internal`'s
+  result by `not` and `and` rather than `andn`. `Power5Proof`
+  (`bn_power5_correct`) proves the routine as `bn_powerx5_correct` states
+  it, for a width below `2^27`, since its prologue's `lea` of `24k` is
+  32-bit, and `np`'s words ending below the top of the address space.
+  Its multiplication meets the contract `Mul4xInternalSpec` states
+  (`mulx4xi`'s, but `8k` in `r9` and `n0`'s address in `r8`;
+  `Mul4xiProof`, `internal_correct`): `Mul4xiAsm` proves its setup and
+  gathers, `Mul4xiMul` its blocks, and `Mul4xiPass` its passes on
+  `bn_mul4x_mont`'s words and invariants, with `t` one word up the frame
+  and its top bit in `rdi`; it closes on `Mulx4xiArith`. `Power5Head`
+  reuses `Powerx5Head`'s frame and walk through `head_ok_of`, and
+  `Power5Tail` and `Power5Square` prove the blocks and the squares.
+
+- `Rind/X86_64/RsazScatter5Proof.lean`: `rsaz_1024_scatter5_avx2_correct`,
+  that `low::x86_64::rsaz::rsaz_1024_scatter5_avx2`, aws-lc's text
+  (`RindIsa/X86_64/RsazScatter5.lean`), which RSAZ's exponentiation runs to
+  store each table entry, run from a state its `Pre` holds of, writes into
+  each of the table's 9 rows of 512 bytes, `16 i` bytes in, the low
+  doublewords of `val`'s four words for that row (`lows`), RSAZ's 29-bit
+  limbs two to a word, and changes no other byte, nor any register the
+  System V ABI keeps; and that its trace is a function of its pointers and
+  `i` (`constant_time`). `RsazAsm.lean` holds what the RSAZ routines' proofs
+  share. No axiom restates it yet: RSAZ's other routines are not proven.
+
+- `Rind/X86_64/RsazGather5Proof.lean`: `rsaz_1024_gather5_avx2_correct`,
+  that `low::x86_64::rsaz::rsaz_1024_gather5_avx2`, aws-lc's text
+  (`RindIsa/X86_64/RsazGather5.lean`), which RSAZ's exponentiation runs to
+  load each table entry, run from a state its `Pre` holds of, writes to each
+  of `val`'s 9 rows of 32 bytes entry `i`'s 16 bytes of that row (`entry`)
+  as the low doublewords of four words (`spread`), then 32 zero bytes, and
+  changes no other byte outside its 32-byte aligned frame of masks below the
+  stack pointer, nor any register the System V ABI keeps; and that its trace
+  is a function of its pointers, its static, and the stack pointer, not of
+  the secret `i` (`constant_time`): it reads every entry and selects by
+  mask. rind's model gained `vmovd xmm, r32` and `and rsp, imm`, which
+  `admin/prove vg` cosimulates.
+
+- `Rind/X86_64/RsazNorm2RedProof.lean`: `rsaz_1024_norm2red_avx2_correct`,
+  that `low::x86_64::rsaz::rsaz_1024_norm2red_avx2`, aws-lc's text
+  (`RindIsa/X86_64/RsazNorm2Red.lean`), which converts a number to RSAZ's
+  29-bit limbs, run from a state its `Pre` holds of, writes to `red`'s word
+  `k` of 40 bits `29 k` to `29 k + 28` of `norm`'s 1024 (`lb`), zero from
+  word 36 on, and changes no other byte, nor any register the System V ABI
+  keeps; and that its trace is a function of its pointers
+  (`constant_time`). rind's model gained `shr r64, 0`, which VG's `shift`
+  does not model.
 
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
@@ -3229,7 +3304,10 @@ s2n-bignum's Karatsuba routines at 16 and 32 words, and the dual RSAZ for
 RSA-2048; RSA-4096's fault check's products at its 64-word modulus follow
 from `mont_products`, which no theorem joins to
 `private_op_spec` yet. `Rind/X86_64/RsaExp.lean` proves
-`mont_exp`'s fixed-window exponentiation on that path, and
+`mont_exp`'s fixed-window exponentiation on that path, and restates
+`bn_power5_correct` and `bn_powerx5_correct`, which its other multiples of
+eight run, as the axiom `power5_spec` on the opaque `power5`, which no
+theorem takes up yet; and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
 picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
 `Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that a key

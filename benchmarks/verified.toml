@@ -133,9 +133,11 @@
 # sampling and rejection loops, finish on its inputs, and ML-DSA's
 # verification that its key's expansion cache returns what it built.
 #
-# rind's RSA-2048 PKCS#1 v1.5 and PSS verification earn a ◐, not a ✓, though
+# rind's RSA PKCS#1 v1.5 and PSS verification earn no ✓ yet, and RSA-2048's
+# on x86_64 with BMI2 and ADX a ◐, though
 # `proofs/` proves their arithmetic against RFC 8017 on x86_64 with BMI2 and
-# ADX and on the portable backend's 64-bit limbs, and their PKCS#1 decoding:
+# ADX, on x86_64 Linux at 2048, 3072, and 4096 bits with or without them, and
+# on the portable backend's 64-bit limbs, and their PKCS#1 decoding:
 # the timed `PublicKey::new` also writes the key's PKCS#1 encoding through
 # `to_pkcs1_der`, which no proof covers yet.
 # A CPU with AVX-IFMA but not AVX-512 IFMA runs X25519's ladder on

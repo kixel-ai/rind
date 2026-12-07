@@ -14,11 +14,14 @@
 //! `bn_sqr8x_mont`. With them, s2n-bignum's Karatsuba routines are faster,
 //! as aws-lc's `mulx` ones are there.
 //!
-//! It is not formally verified: its correctness rests on its use in OpenSSL
-//! and aws-lc, and on rind's tests of it against the 4-bit window,
-//! Wycheproof, and aws-lc-rs. Each product is below `2m` given inputs below
-//! `2m`, since `4m` is below RSAZ's `R`, so it holds for any odd modulus
-//! below 2^1024, where aws-lc also asks for the top bit set.
+//! Of its routines, `proofs/` proves only `rsaz_1024_scatter5_avx2`,
+//! `rsaz_1024_gather5_avx2`, and `rsaz_1024_norm2red_avx2` so far, in Lean
+//! on Linux's bytes (`RsazScatter5Proof.lean`, `RsazGather5Proof.lean`,
+//! `RsazNorm2RedProof.lean`). The others'
+//! correctness rests on their use in OpenSSL and aws-lc, and on rind's tests
+//! of them against the 4-bit window, Wycheproof, and aws-lc-rs. Each product is below `2m` given
+//! inputs below `2m`, since `4m` is below RSAZ's `R`, so it holds for any odd
+//! modulus below 2^1024, where aws-lc also asks for the top bit set.
 
 use super::cpu::{HaveAvx2, HaveBmi2Adx};
 use crate::low;

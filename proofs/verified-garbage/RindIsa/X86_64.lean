@@ -10,8 +10,9 @@ instructions VG's own code uses, and keeps the stack pointer to VG's nested
 frames of under a page. aws-lc's Montgomery routines make their own frame:
 they push the callee-saved registers, move `rsp` down past their scratch
 space by `lea`, a page at a time with a probing load at each, and restore
-`rsp` from a saved copy in one `lea`. They also use `neg`, `dec`, `ja`,
-aligned `movdqa` to and from memory, `imul` of a memory operand, encodings
+`rsp` from a saved copy in one `lea`. They also use `neg`, `not`, `dec`, `ja`, a 32-bit `lea`,
+aligned `movdqa` to and from memory, `movd` from memory, `imul` of a
+memory operand, encodings
 of VG's `mov` and `mulx` longer than VG's encoder emits, which aws-lc writes
 as bytes, and padding the assembler lays out; aws-lc's Poly1305 also uses
 `shrd`. aws-lc's ChaCha20-Poly1305 seal and open also pop the registers they
@@ -27,6 +28,9 @@ also uses `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 VG's code writes in their `vpxor`, `vshufi32x4`, and `vmovdqu32` forms, and
 a 32-bit `dec`; the AVX2 update kernels also load a static by `vmovdqu`, and
 prefetch the input ahead of the loads (`prefetcht0`), which may lie past it.
+aws-lc's RSAZ gather aligns its frame by `and` of `rsp`, and moves its index
+into a vector register by `vmovd`; its conversion to 29-bit limbs shifts a
+register by 0 (`shr0`), which VG's `shift` does not model.
 The AVX-512 update kernels also name `zmm16`–`zmm31` in EVEX.512 forms VG's
 model has only for `zmm0`–`zmm15` (`ZVOp`), XOR in 64 bytes of memory
 (`zbinLoad`), load by `vmovdqu8`, `vpxord` `xmm` registers, add a static's 64
@@ -247,15 +251,20 @@ inductive Instr
   | push (r : Reg)
   /-- `pop r64` (`58+rd`), `r` not `rsp` -/
   | pop (r : Reg)
-  /-- `add` or `sub rsp, imm` (`REX.W 83 /0` or `/5 ib`, `81 /0` or `/5
-  id`): moves the stack pointer -/
+  /-- `add`, `sub`, or `and rsp, imm` (`REX.W 83 /0`, `/5`, or `/4 ib`, `81
+  /0`, `/5`, or `/4 id`): moves the stack pointer -/
   | aluRsp (op : AluOp) (v : BitVec 32)
   /-- `lea r64, m` (`REX.W 8D /r`), `d` not `rsp` -/
   | lea (d : Reg) (m : MemOp)
+  /-- `lea r32, m` (`8D /r`), `d` not `rsp`: the address's low 32 bits,
+  zero-extended -/
+  | lea32 (d : Reg) (m : MemOp)
   /-- `lea rsp, m` (`REX.W 8D /r`): moves the stack pointer -/
   | leaRsp (m : MemOp)
   /-- `neg r64` (`REX.W F7 /3`) -/
   | neg (d : Reg)
+  /-- `not r64` (`REX.W F7 /2`) -/
+  | not (d : Reg)
   /-- `dec r64` (`REX.W FF /1`) -/
   | dec (d : Reg)
   /-- `inc r64` (`REX.W FF /0`) -/
@@ -274,6 +283,8 @@ inductive Instr
   | movdqaLoad (d : XReg) (m : MemOp)
   /-- `movdqa XMMWORD PTR m, xmm` (`66 0F 7F /r`) -/
   | movdqaStore (m : MemOp) (s : XReg)
+  /-- `movd xmm, DWORD PTR m` (`66 0F 6E /r`) -/
+  | movdLoad (d : XReg) (m : MemOp)
   /-- One of VG's legacy SSE instructions with its source the 16 bytes at
   `m` (`movdqa`, `paddd`, `pand`, `pxor`, `pshufb`, …), in VG's encoding
   with a memory operand -/
@@ -333,6 +344,10 @@ inductive Instr
   | bzhi (d s n : Reg)
   /-- `vpxord xmm1, xmm2, xmm3` (`EVEX.128.66.0F.W0 EF /r`) -/
   | vpxordX (d a b : XReg)
+  /-- `vmovd xmm, r32` (`VEX.128.66.0F.W0 6E /r`) -/
+  | vmovd (d : XReg) (r : Reg)
+  /-- `shr r64, 0` (`REX.W C1 /5 ib`, `ib` 0): changes nothing -/
+  | shr0 (r : Reg)
   /-- `op`, its memory operand the start of the static `name`, whose words
   are `words`, by RIP-relative addressing. -/
   | rip (op : RipOp) (name : String) (words : List (BitVec 64))
@@ -399,15 +414,20 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
 * "POP" (`58+rd`): `DEST := SS:RSP; RSP := RSP + 8`; no flags are affected.
   The load, which faults outside the readable regions, then the stack
   shrinks to the new `rsp` (`moveSp`).
-* "ADD" and "SUB" of an immediate into `rsp`: VG's `alu`'s result and
+* "ADD", "SUB", and "AND" of an immediate into `rsp`: VG's `alu`'s result and
   flags, the stack pointer moved through `moveSp`.
 * "LEA" (`REX.W 8D /r`): `DEST := EffectiveAddress(SRC)`, modulo 2⁶⁴; no
   flags are affected and no memory is accessed. Into `rsp`, through
   `moveSp`. RIP-relative (`leaSym`), the static's address plus the
-  displacement.
+  displacement. With a 32-bit operand and 64-bit addresses (`lea32`), "IF
+  OperandSize = 32 and AddressSize = 64 THEN temp := EffectiveAddress(SRC);
+  DEST := temp[0:31]", which a 32-bit destination zero-extends (Vol. 1,
+  3.4.1.1: "32-bit operands generate a 32-bit result, zero-extended to a
+  64-bit result in the destination general-purpose register").
 * "NEG": `IF DEST = 0 THEN CF := 0; ELSE CF := 1; FI; DEST := [– (DEST)]`;
   "The OF, SF, ZF, AF, and PF flags are set according to the result": those
   of the subtraction `0 - DEST`.
+* "NOT": `DEST := NOT DEST`; "None" of the flags are affected.
 * "DEC": `DEST := DEST – 1`; "The CF flag is not affected. The OF, SF, ZF,
   AF, and PF flags are set according to the result": those of the
   subtraction `DEST - 1`.
@@ -436,6 +456,9 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   general-protection exception (#GP) will be generated": so it faults
   unless the address is a multiple of 16. The legacy SSE form leaves bits
   511:128 of the register unchanged (`setXmm`).
+* "MOVD" (`66 0F 6E /r`, `MOVD xmm, r/m32`) from memory: `DEST[31:0] :=
+  SRC; DEST[127:32] := 0`, bits 511:128 unchanged (`setXmm`), the doubleword
+  at the address, with no alignment required.
 * VG's legacy SSE instructions with a memory source (`xload`): as the
   register form, with the source the 16 bytes at the address; "the
   operand must be aligned on a 16-byte boundary or a general-protection
@@ -516,6 +539,12 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
 * "VPXORD" (EVEX.128 encoded version, no write mask): `DEST[i+31:i] :=
   SRC1[i+31:i] BITWISE XOR SRC2[i+31:i]`, `DEST[MAXVL-1:VL] := 0`: VG's
   VEX.128 `vpxor`, which computes the same.
+* "MOVD" (`VEX.128.66.0F.W0 6E /r`, `VMOVD xmm1, r32`): "VMOVD (VEX-encoded
+  version when src operand is a 32-bit register) DEST[31:0] := SRC[31:0];
+  DEST[MAXVL-1:32] := 0" (`setV .l128`, which also zeroes bits 255:128).
+* "SAL/SAR/SHL/SHR" (`REX.W C1 /5 ib`), a count of 0: "The count is masked
+  to 6 bits"; "If the count is 0, the flags are not affected", and the
+  shift leaves the operand as it is.
 * `rip`: VG's `vbinLoad`, `vbroadcasti128`, `vpternlogd`,
   `vbroadcasti32x4`, `vbroadcasti32x4H`, and `vmovdquLoad`, and `zbinLoad`,
   their memory operand the first 16, 32, or 64 bytes of the
@@ -544,17 +573,19 @@ def exec : Instr → State → Option State
     else (s.vg.load64 (s.vg.gpr .rsp)).bind fun v =>
       (moveSp s (s.vg.gpr .rsp + 8)).map fun s' => { s' with vg := s'.vg.setReg r v }
   | .aluRsp op v, s =>
-    if op = .add ∨ op = .sub then
+    if op = .add ∨ op = .sub ∨ op = .and then
       (VG.X86_64.exec (.alu op .rsp (.imm v)) s.vg).bind fun g =>
         moveSp { s with vg := s.vg.setFlags g.cf g.of g.zf g.sf } (g.gpr .rsp)
     else none
   | .lea d m, s => if d = .rsp then none else some { s with vg := s.vg.setReg d (s.vg.ea m) }
+  | .lea32 d m, s => if d = .rsp then none else some { s with vg := s.vg.setReg d (BitVec.setWidth 64 (BitVec.setWidth 32 (s.vg.ea m))) }
   | .leaSym d m, s => if d = .rsp then none else some { s with vg := s.vg.setReg d ((Mem.sym m).ea s.vg) }
   | .leaRsp m, s => moveSp s (s.vg.ea m)
   | .neg d, s =>
     let a := s.vg.gpr d
     let r := 0 - a
     some { s with vg := (arithFlags s.vg r (a ≠ 0) (subOverflow 0 a r)).setReg d r }
+  | .not d, s => some { s with vg := s.vg.setReg d (~~~(s.vg.gpr d)) }
   | .dec d, s =>
     let a := s.vg.gpr d
     let r := a - 1
@@ -584,6 +615,7 @@ def exec : Instr → State → Option State
   | .movdqaStore m r, s =>
     let a := s.vg.ea m
     if a.toNat % 16 = 0 then (s.vg.store128 a (s.vg.xmm r)).map fun g => { s with vg := g } else none
+  | .movdLoad d m, s => (s.vg.load32 (s.vg.ea m)).map fun v => { s with vg := s.vg.setXmm d (v.setWidth 128) }
   | .xload op d m, s =>
     let a := m.ea s.vg
     if a.toNat % 16 = 0 then (s.vg.load128 a).map fun v => { s with vg := s.vg.setXmm d (op.eval (s.vg.xmm d) v) }
@@ -665,9 +697,11 @@ def exec : Instr → State → Option State
     let v := if i < 64 then s.vg.gpr r &&& BitVec.allOnes 64 >>> (64 - i) else s.vg.gpr r
     some { s with vg := (s.vg.setFlags (some (63 < i)) (some false) (some (v == 0)) (some v.msb)).setReg d v }
   | .vpxordX d a b, s => (VG.X86_64.exec (.vop (.vbin .vpxor .l128 d a b)) s.vg).map fun g => { s with vg := g }
+  | .vmovd d r, s => some { s with vg := s.vg.setV .l128 d (((s.vg.gpr r).setWidth 32).setWidth 128) 0 }
+  | .shr0 _, s => some s
 
 /-- The addresses an instruction accesses: VG's for its own, and for the
-others the quadword a push stores or a pop loads, the bytes a `movdqa`,
+others the quadword a push stores or a pop loads, the bytes a `movdqa`, `movd`,
 `vmovdqa`, `vmovdqu8`, `vpshufd`, `pinsrb`, or `pextrb` moves, the memory operand an
 `imul`, a `mulx`, or an SSE, AVX, or AVX-512 instruction reads, or the byte a
 `prefetcht0` names, each at its start, as
@@ -677,21 +711,22 @@ def addrs : Instr → State → List Addr
   | .vg i, s => VG.X86_64.addrs i s.vg
   | .push _, s => [s.vg.gpr .rsp - 8]
   | .pop _, s => [s.vg.gpr .rsp]
-  | .movdqaLoad _ m, s | .movdqaStore m _, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
+  | .movdqaLoad _ m, s | .movdqaStore m _, s | .movdLoad _ m, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
   | .mulxD32 _ _ m, s | .vmovdqaStore _ m _, s | .pinsrb _ m _, s | .pextrb m _ _, s
   | .vmovdqu8Store m _, s | .prefetcht0 m, s | .zbinLoad _ _ _ m, s | .vmovdqu8Load _ m, s => [s.vg.ea m]
   | .vmovdqu8LoadZ _ k m, s | .vmovdqu8StoreK m k _, s => [s.vg.ea m, s.k k]
   | .xload _ _ m, s | .vmovdqaLoad _ _ m, s => [m.ea s.vg]
   | .vbinSym _ _ _ _ m, s => [(Mem.sym m).ea s.vg]
   | .rip .., _ => [0]
-  | .aluRsp .., _ | .lea .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .dec _, _ | .inc _, _
+  | .aluRsp .., _ | .lea .., _ | .lea32 .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .not _, _ | .dec _, _
+  | .inc _, _
   | .cmov .., _ | .sar .., _ | .shrd .., _ | .movPad .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
-  | .bzhi .., _ | .vpxordX .., _ => []
+  | .bzhi .., _ | .vpxordX .., _ | .vmovd .., _ | .shr0 _, _ => []
 
 /-- The CPU features beyond the baseline: VG's for its own and for the
 forms of VG's instructions here and those `rip` reads a static by, SSE4.1
-for `pinsrb`, `pextrb`, and `pextrq`, AVX for `vmovdqa` and `vpshufd`,
+for `pinsrb`, `pextrb`, and `pextrq`, AVX for `vmovdqa`, `vpshufd`, and `vmovd`,
 `mulx`'s for `mulxD32`, AVX-512 F and VL for `vpxord` of `ymm` or `xmm`
 registers, F for `vshufi64x2`, BW for `vmovdqu8` to memory, `ZOp.zbin`'s for
 `zbinLoad` and its `rip` form, `ZOp`'s for `ZVOp`'s forms, F and BW for the
@@ -725,6 +760,7 @@ def Instr.requires : Instr → List String
     ["avx512f", "avx512bw"]
   | .bzhi .. => ["bmi2"]
   | .vpxordX .. => ["avx512f", "avx512vl"]
+  | .vmovd .. => ["avx"]
   | _ => []
 
 /-- SDM Vol. 2, "CALL", near call: `RSP := RSP − 8; Memory[RSP] := RIP`
@@ -872,8 +908,8 @@ def Cond.cc : Cond → Nat
 
 /-- The bytes of an instruction at byte offset `o`: VG's encoding of its own
 (`Instr.encode`); `push` `50+rd` and `pop` `58+rd`, with `REX.B` for
-`r8`–`r15`; `aluRsp` as VG's `alu` into `rsp`; `lea`, `neg`, `dec`, `inc`,
-`cmov`, `shrd`, `movdqa`, `vmovdqa`, `vpshufd`, `pinsrb`, `pextrb`,
+`r8`–`r15`; `aluRsp` as VG's `alu` into `rsp`; `lea`, `neg`, `not`, `dec`, `inc`,
+`cmov`, `shrd`, `movdqa`, `movd`, `vmovdqa`, `vpshufd`, `pinsrb`, `pextrb`,
 `pextrq`, `imul`, `vpxord`, `vshufi64x2`, `vmovdqu8`, and the 32-bit `dec`
 as their docs give, in VG's encoder's forms (`Enc.evex`, a store's 8-bit
 displacement scaled by 64), and `xload` and `vbinSym` as VG's
@@ -911,14 +947,17 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .pextrb m r i => (Enc.ib i).bind fun b => Enc.sse 1 3 0x14 (Enc.xreg r) (.mem m) b
   | .pextrq d r i => (Enc.ib i).bind fun b => Enc.sse 1 3 0x16 (Enc.xreg r) (.reg (Enc.reg d)) b (w := true)
   | .lea d m => Enc.legacy [] true [0x8D] (Enc.reg d) (Enc.RM.mem m)
+  | .lea32 d m => Enc.legacy [] false [0x8D] (Enc.reg d) (Enc.RM.mem m)
   | .leaRsp m => Enc.legacy [] true [0x8D] (Enc.reg .rsp) (Enc.RM.mem m)
   | .neg d => Enc.legacy [] true [0xF7] 3 (Enc.RM.reg (Enc.reg d))
+  | .not d => Enc.legacy [] true [0xF7] 2 (Enc.RM.reg (Enc.reg d))
   | .dec d => Enc.legacy [] true [0xFF] 1 (Enc.RM.reg (Enc.reg d))
   | .inc d => Enc.legacy [] true [0xFF] 0 (Enc.RM.reg (Enc.reg d))
   | .sar d n => if n < 256 then Enc.legacy [] true [0xC1] 7 (Enc.RM.reg (Enc.reg d)) [n] else none
   | .shrd d r n => if n < 256 then Enc.legacy [] true [0x0F, 0xAC] (Enc.reg r) (Enc.RM.reg (Enc.reg d)) [n] else none
   | .movdqaLoad d m => Enc.sse 1 1 0x6F (Enc.xreg d) (Enc.RM.mem m)
   | .movdqaStore m r => Enc.sse 1 1 0x7F (Enc.xreg r) (Enc.RM.mem m)
+  | .movdLoad d m => Enc.sse 1 1 0x6E (Enc.xreg d) (Enc.RM.mem m)
   | .vpshufdLoad d m n => Enc.vex 1 1 false 0 0 0x70 (Enc.xreg d) (Enc.RM.mem m) [n.toNat]
   | .rip (.vbin op l d a) .. =>
     let (pp, map, c, _) := op.opc
@@ -949,6 +988,8 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .kmovq k r => Enc.vex 3 1 true 0 0 0x92 k.idx (.reg (Enc.reg r))
   | .bzhi d r n => Enc.vex 0 2 true 0 (Enc.reg n) 0xF5 (Enc.reg d) (.reg (Enc.reg r))
   | .vpxordX d a b => Enc.evex 1 1 false 0 (Enc.xreg a) 0xEF (Enc.xreg d) (.reg (Enc.xreg b))
+  | .vmovd d r => Enc.vex 1 1 false 0 0 0x6E (Enc.xreg d) (.reg (Enc.reg r))
+  | .shr0 r => Enc.legacy [] true [0xC1] 5 (Enc.RM.reg (Enc.reg r)) [0]
   | .imulMem d m => Enc.legacy [] true [0x0F, 0xAF] (Enc.reg d) (Enc.RM.mem m)
   | .movPad n d r => (Enc.legacy [] true [0x89] (Enc.reg r) (Enc.RM.reg (Enc.reg d))).map (List.replicate n 0x67 ++ ·)
   | .mulxD32 hi lo m => mulxD32Bytes hi lo m

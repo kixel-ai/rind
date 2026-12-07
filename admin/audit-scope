@@ -78,12 +78,19 @@ HOL_OWN = "HOL Light: rind-authored models and specs in its s2n-bignum fork"
 
 GEN = re.compile(r"generated source|[Gg]enerated by `?admin/")
 # rind's structured copies of aws-lc's AArch64 ChaCha20-Poly1305 and of its
-# x86_64 `poly_hash_ad_internal` and 8x square, which no importer writes:
+# x86_64 `poly_hash_ad_internal`, 8x square, and `bn_power5` and `bn_powerx5`
+# with their multiplications and postprocessing, which no importer writes:
 # `admin/prove lean` holds them to the Lean programs instead.
 HAND_ASM = (
     "rind/src/low/aarch64/chacha20poly1305/",
     "rind/src/low/x86_64/aes_cbc_vaes.s",
     "rind/src/low/x86_64/poly_hash_ad.s",
+    "rind/src/low/x86_64/mul4x_internal.s",
+    "rind/src/low/x86_64/mulx4x_internal.s",
+    "rind/src/low/x86_64/post4x_internal.s",
+    "rind/src/low/x86_64/postx4x_internal.s",
+    "rind/src/low/x86_64/power5.s",
+    "rind/src/low/x86_64/powerx5.s",
     "rind/src/low/x86_64/sqr8x_internal.s",
     "rind/src/low/x86_64/sqr8x_mont.s",
     "rind/src/low/x86_64/sqrx8x_internal.s",

@@ -396,12 +396,9 @@ IMPORTS_64 = [
         "tables": [],
         "routines": ["bn_mul_mont_nohw", "bn_mul4x_mont", "bn_mulx4x_mont"],
     },
-    # And the exponentiation's: five squarings and a multiplication by a
-    # gathered table entry in one call, for a multiple of eight words, where
-    # each routine carries the multiplication and the reduction it jumps
-    # into. The `mulx`, `adcx`, and `adox` one is its own entry, which the
-    # define below drops, along with the check of aws-lc's
-    # `OPENSSL_ia32cap_P` that picks it, as rind picks it by its own.
+    # And the exponentiation's gather increments, which rind's structured
+    # copies of `bn_power5` and `bn_powerx5` (`rind/src/low/x86_64/power5.s`
+    # and `powerx5.s`), with their multiplications and postprocessing, load.
     {
         "arch": "x86_64",
         "source": "x86_64-mont5.S",
@@ -409,36 +406,7 @@ IMPORTS_64 = [
         "perlasm": "crypto/fipsmodule/bn/asm/x86_64-mont5.pl",
         "copyright": "Copyright 2011-2016 The OpenSSL Project Authors. All Rights Reserved.",
         "tables": ["inc"],
-        "routines": ["bn_powerx5"],
-        # rind's structured copies, which `proofs/Rind/X86_64/Sqr8xInternal.lean`
-        # and `Sqrx8xInternal.lean` prove, in `rind/src/low/x86_64/sqr8x_internal.s`
-        # and `sqrx8x_internal.s`.
-        "owned": ["bn_sqr8x_internal", "bn_sqrx8x_internal"],
-        "inner": [
-            "__bn_sqrx8x_internal",
-            "__bn_sqrx8x_reduction",
-        ],
-        "carries": {"bn_powerx5": ["mulx4x_internal", "__bn_postx4x_internal"]},
-        "aliases": {"__bn_sqrx8x_internal": "bn_sqrx8x_internal"},
-        # `bn_sqrx8x_internal` loads the two scratch words after the 2n-word
-        # product, which `bn_powerx5` never writes. They reach only the
-        # overflow flag before it is cleared, so results and timing do not
-        # depend on them, but memcheck carries them into every result and
-        # fails `admin/ctgrind`; rind's copy zeroes them first, as rind's
-        # `bn_sqrx8x_mont` does.
-        "inserts": {"bn_powerx5": [("call", "__bn_sqrx8x_internal", "movdqu\t%xmm0,48(%rsp,%r9,2)")]},
-    },
-    {
-        "arch": "x86_64",
-        "source": "x86_64-mont5.S",
-        "tag": "mont5",
-        "perlasm": "crypto/fipsmodule/bn/asm/x86_64-mont5.pl",
-        "copyright": "Copyright 2011-2016 The OpenSSL Project Authors. All Rights Reserved.",
-        "cpp": ["-DMY_ASSEMBLER_IS_TOO_OLD_FOR_ADX_AVX2"],
-        "tables": ["inc"],
-        "routines": ["bn_power5"],
-        "carries": {"bn_power5": ["mul4x_internal", "__bn_post4x_internal"]},
-        "aliases": {"__bn_sqr8x_internal": "bn_sqr8x_internal"},
+        "routines": [],
     },
     # RSAZ, the exponentiation aws-lc runs for 1024-bit moduli with AVX2 but
     # without ADX. `scatter_permd` runs on through `gather_permd` and `inc`,

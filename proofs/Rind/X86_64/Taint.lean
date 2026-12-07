@@ -928,7 +928,7 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     refine ⟨rfl, ?_⟩
     have hs : aluStep op .rsp (.imm v) a =
         some ((a.flags (a.pub .rsp) (a.pub .rsp)).set .rsp (a.pub .rsp)) := by
-      rcases hop with rfl | rfl <;> simp [aluStep, srcAddr, srcVal]
+      rcases hop with rfl | rfl | rfl <;> simp [aluStep, srcAddr, srcVal]
     have hg := alu_sound hs hA (by simpa [VG.X86_64.exec] using hg₁) (by simpa [VG.X86_64.exec] using hg₂)
     have hF : AgreeV names (a.flags (a.pub .rsp) (a.pub .rsp))
         ({ s₁ with vg := s₁.vg.setFlags g₁.cf g₁.of g₁.zf g₁.sf } : Rind.X86_64.State).vg
