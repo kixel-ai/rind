@@ -64,15 +64,10 @@ theorem crypt32_append (ciph : VG.Spec.Cbc.Cipher) (t : Nat) (xs ys : List (List
       crypt32 ciph t xs ++ crypt32 ciph (ctrBlock 32 t xs.length) ys := by
   simp only [crypt32, List.length_append, List.range_add, List.map_append, List.map_map]
   rw [List.zipWith_append (by simp)]
-  apply congrArg (_ ++ ·)
-  apply congrArg (List.zipWith VG.Spec.Cbc.xor ys)
-  apply List.map_congr_left
-  intro j _
-  simp only [Function.comp_apply]
-  have hnext : ctrBlock 32 (ctrBlock 32 t xs.length) j = ctrBlock 32 t (xs.length + j) := by
+  have hnext (j : Nat) : ctrBlock 32 (ctrBlock 32 t xs.length) j = ctrBlock 32 t (xs.length + j) := by
     unfold ctrBlock
     omega
-  rw [hnext]
+  simp only [hnext, Function.comp_def]
 
 /-- One VG run agrees with the 32-bit counter for every block before the
 wrap. It may finish exactly at the wrap because the final counter is discarded. -/
@@ -89,7 +84,7 @@ theorem vgCrypt_before_wrap (ciph : VG.Spec.Cbc.Cipher) (t : Nat) (xs : List (Li
     unfold ctrBlock
     rw [Nat.mod_eq_of_lt (show t % 2 ^ 32 + j < 2 ^ 32 by omega)]
     omega
-  simp [Function.comp_def, hctr]
+  simp [hctr]
 
 /-- The schedule bytes in the wrapper's borrowed key are the ones VG reads. -/
 theorem vgCtrSchedule (alg : Algorithm) (key : List VG.Byte) (hkey : key.length = 4 * nk alg)
@@ -117,9 +112,11 @@ theorem vgCtr128_spec (alg : Algorithm) (key : List VG.Byte) (hkey : key.length 
   intro r h
   rw [h, hctr, vgCrypt_before_wrap _ _ _ (by simpa [Slice.length] using hw)]
 
-private abbrev Blocks := Slice (Std.Array U8 16#usize)
+/-- A mutable run of AES blocks. -/
+abbrev Blocks := Slice (Std.Array U8 16#usize)
 
-private def blockBytes (s : Blocks) : List (List VG.Byte) := s.val.map fun b => bvs b.val
+/-- The bytes of each block in a run. -/
+def blockBytes (s : Blocks) : List (List VG.Byte) := s.val.map fun b => bvs b.val
 
 private theorem replaceCounter (x : U128) (c : U32) :
     ((x &&& ~~~(core.convert.num.FromU128U32.from core.num.U32.MAX)) |||
@@ -139,8 +136,12 @@ private theorem runLength (c : U32) (r : Blocks) :
   have hc : c.val < 2 ^ 32 := c.hBounds
   have hw : w.val = 2 ^ 32 - c.val := by
     simp only [w, core.num.U64.wrapping_add_val_eq, core.convert.num.FromU64U32.from_val_eq]
-    change (((~~~c.bv).toNat + 1) % 2 ^ 64) = _
-    rw [BitVec.toNat_not]
+    have hnot : (~~~c).val = 2 ^ 32 - 1 - c.val := by
+      change (~~~c.bv).toNat = _
+      rw [BitVec.toNat_not]
+      rfl
+    rw [hnot, UScalar.size_def, UScalarTy.U64_numBits_eq]
+    change (2 ^ 32 - 1 - c.val + 1) % 2 ^ 64 = _
     omega
   unfold low.x86_64.aes_ctr.vg_run_len
   simp only [lift, bind_ok]
@@ -159,6 +160,7 @@ private theorem runLength (c : U32) (r : Blocks) :
     simp only [bind_ok, WP.spec_ok, core.result.Result.unwrap_or, core.cmp.impls.OrdUsize.min_val, Slice.len_val]
     rw [UScalar.max_USize_eq] at hfit
     have hr := Slice.length_ineq r
+    have hrl : r.length = r.val.length := rfl
     change min r.length Usize.max = _
     rw [Nat.min_eq_left hr, Nat.min_eq_left (by omega)]
 
@@ -197,14 +199,16 @@ theorem vgCtr32_spec (alg : Algorithm) (key : List VG.Byte) (hkey : key.length =
     simp only [decide_eq_false h0, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
     apply WP.spec_bind (runLength c rest)
     intro len hlen
+    have hrestl : rest.length = rest.val.length := rfl
     have hc : c.val < 2 ^ 32 := c.hBounds
     have hbound : len.val ≤ rest.length ∧ len.val ≤ 2 ^ 32 - c.val := by omega
     have hpos : 0 < len.val := by omega
     apply WP.spec_bind (core.slice.Slice.split_at_mut.spec rest len hbound.1)
     rintro ⟨⟨run, tail⟩, sback⟩ ⟨hr, ht, hrun, htail, hsback⟩
+    simp only at hr ht hrun htail
     have e (n : U128) : bvs (core.num.U128.to_be_bytes n).val = be128 n.val := by
       simp only [core.num.U128.to_be_bytes, Std.Array.from_val, bvs, List.map_map]
-      rw [List.map_id, toBEBytes_eq 16 rfl]
+      rw [show ((fun x : U8 => x.bv) ∘ UScalar.mk) = id from rfl, List.map_id, toBEBytes_eq 16 rfl]
       rfl
     apply WP.spec_bind (vgCtr128_spec alg key hkey k hk token _ (start c)
       (by rw [e, replaceCounter input c]) run (by
@@ -226,18 +230,20 @@ theorem vgCtr32_spec (alg : Algorithm) (key : List VG.Byte) (hkey : key.length =
     have hc' : start (core.num.U32.wrapping_add c (UScalar.cast .U32 len)) =
         ctrBlock 32 (start c) len.val := by
       simp only [start, ctrBlock, core.num.U32.wrapping_add_val_eq, UScalar.cast_val_eq]
-      change _ + (c.val + len.val % 2 ^ 32) % 2 ^ 32 = _
+      rw [UScalar.size_def, UScalarTy.U32_numBits_eq]
       omega
     apply hback _ hfull
     have hmerged : blockBytes (sback (updated, r)) = blockBytes updated ++ blockBytes r := by
       simp only [blockBytes, hs, List.map_append]
     change blockBytes updated = _ at hu
     rw [hmerged, hu, hsv, hsplit, crypt32_append, hrlen, hc']
+    rfl
   · refine ⟨hn, fun r _ h => ?_⟩
     have hstart : start (UScalar.cast .U32 input) = input.val := by
       simp only [start, UScalar.cast_val_eq]
       change input.val / 2 ^ 32 * 2 ^ 32 + input.val % 2 ^ 32 = input.val
       omega
-    simpa [hstart] using h
+    rw [hstart] at h
+    exact h
 
 end rind.x86_64

@@ -1,13 +1,21 @@
 module
 public import Rind.X86_64.AesCbcVaesRounds
+import VerifiedGarbage.Proof.AesCbc.Decrypt
+import VerifiedGarbage.Proof.AesCbc.Spec
+import VerifiedGarbage.Proof.AesCbc.X86_64.Decrypt
 import VerifiedGarbage.Proof.AesCbc.X86_64.VaesDecrypt
+import VerifiedGarbage.Proof.Cmac.Frame
+import VerifiedGarbage.Proof.Cmac.Spec
 import VerifiedGarbage.Proof.Framework.AddrArith
+import VerifiedGarbage.Proof.Framework.Offset
+import VerifiedGarbage.Proof.Framework.X86_64.Exec
 import VerifiedGarbage.Proof.Framework.X86_64.Reduce
 @[expose] public section
 
 namespace Rind.X86_64.AesCbcVaes
 
-open VG VG.X86_64 VG.Proof.Aes.X86_64.AesNi
+open VG VG.X86_64
+open VG.Proof.Aes.X86_64.AesNi hiding blk
 open VG.Proof.AesCbc.X86_64 (W R Iv Dp N S schR ivR dataR scrR blk blks iv0)
 open VG.Proof.AesCbc.X86_64.Decrypt (DataInv chaining list_getD vector_listD chaining_bytes)
 open VG.Proof.AesCbc (decrypt_getD length_decrypt getElem_blocksAt length_blocksAt bytesAt_toList)
@@ -102,7 +110,7 @@ private theorem group128_ok {s₀ : VgState} {s : Rind.X86_64.State} (hp : CbcPr
   refine WP.mono (vgBlock (VG.Proof.AesCbc.X86_64.Decrypt.finishData_ok
     (m₀ := s₀.mem) (D := Dp s₀) (n := N s₀) (c := c) (F := output s₀) (chain := chaining s₀)
     (by omega) (fun _ _ => rfl) rs 0 v.vg hnd h15 (gv ▸ hi.rdx) (by simpa using hc)
-    (by rw [fa.wr, wl, hi.wr, hp.wr]; simp) (by simpa only [mv] using hi.data) (by simpa using hx)
+    (by rw [fa.wr, wl, hi.wr, hp.wr]; simp) (by simpa only [mv, Nat.add_zero] using hi.data) (by simpa using hx)
     (fun k hk => by
       have he := ha _ (List.getElem_mem hk)
       rw [ml, gl, schedule_eq hp hi, hl k hk, addr k, hi.data _ (by omega), ite_eq_right (by omega)] at he
@@ -142,32 +150,34 @@ private theorem group256_ok {s₀ : VgState} {s : Rind.X86_64.State} (hp : CbcPr
     (m₀ := s₀.mem) (D := Dp s₀) (n := N s₀) (c := c) (F := output s₀) (chain := chaining s₀)
     (by omega) (fun _ _ => rfl) regs8 0 v.vg hnd (by decide) (by decide) (gv ▸ hi.rdx)
     (by change c + 16 ≤ N s₀; exact hc) (by rw [fa.wr, wl, hi.wr, hp.wr]; simp)
-    (by simpa only [mv] using hi.data) (by simpa using hx) (fun k hk l hl' => by
+    (by simpa only [mv, Nat.mul_zero, Nat.add_zero] using hi.data) (by simpa using hx) (fun k hk l hl' => by
       have hk' : k < 8 := hk
       have he := ha _ (List.getElem_mem hk) l hl'
       rw [ml, gl, schedule_eq hp hi, hl k hk l hl', addr k l, hi.data _ (by omega), ite_eq_right (by omega)] at he
       simpa using combine_block he))) fun t ⟨hd, hchain, hf, hg, hr, hw, _⟩ => ?_
   rw [mv] at hf
   exact hQ t (hi.afterStores hc (hg.trans gv) (hr.trans (fa.rd.trans rl)) (hw.trans (fa.wr.trans wl))
-    hf (by simpa using hd) (by simpa using hchain))
+    hf (by simpa [regs8] using hd) (by simpa [regs8] using hchain))
 
 private theorem setup_ok (s : Rind.X86_64.State) (hp : CbcPre s.vg) :
     WP Rind.X86_64.isa (.block setup) s fun t =>
       Inv s.vg 0 0 t.vg ∧ t.vg.cf = some (decide (N s.vg < 16)) := by
-  have hin : InRegions (s.vg.rd ++ s.vg.wr) (Iv s.vg) 16 := by
+  have hin : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rdx) 16 := by
     rw [hp.wr]
     exact ⟨ivR s.vg, by simp, Region.contains_self _ _⟩
-  refine vgBlock (s := s) (xs :=
+  have haz (p : Addr) : p + BitVec.ofInt 64 0 = p := by bv_omega
+  refine vgBlock (s := s) (Q := fun t => Inv s.vg 0 0 t ∧ t.cf = some (decide (N s.vg < 16))) (xs :=
     [.mov .r11 (.reg .rdx), .mov .rdx (.reg .rcx), .mov .rcx (.reg .r8), .movdquLoad .xmm15 (at_ .r11 0),
      .mov .r10 (.reg .rsi), .alu .add .r10 (.reg .r10), .alu .add .r10 (.reg .r10),
      .alu .add .r10 (.reg .r10), .alu .add .r10 (.reg .r10), .alu .add .r10 (.reg .rdi), .alu .cmp .rcx (.imm 16)]) ?_
   apply WP.of_runBlock
   simp only [runBlock_cons, runStep_some, runBlock_nil, VG.X86_64.isa, VG.X86_64.exec, readSrc, execAlu,
     arithFlags, VG.X86_64.State.setFlags, VG.X86_64.State.setReg, at_, VG.X86_64.State.ea,
-    VG.X86_64.State.load128, reduceCtorEq, ↓reduceIte, BitVec.add_zero, hin,
+    VG.X86_64.State.load128, VG.X86_64.State.setXmm, reduceCtorEq, ↓reduceIte, haz, hin,
     Option.map_some, Option.bind_some, Option.some.injEq, exists_eq_left']
   refine ⟨⟨Nat.zero_le _, rfl, rfl, ?_, rfl, ?_, ?_, rfl, ?_, Frame.refl _ _, rfl, rfl⟩, rfl⟩
-  · change _ = W s.vg + BitVec.ofNat 64 (16 * (s.vg.gpr .rsi).toNat)
+  · change _ = s.vg.gpr .rdi + BitVec.ofNat 64 (16 * (s.vg.gpr .rsi).toNat)
+    simp only [ite_true]
     bv_omega
   · simp [blk]
   · simp [N]
@@ -191,7 +201,9 @@ private theorem advance_ok {s₀ : VgState} {s : Rind.X86_64.State} {c g : Nat}
   have haddr : blk s₀ c + BitVec.ofNat 64 (16 * g) = blk s₀ (c + g) := by
     simp only [blk]
     exact Offset.add_add_eq _ (by omega)
-  refine vgBlock (s := s) (xs := [.alu .add .rdx (.imm (BitVec.ofNat 32 (16 * g))),
+  refine vgBlock (s := s)
+    (Q := fun t => Inv s₀ (c + g) (c + g) t ∧ t.cf = some (decide (N s₀ - (c + g) < g)))
+    (xs := [.alu .add .rdx (.imm (BitVec.ofNat 32 (16 * g))),
     .alu .sub .rcx (.imm (BitVec.ofNat 32 g)), .alu .cmp .rcx (.imm (BitVec.ofNat 32 g))]) ?_
   apply WP.of_runBlock
   simp only [reduceCtorEq, ↓reduceIte, runBlock_cons, runStep_some, runBlock_nil, VG.X86_64.isa, VG.X86_64.exec,
@@ -239,12 +251,13 @@ private theorem wide_ok {s₀ : VgState} {s : Rind.X86_64.State} {p : Nat} {body
 private theorem exit16_ok {s₀ : VgState} {s : Rind.X86_64.State} {c : Nat} (hi : Inv s₀ c c s.vg) :
     WP Rind.X86_64.isa (.block [.vg (.vop .vzeroupper), .vg (.alu .cmp .rcx (.imm 8))]) s fun t =>
       Inv s₀ c c t.vg ∧ t.vg.cf = some (decide (N s₀ - c < 8)) := by
-  refine vgBlock (s := s) (xs := [.vop .vzeroupper, .alu .cmp .rcx (.imm 8)]) ?_
+  refine vgBlock (s := s) (Q := fun t => Inv s₀ c c t ∧ t.cf = some (decide (N s₀ - c < 8)))
+    (xs := [.vop .vzeroupper, .alu .cmp .rcx (.imm 8)]) ?_
   apply WP.of_runBlock
   have e8 : BitVec.signExtend 64 (8 : BitVec 32) = 8 := by decide
   simp only [runBlock_cons, runStep_some, runBlock_nil, VG.X86_64.exec, execAlu, readSrc, reduceVOpExec,
     arithFlags, VG.X86_64.State.setFlags, VG.X86_64.isa, e8, Option.bind_some, Option.some.injEq, exists_eq_left']
-  refine ⟨hi, ?_⟩
+  refine ⟨⟨hi.le, hi.rdi, hi.rsi, hi.r10, hi.r11, hi.rdx, hi.rcx, hi.chain, hi.data, hi.frame, hi.rd, hi.wr⟩, ?_⟩
   rw [hi.rcx, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have hn : N s₀ < 2 ^ 64 := (s₀.gpr .r8).isLt; omega)]
   rfl
 
@@ -253,11 +266,13 @@ private theorem blocks1_ok {s₀ : VgState} {s : Rind.X86_64.State} (hp : CbcPre
     WP Rind.X86_64.isa blocks1 s fun t =>
       Inv s₀ (c + 1) (c + 1) t.vg ∧ t.vg.zf = some (decide (N s₀ - (c + 1) = 0)) := by
   refine group128_ok hp [.xmm0] (.inr rfl) hc hi _ fun u hu => ?_
-  refine vgBlock (s := u) (xs := [.alu .add .rdx (.imm 16), .alu .sub .rcx (.imm 1)]) ?_
+  refine vgBlock (s := u)
+    (Q := fun t => Inv s₀ (c + 1) (c + 1) t ∧ t.zf = some (decide (N s₀ - (c + 1) = 0)))
+    (xs := [.alu .add .rdx (.imm 16), .alu .sub .rcx (.imm 1)]) ?_
   apply WP.of_runBlock
   have hn : N s₀ < 2 ^ 64 := (s₀.gpr .r8).isLt
-  have hsub : BitVec.ofNat 64 (N s₀ - c) - 1 = BitVec.ofNat 64 (N s₀ - (c + 1)) := by bv_omega
-  have haddr : blk s₀ c + 16 = blk s₀ (c + 1) := by
+  have hsub : BitVec.ofNat 64 (N s₀ - c) - 1#64 = BitVec.ofNat 64 (N s₀ - (c + 1)) := by bv_omega
+  have haddr : blk s₀ c + 16#64 = blk s₀ (c + 1) := by
     simpa only [blk] using Offset.add_add_eq (Dp s₀) (b := 16) (c := 16 * (c + 1)) (by omega)
   simp only [runBlock_cons, runStep_some, runBlock_nil, VG.X86_64.exec, execAlu, readSrc, arithFlags,
     VG.X86_64.State.setFlags, VG.X86_64.State.setReg, VG.X86_64.isa, reduceCtorEq, ↓reduceIte,
@@ -277,9 +292,10 @@ private theorem tail_ok {s₀ : VgState} {s : Rind.X86_64.State} (hp : CbcPre s�
     simp only [runBlock_cons, runStep_some, runBlock_nil, VG.X86_64.exec, execAlu, readSrc, arithFlags,
       VG.X86_64.State.setFlags, VG.X86_64.isa, hi.rcx, BitVec.and_self, Option.bind_some,
       Option.some.injEq, exists_eq_left']
-    exact ⟨hi, by rw [Ecb.beq_ofNat_zero' (by omega)]⟩
+    exact ⟨⟨hi.le, hi.rdi, hi.rsi, hi.r10, hi.r11, hi.rdx, hi.rcx, hi.chain, hi.data, hi.frame, hi.rd, hi.wr⟩,
+      by rw [Ecb.beq_ofNat_zero' (by omega)]⟩
   refine WP.seq (WP.mono (vgBlock ht) fun u ⟨hu, hz⟩ => ?_)
-  refine WP.seq (WP.mono (Q := fun t => Inv s₀ (N s₀) (N s₀) t.vg) ?_ hQ)
+  refine WP.seq (WP.mono (Q := fun t : Rind.X86_64.State => Inv s₀ (N s₀) (N s₀) t.vg) ?_ hQ)
   have hle := hu.le
   refine WP.ite _ (by exact hz) (fun h => ?_) (fun h => ?_)
   · have he := of_decide_eq_true h
@@ -305,9 +321,15 @@ private theorem block_bytes (s₀ : VgState) (key : List Byte) (hk : InvKeySched
     (output s₀ k).toList = (Spec.Cbc.decrypt (Spec.Cbc.aesInv key) (iv0 s₀) (blks s₀)).getD k [] := by
   rw [decrypt_getD _ _ _ k (by rwa [length_blocksAt]), list_getD (by rwa [length_blocksAt]),
     getElem_blocksAt (hk := hn), ← chaining_bytes _ _ (Nat.le_of_lt hn)]
+  have hst : stateAt s₀.mem (blk s₀ k) =
+      Vector.ofFn fun i : Fin 16 => (bytesAt s₀.mem (blk s₀ k) 16).getD i 0 := by
+    apply Vector.ext
+    intro i hi
+    rw [Vector.getElem_ofFn, bytesAt_toList, vector_listD _ _ hi]
+    simp [Vector.getD, hi]
   have he : (eqInvCipher (R s₀) (schedule s₀) (stateAt s₀.mem (blk s₀ k))).toList =
       Spec.Cbc.aesInv key (bytesAt s₀.mem (blk s₀ k) 16) := by
-    rw [schedule, hk.2.2, hk.2.1]
+    rw [hst, schedule, hk.2.2, hk.2.1]
     exact Rind.Spec.Cbc.eqInvCipher_aesInv key _ hk.1
   rw [← he]
   apply VG.Proof.Cmac.ext16 (by simp) (by simp [Spec.Cbc.xor])
@@ -358,15 +380,12 @@ private theorem finish_ok {s₀ : Rind.X86_64.State} {s : Rind.X86_64.State} (hp
       (hi.frame a (by simpa using fun h => hp.data_scr a h ha)))
 
 private theorem CbcPre.of_contract {s : Rind.X86_64.State} (h : contract.pre s) : CbcPre s.vg := by
-  rcases h with ⟨_, hr, hw, hp, _, hwrap, hn⟩
-  change ([(schR s.vg, false), (ivR s.vg, true), (dataR s.vg, true), (scrR s.vg, true)] :
-    List (Region × Bool)).Pairwise (fun a b => (a.2 || b.2) → a.1.Disjoint b.1) at hp
-  simp only [List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-    Bool.false_or, Bool.true_or, Bool.coe_true, true_implies, List.pairwise_nil, and_true] at hp
-  refine ⟨hr, hw, hp.1.2.1, hp.2.1.1, hp.2.1.2, hp.2.2, ?_, hn⟩
-  apply hwrap (dataR s.vg, true)
-  change (dataR s.vg, true) ∈ [(schR s.vg, false), (ivR s.vg, true), (dataR s.vg, true), (scrR s.vg, true)]
-  simp
+  have h' : (Rind.Spec.Cbc.aesDecryptInvContract VG.X86_64.abi).pre s.vg := h
+  sig_pre [Rind.Spec.Cbc.aesDecryptInvContract, VG.Spec.Cbc.aesSig, VG.X86_64.abi, VG.X86_64.argRegs] at h'
+  sig_split h'
+  have hm : (s.vg.gpr .r8).toNat * 16 = 16 * N s.vg := Nat.mul_comm _ _
+  simp only [hm] at *
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, by omega, h'⟩ <;> assumption
 
 /-- The body emitted for rind's VAES kernel meets the CBC decryption contract. -/
 theorem correct (s : Rind.X86_64.State) (h : contract.pre s) :

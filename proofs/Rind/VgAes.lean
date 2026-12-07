@@ -274,10 +274,9 @@ theorem invExpandKey_eq (alg : Algorithm) (raw : List (BitVec 8)) (hlen : raw.le
   simp only [leSeqQuad32ToBytes, List.flatMap_def] at hkey
   rw [hkey]
   have he : (j = 0 ∨ j = nr alg) ↔ (nr alg - j = 0 ∨ nr alg - j = nr alg) := by omega
-  rw [← he]
-  split
-  · rfl
-  · rw [state_of_bytes, state_invMixColumns, state_toList]
+  by_cases h : j = 0 ∨ j = nr alg
+  · rw [ite_eq_left h, ite_eq_left (he.mp h)]
+  · rw [ite_eq_right h, ite_eq_right (mt he.mpr h), state_of_bytes, state_invMixColumns, state_toList]
 
 private def invSboxesAgree (lo : Nat) : Bool :=
   (List.range' lo 16).all fun n =>
@@ -318,7 +317,7 @@ private theorem invSboxesAgree_all : ∀ i < 16, invSboxesAgree (16 * i) = true
 private theorem invSbox_eq_vg (b : BitVec 8) : VG.Spec.Aes.invSbox b = invSbox b := by
   have hb := b.isLt
   have h := List.all_eq_true.mp (invSboxesAgree_all (b.toNat / 16) (by omega)) b.toNat
-    (List.mem_range'.mpr (by omega))
+    (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
   simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq, beq_iff_eq, invSbox_eq] using h
 
 private theorem state_invSubBytes (x : Quad32) : VG.Spec.Aes.invSubBytes (state x) = state (invSubBytes x) := by
@@ -354,9 +353,13 @@ private theorem state_eqInvCipher (alg : Algorithm) (dw : List Quad32) (x : Quad
         List.take_add_one (i := n), List.foldl_append]
       simp only [List.getElem?_drop, Nat.add_comm 1 n,
         List.getElem?_eq_getElem (show n + 1 < rev.length by omega), Option.toList_some,
-        List.foldl_cons, List.foldl_nil, getElem!_pos rev _ (by omega), eqInvRound]
+        List.foldl_cons, List.foldl_nil, eqInvRound]
+      rw [getElem!_pos rev (n + 1) (by omega)]
+  have hnr : nr alg = nr alg - 1 + 1 := by cases alg <;> rfl
   rw [Rind.Spec.Cbc.eqInvCipher, roundKey_eq rev _ (by omega), state_addRoundKey, hkeysAt _ (by omega),
-    Nat.sub_zero, hr _ (by omega), reverse_slice _ hkeys, ← eqInvRounds_foldl _ _ _ (by omega),
+    Nat.sub_zero, hr _ (by omega), reverse_slice _ hkeys]
+  conv_lhs => rw [show dw.take (nr alg) = dw.take (nr alg - 1 + 1) from congrArg (dw.take ·) hnr]
+  rw [← eqInvRounds_foldl _ _ _ (by omega),
     state_invShiftRows, state_invSubBytes, invSubBytes_invShiftRows, roundKey_eq rev _ (by omega),
     state_addRoundKey, hkeysAt _ (by omega), Nat.sub_self]
   rfl

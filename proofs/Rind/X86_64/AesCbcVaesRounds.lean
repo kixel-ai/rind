@@ -168,6 +168,10 @@ private theorem cmpRsi_ok (lanes : Nat) (regs : List XReg) (s : Rind.X86_64.Stat
   rw [WP.block_cons_iff]
   exact ⟨_, rfl, WP.block_nil ⟨rfl, ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ => rfl⟩, fun _ _ => rfl⟩⟩
 
+private theorem pair_flatMap (dec : MemOp → List Instr) (a b : Nat) :
+    dec (middle a) ++ dec (middle b) = [a, b].flatMap fun j => dec (middle j) := by
+  simp
+
 private def extra (nr : Nat) : List Nat :=
   if nr = 10 then [] else if nr = 12 then [11, 10] else [13, 12, 11, 10]
 
@@ -194,19 +198,22 @@ private theorem extraRounds_ok {lanes : Nat} {regs : List XReg} {nr : Nat}
     · have he : nr = 12 := of_decide_eq_true h
       subst nr
       refine WP.block_nil ?_
+      rw [pair_flatMap]
       refine WP.mono (middleRun_ok hDec [11, 10] u (by decide) (hfu.keyReadable hk) (by rwa [hfu.gpr]))
         fun t ⟨ht, hft⟩ => ⟨fun b hb l hl => ?_, hfu.trans hft⟩
-      simpa only [extra, reduceCtorEq, ↓reduceIte, hfu.keyWord_eq, hu] using ht b hb l hl
+      simpa only [show extra 12 = [11, 10] from rfl, hfu.keyWord_eq, hu] using ht b hb l hl
     · have hn' : nr ≠ 12 := of_decide_eq_false h
       have he : nr = 14 := by omega
       subst nr
+      rw [pair_flatMap]
       refine WP.mono (middleRun_ok hDec [13, 12] u (by decide) (hfu.keyReadable hk) (by rwa [hfu.gpr]))
         fun v ⟨hv, hfv⟩ => ?_
       have hf := hfu.trans hfv
+      rw [pair_flatMap]
       refine WP.mono (middleRun_ok hDec [11, 10] v (by decide) (hf.keyReadable hk) (by rwa [hf.gpr]))
         fun t ⟨ht, hft⟩ => ⟨fun b hb l hl => ?_, hf.trans hft⟩
-      simp only [ht b hb l hl, hf.keyWord_eq, hv b hb l hl, hfu.keyWord_eq, hu]
-      rfl
+      rw [show extra 14 = [13, 12] ++ [11, 10] from rfl, List.foldl_append, ht b hb l hl, hv b hb l hl]
+      simp only [hf.keyWord_eq, hfu.keyWord_eq, hu]
 
 private theorem roundsWord_ok {lanes : Nat} {regs : List XReg} {nr : Nat}
     {pre dec decLast : MemOp → List Instr} (hPre : RoundOp lanes regs .pxor pre)
@@ -242,13 +249,14 @@ private theorem roundsWord_ok {lanes : Nat} {regs : List XReg} {nr : Nat}
   have hfx' := hfw'.trans hfx
   refine WP.mono (keyOpAt_ok hLast (hfx'.keyReadable hk) (Nat.le_refl _) last
     (by rw [last_ea, hfx'.gpr, hr])) fun t ⟨ht, hft⟩ => ⟨fun b hb l hl => ?_, hfx'.trans hft⟩
-  rw [ht b hb l hl, hfx'.keyWord_eq, hx b hb l hl, hw b hb l hl, hfw'.keyWord_eq,
-    hf.keyWord_eq, hv, hu b hb l hl, ← List.foldl_append]
+  rw [ht b hb l hl, hx b hb l hl, hw b hb l hl, hv, hu b hb l hl]
+  simp only [hfx'.keyWord_eq, hfw'.keyWord_eq, hf.keyWord_eq]
+  rw [← List.foldl_append]
   have indices : ((extra nr ++ tail).map (nr - ·)) = (List.range (nr - 1)).map (· + 1) := by
     rcases hnr with rfl | rfl | rfl <;> decide
   have step := congrArg (fun js => js.foldl (fun a j => XBinOp.eval .aesdec a (keyWord s.vg j))
     (XBinOp.eval .pxor (s.vg.lane b l) (keyWord s.vg 0))) indices
-  simp only [List.foldl_map, Function.comp_def] at step
+  simp only [List.foldl_map] at step
   rw [step]
   rfl
 

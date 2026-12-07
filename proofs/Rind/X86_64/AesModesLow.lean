@@ -502,9 +502,11 @@ private theorem counterBlock_eq (iv : Std.Array U8 16#usize) (i : Nat) :
     intro j _ hj
     simp only [List.getElem_map, List.getElem_range]
     apply BitVec.eq_of_toNat_eq
-    simpa [ht, hj] using ofBe_digit tail j hj
+    have hd := ofBe_digit tail j hj
+    rw [getElem!_pos tail j hj] at hd
+    simpa [ht] using hd
   have hiv : bytes = nonce ++ be32 (ofBe tail) := by rw [hb]; exact (List.take_append_drop _ _).symm
-  change aesCtr32Block (leBytesToQuad32 bytes) i = _
+  change aesCtr32Block (leBytesToQuad32 bytes) i = leBytesToQuad32 (be128 (ctrBlock 32 (ofBe bytes) i))
   rw [hiv, aesCtr32Block_bytes _ hn _ _ hc, be128_ctrBlock _ hn]
 
 /-- The hardware dispatch implements the same CTR32 transformation in either branch. -/
@@ -517,27 +519,26 @@ theorem hw_ctr_dispatch_spec (alg : Algorithm) (key : List (BitVec 8)) (hkey : k
         aesHwEncrypt (hwRoundKeys k) (aesCtr32Block (loadBytes ivec.val) i) ⦄ := by
   obtain ⟨hs, he⟩ := hw_key_schedule hk hr
   unfold low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr32.ctr32
+  dsimp only
   split
   · simp only [low.x86_64.cpu.HaveVaesForVgAesCtr.check, bind_ok]
     split
     · exact hw_ctr32_spec k ivec blocks hs hlinux hn
-    · rename_i token
+    · rename_i token _
       apply WP.spec_mono (vgCtr32_spec alg key hkey k hk token ivec blocks hn)
       intro r h
-      change r.val.map (fun b => bvs b.val) = _ at h
-      have hl : r.length = blocks.length := by
-        have e := congrArg List.length h
-        simpa [Slice.length] using e
-      refine ⟨hl, fun i hi => ?_⟩
-      have hh := congrArg (fun l : List (List (BitVec 8)) => l[i]!) h
-      rw [getElem!_pos _ _ (by simpa [← Slice.length, hl] using hi),
-        getElem!_pos _ _ (by simpa [← Slice.length] using hi)] at hh
+      simp only [blockBytes] at h
+      have hl' : r.val.length = blocks.val.length := by simpa using congrArg List.length h
+      refine ⟨hl', fun i hi => ?_⟩
+      have hi' : i < blocks.val.length := hi
+      have hri : i < r.val.length := by omega
+      have hh := List.getElem_of_eq h (by simpa using hri)
       simp only [crypt32, List.getElem_zipWith, List.getElem_map, List.getElem_range] at hh
-      rw [← getElem!_pos r.val i (by rw [← Slice.length, hl]; exact hi),
-        ← getElem!_pos blocks.val i hi] at hh
-      rw [loadBytes, hh, rind.vale.vg.aes_eq alg key _ hkey (length_be128 _), VG.Spec.Cbc.xor,
+      rw [getElem!_pos r.val i hri, getElem!_pos blocks.val i hi']
+      rw [loadBytes, show List.map (fun x : U8 => x.bv) r.val[i].val = bvs r.val[i].val from rfl, hh, rind.vale.vg.aes_eq alg key _ hkey (length_be128 _), VG.Spec.Cbc.xor,
         leBytesToQuad32_xor _ _ (by simp) (by simp [aesBlock, leQuad32ToBytes]),
-        aesBlock, leBytesToQuad32_leQuad32ToBytes', ← he, counterBlock_eq] <;> rfl
+        aesBlock, leBytesToQuad32_leQuad32ToBytes', ← he, counterBlock_eq]
+      rfl
   · exact hw_ctr32_spec k ivec blocks hs hlinux hn
 
 /-- `ctr::blocks` on the AES-NI key XORs byte `j` with byte `j % 16` of the
@@ -557,7 +558,6 @@ theorem ctr_blocks_spec (alg : Algorithm) (key : List (BitVec 8)) (hkey : key.le
   have hcl : counter.val < 2 ^ 32 := counter.hBounds
   have hil : inout.val.length = inout.length := rfl
   unfold low.generic.ctr.blocks
-  simp only [low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr32]
   step*
   step with hw_ctr_dispatch_spec alg key hkey hk hs hr hlinux _ _
   step*
@@ -715,7 +715,7 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
   · simp only [low.x86_64.cpu.HaveVaesForAesCbc.check, bind_ok]
     split
     · exact hlegacy
-    · rename_i token
+    · rename_i token _
       have hk' : key.length = 16 ∨ key.length = 24 ∨ key.length = 32 := by
         rw [hkey]; cases alg <;> decide
       have hround : vaesCbcRounds hw = VG.Spec.Aes.rounds (key.length / 4) := by
@@ -723,7 +723,7 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
       have hschedule : vaesCbcSchedule hw =
           Rind.Spec.Cbc.invExpandKey (vaesCbcRounds hw) (VG.Spec.Aes.expandKey key) := by
         rw [hround, rind.vale.vg.invExpandKey_eq alg key hkey]
-        cases hw <;> rcases hwk with ⟨rfl, h⟩ <;> simp [vaesCbcSchedule, h, leSeqQuad32ToBytes]
+        cases hw <;> rcases hwk with ⟨rfl, h⟩ <;> simp [vaesCbcSchedule, ← h, leSeqQuad32ToBytes]
       apply WP.spec_mono (vaes_cbc_decrypt_spec hw token iv blocks hbuild hfit key hk' hround hschedule)
       intro r h
       have bytes (s : CbcBlocks) : (cbcBlockBytes s).flatten = s.val.flatMap (fun b => bvs b.val) := rfl
@@ -733,8 +733,9 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
         rw [← hbs]
         intro b hb
         obtain ⟨a, _, rfl⟩ := List.mem_map.mp hb
-        simp [bvs]
+        simp [rind.spec.bvs]
       clear hbs
+      rw [show rind.spec.bvs iv.val = bvs iv.val from rfl]
       generalize bvs iv.val = v
       induction bs generalizing v with
       | nil => simp [VG.Spec.Cbc.decrypt, cbcDecrypt]
