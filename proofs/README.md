@@ -2348,7 +2348,9 @@ which quote their dispatch, padding, and lane grouping, and which
 `SlhDsaShake.lean`'s model of `shake256_xn` over either target's kernels,
 prove that each lane is its input's SHAKE256 or SHA-256, from the four- and
 eight-way kernels' theorems above, and `SlhDsaLanes.lean` that the multilane
-`Hasher::thash` is `F`, `H`, and `T_l` of each lane. The random draws are
+`Hasher::thash` is `F`, `H`, and `T_l` of each lane. `SlhDsaShake.lean`
+models only `batch`'s copying path, since its in-place path writes the same
+digests to the same outputs. The random draws are
 hypotheses, outside the functional spec. A message is within the SHA-2
 proofs' `maxInput`, less the bytes `H_msg`, HMAC, and the API's prefix add.
 On aarch64 without the SHA-512 instructions, the SHA2 sets of security
