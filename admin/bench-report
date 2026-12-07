@@ -2,7 +2,7 @@
 """Times rind and the libraries it is compared with on the report's hosts.
 
 Usage:
-  admin/bench-report collect [--commit REV] [--host NAME]... [--out DIR]
+  admin/bench-report collect [--commit REV] [--host NAME]... [--out DIR] [--match REGEX]
   admin/bench-report weekly
   admin/bench-report render [--from DIR] [--check]
   admin/bench-report gate DIR [--previous DIR]
@@ -22,8 +22,12 @@ times in a pass each, see reservation(); on macOS the fastest cores, which
 the run frees by moving its user's other processes into the background band,
 see background_others(). It runs here for the host this is, and over ssh for the
 others. A host that is busy, unreachable, or fails is recorded and skipped,
-never measured. DIR (default `.tmp/bench-report/<commit>`) gets one
+never measured. DIR (default `.tmp/bench-report/<commit>`, with `-match`
+appended under `--match`) gets one
 `<host>.json` per host, with its CPU, OS, toolchain, and library versions.
+`--match` times only the rows whose ID REGEX matches, and no build cost, to
+refresh a few operations' numbers for `summary`; `render` refuses to import
+such a partial collection, since it would replace the host's other rows.
 
 `weekly` saves the latest weekly `bench` run's results on main, with gh, as
 the report's CPU tiers, and that run's measure of rind's bytes in
@@ -289,6 +293,14 @@ SECTIONS = [
             "mldsa65-sign/{lib}",
             "mldsa65-verify/{lib}",
             "mldsa65-load-verify/{lib}",
+            "mldsa87-keygen/{lib}",
+            "mldsa87-sign/{lib}",
+            "mldsa87-verify/{lib}",
+            "mldsa87-load-verify/{lib}",
+            "mldsa44-keygen/{lib}",
+            "mldsa44-sign/{lib}",
+            "mldsa44-verify/{lib}",
+            "mldsa44-load-verify/{lib}",
         ],
     ),
     (
@@ -1130,9 +1142,13 @@ def run(args):
         cargo,
         env,
         bench_args,
-        match=lambda i: operation_of(i) and not (reserved and EVERY_CPU.match(i)),
+        match=lambda i: operation_of(i)
+        and not (reserved and EVERY_CPU.match(i))
+        and not (args.match and not re.search(args.match, i)),
         timed=True,
     )
+    if not names:
+        fail(f"{args.host}: no report row matches {args.match!r}")
     # Beside the result, in this collection's own copy, since another may
     # share the target directory.
     listed = os.path.join(os.path.dirname(os.path.abspath(args.out)), "bench-report.benchmarks")
@@ -1224,7 +1240,9 @@ def run(args):
         **({"e_cores": timings[1]} if len(timings) > 1 else {}),
         # A cold build's wall time on a host other work keeps busy measures
         # that work, so only dedicated hosts measure build cost.
-        **({} if reserved else {"build_cost": build_cost(env, args.jobs, result["refused"])}),
+        # A partial run measures none, since it is no report refresh.
+        **({"match": args.match} if args.match else {}),
+        **({} if reserved or args.match else {"build_cost": build_cost(env, args.jobs, result["refused"])}),
     )
 
 
@@ -1294,7 +1312,7 @@ def host_script(host, work, cmd):
     return lock + f"trap 'rm -rf {w}' EXIT\n" + script
 
 
-def collect_host(host, commit, out_dir):
+def collect_host(host, commit, out_dir, match):
     out = os.path.join(out_dir, f"{host}.json")
     work = os.path.join(ROOT, ".tmp", "bench-report", "host") if is_local(host) else REMOTE_DIR
     q = shlex.quote
@@ -1317,6 +1335,9 @@ def collect_host(host, commit, out_dir):
         f"--host {q(host)} --commit {q(commit)} --jobs {HOSTS[host]['jobs']} "
         f"--target-dir ../target --out result.json"
     )
+    if match:
+        cmd += f" --match {q(match)}"
+
     # A revision older than the reservation takes its own idle-check path, and
     # one older than macOS's reserves only on Linux.
     runner = output(["git", "-C", ROOT, "show", f"{commit}:admin/bench-report"])
@@ -1358,11 +1379,13 @@ def collect(args):
     for host in hosts:
         if host not in HOSTS:
             fail(f"unknown host {host}; known: {', '.join(HOSTS)}")
-    out_dir = args.out or os.path.join(ROOT, ".tmp", "bench-report", commit[:12])
+    # A partial collection keeps its own directory, so it never replaces a full one's hosts.
+    default = commit[:12] + ("-match" if args.match else "")
+    out_dir = args.out or os.path.join(ROOT, ".tmp", "bench-report", default)
     os.makedirs(out_dir, exist_ok=True)
     # One host at a time, so no run shares a machine or a network with another.
     for host in hosts:
-        collect_host(host, commit, out_dir)
+        collect_host(host, commit, out_dir, args.match)
     print(out_dir)
 
 
@@ -1508,6 +1531,14 @@ NAMES = {
     "mldsa65-sign": "ML-DSA-65 sign",
     "mldsa65-verify": "ML-DSA-65 verify",
     "mldsa65-load-verify": "ML-DSA-65 load and verify",
+    "mldsa87-keygen": "ML-DSA-87 key generation",
+    "mldsa87-sign": "ML-DSA-87 sign",
+    "mldsa87-verify": "ML-DSA-87 verify",
+    "mldsa87-load-verify": "ML-DSA-87 load and verify",
+    "mldsa44-keygen": "ML-DSA-44 key generation",
+    "mldsa44-sign": "ML-DSA-44 sign",
+    "mldsa44-verify": "ML-DSA-44 verify",
+    "mldsa44-load-verify": "ML-DSA-44 load and verify",
     "p384-ecdh": "P-384 ECDH",
     "p384-ecdsa-sign": "P-384 ECDSA sign",
     "p384-ecdsa-verify": "P-384 ECDSA verify",
@@ -1599,7 +1630,7 @@ ALGORITHMS = [
     ("RSA", r"rsa\d+-"),
     ("ML-KEM", r"mlkem\d+-"),
     ("X-Wing", r"xwing-"),
-    ("ML-DSA", r"mldsa65-"),
+    ("ML-DSA", r"mldsa\d+-"),
     ("HPKE", r"hpke-"),
     ("Blind RSA", r"blind-rsa\d+-"),
     ("OPRF", r"v?oprf-"),
@@ -3097,7 +3128,7 @@ def report(hosts, tiers, verified, gaps, sizes=None):
 
 def import_hosts(directory):
     """Copies a collection's measured hosts into the report's data."""
-    os.makedirs(DATA_DIR, exist_ok=True)
+    measured = []
     for name in HOSTS:
         path = os.path.join(directory, f"{name}.json")
         if not os.path.exists(path):
@@ -3107,6 +3138,12 @@ def import_hosts(directory):
         if host["status"] != "ok":
             print(f"bench-report: {name}: not imported, {host['status']}: {host['reason']}", file=sys.stderr)
             continue
+        if "match" in host:
+            fail(f"{path} times only the rows matching {host['match']!r}, so it cannot replace the host's data")
+        measured.append((name, path))
+    # Only once every host passes, so a refused collection changes nothing.
+    os.makedirs(DATA_DIR, exist_ok=True)
+    for name, path in measured:
         shutil.copy(path, os.path.join(DATA_DIR, f"{name}.json"))
 
 
@@ -3334,6 +3371,7 @@ def main():
     p.add_argument("--commit", default="HEAD", help="the commit to measure (default HEAD)")
     p.add_argument("--host", action="append", help="a host to measure (default: all, in order)")
     p.add_argument("--out", help="the results directory (default .tmp/bench-report/<commit>)")
+    p.add_argument("--match", metavar="REGEX", help="time only the rows whose ID this matches, for summary")
     p.set_defaults(func=collect)
 
     p = sub.add_parser("summary", help="print a collection's rind-versus-fastest table")
@@ -3369,6 +3407,7 @@ def main():
     p.add_argument("--target-dir", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--reserve", action="store_true", help="time the benchmarks on cores reserved for them")
+    p.add_argument("--match", metavar="REGEX", help="time only the rows whose ID this matches")
     p.set_defaults(func=run)
 
     p = sub.add_parser("demote", help="run's macOS helper: keep other work in the background band")

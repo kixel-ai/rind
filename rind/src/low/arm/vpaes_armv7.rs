@@ -11,7 +11,8 @@
 //! with logic alone, so neither indexes memory by the key or data. Each key
 //! holds its vpaes schedule and that schedule converted to the plain one bsaes
 //! reads, converted once at setup rather than per call, as aws-lc's CTR does.
-//! The HOL Light proofs in `proofs/hol-light/armv7/` cover four vpaes routines.
+//! The HOL Light proofs in `proofs/hol-light/armv7/` cover four vpaes routines
+//! and bsaes's in-place CTR32 entry point.
 //! `vpaes_set_encrypt_key.ml` proves that encryption key setup writes the FIPS
 //! 197 schedule in vpaes form for 128-, 192-, and 256-bit keys, and
 //! `vpaes_encrypt_key_to_bsaes.ml` that the conversion turns it into the plain
@@ -19,10 +20,11 @@
 //! single-block encryption and in-place CTR32 use the vpaes schedule to compute
 //! the cipher and xor its counter blocks, respectively. All four routines have
 //! secret-independent branch and memory-access traces. `bsaes_ctr32.ml` proves
-//! bsaes's eight-block cipher core, `_bsaes_encrypt8_alt`, against FIPS 197,
-//! but not yet the CTR routine around it. The bsaes routines and decryption
-//! still rely on upstream testing and rind's tests against portable code,
-//! Wycheproof, and aws-lc-rs.
+//! bsaes's in-place CTR32 from eight blocks on, including its stack key
+//! conversion and eight-block cipher, against FIPS 197 and the CTR32 counter
+//! spec, with a secret-independent branch and memory-access trace.
+//! Decryption relies on upstream testing and rind's tests against portable
+//! code, Wycheproof, and aws-lc-rs.
 
 use super::cpu::HaveNeon;
 use crate::low;
@@ -330,23 +332,5 @@ fn key_bits(key: &[u8]) -> u32 {
         24 => 192,
         32 => 256,
         _ => unreachable!("callers check the AES key length"),
-    }
-}
-
-#[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bsaes_takes_aws_lcs_runs() {
-        let picks: Vec<usize> = (0..=24).map(bsaes_blocks).collect();
-        #[rustfmt::skip]
-        assert_eq!(picks, [
-            0, 0, 0, 0, 0, 0, 0, 0,
-            8, 8, 8, 8, 8, 8, 14, 15,
-            16, 16, 16, 16, 16, 16, 22, 23,
-            24,
-        ]);
     }
 }

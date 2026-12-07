@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# Superseded: kixel-ai/dotfiles' mini/ sets up the Mac mini's aarch64 queue
+# runner now, as the generic `public-linux-arm64` class, and queue-build.yml
+# no longer targets this script's `rind-queue` runner group. Nothing else uses
+# this script; it stays only until that cutover is confirmed, then goes.
+#
 # The Mac mini's aarch64 merge-queue runner, for queue-build.yml's
 # `Build aarch64 Linux` job. It runs in a tart VM, as an unprivileged guest
 # user behind a guest firewall that admits only the internet, so a group's

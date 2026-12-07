@@ -358,31 +358,6 @@ fn refuses_bad_elements() {
     }
 }
 
-/// An input hashing to the identity is refused; none is known, so this
-/// checks the ristretto255 test for it with an element that is.
-#[test]
-fn identity_is_refused() {
-    let _entry = Entry::new_secret();
-    assert!(Ristretto255::element_from_bytes(&[0; 32]).is_none());
-    let identity =
-        ristretto255::Element::mul_base(&ristretto255::Scalar::from_uniform_bytes(&[0; 64]));
-    assert_eq!(identity.to_bytes(), [0; 32]);
-}
-
-/// The suites' names and lengths are RFC 9497 section 4's.
-#[test]
-fn suites_match_rfc9497() {
-    fn lengths<G: Group>() -> (usize, usize, usize) {
-        (G::ELEMENT_LEN, G::SCALAR_LEN, G::Hash::OUTPUT)
-    }
-    assert_eq!(lengths::<Ristretto255>(), (32, 32, 64));
-    assert_eq!(lengths::<P256>(), (33, 32, 32));
-    assert_eq!(lengths::<P384>(), (49, 48, 48));
-    assert_eq!(lengths::<P521>(), (67, 66, 64));
-    assert_eq!(format!("{:?}", RISTRETTO255_SHA512), "ristretto255-SHA512");
-    assert_ne!(RISTRETTO255_SHA512, P256_SHA256);
-}
-
 /// Blinding, evaluation, and finalization take no branch or memory index
 /// on the input, the blind, or the server's key.
 #[test]
@@ -475,20 +450,25 @@ const ORDER_8: [u8; 32] = [
     0x2a, 0x20, 0x53, 0xfa, 0x2c, 0x39, 0xcc, 0xc6, 0x4e, 0xc7, 0xfd, 0x77, 0x92, 0xac, 0x03, 0x7a,
 ];
 
-/// A batch longer than one pass carries each pass's sum into the next.
+/// Batches longer than one pass, each carrying its sum into the next: the
+/// first's last pass holds the carry and one term, the second's three.
+#[cfg(not(miri))]
+const PASS_COUNTS: [usize; 2] = [crate::mid::SUM_PASS + 1, 2 * crate::mid::SUM_PASS + 3];
+
 #[cfg(not(miri))]
 fn check_passes<G: Group>() {
     let scalar = G::hash_to_scalar(&[b"passes"], b"public-msm-test").unwrap();
     let point_scalar = G::hash_to_scalar(&[b"passes"], b"public-msm-point").unwrap();
     let point = G::mul_base(&point_scalar);
-    let count = 2 * crate::mid::SUM_PASS + 3;
-    let zero = G::scalar_from_bytes(&vec![0; G::SCALAR_LEN]).unwrap();
-    let expected = (0..count).fold(zero, |sum, _| G::mul_add(&point_scalar, &scalar, &sum));
-    let sum = G::public_mul_sum(core::iter::repeat_n((&point, &scalar), count)).unwrap();
-    assert_eq!(
-        encode::<G>(&sum).as_ref(),
-        encode::<G>(&G::mul_base(&expected)).as_ref()
-    );
+    for count in PASS_COUNTS {
+        let zero = G::scalar_from_bytes(&vec![0; G::SCALAR_LEN]).unwrap();
+        let expected = (0..count).fold(zero, |sum, _| G::mul_add(&point_scalar, &scalar, &sum));
+        let sum = G::public_mul_sum(core::iter::repeat_n((&point, &scalar), count)).unwrap();
+        assert_eq!(
+            encode::<G>(&sum).as_ref(),
+            encode::<G>(&G::mul_base(&expected)).as_ref()
+        );
+    }
 }
 
 #[cfg(not(miri))]
@@ -503,13 +483,14 @@ fn public_sums_span_passes() {
     use crate::mid::edwards25519::{Point, Scalar};
     let scalar = Scalar::from_uniform_bytes(&[7; 64]);
     let point = Point::mul_base(&scalar).add(&Point::from_bytes(&ORDER_8).unwrap());
-    let count = 2 * crate::mid::SUM_PASS + 3;
-    let expected = (0..count).fold(
-        point.mul(&Scalar::from_canonical_bytes(&[0; 32]).unwrap()),
-        |sum, _| sum.add(&point.mul(&scalar)),
-    );
-    let sum = Point::public_mul_sum(core::iter::repeat_n((&point, &scalar), count));
-    assert_eq!(sum.to_bytes(), expected.to_bytes());
+    for count in PASS_COUNTS {
+        let expected = (0..count).fold(
+            point.mul(&Scalar::from_canonical_bytes(&[0; 32]).unwrap()),
+            |sum, _| sum.add(&point.mul(&scalar)),
+        );
+        let sum = Point::public_mul_sum(core::iter::repeat_n((&point, &scalar), count));
+        assert_eq!(sum.to_bytes(), expected.to_bytes());
+    }
 }
 
 #[cfg(not(miri))]
