@@ -4,7 +4,7 @@
 
 Every dispatch threshold left on old-pin VG data by [kixel-ai/rind#1253](https://github.com/kixel-ai/rind/pull/1253) (SVE2 ChaCha20-Poly1305, aarch64 ChaCha20 NEON/SVE2 cutoffs, and the x86_64 RSA-3072 IFMA `fp16()` gate) is re-measured at VG `7768cb5e` and either updated (with Lean dispatch proofs and `ALGORITHMS.md` synced) or documented with current numbers.
 
-Non-goals: x86_64 IFMA ChaCha20-Poly1305 dispatch (tracked in [ifma-chacha20-poly1305-dispatch](/quest/m2/speed/ifma-chacha20-poly1305-dispatch.md)).
+Non-goals: x86_64 IFMA ChaCha20-Poly1305 dispatch (tracked in [kixel-ai/rind#1526](https://github.com/kixel-ai/rind/issues/1526)).
 
 ## Plan
 
@@ -18,7 +18,3 @@ Follow-up to [kixel-ai/rind#1253](https://github.com/kixel-ai/rind/pull/1253), t
 ## Closes
 
 - [#1527](https://github.com/kixel-ai/rind/issues/1527)
-
-## Related
-
-- [x86_64 IFMA ChaCha20-Poly1305 dispatches short messages to AVX2 where it beats VG](/quest/m2/speed/ifma-chacha20-poly1305-dispatch.md) - x86_64 IFMA ChaCha20-Poly1305 dispatch split out on its own
