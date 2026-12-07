@@ -132,6 +132,11 @@ rind began as a fork of [ctz/graviola](https://github.com/ctz/graviola) and no l
 Report bugs in graviola or any other upstream rind imports, depends on, or works around as you find them, with the maintainer's OK on the text where [AGENTS.md](AGENTS.md#development) asks for it, and link each report from its `UPSTREAM.md` entry where it has one; never block on the fix.
 Report a vulnerability privately, through the upstream's security policy, and link it from `UPSTREAM.md` only once it is public.
 Each `Written for Graviola by ...` header is attribution; keep it on files that carry one.
+When copying code under narrower terms, put the upstream copyright notice and
+SPDX expression on each copy, including proof files that embed its instructions.
+Add the paths to [the license manifest](admin/upstream-licenses.toml) and put
+the same notices in any generator that writes them. `just check` and `just ci`
+check those declarations.
 
 When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
