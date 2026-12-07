@@ -240,7 +240,7 @@ restated as a work list:
    backend, ported to intrinsics.
 3. Imported assembly that runs without a proof: RSAZ, the exponentiation's
    `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
-   AES-GCM, and all of armv7's but its NEON GHASH, its NEON AES's
+   AES-GCM on macOS, and all of armv7's but its NEON GHASH, its NEON AES's
    `vpaes_set_encrypt_key`, `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
    `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
    `bsaes_ctr32_encrypt_blocks` from eight blocks on,
@@ -252,10 +252,11 @@ restated as a work list:
    rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305, the
    `.apple.s` files, whose bytes differ from the Linux build's the Lean
    proofs cover; its copies of aws-lc's x86_64 AVX2 and SSE4.1
-   seal and open, read through `admin/chacha20poly1305-x86/generate`; and its copies of
-   BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, read through
-   `admin/aes-gcm-x86/generate`. Lean proves the x86_64 copies constant-time
-   but not that they compute the AEAD or GCM.
+   seal and open, read through `admin/chacha20poly1305-x86/generate`, which
+   Lean proves constant-time but not that they compute the AEAD; and Apple's
+   build of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update
+   kernels, read through `admin/aes-gcm-x86/generate`, which Lean proves
+   constant-time and, as the Linux build emits them, GCM's GCTR and GHASH.
 4. The Lean trust base: for each restated axiom, that it is the upstream
    theorem at the pinned revision with the preconditions rind's call sites
    meet; for each hand model, that it is what the Rust it quotes does; for
