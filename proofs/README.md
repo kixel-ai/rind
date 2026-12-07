@@ -628,9 +628,10 @@ those inputs, in any worktree, restores in under a second.
   `armv7/aes_hw_decrypt.ml`, and `armv7/aes_hw_cbc_encrypt.ml` prove the
   decryption key schedule, block decryption, and CBC, encryption over the
   cipher above and decryption over `armv7/aesv8_spec.ml`'s AESD and AESIMC
-  rounds, in the form of FIPS 197's equivalent inverse cipher; no proof yet
-  shows those rounds invert the cipher, and no Lean theorem restates these
-  (https://github.com/kixel-ai/rind/issues/1465). `AES_HW_SET_ENCRYPT_KEY_SAFE`,
+  rounds. `AesHw.lean` restates those contracts and proves the decryption
+  schedule and rounds equal FIPS 197's equivalent inverse cipher. CBC's
+  next-IV writeback updates a local copy that the wrapper discards.
+  `AES_HW_SET_ENCRYPT_KEY_SAFE`,
   `AES_HW_SET_DECRYPT_KEY_SAFE`, `AES_HW_ENCRYPT_SAFE`, `AES_HW_DECRYPT_SAFE`,
   `AES_HW_CTR32_ENCRYPT_BLOCKS_SAFE`, `AES_HW_CBC_ENCRYPT_SAFE`,
   `GCM_INIT_V8_SAFE`, and `GCM_GHASH_V8_SAFE` prove that the addresses, key
@@ -1855,7 +1856,18 @@ backend, from `HeaderProtectionKey` to HACL*'s rounds, in
 HACL*'s rounds are Rust, so they are translated and proven with the rest, and
 no axiom stands in for HACL*'s proof of them. `chacha20_mask` assumes only
 `RunsChaCha20`, that the entry guard admits it, which each target's `Runs`
-implies. armv7's translation also reaches the AES-GCM API, below.
+implies.
+
+On armv7 with the crypto extension, `Rind/Armv7/AesModes.lean` proves
+`mid::aes::Aes` key expansion and block encryption against FIPS 197, and
+AES QUIC header protection against the first five bytes of the encrypted
+sample. It proves that `low::arm::aes_ctr::apply` increments the low 32
+bits in big-endian order, including wrap and a partial final block, and
+that `low::arm::aes_cbc` encrypts and decrypts whole blocks in place using
+SP 800-38A's chaining. The CBC decryption schedule comes from
+`AesHwDecKey::new`. The constructor theorems use the relevant CPU and
+entry-guard outcomes, and the CBC theorems require the buffer's byte
+length to fit in the target's 32-bit address space.
 
 The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
 `low/generic/aes_nohw.rs` in 32-bit words, is proven from the key to the
@@ -2203,10 +2215,10 @@ group of P-256's points and edwards25519's subgroup of order L, so each
 suite's `SigningPackage::new`, `SigningNonces::sign`,
 `SigningPackage::verify_share`, `SigningPackage::aggregate`,
 `PublicKey::new`, `VssCommitment::new`, `SigningShare::from_scalar`, and
-`PublicKey::verify` are proven, `aggregate` over shares that signing returns
-and `SigningPackage::new` over commitments in `ComRep`'s form, which
-`commit_with` returns beside the nonces, since `SignatureShare::new` and
-`Commitments::new`, which decode a peer's, are not yet, with the dealer and nonce commitment
+`PublicKey::verify` are proven, as are `Commitments::new` and
+`SignatureShare::new`, which decode a peer's commitments and signature share
+into the `ComRep` and `SigShareRep` forms that `SigningPackage::new`,
+`verify_share`, and `aggregate` take, and the dealer and nonce commitment
 (`deal_with`, `commit_with`) that `deal` and `SigningNonces::commit` run on
 the randomness they draw. Ed25519-SHA512's `PublicKey::verify` is RFC 8032's
 verification, by which section 6.1 has this suite's signatures verified, on
@@ -3795,7 +3807,9 @@ Beyond Lean's kernel:
   s2n-bignum AES, GHASH, GCM, and key-schedule specs they name, and
   `Rind/Armv7/AesHw.lean` rind's `armv7/aesv8_spec.ml` and
   `armv7/aes_ctr32_spec.ml`, and s2n-bignum's `aese`, `aesmc`,
-  `aes_shift_rows`, and `aes_mix_columns`.
+  `aes_shift_rows`, and `aes_mix_columns`, and `Rind/Armv7/AesInverseTables.lean`
+  s2n-bignum's `aesd`, `aesimc`, `aes_inv_shift_rows`, and the inverse
+  `MixColumns` word.
 - That `Rind/Sha2.lean` restates cryptol-specs' SHA-512, its
   `processBlock_Common` as FIPS 180-4's, `Rind/S2nSha256.lean` and
   `Rind/S2nSha512.lean` transliterate s2n-bignum's SHA-256 and SHA-512 specs,
@@ -3813,7 +3827,7 @@ Beyond Lean's kernel:
   `hkeys_reqs_pub`, with the round functions Vale's AES spec assumes read as
   FIPS 197's, the S-box and `MixColumns` irreducible; that
   `Rind/AesInverse.lean` transliterates FIPS 197's equivalent inverse cipher,
-  its inverse S-box and `InvMixColumns` opaque; and that `Rind/Aes.lean`'s header
+  its inverse S-box and `InvMixColumns` irreducible; and that `Rind/Aes.lean`'s header
   mask is RFC 9001's, `Rind/AesModes.lean`'s CTR and CBC SP 800-38A's with
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's.
 - That `Rind/X86_64/Simd.lean`'s and `Rind/Aarch64/Neon.lean`'s intrinsics

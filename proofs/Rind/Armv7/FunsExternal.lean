@@ -6,8 +6,8 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The rind functions the armv7 translation leaves opaque. No proof assumes anything
-about them beyond what each theorem takes as a hypothesis.
+The rind functions the armv7 translation leaves opaque. Proofs use their
+explicit hypotheses and the restated contracts of the assembly they call.
 -/
 
 namespace rind.armv7
@@ -93,14 +93,6 @@ value. -/
 def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value
-
-/-! AES, whose header protection no proof covers. -/
-
-opaque mid.aes.Aes.new
-  : cipher.Algorithm → Slice Std.U8 → Result (core.result.Result mid.aes.Aes error.Error)
-
-opaque mid.aes.Aes.header_protection_mask
-  : mid.aes.Aes → Array Std.U8 16#usize → Result (Array Std.U8 5#usize)
 
 /-! curve25519-dalek's X25519, whose Beneficial AI Foundation theorems
 `Rind.Armv7.Dalek` restates, and BoringSSL's NEON ladder, `ladder_neon` below,
@@ -327,6 +319,57 @@ opaque low.arm.aesv8_armx.AesHwKey.ctr32
   : low.arm.aesv8_armx.AesHwKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Slice (Array Std.U8 16#usize))
 
+/-! CBC passes the same buffer as input and output and a copy of the IV.
+The assembly's next-IV writeback goes to that copy, which dies at return.
+`admin/prove` checks the wrapper and both direction selectors:
+
+```rust
+    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+        // SAFETY: only a `HaveCryptoExt` token builds `self`.
+        unsafe { cbc(blocks, (self as *const Self).cast(), iv, 1) }
+    }
+
+    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+        // SAFETY: only a `HaveCryptoExt` token builds `self`.
+        unsafe { cbc(blocks, (self as *const Self).cast(), iv, 0) }
+    }
+
+unsafe fn cbc(blocks: &mut [[u8; 16]], key: *const u8, iv: &[u8; 16], enc: i32) {
+    // The routine leaves the next IV here; CBC callers here start afresh.
+    let mut ivec = *iv;
+    let io = blocks.as_mut_ptr().cast::<u8>();
+    // SAFETY: `io` is `size_of_val(blocks)` readable and writable bytes,
+    // which aws-lc allows to alias, and the caller vouches for `key`. The
+    // routine returns at once for fewer than 16 bytes.
+    unsafe {
+        asm_call!(unsafe extern "C" aes_hw_cbc_encrypt(
+            io,
+            io,
+            size_of_val(blocks),
+            key,
+            &mut ivec,
+            enc,
+        ))
+    }
+}
+
+```
+-/
+
+opaque low.arm.aesv8_armx.AesHwKey.cbc_encrypt
+  : low.arm.aesv8_armx.AesHwKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
+    Result (Slice (Array Std.U8 16#usize))
+
+opaque low.arm.aesv8_armx.AesHwDecKey.new
+  : Slice Std.U8 → low.arm.cpu.HaveCryptoExt → Result low.arm.aesv8_armx.AesHwDecKey
+
+opaque low.arm.aesv8_armx.AesHwDecKey.decrypt_block
+  : low.arm.aesv8_armx.AesHwDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
+
+opaque low.arm.aesv8_armx.AesHwDecKey.cbc_decrypt
+  : low.arm.aesv8_armx.AesHwDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
+    Result (Slice (Array Std.U8 16#usize))
+
 opaque low.arm.ghashv8_armx.GhashTable.Insts.CoreCloneClone.clone
   : low.arm.ghashv8_armx.GhashTable → Result low.arm.ghashv8_armx.GhashTable
 
@@ -348,6 +391,36 @@ opaque low.arm.vpaes_armv7.NeonKey.encrypt_block
 
 opaque low.arm.vpaes_armv7.NeonKey.ctr32
   : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
+    Result (Slice (Array Std.U8 16#usize))
+
+opaque low.arm.vpaes_armv7.NeonKey.cbc_encrypt
+  : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
+    Result (Slice (Array Std.U8 16#usize))
+
+opaque low.arm.vpaes_armv7.NeonDecKey.new
+  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.NeonDecKey
+
+opaque low.arm.vpaes_armv7.NeonDecKey.decrypt_block
+  : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
+
+opaque low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt
+  : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
+    Result (Slice (Array Std.U8 16#usize))
+
+/-! The modes of the portable tier reached by the backend dispatch. -/
+
+opaque low.portable.aes.AesDecKey.decrypt_block
+  : low.portable.aes.AesDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
+
+opaque low.portable.aes_ctr.apply
+  : low.portable.aes.AesKey → Array Std.U8 12#usize → U32 → Slice U8 → Result (Slice U8)
+
+opaque low.portable.aes_cbc.encrypt
+  : low.portable.aes.AesKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
+    Result (Slice (Array Std.U8 16#usize))
+
+opaque low.portable.aes_cbc.decrypt
+  : low.portable.aes.AesDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Slice (Array Std.U8 16#usize))
 
 /-! aws-lc's GHASH for NEON, whose HOL Light proofs `Rind.Armv7.GhashNeon`
