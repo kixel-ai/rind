@@ -85,10 +85,12 @@ copyright = ["Copyright (c) 2014, Google Inc."]
 files = ["proofs/hol-light/armv7/poly1305_arm.ml"]
 
 [[source]]
-# arm/aws_lc/sha256-armv4.s and arm/aws_lc/sha512-armv4.s.
+# arm/aws_lc/sha1-armv4-large.s, arm/aws_lc/sha256-armv4.s, and
+# arm/aws_lc/sha512-armv4.s.
 license = "Apache-2.0"
 copyright = ["Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/hol-light/armv7/sha1_armv4.ml",
   "proofs/hol-light/armv7/sha256_armv4.ml",
   "proofs/hol-light/armv7/sha512_armv4.ml",
 ]
