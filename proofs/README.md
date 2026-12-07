@@ -2982,6 +2982,10 @@ vector products and reduction shared by the two tails. `partial_vector`
 composes those loads with the store and the pending GHASH products.
 `Rind/X86_64/VaesUpdateAbi.lean` proves the common stack save and each
 epilogue's accumulator store and stack restore.
+`Rind/X86_64/AesGcmAvx2Bulk.lean` proves the interleaved part of both AVX2
+kernels' main loop body (`interleaved_ghash`): nine AES rounds on the eight
+counter lanes and the GHASH of the four data pairs at `rsi` (encrypting) or
+`rdi` (decrypting) from the supplied accumulator, keeping the other registers.
 [The VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers the full
 BoringSSL update contracts and their Rust composition.
 `Rind/S2nGcmAe.lean` proves s2n-bignum's SP 800-38D, `common/gcm.ml`, Vale's:

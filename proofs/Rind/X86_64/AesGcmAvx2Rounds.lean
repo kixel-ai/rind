@@ -359,7 +359,7 @@ def bulkRound (d : Int) : List Ins :=
   .vg (.vbroadcasti128 .xmm2 (m .r11 d)) ::
     (roundRegs true).map (fun r => v (.vbin .vaesenc .l256 r r .xmm2))
 
-private theorem bulkRound_run (s : S) (d : Int)
+theorem bulkRound_run (s : S) (d : Int)
     (h : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r11 d)) 16) :
     let addr := s.vg.ea (m .r11 d)
     let key := s.vg.mem.readW addr 128

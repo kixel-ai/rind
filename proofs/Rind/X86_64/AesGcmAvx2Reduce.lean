@@ -193,12 +193,12 @@ def pairLane (s : G) (r : Reg) (d : Int) (i : Nat) : Quad32 :=
 def reduceFour (x p : Nat → Quad32) : Quad32 :=
   reduceAll ((List.range 4).map fun j => (x j, p j))
 
-private theorem reduceFour_eq (x p : Nat → Quad32) :
+theorem reduceFour_eq (x p : Nat → Quad32) :
     toPoly (reduceFour x p) = ((List.range 4).map fun j => toPoly (mulModel (x j) (p j))).sum := by
   rw [reduceFour, toPoly_reduceAll, List.map_map]
   rfl
 
-private theorem xor_zero_quad (x : Quad32) : x ^^^ 0 = x := BitVec.xor_zero
+theorem xor_zero_quad (x : Quad32) : x ^^^ 0 = x := BitVec.xor_zero
 
 def bulkOffset (j : Nat) : Int := 32 * (j : Int)
 
@@ -418,7 +418,7 @@ private theorem hash_last_bulk (s : S)
       List.map_cons, List.map_nil, accum, xor_zero_quad]
 
 set_option maxRecDepth 20000 in
-private theorem eight_blocks (h c : Quad32) (b : Nat → Quad32) :
+theorem eight_blocks (h c : Quad32) (b : Nat → Quad32) :
     toPoly (reduceFour (fun j => b (2 * j) ^^^ (if j = 0 then c else 0)) (fun j => pw h (8 - 2 * j)) ^^^
       reduceFour (fun j => b (2 * j + 1)) (fun j => pw h (7 - 2 * j))) =
         ghashPoly (toPoly h) (toPoly c) ((List.range 8).map fun j => toPoly (b j)) := by
