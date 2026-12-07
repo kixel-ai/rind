@@ -6,6 +6,7 @@ public import Rind.Aarch64.Funs
 public import Rind.Spec
 public import Rind.Ed25519
 public import Rind.HolInverseMod
+public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 public import Rind.Nist
 @[expose] public section
 open Aeneas Aeneas.Std
@@ -235,6 +236,17 @@ Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` chec
 axiom bignum_montsqr_p384_spec_generated (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_montsqr_p384.bignum_montsqr_p384 z x ⦃ r =>
       (((rind.spec.wordsNat x.val) ^ 2) ≤ ((2 ^ 384) * rind.spec.p384)) → ((rind.spec.wordsNat r.val) = ((rind.spec.p384RInv * ((rind.spec.wordsNat x.val) ^ 2)) % rind.spec.p384)) ⦄
+
+/-- `BIGNUM_INVSQRT_P25519_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_invsqrt_p25519_alt.ml#L1307, whose registers `BIGNUM_INVSQRT_P25519_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_invsqrt_p25519_alt.ml#L945.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_invsqrt_p25519_spec_generated (z x : Std.Array U64 4#usize) :
+    low.aarch64.bignum_invsqrt_p25519.bignum_invsqrt_p25519 z x ⦃ r =>
+      (r.1.bv.toInt = (jacobiSym (rind.spec.wordsNat x.val) rind.spec.p25519)) ∧
+      ((rind.spec.wordsNat r.2.val) < rind.spec.p25519) ∧
+      (Even (rind.spec.wordsNat r.2.val)) ∧
+      (((jacobiSym (rind.spec.wordsNat x.val) rind.spec.p25519) = (1 : Int)) → ((Nat.ModEq rind.spec.p25519) ((rind.spec.wordsNat x.val) * ((rind.spec.wordsNat r.2.val) ^ 2)) 1)) ⦄
 
 /-- `BIGNUM_EQ_CORRECT`,
 proofs/hol-light/aarch64/bignum_eq.ml#L53.

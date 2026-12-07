@@ -167,6 +167,13 @@ file = "arm/proofs/bignum_montsqr_p384_alt.ml"
 theorem = "BIGNUM_MONTSQR_P384_ALT_SUBROUTINE_CORRECT"
 core = "BIGNUM_MONTSQR_P384_ALT_CORRECT"
 
+[[axiom]]
+name = "bignum_invsqrt_p25519_spec_generated"
+wrapper = "rind::low::aarch64::bignum_invsqrt_p25519::bignum_invsqrt_p25519"
+file = "arm/proofs/bignum_invsqrt_p25519_alt.ml"
+theorem = "BIGNUM_INVSQRT_P25519_ALT_SUBROUTINE_CORRECT"
+core = "BIGNUM_INVSQRT_P25519_ALT_CORRECT"
+
 [[vocab]]
 hol = "p_25519"
 type = "num"
@@ -714,3 +721,16 @@ lean = "(rind.spec.edExprojectiveXyzw {0} {1})"
 import = "Ed25519"
 split_pair = false
 why = "`edExprojectiveXyzw` in `Rind/Ed25519.lean` transliterates s2n-bignum's definition, `exprojective (integer_mod_ring p_25519) P (&X,&Y,&Z,&W)`, with `ring_div` as the product with `ZMod`'s inverse"
+
+[[vocab]]
+shape = "(jacobi (, ?0 p_25519))"
+type = "int"
+lean = "(jacobiSym {0} rind.spec.p25519)"
+import = "Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol"
+why = "HOL Light's `JACOBI_PRIME` gives `jacobi (a, p)` for a prime p as 0 when p divides a, 1 when a is a square mod p, and -1 otherwise, which is Mathlib's `legendreSym p a` and so its `jacobiSym a p` (`jacobiSym_eq_legendreSym`) for the prime p_25519 (`PRIME_P25519`)"
+
+[[vocab]]
+hol = "EVEN"
+type = "num->bool"
+lean = "(Even {0})"
+why = "both say the number is twice another"

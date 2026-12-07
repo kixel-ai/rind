@@ -912,6 +912,10 @@ class Axiom:
             if result and self.wrapper.return_type != "bool" and (r := app(t, "read", 2)) and r[1] == state and \
                     is_const(r[0], self.wrapper.output):
                 return self.arm_output()
+            # `ival` reads a word as two's complement, as `BitVec.toInt` does.
+            if result and self.wrapper.return_type == "u64" and self.wrapper.output == "X0" and \
+                    (i := app(t, "ival", 1)) and app(i[0], "C_RETURN", 1) == [state]:
+                return f"{self.arm_output_word()}.bv.toInt"
             if (a := app(t, "val", 1)) and a[0] in env["lengths"]:
                 return f"{env['lengths'][a[0]]}.length"
             if (bound := app(t, "!", 1)) and bound[0][0] == "L":
@@ -1629,7 +1633,9 @@ def generate(stmts, m=None):
             f"public import Rind.{lean_dir}.Funs",
             *([f"public import Rind.{lean_dir}.LinuxBuild"] if any(a.linux for a in axioms) else []),
             "public import Rind.Spec",
-            *(f"public import Rind.{name}" for name in sorted({v["import"] for v in checks if "import" in v} - {"Spec"})),
+            # A vocabulary import names a module under `Rind`, or any other in full.
+            *(f"public import {name if '.' in name else 'Rind.' + name}"
+              for name in sorted({v["import"] for v in checks if "import" in v} - {"Spec"})),
             "@[expose] public section",
             "open Aeneas Aeneas.Std",
             "",

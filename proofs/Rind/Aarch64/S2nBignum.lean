@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.Funs
-public import Rind.Aarch64.Generated.S2nBignum
+import Rind.Aarch64.Generated.S2nBignum
 public import Rind.Spec
 public import Rind.Ed25519
 import Rind.Ed25519Coords
