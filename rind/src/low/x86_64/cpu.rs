@@ -447,48 +447,43 @@ impl HaveAvx512Vl {
 pub(crate) struct HaveIfmaForVgChaCha20Poly1305(());
 
 impl HaveIfmaForVgChaCha20Poly1305 {
+    const IFMA: u32 = AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA;
+
+    #[cfg(test)]
     pub(crate) fn check() -> Option<Self> {
-        has(AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
+        has(Self::IFMA).then_some(Self(()))
     }
 
-    /// As [`check`](Self::check), but not for a seal of fewer than 800 bytes
-    /// on AMD's family 19h: of its CPUs only Zen 4 has AVX-512 IFMA, and
-    /// there aws-lc's AVX2 one pass seals those faster, by up to 1.14x (see
-    /// [`runs_vg`]).
+    /// Select the IFMA seal where it is faster than the AVX2 seal.
     pub(crate) fn check_seal(len: usize) -> Option<Self> {
-        if runs_vg(has(FAMILY_19H), len, 800) {
-            Self::check()
-        } else {
-            None
-        }
+        runs_vg(features(), len, true).then_some(Self(()))
     }
 
-    /// As [`check_seal`](Self::check_seal), for an open of fewer than 512
-    /// bytes.
+    /// Select the IFMA open where it is faster than the AVX2 open.
     pub(crate) fn check_open(len: usize) -> Option<Self> {
-        if runs_vg(has(FAMILY_19H), len, 512) {
-            Self::check()
-        } else {
-            None
-        }
+        runs_vg(features(), len, false).then_some(Self(()))
     }
 }
 
-/// Whether VG's ChaCha20-Poly1305 runs a message of `len` bytes, where it
-/// runs none on AMD's family 19h below `vg_from`. In `bench` runs on a Zen 4
-/// EPYC 9V74, VG's routines under rind's glue took 1.07 to 1.04 of aws-lc's
-/// AVX2 routine's time sealing 32 to 512 bytes and 1.05 to 1.11 opening up to
-/// 256, and 0.99 and 0.90 at 1200, so from there they run. A sweep of 16 to
-/// 16384 bytes put VG at 1.03 to 1.14 of aws-lc's through 320 bytes, both
-/// ways, but at 0.90 to 0.92 sealing 384 to 448 bytes, and opening at 1.06 to
-/// 1.13 to 448 and 0.78 to 1.00 from 512 but for 992 to 1088, up to 1.11;
-/// sealing from 800 bytes it took 0.78 to 1.05. The two codes' costs step at
-/// different blocks, which makes the crossover ragged; each limit leaves the
-/// benchmark's sizes on the faster side. Every other CPU with AVX-512 IFMA
-/// runs VG's at every length: on Granite Rapids and Zen 5 it matched or beat
-/// aws-lc's at each size measured.
-fn runs_vg(family_19h: bool, len: usize, vg_from: usize) -> bool {
-    !family_19h || len >= vg_from
+/// Select VG at the short-message crossovers in kixel-ai/rind#1526.
+/// Share the shorter cutoff across the two measured Intel generations.
+/// Keep VG if the CPU family is unknown or the AVX2 one pass cannot run.
+fn runs_vg(features: u32, len: usize, seal: bool) -> bool {
+    const IFMA: u32 = HaveIfmaForVgChaCha20Poly1305::IFMA;
+    if features & IFMA != IFMA {
+        return false;
+    }
+    const ONE_PASS_AVX2: u32 = AVX2_KERNELS | SSE41;
+    if features & ONE_PASS_AVX2 != ONE_PASS_AVX2 {
+        return true;
+    }
+    let (seal_from, open_from) = match features & (INTEL | FAMILY_19H | FAMILY_1AH) {
+        INTEL => (705, 449),
+        FAMILY_19H => (865, 577),
+        FAMILY_1AH => (321, 321),
+        _ => return true,
+    };
+    len >= if seal { seal_from } else { open_from }
 }
 
 /// Proof that the CPU has AES-NI and PCLMULQDQ, and the SSSE3 and SSE4.1
@@ -943,6 +938,25 @@ pub(crate) fn missing_cpu_feature() -> Option<&'static str> {
 mod tests {
     use super::*;
     use crate::low::abi::call;
+
+    #[test]
+    fn chacha20poly1305_dispatch_cutoffs() {
+        let both = HaveIfmaForVgChaCha20Poly1305::IFMA | AVX2_KERNELS | SSE41;
+        for (family, seal_from, open_from) in [
+            (INTEL, 705, 449),
+            (FAMILY_19H, 865, 577),
+            (FAMILY_1AH, 321, 321),
+        ] {
+            let features = family | both;
+            assert!(!runs_vg(features, seal_from - 1, true));
+            assert!(runs_vg(features, seal_from, true));
+            assert!(!runs_vg(features, open_from - 1, false));
+            assert!(runs_vg(features, open_from, false));
+            assert!(!runs_vg(features & !AVX512IFMA, usize::MAX, true));
+            assert!(runs_vg(features & !BMI2, 0, false));
+        }
+        assert!(runs_vg(both, 0, true));
+    }
 
     #[test]
     fn abi() {

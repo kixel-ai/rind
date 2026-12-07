@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! ChaCha20-Poly1305 in one pass: pyca/verified-garbage's AVX-512 IFMA
-//! routines, imported by `admin/import-vg`, where the CPU has AVX512_IFMA,
-//! at every length, since they matched or beat aws-lc's at every size
-//! measured on Zen 5 and Granite Rapids; on Zen 4, only from 800 bytes
-//! sealing and 512 opening, below which aws-lc's were faster (see
-//! `HaveIfmaForVgChaCha20Poly1305::check_seal`). Otherwise rind's structured
-//! copies of aws-lc's `chacha20_poly1305_x86_64`, which interleaves ChaCha20
-//! with Poly1305, written by `admin/chacha20poly1305-x86/generate`: its AVX2
-//! halves, `seal_avx2` and `open_avx2`, where the CPU has AVX2, and its
-//! SSE4.1 halves, `seal_sse` and `open_sse`, otherwise; CPUs with AVX-512 but
-//! no IFMA, which no measurement covered, keep the AVX2 ones too. Without
-//! SSE4.1, ChaCha20 and Poly1305 run in separate passes.
+//! routines, imported by `admin/import-vg`, run at the lengths
+//! `cpu::runs_vg` selects on CPUs with AVX-512 IFMA. Short messages use
+//! the faster AVX2 routines on Intel, Zen 4, and Zen 5.
+//! Where the selector declines IFMA, rind uses its structured copies of
+//! aws-lc's `chacha20_poly1305_x86_64`, written by
+//! `admin/chacha20poly1305-x86/generate`. It runs `seal_avx2` and
+//! `open_avx2` with the AVX2 features, or `seal_sse` and `open_sse` with
+//! SSE4.1. Without a one-pass routine, ChaCha20 and Poly1305 run in
+//! separate passes.
 //!
 //! VG proves in Lean that its routines meet RFC 8439 and take the same
 //! branches and memory addresses whatever the key, nonce, and data, but for
@@ -37,7 +35,7 @@
 //! VG's routines zero their stack scratch before returning, which AGENTS.md
 //! allows an imported proven routine: VG defines each routine with that
 //! wipe, offers none without it, and its proofs are of the instructions as
-//! emitted. Where they run, they outrun aws-lc's code with that cost included.
+//! emitted. The crossover measurements include that wipe.
 
 use super::cpu::{HaveAvx2, HaveIfmaForVgChaCha20Poly1305, HaveSse41};
 use super::vg::vg_chacha20_poly1305_open_ifma::vg_chacha20_poly1305_open_ifma;
@@ -383,16 +381,13 @@ mod tests {
         assert_eq!(crate::low::mcdt::mxcsr(), before);
     }
 
-    // The dispatch picks a path by length on Zen 4, so every length around
-    // where it switches takes it, as well as the paths above.
+    // Exercise the public-length dispatch on both sides of every cutoff.
     #[test]
     fn dispatch_matches() {
         let key = [7u8; 32];
         let nonce = [9u8; 12];
         let input: Vec<u8> = (0..1100).map(|i| (i * 13 + 5) as u8).collect();
-        for len in (0..=1100)
-            .filter(|len| len % 7 == 0 || (500..=520).contains(len) || (790..=810).contains(len))
-        {
+        for len in 0..=1100 {
             let mut sealed = input[..len].to_vec();
             let tag = separate::seal(&key, &nonce, b"aad", &mut sealed);
             let mut ours = input[..len].to_vec();
