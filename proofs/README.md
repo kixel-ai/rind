@@ -1213,6 +1213,17 @@ none, do not.
   reuses `Powerx5Head`'s frame and walk through `head_ok_of`, and
   `Power5Tail` and `Power5Square` prove the blocks and the squares.
 
+- `Rind/X86_64/RsazScatter5Proof.lean`: `rsaz_1024_scatter5_avx2_correct`,
+  that `low::x86_64::rsaz::rsaz_1024_scatter5_avx2`, aws-lc's text
+  (`RindIsa/X86_64/RsazScatter5.lean`), which RSAZ's exponentiation runs to
+  store each table entry, run from a state its `Pre` holds of, writes into
+  each of the table's 9 rows of 512 bytes, `16 i` bytes in, the low
+  doublewords of `val`'s four words for that row (`lows`), RSAZ's 29-bit
+  limbs two to a word, and changes no other byte, nor any register the
+  System V ABI keeps; and that its trace is a function of its pointers and
+  `i` (`constant_time`). `RsazAsm.lean` holds what the RSAZ routines' proofs
+  share. No axiom restates it yet: RSAZ's other routines are not proven.
+
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
   structured code (`RindIsa/X86_64/PolyHashAd.lean`), which each of rind's

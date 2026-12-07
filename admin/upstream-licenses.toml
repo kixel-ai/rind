@@ -489,7 +489,7 @@ copyright = [
   "Copyright (c) 2012, Intel Corporation. All Rights Reserved.",
   "Copyright 2013-2016 The OpenSSL Project Authors. All Rights Reserved.",
 ]
-files = ["rind/src/low/x86_64/rsaz.rs"]
+files = ["proofs/verified-garbage/RindIsa/X86_64/Rsaz*.lean", "rind/src/low/x86_64/rsaz.rs"]
 
 [[source]]
 license = "Apache-2.0"
