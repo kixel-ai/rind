@@ -1,3 +1,6 @@
+-- Copyright (c) 2015, CloudFlare Ltd.
+-- SPDX-License-Identifier: ISC
+
 /-- `[b + d]` -/
 def m (b : Reg) (d : Int) : MemOp := { base := b, disp := d }
 
