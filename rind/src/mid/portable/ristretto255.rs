@@ -87,6 +87,7 @@ impl Element {
     /// is its `ct_eq`.
     pub(crate) fn is_identity(&self) -> u64 {
         use curve25519_dalek::traits::Identity;
+        low::Entry::assert_held();
         u64::from(self.0 == RistrettoPoint::identity())
     }
 
