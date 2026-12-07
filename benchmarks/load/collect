@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Collect paired rind/competitor timings under one stated background load."""
+
+import argparse
+import contextlib
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import runpy
+import select
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+ROWS = {
+    "aes128-gcm/{lib}/16KB": ("aes_gcm", "aws-lc-rs"),
+    "ed25519-verify/{lib}": ("ed25519", "aws-lc-rs"),
+    "sha256/{lib}/16KB": ("sha2", "aws-lc-rs"),
+    "argon2id-16MiB-t1-p1/{lib}": ("argon2", "rustcrypto"),
+}
+
+
+def worker():
+    # A cache-resident buffer makes the synthetic workload reproducible. EOF
+    # on the parent's pipe also stops a worker if the collector gets SIGKILL.
+    block = bytes(65536)
+    print("ready", flush=True)
+    while not select.select([sys.stdin], [], [], 0)[0]:
+        hashlib.sha256(block).digest()
+
+
+@contextlib.contextmanager
+def workers(cpus):
+    with contextlib.ExitStack() as cleanup:
+        children = []
+        for cpu in cpus:
+            pin = ["taskset", "-c", str(cpu)] if cpu is not None else []
+            child = cleanup.enter_context(
+                subprocess.Popen([*pin, sys.executable, __file__, "worker"],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            )
+            cleanup.callback(child.stdin.close)
+            children.append(child)
+        for child in children:
+            if child.stdout.readline() != b"ready\n":
+                raise RuntimeError("load worker failed to start")
+        yield
+        if any(child.poll() is not None for child in children):
+            raise RuntimeError("load worker exited during measurement")
+
+
+def readable(path):
+    try:
+        return path.read_text().strip()
+    except (FileNotFoundError, PermissionError):
+        return None
+
+
+def energy_sources():
+    sources = {}
+    for path in sorted(Path("/sys/class/powercap").glob("*/energy_uj")):
+        name = readable(path.parent / "name")
+        if name and name.startswith("package-") and readable(path) is not None:
+            sources[str(path)] = {
+                "scope": name, "unit": "uJ", "wrap_uj": int((path.parent / "max_energy_range_uj").read_text())
+            }
+    if shutil.which("vcgencmd"):
+        pmic = subprocess.run(["vcgencmd", "pmic_read_adc"], capture_output=True, text=True)
+        if pmic.returncode == 0 and "current(" in pmic.stdout and "volt(" in pmic.stdout:
+            sources["vcgencmd pmic_read_adc"] = {"scope": "Pi PMIC rails", "units": ["A", "V"]}
+    return sources
+
+
+def snapshot(cpu, sources):
+    result = {"utc": datetime.datetime.now(datetime.timezone.utc).isoformat(), "loadavg": os.getloadavg()}
+    if cpu is None:
+        states = subprocess.check_output(["ps", "-axo", "state="], text=True)
+        result["runnable_processes"] = sum(s.strip().startswith("R") for s in states.splitlines())
+        result["thermal"] = subprocess.check_output(["pmset", "-g", "therm"], text=True).strip()
+    else:
+        result["runnable_tasks"] = int(Path("/proc/loadavg").read_text().split()[3].split("/")[0])
+        core = Path(f"/sys/devices/system/cpu/cpu{cpu}")
+        for key, path in (("clock_khz", "cpufreq/scaling_cur_freq"),
+                          ("core_throttle_count", "thermal_throttle/core_throttle_count")):
+            value = readable(core / path)
+            result[key] = int(value) if value is not None else None
+        result["temperatures_mC"] = {
+            str(p): int(value) for p in sorted(Path("/sys/class/thermal").glob("thermal_zone*/temp"))
+            if (value := readable(p)) is not None
+        }
+        if shutil.which("vcgencmd"):
+            throttle = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True)
+            if throttle.returncode == 0 and throttle.stdout.startswith("throttled="):
+                result["pi_throttle_flags"] = int(throttle.stdout.split("=", 1)[1], 16)
+    if sources:
+        result["energy_readings"] = {
+            key: subprocess.check_output(key.split(), text=True).strip() if key.startswith("vcgencmd")
+            else int(Path(key).read_text()) for key in sources
+        }
+    return result
+
+
+def placement(args, report, parser):
+    if sys.platform == "darwin":
+        if args.cpu is not None or args.sibling_busy:
+            parser.error("macOS measures host-wide load without CPU affinity")
+        available = [None] * report["cpu_count"]()
+        siblings = []
+    elif sys.platform.startswith("linux"):
+        allowed = os.sched_getaffinity(0)
+        if args.cpu not in allowed:
+            parser.error(f"select --cpu from {sorted(allowed)}")
+        core = set(report["core_siblings"](args.cpu))
+        if not core <= allowed:
+            parser.error("the benchmark core has an SMT sibling outside the allowed CPU set")
+        siblings = sorted(core - {args.cpu})
+        if args.sibling_busy and not siblings:
+            parser.error("the benchmark core has no SMT sibling")
+        available = sorted(allowed - core)
+    else:
+        parser.error("collection requires Linux or macOS")
+    return available, siblings
+
+
+def conditions(mode, percent, sibling_busy, siblings):
+    if mode == "sweep":
+        return [(p, busy) for busy in ([False, True] if siblings else [False]) for p in (0, 25, 50, 75, 100)]
+    return [(percent, sibling_busy)]
+
+
+def require_idle(report, when):
+    try:
+        report["check_idle"](when)
+    except report["Busy"] as err:
+        sys.exit(f"load experiment: {err}")
+
+
+def measure(report, swole, env, pin, named, target, bench_id, work):
+    listing, metrics = work / "name", work / "metrics.json"
+    listing.write_text(named[bench_id] + "\n")
+    metrics.unlink(missing_ok=True)
+    subprocess.run(
+        [*pin, swole, "bench", "--benchmarks", listing, "--out", metrics, "--", "-p", "rind-bench", "--bench", target],
+        env=env, check=True,
+    )
+    (sample,) = report["swole_times"](metrics)
+    if sample["id"] != bench_id or not 0 < sample["ns"] < float("inf"):
+        raise ValueError(f"unexpected timing for {bench_id}: {sample}")
+    return sample["ns"]
+
+
+def collect():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("sweep", "quiet", "stressed", "shared"))
+    parser.add_argument("--cpu", type=int, help="benchmark logical CPU (required on Linux)")
+    parser.add_argument("--percent", type=int, choices=(0, 25, 50, 75, 100), default=0)
+    parser.add_argument("--sibling-busy", action="store_true")
+    parser.add_argument("--rounds", type=int, required=True)
+    parser.add_argument("--out", type=Path, required=True, help="new JSON file for this run")
+    args = parser.parse_args()
+    if args.rounds < 1 or (args.mode == "stressed") != bool(args.percent or args.sibling_busy):
+        parser.error("use positive rounds and specify synthetic workers only in stressed mode")
+    if args.out.exists():
+        parser.error(f"{args.out} already exists")
+    out = args.out.resolve()
+    os.chdir(ROOT)
+    if sys.platform not in ("linux", "darwin"):
+        parser.error("collection requires Linux or macOS")
+    report = runpy.run_path(str(ROOT / "admin/bench-report"))
+    available, siblings = placement(args, report, parser)
+    levels = conditions(args.mode, args.percent, args.sibling_busy, siblings)
+    if args.mode != "shared":
+        require_idle(report, "before building")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    subprocess.run(["git", "diff", "--quiet", "HEAD"], check=True)
+    env = dict(os.environ)
+    env.setdefault("CARGO_TARGET_DIR", str(ROOT / ".tmp" / "load-study" / commit))
+    # Listing exercises even the libraries we do not time. Graviola requires
+    # CPU features which some Pi boards lack.
+    env["RIND_BENCH_NO_GRAVIOLA"] = "1"
+    cargo, versions, _ = report["toolchain"](env)
+    # A Git flake excludes the target directories and results under .tmp.
+    store = subprocess.check_output(["nix", "build", ".#swole", "--no-link", "--print-out-paths"], text=True).strip()
+    swole = Path(store) / "bin/swole"
+    wanted = {op.format(lib=lib) for op, (_, other) in ROWS.items() for lib in ("rind", other)}
+    bench_args = [arg for target, _ in ROWS.values() for arg in ("--bench", target)]
+    names = report["bench_names"](cargo, env, bench_args, wanted.__contains__, timed=True)
+    named = {report["bench_id"](name): name for name in names}
+    if named.keys() != wanted:
+        raise RuntimeError(f"missing benchmark IDs: {sorted(wanted - named.keys())}")
+    sensors = energy_sources()
+    result = {
+        "commit": commit, "toolchain": versions, "host": platform.node(), "model": report["cpu_model"](),
+        "os": report["os_name"](), "cpu": args.cpu, "mode": args.mode, "eligible_worker_cpus": available,
+        "smt_siblings": siblings, "build_flags": {
+            k: v for k, v in env.items()
+            if k in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "OPENSSL_ia32cap", "OPENSSL_armcap")
+            or k.startswith(("RIND_CPU_", "RIND_BENCH_"))
+        },
+        "energy_sources": sensors, "rounds": [],
+    }
+    pin = ["taskset", "-c", str(args.cpu)] if args.cpu is not None else []
+    with tempfile.TemporaryDirectory(dir=out.parent) as work:
+        for number in range(1, args.rounds + 1):
+            for percent, busy in levels if number % 2 else reversed(levels):
+                count = (len(available) * percent + 50) // 100
+                cpus = available[:count] + (siblings if busy else [])
+                if args.mode != "shared":
+                    require_idle(report, "before starting workers")
+                with workers(cpus):
+                    for op, (target, other) in ROWS.items():
+                        row = {
+                            "round": number, "operation": op, "competitor": other,
+                            "percent": percent, "sibling_busy": busy, "worker_cpus": cpus,
+                            "before": snapshot(args.cpu, sensors),
+                        }
+                        start = time.monotonic()
+                        # Bracket rind with two independent comparator timings to
+                        # expose control drift over exactly this pair's window.
+                        before, rind, after = [
+                            measure(report, swole, env, pin, named, target, op.format(lib=lib), Path(work))
+                            for lib in (other, "rind", other)
+                        ]
+                        row.update(
+                            elapsed_s=time.monotonic() - start, comparator_before_ns=before,
+                            rind_ns=rind, comparator_after_ns=after, after=snapshot(args.cpu, sensors),
+                        )
+                        result["rounds"].append(row)
+                if args.mode != "shared":
+                    require_idle(report, "after stopping workers")
+        # Publish only the complete run and never replace an existing sample.
+        staged = Path(work) / "complete.json"
+        staged.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+        os.link(staged, out)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["worker"]:
+        worker()
+    else:
+        collect()

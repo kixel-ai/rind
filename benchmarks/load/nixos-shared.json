@@ -1,0 +1,853 @@
+{
+  "commit": "70cf000e9fbbb68c858dffbddeb264b3b7eaf889",
+  "toolchain": {
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)"
+  },
+  "host": "nixos",
+  "model": "AMD Ryzen 9 5900XT 16-Core Processor",
+  "os": "NixOS 26.11 (Zokor) (Linux 6.18.63)",
+  "cpu": 0,
+  "mode": "shared",
+  "eligible_worker_cpus": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+  ],
+  "smt_siblings": [
+    16
+  ],
+  "build_flags": {
+    "RIND_BENCH_NO_GRAVIOLA": "1"
+  },
+  "energy_sources": {},
+  "rounds": [
+    {
+      "round": 1,
+      "operation": "aes128-gcm/{lib}/16KB",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:40:51.718965+00:00",
+        "loadavg": [
+          5.890625,
+          8.51220703125,
+          10.39306640625
+        ],
+        "runnable_tasks": 7,
+        "clock_khz": 4591012,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 37000
+        }
+      },
+      "elapsed_s": 5.338579425122589,
+      "comparator_before_ns": 2766.4,
+      "rind_ns": 1432.0,
+      "comparator_after_ns": 2769.6,
+      "after": {
+        "utc": "2026-12-02T11:40:57.058633+00:00",
+        "loadavg": [
+          6.7021484375,
+          8.59521484375,
+          10.3994140625
+        ],
+        "runnable_tasks": 7,
+        "clock_khz": 4616023,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 1,
+      "operation": "ed25519-verify/{lib}",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:40:57.060018+00:00",
+        "loadavg": [
+          6.7021484375,
+          8.59521484375,
+          10.3994140625
+        ],
+        "runnable_tasks": 7,
+        "clock_khz": 4590556,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 5.877476766007021,
+      "comparator_before_ns": 29026.0,
+      "rind_ns": 19517.0,
+      "comparator_after_ns": 29061.0,
+      "after": {
+        "utc": "2026-12-02T11:41:02.938522+00:00",
+        "loadavg": [
+          6.72607421875,
+          8.568359375,
+          10.380859375
+        ],
+        "runnable_tasks": 7,
+        "clock_khz": 4566133,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 1,
+      "operation": "sha256/{lib}/16KB",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:41:02.939826+00:00",
+        "loadavg": [
+          6.72607421875,
+          8.568359375,
+          10.380859375
+        ],
+        "runnable_tasks": 17,
+        "clock_khz": 4566273,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 6.055494177853689,
+      "comparator_before_ns": 7322.2,
+      "rind_ns": 7247.9,
+      "comparator_after_ns": 7305.8,
+      "after": {
+        "utc": "2026-12-02T11:41:08.996303+00:00",
+        "loadavg": [
+          6.828125,
+          8.55859375,
+          10.36767578125
+        ],
+        "runnable_tasks": 5,
+        "clock_khz": 4715881,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 1,
+      "operation": "argon2id-16MiB-t1-p1/{lib}",
+      "competitor": "rustcrypto",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:41:08.997430+00:00",
+        "loadavg": [
+          6.828125,
+          8.55859375,
+          10.36767578125
+        ],
+        "runnable_tasks": 12,
+        "clock_khz": 4715787,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 7.2695657280273736,
+      "comparator_before_ns": 6250000.0,
+      "rind_ns": 5172100.0,
+      "comparator_after_ns": 4889000.0,
+      "after": {
+        "utc": "2026-12-02T11:41:16.267565+00:00",
+        "loadavg": [
+          7.08251953125,
+          8.5830078125,
+          10.365234375
+        ],
+        "runnable_tasks": 4,
+        "clock_khz": 4715785,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 2,
+      "operation": "aes128-gcm/{lib}/16KB",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:41:16.268765+00:00",
+        "loadavg": [
+          7.08251953125,
+          8.5830078125,
+          10.365234375
+        ],
+        "runnable_tasks": 4,
+        "clock_khz": 4715999,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 6.219372137915343,
+      "comparator_before_ns": 2684.9,
+      "rind_ns": 1385.6,
+      "comparator_after_ns": 2671.3,
+      "after": {
+        "utc": "2026-12-02T11:41:22.489037+00:00",
+        "loadavg": [
+          6.681640625,
+          8.4482421875,
+          10.3017578125
+        ],
+        "runnable_tasks": 4,
+        "clock_khz": 4780704,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 2,
+      "operation": "ed25519-verify/{lib}",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:41:22.490107+00:00",
+        "loadavg": [
+          6.681640625,
+          8.4482421875,
+          10.3017578125
+        ],
+        "runnable_tasks": 4,
+        "clock_khz": 4759609,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 5.129198770970106,
+      "comparator_before_ns": 28256.0,
+      "rind_ns": 19125.0,
+      "comparator_after_ns": 28823.0,
+      "after": {
+        "utc": "2026-12-02T11:41:27.619705+00:00",
+        "loadavg": [
+          7.02783203125,
+          8.49072265625,
+          10.3056640625
+        ],
+        "runnable_tasks": 6,
+        "clock_khz": 4690879,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 2,
+      "operation": "sha256/{lib}/16KB",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:41:27.620882+00:00",
+        "loadavg": [
+          7.02783203125,
+          8.49072265625,
+          10.3056640625
+        ],
+        "runnable_tasks": 6,
+        "clock_khz": 4690502,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 4.507002726197243,
+      "comparator_before_ns": 7205.6,
+      "rind_ns": 7083.8,
+      "comparator_after_ns": 7225.9,
+      "after": {
+        "utc": "2026-12-02T11:41:32.129048+00:00",
+        "loadavg": [
+          7.10595703125,
+          8.482421875,
+          10.29296875
+        ],
+        "runnable_tasks": 7,
+        "clock_khz": 4640944,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 2,
+      "operation": "argon2id-16MiB-t1-p1/{lib}",
+      "competitor": "rustcrypto",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:41:32.130140+00:00",
+        "loadavg": [
+          7.10595703125,
+          8.482421875,
+          10.29296875
+        ],
+        "runnable_tasks": 7,
+        "clock_khz": 4640832,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 7.417989115929231,
+      "comparator_before_ns": 5544700.0,
+      "rind_ns": 6120600.0,
+      "comparator_after_ns": 5101200.0,
+      "after": {
+        "utc": "2026-12-02T11:41:39.548556+00:00",
+        "loadavg": [
+          8.05859375,
+          8.6572265625,
+          10.33984375
+        ],
+        "runnable_tasks": 6,
+        "clock_khz": 4715796,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 3,
+      "operation": "aes128-gcm/{lib}/16KB",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:41:39.549997+00:00",
+        "loadavg": [
+          8.05859375,
+          8.6572265625,
+          10.33984375
+        ],
+        "runnable_tasks": 6,
+        "clock_khz": 4715737,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 8.292835844913498,
+      "comparator_before_ns": 2733.7,
+      "rind_ns": 1412.8,
+      "comparator_after_ns": 2758.5,
+      "after": {
+        "utc": "2026-12-02T11:41:47.844029+00:00",
+        "loadavg": [
+          8.89892578125,
+          8.8173828125,
+          10.37451171875
+        ],
+        "runnable_tasks": 6,
+        "clock_khz": 4615875,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 37000
+        }
+      }
+    },
+    {
+      "round": 3,
+      "operation": "ed25519-verify/{lib}",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:41:47.845162+00:00",
+        "loadavg": [
+          8.89892578125,
+          8.8173828125,
+          10.37451171875
+        ],
+        "runnable_tasks": 7,
+        "clock_khz": 4650257,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 8.970840023830533,
+      "comparator_before_ns": 28585.0,
+      "rind_ns": 18856.0,
+      "comparator_after_ns": 29030.0,
+      "after": {
+        "utc": "2026-12-02T11:41:56.816425+00:00",
+        "loadavg": [
+          8.58642578125,
+          8.75390625,
+          10.34521484375
+        ],
+        "runnable_tasks": 51,
+        "clock_khz": 4324105,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 3,
+      "operation": "sha256/{lib}/16KB",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:41:56.817830+00:00",
+        "loadavg": [
+          8.58642578125,
+          8.75390625,
+          10.34521484375
+        ],
+        "runnable_tasks": 44,
+        "clock_khz": 4299354,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 10.983325080946088,
+      "comparator_before_ns": 7487.9,
+      "rind_ns": 7408.3,
+      "comparator_after_ns": 7483.1,
+      "after": {
+        "utc": "2026-12-02T11:42:07.803215+00:00",
+        "loadavg": [
+          13.45751953125,
+          9.8662109375,
+          10.68701171875
+        ],
+        "runnable_tasks": 17,
+        "clock_khz": 4491369,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 3,
+      "operation": "argon2id-16MiB-t1-p1/{lib}",
+      "competitor": "rustcrypto",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:42:07.805475+00:00",
+        "loadavg": [
+          13.45751953125,
+          9.8662109375,
+          10.68701171875
+        ],
+        "runnable_tasks": 19,
+        "clock_khz": 4491315,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 7.897840119898319,
+      "comparator_before_ns": 7933900.0,
+      "rind_ns": 3283100.0,
+      "comparator_after_ns": 5412000.0,
+      "after": {
+        "utc": "2026-12-02T11:42:15.704541+00:00",
+        "loadavg": [
+          13.18017578125,
+          9.86865234375,
+          10.68310546875
+        ],
+        "runnable_tasks": 8,
+        "clock_khz": 4591009,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 4,
+      "operation": "aes128-gcm/{lib}/16KB",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:42:15.705978+00:00",
+        "loadavg": [
+          13.18017578125,
+          9.86865234375,
+          10.68310546875
+        ],
+        "runnable_tasks": 8,
+        "clock_khz": 4590645,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 5.924134792061523,
+      "comparator_before_ns": 2769.0,
+      "rind_ns": 1392.5,
+      "comparator_after_ns": 2630.7,
+      "after": {
+        "utc": "2026-12-02T11:42:21.631205+00:00",
+        "loadavg": [
+          12.52490234375,
+          9.78759765625,
+          10.65234375
+        ],
+        "runnable_tasks": 4,
+        "clock_khz": 4890545,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 4,
+      "operation": "ed25519-verify/{lib}",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:42:21.632297+00:00",
+        "loadavg": [
+          12.52490234375,
+          9.78759765625,
+          10.65234375
+        ],
+        "runnable_tasks": 5,
+        "clock_khz": 4888874,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 4.386475529987365,
+      "comparator_before_ns": 27817.0,
+      "rind_ns": 18795.0,
+      "comparator_after_ns": 27832.0,
+      "after": {
+        "utc": "2026-12-02T11:42:26.019283+00:00",
+        "loadavg": [
+          11.76171875,
+          9.6748046875,
+          10.61083984375
+        ],
+        "runnable_tasks": 2,
+        "clock_khz": 4807979,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 4,
+      "operation": "sha256/{lib}/16KB",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:42:26.020407+00:00",
+        "loadavg": [
+          11.76171875,
+          9.6748046875,
+          10.61083984375
+        ],
+        "runnable_tasks": 2,
+        "clock_khz": 4790602,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 8.017515999963507,
+      "comparator_before_ns": 7026.4,
+      "rind_ns": 7601.6,
+      "comparator_after_ns": 7493.2,
+      "after": {
+        "utc": "2026-12-02T11:42:34.038803+00:00",
+        "loadavg": [
+          12.25390625,
+          9.8505859375,
+          10.658203125
+        ],
+        "runnable_tasks": 12,
+        "clock_khz": 4540967,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 4,
+      "operation": "argon2id-16MiB-t1-p1/{lib}",
+      "competitor": "rustcrypto",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:42:34.040149+00:00",
+        "loadavg": [
+          12.25390625,
+          9.8505859375,
+          10.658203125
+        ],
+        "runnable_tasks": 12,
+        "clock_khz": 4541161,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 9.506558693014085,
+      "comparator_before_ns": 17461000.0,
+      "rind_ns": 4006000.0,
+      "comparator_after_ns": 5183800.0,
+      "after": {
+        "utc": "2026-12-02T11:42:43.547585+00:00",
+        "loadavg": [
+          14.19091796875,
+          10.36181640625,
+          10.81640625
+        ],
+        "runnable_tasks": 7,
+        "clock_khz": 4586930,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 5,
+      "operation": "aes128-gcm/{lib}/16KB",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:42:43.548781+00:00",
+        "loadavg": [
+          14.19091796875,
+          10.36181640625,
+          10.81640625
+        ],
+        "runnable_tasks": 7,
+        "clock_khz": 4566124,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 6.027182670077309,
+      "comparator_before_ns": 2702.7,
+      "rind_ns": 1424.0,
+      "comparator_after_ns": 5084.0,
+      "after": {
+        "utc": "2026-12-02T11:42:49.577085+00:00",
+        "loadavg": [
+          14.416015625,
+          10.47216796875,
+          10.85009765625
+        ],
+        "runnable_tasks": 4,
+        "clock_khz": 4690822,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 5,
+      "operation": "ed25519-verify/{lib}",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:42:49.578219+00:00",
+        "loadavg": [
+          14.416015625,
+          10.47216796875,
+          10.85009765625
+        ],
+        "runnable_tasks": 4,
+        "clock_khz": 4690800,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 4.70473390002735,
+      "comparator_before_ns": 27735.0,
+      "rind_ns": 18680.0,
+      "comparator_after_ns": 28186.0,
+      "after": {
+        "utc": "2026-12-02T11:42:54.283509+00:00",
+        "loadavg": [
+          13.58154296875,
+          10.3642578125,
+          10.81298828125
+        ],
+        "runnable_tasks": 4,
+        "clock_khz": 4740801,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 5,
+      "operation": "sha256/{lib}/16KB",
+      "competitor": "aws-lc-rs",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:42:54.284608+00:00",
+        "loadavg": [
+          13.58154296875,
+          10.3642578125,
+          10.81298828125
+        ],
+        "runnable_tasks": 4,
+        "clock_khz": 4740536,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 5.340743154054508,
+      "comparator_before_ns": 7055.7,
+      "rind_ns": 7961.4,
+      "comparator_after_ns": 7208.0,
+      "after": {
+        "utc": "2026-12-02T11:42:59.626241+00:00",
+        "loadavg": [
+          12.89404296875,
+          10.27490234375,
+          10.78173828125
+        ],
+        "runnable_tasks": 9,
+        "clock_khz": 4640942,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    },
+    {
+      "round": 5,
+      "operation": "argon2id-16MiB-t1-p1/{lib}",
+      "competitor": "rustcrypto",
+      "percent": 0,
+      "sibling_busy": false,
+      "worker_cpus": [],
+      "before": {
+        "utc": "2026-12-02T11:42:59.627413+00:00",
+        "loadavg": [
+          12.89404296875,
+          10.27490234375,
+          10.78173828125
+        ],
+        "runnable_tasks": 6,
+        "clock_khz": 4641051,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      },
+      "elapsed_s": 8.951429734937847,
+      "comparator_before_ns": 5149400.0,
+      "rind_ns": 3150100.0,
+      "comparator_after_ns": 4938300.0,
+      "after": {
+        "utc": "2026-12-02T11:43:08.579405+00:00",
+        "loadavg": [
+          11.51318359375,
+          10.0673828125,
+          10.70849609375
+        ],
+        "runnable_tasks": 6,
+        "clock_khz": 4616029,
+        "core_throttle_count": null,
+        "temperatures_mC": {
+          "/sys/class/thermal/thermal_zone0/temp": 35000
+        }
+      }
+    }
+  ]
+}
