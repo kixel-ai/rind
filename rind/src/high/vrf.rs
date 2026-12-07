@@ -841,46 +841,31 @@ mod tests {
     }
 
     /// RFC 9381 5.3 hashes SEC 1's one-byte 0x00 for a `U` or `V` at
-    /// infinity. Under a known secret `x`, `Gamma = x * H` and `s = c * x`
-    /// put both there, and the challenge `c` over those strings, computed
-    /// with `sha2`, verifies; one over 33 zero bytes each does not.
+    /// infinity. Under RFC 9381 B.1's first key `x` and input, `Gamma = x * H`
+    /// and `s = c * x` put both there. `GOOD`'s challenge `c` hashes 0x00 for
+    /// each, and verifies to that example's output, as `Gamma` is the same;
+    /// `BAD`'s hashes 33 zero bytes for each, and does not verify. Both were
+    /// computed with the `sha2` crate's SHA-256, which shares no code with
+    /// rind's, and are fixed here so the test runs where `sha2` does not build.
     #[test]
     fn verifies_u_and_v_at_infinity() {
-        use sha2::{Digest, Sha256};
-
+        const GOOD: &str = "035b5c726e8c0e2c488a107c600578ee75cb702343c153cb1eb8dec77f4b5071b4f5b8891fee7f7da5617dfc8ebc9504c9e311325ea727dbbeed47f9e2ed47f59104aabc2565239b7650d3cd39e20bed4a";
+        const BAD: &str = "035b5c726e8c0e2c488a107c600578ee75cb702343c153cb1eb8dec77f4b5071b4236f39955beec939e371a87d6633710c4df2fe9a0bcf2c047f4cdcc6ca6a3c85393841818b7291a5fc14298c283473ac";
         let v = &VECTORS[0];
-        let key = KeyPair::from_seed(v.algorithm, &h(v.secret_key)).unwrap();
-        let x = p256::Scalar::from_bytes_checked(&h(v.secret_key)).unwrap();
-        let pk = key.public_key().as_ref().to_vec();
+        let public_key = PublicKey::new(v.algorithm, &h(v.public_key)).unwrap();
         let alpha = h(v.alpha);
-        let (hp, h_string) =
-            p256_encode_to_curve(pk.as_slice().try_into().unwrap(), &alpha).unwrap();
-        let gamma = hp.mul(&x).to_compressed();
+
+        // `s` is `c * x`, so `U = s * G - c * Y` is at infinity.
+        let x = p256::Scalar::from_bytes_checked(&h(v.secret_key)).unwrap();
+        let good = h(GOOD);
+        let c = p256::Scalar::from_bytes_reduced(&good[33..49]).unwrap();
         let zero = p256::Scalar::from_bytes_reduced(&[0; 32]).unwrap();
-        let craft = |point_string: &[u8]| {
-            let c = Sha256::new()
-                .chain_update([P256_SUITE, CHALLENGE])
-                .chain_update(&pk)
-                .chain_update(h_string)
-                .chain_update(gamma)
-                .chain_update(point_string)
-                .chain_update(point_string)
-                .chain_update([0])
-                .finalize();
-            let c = &c[..CHALLENGE_LEN];
-            let s = p256::Scalar::from_bytes_reduced(c)
-                .unwrap()
-                .mul_add(&x, &zero);
-            [&gamma[..], c, &s.as_bytes()].concat()
-        };
+        assert_eq!(good[49..], c.mul_add(&x, &zero).as_bytes());
 
-        let proof = craft(&[0]);
-        let output = key.public_key().verify(&alpha, &proof).unwrap();
-        assert_eq!(output.as_ref(), p256_proof_to_hash(&gamma).as_ref());
-
-        let proof = craft(&[0; p256::Point::COMPRESSED_BYTES]);
+        let output = public_key.verify(&alpha, &good).unwrap();
+        assert_eq!(output.as_ref(), h(v.output));
         assert_eq!(
-            key.public_key().verify(&alpha, &proof).unwrap_err(),
+            public_key.verify(&alpha, &h(BAD)).unwrap_err(),
             Error::BadSignature
         );
     }
