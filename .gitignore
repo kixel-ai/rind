@@ -180,6 +180,7 @@ proofs/Rind/Aarch64/ChaChaApiWitnesses.lean
 proofs/Rind/Aarch64/EcdsaPublicWitnesses.lean
 proofs/Rind/Aarch64/SwuWitnesses.lean
 proofs/Rind/Aarch64/VrfWitnesses.lean
+proofs/Rind/Aarch64/FrostWitnesses.lean
 proofs/Rind/Aarch64/KemModel.lean
 proofs/Rind/Aarch64/MlKemPoly.lean
 proofs/Rind/Aarch64/MlKemPke.lean

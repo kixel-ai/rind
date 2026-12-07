@@ -3,6 +3,7 @@ import all Rind.FunsExternal
 import all Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.ChaChaApiWitnesses
 public import Rind.Aarch64.VrfWitnesses
+public import Rind.Aarch64.FrostWitnesses
 public import Rind.Aarch64.EcdsaPublicWitnesses
 public import Rind.Aarch64.GcmWitnesses
 public import Rind.Aarch64.SwuWitnesses
@@ -1408,6 +1409,15 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP256.voprf_blind_finalize
 
+/-- info: rind.aarch64.witness.frostP256.dealWith witnesses rind.aarch64.FrostP256.deal_with; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness FrostP256.deal_with using witness.frostP256.dealWith
+
 /-- info: 'rind.aarch64.FrostP256.deal_with' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1432,8 +1442,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostP256.deal_with
+
+/-- info: rind.aarch64.witness.frostP256.commitWith witnesses rind.aarch64.FrostP256.commit_with; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness FrostP256.commit_with using witness.frostP256.commitWith
 
 /-- info: 'rind.aarch64.FrostP256.commit_with' depends on axioms: [propext,
  Classical.choice,
@@ -1459,8 +1477,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostP256.commit_with
+
+/-- info: rind.aarch64.witness.frostP256.packageNew witnesses rind.aarch64.FrostP256.package_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness FrostP256.package_new using witness.frostP256.packageNew
 
 /-- info: 'rind.aarch64.FrostP256.package_new' depends on axioms: [propext,
  Classical.choice,
@@ -1486,8 +1512,17 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostP256.package_new
+
+/-- info: rind.aarch64.witness.frostP256.sign witnesses rind.aarch64.FrostP256.sign; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness FrostP256.sign using witness.frostP256.sign
 
 /-- info: 'rind.aarch64.FrostP256.sign' depends on axioms: [propext,
  Classical.choice,
@@ -1515,8 +1550,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostP256.sign
+
+/-- info: rind.aarch64.witness.frostP256.verifyShare witnesses rind.aarch64.FrostP256.verify_share; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness FrostP256.verify_share using witness.frostP256.verifyShare
 
 /-- info: 'rind.aarch64.FrostP256.verify_share' depends on axioms: [propext,
  Classical.choice,
@@ -1542,8 +1585,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostP256.verify_share
+
+/-- info: rind.aarch64.witness.frostP256.aggregate witnesses rind.aarch64.FrostP256.aggregate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness FrostP256.aggregate using witness.frostP256.aggregate
 
 /-- info: 'rind.aarch64.FrostP256.aggregate' depends on axioms: [propext,
  Classical.choice,
@@ -1569,8 +1620,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostP256.aggregate
+
+/-- info: rind.aarch64.witness.frostP256.verify witnesses rind.aarch64.FrostP256.verify; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness FrostP256.verify using witness.frostP256.verify
 
 /-- info: 'rind.aarch64.FrostP256.verify' depends on axioms: [propext,
  Classical.choice,
@@ -1596,8 +1655,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostP256.verify
+
+/-- info: rind.aarch64.witness.frostP256.publicKeyNew witnesses rind.aarch64.FrostP256.public_key_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness FrostP256.public_key_new using witness.frostP256.publicKeyNew
 
 /-- info: 'rind.aarch64.FrostP256.public_key_new' depends on axioms: [propext,
  Classical.choice,
@@ -1623,8 +1690,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostP256.public_key_new
+
+/-- info: rind.aarch64.witness.frostP256.vssNew witnesses rind.aarch64.FrostP256.vss_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness FrostP256.vss_new using witness.frostP256.vssNew
 
 /-- info: 'rind.aarch64.FrostP256.vss_new' depends on axioms: [propext,
  Classical.choice,
@@ -1650,8 +1725,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostP256.vss_new
+
+/-- info: rind.aarch64.witness.frostP256.fromScalar witnesses rind.aarch64.FrostP256.from_scalar; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness FrostP256.from_scalar using witness.frostP256.fromScalar
 
 /-- info: 'rind.aarch64.FrostP256.from_scalar' depends on axioms: [propext,
  Classical.choice,
@@ -1677,7 +1760,6 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostP256.from_scalar
 
 /-- info: 'rind.aarch64.FrostRistretto.deal_with' depends on axioms: [propext,
