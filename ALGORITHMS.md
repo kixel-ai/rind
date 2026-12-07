@@ -295,9 +295,9 @@ s2n-bignum's `_SAFE` theorems prove, for every input, that the instructions a
 routine executes and the addresses it accesses depend on no secret, and that
 it runs no instruction whose timing depends on its operands. `admin/prove
 bytes`, in the `prove` workflow, checks that each routine's `asm!` block in
-rind's release build holds the instructions listed in the proof in rind's
-fork. The [x86_64 ML-KEM reduction proof](thirdparty/s2n-bignum/x86/proofs/mlkem_reduce.ml)
-covers the fork's VEX-encoded constant loads. A block
+rind's release build holds the instructions listed in its proof in rind's
+fork, whose [`RIND.md`](thirdparty/s2n-bignum/RIND.md) lists the proofs that
+differ from upstream's, which `admin/prove hol-light` checks. A block
 differs from its proof's code only as `admin/prove-bytes` lists, none of the
 changes altering the result the proof states or making a branch, address, or
 timing depend on a secret: the final `ret` is gone, as the Rust function

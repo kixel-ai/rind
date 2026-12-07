@@ -12,7 +12,7 @@ Every `UPSTREAM.md` entry, in its order.
 
 | Entry | Status | Evidence | Tier |
 | --- | --- | --- | --- |
-| s2n-bignum (fork offer) | draft ready | #415, #420, #450 still open on `main` 67f472f3 (2026-11-30); #439 (merged 2026-11-17, in the fork's base `ff331f43`) added VEX VPSHUFD, PSLLDQ and PSRLDQ, which the offer drops; upstream's draft #515 (2026-11-24) overlaps POR, PSLLD, PSRLD, PUNPCKLDQ and PUNPCKHDQ; no aarch32 or ChaCha20 work upstream | 2 |
+| s2n-bignum (fork offer) | draft ready | #415, #420, #450 still open on `main` 67f472f3 (2026-11-30); #439 (merged 2026-11-17, in the fork's base `ff331f43`) added VEX VPSHUFD, PSLLDQ and PSRLDQ, which the offer drops; upstream's draft #515 (2026-11-24) overlaps POR, PSLLD, PSRLD, PUNPCKLDQ and PUNPCKHDQ; no aarch32 or ChaCha20 work upstream; the offer's fifth item, `mlkem_reduce`'s VEX loads from kixel-ai/rind#1436, has no upstream counterpart | 2 |
 | blind-rsa-signatures (fork's bug fix) | draft ready | 0.19.0 (2026-11-18) builds on `rsa` 0.10.0 and took the fork's test-vector fix, so the fork now carries only this; reproduced on 0.19.0 from crates.io (2026-11-29): a 2056-bit key blinds to 264 bytes and its own `blind_sign` refuses it; `main` 910a4d90 unchanged; no issue | 2 |
 | elliptic-curve (fork offer) | not drafted | added by kixel-ai/rind#1298: the `coeff` calls in `Weierstrass/Generic.lean` and `Weierstrass/Iso.lean` that Mathlib v4.36 broke; recheck upstream's newest revision on Mathlib v4.36 before drafting | 2 |
 | rust-lld cannot link ELFv1 | not rerun | needs the powerpc64 shell; `main`'s powerpc64 spec is still `ElfV1`, and bootstrap turns on self-contained lld per host (rust-lang/rust#155437, related); no existing report found | 3 |
@@ -272,6 +272,7 @@ We use s2n-bignum's HOL Light models to prove assembly we ship, and we carry cha
 2. **A cosimulation of those models** (`x86/proofs/rind_cosim.ml`), whose encodings would join `x86/proofs/simulator.ml`'s, as your own additions do, and the CPU features `ANDN`, `RORX`, `SHLX` and `SHRX` need in the simulator so it skips them on CPUs without BMI1 and BMI2.
 3. **A ChaCha20-Poly1305 specification** (`common/chacha20poly1305.ml`): RFC 8439's ChaCha20, Poly1305 and AEAD on byte lists, with a conversion that evaluates them on literals and known-answer tests from the RFC's sections 2.4.2, 2.5.2 and 2.8.2 that run as it loads.
 4. **An AArch32 model** (`aarch32/proofs/`, new), on the 32-bit infrastructure of #452: the A32 state and the semantics of the instructions armv7's proofs need, Advanced SIMD and the crypto extension's AES, SHA-1 and SHA-256 among them, from the Arm Architecture Reference Manual's AArch32 pseudocode, with decoders for their encodings, a step relation and symbolic-execution tactics, the safety tactics specialised to the model, and a cosimulation against `qemu-arm`.
+5. **VEX constant loads in x86_64 `mlkem_reduce`.** Its two `movd` loads of the reduction constants, in both assembly syntaxes, become VEX `vmovd`, with the proof's byte list updated to match. The legacy SSE encodings cost AVX/SSE transition assists on Arrow Lake: about 9% of ML-KEM-768 key generation's cycles there. The proof passes unchanged otherwise, for both ABIs, including the safety theorems.
 
 Which of these, if any, would you like, and would you prefer them in this order?
 
