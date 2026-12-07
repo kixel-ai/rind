@@ -21,7 +21,7 @@
     # native rows and the benchmark report's hosts. Bumping the rev can move
     # every count, and a new Valgrind starts new series: keep its nixpkgs, not
     # ours. rind-bench/Cargo.toml pins its `swole` harness: move both together.
-    swole.url = "github:kixel-ai/swole/04f558c5993a41acf7db80c3e149ef6598a5683c";
+    swole.url = "github:kixel-ai/swole/80e06eb967c0a7833a9a289ebac687eb301f1b91";
   };
 
   outputs =
@@ -1191,15 +1191,6 @@
               # rind takes its ADX routines anyway, as under `admin/ctgrind`.
               # See UPSTREAM.md, "Valgrind hides ADX from `cpuid`".
               env.VALGRIND_BUG_494162 = "1";
-              # swole's preload fixes the randomness reaching glibc, but
-              # aws-lc seeds its DRBG from CPU jitter, timed on the host's
-              # clock, and mixes in RDRAND, which Valgrind runs on the host.
-              # Building it without jitter and masking RDRAND (CPUID.1:ECX
-              # bit 30) leaves it only the preloaded getrandom, so its rows,
-              # and every row whose inputs it makes, such as ML-DSA's
-              # rejection loop, repeat exactly.
-              env.AWS_LC_SYS_NO_JITTER_ENTROPY = "1";
-              env.OPENSSL_ia32cap = "~0x4000000000000000";
               # swole lists the benchmarks natively, where that forced
               # ADX would fault on a CPU without it, such as Haswell.
               shellHook = ''
