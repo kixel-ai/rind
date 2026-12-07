@@ -142,6 +142,21 @@ class TestBinding(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, f"roots lack a direct binding: {sha512}"):
             BINDING["check_roots"](arch, roots, mine, covered)
 
+    def test_import_must_stay_in_scanned_tree(self):
+        with tempfile.TemporaryDirectory(prefix="vg-imports-", dir=ROOT / ".tmp") as tmp:
+            lean = pathlib.Path(tmp)
+            (lean / "VerifiedGarbage").mkdir()
+            (lean / "VerifiedGarbage/A.lean").write_text("import Mathlib.Tactic\nimport all Init.Data.Nat.Bitwise.Basic\n")
+            (lean / "VerifiedGarbage/B.lean").write_text("/- import Helper -/\n-- import Other\nimport VerifiedGarbage.A\n")
+            files = sorted((lean / "VerifiedGarbage").glob("*.lean"))
+            self.assertEqual(BINDING["foreign_imports"](lean, files), [])
+            for module in ("Helper", "VerifiedGarbageTest.Aes", "VerifiedGarbage.Missing", "MathlibFork.X"):
+                with self.subTest(module=module):
+                    (lean / "VerifiedGarbage/C.lean").write_text(f"import VerifiedGarbage.B\nimport {module}\n")
+                    files = sorted((lean / "VerifiedGarbage").glob("*.lean"))
+                    self.assertEqual(BINDING["foreign_imports"](lean, files),
+                                     [f"VerifiedGarbage/C.lean imports {module}"])
+
     def test_swapped_compiled_programs(self):
         path = pathlib.Path("Rind/Aarch64/VgChaCha20Poly1305Ct.lean")
         module = ".".join(path.with_suffix("").parts)
