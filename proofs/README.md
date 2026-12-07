@@ -2578,7 +2578,9 @@ and point operation computes its model, so the translated doubling, addition,
 sum, cached point, and negation; and `Rind/X86_64/Ed25519Avx2Loop.lean` its
 table reads, digit additions, odd-multiple tables, and loop, so `msm` returns
 the sum's projective coordinates given `Fe4::new`'s and `Fe4::split`'s limb
-specs, which remain with the wrapper. aarch64 runs the
+specs, which `Rind/X86_64/Ed25519Avx2Words.lean` proves, and
+`Rind/X86_64/Ed25519Avx2Msm.lean` the wrapper `edwards25519_msm`, given its
+scalars' top bits clear and `Mcdt::enter` returning. aarch64 runs the
 multiplication over s2n-bignum's routines on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
@@ -3598,7 +3600,10 @@ beyond Lean's own.
   lane, models of its field operations and their limbs, models of its point
   operations with their bounds and results, and the translated field and
   point operations, which compute their models; `Rind/X86_64/Ed25519Avx2Loop.lean`:
-  its table reads, digit additions, odd-multiple tables, loop, and `msm`.
+  its table reads, digit additions, odd-multiple tables, loop, and `msm`;
+  `Rind/X86_64/Ed25519Avx2Words.lean`: `Fe4::new`'s and `Fe4::split`'s
+  limbs and words; `Rind/X86_64/Ed25519Avx2Msm.lean`: the wrapper
+  `edwards25519_msm`.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
   writes a scalar's width-2, width-5, width-6, or width-8 non-adjacent form,
   for any number of words, which P-256's and P-384's ECDSA verification, the

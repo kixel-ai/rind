@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Ed25519Avx2Loop
+public import Rind.X86_64.Ed25519Avx2Words
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd rind.spec rind.spec.Avx2 rind.edwards
 
@@ -12,7 +12,7 @@ top bits clear, calls `msm`, and copies its three projective coordinates
 into the 12-word output (`out_copy_spec`). `edwards25519_msm_spec` proves the
 output holds reduced projective coordinates `X, Y, Z` with `Z ≠ 0` of
 `[b]B + [s0]P0 + [s1]P1`, for points given as reduced extended coordinates,
-given `Fe4::new`'s and `Fe4::split`'s limb specs and `Mcdt::enter` returning.
+given `Mcdt::enter` returning (`Mcdt::enter` is opaque).
 -/
 
 namespace rind.x86_64.Avx2Lanes
@@ -257,7 +257,7 @@ theorem coords_of (p : Std.Array U64 16#usize) (x : Std.Array (Std.Array U64 4#u
 
 set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
-theorem edwards25519_msm_spec (hn : NewSpec) (hs : SplitSpec) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem edwards25519_msm_spec (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (res : Std.Array U64 12#usize) (base : Std.Array U64 4#usize)
     (scalars : Std.Array (Std.Array U64 4#usize) 2#usize) (points : Std.Array (Std.Array U64 16#usize) 2#usize)
     (token : low.x86_64.cpu.HaveAvx2) (P0 P1 : Point dF)
@@ -306,7 +306,7 @@ theorem edwards25519_msm_spec (hn : NewSpec) (hs : SplitSpec) (hmcdt : ∃ g, lo
   rw [← getElem!_pos] at ha4
   subst ha4
   step with coordinates_spec as ⟨a5, h5⟩
-  apply WP.spec_bind (msm_spec hn hs hmcdt base scalars (Std.Array.make 2#usize [a3, a5] rfl) P0 P1
+  apply WP.spec_bind (msm_spec new_spec split_spec hmcdt base scalars (Std.Array.make 2#usize [a3, a5] rfl) P0 P1
     (by simpa only [Std.Array.make_val, List.getElem!_cons_zero] using coords_of _ a3 P0 h3 hb0 he0)
     (by simpa only [Std.Array.make_val, List.getElem!_cons_succ, List.getElem!_cons_zero] using
       coords_of _ a5 P1 h5 hb1 he1))
