@@ -18,7 +18,7 @@
 use aws_lc_rs::digest;
 use aws_lc_rs::signature::{self as theirs, UnparsedPublicKey};
 use curve25519_dalek::edwards::CompressedEdwardsY;
-use der::{spki_parameters, trailing};
+use der::{spki, spki_parameters, trailing};
 use libfuzzer_sys::fuzz_target;
 use oracle::Nist;
 use rind::ml_dsa::{MlDsa44, MlDsa65, MlDsa87};
@@ -516,9 +516,9 @@ static THEIRS_PSS_SHA512_MAX_SALT: theirs::RsaParameters =
 /// Whether rind refuses `key` by design where aws-lc-rs takes it.
 fn refused(ours: Ours, key: &[u8]) -> bool {
     match ours {
-        // aws-lc-rs also takes a `SubjectPublicKeyInfo`, and a compressed or
-        // hybrid point; rind takes only the uncompressed point.
-        Ours::Ecdsa(_) => key.first() != Some(&4),
+        // aws-lc-rs also takes a `SubjectPublicKeyInfo`; rind takes only the
+        // bare point, uncompressed, compressed, or hybrid, as aws-lc-rs does.
+        Ours::Ecdsa(_) => spki(key),
         // aws-lc-rs ignores a `SubjectPublicKeyInfo`'s parameters, and
         // bytes after the key.
         Ours::Rsa(_) => spki_parameters(key) || trailing(key),

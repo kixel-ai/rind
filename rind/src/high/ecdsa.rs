@@ -114,8 +114,8 @@ impl<C: Curve> SigningKey<C> {
     }
 
     /// Load an ECDSA private key from its fixed-length big-endian scalar,
-    /// checking it against `public_key`, an X9.62 uncompressed or compressed
-    /// point.
+    /// checking it against `public_key`, an X9.62 uncompressed, compressed, or
+    /// hybrid point.
     pub(crate) fn from_private_key_and_public_key(
         private_key: &[u8],
         public_key: &[u8],
@@ -132,10 +132,10 @@ impl<C: Curve> SigningKey<C> {
         }
     }
 
-    /// Whether `encoded`, an X9.62 uncompressed or compressed point, is this
-    /// key's public key, as [`sec1::is_public_key`] decides, or for an
-    /// uncompressed point the curve's `public_key_is_uncompressed` where it
-    /// has one.
+    /// Whether `encoded`, an X9.62 uncompressed, compressed, or hybrid point,
+    /// is this key's public key, as [`sec1::is_public_key`] decides, or for
+    /// an uncompressed point the curve's `public_key_is_uncompressed` where
+    /// it has one.
     fn is_public_key(&self, encoded: &[u8]) -> bool {
         // Kept as the public key once it matches, so it is not derived again.
         // Indexed rather than matched on a slice pattern, which Aeneas cannot
