@@ -41,9 +41,6 @@ namespace rind.armv7
 
 open low.portable.aes_nohw low.portable.ghash_nohw
 
-/-- Bytes as the specs take them. -/
-abbrev bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)
-
 /-! ## Blocks -/
 
 theorem blockQ_load (a : Std.Array U8 16#usize) : blockQ a = loadBytes a.val := blockQ_eq a
