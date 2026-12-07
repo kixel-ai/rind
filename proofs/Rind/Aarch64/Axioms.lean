@@ -2176,6 +2176,16 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms FrostEd25519.package_new
 
+/-- info: rind.aarch64.witness.frostEdwards.edSign witnesses rind.aarch64.FrostEd25519.sign; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness FrostEd25519.sign using witness.frostEdwards.edSign
+
 /-- info: 'rind.aarch64.FrostEd25519.sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -2199,8 +2209,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.sign
+
+/-- info: rind.aarch64.witness.frostEdwards.edVerifyShare witnesses rind.aarch64.FrostEd25519.verify_share; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostEd25519.verify_share using witness.frostEdwards.edVerifyShare
 
 /-- info: 'rind.aarch64.FrostEd25519.verify_share' depends on axioms: [propext,
  Classical.choice,
@@ -2223,8 +2241,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.verify_share
+
+/-- info: rind.aarch64.witness.frostEdwards.edAggregate witnesses rind.aarch64.FrostEd25519.aggregate; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostEd25519.aggregate using witness.frostEdwards.edAggregate
 
 /-- info: 'rind.aarch64.FrostEd25519.aggregate' depends on axioms: [propext,
  Classical.choice,
@@ -2247,7 +2273,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.aggregate
 
 /-- info: rind.aarch64.witness.frostEdwards.edVerify witnesses rind.aarch64.FrostEd25519.verify; outside facts: [((∃ e,

@@ -2834,6 +2834,21 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms FrostEd25519.package_new
 
+/-- info: rind.x86_64.witness.frostEdwards.edSign witnesses rind.x86_64.FrostEd25519.sign; outside facts: [(((∃ e,
+         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
+       low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok none) ∧
+   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness FrostEd25519.sign using witness.frostEdwards.edSign
+
 /-- info: 'rind.x86_64.FrostEd25519.sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -2865,8 +2880,21 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.sign
+
+/-- info: rind.x86_64.witness.frostEdwards.edVerifyShare witnesses rind.x86_64.FrostEd25519.verify_share; outside facts: [(((∃ e,
+         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
+       low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok none) ∧
+   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness FrostEd25519.verify_share using witness.frostEdwards.edVerifyShare
 
 /-- info: 'rind.x86_64.FrostEd25519.verify_share' depends on axioms: [propext,
  Classical.choice,
@@ -2897,8 +2925,21 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.verify_share
+
+/-- info: rind.x86_64.witness.frostEdwards.edAggregate witnesses rind.x86_64.FrostEd25519.aggregate; outside facts: [(((∃ e,
+         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
+       low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok none) ∧
+   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness FrostEd25519.aggregate using witness.frostEdwards.edAggregate
 
 /-- info: 'rind.x86_64.FrostEd25519.aggregate' depends on axioms: [propext,
  Classical.choice,
@@ -2929,7 +2970,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.aggregate
 
 /-- info: rind.x86_64.witness.frostEdwards.edVerify witnesses rind.x86_64.FrostEd25519.verify; outside facts: [((∃ e,

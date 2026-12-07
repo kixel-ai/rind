@@ -264,10 +264,11 @@ end frostP256
 
 /-! ## FROST over edwards25519's prime-order group
 
-The ristretto255 and Ed25519 suites share edwards25519's scalars. Their
-signing packages need the encoding of the basepoint, which these witnesses do
-not compute yet, so `sign`, `verify_share`, and `aggregate` keep their
-exceptions. -/
+The ristretto255 and Ed25519 suites share edwards25519's scalars. A signing
+package's binding factor hashes the basepoint's encoding. The kernel computes
+Ed25519's, but ristretto255's needs an inverse square root it cannot evaluate
+in reasonable time, so ristretto255's `sign`, `verify_share`, and `aggregate`
+keep their exceptions. -/
 
 namespace frostEdwards
 
@@ -444,6 +445,70 @@ theorem edFromScalar (c : EdChecks) : hypotheses_of% FrostEd25519.from_scalar :=
   -- END x86_64
   exact ⟨[suite.generator, suite.generator], vss (ed c), vssRep (ed c), 1,
     identifier suite .Ed25519Sha512, idRep (ed c), emptyBytes, trivial⟩
+
+
+private noncomputable abbrev c1 : Nat × suite.E × suite.E := (1, suite.generator, suite.generator)
+
+set_option maxRecDepth 100000 in
+/-- The binding factor of the one commitment `c1` to the empty message under
+the group key `G` is not `L - 1`, as the kernel finds by computing SHA-512. -/
+private theorem rho_ne : (1 + suite.H1 (suite.serialize suite.generator ++ suite.H4 [] ++
+    suite.H5 (suite.encodeCommitments [c1]) ++ suite.serializeScalar 1)) % suite.order ≠ 0 := by
+  decide +kernel
+
+private theorem groupCommitment_ne (c : EdChecks) : suite.groupCommitment suite.generator [c1] [] ≠ 0 := by
+  have hgc : suite.groupCommitment suite.generator [c1] [] =
+      (1 + suite.H1 (suite.serialize suite.generator ++ suite.H4 [] ++ suite.H5 (suite.encodeCommitments [c1]) ++
+        suite.serializeScalar 1)) • suite.generator := by
+    simp [Suite.groupCommitment, Suite.bindingFactors, add_nsmul]
+  rw [hgc]
+  exact Frost.nsmul_ne_zero (ed c) gen_ne rho_ne
+
+private theorem h1_lt (m : List U8) : suite.H1 m < suite.order := Nat.mod_lt _ (by simp [suite, n25519])
+
+private theorem challenge_lt (R P : suite.E) (m : List U8) : suite.challenge R P m < suite.order :=
+  Nat.mod_lt _ (by simp [suite, n25519])
+
+private theorem len96 (c : EdChecks) : 32 + 2 * (ed c).elementLen.val = (96#usize).val := rfl
+
+private noncomputable abbrev package (c : EdChecks) :=
+  pack (ed c) 96#usize (len96 c) (by decide) suite.generator c1 []
+
+private theorem packageRep (c : EdChecks) :
+    Frost.PackRep suite .Ed25519Sha512 suite.generator [c1] [] (package c) :=
+  packRep (ed c) _ _ _ _ gen_ne c1 Nat.one_pos (one_lt (ed c)) gen_ne gen_ne []
+    (fun b hb => by
+      simp only [Suite.bindingFactors, List.map_cons, List.map_nil, List.mem_singleton] at hb
+      subst hb
+      exact h1_lt _)
+    (groupCommitment_ne c) (challenge_lt _ _ _)
+
+private theorem sorted : Frost.Sorted suite [c1] := List.pairwise_singleton _ _
+
+theorem edSign (c : EdChecks) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% FrostEd25519.sign := by
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  -- END x86_64
+  exact ⟨held, 1, 1, suite.generator, 2, 1, 1, nonces (ed c) 96#usize (len96 c) (by decide),
+    noncesRep (ed c) _ _ _, share (ed c), shareRep (ed c), [c1], [], package c, packageRep c, sorted, trivial⟩
+
+theorem edVerifyShare (c : EdChecks) : hypotheses_of% FrostEd25519.verify_share := by
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  -- END x86_64
+  exact ⟨suite.generator, [c1], [], package c, packageRep c, sorted, 1, 0, sigShare suite .Ed25519Sha512,
+    sigShareRep (ed c), [suite.generator, suite.generator], vss (ed c), vssRep (ed c), trivial⟩
+
+theorem edAggregate (c : EdChecks) : hypotheses_of% FrostEd25519.aggregate := by
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  -- END x86_64
+  exact ⟨suite.generator, [c1], [], package c, packageRep c, sorted, [], Slice.from [] (by scalar_tac),
+    by rw [Slice.from_val]; exact .nil, trivial⟩
 
 end
 
