@@ -651,6 +651,39 @@ mod tests {
         }
     }
 
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_aes_gcm_vg() {
+        use crate::low::aarch64::ct_qemu;
+
+        let seed = ct_qemu::seed().to_le_bytes();
+        let bytes = |n| seed.iter().cycle().copied().take(n).collect::<Vec<u8>>();
+        let token = HaveCryptoExt::check().expect("the crypto extension");
+        let key = AesKey::new(&bytes(24));
+        assert!(matches!(key, AesKey::Hw(HwKey::Aes192(_))));
+        let h = key.encrypt_block(&[0; 16]);
+        let mut table = PmullTable::new(u128::from_be_bytes(h), token);
+        table.eight_way = None;
+        let table = GhashTable::Pmull(table);
+        let nonce = bytes(12).try_into().unwrap();
+        let aad = bytes(13);
+        let plain = bytes(16 * SHORT_OPEN_BLOCKS + 1);
+        let mut msg = plain.clone();
+        // The first seal also builds the cached key context and GHASH powers.
+        let tag = ct_qemu::traced(|| seal(&key, &table, &nonce, &aad, &mut msg));
+        let cipher = msg.clone();
+        let mut wrong = tag;
+        wrong[15] ^= 1;
+        assert!(!ct_qemu::traced(|| open(
+            &key, &table, &nonce, &aad, &mut msg, &wrong
+        )));
+        assert_eq!(msg, cipher);
+        assert!(ct_qemu::traced(|| open(
+            &key, &table, &nonce, &aad, &mut msg, &tag
+        )));
+        assert_eq!(msg, plain);
+    }
+
     // Valgrind hides SHA3, so `admin/ctgrind` never reaches the eight-way
     // kernels; `admin/ct-qemu` traces them here instead, under qemu-aarch64's
     // `max` CPU: key and GHASH table setup, then each key size both ways with

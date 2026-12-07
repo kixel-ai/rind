@@ -1,16 +1,15 @@
 name: Queue build
 
 # The merge queue's build of a group, on kixel-ai's self-hosted `public`
-# runners, and rind's tests on aarch64 Linux, on the Mac mini's runner (a VM
-# admin/mac-mini-runners sets up). Only queue.yml and queue-pr.yml call it,
-# both at main. The `public` runner group admits only the workflows on
-# dotfiles' allowlist (nixos/modules/ci-public-workflows.nix), this one at
-# refs/heads/main among them, so no other workflow can reach those runners,
-# and a PR's edit to this file runs only after it lands. The Mac mini's
-# rind-queue group admits only this workflow too.
+# runners, and rind's tests on aarch64 Linux, on its `public-linux-arm64`
+# runner (the Mac mini's VM, which dotfiles' mini/ sets up). Only queue.yml and
+# queue-pr.yml call it, both at main. Those runner groups admit only the
+# workflows on dotfiles' allowlist (nixos/modules/ci-public-workflows.nix and
+# mini/), this one at refs/heads/main among them, so no other workflow can
+# reach those runners, and a PR's edit to this file runs only after it lands.
 # queue-pr.yml's call runs on every pull request, a fork's included, so the
-# groups admit those calls too: each job's `if` on the merge group is all that
-# keeps them off the runners. It uses no local action, since main's copy runs
+# groups admit those calls too: each job's `if` on the merge group and this
+# repository is all that keeps them off the runners. It uses no local action, since main's copy runs
 # against every group's tree, so a PR that moved or deleted one could not
 # land. The tree's own setup belongs in `just ci`.
 on:
@@ -66,8 +65,10 @@ jobs:
   # macOS-only break two PRs make together shows first in the nightly `build`.
   linux-aarch64:
     name: Build aarch64 Linux
-    if: github.event_name == 'merge_group'
-    runs-on: [self-hosted, rind-queue-linux]
+    # The same guards as `Build`: both runner groups are shared, so a sibling
+    # repository's merge group calling this workflow must get no runner.
+    if: github.repository == 'kixel-ai/rind' && github.event_name == 'merge_group'
+    runs-on: [self-hosted, public-linux-arm64]
     timeout-minutes: 60
     env:
       BASE: ${{ github.event.merge_group.base_sha }}
