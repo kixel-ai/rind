@@ -13,10 +13,14 @@
 # declaration they reach, in Mathlib and Aeneas too, then fails unless:
 # - the export holds every declaration the group names;
 # - every axiom in it is Lean's own (`propext`, `Classical.choice`,
-#   `Quot.sound`) or one `#print axioms` pins in `Rind/<Arch>/Axioms.lean`, so
-#   no declaration rests on `sorryAx` or an axiom no pin names;
-# - `nanoda_bin` accepts it, allowing only the axioms it holds of those;
+#   `Quot.sound`), one `bv_decide` adds for a certificate, or one that a pin
+#   in `Rind/` or `verified-garbage/` names, a `#print axioms` under
+#   `#guard_msgs` or armv7's `#bv_axioms`, so no declaration rests on
+#   `sorryAx` or an axiom no pin names;
+# - `nanoda_bin` accepts it, allowing only the axioms it holds;
 # - `con-ron --verified` accepts it.
+# It checks every group and runs both kernels even on an export that fails
+# the audit, so one run names every failure.
 #
 # `--reject` exports one declaration and fails unless both kernels reject it,
 # for `proofs/KernelReplayFixture.lean`'s theorem no kernel checked.
@@ -61,13 +65,56 @@ def render(name):
     return ".".join(str(c) for c in name)
 
 
+# A pin names an axiom as Lean prints it, relative to the file's namespaces
+# and opens, so each name it pins stands for itself under every prefix those
+# give, the root included.
+PIN = re.compile(r"depends on axioms: \[([^\]]*)\]")
+BV_AXIOMS = re.compile(r"^#bv_axioms\s+\S+((?:[ \t]+[^\s-]\S*|\n[ \t]+[^\s-]\S*)*)", re.M)
+# The axioms `bv_decide` adds, one a certificate Lean's compiled LRAT checker
+# accepted, which `#bv_axioms` admits by this name as `x86_64`'s pins list them.
+BV_DECIDE = "._native.bv_decide.ax_"
+
+
+def prefixes(text):
+    """The namespaces a name in `text` may be relative to: the root, each
+    namespace it opens a section of, and each it `open`s, alone or in one of
+    those namespaces."""
+    spaces, opened, stack = {()}, set(), []
+    for line in text.splitlines():
+        words = line.split("--")[0].split()
+        if not words:
+            continue
+        if words[0] == "namespace" and len(words) > 1:
+            stack.append(parse_name(words[1]))
+            spaces.add(sum(stack, ()))
+        elif words[0] == "end" and len(words) > 1 and stack and parse_name(words[1]) == stack[-1]:
+            stack.pop()
+        elif words[0] == "open":
+            for w in words[1:]:
+                if w in ("in", "hiding", "renaming") or w.startswith("("):
+                    break
+                opened.add(parse_name(w))
+    return spaces | {s + o for s in spaces for o in opened}
+
+
 def pinned():
-    """The axioms `#print axioms` pins in each `Rind/<Arch>/Axioms.lean`."""
+    """The axioms a pin in `Rind/` or `verified-garbage/` names, each fully
+    qualified under every prefix it may be relative to."""
     names = set()
-    for path in sorted(pathlib.Path("Rind").glob("*/Axioms.lean")):
-        for m in re.finditer(r"depends on axioms: \[([^\]]*)\]", path.read_text()):
-            names |= {parse_name(n.strip()) for n in m.group(1).split(",")}
+    for path in sorted([*pathlib.Path("Rind").rglob("*.lean"), *pathlib.Path("verified-garbage").rglob("*.lean")]):
+        if ".lake" in path.parts:
+            continue
+        text = path.read_text()
+        pins = [n for m in PIN.finditer(text) for n in m.group(1).split(",")]
+        pins += [n for m in BV_AXIOMS.finditer(text) for n in m.group(1).split()]
+        if pins:
+            pre = prefixes(text)
+            names |= {p + parse_name(n.strip()) for n in pins if n.strip() for p in pre}
     return names
+
+
+def is_allowed(axiom, allowed):
+    return axiom in allowed or len(render(axiom).split(BV_DECIDE)) == 2
 
 
 def run(label, argv, stdin=None, stdout=None):
@@ -161,6 +208,9 @@ CON_RON_DECLINED = re.compile(r"^con-ron: declined: .*$", re.M)
 
 
 def check_group(group, allowed):
+    """Checks one group, returning "accepted", "declined", or the failures,
+    after running both kernels even on an export that fails the audit, so one
+    run reports every failure."""
     spec = json.loads(group.read_text())
     want = {tuple(d) for d in spec["declarations"]}
     if not want:
@@ -172,13 +222,14 @@ def check_group(group, allowed):
         d, a = audit(path)
         declared |= d
         axioms |= a
+    failures = []
     missing = want - declared
     if missing:
-        raise SystemExit(f"external-kernels: group {group.stem}'s export lacks {len(missing)} of its declarations, such as {render(min(missing, key=str))}")
-    bad = axioms - allowed
+        failures.append(f"group {group.stem}'s export lacks {len(missing)} of its declarations, such as {render(min(missing, key=str))}")
+    bad = {a for a in axioms if not is_allowed(a, allowed)}
     if bad:
         names = ", ".join(sorted(render(a) for a in bad))
-        raise SystemExit(f"external-kernels: group {group.stem}'s declarations rest on axioms no `#print axioms` in Rind/<Arch>/Axioms.lean pins: {names}")
+        failures.append(f"group {group.stem}'s declarations rest on axioms no pin in Rind/ or verified-garbage/ names: {names}")
     custom = axioms - STANDARD
     log(f"group {group.stem}: {len(declared)} declarations exported, axioms beyond Lean's own: {len(custom)}")
     verdict = "accepted"
@@ -186,14 +237,18 @@ def check_group(group, allowed):
         status, text = nanoda(path, axioms, path.name)
         if status != 0 or not NANODA_OK.search(text):
             sys.stderr.write(text[-4000:])
-            raise SystemExit(f"external-kernels: nanoda_bin did not accept {path}")
+            failures.append(f"nanoda_bin did not accept {path}")
         status, text = con_ron(path, path.name)
         if status == 2 and CON_RON_DECLINED.search(text):
             log(f"group {group.stem}: con-ron declined {path.name}: {CON_RON_DECLINED.search(text).group(0)}")
             verdict = "declined"
         elif status != 0 or not CON_RON_OK.search(text):
             sys.stderr.write(text[-4000:])
-            raise SystemExit(f"external-kernels: con-ron did not accept {path}")
+            failures.append(f"con-ron did not accept {path}")
+    if failures:
+        for f in failures:
+            log(f)
+        return failures
     for path in files:
         path.unlink()
     return verdict
@@ -230,7 +285,21 @@ def main():
     if not groups:
         raise SystemExit(f"external-kernels: {args[0]} names no group")
     allowed = STANDARD | pinned()
-    declined = [g.stem for g in groups if check_group(g, allowed) == "declined"]
+    declined, failures = [], []
+    for g in groups:
+        try:
+            verdict = check_group(g, allowed)
+        except SystemExit as e:
+            verdict = [str(e)]
+        if verdict == "declined":
+            declined.append(g.stem)
+        elif verdict != "accepted":
+            failures += verdict
+    if failures:
+        log(f"{len(failures)} failures:")
+        for f in failures:
+            log(f"  {f}")
+        return 1
     if declined:
         log(f"con-ron declined groups {' '.join(declined)}; every other check passed")
         return 2

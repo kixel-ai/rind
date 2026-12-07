@@ -1257,7 +1257,7 @@ kernel_replay() {
     local dir=$PWD/../$out/kernel-replay roots libs modules
     rm -rf "$dir"
     mkdir -p "$dir"
-    [[ -z $external_kernels ]] || mkdir "$dir/roots"
+    [[ -z $external_kernels ]] || mkdir "$dir/export"
     lake env lean -o "$dir/KernelReplayFixture.olean" KernelReplayFixture.lean
     if LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean KernelReplayFixture 2>"$dir/fixture.log"; then
         echo "admin/prove: the kernel replay accepted proofs/KernelReplayFixture.lean's unchecked theorem" >&2
@@ -1298,7 +1298,7 @@ PY
     # Each of the replay's parallel chunks holds its own kernel caches: four
     # peaked at 8.7 GB, and more would not fit beside other work on a host.
     LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean \
-        ${external_kernels:+"--roots=$dir/roots"} "${modules[@]}"
+        ${external_kernels:+"--roots=$dir/export"} "${modules[@]}"
     if [[ -n $external_kernels ]]; then
         external_kernels "$dir"
     fi
@@ -1316,7 +1316,7 @@ PY
 external_kernels() {
     local dir=$1
     LEAN_PATH=$dir lake env ../admin/external-kernels --reject KernelReplayFixture unchecked
-    lake env ../admin/external-kernels "$dir/roots"
+    lake env ../admin/external-kernels "$dir/export"
 }
 
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:
