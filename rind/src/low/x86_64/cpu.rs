@@ -172,9 +172,13 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvx512ForAesGcm(());
 
+/// What the AVX-512 AES-GCM kernels run: the base, AVX-512 F, BW, and VL,
+/// VPCLMULQDQ, VAES, and BMI2 for the structured update kernels' `bzhiq`.
+const AVX512_AES_GCM: u32 = AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES | BMI2;
+
 impl HaveAvx512ForAesGcm {
     pub(crate) fn check() -> Option<Self> {
-        match has(AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES) {
+        match has(AVX512_AES_GCM) {
             true => Some(Self(())),
             false => None,
         }
@@ -188,12 +192,7 @@ impl HaveAvx512ForAesGcm {
     /// pyca/verified-garbage's AVX-512 AES-GCM, which runs on every CPU this
     /// token is for, whether or not it is faster there.
     pub(crate) fn vg_anywhere(self) -> HaveAvx512ForVgAesGcm {
-        const {
-            assert!(
-                (AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES) & VG_AES_GCM
-                    == VG_AES_GCM
-            )
-        };
+        const { assert!(AVX512_AES_GCM & VG_AES_GCM == VG_AES_GCM) };
         HaveAvx512ForVgAesGcm(())
     }
 }
@@ -960,6 +959,16 @@ mod tests {
         let (a, b) = ([1u8; 37], [2u8; 37]);
         assert_ne!(call!(ct_compare_bytes, &a, &b), 0);
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
+    }
+
+    /// The AVX-512 AES-GCM kernels run `bzhiq`, so a CPU lacking BMI2 (as
+    /// Intel's erratum SKL052 leaves one) is refused them, while
+    /// pyca/verified-garbage's, which never use BMI2, still run.
+    #[test]
+    fn avx512_aes_gcm_requires_bmi2() {
+        assert_eq!(AVX512_AES_GCM & BMI2, BMI2);
+        assert_eq!(VG_AES_GCM & BMI2, 0);
+        assert_eq!(AVX512_AES_GCM & VG_AES_GCM, VG_AES_GCM);
     }
 
     /// The registers decode as `std` reads them on this host.
