@@ -65,16 +65,22 @@ let rind_axiom_theorem name th =
 
 (* `the_definitions` holds the equations `new_definition` and `define` return,
    which for `define` differ from the kernel's: there the constant is the
-   choice `new_specification` makes, whose equation `define` then proves. A
-   benign redefinition, of the same equation in another file, adds it again. *)
+   choice `new_specification` makes, whose equation `define` then proves.
+   Several may define one constant, which HOL Light accepts only where they
+   agree, so a numeral any of them gives is the constant's value. *)
 let rind_axiom_definition name =
   let is_def th =
     try let l = fst (dest_eq (snd (strip_forall (concl th)))) in
         fst (dest_const (repeat rator l)) = name
     with Failure _ -> false in
-  match setify (map concl (filter is_def (!the_definitions))) with
-  | [c] -> rind_axiom_emit "definition" name ("\"concl\":" ^ rind_axiom_term c)
-  | _ -> failwith ("no single definition of " ^ name);;
+  let cs = setify (map concl (filter is_def (!the_definitions))) in
+  let numerals = filter (fun c -> is_numeral (rhs c)) cs in
+  let values = setify (map (fun c -> string_of_num (dest_numeral (rhs c))) numerals) in
+  match cs, values with
+  | [c], _ | c :: _, [_] ->
+      let c = if values = [] then c else hd numerals in
+      rind_axiom_emit "definition" name ("\"concl\":" ^ rind_axiom_term c)
+  | _ -> failwith ("no single definition of " ^ name ^ ": " ^ String.concat "; " (map string_of_term cs));;
 
 (* The offset `n` in the conjunct `read RIP s = word (pc + n)`, or 0 for
    `word pc`, of the precondition or postcondition `cond`. *)

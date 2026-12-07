@@ -18,6 +18,9 @@ example : rind.spec.p256 = 11579208921035624876269744694940757353008614341529031
 /-- `(inverse_mod p_256 (EXP 2 256))`: HOL Light's `inverse_mod n a` is the number below `n` whose product with `a` is 1 mod `n` when they are coprime, and `p_256` is odd, so it is the one number this example describes. -/
 example : rind.spec.p256RInv < rind.spec.p256 ∧ 2 ^ 256 * rind.spec.p256RInv % rind.spec.p256 = 1 := rind.spec.p256RInv_spec
 
+/-- `n_25519`: the order of edwards25519's base point, checked equal to HOL Light's definition. -/
+example : rind.spec.n25519 = 7237005577332262213973186563042994240857116359379907606001950938285454250989 := by decide
+
 /-- `p_25519`: the field prime of curve25519 and edwards25519, checked equal to HOL Light's definition. -/
 example : rind.spec.p25519 = 57896044618658097711785492504343953926634992332820282019728792003956564819949 := by decide
 
@@ -98,6 +101,14 @@ axiom edwards25519_decode_spec_generated (z : Std.Array U64 8#usize) (c : Std.Ar
       (r.1 = true ↔ (if ¬(rind.spec.edValidEncode (rind.spec.leNat c.val)) then 1 else 0) = 0) ∧
       (rind.spec.edValidEncode (rind.spec.leNat c.val) → ((rind.spec.wordsNat (r.2.val.take 4)), (rind.spec.wordsNat ((r.2.val.drop 4).take 4))) = rind.spec.edModEncodePair (rind.spec.edDecode (rind.spec.leNat c.val))) ⦄
 
+/-- `BIGNUM_MADD_N25519_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_madd_n25519.ml#L964, whose registers `BIGNUM_MADD_N25519_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_madd_n25519.ml#L341.
+Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_madd_n25519_spec_generated (z x y c : Std.Array U64 4#usize) :
+    low.x86_64.bignum_madd_n25519.bignum_madd_n25519 z x y c ⦃ r =>
+      (rind.spec.wordsNat r.val) = ((((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) + (rind.spec.wordsNat c.val)) % rind.spec.n25519) ⦄
+
 open Classical in
 /-- `EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode_alt.ml#L2071, whose registers `EDWARDS25519_DECODE_ALT_CORRECT` bounds,
@@ -107,6 +118,22 @@ axiom edwards25519_decode_alt_spec_generated (z : Std.Array U64 8#usize) (c : St
     low.x86_64.edwards25519_decode_alt.edwards25519_decode_alt z c ⦃ r =>
       (r.1 = true ↔ (if ¬(rind.spec.edValidEncode (rind.spec.leNat c.val)) then 1 else 0) = 0) ∧
       (rind.spec.edValidEncode (rind.spec.leNat c.val) → ((rind.spec.wordsNat (r.2.val.take 4)), (rind.spec.wordsNat ((r.2.val.drop 4).take 4))) = rind.spec.edModEncodePair (rind.spec.edDecode (rind.spec.leNat c.val))) ⦄
+
+/-- `BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_madd_n25519_alt.ml#L939, whose registers `BIGNUM_MADD_N25519_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_madd_n25519_alt.ml#L316.
+Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_madd_n25519_alt_spec_generated (z x y c : Std.Array U64 4#usize) :
+    low.x86_64.bignum_madd_n25519_alt.bignum_madd_n25519_alt z x y c ⦃ r =>
+      (rind.spec.wordsNat r.val) = ((((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) + (rind.spec.wordsNat c.val)) % rind.spec.n25519) ⦄
+
+/-- `BIGNUM_MOD_N25519_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mod_n25519.ml#L498, whose registers `BIGNUM_MOD_N25519_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mod_n25519.ml#L152.
+Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_mod_n25519_spec_generated (z : Std.Array U64 4#usize) (x : Slice U64) :
+    low.x86_64.bignum_mod_n25519.bignum_mod_n25519 z x ⦃ r =>
+      (rind.spec.wordsNat r.val) = ((rind.spec.wordsNat x.val) % rind.spec.n25519) ⦄
 
 /-- `BIGNUM_ADD_P25519_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add_p25519.ml#L161, whose registers `BIGNUM_ADD_P25519_CORRECT` bounds,

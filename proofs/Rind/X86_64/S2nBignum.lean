@@ -248,12 +248,13 @@ axiom edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
     low.x86_64.edwards25519_scalarmulbase.edwards25519_scalarmulbase res scalar ⦃ r =>
       pairNat r.val = edModEncodePair (edPow edB (wordsNat scalar.val)) ⦄
 
-/-- `BIGNUM_MADD_N25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_madd_n25519.ml#L964 -/
+/-- `BIGNUM_MADD_N25519_SUBROUTINE_CORRECT`, from `bignum_madd_n25519_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_madd_n25519_spec (z x y c : Std.Array U64 4#usize) :
+theorem bignum_madd_n25519_spec (z x y c : Std.Array U64 4#usize) :
     low.x86_64.bignum_madd_n25519.bignum_madd_n25519 z x y c ⦃ r =>
-      wordsNat r.val = (wordsNat x.val * wordsNat y.val + wordsNat c.val) % n25519 ⦄
+      wordsNat r.val = (wordsNat x.val * wordsNat y.val + wordsNat c.val) % n25519 ⦄ :=
+  bignum_madd_n25519_spec_generated z x y c
 
 /-- `EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT`, whose 0 for a valid
 encoding the wrapper returns as `true`, from `edwards25519_decode_alt_spec_generated`,
@@ -276,19 +277,21 @@ axiom edwards25519_scalarmulbase_alt_spec (res : Std.Array U64 8#usize)
     low.x86_64.edwards25519_scalarmulbase_alt.edwards25519_scalarmulbase_alt res scalar ⦃ r =>
       pairNat r.val = edModEncodePair (edPow edB (wordsNat scalar.val)) ⦄
 
-/-- `BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_madd_n25519_alt.ml#L939 -/
+/-- `BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT`, from `bignum_madd_n25519_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_madd_n25519_alt_spec (z x y c : Std.Array U64 4#usize) :
+theorem bignum_madd_n25519_alt_spec (z x y c : Std.Array U64 4#usize) :
     low.x86_64.bignum_madd_n25519_alt.bignum_madd_n25519_alt z x y c ⦃ r =>
-      wordsNat r.val = (wordsNat x.val * wordsNat y.val + wordsNat c.val) % n25519 ⦄
+      wordsNat r.val = (wordsNat x.val * wordsNat y.val + wordsNat c.val) % n25519 ⦄ :=
+  bignum_madd_n25519_alt_spec_generated z x y c
 
-/-- `BIGNUM_MOD_N25519_SUBROUTINE_CORRECT`, for the slice's length as `k`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mod_n25519.ml#L498 -/
+/-- `BIGNUM_MOD_N25519_SUBROUTINE_CORRECT`, for the slice's length as `k`, from `bignum_mod_n25519_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
+theorem bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
     low.x86_64.bignum_mod_n25519.bignum_mod_n25519 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val % n25519 ⦄
+      wordsNat r.val = wordsNat x.val % n25519 ⦄ :=
+  bignum_mod_n25519_spec_generated z x
 
 /-- `BIGNUM_ADD_P25519_SUBROUTINE_CORRECT`, from `bignum_add_p25519_spec_generated`,
 which `admin/hol-axioms` generates from its statement. -/
