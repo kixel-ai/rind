@@ -46,6 +46,7 @@ public import Rind.X86_64.AesModesApi
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.P384Signature
 public import Rind.X86_64.KeyLoad
+public import Rind.X86_64.EcdsaPublicKey
 public import Rind.X86_64.PointSelect
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemGeneric

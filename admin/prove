@@ -1698,6 +1698,7 @@ ecdsa_items() {
         '    pub static P384_SHA384_FIXED: SigningAlgorithm' '    pub static P256_SHA256_ASN1: VerificationAlgorithm' \
         '    pub static P384_SHA384_ASN1: VerificationAlgorithm' '    pub static P256_SHA256_FIXED: VerificationAlgorithm' \
         '    pub static P384_SHA384_FIXED: VerificationAlgorithm'
+    items rind/src/high/sec1.rs 'pub(crate) type Decompress =' 'pub(crate) fn uncompressed<'
 }
 check_quote X86_64/EcdsaDispatch ecdsa_items
 check_quote X86_64/DigestAlgorithm items rind/src/high/digest.rs 'pub struct Algorithm ' 'impl Algorithm {' \
@@ -2652,6 +2653,9 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::sha256::ended \
     --start-from crate::mid::p256::PrivateKey::from_bytes \
     --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed \
+    --start-from crate::mid::p256::PublicKey::decompress \
+    --start-from crate::mid::p384::PublicKey::decompress \
+    --start-from crate::high::sec1::hybrid \
     --start-from crate::high::ecdsa::VerifyingKey::verify \
     --start-from crate::high::ecdsa::VerifyingKey::verify_asn1 \
     --opaque crate::high::ecdsa::der_to_fixed \
@@ -2884,6 +2888,9 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[
     --include crate::low::generic::edwards25519_msm \
     --start-from crate::mid::p256::PrivateKey::from_bytes \
     --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed \
+    --start-from crate::mid::p256::PublicKey::decompress \
+    --start-from crate::mid::p384::PublicKey::decompress \
+    --start-from crate::high::sec1::hybrid \
     --start-from crate::high::ecdsa::VerifyingKey::verify \
     --start-from crate::high::ecdsa::VerifyingKey::verify_asn1 \
     --opaque crate::high::ecdsa::der_to_fixed \
@@ -3128,7 +3135,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P256Sum P384Ecdsa P384Signature P384Sum KeyLoad MlKemCoding MlKemCbd MlKemTail AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
+    P256Sum P384Ecdsa P384Signature P384Sum KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # aarch64 calls the s2n-bignum multiplier directly.

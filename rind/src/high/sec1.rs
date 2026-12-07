@@ -41,17 +41,39 @@ pub(crate) fn uncompressed<'a>(
 /// its last byte already gives, so one that disagrees is refused. The curve's
 /// parser then checks the length and that the point is on the curve.
 pub(crate) fn hybrid<'a>(encoded: &[u8], output: &'a mut [u8]) -> Result<&'a [u8], Error> {
-    let (&prefix, coordinates) = encoded.split_first().ok_or(KeyFormatError::WrongLength)?;
-    if !matches!(prefix, 0x06 | 0x07) || coordinates.last().is_none_or(|y| y & 1 != prefix & 1) {
+    if !is_hybrid(encoded) {
         return Err(KeyFormatError::PointEncoding.into());
     }
-    let point = output
-        .get_mut(..encoded.len())
-        .ok_or(KeyFormatError::WrongLength)?;
-    let (tag, rest) = point.split_first_mut().ok_or(KeyFormatError::WrongLength)?;
-    *tag = 0x04;
-    rest.copy_from_slice(coordinates);
+    // A `let`-`else` rather than `ok_or` and `?`, which Aeneas cannot
+    // translate for a mutable borrow.
+    let Some(point) = output.get_mut(..encoded.len()) else {
+        return Err(KeyFormatError::WrongLength.into());
+    };
+    point.copy_from_slice(encoded);
+    // Indexed rather than through `split_first_mut`, whose reborrow Aeneas
+    // cannot translate.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "point is as long as encoded, which is_hybrid found nonempty"
+    )]
+    {
+        point[0] = 0x04;
+    }
     Ok(point)
+}
+
+/// Whether `encoded` is a hybrid point whose prefix agrees with its last
+/// byte's parity.
+///
+/// Apart from [`hybrid`], whose output borrow Aeneas cannot carry through
+/// this test's branches, so `proofs/` can prove `ecdsa::PublicKey::new`.
+fn is_hybrid(encoded: &[u8]) -> bool {
+    match encoded.split_first() {
+        Some((&prefix @ (0x06 | 0x07), coordinates)) => {
+            coordinates.last().is_some_and(|y| y & 1 == prefix & 1)
+        }
+        _ => false,
+    }
 }
 
 /// A decoded `ECPrivateKey`: its scalar's bytes, and the public key it

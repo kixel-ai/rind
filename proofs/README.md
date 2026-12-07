@@ -1515,7 +1515,7 @@ which rind proves in HOL Light:
   refused unless `Rind/Der/Keys.lean`'s `decodeSec1Pkcs8` or `decodeSec1`
   decodes it, below, and then unless the private key it holds, read
   big-endian at any length, is in [1, n) and the public key it may hold is
-  the scalar's, X9.62 uncompressed or compressed (`ecLoadDer`, in
+  the scalar's, X9.62 uncompressed, compressed, or hybrid (`ecLoadDer`, in
   `Rind/X86_64/KeyLoad.lean`); otherwise the key's scalar is that private
   key, and it holds its public key;
 - `p256_public_key`: the public key a key holds is the X9.62 uncompressed
@@ -1560,7 +1560,7 @@ with the generator multiplication's Jacobian result, without encoding it:
   draws fail;
 - `p256_ecdsa_from_scalar_and_public_key`: a scalar that is not 32 bytes
   is refused, so is one outside [1, n), and so is a public key that is neither
-  X9.62 encoding, uncompressed or compressed, of the scalar times G, and
+  X9.62 encoding, uncompressed, compressed, or hybrid, of the scalar times G, and
   otherwise the key pair's scalar is the scalar, and it holds the public key
   below;
 - `p256_ecdsa_from_pkcs8`, `p256_ecdsa_from_sec1`: a key pair loaded from
@@ -1573,10 +1573,13 @@ with the generator multiplication's Jacobian result, without encoding it:
   nonce's random input cannot be drawn;
 - `p256_ecdsa_key_pair_public_key`: the public key's bytes are the X9.62
   uncompressed encoding of the scalar times G;
-- `p256_ecdsa_public_key_new`: a public key is refused unless it is a 65-byte
-  uncompressed point whose coordinates are below p and on the curve, and
-  otherwise its `verify` accepts exactly the signatures ECDSA verifies with
-  that point: 64 bytes, r and s in [1, n), and the x-coordinate of
+- `p256_ecdsa_public_key_new` (in `Rind/X86_64/EcdsaPublicKey.lean`): a
+  public key is refused unless it is a 65-byte uncompressed point whose
+  coordinates are below p and on the curve, a compressed point SEC 1's
+  decompression takes (`OprfP256.decompress`), or a hybrid point whose prefix
+  agrees with its y's parity and whose uncompressed form is such a point
+  (`P256.sec1Outcome`), and otherwise its `verify` accepts exactly the
+  signatures ECDSA verifies with that point: 64 bytes, r and s in [1, n), and the x-coordinate of
   e/s·G + r/s·Q, a finite point, equal to r mod n;
 - `p256_ecdsa_key_pair_verify`: a key pair's public key verifies the same
   way, with its point the scalar times G;
@@ -3625,6 +3628,9 @@ beyond Lean's own.
 - `Rind/X86_64/KeyLoad.lean`, on both targets: P-256 and P-384 PKCS#8 and
   SEC 1 key loading for the agreement and signature APIs, over
   `Rind/Der/Keys.lean`'s decoders.
+- `Rind/X86_64/EcdsaPublicKey.lean`, on both targets: the signature API's
+  P-256 and P-384 `ecdsa::PublicKey::new` of every SEC 1 point form, over
+  `sec1::hybrid` and each curve's `PublicKey::decompress`.
 
 ## Trust base
 

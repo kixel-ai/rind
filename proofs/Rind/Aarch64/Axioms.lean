@@ -31,6 +31,7 @@ public import Rind.Aarch64.Sha3
 public import Rind.Aarch64.P256Signature
 public import Rind.Aarch64.P384Signature
 public import Rind.Aarch64.KeyLoad
+public import Rind.Aarch64.EcdsaPublicKey
 public import Rind.Aarch64.AesModesLow
 public import Rind.Aarch64.AesKw
 public import Rind.Aarch64.AesModesApi
