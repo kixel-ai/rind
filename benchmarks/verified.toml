@@ -67,7 +67,7 @@
 # proofs check the ELF object, not the Mach-O one, as do those of x86_64's
 # AVX2 SHA-256 and AVX and AVX2 SHA-512 routines, under SHA-512 and Ed25519,
 # and of AES-GCM's routines with AVX and MOVBE), P-384 ECDH and ECDSA,
-# SHA-256 on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256 on aarch64 with
+# SHA-1 and SHA-256 on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256 on aarch64 with
 # the crypto extension and on x86_64 with the SHA extensions or AVX2, SHA3-256
 # and SHA3-512, whose Rust sponge `proofs/` proves against SymCrypt's Lean
 # FIPS 202 spec and s2n-bignum's Keccak-f theorems, SHA-512 and Ed25519 on
@@ -111,9 +111,9 @@
 # pyca/verified-garbage's one pass, whose Lean proofs `proofs/` imports, under glue it proves. Without
 # SVE2, VG's NEON one pass runs at the lengths where it outruns aws-lc's,
 # 1350 bytes and 16 KiB among them, and rind's copy of aws-lc's at the rest,
-# which `proofs/` proves in Lean, so every row earns the ✓ on Linux, where
-# that copy's bytes are checked, and on macOS the 1350-byte and 16 KiB rows,
-# which run only VG's code. On armv7, ChaCha20-Poly1305 and
+# which `proofs/` proves in Lean, so every row earns the ✓, on macOS too,
+# where `admin/apple-bytes` checks Apple's build holds that copy's proven
+# bytes. On armv7, ChaCha20-Poly1305 and
 # XChaCha20-Poly1305 run aws-lc's ChaCha20 and, with NEON, its Poly1305
 # routines, which rind's HOL Light proofs cover, or HACL*'s streaming
 # Poly1305 without it, under glue `proofs/` proves. Every other rind
@@ -360,6 +360,13 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.l
 
 [[verified]]
 library = "rind"
+operations = ["sha1/*"]
+arch = "armv7"
+proof = "rind's Lean proof of the public SHA-1 digest context against FIPS 180-4, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for any partition into updates, with padding and context reset, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-1 routines in the object code rind's build emits, against rind's FIPS 180-4 spec, which rind's Lean proof shows is its own. Separate HOL Light proofs establish those routines' secret-independent traces"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean"
+
+[[verified]]
+library = "rind"
 operations = ["sha3-256/*", "sha3-512/*"]
 arch = "x86_64"
 proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, of its digest API's SHA3-256, SHA3-384, and SHA3-512, padding included, down to s2n-bignum's sha3_keccak_f1600, against FIPS 202 as SymCrypt's Lean spec states it, composed with s2n-bignum's HOL Light proof of sha3_keccak_f1600, of s2n-bignum's own object code, which rind transliterates"
@@ -553,24 +560,12 @@ cpu = ["sve2"]
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_sve2 and vg_chacha20_poly1305_open_sve2, which rind runs at every length on CPUs with SVE2, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against that model, and rind's Lean proof that that project's RFC 8439 spec is its own"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean"
 
-# Without SVE2, the one pass runs VG's NEON routines at some lengths, 1350
-# bytes and 16 KiB among them, whose Apple bytes are checked, and rind's copy
-# of aws-lc's at the rest, whose bytes only Linux's build is checked to hold.
-[[verified]]
-library = "rind"
-operations = ["chacha20poly1305/1350B", "chacha20poly1305/16KB", "xchacha20poly1305/1350B", "xchacha20poly1305/16KB"]
-arch = "aarch64"
-cpu = ["!sve2"]
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_neon and vg_chacha20_poly1305_open_neon, which rind runs at these lengths on CPUs without SVE2, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against that model, and rind's Lean proof that that project's RFC 8439 spec is its own"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean"
-
 [[verified]]
 library = "rind"
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "aarch64"
 cpu = ["!sve2"]
-os = "linux"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the one pass rind runs on CPUs without SVE2: pyca/verified-garbage's vg_chacha20_poly1305_seal_neon and vg_chacha20_poly1305_open_neon at the lengths they outrun aws-lc's, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, and rind's Lean proof that that project's RFC 8439 spec is its own, and at the rest rind's structured copy of aws-lc's chacha20_poly1305_seal and chacha20_poly1305_open, composed with rind's Lean proofs of that copy against RFC 8439, of the machine code rind's Linux build emits, on that model with the instructions rind adds to it, whose instructions rind cosimulates against the CPU, and with rind's HOL Light proofs of its constant-time tag compare"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the one pass rind runs on CPUs without SVE2: pyca/verified-garbage's vg_chacha20_poly1305_seal_neon and vg_chacha20_poly1305_open_neon at the lengths they outrun aws-lc's, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, and rind's Lean proof that that project's RFC 8439 spec is its own, and at the rest rind's structured copy of aws-lc's chacha20_poly1305_seal and chacha20_poly1305_open, composed with rind's Lean proofs of that copy against RFC 8439, of the machine code rind's Linux build emits and its Apple build is checked to hold, on that model with the instructions rind adds to it, whose instructions rind cosimulates against the CPU, and with rind's HOL Light proofs of its constant-time tag compare"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean"
 
 [[verified]]
@@ -785,15 +780,6 @@ arch = "x86_64"
 status = "partial"
 note = "the code rind runs below that glue on CPUs without AVX-512 IFMA, and on Zen 4 for seals under 800 bytes and opens under 512, rind's copies of aws-lc's one-pass routines among it, has no proof"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, given that the seal or open the dispatch runs computes RFC 8439's AEAD"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Api.lean"
-
-[[verified]]
-library = "rind"
-operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
-arch = "aarch64"
-status = "partial"
-note = "on macOS without SVE2, the one pass rind runs at the lengths pyca/verified-garbage's NEON code does not, its copy of aws-lc's, has no proof of the Mach-O bytes it ships"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, given that the seal or open the dispatch runs computes RFC 8439's AEAD, which admin/prove writes for aarch64 from the x86_64 proof"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Api.lean"
 
 [[verified]]

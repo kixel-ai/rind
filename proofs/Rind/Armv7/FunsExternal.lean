@@ -47,6 +47,18 @@ def low.generic.zeroise.zeroise {T : Type _} (_ZeroableInst : low.generic.zerois
     (v : Slice T) : Result (Slice T) :=
   ok (low.generic.zeroise.wiped v)
 
+/-! aws-lc's `sha1-armv4-large` routines, behind their Rust wrappers, which
+`Rind.Armv7.Sha1Entry` states. -/
+
+opaque low.arm.sha_armv4.sha1_compress_hw
+  : low.arm.cpu.HaveCryptoExt → Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
+
+opaque low.arm.sha_armv4.sha1_compress_neon
+  : low.arm.cpu.HaveNeon → Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
+
+opaque low.arm.sha_armv4.sha1_compress_nohw
+  : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
+
 /-! aws-lc's SHA-256 routines, behind their Rust wrappers, which
 `Rind.Armv7.Sha256Entry` states. -/
 
