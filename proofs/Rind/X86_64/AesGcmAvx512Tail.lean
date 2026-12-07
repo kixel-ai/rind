@@ -192,33 +192,33 @@ private theorem store_masked_run (s : S) (r : VReg) (m : MemOp) (out : G)
       some ({ s with vg := out }, [.addr (s.vg.ea m), .addr (s.k .k1)]) := by
   run_block [h]
 
-private theorem zval_setMem (s : G) (M : Mem) (r : VReg) :
+theorem zval_setMem (s : G) (M : Mem) (r : VReg) :
     Rind.X86_64.zval (setMem s M) r = Rind.X86_64.zval s r := by cases r <;> rfl
 
-private theorem vz_set_ne (s : G) {r t : VReg} (h : r ≠ t) (a b c d : Quad32) (i : Nat) :
+theorem vz_set_ne (s : G) {r t : VReg} (h : r ≠ t) (a b c d : Quad32) (i : Nat) :
     (s.setVz t a b c d).vz r i = s.vz r i := by
   cases r <;> cases t
   all_goals
     simp_all [State.vz, State.setVz, State.zlaneH, State.setZH, State.zlane, State.setZ, State.lane]
 
-private theorem vz_set (s : G) (r : VReg) (a b c d : Quad32) (i : Nat) (hi : i < 4) :
+theorem vz_set (s : G) (r : VReg) (a b c d : Quad32) (i : Nat) (hi : i < 4) :
     (s.setVz r a b c d).vz r i = [a, b, c, d][i] := by
   cases r <;> interval_cases i <;>
     simp [State.vz, State.setVz, State.zlaneH, State.setZH, ext_lo128, ext_hi128]
 
-private theorem vz_set0 (s : G) (r : VReg) (a b c d : Quad32) :
+theorem vz_set0 (s : G) (r : VReg) (a b c d : Quad32) :
     (s.setVz r a b c d).vz r 0 = a := vz_set s r a b c d 0 (by decide)
 
-private theorem vz_set1 (s : G) (r : VReg) (a b c d : Quad32) :
+theorem vz_set1 (s : G) (r : VReg) (a b c d : Quad32) :
     (s.setVz r a b c d).vz r 1 = b := vz_set s r a b c d 1 (by decide)
 
-private theorem vz_set2 (s : G) (r : VReg) (a b c d : Quad32) :
+theorem vz_set2 (s : G) (r : VReg) (a b c d : Quad32) :
     (s.setVz r a b c d).vz r 2 = c := vz_set s r a b c d 2 (by decide)
 
-private theorem vz_set3 (s : G) (r : VReg) (a b c d : Quad32) :
+theorem vz_set3 (s : G) (r : VReg) (a b c d : Quad32) :
     (s.setVz r a b c d).vz r 3 = d := vz_set s r a b c d 3 (by decide)
 
-private theorem last_round (s : S) :
+theorem last_round (s : S) :
     ∃ out, execBlock I [.zv (.bin .vaesenclast r0 r0 r14)] s = some (out, []) ∧
       Keeps s out ∧ out.k = s.k ∧ out.vg.mem = s.vg.mem ∧
       (∀ r ≠ r0, ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
@@ -469,20 +469,22 @@ theorem tail_product_blocks :
 /-- Adding a ciphertext vector to the three unreduced accumulators adds
 one GHASH product per lane under the corresponding table power. -/
 theorem accumulate_tail (s : S) : ∃ out,
-    execBlock I tailProducts s = some (out, []) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
-    (∀ i, out.vg.vz r31 i = s.vg.vz r31 i) ∧
+    execBlock I tailProducts s = some (out, []) ∧ Keeps s out ∧ out.k = s.k ∧ out.vg.mem = s.vg.mem ∧
+    (∀ r ∉ [r1, .lo .xmm2, .lo .xmm3, r4, r5, r6, .lo .xmm7], ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
     ∀ i < 4, reduceTail out.vg i = reduceTail s.vg i ^^^ mulModel (s.vg.vz r0 i) (s.vg.vz r30 i) := by
   refine ⟨?_, ?_, ?_⟩
   pick_goal 2
   · run_block [tailProducts, EncUpdate.vaesencLoopTailPartialvec_1, List.drop_succ_cons, List.drop_zero]
     rfl
-  · refine ⟨⟨rfl, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  · refine ⟨⟨rfl, ?_, ?_, ?_, ?_⟩, rfl, ?_, ?_, ?_⟩
     · simp only [zvexec_gpr]
     · simp only [zvexec_rd]
     · simp only [zvexec_wr]
     · simp only [zvexec_mxcsr]
     · simp only [zvexec_mem]
-    · intro i
+    · intro r hr i
+      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+      obtain ⟨_, _, _, _, _, _, _⟩ := hr
       simp (disch := reg_ne) only [Rind.X86_64.ZVOp.exec, vz_set_ne]
     · intro i hLane
       have mul (a b : Quad32) : foldLane (rind.simd.clmul (lo a) (lo b))
@@ -523,7 +525,7 @@ theorem partial_vector (ENC : Bool) (s : S) (n powBytes : Nat)
   have hb' (i : Nat) (hi : i < 4) := (fd r8 (by decide) (by decide) i hi).trans (hb i hi)
   obtain ⟨terms, ready, kt, mt, _, ft, vt⟩ := partial_hash_inputs ENC data powBytes ht
     ((congrFun km .k2).trans h₂) (by rwa [kd.rd, kd.wr, addr]) hb'
-  obtain ⟨out, done, ko, mo, fo, vo⟩ := accumulate_tail terms
+  obtain ⟨out, done, ko, -, mo, fo, vo⟩ := accumulate_tail terms
   have hrun : execBlock I ((if ENC then EncUpdate.vaesencLoopTailPartialvec_1.take 4
       else DecUpdate.vaesencLoopTailPartialvec_1.take 4)) s =
       some (data, [.addr src, .addr (s.k .k1), .addr dst, .addr (s.k .k1)]) := by
@@ -541,7 +543,7 @@ theorem partial_vector (ENC : Bool) (s : S) (n powBytes : Nat)
   refine ⟨out, _, blocks ▸ execBlock_app hrun (execBlock_app ready done), kd.trans (kt.trans ko),
     mo.trans (mt.trans md), ?_, ?_⟩
   · intro i hi
-    exact (fo i).trans ((ft i).2.trans (fd r31 (by decide) (by decide) i hi))
+    exact (fo r31 (by decide) i).trans ((ft i).2.trans (fd r31 (by decide) (by decide) i hi))
   · intro i hi
     have keepProducts : reduceTail data.vg i = reduceTail s.vg i := by
       simp only [reduceTail, fd r4 (by decide) (by decide) i hi, fd r5 (by decide) (by decide) i hi,

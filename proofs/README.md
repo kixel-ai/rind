@@ -2980,6 +2980,11 @@ the four-block tail's stores, pending GHASH products, and pointer advances.
 ciphertext store, the masked ciphertext and power loads for GHASH, and the
 vector products and reduction shared by the two tails. `partial_vector`
 composes those loads with the store and the pending GHASH products.
+`Rind/X86_64/AesGcmAvx512Full.lean` proves one whole full tail vector of
+either kernel (`full_vector`): the four lanes' last round XORed with the
+input and stored, the ciphertext's products with the powers at `r8` added to
+the unreduced accumulators, the accumulator in `xmm10` folded into the first
+lane and cleared, and the pointer advances and comparison.
 `Rind/X86_64/VaesUpdateAbi.lean` proves the common stack save and each
 epilogue's accumulator store and stack restore.
 `Rind/X86_64/AesGcmAvx2Bulk.lean` proves the interleaved part of both AVX2
