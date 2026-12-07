@@ -53,6 +53,9 @@
 #               linux where admin/apple-bytes cannot show that the macOS
 #               build holds the bytes the proof is of
 #   proof       whose proof, of which routines, and any restriction
+#   revision    optional: the library revision the proof was audited at, as
+#               benchmarks/data records it, such as a git SHA's prefix;
+#               render refuses a host whose data records another
 #   link        the proof itself
 #
 # An arch of portable names rind's portable backend, the report's portable
@@ -971,6 +974,7 @@ library = "verified-garbage"
 operations = ["sha256/*", "sha512/*", "sha3-256/*", "sha3-512/*", "hmac-sha256/*", "hmac-sha384/*", "hmac-sha512/*", "aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*", "chacha20poly1305/*", "quic-header-protection/*", "x25519-ecdh", "ed25519-sign", "ed25519-verify", "p256-ecdh", "p256-ecdsa-sign", "p256-ecdsa-verify", "p384-ecdh", "p384-ecdsa-sign", "p384-ecdsa-verify", "p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "rsa2048-pkcs1-sha256-sign", "rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-sign", "rsa2048-pss-sha256-verify", "mlkem768-keygen", "mlkem768-encaps", "mlkem768-decaps", "mldsa65-keygen", "mldsa65-sign", "mldsa65-verify"]
 arch = "x86_64"
 status = "partial"
+revision = "0aa40d6c"
 note = "verified-garbage's Rust API around them, which carries state between the routines (a hash's length, Ed25519's expanded key, RSA's precomputed key, ML-DSA's cached tr), parses keys, and checks lengths and ranges, has no proof"
 proof = "pyca/verified-garbage's Lean proofs, of total correctness against its specs of FIPS 180-4, FIPS 202, FIPS 198-1, SP 800-38D, RFC 8439, RFC 7748, RFC 8032, FIPS 186-5 with RFC 6979, RFC 8017, FIPS 203, and FIPS 204, of the whole routines each operation runs (SHA-2 and SHA-3 padding, GCM's J0, length block, and tag comparison, ECDSA's RFC 6979 nonce, and ML-KEM and ML-DSA's whole internal algorithms included) on each CPU tier it dispatches, against its model of its own machine code"
 link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"
@@ -980,6 +984,7 @@ library = "verified-garbage"
 operations = ["sha256/*", "sha512/*", "sha3-256/*", "sha3-512/*", "hmac-sha256/*", "hmac-sha384/*", "hmac-sha512/*", "aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*", "chacha20poly1305/*", "quic-header-protection/*", "x25519-ecdh", "ed25519-sign", "ed25519-verify", "p256-ecdh", "p256-ecdsa-sign", "p256-ecdsa-verify", "p384-ecdh", "p384-ecdsa-sign", "p384-ecdsa-verify", "p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "rsa2048-pkcs1-sha256-sign", "rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-sign", "rsa2048-pss-sha256-verify", "mlkem768-keygen", "mlkem768-encaps", "mlkem768-decaps", "mldsa65-keygen", "mldsa65-sign", "mldsa65-verify"]
 arch = "aarch64"
 status = "partial"
+revision = "0aa40d6c"
 note = "verified-garbage's Rust API around them, which carries state between the routines (a hash's length, Ed25519's expanded key, RSA's precomputed key, ML-DSA's cached tr), parses keys, and checks lengths and ranges, has no proof"
 proof = "pyca/verified-garbage's Lean proofs, of total correctness against its specs of FIPS 180-4, FIPS 202, FIPS 198-1, SP 800-38D, RFC 8439, RFC 7748, RFC 8032, FIPS 186-5 with RFC 6979, RFC 8017, FIPS 203, and FIPS 204, of the whole routines each operation runs (SHA-2 and SHA-3 padding, GCM's J0, length block, and tag comparison, ECDSA's RFC 6979 nonce, and ML-KEM and ML-DSA's whole internal algorithms included) on each CPU tier it dispatches, against its model of its own machine code"
 link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"
@@ -991,15 +996,17 @@ library = "verified-garbage"
 operations = ["hkdf-sha256/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "x86_64"
 status = "partial"
+revision = "0aa40d6c"
 note = "rind-bench's Rust, which chains HKDF-Expand's blocks and counter over verified-garbage's HMAC, has no proof"
 proof = "pyca/verified-garbage's Lean proofs, of total correctness against its FIPS 198-1 and FIPS 180-4 specs, of its HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512 routines on each CPU tier it dispatches, against its model of its own machine code"
-link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/HmacSha256"
+link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"
 
 [[verified]]
 library = "verified-garbage"
 operations = ["hkdf-sha256/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "aarch64"
 status = "partial"
+revision = "0aa40d6c"
 note = "rind-bench's Rust, which chains HKDF-Expand's blocks and counter over verified-garbage's HMAC, has no proof"
 proof = "pyca/verified-garbage's Lean proofs, of total correctness against its FIPS 198-1 and FIPS 180-4 specs, of its HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512 routines on each CPU tier it dispatches, against its model of its own machine code"
-link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/HmacSha256"
+link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"

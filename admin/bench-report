@@ -1861,7 +1861,7 @@ def load_verified(path=VERIFIED):
     # The weekly-only SHA-256 update rows use CHUNKS in rind-bench/benches/sha2.rs.
     rows.extend(["sha256-updates/1B", "sha256-updates/16B"])
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "status", "note"}
+    optional = {"arch", "cpu", "os", "status", "note", "revision"}
     for i, e in enumerate(entries, 1):
         where = f"{os.path.relpath(path, ROOT)}: entry {i}"
         if set(e) - required - optional:
@@ -1891,6 +1891,22 @@ def load_verified(path=VERIFIED):
         if "note" in e and not e["note"].strip():
             fail(f"{where}: the note is blank")
     return entries
+
+
+def check_revisions(hosts, verified):
+    """Refuse a host whose data times another revision of a library than the
+    one an entry's proof was audited at, so a refresh cannot keep a stale mark."""
+    for i, e in enumerate(verified, 1):
+        if "revision" not in e:
+            continue
+        for name, host in hosts.items():
+            versions = host.get("libraries", {}).get(e["library"], {})
+            stale = [v for v in versions.values() if f"({e['revision']}" not in v]
+            if stale:
+                fail(
+                    f"benchmarks/verified.toml: entry {i} audits {e['library']} at {e['revision']}, "
+                    f"but {name} times {', '.join(stale)}: re-audit the entry"
+                )
 
 
 def proof_for(verified, library, row, host, any_os=False):
@@ -3240,6 +3256,7 @@ def render(args):
         with open(tiers_path) as f:
             tiers = json.load(f)
     verified = load_verified()
+    check_revisions(hosts, verified)
     sizes = None
     if os.path.exists(SIZES):
         with open(SIZES) as f:
