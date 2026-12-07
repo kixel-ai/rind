@@ -41,7 +41,9 @@ slice on armv7 spans fewer than 2^31 bytes, so `16 * n < 2 ^ 32`,
 routines save registers and spill to (96 bytes for key setup, 8 for the
 conversion, 56 for a block, 88 for vpaes's CTR, and `144 + 128 n` for
 bsaes's) neither wrap the address space nor overlap the code, the call's
-buffers, or the stack argument at sp. No axiom restates `vpaes_set_decrypt_key`,
+buffers, or the stack argument at sp. The vpaes theorems take the code
+128-byte aligned, which the source's `.align 7` before `_vpaes_consts`
+gives. No axiom restates `vpaes_set_decrypt_key`,
 `vpaes_decrypt`, or `bsaes_cbc_encrypt`, which AES-GCM does not call.
 For each routine HOL Light also proves that the code, key and buffer
 addresses, round count, block count, incoming stack pointer, and caller's

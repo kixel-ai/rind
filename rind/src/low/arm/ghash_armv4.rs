@@ -10,8 +10,8 @@
 //! rind links computes SP 800-38D's GHASH. `GCM_INIT_NEON_SAFE` and
 //! `GCM_GHASH_NEON_SAFE` prove that their branches and memory accesses are a
 //! function of the addresses and block count, and stay inside the key, table,
-//! state, and input. `proofs/Rind/Armv7/GhashNeon.lean` restates the first
-//! two in Lean, for AES-GCM.
+//! state, and input. `proofs/Rind/Armv7/GhashNeon.lean` restates the
+//! functional theorems in Lean, for AES-GCM.
 
 use super::cpu::HaveNeon;
 use crate::low;

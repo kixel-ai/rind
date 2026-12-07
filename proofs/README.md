@@ -545,7 +545,7 @@ those inputs, in any worktree, restores in under a second.
   `bsaes_ctr32_encrypt_blocks`, since `bsaes_cbc_encrypt` between them
   calls `_bsaes_decrypt8`. `BSAES_KEY_CONVERT_CORRECT` proves the
   conversion from `bsaes_schedule` to that frame.
-- `Rind/Armv7/AesNeon.lean` restates the five FIPS 197 theorems above about
+- `Rind/Armv7/AesNeon.lean` restates the FIPS 197 theorems of the five routines above about
   `NeonKey::new`, `encrypt_block`, and the opaque wrappers `ctr32_bsaes` and
   `ctr32_vpaes`, over its transliterations of `aes_fips_cipher`,
   `aes192_key_expansion`, and `bsaes_schedule`, leaving `vpaes_schedule`
@@ -1854,7 +1854,9 @@ model. The tag check rests on
 `Rind/Armv7/CtEqual.lean`, which `admin/prove` writes from x86_64's, and its
 restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, NEON's,
-and `bv_decide`'s.
+and `bv_decide`'s. Whether armv7's entry in `benchmarks/verified.toml` also
+waits for a constant-time proof of the portable tier is
+https://github.com/kixel-ai/rind/issues/1657.
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each

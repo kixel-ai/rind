@@ -174,21 +174,27 @@ impl NeonKey {
     pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
         let (bulk, rest) = inout.split_at_mut(bsaes_blocks(inout.len()));
         if !bulk.is_empty() {
-            self.ctr32_bsaes(ivec, bulk);
+            // SAFETY: `bsaes_blocks` picks no blocks or at least eight.
+            unsafe { self.ctr32_bsaes(ivec, bulk) };
         }
         if !rest.is_empty() {
             self.ctr32_vpaes(&add32(ivec, bulk.len()), rest);
         }
     }
 
-    /// bsaes's counter mode, for at least eight blocks.
-    fn ctr32_bsaes(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    /// bsaes's counter mode.
+    ///
+    /// # Safety
+    ///
+    /// `blocks` holds at least eight blocks, the counts bsaes's proofs
+    /// cover.
+    unsafe fn ctr32_bsaes(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
         // One pointer for input and output, so neither reborrow invalidates
         // the other.
         let io = blocks.as_mut_ptr().cast::<u8>();
         // SAFETY: `io` is `blocks.len()` readable and writable blocks, which
-        // aws-lc allows to alias, at least eight, as `ctr32` passes. Only a
-        // `HaveNeon` token builds `self`.
+        // aws-lc allows to alias, at least eight by the caller's contract.
+        // Only a `HaveNeon` token builds `self`.
         unsafe {
             asm_call!(unsafe extern "C" bsaes_ctr32_encrypt_blocks(
                 io,
