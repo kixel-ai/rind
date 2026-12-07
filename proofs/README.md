@@ -103,15 +103,22 @@ slice of borrowed slices
 ([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
 issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
-`FunsExternal` on raw pointers, whose model is merged only into a side branch
-([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `transmute`, and
-zipped iterators ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053));
-the `Cached` and `Held` hypotheses on atomics and `Cell`, which Aeneas models
-as pure ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525));
-`SumPasses` on iterator adapters and `FrostSort` on the standard library's sort,
-and `Rind/Core.lean` on the other standard-library items, which Aeneas's
-library has no model of. The ECDSA theorems' `Drbg` hypothesis is opaque by
-`admin/prove`'s choice, not a limitation.
+`FunsExternal`'s Keccak and ML-KEM sampler loads and stores and `zeroise` on raw
+pointers, whose model is merged only into a side branch
+([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
+`transmute`, and zipped iterators
+([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64`'s
+`FunsExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a literal
+for Lean to elaborate; the `Cached` and `Held` hypotheses on atomics and
+`Cell`, which Aeneas models as pure
+([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
+iterator adapters and `FrostSort` on the standard library's sort, and
+`Rind/Core.lean` on the other standard-library items, which Aeneas's library
+has no model of. The ECDSA theorems' `Drbg` hypothesis is opaque by
+`admin/prove`'s choice, not a limitation, and so are `X86_64`'s
+`FunsExternal`'s models of `mlkem_keygen_interleaves`, since the translation
+leaves `crate::low` opaque, and of each `Curve::oid`, which it takes from DER's
+own translation.
 
 ## HOL Light proofs
 

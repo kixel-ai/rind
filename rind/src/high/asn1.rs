@@ -179,32 +179,48 @@ pub(crate) enum Any<'a> {
 /// `found`, and whether it equals `expected` as `==` says. Both are taken by
 /// value, and `found` handed back, since Aeneas cannot translate `Any`'s
 /// derived `PartialEq`, which reads the slices both sides borrow through a
-/// borrow of each; the decoders compare parameters through this, which
-/// `proofs/` proves key loading over.
+/// borrow of each (UPSTREAM.md, "Aeneas cannot translate several kinds of
+/// Rust"); the decoders compare parameters through this, which `proofs/`
+/// proves key loading over. The match on `found` lists every variant, so a
+/// new one fails to compile here until it is compared.
 pub(crate) fn same_any<'a>(
     found: Option<Any<'a>>,
     expected: Option<Any<'_>>,
 ) -> (Option<Any<'a>>, bool) {
-    match (found, expected) {
-        (None, None) => (None, true),
-        (Some(Any::Null(a)), Some(Any::Null(_))) => (Some(Any::Null(a)), true),
-        (Some(Any::Integer(a)), Some(Any::Integer(b))) => {
-            let same = *a.twos_complement == *b.twos_complement;
+    match found {
+        None => match expected {
+            None => (None, true),
+            Some(_) => (None, false),
+        },
+        Some(Any::Null(a)) => (Some(Any::Null(a)), matches!(expected, Some(Any::Null(_)))),
+        Some(Any::Integer(a)) => {
+            let same = match expected {
+                Some(Any::Integer(b)) => *a.twos_complement == *b.twos_complement,
+                _ => false,
+            };
             (Some(Any::Integer(a)), same)
         }
-        (Some(Any::OctetString(a)), Some(Any::OctetString(b))) => {
-            let same = *a.octets == *b.octets;
+        Some(Any::OctetString(a)) => {
+            let same = match expected {
+                Some(Any::OctetString(b)) => *a.octets == *b.octets,
+                _ => false,
+            };
             (Some(Any::OctetString(a)), same)
         }
-        (Some(Any::BitString(a)), Some(Any::BitString(b))) => {
-            let same = *a.octets == *b.octets;
+        Some(Any::BitString(a)) => {
+            let same = match expected {
+                Some(Any::BitString(b)) => *a.octets == *b.octets,
+                _ => false,
+            };
             (Some(Any::BitString(a)), same)
         }
-        (Some(Any::ObjectId(a)), Some(Any::ObjectId(b))) => {
-            let same = a == b;
+        Some(Any::ObjectId(a)) => {
+            let same = match expected {
+                Some(Any::ObjectId(b)) => a == b,
+                _ => false,
+            };
             (Some(Any::ObjectId(a)), same)
         }
-        (found, _) => (found, false),
     }
 }
 
