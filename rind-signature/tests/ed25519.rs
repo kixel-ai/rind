@@ -151,3 +151,19 @@ fn a_clone_is_the_same_key() {
         hasher.hash_one(ours.verifying_key())
     );
 }
+
+/// `SigningKey::verify` is inherent, as ed25519-dalek's is: it needs no
+/// `Verifier` in scope.
+mod inherent_verify {
+    use rind_signature::ed25519::{Signer, SigningKey};
+
+    #[test]
+    fn verifies_without_the_trait() {
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let signature = key.sign(b"message");
+        key.verify(b"message", &signature).unwrap();
+        assert!(key.verify(b"other", &signature).is_err());
+        let theirs = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+        theirs.verify(b"message", &signature).unwrap();
+    }
+}
