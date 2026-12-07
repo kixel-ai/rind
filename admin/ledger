@@ -50,7 +50,7 @@ GROUPS = [
     (
         r"(X86_64|Aarch64)/MlKemRoutines\.lean",
         "s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines",
-        "published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's",
+        "published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's",
     ),
     (
         r"(X86_64|Aarch64)/Vg[A-Za-z0-9]*\.lean",
@@ -78,7 +78,7 @@ GROUPS = [
         "a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code",
     ),
     (
-        r"(X86_64/(AesModesLow|CtEqual|RsaMont|ShaBlocks|Sha256Shaext|ChaCha20Cipher)|Aarch64/(Sha256Hw|ChaCha20Poly1305)|Armv7/(AesHw|ChaCha20Cipher|Curve25519|GhashNeon|GhashV8|Poly1305Asm|Sha256Entry|Sha512Entry))\.lean",
+        r"(X86_64/(AesModesLow|CtEqual|RsaMont|ShaBlocks|Sha256Shaext|ChaCha20Cipher)|Aarch64/(Sha256Hw|ChaCha20Poly1305)|Armv7/(AesHw|ChaCha20Cipher|Curve25519|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry))\.lean",
         "rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64)",
         "rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits",
     ),

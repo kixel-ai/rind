@@ -21,14 +21,15 @@
 #
 # Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean | spec-tests | session <arch> [<file>] | key <check>]
 #
-# An argument checks only those proofs, `bytes` only that the assembly rind
-# imports is the object code its upstream's proofs checked, declares
+# An argument checks only those proofs, `bytes` only that rind's build of imported
+# assembly matches the instructions covered by its proof, declares
 # each register they let it change, and that rind's Apple build holds the same
 # bytes as its Linux build for each proven routine, whatever its layout, or its
 # row says `os = "linux"`, which `admin/apple-bytes` describes, and that the
 # axioms `admin/hol-axioms` generates from HOL Light theorems' statements are
 # the committed ones, as `hol_axioms` below describes. `hol-light <arch>`
-# checks only that target's HOL Light proofs, so CI runs each target in its
+# checks only that target's HOL Light proofs, rind's own and the routine
+# proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job.
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
@@ -110,6 +111,9 @@ session)
     ;;
 esac
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ -z $only || $only == lean ]]; then
+    python3 admin/lean-modules
+fi
 # What this host cannot run of `lean`'s checks, which the run names at its end
 # and fails for, so a partial run never passes as the whole one. On macOS that
 # is the intrinsic vectors, which run x86_64's instructions on this CPU. Decided
@@ -718,9 +722,58 @@ hol_light() {
         hol_light_inline "$dir" "$arch"
         result_key "hol-light-$arch" "$dir/$arch-inlined.ml" "$dir/$arch"
         [[ -z $key_only ]] || continue
+        # The fork's proofs first, since they take minutes and the suite
+        # hours.
+        hol_light_fork "$dir" "$arch"
         hol_light_compile "$dir" "$arch"
         (cd "$dir" && "./$arch.native")
     done
+}
+
+# Checks each of s2n-bignum's routine proofs that rind's fork changes, or
+# whose routine it changes, as its `RIND.md` lists them, since upstream's CI
+# checks only upstream's: builds and runs them as upstream's Makefile does, in
+# a copy of the fork under `dir` whose tools start with `env bash`, since
+# NixOS has no `/bin/bash`. A changed proof with no routine of its name, such
+# as the model's own files, runs nothing; a changed routine with no proof
+# fails.
+hol_light_fork() {
+    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src targets=()
+    case $arch in
+    x86_64) sub=x86 syntax='x86|x86_att' ;;
+    aarch64) sub=arm syntax=arm ;;
+    *) return 0 ;;
+    esac
+    while read -r file; do
+        if [[ $file =~ ^$sub/proofs/(.*)\.ml$ ]]; then
+            name=${BASH_REMATCH[1]}
+            for src in "$fork/$sub"/*/"$name.S"; do
+                [[ -f $src ]] && targets+=("${src#"$fork/$sub/"}")
+            done
+        elif [[ $file =~ ^($syntax)/(.+)/([^/]+)\.S$ ]]; then
+            name=${BASH_REMATCH[3]}
+            if [[ ! -f $fork/$sub/proofs/$name.ml ]]; then
+                echo "admin/prove: $fork/RIND.md lists $file, but $fork/$sub/proofs/$name.ml does not exist" >&2
+                return 1
+            fi
+            targets+=("${BASH_REMATCH[2]}/$name.S")
+        fi
+    done < <(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md")
+    mapfile -t targets < <(printf '%s\n' "${targets[@]}" | LC_ALL=C sort -u | sed '/^$/d')
+    ((${#targets[@]})) || return 0
+    copy=$dir/s2n-bignum-$arch
+    rm -rf "$copy"
+    cp -R "$fork" "$copy"
+    # Outputs of an in-tree make, which would let make skip a proof.
+    find "$copy" -type f \( -name '*.correct' -o -name '*.native' -o -name '*.o' -o -name '*.obj' \) -delete
+    for file in "$copy"/tools/*.sh; do
+        if [[ $(head -n 1 "$file") == '#!/bin/bash' ]]; then
+            { echo '#!/usr/bin/env bash' && tail -n +2 "$file"; } >"$file.new"
+            chmod +x "$file.new"
+            mv "$file.new" "$file"
+        fi
+    done
+    make -C "$copy/$sub" HOLLIGHT="$HOLLIGHT_DIR/hol.sh" "${targets[@]/%.S/.correct}"
 }
 
 # Writes to `dir` the object code each of `arch`'s proofs reads, the bytes
@@ -1842,6 +1895,9 @@ aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
 }
 check_quote Aarch64/AesGcmModel aarch64_aes_gcm_items
+check_quote Aarch64/VgAesGcm items rind/src/low/aarch64/aes_gcm_vg.rs '#[derive(Clone)]' \
+    '    fn new(key: &AesKey192' 'fn words_of(' '    pub(crate) fn new(token: HaveCryptoExt)'
+check_quote Aarch64/AesGcmAead items rind/src/low/aarch64/aes_gcm_vg.rs 'impl Clone for LazyVgKey {'
 select_items() {
     items rind/src/low/x86_64/bignum_point_select.rs 'pub(crate) fn bignum_aff_point_select_p384(' \
         'pub(crate) fn bignum_aff_point_select_p256(' 'pub(crate) fn bignum_aff_point_select_p521(' \
@@ -1865,16 +1921,6 @@ check_quote X86_64/FunsExternal funs_external_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
     'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d5(' 'pub(crate) fn mlkem_compress_d10(' \
     'pub(crate) fn mlkem_compress_d11('
-# `asn1::Any` and the types it holds, whose derived `PartialEq`s
-# `Der/FunsExternal.lean` models, each with the derive above it.
-der_any_items() {
-    local start
-    for start in "pub(crate) enum Any<'a> {" 'pub(crate) struct Null;' 'pub(crate) struct ObjectId {' \
-        "pub(crate) struct Integer<'a> {" "pub(crate) struct OctetString<'a> {" "pub(crate) struct BitString<'a> {"; do
-        awk -v s="$start" 'index($0, s) == 1 { print prev; p = 1 } p { print } p && (/^}/ || /;$/) { print ""; exit } { prev = $0 }' rind/src/high/asn1.rs
-    done
-}
-check_quote Der/FunsExternal der_any_items
 # The source of the curve25519-dalek rind depends on for armv7, and of the
 # subtle that dalek depends on, whose getters armv7's translation reaches.
 # Followed along the dependency edges, since the workspace also resolves an
@@ -2418,9 +2464,10 @@ to_lean() {
 # functions. Of dalek's and subtle's code, the translation reads `Scalar`,
 # `CtOption`, and the trivial functions Ed25519 calls, which need no theorem,
 # but not the bodies of three getters, which `FunsExternal` models and quotes.
-# The SHA-256 digest API starts at its `Variant` and `Hash` impls, below the
-# function-pointer dispatch. It reaches its streaming context, padding, and
-# dispatch down to the wrappers `Rind/Armv7/Sha256Entry.lean` gives contracts.
+# The SHA-1 and SHA-256 digest APIs start at their `Variant` and `Hash` impls,
+# below the function-pointer dispatch. They reach their streaming contexts,
+# padding, and dispatch down to the wrappers `Rind/Armv7/Sha1Entry.lean` and
+# `Sha256Entry.lean` give contracts.
 # Operations such as the NIST curves use assembly or Rust that this
 # translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
@@ -2466,9 +2513,12 @@ extract_armv7() {
         --start-from crate::high::digest::Context \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha256Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha256}' \
+        --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha1Context}' \
+        --start-from '{impl crate::high::hash::Hash for crate::high::hash::LegacySha1}' \
         --opaque crate::high::digest::Ops \
         --opaque crate::high::digest::Algorithm \
         --opaque crate::high::digest::Digest \
+        --opaque crate::high::digest::SHA1 \
         --opaque crate::high::digest::SHA256 \
         --opaque 'crate::high::digest::_::zeroed' \
         --opaque 'crate::high::digest::_::as_mut' \
@@ -2502,6 +2552,8 @@ extract_armv7() {
         --include crate::low::generic::chacha20 \
         --include crate::low::generic::ct_equal \
         --include crate::low::generic::blockwise \
+        --include crate::low::arm::sha_armv4::sha1_compress_blocks \
+        --include crate::low::arm::sha_armv4::sha1_compress_padded \
         --include crate::low::arm::sha_armv4::sha256_compress_blocks \
         --include crate::low::arm::sha_armv4::sha256_compress_padded \
         --include crate::low::arm::sha_armv4::sha256_finish \
@@ -2600,9 +2652,7 @@ extract_kdf() {
 # the `Debug` impls are opaque; no decoding calls them, and
 # `proofs/Rind/Der/{Types,Funs}External.lean` declare them. `low::ct` is opaque
 # too, since Aeneas writes the `==` passed to `into_public` as a `Prop`, and
-# `FunsExternal.lean` takes it at `bool`. So is `Any`'s derived `PartialEq`,
-# whose comparison of what both sides borrow Aeneas cannot translate, and
-# which `FunsExternal.lean` models.
+# `FunsExternal.lean` takes it at `bool`.
 extract_der() {
     (cd rind && charon cargo --preset=aeneas \
         --start-from crate::high::ecdsa::der_to_fixed \
@@ -2615,7 +2665,6 @@ extract_der() {
         --start-from crate::high::asn1::oid::secp384r1 \
         --opaque crate::low \
         --opaque crate::high::asn1::Integer::new \
-        --opaque '{impl core::cmp::PartialEq<_> for crate::high::asn1::Any}::eq' \
         --opaque crate::high::asn1::Encoder \
         --opaque 'crate::high::asn1::Encoder::_' \
         --opaque 'crate::high::asn1::_::encode' \
@@ -3319,10 +3368,10 @@ for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
-# armv7 translates the SHA-256 Hash impl and its context.
-sed '/^-- BEGIN sha1$/,/^-- END sha1$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+# armv7 translates the SHA-1 and SHA-256 Hash impls and their contexts.
+sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/Sha.lean >proofs/Rind/Armv7/Sha.lean
-# Keep the shared digest dispatch model's SHA-256 paths and fail outside them.
+# Keep the shared digest dispatch model's SHA-1 and SHA-256 paths and fail outside them.
 sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
@@ -3492,6 +3541,8 @@ for dir in X86_64 Aarch64; do
     fi
 done
 
+# Check the files written by the translation and copy steps before Lake runs.
+python3 admin/lean-modules
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
 # Each hand model of a CPU intrinsic, a `core.core_arch` definition but its
 # vector types' own, is tested against the instruction: `admin/simd-vectors.rs`
@@ -3556,7 +3607,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors has no key to save.
 if [[ ${#skipped[@]} -eq 0 ]]; then
-    result_shell=prove result_key lean admin/prove admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/lean-modules admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
