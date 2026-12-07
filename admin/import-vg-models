@@ -41,6 +41,7 @@ ROOTS = [
 ] + [
     # The specs whose functions rind's axioms about VG's routines state.
     "VerifiedGarbage.Spec.ChaCha20Poly1305",
+    "VerifiedGarbage.Spec.Gcm.Powers8",
     # The prepared AES-GCM contracts and the interpretation of GHASH as
     # polynomial multiplication, used to relate VG's spec to Vale's.
     "VerifiedGarbage.Spec.Gcm.Prepared",
@@ -92,6 +93,12 @@ ROOTS = [
     # proofs/verified-garbage/RindIsa/Spec/Cbc.lean restates for a key
     # schedule of the equivalent inverse cipher, as rind's AES-NI keys hold it.
     "VerifiedGarbage.Spec.Cbc.Contract",
+    # aarch64 AES-GCM's seal and open with powers and its PMULL store of the
+    # powers: the functions as emitted with their cleanup, from VG's `Impl/`,
+    # which proofs/Rind/Aarch64/VgAesGcmCt.lean states `ConstantTime` of
+    # under Spec.Gcm.Powers8's contracts.
+    "VerifiedGarbage.Impl.AesGcm.AArch64.Fn",
+    "VerifiedGarbage.Impl.Gcm.AArch64.Fn",
     # x86_64 X25519 and Ed25519 verification with AVX512_IFMA: the code
     # (`Prog`) of `vg_x25519_exchange_ifma` and `vg_ed25519_verify_avx2_ifma`
     # as VG registers them, the function as emitted with its cleanup, from
@@ -129,7 +136,7 @@ def main():
         if module in want:
             continue
         want[module] = subprocess.run(
-            ["git", "--no-replace-objects", "-C", clone, "show", f"{REV}:lean/{path_of(module)}"],
+            ["git", "--no-replace-objects", "-C", clone, "show", f"{REV}:lean/{module.replace('.', '/')}.lean"],
             check=True, stdout=subprocess.PIPE,
         ).stdout
         todo += IMPORT.findall(want[module].decode())
