@@ -356,18 +356,16 @@ theorem tail_cipher (s : S) (base : Addr) (alg : Algorithm) (ks : List Quad32)
     (hkey : ∀ j, 1 ≤ j → j < nr alg → s.vg.mem.readW (roundAddr base j) 128 = ks[j]!)
     (hinit : ∀ r ∈ roundRegs false, ∀ i < 2, s.vg.lane r i = input r i ^^^ ks[0]!)
     (hkeyLast : ∀ i < 2, s.vg.lane .xmm10 i = ks[nr alg]!) :
-    ∃ out, Exec I (.seq (.loop (.block EncUpdate.vaesencLoopTail2) (.vg .ne))
-        (.block (EncUpdate.vaesencLoopTail2_1.take 2))) s
-        (loopTrace (fun j => [.addr (roundAddr base (j + 1))]) 1 0 (nr alg - 2)) out ∧
+    ∃ mid out tr, Exec I (.loop (.block (roundBody false)) (.vg .ne)) s tr mid ∧
+      execBlock I (EncUpdate.vaesencLoopTail2_1.take 2) mid = some (out, []) ∧
       out.vg.gpr .rax = roundAddr base (nr alg) ∧ (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
       out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
       out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo ∧
       (∀ r ∉ .xmm2 :: roundRegs false, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
       ∀ r ∈ roundRegs false, ∀ i < 2, out.vg.lane r i = evalCipher alg (input r i) ks := by
   obtain ⟨st, hx, ax, gp, hm, rd, wr, mx, lo, ho, hr⟩ := round_loop false s base alg ks hfirst hlast hread hkey
-  rw [tail_round_bodies.2.1] at hx
   obtain ⟨out, hdone, k, hm', fo, hl⟩ := tail_final st
-  refine ⟨out, by simpa only [List.append_nil] using Exec.seq hx (Exec.block hdone),
+  refine ⟨st, out, _, hx, hdone,
     by rw [k.gpr, ax], fun r h => by rw [k.gpr, gp r h], hm'.trans hm, k.rd.trans rd, k.wr.trans wr,
     k.mxcsr.trans mx, k.lo.trans lo, fun r h i => by
       rw [fo r (fun h' => h (List.mem_cons_of_mem _ h')) i, ho r h i], ?_⟩

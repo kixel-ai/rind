@@ -65,7 +65,7 @@ theorem Entry.tableAt {s : S} {buf : Addr} {len : Nat} {base : Addr} {alg : Algo
 /-- What the bulk phase keeps of the entry state `s₀`: the registers other
 than the buffer pointers, the remaining length, and the round pointer; the
 regions; and the mask and outer round keys. -/
-structure Frame (s₀ s : S) : Prop where
+structure Kept (s₀ s : S) : Prop where
   gpr : ∀ r, r ≠ .rdi → r ≠ .rsi → r ≠ .rdx → r ≠ .rax → s.vg.gpr r = s₀.vg.gpr r
   rd : s.vg.rd = s₀.vg.rd
   wr : s.vg.wr = s₀.vg.wr
@@ -73,7 +73,7 @@ structure Frame (s₀ s : S) : Prop where
   lo : s.lo = s₀.lo
   lanes : ∀ r ∈ [XReg.xmm0, .xmm9, .xmm10], ∀ i, s.vg.lane r i = s₀.vg.lane r i
 
-theorem Frame.trans {s₀ s₁ s : S} (a : Frame s₀ s₁) (b : Frame s₁ s) : Frame s₀ s :=
+theorem Kept.trans {s₀ s₁ s : S} (a : Kept s₀ s₁) (b : Kept s₁ s) : Kept s₀ s :=
   ⟨fun r h₁ h₂ h₃ h₄ => (b.gpr r h₁ h₂ h₃ h₄).trans (a.gpr r h₁ h₂ h₃ h₄), b.rd.trans a.rd, b.wr.trans a.wr,
     b.mxcsr.trans a.mxcsr, b.lo.trans a.lo, fun r hr i => (b.lanes r hr i).trans (a.lanes r hr i)⟩
 
@@ -81,7 +81,7 @@ theorem Frame.trans {s₀ s₁ s : S} (a : Frame s₀ s₁) (b : Frame s₁ s) :
 hold their GCTR output, GHASH has absorbed them all from the accumulator
 `s₀` held, and the next counter pair is ready. -/
 structure Bulk (ENC : Bool) (s₀ : S) (buf : Addr) (len : Nat) (alg : Algorithm) (kw : List (BitVec 32))
-    (icb h : Quad32) (t : Nat) (s : S) : Prop extends Frame s₀ s where
+    (icb h : Quad32) (t : Nat) (s : S) : Prop extends Kept s₀ s where
   rdi : s.vg.gpr .rdi = buf + BitVec.ofNat 64 (128 * t)
   rsi : s.vg.gpr .rsi = buf + BitVec.ofNat 64 (128 * t)
   rdx : s.vg.gpr .rdx = BitVec.ofNat 64 (len - 128 * t)
@@ -95,7 +95,7 @@ section
 variable {ENC : Bool} {s₀ s₁ s : S} {mem₀ : Mem} {buf base : Addr} {len : Nat} {alg : Algorithm}
   {kw : List (BitVec 32)} {icb h c₀ : Quad32} {t : Nat}
 
-theorem Pass.frame (hs : Pass ENC s₁ mem₀ buf len alg kw icb h c₀ t s) : Frame s₁ s :=
+theorem Pass.kept (hs : Pass ENC s₁ mem₀ buf len alg kw icb h c₀ t s) : Kept s₁ s :=
   ⟨fun r h₁ h₂ h₃ _ => hs.gpr r h₁ h₂ h₃, hs.rd, hs.wr, hs.mxcsr, hs.lo, fun r hr i => hs.lanes r (by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢; tauto) i⟩
 
@@ -117,7 +117,7 @@ theorem Entry.bulk (E : Entry s buf len base alg kw icb h) : Bulk ENC s buf len 
 
 /-- The main loop's context at any state that keeps the entry's frame and
 loaded the Karatsuba halves of the powers. -/
-theorem Entry.ctx (E : Entry s₀ buf len base alg kw icb h) (F : Frame s₀ s₁)
+theorem Entry.ctx (E : Entry s₀ buf len base alg kw icb h) (F : Kept s₀ s₁)
     (h78 : ∀ i < 2, s₁.vg.lane .xmm7 i = pairLane s₀.vg .r9 128 i ∧ s₁.vg.lane .xmm8 i = pairLane s₀.vg .r9 160 i) :
     LoopCtx s₁ s₀.vg.mem buf len base alg kw h := by
   have g (r : Reg) (h₁ : r ≠ .rdi) (h₂ : r ≠ .rsi) (h₃ : r ≠ .rdx) (h₄ : r ≠ .rax) := F.gpr r h₁ h₂ h₃ h₄
@@ -149,8 +149,8 @@ theorem Entry.ctx (E : Entry s₀ buf len base alg kw icb h) (F : Frame s₀ s�
 
 /-- The decrypting kernel's passes leave the bulk phase's result. -/
 theorem Pass.bulk (hs : Pass false s₁ s₀.vg.mem buf len alg kw icb h (s₀.vg.lane .xmm1 0) t s)
-    (F : Frame s₀ s₁) : Bulk false s₀ buf len alg kw icb h t s :=
-  { toFrame := F.trans hs.frame
+    (F : Kept s₀ s₁) : Bulk false s₀ buf len alg kw icb h t s :=
+  { toKept := F.trans hs.kept
     rdi := hs.rdi
     rsi := by simpa [lag] using hs.rsi
     rdx := hs.rdx
@@ -162,7 +162,7 @@ theorem Pass.bulk (hs : Pass false s₁ s₀.vg.mem buf len alg kw icb h (s₀.v
 /-- The encrypting kernel's last GHASH batch absorbs the ciphertext its last
 pass wrote. -/
 theorem last_batch (C : LoopCtx s₁ s₀.vg.mem buf len base alg kw h)
-    (hs : Pass true s₁ s₀.vg.mem buf len alg kw icb h (s₀.vg.lane .xmm1 0) t s) (F : Frame s₀ s₁)
+    (hs : Pass true s₁ s₀.vg.mem buf len alg kw icb h (s₀.vg.lane .xmm1 0) t s) (F : Kept s₀ s₁)
     (ht : 1 ≤ t) (hroom : 128 * t ≤ len) :
     ∃ out tr, execBlock I EncUpdate.ghashLastCiphertext4x s = some (out, tr) ∧
       Bulk true s₀ buf len alg kw icb h t out := by
@@ -184,14 +184,14 @@ theorem last_batch (C : LoopCtx s₁ s₀.vg.mem buf len base alg kw h)
         simp only [lag, ite_true] at e
         exact e)
       (fun i hi k hk => by simp only [bulkPower, tab k hk i]; exact C.powers i hi k hk)
-  have F' : Frame s₁ out :=
+  have F' : Kept s₁ out :=
     ⟨fun r h₁ h₂ h₃ _ => by rw [gpr r h₂, hs.gpr r h₁ h₂ h₃], rd.trans hs.rd, wr.trans hs.wr,
       mx.trans hs.mxcsr, lo.trans hs.lo, fun r hr i => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
         rw [kept r (by rcases hr with rfl | rfl | rfl <;> decide) i]
         exact hs.lanes r (by simp only [List.mem_cons, List.not_mem_nil, or_false]; tauto) i⟩
   refine ⟨out, tr, run,
-    { toFrame := F.trans F'
+    { toKept := F.trans F'
       rdi := by rw [gpr .rdi (by decide), hs.rdi]
       rsi := ?_
       rdx := by rw [gpr .rdx (by decide), hs.rdx]
@@ -240,7 +240,7 @@ theorem bulk (ENC : Bool) (s : S) (buf base : Addr) (len : Nat) (alg : Algorithm
     obtain ⟨a, b, s₁, t₁, t₂, t₃, x₁, x₂, x₃, P, _, g₁, rd₁, wr₁, mx₁, lo₁, l₁, h78, cond⟩ :=
       first_batch s buf base len alg kw icb h E.rdi E.rsi E.rdx (by omega) hlen E.rcx E.r11 E.keyRegion E.keyAt
         E.keyFirst E.keyLast E.mask E.ctr E.acc₁ E.region (r9 4 (by omega)) (r9 5 (by omega))
-    have F : Frame s s₁ := ⟨fun r h₁ _ h₃ h₄ => g₁ r h₁ h₃ h₄, rd₁, wr₁, mx₁, lo₁, l₁⟩
+    have F : Kept s s₁ := ⟨fun r h₁ _ h₃ h₄ => g₁ r h₁ h₃ h₄, rd₁, wr₁, mx₁, lo₁, l₁⟩
     have C := E.ctx F h78
     obtain ⟨s₂, t₄, x₄, P₂⟩ : ∃ s₂ t₄, Exec I (.ite .be (.block []) (.loop (loopBody true) .a)) s₁ t₄ s₂ ∧
         Pass true s₁ s.vg.mem buf len alg kw icb h (s.vg.lane .xmm1 0) (len / 128) s₂ := by
@@ -254,7 +254,7 @@ theorem bulk (ENC : Bool) (s : S) (buf base : Addr) (len : Nat) (alg : Algorithm
     exact ⟨out, _, Exec.iteF hb (Exec.seq x₁ (Exec.seq x₂ (Exec.seq x₃ (Exec.seq x₄ (Exec.block x₅))))), B⟩
   | false =>
     obtain ⟨a, t₁, x₁, k₁, m₁, f₁, l₁⟩ := load_halves s (r9 4 (by omega)) (r9 5 (by omega))
-    have F : Frame s a := ⟨fun r _ _ _ _ => congrFun k₁.gpr r, k₁.rd, k₁.wr, k₁.mxcsr, k₁.lo,
+    have F : Kept s a := ⟨fun r _ _ _ _ => congrFun k₁.gpr r, k₁.rd, k₁.wr, k₁.mxcsr, k₁.lo,
       fun r hr i => f₁ r (by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
         rcases hr with rfl | rfl | rfl <;> decide) i⟩
