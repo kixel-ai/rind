@@ -2859,16 +2859,20 @@ cover either branch. AES-192 past the
 short path runs aws-lc's eight-way kernels on cores with SHA3, which nothing
 proves, and otherwise pyca/verified-garbage's (VG's)
 `vg_aes_gcm_{seal,open}_with_powers_aes` behind `seal` and `open`, whose
-contracts `Rind/Aarch64/VgAesGcm.lean` restates as three axioms in Vale's
-`gcm_encrypt_LE` and `gcm_decrypt_LE` (`seal_spec`, `open_spec` in
-`Rind/Aarch64/AesGcmAead.lean` compose them with `tagged`'s short path for
-the messages `vg` leaves to it). The restatement trusts that VG's
-`Spec.Gcm.aesGcmEncrypt` and `decryptWith` are the same NIST SP 800-38D
-functions, with a 96-bit IV and a 128-bit tag, as `gcmEncrypt` and
-`gcmDecrypt` are, and that `LazyVgKey::get` builds VG's key context, from the
-FIPS 197 round keys `HwKeyIs` holds and the hash subkey, for the key it is
-asked about, on a cell that is empty or already holds that key's context
-(`VgCellFor`): no Lean theorem proves either. `GcmReady` carries that
+contracts `Rind/Aarch64/VgAesGcm.lean` restates as three axioms over VG's
+own spec (`seal_spec`, `open_spec` in `Rind/Aarch64/AesGcmAead.lean` compose
+them with `tagged`'s short path for the messages `vg` leaves to it).
+`Rind/VgGcm.lean` proves VG's `Spec.Gcm.encryptWith` and `decryptWith` with
+AES-192, a 96-bit IV, and a 16-byte tag are Vale's `gcm_encrypt_LE` and
+`gcm_decrypt_LE`: FIPS 197's cipher and key schedule as each states them,
+SP 800-38D's bit-by-bit product (Algorithm 1) as Vale's polynomial one, and
+the counter, length, and padding blocks. `VgKey::new`, which Aeneas cannot
+translate, is modelled by hand (`VgCtxOf`, quoting the Rust), and that its
+context is VG's `KeyRepr` is proven from the FIPS 197 round keys `HwKeyIs`
+holds. The get axiom trusts that `LazyVgKey::get` returns `VgKey::new`'s
+context for the key it is asked about, on a cell that is empty or already
+holds that key's context (`VgCellFor`), with the powers VG's store wrote.
+`GcmReady` carries that
 invariant from `AesGcm::new` through `AesGcm`'s clone (`aes_gcm_clone_spec`),
 and `RunsAesGcm` holds that making the key cell succeeds and leaves it empty,
 and `aes_gcm_clone_spec` takes that its clone keeps the invariant

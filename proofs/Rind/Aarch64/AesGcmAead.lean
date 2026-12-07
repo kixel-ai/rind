@@ -208,7 +208,7 @@ theorem vg_spec (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVe
     (hkey : HwKeyIs alg kw hk) (t : low.aarch64.ghash.PmullTable)
     (hc : VgCellFor t.vg (seqNat32ToSeqNat8LE kw)) (a l sb : Usize) :
     low.aarch64.aes_gcm.vg (.Hw hk) (.Pmull t) a l sb ⦃ o =>
-      o = none ∨ ∃ vk, o = some vk ∧ alg = .AES_192 ∧ vgKeyRepr vk (seqNat32ToSeqNat8LE kw) ⦄ := by
+      o = none ∨ ∃ vk, o = some vk ∧ alg = .AES_192 ∧ vgKeyRepr vk (vg.key192 kw) ⦄ := by
   cases hk with
   | Aes128 k => simp [low.aarch64.aes_gcm.vg, WP.spec_ok]
   | Aes256 k => simp [low.aarch64.aes_gcm.vg, WP.spec_ok]
@@ -221,7 +221,7 @@ theorem vg_spec (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVe
       step*
       all_goals first
         | simp [WP.spec_ok]
-        | (step with vg_aes_gcm_store_powers_aes_spec t.vg k kw hkey hc as ⟨vk, hr⟩
+        | (step with vg_key_spec t.vg k kw hkey hc as ⟨vk, hr⟩
            simp [hr])
     · simp [he, WP.spec_ok]
 
@@ -240,7 +240,7 @@ theorem seal_aes192_spec (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : Li
   apply WP.spec_bind (vg_spec hk alg kw hkey t hc _ _ _)
   rintro o (rfl | ⟨vk, rfl, rfl, hr⟩)
   · exact long.tagged_seal_spec hk _ kw hkey t ht h192 nonce aad inout hin
-  · exact vg_aes_gcm_seal_with_powers_aes_spec vk _ hr nonce aad inout
+  · exact vg_seal_spec vk kw hr nonce aad inout
 
 /-- `seal` is Vale's `gcm_encrypt_LE`. -/
 theorem seal_spec (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
@@ -308,7 +308,7 @@ theorem open_aes192_spec (hheld : low.entry.Entry.assert_held = ok ()) (hk : low
   apply WP.spec_bind (vg_spec hk alg kw hkey t hc _ _ _)
   rintro o (rfl | ⟨vk, rfl, rfl, hr⟩)
   · exact open_tagged_spec hheld hk _ kw hkey t ht h192 nonce aad inout tag hin
-  · apply WP.spec_mono (vg_aes_gcm_open_with_powers_aes_spec vk _ hr nonce aad inout tag)
+  · apply WP.spec_mono (vg_open_spec vk kw hr nonce aad inout tag)
     rintro r ⟨hl, hr'⟩
     refine ⟨hl, ?_⟩
     dsimp only at hr' ⊢
