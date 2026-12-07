@@ -156,7 +156,7 @@ theorem vaes_cipher_of_bulk (ENC : Bool) (kernel : VaesKernel)
       · rfl
 
 /-- Separate-tag sealing on the AVX2 tier from the naked encrypt update contract. -/
-theorem aes_gcm_seal_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
+theorem aes_gcm_seal_avx2_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
     (t : low.x86_64.ghash.ClmulTable) (vaes : VaesKernel) (vale : low.x86_64.aes_gcm_avx.AvxKernel)
@@ -173,7 +173,7 @@ theorem aes_gcm_seal_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
 
 /-- Separate-tag opening on AVX2 from the naked decrypt update contract and
 Vale's prepared key for short opens. -/
-theorem aes_gcm_open_separate_tag_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
+theorem aes_gcm_open_separate_tag_avx2_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ())
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
@@ -191,7 +191,7 @@ theorem aes_gcm_open_separate_tag_avx2 (he : ∃ e, low.entry.Entry.new_secret =
           (hbulk j0 h) (hg.ghashOf (small_toPoly _) ht)))
 
 /-- Separate-tag sealing on the AVX-512 tier from the naked encrypt update contract. -/
-theorem aes_gcm_seal_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
+theorem aes_gcm_seal_avx512_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
     (t : low.x86_64.ghash.GhashTableAvx512)
@@ -207,7 +207,7 @@ theorem aes_gcm_seal_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
         (hbulk j0 h) (avx512_ghashOf _ (small_toPoly _) t ht htc))
 
 /-- Separate-tag opening on the AVX-512 tier from the naked decrypt update contract. -/
-theorem aes_gcm_open_separate_tag_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
+theorem aes_gcm_open_separate_tag_avx512_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ())
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
