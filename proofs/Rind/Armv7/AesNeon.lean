@@ -238,7 +238,7 @@ axiom neon_key_new_spec (key : Slice U8) (token : low.arm.cpu.HaveNeon)
     (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) :
     NeonKey.new key token ⦃ k =>
       vpaesKeys k = (key.length / 4 + 5, vpaesSchedule (key.length / 4 + 5) (fipsKeyExpansion (key.val.map (·.bv)))) ∧
-      bsaesKeys k = (key.length / 4 + 5, bsaesSchedule (key.length / 4 + 5) (fipsKeyExpansion (key.val.map (·.bv)))) ⦄
+      bsaesKeys k = (key.length / 4 + 5 + 1, bsaesSchedule (key.length / 4 + 5) (fipsKeyExpansion (key.val.map (·.bv)))) ⦄
 
 /-- `VPAES_ENCRYPT_FIPS197_SUBROUTINE_CORRECT`: with 9, 11, or 13 middle
 rounds and the vpaes schedule of `ks`, the routine writes FIPS 197's cipher
@@ -256,7 +256,7 @@ with `bsaes_ctr32_stream n ks iv i`, FIPS 197's cipher of
 `iv` the counter block read little-endian. -/
 @[step]
 axiom neon_ctr32_bsaes_spec (k : NeonKey) (ivec : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
-    (n : Nat) (ks : List (BitVec 128)) (hn : n = 9 ∨ n = 11 ∨ n = 13) (hk : bsaesKeys k = (n, bsaesSchedule n ks))
+    (n : Nat) (ks : List (BitVec 128)) (hn : n = 9 ∨ n = 11 ∨ n = 13) (hk : bsaesKeys k = (n + 1, bsaesSchedule n ks))
     (h8 : 8 ≤ blocks.length) :
     NeonKey.ctr32_bsaes k ivec blocks ⦃ r => r.length = blocks.length ∧
       ∀ i < blocks.length, loadBytes r.val[i]!.val = loadBytes blocks.val[i]!.val ^^^
@@ -278,10 +278,13 @@ axiom neon_ctr32_vpaes_spec (k : NeonKey) (ivec : Std.Array U8 16#usize) (blocks
 that are Vale's of `kw`, bytes reversed. -/
 def NeonKeyed (alg : Algorithm) (kw : List (BitVec 32)) (k : NeonKey) : Prop :=
   ∃ ks, ks.map reverseBytesQuad32 = keyToRoundKeys alg kw ∧
-    vpaesKeys k = (nr alg - 1, vpaesSchedule (nr alg - 1) ks) ∧ bsaesKeys k = (nr alg - 1, bsaesSchedule (nr alg - 1) ks)
+    vpaesKeys k = (nr alg - 1, vpaesSchedule (nr alg - 1) ks) ∧ bsaesKeys k = (nr alg, bsaesSchedule (nr alg - 1) ks)
 
 theorem nr_sub_one (alg : Algorithm) : nr alg - 1 = 9 ∨ nr alg - 1 = 11 ∨ nr alg - 1 = 13 := by
   cases alg <;> simp [nr]
+
+theorem nr_sub_one_add_one (alg : Algorithm) : nr alg - 1 + 1 = nr alg := by
+  cases alg <;> rfl
 
 /-- `NeonKey::new` of a key of a length `alg` takes is keyed with the key's
 words. -/
@@ -295,7 +298,8 @@ theorem neon_key_new_vale (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg ke
     rcases hk with ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ <;> simp [nr, h]
   apply WP.spec_mono (neon_key_new_spec key token hk')
   rintro k ⟨hv, hb⟩
-  rw [hn] at hv hb
+  rw [hn] at hv
+  rw [hn, nr_sub_one_add_one] at hb
   exact ⟨_, fipsKeyExpansion_eq alg _ (by simp [Slice.length] at hl ⊢; omega), hv, hb⟩
 
 /-- `NeonKey::encrypt_block` under a key keyed with `kw` is Vale's AES. -/
@@ -316,7 +320,7 @@ theorem neon_ctr32_bsaes_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : Neo
       ∀ i < blocks.length, loadBytes r.val[i]!.val =
         loadBytes blocks.val[i]!.val ^^^ aesEncrypt alg kw (reverseBytesQuad32 (inc32 J i)) ⦄ := by
   obtain ⟨ks, hks, -, hb⟩ := hk
-  apply WP.spec_mono (neon_ctr32_bsaes_spec k ivec blocks _ ks (nr_sub_one alg) hb h8)
+  apply WP.spec_mono (neon_ctr32_bsaes_spec k ivec blocks _ ks (nr_sub_one alg) (by rw [hb, nr_sub_one_add_one]) h8)
   rintro r ⟨hl, hr⟩
   refine ⟨hl, fun i hi => ?_⟩
   rw [hr i hi, hiv, aesCtr32Block_rev, reverseBytesQuad32_involutive, aesFipsCipher_eq, hks, aesEncrypt]
