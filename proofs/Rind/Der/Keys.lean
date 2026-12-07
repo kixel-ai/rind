@@ -867,6 +867,7 @@ theorem same_any_spec (a b : Option high.asn1.Any) :
     high.asn1.same_any a b ⦃ r => r = (a, decide (a.map anyV = b.map anyV)) ⦄ := by
   unfold high.asn1.same_any
   rcases a with _ | a <;> rcases b with _ | b <;> simp
+  · cases a <;> simp
   cases a <;> cases b <;> simp [anyV]
   · step with bytes_eq_spec as ⟨r, hr⟩; simp [hr]
   · step with bytes_eq_spec as ⟨r, hr⟩; simp [hr]
