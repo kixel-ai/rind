@@ -364,7 +364,10 @@ theorem public_mul_sum (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (
     rw [List.forall₂_map_left_iff]; exact hF
   obtain ⟨Qs, hl, hreps, hev, hrel, hin⟩ := sum_reps _ xs hF'
   step with Ed25519Sum.ristretto_mul_sum_spec h hmsm ii t it hit xs hy (Qs.map toG) (by simp [hl]) hreps
-    (scalars_lt (fun pn es => ERep pn.1 es.1) _ xs hF') as ⟨r, hr⟩
+    -- BEGIN mux
+    (scalars_lt (fun pn es => ERep pn.1 es.1) _ xs hF')
+    -- END mux
+    as ⟨r, hr⟩
   rw [hin] at hr
   have hval := val_foldl terms 0
   rw [foldl_sum, show ((0 : Pt) : curve25519.edwards.Point) = 0 from rfl, zero_add] at hval

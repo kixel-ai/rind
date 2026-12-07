@@ -433,6 +433,7 @@ theorem sum_reps (terms : List (curve25519.edwards.Point × Nat)) (xs : List Ed2
     · simp only [Msm.inputs, List.map_cons, List.zipWith_cons_cons, List.prod_cons, List.sum_cons] at hin ⊢
       rw [toG_add, toG_nsmul, ← hin]
 
+-- BEGIN mux
 /-- Each term's scalar is below `2^255`. -/
 theorem scalars_lt {α : Type} (P : α × Nat → Ed25519Sum.Term → Prop) (terms : List (α × Nat))
     (xs : List Ed25519Sum.Term) (hF : List.Forall₂ (fun pn es => P pn es ∧ SRep pn.2 es.2) terms xs) :
@@ -448,6 +449,7 @@ theorem scalars_lt {α : Type} (P : α × Nat → Ed25519Sum.Term → Prop) (ter
     | succ n =>
       rw [List.getElem!_cons_succ]
       exact ih n (by simpa using hn)
+-- END mux
 
 theorem public_mul_sum (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hmsm : Msm.MsmRuns)
     {T I : Type} (ii : core.iter.traits.collect.IntoIterator T (mid.ristretto255.Element × mid.edwards25519.Scalar) I)
@@ -463,7 +465,10 @@ theorem public_mul_sum (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (
   unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.public_mul_sum
   obtain ⟨Qs, hl, hreps, hev, hrel, hin⟩ := sum_reps terms xs hF
   step with Ed25519Sum.ristretto_mul_sum_spec h hmsm ii t it hit xs hy (Qs.map toG) (by simp [hl]) hreps
-    (scalars_lt (fun pn es => ERep pn.1 es.1) terms xs hF) as ⟨r, hr⟩
+    -- BEGIN mux
+    (scalars_lt (fun pn es => ERep pn.1 es.1) terms xs hF)
+    -- END mux
+    as ⟨r, hr⟩
   rw [hin] at hr
   rw [foldl_sum, zero_add]
   have he' : ERep (terms.map fun pn => pn.2 • pn.1).sum r := ⟨hev, _, hrel, hr⟩

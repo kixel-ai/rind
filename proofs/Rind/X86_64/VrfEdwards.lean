@@ -730,8 +730,10 @@ theorem verify_spec (h : Runs) (hs : RunsSha512) (hmsm : Msm.MsmRuns) (key : hig
           step with vrf_edwards_challenge s (by simp [hs0, Array.val_to_slice, hcl]) as ⟨cs, hcs⟩
           have hcs' : wordsNat cs.val = leNat cb.val := by rw [hcs, hs0, Array.val_to_slice]
           step with neg_spec pt g hpt as ⟨np, hnp⟩
+          -- BEGIN mux
           have hcb : wordsNat cs.val < 2 ^ 255 := by
             rw [hcs']; exact lt_of_lt_of_le (leNat_lt cb.val) (by rw [hcl]; norm_num)
+          -- END mux
           step with public_mul_base_add_spec h hmsm np g⁻¹ hnp sc cs
             -- BEGIN mux
             hcb
@@ -747,12 +749,15 @@ theorem verify_spec (h : Runs) (hs : RunsSha512) (hmsm : Msm.MsmRuns) (key : hig
               simp only [List.length_cons, List.length_nil] at hn
               interval_cases n
               · simpa using hgq
-              · simpa using hng) (by
+              · simpa using hng)
+            -- BEGIN mux
+            (by
               intro n hn
               simp only [List.length_cons, List.length_nil] at hn
               interval_cases n
               · simpa [hsc] using lt_trans hsv (by decide : n25519 < 2 ^ 255)
               · simpa using hcb)
+            -- END mux
           step with hsum as ⟨vv, hvv⟩
           generalize hR : (some gH.1).bind (fun a => vrfEdCheck (gs.val ++ cb.val ++ sb.val) g.1 a
             (edDecode (leNat gs.val)) (leNat cb.val) (leNat sb.val)) = R

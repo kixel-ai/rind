@@ -3624,9 +3624,9 @@ beyond Lean's own.
 - `Rind/X86_64/Ed25519Sum.lean`, on both targets: that Edwards25519's and
   ristretto255's `public_mul_sum` return each point times its scalar, summed,
   in extended coordinates, over the terms of any iterator that yields them and
-  then `None` without changing state (`Yields`), for scalars below 2^255, as
-  every `Scalar` is, through `sum_passes`'s passes of `public_msm` and
-  `edwards25519_sum`.
+  then `None` without changing state (`Yields`), on x86_64 for scalars below
+  2^255, as every `Scalar` is, through `sum_passes`'s passes of `public_msm`
+  and `edwards25519_sum`.
 - `Rind/X86_64/P256Sum.lean`, `Rind/X86_64/P384Sum.lean`, which `admin/prove`
   writes from it, and `Rind/X86_64/P521Msm.lean`, on both targets: that each
   NIST curve's `public_sum` returns each point times its scalar, summed, in

@@ -11,8 +11,8 @@ open Aeneas Aeneas.Std Result rind.spec curve25519 rind.spec.ristretto255
 # Edwards25519's and ristretto255's public sums
 
 `public_mul_sum_spec` proves that `mid::edwards25519`'s `Point::public_mul_sum`
-returns each point times its scalar, summed, whatever the batch, for scalars
-below `2^255`, through `mid::sum_passes`'s passes, which `Rind.SumPasses`
+returns each point times its scalar, summed, whatever the batch (for scalars
+below `2^255` where the AVX2 dispatch can take them), through `mid::sum_passes`'s passes, which `Rind.SumPasses`
 models: a whole input of one or two terms runs the paired multiplication,
 `public_msm`, which `Msm.msm_spec` covers, and every pass of a longer one,
 even a last pass of the carry and one term, the shared-doubling sum, which
@@ -151,9 +151,17 @@ last one's sum as a term of scalar one. The group is written additively for
 
 abbrev Term := Std.Array U64 16#usize × Std.Array U64 4#usize
 
-/-- A term's point holds `P`, and its scalar is below `2^255`, as every
-scalar `mid::edwards25519::Scalar` holds is. -/
-def Holds (P : EdG) (t : Term) : Prop := Rep P t.1.val ∧ wordsNat t.2.val < 2 ^ 255
+/-- What the paired multiplication needs of a term's scalar: below `2^255`
+where the AVX2 dispatch can take it, which the AVX2 wrapper asserts and every
+`mid::edwards25519::Scalar` is; nothing where only the Straus loop runs. -/
+def ScalarOk (s : Std.Array U64 4#usize) : Prop :=
+  -- BEGIN mux
+  wordsNat s.val < 2 ^ 255 ∧
+  -- END mux
+  True
+
+/-- A term's point holds `P`, and its scalar is `ScalarOk`. -/
+def Holds (P : EdG) (t : Term) : Prop := Rep P t.1.val ∧ ScalarOk t.2
 
 /-- A term's scalar times `P`. -/
 noncomputable def times (P : EdG) (t : Term) : Additive EdG := Additive.ofMul (P ^ wordsNat t.2.val)
@@ -174,7 +182,7 @@ theorem carry_spec (r : mid.edwards25519.Point) (g : Additive EdG) (hr : SumRep 
       ⦃ c => ∃ gs, List.Forall₂ TermRep c.toList gs ∧ gs.sum = g ⦄ := by
   unfold mid.edwards25519.Point.Insts.RindMidSumPassPointScalarPairArrayU6416ArrayU644Point.carry
   simp only [WP.spec_ok, Option.toList_some]
-  refine ⟨[g], List.Forall₂.cons ⟨g.toMul, ⟨hr, by simp [wordsNat, Nat.ofDigits, Std.Array.make]⟩, ?_⟩ List.Forall₂.nil, by simp⟩
+  refine ⟨[g], List.Forall₂.cons ⟨g.toMul, ⟨hr, by first | exact ⟨by simp [wordsNat, Nat.ofDigits, Std.Array.make], trivial⟩ | trivial⟩, ?_⟩ List.Forall₂.nil, by simp⟩
   simp [times, wordsNat, Nat.ofDigits, Std.Array.make]
 
 theorem few_spec (h : Runs) (hmsm : Msm.MsmRuns) (ts : Slice Term) (gs : List (Additive EdG))
@@ -201,7 +209,7 @@ theorem few_spec (h : Runs) (hmsm : Msm.MsmRuns) (ts : Slice Term) (gs : List (A
     subst hp
     apply WP.spec_mono (public_msm_spec h hmsm p0 _ s0 (Std.Array.repeat 4#usize 0#u64) P0 1 hp0.1 identity_rep
       -- BEGIN mux
-      hp0.2 (by simp [wordsNat, Nat.ofDigits])
+      hp0.2.1 (by simp [wordsNat, Nat.ofDigits])
       -- END mux
       )
     intro r hr
@@ -217,7 +225,7 @@ theorem few_spec (h : Runs) (hmsm : Msm.MsmRuns) (ts : Slice Term) (gs : List (A
     subst hp hp'
     apply WP.spec_mono (public_msm_spec h hmsm p0 p1 s0 s1 P0 P1 hp0.1 hp1.1
       -- BEGIN mux
-      hp0.2 hp1.2
+      hp0.2.1 hp1.2.1
       -- END mux
       )
     intro r hr
@@ -238,12 +246,17 @@ theorem pass_spec (h : Runs) (ts : Slice Term) (gs : List (Additive EdG))
 
 /-- `Point::public_mul_sum` over the points and scalars its iterator yields:
 each point times its scalar, summed, in extended coordinates, whatever the
-batch, through `sum_passes`'s passes, for scalars below `2^255`. -/
+batch, through `sum_passes`'s passes (for scalars below `2^255` where the
+AVX2 dispatch can take them). -/
 theorem public_mul_sum_spec (h : Runs) (hmsm : Msm.MsmRuns) {T1 I : Type}
     (inst : core.iter.traits.collect.IntoIterator T1 Term I)
     (terms : T1) (it : I) (hit : inst.into_iter terms = ok it) (xs : List Term)
     (hy : rind.publicSum.Yields inst.iteratorInst.next it xs) (Ps : List EdG) (hl : Ps.length = xs.length)
-    (hP : ∀ n < xs.length, Rep Ps[n]! (xs[n]!).1.val) (hs : ∀ n < xs.length, wordsNat (xs[n]!).2.val < 2 ^ 255) :
+    (hP : ∀ n < xs.length, Rep Ps[n]! (xs[n]!).1.val)
+    -- BEGIN mux
+    (hs : ∀ n < xs.length, wordsNat (xs[n]!).2.val < 2 ^ 255)
+    -- END mux
+    :
     mid.edwards25519.Point.public_mul_sum inst terms ⦃ r => Rep (Msm.inputs Ps xs) r.val ⦄ := by
   unfold mid.edwards25519.Point.public_mul_sum
   rw [hit, bind_ok]
@@ -253,7 +266,7 @@ theorem public_mul_sum_spec (h : Runs) (hmsm : Msm.MsmRuns) {T1 I : Type}
   exact rind.publicSum.Ops.sumPasses_spec _ TermRep TermRep SumRep
     (fun p s g h => by simpa [mid.edwards25519.Point.Insts.RindMidSumPassPointScalarPairArrayU6416ArrayU644Point.term] using h)
     carry_spec (fun ts gs _ hg => few_spec h hmsm ts gs hg) (fun ts gs _ hg => pass_spec h ts gs hg) it xs _ hy
-    (rind.publicSum.forall₂_of_zipWith Holds times Ps xs hl (fun n hn => ⟨hP n hn, hs n hn⟩))
+    (rind.publicSum.forall₂_of_zipWith Holds times Ps xs hl (fun n hn => ⟨hP n hn, by first | exact ⟨hs n hn, trivial⟩ | trivial⟩))
 
 /-- ristretto255's `Element::public_mul_sum`: the same sum, of the Edwards
 points its elements hold. -/
@@ -261,7 +274,11 @@ theorem ristretto_mul_sum_spec (h : Runs) (hmsm : Msm.MsmRuns) {T1 I : Type}
     (inst : core.iter.traits.collect.IntoIterator T1 Term I)
     (terms : T1) (it : I) (hit : inst.into_iter terms = ok it) (xs : List Term)
     (hy : rind.publicSum.Yields inst.iteratorInst.next it xs) (Ps : List EdG) (hl : Ps.length = xs.length)
-    (hP : ∀ n < xs.length, Rep Ps[n]! (xs[n]!).1.val) (hs : ∀ n < xs.length, wordsNat (xs[n]!).2.val < 2 ^ 255) :
+    (hP : ∀ n < xs.length, Rep Ps[n]! (xs[n]!).1.val)
+    -- BEGIN mux
+    (hs : ∀ n < xs.length, wordsNat (xs[n]!).2.val < 2 ^ 255)
+    -- END mux
+    :
     mid.ristretto255.Element.public_mul_sum inst terms ⦃ r => Rep (Msm.inputs Ps xs) r.val ⦄ := by
   unfold mid.ristretto255.Element.public_mul_sum
   rw [hit, bind_ok]
@@ -285,6 +302,6 @@ theorem ristretto_mul_sum_spec (h : Runs) (hmsm : Msm.MsmRuns) {T1 I : Type}
       unfold mid.ristretto255.Element.Insts.RindMidSumPassElementScalarPairArrayU6416ArrayU644Element.pass
       step with pass_spec h ts gs hg as ⟨r, hr⟩
       exact hr)
-    it xs _ hy (rind.publicSum.forall₂_of_zipWith Holds times Ps xs hl (fun n hn => ⟨hP n hn, hs n hn⟩))
+    it xs _ hy (rind.publicSum.forall₂_of_zipWith Holds times Ps xs hl (fun n hn => ⟨hP n hn, by first | exact ⟨hs n hn, trivial⟩ | trivial⟩))
 
 end rind.x86_64.Ed25519Sum

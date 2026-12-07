@@ -396,7 +396,10 @@ theorem public_mul_sum (h : Runs) (hmsm : Msm.MsmRuns)
   unfold high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context.public_mul_sum
   obtain ⟨hreps, hin⟩ := sum_reps terms xs hF
   step with Ed25519Sum.public_mul_sum_spec h hmsm ii t it hit xs hy _ (by simp [hF.length_eq]) hreps
-    (OprfRistretto.scalars_lt (fun pn es => Rep (pt pn.1) es.1.val) terms xs hF) as ⟨r, hr⟩
+    -- BEGIN mux
+    (OprfRistretto.scalars_lt (fun pn es => Rep (pt pn.1) es.1.val) terms xs hF)
+    -- END mux
+    as ⟨r, hr⟩
   rw [hin] at hr
   rw [foldl_sum, zero_add]
   apply WP.spec_mono (not_identity_spec h _ r hr)
