@@ -1,3 +1,6 @@
+-- Copyright (c) Individual contributors.
+-- SPDX-License-Identifier: Apache-2.0 OR BSD-3-Clause
+
 module
 public import RindIsa.X86_64
 @[expose] public section
