@@ -203,7 +203,10 @@ private theorem get_mut_byte_spec (s : Slice U8) (n : Usize) (hn : n.val < s.len
   have setSome (values : List U8) (i : Nat) (b : U8) : values.set_opt i (some b) = values.set i b := by
     induction values generalizing i with
     | nil => simp
-    | cons _ _ ih => cases i <;> simp [List.set_opt, List.set, ih]
+    | cons _ _ ih =>
+      cases i with
+      | zero => simp
+      | succ i => rw [List.set_opt_cons_nzero' _ _ _ _ (Nat.succ_pos _)]; simp [ih]
   unfold core.slice.Slice.get_mut
   simp [hn, WP.uncurry'_pair, setSome]
 
