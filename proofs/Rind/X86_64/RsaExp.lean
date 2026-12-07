@@ -14,9 +14,10 @@ the width balanced RSA-2048 and RSA-4096 primes take, it squares and multiplies 
 rind's Montgomery products, which `MontProducts` states, and gathers by
 `Rind.X86_64.RsaGather`'s proven gather; `mont_exp_by_spec` proves that path.
 At every other width that is a multiple of eight, and at 16 and 32 without
-BMI2 and ADX, aws-lc's `bn_powerx5` with them and BMI1 or `bn_power5` otherwise runs
-instead, which no proof covers. The widths that are not a multiple of eight
-run the same loop as the proven path, which no proof here takes up.
+BMI2 and ADX, rind's copies of aws-lc's `bn_powerx5` with them and BMI1 or
+`bn_power5` otherwise run instead, whose proofs `power5_spec` restates. The
+widths that are not a multiple of eight run the same loop as the proven path.
+No proof here takes up either path yet.
 -/
 
 namespace rind.x86_64
@@ -116,6 +117,37 @@ theorem bits_spec (e : Slice U64) (lsb width : Usize) (hw1 : 1 ≤ width.val) (h
     have h : (2 : Nat) ^ (64 - shift.val) = 2 ^ width.val * 2 ^ (64 - shift.val - width.val) := by
       rw [← pow_add]; congr 1; omega
     rw [h, mul_assoc, Nat.add_mul_mod_self_left, i_post]
+
+/-! ## aws-lc's `bn_power5` and `bn_powerx5` -/
+
+/-- Entry `p` of `power5_table`'s rows, word `j` from row `j`: the value `bn_power5` gathers as power `p`. -/
+def column (table : List low.x86_64.mont_exp.Row) (p : Nat) : List U64 := table.map fun row => row.val.getD p 0#u64
+
+/-- `bn_power5_correct` and `bn_powerx5_correct`, rind's Lean theorems in `Rind/X86_64/Power5Proof.lean` and
+`Rind/X86_64/Powerx5Proof.lean`, which the same build checks: the naked functions `bn_power5` and `bn_powerx5`, as
+rind's Linux release build emits them, run in rind's extension of pyca/verified-garbage's x86_64 model, square the
+`k` words at `z` five times and multiply them by the table's entry `i mod 32`, each product almost Montgomery
+modulo `m`, writing `z'` with `z'·2^(64k·32) ≡ z^32·entry (mod m)`, for `k` a multiple of eight from eight and
+below `2^27`, since `bn_power5`'s prologue scales the width in 32 bits, and `n0` the `-m⁻¹ mod 2^64` of `m`.
+`power5` runs `bn_powerx5` given BMI2 and ADX where the CPU also has BMI1, and `bn_power5` otherwise.
+
+Its hypotheses hold for every call `power5` makes: `z` and `m` are `k` words and `table` `k` rows of 32 words, the
+layout both routines read, 64-byte aligned by `Row`'s alignment; `z` is a `&mut` slice, so disjoint from `m`,
+`table`, and the frame of up to `40k + 760` bytes below the stack pointer the routine owns, which the stack holds,
+as Aeneas's model takes every call's frame to; `m` and `table` are shared slices outside that frame, and `m`'s
+words end below the top of the address space; `n0` is read through a reference to the word `power5` passes, in
+its frame above the stack pointer; and the gather's increments are the static `INC`, 64-byte aligned.
+`admin/prove lean` checks that the theorems' programs are the Linux build's objects; Apple's build assembles the
+same sources, which no check compares. The restatement, and that the wrapper passes the pointers, width, and power
+the theorems name, are trusted. -/
+@[step]
+axiom power5_spec (z : Slice U64) (table : Slice low.x86_64.mont_exp.Row) (m : Slice U64) (n0 i : U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hz : z.length = m.length) (ht : table.length = m.length)
+    (h8 : 8 ≤ m.length) (h0 : m.length % 8 = 0) (hbig : m.length < 2 ^ 27)
+    (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) :
+    low.x86_64.mont_exp.power5 z table m n0 i adx ⦃ r => r.length = m.length ∧
+      wordsNat r.val * (2 ^ (64 * m.length)) ^ 32 % wordsNat m.val =
+        wordsNat z.val ^ 32 * wordsNat (column table.val (i.val % 32)) % wordsNat m.val ⦄
 
 /-! ## The table of powers -/
 

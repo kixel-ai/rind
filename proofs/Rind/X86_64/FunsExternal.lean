@@ -1323,9 +1323,10 @@ opaque low.x86_64.mont.sqr8x
 /-! aws-lc's `bn_power5` and `bn_powerx5`, which `mont_exp`'s Rust runs at each
 width that is a multiple of eight words, but for 16 and 32 with BMI2 and ADX,
 and the RSAZ exponentiations, which `PosInt` runs in place of `mont_exp` only
-without ADX or at the widths its AVX-512 IFMA path takes. No proof covers
-them, and none reaches them: each theorem's hypotheses rule out the paths
-that call them. -/
+without ADX or at the widths its AVX-512 IFMA path takes. `Rind.X86_64.RsaExp`'s
+`power5_spec` restates rind's Lean proofs of the first two behind `power5`;
+no proof covers the RSAZ ones. No theorem reaches either yet: each theorem's
+hypotheses rule out the paths that call them. -/
 
 opaque low.x86_64.mont_exp.power5
   : Slice Std.U64 → Slice low.x86_64.mont_exp.Row → Slice Std.U64 → Std.U64 → Std.U64 →

@@ -3270,7 +3270,10 @@ s2n-bignum's Karatsuba routines at 16 and 32 words, and the dual RSAZ for
 RSA-2048; RSA-4096's fault check's products at its 64-word modulus follow
 from `mont_products`, which no theorem joins to
 `private_op_spec` yet. `Rind/X86_64/RsaExp.lean` proves
-`mont_exp`'s fixed-window exponentiation on that path, and
+`mont_exp`'s fixed-window exponentiation on that path, and restates
+`bn_power5_correct` and `bn_powerx5_correct`, which its other multiples of
+eight run, as the axiom `power5_spec` on the opaque `power5`, which no
+theorem takes up yet; and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
 picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
 `Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that a key
