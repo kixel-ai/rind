@@ -53,6 +53,18 @@ theorem constant_time : ConstantTime Rind.X86_64.isa (fun _ => True) Pub prog :=
   exact fun s₁ s₂ t₁ t₂ s₁' s₂' p₁ p₂ hp e₁ e₂ =>
     constantTime_of_check h s₁ s₂ t₁ t₂ s₁' s₂' p₁ p₂ (agree_of_pub hp) e₁ e₂
 
+/-- The CBC contract makes every argument and the stack pointer public. -/
+theorem contract_constant_time : ConstantTime Rind.X86_64.isa contract.pre contract.pub prog := by
+  intro s₁ s₂ t₁ t₂ s₁' s₂' _ _ hp h₁ h₂
+  have hdi : (s₁.vg.gpr .rdi).setWidth 64 = (s₂.vg.gpr .rdi).setWidth 64 := hp.2.1 0 rfl
+  have hsi : (s₁.vg.gpr .rsi).setWidth 64 = (s₂.vg.gpr .rsi).setWidth 64 := hp.2.1 1 rfl
+  have hdx : (s₁.vg.gpr .rdx).setWidth 64 = (s₂.vg.gpr .rdx).setWidth 64 := hp.2.1 2 rfl
+  have hcx : (s₁.vg.gpr .rcx).setWidth 64 = (s₂.vg.gpr .rcx).setWidth 64 := hp.2.1 3 rfl
+  have h8 : (s₁.vg.gpr .r8).setWidth 64 = (s₂.vg.gpr .r8).setWidth 64 := hp.2.1 4 rfl
+  have h9 : (s₁.vg.gpr .r9).setWidth 64 = (s₂.vg.gpr .r9).setWidth 64 := hp.2.1 5 rfl
+  simp only [BitVec.setWidth_eq] at hdi hsi hdx hcx h8 h9
+  exact constant_time s₁ s₂ t₁ t₂ s₁' s₂' trivial trivial ⟨hdi, hsi, hdx, hcx, h8, h9, hp.1.1⟩ h₁ h₂
+
 end rind.x86_64.aescbcvaesasm
 
 /-- info: 'rind.x86_64.aescbcvaesasm.constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/

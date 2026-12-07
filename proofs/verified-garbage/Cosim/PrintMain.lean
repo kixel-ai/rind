@@ -78,7 +78,8 @@ def aarch64Routines : List (String × Prog AArch64.isa) :=
    ("vg_chacha20_poly1305_open_sve2", Cosim.Progs.chacha20Poly1305OpenSve2)]
 
 def x86_64Routines : List (String × Prog X86_64.isa) :=
-  [("vg_mlkem768_keygen_avx512", Cosim.ProgsX86_64.keygenAvx512),
+  [("vg_aes_ctr_vaes", Cosim.ProgsX86_64.aesCtrVaes),
+   ("vg_mlkem768_keygen_avx512", Cosim.ProgsX86_64.keygenAvx512),
    ("vg_mlkem768_encaps_h_avx512", Cosim.ProgsX86_64.encapsHAvx512),
    ("vg_mlkem768_encaps_avx512", Cosim.ProgsX86_64.encapsAvx512),
    ("vg_mlkem768_decaps_avx512", Cosim.ProgsX86_64.decapsAvx512),

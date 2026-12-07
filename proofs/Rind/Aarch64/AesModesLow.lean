@@ -530,11 +530,6 @@ is any build: they are of rind's Rust, which is the same on every OS. x86_64's
 is a hypothesis, which the API's shared text takes on both targets. -/
 abbrev AesModesBuild : Prop := True
 
-/-- rind runs the AES-CTR routines the proofs are of, which on aarch64 is
-always. x86_64's is a hypothesis on its CPU, which the API's shared text takes
-on both targets. -/
-abbrev RunsAwsLcCtr : Prop := True
-
 /-- rind runs the AES-CBC decryption routine the proofs are of, which on
 aarch64 is always. x86_64's is a hypothesis on its CPU, which the API's shared
 text takes on both targets. -/

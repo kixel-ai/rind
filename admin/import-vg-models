@@ -88,6 +88,17 @@ ROOTS = [
     # proofs/verified-garbage/RindIsa/Spec/Cbc.lean restates for a key
     # schedule of the equivalent inverse cipher, as rind's AES-NI keys hold it.
     "VerifiedGarbage.Spec.Cbc.Contract",
+    # InvMixColumns linearity for the equivalent inverse cipher proof.
+    "VerifiedGarbage.Proof.Aes.InvRounds",
+    "VerifiedGarbage.Proof.Aes.KeyExp",
+    "VerifiedGarbage.Proof.Aes.X86_64.AesNi.Dec",
+    "VerifiedGarbage.Proof.Aes.X86_64.Vaes.Rounds",
+    # The unchanged loads and CBC chaining stores in rind's VAES routine.
+    "VerifiedGarbage.Proof.AesCbc.X86_64.VaesDecrypt",
+    # AES-CTR's 128-bit counter contract and the x86_64 function as emitted.
+    "VerifiedGarbage.Spec.Ctr.Contract",
+    "VerifiedGarbage.Impl.AesCtr.X86_64.Fn",
+    "VerifiedGarbage.Proof.AesCtr.Inc",
     # x86_64 X25519 and Ed25519 verification with AVX512_IFMA: the code
     # (`Prog`) of `vg_x25519_exchange_ifma` and `vg_ed25519_verify_avx2_ifma`
     # as VG registers them, the function as emitted with its cleanup, from
