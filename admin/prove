@@ -25,7 +25,9 @@
 # imports is the object code its upstream's proofs checked, declares
 # each register they let it change, and that rind's Apple build holds the same
 # bytes as its Linux build for each proven routine, whatever its layout, or its
-# row says `os = "linux"`, which `admin/apple-bytes` describes. `hol-light <arch>`
+# row says `os = "linux"`, which `admin/apple-bytes` describes, and that the
+# axioms `admin/hol-axioms` generates from HOL Light theorems' statements are
+# the committed ones, as `hol_axioms` below describes. `hol-light <arch>`
 # checks only that target's HOL Light proofs, so CI runs each target in its
 # own job.
 # `cosim`, which no other run includes
@@ -108,6 +110,9 @@ session)
     ;;
 esac
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ -z $only || $only == lean ]]; then
+    python3 admin/lean-modules
+fi
 # What this host cannot run of `lean`'s checks, which the run names at its end
 # and fails for, so a partial run never passes as the whole one. On macOS that
 # is the intrinsic vectors, which run x86_64's instructions on this CPU. Decided
@@ -1016,15 +1021,13 @@ dalek_translate() {
             -dest "$dir/lean" -subdir Curve25519Dalek "$dir/curve25519_dalek.llbc"
 }
 
-# Checks that rind's fork of elliptic-curve, which BAIF's specs state X25519
-# over and `proofs/lakefile.toml` takes by path, is upstream's tree at the base
-# its RIND.md names but for the files RIND.md lists as changed, comparing the
-# files Git tracks, so BAIF's
-# theorems are about its definitions; sets `ec_base` to that base.
-elliptic_curve_fork() {
-    local fork=proofs/elliptic-curve upstream=.tmp/upstream/elliptic-curve changed listed
-    ec_base=$(sed -n 's/^Base: `\([0-9a-f]\{40\}\)`$/\1/p' "$fork/RIND.md")
-    admin/upstream elliptic-curve
+# Checks that rind's fork in `$1` of the upstream `$2` (as `admin/upstream`
+# names it) is upstream's tree at the base its RIND.md names but for the files
+# RIND.md lists as changed, comparing the files Git tracks, so the theorems
+# rind takes from it are about upstream's definitions.
+fork_unchanged() {
+    local fork=$1 name=$2 upstream=.tmp/upstream/$2 changed listed
+    admin/upstream "$name" || return
     changed=$({
         git ls-files -- "$fork" | sed "s|^$fork/||" | grep -vx RIND.md
         git -C "$upstream" ls-files
@@ -1033,7 +1036,7 @@ elliptic_curve_fork() {
     done)
     listed=$(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md" | LC_ALL=C sort)
     if ! diff -u --label "$fork/RIND.md" --label "changed from upstream" <(echo "$listed") <(echo "$changed") >&2; then
-        echo "admin/prove: $fork/RIND.md lists other files than those that differ from elliptic-curve at $ec_base" >&2
+        echo "admin/prove: $fork/RIND.md lists other files than those that differ from $name at its base" >&2
         return 1
     fi
 }
@@ -1067,7 +1070,10 @@ dalek() {
         diff -u --label reviewed --label found <(printf '%s\n' "$reviewed") <(printf '%s\n' "$hashes") >&2 || :
         return 1
     fi
-    elliptic_curve_fork
+    # BAIF's specs state X25519 over the fork, which `proofs/lakefile.toml`
+    # takes by path.
+    fork_unchanged proofs/elliptic-curve elliptic-curve
+    ec_base=$(sed -n 's/^Base: `\([0-9a-f]\{40\}\)`$/\1/p' proofs/elliptic-curve/RIND.md)
     if [[ $(python3 -c 'import json, sys; print(next(p["rev"] for p in json.load(open(sys.argv[1]))["packages"] if p["name"] == "EllipticCurve"))' "$lean/lake-manifest.json") != "$ec_base" ]]; then
         echo "admin/prove: BAIF's lake-manifest.json pins another elliptic-curve than proofs/elliptic-curve/RIND.md's base, $ec_base" >&2
         return 1
@@ -1551,6 +1557,54 @@ routine_layout() {
     rm "$dest.section" "$dest.o"
 }
 
+# The Lean axioms `admin/hol-axioms` generates from the statements of the HOL
+# Light theorems `admin/hol-axioms.toml` cites, checked against the committed
+# files on every run. The statements are cached under a key that hashes the
+# printing program with every file it loads inlined, rind's fork of
+# s2n-bignum, whose sources the objects it reads assemble from, and the dev
+# shell, which holds HOL Light and the assembler; the comparison runs on a
+# cache hit too, so an edit to a generated file alone still fails.
+hol_axioms() {
+    local dir=$out/hol-axioms root=$PWD system key
+    # The generator cites upstream's proof files, so the fork may change only
+    # those its RIND.md lists, which the generator refuses to cite.
+    fork_unchanged thirdparty/s2n-bignum s2n-bignum || return
+    rm -rf "$dir"
+    mkdir -p "$dir/generated"
+    cp admin/hol-axioms.ml "$dir/generated/"
+    admin/hol-axioms program "$dir"
+    (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum" \
+        ocaml "$HOLLIGHT_DIR/inline_load.ml" axioms.ml axioms-inlined.ml >&2)
+    system=$(nix eval --impure --raw --expr builtins.currentSystem)
+    key=hol-axioms-$({
+        nix eval --raw ".#devShells.$system.hol-light.drvPath"
+        declare -f hol_axioms_print hol_light_compile
+        files_hash thirdparty/s2n-bignum
+        rooted_hash "$dir/axioms-inlined.ml"
+    } | sha256sum | cut -d' ' -f1)
+    cached "$key" "$dir/statements" hol_axioms_print "$dir" || return
+    admin/hol-axioms check "$dir/statements/statements.json" "$dir/lean"
+    admin/test-hol-axioms "$dir/statements/statements.json"
+}
+
+# Assembles each s2n-bignum object `$1/axioms-inlined.ml` reads from its
+# source, as s2n-bignum's Makefile does, `.obj` with Windows's ABI, so
+# `define_assert_from_elf` checks the bytes its proof lists, then compiles and
+# runs the program, which writes `statements.json` into `$1/statements`.
+hol_axioms_print() {
+    local dir=$1 obj abi
+    for obj in $(grep -oE '"x86/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/axioms-inlined.ml" | tr -d '"' | sort -u); do
+        mkdir -p "$dir/$(dirname "$obj")"
+        abi=0
+        [[ $obj != *.obj ]] || abi=1
+        x86_64-linux-gnu-cpp -I thirdparty/s2n-bignum/include -DWINDOWS_ABI=$abi "thirdparty/s2n-bignum/${obj%.*}.S" |
+            x86_64-linux-gnu-as -o "$dir/$obj" || return
+    done
+    hol_light_compile "$dir" axioms || return
+    (cd "$dir" && ./axioms.native >axioms.log 2>&1) || { tail -40 "$dir/axioms.log" >&2; return 1; }
+    mv "$dir/statements.json" "$dir/statements/"
+}
+
 # Each routine rind imports with a published proof, against the object code
 # that proof checked, which `admin/prove-bytes` describes. Vale's and aws-lc's
 # are assembled here from their upstream's text, at the revision of their
@@ -1602,13 +1656,15 @@ bytes() {
         relocation_data "${found%% *}" "$dir/$arch/$name.bin.relocs" "$dir/$arch/$name.bin.data" "$arch"
     done <"$dir/routines"
     admin/prove-bytes check "$dir"
+    hol_axioms
     admin/apple-bytes check
     release scratch
 }
 # Before the first check, so a missing token fails a run at once, but only
-# for the checks that translate.
+# for the checks that translate, and `bytes`, whose generated axioms' HOL
+# Light statements are cached alike.
 case $only in
-'' | dalek | lean) artifact_cache ;;
+'' | bytes | dalek | lean) artifact_cache ;;
 esac
 if [[ -z $only || $only == bytes ]]; then
     bytes
@@ -1812,16 +1868,6 @@ check_quote X86_64/FunsExternal funs_external_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
     'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d5(' 'pub(crate) fn mlkem_compress_d10(' \
     'pub(crate) fn mlkem_compress_d11('
-# `asn1::Any` and the types it holds, whose derived `PartialEq`s
-# `Der/FunsExternal.lean` models, each with the derive above it.
-der_any_items() {
-    local start
-    for start in "pub(crate) enum Any<'a> {" 'pub(crate) struct Null;' 'pub(crate) struct ObjectId {' \
-        "pub(crate) struct Integer<'a> {" "pub(crate) struct OctetString<'a> {" "pub(crate) struct BitString<'a> {"; do
-        awk -v s="$start" 'index($0, s) == 1 { print prev; p = 1 } p { print } p && (/^}/ || /;$/) { print ""; exit } { prev = $0 }' rind/src/high/asn1.rs
-    done
-}
-check_quote Der/FunsExternal der_any_items
 # The source of the curve25519-dalek rind depends on for armv7, and of the
 # subtle that dalek depends on, whose getters armv7's translation reaches.
 # Followed along the dependency edges, since the workspace also resolves an
@@ -2552,9 +2598,7 @@ extract_kdf() {
 # the `Debug` impls are opaque; no decoding calls them, and
 # `proofs/Rind/Der/{Types,Funs}External.lean` declare them. `low::ct` is opaque
 # too, since Aeneas writes the `==` passed to `into_public` as a `Prop`, and
-# `FunsExternal.lean` takes it at `bool`. So is `Any`'s derived `PartialEq`,
-# whose comparison of what both sides borrow Aeneas cannot translate, and
-# which `FunsExternal.lean` models.
+# `FunsExternal.lean` takes it at `bool`.
 extract_der() {
     (cd rind && charon cargo --preset=aeneas \
         --start-from crate::high::ecdsa::der_to_fixed \
@@ -2567,7 +2611,6 @@ extract_der() {
         --start-from crate::high::asn1::oid::secp384r1 \
         --opaque crate::low \
         --opaque crate::high::asn1::Integer::new \
-        --opaque '{impl core::cmp::PartialEq<_> for crate::high::asn1::Any}::eq' \
         --opaque crate::high::asn1::Encoder \
         --opaque 'crate::high::asn1::Encoder::_' \
         --opaque 'crate::high::asn1::_::encode' \
@@ -3444,6 +3487,8 @@ for dir in X86_64 Aarch64; do
     fi
 done
 
+# Check the files written by the translation and copy steps before Lake runs.
+python3 admin/lean-modules
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
 # Each hand model of a CPU intrinsic, a `core.core_arch` definition but its
 # vector types' own, is tested against the instruction: `admin/simd-vectors.rs`
@@ -3508,7 +3553,8 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors has no key to save.
 if [[ ${#skipped[@]} -eq 0 ]]; then
-    result_shell=prove result_key lean admin/prove admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/lean-modules admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
+        admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -3519,6 +3565,8 @@ cd proofs
 lean_deps
 echo "admin/prove: building Lean proofs" >&2
 lake_build
+echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
+lake env lean ../admin/test-hol-axioms.lean
 if [[ ${#skipped[@]} -eq 0 ]]; then
     echo "admin/prove: checking x86_64 SIMD vectors" >&2
     lake env lean "../$out/SimdVectors.lean"
