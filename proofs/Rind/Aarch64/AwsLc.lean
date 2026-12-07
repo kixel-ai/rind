@@ -22,7 +22,9 @@ cryptol-specs' `processBlocks` loops from the first (ArmSpecGap), which
 `processBlock_Common_rec`, is `processBlock_Common` by `SHA512rec.icry`'s
 `:prove processBlock_Common_equiv`. The spec's preconditions hold for every
 call `compress_aligned`'s safety contract allows: `state` and `blocks` are
-distinct allocations, both 8-byte aligned, and `blocks` is a whole number of
+distinct allocations, both 8-byte aligned, the state as a `[u64; 8]` and the
+input as an `Aligned`, which only an address check or an `align(8)` block
+builds, behind its module's privacy, and `blocks` is a whole number of
 blocks, at least one and, as a slice, fewer than 2^57. `compress_nohw`, which
 is proven here, passes its input where it is aligned and an aligned copy of
 each block otherwise.
@@ -49,11 +51,11 @@ that the state and the input are 8-byte aligned, at
 https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/NSym/proof/proofs/SHA512/sha512_block_data_order_init.ml#L75 ,
 holds for every call: the state is a `[u64; 8]`, and the input an `Aligned`,
 which only `Aligned::new`, given an aligned slice, and `Block::aligned`, of an
-`align(8)` block, build. -/
+`align(8)` block, build, as the `aligned` module keeps their fields private. -/
 @[step]
-axiom compress_aligned_spec (state : Std.Array U64 8#usize) (blocks : low.aarch64.sha512.Aligned)
+axiom compress_aligned_spec (state : Std.Array U64 8#usize) (blocks : low.aarch64.sha512.aligned.Aligned)
     (hm : blocks.bytes.length % 128 = 0) (hn : blocks.bytes.length ≠ 0) :
-    low.aarch64.sha512.compress_aligned state blocks ⦃ r => r.val = compress state.val blocks.bytes.val ⦄
+    low.aarch64.sha512.aligned.compress_aligned state blocks ⦃ r => r.val = compress state.val blocks.bytes.val ⦄
 
 /-- The scalar path's loop over input that is not aligned compresses each
 block in turn, through its aligned copy. -/
@@ -68,7 +70,8 @@ theorem compress_nohw_loop_spec (rest : Slice U8) (state : Std.Array U64 8#usize
     unfold low.aarch64.sha512.compress_nohw_loop.body
     unfold core.slice.Slice.split_first_chunk
     by_cases hl : (128#usize).val ≤ r.length
-    · simp only [dite_eq_left hl, low.aarch64.sha512.Block.aligned]
+    · simp only [dite_eq_left hl, low.aarch64.sha512.aligned.Block.new,
+        low.aarch64.sha512.aligned.Block.aligned]
       step
       have h128 : 128 ≤ r.val.length := by simpa [Slice.length] using hl
       step with compress_aligned_spec as ⟨s', hs'⟩
@@ -88,7 +91,7 @@ aligned copy of each block otherwise. -/
 theorem compress_nohw_spec (state : Std.Array U64 8#usize) (blocks : Slice U8)
     (hm : blocks.length % 128 = 0) (hn : blocks.length ≠ 0) :
     low.aarch64.sha512.compress_nohw state blocks ⦃ r => r.val = compress state.val blocks.val ⦄ := by
-  unfold low.aarch64.sha512.compress_nohw low.aarch64.sha512.Aligned.new low.aarch64.sha512.is_aligned
+  unfold low.aarch64.sha512.compress_nohw low.aarch64.sha512.aligned.Aligned.new low.aarch64.sha512.aligned.is_aligned
   cases ha : sha512.addressAligned blocks
   · simpa using compress_nohw_loop_spec blocks state hm
   · simp

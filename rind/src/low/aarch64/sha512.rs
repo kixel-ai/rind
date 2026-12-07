@@ -90,59 +90,73 @@ unsafe fn compress_nohw(state: &mut [u64; 8], blocks: &[u8]) {
     }
     let mut rest = blocks;
     while let Some((block, tail)) = rest.split_first_chunk::<128>() {
-        let block = Block { bytes: *block };
+        let block = Block::new(*block);
         // SAFETY: `block` is one whole block.
         unsafe { compress_aligned(state, block.aligned()) };
         rest = tail;
     }
 }
 
-/// Bytes at an 8-byte-aligned address.
-struct Aligned<'a> {
-    bytes: &'a [u8],
-}
+use aligned::{Aligned, Block, compress_aligned};
 
-impl<'a> Aligned<'a> {
-    /// `bytes`, if they start at an 8-byte-aligned address.
-    fn new(bytes: &'a [u8]) -> Option<Self> {
-        match is_aligned(bytes) {
-            true => Some(Self { bytes }),
-            false => None,
+/// The only way to the scalar routine. Lean's axiom for it holds of every
+/// `Aligned`, so the fields stay private here, where only an address check
+/// or an `align(8)` block builds one.
+mod aligned {
+    use super::sha512_block_data_order_nohw;
+
+    /// Bytes at an 8-byte-aligned address.
+    pub(super) struct Aligned<'a> {
+        bytes: &'a [u8],
+    }
+
+    impl<'a> Aligned<'a> {
+        /// `bytes`, if they start at an 8-byte-aligned address.
+        pub(super) fn new(bytes: &'a [u8]) -> Option<Self> {
+            match is_aligned(bytes) {
+                true => Some(Self { bytes }),
+                false => None,
+            }
         }
     }
-}
 
-/// Whether `bytes` start at an 8-byte-aligned address.
-fn is_aligned(bytes: &[u8]) -> bool {
-    bytes.as_ptr().cast::<u64>().is_aligned()
-}
-
-/// One block, at an 8-byte-aligned address.
-#[repr(C, align(8))]
-struct Block {
-    bytes: [u8; 128],
-}
-
-impl Block {
-    fn aligned(&self) -> Aligned<'_> {
-        Aligned { bytes: &self.bytes }
+    /// Whether `bytes` start at an 8-byte-aligned address.
+    fn is_aligned(bytes: &[u8]) -> bool {
+        bytes.as_ptr().cast::<u64>().is_aligned()
     }
-}
 
-/// Runs the scalar routine on `blocks`.
-///
-/// # Safety
-///
-/// `blocks` must hold at least one whole block.
-unsafe fn compress_aligned(state: &mut [u64; 8], blocks: Aligned<'_>) {
-    // SAFETY: `blocks` is `len / 128` readable blocks, at least one, at an
-    // 8-byte-aligned address, as is `state`.
-    unsafe {
-        asm_call!(unsafe extern "C" sha512_block_data_order_nohw(
-            state,
-            blocks.bytes.as_ptr(),
-            blocks.bytes.len() / 128
-        ))
+    /// One block, at an 8-byte-aligned address.
+    #[repr(C, align(8))]
+    pub(super) struct Block {
+        bytes: [u8; 128],
+    }
+
+    impl Block {
+        pub(super) fn new(bytes: [u8; 128]) -> Self {
+            Self { bytes }
+        }
+
+        pub(super) fn aligned(&self) -> Aligned<'_> {
+            Aligned { bytes: &self.bytes }
+        }
+    }
+
+    /// Runs the scalar routine on `blocks`.
+    ///
+    /// # Safety
+    ///
+    /// `blocks` must hold at least one whole block.
+    pub(super) unsafe fn compress_aligned(state: &mut [u64; 8], blocks: Aligned<'_>) {
+        // SAFETY: `blocks` is `len / 128` readable blocks, at least one, at
+        // an 8-byte-aligned address, as `Aligned` guarantees, and `state` is
+        // a `[u64; 8]`.
+        unsafe {
+            asm_call!(unsafe extern "C" sha512_block_data_order_nohw(
+                state,
+                blocks.bytes.as_ptr(),
+                blocks.bytes.len() / 128
+            ))
+        }
     }
 }
 
