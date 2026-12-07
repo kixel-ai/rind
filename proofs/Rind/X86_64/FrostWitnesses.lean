@@ -464,10 +464,10 @@ private theorem groupCommitment_ne (c : EdChecks) : suite.groupCommitment suite.
   rw [hgc]
   exact Frost.nsmul_ne_zero (ed c) gen_ne rho_ne
 
-private theorem h1_lt (m : List U8) : suite.H1 m < suite.order := Nat.mod_lt _ (by simp [suite, n25519])
+private theorem h1_lt (m : List U8) : suite.H1 m < suite.order := Nat.mod_lt _ (by simp [n25519])
 
 private theorem challenge_lt (R P : suite.E) (m : List U8) : suite.challenge R P m < suite.order :=
-  Nat.mod_lt _ (by simp [suite, n25519])
+  Nat.mod_lt _ (by simp [n25519])
 
 private theorem len96 (c : EdChecks) : 32 + 2 * (ed c).elementLen.val = (96#usize).val := rfl
 

@@ -4,6 +4,7 @@ import all Rind.X86_64.FunsExternal
 public import Rind.X86_64.ChaChaApiWitnesses
 public import Rind.X86_64.VrfWitnesses
 public import Rind.X86_64.FrostWitnesses
+public import Rind.X86_64.OprfWitnesses
 public import Rind.X86_64.EcdsaPublicWitnesses
 public import Rind.X86_64.SwuWitnesses
 public import Rind.X86_64.AgreementWitnesses
@@ -490,6 +491,20 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms VrfP256.verify_spec
 
+/-- info: rind.x86_64.witness.oprf.ristrettoServerDerive witnesses rind.x86_64.OprfRistretto.server_derive; outside facts: [(((∃
+         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
+       low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok none) ∧
+   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness OprfRistretto.server_derive using witness.oprf.ristrettoServerDerive
+
 /-- info: 'rind.x86_64.OprfRistretto.server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -523,8 +538,21 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfRistretto.server_derive
+
+/-- info: rind.x86_64.witness.oprf.ristrettoServerBlindEvaluate witnesses rind.x86_64.OprfRistretto.server_blind_evaluate; outside facts: [(((∃
+         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
+       low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok none) ∧
+   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness OprfRistretto.server_blind_evaluate using witness.oprf.ristrettoServerBlindEvaluate
 
 /-- info: 'rind.x86_64.OprfRistretto.server_blind_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -559,8 +587,21 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfRistretto.server_blind_evaluate
+
+/-- info: rind.x86_64.witness.oprf.ristrettoServerEvaluate witnesses rind.x86_64.OprfRistretto.server_evaluate; outside facts: [(((∃
+         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
+       low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok none) ∧
+   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness OprfRistretto.server_evaluate using witness.oprf.ristrettoServerEvaluate
 
 /-- info: 'rind.x86_64.OprfRistretto.server_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -595,7 +636,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfRistretto.server_evaluate
 
 /-- info: 'rind.x86_64.OprfRistretto.blind_finalize' depends on axioms: [propext,
@@ -670,6 +710,20 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfRistretto.blind_new
 
+/-- info: rind.x86_64.witness.oprf.ristrettoVoprfServerDerive witnesses rind.x86_64.OprfRistretto.voprf_server_derive; outside facts: [(((∃
+         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
+       low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok none) ∧
+   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness OprfRistretto.voprf_server_derive using witness.oprf.ristrettoVoprfServerDerive
+
 /-- info: 'rind.x86_64.OprfRistretto.voprf_server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -703,7 +757,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfRistretto.voprf_server_derive
 
 /-- info: 'rind.x86_64.OprfRistretto.voprf_server_blind_evaluate' depends on axioms: [propext,
@@ -778,6 +831,20 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfRistretto.voprf_server_evaluate
 
+/-- info: rind.x86_64.witness.oprf.ristrettoPublicKeyNew witnesses rind.x86_64.OprfRistretto.public_key_new; outside facts: [(((∃
+         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
+       low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok none) ∧
+   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness OprfRistretto.public_key_new using witness.oprf.ristrettoPublicKeyNew
+
 /-- info: 'rind.x86_64.OprfRistretto.public_key_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -811,7 +878,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfRistretto.public_key_new
 
 /-- info: 'rind.x86_64.OprfRistretto.voprf_blind_new' depends on axioms: [propext,
@@ -922,6 +988,18 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfRistretto.voprf_blind_finalize
 
+/-- info: rind.x86_64.witness.oprf.p384ServerDerive witnesses rind.x86_64.OprfP384.server_derive; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+#guard_msgs in
+#check_witness OprfP384.server_derive using witness.oprf.p384ServerDerive
+
 /-- info: 'rind.x86_64.OprfP384.server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -955,8 +1033,19 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.server_derive
+
+/-- info: rind.x86_64.witness.oprf.p384ServerBlindEvaluate witnesses rind.x86_64.OprfP384.server_blind_evaluate; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+#guard_msgs in
+#check_witness OprfP384.server_blind_evaluate using witness.oprf.p384ServerBlindEvaluate
 
 /-- info: 'rind.x86_64.OprfP384.server_blind_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -991,8 +1080,19 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.server_blind_evaluate
+
+/-- info: rind.x86_64.witness.oprf.p384ServerEvaluate witnesses rind.x86_64.OprfP384.server_evaluate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+#guard_msgs in
+#check_witness OprfP384.server_evaluate using witness.oprf.p384ServerEvaluate
 
 /-- info: 'rind.x86_64.OprfP384.server_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -1027,7 +1127,6 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.server_evaluate
 
 /-- info: 'rind.x86_64.OprfP384.blind_finalize' depends on axioms: [propext,
@@ -1102,6 +1201,18 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP384.blind_new
 
+/-- info: rind.x86_64.witness.oprf.p384VoprfServerDerive witnesses rind.x86_64.OprfP384.voprf_server_derive; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+#guard_msgs in
+#check_witness OprfP384.voprf_server_derive using witness.oprf.p384VoprfServerDerive
+
 /-- info: 'rind.x86_64.OprfP384.voprf_server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1135,7 +1246,6 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.voprf_server_derive
 
 /-- info: 'rind.x86_64.OprfP384.voprf_server_blind_evaluate' depends on axioms: [propext,
@@ -1174,6 +1284,18 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP384.voprf_server_blind_evaluate
 
+/-- info: rind.x86_64.witness.oprf.p384VoprfServerEvaluate witnesses rind.x86_64.OprfP384.voprf_server_evaluate; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+#guard_msgs in
+#check_witness OprfP384.voprf_server_evaluate using witness.oprf.p384VoprfServerEvaluate
+
 /-- info: 'rind.x86_64.OprfP384.voprf_server_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1207,8 +1329,19 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.voprf_server_evaluate
+
+/-- info: rind.x86_64.witness.oprf.p384PublicKeyNew witnesses rind.x86_64.OprfP384.public_key_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+#guard_msgs in
+#check_witness OprfP384.public_key_new using witness.oprf.p384PublicKeyNew
 
 /-- info: 'rind.x86_64.OprfP384.public_key_new' depends on axioms: [propext,
  Classical.choice,
@@ -1243,7 +1376,6 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.public_key_new
 
 /-- info: 'rind.x86_64.OprfP384.voprf_blind_new' depends on axioms: [propext,
@@ -1354,6 +1486,17 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP384.voprf_blind_finalize
 
+/-- info: rind.x86_64.witness.oprf.p256ServerDerive witnesses rind.x86_64.OprfP256.server_derive; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+#guard_msgs in
+#check_witness OprfP256.server_derive using witness.oprf.p256ServerDerive
+
 /-- info: 'rind.x86_64.OprfP256.server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1389,8 +1532,18 @@ set_option rind.requireWitness false in
  sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.server_derive
+
+/-- info: rind.x86_64.witness.oprf.p256ServerBlindEvaluate witnesses rind.x86_64.OprfP256.server_blind_evaluate; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+#guard_msgs in
+#check_witness OprfP256.server_blind_evaluate using witness.oprf.p256ServerBlindEvaluate
 
 /-- info: 'rind.x86_64.OprfP256.server_blind_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -1427,8 +1580,18 @@ set_option rind.requireWitness false in
  sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.server_blind_evaluate
+
+/-- info: rind.x86_64.witness.oprf.p256ServerEvaluate witnesses rind.x86_64.OprfP256.server_evaluate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+#guard_msgs in
+#check_witness OprfP256.server_evaluate using witness.oprf.p256ServerEvaluate
 
 /-- info: 'rind.x86_64.OprfP256.server_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -1465,7 +1628,6 @@ set_option rind.requireWitness false in
  sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.server_evaluate
 
 /-- info: 'rind.x86_64.OprfP256.blind_finalize' depends on axioms: [propext,
@@ -1544,6 +1706,17 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP256.blind_new
 
+/-- info: rind.x86_64.witness.oprf.p256VoprfServerDerive witnesses rind.x86_64.OprfP256.voprf_server_derive; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+#guard_msgs in
+#check_witness OprfP256.voprf_server_derive using witness.oprf.p256VoprfServerDerive
+
 /-- info: 'rind.x86_64.OprfP256.voprf_server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1579,7 +1752,6 @@ set_option rind.requireWitness false in
  sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.voprf_server_derive
 
 /-- info: 'rind.x86_64.OprfP256.voprf_server_blind_evaluate' depends on axioms: [propext,
@@ -1620,6 +1792,17 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP256.voprf_server_blind_evaluate
 
+/-- info: rind.x86_64.witness.oprf.p256VoprfServerEvaluate witnesses rind.x86_64.OprfP256.voprf_server_evaluate; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+#guard_msgs in
+#check_witness OprfP256.voprf_server_evaluate using witness.oprf.p256VoprfServerEvaluate
+
 /-- info: 'rind.x86_64.OprfP256.voprf_server_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1655,8 +1838,18 @@ set_option rind.requireWitness false in
  sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.voprf_server_evaluate
+
+/-- info: rind.x86_64.witness.oprf.p256PublicKeyNew witnesses rind.x86_64.OprfP256.public_key_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+#guard_msgs in
+#check_witness OprfP256.public_key_new using witness.oprf.p256PublicKeyNew
 
 /-- info: 'rind.x86_64.OprfP256.public_key_new' depends on axioms: [propext,
  Classical.choice,
@@ -1693,7 +1886,6 @@ set_option rind.requireWitness false in
  sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.public_key_new
 
 /-- info: 'rind.x86_64.OprfP256.voprf_blind_new' depends on axioms: [propext,

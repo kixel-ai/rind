@@ -3133,7 +3133,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # These witnesses share their fixtures and specialize each target's dispatch.
-for file in AgreementWitnesses ChaChaApiWitnesses CurveWitnesses EcdsaPublicWitnesses Ed25519Witnesses FrostWitnesses XWingWitnesses; do
+for file in AgreementWitnesses ChaChaApiWitnesses CurveWitnesses EcdsaPublicWitnesses Ed25519Witnesses FrostWitnesses OprfWitnesses XWingWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done

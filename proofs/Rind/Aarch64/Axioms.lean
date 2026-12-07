@@ -4,6 +4,7 @@ import all Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.ChaChaApiWitnesses
 public import Rind.Aarch64.VrfWitnesses
 public import Rind.Aarch64.FrostWitnesses
+public import Rind.Aarch64.OprfWitnesses
 public import Rind.Aarch64.EcdsaPublicWitnesses
 public import Rind.Aarch64.GcmWitnesses
 public import Rind.Aarch64.SwuWitnesses
@@ -401,6 +402,15 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms VrfP256.verify_spec
 
+/-- info: rind.aarch64.witness.oprf.ristrettoServerDerive witnesses rind.aarch64.OprfRistretto.server_derive; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfRistretto.server_derive using witness.oprf.ristrettoServerDerive
+
 /-- info: 'rind.aarch64.OprfRistretto.server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -426,8 +436,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfRistretto.server_derive
+
+/-- info: rind.aarch64.witness.oprf.ristrettoServerBlindEvaluate witnesses rind.aarch64.OprfRistretto.server_blind_evaluate; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfRistretto.server_blind_evaluate using witness.oprf.ristrettoServerBlindEvaluate
 
 /-- info: 'rind.aarch64.OprfRistretto.server_blind_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -454,8 +472,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfRistretto.server_blind_evaluate
+
+/-- info: rind.aarch64.witness.oprf.ristrettoServerEvaluate witnesses rind.aarch64.OprfRistretto.server_evaluate; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfRistretto.server_evaluate using witness.oprf.ristrettoServerEvaluate
 
 /-- info: 'rind.aarch64.OprfRistretto.server_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -482,7 +508,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfRistretto.server_evaluate
 
 /-- info: 'rind.aarch64.OprfRistretto.blind_finalize' depends on axioms: [propext,
@@ -541,6 +566,15 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfRistretto.blind_new
 
+/-- info: rind.aarch64.witness.oprf.ristrettoVoprfServerDerive witnesses rind.aarch64.OprfRistretto.voprf_server_derive; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfRistretto.voprf_server_derive using witness.oprf.ristrettoVoprfServerDerive
+
 /-- info: 'rind.aarch64.OprfRistretto.voprf_server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -566,7 +600,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfRistretto.voprf_server_derive
 
 /-- info: 'rind.aarch64.OprfRistretto.voprf_server_blind_evaluate' depends on axioms: [propext,
@@ -625,6 +658,15 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfRistretto.voprf_server_evaluate
 
+/-- info: rind.aarch64.witness.oprf.ristrettoPublicKeyNew witnesses rind.aarch64.OprfRistretto.public_key_new; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfRistretto.public_key_new using witness.oprf.ristrettoPublicKeyNew
+
 /-- info: 'rind.aarch64.OprfRistretto.public_key_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -650,7 +692,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfRistretto.public_key_new
 
 /-- info: 'rind.aarch64.OprfRistretto.voprf_blind_new' depends on axioms: [propext,
@@ -737,6 +778,14 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfRistretto.voprf_blind_finalize
 
+/-- info: rind.aarch64.witness.oprf.p384ServerDerive witnesses rind.aarch64.OprfP384.server_derive; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfP384.server_derive using witness.oprf.p384ServerDerive
+
 /-- info: 'rind.aarch64.OprfP384.server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -762,8 +811,15 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.server_derive
+
+/-- info: rind.aarch64.witness.oprf.p384ServerBlindEvaluate witnesses rind.aarch64.OprfP384.server_blind_evaluate; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfP384.server_blind_evaluate using witness.oprf.p384ServerBlindEvaluate
 
 /-- info: 'rind.aarch64.OprfP384.server_blind_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -790,8 +846,15 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.server_blind_evaluate
+
+/-- info: rind.aarch64.witness.oprf.p384ServerEvaluate witnesses rind.aarch64.OprfP384.server_evaluate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfP384.server_evaluate using witness.oprf.p384ServerEvaluate
 
 /-- info: 'rind.aarch64.OprfP384.server_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -818,7 +881,6 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.server_evaluate
 
 /-- info: 'rind.aarch64.OprfP384.blind_finalize' depends on axioms: [propext,
@@ -877,6 +939,14 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP384.blind_new
 
+/-- info: rind.aarch64.witness.oprf.p384VoprfServerDerive witnesses rind.aarch64.OprfP384.voprf_server_derive; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfP384.voprf_server_derive using witness.oprf.p384VoprfServerDerive
+
 /-- info: 'rind.aarch64.OprfP384.voprf_server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -902,7 +972,6 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.voprf_server_derive
 
 /-- info: 'rind.aarch64.OprfP384.voprf_server_blind_evaluate' depends on axioms: [propext,
@@ -933,6 +1002,14 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP384.voprf_server_blind_evaluate
 
+/-- info: rind.aarch64.witness.oprf.p384VoprfServerEvaluate witnesses rind.aarch64.OprfP384.voprf_server_evaluate; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfP384.voprf_server_evaluate using witness.oprf.p384VoprfServerEvaluate
+
 /-- info: 'rind.aarch64.OprfP384.voprf_server_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -958,8 +1035,15 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.voprf_server_evaluate
+
+/-- info: rind.aarch64.witness.oprf.p384PublicKeyNew witnesses rind.aarch64.OprfP384.public_key_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness OprfP384.public_key_new using witness.oprf.p384PublicKeyNew
 
 /-- info: 'rind.aarch64.OprfP384.public_key_new' depends on axioms: [propext,
  Classical.choice,
@@ -986,7 +1070,6 @@ set_option rind.requireWitness false in
  p384_montjscalarmul_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP384.public_key_new
 
 /-- info: 'rind.aarch64.OprfP384.voprf_blind_new' depends on axioms: [propext,
@@ -1073,6 +1156,15 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP384.voprf_blind_finalize
 
+/-- info: rind.aarch64.witness.oprf.p256ServerDerive witnesses rind.aarch64.OprfP256.server_derive; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness OprfP256.server_derive using witness.oprf.p256ServerDerive
+
 /-- info: 'rind.aarch64.OprfP256.server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1098,8 +1190,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.server_derive
+
+/-- info: rind.aarch64.witness.oprf.p256ServerBlindEvaluate witnesses rind.aarch64.OprfP256.server_blind_evaluate; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness OprfP256.server_blind_evaluate using witness.oprf.p256ServerBlindEvaluate
 
 /-- info: 'rind.aarch64.OprfP256.server_blind_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -1126,8 +1226,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.server_blind_evaluate
+
+/-- info: rind.aarch64.witness.oprf.p256ServerEvaluate witnesses rind.aarch64.OprfP256.server_evaluate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness OprfP256.server_evaluate using witness.oprf.p256ServerEvaluate
 
 /-- info: 'rind.aarch64.OprfP256.server_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -1154,7 +1262,6 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.server_evaluate
 
 /-- info: 'rind.aarch64.OprfP256.blind_finalize' depends on axioms: [propext,
@@ -1213,6 +1320,15 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP256.blind_new
 
+/-- info: rind.aarch64.witness.oprf.p256VoprfServerDerive witnesses rind.aarch64.OprfP256.voprf_server_derive; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness OprfP256.voprf_server_derive using witness.oprf.p256VoprfServerDerive
+
 /-- info: 'rind.aarch64.OprfP256.voprf_server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1238,7 +1354,6 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.voprf_server_derive
 
 /-- info: 'rind.aarch64.OprfP256.voprf_server_blind_evaluate' depends on axioms: [propext,
@@ -1269,6 +1384,15 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms OprfP256.voprf_server_blind_evaluate
 
+/-- info: rind.aarch64.witness.oprf.p256VoprfServerEvaluate witnesses rind.aarch64.OprfP256.voprf_server_evaluate; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness OprfP256.voprf_server_evaluate using witness.oprf.p256VoprfServerEvaluate
+
 /-- info: 'rind.aarch64.OprfP256.voprf_server_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1294,8 +1418,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.voprf_server_evaluate
+
+/-- info: rind.aarch64.witness.oprf.p256PublicKeyNew witnesses rind.aarch64.OprfP256.public_key_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness OprfP256.public_key_new using witness.oprf.p256PublicKeyNew
 
 /-- info: 'rind.aarch64.OprfP256.public_key_new' depends on axioms: [propext,
  Classical.choice,
@@ -1322,7 +1454,6 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms OprfP256.public_key_new
 
 /-- info: 'rind.aarch64.OprfP256.voprf_blind_new' depends on axioms: [propext,
