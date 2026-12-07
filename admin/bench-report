@@ -488,7 +488,9 @@ def swole_times(path):
     # With a base, the base's sample comes first; the run's own is last.
     times = []
     for name, measures in samples[-1]["metrics"].items():
-        (measure,) = [m for m in measures if m.startswith("time (")]
+        # swole names a row that returns its own duration, as the threaded
+        # handshakes do, `own time`.
+        (measure,) = [m for m in measures if m.startswith(("time (", "own time ("))]
         times.append({"id": bench_id(name), "ns": measures[measure]["value"]})
     return times
 
