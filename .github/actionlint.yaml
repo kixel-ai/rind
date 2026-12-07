@@ -1,4 +1,4 @@
 self-hosted-runner:
   labels:
-    - rind-queue
+    - public
     - rind-queue-linux
