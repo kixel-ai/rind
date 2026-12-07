@@ -29,7 +29,7 @@ structure Consts {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params
   xmss_len : ∃ v : Usize, inst.XMSS_LEN = ok v ∧ v.val = xmssLen P
   sig_len : ∃ v : Usize, inst.SIG_LEN = ok v ∧ v.val = P.sigLen
 
-private theorem mem_all (P : Params) (hP : P ∈ all) :
+theorem mem_all (P : Params) (hP : P ∈ all) :
     P = sha2_128s ∨ P = sha2_128f ∨ P = sha2_192s ∨ P = sha2_192f ∨ P = sha2_256s ∨
       P = sha2_256f ∨ P = shake_128s ∨ P = shake_128f ∨ P = shake_192s ∨ P = shake_192f ∨
       P = shake_256s ∨ P = shake_256f := by
@@ -109,7 +109,7 @@ theorem forsPkFromSig_take (P : Params) (ha : 0 < P.a) (sigFors md pkSeed ADRS :
 
 /-! ## Verification -/
 
-private theorem bne_usize (x y : Usize) : (x != y) = true ↔ x.val ≠ y.val := by
+theorem bne_usize (x y : Usize) : (x != y) = true ↔ x.val ≠ y.val := by
   rw [bne_iff_ne]
   constructor
   · intro h h'
@@ -117,15 +117,10 @@ private theorem bne_usize (x y : Usize) : (x != y) = true ↔ x.val ≠ y.val :=
   · intro h h'
     exact h (by rw [h'])
 
-private theorem len_val (s : Slice U8) : (Slice.len s).val = s.length := by
+theorem len_val (s : Slice U8) : (Slice.len s).val = s.length := by
   simp [Slice.len, Slice.length]
 
-private theorem bv_inj (x y : List U8) (h : bv x = bv y) : x = y := by
-  have hx : (bv x).map (fun b => (⟨b⟩ : U8)) = x := by simp [bv, List.map_map, Function.comp_def]
-  have hy : (bv y).map (fun b => (⟨b⟩ : U8)) = y := by simp [bv, List.map_map, Function.comp_def]
-  rw [← hx, ← hy, h]
-
-private theorem length_bv (x : List U8) : (bv x).length = x.length := by simp [bv]
+theorem length_bv (x : List U8) : (bv x).length = x.length := by simp [bv]
 
 /-- `verify`: FIPS 205's `slh_verify_internal(prefix || M, SIG, PK)`, for any
 parameter set of table 2, given the multilane glue's hashes. -/
@@ -265,7 +260,7 @@ theorem verify_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
           rw [hs4, hs3, hn]
           simp [nodeBytes, bv, List.map_take]
         rw [← hs4v, Slice.eq_iff]
-        exact ⟨fun heq => bv_inj _ _ heq, fun heq => by rw [heq]⟩
+        exact bv_inj _ _
       cases b <;> simp [hv]
 
 end rind.x86_64.SlhDsaApi

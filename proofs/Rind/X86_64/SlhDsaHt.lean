@@ -93,7 +93,7 @@ theorem xmssPkFromSig_adrs (P : Params) (idx : Nat) (sigXmss M pkSeed : List Byt
 /-! ## Addresses -/
 
 /-- The upper four bytes of a tree address below `2^64` are zero. -/
-private theorem adrs_tree_hi (l t ty kp c i : Nat) (ht : t < 2 ^ 64) :
+theorem adrs_tree_hi (l t ty kp c i : Nat) (ht : t < 2 ^ 64) :
     ((adrs l t ty kp c i).drop 4).take 4 = toByte 0 4 := by
   have hz (k : Nat) (hk : t < k) : BitVec.ofNat 8 (t / k) = 0 := by
     rw [Nat.div_eq_of_lt hk]
