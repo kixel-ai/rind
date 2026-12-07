@@ -46,7 +46,7 @@ theorem top_lt (l : List U64) (hl : l.length = 4) (h : wordsNat l < 2 ^ 255) : (
     have bd : ∀ x : U64, x.val < 2 ^ 64 := fun x => x.hBounds
     have := bd a; have := bd b; have := bd c
     have hd : d.val < 2 ^ 63 := by omega
-    first | exact hd | simpa using hd
+    exact hd
 
 /-- Four words: the low two, and the high two times `2^128`. -/
 theorem wordsNat_halves (l : List U64) (hl : l.length = 4) :
