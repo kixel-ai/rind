@@ -13,12 +13,9 @@ Decided 2026-12-07 (maintainer, `/quest-import`): ✅ extract a decoding-only co
 - Keep `SigningShare::from_scalar` on a VSS-verification contract (extending `DecodeLawful` with `public_mul_sum` / `mul_base` as needed for Appendix C.2's `vss_verify`), so `from_scalar` drops unused hash premises (`Sha256Blocks`, `RunsSha512`) while keeping `MsmS2n` where `FrostRistretto`'s `public_mul_sum` proof requires it. Have `Lawful` extend or supply both contracts so signing-protocol proof assumptions and runtime dispatch stay untouched.
 - Restate `public_key_new`, `vss_new`, `commitments_new`, `share_new`, and `from_scalar` across `FrostGroup.lean`, `FrostApi.lean`, `FrostP256.lean`, `FrostRistretto.lean`, and `FrostEd25519.lean` (verifying aarch64's `admin/prove` copy as well), and confirm the final pinned theorems in `Axioms.lean` drop the unused SHA and MSM premises while keeping canonical decoding and error/composition statements intact.
 
-## Required
-
-- [FROST wire constructors](/quest/m4/verified/frost-wire-constructors.md) - lands `commitments_new` and `share_new` theorems
-
 ## Related
 
+- FROST wire constructors ([kixel-ai/rind#1646](https://github.com/kixel-ai/rind/pull/1646)) - landed `commitments_new` and `share_new` theorems
 - [No pinned theorem rests on hypotheses that cannot hold together](/quest/m4/verified/hypothesis-witnesses.md) - lists outside-fact hypotheses beside pinned theorems
 
 ## Closes
