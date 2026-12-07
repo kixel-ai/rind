@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Der.EcdsaSig
+public import Rind.Der.Keys
 public import Rind.RistrettoCodec
 @[expose] public section
 
@@ -28,5 +29,39 @@ theorem ristrettoSqrtRatio : hypotheses_of% ristretto255.sqrt_ratio_m1 :=
 
 theorem ristrettoMap : hypotheses_of% ristretto255.map_extended :=
   ⟨0, trivial⟩
+
+/-! ## DER decoders
+
+Each witness is a short encoding the kernel decodes. `decodeSec1Pkcs8_der`
+keeps its exception: from a module, the kernel does not reduce the derived
+`ObjectId` equality its OID check needs. -/
+
+open rind.der
+
+private def derBytes (l : List Nat) : List U8 := l.map fun n => ⟨BitVec.ofNat 8 n⟩
+
+/-- `SubjectPublicKeyInfo` with the EC public key OID, no parameters, and a
+one-byte key. -/
+private abbrev spki : List U8 :=
+  derBytes [0x30, 0x0e, 0x30, 0x09, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x03, 0x01, 0x00]
+
+/-- `RSAPublicKey` with modulus 1 and exponent 3. -/
+private abbrev rsaPub : List U8 := derBytes [0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x03]
+
+/-- `ECPrivateKey` with a two-byte key and no curve or public key. -/
+private abbrev ecPk : List U8 := derBytes [0x30, 0x07, 0x02, 0x01, 0x01, 0x04, 0x02, 0x01, 0x02]
+
+private theorem spki_some : (readSpki spki).isSome := by decide +kernel
+private theorem rsaPub_some : (pkcs1Components rsaPub).isSome := by decide +kernel
+private theorem ecPk_some : (decodeSec1 prime256v1Oid ecPk).isSome := by decide +kernel
+
+theorem derReadSpki : hypotheses_of% rind.der.readSpki_der :=
+  ⟨spki, _, (Option.some_get spki_some).symm, trivial⟩
+
+theorem derPkcs1Components : hypotheses_of% rind.der.pkcs1Components_der :=
+  ⟨rsaPub, _, _, (Option.some_get rsaPub_some).symm, trivial⟩
+
+theorem derDecodeSec1 : hypotheses_of% rind.der.decodeSec1_der :=
+  ⟨prime256v1Oid, ecPk, _, _, (Option.some_get ecPk_some).symm, trivial⟩
 
 end rind.witness

@@ -3590,9 +3590,12 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #check_witness p256_ecdsa_public_key_new_asn1 using witness.p256EcdsaNewAsn1
 
+/-- info: rind.witness.derDecodeSec1 witnesses rind.der.decodeSec1_der; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.der.decodeSec1_der using rind.witness.derDecodeSec1
+
 /-- info: 'rind.der.decodeSec1_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms rind.der.decodeSec1_der
 
 /-- info: 'rind.der.decodeSec1Pkcs8_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -3600,14 +3603,20 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms rind.der.decodeSec1Pkcs8_der
 
+/-- info: rind.witness.derPkcs1Components witnesses rind.der.pkcs1Components_der; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.der.pkcs1Components_der using rind.witness.derPkcs1Components
+
 /-- info: 'rind.der.pkcs1Components_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms rind.der.pkcs1Components_der
+
+/-- info: rind.witness.derReadSpki witnesses rind.der.readSpki_der; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.der.readSpki_der using rind.witness.derReadSpki
 
 /-- info: 'rind.der.readSpki_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms rind.der.readSpki_der
 
 /-- info: 'rind.aarch64.p256_ecdsa_public_key_new_asn1' depends on axioms: [propext,

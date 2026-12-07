@@ -5,6 +5,8 @@ public import Rind.X86_64.ChaChaApiWitnesses
 public import Rind.X86_64.VrfWitnesses
 public import Rind.X86_64.FrostWitnesses
 public import Rind.X86_64.OprfWitnesses
+public import Rind.X86_64.MlDsaWitnesses
+public import Rind.X86_64.MlKemAvx2Witnesses
 public import Rind.X86_64.EcdsaPublicWitnesses
 public import Rind.X86_64.SwuWitnesses
 public import Rind.X86_64.AgreementWitnesses
@@ -5262,9 +5264,12 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #check_witness p256_ecdsa_public_key_new_asn1 using witness.p256EcdsaNewAsn1
 
+/-- info: rind.witness.derDecodeSec1 witnesses rind.der.decodeSec1_der; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.der.decodeSec1_der using rind.witness.derDecodeSec1
+
 /-- info: 'rind.der.decodeSec1_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms rind.der.decodeSec1_der
 
 /-- info: 'rind.der.decodeSec1Pkcs8_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -5272,14 +5277,20 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms rind.der.decodeSec1Pkcs8_der
 
+/-- info: rind.witness.derPkcs1Components witnesses rind.der.pkcs1Components_der; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.der.pkcs1Components_der using rind.witness.derPkcs1Components
+
 /-- info: 'rind.der.pkcs1Components_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms rind.der.pkcs1Components_der
+
+/-- info: rind.witness.derReadSpki witnesses rind.der.readSpki_der; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.der.readSpki_der using rind.witness.derReadSpki
 
 /-- info: 'rind.der.readSpki_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms rind.der.readSpki_der
 
 /-- info: 'rind.x86_64.p256_ecdsa_public_key_new_asn1' depends on axioms: [propext,
@@ -6390,14 +6401,22 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms MlKemGeneric.mlkem_compress_d11_spec
 
+/-- info: rind.x86_64.witness.mlKemAvx2.reduceFallback witnesses rind.x86_64.MlKemPortable.mlkem_reduce_fallback_spec; outside facts: [low.x86_64.cpu.HaveAvx2.check =
+   Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness MlKemPortable.mlkem_reduce_fallback_spec using witness.mlKemAvx2.reduceFallback
+
 /-- info: 'rind.x86_64.MlKemPortable.mlkem_reduce_fallback_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemPortable.mlkem_reduce_fallback_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.tomontFallback witnesses rind.x86_64.MlKemPortable.mlkem_tomont_fallback_spec; outside facts: [low.x86_64.cpu.HaveAvx2.check =
+   Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness MlKemPortable.mlkem_tomont_fallback_spec using witness.mlKemAvx2.tomontFallback
 
 /-- info: 'rind.x86_64.MlKemPortable.mlkem_tomont_fallback_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemPortable.mlkem_tomont_fallback_spec
 
 -- The leakage contracts below are direct axiom declarations.
@@ -6488,97 +6507,144 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #check_witness rind.spec.ristretto255.decode_with_invsqrt using rind.witness.ristrettoDecode
 
+/-- info: rind.x86_64.witness.mlKemAvx2.qData witnesses rind.x86_64.MlKemRoutines.q_data_eq; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemRoutines.q_data_eq using witness.mlKemAvx2.qData
+
 /-- info: 'rind.x86_64.MlKemRoutines.q_data_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.q_data_eq
+
+/-- info: rind.x86_64.witness.mlKemAvx2.ntt witnesses rind.x86_64.MlKemRoutines.mlkem_ntt_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_ntt_spec using witness.mlKemAvx2.ntt
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_ntt_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_ntt_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_ntt_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.intt witnesses rind.x86_64.MlKemRoutines.mlkem_intt_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_intt_spec using witness.mlKemAvx2.intt
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_intt_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_intt_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_intt_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.mulcacheCompute witnesses rind.x86_64.MlKemRoutines.mlkem_mulcache_compute_spec; outside facts: [∃
+   t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_mulcache_compute_spec using witness.mlKemAvx2.mulcacheCompute
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_mulcache_compute_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_mulcache_compute_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_mulcache_compute_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.basemulK3 witnesses rind.x86_64.MlKemRoutines.mlkem_basemul_k3_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_basemul_k3_spec using witness.mlKemAvx2.basemulK3
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_basemul_k3_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_basemul_k3_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_basemul_k3_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.reduce witnesses rind.x86_64.MlKemRoutines.mlkem_reduce_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_reduce_spec using witness.mlKemAvx2.reduce
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_reduce_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_reduce_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_reduce_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.unpack witnesses rind.x86_64.MlKemRoutines.mlkem_unpack_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_unpack_spec using witness.mlKemAvx2.unpack
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_unpack_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_unpack_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_unpack_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.frombytes witnesses rind.x86_64.MlKemRoutines.mlkem_frombytes_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_frombytes_spec using witness.mlKemAvx2.frombytes
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_frombytes_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_frombytes_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_frombytes_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.tobytes witnesses rind.x86_64.MlKemRoutines.mlkem_tobytes_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_tobytes_spec using witness.mlKemAvx2.tobytes
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_tobytes_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_tobytes_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_tobytes_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.compressD10 witnesses rind.x86_64.MlKemRoutines.mlkem_compress_d10_spec; outside facts: [∃
+   t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_compress_d10_spec using witness.mlKemAvx2.compressD10
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_compress_d10_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_compress_d10_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_compress_d10_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.compressD4 witnesses rind.x86_64.MlKemRoutines.mlkem_compress_d4_spec; outside facts: [∃
+   t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_compress_d4_spec using witness.mlKemAvx2.compressD4
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_compress_d4_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_compress_d4_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_compress_d4_spec
+
+/-- info: rind.x86_64.witness.mlKemAvx2.tomont witnesses rind.x86_64.MlKemRoutines.mlkem_tomont_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlKemRoutines.mlkem_tomont_spec using witness.mlKemAvx2.tomont
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_tomont_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlKemRoutines.mlkem_tomont_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemRoutines.mlkem_tomont_spec
 
 /-- info: 'rind.x86_64.MlKemPke.kpke_decrypt_fips' depends on axioms: [propext,
@@ -7705,37 +7771,58 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWing.xwing_decapsulate
 
+/-- info: rind.x86_64.witness.mlDsa.decompose32 witnesses rind.x86_64.MlDsaRoutines.decompose32_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlDsaRoutines.decompose32_spec using witness.mlDsa.decompose32
+
 /-- info: 'rind.x86_64.MlDsaRoutines.decompose32_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlDsaRoutines.decompose32_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlDsaRoutines.decompose32_spec
+
+/-- info: rind.x86_64.witness.mlDsa.decompose88 witnesses rind.x86_64.MlDsaRoutines.decompose88_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlDsaRoutines.decompose88_spec using witness.mlDsa.decompose88
 
 /-- info: 'rind.x86_64.MlDsaRoutines.decompose88_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlDsaRoutines.decompose88_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlDsaRoutines.decompose88_spec
+
+/-- info: rind.x86_64.witness.mlDsa.useHint32 witnesses rind.x86_64.MlDsaRoutines.useHint32_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlDsaRoutines.useHint32_spec using witness.mlDsa.useHint32
 
 /-- info: 'rind.x86_64.MlDsaRoutines.useHint32_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlDsaRoutines.useHint32_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlDsaRoutines.useHint32_spec
+
+/-- info: rind.x86_64.witness.mlDsa.useHint88 witnesses rind.x86_64.MlDsaRoutines.useHint88_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlDsaRoutines.useHint88_spec using witness.mlDsa.useHint88
 
 /-- info: 'rind.x86_64.MlDsaRoutines.useHint88_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlDsaRoutines.useHint88_spec
+
+/-- info: rind.x86_64.witness.mlDsa.pointwiseAcc witnesses rind.x86_64.MlDsaRoutines.pointwiseAcc_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness MlDsaRoutines.pointwiseAcc_spec using witness.mlDsa.pointwiseAcc
 
 /-- info: 'rind.x86_64.MlDsaRoutines.pointwiseAcc_spec' depends on axioms: [propext,
  Classical.choice,
@@ -7744,12 +7831,14 @@ set_option rind.requireWitness false in
  MlDsaRoutines.pointwiseAccL5_axiom,
  MlDsaRoutines.pointwiseAccL7_axiom] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlDsaRoutines.pointwiseAcc_spec
+
+/-- info: rind.x86_64.witness.mlDsa.rejUniformTable witnesses rind.x86_64.MlDsaRoutines.rej_uniform_table_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaRoutines.rej_uniform_table_spec using witness.mlDsa.rejUniformTable
 
 /-- info: 'rind.x86_64.MlDsaRoutines.rej_uniform_table_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlDsaRoutines.rej_uniform_table_spec
 
 /-- info: 'rind.x86_64.MlDsaKeygen.keygen_44' depends on axioms: [propext,
