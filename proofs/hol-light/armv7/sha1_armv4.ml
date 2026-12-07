@@ -1,4 +1,7 @@
-(* SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0 *)
+(*
+ * Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0
+ *)
 
 (* The three entries share the round constants between the integer and NEON
    routines. Bind the whole range and all three entry offsets to the release
