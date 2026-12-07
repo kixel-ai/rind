@@ -3187,15 +3187,17 @@ for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDs
 done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the
-# routines in place of x86_64's BMI2/ADX dispatch and drops the dispatch's
-# hypothesis, `MsmS2n`, with the theorem that assumes it.
+# routines in place of x86_64's BMI2/ADX dispatch and drops x86_64's AVX2
+# dispatch, between `-- BEGIN mux` and `-- END mux`: the import of
+# `Ed25519MsmDispatch`, the scalar bounds the AVX2 wrapper asserts, and its
+# hypothesis, `MsmRuns`.
 for file in Ed25519Msm Ed25519Verify Ed25519Sum; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         /-- BEGIN mux/,/-- END mux/d
         s/low\.aarch64\.adx_mux\.edwards25519_\(epadd\|epdouble\|pdouble\) /low.aarch64.edwards25519_\1.edwards25519_\1 /
         s/edwards25519_\(epadd\|epdouble\|pdouble\)_mux_spec h /edwards25519_\1_spec /
         s/Msm\.msm_spec h hmsm /Msm.msm_point_spec h /
-        s/ (hmsm : Msm\.MsmS2n)//
+        s/ (hmsm : Msm\.MsmRuns)//
         s/ hmsm / /' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # Edwards25519 points, ECVRF-EDWARDS25519, ristretto255's OPRF suite, and
@@ -3206,9 +3208,13 @@ for file in Edwards25519Point VrfEdwards OprfRistretto FrostRistretto FrostEd255
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         /-- BEGIN mux/,/-- END mux/d
         s/\(edwards25519_decode\|bignum_madd_n25519\)_mux_spec h /\1_spec /
-        s/ (hmsm : Msm\.MsmS2n)//; s/ (hmul : \(Edwards25519\.\)\?MulAvx2)//
+        s/ (hmsm : Msm\.MsmRuns)//; s/ (hmul : \(Edwards25519\.\)\?MulAvx2)//
         s/ hmsm hmul / /g; s/ \(hmsm\|hmul\) / /g; s/ \(hmsm\|hmul\))/)/g; s/ \(hmsm\|hmul\)$//' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+if grep -n 'MsmRuns\|Ed25519MsmDispatch' proofs/Rind/Aarch64/{Ed25519Msm,Ed25519Verify,Ed25519Sum,Edwards25519Point,VrfEdwards,OprfRistretto,FrostRistretto,FrostEd25519}.lean >&2; then
+    echo "admin/prove: aarch64's Ed25519 copies still name x86_64's AVX2 dispatch" >&2
+    exit 1
+fi
 # aarch64 translates `mid::pbkdf2_vg`, which the other targets leave opaque.
 sed -i '/-- BEGIN vg/,/-- END vg/d' proofs/Rind/Aarch64/Kdf/TypesExternal.lean proofs/Rind/Aarch64/Kdf/FunsExternal.lean
 sed -i 's/^public import Rind.Aarch64.HkdfExpand$/&\npublic import Rind.Aarch64.Kdf.VgExternal/' proofs/Rind/Aarch64/Kdf/FunsExternal.lean

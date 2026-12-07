@@ -606,7 +606,7 @@ opaque low.x86_64.bignum_mul_p25519_alt.bignum_mul_p25519_alt
 
 /-! s2n-bignum's Edwards point routines, which Ed25519 verification's
 multi-scalar multiplication runs, and that multiplication's AVX2 port, which
-no proof covers yet (`quest/m4/verified/ed25519-avx2-verify.md`). -/
+`Rind.X86_64.Ed25519Avx2Msm` proves. -/
 
 opaque low.x86_64.edwards25519_epadd.edwards25519_epadd
   :

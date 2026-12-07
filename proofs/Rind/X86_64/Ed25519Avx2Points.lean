@@ -12,8 +12,8 @@ field operations, with the shuffle controls and blend masks they apply. Each
 keeps every limb within `R`, the bound `reduce64` leaves, or for a cached
 point within `2p`'s limbs, and computes dalek's formulas, which
 `Rind/Ed25519Points.lean` proves give the group's double, sum, and negation.
-That the translated operations compute these models is not yet proven:
-`quest/m4/verified/ed25519-avx2-verify.md` lists it under what remains.
+`Rind.X86_64.Ed25519Avx2Lanes` proves the translated operations compute
+these models.
 -/
 
 namespace rind.x86_64

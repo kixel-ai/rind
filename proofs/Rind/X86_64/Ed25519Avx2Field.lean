@@ -13,8 +13,8 @@ each of its operations as the vectors it computes, through
 lane's ten limbs: the shuffles move lanes, the additions and negations add
 and subtract limbs, `reduce` and `reduce64` carry them, and `mul` and
 `square_and_negate_d` form the product sums of `Rind.Ed25519Avx2Arith`.
-That each translated operation computes its model is not yet proven:
-`quest/m4/verified/ed25519-avx2-verify.md` lists it under what remains.
+`Rind.X86_64.Ed25519Avx2Lanes` proves each translated operation computes
+its model.
 -/
 
 namespace rind.x86_64
