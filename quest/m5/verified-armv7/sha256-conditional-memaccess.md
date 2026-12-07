@@ -22,7 +22,3 @@ Approach:
 ## Closes
 
 - [#1631](https://github.com/kixel-ai/rind/issues/1631)
-
-## Related
-
-- [armv7's SHA-1 is proven](/quest/m5/verified-armv7/sha1.md) - establishes the `sha1_safe_goal` pattern for conditional load bounds on armv7
