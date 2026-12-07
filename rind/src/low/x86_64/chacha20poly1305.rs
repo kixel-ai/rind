@@ -443,3 +443,101 @@ mod tests {
         }
     }
 }
+#[cfg(test)]
+mod sweep {
+    use super::*;
+    use std::time::Instant;
+
+    /// Throwaway: VG's IFMA seal and open time over aws-lc's AVX2 one-pass
+    /// time, as `seal` and `open` call them, best of 150 blocks of 100 calls,
+    /// interleaved. Open copies the ciphertext in first on both sides.
+    #[test]
+    fn sweep_ifma_vs_aws_lc() {
+        let (Some(ifma), Some(sse41), Some(avx2)) = (
+            HaveIfmaForVgChaCha20Poly1305::check(),
+            HaveSse41::check(),
+            HaveAvx2::check(),
+        ) else {
+            println!("sweep cp: no IFMA");
+            return;
+        };
+        let key = [7u8; 32];
+        let nonce = [9u8; 12];
+        for aad in [&[1u8; 13][..], &[1u8; 32][..]] {
+            let mut lens: Vec<usize> = (0..=1728).step_by(32).collect();
+            lens.extend([
+                321, 352, 448, 449, 480, 481, 512, 513, 576, 577, 704, 705, 736, 737, 768, 769,
+                799, 800, 831, 832, 864, 865, 896, 897, 960, 961, 992, 1024, 1087, 1088, 1089,
+                1152, 1200, 1400, 1408, 1472, 1536, 1600, 1601, 1664, 1728, 2048,
+            ]);
+            lens.extend([1350, 4096, 8192, 16384]);
+            lens.sort_unstable();
+            lens.dedup();
+            for len in lens {
+                let mut buf = vec![3u8; len];
+                let mut ct = buf.clone();
+                let tag = seal_ifma(ifma, &key, &nonce, &aad, &mut ct);
+                let time = |f: &mut dyn FnMut()| {
+                    let t = Instant::now();
+                    for _ in 0..100 {
+                        f();
+                    }
+                    t.elapsed().as_nanos() as f64 / 100.0
+                };
+                let (mut sv, mut sk, mut ov, mut ok) = (f64::MAX, f64::MAX, f64::MAX, f64::MAX);
+                for _ in 0..150 {
+                    sv = sv.min(time(&mut || {
+                        core::hint::black_box(seal_ifma(
+                            ifma,
+                            &key,
+                            &nonce,
+                            &aad,
+                            core::hint::black_box(&mut buf),
+                        ));
+                    }));
+                    sk = sk.min(time(&mut || {
+                        core::hint::black_box(one_pass(
+                            sse41,
+                            Some(avx2),
+                            &key,
+                            &nonce,
+                            &aad,
+                            core::hint::black_box(&mut buf),
+                            true,
+                        ));
+                    }));
+                    ov = ov.min(time(&mut || {
+                        buf.copy_from_slice(&ct);
+                        assert!(open_ifma(
+                            ifma,
+                            &key,
+                            &nonce,
+                            &aad,
+                            core::hint::black_box(&mut buf),
+                            &tag
+                        ));
+                    }));
+                    ok = ok.min(time(&mut || {
+                        buf.copy_from_slice(&ct);
+                        let t = one_pass(
+                            sse41,
+                            Some(avx2),
+                            &key,
+                            &nonce,
+                            &aad,
+                            core::hint::black_box(&mut buf),
+                            false,
+                        );
+                        assert!(ct_equal(&t, &tag));
+                    }));
+                }
+                println!(
+                    "sweep cp {} {len} seal vg={sv:.1} awslc={sk:.1} r={:.3} open vg={ov:.1} awslc={ok:.1} r={:.3}",
+                    aad.len(),
+                    sv / sk,
+                    ov / ok
+                );
+            }
+        }
+    }
+}
