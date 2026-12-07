@@ -3716,7 +3716,9 @@ Beyond Lean's kernel:
   s2n-bignum AES, GHASH, GCM, and key-schedule specs they name, and
   `Rind/Armv7/AesHw.lean` rind's `armv7/aesv8_spec.ml` and
   `armv7/aes_ctr32_spec.ml`, and s2n-bignum's `aese`, `aesmc`,
-  `aes_shift_rows`, and `aes_mix_columns`.
+  `aes_shift_rows`, and `aes_mix_columns`, and `Rind/Armv7/AesInverseTables.lean`
+  s2n-bignum's `aesd`, `aesimc`, `aes_inv_shift_rows`, and the inverse
+  `MixColumns` word.
 - That `Rind/Sha2.lean` restates cryptol-specs' SHA-512, its
   `processBlock_Common` as FIPS 180-4's, `Rind/S2nSha256.lean` and
   `Rind/S2nSha512.lean` transliterate s2n-bignum's SHA-256 and SHA-512 specs,
@@ -3733,7 +3735,7 @@ Beyond Lean's kernel:
   `hkeys_reqs_pub`, with the round functions Vale's AES spec assumes read as
   FIPS 197's, the S-box and `MixColumns` irreducible; that
   `Rind/AesInverse.lean` transliterates FIPS 197's equivalent inverse cipher,
-  its inverse S-box and `InvMixColumns` opaque; and that `Rind/Aes.lean`'s header
+  its inverse S-box and `InvMixColumns` irreducible; and that `Rind/Aes.lean`'s header
   mask is RFC 9001's, `Rind/AesModes.lean`'s CTR and CBC SP 800-38A's with
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's.
 - That `Rind/X86_64/Simd.lean`'s and `Rind/Aarch64/Neon.lean`'s intrinsics

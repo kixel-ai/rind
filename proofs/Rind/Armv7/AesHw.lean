@@ -37,14 +37,15 @@ bits, a slice on armv7 spans fewer than 2^31 bytes, so `16 * n < 2 ^ 32`, the
 return address is an A32 or T32 `bx` target, the AAPCS keeps sp 4-aligned,
 and the 96 bytes below sp that CTR saves registers to neither wrap the
 address space nor overlap the code, the call's buffers, or its stack argument
-at sp; the key schedule and block cipher save nothing there.
+at sp; the encryption key schedule and the block ciphers save nothing there.
 
 The inverse cipher uses the same little-endian state with AESD and AESIMC.
 The decryption-key expansion saves 8 bytes below sp, and CBC saves 88 bytes
-and reads two stack arguments. CBC passes one buffer as both input and output
-and a separate writable copy of the IV. The assembly writes back the last
-ciphertext block, or preserves the IV for zero blocks. Rust discards that
-copy on return.
+and reads two stack arguments; those bytes too neither wrap the address space
+nor overlap the code, the call's buffers, or its stack arguments. CBC passes
+one buffer as both input and output and a separate writable copy of the IV.
+The assembly writes back the last ciphertext block, or preserves the IV for
+zero blocks. Rust discards that copy on return.
 
 For each routine HOL Light also proves that the code, key and buffer
 addresses, key length or round count, block count, CBC's direction, incoming
