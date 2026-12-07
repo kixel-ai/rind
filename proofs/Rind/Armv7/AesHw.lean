@@ -45,6 +45,13 @@ and reads two stack arguments. CBC passes one buffer as both input and output
 and a separate writable copy of the IV. The assembly writes back the last
 ciphertext block, or preserves the IV for zero blocks. Rust discards that
 copy on return.
+
+For each routine HOL Light also proves that the code, key and buffer
+addresses, key length or round count, block count, CBC's direction, incoming
+stack pointer and caller's return address determine its trace through return
+(`AES_HW_SET_ENCRYPT_KEY_SAFE`, `AES_HW_SET_DECRYPT_KEY_SAFE`,
+`AES_HW_ENCRYPT_SAFE`, `AES_HW_DECRYPT_SAFE`,
+`AES_HW_CTR32_ENCRYPT_BLOCKS_SAFE`, `AES_HW_CBC_ENCRYPT_SAFE`).
 -/
 
 namespace rind.armv7

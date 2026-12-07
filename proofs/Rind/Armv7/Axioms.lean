@@ -1,8 +1,10 @@
 module
 public import Rind.Armv7.ChaCha20
+public import Rind.Armv7.ChaCha20Api
 public import Rind.Armv7.ChaCha20Cipher
 public import Rind.Armv7.ChaCha20Poly1305Api
 public import Rind.Armv7.ChaCha20Poly1305
+public import Rind.Armv7.XChaCha20Poly1305
 public import Rind.Armv7.HaclPoly1305Buffer
 public import Rind.Armv7.X25519
 public import Rind.Armv7.Ed25519
@@ -21,7 +23,7 @@ Ed25519's rest on `Rind.Armv7.Dalek`'s restatements of Beneficial AI
 Foundation's theorems about the curve25519-dalek functions they call,
 X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
 proof of BoringSSL's NEON ladder too, and Ed25519's on
-`Rind.Armv7.Sha512Entry`'s of aws-lc's NEON SHA-512 routine. The SHA-256
+`Rind.Armv7.Sha512Entry`'s of aws-lc's integer and NEON SHA-512 routines. The SHA-256
 dispatch rests on `Rind.Armv7.Sha256Entry`'s restatements of
 `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`.
 The public digest proofs use the same restatements. The AES and GHASH
@@ -125,7 +127,8 @@ axioms are below. A change here is a change to the trust base.
  dalek_compress_spec,
  dalek_from_bytes_mod_order_spec,
  dalek_mul_base_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -135,7 +138,8 @@ axioms are below. A change here is a change to the trust base.
  dalek_compress_spec,
  dalek_from_bytes_mod_order_spec,
  dalek_mul_base_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
@@ -147,7 +151,8 @@ axioms are below. A change here is a change to the trust base.
  dalek_mul_base_spec,
  dalek_scalar_add_spec,
  dalek_scalar_mul_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
@@ -163,7 +168,8 @@ axioms are below. A change here is a change to the trust base.
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -176,7 +182,8 @@ axioms are below. A change here is a change to the trust base.
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -303,3 +310,16 @@ the constant-time compares'. -/
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
 #bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
+
+/-! `cipher::ChaCha20` rests on the two ChaCha20 contracts alone, and
+XChaCha20-Poly1305's theorems on what ChaCha20-Poly1305's do: HChaCha20 is
+HACL*'s Rust, proven with no axiom. -/
+#bv_axioms chacha.apply_keystream_spec chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha.hchacha20_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_new
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha.nohw_spec chacha.neon_spec
+  poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha.nohw_spec chacha.neon_spec
+  poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
