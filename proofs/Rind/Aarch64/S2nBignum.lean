@@ -372,8 +372,8 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 theorem bignum_montmul_p384_spec (z x y : Std.Array U64 6#usize) :
     low.aarch64.bignum_montmul_p384.bignum_montmul_p384 z x y ⦃ r =>
       wordsNat x.val * wordsNat y.val ≤ 2 ^ 384 * p384 →
-        wordsNat r.val = p384RInv * wordsNat x.val * wordsNat y.val % p384 ⦄ :=
-  bignum_montmul_p384_spec_generated z x y
+        wordsNat r.val = p384RInv * wordsNat x.val * wordsNat y.val % p384 ⦄ := by
+  simpa only [Nat.mul_assoc] using bignum_montmul_p384_spec_generated z x y
 
 /-- `BIGNUM_MONTSQR_P384_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montsqr_p384_alt.ml#L386 -/
