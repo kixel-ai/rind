@@ -146,10 +146,9 @@ theorem decompress_spec (h : Runs) (hheld : Held) (b out : Slice U8) (hout : 65 
       | some X => ∃ u : Slice U8, p.1 = .Ok u ∧ u.val.head? = some 4#u8 ∧ u.length = 65 ∧
           nist.fromM X = some (x962Coords u.val)
       | none => ∃ e, p.1 = .Err e ⦄ := by
-  obtain ⟨en, hen⟩ := h.2.1
   unfold mid.p256.PublicKey.decompress mid.p256.Affine.from_compressed
-  rw [hen, hheld]
-  simp only [bind_ok]
+  rw [hheld]
+  step with new_public_spec h
   step with OprfP256.from_x962_compressed_spec h b as ⟨r, hr⟩
   unfold OprfP256.Decoded at hr
   split at hr
@@ -336,10 +335,8 @@ theorem decompress_spec (h : Runs) (b out : Slice U8) (hout : 97 ≤ out.length)
       | some X => ∃ u : Slice U8, p.1 = .Ok u ∧ u.val.head? = some 4#u8 ∧ u.length = 97 ∧
           nist.fromM X = some (p384Coords u.val)
       | none => ∃ e, p.1 = .Err e ⦄ := by
-  obtain ⟨en, hen⟩ := h.2.1
   unfold mid.p384.PublicKey.decompress
-  rw [hen]
-  simp only [bind_ok]
+  step with new_public_spec h
   step with OprfP384.from_x962_compressed_spec h b as ⟨r, hr⟩
   unfold OprfP384.Decoded at hr
   split at hr
