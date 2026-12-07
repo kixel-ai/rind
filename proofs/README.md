@@ -3561,8 +3561,9 @@ beyond Lean's own.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs that
   supplement the fork's `common/` live in `hol-light/common/`.
-- `verified-garbage/VerifiedGarbage/`: VG's ISA models and the `Spec`
-  modules its theorems state, copied;
+- `verified-garbage/VerifiedGarbage/`: VG's ISA models, the `Spec` modules
+  its theorems state, and the memory lemmas (`Proof/Framework/`) rind's
+  proofs of BoringSSL's AES-GCM update kernels use, copied;
   `verified-garbage/RindIsa/`, rind's extension of them and its programs,
   with `rind-asm`; and `verified-garbage/Cosim/`, the cosimulation of both,
   which [verified-garbage's models](#verified-garbages-models) describes.
