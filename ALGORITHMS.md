@@ -1342,12 +1342,11 @@ every length. The ranges are where VG's routines took less time than
 Graviola's code at VG `7768cb5e`, in an interleaved sweep of every length
 from 1 byte to 2112, and 4 and 16 KiB: the SVE2 routine where it did on a
 Neoverse N2, at 0.53-0.997 of its time, and the NEON routine where it did on
-both an Apple M5 Pro and the N2 with SVE2 unused, at 0.57-0.998. Both
-routines set up, and since `7768cb5e` wipe, a 768-byte streaming state, so
-the SVE2 one lost by up to 2.3x below 192 bytes and 1.22x from 256 to 383,
-and the NEON one by up to 2.3x below 512 on the N2 and 1.07x between its
-ranges, where it takes the blocks after its wide loops one at a time,
-XORing byte by byte. At VG's earlier pin `0aa40d6c` they had run from 128
+both an Apple M5 Pro and the N2 with SVE2 unused, at 0.57-0.998. Each
+sets up a 768-byte streaming state, so the SVE2 one lost by up to 2.3x
+below 192 bytes and 1.22x from 256 to 383, and the NEON one by up to 2.3x
+below 512 on the N2 and 1.07x between its ranges, where it takes the blocks
+after its wide loops one at a time, XORing byte by byte. At VG's earlier pin `0aa40d6c` they had run from 128
 bytes with SVE2 and from 192 to 256 and from 448 with NEON
 ([kixel-ai/rind#882](https://github.com/kixel-ai/rind/pull/882)).
 
@@ -1399,9 +1398,11 @@ its pick of half from `OPENSSL_ia32cap_P`; rind picks its copy of each half
 once per process, like its other paths. Without SSE4.1, ChaCha20 and
 Poly1305 run in separate passes, as in aws-lc. aarch64 CPUs with SVE2 run
 [verified-garbage]'s one-pass routines instead, which rotate with SVE2's
-`xar`: on a Neoverse N2 they took 0.60 to 0.92 of aws-lc's time at every
-size. CPUs without SVE2 run its NEON routines at the lengths where they
-took less time than aws-lc's on both an Apple M5 Pro and a Neoverse N2:
+`xar`: at VG `7768cb5e`, on a Neoverse N2, they took 0.65 to 0.99 of
+aws-lc's time from 129 bytes but for opening 320 (1.01 to 1.03), were level
+with it up to 128 (0.97 to 1.02), and took 0.73 to 0.94 of the time of
+VG's NEON ones at every length, so they run at every length. CPUs without SVE2 run its NEON
+routines at the lengths where they took less time than aws-lc's on both an Apple M5 Pro and a Neoverse N2:
 sealing from 577 to 768 bytes, from 897 to 1024, and from 1217, and opening
 from 129 to 256, from 449 to 576, from 641 to 831, and from 961, where they
 took 0.61 to 0.99 of aws-lc's time. The two codes' costs step at different
