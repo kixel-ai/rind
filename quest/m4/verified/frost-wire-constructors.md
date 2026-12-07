@@ -4,7 +4,7 @@
 
 Lean proves on x86_64 and aarch64 that FROST's peer wire-input constructors `Commitments::new` and `SignatureShare::new` establish the exact `ComRep` and `SigShareRep` invariants that `SigningPackage::new`, `verify_share`, and `aggregate` assume, retiring the caveat in `proofs/README.md:2091-2094`.
 
-Non-goals: adding FROST benchmark rows to `benchmarks/verified.toml` or completing P-521 OPRF in [protocols-vrf-oprf-frost](/quest/m4/verified/protocols-vrf-oprf-frost.md).
+Non-goals: adding FROST benchmark rows to `benchmarks/verified.toml` or proving P-521 OPRF in [oprf-p521](/quest/m4/verified/oprf-p521.md).
 
 ## Plan
 
@@ -20,4 +20,4 @@ Follow-up from [kixel-ai/rind#1533](https://github.com/kixel-ai/rind/pull/1533) 
 
 ## Related
 
-- [ECVRF, OPRF/VOPRF, and FROST are proven](/quest/m4/verified/protocols-vrf-oprf-frost.md) - parent protocol proof quest from [kixel-ai/rind#1533](https://github.com/kixel-ai/rind/pull/1533)
+- [RFC 9497's P521-SHA512 OPRF and VOPRF are proven](/quest/m4/verified/oprf-p521.md) - the one protocol suite still unproven
