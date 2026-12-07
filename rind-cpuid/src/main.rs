@@ -76,9 +76,16 @@ fn main() {
     ];
     let has = |name| cpuid.iter().any(|&(n, v)| n == name && v);
 
-    let avx512_aes_gcm = ["avx512f", "avx512bw", "avx512vl", "vaes", "vpclmulqdq"]
-        .into_iter()
-        .all(has);
+    let avx512_aes_gcm = [
+        "avx512f",
+        "avx512bw",
+        "avx512vl",
+        "vaes",
+        "vpclmulqdq",
+        "bmi2",
+    ]
+    .into_iter()
+    .all(has);
 
     let cpuid = cpuid
         .iter()
