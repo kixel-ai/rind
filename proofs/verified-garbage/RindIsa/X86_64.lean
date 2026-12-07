@@ -30,7 +30,11 @@ a 32-bit `dec`; the AVX2 update kernels also load a static by `vmovdqu`, and
 prefetch the input ahead of the loads (`prefetcht0`), which may lie past it.
 aws-lc's RSAZ gather aligns its frame by `and` of `rsp`, and moves its index
 into a vector register by `vmovd`; its conversions to and from 29-bit limbs
-shift a register by 0 (`shift0`), which VG's `shift` does not model.
+shift a register by 0 (`shift0`), which VG's `shift` does not model; its
+products clear every vector register (`vzeroall`), broadcast a quadword
+from memory, multiply 32-bit registers, move a quadword out of a vector
+register by `vmovq`'s VEX form, and pad shifts and XORs, as well as moves,
+with `67` prefixes (`pad`).
 The AVX-512 update kernels also name `zmm16`–`zmm31` in EVEX.512 forms VG's
 model has only for `zmm0`–`zmm15` (`ZVOp`), XOR in 64 bytes of memory
 (`zbinLoad`), load by `vmovdqu8`, `vpxord` `xmm` registers, add a static's 64
@@ -304,9 +308,10 @@ inductive Instr
   | pextrq (d : Reg) (s : XReg) (i : Nat)
   /-- `imul r64, QWORD PTR m` (`REX.W 0F AF /r`) -/
   | imulMem (d : Reg) (m : MemOp)
-  /-- `mov r64, r64` (`REX.W 89 /r`) after `n` address-size prefixes (`67`),
-  which aws-lc writes as `.byte 0x67` to pad its code -/
-  | movPad (n : Nat) (d s : Reg)
+  /-- VG's `i` after `n` address-size prefixes (`67`), which aws-lc writes
+  as `.byte 0x67` to pad its code: a `mov`, ALU operation, or shift of
+  registers, the only forms it encodes -/
+  | pad (n : Nat) (i : VG.X86_64.Instr)
   /-- `mulx hi, lo, QWORD PTR [b + d]` (`VEX.LZ.F2.0F38.W1 F6 /r`) with a
   32-bit displacement (ModR/M `mod = 10`), however short `d` is, as aws-lc
   writes it in bytes -/
@@ -349,6 +354,14 @@ inductive Instr
   /-- `ror`, `shl`, or `shr r64, 0` (`REX.W C1 /1`, `/4`, or `/5 ib`, `ib`
   0): changes nothing -/
   | shift0 (op : ShiftOp) (r : Reg)
+  /-- `vzeroall` (`VEX.256.0F.WIG 77`) -/
+  | vzeroall
+  /-- `vpbroadcastq ymm, QWORD PTR m` (`VEX.256.66.0F38.W0 59 /r`) -/
+  | vpbroadcastqLoad (d : XReg) (m : MemOp)
+  /-- `imul r32, r32` (`0F AF /r`) -/
+  | imul32 (d s : Reg)
+  /-- `vmovq r64, xmm` (`VEX.128.66.0F.W1 7E /r`) -/
+  | vmovqR (d : Reg) (s : XReg)
   /-- `op`, its memory operand the start of the static `name`, whose words
   are `words`, by RIP-relative addressing. -/
   | rip (op : RipOp) (name : String) (words : List (BitVec 64))
@@ -485,10 +498,11 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   `TMP_XP := DEST ∗ SRC; DEST := TruncateToOperandSize(TMP_XP)`, CF and OF
   set if the sign-extended result differs from `TMP_XP`, SF and ZF
   undefined; it faults outside the readable regions.
-* `movPad`: VG's `mov` between registers. "Using this prefix [67H] … when
-  operands for the instruction do not reside in memory is reserved", SDM
-  Vol. 2, §2.1.1: the model takes the prefix to change nothing, as aws-lc's
-  use of it as padding assumes, and `admin/prove vg` checks on the CPU.
+* `pad`: VG's `i`, a `mov`, ALU operation, or shift of registers. "Using
+  this prefix [67H] … when operands for the instruction do not reside in
+  memory is reserved", SDM Vol. 2, §2.1.1: the model takes the prefix to
+  change nothing, as aws-lc's use of it as padding assumes, and `admin/prove
+  vg` checks on the CPU. It encodes no other form of `i`.
 * `mulxD32`: VG's `mulx` of the memory operand, whose encoding (SDM Vol. 2,
   §2.1.5, "32-bit displacement") changes only the instruction's length.
 * "PSHUFD" (VEX.128 encoded version): `DEST[127:0]` as PSHUFD's of `SRC`
@@ -547,6 +561,18 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   count of 0: "The count is masked to 6 bits"; "If the count is 0, the
   flags are not affected", and the shift or rotate leaves the operand as it
   is.
+* "VZEROALL" (`VEX.256.0F.WIG 77`): in 64-bit mode, `YMM0[MAXVL-1:0] := 0`
+  … `YMM15[MAXVL-1:0] := 0`; `zmm16`–`zmm31` unchanged.
+* "VPBROADCAST" (`VEX.256.66.0F38.W0 59 /r`, `VPBROADCASTQ ymm1, m64`):
+  `temp := SRC[63:0]; DEST[63:0] := temp; DEST[127:64] := temp;
+  DEST[191:128] := temp; DEST[255:192] := temp; DEST[MAXVL-1:256] := 0`
+  (`setV .l256`), the quadword at the address, with no alignment required.
+* "IMUL" (`0F AF /r`, `IMUL r32, r/m32`) with a register source:
+  `TMP_XP := DEST ∗ SRC; DEST := TruncateToOperandSize(TMP_XP)`, the 32-bit
+  result zero-extended to 64 (SDM Vol. 1 §3.4.1.1), CF and OF set if the
+  sign-extended result differs from `TMP_XP`, SF and ZF undefined.
+* "MOVQ" (`VEX.128.66.0F.W1 7E /r`, `VMOVQ r64/m64, xmm1`): "DEST[63:0] :=
+  SRC[63:0]", VG's `movqR`.
 * `rip`: VG's `vbinLoad`, `vbroadcasti128`, `vpternlogd`,
   `vbroadcasti32x4`, `vbroadcasti32x4H`, and `vmovdquLoad`, and `zbinLoad`,
   their memory operand the first 16, 32, or 64 bytes of the
@@ -657,7 +683,7 @@ def exec : Instr → State → Option State
     let r : BitVec 64 := BitVec.ofInt 64 t
     let o := r.toInt != t
     { s with vg := (s.vg.setFlags (some o) (some o) none none).setReg d r }
-  | .movPad _ d r, s => (VG.X86_64.exec (.mov d (.reg r)) s.vg).map fun g => { s with vg := g }
+  | .pad _ i, s => (VG.X86_64.exec i s.vg).map fun g => { s with vg := g }
   | .mulxD32 hi lo m, s => (VG.X86_64.exec (.mulx hi lo (.mem m)) s.vg).map fun g => { s with vg := g }
   | .vpshufdLoad d m o, s =>
     (s.vg.load128 (s.vg.ea m)).map fun v => { s with vg := s.vg.setV .l128 d (shufDwords v o) 0 }
@@ -701,6 +727,15 @@ def exec : Instr → State → Option State
   | .vpxordX d a b, s => (VG.X86_64.exec (.vop (.vbin .vpxor .l128 d a b)) s.vg).map fun g => { s with vg := g }
   | .vmovd d r, s => some { s with vg := s.vg.setV .l128 d (((s.vg.gpr r).setWidth 32).setWidth 128) 0 }
   | .shift0 _ _, s => some s
+  | .vzeroall, s => some { s with vg := { s.vg with xmm := fun _ => 0, ymmHi := fun _ => 0, zmmHi := fun _ => 0 } }
+  | .vpbroadcastqLoad d m, s =>
+    (s.vg.load64 (s.vg.ea m)).map fun q => { s with vg := s.vg.setV .l256 d (q ++ q) (q ++ q) }
+  | .imul32 d r, s =>
+    let t := ((s.vg.gpr d).setWidth 32).toInt * ((s.vg.gpr r).setWidth 32).toInt
+    let v : BitVec 32 := BitVec.ofInt 32 t
+    let o := v.toInt != t
+    some { s with vg := (s.vg.setFlags (some o) (some o) none none).setReg32 d v }
+  | .vmovqR d r, s => some { s with vg := s.vg.setReg d ((s.vg.xmm r).extractLsb' 0 64) }
 
 /-- The addresses an instruction accesses: VG's for its own, and for the
 others the quadword a push stores or a pop loads, the bytes a `movdqa`, `movd`,
@@ -715,16 +750,19 @@ def addrs : Instr → State → List Addr
   | .pop _, s => [s.vg.gpr .rsp]
   | .movdqaLoad _ m, s | .movdqaStore m _, s | .movdLoad _ m, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
   | .mulxD32 _ _ m, s | .vmovdqaStore _ m _, s | .pinsrb _ m _, s | .pextrb m _ _, s
-  | .vmovdqu8Store m _, s | .prefetcht0 m, s | .zbinLoad _ _ _ m, s | .vmovdqu8Load _ m, s => [s.vg.ea m]
+  | .vmovdqu8Store m _, s | .prefetcht0 m, s | .zbinLoad _ _ _ m, s | .vmovdqu8Load _ m, s
+  | .vpbroadcastqLoad _ m, s => [s.vg.ea m]
+  | .pad _ i, s => VG.X86_64.addrs i s.vg
   | .vmovdqu8LoadZ _ k m, s | .vmovdqu8StoreK m k _, s => [s.vg.ea m, s.k k]
   | .xload _ _ m, s | .vmovdqaLoad _ _ m, s => [m.ea s.vg]
   | .vbinSym _ _ _ _ m, s => [(Mem.sym m).ea s.vg]
   | .rip .., _ => [0]
   | .aluRsp .., _ | .lea .., _ | .lea32 .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .not _, _ | .dec _, _
   | .inc _, _
-  | .cmov .., _ | .sar .., _ | .shrd .., _ | .movPad .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
+  | .cmov .., _ | .sar .., _ | .shrd .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
-  | .bzhi .., _ | .vpxordX .., _ | .vmovd .., _ | .shift0 .., _ => []
+  | .bzhi .., _ | .vpxordX .., _ | .vmovd .., _ | .shift0 .., _ | .vzeroall, _ | .imul32 .., _
+  | .vmovqR .., _ => []
 
 /-- The CPU features beyond the baseline: VG's for its own and for the
 forms of VG's instructions here and those `rip` reads a static by, SSE4.1
@@ -762,7 +800,9 @@ def Instr.requires : Instr → List String
     ["avx512f", "avx512bw"]
   | .bzhi .. => ["bmi2"]
   | .vpxordX .. => ["avx512f", "avx512vl"]
-  | .vmovd .. => ["avx"]
+  | .vmovd .. | .vzeroall | .vmovqR .. => ["avx"]
+  | .vpbroadcastqLoad .. => ["avx2"]
+  | .pad _ i => i.requires
   | _ => []
 
 /-- SDM Vol. 2, "CALL", near call: `RSP := RSP − 8; Memory[RSP] := RIP`
@@ -916,8 +956,10 @@ def Cond.cc : Cond → Nat
 as their docs give, in VG's encoder's forms (`Enc.evex`, a store's 8-bit
 displacement scaled by 64), and `xload` and `vbinSym` as VG's
 encoding of its instruction with a memory operand, in VG's encoder's forms,
-a RIP-relative operand's displacement 0 (`ripModRM`); `movPad` as `n` bytes
-`67` then VG's `mov`; `mulxD32`'s; `rip`'s as the register forms' VG
+a RIP-relative operand's displacement 0 (`ripModRM`); `pad` as `n` bytes
+`67` then VG's encoding of its instruction; `vzeroall` (`C5 FC 77`),
+`vpbroadcastq` from memory, the 32-bit `imul`, and `vmovq` to a register
+as their docs give, in VG's encoder's forms; `mulxD32`'s; `rip`'s as the register forms' VG
 encodes (`VBinOp.opc`, "VBROADCAST" `VEX.256.66.0F38.W0 5A /r` and
 `EVEX.512.66.0F38.W0 5A /r`, "VPTERNLOGD" `EVEX.128.66.0F3A.W0 25 /r ib`,
 "MOVDQU" `VEX.128/256.F3.0F.WIG 6F /r`) with a RIP-relative operand;
@@ -994,7 +1036,15 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .shift0 op r =>
     Enc.legacy [] true [0xC1] (match op with | .ror => 1 | .shl => 4 | .shr => 5) (Enc.RM.reg (Enc.reg r)) [0]
   | .imulMem d m => Enc.legacy [] true [0x0F, 0xAF] (Enc.reg d) (Enc.RM.mem m)
-  | .movPad n d r => (Enc.legacy [] true [0x89] (Enc.reg r) (Enc.RM.reg (Enc.reg d))).map (List.replicate n 0x67 ++ ·)
+  | .pad n i =>
+    match i with
+    | .mov _ (.reg _) | .alu _ _ (.reg _) | .alu _ _ (.imm _) | .shift .. =>
+      i.encode.map fun b => List.replicate n 0x67 ++ b.flatten
+    | _ => none
+  | .vzeroall => some [0xC5, 0xFC, 0x77]
+  | .vpbroadcastqLoad d m => Enc.vex 1 2 false 1 0 0x59 (Enc.xreg d) (.mem m)
+  | .imul32 d r => Enc.legacy [] false [0x0F, 0xAF] (Enc.reg d) (Enc.RM.reg (Enc.reg r))
+  | .vmovqR d r => Enc.vex 1 1 true 0 0 0x7E (Enc.xreg r) (.reg (Enc.reg d))
   | .mulxD32 hi lo m => mulxD32Bytes hi lo m
   | .align n => if n ∈ [1, 2, 4, 8, 16, 32, 64] then some (padding (padLen n o)) else none
   | .jmpAlign n =>
