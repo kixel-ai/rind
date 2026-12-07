@@ -961,14 +961,13 @@ mod tests {
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
     }
 
-    /// The AVX-512 AES-GCM kernels run `bzhiq`, so a CPU lacking BMI2 (as
-    /// Intel's erratum SKL052 leaves one) is refused them, while
-    /// pyca/verified-garbage's, which never use BMI2, still run.
+    /// The AVX-512 AES-GCM kernels run `bzhiq`, so a CPU lacking BMI2, such
+    /// as a VM that hides it, is refused them, while pyca/verified-garbage's,
+    /// which never use BMI2, keep their own mask.
     #[test]
     fn avx512_aes_gcm_requires_bmi2() {
         assert_eq!(AVX512_AES_GCM & BMI2, BMI2);
         assert_eq!(VG_AES_GCM & BMI2, 0);
-        assert_eq!(AVX512_AES_GCM & VG_AES_GCM, VG_AES_GCM);
     }
 
     /// The registers decode as `std` reads them on this host.
