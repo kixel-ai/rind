@@ -3,6 +3,7 @@ public import Rind.X86_64.Types
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
+set_option linter.dupNamespace false
 
 namespace rind.x86_64
 

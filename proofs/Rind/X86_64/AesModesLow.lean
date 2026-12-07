@@ -535,7 +535,8 @@ theorem hw_ctr_dispatch_spec (alg : Algorithm) (key : List (BitVec 8)) (hkey : k
       have hh := List.getElem_of_eq h (by simpa using hri)
       simp only [crypt32, List.getElem_zipWith, List.getElem_map, List.getElem_range] at hh
       rw [getElem!_pos r.val i hri, getElem!_pos blocks.val i hi']
-      rw [loadBytes, show List.map (fun x : U8 => x.bv) r.val[i].val = bvs r.val[i].val from rfl, hh, rind.vale.vg.aes_eq alg key _ hkey (length_be128 _), VG.Spec.Cbc.xor,
+      rw [loadBytes, show List.map (fun x : U8 => x.bv) r.val[i].val = bvs r.val[i].val from rfl, hh,
+        rind.vale.vg.aes_eq alg key _ hkey (length_be128 _), VG.Spec.Cbc.xor,
         leBytesToQuad32_xor _ _ (by simp) (by simp [aesBlock, leQuad32ToBytes]),
         aesBlock, leBytesToQuad32_leQuad32ToBytes', ← he, counterBlock_eq]
       rfl

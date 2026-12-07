@@ -122,8 +122,22 @@ private theorem replaceCounter (x : U128) (c : U32) :
     ((x &&& ~~~(core.convert.num.FromU128U32.from core.num.U32.MAX)) |||
       core.convert.num.FromU128U32.from c).val = x.val / 2 ^ 32 * 2 ^ 32 + c.val := by
   change ((x.bv &&& ~~~(0xffffffff#128)) ||| c.bv.setWidth 128).toNat = _
+  -- Bit by bit, not `bv_decide`, so no native-evaluation axiom enters the proof.
   have he : (x.bv &&& ~~~(0xffffffff#128)) ||| c.bv.setWidth 128 =
-      x.bv.extractLsb' 32 96 ++ c.bv := by bv_decide
+      x.bv.extractLsb' 32 96 ++ c.bv := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    have hm : (0xffffffff#128).getLsbD i = decide (i < 32) := by
+      rw [show (0xffffffff#128) = BitVec.ofNat 128 (2 ^ 32 - 1) from rfl, BitVec.getLsbD_ofNat,
+        Nat.testBit_two_pow_sub_one]
+      simp [hi]
+    simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not, hm, BitVec.getLsbD_append,
+      BitVec.getLsbD_setWidth, BitVec.getLsbD_extractLsb', hi, decide_true, Bool.true_and]
+    by_cases h : i < 32
+    · simp [h]
+    · simp only [h, decide_false, Bool.not_false, Bool.and_true, ↓reduceIte]
+      rw [BitVec.getLsbD_of_ge c.bv i (by omega), Bool.or_false]
+      simp [show i - 32 < 96 by omega, show 32 + (i - 32) = i by omega]
   rw [he, BitVec.toNat_append_eq_mul_add,
     BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
   have hx : x.val < 2 ^ 128 := x.hBounds
