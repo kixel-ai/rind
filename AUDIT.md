@@ -309,10 +309,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
-  proven correct and constant-time for the Linux build's bytes, through the
-  trusted restatements `seal_aws_lc_spec` and `open_aws_lc_spec`, whose claim
-  that the wrappers meet the proofs' `Pre` is the point to read; Apple's
-  build of it, which `admin/apple-bytes` finds differs, has no proof. Its
+  proven correct and constant-time for the Linux build's bytes, which
+  `admin/apple-bytes` checks Apple's build holds too, through the trusted
+  restatements `seal_aws_lc_spec` and `open_aws_lc_spec`, whose claim that
+  the wrappers meet the proofs' `Pre` is the point to read. Its
   copies of aws-lc's x86_64 seal and open are proven constant-time but not
   correct, and aws-lc-rs's originals check them; so are its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels, which aws-lc-rs checks.
