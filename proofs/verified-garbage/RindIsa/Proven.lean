@@ -16,6 +16,7 @@ public import RindIsa.X86_64.Power5
 public import RindIsa.X86_64.Powerx5
 public import RindIsa.X86_64.RsazGather5
 public import RindIsa.X86_64.RsazNorm2Red
+public import RindIsa.X86_64.RsazRed2Norm
 public import RindIsa.X86_64.RsazScatter5
 public import RindIsa.X86_64.Sqrx8x
 public import RindIsa.X86_64.Sqrx8xMont
@@ -121,6 +122,8 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::rsaz::rsaz_1024_gather5_avx2", prog := RsazGather5.prog, ret := repRet,
      statics := [(RsazScatter5.scatterPermdName, "rind::low::x86_64::rsaz::SCATTER_PERMD", RsazScatter5.scatterPermd)] },
    { path := "rind::low::x86_64::rsaz::rsaz_1024_norm2red_avx2", prog := RsazNorm2Red.prog, ret := repRet,
+     statics := [] },
+   { path := "rind::low::x86_64::rsaz::rsaz_1024_red2norm_avx2", prog := RsazRed2Norm.prog, ret := repRet,
      statics := [] }]
 
 end Rind.X86_64

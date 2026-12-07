@@ -1244,8 +1244,20 @@ none, do not.
   `k` of 40 bits `29 k` to `29 k + 28` of `norm`'s 1024 (`lb`), zero from
   word 36 on, and changes no other byte, nor any register the System V ABI
   keeps; and that its trace is a function of its pointers
-  (`constant_time`). rind's model gained `shr r64, 0`, which VG's `shift`
-  does not model.
+  (`constant_time`). rind's model gained a zero-count shift (`shift0`),
+  which VG's `shift` does not model.
+
+- `Rind/X86_64/RsazRed2NormProof.lean`: `rsaz_1024_red2norm_avx2_correct`,
+  that `low::x86_64::rsaz::rsaz_1024_red2norm_avx2`, aws-lc's text
+  (`RindIsa/X86_64/RsazRed2Norm.lean`, one block a word), which converts
+  RSAZ's 29-bit limbs back to a number, run from a state its `Pre` holds of
+  (each of `red`'s 36 limbs below `3 · 2^28`, since the routine keeps only
+  each word's last carry), writes to `norm`'s 1024 bits the limbs' value
+  (`val`, limb `k` weighted `2^(29 k)`) modulo `2^1024`, and changes no
+  other byte, nor any register the System V ABI keeps; and that its trace
+  is a function of its pointers (`constant_time`). Each word's lemma
+  (`word0_ok` to `word15_ok`) shows by `omega` that the word and its carry
+  out sum its carry in and its limbs.
 
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as

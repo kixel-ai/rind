@@ -37,7 +37,7 @@ def body : List Instr :=
    .vg (.mov32 .rax (.imm 0x1fffffff)),
    .vg (.mov .r9 (.mem (m .rsi 8))),
    .vg (.mov .r11 (.reg .r8)),
-   .shr0 .r11,
+   .shift0 .shr .r11,
    .vg (.alu .and .r11 (.reg .rax)),
    .vg (.store (m .rdi (-128)) .r11),
    .vg (.mov .r10 (.reg .r8)),
