@@ -72,7 +72,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | s2n-bignum's HOL Light theorems of its assembly, generated from their statements | `X86_64/Generated/S2nBignum` | published proofs; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
-| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
+| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
@@ -82,7 +82,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`, `VgAesGcm`
 - `Argon2`: `Memory`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
@@ -2930,16 +2930,29 @@ cover either branch. AES-192 past the
 short path runs aws-lc's eight-way kernels on cores with SHA3, which nothing
 proves, and otherwise pyca/verified-garbage's (VG's)
 `vg_aes_gcm_{seal,open}_with_powers_aes` behind `seal` and `open`, whose
-contracts `Rind/Aarch64/VgAesGcm.lean` restates as three axioms in Vale's
-`gcm_encrypt_LE` and `gcm_decrypt_LE` (`seal_spec`, `open_spec` in
-`Rind/Aarch64/AesGcmAead.lean` compose them with `tagged`'s short path for
-the messages `vg` leaves to it). The restatement trusts that VG's
-`Spec.Gcm.aesGcmEncrypt` and `decryptWith` are the same NIST SP 800-38D
-functions, with a 96-bit IV and a 128-bit tag, as `gcmEncrypt` and
-`gcmDecrypt` are, and that `LazyVgKey::get` builds VG's key context, from the
-FIPS 197 round keys `HwKeyIs` holds and the hash subkey, for the key it is
-asked about: no Lean theorem proves either, and VG's constant-time theorem
-of these routines is not restated (a follow-up quest does), so until then their timing is checked only by `admin/ctgrind`, whose suppression for VG's open hides every secret-dependent branch report inside it. `RunsAesGcm` also holds that making the empty key cell succeeds, a fact about an opaque function no axiom pin shows. `composed`, rind's AES-CTR and
+contracts `Rind/Aarch64/VgAesGcm.lean` restates as three axioms over VG's
+own spec (`seal_spec`, `open_spec` in `Rind/Aarch64/AesGcmAead.lean` compose
+them with `tagged`'s short path for the messages `vg` leaves to it).
+`Rind/VgGcm.lean` proves VG's `Spec.Gcm.encryptWith` and `decryptWith` with
+AES-192, a 96-bit IV, and a 16-byte tag are Vale's `gcm_encrypt_LE` and
+`gcm_decrypt_LE`: FIPS 197's cipher and key schedule as each states them,
+SP 800-38D's bit-by-bit product (Algorithm 1) as Vale's polynomial one, and
+the counter, length, and padding blocks. `VgKey::new`, which Aeneas cannot
+translate, is modelled by hand (`VgCtxOf`, quoting the Rust), and that its
+context is VG's `KeyRepr` is proven from the FIPS 197 round keys `HwKeyIs`
+holds. The get axiom trusts that `LazyVgKey::get` returns `VgKey::new`'s
+context for the key it is asked about, on a cell that is empty or already
+holds that key's context (`VgCellFor`), with the powers VG's store wrote.
+`GcmReady` carries that
+invariant from `AesGcm::new` through `AesGcm`'s clone (`aes_gcm_clone_spec`),
+and `RunsAesGcm` holds that making the key cell succeeds and leaves it empty,
+and `aes_gcm_clone_spec` takes that its clone keeps the invariant
+(`VgCellClones`), facts about opaque functions no axiom pin shows.
+`Rind/Aarch64/VgAesGcmCt.lean` restates VG's constant-time theorems of the
+three routines, which no theorem about rind's wrappers uses yet;
+`admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
+`ct_qemu_aes_gcm_vg` compares its traces under different secrets for each
+authentication outcome. `composed`, rind's AES-CTR and
 then GHASH over each 128-byte chunk, which AES-192 ran there before and runs
 no more past the short path, stays proven:
 `Rind/Aarch64/AesGcmComposed.lean` proves it GCTR and GHASH
