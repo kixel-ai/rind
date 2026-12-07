@@ -11,7 +11,7 @@ open Std.Result
 
 namespace rind.spec.coreModel
 
-private def encode {T : Type} (render : T → String) (r : Std.Result T) : Except String String :=
+def encode {T : Type} (render : T → String) (r : Std.Result T) : Except String String :=
   match r.match with
   | .ok v => .ok (render v)
   | .vis (.fail .panic) _
@@ -20,51 +20,51 @@ private def encode {T : Type} (render : T → String) (r : Std.Result T) : Excep
   | .vis (.fail e) _ => .error s!"unexpected core model failure {repr e}"
   | .div => .error "core model diverged"
 
-private def number (n : Nat) : String := toString n
-private def flag (b : Bool) : String := if b then "1" else "0"
-private def optional {T : Type} (render : T → String) (v : Option T) : String :=
+def number (n : Nat) : String := toString n
+def flag (b : Bool) : String := if b then "1" else "0"
+def optional {T : Type} (render : T → String) (v : Option T) : String :=
   v.elim "none" render
 
-private def pair (a b : String) : String := a ++ " " ++ b
+def pair (a b : String) : String := a ++ " " ++ b
 
-private def asSlice {T : Type} (xs : List T) : Except String (Slice T) :=
+def asSlice {T : Type} (xs : List T) : Except String (Slice T) :=
   if h : xs.length ≤ Usize.max then .ok (Slice.from xs h)
   else .error "slice too long"
 
-private def asVec {T : Type} (xs : Slice T) : alloc.vec.Vec T :=
+def asVec {T : Type} (xs : Slice T) : alloc.vec.Vec T :=
   alloc.vec.Vec.from xs.val xs.property
 
-private def byte (n : Nat) : U8 := ⟨BitVec.ofNat 8 n⟩
+def byte (n : Nat) : U8 := ⟨BitVec.ofNat 8 n⟩
 
-private def array (n : Usize) (xs : List U8) : Std.Array U8 n :=
+def array (n : Usize) (xs : List U8) : Std.Array U8 n :=
   Std.Array.from (List.ofFn (fun i : Fin n.val => xs[i.val]?.getD 0#u8)) (by simp)
 
-private def changed (b : U8) : U8 := ⟨b.bv ^^^ (BitVec.ofNat 8 0xa5)⟩
+def changed (b : U8) : U8 := ⟨b.bv ^^^ (BitVec.ofNat 8 0xa5)⟩
 
-private def changedSlice (s : Slice U8) : Slice U8 :=
+def changedSlice (s : Slice U8) : Slice U8 :=
   Slice.from (s.val.map changed) (by simp)
 
-private def changedRows {n : Usize} (s : Slice (Std.Array U8 n)) :
+def changedRows {n : Usize} (s : Slice (Std.Array U8 n)) :
     Slice (Std.Array U8 n) :=
   Slice.from (s.val.map fun a => Std.Array.from (a.val.map changed)
     (by simp)) (by simp)
 
-private def rows (a : Slice U8) : Slice (Std.Array U8 2#usize) :=
+def rows (a : Slice U8) : Slice (Std.Array U8 2#usize) :=
   let xs := List.ofFn fun (i : Fin (a.val.length / 2)) =>
     array 2#usize (a.val.drop (2 * i.val))
   Slice.from xs (by simpa [xs] using Nat.le_trans (Nat.div_le_self _ 2) a.property)
 
-private def mapState {Arg : Type} (value : Arg → Nat) (step : Nat) :
+def mapState {Arg : Type} (value : Arg → Nat) (step : Nat) :
     core.ops.function.FnMut U8 Arg U8 where
   FnOnceInst := ⟨fun state arg => .ok (byte (state.val + value arg))⟩
   call_mut := fun state arg =>
     .ok (byte (state.val + value arg), byte (state.val + step))
 
-private def cloneByte : core.clone.Clone U8 where
+def cloneByte : core.clone.Clone U8 where
   clone := fun x => .ok (byte (x.val + 1))
   clone_from := fun _ x => .ok (byte (x.val + 1))
 
-private def renderChunks (bytes : List U8 → String) (n : Nat) (c : core.slice.iter.Chunks U8) :
+def renderChunks (bytes : List U8 → String) (n : Nat) (c : core.slice.iter.Chunks U8) :
     Std.Result String := do
   let (items, _) ← (List.range n).foldlM (fun (items, c) _ => do
     let (head, next) ←
@@ -72,31 +72,31 @@ private def renderChunks (bytes : List U8 → String) (n : Nat) (c : core.slice.
     pure (optional (fun s => bytes s.val) head :: items, next)) ([], c)
   pure (String.intercalate " " items.reverse)
 
-private def renderResult {T E : Type} (showOk : T → String) (showErr : E → String) :
+def renderResult {T E : Type} (showOk : T → String) (showErr : E → String) :
     core.result.Result T E → String
   | .Ok x => pair "1" (showOk x)
   | .Err x => pair "0" (showErr x)
 
 /-- A stateful closure mirroring the Rust oracle's `step`: it panics once its
 state reaches 255, and otherwise maps `x` to `x + state` and bumps the state. -/
-private def stepFn {B : Type} (out : U8 → B) : core.ops.function.FnMut U8 U8 B where
+def stepFn {B : Type} (out : U8 → B) : core.ops.function.FnMut U8 U8 B where
   FnOnceInst := ⟨fun state x =>
     if state.val == 255 then .fail .panic else .ok (out (byte (x.val + state.val)))⟩
   call_mut := fun state x =>
     if state.val == 255 then .fail .panic
     else .ok (out (byte (x.val + state.val)), byte (state.val + 1))
 
-private def drain {S T : Type} (next : S → Std.Result (Option T × S)) (render : T → String)
+def drain {S T : Type} (next : S → Std.Result (Option T × S)) (render : T → String)
     (n : Nat) (s : S) : Std.Result String := do
   let (items, _) ← (List.range n).foldlM (fun (items, s) _ => do
     let (head, s) ← next s
     pure (optional render head :: items, s)) ([], s)
   pure (String.intercalate " " items.reverse)
 
-private def remaining (bytes : List U8 → String) (it : core.slice.iter.Iter U8) : String :=
+def remaining (bytes : List U8 → String) (it : core.slice.iter.Iter U8) : String :=
   bytes (it.slice.val.drop it.i)
 
-private def renderAsMut (bytes : List U8 → String)
+def renderAsMut (bytes : List U8 → String)
     (views : Slice U8 × (Slice U8 → alloc.vec.Vec U8)) : String :=
   pair (bytes views.1.val) (bytes (views.2 (changedSlice views.1)).val)
 
