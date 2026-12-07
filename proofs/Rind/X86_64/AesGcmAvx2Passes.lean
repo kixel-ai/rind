@@ -201,6 +201,77 @@ structure Pass (ENC : Bool) (s₀ : S) (mem₀ : Mem) (buf : Addr) (len : Nat) (
   acc₁ : s.vg.lane .xmm1 1 = 0
   mem : s.vg.mem = writeBatches mem₀ buf (outPair alg kw icb mem₀ buf) t
 
+/-! ## What a pass reads -/
+
+section
+variable {ENC : Bool} {s₀ : S} {mem₀ : Mem} {buf base : Addr} {len : Nat} {alg : Algorithm}
+  {kw : List (BitVec 32)} {icb h c₀ : Quad32} {t : Nat} {s : S}
+
+/-- The next batch's input pairs are still the original memory. -/
+theorem Pass.input (hs : Pass ENC s₀ mem₀ buf len alg kw icb h c₀ t s) (hroom : 128 * (t + 1) ≤ len)
+    (hlen : len < 2 ^ 64) (k : Nat) (hk : k < 4) (i : Nat) (hi : i < 2) :
+    pairLane s.vg .rdi (pairOffset k) i = inBlock mem₀ buf (8 * t + 2 * k + i) := by
+  simp only [pairLane, pairOffset]
+  rw [ea_pair _ _ _ _ _ hs.rdi, hs.mem, readW_writeBatches _ _ _ _ _ _ (by omega) (by decide) (by omega)]
+  simp only [inBlock]
+  rw [show (8 * t + 2 * k + i) / 2 = 4 * t + k by omega, show (8 * t + 2 * k + i) % 2 = i by omega,
+    show 32 * (4 * t + k) = 128 * t + 32 * k by ring]
+
+/-- The key powers lie outside the buffer, so the passes leave them. -/
+theorem Pass.table (C : LoopCtx s₀ mem₀ buf len base alg kw h) (hs : Pass ENC s₀ mem₀ buf len alg kw icb h c₀ t s)
+    (hroom : 128 * t ≤ len) (k : Nat) (hk : k < 4) (i : Nat) :
+    pairLane s.vg .r9 (bulkOffset k) i =
+      (mem₀.readW (s₀.vg.ea (m .r9 (bulkOffset k))) 256).extractLsb' (128 * i) 128 := by
+  have e9 : s.vg.ea (m .r9 (bulkOffset k)) = s₀.vg.ea (m .r9 (bulkOffset k)) := by
+    change s.vg.gpr .r9 + _ = s₀.vg.gpr .r9 + _; rw [hs.gpr .r9 (by decide) (by decide) (by decide)]
+  obtain ⟨o, ho, hl, hb⟩ := C.tableOff k hk
+  simp only [pairLane]
+  rw [e9, hs.mem, ho, readW_writeBatches _ _ _ _ _ _ (by omega) (by decide) (by omega)]
+
+/-- The batch GHASH reads next is the blocks it has yet to absorb. -/
+theorem Pass.hashed (C : LoopCtx s₀ mem₀ buf len base alg kw h) (hs : Pass ENC s₀ mem₀ buf len alg kw icb h c₀ t s)
+    (ht : lag ENC ≤ t) (hroom : 128 * (t - lag ENC + 1) ≤ len) :
+    ∀ i < 2, ∀ k < 4, reverseBytesQuad32 (pairLane s.vg (ghashSrc ENC) (bulkOffset k) i) =
+      hashBlock ENC alg kw icb mem₀ buf (8 * (t - lag ENC) + (2 * k + i)) := by
+  have hlen := C.len_lt
+  intro i hi k hk
+  cases ENC with
+  | false =>
+    simp only [lag, Bool.false_eq_true, ite_false, Nat.sub_zero] at hroom ⊢
+    simp only [ghashSrc, Bool.false_eq_true, ite_false, hashBlock]
+    rw [show bulkOffset k = pairOffset k from rfl, hs.input hroom hlen k hk i hi, Nat.add_assoc]
+  | true =>
+    simp only [lag, ite_true] at ht hroom
+    obtain ⟨u, rfl⟩ : ∃ u, t = u + 1 := ⟨t - 1, by omega⟩
+    have hr : s.vg.gpr .rsi = buf + BitVec.ofNat 64 (128 * u) := by rw [hs.rsi]; simp [lag]
+    simp only [ghashSrc, ite_true, hashBlock, lag, Nat.add_sub_cancel, pairLane, bulkOffset]
+    rw [ea_pair _ _ _ _ _ hr, hs.mem, readW_lastBatch _ _ _ _ _ hk (by omega), outPair, extract_pair _ _ _ hi]
+    interval_cases i <;> rfl
+
+/-- The GHASH batch and the key powers lie in readable memory. -/
+theorem Pass.readable (C : LoopCtx s₀ mem₀ buf len base alg kw h)
+    (hs : Pass ENC s₀ mem₀ buf len alg kw icb h c₀ t s) (ht : lag ENC ≤ t) (hroom : 128 * (t - lag ENC + 1) ≤ len) :
+    ∀ k < 4, ∀ r ∈ [ghashSrc ENC, .r9], InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m r (bulkOffset k))) 32 := by
+  intro k hk r hr
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl
+  · cases ENC
+    · simp only [lag, Bool.false_eq_true, ite_false, Nat.sub_zero] at hroom
+      simp only [ghashSrc, Bool.false_eq_true, ite_false, bulkOffset]
+      rw [ea_pair _ _ _ _ _ hs.rdi, hs.rd, hs.wr]
+      exact inRegions_wr (inRegions_sub C.region (by omega))
+    · simp only [lag, ite_true] at ht hroom
+      have hr : s.vg.gpr .rsi = buf + BitVec.ofNat 64 (128 * (t - 1)) := by rw [hs.rsi]; simp [lag]
+      simp only [ghashSrc, ite_true, bulkOffset]
+      rw [ea_pair _ _ _ _ _ hr, hs.rd, hs.wr]
+      exact inRegions_wr (inRegions_sub C.region (by omega))
+  · have e9 : s.vg.ea (m .r9 (bulkOffset k)) = s₀.vg.ea (m .r9 (bulkOffset k)) := by
+      change s.vg.gpr .r9 + _ = s₀.vg.gpr .r9 + _; rw [hs.gpr .r9 (by decide) (by decide) (by decide)]
+    rw [hs.rd, hs.wr, e9]
+    exact C.table k hk
+
+end
+
 /-! ## The passes -/
 
 theorem pass_step (ENC : Bool) (s₀ : S) (mem₀ : Mem) (buf base : Addr) (len : Nat) (alg : Algorithm)
@@ -212,35 +283,8 @@ theorem pass_step (ENC : Bool) (s₀ : S) (mem₀ : Mem) (buf base : Addr) (len 
   have hlen := C.len_lt
   have keep (r : Reg) (h₁ : r ≠ .rdi) (h₂ : r ≠ .rsi) (h₃ : r ≠ .rdx) := hs.gpr r h₁ h₂ h₃
   have l (r : XReg) (hr : r ∈ [XReg.xmm0, .xmm7, .xmm8, .xmm9, .xmm10]) (i : Nat) := hs.lanes r hr i
-  have input (k : Nat) (hk : k < 4) (i : Nat) (hi : i < 2) :
-      pairLane s.vg .rdi (pairOffset k) i = inBlock mem₀ buf (8 * t + 2 * k + i) := by
-    simp only [pairLane, pairOffset]
-    rw [ea_pair _ _ _ _ _ hs.rdi, hs.mem, readW_writeBatches _ _ _ _ _ _ (by omega) (by decide) (by omega)]
-    simp only [inBlock]
-    rw [show (8 * t + 2 * k + i) / 2 = 4 * t + k by omega, show (8 * t + 2 * k + i) % 2 = i by omega,
-      show 32 * (4 * t + k) = 128 * t + 32 * k by ring]
-  have r9 : s.vg.gpr .r9 = s₀.vg.gpr .r9 := keep _ (by decide) (by decide) (by decide)
-  have e9 (k : Nat) : s.vg.ea (m .r9 (bulkOffset k)) = s₀.vg.ea (m .r9 (bulkOffset k)) := by
-    change s.vg.gpr .r9 + _ = s₀.vg.gpr .r9 + _; rw [r9]
-  have tab (k : Nat) (hk : k < 4) (i : Nat) : pairLane s.vg .r9 (bulkOffset k) i =
-      (mem₀.readW (s₀.vg.ea (m .r9 (bulkOffset k))) 256).extractLsb' (128 * i) 128 := by
-    obtain ⟨o, ho, hl, hb⟩ := C.tableOff k hk
-    simp only [pairLane]
-    rw [e9, hs.mem, ho, readW_writeBatches _ _ _ _ _ _ (by omega) (by decide) (by omega)]
-  have hdata : ∀ i < 2, ∀ k < 4, reverseBytesQuad32 (pairLane s.vg (ghashSrc ENC) (bulkOffset k) i) =
-      hashBlock ENC alg kw icb mem₀ buf (8 * (t - lag ENC) + (2 * k + i)) := by
-    intro i hi k hk
-    cases ENC with
-    | false =>
-      simp only [ghashSrc, Bool.false_eq_true, ite_false, hashBlock, lag, Nat.sub_zero]
-      rw [show bulkOffset k = pairOffset k from rfl, input k hk i hi, Nat.add_assoc]
-    | true =>
-      simp only [lag, ite_true] at ht
-      obtain ⟨u, rfl⟩ : ∃ u, t = u + 1 := ⟨t - 1, by omega⟩
-      have hr : s.vg.gpr .rsi = buf + BitVec.ofNat 64 (128 * u) := by rw [hs.rsi]; simp [lag]
-      simp only [ghashSrc, ite_true, hashBlock, lag, Nat.add_sub_cancel, pairLane, bulkOffset]
-      rw [ea_pair _ _ _ _ _ hr, hs.mem, readW_lastBatch _ _ _ _ _ hk (by omega), outPair, extract_pair _ _ _ hi]
-      interval_cases i <;> rfl
+  have hroom' : 128 * (t - lag ENC + 1) ≤ len := by omega
+  have tab := hs.table C (by omega)
   have hio : (if ENC then s.vg.gpr .rsi + 128#64 else s.vg.gpr .rsi) = s.vg.gpr .rdi := by
     rw [hs.rsi, hs.rdi]
     cases ENC
@@ -250,22 +294,6 @@ theorem pass_step (ENC : Bool) (s₀ : S) (mem₀ : Mem) (buf base : Addr) (len 
   have hw (k : Nat) (hk : k < 4) : InRegions s.vg.wr (s.vg.ea (m .rdi (pairOffset k))) 32 := by
     rw [show pairOffset k = 32 * (k : Int) from rfl, ea_pair _ _ _ _ _ hs.rdi, hs.wr]
     exact inRegions_sub C.region (by omega)
-  have hread : ∀ k < 4, ∀ r ∈ [ghashSrc ENC, .r9],
-      InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m r (bulkOffset k))) 32 := by
-    intro k hk r hr
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl
-    · cases ENC
-      · simp only [ghashSrc, Bool.false_eq_true, ite_false, bulkOffset]
-        rw [ea_pair _ _ _ _ _ hs.rdi, hs.rd, hs.wr]
-        exact inRegions_wr (inRegions_sub C.region (by omega))
-      · simp only [lag, ite_true] at ht
-        have hr : s.vg.gpr .rsi = buf + BitVec.ofNat 64 (128 * (t - 1)) := by rw [hs.rsi]; simp [lag]
-        simp only [ghashSrc, ite_true, bulkOffset]
-        rw [ea_pair _ _ _ _ _ hr, hs.rd, hs.wr]
-        exact inRegions_wr (inRegions_sub C.region (by omega))
-    · rw [hs.rd, hs.wr, e9]
-      exact C.table k hk
   obtain ⟨out, tr, hx, di, si, dx, go, rd, wr, mx, lo, lanes, ctr, acc, acc₁, mem, cond⟩ :=
     loop_body ENC s base alg kw icb (8 * t) h (s.vg.lane .xmm1 0)
       (fun n => hashBlock ENC alg kw icb mem₀ buf (8 * (t - lag ENC) + n))
@@ -279,10 +307,10 @@ theorem pass_step (ENC : Bool) (s₀ : S) (mem₀ : Mem) (buf base : Addr) (len 
       (fun i hi => by rw [l .xmm9 (by decide)]; exact C.keyFirst i hi)
       (fun i hi => by rw [l .xmm10 (by decide)]; exact C.keyLast i hi)
       (fun i hi => by rw [l .xmm0 (by decide)]; exact C.mask i hi)
-      hs.ctr hio hw hread
+      hs.ctr hio hw (hs.readable C ht hroom')
       (fun i hi k hk => by
         simp only [tab k hk i, l .xmm7 (by decide) i, l .xmm8 (by decide) i]; exact C.halves i hi k hk)
-      rfl hs.acc₁ hdata
+      rfl hs.acc₁ (hs.hashed C ht hroom')
       (fun i hi k hk => by rw [tab k hk i]; exact C.powers i hi k hk)
   refine ⟨out, tr, hx, ?_, ⟨?_, ?_, ?_, fun r h₁ h₂ h₃ => by rw [go r h₁ h₂ h₃, keep r h₁ h₂ h₃],
     rd.trans hs.rd, wr.trans hs.wr, mx.trans hs.mxcsr, lo.trans hs.lo,
@@ -311,7 +339,8 @@ theorem pass_step (ENC : Bool) (s₀ : S) (mem₀ : Mem) (buf base : Addr) (len 
     intro mm k hk
     have hk4 := List.mem_range.mp hk
     have hp : ctPair alg kw icb (8 * t) s.vg k = outPair alg kw icb mem₀ buf t k := by
-      simp only [ctPair, outPair, outBlock, input k hk4 1 (by decide), input k hk4 0 (by decide), Nat.add_zero]
+      simp only [ctPair, outPair, outBlock, hs.input hroom hlen k hk4 1 (by decide),
+        hs.input hroom hlen k hk4 0 (by decide), Nat.add_zero]
     rw [show s.vg.ea (m .rdi (pairOffset k)) = buf + BitVec.ofNat 64 (128 * t + 32 * k) from
       ea_pair _ _ _ _ _ hs.rdi, hp]
 

@@ -223,17 +223,33 @@ def bulkMore (d : Int) (r : XReg) (sel : BitVec 8) : List Ins :=
 def bulkTerms (s : G) (i : Nat) : Quad32 × Quad32 × Quad32 :=
   (s.lane .xmm5 i, s.lane .xmm6 i, s.lane .xmm1 i)
 
+/-- The vector registers the final GHASH batch writes. -/
+def bulkScratch : List XReg := [.xmm1, .xmm2, .xmm3, .xmm4, .xmm5, .xmm6]
+
 structure BulkFrame (s out : S) : Prop where
   keeps : Keeps s out
   mem : out.vg.mem = s.vg.mem
-  mask : ∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i
-  cross₀ : ∀ i, out.vg.lane .xmm7 i = s.vg.lane .xmm7 i
-  cross₁ : ∀ i, out.vg.lane .xmm8 i = s.vg.lane .xmm8 i
+  lanes : ∀ r ∉ bulkScratch, ∀ i, out.vg.lane r i = s.vg.lane r i
 
 private theorem BulkFrame.trans {s a b : S} (ha : BulkFrame s a) (hb : BulkFrame a b) :
     BulkFrame s b :=
-  ⟨ha.keeps.trans hb.keeps, hb.mem.trans ha.mem, fun i => (hb.mask i).trans (ha.mask i),
-    fun i => (hb.cross₀ i).trans (ha.cross₀ i), fun i => (hb.cross₁ i).trans (ha.cross₁ i)⟩
+  ⟨ha.keeps.trans hb.keeps, hb.mem.trans ha.mem, fun r hr i => (hb.lanes r hr i).trans (ha.lanes r hr i)⟩
+
+private theorem BulkFrame.mask {s out : S} (h : BulkFrame s out) (i : Nat) :
+    out.vg.lane .xmm0 i = s.vg.lane .xmm0 i := h.lanes .xmm0 (by decide) i
+
+private theorem BulkFrame.cross₀ {s out : S} (h : BulkFrame s out) (i : Nat) :
+    out.vg.lane .xmm7 i = s.vg.lane .xmm7 i := h.lanes .xmm7 (by decide) i
+
+private theorem BulkFrame.cross₁ {s out : S} (h : BulkFrame s out) (i : Nat) :
+    out.vg.lane .xmm8 i = s.vg.lane .xmm8 i := h.lanes .xmm8 (by decide) i
+
+/-- Reads a lane outside the GHASH scratch registers. -/
+macro "bulk_lanes" : tactic => `(tactic| (
+  intro r hr i
+  simp only [bulkScratch, List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hr
+  lanes))
 
 private theorem BulkFrame.read {s out : S} (h : BulkFrame s out) {r : Reg} {d : Int}
     (hr : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m r d)) 32) :
@@ -256,8 +272,7 @@ private theorem bulk_first (s : S)
   · run_block [EncUpdate.ghashLastCiphertext4x, List.take_succ_cons, List.take_zero, v,
       State.load256, hx, hp, ite_true, vexec_ea, setV_ea, setV_rd, setV_wr, vexec_rd, vexec_wr]
     rfl
-  · refine ⟨by keeps, by simp only [vexec_mem, setV_mem], ?_, ?_, ?_⟩ <;>
-      intro i <;> lanes
+  · exact ⟨by keeps, by simp only [vexec_mem, setV_mem], by bulk_lanes⟩
   · intro i hi'
     interval_cases i <;>
       lanes [bulkTerms, hm 0 (by decide), hm 1 (by decide), vaes.pshufb_bswap, vexec_mem, setV_mem,
@@ -281,7 +296,7 @@ private theorem bulk_more (s : S) (d : Int) (r : XReg) (b : Bool)
     · run_block [bulkMore, v, Bool.false_eq_true, ite_true, ite_false, State.load256, hx, hp,
         vexec_ea, setV_ea, setV_rd, setV_wr, vexec_rd, vexec_wr]
       rfl
-    · refine ⟨by keeps, by simp only [vexec_mem, setV_mem], ?_, ?_, ?_⟩ <;> intro i <;> lanes
+    · exact ⟨by keeps, by simp only [vexec_mem, setV_mem], by bulk_lanes⟩
     · simp only [Bool.false_eq_true, ite_true, ite_false] at hk
       intro i hi'
       interval_cases i <;>
@@ -297,7 +312,7 @@ def bulkMiddle (s : G) (i : Nat) : Quad32 :=
 
 private theorem bulk_fold_low (s : S) :
     ∃ out tr, execBlock I ((EncUpdate.ghashLastCiphertext4x.drop 42).take 7) s = some (out, tr) ∧
-      Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      BulkFrame s out ∧
       ∀ i < 2, out.vg.lane .xmm6 i = bulkMiddle s.vg i ∧
         out.vg.lane .xmm1 i = s.vg.lane .xmm1 i ∧ out.vg.lane .xmm4 i = gfv := by
   refine ⟨?_, ?_, ?_, ?_⟩
@@ -305,34 +320,35 @@ private theorem bulk_fold_low (s : S) :
   · run_block [EncUpdate.ghashLastCiphertext4x, List.drop_succ_cons, List.drop_zero, List.take_succ_cons,
       List.take_zero, v, gfpoly_eq]
     rfl
-  · refine ⟨by keeps, by simp only [vexec_mem, setV_mem], ?_⟩
+  · refine ⟨⟨by keeps, by simp only [vexec_mem, setV_mem], by bulk_lanes⟩, ?_⟩
     intro i hi
     interval_cases i <;> lanes [bulkMiddle, bulkTerms] <;> simp only [and_true]
 
 private theorem bulk_fold_high (s : S) (h : ∀ i < 2, s.vg.lane .xmm4 i = gfv) :
     ∃ out, execBlock I ((EncUpdate.ghashLastCiphertext4x.drop 49).take 6) s = some (out, []) ∧
-      Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      BulkFrame s out ∧
       out.vg.lane .xmm1 0 =
         (s.vg.lane .xmm1 0 ^^^ swap (s.vg.lane .xmm6 0) ^^^ rind.simd.clmul c64 (lo (s.vg.lane .xmm6 0))) ^^^
-        (s.vg.lane .xmm1 1 ^^^ swap (s.vg.lane .xmm6 1) ^^^ rind.simd.clmul c64 (lo (s.vg.lane .xmm6 1))) := by
+        (s.vg.lane .xmm1 1 ^^^ swap (s.vg.lane .xmm6 1) ^^^ rind.simd.clmul c64 (lo (s.vg.lane .xmm6 1))) ∧
+      out.vg.lane .xmm1 1 = 0 := by
   refine ⟨?_, ?_, ?_⟩
   pick_goal 2
   · run_block [EncUpdate.ghashLastCiphertext4x, List.drop_succ_cons, List.drop_zero, List.take_succ_cons,
       List.take_zero, v]
     rfl
-  · refine ⟨by keeps, by simp only [vexec_mem], ?_⟩
+  · refine ⟨⟨by keeps, by simp only [vexec_mem], by bulk_lanes⟩, ?_, by lanes⟩
     lanes [h 0 (by decide), h 1 (by decide)]
 
 private theorem bulk_advance (s : S) :
     ∃ out, execBlock I (EncUpdate.ghashLastCiphertext4x.drop 55) s = some (out, []) ∧
-      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
-      out.vg.gpr .rsi = s.vg.gpr .rsi + 128#64 ∧ (∀ r ≠ .rsi, out.vg.gpr r = s.vg.gpr r) ∧
-      out.vg.lane .xmm1 0 = s.vg.lane .xmm1 0 := by
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ out.vg.mxcsr = s.vg.mxcsr ∧
+      out.lo = s.lo ∧ out.vg.gpr .rsi = s.vg.gpr .rsi + 128#64 ∧ (∀ r ≠ .rsi, out.vg.gpr r = s.vg.gpr r) ∧
+      ∀ r i, out.vg.lane r i = s.vg.lane r i := by
   refine ⟨?_, ?_, ?_⟩
   pick_goal 2
   · run_block [EncUpdate.ghashLastCiphertext4x, List.drop_succ_cons, List.drop_zero, execAlu, readSrc, Option.bind_some]
     rfl
-  · refine ⟨rfl, rfl, rfl, ?_, ?_, rfl⟩
+  · refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, ?_, fun _ _ => rfl⟩
     · simp only [gpr_setReg, gpr_arithFlags, ite_true]
       change s.vg.gpr .rsi - (-128#64) = s.vg.gpr .rsi + 128#64
       bv_omega
@@ -341,19 +357,22 @@ private theorem bulk_advance (s : S) :
 
 private theorem bulk_finish (s : S) :
     ∃ out tr, execBlock I (EncUpdate.ghashLastCiphertext4x.drop 42) s = some (out, tr) ∧
-      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
-      out.vg.gpr .rsi = s.vg.gpr .rsi + 128#64 ∧ (∀ r ≠ .rsi, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ out.vg.mxcsr = s.vg.mxcsr ∧
+      out.lo = s.lo ∧ out.vg.gpr .rsi = s.vg.gpr .rsi + 128#64 ∧ (∀ r ≠ .rsi, out.vg.gpr r = s.vg.gpr r) ∧
+      (∀ r ∉ bulkScratch, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧ out.vg.lane .xmm1 1 = 0 ∧
       out.vg.lane .xmm1 0 =
         reduceModel (bulkTerms s.vg 0).1 (bulkTerms s.vg 0).2.1 (bulkTerms s.vg 0).2.2 ^^^
         reduceModel (bulkTerms s.vg 1).1 (bulkTerms s.vg 1).2.1 (bulkTerms s.vg 1).2.2 := by
-  obtain ⟨a, t, ea, fa, ma, ha⟩ := bulk_fold_low s
-  obtain ⟨b, eb, fb, mb, hb⟩ := bulk_fold_high a (fun i hi => (ha i hi).2.2)
-  obtain ⟨out, eo, mo, ro, wo, rsi, others, result⟩ := bulk_advance b
+  obtain ⟨a, t, ea, fa, ha⟩ := bulk_fold_low s
+  obtain ⟨b, eb, fb, hb, hb₁⟩ := bulk_fold_high a (fun i hi => (ha i hi).2.2)
+  obtain ⟨out, eo, mo, ro, wo, xo, lo, rsi, others, kept⟩ := bulk_advance b
   have f := fa.trans fb
-  refine ⟨out, t ++ ([] ++ []), ?_, mo.trans (mb.trans ma), ro.trans f.rd, wo.trans f.wr,
-    by rw [rsi, f.gpr], fun r hr => (others r hr).trans (congrFun f.gpr r), ?_⟩
+  refine ⟨out, t ++ ([] ++ []), ?_, mo.trans f.mem, ro.trans f.keeps.rd, wo.trans f.keeps.wr,
+    xo.trans f.keeps.mxcsr, lo.trans f.keeps.lo, by rw [rsi, f.keeps.gpr],
+    fun r hr => (others r hr).trans (congrFun f.keeps.gpr r), fun r hr i => (kept r i).trans (f.lanes r hr i),
+    (kept _ _).trans hb₁, ?_⟩
   · exact execBlock_app ea (execBlock_app eb eo)
-  · rw [result, hb, (ha 0 (by decide)).1, (ha 0 (by decide)).2.1, (ha 1 (by decide)).1, (ha 1 (by decide)).2.1]
+  · rw [kept, hb, (ha 0 (by decide)).1, (ha 0 (by decide)).2.1, (ha 1 (by decide)).1, (ha 1 (by decide)).2.1]
     rfl
 
 private theorem bulk_hash_blocks :
@@ -375,8 +394,9 @@ private theorem hash_last_bulk (s : S)
       else
         if j = 2 then lo (s.vg.lane .xmm8 i) else hi (s.vg.lane .xmm8 i)) = hi p ^^^ lo p) :
     ∃ out tr, execBlock I EncUpdate.ghashLastCiphertext4x s = some (out, tr) ∧
-      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
-      out.vg.gpr .rsi = s.vg.gpr .rsi + 128#64 ∧ (∀ r ≠ .rsi, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ out.vg.mxcsr = s.vg.mxcsr ∧
+      out.lo = s.lo ∧ out.vg.gpr .rsi = s.vg.gpr .rsi + 128#64 ∧ (∀ r ≠ .rsi, out.vg.gpr r = s.vg.gpr r) ∧
+      (∀ r ∉ bulkScratch, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧ out.vg.lane .xmm1 1 = 0 ∧
       out.vg.lane .xmm1 0 =
         reduceFour (bulkInput s.vg 0) (bulkPower s.vg 0) ^^^
         reduceFour (bulkInput s.vg 1) (bulkPower s.vg 1) := by
@@ -399,9 +419,10 @@ private theorem hash_last_bulk (s : S)
     (readPower fac 3 (by decide)) (mask fac) (fun i hi => by
       rw [ite_eq_left rfl, fac.cross₁ i, fac.loaded]; exact hk i hi 3 (by decide))
   have fad := fac.trans fd
-  obtain ⟨out, tr, ef, mf, rf, wf, af, gf, res⟩ := bulk_finish d
+  obtain ⟨out, tr, ef, mf, rf, wf, xf, lf, af, gf, kf, lane₁, res⟩ := bulk_finish d
   refine ⟨out, ta ++ (tb ++ (tc ++ (td ++ tr))), ?_, mf.trans fad.mem, rf.trans fad.keeps.rd,
-    wf.trans fad.keeps.wr, by rw [af, fad.keeps.gpr], fun r hr => by rw [gf r hr, fad.keeps.gpr], ?_⟩
+    wf.trans fad.keeps.wr, xf.trans fad.keeps.mxcsr, lf.trans fad.keeps.lo, by rw [af, fad.keeps.gpr],
+    fun r hr => by rw [gf r hr, fad.keeps.gpr], fun r hr i => (kf r hr i).trans (fad.lanes r hr i), lane₁, ?_⟩
   · rw [← bulk_hash_blocks]
     exact execBlock_app ea (execBlock_app eb (execBlock_app ec (execBlock_app ed ef)))
   · have terms (i : Nat) (hi : i < 2) : bulkTerms d.vg i =
@@ -455,12 +476,13 @@ theorem hash_last_bulk_ghash (s : S) (h c : Quad32) (b : Nat → Quad32)
     (hdata : ∀ i < 2, ∀ j < 4, reverseBytesQuad32 (pairLane s.vg .rsi (bulkOffset j) i) = b (2 * j + i))
     (hpower : ∀ i < 2, ∀ j < 4, bulkPower s.vg i j = pw h (8 - (2 * j + i))) :
     ∃ out tr, execBlock I EncUpdate.ghashLastCiphertext4x s = some (out, tr) ∧
-      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
-      out.vg.gpr .rsi = s.vg.gpr .rsi + 128#64 ∧ (∀ r ≠ .rsi, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ out.vg.mxcsr = s.vg.mxcsr ∧
+      out.lo = s.lo ∧ out.vg.gpr .rsi = s.vg.gpr .rsi + 128#64 ∧ (∀ r ≠ .rsi, out.vg.gpr r = s.vg.gpr r) ∧
+      (∀ r ∉ bulkScratch, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧ out.vg.lane .xmm1 1 = 0 ∧
       toPoly (out.vg.lane .xmm1 0) =
         ghashPoly (toPoly h) (toPoly c) ((List.range 8).map fun j => toPoly (b j)) := by
-  obtain ⟨out, tr, run, mem, rd, wr, rsi, gpr, result⟩ := hash_last_bulk s hread hm hk
-  refine ⟨out, tr, run, mem, rd, wr, rsi, gpr, ?_⟩
+  obtain ⟨out, tr, run, mem, rd, wr, mx, lo, rsi, gpr, kept, lane₁, result⟩ := hash_last_bulk s hread hm hk
+  refine ⟨out, tr, run, mem, rd, wr, mx, lo, rsi, gpr, kept, lane₁, ?_⟩
   rw [result, ← eight_blocks h c b]
   simp only [reduceFour, reduceAll, show List.range 4 = [0, 1, 2, 3] by rfl, List.map_cons, List.map_nil]
   simp only [bulkInput, hacc₀, hacc₁, hdata 0 (by decide), hdata 1 (by decide),
