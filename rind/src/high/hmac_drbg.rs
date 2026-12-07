@@ -57,9 +57,9 @@ impl<H: Hash> HmacDrbg<H> {
     }
 }
 
-/// HMAC_DRBG's `Key` and `V` without its reseed counter: RFC 6979 section
-/// 3.2's generator, which ECVRF's P-256 nonce runs directly, since RFC 6979
-/// draws without limit.
+/// HMAC_DRBG's `Key` and `V` without its reseed counter, since RFC 6979
+/// section 3.2's generator draws without limit. ECVRF's P-256 nonce runs it
+/// directly; ECDSA signing runs it through [`Rfc6979`].
 ///
 /// Its update takes the provided data in three pieces rather than a slice of
 /// them, which Aeneas cannot translate a loop over, so Lean proves the nonce.
@@ -185,20 +185,11 @@ impl<H: Hash> RandomSource for Rfc6979<H> {
     )]
     fn fill(&mut self, out: &mut [u8]) -> Result<(), Error> {
         let state = &mut self.state;
-        let key = match self.drawn {
-            // The last draw's update with no provided data:
-            // K = HMAC (K, V || 0x00), then V = HMAC (K, V).
-            true => {
-                let mut ctx = HmacKey::<H>::with_key(state.k.as_ref()).start();
-                ctx.update(state.v.as_ref());
-                ctx.update([0]);
-                state.k = ctx.finish();
-                let key = HmacKey::<H>::with_key(state.k.as_ref());
-                state.v = key.sign(state.v.as_ref());
-                key
-            }
-            false => HmacKey::<H>::with_key(state.k.as_ref()),
-        };
+        if self.drawn {
+            // The last draw's update with no provided data.
+            state.round(0, &[], &[], &[]);
+        }
+        let key = HmacKey::<H>::with_key(state.k.as_ref());
 
         // Steps 3 to 5, as in [`State::generate`].
         let hashlen = state.v.as_ref().len();
