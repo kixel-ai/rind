@@ -59,6 +59,7 @@ public import Rind.Aarch64.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20Neon
 public import Rind.Aarch64.RsaMont
 public import Rind.Aarch64.VgChaCha20Poly1305Ct
+public import Rind.Aarch64.VgAesGcmCt
 public import Rind.Aarch64.VgAesGcm
 public import Rind.Aarch64.XWing
 public import Rind.Aarch64.Sha256x4
@@ -104,10 +105,13 @@ one, `KernelBuffersLow` in the hand model. AES-192 past the short path, proven
 only on cores without SHA3, runs pyca/verified-garbage's routines, whose
 three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open` proofs, and the
 AEAD API above them, rest on; `composed`, the AES-CTR and GHASH it replaced
-there, rests on no axiom. Those three axioms state VG's contracts in `Rind.Vale`'s
-`gcmEncrypt` and `gcmDecrypt`, so they trust, beyond VG's proofs, that VG's AES-GCM
-spec is the same NIST function, and that `LazyVgKey::get` builds the key context
-VG's `KeyRepr` and `Powers8Repr` describe: no Lean theorem here proves either.
+there, rests on no axiom. Those three axioms state VG's contracts over VG's own
+spec, which `Rind.VgGcm` proves is `Rind.Vale`'s `gcmEncrypt` and `gcmDecrypt`
+for AES-192. Beyond VG's proofs they trust a hand model of `VgKey::new`
+(`VgCtxOf`), from which the key context's `KeyRepr` is proven, and that
+`LazyVgKey::get` returns that context on a cell empty or holding that key's
+(`VgCellFor`), which `RunsAesGcm` and `aes_gcm_clone_spec` take as hypotheses
+of the opaque cell's `new` and `clone`.
 ML-KEM's decompression, message coding, CBD sampling, and 12-bit unpacking
 rest on no axiom; its noise sampling, `sample_poly_cbd`, rests on SHAKE256's.
 ChaCha20-Poly1305's one pass on pyca/verified-garbage's SVE2 and NEON
@@ -116,14 +120,16 @@ routines rests on the axioms restating its theorems for them in
 of its constant-time compares where aws-lc's runs; at the lengths rind's
 copy of aws-lc's routines runs, it rests on the restatement in
 `Rind.Aarch64.ChaCha20Poly1305` of rind's Lean proofs of that copy, a
-trusted axiom each for seal and open, which take `LinuxBuild` since the
-proofs are of the Linux build's bytes: the kernel checks the proofs,
+trusted axiom each for seal and open, whose bytes `admin/prove lean` checks
+in the Linux build and `admin/apple-bytes` in Apple's: the kernel checks the proofs,
 `seal_correct` and `open_correct`, but not the restatement, since Aeneas
 cannot reach the routines through their opaque wrappers. The AEAD API above
 it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.
 Its two axioms that VG's SVE2 routines are constant time under their contracts,
 in `Rind.Aarch64.VgChaCha20Poly1305Ct`, are used by no theorem about rind's
 wrappers.
+So are the three that VG's AES-GCM routines for AES-192 are, in
+`Rind.Aarch64.VgAesGcmCt`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states.
@@ -3841,34 +3847,6 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms opens
 
-/-- info: 'rind.aarch64.seals_sve2' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_seal_sve2_spec] -/
-#guard_msgs in
-#print axioms seals_sve2
-
-/-- info: 'rind.aarch64.opens_sve2' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_open_sve2_spec] -/
-#guard_msgs in
-#print axioms opens_sve2
-
-/-- info: 'rind.aarch64.seals_neon' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_seal_neon_spec] -/
-#guard_msgs in
-#print axioms seals_neon
-
-/-- info: 'rind.aarch64.opens_neon' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_open_neon_spec] -/
-#guard_msgs in
-#print axioms opens_neon
-
 /-- info: 'rind.aarch64.chacha20_poly1305_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_new
@@ -3929,6 +3907,27 @@ A change here is a change to the trust base.
  vg_chacha20_poly1305_open_sve2_ct] -/
 #guard_msgs in
 #print axioms vg_chacha20_poly1305_open_sve2_ct
+
+/-- info: 'rind.aarch64.vg_aes_gcm_seal_with_powers_aes_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_aes_gcm_seal_with_powers_aes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_seal_with_powers_aes_ct
+
+/-- info: 'rind.aarch64.vg_aes_gcm_open_with_powers_aes_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_aes_gcm_open_with_powers_aes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_open_with_powers_aes_ct
+
+/-- info: 'rind.aarch64.vg_aes_gcm_store_powers_aes_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_aes_gcm_store_powers_aes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_store_powers_aes_ct
 
 /-- info: 'rind.spec.ristretto255.decode_with_invsqrt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
