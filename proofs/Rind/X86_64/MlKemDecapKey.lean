@@ -30,9 +30,8 @@ through VG's decapsulation on its encoding, each composing VG's contract
 (`Rind.X86_64.VgMlKem`) with the bridge to SymCrypt's FIPS 203
 (`Rind.VgMlKemSpec`), and each falling back to rind's arithmetic where VG's
 `SampleNTT` reaches its bound or VG does not run. `decaps_parsed_fips` covers
-both kinds of key, and assumes x86_64's AVX-512 probe answers for a rank-4
-matrix (`Probes8x`) only for a key with no decoded form, the only one it
-samples a matrix for.
+both kinds of key; decapsulation samples a matrix only for a key with no
+decoded form.
 -/
 
 namespace rind.x86_64
