@@ -23,14 +23,19 @@ pub static HKDF_SHA384: Hkdf = Hkdf(&hkdf::HKDF_SHA384, &hmac::HMAC_SHA384);
 pub struct Hkdf(&'static hkdf::Algorithm, &'static hmac::Algorithm);
 
 impl Hkdf {
-    /// HKDF-Extract, where rustls's absent salt is a hash output of zeros.
-    fn extract(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander> {
-        let zeroes = [0u8; OkmBlock::MAX_LEN];
+    /// A hash output of zeros, rustls's absent salt and zero IKM.
+    fn zeroes(&self) -> &'static [u8] {
+        static ZEROES: [u8; OkmBlock::MAX_LEN] = [0; OkmBlock::MAX_LEN];
         #[expect(
             clippy::indexing_slicing,
-            reason = "tag_len is at most 64 = OkmBlock::MAX_LEN = zeroes.len()"
+            reason = "tag_len is at most 64 = OkmBlock::MAX_LEN = ZEROES.len()"
         )]
-        let salt = salt.unwrap_or(&zeroes[..self.1.tag_len()]);
+        &ZEROES[..self.1.tag_len()]
+    }
+
+    /// HKDF-Extract.
+    fn extract(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander> {
+        let salt = salt.unwrap_or(self.zeroes());
         // HKDF-Extract is HMAC keyed with the salt (RFC 5869 section 2.2), as
         // `hkdf::Salt::extract` computes behind a `Result` only rind-fips fails.
         let prk = hmac::sign(&hmac::Key::new(self.1, salt), secret);
@@ -47,12 +52,7 @@ impl Hkdf {
 
 impl crypto::tls13::Hkdf for Hkdf {
     fn extract_from_zero_ikm(&self, salt: Option<&[u8]>) -> Box<dyn HkdfExpander> {
-        let zeroes = [0u8; OkmBlock::MAX_LEN];
-        #[expect(
-            clippy::indexing_slicing,
-            reason = "tag_len is at most 64 = OkmBlock::MAX_LEN = zeroes.len()"
-        )]
-        self.extract(salt, &zeroes[..self.1.tag_len()])
+        self.extract(salt, self.zeroes())
     }
 
     fn extract_from_secret(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander> {

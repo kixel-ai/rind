@@ -1,17 +1,17 @@
 //! TLS 1.3's HKDF, every method and error checked against rustls's aws-lc-rs
 //! provider, and no pseudorandom key left on the heap.
 //!
-//! The heap check uses rind-rcgen's method: an allocator that, while armed
-//! with a secret, counts each freed block still holding it. It reads blocks
-//! as they are freed, which is not sound in theory; `detects_a_leak` checks
-//! that it catches the leak rustls's `HkdfUsingHmac` makes in practice.
+//! The heap check records the blocks an operation frees, as
+//! rind-aws-lc-rs's `tests/zeroing.rs` does, and looks in them for a raw copy
+//! of the pseudorandom key or OKM; `rind/tests/zeroing.rs` checks that the
+//! `hkdf::Prk` holding the key wipes its keyed state. `detects_a_leak` checks
+//! the search catches the copy rustls's `HkdfUsingHmac` frees unwiped.
 
 // aws-lc-rs and ring do not build for wasm.
 #![cfg(not(target_family = "wasm"))]
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+#[path = "../../rind/tests/freed/mod.rs"]
+mod freed;
 
 use rustls::SupportedCipherSuite;
 use rustls::crypto::tls13::{Hkdf, HkdfUsingHmac, OkmBlock};
@@ -154,61 +154,21 @@ fn fips() {
     }
 }
 
-/// How many bytes of a secret the allocator looks for.
+/// How many bytes of a secret are looked for.
 const NEEDLE_LEN: usize = 16;
 
-/// The secret being watched for, if any.
-static NEEDLE: Mutex<Option<[u8; NEEDLE_LEN]>> = Mutex::new(None);
-/// Blocks freed while still holding the needle.
-static LEAKS: AtomicUsize = AtomicUsize::new(0);
-
-struct Scan;
-
-// SAFETY: forwards every call to `System`, and only reads a block it is
-// about to free; the module documentation explains what that read risks.
-unsafe impl GlobalAlloc for Scan {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        // SAFETY: the caller's contract, passed on.
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // Locking allocates nothing, so this cannot recurse.
-        if let Some(needle) = *NEEDLE.lock().unwrap_or_else(|e| e.into_inner()) {
-            // The last `NEEDLE_LEN` bytes read, oldest first.
-            let mut window = [0u8; NEEDLE_LEN];
-            for i in 0..layout.size() {
-                window.copy_within(1.., 0);
-                // SAFETY: `ptr` is `layout.size()` bytes that `System` keeps
-                // allocated until the call below.
-                window[NEEDLE_LEN - 1] = unsafe { ptr.add(i).read_volatile() };
-                if i + 1 >= NEEDLE_LEN && window == needle {
-                    LEAKS.fetch_add(1, Ordering::Relaxed);
-                    break;
-                }
-            }
-        }
-        // SAFETY: the caller's contract, passed on.
-        unsafe { System.dealloc(ptr, layout) }
-    }
-}
-
 #[global_allocator]
-static ALLOCATOR: Scan = Scan;
+static ALLOCATOR: freed::Record = freed::Record;
 
-/// Serializes the heap checks, which share the allocator's needle.
-static SERIAL: Mutex<()> = Mutex::new(());
-
-/// Counts the blocks freed while `op` runs that still hold the first bytes
-/// of `secret`.
+/// Counts the blocks freed on this thread while `op` runs that still hold
+/// the first bytes of `secret`.
 fn leaks(secret: &[u8], op: impl FnOnce()) -> usize {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let needle = secret[..NEEDLE_LEN].try_into().unwrap();
-    LEAKS.store(0, Ordering::Relaxed);
-    *NEEDLE.lock().unwrap() = Some(needle);
-    op();
-    *NEEDLE.lock().unwrap() = None;
-    LEAKS.load(Ordering::Relaxed)
+    let needle = &secret[..NEEDLE_LEN];
+    let ((), blocks) = freed::freed(op);
+    blocks
+        .iter()
+        .filter(|block| block.windows(NEEDLE_LEN).any(|w| w == needle))
+        .count()
 }
 
 /// HKDF-Extract's pseudorandom key, HMAC keyed with the salt.
