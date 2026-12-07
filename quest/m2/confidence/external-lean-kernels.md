@@ -16,7 +16,7 @@ Decided 2026-12-04 (maintainer, `/quest-plan`): ✅ run `nanoda_bin` and `con-ro
 
 ## Waiting
 
-- con-ron: The Lean 4.36.0 bundle declines any export that needs a custom axiom. `--trusted` declines too, and `--pins` replaces the built-in `Nat` operation pins. Run `nix develop .#prove --command quest gate admin/external-kernel-fixtures` to reproduce the decline (exit 2) after both kernels accept a clean proof and reject `KernelReplayFixture`. The checker needs a verified mode that admits explicitly permitted custom axioms after checking their types, then checks the declarations that depend on them.
+- con-ron: The Lean 4.36.0 bundle declines any export that needs a custom axiom. `--trusted` declines too, and `--pins` replaces the built-in `Nat` operation pins. Run `nix develop .#prove --command quest gate admin/external-kernel-fixtures` to reproduce the decline (exit 2) after both kernels accept a clean proof and reject `KernelReplayFixture`. The checker needs a verified mode that admits explicitly permitted custom axioms after checking their types, then checks the declarations that depend on them. Until then `RIND_PROVE_EXTERNAL_KERNELS=1 admin/prove lean` runs the per-group export, the closure audit, and `nanoda_bin`, then fails naming each group `con-ron` declined; once `con-ron` accepts them, turn the check on unconditionally, measure the `lean` job of `.github/workflows/prove.yml` on `ubuntu-24.04`, and update `proofs/README.md`'s kernel-checking row.
 
 ## Related
 

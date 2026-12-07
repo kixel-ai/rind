@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+
+# Usage, from `proofs/` under `lake env`, after the build:
+#   admin/external-kernels <dir>
+#   admin/external-kernels --reject <module> <declaration>
+#
+# Re-checks the declarations `admin/kernel-replay.lean --roots=<dir>` wrote
+# for each group of modules it replays through the two external kernels the
+# Lean toolchain bundles, `nanoda_bin`, an independent kernel in Rust, and
+# `con-ron`, a kernel in Rust verified with Aeneas, as the quest
+# `quest/m2/confidence/external-lean-kernels.md` describes. For each group it
+# exports the group's roots with `leanexport`, which writes them and every
+# declaration they reach, in Mathlib and Aeneas too, then fails unless:
+# - the export holds every declaration the group names;
+# - every axiom in it is Lean's own (`propext`, `Classical.choice`,
+#   `Quot.sound`) or one `#print axioms` pins in `Rind/<Arch>/Axioms.lean`, so
+#   no declaration rests on `sorryAx` or an axiom no pin names;
+# - `nanoda_bin` accepts it, allowing only the axioms it holds of those;
+# - `con-ron --verified` accepts it.
+#
+# `--reject` exports one declaration and fails unless both kernels reject it,
+# for `proofs/KernelReplayFixture.lean`'s theorem no kernel checked.
+#
+# Exits 0 when every check passes, 1 when one fails, and 2 when all passed
+# but `con-ron` declined some group, as its exit 2 says: the Lean 4.36.0
+# bundle declines any export holding an axiom beyond Lean's own, as
+# `admin/external-kernel-fixtures` shows. Each step prints its wall time and
+# peak resident set on stderr.
+
+import json, os, pathlib, re, subprocess, sys, tempfile, time
+
+STANDARD = {("propext",), ("Classical", "choice"), ("Quot", "sound")}
+
+
+def log(msg):
+    print(f"external-kernels: {msg}", file=sys.stderr, flush=True)
+
+
+def parse_name(text):
+    """A Lean name as its `toString` prints it, as a tuple of components:
+    strings, and numbers for a numeric component, which prints unescaped."""
+    parts, cur, escaped, i = [], "", False, 0
+    while i < len(text):
+        c = text[i]
+        if c == "«":
+            end = text.index("»", i)
+            cur += text[i + 1 : end]
+            escaped, i = True, end + 1
+            continue
+        if c == ".":
+            parts.append(cur if escaped or not cur.isdigit() else int(cur))
+            cur, escaped = "", False
+        else:
+            cur += c
+        i += 1
+    parts.append(cur if escaped or not cur.isdigit() else int(cur))
+    return tuple(parts)
+
+
+def render(name):
+    return ".".join(str(c) for c in name)
+
+
+def pinned():
+    """The axioms `#print axioms` pins in each `Rind/<Arch>/Axioms.lean`."""
+    names = set()
+    for path in sorted(pathlib.Path("Rind").glob("*/Axioms.lean")):
+        for m in re.finditer(r"depends on axioms: \[([^\]]*)\]", path.read_text()):
+            names |= {parse_name(n.strip()) for n in m.group(1).split(",")}
+    return names
+
+
+def run(label, argv, stdin=None, stdout=None):
+    """Runs `argv`, printing its wall time and peak resident set, and returns
+    its exit status (negative for a signal) and combined output."""
+    start = time.monotonic()
+    with tempfile.TemporaryFile() as out:
+        proc = subprocess.Popen(argv, stdin=stdin, stdout=stdout or out, stderr=out)
+        _, status, usage = os.wait4(proc.pid, 0)
+        proc.returncode = os.waitstatus_to_exitcode(status)
+        out.seek(0)
+        text = out.read().decode(errors="replace")
+    log(f"{label}: exit {proc.returncode}, {time.monotonic() - start:.1f} s, {usage.ru_maxrss} KiB peak RSS")
+    return proc.returncode, text
+
+
+def export(modules, roots, path):
+    """Exports `roots` of `modules` to `path`, or to `path` with a batch
+    number for each batch of roots that fits one command line."""
+    budget = (os.sysconf("SC_ARG_MAX") - sum(len(k) + len(v) + 2 for k, v in os.environ.items())) // 2
+    budget -= sum(len(m) + 1 for m in modules) + 64
+    batches, cur, size = [], [], 0
+    for r in roots:
+        if cur and size + len(r) + 1 > budget:
+            batches.append(cur)
+            cur, size = [], 0
+        cur.append(r)
+        size += len(r) + 1
+    batches.append(cur)
+    files = []
+    for k, batch in enumerate(batches):
+        out = path if len(batches) == 1 else path.with_suffix(f".{k}.ndjson")
+        with open(out, "wb") as f:
+            status, text = run(f"leanexport {out.name} ({len(batch)} roots)", ["leanexport", *modules, "--", *batch], stdout=f)
+        if status != 0:
+            sys.stderr.write(text)
+            raise SystemExit(f"external-kernels: leanexport failed on {out}")
+        files.append(out)
+    return files
+
+
+def audit(path):
+    """The names an export declares, and those of its axioms."""
+    names, declared, axioms = {0: ()}, set(), set()
+    with open(path) as f:
+        for line in f:
+            rec = json.loads(line)
+            if "in" in rec:
+                if "str" in rec:
+                    names[rec["in"]] = names[rec["str"]["pre"]] + (rec["str"]["str"],)
+                else:
+                    names[rec["in"]] = names[rec["num"]["pre"]] + (rec["num"]["i"],)
+            elif "inductive" in rec:
+                for kind in ("types", "ctors", "recs"):
+                    declared |= {names[d["name"]] for d in rec["inductive"][kind]}
+            else:
+                for kind in ("axiom", "def", "thm", "opaque", "quot"):
+                    if kind in rec:
+                        declared.add(names[rec[kind]["name"]])
+                        if kind == "axiom":
+                            axioms.add(names[rec[kind]["name"]])
+    return declared, axioms
+
+
+def jobs():
+    return os.environ.get("RIND_PROVE_BUILD_THREADS") or os.environ.get("LEAN_NUM_THREADS") or "4"
+
+
+def nanoda(path, permitted, label):
+    config = path.with_suffix(".nanoda.json")
+    config.write_text(json.dumps({
+        "use_stdin": True,
+        "nat_extension": True,
+        "string_extension": True,
+        "permitted_axioms": sorted(render(a) for a in permitted),
+        "unpermitted_axiom_hard_error": True,
+        "num_threads": int(jobs()),
+        "print_success_message": True,
+    }))
+    with open(path) as f:
+        return run(f"nanoda_bin {label}", ["nanoda_bin", str(config)], stdin=f)
+
+
+def con_ron(path, label):
+    return run(f"con-ron {label}", ["con-ron", "--verified", f"--jobs={jobs()}", str(path)])
+
+
+NANODA_OK = re.compile(r"Checked [1-9][0-9]* declarations with no typechecker errors")
+CON_RON_OK = re.compile(r"^con-ron: accepted [1-9][0-9]* declarations \(--verified\)$", re.M)
+CON_RON_DECLINED = re.compile(r"^con-ron: declined: .*$", re.M)
+
+
+def check_group(group, allowed):
+    spec = json.loads(group.read_text())
+    want = {tuple(d) for d in spec["declarations"]}
+    if not want:
+        return "accepted"
+    log(f"group {group.stem}: {len(want)} declarations, {len(spec['roots'])} roots, from {' '.join(spec['modules'])}")
+    files = export(spec["modules"], spec["roots"], group.with_suffix(".ndjson"))
+    declared, axioms = set(), set()
+    for path in files:
+        d, a = audit(path)
+        declared |= d
+        axioms |= a
+    missing = want - declared
+    if missing:
+        raise SystemExit(f"external-kernels: group {group.stem}'s export lacks {len(missing)} of its declarations, such as {render(min(missing, key=str))}")
+    bad = axioms - allowed
+    if bad:
+        names = ", ".join(sorted(render(a) for a in bad))
+        raise SystemExit(f"external-kernels: group {group.stem}'s declarations rest on axioms no `#print axioms` in Rind/<Arch>/Axioms.lean pins: {names}")
+    custom = axioms - STANDARD
+    log(f"group {group.stem}: {len(declared)} declarations exported, axioms beyond Lean's own: {len(custom)}")
+    verdict = "accepted"
+    for path in files:
+        status, text = nanoda(path, axioms, path.name)
+        if status != 0 or not NANODA_OK.search(text):
+            sys.stderr.write(text[-4000:])
+            raise SystemExit(f"external-kernels: nanoda_bin did not accept {path}")
+        status, text = con_ron(path, path.name)
+        if status == 2 and CON_RON_DECLINED.search(text):
+            log(f"group {group.stem}: con-ron declined {path.name}: {CON_RON_DECLINED.search(text).group(0)}")
+            verdict = "declined"
+        elif status != 0 or not CON_RON_OK.search(text):
+            sys.stderr.write(text[-4000:])
+            raise SystemExit(f"external-kernels: con-ron did not accept {path}")
+    for path in files:
+        path.unlink()
+    return verdict
+
+
+def reject(module, decl, dir):
+    path = pathlib.Path(dir) / f"{module}.ndjson"
+    export([module], [decl], path)
+    status, text = nanoda(path, STANDARD, f"{module} (expecting a rejection)")
+    if status == 0 or "assertion failed" not in text:
+        sys.stderr.write(text[-4000:])
+        raise SystemExit(f"external-kernels: nanoda_bin did not reject {decl} of {module}")
+    status, text = con_ron(path, f"{module} (expecting a rejection)")
+    if status != 1 or not re.search(r"^con-ron: rejected: ", text, re.M):
+        sys.stderr.write(text[-4000:])
+        raise SystemExit(f"external-kernels: con-ron did not reject {decl} of {module}")
+
+
+def main():
+    toolchain = subprocess.run(["lean", "--print-prefix"], check=True, capture_output=True, text=True).stdout.strip()
+    # `leanexport` runs the `lean` on PATH, which must be this toolchain's.
+    os.environ["PATH"] = f"{toolchain}/bin:{os.environ['PATH']}"
+    # `leanexport` panics on a root it cannot find and still exits 0.
+    os.environ["LEAN_ABORT_ON_PANIC"] = "1"
+    args = sys.argv[1:]
+    if len(args) == 3 and args[0] == "--reject":
+        with tempfile.TemporaryDirectory() as dir:
+            reject(args[1], args[2], dir)
+        log(f"both kernels rejected {args[2]} of {args[1]}")
+        return 0
+    if len(args) != 1:
+        raise SystemExit("usage: admin/external-kernels <dir> | --reject <module> <declaration>")
+    groups = sorted(pathlib.Path(args[0]).glob("*.json"), key=lambda p: int(p.stem))
+    if not groups:
+        raise SystemExit(f"external-kernels: {args[0]} names no group")
+    allowed = STANDARD | pinned()
+    declined = [g.stem for g in groups if check_group(g, allowed) == "declined"]
+    if declined:
+        log(f"con-ron declined groups {' '.join(declined)}; every other check passed")
+        return 2
+    log(f"both kernels accepted all {len(groups)} groups")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

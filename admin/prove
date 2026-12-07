@@ -43,7 +43,8 @@
 # which armv7's restate, are about, as `dalek` below describes. After the
 # build, `lean` and a run of everything replay the declarations of rind's
 # own Lean modules through a fresh kernel, as `kernel_replay` below
-# describes. A run
+# describes, and with `RIND_PROVE_EXTERNAL_KERNELS=1` through the toolchain's
+# external kernels too, as `external_kernels` below describes. A run
 # of everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
@@ -124,6 +125,9 @@ if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
 fi
 out=.tmp/prove
 mkdir -p "$out"
+# Whether `lean` runs `external_kernels` below. Every key holds it, so a pass
+# without that check is never taken for one with it.
+external_kernels=${RIND_PROVE_EXTERNAL_KERNELS:-}
 tools=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
 
 # Prints the target triple of `arch` Linux: armv7's names its hard-float ABI.
@@ -669,7 +673,7 @@ result_key() {
     {
         echo "$shell"
         declare -f
-        declare -p hol_light_proofs hol_light_data
+        declare -p hol_light_proofs hol_light_data external_kernels
         set +o
         files_hash thirdparty/s2n-bignum .github/workflows/prove.yml .github/actions/nix .github/actions/prove
         rooted_hash "$@"
@@ -1200,6 +1204,7 @@ kernel_replay() {
     local dir=$PWD/../$out/kernel-replay roots libs modules
     rm -rf "$dir"
     mkdir -p "$dir"
+    [[ -z $external_kernels ]] || mkdir "$dir/roots"
     lake env lean -o "$dir/KernelReplayFixture.olean" KernelReplayFixture.lean
     if LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean KernelReplayFixture 2>"$dir/fixture.log"; then
         echo "admin/prove: the kernel replay accepted proofs/KernelReplayFixture.lean's unchecked theorem" >&2
@@ -1239,7 +1244,26 @@ PY
     mapfile -t modules <"$dir/modules"
     # Each of the replay's parallel chunks holds its own kernel caches: four
     # peaked at 8.7 GB, and more would not fit beside other work on a host.
-    LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean "${modules[@]}"
+    LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean \
+        ${external_kernels:+"--roots=$dir/roots"} "${modules[@]}"
+    if [[ -n $external_kernels ]]; then
+        external_kernels "$dir"
+    fi
+}
+
+# Re-checks the declarations the replay wrote for each of its groups through
+# the toolchain's two external kernels, `nanoda_bin` and `con-ron`, with an
+# audit of the axioms they rest on, as `admin/external-kernels` describes,
+# after checking both reject `proofs/KernelReplayFixture.lean`'s theorem.
+# Only `RIND_PROVE_EXTERNAL_KERNELS=1` turns it on, as the quest
+# `quest/m2/confidence/external-lean-kernels.md` waits for a `con-ron` that
+# checks the custom axioms the proofs pin rather than declining them: until
+# then it fails, after every other check passes, naming each group `con-ron`
+# declined. From `proofs/`, after `kernel_replay` wrote the groups.
+external_kernels() {
+    local dir=$1
+    LEAN_PATH=$dir lake env ../admin/external-kernels --reject KernelReplayFixture unchecked
+    lake env ../admin/external-kernels "$dir/roots"
 }
 
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:
@@ -3547,7 +3571,8 @@ rind_isa
 # release and checksum Cargo.lock pins, with the features rind's manifest
 # asks of it, and `dalek` checks below. So `lean`'s key hashes those, that pin
 # and those features, `dalek`'s scripts, this whole script, whose top-level
-# code runs the check, its vector programs, and the kernel replay, with the `prove` dev shell,
+# code runs the check, its vector programs, and the kernel replay and
+# external kernels, with the `prove` dev shell,
 # which holds the Lean toolchain's installer and Aeneas; `proofs/` pins the
 # toolchain and Mathlib.
 {
@@ -3556,7 +3581,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors has no key to save.
 if [[ ${#skipped[@]} -eq 0 ]]; then
-    result_shell=prove result_key lean admin/prove admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/kernel-replay.lean admin/external-kernels admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
