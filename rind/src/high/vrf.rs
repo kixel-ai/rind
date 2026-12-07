@@ -441,21 +441,21 @@ impl PublicKey {
                     p256_encode_to_curve(bytes, alpha).ok_or(Error::BadSignature)?;
                 let minus_c = p256::Scalar::from_bytes_reduced(c_bytes)?.neg();
                 // U = s * G - c * Y, and V = s * H - c * Gamma. No honest
-                // proof has either at infinity, whose encoding is not ptLen
-                // bytes, as the nonce is from 1 to n - 1.
+                // proof has either at infinity, as the nonce is from 1 to
+                // n - 1, but RFC 9381 still hashes its string there.
                 let u = point
                     .public_mul_base_add(&s, &minus_c)
-                    .ok_or(Error::BadSignature)?;
+                    .map(|u| u.to_compressed());
                 let v = p256::Point::public_mul_sum([(&h, &s), (&gamma, &minus_c)])
-                    .ok_or(Error::BadSignature)?;
+                    .map(|v| v.to_compressed());
                 let want = hash!(
                     Sha256Context,
                     &[P256_SUITE, CHALLENGE],
                     bytes,
                     &h_string,
                     gamma_string,
-                    &u.to_compressed(),
-                    &v.to_compressed(),
+                    p256_point_string(&u),
+                    p256_point_string(&v),
                     &[0],
                 );
                 match want[..CHALLENGE_LEN] == *c_bytes {
@@ -668,6 +668,18 @@ fn p256_nonce(x: &p256::Scalar, h_string: &[u8]) -> p256::Scalar {
     }
 }
 
+/// RFC 9381 5.5's `point_to_string` of a compressed point, `None` being the
+/// point at infinity: SEC 1 2.3.3's string, the one byte 0x00 at infinity.
+fn p256_point_string(point: &Option<[u8; p256::Point::COMPRESSED_BYTES]>) -> &[u8] {
+    match point {
+        Some(bytes) => bytes,
+        None => &SEC1_IDENTITY,
+    }
+}
+
+/// SEC 1 2.3.3's string of the point at infinity.
+const SEC1_IDENTITY: [u8; 1] = [0];
+
 /// RFC 9381 5.2's output, from `Gamma`'s encoding: the cofactor is 1.
 fn p256_proof_to_hash(gamma: &[u8; p256::Point::COMPRESSED_BYTES]) -> Output {
     let hash = hash!(Sha256Context, &[P256_SUITE, PROOF_TO_HASH], gamma, &[0]);
@@ -824,6 +836,51 @@ mod tests {
         ));
         assert_eq!(
             public_key.verify(&h(v.alpha), &proof).unwrap_err(),
+            Error::BadSignature
+        );
+    }
+
+    /// RFC 9381 5.3 hashes SEC 1's one-byte 0x00 for a `U` or `V` at
+    /// infinity. Under a known secret `x`, `Gamma = x * H` and `s = c * x`
+    /// put both there, and the challenge `c` over those strings, computed
+    /// with `sha2`, verifies; one over 33 zero bytes each does not.
+    #[test]
+    fn verifies_u_and_v_at_infinity() {
+        use sha2::{Digest, Sha256};
+
+        let v = &VECTORS[0];
+        let key = KeyPair::from_seed(v.algorithm, &h(v.secret_key)).unwrap();
+        let x = p256::Scalar::from_bytes_checked(&h(v.secret_key)).unwrap();
+        let pk = key.public_key().as_ref().to_vec();
+        let alpha = h(v.alpha);
+        let (hp, h_string) =
+            p256_encode_to_curve(pk.as_slice().try_into().unwrap(), &alpha).unwrap();
+        let gamma = hp.mul(&x).to_compressed();
+        let zero = p256::Scalar::from_bytes_reduced(&[0; 32]).unwrap();
+        let craft = |point_string: &[u8]| {
+            let c = Sha256::new()
+                .chain_update([P256_SUITE, CHALLENGE])
+                .chain_update(&pk)
+                .chain_update(h_string)
+                .chain_update(gamma)
+                .chain_update(point_string)
+                .chain_update(point_string)
+                .chain_update([0])
+                .finalize();
+            let c = &c[..CHALLENGE_LEN];
+            let s = p256::Scalar::from_bytes_reduced(c)
+                .unwrap()
+                .mul_add(&x, &zero);
+            [&gamma[..], c, &s.as_bytes()].concat()
+        };
+
+        let proof = craft(&[0]);
+        let output = key.public_key().verify(&alpha, &proof).unwrap();
+        assert_eq!(output.as_ref(), p256_proof_to_hash(&gamma).as_ref());
+
+        let proof = craft(&[0; p256::Point::COMPRESSED_BYTES]);
+        assert_eq!(
+            key.public_key().verify(&alpha, &proof).unwrap_err(),
             Error::BadSignature
         );
     }
