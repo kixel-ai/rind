@@ -330,6 +330,14 @@ theorem eq_of_chunks {α : Type} (n L : Nat) (l g : List α) (hl : l.length = L 
     rwa [Nat.div_add_mod' p n] at h1
   · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
 
+theorem bv_cat (x y : List U8) : bv (x ++ y) = bv x ++ bv y := List.map_append
+
+/-- A chunk inside a prefix is the whole list's. -/
+theorem chunk_take {α : Type} (n c m : Nat) (l : List α) (h : c * n + n ≤ m) :
+    chunk n c (l.take m) = chunk n c l := by
+  unfold chunk
+  rw [List.drop_take, List.take_take, Nat.min_eq_left (by omega)]
+
 theorem bv_slice_chunk (pk : List U8) (n c a b : Nat) (ha : a = c * n)
     (hb : b = (c + 1) * n) : bv (pk.slice a b) = chunk n c (bv pk) := by
   subst ha hb

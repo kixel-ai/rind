@@ -120,17 +120,20 @@ theorem setTreeIndex_adrs (l t ty kp c i x : Nat) :
     setTreeIndex (adrs l t ty kp c i) x = adrs l t ty kp c x :=
   setHashAddress_adrs l t ty kp c i x
 
+/-- `Address::copy_subtree`'s result: the layer and tree of the source, the
+rest of the destination. -/
+theorem copySubtree_adrs (l t ty kp c i l' t' ty' kp' c' i' : Nat) :
+    (adrs l t ty kp c i).take 16 ++ (adrs l' t' ty' kp' c' i').drop 16 = adrs l t ty' kp' c' i' := by
+  simp [adrs, List.take_append, List.drop_append]
+
 /-- `Address::copy_keypair`'s result: the layer, tree, and key pair of the
 source, the type and lower fields of the destination. -/
 theorem copyKeypair_adrs (l t ty kp c i l' t' ty' kp' c' i' : Nat) :
     put ((adrs l t ty kp c i).take 16 ++ (adrs l' t' ty' kp' c' i').drop 16) 20
       (((adrs l t ty kp c i).drop 20).take 4) = adrs l t ty' kp c' i' := by
-  have h1 : (adrs l t ty kp c i).take 16 ++ (adrs l' t' ty' kp' c' i').drop 16 =
-      adrs l t ty' kp' c' i' := by
-    simp [adrs, List.take_append, List.drop_append]
   have h2 : ((adrs l t ty kp c i).drop 20).take 4 = toByte kp 4 := by
     simp [adrs, List.drop_append]
-  rw [h1, h2]
+  rw [copySubtree_adrs, h2]
   exact setKeyPairAddress_adrs l t ty' kp' c' i' kp
 
 theorem getKeyPairAddress_adrs (l t ty kp c i : Nat) :

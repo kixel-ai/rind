@@ -21,8 +21,6 @@ open mid.slhdsa SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaChains
 private theorem lift_eq_spec {α : Type} (x : α) : lift x ⦃ y => y = x ⦄ := by
   simp only [lift, WP.spec_ok]
 
-private theorem bv_cat (x y : List U8) : bv (x ++ y) = bv x ++ bv y := List.map_append
-
 /-- The sibling of leaf `leaf`'s ancestor at height `h`: its authentication
 path's node there. -/
 def sib (leaf h : Nat) : Nat := (leaf / 2 ^ h) ^^^ 1

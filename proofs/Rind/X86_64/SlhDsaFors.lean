@@ -359,8 +359,6 @@ theorem length_forsBlock (P : Params) (hn : P.n ≤ 32) (md skSeed pkSeed ADRS :
   rw [length_flatMap_range _ P.n P.a (fun j _ => length_forsNode P hn _ _ _ _ _)]
   ring
 
-private theorem bv_cat (x y : List U8) : bv (x ++ y) = bv x ++ bv y := List.map_append
-
 private theorem bv_slice_zero_take (n : Nat) (a : Std.Array U8 32#usize) :
     bv (a.val.take n) = nodeBytes n a := by
   simp [bv, nodeBytes, List.map_take]
@@ -545,11 +543,6 @@ private theorem sign_loop1_spec {X PK SK : Type} (inst : mid.slhdsa.Params X PK 
       rw [hst] at hblk' hrts'
       exact ⟨hsgl, hblk', hrts'⟩
   · exact ⟨he, hs, rfl, hta, hlv, hska, hblk, hroots⟩
-
-private theorem chunk_take {α : Type} (n c m : Nat) (l : List α) (h : c * n + n ≤ m) :
-    chunk n c (l.take m) = chunk n c l := by
-  unfold chunk
-  rw [List.drop_take, List.take_take, Nat.min_eq_left (by omega)]
 
 /-- FIPS 205's `fors_sign` of `md` under the key pair `fors_addr` names,
 written to `sig`, and the FORS public key, which `fors_pkFromSig` recovers

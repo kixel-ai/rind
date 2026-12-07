@@ -104,12 +104,6 @@ private theorem adrs_tree_hi (l t ty kp c i : Nat) (ht : t < 2 ^ 64) :
   simp [toByte, List.range_succ]
   exact ⟨hz _ (by omega), hz _ (by omega), hz _ (by omega), hz _ (by omega)⟩
 
-/-- `Address::copy_subtree`'s result: the layer and tree of the source, the
-rest of the destination. -/
-private theorem copySubtree_adrs (l t ty kp c i l' t' ty' kp' c' i' : Nat) :
-    (adrs l t ty kp c i).take 16 ++ (adrs l' t' ty' kp' c' i').drop 16 = adrs l t ty' kp' c' i' := by
-  simp [adrs, List.take_append, List.drop_append]
-
 /-! ## The hypertree -/
 
 /-- The parameter bounds the hypertree's arithmetic needs, which every FIPS
