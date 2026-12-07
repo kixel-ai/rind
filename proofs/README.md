@@ -1201,11 +1201,15 @@ none, do not.
   `admin/prove lean` checks. `Post4xProof` proves `bn_post4x_internal`
   (`bn_post4x_internal_correct`, `constant_time`), `bn_postx4x_internal`'s
   result by `not` and `and` rather than `andn`. `Power5Proof`
-  (`bn_power5_correct_of`) proves the routine as `bn_powerx5_correct` states
+  (`bn_power5_correct`) proves the routine as `bn_powerx5_correct` states
   it, for a width below `2^27`, since its prologue's `lea` of `24k` is
-  32-bit, and `np`'s words ending below the top of the address space, given
-  its multiplication's contract (`Mul4xInternalSpec`: `mulx4xi`'s, but `8k`
-  in `r9` and `n0`'s address in `r8`), which nothing proves yet; `Power5Head`
+  32-bit, and `np`'s words ending below the top of the address space.
+  Its multiplication meets the contract `Mul4xInternalSpec` states
+  (`mulx4xi`'s, but `8k` in `r9` and `n0`'s address in `r8`;
+  `Mul4xiProof`, `internal_correct`): `Mul4xiAsm` proves its setup and
+  gathers, `Mul4xiMul` its blocks, and `Mul4xiPass` its passes on
+  `bn_mul4x_mont`'s words and invariants, with `t` one word up the frame
+  and its top bit in `rdi`; it closes on `Mulx4xiArith`. `Power5Head`
   reuses `Powerx5Head`'s frame and walk through `head_ok_of`, and
   `Power5Tail` and `Power5Square` prove the blocks and the squares.
 

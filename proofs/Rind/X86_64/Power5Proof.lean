@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Power5Square
 public import Rind.X86_64.Mul4xInternalSpec
+public import Rind.X86_64.Mul4xiProof
 public import Rind.X86_64.Powerx5Proof
 @[expose] public section
 
@@ -11,7 +12,7 @@ open rind.x86_64.sqrx8xmont hiding spIte offOf fpOf off_eq setupTrace setup_ok f
 set_option linter.unusedSimpArgs false
 
 /-!
-# rind's `bn_power5`, given its multiplication's contract
+# rind's `bn_power5`, proven
 
 `correct`: the routine `RindIsa/X86_64/Power5.lean` gives as `prog`, which `admin/prove lean` checks is the
 machine code of rind's naked function `low::x86_64::mont_exp::bn_power5` as rind's Linux release build emits it,
@@ -21,7 +22,7 @@ run in rind's extension of VG's x86_64 model from a state `Pre` holds of, termin
 and `np`'s words ending below the top of the address space, as `bn_sqr8x_internal` needs.
 
 It squares five times by the proven `bn_sqr8x_internal` and `bn_post4x_internal` (`Power5Square`), and multiplies
-by `bn_mul4x_internal` through its contract (`mul4xi.Internal`), which nothing proves yet. Every theorem rests only
+by `bn_mul4x_internal` through its contract (`mul4xi.Internal`), which `Mul4xiProof` proves. Every theorem rests only
 on Lean's three axioms.
 -/
 
@@ -425,3 +426,19 @@ end rind.x86_64.power5
 /-- info: 'rind.x86_64.power5.bn_power5_correct_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.x86_64.power5.bn_power5_correct_of
+
+namespace rind.x86_64.power5
+
+/-- The routine raises `ap` to the 32nd and multiplies by the table's entry `power`, in Montgomery form, keeping what
+the System V ABI requires; its trace depends only on its arguments, the stack pointer, and the static's address;
+and some state meets its precondition. -/
+theorem bn_power5_correct :
+    (∀ s, Pre s → ∃ t s', Exec I Rind.X86_64.Power5.prog s t s' ∧ Post s s') ∧
+      ConstantTime I Pre Pub Rind.X86_64.Power5.prog ∧ ∃ s, Pre s :=
+  bn_power5_correct_of mul4xi.mT mul4xi.internal_correct
+
+end rind.x86_64.power5
+
+/-- info: 'rind.x86_64.power5.bn_power5_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.x86_64.power5.bn_power5_correct
