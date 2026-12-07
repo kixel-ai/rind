@@ -1,8 +1,12 @@
-import Rind.Mcu.ChaChaWitnesses
-import Rind.Mcu.HashWitnesses
-import Rind.Mcu.Sha512
-import Rind.Mcu.HmacApi
-import Rind.Mcu.ChaCha20
+module
+import all Rind.FunsExternal
+import all Rind.Mcu.FunsExternal
+public import Rind.Mcu.ChaChaWitnesses
+public import Rind.Mcu.HashWitnesses
+public import Rind.Mcu.Sha512
+public import Rind.Mcu.HmacApi
+public import Rind.Mcu.ChaCha20
+@[expose] public section
 open rind.mcu
 
 set_option rind.requireWitness true

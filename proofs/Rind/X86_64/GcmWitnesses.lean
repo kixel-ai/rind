@@ -1,6 +1,8 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.AesGcmApi
-import Rind.X86_64.GcmKey
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.AesGcmApi
+public import Rind.X86_64.GcmKey
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale
 namespace rind.x86_64.witness

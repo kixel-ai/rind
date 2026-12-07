@@ -1,5 +1,7 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.XWing
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.XWing
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM
 open scoped Spec.Notations
@@ -80,7 +82,7 @@ theorem xwingEncapsulateOf {o} (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o) (hl
 
 private abbrev seed := arr (Std.Array.repeat 32#usize 0#u8)
 
-private theorem decapKey (X : Nat → Nat → Nat) :
+private theorem decapKey (X : Nat → Nat) :
     ∃ k, Expands mlkem X holds k seed := by
   let e := rind.spec.xwing.expandDecapsulationKey X seed
   let b := asArray 32#usize e.skX
@@ -91,7 +93,7 @@ private theorem decapKey (X : Nat → Nat → Nat) :
     by rw [hlimbs, hb, arr_asArray], arr_asArray _ _⟩
 
 theorem xwingPublicKey (h : Runs) : hypotheses_of% xwing_public_key := by
-  let X := cpuX25519 none
+  let X := cpuX25519Base none
   obtain ⟨k, hk⟩ := decapKey X
   have hp : PublicHolds mlkem holds Eq := by
     constructor
@@ -103,7 +105,7 @@ theorem xwingPublicKey (h : Runs) : hypotheses_of% xwing_public_key := by
 
 private theorem xwingDecapsulateOf {o} (h : Runs) (h3 : RunsSha3) (hl : CurveIfmaLadder o) :
     hypotheses_of% xwing_decapsulate := by
-  obtain ⟨k, hk⟩ := decapKey (cpuX25519 o)
+  obtain ⟨k, hk⟩ := decapKey (cpuX25519Base o)
   have hc : CiphertextHolds mlkem Eq := by
     intro s hs
     change ok (if h : s.length = 1088 then some (MlKemCoding.toVec 1088 s.val h) else none) ⦃ _ => _ ⦄
@@ -118,7 +120,7 @@ private theorem xwingDecapsulateOf {o} (h : Runs) (h3 : RunsSha3) (hl : CurveIfm
 -- BEGIN x86_64
 theorem xwingDecapsulate (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma) (ha : NoAvxIfma) :
     hypotheses_of% xwing_decapsulate :=
-  xwingDecapsulateOf (o := none) h h3 ⟨hc, fun _ => ha⟩
+  xwingDecapsulateOf (o := none) h h3 ⟨hc, fun _ => ⟨none, ha⟩⟩
 -- END x86_64
 
 /- BEGIN aarch64

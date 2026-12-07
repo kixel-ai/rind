@@ -1,4 +1,6 @@
-import Rind.Aarch64.Sha256Hw
+module
+public import Rind.Aarch64.Sha256Hw
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -61,8 +63,8 @@ theorem sha1_compress_padded_spec (hb : Sha1Blocks) (P : List U8) (state : Std.A
   step with split_tail_spec (N := 64#usize) (L := 8#usize) message (by decide) (by scalar_tac)
     (by decide) as ⟨bl, re, hs1, hs2, hs3, hs4⟩
   exact compress_tail_spec low.aarch64.sha1.sha1_compress_blocks (Absorbed sha1.compress sha1.H0)
-    (P.length + message.length + 9 + 64)
-    (fun p s b hR hl _ => by
+    (P.length + message.length + 9 + 64) Usize.max
+    (fun p s b hR hl _ _ => by
       apply WP.spec_mono (hb.sha1 s b hl)
       intro h' hh
       exact absorbed_append hR hl hh)
@@ -71,6 +73,7 @@ theorem sha1_compress_padded_spec (hb : Sha1Blocks) (P : List U8) (state : Std.A
         have h8 : (8#usize).val = 8 := by simp
         have := padZeros_lt (64#usize).val (8#usize).val message.length (by omega)
         omega)
+    (by scalar_tac) message.property
 
 /-- SHA-256's padded last blocks. -/
 theorem sha256_compress_padded_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U32 8#usize)
@@ -95,8 +98,8 @@ theorem sha256_compress_padded_spec (hb : Sha256Blocks) (P : List U8) (state : S
           (P ++ message.val ++ [128#u8] ++ List.replicate (padZeros 64 8 message.length) 0#u8 ++
             length.val) h' ⦄ :=
     fun blocks rest hs => compress_tail_spec low.aarch64.sha256.sha256_compress_blocks
-      (Absorbed sha256.compress sha256.H0) (P.length + message.length + 9 + 64)
-      (fun p s b hR hl _ => by
+      (Absorbed sha256.compress sha256.H0) (P.length + message.length + 9 + 64) Usize.max
+      (fun p s b hR hl _ _ => by
         apply WP.spec_mono (hb.sha256 s b hl)
         intro h' hh
         exact absorbed_append hR hl hh)
@@ -105,6 +108,7 @@ theorem sha256_compress_padded_spec (hb : Sha256Blocks) (P : List U8) (state : S
           have h8 : (8#usize).val = 8 := by simp
           have := padZeros_lt (64#usize).val (8#usize).val message.length (by omega)
           omega)
+      (by scalar_tac) message.property
   unfold low.aarch64.sha256.sha256_compress_padded
   step with split_tail_spec (N := 64#usize) (L := 8#usize) message (by decide) (by scalar_tac)
     (by decide) as ⟨bl, re, hs1, hs2, hs3, hs4⟩

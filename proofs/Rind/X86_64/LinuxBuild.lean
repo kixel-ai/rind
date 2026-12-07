@@ -1,4 +1,6 @@
-import Rind.X86_64.FunsExternal
+module
+public import Rind.X86_64.FunsExternal
+@[expose] public section
 
 /-!
 # rind's Linux build

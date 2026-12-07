@@ -1,7 +1,9 @@
-import Rind.HypothesisWitness
-import Rind.Armv7.Ed25519
-import Rind.Armv7.Sha256Entry
-import Rind.Armv7.X25519
+module
+public import Rind.HypothesisWitness
+public import Rind.Armv7.Ed25519
+public import Rind.Armv7.Sha256Entry
+public import Rind.Armv7.X25519
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.armv7.witness

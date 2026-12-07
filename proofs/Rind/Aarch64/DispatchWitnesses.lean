@@ -1,7 +1,9 @@
-import Rind.Aarch64.HashWitnesses
-import Rind.Aarch64.HkdfAead
-import Rind.Aarch64.PointSelect
-import Rind.Aarch64.Sha256x4
+module
+public import Rind.Aarch64.HashWitnesses
+public import Rind.Aarch64.HkdfAead
+public import Rind.Aarch64.PointSelect
+public import Rind.Aarch64.Sha256x4
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
 

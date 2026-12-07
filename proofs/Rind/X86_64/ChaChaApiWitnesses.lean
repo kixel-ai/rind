@@ -1,19 +1,18 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.ChaCha20Poly1305
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.ChaCha20Poly1305
+public import Rind.X86_64.ChaChaDispatchWitnesses
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
 
-private abbrev Entry := ∃ e, low.entry.Entry.new_secret = ok e
-private abbrev Held := low.entry.Entry.assert_held = ok ()
-
 -- BEGIN x86_64
-private abbrev Sse41 := ∃ s, low.x86_64.cpu.HaveSse41.check = ok s
-private abbrev SealIfma := ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t)
-private abbrev OpenIfma := ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = ok (some t)
+abbrev SealIfma := ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t)
+abbrev OpenIfma := ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = ok (some t)
 
-private abbrev SealFacts := Entry ∧ Held ∧ Sse41 ∧ SealIfma
-private abbrev OpenFacts := Entry ∧ Held ∧ Sse41 ∧ OpenIfma
+abbrev SealFacts := Entry ∧ Held ∧ Sse41 ∧ SealIfma
+abbrev OpenFacts := Entry ∧ Held ∧ Sse41 ∧ OpenIfma
 
 private theorem sealsZero (h : SealFacts) : Seals 0 := by
   obtain ⟨he, hh, hs, t, ht⟩ := h
@@ -29,10 +28,8 @@ private theorem opensZero (h : OpenFacts) : Opens 0 := by
 -- END x86_64
 
 /- BEGIN aarch64
-private abbrev SomeSve2 := ∃ t, low.x86_64.cpu.HaveSve2.check = ok (some t)
-
-private abbrev SealFacts := Entry ∧ Held ∧ SomeSve2
-private abbrev OpenFacts := SealFacts
+abbrev SealFacts := Entry ∧ Held ∧ SomeSve2
+abbrev OpenFacts := SealFacts
 
 private theorem sealsZero (h : SealFacts) : Seals 0 := by
   obtain ⟨he, hh, t, ht⟩ := h

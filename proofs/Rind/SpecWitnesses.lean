@@ -1,6 +1,8 @@
-import Rind.HypothesisWitness
-import Rind.Der.EcdsaSig
-import Rind.RistrettoCodec
+module
+public import Rind.HypothesisWitness
+public import Rind.Der.EcdsaSig
+public import Rind.RistrettoCodec
+@[expose] public section
 
 open Aeneas.Std rind.spec
 

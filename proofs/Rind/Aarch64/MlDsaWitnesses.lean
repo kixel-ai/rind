@@ -1,5 +1,7 @@
-import Rind.HypothesisWitness
-import Rind.Aarch64.MlDsaRoutines
+module
+public import Rind.HypothesisWitness
+public import Rind.Aarch64.MlDsaRoutines
+@[expose] public section
 
 open Aeneas Aeneas.Std rind.aarch64.MlDsaRoutines
 namespace rind.aarch64.witness

@@ -1,6 +1,8 @@
-import Rind.Xmd.Refinement
-import Rind.HypothesisWitness
-import Rind.X86_64.Sha512
+module
+public import Rind.Xmd.Refinement
+public import Rind.HypothesisWitness
+public import Rind.X86_64.Sha512
+@[expose] public section
 
 /-!
 # RFC 9380 over the translated SHA-2 contexts
@@ -65,15 +67,15 @@ private theorem xmdContract {C : Type} {B L : Usize}
     simpa only [WP.spec_ok, bv_ofBv] using hd
 
 open mid.sha2 in
-def sha256Xmd :=
+@[no_expose] def sha256Xmd :=
   xmdOps Sha256Context.BLOCK_SZ Sha256Context.new Sha256Context.update Sha256Context.finish
 
 open mid.sha2 in
-def sha384Xmd :=
+@[no_expose] def sha384Xmd :=
   xmdOps Sha512Context.BLOCK_SZ Sha384Context.new Sha384Context.update Sha384Context.finish
 
 open mid.sha2 in
-def sha512Xmd :=
+@[no_expose] def sha512Xmd :=
   xmdOps Sha512Context.BLOCK_SZ Sha512Context.new Sha512Context.update Sha512Context.finish
 
 /-- The SHA-256 hash limit, capped at the modeled slice length limit. -/
@@ -87,6 +89,16 @@ private theorem xmdSha256Limit_small : 321 ≤ xmdSha256Limit := by
     simp [xmdSha256Limit, maxInput, h, U32.max_eq, U64.max_eq]
 
 private theorem xmdSha512Limit_small : 321 ≤ xmdSha512Limit := by
+  rcases Usize.bounds_eq with h | h <;>
+    simp [xmdSha512Limit, h, U32.max_eq, U64.max_eq]
+
+/-- Every 32-bit length fits the SHA-256 hash limit on either word size. -/
+theorem xmdSha256Limit_u32 : 2 ^ 32 - 1 ≤ xmdSha256Limit := by
+  rcases Usize.bounds_eq with h | h <;>
+    simp [xmdSha256Limit, maxInput, h, U32.max_eq, U64.max_eq]
+
+/-- Every 32-bit length fits the SHA-384 and SHA-512 limit on either word size. -/
+theorem xmdSha512Limit_u32 : 2 ^ 32 - 1 ≤ xmdSha512Limit := by
   rcases Usize.bounds_eq with h | h <;>
     simp [xmdSha512Limit, h, U32.max_eq, U64.max_eq]
 

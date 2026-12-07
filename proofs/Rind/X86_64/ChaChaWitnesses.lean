@@ -1,5 +1,7 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.ChaCha20
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.ChaCha20
+@[expose] public section
 
 open Aeneas Aeneas.Std
 namespace rind.x86_64.witness

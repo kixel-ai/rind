@@ -1,13 +1,17 @@
-import Rind.Portable.RsaWitnesses
-import Rind.Portable.ChaChaWitnesses
-import Rind.Portable.HashWitnesses
-import Rind.Portable.KdfWitnesses
-import Rind.Portable.Sha3Witnesses
-import Rind.Portable.Sha512
-import Rind.Portable.Pbkdf2
-import Rind.Portable.ChaCha20
-import Rind.Portable.Sha3
-import Rind.Portable.RsaDispatch
+module
+import all Rind.FunsExternal
+import all Rind.Portable.FunsExternal
+public import Rind.Portable.RsaWitnesses
+public import Rind.Portable.ChaChaWitnesses
+public import Rind.Portable.HashWitnesses
+public import Rind.Portable.KdfWitnesses
+public import Rind.Portable.Sha3Witnesses
+public import Rind.Portable.Sha512
+public import Rind.Portable.Pbkdf2
+public import Rind.Portable.ChaCha20
+public import Rind.Portable.Sha3
+public import Rind.Portable.RsaDispatch
+@[expose] public section
 open rind.portable
 
 set_option rind.requireWitness true

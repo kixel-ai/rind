@@ -1,7 +1,9 @@
-import Rind.X86_64.CurveWitnesses
-import Rind.X86_64.HashWitnesses
-import Rind.X86_64.P256Signature
-import Rind.X86_64.P384Signature
+module
+public import Rind.X86_64.CurveWitnesses
+public import Rind.X86_64.HashWitnesses
+public import Rind.X86_64.P256Signature
+public import Rind.X86_64.P384Signature
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
@@ -18,7 +20,7 @@ private def montCoords (n p : Nat) (g : nist.Point) : List U64 :=
   let words a := (List.range n).map fun i => (⟨BitVec.ofNat 64 (((a <<< (64 * n)) % p) >>> (64 * i))⟩ : U64)
   words x ++ words y
 
-private abbrev EncodedCache := ∃ c, low.generic.reuse_cache.ReuseCache.new
+abbrev EncodedCache := ∃ c, low.generic.reuse_cache.ReuseCache.new
   high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c
 private theorem p256KeyPair (hc : EncodedCache) (hp : CacheNew) : ∃ kp, EcdsaKeyPairOf kp 1 := by
   obtain ⟨c, _⟩ := hc
@@ -76,7 +78,7 @@ theorem p384EcdsaPublic (hc : EncodedCache) (hp : P384.CacheNew) : hypotheses_of
   obtain ⟨kp, hkp⟩ := p384KeyPair hc hp
   exact ⟨kp, 1, hkp, trivial⟩
 
-private abbrev P256VgCheck := ∃ t, low.x86_64.p256_vg.P256.check = ok (some t)
+abbrev P256VgCheck := ∃ t, low.x86_64.p256_vg.P256.check = ok (some t)
 
 private theorem p256NoCache (h : P256VgCheck) : P256.VerifyCached := by
   obtain ⟨t, ht⟩ := h
@@ -110,7 +112,7 @@ theorem p256EcdsaNewAsn1 (h : Runs) (hv : P256VgCheck)
   p256EcdsaNew h hv hp hs hn
 
 -- BEGIN x86_64
-private abbrev P384VgCheck := ∃ t, low.x86_64.p384_vg.Verify.check = ok (some t)
+abbrev P384VgCheck := ∃ t, low.x86_64.p384_vg.Verify.check = ok (some t)
 
 private theorem p384NoCache (h : P384VgCheck) : P384.VerifyCached := by
   obtain ⟨t, ht⟩ := h

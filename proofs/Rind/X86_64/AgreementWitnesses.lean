@@ -1,8 +1,10 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.P256
-import Rind.X86_64.P384Keygen
-import Rind.X86_64.Ed25519
-import Rind.X86_64.X25519
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.P256
+public import Rind.X86_64.P384Keygen
+public import Rind.X86_64.Ed25519
+public import Rind.X86_64.X25519
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.vale
 namespace rind.x86_64.witness
@@ -67,7 +69,7 @@ private abbrev privateKey : high.agreement.Keyed high.agreement.X25519Curve mid.
 
 theorem x25519Agree (h : Runs) (hc : NoCurveIfma) (ha : NoAvxIfma) : hypotheses_of% x25519_agree := by
   let pk : high.agreement.PublicKey := ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
-  exact ⟨none, h, ⟨hc, fun _ => ha⟩, ⟨.X25519 privateKey, pk⟩, privateKey, rfl,
+  exact ⟨none, h, ⟨hc, fun _ => ⟨none, ha⟩⟩, ⟨.X25519 privateKey, pk⟩, privateKey, rfl,
     (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
 
 theorem x25519Public (hc : ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok (some t)) :

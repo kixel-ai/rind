@@ -1,10 +1,13 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.Ed25519Verify
-import Rind.X86_64.X25519Bytes
-import Rind.VgCurve25519
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.Ed25519Verify
+public import Rind.X86_64.X25519Bytes
+public import Rind.VgCurve25519
 -- BEGIN x86_64
-import Rind.X86_64.Ed25519Ifma
+public import Rind.X86_64.Ed25519Ifma
+public import Rind.X86_64.Ed25519AvxIfma
 -- END x86_64
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.vale
 namespace rind.x86_64.witness
@@ -50,7 +53,7 @@ theorem edPublic : hypotheses_of% ed25519_key_pair_public_key := by
 
 -- BEGIN x86_64
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
-private abbrev Ifma := ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok (some t)
+abbrev Ifma := ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok (some t)
 
 theorem ed25519Parse (h : Runs) (hm : Msm.MsmS2n) (hs : RunsSha512) (hc : NoCurveIfma) (ha : NoAvxIfma) :
     hypotheses_of% ed25519_public_key_new :=
@@ -97,6 +100,12 @@ theorem edSignIfma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_sign_ifma := 
 theorem edPublicIfma (hc : Ifma) : hypotheses_of% ed25519_key_pair_public_key_ifma := by
   obtain ⟨kp, hk⟩ := keyPair hc
   exact ⟨kp, seed.val, hk, trivial⟩
+
+theorem ed25519ParseAvxIfma (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+    (hc : NoCurveIfma) (ha : ∃ t, low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok (some t)) :
+    hypotheses_of% ed25519_public_key_new_avx_ifma := by
+  obtain ⟨t, ht⟩ := ha
+  exact ⟨h, held, hc, t, ht, bytes 32#usize, trivial⟩
 
 theorem edVerifyIfma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_key_pair_verify_ifma := by
   obtain ⟨kp, hk⟩ := keyPair hc

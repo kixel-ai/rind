@@ -1,6 +1,8 @@
-import Rind.HypothesisWitness
-import Rind.Aarch64.AesCipher
-import Rind.Aarch64.AesModesApi
+module
+public import Rind.HypothesisWitness
+public import Rind.Aarch64.AesCipher
+public import Rind.Aarch64.AesModesApi
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale
 namespace rind.aarch64.witness
@@ -50,7 +52,7 @@ theorem aesCtrApi (h : RunsAesHw) : hypotheses_of% aes_ctr_apply_keystream_spec 
   have valid : aesBytes.length = 4 * nk .AES_128 ∧ 1 ≤ (32#u8).val ∧ (32#u8).val ≤ 128 := by decide
   rw [ite_eq_left valid] at hc
   obtain ⟨c, -, hc⟩ := hc
-  exact ⟨h, trivial, .AES_128, keyBytes, 32, c, hc, block, empty, trivial⟩
+  exact ⟨h, trivial, trivial, .AES_128, keyBytes, 32, c, hc, block, empty, trivial⟩
 
 theorem aesCbcEncryptBlocks (h : RunsAesHw) : hypotheses_of% aes_cbc_encrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := modeKey h
@@ -58,7 +60,7 @@ theorem aesCbcEncryptBlocks (h : RunsAesHw) : hypotheses_of% aes_cbc_encrypt_blo
 
 theorem aesCbcDecryptBlocks (h : RunsAesHw) : hypotheses_of% aes_cbc_decrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := modeDecKey h
-  exact ⟨h, trivial, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, empty, trivial⟩
+  exact ⟨h, trivial, trivial, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, empty, trivial⟩
 
 theorem aesCbcDecryptApi (h : RunsAesHw) : hypotheses_of% aes_cbc_decrypting_key_decrypt_spec :=
   aesCbcDecryptBlocks h

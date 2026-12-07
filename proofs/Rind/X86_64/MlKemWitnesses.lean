@@ -1,6 +1,8 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.MlKemCbd
-import Rind.X86_64.MlKemGeneric
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.MlKemCbd
+public import Rind.X86_64.MlKemGeneric
+@[expose] public section
 
 open Aeneas Aeneas.Std Spec Spec.MLKEM rind.spec.mlkem
 
@@ -11,9 +13,7 @@ private abbrev zeroCoeffs := Array.repeat 256#usize 0#i16
 private theorem holdsZero : MlKemCoding.Holds 0 3328 256 zeroCoeffs.val 0 := by
   intro i hi
   rw [Array.repeat_val, List.getElem!_replicate _ (show i < (256#usize).val from hi)]
-  simp
-  change 0 = (Vector.replicate 256 (0 : Zq))[i]!
-  simp [getElem!_pos, hi]
+  simp [Vector.getElem!_replicate, hi]
 
 theorem mlkemDecompress : hypotheses_of% MlKemCoding.decompress_spec :=
   ⟨4#usize, 128#usize, by decide, by decide, Array.repeat 128#usize 0#u8, zeroCoeffs, trivial⟩
@@ -28,7 +28,7 @@ theorem mlkemCbd3 : hypotheses_of% MlKemCoding.sample_cbd3_spec :=
   ⟨η₁ .ML_KEM_512, rfl, Array.repeat 192#usize 0#u8, zeroCoeffs, trivial⟩
 
 theorem mlkemSample (h : RunsSha3) : hypotheses_of% MlKemCbd.sample_poly_cbd_spec :=
-  ⟨h, Array.repeat 32#usize 0#u8, 0#u8, (Array.repeat 1#usize zeroCoeffs).to_slice,
+  ⟨h, 2#usize, η₂, 2, rfl, rfl, Array.repeat 32#usize 0#u8, 0#u8, (Array.repeat 1#usize zeroCoeffs).to_slice,
     (Array.repeat 0#usize zeroCoeffs).to_slice, by decide, trivial⟩
 
 -- BEGIN x86_64

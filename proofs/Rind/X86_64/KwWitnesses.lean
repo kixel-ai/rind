@@ -1,5 +1,7 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.AesKw
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.AesKw
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale
 namespace rind.x86_64.witness

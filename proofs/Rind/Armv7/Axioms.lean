@@ -1,17 +1,25 @@
-import Rind.Armv7.RngWitnesses
-import Rind.Armv7.ChaChaWitnesses
-import Rind.Armv7.ChaCha20
-import Rind.Armv7.ChaCha20Cipher
-import Rind.Armv7.ChaCha20Poly1305Api
-import Rind.Armv7.ChaCha20Poly1305
-import Rind.Armv7.HaclPoly1305Buffer
-import Rind.Armv7.X25519
-import Rind.Armv7.Ed25519
-import Rind.Armv7.AesNohwKey
-import Rind.Armv7.GcmKey
-import Rind.Armv7.GhashNeon
-import Rind.Armv7.DigestApi
-import Rind.Armv7.Poly1305Mac
+module
+import all Rind.FunsExternal
+import all Rind.Armv7.FunsExternal
+public import Rind.Armv7.RngWitnesses
+public import Rind.Armv7.DigestWitnesses
+public import Rind.Armv7.ChaChaWitnesses
+public import Rind.Armv7.ChaCha20
+public import Rind.Armv7.ChaCha20Api
+public import Rind.Armv7.ChaCha20Cipher
+public import Rind.Armv7.ChaCha20Poly1305Api
+public import Rind.Armv7.ChaCha20Poly1305
+public import Rind.Armv7.XChaCha20Poly1305
+public import Rind.Armv7.HaclPoly1305Buffer
+public import Rind.Armv7.X25519
+public import Rind.Armv7.Ed25519
+public import Rind.Armv7.AesNohwKey
+public import Rind.Armv7.GcmKey
+public import Rind.Armv7.GhashNeon
+public import Rind.Armv7.DigestApi
+public import Rind.Armv7.Poly1305Mac
+public import Rind.Armv7.ChaChaCipherWitnesses
+@[expose] public section
 open rind.armv7
 
 set_option rind.requireWitness true
@@ -22,7 +30,7 @@ Ed25519's rest on `Rind.Armv7.Dalek`'s restatements of Beneficial AI
 Foundation's theorems about the curve25519-dalek functions they call,
 X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
 proof of BoringSSL's NEON ladder too, and Ed25519's on
-`Rind.Armv7.Sha512Entry`'s of aws-lc's NEON SHA-512 routine. The SHA-256
+`Rind.Armv7.Sha512Entry`'s of aws-lc's integer and NEON SHA-512 routines. The SHA-256
 dispatch rests on `Rind.Armv7.Sha256Entry`'s restatements of
 `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`.
 The public digest proofs use the same restatements. The AES and GHASH
@@ -52,14 +60,21 @@ axioms are below. A change here is a change to the trust base.
 #guard_msgs in
 #check_witness sha256_compress_blocks_spec using witness.sha256Compress
 
+/-- info: rind.armv7.witness.chachaCtr32 witnesses rind.armv7.chacha.ctr32_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha.ctr32_spec using witness.chachaCtr32
+
 /-- info: 'rind.armv7.chacha.ctr32_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  chacha.neon_spec,
  chacha.nohw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms chacha.ctr32_spec
+
+/-- info: rind.armv7.witness.chachaCipher witnesses rind.armv7.chacha.cipher_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha.cipher_spec using witness.chachaCipher
 
 /-- info: 'rind.armv7.chacha.cipher_spec' depends on axioms: [propext,
  Classical.choice,
@@ -67,8 +82,11 @@ set_option rind.requireWitness false in
  chacha.neon_spec,
  chacha.nohw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms chacha.cipher_spec
+
+/-- info: rind.armv7.witness.chachaCipherOtk witnesses rind.armv7.chacha.cipher_otk_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha.cipher_otk_spec using witness.chachaCipherOtk
 
 /-- info: 'rind.armv7.chacha.cipher_otk_spec' depends on axioms: [propext,
  Classical.choice,
@@ -76,17 +94,22 @@ set_option rind.requireWitness false in
  chacha.neon_spec,
  chacha.nohw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms chacha.cipher_otk_spec
+
+/-- info: rind.armv7.witness.chachaCheckCounter witnesses rind.armv7.chacha20poly1305.check_counter_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20poly1305.check_counter_spec using witness.chachaCheckCounter
 
 /-- info: 'rind.armv7.chacha20poly1305.check_counter_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms chacha20poly1305.check_counter_spec
+
+/-- info: rind.armv7.witness.polyMacAfterBlocks witnesses rind.armv7.hacl.mac_after_blocks; outside facts: [] -/
+#guard_msgs in
+#check_witness hacl.mac_after_blocks using witness.polyMacAfterBlocks
 
 /-- info: 'rind.armv7.hacl.mac_after_blocks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms hacl.mac_after_blocks
 
 /-- info: 'rind.armv7.sha256_compress_blocks_spec' depends on axioms: [propext,
@@ -98,8 +121,14 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms sha256_compress_blocks_spec
 
--- The modeled word size cannot discharge this bound.
-set_option rind.requireWitness false in
+/-- info: rind.armv7.witness.sha256HashSpec witnesses rind.armv7.sha256_hashSpec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
+ ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha256_hashSpec using witness.sha256HashSpec
+
 /-- info: 'rind.armv7.sha256_hashSpec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -117,6 +146,14 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #check_witness x25519_generate using witness.x25519Generate
 
+/-- info: rind.armv7.witness.sha256Context witnesses rind.armv7.sha256_context; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
+ ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha256_context using witness.sha256Context
+
 /-- info: 'rind.armv7.sha256_context' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -124,7 +161,6 @@ set_option rind.requireWitness false in
  sha256_block_data_order_neon_spec,
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms sha256_context
 
 /-- info: 'rind.armv7.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, dalek_mul_base_clamped_spec] -/
@@ -177,8 +213,7 @@ set_option rind.requireWitness false in
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness ed25519_generate using witness.ed25519Generate
@@ -189,7 +224,8 @@ set_option rind.requireWitness false in
  dalek_compress_spec,
  dalek_from_bytes_mod_order_spec,
  dalek_mul_base_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -197,8 +233,7 @@ set_option rind.requireWitness false in
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness ed25519_from_seed_and_public_key using witness.ed25519Load
 
@@ -208,7 +243,8 @@ set_option rind.requireWitness false in
  dalek_compress_spec,
  dalek_from_bytes_mod_order_spec,
  dalek_mul_base_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
@@ -216,8 +252,7 @@ set_option rind.requireWitness false in
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness ed25519_sign using witness.ed25519Sign
 
@@ -229,7 +264,8 @@ set_option rind.requireWitness false in
  dalek_mul_base_spec,
  dalek_scalar_add_spec,
  dalek_scalar_mul_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
@@ -247,8 +283,7 @@ set_option rind.requireWitness false in
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t,
-       low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.armv7.dalek_mul_base_spec] -/
+     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.dalek_mul_base_spec] -/
 #guard_msgs in
 #check_witness ed25519_key_pair_verify using witness.ed25519Verify
   with [dalek_mul_base_spec]
@@ -261,7 +296,8 @@ set_option rind.requireWitness false in
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -269,8 +305,7 @@ set_option rind.requireWitness false in
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness ed25519_public_key_new using witness.ed25519Parse
 
@@ -283,7 +318,8 @@ set_option rind.requireWitness false in
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -390,3 +426,16 @@ the constant-time compares'. -/
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
 #bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
+
+/-! `cipher::ChaCha20` rests on the two ChaCha20 contracts alone, and
+XChaCha20-Poly1305's theorems on what ChaCha20-Poly1305's do: HChaCha20 is
+HACL*'s Rust, proven with no axiom. -/
+#bv_axioms chacha.apply_keystream_spec chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha.hchacha20_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_new
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha.nohw_spec chacha.neon_spec
+  poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha.nohw_spec chacha.neon_spec
+  poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec

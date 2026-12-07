@@ -1,9 +1,11 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.RsaDispatch
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.RsaDispatch
 -- BEGIN x86_64
-import Rind.X86_64.RsaPrivKey
-import Rind.X86_64.RsaPrivate
+public import Rind.X86_64.RsaPrivKey
+public import Rind.X86_64.RsaPrivate
 -- END x86_64
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -40,7 +42,7 @@ theorem rsa2048Mont (h : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) 
   obtain ⟨t, ht⟩ := h
   exact ⟨some t, ht, rfl, modulus, by decide +kernel, trivial⟩
 
-private def SignatureChecks : Prop :=
+def SignatureChecks : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧
   (∃ e, low.entry.Entry.new_public = ok e) ∧
   (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) ∧

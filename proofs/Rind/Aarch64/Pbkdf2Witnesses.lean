@@ -1,5 +1,7 @@
-import Rind.Aarch64.HashWitnesses
-import Rind.Aarch64.Pbkdf2Vg
+module
+public import Rind.Aarch64.HashWitnesses
+public import Rind.Aarch64.Pbkdf2Vg
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.aarch64.witness

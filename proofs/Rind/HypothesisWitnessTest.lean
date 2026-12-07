@@ -1,5 +1,8 @@
-import Rind.HypothesisWitness
-import Rind.Core
+module
+import all Rind.FunsExternal
+public import Rind.HypothesisWitness
+public import Rind.Core
+@[expose] public section
 
 open Aeneas Aeneas.Std Result
 
@@ -52,3 +55,9 @@ set_option rind.requireWitness true
 #print axioms incompatible
 
 end rind.witness.test
+
+-- An imported theorem reads as an axiom across modules; it still needs a witness.
+set_option rind.requireWitness true in
+/-- error: missing hypothesis witness for rind.witness.noArguments -/
+#guard_msgs in
+#print axioms rind.witness.noArguments

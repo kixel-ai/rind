@@ -1,8 +1,10 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.Ed25519
-import Rind.X86_64.P256
-import Rind.X86_64.P384Keygen
-import Rind.X86_64.X25519
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.Ed25519
+public import Rind.X86_64.P256
+public import Rind.X86_64.P384Keygen
+public import Rind.X86_64.X25519
+@[expose] public section
 
 open Aeneas Aeneas.Std Result
 namespace rind.x86_64.witness

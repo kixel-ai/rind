@@ -1,14 +1,16 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.ChaCha20Poly1305
-import Rind.X86_64.ChaCha20Cipher
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.ChaCha20Poly1305
+public import Rind.X86_64.ChaCha20Cipher
+@[expose] public section
 
 open Aeneas Aeneas.Std Result
 namespace rind.x86_64.witness
 
 private abbrev empty := (Array.repeat 0#usize 0#u8).to_slice
-private abbrev Entry := ∃ e, low.entry.Entry.new_secret = ok e
-private abbrev Held := low.entry.Entry.assert_held = ok ()
-private abbrev Sse41 := ∃ s, low.x86_64.cpu.HaveSse41.check = ok s
+abbrev Entry := ∃ e, low.entry.Entry.new_secret = ok e
+abbrev Held := low.entry.Entry.assert_held = ok ()
+abbrev Sse41 := ∃ s, low.x86_64.cpu.HaveSse41.check = ok s
 
 theorem sealsDispatch (he : Entry) (hh : Held) (hs : Sse41)
     (hc : ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t)) :

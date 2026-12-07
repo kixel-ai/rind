@@ -1,31 +1,50 @@
-import Lean
-import Aeneas.Std.Primitives
+module
+public import Lean
+public import Aeneas.Std.Primitives
+public meta import Lean
+public meta import Aeneas.Std.Primitives
 
 open Lean Meta Elab
 
 namespace rind.witness
 
-private initialize checked : EnvExtension NameSet ← registerEnvExtension (pure {})
+/-- Shared witness for a theorem with no arguments. -/
+public theorem noArguments : True := trivial
+
+public meta section
+
+initialize checked : EnvExtension NameSet ← registerEnvExtension (pure {})
 
 register_option rind.requireWitness : Bool := {
   defValue := false
   descr := "require a checked hypothesis witness before each theorem's axiom pin in this module"
 }
 
+/-- Whether `c` is an axiom. Across modules an imported theorem or opaque
+constant reads as an axiom too, so this asks whether `c` depends on itself,
+as only an axiom does. -/
+def isAxiom (c : Name) : CoreM Bool := return (← collectAxioms c).contains c
+
+/-- Whether `c` is a theorem, also when imported from a module, where it reads
+as an axiom: a proposition that is not an axiom. -/
+def isTheorem (c : Name) : MetaM Bool := do
+  let info ← getConstInfo c
+  if info.isTheorem then return true
+  return info.isAxiom && !(← isAxiom c) && (← isProp info.type)
+
 @[command_elab Lean.Parser.Command.printAxioms]
-private def checkAxiomPin : Command.CommandElab := fun stx => do
+def checkAxiomPin : Command.CommandElab := fun stx => do
   if rind.requireWitness.get (← getOptions) then
     let `(#print axioms $id) := stx | throwUnsupportedSyntax
     let decl ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-    let env ← getEnv
     -- A direct axiom pin records the assumption itself.
-    unless (env.find? decl).any (·.isAxiom) || (checked.getState env).contains decl do
+    unless (← Command.liftCoreM (isAxiom decl)) || (checked.getState (← getEnv)).contains decl do
       throwErrorAt id "missing hypothesis witness for {decl}"
   Command.elabPrintAxioms stx
 
 /-- Existentially bind every premise, including binders following a local
 `let` in the theorem's statement. -/
-private partial def existentialTelescope (type : Expr) : MetaM Expr := do
+partial def existentialTelescope (type : Expr) : MetaM Expr := do
   forallTelescope type fun args result => do
     let tail ← match result with
     | .letE _ _ value body _ => existentialTelescope (body.instantiate1 value)
@@ -33,22 +52,19 @@ private partial def existentialTelescope (type : Expr) : MetaM Expr := do
     args.foldrM (init := tail) fun arg body => do
       mkAppM ``Exists #[← mkLambdaFVars #[arg] body]
 
-private def hypotheses (id : Syntax) : TermElabM Expr := do
+def hypotheses (id : Syntax) : TermElabM Expr := do
   let decl ← realizeGlobalConstNoOverloadWithInfo id
   let thm ← getConstInfo decl
-  unless thm.isTheorem do throwErrorAt id "expected a theorem"
+  unless ← isTheorem decl do throwErrorAt id "expected a theorem"
   existentialTelescope thm.type
 
 /-- The proposition that all of this theorem's arguments have a joint instance. -/
 elab "hypotheses_of% " id:ident : term => hypotheses id
 
-/-- Shared witness for a theorem with no arguments. -/
-theorem noArguments : True := trivial
-
 /-- Only constructor patterns and the result's existentially bound fields may
 select a return value. In particular a hidden empty type cannot be quantified
 just to make the outside fact false. -/
-private partial def resultFields (e : Expr) : MetaM (Array Expr) := do
+partial def resultFields (e : Expr) : MetaM (Array Expr) := do
   let e ← whnf e
   if e.isFVar then return #[e]
   let some ctor := e.getAppFn.constName? | throwError "expected a return constructor at {e}"
@@ -59,7 +75,7 @@ private partial def resultFields (e : Expr) : MetaM (Array Expr) := do
 
 /-- Unfold wrappers so the pin records the actual calls, successful return
 patterns, and connectives. Each existential belongs to a single return. -/
-private partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : MetaM Expr := do
+partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : MetaM Expr := do
   let e ← whnf p
   let fn := e.getAppFn
   let args := e.getAppArgs
@@ -83,6 +99,8 @@ private partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : 
     unless inputs.all (fun arg => !arg.hasFVar || indices.contains arg) && indices.all inputs.contains do
       throwError "expected closed inputs or a quantified draw index at {lhs}"
     let some mod ← findModuleOf? call | throwError "unknown module for {call}"
+    -- Each pin file imports its `FunsExternal` modules with `import all`, so
+    -- an opaque constant there keeps its kind rather than reading as an axiom.
     let .opaqueInfo _ ← getConstInfo call | throwError "{call} is not opaque"
     unless mod == `Rind.FunsExternal || (mod.getPrefix.getPrefix == `Rind && mod.getString! == "FunsExternal") do
       throwError "{call} is outside the architecture's FunsExternal module"
@@ -103,7 +121,7 @@ elab "#check_witness " id:ident " using " proofId:ident extras:(witness_axioms)?
   let thm ← realizeGlobalConstNoOverloadWithInfo id
   let proof ← realizeGlobalConstNoOverloadWithInfo proofId
   let decl ← getConstInfo proof
-  unless decl.isTheorem do throwErrorAt proofId "expected a witness theorem"
+  unless ← isTheorem proof do throwErrorAt proofId "expected a witness theorem"
   let facts ← forallTelescope decl.type fun args result => do
     unless ← isDefEq result goal do throwErrorAt proofId "witness does not establish the hypotheses of {thm}"
     args.mapM fun arg => do
@@ -127,5 +145,7 @@ elab "#check_witness " id:ident " using " proofId:ident extras:(witness_axioms)?
   modifyEnv fun env => checked.modifyState env (·.insert thm)
   let dependencies := if extra.isEmpty then m!"" else m!"; additional axioms: {extra.toList}"
   logInfo m!"{proof} witnesses {thm}; outside facts: {facts.toList}{dependencies}"
+
+end
 
 end rind.witness

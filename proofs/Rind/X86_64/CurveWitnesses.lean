@@ -1,9 +1,11 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.RistrettoMul
-import Rind.X86_64.RistrettoHash
-import Rind.X86_64.NistKeys
-import Rind.X86_64.NistScalars
-import Rind.X86_64.NistSuites
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.RistrettoMul
+public import Rind.X86_64.RistrettoHash
+public import Rind.X86_64.NistKeys
+public import Rind.X86_64.NistScalars
+public import Rind.X86_64.NistSuites
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.xmd curve25519
 namespace rind.x86_64.witness

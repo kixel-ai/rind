@@ -1,5 +1,7 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.Shake8Avx512
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.Shake8Avx512
+@[expose] public section
 
 open Aeneas Aeneas.Std rind.spec
 namespace rind.x86_64.witness

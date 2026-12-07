@@ -1,9 +1,11 @@
-import Rind.X86_64.HashWitnesses
-import Rind.X86_64.HkdfAead
-import Rind.X86_64.PointSelect
-import Rind.X86_64.P256Base
-import Rind.X86_64.P256Table
-import Rind.X86_64.Sha256x8
+module
+public import Rind.X86_64.HashWitnesses
+public import Rind.X86_64.HkdfAead
+public import Rind.X86_64.PointSelect
+public import Rind.X86_64.P256Base
+public import Rind.X86_64.P256Table
+public import Rind.X86_64.Sha256x8
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.spec
 

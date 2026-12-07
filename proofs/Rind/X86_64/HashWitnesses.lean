@@ -1,5 +1,7 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.HmacApi
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.HmacApi
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness

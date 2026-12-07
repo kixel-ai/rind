@@ -2,6 +2,8 @@ module
 public import Rind.RistrettoSelect
 public import Aeneas
 public import Rind.Xmd.Model
+public import Rind.SumPasses
+public import Rind.FrostSort
 public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
@@ -71,6 +73,38 @@ def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xm
     let dst := bytes.map (@UScalar.mk UScalarTy.U8)
     if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
 
+
+/-- `sum_passes`, through `Rind.SumPasses`'s quoted model of its loop, over the
+caller's iterator and the translated `SumPass` instance. -/
+def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T Sm)
+    (iterInst : core.iter.traits.iterator.Iterator T2 (P × Sc)) (terms : T2) : Result Sm :=
+  rind.publicSum.Ops.sumPasses
+    { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
+      few := SumPassInst.few, pass := SumPassInst.pass } terms
+
+/-- Whether a commitment's bytes hold an identifier: `Bytes::as_ref` panics
+past the array, and `Commitments::split` short of the identifier's 32 bytes. -/
+def high.frost.Commitments.holdsIdentifier (c : high.frost.Commitments) : Bool :=
+  32 ≤ c.bytes.len.val ∧ c.bytes.len.val ≤ 98
+
+/-- A commitment's identifier's place in `Identifier`'s order: its suite, then
+the integer it encodes, little-endian on the edwards25519 suites. -/
+def high.frost.Commitments.identifierKey (c : high.frost.Commitments) : Nat :=
+  let bytes := (c.bytes.bytes.val.take 32).map (·.val)
+  match c.suite with
+  | .Ed25519Sha512 => rind.frostSort.littleEndian bytes
+  | .Ristretto255Sha512 => 2 ^ 256 + rind.frostSort.littleEndian bytes
+  | .P256Sha256 => 2 * 2 ^ 256 + rind.frostSort.littleEndian bytes.reverse
+
+/-- `frost::sorted`, through `Rind.FrostSort`'s quoted model. -/
+def high.frost.sorted (commitments : Slice high.frost.Commitments) :
+    Result (core.result.Result (alloc.vec.Vec high.frost.Commitments) error.Error) := do
+  let sorted ← rind.frostSort.sorted high.frost.Commitments.holdsIdentifier
+    high.frost.Commitments.identifierKey commitments.val
+  match sorted with
+  | some l =>
+    if h : l.length ≤ Usize.max then ok (.Ok (alloc.vec.Vec.from l h)) else fail .panic
+  | none => ok (.Err (error.Error.KeyRejected error.KeyFormatError.DuplicateIdentifier))
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -167,6 +201,26 @@ abbrev mid.mldsa.Params.utilByteArrayInst {Self PK SK Sig T : Type _}
     (self : mid.mldsa.Params Self PK SK Sig) : mid.util.ByteArray T :=
   b.get self
 
+/-- Which of SLH-DSA's `Params` bounds on its two arrays is the one on `T`. -/
+class mid.slhdsa.Params.ByteArrayOf (Self PK SK T : Type _) where
+  /-- The bound on `T`. -/
+  get : mid.slhdsa.Params Self PK SK → mid.util.ByteArray T
+
+/-- The public key's bound. -/
+instance mid.slhdsa.Params.ByteArrayOf.publicKey {Self PK SK : Type _} :
+    mid.slhdsa.Params.ByteArrayOf Self PK SK PK := ⟨(·.utilByteArrayPublicKeyInst)⟩
+
+/-- The private key's bound. -/
+instance mid.slhdsa.Params.ByteArrayOf.secretKey {Self PK SK : Type _} :
+    mid.slhdsa.Params.ByteArrayOf Self PK SK SK := ⟨(·.utilByteArraySecretKeyInst)⟩
+
+/-- SLH-DSA's `Params` bound on the array of type `T`, resolved by type as
+ML-DSA's `mid.mldsa.Params.utilByteArrayInst` is. -/
+abbrev mid.slhdsa.Params.utilByteArrayInst {Self PK SK T : Type _}
+    [b : mid.slhdsa.Params.ByteArrayOf Self PK SK T]
+    (self : mid.slhdsa.Params Self PK SK) : mid.util.ByteArray T :=
+  b.get self
+
 /-- ML-KEM's sampler's table, too long a literal for Lean to elaborate, which
 ML-DSA's bounded samplers also take: `admin/prove` checks its text is
 s2n-bignum's. -/
@@ -199,6 +253,9 @@ opaque low.aarch64.sha3_keccak4_f1600.sha3_keccak4_f1600
 opaque low.aarch64.sha3_keccak4_f1600_alt.sha3_keccak4_f1600
   : Array (Array Std.U64 25#usize) 4#usize → Array Std.U64 24#usize →
     Result (Array (Array Std.U64 25#usize) 4#usize)
+
+opaque low.aarch64.bignum_modsub.bignum_modsub :
+  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
 opaque low.aarch64.bignum_add_p521.bignum_add_p521 :
   Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
@@ -458,6 +515,9 @@ opaque low.entry.Entry.new_public : Result low.entry.Entry
 /-- Whether an entry guard is held, which a debug build asserts. -/
 opaque low.entry.Entry.assert_held : Result Unit
 
+/-- Whether a secret entry guard is held, which a debug build asserts. -/
+opaque low.entry.Entry.assert_secret_held : Result Unit
+
 opaque low.aarch64.cpu.HaveSha3.check : Result (Option low.aarch64.cpu.HaveSha3)
 
 opaque low.aarch64.cpu.HaveSha3.check_fast : Result (Option low.aarch64.cpu.HaveSha3)
@@ -614,6 +674,24 @@ opaque mid.p521.PrivateKey.new_random
 opaque mid.p384.PrivateKey.new_random
   : Result (core.result.Result mid.p384.PrivateKey error.Error)
 
+/-! P-521's scalar drawn from the system's random source through a
+`dyn RandomSource`, which its protocols' theorems take as an input. -/
+
+opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
+
+/-! P-521's scalar multiplications, which stay opaque until the P-521 proofs
+cover them: by the generator through its comb table, by a point through
+s2n-bignum's `p521_jscalarmul`, and the public twin multiplication. -/
+
+opaque mid.p521.JacobianPoint.base_multiply : mid.p521.Scalar → Result mid.p521.JacobianPoint
+
+opaque mid.p521.JacobianPoint.multiply
+  : mid.p521.Scalar → mid.p521.AffinePoint → Result mid.p521.JacobianPoint
+
+opaque mid.p521.JacobianPoint.public_twin_multiply
+  : mid.p521.Scalar → mid.p521.Scalar → Slice (Array mid.p521.AffinePoint 8#usize) →
+    Result mid.p521.JacobianPoint
+
 opaque mid.p521.PrivateKey.public_key_uncompressed
   : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)
 
@@ -765,9 +843,9 @@ opaque low.aarch64.pbkdf2_vg.Pbkdf2.derive
   : low.aarch64.pbkdf2_vg.Pbkdf2 → Slice Std.U8 → Slice Std.U8 → Std.U32 → Slice Std.U8 →
     Result (Slice Std.U8)
 /-! ChaCha20-Poly1305's one pass: pyca/verified-garbage's SVE2 and NEON
-routines, behind one wrapper each, whose SVE2 contracts
-`Rind.Aarch64.VgChaCha20Poly1305` restates, and aws-lc's NEON routines, which
-no proof covers yet. -/
+routines, behind one wrapper each, whose contracts
+`Rind.Aarch64.VgChaCha20Poly1305` restates, and rind's copy of aws-lc's NEON
+routines, whose Lean proofs `Rind.Aarch64.ChaCha20Poly1305` restates. -/
 
 opaque low.aarch64.cpu.HaveSve2.check : Result (Option low.aarch64.cpu.HaveSve2)
 
@@ -1049,5 +1127,19 @@ def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
 
 opaque low.aarch64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
+/-! SLH-DSA's multi-lane hashing: which kernel runs, the eight-way SHA-256
+entry point, and the multi-way SHAKE256 glue, whose function-pointer
+dispatch Aeneas cannot translate. No proof assumes anything about them yet. -/
+
+opaque low.generic.keccak4x.sha3_keccak8x_available : Result Bool
+
+opaque low.aarch64.sha256x8.sha256_finish_x8 :
+  Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →
+    Result (Array (Array Std.U8 32#usize) 8#usize)
+
+opaque mid.sha3.shake256_xn {OUT : Std.Usize} {P : Std.Usize} :
+  Slice (Array (Slice Std.U8) P) → Slice (Array Std.U8 OUT) →
+    Result (Slice (Array Std.U8 OUT))
 
 end rind.aarch64

@@ -1,5 +1,7 @@
-import Rind.HypothesisWitness
-import Rind.X86_64.HashToCurve
+module
+public import Rind.HypothesisWitness
+public import Rind.X86_64.HashToCurve
+@[expose] public section
 
 open Aeneas Aeneas.Std Result
 namespace rind.x86_64.witness
