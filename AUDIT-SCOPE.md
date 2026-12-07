@@ -248,10 +248,7 @@ restated as a work list:
    SHA-384/512 (functional proofs on every tier, and a constant-time proof of
    the integer routine), its AES and GHASH with the crypto extension (functional and
    constant-time proofs, its decryption shown in Lean to be FIPS 197's
-   equivalent inverse cipher), and BoringSSL's NEON X25519; Apple's build of
-   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305, the
-   `.apple.s` files, whose bytes differ from the Linux build's the Lean
-   proofs cover; its copies of aws-lc's x86_64 AVX2 and SSE4.1
+   equivalent inverse cipher), and BoringSSL's NEON X25519; its copies of aws-lc's x86_64 AVX2 and SSE4.1
    seal and open, read through `admin/chacha20poly1305-x86/generate`; and its copies of
    BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, read through
    `admin/aes-gcm-x86/generate`. Lean proves the x86_64 copies constant-time
