@@ -47,7 +47,7 @@ private theorem first_bulk_keys (s : S)
     ∃ out, execBlock I (EncUpdate.vaesencLoopFirst4Vecs_1.take 4) s =
         some (out, (List.range 4).map fun j => .addr (s.vg.ea (m .rdi (pairOffset j)))) ∧
       Keeps s out ∧ out.vg.mem = s.vg.mem ∧
-      (∀ j < 4, ∀ i, out.vg.lane (roundRegs true)[j]! i = s.vg.lane (roundRegs true)[j]! i) ∧
+      (∀ r ∉ lastKeyRegs, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
       ∀ j < 4, ∀ i < 2,
         out.vg.lane lastKeyRegs[j]! i = s.vg.lane .xmm10 i ^^^ pairLane s.vg .rdi (pairOffset j) i := by
   have h0 := load256 _ _ (h 0 (by decide))
@@ -66,8 +66,10 @@ private theorem first_bulk_keys (s : S)
       setV_ea, step, h0, h1, h2, h3]
     rfl
   · refine ⟨by keeps, by simp only [setV_mem], ?_, ?_⟩
-    · intro j hj i
-      interval_cases j <;> lanes [roundRegs]
+    · intro r hr i
+      simp only [lastKeyRegs, List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+      obtain ⟨h2, h3, h5, h6⟩ := hr
+      lanes
     · intro j hj i hi
       interval_cases j <;> interval_cases i <;>
         lanes [lastKeyRegs, List.getElem!_cons_zero, List.getElem!_cons_succ, pairLane, pairOffset]
@@ -75,6 +77,7 @@ private theorem first_bulk_keys (s : S)
 private theorem first_bulk_last_round (s : S) :
     ∃ out, execBlock I ((EncUpdate.vaesencLoopFirst4Vecs_1.drop 4).take 4) s = some (out, []) ∧
       Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      (∀ r ∉ roundRegs true, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
       ∀ j < 4, ∀ i < 2, out.vg.lane (roundRegs true)[j]! i =
         subBytes (shiftRows (s.vg.lane (roundRegs true)[j]! i)) ^^^ s.vg.lane lastKeyRegs[j]! i := by
   refine ⟨?_, ?_, ?_⟩
@@ -82,11 +85,16 @@ private theorem first_bulk_last_round (s : S) :
   · run_block [EncUpdate.vaesencLoopFirst4Vecs_1, v, List.drop_succ_cons, List.drop_zero,
       List.take_succ_cons, List.take_zero]
     rfl
-  · refine ⟨by keeps, by simp only [vexec_mem], ?_⟩
-    intro j hj i hi
-    interval_cases j <;> interval_cases i <;>
-      lanes [roundRegs, lastKeyRegs, List.cons_append, List.nil_append, List.getElem!_cons_zero,
-        List.getElem!_cons_succ, vaes.aesenclast_eq]
+  · refine ⟨by keeps, by simp only [vexec_mem], ?_, ?_⟩
+    · intro r hr i
+      simp only [roundRegs, ite_true, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
+        or_false, not_or] at hr
+      obtain ⟨h12, h13, h14, h15⟩ := hr
+      lanes
+    · intro j hj i hi
+      interval_cases j <;> interval_cases i <;>
+        lanes [roundRegs, lastKeyRegs, List.cons_append, List.nil_append, List.getElem!_cons_zero,
+          List.getElem!_cons_succ, vaes.aesenclast_eq]
 
 def outputPairs (s : G) : Mem :=
   (List.range 4).foldl (fun mem j => mem.writeW (s.ea (m .rsi (pairOffset j))) (s.ymm (roundRegs true)[j]!)) s.mem
@@ -121,20 +129,27 @@ theorem first_bulk_cipher (s : S)
         (List.range 4).map (fun j => .addr (s.vg.ea (m .rdi (pairOffset j)))) ++
         (List.range 4).map (fun j => .addr (s.vg.ea (m .rsi (pairOffset j))))) ∧
       Keeps s out ∧
+      (∀ r ∉ lastKeyRegs ++ roundRegs true, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
       (∀ j < 4, ∀ i < 2, out.vg.lane (roundRegs true)[j]! i =
         (subBytes (shiftRows (s.vg.lane (roundRegs true)[j]! i)) ^^^ s.vg.lane .xmm10 i) ^^^
           pairLane s.vg .rdi (pairOffset j) i) ∧
       out.vg.mem = (List.range 4).foldl (fun mem j =>
         mem.writeW (s.vg.ea (m .rsi (pairOffset j))) (out.vg.ymm (roundRegs true)[j]!)) s.vg.mem := by
-  obtain ⟨a, ha, ka, ma, ra, la⟩ := first_bulk_keys s hr
-  obtain ⟨b, hb, kb, mb, lb⟩ := first_bulk_last_round a
+  obtain ⟨a, ha, ka, ma, fa, la⟩ := first_bulk_keys s hr
+  have ra (j : Nat) (hj : j < 4) (i : Nat) : a.vg.lane (roundRegs true)[j]! i = s.vg.lane (roundRegs true)[j]! i :=
+    fa _ (by interval_cases j <;> decide) i
+  obtain ⟨b, hb, kb, mb, fb, lb⟩ := first_bulk_last_round a
   have keep := ka.trans kb
   obtain ⟨out, hc, kc, mc, xc, yc⟩ := first_bulk_stores b (by intro j hj; simpa only [keep.wr, State.ea, keep.gpr] using hw j hj)
   have g : ∀ r, out.vg.ymm r = b.vg.ymm r := by intro r; simp only [State.ymm, xc, yc]
   have run := execBlock_app (execBlock_app ha hb) hc
   rw [List.append_nil] at run
   simp only [State.ea, keep.gpr] at run ⊢
-  refine ⟨out, run, keep.trans kc, ?_, ?_⟩
+  refine ⟨out, run, keep.trans kc, ?_, ?_, ?_⟩
+  · intro r hr i
+    have same : out.vg.lane r i = b.vg.lane r i := by simp only [State.lane, xc, yc]
+    rw [List.mem_append, not_or] at hr
+    rw [same, fb r hr.2 i, fa r hr.1 i]
   · intro j hj i hi
     have same (r : XReg) : out.vg.lane r i = b.vg.lane r i := by simp only [State.lane, xc, yc]
     rw [same, lb j hj i hi, ra j hj i, la j hj i hi, BitVec.xor_assoc]
@@ -166,7 +181,7 @@ theorem first_bulk_gctr (s : S) (base : Addr) (alg : Algorithm) (kw : List (BitV
     simp [m, State.ea, ga .rdi (by decide)]
   have dst (j : Nat) : a.vg.ea (m .rsi (pairOffset j)) = s.vg.ea (m .rsi (pairOffset j)) := by
     simp [m, State.ea, ga .rsi (by decide)]
-  obtain ⟨out, hb, keep, res, mem⟩ := first_bulk_cipher a (fun j hj => by rw [ra, wa, src]; exact hr j hj)
+  obtain ⟨out, hb, keep, -, res, mem⟩ := first_bulk_cipher a (fun j hj => by rw [ra, wa, src]; exact hr j hj)
     (fun j hj => by rw [wa, dst]; exact hw j hj)
   refine ⟨out, _, Exec.seq ha (Exec.block hb), fun r h => by rw [keep.gpr, ga r h],
     keep.rd.trans ra, keep.wr.trans wa, ?_, ?_⟩

@@ -129,6 +129,7 @@ theorem bulk_counter_batch (s : S) (icb : Quad32) (j : Nat) (key : Quad32)
     (hk : ∀ i < 2, s.vg.lane .xmm9 i = key) :
     ∃ out, execBlock I counterBatch s = some (out, [.addr 0]) ∧
       Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      (∀ r ∉ .xmm2 :: .xmm11 :: roundRegs true, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
       (∀ i < 2, out.vg.lane .xmm11 i = inc32 icb (j + 8 + i)) ∧
       ∀ k < 4, ∀ i < 2,
         out.vg.lane (roundRegs true)[k]! i = reverseBytesQuad32 (inc32 icb (j + 2 * k + i)) ^^^ key := by
@@ -136,7 +137,12 @@ theorem bulk_counter_batch (s : S) (icb : Quad32) (j : Nat) (key : Quad32)
   pick_goal 2
   · run_block [counterBatch, EncUpdate.cryptLoop4x, v, List.take_succ_cons, List.take_zero, inc2blocks_bits]
     rfl
-  · refine ⟨by keeps, by simp only [vexec_mem, setV_mem], ?_, ?_⟩
+  · refine ⟨by keeps, by simp only [vexec_mem, setV_mem], ?_, ?_, ?_⟩
+    · intro r hr i
+      simp only [roundRegs, ite_true, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
+        or_false, not_or] at hr
+      obtain ⟨h2, h11, h12, h13, h14, h15⟩ := hr
+      lanes
     · intro i hi
       interval_cases i <;>
         lanes [hc 0 (by decide), hc 1 (by decide)] <;>
