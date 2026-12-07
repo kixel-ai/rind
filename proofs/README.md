@@ -1237,6 +1237,16 @@ none, do not.
   mask. rind's model gained `vmovd xmm, r32` and `and rsp, imm`, which
   `admin/prove vg` cosimulates.
 
+- `Rind/X86_64/RsazNorm2RedProof.lean`: `rsaz_1024_norm2red_avx2_correct`,
+  that `low::x86_64::rsaz::rsaz_1024_norm2red_avx2`, aws-lc's text
+  (`RindIsa/X86_64/RsazNorm2Red.lean`), which converts a number to RSAZ's
+  29-bit limbs, run from a state its `Pre` holds of, writes to `red`'s word
+  `k` of 40 bits `29 k` to `29 k + 28` of `norm`'s 1024 (`lb`), zero from
+  word 36 on, and changes no other byte, nor any register the System V ABI
+  keeps; and that its trace is a function of its pointers
+  (`constant_time`). rind's model gained `shr r64, 0`, which VG's `shift`
+  does not model.
+
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
   structured code (`RindIsa/X86_64/PolyHashAd.lean`), which each of rind's

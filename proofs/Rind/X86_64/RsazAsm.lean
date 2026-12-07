@@ -85,6 +85,12 @@ theorem writeW_other (m : Mem) (a y : Addr) {w : Nat} (v : BitVec w) (h : w / 8 
     (m.writeW a v) y = m y := by
   unfold Mem.writeW; exact write_other _ _ _ _ _ h
 
+theorem toNat_off (a : Addr) (k : Nat) (h : a.toNat + k < 2 ^ 64) : (a + BitVec.ofNat 64 k).toNat = a.toNat + k := by
+  rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+
+theorem off_off (a : Addr) (j k : Nat) : a + BitVec.ofNat 64 j + BitVec.ofNat 64 k = a + BitVec.ofNat 64 (j + k) := by
+  rw [BitVec.add_assoc, BitVec.ofNat_add_ofNat]
+
 /-- `j` bytes `k` into an `N`-byte write, read back. -/
 theorem read_write_off (m : Mem) (a : Addr) (N : Nat) (v : BitVec (8 * N)) (hN : N < 2 ^ 64) :
     ∀ j k, k + j ≤ N → (m.write a N v).read (a + BitVec.ofNat 64 k) j = v.extractLsb' (8 * k) (8 * j) := by

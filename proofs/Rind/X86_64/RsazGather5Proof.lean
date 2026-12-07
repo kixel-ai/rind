@@ -441,12 +441,6 @@ theorem tail_ok (s : S) (O sp : Addr) (n : Nat) (rest : List Region) (hrdi : s.v
 
 /-! ## Addresses and memory -/
 
-theorem toNat_off (a : Addr) (k : Nat) (h : a.toNat + k < 2 ^ 64) : (a + BitVec.ofNat 64 k).toNat = a.toNat + k := by
-  rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
-
-theorem off_off (a : Addr) (j k : Nat) : a + BitVec.ofNat 64 j + BitVec.ofNat 64 k = a + BitVec.ofNat 64 (j + k) := by
-  rw [BitVec.add_assoc, BitVec.ofNat_add_ofNat]
-
 theorem readW256_self (m : Mem) (a : Addr) (v : BitVec 256) : (m.writeW a v).readW a 256 = v :=
   readW_writeW_self' m a v (by norm_num) (by norm_num)
 
