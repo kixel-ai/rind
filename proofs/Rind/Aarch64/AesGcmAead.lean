@@ -86,11 +86,23 @@ theorem hw_key_clone_spec (hk : low.aarch64.aes.HwKey) :
 its context in a block of its own, so it keeps the cell's invariant:
 
 ```rust
-let ctx = if ctx.is_null() {
-    ptr::null_mut()
-} else {
-    Box::into_raw(Box::new(unsafe { &*ctx }.clone()))
-};
+impl Clone for LazyVgKey {
+    fn clone(&self) -> Self {
+        let ctx = self.ctx.load(Ordering::Acquire);
+        let ctx = if ctx.is_null() {
+            ptr::null_mut()
+        } else {
+            // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
+            // freed only by `wipe`, which takes `&mut self`.
+            Box::into_raw(Box::new(unsafe { &*ctx }.clone()))
+        };
+        Self {
+            ctx: AtomicPtr::new(ctx),
+            token: self.token,
+        }
+    }
+}
+
 ```
 -/
 def VgCellClones : Prop :=

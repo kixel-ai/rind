@@ -51,8 +51,14 @@ out: `ctx`, VG's 256-byte key context, at byte 0, and `powers`, the 128 bytes
 `vg_aes_gcm_store_powers_aes` writes, at byte 256:
 
 ```rust
+#[derive(Clone)]
 #[repr(C, align(64))]
-pub(crate) struct VgKey { ctx: [u64; 32], powers: [u64; 16], token: HaveCryptoExt }
+pub(crate) struct VgKey {
+    ctx: [u64; 32],
+    powers: [u64; 16],
+    token: HaveCryptoExt,
+}
+
 ```
 -/
 opaque vgMem (vk : low.aarch64.aes_gcm_vg.VgKey) : VG.Mem
@@ -63,13 +69,32 @@ zero block's encryption at bytes 240 to 255, little endian as
 `u128::from_le_bytes` reads it and the two words store it:
 
 ```rust
-let mut ctx = [0u64; 32];
-for (words, rk) in ctx.as_chunks_mut::<2>().0.iter_mut().zip(key.round_keys()) {
-    *words = words_of(*rk);
+    fn new(key: &AesKey192, token: HaveCryptoExt) -> Self {
+        // VG's key context of `vg_aes_gcm_init` (`VG.Spec.Gcm.KeyRepr`): the
+        // FIPS 197 key schedule, which rind's round keys are, from byte 0,
+        // and the hash subkey H, the zero block's encryption, at bytes 240 to
+        // 255. Round keys 0 to 12 are bytes 0 to 207.
+        let mut ctx = [0u64; 32];
+        for (words, rk) in ctx.as_chunks_mut::<2>().0.iter_mut().zip(key.round_keys()) {
+            *words = words_of(*rk);
+        }
+        let h = u128::from_le_bytes(key.encrypt_block(&[0; 16]));
+        ctx[30] = h as u64;
+        ctx[31] = (h >> 64) as u64;
+        let mut powers = [0u64; 16];
+        // SAFETY: `ctx` is 256 readable bytes, a key context of
+        // `vg_aes_gcm_init`, and `powers` 128 writable bytes, which overlap
+        // nothing on the stack; the token proves the CPU has AES.
+        unsafe { asm_call!(unsafe extern "C" vg_aes_gcm_store_powers_aes(&ctx, &mut powers)) };
+        Self { ctx, powers, token }
+    }
+
+fn words_of(round_key: uint8x16_t) -> [u64; 2] {
+    // SAFETY: every bit pattern of a `uint8x16_t` is two valid words, and
+    // both are little endian.
+    unsafe { core::mem::transmute(round_key) }
 }
-let h = u128::from_le_bytes(key.encrypt_block(&[0; 16]));
-ctx[30] = h as u64;
-ctx[31] = (h >> 64) as u64;
+
 ```
 -/
 def VgCtxOf (k : low.aarch64.aes.AesKey192) (ctx : List VG.Byte) : Prop :=
@@ -88,13 +113,20 @@ def vgKeyRepr (vk : low.aarch64.aes_gcm_vg.VgKey) (key : List (BitVec 8)) : Prop
 /-- The cell holds no context, as `LazyVgKey::new` leaves it:
 
 ```rust
-Self { ctx: AtomicPtr::new(ptr::null_mut()), token }
+    pub(crate) fn new(token: HaveCryptoExt) -> Self {
+        Self {
+            ctx: AtomicPtr::new(ptr::null_mut()),
+            token,
+        }
+    }
+
 ```
 -/
 opaque VgCellEmpty (c : low.aarch64.aes_gcm_vg.LazyVgKey) : Prop
 
-/-- The cell holds the `VgKey` `LazyVgKey::init` made for an AES-192 key whose
-round keys are FIPS 197's for the key bytes `key`. -/
+/-- The cell holds a copy of the `VgKey` `VgKey::new` made for an AES-192 key
+whose round keys are FIPS 197's for the key bytes `key`, as `LazyVgKey::init`
+stores and `LazyVgKey`'s clone copies. -/
 opaque VgCellHolds (c : low.aarch64.aes_gcm_vg.LazyVgKey) (key : List (BitVec 8)) : Prop
 
 /-- The cell's invariant for the key bytes `key` it belongs to: empty, or
