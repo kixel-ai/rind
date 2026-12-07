@@ -698,4 +698,23 @@ axiom mlkem_reduce_generated (a : Std.Array I16 256#usize) :
     low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r =>
       ∀ i, ((i < 256) → ((r.val[i]!).bv.toInt = ((a.val[i]!).bv.toInt % ((3329 : Nat) : Int)))) ⦄
 
+open Classical in
+/-- `BIGNUM_LT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_lt.ml#L412, whose registers `BIGNUM_LT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_lt.ml#L381.
+Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_cmp_lt_spec_generated (x y : Slice U64) :
+    low.x86_64.bignum_cmp_lt.bignum_cmp_lt x y ⦃ r =>
+      r.val = (if (rind.spec.wordsNat x.val) < (rind.spec.wordsNat y.val) then 1 else 0) ⦄
+
+/-- `BIGNUM_ADD_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add.ml#L697, whose registers `BIGNUM_ADD_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add.ml#L643.
+Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_add_spec_generated (z x y : Slice U64) :
+    low.x86_64.bignum_add.bignum_add z x y ⦃ r =>
+      (r.2.val.length = z.val.length) ∧
+      ((rind.spec.wordsNat r.2.val) = (((rind.spec.wordsNat x.val) + (rind.spec.wordsNat y.val)) % (2 ^ (64 * z.val.length)))) ∧
+      ((((2 ^ (64 * z.val.length)) * r.1.val) + (rind.spec.wordsNat r.2.val)) = (((rind.spec.wordsNat x.val) % 2 ^ (64 * z.val.length)) + ((rind.spec.wordsNat y.val) % 2 ^ (64 * z.val.length)))) ⦄
+
 end rind.x86_64

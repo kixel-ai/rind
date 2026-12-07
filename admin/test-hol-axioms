@@ -210,8 +210,21 @@ def code_after_ret(stmts):
     """Instructions after `bignum_montmul_p256`'s `ret`, whose block holds
     no local subroutine to reach them."""
     out = stmts[("outside", "bignum_montmul_p256")]
-    off, n, _ = out["epilogue"][-1]
-    out["epilogue"].append([off + n, *out["epilogue"][0][1:]])
+    off, n, _ = out["epilogues"][-1][-1]
+    out["epilogues"][-1].append([off + n, *out["epilogues"][-1][0][1:]])
+
+
+def moved_exit(stmts):
+    """`bignum_add`'s instructions outside its core theorem split a byte
+    after one of its three exits."""
+    stmts[("outside", "bignum_add")]["stops"][1] += 1
+
+
+def exit_without_ret(stmts):
+    """`bignum_add`'s first exit's instructions up to the code's end without
+    its `ret`, as an exit that falls through into the code after it would be."""
+    out = stmts[("outside", "bignum_add")]
+    out["epilogues"][0] = [i for i in out["epilogues"][0] if ha.strip_comb(ha.term(i[2]))[0][1] != "RET"]
 
 
 REDUCE = ("theorem", "MLKEM_REDUCE_SUBROUTINE_CORRECT")
@@ -318,7 +331,17 @@ CASES = [
     (
         "a prologue split elsewhere than the core theorem's entry",
         lambda s, m: moved_split(s),
-        "split elsewhere than its entry and exit",
+        "split elsewhere than its entry and exits",
+    ),
+    (
+        "an exit split elsewhere than the core theorem's",
+        lambda s, m: moved_exit(s),
+        "split elsewhere than its entry and exits",
+    ),
+    (
+        "an exit whose epilogue does not end with a ret",
+        lambda s, m: exit_without_ret(s),
+        "does not end with a `ret`",
     ),
     (
         "a frame that writes an input",

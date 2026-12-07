@@ -599,6 +599,20 @@ core = "MLKEM_REDUCE_CORRECT"
 
 # Logic.
 
+[[axiom]]
+name = "bignum_cmp_lt_spec_generated"
+wrapper = "rind::low::x86_64::bignum_cmp_lt::bignum_cmp_lt"
+file = "x86/proofs/bignum_lt.ml"
+theorem = "BIGNUM_LT_SUBROUTINE_CORRECT"
+core = "BIGNUM_LT_CORRECT"
+
+[[axiom]]
+name = "bignum_add_spec_generated"
+wrapper = "rind::low::x86_64::bignum_add::bignum_add"
+file = "x86/proofs/bignum_add.ml"
+theorem = "BIGNUM_ADD_SUBROUTINE_CORRECT"
+core = "BIGNUM_ADD_CORRECT"
+
 [[vocab]]
 hol = "/\\"
 type = "bool->bool->bool"

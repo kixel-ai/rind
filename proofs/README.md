@@ -3922,23 +3922,28 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   output, or one the block is shown to keep: `RSP`, which the stripped
   `ret`'s pop would have moved back, flags unless the block says it preserves
   them, and any register neither the core theorem's frame nor the prologue
-  and epilogue around its range write. HOL Light decodes those, and each
-  must be a `push` of a register, a `pop` in the epilogue, `sub` or `add` of
-  a constant to `rsp`, or the final `ret` the block strips, so the core
-  starts with the arguments the block passed. Local subroutines may follow
-  that `ret`, where `admin/prove bytes` checks the block branches past them
-  instead of returning, for a block holding their `ret`s and a core theorem:
-  none of those forms branches, so only a call inside the core range, whose
-  frame covers what they write, reaches them. A core theorem may set RSP to
+  and epilogues around its range write. HOL Light decodes those, and each
+  must be a `push` of a register, a `pop` in an epilogue, `sub` or `add` of
+  a constant to `rsp`, or the `ret` ending each epilogue, which the block
+  strips or `admin/prove bytes` checks branches to the block's end, so the
+  core starts with the arguments the block passed. A core theorem that
+  exits at several offsets, `read RIP s = word (pc + n1) \/ ...`, has an
+  epilogue at each, the code after a `ret` before the last one being its
+  own. Local subroutines may follow the last `ret`, where `admin/prove
+  bytes` checks the block branches past them instead of returning, for a
+  block holding their `ret`s and a core theorem: none of those forms
+  branches, so only a call inside the core range, whose frame covers what
+  they write, reaches them. A core theorem may set RSP to
   `word_add sp (word k)`, placing `sp` `k` bytes lower. The core theorem's own
   antecedents must hold of every run, as above, its stack range lying inside
   the block's own, placed by the prologue's depth, whose `sub` and `add`
   immediates are signed, and its precondition may only bind its variables,
   each in one role (an array's elements under a bounding quantifier, as
   above), and name its arguments, stack pointer, entry, and bytes,
-  reading RSP at most once and loading its `_tmc` exactly once. Its entry and exit must be
-  `word pc` or `word (pc + n)` of the code's address, at the offsets HOL
-  Light split the prologue and epilogue at. A subroutine theorem's frame lets every vector register
+  reading RSP at most once and loading its `_tmc` exactly once. Its entry and exits must be
+  `word pc` or `word (pc + n)` of the code's address, `n` a number or the
+  length of its `_tmc`, or of all of it but its final `ret`, at the offsets
+  HOL Light split the prologue and epilogues at. A subroutine theorem's frame lets every vector register
   change, which only this evidence excludes for a block declaring none.
 
 `admin/test-hol-axioms` checks the generator fails on a theorem citing the
@@ -3946,7 +3951,7 @@ wrong routine, a constant missing from the vocabulary, a `nonoverlapping`
 between two `&` inputs, a frame writing an input or a register the block does
 not declare, one variable for two arguments or for the return address and
 the result pointer, a core theorem whose precondition fixes its code's address or whose range is not where the
-prologue and epilogue were split, one variable for two slices' lengths, a
+prologue and epilogues were split, an exit whose epilogue ends in no `ret`, one variable for two slices' lengths, a
 slice read for another's length, a postcondition dropping the wrapper's
 result, code after the epilogue's `ret` without local subroutines, local
 subroutines without a core theorem, a result through an expression outside

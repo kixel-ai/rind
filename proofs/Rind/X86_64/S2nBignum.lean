@@ -522,12 +522,13 @@ theorem edwards25519_pdouble_alt_spec (p3 : Std.Array U64 12#usize) (p1 : Std.Ar
   WP.spec_mono (edwards25519_pdouble_alt_spec_generated p3 p1) fun _ h P1 h1 h2 =>
     (projective_xyz (edMul_range P1 P1)).2 (h P1 ⟨h1, (projective_xyz (.of_onCurve h1)).1 h2⟩)
 
-/-- `BIGNUM_LT_SUBROUTINE_CORRECT`, for the slices' lengths as `m` and `n`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_lt.ml#L412 -/
+/-- `BIGNUM_LT_SUBROUTINE_CORRECT`, for the slices' lengths as `m` and `n`, from
+`bignum_cmp_lt_spec_generated`, which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_cmp_lt_spec (x y : Slice U64) :
+theorem bignum_cmp_lt_spec (x y : Slice U64) :
     low.x86_64.bignum_cmp_lt.bignum_cmp_lt x y ⦃ r =>
-      r.val = if wordsNat x.val < wordsNat y.val then 1 else 0 ⦄
+      r.val = if wordsNat x.val < wordsNat y.val then 1 else 0 ⦄ :=
+  bignum_cmp_lt_spec_generated x y
 
 /-! ### Keccak-f[1600]
 
@@ -1171,15 +1172,16 @@ axiom bignum_mul_spec (z x y : Slice U64) (hz : x.length + y.length ≤ z.length
       r.length = z.length ∧ wordsNat r.val = wordsNat x.val * wordsNat y.val % 2 ^ (64 * z.length) ⦄
 
 /-- `BIGNUM_ADD_SUBROUTINE_CORRECT`, for the slices' lengths as `p`, `m`, and
-`n`, which returns the carry,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add.ml#L697 -/
+`n`, which returns the carry, from `bignum_add_spec_generated`, which
+`admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_add_spec (z x y : Slice U64) :
+theorem bignum_add_spec (z x y : Slice U64) :
     low.x86_64.bignum_add.bignum_add z x y ⦃ r =>
       r.2.length = z.length ∧
         wordsNat r.2.val = (wordsNat x.val + wordsNat y.val) % 2 ^ (64 * z.length) ∧
         2 ^ (64 * z.length) * r.1.val + wordsNat r.2.val =
-          wordsNat x.val % 2 ^ (64 * z.length) + wordsNat y.val % 2 ^ (64 * z.length) ⦄
+          wordsNat x.val % 2 ^ (64 * z.length) + wordsNat y.val % 2 ^ (64 * z.length) ⦄ :=
+  bignum_add_spec_generated z x y
 
 /-- `BIGNUM_DIGITSIZE_SUBROUTINE_CORRECT`, for the slice's length as `k`, from `bignum_digitsize_spec_generated`,
 which `admin/hol-axioms` generates from its statement. -/
