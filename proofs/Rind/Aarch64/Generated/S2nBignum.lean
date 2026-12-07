@@ -461,4 +461,45 @@ axiom ct_compare_16_spec_generated (a b : Std.Array U8 16#usize) :
     low.aarch64.cpu.ct_compare_16 a b ⦃ r =>
       (r.val = (0 % (2 ^ 64))) ↔ (((rind.spec.leNat (a.val.take 8)) = (rind.spec.leNat (b.val.take 8))) ∧ ((rind.spec.leNat (a.val.drop 8)) = (rind.spec.leNat (b.val.drop 8)))) ⦄
 
+/-- `EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_decode_alt.ml#L1703, whose registers `EDWARDS25519_DECODE_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_decode_alt.ml#L1123.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom edwards25519_decode_spec_generated (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
+    low.aarch64.edwards25519_decode.edwards25519_decode z c ⦃ r =>
+      r.1 = decide (((if (¬(rind.spec.edValidEncode (rind.spec.leNat c.val))) then 1 else 0) % (2 ^ 64)) = 0) ∧
+      (rind.spec.edValidEncode (rind.spec.leNat c.val) → (rind.spec.pairNat r.2.val) = rind.spec.edModEncodePair (rind.spec.edDecode (rind.spec.leNat c.val))) ⦄
+
+/-- `EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_scalarmulbase_alt.ml#L3878, whose registers `EDWARDS25519_SCALARMULBASE_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_scalarmulbase_alt.ml#L3081.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom edwards25519_scalarmulbase_spec_generated (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize) :
+    low.aarch64.edwards25519_scalarmulbase.edwards25519_scalarmulbase res scalar ⦃ r =>
+      (rind.spec.pairNat r.val) = (rind.spec.edModEncodePair (rind.spec.edPow rind.spec.edB (rind.spec.wordsNat scalar.val))) ⦄
+
+/-- `EDWARDS25519_EPADD_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_epadd_alt.ml#L1872, whose registers `EDWARDS25519_EPADD_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_epadd_alt.ml#L1730.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom edwards25519_epadd_spec_generated (p3 p1 p2 : Std.Array U64 16#usize) :
+    low.aarch64.edwards25519_epadd.edwards25519_epadd p3 p1 p2 ⦃ r =>
+      ∀ hol_2 : rind.spec.EdPoint, (∀ hol_3 : rind.spec.EdPoint, (((rind.spec.edOnCurve hol_2) ∧ ((rind.spec.edOnCurve hol_3) ∧ ((rind.spec.edExprojectiveXyzw hol_2 (rind.spec.quadrupleNat p1.val)) ∧ (rind.spec.edExprojectiveXyzw hol_3 (rind.spec.quadrupleNat p2.val))))) → (rind.spec.edExprojectiveXyzw (rind.spec.edMul hol_2 hol_3) (rind.spec.quadrupleNat r.val)))) ⦄
+
+/-- `EDWARDS25519_EPDOUBLE_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_epdouble_alt.ml#L1561, whose registers `EDWARDS25519_EPDOUBLE_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_epdouble_alt.ml#L1454.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom edwards25519_epdouble_spec_generated (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
+    low.aarch64.edwards25519_epdouble.edwards25519_epdouble p3 p1 ⦃ r =>
+      ∀ hol_1 : rind.spec.EdPoint, (((rind.spec.edOnCurve hol_1) ∧ (rind.spec.edProjectiveXyz hol_1 (rind.spec.tripleNat p1.val))) → (rind.spec.edExprojectiveXyzw (rind.spec.edMul hol_1 hol_1) (rind.spec.quadrupleNat r.val))) ⦄
+
+/-- `EDWARDS25519_PDOUBLE_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_pdouble_alt.ml#L1458, whose registers `EDWARDS25519_PDOUBLE_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_pdouble_alt.ml#L1349.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom edwards25519_pdouble_spec_generated (p3 p1 : Std.Array U64 12#usize) :
+    low.aarch64.edwards25519_pdouble.edwards25519_pdouble p3 p1 ⦃ r =>
+      ∀ hol_1 : rind.spec.EdPoint, (((rind.spec.edOnCurve hol_1) ∧ (rind.spec.edProjectiveXyz hol_1 (rind.spec.tripleNat p1.val))) → (rind.spec.edProjectiveXyz (rind.spec.edMul hol_1 hol_1) (rind.spec.tripleNat r.val))) ⦄
+
 end rind.aarch64

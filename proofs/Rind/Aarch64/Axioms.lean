@@ -160,11 +160,17 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms vrf_split_proof
 
-/-- info: 'rind.aarch64.vrf_edwards_response' depends on axioms: [propext, Classical.choice, Quot.sound, bignum_cmp_lt_spec_generated] -/
+/-- info: 'rind.aarch64.vrf_edwards_response' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated] -/
 #guard_msgs in
 #print axioms vrf_edwards_response
 
-/-- info: 'rind.aarch64.vrf_edwards_challenge' depends on axioms: [propext, Classical.choice, Quot.sound, bignum_cmp_lt_spec_generated] -/
+/-- info: 'rind.aarch64.vrf_edwards_challenge' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated] -/
 #guard_msgs in
 #print axioms vrf_edwards_challenge
 
@@ -182,9 +188,9 @@ A change here is a change to the trust base.
  bignum_mul_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms Edwards25519.encode_to_curve_spec
@@ -195,8 +201,8 @@ A change here is a change to the trust base.
  bignum_mul_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms Edwards25519.proof_to_hash_spec
@@ -208,8 +214,8 @@ A change here is a change to the trust base.
  bignum_mul_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms Edwards25519.from_seed_spec
@@ -219,7 +225,7 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_eq_spec_generated,
  bignum_mul_p25519_spec_generated,
- edwards25519_decode_spec] -/
+ edwards25519_decode_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.public_key_new_spec
 
@@ -234,11 +240,11 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms Edwards25519.prove_spec
@@ -251,10 +257,10 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms Edwards25519.verify_spec
@@ -366,10 +372,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_derive
@@ -393,10 +399,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_blind_evaluate
@@ -420,10 +426,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_evaluate
@@ -447,10 +453,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.blind_finalize
@@ -474,10 +480,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.blind_new
@@ -501,10 +507,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_derive
@@ -528,10 +534,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_blind_evaluate
@@ -555,10 +561,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_evaluate
@@ -582,10 +588,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.public_key_new
@@ -609,10 +615,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_new
@@ -636,10 +642,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_finalize_batch
@@ -663,10 +669,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_finalize
@@ -1632,10 +1638,10 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.deal_with
@@ -1657,10 +1663,10 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.commit_with
@@ -1682,10 +1688,10 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.package_new
@@ -1709,10 +1715,10 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.sign
@@ -1734,10 +1740,10 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.verify_share
@@ -1759,10 +1765,10 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.aggregate
@@ -1784,10 +1790,10 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.verify
@@ -1809,10 +1815,10 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.public_key_new
@@ -1834,10 +1840,10 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.vss_new
@@ -1859,10 +1865,10 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.from_scalar
@@ -1881,11 +1887,11 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.deal_with
@@ -1904,11 +1910,11 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.commit_with
@@ -1927,11 +1933,11 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.package_new
@@ -1952,11 +1958,11 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.sign
@@ -1975,11 +1981,11 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.verify_share
@@ -1998,11 +2004,11 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.aggregate
@@ -2017,10 +2023,10 @@ A change here is a change to the trust base.
  bignum_mul_p25519_spec_generated,
  bignum_neg_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.verify
@@ -2039,11 +2045,11 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.public_key_new
@@ -2062,11 +2068,11 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.vss_new
@@ -2085,11 +2091,11 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.from_scalar
@@ -2098,11 +2104,17 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms rind.aarch64.sha256x4.block_spec
 
-/-- info: 'rind.aarch64.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, curve25519_x25519base_spec_generated] -/
+/-- info: 'rind.aarch64.x25519_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_generate
 
-/-- info: 'rind.aarch64.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, curve25519_x25519base_spec_generated] -/
+/-- info: 'rind.aarch64.x25519_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_from_scalar
 
@@ -2528,7 +2540,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms ed25519_generate
@@ -2537,7 +2549,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
@@ -2548,7 +2560,7 @@ A change here is a change to the trust base.
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
  compress_nohw_spec,
- edwards25519_scalarmulbase_spec,
+ edwards25519_scalarmulbase_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms ed25519_sign
@@ -2566,10 +2578,10 @@ A change here is a change to the trust base.
  bignum_mul_p25519_spec_generated,
  bignum_neg_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
@@ -2584,10 +2596,10 @@ A change here is a change to the trust base.
  bignum_mul_p25519_spec_generated,
  bignum_neg_p25519_spec_generated,
  compress_nohw_spec,
- edwards25519_decode_spec,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
@@ -4009,9 +4021,9 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec] -/
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated] -/
 #guard_msgs in
 #print axioms RistrettoMul.mul_s2n
 
@@ -4020,9 +4032,9 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
- edwards25519_epadd_spec,
- edwards25519_epdouble_spec,
- edwards25519_pdouble_spec] -/
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_spec_generated] -/
 #guard_msgs in
 #print axioms RistrettoMul.mul
 
@@ -4112,7 +4124,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_mul_p25519_spec_generated,
- edwards25519_scalarmulbase_spec] -/
+ edwards25519_scalarmulbase_spec_generated] -/
 #guard_msgs in
 #print axioms ristretto255_mul_base
 
@@ -4127,7 +4139,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
- edwards25519_epadd_spec] -/
+ edwards25519_epadd_spec_generated] -/
 #guard_msgs in
 #print axioms ristretto255_from_uniform_bytes
 
@@ -4155,7 +4167,7 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- edwards25519_epadd_spec,
+ edwards25519_epadd_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms ristretto255_hash_to_group

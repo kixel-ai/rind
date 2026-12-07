@@ -3,11 +3,12 @@ public import Rind.Aarch64.Funs
 public import Rind.Aarch64.Generated.S2nBignum
 public import Rind.Spec
 public import Rind.Ed25519
+import Rind.Ed25519Coords
 public import Rind.Keccak
 public import Rind.Nist
-public import Rind.P256Group
-public import Rind.P384Group
-public import Rind.P521Group
+import Rind.P256Group
+import Rind.P384Group
+import Rind.P521Group
 public import Rind.S2nGcm
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -69,20 +70,23 @@ theorem bignum_eq_spec (x y : Slice U64) :
 encoding the wrapper returns as `true`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_decode_alt.ml#L1703 -/
 @[step]
-axiom edwards25519_decode_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
+theorem edwards25519_decode_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
     low.aarch64.edwards25519_decode.edwards25519_decode z c ⦃ r =>
       (r.1 = true ↔ edValidEncode (leNat c.val)) ∧
-        (edValidEncode (leNat c.val) → pairNat r.2.val = edModEncodePair (edDecode (leNat c.val))) ⦄
+        (edValidEncode (leNat c.val) → pairNat r.2.val = edModEncodePair (edDecode (leNat c.val))) ⦄ :=
+  WP.spec_mono (edwards25519_decode_spec_generated z c) fun _ ⟨h1, h2⟩ =>
+    ⟨by rw [h1]; by_cases hv : edValidEncode (leNat c.val) <;> simp [hv], h2⟩
 
 /-- `EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`, whose `tables`
 preconditions hold because rind links s2n-bignum's constant table, which the
 routine addresses PC-relative,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_scalarmulbase_alt.ml#L3878 -/
 @[step]
-axiom edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
+theorem edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
     (scalar : Std.Array U64 4#usize) :
     low.aarch64.edwards25519_scalarmulbase.edwards25519_scalarmulbase res scalar ⦃ r =>
-      pairNat r.val = edModEncodePair (edPow edB (wordsNat scalar.val)) ⦄
+      pairNat r.val = edModEncodePair (edPow edB (wordsNat scalar.val)) ⦄ :=
+  edwards25519_scalarmulbase_spec_generated res scalar
 
 /-- `BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_madd_n25519_alt.ml#L829 -/
@@ -222,24 +226,34 @@ theorem bignum_mul_p25519_spec (z x y : Std.Array U64 4#usize) :
 /-- `EDWARDS25519_EPADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_epadd_alt.ml#L1872 -/
 @[step]
-axiom edwards25519_epadd_spec (p3 p1 p2 : Std.Array U64 16#usize) :
+theorem edwards25519_epadd_spec (p3 p1 p2 : Std.Array U64 16#usize) :
     low.aarch64.edwards25519_epadd.edwards25519_epadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, edOnCurve P1 → edOnCurve P2 → ExProjective P1 p1.val → ExProjective P2 p2.val →
-        ExProjective (edMul P1 P2) r.val ⦄
+        ExProjective (edMul P1 P2) r.val ⦄ :=
+  WP.spec_mono (edwards25519_epadd_spec_generated p3 p1 p2) fun _ h P1 P2 h1 h2 e1 e2 => by
+    have e := h P1 P2 ⟨h1, h2, (exProjective_xyzw (edReduced_of_onCurve h1)).1 e1,
+      (exProjective_xyzw (edReduced_of_onCurve h2)).1 e2⟩
+    exact (exProjective_xyzw (edReduced_of_xyz e.1)).2 e
 
 /-- `EDWARDS25519_EPDOUBLE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_epdouble_alt.ml#L1561 -/
 @[step]
-axiom edwards25519_epdouble_spec (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
+theorem edwards25519_epdouble_spec (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
     low.aarch64.edwards25519_epdouble.edwards25519_epdouble p3 p1 ⦃ r =>
-      ∀ P1, edOnCurve P1 → Projective P1 p1.val → ExProjective (edMul P1 P1) r.val ⦄
+      ∀ P1, edOnCurve P1 → Projective P1 p1.val → ExProjective (edMul P1 P1) r.val ⦄ :=
+  WP.spec_mono (edwards25519_epdouble_spec_generated p3 p1) fun _ h P1 h1 e1 => by
+    have e := h P1 ⟨h1, (projective_xyz (edReduced_of_onCurve h1)).1 e1⟩
+    exact (exProjective_xyzw (edReduced_of_xyz e.1)).2 e
 
 /-- `EDWARDS25519_PDOUBLE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_pdouble_alt.ml#L1458 -/
 @[step]
-axiom edwards25519_pdouble_spec (p3 p1 : Std.Array U64 12#usize) :
+theorem edwards25519_pdouble_spec (p3 p1 : Std.Array U64 12#usize) :
     low.aarch64.edwards25519_pdouble.edwards25519_pdouble p3 p1 ⦃ r =>
-      ∀ P1, edOnCurve P1 → Projective P1 p1.val → Projective (edMul P1 P1) r.val ⦄
+      ∀ P1, edOnCurve P1 → Projective P1 p1.val → Projective (edMul P1 P1) r.val ⦄ :=
+  WP.spec_mono (edwards25519_pdouble_spec_generated p3 p1) fun _ h P1 h1 e1 => by
+    have e := h P1 ⟨h1, (projective_xyz (edReduced_of_onCurve h1)).1 e1⟩
+    exact (projective_xyz (edReduced_of_xyz e)).2 e
 
 /-! ### P-256
 

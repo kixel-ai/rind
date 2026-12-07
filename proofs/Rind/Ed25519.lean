@@ -100,6 +100,9 @@ def edEncode (P : EdPoint) : Nat := 2 ^ 255 * (edModEncode P.1 % 2) + edModEncod
 `n`. -/
 def edValidEncode (n : Nat) : Prop := ∃ P, edOnCurve P ∧ edEncode P = n
 
+/-- Classical, so HOL Light's `bitval (ed25519_validencode n)` translates to an `if`. -/
+noncomputable instance (n : Nat) : Decidable (edValidEncode n) := Classical.dec _
+
 /-- s2n-bignum's `ed25519_decode n`, a point of the group that encodes as `n`,
 picked by Hilbert's choice as HOL Light's `@` picks it,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode.ml#L1361 -/
@@ -169,33 +172,34 @@ def ExProjective (P : EdPoint) (q : List U64) : Prop :=
     (wordsNat ((q.drop 12).take 4) * wordsNat ((q.drop 8).take 4) : Int) ≡
       wordsNat (q.take 4) * wordsNat ((q.drop 4).take 4) [ZMOD p25519]
 
-/-- HOL Light's bignum quadruple of four four-limb coordinates. -/
+/-- Four coordinates of `q` as `bignum_quadruple_from_memory (q,4)` reads them. -/
 def quadrupleNat (q : List U64) : Nat × Nat × Nat × Nat :=
   (wordsNat (q.take 4), wordsNat ((q.drop 4).take 4), wordsNat ((q.drop 8).take 4),
     wordsNat ((q.drop 12).take 4))
 
-/-- HOL Light's projective relation also requires reduced affine coordinates. -/
-def edProjectiveCoords (P : EdPoint) (xyz : Nat × Nat × Nat) : Prop :=
-  let (X, Y, Z) := xyz
-  (0 ≤ P.1 ∧ P.1 < p25519 ∧ 0 ≤ P.2 ∧ P.2 < p25519) ∧
-    X < p25519 ∧ Y < p25519 ∧ Z < p25519 ∧ Z ≠ 0 ∧
-    (X : Int) ≡ P.1 * Z [ZMOD p25519] ∧ (Y : Int) ≡ P.2 * Z [ZMOD p25519]
+/-- HOL Light's `projective (integer_mod_ring p_25519) P (&X, &Y, &Z)`, which
+s2n-bignum's `edwards25519_projective P (X, Y, Z)` is: `P`'s coordinates and
+`X`, `Y`, `Z` are in [0, p), `Z` is not zero, and `X / Z` and `Y / Z` are
+`P`'s x and y in the integers mod p, whose `ring_div` by a nonzero element
+below the prime p is the product with `ZMod`'s inverse,
+https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/exprojective.ml#L40
+and
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epdouble.ml#L1340 -/
+def edProjectiveXyz (P : EdPoint) (q : Nat × Nat × Nat) : Prop :=
+  0 ≤ P.1 ∧ P.1 < p25519 ∧ 0 ≤ P.2 ∧ P.2 < p25519 ∧
+    q.1 < p25519 ∧ q.2.1 < p25519 ∧ q.2.2 < p25519 ∧ q.2.2 ≠ 0 ∧
+    (((q.1 : ZMod p25519) * (q.2.2 : ZMod p25519)⁻¹).val : Int) = P.1 ∧
+    (((q.2.1 : ZMod p25519) * (q.2.2 : ZMod p25519)⁻¹).val : Int) = P.2
 
-/-- HOL Light's extended projective relation includes its fourth coordinate. -/
-def edExProjectiveCoords (P : EdPoint) (xyzw : Nat × Nat × Nat × Nat) : Prop :=
-  let (X, Y, Z, W) := xyzw
-  edProjectiveCoords P (X, Y, Z) ∧ W < p25519 ∧ (W * Z : Int) ≡ X * Y [ZMOD p25519]
-
-theorem edProjectiveCoords_of_array (P : EdPoint) (q : List U64) (hp : edOnCurve P)
-    (hq : Projective P q) : edProjectiveCoords P (tripleNat q) :=
-  ⟨⟨hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.1⟩, hq⟩
-
-theorem edExProjectiveCoords_of_array (P : EdPoint) (q : List U64) (hp : edOnCurve P)
-    (hq : ExProjective P q) : edExProjectiveCoords P (quadrupleNat q) :=
-  ⟨edProjectiveCoords_of_array P q hp hq.1, hq.2⟩
-
-theorem edExProjectiveCoords_to_array (P : EdPoint) (q : List U64)
-    (hq : edExProjectiveCoords P (quadrupleNat q)) : ExProjective P q :=
-  ⟨hq.1.2, hq.2⟩
+/-- HOL Light's `exprojective (integer_mod_ring p_25519) P (&X, &Y, &Z, &W)`,
+which s2n-bignum's `edwards25519_exprojective P (X, Y, Z, W)` is:
+`edProjectiveXyz` of `(X, Y, Z)`, with `W` in [0, p) and `W / Z` the product
+of `P`'s coordinates in the integers mod p,
+https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/exprojective.ml#L16
+and
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epadd.ml#L1664 -/
+def edExprojectiveXyzw (P : EdPoint) (q : Nat × Nat × Nat × Nat) : Prop :=
+  edProjectiveXyz P (q.1, q.2.1, q.2.2.1) ∧ q.2.2.2 < p25519 ∧
+    (((q.2.2.2 : ZMod p25519) * (q.2.2.1 : ZMod p25519)⁻¹).val : Int) = (((P.1 * P.2 : Int) : ZMod p25519).val : Int)
 
 end rind.spec

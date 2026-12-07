@@ -230,8 +230,8 @@ def definition_numeral(t):
 
 
 def parse_shape(text):
-    """A vocabulary shape, `(f a (g b))`, as a nested tuple of names and
-    numbers."""
+    """A vocabulary shape, `(f a (g b ?0))`, as a nested tuple of names,
+    numbers, and holes."""
     toks = re.findall(r"\(|\)|[^\s()]+", text)
 
     def go(i):
@@ -241,6 +241,8 @@ def parse_shape(text):
                 x, i = go(i)
                 out.append(x)
             return tuple(out), i + 1
+        if re.fullmatch(r"\?\d+", toks[i]):
+            return Hole(int(toks[i][1:])), i + 1
         return (int(toks[i]) if toks[i].isdigit() else toks[i]), i + 1
 
     shape, end = go(0)
@@ -249,13 +251,22 @@ def parse_shape(text):
     return shape
 
 
-def matches(t, shape):
+class Hole(int):
+    """A shape's `?n`, which matches any term, the same term at each use."""
+
+
+def matches(t, shape, holes=None):
+    """Whether `t` has the shape, binding each hole's term in `holes`."""
+    holes = {} if holes is None else holes
+    if isinstance(shape, Hole):
+        return holes.setdefault(shape, t) == t
     if isinstance(shape, int):
         return t[0] == "N" and t[1] == shape
     if isinstance(shape, str):
         return t[0] == "C" and t[1] == shape
     f, args = strip_comb(t)
-    return len(args) == len(shape) - 1 and matches(f, shape[0]) and all(map(matches, args, shape[1:]))
+    return len(args) == len(shape) - 1 and matches(f, shape[0], holes) and \
+        all(matches(a, x, holes) for a, x in zip(args, shape[1:]))
 
 
 # --- The Rust wrapper.
@@ -928,10 +939,16 @@ class Axiom:
                 head, rest = f, args[flat:]
                 for arg in args[:flat]:
                     head = ("A", head, arg)
-            if matches(head, v["_shape"]):
+            holes = {}
+            if matches(head, v["_shape"], holes):
                 if result_type(head) != v["type"]:
                     self.fail(f"`{show(head)}` has another type than the vocabulary's")
+                if holes and rest:
+                    self.fail(f"the vocabulary shape `{v['shape']}` has both holes and `apply`")
+                if sorted(holes) != list(range(len(holes))):
+                    self.fail(f"the vocabulary shape `{v['shape']}` does not number its holes from 0")
                 self.use(v)
+                rest = rest or [holes[i] for i in range(len(holes))]
                 return v["lean"].format(*(self.to_lean(a, env, state, result) for a in rest))
         if f[0] != "C":
             self.fail(f"cannot translate `{show(t)}`")

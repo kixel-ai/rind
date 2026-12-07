@@ -204,6 +204,15 @@ def arm_indeterminate_definition(stmts):
     stmts[key] = replace(definition, equation, replace(equation, rhs, lhs))
 
 
+def arm_unguarded_decode(stmts):
+    key = ha.statement_key("aarch64", "theorem", "EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    guarded = find(th, lambda t: (i := ha.app(t, "==>", 2)) is not None and ha.app(i[0], "ed25519_validencode", 1) is not None)
+    # Without its validity hypothesis, HOL Light's and Lean's choices of a
+    # decoded point may differ.
+    stmts[key] = replace(th, guarded, ha.app(guarded, "==>", 2)[1])
+
+
 CASES = [
     (
         "a theorem citing the wrong routine",
@@ -294,6 +303,11 @@ CASES = [
         "an AArch64 core frame that writes a saved register's stack slot",
         lambda s, m: arm_core_writes_saved_register(s),
         "the core frame may write a register's saved stack slot",
+    ),
+    (
+        "a decoded Ed25519 point without its encoding's validity",
+        lambda s, m: arm_unguarded_decode(s),
+        "the constant ed25519_decode : num->int#int is not in",
     ),
     (
         "a HOL Light definition whose choice does not fix its value",

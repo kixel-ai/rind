@@ -591,3 +591,126 @@ hol = "="
 type = "bool->bool->bool"
 lean = "({0} ↔ {1})"
 why = "equality between propositions is logical equivalence"
+
+[[axiom]]
+name = "edwards25519_decode_spec_generated"
+wrapper = "rind::low::aarch64::edwards25519_decode::edwards25519_decode"
+file = "arm/proofs/edwards25519_decode_alt.ml"
+theorem = "EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT"
+core = "EDWARDS25519_DECODE_ALT_CORRECT"
+
+[[axiom]]
+name = "edwards25519_scalarmulbase_spec_generated"
+wrapper = "rind::low::aarch64::edwards25519_scalarmulbase::edwards25519_scalarmulbase"
+file = "arm/proofs/edwards25519_scalarmulbase_alt.ml"
+theorem = "EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_CORRECT"
+core = "EDWARDS25519_SCALARMULBASE_ALT_CORRECT"
+
+[[axiom]]
+name = "edwards25519_epadd_spec_generated"
+wrapper = "rind::low::aarch64::edwards25519_epadd::edwards25519_epadd"
+file = "arm/proofs/edwards25519_epadd_alt.ml"
+theorem = "EDWARDS25519_EPADD_ALT_SUBROUTINE_CORRECT"
+core = "EDWARDS25519_EPADD_ALT_CORRECT"
+
+[[axiom]]
+name = "edwards25519_epdouble_spec_generated"
+wrapper = "rind::low::aarch64::edwards25519_epdouble::edwards25519_epdouble"
+file = "arm/proofs/edwards25519_epdouble_alt.ml"
+theorem = "EDWARDS25519_EPDOUBLE_ALT_SUBROUTINE_CORRECT"
+core = "EDWARDS25519_EPDOUBLE_ALT_CORRECT"
+
+[[axiom]]
+name = "edwards25519_pdouble_spec_generated"
+wrapper = "rind::low::aarch64::edwards25519_pdouble::edwards25519_pdouble"
+file = "arm/proofs/edwards25519_pdouble_alt.ml"
+theorem = "EDWARDS25519_PDOUBLE_ALT_SUBROUTINE_CORRECT"
+core = "EDWARDS25519_PDOUBLE_ALT_CORRECT"
+
+[[vocab]]
+hol = "bitval"
+type = "bool->num"
+lean = "(if {0} then 1 else 0)"
+why = "the numeric value of a Boolean is 1 for true and 0 for false"
+
+[[vocab]]
+hol = "ed25519_validencode"
+type = "num->bool"
+lean = "(rind.spec.edValidEncode {0})"
+import = "Ed25519"
+why = "`edValidEncode` in `Rind/Ed25519.lean` transliterates s2n-bignum's definition: some point of `group_carrier edwards25519_group` (`edOnCurve`) whose `ed25519_encode` (`edEncode`) is the number"
+
+[[vocab]]
+shape = "(==> (ed25519_validencode ?0) (= ?1 (paired (modular_encode (, 256 p_25519)) (ed25519_decode ?0))))"
+type = "bool"
+lean = "(rind.spec.edValidEncode {0} → {1} = rind.spec.edModEncodePair (rind.spec.edDecode {0}))"
+import = "Ed25519"
+why = "for a valid encoding `n`, one point of the group encodes as it, since s2n-bignum's `ED25519_ENCODE_INJECTIVE` shows `ed25519_encode` is one-to-one on the group, so HOL Light's `@` in `ed25519_decode n` and Lean's `Classical.epsilon` in `edDecode n` pick that one point; `paired (modular_encode (256, p_25519))` maps each coordinate to its remainder mod p_25519, as `edModEncodePair` does"
+
+[[vocab]]
+shape = "(paired (modular_encode (, 256 p_25519)))"
+type = "int#int->num#num"
+apply = 1
+lean = "(rind.spec.edModEncodePair {0})"
+import = "Ed25519"
+why = "`modular_encode (256, p_25519) x` is `num_of_int (x rem &p_25519)`, whose remainder is in [0, p) and so below 2^256; `edModEncodePair` in `Rind/Ed25519.lean` takes it of each coordinate with Lean's nonnegative `%`"
+
+[[vocab]]
+hol = "="
+type = "num#num->num#num->bool"
+lean = "({0} = {1})"
+split_pair = false
+why = "equality of both natural-number coordinates in order"
+
+[[vocab]]
+shape = "(group_pow edwards25519_group)"
+type = "int#int->num->int#int"
+apply = 2
+lean = "(rind.spec.edPow {0} {1})"
+import = "Ed25519"
+why = "`edPow` in `Rind/Ed25519.lean` transliterates `group_pow`: the identity `(0, 1)` at 0, and `group_mul edwards25519_group`, which `EDWARDS25519_GROUP` shows is `edwards_add` (`edMul`), of the point and the previous power"
+
+[[vocab]]
+hol = "E_25519"
+type = "int#int"
+lean = "rind.spec.edB"
+import = "Ed25519"
+why = "`edB` in `Rind/Ed25519.lean` is the numerals of `E_25519`'s definition in s2n-bignum's `EC/edwards25519.ml`"
+
+[[vocab]]
+shape = "(group_carrier edwards25519_group)"
+type = "int#int->bool"
+lean = "rind.spec.edOnCurve"
+import = "Ed25519"
+why = "`EDWARDS25519_GROUP` shows the carrier is `edwards_curve (integer_mod_ring p_25519, &e_25519, &d_25519)`: the points with coordinates in [0, p) satisfying the curve equation mod p, which `edOnCurve` in `Rind/Ed25519.lean` transliterates"
+
+[[vocab]]
+hol = "IN"
+type = "int#int->(int#int->bool)->bool"
+lean = "({1} {0})"
+split_pair = false
+why = "membership in a set defined by its characteristic predicate"
+
+[[vocab]]
+shape = "(edwards_add edwards25519)"
+type = "int#int->int#int->int#int"
+apply = 2
+lean = "(rind.spec.edMul {0} {1})"
+import = "Ed25519"
+why = "`edwards25519` is `(integer_mod_ring p_25519, &e_25519, &d_25519)`, and `edMul` in `Rind/Ed25519.lean` transliterates `edwards_add` of it"
+
+[[vocab]]
+hol = "edwards25519_projective"
+type = "int#int->num#num#num->bool"
+lean = "(rind.spec.edProjectiveXyz {0} {1})"
+import = "Ed25519"
+split_pair = false
+why = "`edProjectiveXyz` in `Rind/Ed25519.lean` transliterates s2n-bignum's definition, `projective (integer_mod_ring p_25519) P (&X,&Y,&Z)`, with `ring_div` as the product with `ZMod`'s inverse"
+
+[[vocab]]
+hol = "edwards25519_exprojective"
+type = "int#int->num#num#num#num->bool"
+lean = "(rind.spec.edExprojectiveXyzw {0} {1})"
+import = "Ed25519"
+split_pair = false
+why = "`edExprojectiveXyzw` in `Rind/Ed25519.lean` transliterates s2n-bignum's definition, `exprojective (integer_mod_ring p_25519) P (&X,&Y,&Z,&W)`, with `ring_div` as the product with `ZMod`'s inverse"

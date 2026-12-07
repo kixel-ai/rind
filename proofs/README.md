@@ -3849,7 +3849,10 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   type, or closed term to Lean, each with why the two mean the same. A
   constant defined as a numeral, such as `p_256`, is checked equal in Lean,
   and `inverse_mod p_256 (2 EXP 256)` is checked to be the inverse of
-  `2 ^ 256` below `p256`. An unlisted constant or term shape fails the run.
+  `2 ^ 256` below `p256`. A shape's `?n` holes match any term, the same
+  one at each use, so a term whose meaning depends on its context, such as
+  `ed25519_decode n` under `ed25519_validencode n`, translates only in that
+  context. An unlisted constant or term shape fails the run.
 - **Binding.** The generator reads the wrapper from the Rust: an
   `#[inline(never)]` function whose body is one `asm!` block without a `ret`,
   passing each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr`
