@@ -81,7 +81,7 @@ theorem ristretto255_hash_to_group (h : Runs) (held : low.entry.Entry.assert_hel
     rw [hw] at hq
     let P := Ristretto.fromUniformRepNat (leNat (ofBv b))
     obtain ⟨z, hz, eq⟩ := pack_of_exProjective P q hq
-    have isId := ristretto255_is_identity P z hz
+    have isId := ristretto255_is_identity held P z hz
     rw [← eq] at isId
     simp only [isId, low.ct.into_public, lift, bind_ok]
     by_cases id : edwards.Rel P 0
