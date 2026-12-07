@@ -1224,6 +1224,19 @@ none, do not.
   `i` (`constant_time`). `RsazAsm.lean` holds what the RSAZ routines' proofs
   share. No axiom restates it yet: RSAZ's other routines are not proven.
 
+- `Rind/X86_64/RsazGather5Proof.lean`: `rsaz_1024_gather5_avx2_correct`,
+  that `low::x86_64::rsaz::rsaz_1024_gather5_avx2`, aws-lc's text
+  (`RindIsa/X86_64/RsazGather5.lean`), which RSAZ's exponentiation runs to
+  load each table entry, run from a state its `Pre` holds of, writes to each
+  of `val`'s 9 rows of 32 bytes entry `i`'s 16 bytes of that row (`entry`)
+  as the low doublewords of four words (`spread`), then 32 zero bytes, and
+  changes no other byte outside its 32-byte aligned frame of masks below the
+  stack pointer, nor any register the System V ABI keeps; and that its trace
+  is a function of its pointers, its static, and the stack pointer, not of
+  the secret `i` (`constant_time`): it reads every entry and selects by
+  mask. rind's model gained `vmovd xmm, r32` and `and rsp, imm`, which
+  `admin/prove vg` cosimulates.
+
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
   structured code (`RindIsa/X86_64/PolyHashAd.lean`), which each of rind's

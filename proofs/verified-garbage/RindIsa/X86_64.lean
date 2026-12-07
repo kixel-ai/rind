@@ -28,6 +28,8 @@ also uses `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 VG's code writes in their `vpxor`, `vshufi32x4`, and `vmovdqu32` forms, and
 a 32-bit `dec`; the AVX2 update kernels also load a static by `vmovdqu`, and
 prefetch the input ahead of the loads (`prefetcht0`), which may lie past it.
+aws-lc's RSAZ gather aligns its frame by `and` of `rsp`, and moves its index
+into a vector register by `vmovd`.
 The AVX-512 update kernels also name `zmm16`–`zmm31` in EVEX.512 forms VG's
 model has only for `zmm0`–`zmm15` (`ZVOp`), XOR in 64 bytes of memory
 (`zbinLoad`), load by `vmovdqu8`, `vpxord` `xmm` registers, add a static's 64
@@ -248,8 +250,8 @@ inductive Instr
   | push (r : Reg)
   /-- `pop r64` (`58+rd`), `r` not `rsp` -/
   | pop (r : Reg)
-  /-- `add` or `sub rsp, imm` (`REX.W 83 /0` or `/5 ib`, `81 /0` or `/5
-  id`): moves the stack pointer -/
+  /-- `add`, `sub`, or `and rsp, imm` (`REX.W 83 /0`, `/5`, or `/4 ib`, `81
+  /0`, `/5`, or `/4 id`): moves the stack pointer -/
   | aluRsp (op : AluOp) (v : BitVec 32)
   /-- `lea r64, m` (`REX.W 8D /r`), `d` not `rsp` -/
   | lea (d : Reg) (m : MemOp)
@@ -341,6 +343,8 @@ inductive Instr
   | bzhi (d s n : Reg)
   /-- `vpxord xmm1, xmm2, xmm3` (`EVEX.128.66.0F.W0 EF /r`) -/
   | vpxordX (d a b : XReg)
+  /-- `vmovd xmm, r32` (`VEX.128.66.0F.W0 6E /r`) -/
+  | vmovd (d : XReg) (r : Reg)
   /-- `op`, its memory operand the start of the static `name`, whose words
   are `words`, by RIP-relative addressing. -/
   | rip (op : RipOp) (name : String) (words : List (BitVec 64))
@@ -407,7 +411,7 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
 * "POP" (`58+rd`): `DEST := SS:RSP; RSP := RSP + 8`; no flags are affected.
   The load, which faults outside the readable regions, then the stack
   shrinks to the new `rsp` (`moveSp`).
-* "ADD" and "SUB" of an immediate into `rsp`: VG's `alu`'s result and
+* "ADD", "SUB", and "AND" of an immediate into `rsp`: VG's `alu`'s result and
   flags, the stack pointer moved through `moveSp`.
 * "LEA" (`REX.W 8D /r`): `DEST := EffectiveAddress(SRC)`, modulo 2⁶⁴; no
   flags are affected and no memory is accessed. Into `rsp`, through
@@ -532,6 +536,9 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
 * "VPXORD" (EVEX.128 encoded version, no write mask): `DEST[i+31:i] :=
   SRC1[i+31:i] BITWISE XOR SRC2[i+31:i]`, `DEST[MAXVL-1:VL] := 0`: VG's
   VEX.128 `vpxor`, which computes the same.
+* "MOVD" (`VEX.128.66.0F.W0 6E /r`, `VMOVD xmm1, r32`): "VMOVD (VEX-encoded
+  version when src operand is a 32-bit register) DEST[31:0] := SRC[31:0];
+  DEST[MAXVL-1:32] := 0" (`setV .l128`, which also zeroes bits 255:128).
 * `rip`: VG's `vbinLoad`, `vbroadcasti128`, `vpternlogd`,
   `vbroadcasti32x4`, `vbroadcasti32x4H`, and `vmovdquLoad`, and `zbinLoad`,
   their memory operand the first 16, 32, or 64 bytes of the
@@ -560,7 +567,7 @@ def exec : Instr → State → Option State
     else (s.vg.load64 (s.vg.gpr .rsp)).bind fun v =>
       (moveSp s (s.vg.gpr .rsp + 8)).map fun s' => { s' with vg := s'.vg.setReg r v }
   | .aluRsp op v, s =>
-    if op = .add ∨ op = .sub then
+    if op = .add ∨ op = .sub ∨ op = .and then
       (VG.X86_64.exec (.alu op .rsp (.imm v)) s.vg).bind fun g =>
         moveSp { s with vg := s.vg.setFlags g.cf g.of g.zf g.sf } (g.gpr .rsp)
     else none
@@ -684,6 +691,7 @@ def exec : Instr → State → Option State
     let v := if i < 64 then s.vg.gpr r &&& BitVec.allOnes 64 >>> (64 - i) else s.vg.gpr r
     some { s with vg := (s.vg.setFlags (some (63 < i)) (some false) (some (v == 0)) (some v.msb)).setReg d v }
   | .vpxordX d a b, s => (VG.X86_64.exec (.vop (.vbin .vpxor .l128 d a b)) s.vg).map fun g => { s with vg := g }
+  | .vmovd d r, s => some { s with vg := s.vg.setV .l128 d (((s.vg.gpr r).setWidth 32).setWidth 128) 0 }
 
 /-- The addresses an instruction accesses: VG's for its own, and for the
 others the quadword a push stores or a pop loads, the bytes a `movdqa`, `movd`,
@@ -707,11 +715,11 @@ def addrs : Instr → State → List Addr
   | .inc _, _
   | .cmov .., _ | .sar .., _ | .shrd .., _ | .movPad .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
-  | .bzhi .., _ | .vpxordX .., _ => []
+  | .bzhi .., _ | .vpxordX .., _ | .vmovd .., _ => []
 
 /-- The CPU features beyond the baseline: VG's for its own and for the
 forms of VG's instructions here and those `rip` reads a static by, SSE4.1
-for `pinsrb`, `pextrb`, and `pextrq`, AVX for `vmovdqa` and `vpshufd`,
+for `pinsrb`, `pextrb`, and `pextrq`, AVX for `vmovdqa`, `vpshufd`, and `vmovd`,
 `mulx`'s for `mulxD32`, AVX-512 F and VL for `vpxord` of `ymm` or `xmm`
 registers, F for `vshufi64x2`, BW for `vmovdqu8` to memory, `ZOp.zbin`'s for
 `zbinLoad` and its `rip` form, `ZOp`'s for `ZVOp`'s forms, F and BW for the
@@ -745,6 +753,7 @@ def Instr.requires : Instr → List String
     ["avx512f", "avx512bw"]
   | .bzhi .. => ["bmi2"]
   | .vpxordX .. => ["avx512f", "avx512vl"]
+  | .vmovd .. => ["avx"]
   | _ => []
 
 /-- SDM Vol. 2, "CALL", near call: `RSP := RSP − 8; Memory[RSP] := RIP`
@@ -972,6 +981,7 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .kmovq k r => Enc.vex 3 1 true 0 0 0x92 k.idx (.reg (Enc.reg r))
   | .bzhi d r n => Enc.vex 0 2 true 0 (Enc.reg n) 0xF5 (Enc.reg d) (.reg (Enc.reg r))
   | .vpxordX d a b => Enc.evex 1 1 false 0 (Enc.xreg a) 0xEF (Enc.xreg d) (.reg (Enc.xreg b))
+  | .vmovd d r => Enc.vex 1 1 false 0 0 0x6E (Enc.xreg d) (.reg (Enc.reg r))
   | .imulMem d m => Enc.legacy [] true [0x0F, 0xAF] (Enc.reg d) (Enc.RM.mem m)
   | .movPad n d r => (Enc.legacy [] true [0x89] (Enc.reg r) (Enc.RM.reg (Enc.reg d))).map (List.replicate n 0x67 ++ ·)
   | .mulxD32 hi lo m => mulxD32Bytes hi lo m

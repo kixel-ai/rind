@@ -83,15 +83,17 @@ def extCase (i : Rind.X86_64.Instr) : Gen (Option (Img × Img × Nat)) := do
 
 /-- The machine code of `i` at `insnAddr`: a RIP-relative operand of aws-lc's
 code with its displacement, its last four bytes, the distance from its end
-to `symTarget`; `rip` with its `disp32` 2, then any immediate after it,
-then `jmp` (`EB cb`) over the static's words, so it reads them. -/
+to `symTarget`; `rip` with its `disp32` the length of the jump after any
+immediate after it, then that `jmp` over the static's words, so it reads
+them: `EB cb`, or `E9 cd` for a static past a signed byte's reach. -/
 def code (i : Rind.X86_64.Instr) : Option ByteArray :=
   (i.encode 0).map fun bs =>
     let bs : List Nat := match i, i.sym with
       | .rip op _ ws, _ =>
         let tbl := ws.flatMap fun (w : BitVec 64) => Enc.le 8 w.toNat
-        bs.take (bs.length - 4 - op.tail) ++ [2, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
-          [0xEB, tbl.length] ++ tbl
+        let jmp := if tbl.length < 128 then [0xEB, tbl.length] else 0xE9 :: Enc.le 4 tbl.length
+        bs.take (bs.length - 4 - op.tail) ++ [jmp.length, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
+          jmp ++ tbl
       | _, some _ => bs.take (bs.length - 4) ++ Enc.le 4 (((symTarget : Int) - (insnAddr + bs.length)) % 2 ^ 32).toNat
       | _, none => bs
     ⟨(bs.map (·.toUInt8)).toArray⟩

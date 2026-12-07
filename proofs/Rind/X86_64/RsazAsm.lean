@@ -56,6 +56,28 @@ theorem store256_of {a : Addr} {v : BitVec 256} (h : InRegions g.wr a 32) :
   simp [State.store256, h, setMem]
 end
 
+/-- `g` with `v` written at `a`: a store's result, folded, so that a block of stores does not copy each
+state into the next. -/
+def storeW (g : VG.X86_64.State) (a : Addr) {w : Nat} (v : BitVec w) : VG.X86_64.State :=
+  setMem g (g.mem.writeW a v)
+
+section
+variable (g : VG.X86_64.State) (a : Addr) {w : Nat} (v : BitVec w)
+@[simp] theorem gpr_storeW : (storeW g a v).gpr = g.gpr := rfl
+@[simp] theorem mem_storeW : (storeW g a v).mem = g.mem.writeW a v := rfl
+@[simp] theorem rd_storeW : (storeW g a v).rd = g.rd := rfl
+@[simp] theorem wr_storeW : (storeW g a v).wr = g.wr := rfl
+@[simp] theorem xmm_storeW : (storeW g a v).xmm = g.xmm := rfl
+@[simp] theorem ymmHi_storeW : (storeW g a v).ymmHi = g.ymmHi := rfl
+@[simp] theorem syms_storeW : (storeW g a v).syms = g.syms := rfl
+@[simp] theorem zf_storeW : (storeW g a v).zf = g.zf := rfl
+@[simp] theorem ea_storeW (o : MemOp) : (storeW g a v).ea o = g.ea o := rfl
+end
+
+theorem store256W_of {g : VG.X86_64.State} {a : Addr} {v : BitVec 256} (h : InRegions g.wr a 32) :
+    g.store256 a v = some (storeW g a v) :=
+  store256_of g h
+
 theorem extract_append_lanes (v : BitVec 256) : v.extractLsb' 128 128 ++ v.extractLsb' 0 128 = v :=
   BitVec.extractLsb'_append_extractLsb' (w := 128) (len := 128) (x := v)
 
@@ -99,5 +121,117 @@ theorem readW_writeW_self' (m : Mem) (a : Addr) {w : Nat} (v : BitVec w) (hw : w
 theorem readW_congr (m m' : Mem) (a : Addr) (w : Nat)
     (h : ∀ k < w / 8, m' (a + BitVec.ofNat 64 k) = m (a + BitVec.ofNat 64 k)) : m'.readW a w = m.readW a w := by
   simp only [Mem.readW]; rw [read_congr m m' a _ h]
+
+/-- Bit `b` of `n` bytes read from `a`. -/
+theorem getLsbD_read (m : Mem) (a : Addr) (n b : Nat) :
+    (m.read a n).getLsbD b = (decide (b < 8 * n) && (m (a + BitVec.ofNat 64 (b / 8))).getLsbD (b % 8)) := by
+  induction n generalizing a b with
+  | zero => simp [Mem.read]
+  | succ n ih =>
+    simp only [Mem.read, BitVec.getLsbD_append]
+    by_cases hb : b < 8
+    · simp [hb, Nat.div_eq_of_lt hb, Nat.mod_eq_of_lt hb, show b < 8 * (n + 1) by omega]
+    · simp only [hb, ↓reduceIte, ih]
+      have e1 : a + 1 + BitVec.ofNat 64 ((b - 8) / 8) = a + BitVec.ofNat 64 (b / 8) := by
+        rw [BitVec.add_assoc, show (1 : BitVec 64) = BitVec.ofNat 64 1 from rfl, BitVec.ofNat_add_ofNat]
+        rw [show 1 + (b - 8) / 8 = b / 8 by omega]
+      rw [e1, show (b - 8) % 8 = b % 8 by omega]
+      congr 1; simp only [decide_eq_decide]; omega
+
+/-- Bytes `k` to `k + j` of a `w`-bit read, read alone. -/
+theorem readW_extract (m : Mem) (a : Addr) (w k j : Nat) (hw : w % 8 = 0) (h : 8 * k + 8 * j ≤ w) :
+    (m.readW a w).extractLsb' (8 * k) (8 * j) = m.readW (a + BitVec.ofNat 64 k) (8 * j) := by
+  apply BitVec.eq_of_getLsbD_eq; intro b hb
+  simp only [Mem.readW, BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth, getLsbD_read, hb, decide_true,
+    Bool.true_and]
+  have e : a + BitVec.ofNat 64 ((8 * k + b) / 8) = a + BitVec.ofNat 64 k + BitVec.ofNat 64 (b / 8) := by
+    rw [BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+  rw [e, show (8 * k + b) % 8 = b % 8 by omega]
+  simp [show 8 * k + b < w by omega, show 8 * k + b < 8 * (w / 8) by omega, hb]
+
+theorem readW_lane0 (m : Mem) (a : Addr) : (m.readW a 256).extractLsb' 0 128 = m.readW a 128 := by
+  have h := readW_extract m a 256 0 16 (by norm_num) (by norm_num)
+  simpa using h
+
+theorem readW_lane1 (m : Mem) (a : Addr) : (m.readW a 256).extractLsb' 128 128 = m.readW (a + 16#64) 128 :=
+  readW_extract m a 256 16 16 (by norm_num) (by norm_num)
+
+/-- A 16-byte read is its two words, high first. -/
+theorem readW128_words (m : Mem) (a : Addr) : m.readW a 128 = m.readW (a + 8#64) 64 ++ m.readW a 64 := by
+  have h1 := readW_extract m a 128 0 8 (by norm_num) (by norm_num)
+  have h2 := readW_extract m a 128 8 8 (by norm_num) (by norm_num)
+  simp only [Nat.mul_zero, BitVec.add_zero] at h1 h2
+  rw [← h1, ← h2]
+  exact (BitVec.extractLsb'_append_extractLsb' (w := 64) (len := 64) (x := m.readW a 128)).symm
+
+/-- `g` with the writable regions `w`, memory `m`, and unknowns `u`: what `moveSp` leaves, folded, so that
+`simp` does not copy `g` into each field. -/
+def setStack (g : VG.X86_64.State) (w : List Region) (m : Mem) (u : Nat → BitVec 64) : VG.X86_64.State :=
+  { g with wr := w, mem := m, unknowns := u }
+
+section
+variable (g : VG.X86_64.State) (w : List Region) (m : Mem) (u : Nat → BitVec 64)
+@[simp] theorem gpr_setStack : (setStack g w m u).gpr = g.gpr := rfl
+@[simp] theorem mem_setStack : (setStack g w m u).mem = m := rfl
+@[simp] theorem rd_setStack : (setStack g w m u).rd = g.rd := rfl
+@[simp] theorem wr_setStack : (setStack g w m u).wr = w := rfl
+@[simp] theorem xmm_setStack : (setStack g w m u).xmm = g.xmm := rfl
+@[simp] theorem ymmHi_setStack : (setStack g w m u).ymmHi = g.ymmHi := rfl
+@[simp] theorem syms_setStack : (setStack g w m u).syms = g.syms := rfl
+@[simp] theorem zf_setStack : (setStack g w m u).zf = g.zf := rfl
+@[simp] theorem ea_setStack (o : MemOp) : (setStack g w m u).ea o = g.ea o := rfl
+end
+
+/-- `moveSp` lowering `rsp` to `v`, at least `lo`. -/
+theorem moveSp_down (s : S) (v : Addr) (n : Nat) (rest : List Region)
+    (hwr : s.vg.wr = ⟨s.vg.gpr .rsp, n⟩ :: rest) (h1 : s.lo.toNat ≤ v.toNat) (h2 : v.toNat ≤ (s.vg.gpr .rsp).toNat) :
+    Rind.X86_64.moveSp s v = some { s with vg := (setStack (s.vg.setReg .rsp v)
+      (⟨v, n + ((s.vg.gpr .rsp).toNat - v.toNat)⟩ :: rest) s.vg.mem s.vg.unknowns) } := by
+  have hc : Rind.X86_64.claimed s.vg = some n := by simp [Rind.X86_64.claimed, hwr]
+  simp only [Rind.X86_64.moveSp, hc, Option.bind_some, hwr, List.tail_cons]
+  simp only [h1, h2, and_self, ↓reduceIte]
+  rfl
+
+/-- `moveSp` raising `rsp` by at most what the function claimed. -/
+theorem moveSp_up (s : S) (v : Addr) (n : Nat) (rest : List Region)
+    (hwr : s.vg.wr = ⟨s.vg.gpr .rsp, n⟩ :: rest) (h1 : (s.vg.gpr .rsp).toNat < v.toNat)
+    (h2 : v.toNat - (s.vg.gpr .rsp).toNat ≤ n) :
+    Rind.X86_64.moveSp s v = some { s with vg := (setStack (s.vg.setReg .rsp v)
+        (⟨v, n - (v.toNat - (s.vg.gpr .rsp).toNat)⟩ :: rest)
+        (lose s.vg.mem (s.vg.gpr .rsp) (v.toNat - (s.vg.gpr .rsp).toNat) s.vg.unknowns)
+        (fun i => s.vg.unknowns (i + 2 * ((v.toNat - (s.vg.gpr .rsp).toNat + 7) / 8)))) } := by
+  have hc : Rind.X86_64.claimed s.vg = some n := by simp [Rind.X86_64.claimed, hwr]
+  simp only [Rind.X86_64.moveSp, hc, Option.bind_some, hwr, List.tail_cons]
+  simp only [Nat.not_le.mpr h1, and_false, ↓reduceIte, h1, h2, and_self]
+  rfl
+
+/-! ## Doublewords -/
+
+theorem dword_ofDwords (a b c d : BitVec 32) :
+    dword (ofDwords a b c d) 0 = a ∧ dword (ofDwords a b c d) 1 = b ∧ dword (ofDwords a b c d) 2 = c ∧
+      dword (ofDwords a b c d) 3 = d := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [dword, ofDwords] <;>
+    (repeat (rw [BitVec.extractLsb'_append_eq_of_le (by omega)])) <;>
+    first | exact BitVec.extractLsb'_append_eq_right | exact BitVec.extractLsb'_eq_self
+
+/-- Each doubleword `e`. -/
+def ctr (e : Nat) : BitVec 128 := ofDwords (BitVec.ofNat 32 e) (BitVec.ofNat 32 e) (BitVec.ofNat 32 e) (BitVec.ofNat 32 e)
+
+theorem paddd_ctr (a b : Nat) : XBinOp.eval .paddd (ctr a) (ctr b) = ctr (a + b) := by
+  obtain ⟨h0, h1, h2, h3⟩ := dword_ofDwords (BitVec.ofNat 32 a) (BitVec.ofNat 32 a) (BitVec.ofNat 32 a)
+    (BitVec.ofNat 32 a)
+  obtain ⟨g0, g1, g2, g3⟩ := dword_ofDwords (BitVec.ofNat 32 b) (BitVec.ofNat 32 b) (BitVec.ofNat 32 b)
+    (BitVec.ofNat 32 b)
+  simp only [XBinOp.eval, ctr, h0, h1, h2, h3, g0, g1, g2, g3, BitVec.ofNat_add_ofNat]
+
+/-- `vpcmpeqd` of a counter and a broadcast: all ones where they are equal, else zero. -/
+theorem pcmpeqd_ctr (e : Nat) (x : BitVec 32) :
+    XBinOp.eval .pcmpeqd (ctr e) (ofDwords x x x x) = if BitVec.ofNat 32 e = x then -1 else 0 := by
+  obtain ⟨h0, h1, h2, h3⟩ := dword_ofDwords (BitVec.ofNat 32 e) (BitVec.ofNat 32 e) (BitVec.ofNat 32 e)
+    (BitVec.ofNat 32 e)
+  obtain ⟨g0, g1, g2, g3⟩ := dword_ofDwords x x x x
+  simp only [XBinOp.eval, ctr, h0, h1, h2, h3, g0, g1, g2, g3]
+  split <;> decide
 
 end rind.x86_64.rsaz

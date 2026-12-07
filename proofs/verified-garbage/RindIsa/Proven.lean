@@ -14,6 +14,7 @@ public import RindIsa.X86_64.Post4x
 public import RindIsa.X86_64.Postx4x
 public import RindIsa.X86_64.Power5
 public import RindIsa.X86_64.Powerx5
+public import RindIsa.X86_64.RsazGather5
 public import RindIsa.X86_64.RsazScatter5
 public import RindIsa.X86_64.Sqrx8x
 public import RindIsa.X86_64.Sqrx8xMont
@@ -115,6 +116,8 @@ def proven : List Proven :=
      statics := [(Mulx4xInternal.incName, "rind::low::x86_64::mont_exp::INC", Mulx4xInternal.incWords)] },
    { path := "rind::low::x86_64::mont_exp::bn_power5", prog := Power5.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::rsaz::rsaz_1024_scatter5_avx2", prog := RsazScatter5.prog, ret := repRet,
+     statics := [(RsazScatter5.scatterPermdName, "rind::low::x86_64::rsaz::SCATTER_PERMD", RsazScatter5.scatterPermd)] },
+   { path := "rind::low::x86_64::rsaz::rsaz_1024_gather5_avx2", prog := RsazGather5.prog, ret := repRet,
      statics := [(RsazScatter5.scatterPermdName, "rind::low::x86_64::rsaz::SCATTER_PERMD", RsazScatter5.scatterPermd)] }]
 
 end Rind.X86_64
