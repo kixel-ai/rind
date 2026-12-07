@@ -729,10 +729,11 @@ theorem keccak8x_available_ok (_h : RunsSha3) :
   ⟨false, by unfold low.generic.keccak4x.sha3_keccak8x_available; rfl⟩
 
 /-- The multilane glue's entry points are the models above, which `admin/prove`
-quote-checks. -/
+quote-checks, on lanes whose parts agree in length, which only a debug build's
+assertion checks. -/
 structure Glue : Prop where
   shake256_xn : ∀ {OUT P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
-    (outputs : Slice (Std.Array U8 OUT)),
+    (outputs : Slice (Std.Array U8 OUT)), PartsAgree inputs →
     mid.sha3.shake256_xn inputs outputs = shake256Xn keccak4x keccak8x inputs outputs
   sha256_finish_x8 : ∀ (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
     (length : Std.Array U8 8#usize),
@@ -745,7 +746,7 @@ theorem shake256_xn_spec (hg : Glue) (h : RunsSha3) {OUT P : Usize}
     (ha : PartsAgree inputs) :
     mid.sha3.shake256_xn inputs outputs ⦃ r => r.length = outputs.length ∧ ∀ i < inputs.length,
       bv (r.val[i]!).val = shake256 (laneMsg inputs i P.val) OUT.val ⦄ := by
-  rw [hg.shake256_xn]
+  rw [hg.shake256_xn inputs outputs ha]
   exact shake256Xn_spec h keccak4x keccak8x keccak4x_kernel keccak8x_kernel inputs outputs hOUT hl hlo ha
 
 /-- `Sha256State::finish_x8` is SHA-256 of what the state has absorbed, then

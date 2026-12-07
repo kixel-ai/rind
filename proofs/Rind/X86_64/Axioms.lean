@@ -177,7 +177,10 @@ SLH-DSA's key generation, signing, private key loading, and verification,
 for every parameter set, rest on SHA-256's, the SHA-512 family's, and SHA-3's
 axioms above and the eight-way SHA-256 compression's `bv_decide` axioms. They
 take as hypotheses, which no axiom states, that each hash's dispatch runs
-those routines (`Sha256Blocks`, `RunsSha512`, `RunsSha3`), that the entry
+those routines (`Sha256Blocks`, `RunsSha512`, `RunsSha3`; on a CPU whose
+SHA-256 dispatch picks neither the SHA extensions' nor the AVX2 routine,
+`Sha256Blocks` assumes the SSSE3, AVX, or no-hardware routine it picks
+computes FIPS 180-4's block function, `Sha256Routine`), that the entry
 guard returns, what the parameter set's `Params` impl is (`Consts`,
 `IsBytes`), since Aeneas cannot translate it, and that the multilane hash
 glue, which Aeneas cannot translate either, is its models in
