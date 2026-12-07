@@ -20,4 +20,4 @@ Follow-up from [kixel-ai/rind#1533](https://github.com/kixel-ai/rind/pull/1533),
 
 ## Related
 
-- [RFC 9497's P521-SHA512 OPRF and VOPRF are proven](/quest/m4/verified/oprf-p521.md) - the one protocol suite still unproven
+- [RFC 9497's P521-SHA512 OPRF and VOPRF are proven](/quest/m4/verified/oprf-p521.md) - the one OPRF suite still unproven
