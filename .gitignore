@@ -102,6 +102,8 @@ proofs/Rind/Aarch64/SlhDsaVerify.lean
 proofs/Rind/Aarch64/SlhDsaChains.lean
 proofs/Rind/Aarch64/SlhDsaHt.lean
 proofs/Rind/Aarch64/SlhDsaMessage.lean
+proofs/Rind/Aarch64/SlhDsaShake.lean
+proofs/Rind/Aarch64/SlhDsaLanes.lean
 proofs/Rind/Aarch64/SlhDsaApi.lean
 proofs/Rind/Aarch64/SlhDsaTreehash.lean
 proofs/Rind/Aarch64/SlhDsaFors.lean

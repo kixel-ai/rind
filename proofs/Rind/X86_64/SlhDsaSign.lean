@@ -14,7 +14,7 @@ open Aeneas Aeneas.Std Result rind.spec.slhdsa
 namespace rind.x86_64.SlhDsaSign
 
 open mid.slhdsa SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaChains SlhDsaTreehash SlhDsaVerify
-  SlhDsaFors SlhDsaXmss SlhDsaMessage SlhDsaApi
+  SlhDsaFors SlhDsaXmss SlhDsaMessage SlhDsaApi SlhDsaGlue SlhDsaLanes
 
 private theorem lift_eq_spec {α : Type} (x : α) : lift x ⦃ y => y = x ⦄ := by
   simp only [lift, WP.spec_ok]
@@ -184,8 +184,8 @@ theorem ht_sign_spec {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK)
     simp only [xmssLen]
     exact Nat.mul_pos (by omega) (by rcases hP.n with h | h | h <;> omega)
   unfold mid.slhdsa.ht_sign
-  step with new_spec mid.slhdsa.WOTS_HASH as ⟨wa, hwa⟩
-  step with new_spec mid.slhdsa.TREE as ⟨ta, hta⟩
+  step with SlhDsaAddress.new_spec mid.slhdsa.WOTS_HASH as ⟨wa, hwa⟩
+  step with SlhDsaAddress.new_spec mid.slhdsa.TREE as ⟨ta, hta⟩
   simp only [hXL, bind_ok]
   step as ⟨i2, hi2⟩
   have hi2' : i2.val = P.d := by
@@ -231,12 +231,11 @@ theorem forsSign_take (P : Params) (ha : 0 < P.a) (md skSeed pkSeed ADRS : List 
   simp only [forsSign, base2b_take md P.a P.k t ha ht]
 
 /-- `sign_internal`: FIPS 205's `slh_sign_internal(prefix || M, SK, addrnd)`
-(algorithm 19), for any parameter set of table 2, given the multilane glue's
-hashes. -/
+(algorithm 19), for any parameter set of table 2, given that the multilane
+glue is its models (`Glue`). -/
 theorem sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
-    (h8 : ∃ b8, low.generic.keccak4x.sha3_keccak8x_available = ok b8)
     {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params) (hP : P ∈ all)
-    (hc : Consts inst P) (hL : Lanes inst P) (sk pre message addrnd signature : Slice U8)
+    (hc : Consts inst P) (hg : Glue) (sk pre message addrnd signature : Slice U8)
     (hsk : sk.length = 4 * P.n) (haddrnd : addrnd.length = P.n)
     (hsig : signature.length = P.sigLen) (hmsg : pre.length + message.length ≤ maxInput - 256) :
     mid.slhdsa.sign_internal inst sk pre message addrnd signature ⦃ r =>
@@ -256,7 +255,7 @@ theorem sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha
   have hT := htBounds P hP
   have hsl := sigLen_eq P hP
   obtain ⟨ha3, hhp3, hhp30, -⟩ := signBounds P hP
-  obtain ⟨lanes, hlanes, hLn⟩ := lanes_eq inst _ hS h8
+  obtain ⟨lanes, hlanes, hLn⟩ := lanes_eq inst _ hS (keccak8x_available_ok h3)
   have hn32 : P.n ≤ 32 := by rcases hM.n with h | h | h <;> omega
   have hm := hM.m
   have hm49 := hM.m49
@@ -270,7 +269,7 @@ theorem sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha
     as ⟨pk_seed, pk_root, hpsl, hprl, hps, hpr⟩
   step with SlhDsaHash.new_spec hb h512 inst P n hN hn hM.n hS pk_seed sk_seed (by rw [hpsl, hn])
     (by rw [hssl, hn]) as ⟨hasher, hhps, hhss, hkey⟩
-  have hHs := hashes_of_keyed hb h512 h3 inst P hM.n n hN hn hS hL hasher hkey
+  have hHs := hashes_of_keyed hg hb h512 h3 inst P hM.n n hN hn hS hasher hkey
   rw [hhps, hhss] at hHs
   step with prf_msg_spec hb h512 h3 inst P hM.n n hN hn hS sk_prf addrnd pre message
     (by rw [hspl, hn]) haddrnd hmsg as ⟨R, hR⟩
@@ -375,10 +374,9 @@ theorem sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha
 /-- `KeyPair::sign_internal`: `slh_sign_internal(prefix || M, SK, addrnd)` of
 the key's `SK`, an array of `4 n` bytes. -/
 theorem key_pair_sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
-    (h8 : ∃ b8, low.generic.keccak4x.sha3_keccak8x_available = ok b8)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     {X PK : Type} {m : Usize} (inst : mid.slhdsa.Params X PK (Std.Array U8 m)) (P : Params)
-    (hP : P ∈ all) (hc : Consts inst P) (hL : Lanes inst P)
+    (hP : P ∈ all) (hc : Consts inst P) (hg : Glue)
     (has : inst.utilByteArraySecretKeyInst.coreconvertAsRefSelfSliceU8Inst =
       Array.Insts.CoreConvertAsRefSlice U8 m) (hm : m.val = 4 * P.n)
     (self : mid.slhdsa.KeyPair X PK (Std.Array U8 m)) (pre message addrnd : Slice U8)
@@ -397,7 +395,7 @@ theorem key_pair_sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 
   have hdl : v.deref.length = P.sigLen := by
     simpa [alloc.vec.Vec.deref, Slice.length, alloc.vec.Vec.length, hsl] using hvl
   have hskl : self.secret_key.val.length = 4 * P.n := by rw [← hm]; simp
-  step with sign_internal_spec hb h512 h3 h8 inst P hP hc hL
+  step with sign_internal_spec hb h512 h3 inst P hP hc hg
     (Slice.from self.secret_key.val (by scalar_tac)) pre message addrnd v.deref
     (by simp only [Slice.length, Slice.from_val, hskl]) haddrnd hdl hmsg as ⟨sig, hsigl, hsig⟩
   simp only [low.ct.public_slice, WP.spec_ok]
@@ -408,9 +406,8 @@ theorem key_pair_sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 
 /-- `top_root`: algorithm 18's `PK.root`, the root of the top layer's XMSS
 tree. -/
 theorem top_root_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
-    (h8 : ∃ b8, low.generic.keccak4x.sha3_keccak8x_available = ok b8)
     {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params) (hP : P ∈ all)
-    (hc : Consts inst P) (hL : Lanes inst P) (sk_seed pk_seed : Slice U8)
+    (hc : Consts inst P) (hg : Glue) (sk_seed pk_seed : Slice U8)
     (hsk : sk_seed.length = P.n) (hpk : pk_seed.length = P.n) :
     mid.slhdsa.top_root inst sk_seed pk_seed ⦃ r =>
       nodeBytes P.n r = xmssNode P (bv sk_seed.val) 0 P.hp (bv pk_seed.val)
@@ -424,13 +421,13 @@ theorem top_root_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
   have hM := msgBounds P hP
   have hT := htBounds P hP
   obtain ⟨-, hhp3, hhp30, hxl2592⟩ := signBounds P hP
-  obtain ⟨lanes, hlanes, hLn⟩ := lanes_eq inst _ hS h8
+  obtain ⟨lanes, hlanes, hLn⟩ := lanes_eq inst _ hS (keccak8x_available_ok h3)
   have hd0 := hT.d0
   have hd32 := hT.d32
   unfold mid.slhdsa.top_root
   step with SlhDsaHash.new_spec hb h512 inst P n hN hn hM.n hS pk_seed sk_seed hpk hsk
     as ⟨hasher, hhps, hhss, hkey⟩
-  have hHs := hashes_of_keyed hb h512 h3 inst P hM.n n hN hn hS hL hasher hkey
+  have hHs := hashes_of_keyed hg hb h512 h3 inst P hM.n n hN hn hS hasher hkey
   rw [hhps, hhss] at hHs
   step with SlhDsaAddress.new_spec mid.slhdsa.TREE as ⟨ta, hta⟩
   step with SlhDsaAddress.new_spec mid.slhdsa.WOTS_HASH as ⟨wa, hwa⟩
@@ -476,10 +473,9 @@ theorem utilByteArrayInst_secretKey {X PK SK : Type} (inst : mid.slhdsa.Params X
 /-- `KeyPair::from_seeds`: algorithm 18's private key, `SK.seed || SK.prf ||
 PK.seed || PK.root`. -/
 theorem from_seeds_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
-    (h8 : ∃ b8, low.generic.keccak4x.sha3_keccak8x_available = ok b8)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     {X PK : Type} {m : Usize} (inst : mid.slhdsa.Params X PK (Std.Array U8 m)) (P : Params)
-    (hP : P ∈ all) (hc : Consts inst P) (hL : Lanes inst P)
+    (hP : P ∈ all) (hc : Consts inst P) (hg : Glue)
     (hB : IsBytes inst.utilByteArraySecretKeyInst) (hm : m.val = 4 * P.n)
     (sk_seed sk_prf pk_seed : Slice U8) (hss : sk_seed.length = P.n) (hsp : sk_prf.length = P.n)
     (hps : pk_seed.length = P.n) :
@@ -520,7 +516,7 @@ theorem from_seeds_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
   have hss1v : ss1.val = sk_seed.val := by
     rw [hss1, hsec2v]
     exact List.take_left' (by rw [hn]; exact hss)
-  step with top_root_spec hb h512 h3 h8 inst P hP hc hL ss1 pk_seed (by omega) hps as ⟨root, hroot⟩
+  step with top_root_spec hb h512 h3 inst P hP hc hg ss1 pk_seed (by omega) hps as ⟨root, hroot⟩
   step as ⟨s1, hs1⟩
   step with core.slice.Slice.split_at.spec s1 n (by simp [Slice.length, hs1]; omega)
     as ⟨s2, s2', hs2l, _, hs2, _⟩
@@ -575,10 +571,9 @@ the `4 n` bytes algorithm 18 makes from `sk`'s own seeds. Otherwise
 `WrongLength`, or `MismatchedPublicKey` for a `PK.root` its seeds do not
 make. -/
 theorem from_secret_key_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
-    (h8 : ∃ b8, low.generic.keccak4x.sha3_keccak8x_available = ok b8)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     {X PK : Type} {m : Usize} (inst : mid.slhdsa.Params X PK (Std.Array U8 m)) (P : Params)
-    (hP : P ∈ all) (hc : Consts inst P) (hL : Lanes inst P)
+    (hP : P ∈ all) (hc : Consts inst P) (hg : Glue)
     (hB : IsBytes inst.utilByteArraySecretKeyInst) (hm : m.val = 4 * P.n) (sk : Slice U8) :
     mid.slhdsa.KeyPair.from_secret_key inst sk ⦃ r =>
       if sk.length ≠ 4 * P.n then r = .Err (.KeyRejected .WrongLength)
@@ -604,7 +599,7 @@ theorem from_secret_key_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsS
     step with core.slice.Slice.split_at.spec sk n (by omega) as ⟨sk_seed, rest, hssl, hrl, hss, hr⟩
     step with core.slice.Slice.split_at.spec rest n (by omega) as ⟨sk_prf, rest1, hspl, hr1l, hsp, hr1⟩
     step with core.slice.Slice.split_at.spec rest1 n (by omega) as ⟨pk_seed, pk_root, hpsl, hprl, hps, hpr⟩
-    step with from_seeds_spec hb h512 h3 h8 ⟨e, he⟩ inst P hP hc hL hB hm sk_seed sk_prf pk_seed
+    step with from_seeds_spec hb h512 h3 ⟨e, he⟩ inst P hP hc hg hB hm sk_seed sk_prf pk_seed
       (by omega) (by omega) (by omega) as ⟨key, hkey⟩
     step with public_key_spec inst P hc hB hm key as ⟨s, hs⟩
     have hkl : key.secret_key.val.length = 4 * P.n := by rw [← hm]; simp

@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.SlhDsaHt
 public import Rind.X86_64.SlhDsaMessage
+public import Rind.X86_64.SlhDsaLanes
 import Rind.Bytes
 @[expose] public section
 
@@ -11,7 +12,8 @@ open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
 namespace rind.x86_64.SlhDsaApi
 
-open mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage
+open mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage SlhDsaGlue
+  SlhDsaLanes
 
 /-! ## The parameter sets -/
 
@@ -52,30 +54,6 @@ theorem sigLen_eq (P : Params) (hP : P ∈ all) :
     P.sigLen = P.n + P.k * (P.a + 1) * P.n + P.d * xmssLen P := by
   rcases mem_all P hP with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     decide
-
-/-! ## The hasher -/
-
-/-- What the multilane glue owes: `thash` computes the first `lanes` of
-eight hashes at once, each under its own address, for a hasher that
-`Hasher::new` keyed. -/
-def Lanes {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params) : Prop :=
-  ∀ (hasher : mid.slhdsa.Hasher X PK SK), Keyed P hasher →
-    ∀ {S : Usize} (inputs : Std.Array (Std.Array U8 S) 8#usize) (len lanes : Usize)
-      (addrs : Std.Array Address 8#usize) (out : Std.Array (Std.Array U8 32#usize) 8#usize),
-      0 < lanes.val → lanes.val ≤ 8 → P.n ≤ len.val → len.val ≤ S.val → S.val ≤ 2144 →
-      mid.slhdsa.Hasher.thash inst hasher inputs len lanes addrs out ⦃ r => ∀ j < lanes.val,
-        nodeBytes P.n r.val[j]! = Th P (nodeBytes P.n hasher.pk_seed) (bytes addrs.val[j]!)
-          ((inputs.val[j]!.val.take len.val).map (·.bv)) ⦄
-
-/-- A keyed hasher computes FIPS 205's hashes, given the multilane glue's. -/
-theorem hashes_of_keyed (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3) {X PK SK : Type}
-    (inst : mid.slhdsa.Params X PK SK) (P : Params) (hP : P.n = 16 ∨ P.n = 24 ∨ P.n = 32)
-    (n : Usize) (hN : inst.N = ok n) (hn : n.val = P.n) (hS : inst.SHAKE = ok (P.family == .shake))
-    (hL : Lanes inst P) (hasher : mid.slhdsa.Hasher X PK SK) (hk : Keyed P hasher) :
-    Hashes inst P hasher (nodeBytes P.n hasher.pk_seed) (nodeBytes P.n hasher.sk_seed) :=
-  ⟨rfl, fun input addr h1 h2 => thash1_spec hb h512 h3 inst P hasher hk n hN hn hP hS input addr h1 h2,
-    fun inputs len lanes addrs out h1 h2 h3 h4 h5 =>
-      hL hasher hk inputs len lanes addrs out h1 h2 h3 h4 h5⟩
 
 /-! ## FORS reads the digest's first bytes -/
 
@@ -123,12 +101,12 @@ theorem len_val (s : Slice U8) : (Slice.len s).val = s.length := by
 theorem length_bv (x : List U8) : (bv x).length = x.length := by simp [bv]
 
 /-- `verify`: FIPS 205's `slh_verify_internal(prefix || M, SIG, PK)`, for any
-parameter set of table 2, given the multilane glue's hashes. -/
+parameter set of table 2, given that the multilane glue is its models
+(`Glue`). -/
 theorem verify_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
-    (h8 : ∃ b8, low.generic.keccak4x.sha3_keccak8x_available = ok b8)
     {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params) (hP : P ∈ all)
-    (hc : Consts inst P) (hL : Lanes inst P) (pk pre message signature : Slice U8)
+    (hc : Consts inst P) (hg : Glue) (pk pre message signature : Slice U8)
     (hmsg : pre.length + message.length ≤ maxInput - 96) :
     mid.slhdsa.verify inst pk pre message signature ⦃ r =>
       r = if verifyInternal P (bv pre.val ++ bv message.val) (bv signature.val) (bv pk.val)
@@ -185,7 +163,7 @@ theorem verify_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
         as ⟨s1, s1', hs1l, _, _, _⟩
       step with SlhDsaHash.new_spec hb h512 inst P n hN hn hM.n hS pk_seed s1 (by rw [hpsl, hn])
         (by rw [hs1l, hn]) as ⟨hasher, hhps, hhss, hkey⟩
-      have hHs := hashes_of_keyed hb h512 h3 inst P hM.n n hN hn hS hL hasher hkey
+      have hHs := hashes_of_keyed hg hb h512 h3 inst P hM.n n hN hn hS hasher hkey
       rw [hhps, hhss] at hHs
       step with core.slice.Slice.split_at.spec signature n hsigl2 as ⟨r, sig1, hrl, hsig1l, hr, hsig1⟩
       step with hash_message_spec hb h512 h3 inst P hM n k a hz hp hN hn hK hk hA ha hHz hhz hHP hhp hS
@@ -209,7 +187,7 @@ theorem verify_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
       step with fors_pk_from_sig_spec inst P hF hasher _ _ hHs n a k hN hn hA ha hK hk fors s2
         (le_of_eq (by rw [hforsl, hfl, Nat.mul_assoc])) (by rw [hs2l]; omega) fa2 0 tree.val 3
         idx_leaf.val 0 0 (by scalar_tac) hfa2' as ⟨fpk, hfpk⟩
-      step with ht_verify_spec inst P hT hasher _ _ hHs (lanes_spec inst _ hS h8) n len hp d xl hN hn
+      step with ht_verify_spec inst P hT hasher _ _ hHs (lanes_spec inst _ hS (keccak8x_available_ok h3)) n len hp d xl hN hn
         hLEN hlen hHP hhp hD hd hXL hxl layers
         (by rw [hlayl, hsig1l, hfl, hsigl', hsig, hn]; omega) fpk tree idx_leaf as ⟨root, hroot⟩
       step as ⟨s3, hs3⟩

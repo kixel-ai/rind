@@ -133,8 +133,8 @@ structure Keyed {X PK SK : Type} (P : Params) (hasher : mid.slhdsa.Hasher X PK S
   sha512 : P.family = .sha2 → 24 ≤ P.n →
     Sha512Absorbed rind.spec.sha512Iv (seedBlock P.n 128 hasher.pk_seed) hasher.sha512
 
-/-- `ADRSc || M`, as `sha2_one` lays it out in its buffer. -/
-private theorem buffer_eq (CAP : Nat) (c inp : List U8) (hc : c.length = 22)
+/-- `ADRSc || M`, as `sha2_one` and `sha2_lanes` lay it out in a buffer. -/
+theorem buffer_eq (CAP : Nat) (c inp : List U8) (hc : c.length = 22)
     (h : 22 + inp.length ≤ CAP) :
     (((List.replicate CAP 0#u8).setSlice! 0 c).setSlice! 22 inp).slice 0 (22 + inp.length) =
       c ++ inp := by
@@ -161,7 +161,7 @@ private theorem nodeBytes_copy (n : Nat) (hn : n ≤ 32) (out o : Std.Array U8 3
   simp [List.slice, bv, List.map_take]
 
 /-- SHA-512 from the state after `B`, a whole block, is SHA-512 of `B ++ m`. -/
-private theorem sha512_after (st : mid.sha2.Sha512State) (B m : List U8)
+theorem sha512_after (st : mid.sha2.Sha512State) (B m : List U8)
     (hs : Sha512Absorbed rind.spec.sha512Iv B st) (hB : B.length = 128) :
     (rind.spec.compress st.h.val (rind.spec.padAfter (128 * st.nblocks.val) m)).flatMap spec.beBytes =
       rind.spec.sha512 (B ++ m) := by
@@ -169,7 +169,7 @@ private theorem sha512_after (st : mid.sha2.Sha512State) (B m : List U8)
   rw [hh, hn, ← rind.spec.compress_append _ _ _ (by omega), ← rind.spec.pad_append _ _ (by omega)]
   rfl
 
-private theorem map_mk_bv (l : List U8) : (bv l).map (fun b => (⟨b⟩ : U8)) = l := by
+theorem map_mk_bv (l : List U8) : (bv l).map (fun b => (⟨b⟩ : U8)) = l := by
   simp [bv, List.map_map, Function.comp_def]
 
 /-- `out[..n]` after `sha2_one`'s SHA-256 tail: the first `n` bytes of
