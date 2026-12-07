@@ -13,9 +13,11 @@ Each axiom restates one of the HOL Light theorems about the AVX2 routines
 x86_64's ML-KEM runs, about the opaque Rust function around it, which the
 translated wrapper in `low::x86_64::mlkem` calls once `HaveAvx2::check` finds
 AVX2 (`HasAvx2`): s2n-bignum's, at the revision rind transliterates
-(ff331f43), for the NTTs, the mulcache, base multiplication, reduction,
-Montgomery conversion, 12-bit packing and unpacking, the reordering into the
-AVX2 layout, and rejection sampling, and mlkem-native's, at the revision
+(ff331f43), for the NTTs, the mulcache, base multiplication, Montgomery
+conversion, 12-bit packing and unpacking, the reordering into the
+AVX2 layout, and rejection sampling, rind's fork of s2n-bignum's, whose
+VEX constant loads `thirdparty/s2n-bignum/RIND.md` lists, for reduction, and
+mlkem-native's, at the revision
 `admin/import-mlkem-native` imports (4d69d6b0), for ciphertext compression.
 Each theorem's preconditions on memory hold for every call from safe Rust: a
 `&mut` result cannot overlap an input, the routine's code, or its table, the

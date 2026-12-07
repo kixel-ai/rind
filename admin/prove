@@ -719,29 +719,44 @@ hol_light() {
         hol_light_inline "$dir" "$arch"
         result_key "hol-light-$arch" "$dir/$arch-inlined.ml" "$dir/$arch"
         [[ -z $key_only ]] || continue
+        # The fork's proofs first, since they take minutes and the suite
+        # hours.
+        hol_light_fork "$dir" "$arch"
         hol_light_compile "$dir" "$arch"
         (cd "$dir" && "./$arch.native")
-        hol_light_fork "$dir" "$arch"
     done
 }
 
-# Checks each of s2n-bignum's routine proofs that rind's fork changes, as its
-# `RIND.md` lists them, since upstream's CI checks only upstream's: builds
-# and runs them as upstream's Makefile does, in a copy of the fork under
-# `dir` whose tools start with `env bash`, since NixOS has no `/bin/bash`.
+# Checks each of s2n-bignum's routine proofs that rind's fork changes, or
+# whose routine it changes, as its `RIND.md` lists them, since upstream's CI
+# checks only upstream's: builds and runs them as upstream's Makefile does, in
+# a copy of the fork under `dir` whose tools start with `env bash`, since
+# NixOS has no `/bin/bash`. A changed proof with no routine of its name, such
+# as the model's own files, runs nothing; a changed routine with no proof
+# fails.
 hol_light_fork() {
-    local dir=$1 arch=$2 sub fork=thirdparty/s2n-bignum copy file name src targets=()
+    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src targets=()
     case $arch in
-    x86_64) sub=x86 ;;
-    aarch64) sub=arm ;;
+    x86_64) sub=x86 syntax='x86|x86_att' ;;
+    aarch64) sub=arm syntax=arm ;;
     *) return 0 ;;
     esac
     while read -r file; do
-        name=$(basename "$file" .ml)
-        for src in "$fork/$sub"/*/"$name.S"; do
-            [[ -f $src ]] && targets+=("${src#"$fork/$sub/"}")
-        done
-    done < <(sed -n "/^## Changed files$/,/^## /s|^- \`\($sub/proofs/[a-z0-9_]*\.ml\)\`.*|\1|p" "$fork/RIND.md")
+        if [[ $file =~ ^$sub/proofs/(.*)\.ml$ ]]; then
+            name=${BASH_REMATCH[1]}
+            for src in "$fork/$sub"/*/"$name.S"; do
+                [[ -f $src ]] && targets+=("${src#"$fork/$sub/"}")
+            done
+        elif [[ $file =~ ^($syntax)/(.+)/([^/]+)\.S$ ]]; then
+            name=${BASH_REMATCH[3]}
+            if [[ ! -f $fork/$sub/proofs/$name.ml ]]; then
+                echo "admin/prove: $fork/RIND.md lists $file, but $fork/$sub/proofs/$name.ml does not exist" >&2
+                return 1
+            fi
+            targets+=("${BASH_REMATCH[2]}/$name.S")
+        fi
+    done < <(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md")
+    mapfile -t targets < <(printf '%s\n' "${targets[@]}" | LC_ALL=C sort -u | sed '/^$/d')
     ((${#targets[@]})) || return 0
     copy=$dir/s2n-bignum-$arch
     rm -rf "$copy"

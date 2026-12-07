@@ -238,7 +238,7 @@ jobs:
   # ML-DSA pointwise product, added since, took 392 s alone on that machine,
   # so at up to 1.8 times as long the job can run about 230 minutes with the
   # build. The fork's changed `mlkem_reduce` proof, which `admin/prove` runs
-  # after them, took 262 s on an AMD Ryzen 9 5900XT.
+  # before them, took 262 s on an AMD Ryzen 9 5900XT.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
