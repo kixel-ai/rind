@@ -2125,7 +2125,9 @@ assembly=(
     --start-from crate::high::vrf::PublicKey::verify
     # OPRF and VOPRF in every suite, from their keys and blinds. P-521's
     # scalar draw, through a `dyn RandomSource`, stays opaque, and so do its
-    # scalar multiplications, which the P-521 proofs cover.
+    # comb and public twin multiplications, which the P-521 proofs will
+    # cover. Its multiplication of a point runs s2n-bignum's
+    # `p521_jscalarmul`, which `Rind/<Arch>/P521.lean` proves.
     --start-from crate::high::oprf::ServerKey::generate
     --start-from crate::high::oprf::ServerKey::derive
     --start-from crate::high::oprf::ServerKey::from_scalar
@@ -2146,7 +2148,6 @@ assembly=(
     --opaque 'crate::mid::p521::_::random'
     --opaque 'crate::mid::p521::_::public_twin_multiply'
     --opaque 'crate::mid::p521::_::base_multiply'
-    --opaque 'crate::mid::p521::_::multiply'
     # FROST in every suite, from the dealer, keys, nonces, and packages. The
     # standard library's sort stays opaque; `Rind/FrostSort.lean` models it.
     --start-from crate::high::frost::deal
@@ -2232,8 +2233,6 @@ assembly=(
     --opaque 'crate::mid::p384::_::new_random'
     --opaque 'crate::mid::p521::_::new_random'
     --opaque 'crate::mid::p521::_::public_key_uncompressed'
-    --opaque 'crate::mid::p521::_::diffie_hellman'
-    --opaque 'crate::mid::p521::_::from_x962_uncompressed'
     --start-from crate::low::generic::edwards25519_msm::edwards25519_sum
     --start-from crate::mid::p256::JacobianMontPoint::public_sum_pass
     --start-from crate::mid::p384::JacobianMontPoint::public_sum_pass
@@ -2705,6 +2704,7 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::adx_mux::p384_montjdouble \
     --include crate::low::x86_64::adx_mux::p384_montjmixadd \
     --include crate::low::x86_64::adx_mux::p384_montjscalarmul \
+    --include crate::low::x86_64::adx_mux::p521_jscalarmul \
     --opaque crate::low::x86_64::p384_vg \
     --include crate::low::x86_64::adx_mux::curve25519_x25519 \
     --include crate::low::x86_64::adx_mux::curve25519_x25519base \
@@ -3124,7 +3124,7 @@ sed 's/P-256/P-384/g; s/P256/P384/g; s/p256/p384/g; s/257/385/g; s/ 256 / 384 /
     s/^`admin\/prove` writes P-384.s proof, `Rind.X86_64.P384Sum`, from this file by$/`admin\/prove` writes this file from `Rind.X86_64.P256Sum` by renaming the/
     s/^renaming the curve, and each aarch64 copy by renaming the target\.$/curve, and its aarch64 copy by renaming the target./' \
     proofs/Rind/X86_64/P256Sum.lean >proofs/Rind/X86_64/P384Sum.lean
-for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Bytes X25519 P384 P384Table P384Keygen DigestAlgorithm \
+for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Bytes X25519 P384 P384Table P384Keygen P521 DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \

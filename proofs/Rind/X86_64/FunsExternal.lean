@@ -154,6 +154,12 @@ opaque low.x86_64.p521_jadd_alt.p521_jadd_alt :
 opaque low.x86_64.p521_jdouble.p521_jdouble :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
 
+opaque low.x86_64.p521_jscalarmul.p521_jscalarmul :
+  Array Std.U64 27#usize → Array Std.U64 9#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jscalarmul_alt.p521_jscalarmul_alt :
+  Array Std.U64 27#usize → Array Std.U64 9#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
 opaque low.x86_64.p521_jdouble_alt.p521_jdouble_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
 
@@ -1150,14 +1156,11 @@ opaque mid.p384.PrivateKey.new_random
 
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
 
-/-! P-521's scalar multiplications, which stay opaque until the P-521 proofs
-cover them: by the generator through its comb table, by a point through
-s2n-bignum's `p521_jscalarmul`, and the public twin multiplication. -/
+/-! P-521's scalar multiplications by the generator, through its comb table,
+and the public twin multiplication, which stay opaque until the P-521 proofs
+cover them. -/
 
 opaque mid.p521.JacobianPoint.base_multiply : mid.p521.Scalar → Result mid.p521.JacobianPoint
-
-opaque mid.p521.JacobianPoint.multiply
-  : mid.p521.Scalar → mid.p521.AffinePoint → Result mid.p521.JacobianPoint
 
 opaque mid.p521.JacobianPoint.public_twin_multiply
   : mid.p521.Scalar → mid.p521.Scalar → Slice (Array mid.p521.AffinePoint 8#usize) →
@@ -1165,14 +1168,6 @@ opaque mid.p521.JacobianPoint.public_twin_multiply
 
 opaque mid.p521.PrivateKey.public_key_uncompressed
   : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)
-
-opaque mid.p521.PrivateKey.diffie_hellman
-  :
-  mid.p521.PrivateKey → mid.p521.PublicKey → Result (core.result.Result
-    mid.p521.SharedSecret error.Error)
-
-opaque mid.p521.PublicKey.from_x962_uncompressed
-  : Slice Std.U8 → Result (core.result.Result mid.p521.PublicKey error.Error)
 
 
 /-! MD5, which no proof covers. -/

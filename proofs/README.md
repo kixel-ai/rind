@@ -1657,6 +1657,19 @@ writes for aarch64:
   that point, or a fault unless that is a finite point on the curve;
 - `p384_shared_secret`: the secret's bytes are those.
 
+P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
+s2n-bignum's routines, in `Rind/X86_64/P521.lean`, which `admin/prove` also
+writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
+`Rind/<Arch>/NistKeys.lean`'s conversion of its Jacobian result to affine
+coordinates. P-521's key generation, whose comb for k·G no proof covers yet,
+stays opaque, so `benchmarks/verified.toml` gives `p521-ecdh` no ✓:
+
+- `p521_agree`: a peer key is refused unless it is a 133-byte uncompressed
+  point whose coordinates are below p and on the curve, and otherwise the
+  secret is the 66 big-endian bytes of the x-coordinate of the scalar times
+  that point, or a fault unless that is a finite point on the curve;
+- `p521_shared_secret`: the secret's bytes are those.
+
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
 
