@@ -28,7 +28,7 @@ Measured 2026-12-06 on commit f241384df with `admin/bench-report collect --match
 | ML-DSA-87 verify (loaded key) | 9.24 / 51.50 | 6.21 / 39.10 | 6.57 / 43.61 | 5.51 / 33.13 | 5.13 / 30.80 |
 | ML-DSA-87 load and verify | 44.46 / 51.49 | 32.00 / 39.64 | 21.16 / 42.30 | 32.88 / 33.21 | 30.55 / 31.07 |
 
-- libcrux and OpenSSL (ML-DSA only) are slower than rind on every row; rerun the command above and `admin/bench-report summary` for every library's times.
+- libcrux and OpenSSL (ML-DSA only) are slower than rind on every row; rerun the command above for every library's times, in each `<host>.json` it writes (`summary` shows only rind's ratio to the fastest).
 - `desktop`'s efficiency cores, timed in a pass of their own, show rind ahead of aws-lc-rs on every row too.
 - verified-garbage's ML-DSA-87 keygen beats rind's by about 7% on the two Apple hosts (32.59 against 34.94 µs on `mini`), under the report's 10% gap rule.
 - rind's loaded `PublicKey` caches its expanded matrix, which aws-lc-rs's parsed key doesn't, so "verify (loaded key)" is where rind gains most; "load and verify" times both from the encoded key.
@@ -54,7 +54,7 @@ Headings and notes only; the maintainer writes the prose.
   - Headline: ML-DSA-87 signing about 2-3× aws-lc-rs, ML-KEM-1024 decapsulation about 2-3×.
 - **What's not proven yet**
   - Cold tiers: x86_64 without AVX2, armv7, the portable backend.
-  - Trust base: Aeneas's translation, the hand models of the Params impls, the AVX-512 intrinsic models, the SampleNTT/ExpandA termination assumption, upstream HOL Light theorems taken as axioms.
+  - Trust base: Aeneas's translation, the hand models of the Params impls, the AVX-512 intrinsic models, the termination assumptions (ML-KEM's SampleNTT; ML-DSA's ExpandA, ExpandS, SampleInBall, and signing's rejection loop, the last within κ's 16 bits), upstream HOL Light theorems taken as axioms.
 - **Try it**
   - rind-rustls: `kx_group::MLKEM1024`.
   - `rind::ml_dsa::KeyPair<MlDsa87>` for signing; rind-signature for the RustCrypto traits.

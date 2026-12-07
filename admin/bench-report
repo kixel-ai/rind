@@ -22,7 +22,8 @@ times in a pass each, see reservation(); on macOS the fastest cores, which
 the run frees by moving its user's other processes into the background band,
 see background_others(). It runs here for the host this is, and over ssh for the
 others. A host that is busy, unreachable, or fails is recorded and skipped,
-never measured. DIR (default `.tmp/bench-report/<commit>`) gets one
+never measured. DIR (default `.tmp/bench-report/<commit>`, with `-match`
+appended under `--match`) gets one
 `<host>.json` per host, with its CPU, OS, toolchain, and library versions.
 `--match` times only the rows whose ID REGEX matches, and no build cost, to
 refresh a few operations' numbers for `summary`; `render` refuses to import
@@ -1378,7 +1379,9 @@ def collect(args):
     for host in hosts:
         if host not in HOSTS:
             fail(f"unknown host {host}; known: {', '.join(HOSTS)}")
-    out_dir = args.out or os.path.join(ROOT, ".tmp", "bench-report", commit[:12])
+    # A partial collection keeps its own directory, so it never replaces a full one's hosts.
+    default = commit[:12] + ("-match" if args.match else "")
+    out_dir = args.out or os.path.join(ROOT, ".tmp", "bench-report", default)
     os.makedirs(out_dir, exist_ok=True)
     # One host at a time, so no run shares a machine or a network with another.
     for host in hosts:
@@ -3125,7 +3128,7 @@ def report(hosts, tiers, verified, gaps, sizes=None):
 
 def import_hosts(directory):
     """Copies a collection's measured hosts into the report's data."""
-    os.makedirs(DATA_DIR, exist_ok=True)
+    measured = []
     for name in HOSTS:
         path = os.path.join(directory, f"{name}.json")
         if not os.path.exists(path):
@@ -3137,6 +3140,10 @@ def import_hosts(directory):
             continue
         if "match" in host:
             fail(f"{path} times only the rows matching {host['match']!r}, so it cannot replace the host's data")
+        measured.append((name, path))
+    # Only once every host passes, so a refused collection changes nothing.
+    os.makedirs(DATA_DIR, exist_ok=True)
+    for name, path in measured:
         shutil.copy(path, os.path.join(DATA_DIR, f"{name}.json"))
 
 
