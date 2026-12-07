@@ -1156,18 +1156,12 @@ opaque mid.p384.PrivateKey.new_random
 
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
 
-/-! P-521's scalar multiplications by the generator, through its comb table,
-and the public twin multiplication, which stay opaque until the P-521 proofs
-cover them. -/
-
-opaque mid.p521.JacobianPoint.base_multiply : mid.p521.Scalar → Result mid.p521.JacobianPoint
+/-! P-521's public twin multiplication, which stays opaque until the P-521
+proofs cover it. -/
 
 opaque mid.p521.JacobianPoint.public_twin_multiply
   : mid.p521.Scalar → mid.p521.Scalar → Slice (Array mid.p521.AffinePoint 8#usize) →
     Result mid.p521.JacobianPoint
-
-opaque mid.p521.PrivateKey.public_key_uncompressed
-  : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)
 
 
 /-! MD5, which no proof covers. -/
@@ -1223,10 +1217,6 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
 opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
   : mid.p521.PrivateKey → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.load
-  : high.agreement.Algorithm → high.agreement.Source →
-    Result (core.result.Result (mid.p521.PrivateKey × high.agreement.PublicKey) error.Error)
 
 /-! s2n-bignum's routines for RSA, transliterated to inline assembly. -/
 
@@ -1815,6 +1805,12 @@ def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
 def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
     Result high.asn1.ObjectId := do
   let o ← rind.der.high.asn1.oid.secp384r1
+  ok (oidOfDer o)
+
+/-- `P521::oid`, `Rind.Der`'s `secp521r1`; its clone is the identity. -/
+def high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.secp521r1
   ok (oidOfDer o)
 
 opaque low.x86_64.p521_jmixadd.p521_jmixadd :

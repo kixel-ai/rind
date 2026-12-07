@@ -259,6 +259,11 @@ opaque mid.p384.PrivateKey.diffie_hellman
 
 opaque mid.p521.PrivateKey.new_random : Result (core.result.Result mid.p521.PrivateKey error.Error)
 
+/-- `p521::PrivateKey::from_draw`, which the agreement dispatch's key
+generation model, `Rind.Armv7.P521Dispatch`, names. -/
+opaque mid.p521.PrivateKey.from_draw
+  : Std.Array Std.U8 66#usize → Result (core.result.Result mid.p521.PrivateKey error.Error)
+
 opaque mid.p521.PrivateKey.public_key_uncompressed : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)
 
 opaque mid.p521.PublicKey.from_x962_uncompressed

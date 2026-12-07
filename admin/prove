@@ -1676,6 +1676,11 @@ p384_items() {
     items rind/src/mid/rng.rs 'impl RandomSource for SystemRandom {'
 }
 check_quote X86_64/P384Dispatch p384_items
+p521_items() {
+    items rind/src/mid/p521.rs '    pub(crate) fn new_random(' '    fn generate(rng: &mut dyn'
+    items rind/src/mid/rng.rs 'impl RandomSource for SystemRandom {'
+}
+check_quote X86_64/P521Dispatch p521_items
 ecdsa_items() {
     items rind/src/high/curve.rs 'impl Curve for P256 {'
     items rind/src/mid/p256.rs '    pub(crate) fn generate(rng: &mut dyn'
@@ -1842,7 +1847,7 @@ armv7_getters() {
 }
 check_quote Armv7/FunsExternal armv7_getters
 check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_select.rs \
-    'pub(crate) fn bignum_aff_point_select_p384(' 'fn select<' '#[target_feature(enable = "neon")]'
+    'pub(crate) fn bignum_aff_point_select_p384(' 'pub(crate) fn bignum_aff_point_select_p521(' 'fn select<' '#[target_feature(enable = "neon")]'
 check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
     'pub static AES_128_GCM:' 'pub static AES_192_GCM:' 'pub static AES_256_GCM:' 'pub static CHACHA20_POLY1305:' 'impl Key {' \
     'struct Sealer<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher> Sealer<C> {' \
@@ -1997,6 +2002,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # P-384's key generation draws through a `dyn RandomSource` too, so it is
 # opaque, and `proofs/Rind/X86_64/P384Dispatch.lean` models it on both
 # targets; its comb tables are translated, which `P384Table.lean` checks.
+# P-521's is opaque too, and `proofs/Rind/X86_64/P521Dispatch.lean` models
+# it above the translated `PrivateKey::from_draw`; `P521Table.lean` checks
+# its comb tables.
 # HMAC's keyed states are translated over any hash, and its
 # `Key` and `Context`, which hold function pointers, are not.
 # On x86_64, RSA verification is translated from `high::rsa::VerifyingKey`,
@@ -2124,10 +2132,11 @@ assembly=(
     --start-from crate::high::vrf::PublicKey::new
     --start-from crate::high::vrf::PublicKey::verify
     # OPRF and VOPRF in every suite, from their keys and blinds. P-521's
-    # scalar draw, through a `dyn RandomSource`, stays opaque, and so do its
-    # comb and public twin multiplications, which the P-521 proofs will
-    # cover. Its multiplication of a point runs s2n-bignum's
-    # `p521_jscalarmul`, which `Rind/<Arch>/P521.lean` proves.
+    # scalar draw, through a `dyn RandomSource`, stays opaque, and so does
+    # its public twin multiplication, which the P-521 proofs will cover. Its
+    # multiplication of a point runs s2n-bignum's `p521_jscalarmul`, which
+    # `Rind/<Arch>/P521.lean` proves, and its comb for k·G is translated,
+    # which `Rind/<Arch>/P521Keygen.lean` proves.
     --start-from crate::high::oprf::ServerKey::generate
     --start-from crate::high::oprf::ServerKey::derive
     --start-from crate::high::oprf::ServerKey::from_scalar
@@ -2147,7 +2156,6 @@ assembly=(
     --start-from crate::high::oprf::voprf::Blind::finalize_batch
     --opaque 'crate::mid::p521::_::random'
     --opaque 'crate::mid::p521::_::public_twin_multiply'
-    --opaque 'crate::mid::p521::_::base_multiply'
     # FROST in every suite, from the dealer, keys, nonces, and packages. The
     # standard library's sort stays opaque; `Rind/FrostSort.lean` models it.
     --start-from crate::high::frost::deal
@@ -2227,12 +2235,11 @@ assembly=(
     --opaque crate::high::sec1::encode_pkcs8
     --opaque 'crate::high::agreement::_::encode_pkcs8'
     --opaque 'crate::high::agreement::_::encode_scalar'
-    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P521}::load'
     --opaque 'crate::mid::p384::_::generate'
     --opaque 'crate::high::curve::_::oid'
     --opaque 'crate::mid::p384::_::new_random'
     --opaque 'crate::mid::p521::_::new_random'
-    --opaque 'crate::mid::p521::_::public_key_uncompressed'
+    --start-from crate::mid::p521::PrivateKey::from_draw
     --start-from crate::low::generic::edwards25519_msm::edwards25519_sum
     --start-from crate::mid::p256::JacobianMontPoint::public_sum_pass
     --start-from crate::mid::p384::JacobianMontPoint::public_sum_pass
@@ -2559,6 +2566,7 @@ extract_der() {
         --start-from crate::high::rsa::pkcs1_components \
         --start-from crate::high::asn1::oid::id_prime256v1 \
         --start-from crate::high::asn1::oid::secp384r1 \
+        --start-from crate::high::asn1::oid::secp521r1 \
         --opaque crate::low \
         --opaque crate::high::asn1::Integer::new \
         --opaque '{impl core::cmp::PartialEq<_> for crate::high::asn1::Any}::eq' \
@@ -3124,7 +3132,8 @@ sed 's/P-256/P-384/g; s/P256/P384/g; s/p256/p384/g; s/257/385/g; s/ 256 / 384 /
     s/^`admin\/prove` writes P-384.s proof, `Rind.X86_64.P384Sum`, from this file by$/`admin\/prove` writes this file from `Rind.X86_64.P256Sum` by renaming the/
     s/^renaming the curve, and each aarch64 copy by renaming the target\.$/curve, and its aarch64 copy by renaming the target./' \
     proofs/Rind/X86_64/P256Sum.lean >proofs/Rind/X86_64/P384Sum.lean
-for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Bytes X25519 P384 P384Table P384Keygen P521 DigestAlgorithm \
+for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispatch X25519Bytes X25519 P384 P384Table P384Keygen \
+    P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
@@ -3261,7 +3270,7 @@ done
 # NEON's. armv7's compares live in `low::arm::cpu`. SHA-512's context is over
 # `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
 # backend's is.
-for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise DigestAlgorithm \
+for file in QuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise DigestAlgorithm \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"

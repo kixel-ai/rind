@@ -12,6 +12,8 @@ public import Rind.Ristretto255
 public import Rind.Aarch64.P384
 public import Rind.Aarch64.P384Keygen
 public import Rind.Aarch64.P521
+public import Rind.Aarch64.P521Keygen
+public import Rind.Aarch64.P521KeyLoad
 public import Rind.Aarch64.Sha512
 public import Rind.Aarch64.Pbkdf2
 public import Rind.Aarch64.Pbkdf2Vg
@@ -4055,6 +4057,74 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.p521_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms p521_shared_secret
+
+/-- info: 'rind.aarch64.p521_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_generate
+
+/-- info: 'rind.aarch64.p521_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_from_scalar
+
+/-- info: 'rind.aarch64.p521_from_pkcs8' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_from_pkcs8
+
+/-- info: 'rind.aarch64.p521_from_sec1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_from_sec1
+
+/-- info: 'rind.aarch64.p521_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms p521_public_key
 
 /-- info: 'rind.aarch64.ristretto255_from_bytes' depends on axioms: [propext,
  Classical.choice,

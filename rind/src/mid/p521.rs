@@ -162,32 +162,42 @@ impl PrivateKey {
     ///
     /// Through `HmacDrbg`, this is RFC6979's nonce generation; from the
     /// system RNG, it is a uniform key.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        clippy::indexing_slicing,
-        clippy::unwrap_used,
-        reason = "r is Scalar::BYTES = 66 bytes, within the 72 a u64x9 holds, i < 9 in `from_fn`, and EXCESS_BITS is under 64"
-    )]
     fn generate(rng: &mut dyn RandomSource) -> Result<Self, Error> {
         for _ in 0..64 {
             let mut r = [0u8; Scalar::BYTES];
             rng.fill(&mut r)?;
             low::ct::secret_slice(&mut r);
-            let words = util::big_endian_slice_any_size_to_u64x9(&r).unwrap();
-            let words = core::array::from_fn(|i| {
-                let above = words
-                    .get(i + 1)
-                    .map_or(0, |w| w << (64 - Scalar::EXCESS_BITS));
-                (words[i] >> Scalar::EXCESS_BITS) | above
-            });
-            if let Ok(scalar) = Scalar(words).into_range_check() {
-                return Ok(Self {
-                    scalar: low::ct::into_secret(scalar),
-                });
+            if let Ok(p) = Self::from_draw(&r) {
+                return Ok(p);
             }
         }
 
         Err(Error::RngFailed)
+    }
+
+    /// The key whose scalar is the leftmost 521 bits of `r`, if it is in
+    /// range.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        clippy::unwrap_used,
+        reason = "r is Scalar::BYTES = 66 bytes, within the 72 a u64x9 holds, i + 1 < 9, and EXCESS_BITS is under 64"
+    )]
+    fn from_draw(r: &[u8; Scalar::BYTES]) -> Result<Self, Error> {
+        let words = util::big_endian_slice_any_size_to_u64x9(r).unwrap();
+        let mut shifted = [0u64; 9];
+        #[allow(
+            clippy::needless_range_loop,
+            reason = "indexed rather than `iter_mut`, which Aeneas cannot translate"
+        )]
+        for i in 0..8 {
+            shifted[i] =
+                (words[i] >> Scalar::EXCESS_BITS) | (words[i + 1] << (64 - Scalar::EXCESS_BITS));
+        }
+        shifted[8] = words[8] >> Scalar::EXCESS_BITS;
+        Scalar(shifted).into_range_check().map(|scalar| Self {
+            scalar: low::ct::into_secret(scalar),
+        })
     }
 
     /// Decode a private key as [`StaticPrivateKey::from_bytes`] does.
@@ -640,14 +650,16 @@ impl JacobianPoint {
     /// equal accumulator would be `d * 2^520 - n`, out of its range for
     /// `d = 1` and making `scalar` `2^522 - n` for `d = 2`, and an opposite
     /// one would make `scalar` a multiple of n.
+    ///
+    /// The windows and tables are indexed rather than zipped, which Aeneas
+    /// cannot translate.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "j < 27, the number of comb tables, tooth < 4, and w = 4 * j + tooth is read only when under 105, the number of windows"
+    )]
     fn base_multiply(scalar: &Scalar) -> Self {
-        let mut windows = [(0u8, 0u8); 105];
-        for ((digit, sign, _), window) in scalar
-            .reversed_booth_recoded_w5()
-            .zip(windows.iter_mut().rev())
-        {
-            *window = (digit, sign);
-        }
+        let windows = scalar.booth_w5();
 
         let mut result = Self::infinity();
         for tooth in (0..4).rev() {
@@ -658,13 +670,16 @@ impl JacobianPoint {
                 result = Self::select(&doubled, &result, result.is_infinity());
             }
 
-            for (table, &(digit, sign)) in precomp::CURVE_GENERATOR_PRECOMP_COMB
-                .iter()
-                .zip(windows.iter().skip(tooth).step_by(4))
-            {
-                let mut tmp = AffinePoint::lookup_comb(table, digit);
-                tmp.maybe_negate_y(sign);
-                result.add_inplace_affine(&tmp, digit);
+            // Only tooth 0 has a window, 104, in the last table.
+            for j in 0..27 {
+                let w = 4 * j + tooth;
+                if w < 105 {
+                    let (digit, sign) = windows[w];
+                    let table = &precomp::CURVE_GENERATOR_PRECOMP_COMB[j];
+                    let mut tmp = AffinePoint::lookup_comb(table, digit);
+                    tmp.maybe_negate_y(sign);
+                    result.add_inplace_affine(&tmp, digit);
+                }
             }
         }
 
@@ -1174,75 +1189,44 @@ impl Scalar {
         (0..576).map(|i| ((self.0[i / 64] >> (i % 64)) & 1) as u8)
     }
 
-    /// Iterator of 105 5-bit windows, highest first, each a digit, its sign,
-    /// and whether it is the last
-    fn reversed_booth_recoded_w5(&self) -> BoothRecodeW5 {
-        BoothRecodeW5::new(self)
-    }
-}
-
-struct BoothRecodeW5 {
-    // little endian
-    bytes: [u8; 73],
-    index: usize,
-}
-
-impl BoothRecodeW5 {
-    fn new(scalar: &Scalar) -> Self {
-        let mut bytes = [0u8; 73];
-        for (chunk, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(scalar.0) {
-            *chunk = word.to_le_bytes();
-        }
-
-        Self { bytes, index: 520 }
-    }
-
-    fn recode(v: u8) -> (u8, u8) {
-        // see the comment above boringssl's `ec_GFp_nistp_recode_scalar_bits` for
-        // references
-        let sign = !((v >> 5).wrapping_sub(1));
-
-        let d = (1u16 << 6).wrapping_sub(v as u16).wrapping_sub(1) as u8;
-        let d = (d & sign) | (v & !sign);
-        let d = (d >> 1).wrapping_add(d & 1);
-
-        (d, sign & 1)
-    }
-}
-
-impl Iterator for BoothRecodeW5 {
-    type Item = (u8, u8, bool);
-
+    /// The 105 Booth-recoded 5-bit windows, lowest first, each a digit and
+    /// its sign: window `w` is bits `5w - 1` to `5w + 4`, with a zero below
+    /// bit 0.
     #[expect(
         clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
-        reason = "the arm runs only for index in 5..=520, so offset + 1 <= 65 < 73 and index - 5 does not wrap"
+        reason = "w is in 1..105, so bit <= 519, word <= 8, word + 1 is read only when word < 8, and shift > 58 keeps 64 - shift positive"
     )]
-    fn next(&mut self) -> Option<Self::Item> {
-        const MASK: u8 = (1 << (5 + 1)) - 1;
-
-        match self.index {
-            5..=520 => {
-                let offset = (self.index - 1) / 8;
-                let shift = (self.index - 1) % 8;
-                let value = (((self.bytes[offset] as u16) | ((self.bytes[offset + 1] as u16) << 8))
-                    >> shift) as u8
-                    & MASK;
-                let (digit, sign) = Self::recode(value);
-                self.index -= 5;
-                Some((digit, sign, false))
+    fn booth_w5(&self) -> [(u8, u8); 105] {
+        let mut windows = [(0, 0); 105];
+        windows[0] = booth_recode_w5(((self.0[0] << 1) & 0x3f) as u8);
+        #[allow(
+            clippy::needless_range_loop,
+            reason = "indexed rather than `iter_mut`, which Aeneas cannot translate"
+        )]
+        for w in 1..105 {
+            let bit = 5 * w - 1;
+            let (word, shift) = (bit / 64, bit % 64);
+            let mut value = self.0[word] >> shift;
+            if shift > 58 && word < 8 {
+                value |= self.0[word + 1] << (64 - shift);
             }
-
-            0 => {
-                let value = (self.bytes[0] << 1) & MASK;
-                let (digit, sign) = Self::recode(value);
-                self.index = usize::MAX;
-                Some((digit, sign, true))
-            }
-
-            _ => None,
+            windows[w] = booth_recode_w5((value & 0x3f) as u8);
         }
+        windows
     }
+}
+
+/// The signed digit and sign of a 6-bit Booth window, as the comment above
+/// BoringSSL's `ec_GFp_nistp_recode_scalar_bits` describes.
+fn booth_recode_w5(v: u8) -> (u8, u8) {
+    let sign = !((v >> 5).wrapping_sub(1));
+
+    let d = (1u16 << 6).wrapping_sub(v as u16).wrapping_sub(1) as u8;
+    let d = (d & sign) | (v & !sign);
+    let d = (d >> 1).wrapping_add(d & 1);
+
+    (d, sign & 1)
 }
 
 /// 27 tables of 16 affine points

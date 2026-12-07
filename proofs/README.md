@@ -88,7 +88,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -1661,14 +1661,40 @@ P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P521.lean`, which `admin/prove` also
 writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
 `Rind/<Arch>/NistKeys.lean`'s conversion of its Jacobian result to affine
-coordinates. P-521's key generation, whose comb for k·G no proof covers yet,
-stays opaque, so `benchmarks/verified.toml` gives `p521-ecdh` no ✓:
+coordinates:
 
 - `p521_agree`: a peer key is refused unless it is a 133-byte uncompressed
   point whose coordinates are below p and on the curve, and otherwise the
   secret is the 66 big-endian bytes of the x-coordinate of the scalar times
   that point, or a fault unless that is a finite point on the curve;
 - `p521_shared_secret`: the secret's bytes are those.
+
+P-521's key generation on x86_64 and aarch64, in `Rind/X86_64/P521Keygen.lean`
+and, from PKCS#8 and SEC 1, `Rind/X86_64/P521KeyLoad.lean`, which
+`admin/prove` also writes for aarch64:
+
+- `p521_generate`: the key's scalar is the leftmost 521 bits of the first of
+  up to 64 66-byte draws from the system source that, so read, are in [1, n),
+  as RFC 6979's `bits2int` reads them, and generation is refused if a draw
+  fails first or none is;
+- `p521_from_scalar`: a scalar that is not 66 bytes is refused, so is one
+  outside [1, n), and otherwise the key's scalar is the scalar;
+- `p521_from_pkcs8`, `p521_from_sec1`: P-256's, at P-521;
+- `p521_public_key`: a key's public key is the X9.62 uncompressed encoding of
+  its scalar times G.
+
+rind computes P-521's k·G with its own comb in Rust, P-384's layout: 105
+Booth-recoded 5-bit windows added from 27 tables of 1 to 16 times 2^(20j)·G,
+with five doublings between the four teeth, by s2n-bignum's `p521_jmixadd`
+and `p521_jdouble` on reduced Jacobian coordinates. `Rind/P521Comb.lean`
+proves the windows' digits sum to the scalar and that no mixed addition meets
+the equal points `p521_jmixadd` excludes, for a scalar below n: the top
+window's digit is at most 2, so an equal accumulator would need a scalar of
+2^522 - n. `Rind/X86_64/P521Table.lean` has the kernel check the translated
+tables against G. The draws are modelled in `Rind/X86_64/P521Dispatch.lean`,
+above the translated `PrivateKey::from_draw`, which keeps a draw's leftmost
+521 bits, and the table lookup is rind's AVX2, SSE2, or NEON select, which
+each target's `Rind/<Arch>/P521Select.lean` states under `Runs`.
 
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
