@@ -7,6 +7,7 @@ open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init
 open Rind.X86_64.AesGcmAvx512
 open rind.vale
 open rind.simd
+open rind.x86_64.aesgcmavx2asm (roundAddr)
 
 /-!
 # A full AVX-512 tail vector
@@ -280,3 +281,123 @@ theorem full_vector (ENC : Bool) (s : S)
     have before : reduceTail a.vg i = reduceTail s.vg i := by
       simp only [reduceTail, aframe r4 (by decide) i, aframe r5 (by decide) i, aframe r6 (by decide) i]
     rw [keep, btail i hi, before, (alanes i hi).1, (alanes i hi).2]
+
+/-! ## One pass of the full-vector loop -/
+
+/-- A pass of either kernel's full-vector loop: the counter lanes, the
+middle rounds, and `full_vector`. -/
+def fullBody (ENC : Bool) : Prog I :=
+  seqs [.block EncUpdate.cryptLoop1x, .loop (.block (roundBody false)) (.vg .ne),
+    .block (if ENC then EncUpdate.vaesencLoopTailFullVec_1 else DecUpdate.vaesencLoopTailFullVec_1)]
+
+theorem seq_inv {P Q : Prog I} {s s' : S} {t : List Leak} (h : Exec I (.seq P Q) s t s') :
+    ∃ mid t₁ t₂, Exec I P s t₁ mid ∧ Exec I Q mid t₂ s' := by
+  cases h with
+  | seq h₁ h₂ => exact ⟨_, _, _, h₁, h₂⟩
+
+theorem ea_zero (g : G) (r : Reg) : g.ea (m r 0) = g.gpr r := by simp [m, State.ea]
+
+theorem vz_hi_of_frame {s t : S} (h : roundFrame t = roundFrame s) (r : HReg) (i : Nat) :
+    t.vg.vz (.hi r) i = s.vg.vz (.hi r) i := by
+  simp only [roundFrame, Prod.mk.injEq] at h
+  obtain ⟨-, -, -, hy, hz⟩ := h
+  simp only [State.vz, State.zlaneH, hy, hz]
+
+set_option maxHeartbeats 800000 in
+/-- One pass of the full-vector loop ciphers the four blocks at `rdi` from
+the counter lanes into `rsi` and adds their GHASH products with the powers
+at `r8`, the accumulator in `xmm10` folded into the first. -/
+theorem full_step (ENC : Bool) (s : S) (icb : Quad32) (j : Nat) (base : Addr)
+    (alg : Algorithm) (kw : List (BitVec 32))
+    (hbase : s.vg.gpr .rcx = base) (hlast : s.vg.gpr .r11 = roundAddr base (nr alg))
+    (hread : ∀ k, 1 ≤ k → k < nr alg → InRegions (s.vg.rd ++ s.vg.wr) (roundAddr base k) 16)
+    (hkey : ∀ k, 1 ≤ k → k < nr alg → s.vg.mem.readW (roundAddr base k) 128 = (keyToRoundKeys alg kw)[k]!)
+    (hm : ∀ i < 4, s.vg.vz r8 i = counterMask)
+    (hc : ∀ i < 4, s.vg.vz (.lo .xmm12) i = inc32 icb (j + i))
+    (hd : ∀ i < 4, s.vg.vz (.lo .xmm11) i = 0#96 ++ 4#32)
+    (hk₀ : ∀ i < 4, s.vg.vz (.lo .xmm13) i = (keyToRoundKeys alg kw)[0]!)
+    (hkf : ∀ i < 4, s.vg.vz r14 i = (keyToRoundKeys alg kw)[nr alg]!)
+    (hr : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rdi) 64)
+    (hw : InRegions s.vg.wr (s.vg.gpr .rsi) 64)
+    (hp : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .r8) 64) :
+    let input := s.vg.mem.readW (s.vg.gpr .rdi) 512
+    let result := ofLanes128 fun i =>
+      aesEncrypt alg kw (reverseBytesQuad32 (inc32 icb (j + i))) ^^^ lane128 input i
+    let mem := s.vg.mem.writeW (s.vg.gpr .rsi) result
+    let ct := if ENC then result else input
+    ∃ out tr, Exec I (fullBody ENC) s tr out ∧
+      out.vg.gpr .r8 = s.vg.gpr .r8 + 64#64 ∧ out.vg.gpr .rdi = s.vg.gpr .rdi + 64#64 ∧
+      out.vg.gpr .rsi = s.vg.gpr .rsi + 64#64 ∧ out.vg.gpr .rdx = s.vg.gpr .rdx - 64#64 ∧
+      (∀ r, r ∉ [Reg.r8, .rdi, .rsi, .rdx, .rax] → out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ out.vg.mxcsr = s.vg.mxcsr ∧
+      out.lo = s.lo ∧ out.k = s.k ∧
+      (∀ r ∉ [r0, r1, .lo .xmm2, .lo .xmm3, r4, r5, r6, .lo .xmm7, .lo .xmm9, r10, .lo .xmm12, r30], ∀ i,
+        out.vg.vz r i = s.vg.vz r i) ∧
+      (∀ i < 4, out.vg.vz (.lo .xmm12) i = inc32 icb (j + 4 + i)) ∧
+      (∀ i, out.vg.vz r10 i = 0) ∧
+      (∀ i < 4, reduceTail out.vg i = reduceTail s.vg i ^^^
+        mulModel (reverseBytesQuad32 (lane128 ct i) ^^^ s.vg.vz r10 i)
+          (lane128 (mem.readW (s.vg.gpr .r8) 512) i)) ∧
+      I.eval (.vg .ae) out = some (decide (64 ≤ (s.vg.gpr .rdx - 64#64).toNat)) := by
+  intro input result mem ct
+  obtain ⟨mid, aes, -, mg, mmem, mrd, mwr, mframe, mlanes, mctr, mks⟩ :=
+    tail_rounds true s icb j base alg kw hbase hlast hread hkey hm hc hd hk₀ hkf
+  simp only [tailRoundProgram, ↓reduceIte] at aes
+  have ga (r : Reg) (h : r ≠ .rax) : mid.vg.gpr r = s.vg.gpr r := mg r h
+  have mz (r : Reg) (h : r ≠ .rax) : mid.vg.ea (m r 0) = s.vg.gpr r := by rw [ea_zero, ga r h]
+  have m8 (i : Nat) (hi : i < 4) : mid.vg.vz r8 i = 0x000102030405060708090a0b0c0d0e0f#128 :=
+    (mlanes .xmm8 (by decide) i).trans (hm i hi)
+  obtain ⟨out, tv, hv, o8, odi, osi, odx, ogpr, omem, ord, owr, omx, olo, okm, oframe, o10, otail, oeval⟩ :=
+    full_vector ENC mid (by rw [mz .rdi (by decide), mrd, mwr]; exact hr)
+      (by rw [mz .rsi (by decide), mwr]; exact hw) (by rw [mz .r8 (by decide), mrd, mwr]; exact hp) m8
+  have midLane (i : Nat) (hi : i < 4) :
+      (subBytes (shiftRows (mid.vg.vz r0 i)) ^^^ mid.vg.vz r14 i) ^^^
+        lane128 (mid.vg.mem.readW (mid.vg.ea (m .rdi 0)) 512) i =
+      aesEncrypt alg kw (reverseBytesQuad32 (inc32 icb (j + i))) ^^^ lane128 input i := by
+    rw [show mid.vg.vz r0 i = mid.vg.zlane .xmm0 i from rfl, show mid.vg.vz r14 i = mid.vg.zlane .xmm14 i from rfl,
+      mks i hi, mz .rdi (by decide), mmem]
+  have hres : ofLanes128 (fun i => (subBytes (shiftRows (mid.vg.vz r0 i)) ^^^ mid.vg.vz r14 i) ^^^
+      lane128 (mid.vg.mem.readW (mid.vg.ea (m .rdi 0)) 512) i) = result := ofLanes128_ext _ _ midLane
+  have hmem : mid.vg.mem.writeW (mid.vg.ea (m .rsi 0)) (ofLanes128 fun i =>
+      (subBytes (shiftRows (mid.vg.vz r0 i)) ^^^ mid.vg.vz r14 i) ^^^
+        lane128 (mid.vg.mem.readW (mid.vg.ea (m .rdi 0)) 512) i) = mem := by
+    rw [hres, mz .rsi (by decide), mmem]
+  have hframe (r : VReg) (hr0 : r ≠ r0) (hr9 : r ≠ .lo .xmm9) (hr12 : r ≠ .lo .xmm12) (i : Nat) :
+      mid.vg.vz r i = s.vg.vz r i := by
+    cases r with
+    | lo x => exact mlanes x (by simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]; exact
+        ⟨fun h => hr0 (by rw [h]), fun h => hr9 (by rw [h]), fun h => hr12 (by rw [h])⟩) i
+    | hi x => exact vz_hi_of_frame mframe x i
+  have mk : mid.k = s.k := by
+    have := mframe; simp only [roundFrame, Prod.mk.injEq] at this; exact this.2.1
+  have mlo : mid.lo = s.lo := by
+    have := mframe; simp only [roundFrame, Prod.mk.injEq] at this; exact this.1
+  have mmx : mid.vg.mxcsr = s.vg.mxcsr := by
+    have := mframe; simp only [roundFrame, Prod.mk.injEq] at this; exact this.2.2.1
+  obtain ⟨_, _, _, e₁, e₂⟩ := seq_inv aes
+  have rt (i : Nat) : reduceTail mid.vg i = reduceTail s.vg i := by
+    simp only [reduceTail, hframe r4 (by decide) (by decide) (by decide) i,
+      hframe r5 (by decide) (by decide) (by decide) i, hframe r6 (by decide) (by decide) (by decide) i]
+  have hct : (if ENC then ofLanes128 (fun i => (subBytes (shiftRows (mid.vg.vz r0 i)) ^^^ mid.vg.vz r14 i) ^^^
+      lane128 (mid.vg.mem.readW (mid.vg.ea (m .rdi 0)) 512) i)
+      else mid.vg.mem.readW (mid.vg.ea (m .rdi 0)) 512) = ct := by
+    cases ENC
+    · simp only [Bool.false_eq_true, ite_false, ct, mz .rdi (by decide), mmem, input]
+    · simp only [ite_true, ct, hres]
+  refine ⟨out, _, Exec.seq e₁ (Exec.seq e₂ (Exec.block hv)), by rw [o8, ga .r8 (by decide)],
+    by rw [odi, ga .rdi (by decide)], by rw [osi, ga .rsi (by decide)], by rw [odx, ga .rdx (by decide)],
+    ?_, omem.trans hmem, by rw [ord, mrd], by rw [owr, mwr], omx.trans mmx, olo.trans mlo, okm.trans mk,
+    ?_, ?_, o10, ?_, by rw [oeval, ga .rdx (by decide)]⟩
+  · intro r hr
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    obtain ⟨h₈, hdi, hsi, hdx, hax⟩ := hr
+    rw [ogpr r (by simp [h₈, hdi, hsi, hdx]), ga r hax]
+  · intro r hr i
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    obtain ⟨h₀, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₉, h₁₀, h₁₂, h₃₀⟩ := hr
+    rw [oframe r (by simp [h₀, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₁₀, h₃₀]) i, hframe r h₀ h₉ h₁₂ i]
+  · intro i hi
+    rw [oframe _ (by decide) i]
+    exact (mctr i hi).trans (by rw [ite_eq_left rfl])
+  · intro i hi
+    rw [otail i hi, rt, hframe r10 (by decide) (by decide) (by decide) i, hmem, mz .r8 (by decide), hct]
