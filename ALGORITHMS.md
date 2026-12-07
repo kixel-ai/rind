@@ -1386,8 +1386,9 @@ Where VG's routines hash with
 vectors they set MXCSR's status flags, for Intel's MXCSR mitigation, and
 leave them set; rind's wrappers put MXCSR back, as aws-lc never changes it,
 which costs a 32 B seal about 20 ns on Granite Rapids: 1.15 of VG's own
-API's time, which pays it once and leaves the flags set. VG's AVX-512 and AVX-512 VL variants
-were slower than its IFMA one on both, and no AVX-512 CPU without IFMA was
+API's time, which pays it once and leaves the flags set. VG's AVX-512 and
+AVX-512 VL variants were slower than its IFMA one on Granite Rapids and
+Zen 5, and no AVX-512 CPU without IFMA was
 measured, so such CPUs keep rind's copies of aws-lc's. OpenSSL's separate AVX-512 passes
 took 0.95 of VG's time at 16 KB on Zen 5 but 1.06 on Granite Rapids, and
 twice it at 32 B, so rind does not take them. aws-lc's x86_64 routine reads
