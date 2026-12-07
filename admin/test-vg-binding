@@ -157,6 +157,11 @@ class TestBinding(unittest.TestCase):
                         files = sorted((lean / "VerifiedGarbage").glob("*.lean"))
                         self.assertEqual(BINDING["foreign_imports"](lean, files),
                                          [f"VerifiedGarbage/C.lean imports {module}"])
+            (lean / "VerifiedGarbage/D.lean").write_text("import VerifiedGarbage.A import \u00abHelper\u00bb\n")
+            self.assertEqual(
+                BINDING["foreign_imports"](lean, [lean / "VerifiedGarbage/D.lean"]),
+                ["VerifiedGarbage/D.lean imports a module it cannot read ('')"],
+            )
             # A directory of VG's own under a library's name shadows the library.
             (lean / "Mathlib").mkdir()
             (lean / "VerifiedGarbage/C.lean").write_text("import Mathlib.Tactic\n")

@@ -143,8 +143,9 @@ EXTERNAL_LIBS = {
     "Plausible", "ProofWidgets", "ImportGraph", "LeanSearchClient",
 }
 # Lean takes several `import`s on a line, so this finds the token anywhere in
-# the code, and a stray one outside the header fails loudly.
-IMPORT = re.compile(r"(?<![\w.'])import\s+(?:all\s+)?([^\s]+)")
+# the code, and a stray one outside the header fails loudly. A name it cannot
+# read, such as an escaped `«Helper»`, which `code_only` blanks, fails too.
+IMPORT = re.compile(r"(?<![\w.'])import[ \t]+(?:all[ \t]+)?(\S*)")
 
 
 def foreign_imports(lean_root, files):
@@ -156,6 +157,9 @@ def foreign_imports(lean_root, files):
     for path in files:
         for module in IMPORT.findall(code_only(path.read_text())):
             root, _, rest = module.partition(".")
+            if not re.fullmatch(r"[A-Za-z_][\w.]*", module):
+                bad.append(f"{path.relative_to(lean_root)} imports a module it cannot read ({module!r})")
+                continue
             # A directory of VG's own named like a library would shadow it.
             if root in EXTERNAL_LIBS and not (lean_root / root).exists() and not (lean_root / (root + ".lean")).exists():
                 continue
