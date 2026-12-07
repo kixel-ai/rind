@@ -1,13 +1,14 @@
 module
 public import Rind.X86_64.AesGcmAvx512Tail
 public import Rind.X86_64.AesGcmAvx512Rounds
+public import Rind.X86_64.AesGcmAvx2Passes
 @[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init_avx512
 open Rind.X86_64.AesGcmAvx512
 open rind.vale
 open rind.simd
-open rind.x86_64.aesgcmavx2asm (roundAddr)
+open rind.x86_64.aesgcmavx2asm (roundAddr readW_writeW_apart inRegions_wr loop_run)
 
 /-!
 # A full AVX-512 tail vector
@@ -401,3 +402,178 @@ theorem full_step (ENC : Bool) (s : S) (icb : Quad32) (j : Nat) (base : Addr)
     exact (mctr i hi).trans (by rw [ite_eq_left rfl])
   · intro i hi
     rw [otail i hi, rt, hframe r10 (by decide) (by decide) (by decide) i, hmem, mz .r8 (by decide), hct]
+
+/-! ## The full-vector loop -/
+
+/-- Memory after `t` full tail vectors written at `buf`. -/
+def writeVectors (mem₀ : Mem) (buf : Addr) (f : Nat → BitVec 512) : Nat → Mem
+  | 0 => mem₀
+  | t + 1 => (writeVectors mem₀ buf f t).writeW (buf + BitVec.ofNat 64 (64 * t)) (f t)
+
+/-- Reads at or above the vectors written are of the original memory. -/
+theorem readW_writeVectors (mem₀ : Mem) (buf : Addr) (f : Nat → BitVec 512) (t o w : Nat)
+    (ht : 64 * t ≤ o) (hw : 0 < w / 8) (ho : o + w / 8 ≤ 2 ^ 64) :
+    (writeVectors mem₀ buf f t).readW (buf + BitVec.ofNat 64 o) w = mem₀.readW (buf + BitVec.ofNat 64 o) w := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    rw [writeVectors, readW_writeW_apart _ _ _ _ _ _ (by omega) (by decide) hw (by omega) ho, ih (by omega)]
+
+/-- The `u`th full tail vector's output: its blocks' GCTR from the counter
+blocks `j + 4u` on. -/
+def fullOut (alg : Algorithm) (kw : List (BitVec 32)) (icb : Quad32) (j : Nat) (mem₀ : Mem) (buf : Addr)
+    (u : Nat) : BitVec 512 :=
+  ofLanes128 fun i => aesEncrypt alg kw (reverseBytesQuad32 (inc32 icb (j + 4 * u + i))) ^^^
+    lane128 (mem₀.readW (buf + BitVec.ofNat 64 (64 * u)) 512) i
+
+/-- The ciphertext of the `u`th full tail vector: its output when encrypting, its input when decrypting. -/
+def fullCt (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (icb : Quad32) (j : Nat) (mem₀ : Mem)
+    (buf : Addr) (u : Nat) : BitVec 512 :=
+  if ENC then fullOut alg kw icb j mem₀ buf u else mem₀.readW (buf + BitVec.ofNat 64 (64 * u)) 512
+
+/-- Lane `i`'s product for the `u`th full tail vector: its byte-reversed
+ciphertext block, the accumulator `acc` XORed into the first vector's, times
+its power from the table at `tab`. -/
+def fullTerm (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (icb : Quad32) (j : Nat) (mem₀ : Mem)
+    (buf tab : Addr) (acc : Nat → Quad32) (u i : Nat) : Quad32 :=
+  mulModel (reverseBytesQuad32 (lane128 (fullCt ENC alg kw icb j mem₀ buf u) i) ^^^ (if u = 0 then acc i else 0))
+    (lane128 (mem₀.readW (tab + BitVec.ofNat 64 (64 * u)) 512) i)
+
+/-- What the full-vector loop reads from its start `s₀`, for `n` passes over
+the buffer at `buf` with the powers at `tab`: the key schedule and the table
+past the vectors written, and the constant lanes. -/
+structure FullCtx (s₀ : S) (buf tab base : Addr) (alg : Algorithm) (kw : List (BitVec 32)) (n : Nat) : Prop where
+  rcx : s₀.vg.gpr .rcx = base
+  r11 : s₀.vg.gpr .r11 = roundAddr base (nr alg)
+  keyRegion : ∀ k, 1 ≤ k → k < nr alg → InRegions (s₀.vg.rd ++ s₀.vg.wr) (roundAddr base k) 16
+  keyAt : ∀ k, 1 ≤ k → k < nr alg → s₀.vg.mem.readW (roundAddr base k) 128 = (keyToRoundKeys alg kw)[k]!
+  keyOff : ∀ k, 1 ≤ k → k < nr alg →
+    ∃ o, roundAddr base k = buf + BitVec.ofNat 64 o ∧ 64 * n ≤ o ∧ o + 16 ≤ 2 ^ 64
+  tabOff : ∃ o, tab = buf + BitVec.ofNat 64 o ∧ 64 * n ≤ o ∧ o + 64 * n ≤ 2 ^ 64
+  room : 64 * n ≤ 2 ^ 64
+  vecs : ∀ u < n, InRegions s₀.vg.wr (buf + BitVec.ofNat 64 (64 * u)) 64
+  tabs : ∀ u < n, InRegions (s₀.vg.rd ++ s₀.vg.wr) (tab + BitVec.ofNat 64 (64 * u)) 64
+  mask : ∀ i < 4, s₀.vg.vz r8 i = counterMask
+  inc : ∀ i < 4, s₀.vg.vz (.lo .xmm11) i = 0#96 ++ 4#32
+  key0 : ∀ i < 4, s₀.vg.vz (.lo .xmm13) i = (keyToRoundKeys alg kw)[0]!
+  keyN : ∀ i < 4, s₀.vg.vz r14 i = (keyToRoundKeys alg kw)[nr alg]!
+
+/-- The state after `t` passes of the full-vector loop from `s₀`. -/
+structure FullPass (ENC : Bool) (s₀ : S) (buf tab : Addr) (alg : Algorithm) (kw : List (BitVec 32))
+    (icb : Quad32) (j t : Nat) (s : S) : Prop where
+  rdi : s.vg.gpr .rdi = buf + BitVec.ofNat 64 (64 * t)
+  rsi : s.vg.gpr .rsi = buf + BitVec.ofNat 64 (64 * t)
+  r8 : s.vg.gpr .r8 = tab + BitVec.ofNat 64 (64 * t)
+  rdx : s.vg.gpr .rdx = s₀.vg.gpr .rdx - BitVec.ofNat 64 (64 * t)
+  gpr : ∀ r, r ∉ [Reg.r8, .rdi, .rsi, .rdx, .rax] → s.vg.gpr r = s₀.vg.gpr r
+  mem : s.vg.mem = writeVectors s₀.vg.mem buf (fullOut alg kw icb j s₀.vg.mem buf) t
+  rd : s.vg.rd = s₀.vg.rd
+  wr : s.vg.wr = s₀.vg.wr
+  mxcsr : s.vg.mxcsr = s₀.vg.mxcsr
+  lo : s.lo = s₀.lo
+  k : s.k = s₀.k
+  frame : ∀ r ∉ [r0, r1, .lo .xmm2, .lo .xmm3, r4, r5, r6, .lo .xmm7, .lo .xmm9, r10, .lo .xmm12, r30], ∀ i,
+    s.vg.vz r i = s₀.vg.vz r i
+  ctr : ∀ i < 4, s.vg.vz (.lo .xmm12) i = inc32 icb (j + 4 * t + i)
+  acc : ∀ i, s.vg.vz r10 i = if t = 0 then s₀.vg.vz r10 i else 0
+  tail : ∀ i < 4, reduceTail s.vg i = (List.range t).foldl
+    (fun x u => x ^^^ fullTerm ENC alg kw icb j s₀.vg.mem buf tab (s₀.vg.vz r10) u i) (reduceTail s₀.vg i)
+
+set_option maxHeartbeats 800000 in
+/-- A pass of the full-vector loop takes the state after `t` passes to the
+state after `t + 1`. -/
+theorem full_pass (ENC : Bool) {s₀ : S} {buf tab base : Addr} {alg : Algorithm} {kw : List (BitVec 32)}
+    {icb : Quad32} {j n : Nat} (C : FullCtx s₀ buf tab base alg kw n) (t : Nat) (s : S)
+    (hs : FullPass ENC s₀ buf tab alg kw icb j t s) (ht : t < n) :
+    ∃ s' tr, Exec I (fullBody ENC) s tr s' ∧
+      I.eval (.vg .ae) s' = some (decide (64 ≤ (s₀.vg.gpr .rdx - BitVec.ofNat 64 (64 * (t + 1))).toNat)) ∧
+      FullPass ENC s₀ buf tab alg kw icb j (t + 1) s' := by
+  obtain ⟨ot, htab, hot, hot'⟩ := C.tabOff
+  have frame (r : VReg) (h : r ∉ [r0, r1, .lo .xmm2, .lo .xmm3, r4, r5, r6, .lo .xmm7, .lo .xmm9, r10,
+      .lo .xmm12, r30]) (i : Nat) : s.vg.vz r i = s₀.vg.vz r i := hs.frame r h i
+  have keyMem (k : Nat) (h₁ : 1 ≤ k) (h₂ : k < nr alg) :
+      s.vg.mem.readW (roundAddr base k) 128 = (keyToRoundKeys alg kw)[k]! := by
+    obtain ⟨o, ho, hno, ho'⟩ := C.keyOff k h₁ h₂
+    rw [hs.mem, ho, readW_writeVectors _ _ _ _ _ _ (by omega) (by decide) (by omega), ← ho, C.keyAt k h₁ h₂]
+  obtain ⟨out, tr, hx, o8, odi, osi, odx, ogpr, omem, ord, owr, omx, olo, okm, oframe, octr, o10, otail, oeval⟩ :=
+    full_step ENC s icb (j + 4 * t) base alg kw
+      (by rw [hs.gpr .rcx (by decide), C.rcx]) (by rw [hs.gpr .r11 (by decide), C.r11])
+      (fun k h₁ h₂ => by rw [hs.rd, hs.wr]; exact C.keyRegion k h₁ h₂) keyMem
+      (fun i hi => (frame r8 (by decide) i).trans (C.mask i hi)) hs.ctr
+      (fun i hi => (frame _ (by decide) i).trans (C.inc i hi))
+      (fun i hi => (frame _ (by decide) i).trans (C.key0 i hi))
+      (fun i hi => (frame r14 (by decide) i).trans (C.keyN i hi))
+      (by rw [hs.rdi, hs.rd, hs.wr]; exact inRegions_wr (C.vecs t ht))
+      (by rw [hs.rsi, hs.wr]; exact C.vecs t ht)
+      (by rw [hs.r8, hs.rd, hs.wr]; exact C.tabs t ht)
+  have adv (a : Addr) : a + BitVec.ofNat 64 (64 * t) + 64#64 = a + BitVec.ofNat 64 (64 * (t + 1)) := by
+    bv_omega
+  have hin : s.vg.mem.readW (s.vg.gpr .rdi) 512 = s₀.vg.mem.readW (buf + BitVec.ofNat 64 (64 * t)) 512 := by
+    rw [hs.rdi, hs.mem, readW_writeVectors _ _ _ _ _ _ (Nat.le_refl _) (by decide) (by have := C.room; omega)]
+  have addr : tab + BitVec.ofNat 64 (64 * t) = buf + BitVec.ofNat 64 (ot + 64 * t) := by
+    rw [htab]; bv_omega
+  have hpow : (s.vg.mem.writeW (s.vg.gpr .rsi) (fullOut alg kw icb j s₀.vg.mem buf t)).readW (s.vg.gpr .r8) 512 =
+      s₀.vg.mem.readW (tab + BitVec.ofNat 64 (64 * t)) 512 := by
+    rw [hs.r8, hs.rsi, hs.mem, addr, readW_writeW_apart _ _ _ _ _ _ (by omega) (by decide) (by decide) (by omega)
+      (by omega), readW_writeVectors _ _ _ _ _ _ (by omega) (by decide) (by omega)]
+  refine ⟨out, tr, hx, by rw [oeval, hs.rdx, BitVec.sub_sub, show BitVec.ofNat 64 (64 * t) + 64#64 =
+      BitVec.ofNat 64 (64 * (t + 1)) by bv_omega], ?_⟩
+  have hres : (ofLanes128 fun i => aesEncrypt alg kw (reverseBytesQuad32 (inc32 icb (j + 4 * t + i))) ^^^
+      lane128 (s.vg.mem.readW (s.vg.gpr .rdi) 512) i) = fullOut alg kw icb j s₀.vg.mem buf t := by
+    rw [hin]; rfl
+  exact {
+    rdi := by rw [odi, hs.rdi, adv]
+    rsi := by rw [osi, hs.rsi, adv]
+    r8 := by rw [o8, hs.r8, adv]
+    rdx := by rw [odx, hs.rdx, BitVec.sub_sub, show BitVec.ofNat 64 (64 * t) + 64#64 =
+      BitVec.ofNat 64 (64 * (t + 1)) by bv_omega]
+    gpr := fun r hr => by
+      rw [ogpr r hr, hs.gpr r hr]
+    mem := by rw [omem, hres, hs.rsi, hs.mem]; rfl
+    rd := ord.trans hs.rd
+    wr := owr.trans hs.wr
+    mxcsr := omx.trans hs.mxcsr
+    lo := olo.trans hs.lo
+    k := okm.trans hs.k
+    frame := fun r hr i => (oframe r hr i).trans (hs.frame r hr i)
+    ctr := fun i hi => by rw [octr i hi, show j + 4 * t + 4 + i = j + 4 * (t + 1) + i by omega]
+    acc := fun i => by rw [o10, ite_eq_right_iff.mpr (fun h => absurd h (by omega))]
+    tail := fun i hi => by
+      rw [otail i hi, hs.tail i hi, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, hs.acc,
+        hres, hpow]
+      cases ENC <;> simp only [fullTerm, fullCt, Bool.false_eq_true, ite_false, ite_true, hin] }
+
+/-- The full-vector loop's start: nothing written, the counter lanes at `j`. -/
+theorem full_start (ENC : Bool) (s₀ : S) (buf tab : Addr) (alg : Algorithm) (kw : List (BitVec 32))
+    (icb : Quad32) (j : Nat) (hdi : s₀.vg.gpr .rdi = buf) (hsi : s₀.vg.gpr .rsi = buf)
+    (h8 : s₀.vg.gpr .r8 = tab) (hc : ∀ i < 4, s₀.vg.vz (.lo .xmm12) i = inc32 icb (j + i)) :
+    FullPass ENC s₀ buf tab alg kw icb j 0 s₀ where
+  rdi := by rw [hdi]; simp
+  rsi := by rw [hsi]; simp
+  r8 := by rw [h8]; simp
+  rdx := by simp
+  gpr _ _ := rfl
+  mem := rfl
+  rd := rfl
+  wr := rfl
+  mxcsr := rfl
+  lo := rfl
+  k := rfl
+  frame _ _ _ := rfl
+  ctr i hi := by rw [hc i hi, Nat.mul_zero, Nat.add_zero]
+  acc _ := by simp
+  tail _ _ := rfl
+
+/-- The full-vector loop, entered with at least one whole vector left,
+runs a pass for each and leaves fewer than 64 bytes. -/
+theorem full_passes (ENC : Bool) {s₀ : S} {buf tab base : Addr} {alg : Algorithm} {kw : List (BitVec 32)}
+    {icb : Quad32} {j n : Nat} (C : FullCtx s₀ buf tab base alg kw n)
+    (hn : n = (s₀.vg.gpr .rdx).toNat / 64) (h1 : 1 ≤ n) (hs₀ : FullPass ENC s₀ buf tab alg kw icb j 0 s₀) :
+    ∃ s tr, Exec I (.loop (fullBody ENC) (.vg .ae)) s₀ tr s ∧ FullPass ENC s₀ buf tab alg kw icb j n s := by
+  obtain ⟨s, tr, hx, hI⟩ := loop_run (FullPass ENC s₀ buf tab alg kw icb j) (fun t => t < n)
+    (fun t => decide (64 ≤ (s₀.vg.gpr .rdx - BitVec.ofNat 64 (64 * (t + 1))).toNat))
+    (fun t s hs ht => full_pass ENC C t s hs ht) (n - 1) 0 s₀ hs₀
+    (fun i hi => by omega)
+    (fun i hi => by simp only [decide_eq_true_eq, Nat.zero_add]; bv_omega)
+    (by simp only [decide_eq_false_iff_not, not_le, Nat.zero_add]; bv_omega)
+  exact ⟨s, tr, hx, by rwa [show 0 + (n - 1) + 1 = n by omega] at hI⟩

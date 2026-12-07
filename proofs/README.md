@@ -2986,6 +2986,9 @@ input and stored, the ciphertext's products with the powers at `r8` added to
 the unreduced accumulators, the accumulator in `xmm10` folded into the first
 lane and cleared, and the pointer advances and comparison, and one pass of
 the full-vector loop from its counter lanes and middle rounds (`full_step`).
+`full_passes` runs that loop over every whole vector left: each vector's
+AES-CTR output written in place, and each vector's ciphertext products with
+its powers summed into the accumulators (`FullPass`).
 `Rind/X86_64/VaesUpdateAbi.lean` proves the common stack save and each
 epilogue's accumulator store and stack restore.
 `Rind/X86_64/AesGcmAvx2Bulk.lean` proves the interleaved part of both AVX2
