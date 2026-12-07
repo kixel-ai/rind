@@ -190,9 +190,9 @@ class Render(unittest.TestCase):
         titles = squares(svg)
         self.assertIn("X25519, rind on nixos: 30.00 µs, 1.00× the fastest; ? proven under an assumption: a (n)", titles)
         self.assertIn("X25519, ring on nixos: 33.00 µs, 1.10× the fastest; ◐ partly proven: r (glue)", titles)
-        # Each mark carries its meaning as an accessible label, the legend's included.
+        # The legend's marks carry their meaning as an accessible label; the squares' tooltips name theirs.
         for meaning in ["fully proven", "proven under an assumption", "partly proven"]:
-            self.assertIn(f'aria-label="{meaning}"', svg)
+            self.assertEqual(svg.count(f'aria-label="{meaning}"'), 1)
         md = br.report(hosts(), None, verified, [])[br.REPORT]
         self.assertIn("| X25519 | 30.00 µs ? | - | 33.00 µs ◐ | 300.00 µs |", md)
         self.assertIn("| ? | rind | `x25519-ecdh` | x86_64 | [a](l). Not a ✓: n |", md)
@@ -421,6 +421,7 @@ class Verified(unittest.TestCase):
             {"status": '"partial"'},
             {"note": '"n"'},
             {"status": '"full"', "note": '"n"'},
+            {"status": '"partial"', "note": '" "'},
         ]:
             with self.subTest(fields=fields), self.assertRaises(SystemExit):
                 self.load(self.entry(**fields))

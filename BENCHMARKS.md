@@ -147,9 +147,9 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | ChaCha20-Poly1305 seal, 32 B | 123 ns ◐ | 130 ns | 126 ns | 1.31 µs | 231 ns | 238 ns ✓ | 275 ns | 136 ns |
 | ChaCha20-Poly1305 seal, 1350 B | 576 ns ◐ | 582 ns | 583 ns | 2.13 µs | 1.17 µs | 2.51 µs ✓ | 807 ns | 605 ns |
 | ChaCha20-Poly1305 seal, 16 KB | 4.96 µs ◐ | 4.98 µs | 4.98 µs | 10.72 µs | 16.60 µs | 28.04 µs ✓ | 5.54 µs | 5.05 µs |
-| XChaCha20-Poly1305 seal, 32 B | 252 ns ◐ | 282 ns | - | 1.49 µs | 381 ns | 365 ns | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 709 ns ◐ | 744 ns | - | 2.25 µs | 1.36 µs | 2.79 µs | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 5.27 µs ◐ | 5.33 µs | - | 10.55 µs | 11.38 µs | 29.16 µs | - | - |
+| XChaCha20-Poly1305 seal, 32 B | 252 ns ◐ | 282 ns | - | 1.49 µs | 381 ns | 365 ns ◐ | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 709 ns ◐ | 744 ns | - | 2.25 µs | 1.36 µs | 2.79 µs ◐ | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 5.27 µs ◐ | 5.33 µs | - | 10.55 µs | 11.38 µs | 29.16 µs ◐ | - | - |
 | AES-128 header protection | 5 ns ✓ | 8 ns | 9 ns | - | - | - | - | 9 ns |
 | AES-256 header protection | 6 ns ✓ | 10 ns | 11 ns | - | - | - | - | 10 ns |
 | ChaCha20 header protection | 78 ns ✓ | 87 ns | 80 ns | - | - | - | - | 88 ns |
@@ -202,10 +202,10 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 30.52 µs ✓ | 35.97 µs | - | 273.39 µs | - | 47.90 µs | 141.68 µs | 50.90 µs |
-| ML-DSA-65 sign | 55.86 µs ✓ | 99.24 µs | - | 933.30 µs | - | 121.10 µs | 715.71 µs | 92.12 µs |
-| ML-DSA-65 verify | 6.85 µs ✓ | 33.52 µs | - | 120.13 µs | - | 53.74 µs | 149.87 µs | 28.12 µs |
-| ML-DSA-65 load and verify | 27.44 µs ✓ | 32.73 µs | - | 198.77 µs | - | 51.95 µs | 149.16 µs | - |
+| ML-DSA-65 key generation | 30.52 µs ? | 35.97 µs | - | 273.39 µs | - | 47.90 µs | 141.68 µs | 50.90 µs |
+| ML-DSA-65 sign | 55.86 µs ? | 99.24 µs | - | 933.30 µs | - | 121.10 µs | 715.71 µs | 92.12 µs |
+| ML-DSA-65 verify | 6.85 µs ? | 33.52 µs | - | 120.13 µs | - | 53.74 µs | 149.87 µs | 28.12 µs |
+| ML-DSA-65 load and verify | 27.44 µs ? | 32.73 µs | - | 198.77 µs | - | 51.95 µs | 149.16 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-87 verify | - | - | - | - | - | - | - | - |
@@ -305,9 +305,9 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ChaCha20-Poly1305 seal, 32 B | 98 ns ◐ | 105 ns | 102 ns | 1.08 µs | 181 ns | 158 ns ✓ | 179 ns | 105 ns |
 | ChaCha20-Poly1305 seal, 1350 B | 451 ns ◐ | 454 ns | 447 ns | 1.69 µs | 906 ns | 1.77 µs ✓ | 597 ns | 427 ns |
 | ChaCha20-Poly1305 seal, 16 KB | 4.10 µs ◐ | 4.20 µs | 4.20 µs | 8.26 µs | 8.37 µs | 19.58 µs ✓ | 4.45 µs | 3.71 µs |
-| XChaCha20-Poly1305 seal, 32 B | 185 ns ◐ | 198 ns | - | 1.18 µs | 259 ns | 246 ns | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 541 ns ◐ | 552 ns | - | 1.78 µs | 1.01 µs | 1.86 µs | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 4.19 µs ◐ | 4.30 µs | - | 8.32 µs | 13.69 µs | 19.91 µs | - | - |
+| XChaCha20-Poly1305 seal, 32 B | 185 ns ◐ | 198 ns | - | 1.18 µs | 259 ns | 246 ns ◐ | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 541 ns ◐ | 552 ns | - | 1.78 µs | 1.01 µs | 1.86 µs ◐ | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 4.19 µs ◐ | 4.30 µs | - | 8.32 µs | 13.69 µs | 19.91 µs ◐ | - | - |
 | AES-128 header protection | 2 ns ✓ | 4 ns | 4 ns | - | - | - | - | 3 ns |
 | AES-256 header protection | 2 ns ✓ | 6 ns | 6 ns | - | - | - | - | 3 ns |
 | ChaCha20 header protection | 55 ns ✓ | 69 ns | 62 ns | - | - | - | - | 66 ns |
@@ -360,10 +360,10 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | X-Wing key generation | 10.18 µs | - | - | 50.05 µs | - | 37.22 µs | - | - |
 | X-Wing encapsulate | 21.41 µs | - | - | 78.13 µs | - | 57.23 µs | - | - |
 | X-Wing decapsulate | 17.24 µs | - | - | 129.14 µs | - | 72.69 µs | - | - |
-| ML-DSA-65 key generation | 22.77 µs ✓ | 28.25 µs | - | 149.36 µs | - | 42.34 µs | 96.83 µs | 40.58 µs |
-| ML-DSA-65 sign | 43.13 µs ✓ | 75.00 µs | - | 457.66 µs | - | 93.87 µs | 400.78 µs | 61.96 µs |
-| ML-DSA-65 verify | 4.65 µs ✓ | 25.18 µs | - | 53.86 µs | - | 41.87 µs | 92.36 µs | 19.60 µs |
-| ML-DSA-65 load and verify | 19.97 µs ✓ | 25.11 µs | - | 103.88 µs | - | 42.24 µs | 96.11 µs | - |
+| ML-DSA-65 key generation | 22.77 µs ? | 28.25 µs | - | 149.36 µs | - | 42.34 µs | 96.83 µs | 40.58 µs |
+| ML-DSA-65 sign | 43.13 µs ? | 75.00 µs | - | 457.66 µs | - | 93.87 µs | 400.78 µs | 61.96 µs |
+| ML-DSA-65 verify | 4.65 µs ? | 25.18 µs | - | 53.86 µs | - | 41.87 µs | 92.36 µs | 19.60 µs |
+| ML-DSA-65 load and verify | 19.97 µs ? | 25.11 µs | - | 103.88 µs | - | 42.24 µs | 96.11 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-87 verify | - | - | - | - | - | - | - | - |
@@ -455,9 +455,9 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ChaCha20-Poly1305 seal, 32 B | 150 ns ◐ | 154 ns | 154 ns | 660 ns | 204 ns | 215 ns ✓ | 227 ns | 121 ns |
 | ChaCha20-Poly1305 seal, 1350 B | 718 ns ◐ | 716 ns | 714 ns | 1.63 µs | 1.23 µs | 2.43 µs ✓ | 1.03 µs | 744 ns |
 | ChaCha20-Poly1305 seal, 16 KB | 6.26 µs ◐ | 6.02 µs | 6.03 µs | 12.01 µs | 12.46 µs | 27.09 µs ✓ | 8.79 µs | 6.49 µs |
-| XChaCha20-Poly1305 seal, 32 B | 265 ns ◐ | 286 ns | - | 789 ns | 314 ns | 329 ns | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 837 ns ◐ | 848 ns | - | 1.76 µs | 1.35 µs | 2.55 µs | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 6.46 µs ◐ | 6.19 µs | - | 12.16 µs | 12.62 µs | 27.28 µs | - | - |
+| XChaCha20-Poly1305 seal, 32 B | 265 ns ◐ | 286 ns | - | 789 ns | 314 ns | 329 ns ◐ | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 837 ns ◐ | 848 ns | - | 1.76 µs | 1.35 µs | 2.55 µs ◐ | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 6.46 µs ◐ | 6.19 µs | - | 12.16 µs | 12.62 µs | 27.28 µs ◐ | - | - |
 | AES-128 header protection | 5 ns ✓ | 4 ns | 6 ns | - | - | - | - | 5 ns |
 | AES-256 header protection | 5 ns ✓ | 5 ns | 6 ns | - | - | - | - | 5 ns |
 | ChaCha20 header protection | 75 ns ✓ | 93 ns | 83 ns | - | - | - | - | 91 ns |
@@ -510,10 +510,10 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | X-Wing key generation | 17.05 µs | - | - | 64.77 µs | - | 68.32 µs | - | - |
 | X-Wing encapsulate | 35.22 µs | - | - | 135.96 µs | - | 119.11 µs | - | - |
 | X-Wing decapsulate | 24.88 µs | - | - | 191.38 µs | - | 136.65 µs | - | - |
-| ML-DSA-65 key generation | 42.32 µs ✓ | 43.03 µs | - | 204.23 µs | - | 46.68 µs | 123.30 µs | 63.14 µs |
-| ML-DSA-65 sign | 75.01 µs ✓ | 115.04 µs | - | 605.17 µs | - | 137.99 µs | 604.35 µs | 126.82 µs |
-| ML-DSA-65 verify | 7.94 µs ✓ | 39.39 µs | - | 73.08 µs | - | 47.43 µs | 125.19 µs | 40.44 µs |
-| ML-DSA-65 load and verify | 37.30 µs ✓ | 39.53 µs | - | 140.84 µs | - | 47.58 µs | 129.04 µs | - |
+| ML-DSA-65 key generation | 42.32 µs ? | 43.03 µs | - | 204.23 µs | - | 46.68 µs | 123.30 µs | 63.14 µs |
+| ML-DSA-65 sign | 75.01 µs ? | 115.04 µs | - | 605.17 µs | - | 137.99 µs | 604.35 µs | 126.82 µs |
+| ML-DSA-65 verify | 7.94 µs ? | 39.39 µs | - | 73.08 µs | - | 47.43 µs | 125.19 µs | 40.44 µs |
+| ML-DSA-65 load and verify | 37.30 µs ? | 39.53 µs | - | 140.84 µs | - | 47.58 µs | 129.04 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-87 verify | - | - | - | - | - | - | - | - |
@@ -615,9 +615,9 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | ChaCha20-Poly1305 seal, 32 B | 160 ns ✓ | 159 ns | 154 ns | 1.10 µs | 312 ns | 170 ns ✓ | 310 ns | 145 ns |
 | ChaCha20-Poly1305 seal, 1350 B | 444 ns ✓ | 556 ns | 547 ns | 2.08 µs | 1.26 µs | 1.77 µs ✓ | 695 ns | 410 ns |
 | ChaCha20-Poly1305 seal, 16 KB | 3.04 µs ✓ | 5.01 µs | 5.00 µs | 12.04 µs | 9.84 µs | 19.80 µs ✓ | 2.89 µs | 3.00 µs |
-| XChaCha20-Poly1305 seal, 32 B | 274 ns ✓ | 283 ns | - | 1.23 µs | 505 ns | 292 ns | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 573 ns ✓ | 681 ns | - | 2.21 µs | 1.46 µs | 1.89 µs | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 3.16 µs ✓ | 5.18 µs | - | 12.07 µs | 10.02 µs | 19.71 µs | - | - |
+| XChaCha20-Poly1305 seal, 32 B | 274 ns ✓ | 283 ns | - | 1.23 µs | 505 ns | 292 ns ◐ | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 573 ns ✓ | 681 ns | - | 2.21 µs | 1.46 µs | 1.89 µs ◐ | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 3.16 µs ✓ | 5.18 µs | - | 12.07 µs | 10.02 µs | 19.71 µs ◐ | - | - |
 | AES-128 header protection | 3 ns ✓ | 5 ns | 6 ns | - | - | - | - | 6 ns |
 | AES-256 header protection | 4 ns ✓ | 6 ns | 7 ns | - | - | - | - | 6 ns |
 | ChaCha20 header protection | 59 ns ✓ | 67 ns | 60 ns | - | - | - | - | 67 ns |
@@ -670,10 +670,10 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 16.07 µs ✓ | 32.19 µs | - | 179.83 µs | - | 37.63 µs | 114.54 µs | 41.56 µs |
-| ML-DSA-65 sign | 35.57 µs ✓ | 89.76 µs | - | 528.92 µs | - | 89.37 µs | 489.01 µs | 64.76 µs |
-| ML-DSA-65 verify | 4.90 µs ✓ | 28.00 µs | - | 66.00 µs | - | 39.97 µs | 113.46 µs | 19.02 µs |
-| ML-DSA-65 load and verify | 14.59 µs ✓ | 28.30 µs | - | 126.63 µs | - | 40.25 µs | 116.91 µs | - |
+| ML-DSA-65 key generation | 16.07 µs ? | 32.19 µs | - | 179.83 µs | - | 37.63 µs | 114.54 µs | 41.56 µs |
+| ML-DSA-65 sign | 35.57 µs ? | 89.76 µs | - | 528.92 µs | - | 89.37 µs | 489.01 µs | 64.76 µs |
+| ML-DSA-65 verify | 4.90 µs ? | 28.00 µs | - | 66.00 µs | - | 39.97 µs | 113.46 µs | 19.02 µs |
+| ML-DSA-65 load and verify | 14.59 µs ? | 28.30 µs | - | 126.63 µs | - | 40.25 µs | 116.91 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-87 verify | - | - | - | - | - | - | - | - |
@@ -774,12 +774,12 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | AES-256-GCM open, 32 B | 13 ns ✓ | 49 ns | 40 ns | 40 ns | 85 ns | 67 ns | 67 ns | 91 ns |
 | AES-256-GCM open, 1350 B | 191 ns ✓ | 217 ns | 251 ns | 267 ns | 264 ns | 668 ns | 225 ns | 260 ns |
 | AES-256-GCM open, 16 KB | 1.81 µs ✓ | 1.83 µs | 2.24 µs | 2.87 µs | 2.18 µs | 7.38 µs | 1.92 µs | 1.96 µs |
-| ChaCha20-Poly1305 seal, 32 B | 154 ns | 162 ns | 148 ns | 368 ns | 197 ns | 170 ns ✓ | 219 ns | 196 ns |
+| ChaCha20-Poly1305 seal, 32 B | 154 ns ◐ | 162 ns | 148 ns | 368 ns | 197 ns | 170 ns ✓ | 219 ns | 196 ns |
 | ChaCha20-Poly1305 seal, 1350 B | 720 ns ✓ | 769 ns | 749 ns | 1.81 µs | 1.24 µs | 1.97 µs ✓ | 845 ns | 753 ns |
 | ChaCha20-Poly1305 seal, 16 KB | 5.48 µs ✓ | 7.64 µs | 7.58 µs | 15.38 µs | 12.73 µs | 22.03 µs ✓ | 7.48 µs | 5.52 µs |
-| XChaCha20-Poly1305 seal, 32 B | 692 ns | 864 ns | - | 1.07 µs | 922 ns | 912 ns | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 1.26 µs ✓ | 1.50 µs | - | 2.49 µs | 1.95 µs | 2.74 µs | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 6.06 µs ✓ | 8.30 µs | - | 15.84 µs | 13.38 µs | 23.00 µs | - | - |
+| XChaCha20-Poly1305 seal, 32 B | 692 ns ◐ | 864 ns | - | 1.07 µs | 922 ns | 912 ns ◐ | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 1.26 µs ✓ | 1.50 µs | - | 2.49 µs | 1.95 µs | 2.74 µs ◐ | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 6.06 µs ✓ | 8.30 µs | - | 15.84 µs | 13.38 µs | 23.00 µs ◐ | - | - |
 | AES-128 header protection | 3 ns ✓ | 3 ns | 3 ns | - | - | - | - | 36 ns |
 | AES-256 header protection | 3 ns ✓ | 3 ns | 4 ns | - | - | - | - | 38 ns |
 | ChaCha20 header protection | 59 ns ✓ | 73 ns | 68 ns | - | - | - | - | 111 ns |
@@ -832,10 +832,10 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 22.42 µs ✓ | 23.83 µs | - | 132.92 µs | - | 46.74 µs | 82.37 µs | 21.16 µs |
-| ML-DSA-65 sign | 35.76 µs ✓ | 63.86 µs | - | 459.95 µs | - | 131.12 µs | 399.32 µs | 52.39 µs |
-| ML-DSA-65 verify | 4.10 µs ✓ | 20.24 µs | - | 50.72 µs | - | 36.03 µs | 73.41 µs | 17.39 µs |
-| ML-DSA-65 load and verify | 19.05 µs ✓ | 20.47 µs | - | 92.91 µs | - | 36.00 µs | 77.40 µs | - |
+| ML-DSA-65 key generation | 22.42 µs ? | 23.83 µs | - | 132.92 µs | - | 46.74 µs | 82.37 µs | 21.16 µs |
+| ML-DSA-65 sign | 35.76 µs ? | 63.86 µs | - | 459.95 µs | - | 131.12 µs | 399.32 µs | 52.39 µs |
+| ML-DSA-65 verify | 4.10 µs ? | 20.24 µs | - | 50.72 µs | - | 36.03 µs | 73.41 µs | 17.39 µs |
+| ML-DSA-65 load and verify | 19.05 µs ? | 20.47 µs | - | 92.91 µs | - | 36.00 µs | 77.40 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-87 verify | - | - | - | - | - | - | - | - |
@@ -889,7 +889,7 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | SLH-DSA-SHAKE-128f verify | 521.66 µs | - | - | 1.91 ms | - | - | 1.01 ms | - |
 | AES-128-GCM seal, 32 B, DIT set per call | 52 ns ✓ | - | - | - | - | - | - | - |
 | AES-128-GCM seal, 1350 B, DIT set per call | 203 ns ✓ | - | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 32 B, DIT set per call | 187 ns | - | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 32 B, DIT set per call | 187 ns ◐ | - | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 1350 B, DIT set per call | 750 ns ✓ | - | - | - | - | - | - | - |
 | X25519, DIT set per call | 16.56 µs ✓ | - | - | - | - | - | - | - |
 | Ed25519 sign, DIT set per call | 3.91 µs ✓ | - | - | - | - | - | - | - |
@@ -946,12 +946,12 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | AES-256-GCM open, 32 B | 13 ns ✓ | 52 ns | 39 ns | 26 ns | 74 ns | 62 ns | 62 ns | 91 ns |
 | AES-256-GCM open, 1350 B | 177 ns ✓ | 198 ns | 233 ns | 237 ns | 246 ns | 644 ns | 232 ns | 247 ns |
 | AES-256-GCM open, 16 KB | 1.68 µs ✓ | 1.71 µs | 2.05 µs | 2.58 µs | 2.06 µs | 7.09 µs | 2.06 µs | 1.82 µs |
-| ChaCha20-Poly1305 seal, 32 B | 151 ns | 161 ns | 149 ns | 371 ns | 185 ns | 166 ns ✓ | 207 ns | 190 ns |
+| ChaCha20-Poly1305 seal, 32 B | 151 ns ◐ | 161 ns | 149 ns | 371 ns | 185 ns | 166 ns ✓ | 207 ns | 190 ns |
 | ChaCha20-Poly1305 seal, 1350 B | 669 ns ✓ | 733 ns | 718 ns | 1.73 µs | 1.22 µs | 1.88 µs ✓ | 787 ns | 699 ns |
 | ChaCha20-Poly1305 seal, 16 KB | 5.14 µs ✓ | 7.27 µs | 7.25 µs | 14.09 µs | 12.62 µs | 20.99 µs ✓ | 7.00 µs | 5.18 µs |
-| XChaCha20-Poly1305 seal, 32 B | 887 ns | 1.08 µs | - | 1.25 µs | 1.12 µs | 1.09 µs | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 1.41 µs ✓ | 1.69 µs | - | 2.69 µs | 2.17 µs | 2.83 µs | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 5.87 µs ✓ | 8.20 µs | - | 15.48 µs | 13.53 µs | 21.86 µs | - | - |
+| XChaCha20-Poly1305 seal, 32 B | 887 ns ◐ | 1.08 µs | - | 1.25 µs | 1.12 µs | 1.09 µs ◐ | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 1.41 µs ✓ | 1.69 µs | - | 2.69 µs | 2.17 µs | 2.83 µs ◐ | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 5.87 µs ✓ | 8.20 µs | - | 15.48 µs | 13.53 µs | 21.86 µs ◐ | - | - |
 | AES-128 header protection | 4 ns ✓ | 3 ns | 4 ns | - | - | - | - | 36 ns |
 | AES-256 header protection | 4 ns ✓ | 4 ns | 4 ns | - | - | - | - | 37 ns |
 | ChaCha20 header protection | 58 ns ✓ | 70 ns | 67 ns | - | - | - | - | 103 ns |
@@ -1004,10 +1004,10 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 21.30 µs ✓ | 23.00 µs | - | 116.52 µs | - | 42.40 µs | 81.64 µs | 20.07 µs |
-| ML-DSA-65 sign | 33.35 µs ✓ | 59.04 µs | - | 367.19 µs | - | 118.54 µs | 344.60 µs | 49.23 µs |
-| ML-DSA-65 verify | 3.77 µs ✓ | 18.92 µs | - | 43.09 µs | - | 32.50 µs | 69.20 µs | 16.19 µs |
-| ML-DSA-65 load and verify | 17.95 µs ✓ | 19.05 µs | - | 80.62 µs | - | 32.66 µs | 72.77 µs | - |
+| ML-DSA-65 key generation | 21.30 µs ? | 23.00 µs | - | 116.52 µs | - | 42.40 µs | 81.64 µs | 20.07 µs |
+| ML-DSA-65 sign | 33.35 µs ? | 59.04 µs | - | 367.19 µs | - | 118.54 µs | 344.60 µs | 49.23 µs |
+| ML-DSA-65 verify | 3.77 µs ? | 18.92 µs | - | 43.09 µs | - | 32.50 µs | 69.20 µs | 16.19 µs |
+| ML-DSA-65 load and verify | 17.95 µs ? | 19.05 µs | - | 80.62 µs | - | 32.66 µs | 72.77 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-87 verify | - | - | - | - | - | - | - | - |
@@ -1061,7 +1061,7 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | SLH-DSA-SHAKE-128f verify | 478.55 µs | - | - | 1.71 ms | - | - | 941.51 µs | - |
 | AES-128-GCM seal, 32 B, DIT set per call | 54 ns ✓ | - | - | - | - | - | - | - |
 | AES-128-GCM seal, 1350 B, DIT set per call | 194 ns ✓ | - | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 32 B, DIT set per call | 193 ns | - | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 32 B, DIT set per call | 193 ns ◐ | - | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 1350 B, DIT set per call | 705 ns ✓ | - | - | - | - | - | - | - |
 | X25519, DIT set per call | 15.58 µs ✓ | - | - | - | - | - | - | - |
 | Ed25519 sign, DIT set per call | 3.64 µs ✓ | - | - | - | - | - | - | - |
@@ -1121,9 +1121,9 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | ChaCha20-Poly1305 seal, 32 B | 195 ns ◐ | 216 ns | 193 ns | 1.84 µs | 428 ns ✓ | 523 ns | 203 ns |
 | ChaCha20-Poly1305 seal, 1350 B | 1.05 µs ◐ | 1.12 µs | 1.09 µs | 3.29 µs | 4.99 µs ✓ | 1.68 µs | 1.15 µs |
 | ChaCha20-Poly1305 seal, 16 KB | 10.26 µs ◐ | 10.21 µs | 10.15 µs | 19.37 µs | 54.41 µs ✓ | 11.71 µs | 10.53 µs |
-| XChaCha20-Poly1305 seal, 32 B | 431 ns ◐ | 465 ns | - | 2.07 µs | 649 ns | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 1.44 µs ◐ | 1.36 µs | - | 3.51 µs | 5.46 µs | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 10.61 µs ◐ | 11.25 µs | - | 19.66 µs | 55.12 µs | - | - |
+| XChaCha20-Poly1305 seal, 32 B | 431 ns ◐ | 465 ns | - | 2.07 µs | 649 ns ◐ | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 1.44 µs ◐ | 1.36 µs | - | 3.51 µs | 5.46 µs ◐ | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 10.61 µs ◐ | 11.25 µs | - | 19.66 µs | 55.12 µs ◐ | - | - |
 | AES-128 header protection | 8 ns ✓ | 12 ns | 12 ns | - | - | - | 8 ns |
 | AES-256 header protection | 10 ns ✓ | 16 ns | 15 ns | - | - | - | 11 ns |
 | ChaCha20 header protection | 143 ns ✓ | 152 ns | 140 ns | - | - | - | 174 ns |
@@ -1176,10 +1176,10 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | X-Wing key generation | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 65.12 µs ✓ | 84.52 µs | - | 445.73 µs | 97.12 µs | 309.68 µs | 115.69 µs |
-| ML-DSA-65 sign | 116.24 µs ✓ | 233.72 µs | - | 1.47 ms | 251.15 µs | 1.49 ms | 206.85 µs |
-| ML-DSA-65 verify | 13.59 µs ✓ | 75.01 µs | - | 162.16 µs | 104.07 µs | 297.28 µs | 62.79 µs |
-| ML-DSA-65 load and verify | 58.55 µs ✓ | 71.99 µs | - | 323.07 µs | 101.88 µs | 290.78 µs | - |
+| ML-DSA-65 key generation | 65.12 µs ? | 84.52 µs | - | 445.73 µs | 97.12 µs | 309.68 µs | 115.69 µs |
+| ML-DSA-65 sign | 116.24 µs ? | 233.72 µs | - | 1.47 ms | 251.15 µs | 1.49 ms | 206.85 µs |
+| ML-DSA-65 verify | 13.59 µs ? | 75.01 µs | - | 162.16 µs | 104.07 µs | 297.28 µs | 62.79 µs |
+| ML-DSA-65 load and verify | 58.55 µs ? | 71.99 µs | - | 323.07 µs | 101.88 µs | 290.78 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - |
 | ML-DSA-87 verify | - | - | - | - | - | - | - |
@@ -1283,9 +1283,9 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | ChaCha20-Poly1305 seal, 32 B | 187 ns ◐ | 209 ns | 188 ns | 1.79 µs | 423 ns ✓ | 488 ns | 197 ns |
 | ChaCha20-Poly1305 seal, 1350 B | 1.05 µs ◐ | 1.09 µs | 1.03 µs | 3.18 µs | 4.53 µs ✓ | 1.60 µs | 1.14 µs |
 | ChaCha20-Poly1305 seal, 16 KB | 9.55 µs ◐ | 9.58 µs | 9.53 µs | 18.22 µs | 51.02 µs ✓ | 10.78 µs | 9.78 µs |
-| XChaCha20-Poly1305 seal, 32 B | 390 ns ◐ | 424 ns | - | 1.97 µs | 611 ns | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 1.24 µs ◐ | 1.27 µs | - | 3.36 µs | 4.76 µs | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 9.83 µs ◐ | 9.85 µs | - | 18.36 µs | 50.59 µs | - | - |
+| XChaCha20-Poly1305 seal, 32 B | 390 ns ◐ | 424 ns | - | 1.97 µs | 611 ns ◐ | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 1.24 µs ◐ | 1.27 µs | - | 3.36 µs | 4.76 µs ◐ | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 9.83 µs ◐ | 9.85 µs | - | 18.36 µs | 50.59 µs ◐ | - | - |
 | AES-128 header protection | 7 ns ✓ | 12 ns | 11 ns | - | - | - | 8 ns |
 | AES-256 header protection | 9 ns ✓ | 15 ns | 14 ns | - | - | - | 10 ns |
 | ChaCha20 header protection | 138 ns ✓ | 149 ns | 134 ns | - | - | - | 164 ns |
@@ -1338,10 +1338,10 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | X-Wing key generation | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 61.18 µs ✓ | 79.65 µs | - | 427.60 µs | 94.49 µs | 272.46 µs | 110.70 µs |
-| ML-DSA-65 sign | 110.41 µs ✓ | 220.53 µs | - | 1.37 ms | 239.09 µs | 1.42 ms | 200.50 µs |
-| ML-DSA-65 verify | 12.70 µs ✓ | 69.17 µs | - | 147.38 µs | 99.12 µs | 270.13 µs | 59.45 µs |
-| ML-DSA-65 load and verify | 54.49 µs ✓ | 69.67 µs | - | 312.16 µs | 98.44 µs | 281.58 µs | - |
+| ML-DSA-65 key generation | 61.18 µs ? | 79.65 µs | - | 427.60 µs | 94.49 µs | 272.46 µs | 110.70 µs |
+| ML-DSA-65 sign | 110.41 µs ? | 220.53 µs | - | 1.37 ms | 239.09 µs | 1.42 ms | 200.50 µs |
+| ML-DSA-65 verify | 12.70 µs ? | 69.17 µs | - | 147.38 µs | 99.12 µs | 270.13 µs | 59.45 µs |
+| ML-DSA-65 load and verify | 54.49 µs ? | 69.67 µs | - | 312.16 µs | 98.44 µs | 281.58 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - |
 | ML-DSA-87 verify | - | - | - | - | - | - | - |
@@ -1955,12 +1955,12 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | rind | `sha256/*`, `sha256-updates/*` | armv7 | [rind's Lean proof of the public SHA-256 digest context against FIPS 180-4, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for any partition into updates, with padding and context reset, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-256 routines in the object code rind's build emits. Separate HOL Light proofs establish those routines' secret-independent traces](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean). |
 | ✓ | rind | `sha3-256/*`, `sha3-512/*` | x86_64 | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, of its digest API's SHA3-256, SHA3-384, and SHA3-512, padding included, down to s2n-bignum's sha3_keccak_f1600, against FIPS 202 as SymCrypt's Lean spec states it, composed with s2n-bignum's HOL Light proof of sha3_keccak_f1600, of s2n-bignum's own object code, which rind transliterates](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean). |
 | ✓ | rind | `sha3-256/*`, `sha3-512/*` | aarch64 | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, of its digest API's SHA3-256, SHA3-384, and SHA3-512, padding included, down to s2n-bignum's sha3_keccak_f1600_alt, which rind runs on Apple targets, and sha3_keccak_f1600 otherwise, against FIPS 202 as SymCrypt's Lean spec states it, composed with s2n-bignum's HOL Light proofs of those routines, of s2n-bignum's own object code, which rind transliterates](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean). |
-| ✓ | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 public key loading and verification, context formatting and the reused expansion included, given that the key's expansion cache returns nothing or the expansion it built from that key, down to s2n-bignum's NEON ML-DSA and Keccak-f routines, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and SampleInBall finish, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_pointwise, mldsa_caddq, mldsa_chknorm, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, mldsa_rej_uniform, mldsa_poly_use_hint_32, mldsa_poly_use_hint_88, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, mldsa_pointwise_acc_l7, ct_compare_16, and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean). |
-| ✓ | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation from a seed, the private key's encoding and the public key's tr included, down to s2n-bignum's NEON ML-DSA and Keccak-f routines, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and ExpandS finish, and of every key pair it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_caddq, mldsa_rej_uniform, mldsa_rej_uniform_eta2, mldsa_rej_uniform_eta4, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean). |
-| ✓ | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 hedged signing, of a key pair from a seed or the system random source, context formatting and μ included, of the 32 bytes the system random source draws, down to s2n-bignum's NEON ML-DSA and Keccak-f routines, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA, SampleInBall, and rejection loop finish, the last within κ's 16 bits, and of every signature it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_pointwise, mldsa_caddq, mldsa_chknorm, mldsa_decompose_32, mldsa_decompose_88, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean). |
-| ✓ | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 public key loading and verification, context formatting and the reused expansion included, given that the key's expansion cache returns nothing or the expansion it built from that key, down to s2n-bignum's AVX2 ML-DSA routines, which rind runs on CPUs with AVX2, and its Keccak-f routines, or on CPUs with AVX-512 F and VL rind's eight-way Keccak-f, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and SampleInBall finish, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_nttunpack, mldsa_reduce, mldsa_caddq, mldsa_chknorm, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, mldsa_rej_uniform, mldsa_poly_use_hint_32, mldsa_poly_use_hint_88, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise, mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, mldsa_pointwise_acc_l7, ct_compare_16, and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean). |
-| ✓ | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation from a seed, the private key's encoding and the public key's tr included, down to s2n-bignum's AVX2 ML-DSA routines, which rind runs on CPUs with AVX2, and its Keccak-f routines, or on CPUs with AVX-512 F and VL rind's eight-way Keccak-f, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and ExpandS finish, and of every key pair it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_nttunpack, mldsa_reduce, mldsa_caddq, mldsa_rej_uniform, mldsa_rej_uniform_eta2, mldsa_rej_uniform_eta4, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean). |
-| ✓ | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 hedged signing, of a key pair from a seed or the system random source, context formatting and μ included, of the 32 bytes the system random source draws, down to s2n-bignum's AVX2 ML-DSA routines, which rind runs on CPUs with AVX2, and its Keccak-f routines, or on CPUs with AVX-512 F and VL rind's eight-way Keccak-f, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA, SampleInBall, and rejection loop finish, the last within κ's 16 bits, and of every signature it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_reduce, mldsa_caddq, mldsa_chknorm, mldsa_decompose_32, mldsa_decompose_88, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise, mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean). |
+| ? | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 public key loading and verification, context formatting and the reused expansion included, given that the key's expansion cache returns nothing or the expansion it built from that key, down to s2n-bignum's NEON ML-DSA and Keccak-f routines, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and SampleInBall finish, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_pointwise, mldsa_caddq, mldsa_chknorm, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, mldsa_rej_uniform, mldsa_poly_use_hint_32, mldsa_poly_use_hint_88, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, mldsa_pointwise_acc_l7, ct_compare_16, and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean). Not a ✓: the proof assumes the key's expansion cache, whose atomics Aeneas cannot translate, returns nothing or the expansion it built from that key, and holds for bounds within which FIPS 204's ExpandA and SampleInBall finish, which no proof shows for every input |
+| ? | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation from a seed, the private key's encoding and the public key's tr included, down to s2n-bignum's NEON ML-DSA and Keccak-f routines, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and ExpandS finish, and of every key pair it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_caddq, mldsa_rej_uniform, mldsa_rej_uniform_eta2, mldsa_rej_uniform_eta4, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean). Not a ✓: the proof holds for bounds within which FIPS 204's ExpandA and ExpandS finish, which no proof shows for every input |
+| ? | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 hedged signing, of a key pair from a seed or the system random source, context formatting and μ included, of the 32 bytes the system random source draws, down to s2n-bignum's NEON ML-DSA and Keccak-f routines, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA, SampleInBall, and rejection loop finish, the last within κ's 16 bits, and of every signature it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_pointwise, mldsa_caddq, mldsa_chknorm, mldsa_decompose_32, mldsa_decompose_88, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean). Not a ✓: the proof holds for bounds within which FIPS 204's ExpandA, SampleInBall, and rejection loop finish, which no proof shows for every input |
+| ? | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 public key loading and verification, context formatting and the reused expansion included, given that the key's expansion cache returns nothing or the expansion it built from that key, down to s2n-bignum's AVX2 ML-DSA routines, which rind runs on CPUs with AVX2, and its Keccak-f routines, or on CPUs with AVX-512 F and VL rind's eight-way Keccak-f, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and SampleInBall finish, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_nttunpack, mldsa_reduce, mldsa_caddq, mldsa_chknorm, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, mldsa_rej_uniform, mldsa_poly_use_hint_32, mldsa_poly_use_hint_88, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise, mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, mldsa_pointwise_acc_l7, ct_compare_16, and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean). Not a ✓: the proof assumes the key's expansion cache, whose atomics Aeneas cannot translate, returns nothing or the expansion it built from that key, and holds for bounds within which FIPS 204's ExpandA and SampleInBall finish, which no proof shows for every input |
+| ? | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation from a seed, the private key's encoding and the public key's tr included, down to s2n-bignum's AVX2 ML-DSA routines, which rind runs on CPUs with AVX2, and its Keccak-f routines, or on CPUs with AVX-512 F and VL rind's eight-way Keccak-f, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and ExpandS finish, and of every key pair it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_nttunpack, mldsa_reduce, mldsa_caddq, mldsa_rej_uniform, mldsa_rej_uniform_eta2, mldsa_rej_uniform_eta4, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean). Not a ✓: the proof holds for bounds within which FIPS 204's ExpandA and ExpandS finish, which no proof shows for every input |
+| ? | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 hedged signing, of a key pair from a seed or the system random source, context formatting and μ included, of the 32 bytes the system random source draws, down to s2n-bignum's AVX2 ML-DSA routines, which rind runs on CPUs with AVX2, and its Keccak-f routines, or on CPUs with AVX-512 F and VL rind's eight-way Keccak-f, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA, SampleInBall, and rejection loop finish, the last within κ's 16 bits, and of every signature it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_reduce, mldsa_caddq, mldsa_chknorm, mldsa_decompose_32, mldsa_decompose_88, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise, mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean). Not a ✓: the proof holds for bounds within which FIPS 204's ExpandA, SampleInBall, and rejection loop finish, which no proof shows for every input |
 | ? | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512bw | [rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 key generation, from the system random source or a seed, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's nine inputs, which no proof shows for every input, down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, which rind runs on CPUs with AVX2 where pyca/verified-garbage's key generation, which takes AVX-512 F, BW, and VL, does not, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tomont, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports, and rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean). Not a ✓: the proof assumes FIPS 203's SampleNTT finishes on each matrix input it reads (Halts in proofs/Rind/MlKemSample.lean), which no proof shows for every input |
 | ? | rind | `mlkem768-keygen`, `mlkem768-decaps` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 key generation, from the system random source or a seed, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's nine inputs, which no proof shows for every input, down to s2n-bignum's routines, mlkem-native's NEON compression, and the SHA-3 sponge, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tomont, mlkem_tobytes, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports, and rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean). Not a ✓: the proof assumes FIPS 203's SampleNTT finishes on each matrix input it reads (Halts in proofs/Rind/MlKemSample.lean), which no proof shows for every input |
 | ? | rind | `mlkem768-encaps` | aarch64 without sha3 | [rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 encapsulation key parsing, FIPS 203's modulus check included, and encapsulation, from the system random source, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's nine inputs, which no proof shows for every input, down to s2n-bignum's routines, mlkem-native's NEON compression, and the SHA-3 sponge, which rind runs on CPUs without the SHA-3 instructions, where pyca/verified-garbage's encapsulation does not, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tobytes, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean). Not a ✓: the proof assumes FIPS 203's SampleNTT finishes on each matrix input it reads (Halts in proofs/Rind/MlKemSample.lean), which no proof shows for every input |
@@ -1998,8 +1998,8 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | rind | `chacha20poly1305/*` | armv7 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 key setup, seal, and open against RFC 8439, for every AAD and message length that fits beside the Poly1305 state in the 32-bit address space, HACL*'s ChaCha20 state setup included, down to aws-lc's ChaCha20_ctr32_nohw and ChaCha20_ctr32_neon and either rind's copy of HACL*'s streaming Poly1305, which rind runs on CPUs without NEON, or aws-lc's NEON Poly1305 routines, which it runs on CPUs with NEON, composed with rind's HOL Light proofs of those assembly routines and of its constant-time tag compare, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish those routines' secret-independent traces](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/ChaCha20Poly1305.lean). |
 | ✓ | rind | `xchacha20poly1305/*` | armv7 | [rind's Lean proof, through Aeneas and a hand model of RandomizedNonceKey's seal and open bodies, of its XChaCha20-Poly1305 seal into a Vec<u8> of at most 2^30 - 16 bytes, whose tag append rind's model of Vec's extend states, and open, against draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, down to the same ChaCha20 and Poly1305 code as ChaCha20-Poly1305's, composed with the same HOL Light proofs. Separate HOL Light proofs establish those routines' secret-independent traces](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/XChaCha20Poly1305.lean). |
 | ◐ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256 against FIPS 180-4, RFC 2104, and RFC 5869, padding included, given that the block function computes FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha.lean). Not a ✓: the block function rind runs on CPUs without the SHA extensions or AVX2, and on macOS with AVX2, has no proof |
-| ◐ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | aarch64 | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256 against FIPS 180-4, RFC 2104, and RFC 5869, padding included, given that the block function computes FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha.lean). Not a ✓: the block function rind runs on CPUs without the crypto extension has no proof |
 | ◐ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, given that the seal or open the dispatch runs computes RFC 8439's AEAD](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Api.lean). Not a ✓: the code rind runs below that glue on CPUs without AVX-512 IFMA, and on Zen 4 for seals under 800 bytes and opens under 512, rind's copies of aws-lc's one-pass routines among it, has no proof |
+| ◐ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, given that the seal or open the dispatch runs computes RFC 8439's AEAD, which admin/prove writes for aarch64 from the x86_64 proof](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Api.lean). Not a ✓: on macOS without SVE2, the one pass rind runs at the lengths pyca/verified-garbage's NEON code does not, its copy of aws-lc's, has no proof of the Mach-O bytes it ships |
 | ◐ | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | x86_64 with bmi2, adx | [rind's Lean proof, through Aeneas, of its RSA-2048 PKCS#1 v1.5 and PSS verification against RFC 8017, the key's PKCS#1 decoding and its Montgomery arithmetic included](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaVerify.lean). Not a ✓: the timed PublicKey::new also writes the key's PKCS#1 encoding through to_pkcs1_der, which no proof covers yet |
 | ✓ | aws-lc-rs | `sha512/*` | x86_64 with intel, avx, ssse3 | [aws-lc-verification's SAW proof of SHA-512 through EVP_Digest, padding included, over sha512_block_data_order_avx, which aws-lc runs only on Intel; of aws-lc c21d40da, whose SHA-512 code 5.12.0 keeps](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/proof/SHA512/verify-SHA512-x86.saw). |
 | ◐ | aws-lc-rs | `sha512/*` | aarch64 with sha3 | [aws-lc-verification's SAW proof of SHA-512 through EVP_Digest, padding included, over sha512_block_data_order_hw, which aws-lc runs with the SHA-512 instructions, and NSym's proof of that routine up to its loop's exit; of aws-lc c21d40da](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/NSym/proof/proofs/SHA512/sha512_block_armv8_unbounded.ml#L138). Not a ✓: NSym's proof of sha512_block_data_order_hw ends with the digest in registers at its loop's exit, so the store to the state, on which the SAW proof of the C rests, has no proof |
@@ -2014,6 +2014,7 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | libcrux | `hmac-sha256/*` | any architecture | [HACL*'s F* proof of Hacl.HMAC's compute_sha2_256, compiled to Rust by an unverified step](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hmac/Hacl.HMAC.fst). |
 | ✓ | libcrux | `hkdf-sha256/*` | any architecture | [HACL*'s F* proof of Hacl.HKDF's extract_sha2_256 and expand_sha2_256, compiled to Rust by an unverified step](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hkdf/Hacl.HKDF.fst). |
 | ✓ | libcrux | `chacha20poly1305/*` | any architecture | [HACL*'s F* proof of Hacl.Chacha20Poly1305_32, compiled to Rust by an unverified step](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/chacha20poly1305/Hacl.Chacha20Poly1305_32.fst). |
+| ◐ | libcrux | `xchacha20poly1305/*` | any architecture | [HACL*'s F* proof of Hacl.Chacha20Poly1305_32, which libcrux's XChaCha20-Poly1305 calls, compiled to Rust by an unverified step](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/chacha20poly1305/Hacl.Chacha20Poly1305_32.fst). Not a ✓: libcrux derives XChaCha20's subkey and nonce in unverified Rust before calling HACL*'s ChaCha20-Poly1305 |
 | ✓ | libcrux | `x25519-ecdh` | any architecture | [HACL*'s F* proof of Hacl.Curve25519_51's secret_to_public and ecdh, compiled to Rust by an unverified step](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/curve25519/Hacl.Curve25519_51.fst). |
 | ✓ | libcrux | `ed25519-sign`, `ed25519-verify` | any architecture | [HACL*'s F* proof of Hacl.Ed25519's sign and verify, compiled to Rust by an unverified step](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ed25519/Hacl.Ed25519.fst). |
 | ✓ | libcrux | `p256-ecdh`, `p256-ecdsa-sign`, `p256-ecdsa-verify` | any architecture | [HACL*'s F* proof of Hacl.P256's dh_initiator, dh_responder, ecdsa_sign_p256_sha2, and ecdsa_verif_p256_sha2, compiled to Rust by an unverified step](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ecdsap256/Hacl.P256.fst). |

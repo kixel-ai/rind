@@ -191,10 +191,6 @@ export const ratio = (r: number) => `${r.toFixed(2)}×`;
 // A proof's mark, by its index in `verified`.
 export const proofMark = (proof: number) => report.marks[report.verified[proof].status];
 
-// The marks, in a sentence each page states before its proofs.
-export const marksLine =
-	"A ✓ means a published, machine-checked proof shows that all the code computing the operation, as that library runs it on that host, gives the specified result for every input; a ? means such a proof rests on an assumption it states and no proof discharges; and a ◐ means a proof covers a whole part of that code and not the rest. Each ? and ◐ says why it falls short of a ✓.";
-
 // A proof's text, then why it falls short of a ✓, if it does.
 export const proofNote = (v: Report["verified"][number]) => (v.note ? ` Not a ✓: ${v.note}.` : "");
 
@@ -339,7 +335,7 @@ function markdown(): string {
 			report.gaps.map((g, i) => [`${i + 1}`, gapOperations(g), gapPlaces(g), gapRatio(g), decision(g)]),
 		),
 		"## Verified code",
-		marksLine,
+		report.rule,
 		table(
 			["Mark", "Library", "Operations", "Platform", "Proof"],
 			report.verified.map((v) => [

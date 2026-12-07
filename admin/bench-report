@@ -1873,6 +1873,8 @@ def load_verified(path=VERIFIED):
             fail(f"{where}: unknown status {e['status']}")
         if ("note" in e) != (status_of(e) != "full"):
             fail(f"{where}: a note says why an entry falls short of a ✓, so only a status other than full takes one")
+        if "note" in e and not e["note"].strip():
+            fail(f"{where}: the note is blank")
     return entries
 
 
@@ -2217,11 +2219,12 @@ class Svg:
         else:
             self.items.append(f"<rect {attrs}/>")
 
-    def mark(self, x, y, size, fill, status):
+    def mark(self, x, y, size, fill, status, labelled=False):
         """A proof's mark drawn over a square of this fill, a shield: whole
         with a check for a full proof, whole with a question mark for one
-        under an assumption, and half filled for a partial one, labelled with
-        what it means. It lets the pointer through to the square's tooltip."""
+        under an assumption, and half filled for a partial one. It lets the
+        pointer through to the square's tooltip, which names the mark, so only
+        the legend's, `labelled`, carry their meaning themselves."""
         ink = ink_on(fill)
         shield = "M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z"
         glyph, meaning = MARKS[status]
@@ -2243,9 +2246,9 @@ class Svg:
                 f'<path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="{ink}"/>'
                 f'<path d="{shield}" fill="none" stroke="{ink}" stroke-width="1.1" stroke-linejoin="round"/>'
             )
+        label = f' role="img" aria-label="{esc(meaning)}"><title>{esc(f"{glyph} {meaning}")}</title>' if labelled else ">"
         self.items.append(
-            f'<g transform="translate({x:.1f} {y:.1f}) scale({size / 12:.3f})" pointer-events="none" '
-            f'role="img" aria-label="{esc(meaning)}"><title>{esc(f"{glyph} {meaning}")}</title>{body}</g>'
+            f'<g transform="translate({x:.1f} {y:.1f}) scale({size / 12:.3f})" pointer-events="none"{label}{body}</g>'
         )
 
     def line(self, x1, y1, x2, y2, color="rule"):
@@ -2274,7 +2277,7 @@ def speed_legend(svg, x, y):
         x += 16 + text_width(name, 11) + 12
     for status, (_, meaning) in MARKS.items():
         svg.rect(x, y - 10, 12, 12, svg.theme["speed"][0])
-        svg.mark(x + 1, y - 9, 10, svg.theme["speed"][0], status)
+        svg.mark(x + 1, y - 9, 10, svg.theme["speed"][0], status, labelled=True)
         svg.text(x + 16, y, meaning, size=11, color="muted")
         x += 16 + text_width(meaning, 11) + 12
     return x

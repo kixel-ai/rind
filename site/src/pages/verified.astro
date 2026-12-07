@@ -136,8 +136,7 @@ import * as v from "../lib/verified";
 									{j > 0 && ", "}
 									<code>{o}</code>
 								</>
-							))}, on {p.platform}: <a href={p.link}>{p.proof}</a>
-							{p.note && <>. Not a ✓: {p.note}</>}
+							))}, on {p.platform}: <a href={p.link}>{p.proof}</a>{p.note && `. Not a ✓: ${p.note}.`}
 						</li>
 					))
 				}

@@ -53,7 +53,7 @@
 						{#each libraries as lib (lib)}
 							<td data-lib={lib} class={lib === "rind" ? "me" : undefined}>
 								{#each hosts as host (host.name)}
-									<i class={square(host, op.id, lib)} title={title(host, op.id, lib)}></i>
+									<i class={square(host, op.id, lib)} title={title(host, op.id, lib)} role="img"></i>
 								{/each}
 							</td>
 						{/each}

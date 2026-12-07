@@ -144,13 +144,13 @@ export const title = "Verified code, by CPU";
 export const intro = [
 	`Each operation the [benchmarks](${benchmarksMd}) time, for each library, on each benchmark host. A ✓, ?, or ◐ links the published formal proof that covers it there; every other cell says why it has none.`,
 	rule,
-	`A proof can be limited to an OS, where the bytes it checks are those of one OS's build: "Linux only" marks a ✓ that holds on that CPU under Linux and not under macOS, where [\`admin/apple-bytes\`](${repoUrl}/blob/main/admin/apple-bytes) finds that build's bytes differ from Linux's or depend on its layout. rind's proofs trust the tools and specifications its [trust base](${trustBase}) lists. The proofs come from [\`benchmarks/verified.toml\`](${verifiedToml}), and a proof that lands there shows here on the next build.`,
+	`A proof can be limited to an OS, where the bytes it checks are those of one OS's build: "Linux only" marks a proof that holds on that CPU under Linux and not under macOS, where [\`admin/apple-bytes\`](${repoUrl}/blob/main/admin/apple-bytes) finds that build's bytes differ from Linux's or depend on its layout. rind's proofs trust the tools and specifications its [trust base](${trustBase}) lists. The proofs come from [\`benchmarks/verified.toml\`](${verifiedToml}), and a proof that lands there shows here on the next build.`,
 ];
 export const legend: [string, string][] = [
 	["✓ 7", "a proof covers all the operation's code on this host: the seventh under Proofs, below"],
 	["? 7", "the seventh proof covers it here, but rests on an assumption it states and no proof discharges"],
 	["◐ 7", "the seventh proof covers a whole part of its code here, and nothing proves the rest"],
-	["✓ 7, Linux only", "the seventh proof covers it here, under the OS it names and no other"],
+	["? 7, Linux only", "the seventh proof covers it here, with its mark, under the OS it names and no other"],
 	["Linux only (✓ 7)", "the seventh proof covers this CPU under the OS it names, which this host doesn't run"],
 	["no proof", "the library runs the operation here, and nothing proves its code"],
 	["not timed", "no proof, and the host has no time for it: the library doesn't offer it, or the host's results predate its benchmark"],
