@@ -15,7 +15,7 @@ Decided 2026-12-07 (maintainer, `/quest-import`): ✅ add explicit Zen 5 dispatc
 
 ## Related
 
-- [Re-sweep VG 7768cb5e dispatch](/quest/m2/speed/vg-7768cb5e-dispatch.md) - measured this while re-sweeping RSA-3072 and left 2048-bit dispatch on `fp16()`
+- Re-sweep VG 7768cb5e dispatch ([kixel-ai/rind#1661](https://github.com/kixel-ai/rind/pull/1661)) - measured this while re-sweeping RSA-3072 and left 2048-bit dispatch on `fp16()`
 
 ## Closes
 
