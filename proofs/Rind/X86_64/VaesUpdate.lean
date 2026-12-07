@@ -45,7 +45,10 @@ of BoringSSL's `AES_KEY` layout `as_aes_key` passes; the table is the
 little-endian words, of which the kernels read the first twelve; the
 counter and accumulator are `State`'s two blocks, `repr(C)` and in order;
 and the kernels' one push of `r12` lands in the caller's frame below the
-stack pointer, as Aeneas's model takes every call's frame to.
+stack pointer, as Aeneas's model takes every call's frame to. As no Rust
+object wraps the address space, each of the others lies past the buffer's
+end, modulo `2^64`, as the theorem's offset hypotheses require, which bound
+`bulk`'s length more tightly than `hbig`, the range of a `usize`.
 `admin/prove lean` checks that the theorem's programs are the Linux build's
 objects. The restatement, and that the wrapper passes the pointers and length
 the theorem names, are trusted. -/
@@ -235,9 +238,9 @@ theorem aes_gcm_seal_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hv : t.vaes = VaesKernel.new h (.Avx512 token))
     (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
     (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.clmul)
-    (nonce : aead.Nonce) (aad inout : Slice U8) :
+    (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad inout : Slice U8) :
     AesGcmSealSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad inout :=
-  aes_gcm_seal_avx512_of_bulk he hk alg raw hw hlen t (hh ▸ avx512Powers_of t h token hv) htc nonce aad inout
+  aes_gcm_seal_avx512_of_bulk he hk alg raw hw hlen t (hh ▸ avx512Powers_of t h token hv) htc hvgc nonce aad inout
     fun j0 _ => hv ▸ avx512_bulk true h token hk alg _ hw hh j0 inout
 
 /-- Separate-tag opening on the AVX-512 tier, whose VAES kernel's table is
@@ -250,10 +253,10 @@ theorem aes_gcm_open_separate_tag_avx512 (he : ∃ e, low.entry.Entry.new_secret
     (hv : t.vaes = VaesKernel.new h (.Avx512 token))
     (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
     (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.clmul)
-    (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) :
+    (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) :
     AesGcmOpenSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad tag inout :=
   aes_gcm_open_separate_tag_avx512_of_bulk he hheld hk alg raw hw hlen t (hh ▸ avx512Powers_of t h token hv) htc
-    nonce aad tag inout fun j0 _ => hv ▸ avx512_bulk false h token hk alg _ hw hh j0 inout
+    hvgc nonce aad tag inout fun j0 _ => hv ▸ avx512_bulk false h token hk alg _ hw hh j0 inout
 
 /-- info: 'rind.x86_64.aes_gcm_seal_avx2' depends on axioms: [propext, Classical.choice, Quot.sound, avx2_update_spec] -/
 #guard_msgs in

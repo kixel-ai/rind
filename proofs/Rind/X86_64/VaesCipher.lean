@@ -197,12 +197,12 @@ theorem aes_gcm_seal_avx512_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok
     (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t)
     (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.clmul)
-    (nonce : aead.Nonce) (aad inout : Slice U8)
+    (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad inout : Slice U8)
     (hbulk : ∀ j0, low.x86_64.aes_gcm.use_avx512_kernel true hk t.zen5 inout.len = ok true →
       VaesBulkSpec true t.vaes hk alg (seqNat8ToSeqNat32LE raw) j0 inout) :
     AesGcmSealSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad inout :=
   aes_gcm_seal_of_encrypt ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad inout fun tag =>
-    aes_gcm_encrypt_avx512 he hk alg raw hw hlen t ht htc nonce.bytes aad inout tag
+    aes_gcm_encrypt_avx512 he hk alg raw hw hlen t ht htc hvgc nonce.bytes aad inout tag
       (fun j0 y0 hy h => vaes_cipher_of_bulk true t.vaes hk alg _ hw _ j0 y0 hy inout
         (hbulk j0 h) (avx512_ghashOf _ (small_toPoly _) t ht htc))
 
@@ -214,12 +214,12 @@ theorem aes_gcm_open_separate_tag_avx512_of_bulk (he : ∃ e, low.entry.Entry.ne
     (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t)
     (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.clmul)
-    (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8)
+    (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8)
     (hbulk : ∀ j0, low.x86_64.aes_gcm.use_avx512_kernel false hk t.zen5 inout.len = ok true →
       VaesBulkSpec false t.vaes hk alg (seqNat8ToSeqNat32LE raw) j0 inout) :
     AesGcmOpenSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad tag inout :=
   aes_gcm_open_of_decrypt ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad tag inout
-    (aes_gcm_decrypt_avx512 he hheld hk alg raw hw hlen t ht htc nonce.bytes aad inout tag.bytes
+    (aes_gcm_decrypt_avx512 he hheld hk alg raw hw hlen t ht htc hvgc nonce.bytes aad inout tag.bytes
       (fun j0 y0 hy h => vaes_cipher_of_bulk false t.vaes hk alg _ hw _ j0 y0 hy inout
         (hbulk j0 h) (avx512_ghashOf _ (small_toPoly _) t ht htc)))
 

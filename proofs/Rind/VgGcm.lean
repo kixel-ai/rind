@@ -6,13 +6,13 @@ public import VerifiedGarbage.Spec.Gcm
 open Polynomial
 
 /-!
-# pyca/verified-garbage's AES-GCM spec is Vale's, for AES-192
+# pyca/verified-garbage's AES-GCM spec is Vale's
 
 pyca/verified-garbage's (VG's) NIST SP 800-38D spec of GCM, `Spec/Gcm.lean`
 over FIPS 197's AES in `Spec/Aes.lean`, which `admin/import-vg-models`
 vendors and its theorems about the AES-GCM routines state their results
-against, is `Rind.Vale`'s `gcmEncrypt` and `gcmDecrypt` for an AES-192 key,
-a 96-bit IV, and a 16-byte tag. The theorems are about VG's own definitions,
+against, is `Rind.Vale`'s `gcmEncrypt` and `gcmDecrypt` for a key of any of AES's
+three sizes, a 96-bit IV, and a 16-byte tag. The theorems are about VG's own definitions,
 so a re-pin that changes them fails here.
 
 The two specs lay a block out in opposite byte orders: VG's `Block` holds its
@@ -317,7 +317,7 @@ theorem aesWith_eq (alg : Algorithm) (rks : List Quad32) (h : nr alg + 1 ≤ rks
     rw [byte_toQ _ hi, getD_ofFn _ hi, list_getD, toBytes_eq, leQuad32ToBytes_getElem! _ hi]
   rw [VG.Spec.Gcm.aesWith, ofBytes_eq _ (by simp), toQ_toList, toQ_cipher _ _ h, hin]
 
-/-! ## AES-192's key schedule -/
+/-! ## The key schedule -/
 
 /-- A word's 4 bytes, the least significant first, as VG's key schedule holds it. -/
 def wb (w : BitVec 32) : List (BitVec 8) := (List.range 4).map fun j => w.extractLsb' (8 * j) 8
@@ -367,23 +367,28 @@ theorem getD_map_wb (ws : List (BitVec 32)) {i : Nat} (hi : i < ws.length) :
     (ws.map wb).getD i [] = wb ws[i]! := by
   simp [List.getD_eq_getElem?_getD, hi]
 
-/-- VG's AES-192 key schedule is Vale's, word by word, for the 52 words it has. -/
-theorem expandWords_eq (key : List (BitVec 8)) (hk : key.length = 24) :
-    ∀ n, n ≤ 52 → VG.Spec.Aes.expandWords key 6 n = (expandKey .AES_192 (seqNat8ToSeqNat32LE key) n).map wb
+/-- VG's key schedule is Vale's, word by word, for the `4 (Nr + 1)` words it has. -/
+theorem expandWords_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk alg) :
+    ∀ n, n ≤ 4 * (nr alg + 1) →
+      VG.Spec.Aes.expandWords key (nk alg) n = (expandKey alg (seqNat8ToSeqNat32LE key) n).map wb
   | 0, _ => rfl
   | n + 1, h => by
-    have ih := expandWords_eq key hk n (by omega)
-    have hl := length_expandKey .AES_192 (seqNat8ToSeqNat32LE key) n
+    have ih := expandWords_eq alg key hk n (by omega)
+    have hl := length_expandKey alg (seqNat8ToSeqNat32LE key) n
+    have hnz : 0 < nk alg := by cases alg <;> decide
     rw [VG.Spec.Aes.expandWords, expandKey, ih]
-    simp only [nk]
-    by_cases hn : n < 6
+    by_cases hn : n < nk alg
     · simp only [hn, ↓reduceIte, List.map_append, List.map_singleton, wb_key _ (by omega : 4 * n + 4 ≤ key.length)]
     · simp only [hn, ↓reduceIte, List.map_append, List.map_singleton]
       rw [getD_map_wb _ (by omega), getD_map_wb _ (by omega), wb_xor]
-      by_cases h0 : n % 6 = 0
-      · simp only [h0, ↓reduceIte]
-        rw [wb_xor, wb_subWord, wb_rotWord, rcon_eq (by omega) (by omega)]
-      · simp only [h0, ↓reduceIte, gt_iff_lt, lt_self_iff_false, false_and]
+      by_cases h0 : n % nk alg = 0
+      · have h1 : 1 ≤ n / nk alg := (Nat.le_div_iff_mul_le hnz).2 (by omega)
+        have h10 : n / nk alg ≤ 10 := by cases alg <;> simp only [nr, nk] at h ⊢ <;> omega
+        simp only [h0, ↓reduceIte]
+        rw [wb_xor, wb_subWord, wb_rotWord, rcon_eq h1 h10]
+      · by_cases hs : nk alg > 6 ∧ n % nk alg = 4
+        · simp only [ite_eq_right h0, ite_eq_left hs, wb_subWord]
+        · simp only [ite_eq_right h0, ite_eq_right hs]
 
 theorem leQuad32ToBytes_mkfour (a b c d : BitVec 32) :
     leQuad32ToBytes (mkfour a b c d) = wb a ++ wb b ++ wb c ++ wb d := by
@@ -420,14 +425,13 @@ theorem leSeq_keySchedule (ws : List (BitVec 32)) :
     rw [ht, List.map_append, List.flatten_append]
     simp [List.append_assoc]
 
-/-- VG's AES-192 key schedule, as bytes, is Vale's round keys' bytes. -/
-theorem expandKey_eq (key : List (BitVec 8)) (hk : key.length = 24) :
-    VG.Spec.Aes.expandKey key = leSeqQuad32ToBytes (keyToRoundKeys .AES_192 (seqNat8ToSeqNat32LE key)) := by
-  rw [VG.Spec.Aes.expandKey, hk, keyToRoundKeys,
-    leSeq_keySchedule _ _ (by rw [length_expandKey]; decide), List.take_of_length_le (by rw [length_expandKey]; decide)]
-  rw [show (24 / 4 : Nat) = 6 from rfl, show 4 * (VG.Spec.Aes.rounds 6 + 1) = 52 from rfl,
-    expandWords_eq key hk 52 le_rfl]
-  rfl
+/-- VG's key schedule, as bytes, is Vale's round keys' bytes. -/
+theorem expandKey_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk alg) :
+    VG.Spec.Aes.expandKey key = leSeqQuad32ToBytes (keyToRoundKeys alg (seqNat8ToSeqNat32LE key)) := by
+  have hnk : key.length / 4 = nk alg := by omega
+  have hr : VG.Spec.Aes.rounds (nk alg) = nr alg := by cases alg <;> rfl
+  rw [VG.Spec.Aes.expandKey, hnk, hr, expandWords_eq alg key hk _ le_rfl, keyToRoundKeys, nb,
+    leSeq_keySchedule _ _ (by rw [length_expandKey]), List.take_of_length_le (by rw [length_expandKey])]
 
 theorem length_keyToRoundKeys (alg : Algorithm) (kw : List (BitVec 32)) :
     (keyToRoundKeys alg kw).length = nr alg + 1 := by
@@ -437,12 +441,12 @@ theorem length_keyToRoundKeys (alg : Algorithm) (kw : List (BitVec 32)) :
     | succ r ih => simp [keyScheduleToRoundKeys, ih]
   exact this _ _
 
-/-- VG's AES with an AES-192 key is Vale's, the blocks' bytes reversed. -/
-theorem aes_eq (key : List (BitVec 8)) (hk : key.length = 24) (x : BitVec 128) :
+/-- VG's AES is Vale's, the blocks' bytes reversed. -/
+theorem aes_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk alg) (x : BitVec 128) :
     VG.Spec.Gcm.aes key x =
-      reverseBytesQuad32 (aesEncrypt .AES_192 (seqNat8ToSeqNat32LE key) (reverseBytesQuad32 x)) := by
-  rw [VG.Spec.Gcm.aes, expandKey_eq key hk, hk, show VG.Spec.Aes.rounds (24 / 4) = nr .AES_192 from rfl,
-    aesWith_eq _ _ (by rw [length_keyToRoundKeys]), aesEncrypt]
+      reverseBytesQuad32 (aesEncrypt alg (seqNat8ToSeqNat32LE key) (reverseBytesQuad32 x)) := by
+  have hr : VG.Spec.Aes.rounds (key.length / 4) = nr alg := by rw [hk]; cases alg <;> rfl
+  rw [VG.Spec.Gcm.aes, expandKey_eq alg key hk, hr, aesWith_eq _ _ (by rw [length_keyToRoundKeys]), aesEncrypt]
 
 /-! ## GCM -/
 
@@ -458,18 +462,20 @@ theorem repeat_inc32 (x : BitVec 128) : ∀ n, Nat.repeat VG.Spec.Gcm.inc32 n x 
     rfl
 
 /-- VG's keystream, as bytes, is Vale's: its counter blocks' encryptions. -/
-theorem keystream_eq (key : List (BitVec 8)) (hk : key.length = 24) (icb : BitVec 128) (n : Nat) :
+theorem keystream_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk alg)
+    (icb : BitVec 128) (n : Nat) :
     (VG.Spec.Gcm.keystream (VG.Spec.Gcm.aes key) icb n).flatMap VG.Spec.Gcm.toBytes =
       leSeqQuad32ToBytes ((List.range n).map fun i =>
-        aesEncrypt .AES_192 (seqNat8ToSeqNat32LE key) (reverseBytesQuad32 (inc32 icb i))) := by
+        aesEncrypt alg (seqNat8ToSeqNat32LE key) (reverseBytesQuad32 (inc32 icb i))) := by
   rw [VG.Spec.Gcm.keystream, leSeqQuad32ToBytes, List.flatMap_map, List.flatMap_map]
   congr 1; funext i
-  rw [toBytes_eq, aes_eq _ hk, reverseBytesQuad32_involutive, repeat_inc32]
+  rw [toBytes_eq, aes_eq alg _ hk, reverseBytesQuad32_involutive, repeat_inc32]
 
-/-- SP 800-38D's `GCTR` with AES-192 is Vale's. -/
-theorem gctr_eq (key : List (BitVec 8)) (hk : key.length = 24) (icb : BitVec 128) (x : List (BitVec 8)) :
-    VG.Spec.Gcm.gctr (VG.Spec.Gcm.aes key) icb x = gctrEncrypt icb x .AES_192 (seqNat8ToSeqNat32LE key) := by
-  have hks := keystream_eq key hk icb ((x.length + 15) / 16)
+/-- SP 800-38D's `GCTR` with AES is Vale's. -/
+theorem gctr_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk alg) (icb : BitVec 128)
+    (x : List (BitVec 8)) :
+    VG.Spec.Gcm.gctr (VG.Spec.Gcm.aes key) icb x = gctrEncrypt icb x alg (seqNat8ToSeqNat32LE key) := by
+  have hks := keystream_eq alg key hk icb ((x.length + 15) / 16)
   have hkl : x.length ≤ ((VG.Spec.Gcm.keystream (VG.Spec.Gcm.aes key) icb ((x.length + 15) / 16)).flatMap
       VG.Spec.Gcm.toBytes).length := by
     rw [hks, length_leSeqQuad32ToBytes]; simp; omega
@@ -582,45 +588,49 @@ theorem ghash_eq (hLE : Quad32) (a c : List (BitVec 8)) :
   apply List.map_congr_left; intro q _
   simp [Function.comp, polyLE, reverseBytesQuad32_involutive]
 
-/-- SP 800-38D's untruncated tag with AES-192 and a 96-bit IV is Vale's. -/
-theorem fullTag_eq (key iv a c : List (BitVec 8)) (hk : key.length = 24) (hiv : iv.length = 12) :
+/-- SP 800-38D's untruncated tag with AES and a 96-bit IV is Vale's. -/
+theorem fullTag_eq (alg : Algorithm) (key iv a c : List (BitVec 8)) (hk : key.length = 4 * nk alg)
+    (hiv : iv.length = 12) :
     VG.Spec.Gcm.fullTag (VG.Spec.Gcm.aes key) (VG.Spec.Gcm.aes key 0) iv a c =
-      gcmTag .AES_192 key iv c a := by
+      gcmTag alg key iv c a := by
   have hh : VG.Spec.Gcm.aes key 0 =
-      reverseBytesQuad32 (aesEncrypt .AES_192 (seqNat8ToSeqNat32LE key) (mkfour 0 0 0 0)) := by
-    rw [aes_eq _ hk, rev_zero]; rfl
-  rw [VG.Spec.Gcm.fullTag, gcmTag, gctr_eq _ hk, j0_eq _ (aesEncrypt .AES_192 (seqNat8ToSeqNat32LE key)
+      reverseBytesQuad32 (aesEncrypt alg (seqNat8ToSeqNat32LE key) (mkfour 0 0 0 0)) := by
+    rw [aes_eq alg _ hk, rev_zero]; rfl
+  rw [VG.Spec.Gcm.fullTag, gcmTag, gctr_eq alg _ hk, j0_eq _ (aesEncrypt alg (seqNat8ToSeqNat32LE key)
     (mkfour 0 0 0 0)) _ hiv, hh, ghash_eq, toBytes_eq, reverseBytesQuad32_involutive]
 
-theorem gctr_inc32_eq (key iv p : List (BitVec 8)) (hk : key.length = 24) (hiv : iv.length = 12) :
+theorem gctr_inc32_eq (alg : Algorithm) (key iv p : List (BitVec 8)) (hk : key.length = 4 * nk alg)
+    (hiv : iv.length = 12) :
     VG.Spec.Gcm.gctr (VG.Spec.Gcm.aes key)
         (VG.Spec.Gcm.inc32 (VG.Spec.Gcm.j0 (VG.Spec.Gcm.aes key 0) iv)) p =
-      gctrEncrypt (inc32 (computeIvBE (aesEncrypt .AES_192 (seqNat8ToSeqNat32LE key) (mkfour 0 0 0 0)) iv) 1)
-        p .AES_192 (seqNat8ToSeqNat32LE key) := by
-  rw [gctr_eq _ hk, j0_eq _ (aesEncrypt .AES_192 (seqNat8ToSeqNat32LE key) (mkfour 0 0 0 0)) _ hiv]
+      gctrEncrypt (inc32 (computeIvBE (aesEncrypt alg (seqNat8ToSeqNat32LE key) (mkfour 0 0 0 0)) iv) 1)
+        p alg (seqNat8ToSeqNat32LE key) := by
+  rw [gctr_eq alg _ hk, j0_eq _ (aesEncrypt alg (seqNat8ToSeqNat32LE key) (mkfour 0 0 0 0)) _ hiv]
   rfl
 
-/-- VG's GCM-AE with AES-192, a 96-bit IV, and a 16-byte tag is Vale's
+/-- VG's GCM-AE with AES, a 96-bit IV, and a 16-byte tag is Vale's
 `gcm_encrypt_LE`. -/
-theorem encryptWith_eq (key iv p a : List (BitVec 8)) (hk : key.length = 24) (hiv : iv.length = 12) :
+theorem encryptWith_eq (alg : Algorithm) (key iv p a : List (BitVec 8)) (hk : key.length = 4 * nk alg)
+    (hiv : iv.length = 12) :
     VG.Spec.Gcm.encryptWith (VG.Spec.Gcm.aes key) (VG.Spec.Gcm.aes key 0) 16 iv p a =
-      gcmEncrypt .AES_192 key iv p a := by
-  rw [VG.Spec.Gcm.encryptWith, fullTag_eq _ _ _ _ hk hiv, gctr_inc32_eq _ _ _ hk hiv,
+      gcmEncrypt alg key iv p a := by
+  rw [VG.Spec.Gcm.encryptWith, fullTag_eq alg _ _ _ _ hk hiv, gctr_inc32_eq alg _ _ _ hk hiv,
     List.take_of_length_le (by rw [length_gcmTag])]
   rfl
 
-/-- VG's GCM-AD with AES-192, a 96-bit IV, and a 16-byte tag is Vale's
+/-- VG's GCM-AD with AES, a 96-bit IV, and a 16-byte tag is Vale's
 `gcm_decrypt_LE`: the plaintext where the tag matches, and FAIL where not. -/
-theorem decryptWith_eq (key iv c a tag : List (BitVec 8)) (hk : key.length = 24) (hiv : iv.length = 12) :
+theorem decryptWith_eq (alg : Algorithm) (key iv c a tag : List (BitVec 8)) (hk : key.length = 4 * nk alg)
+    (hiv : iv.length = 12) :
     VG.Spec.Gcm.decryptWith (VG.Spec.Gcm.aes key) (VG.Spec.Gcm.aes key 0) 16 iv c a tag =
-      if (gcmDecrypt .AES_192 key iv c a tag).2 then some (gcmDecrypt .AES_192 key iv c a tag).1 else none := by
-  rw [VG.Spec.Gcm.decryptWith, fullTag_eq _ _ _ _ hk hiv, gctr_inc32_eq _ _ _ hk hiv,
+      if (gcmDecrypt alg key iv c a tag).2 then some (gcmDecrypt alg key iv c a tag).1 else none := by
+  rw [VG.Spec.Gcm.decryptWith, fullTag_eq alg _ _ _ _ hk hiv, gctr_inc32_eq alg _ _ _ hk hiv,
     List.take_of_length_le (by rw [length_gcmTag])]
-  have hd : gcmDecrypt .AES_192 key iv c a tag =
-      (gctrEncrypt (inc32 (computeIvBE (aesEncrypt .AES_192 (seqNat8ToSeqNat32LE key) (mkfour 0 0 0 0)) iv) 1) c
-        .AES_192 (seqNat8ToSeqNat32LE key), gcmTag .AES_192 key iv c a == tag) := rfl
+  have hd : gcmDecrypt alg key iv c a tag =
+      (gctrEncrypt (inc32 (computeIvBE (aesEncrypt alg (seqNat8ToSeqNat32LE key) (mkfour 0 0 0 0)) iv) 1) c
+        alg (seqNat8ToSeqNat32LE key), gcmTag alg key iv c a == tag) := rfl
   rw [hd]
-  by_cases h : gcmTag .AES_192 key iv c a = tag <;> simp [h]
+  by_cases h : gcmTag alg key iv c a = tag <;> simp [h]
 
 /-! ## AES-192 reads six key words -/
 

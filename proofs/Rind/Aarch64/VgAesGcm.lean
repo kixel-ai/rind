@@ -219,7 +219,7 @@ theorem vgKeyRepr_of (vk : low.aarch64.aes_gcm_vg.VgKey) (k : low.aarch64.aes.Ae
   refine ⟨⟨Or.inr (Or.inl (vg.length_key192 kw)), by rw [vg.length_key192]; rfl, ?_, ?_⟩, hp⟩
   · rw [vg.length_key192, show VG.Spec.Aes.rounds (24 / 4) = 12 from rfl, ← bytesAt_take _ 256 _ (by omega),
       hc, List.append_assoc, List.take_append_of_le_length (by omega), List.take_of_length_le (by omega),
-      vg.expandKey_eq _ (vg.length_key192 kw), vg.keyToRoundKeys_key192, hrk]
+      vg.expandKey_eq .AES_192 _ (vg.length_key192 kw), vg.keyToRoundKeys_key192, hrk]
   · have hd := bytesAt_drop (vgMem vk) 240 16
     rw [hc, List.drop_append_of_le_length (by simp [hl]), List.drop_eq_nil_of_le (by simp [hl]),
       List.nil_append] at hd
@@ -231,7 +231,7 @@ theorem vgKeyRepr_of (vk : low.aarch64.aes_gcm_vg.VgKey) (k : low.aarch64.aes.Ae
       have hsb : ∀ v, bvs (storeBytes v).val = leQuad32ToBytes v := fun v => by
         simp [bvs, storeBytes, List.map_map]
       rw [hsb, leBytesToQuad32_leQuad32ToBytes]
-    rw [hs, vg.aes_eq _ (vg.length_key192 kw), vg.rev_zero, aesEncrypt, vg.keyToRoundKeys_key192, hrk]
+    rw [hs, vg.aes_eq .AES_192 _ (vg.length_key192 kw), vg.rev_zero, aesEncrypt, vg.keyToRoundKeys_key192, hrk]
     rfl
 
 /-- `LazyVgKey::get`, on a cell `VgCellFor` its key, returns a `VgKey` that is
@@ -263,7 +263,7 @@ theorem vg_seal_spec (vk : low.aarch64.aes_gcm_vg.VgKey) (kw : List (BitVec 32))
   rintro r ⟨hl, he⟩
   refine ⟨hl, ?_⟩
   rw [← he, VG.Spec.Gcm.aesGcmEncrypt, VG.Spec.Gcm.encrypt_eq,
-    vg.encryptWith_eq _ _ _ _ (length_of_repr hr) (by simp [bvs]), vg.gcmEncrypt_key192]
+    vg.encryptWith_eq .AES_192 _ _ _ _ (length_of_repr hr) (by simp [bvs]), vg.gcmEncrypt_key192]
 
 /-- VG's open on a `VgKey` for the key's first six words returns whether
 Vale's `gcm_decrypt_LE` tag matches, leaving its plaintext in place if it
@@ -281,7 +281,7 @@ theorem vg_open_spec (vk : low.aarch64.aes_gcm_vg.VgKey) (kw : List (BitVec 32))
   rintro r ⟨hl, he⟩
   refine ⟨hl, ?_⟩
   rw [VG.Spec.Gcm.openResult, ite_eq_left (by decide),
-    vg.decryptWith_eq _ _ _ _ _ (length_of_repr hr) (by simp [bvs]), vg.gcmDecrypt_key192] at he
+    vg.decryptWith_eq .AES_192 _ _ _ _ _ (length_of_repr hr) (by simp [bvs]), vg.gcmDecrypt_key192] at he
   dsimp only
   split at he <;> rename_i hv
   · split at hv

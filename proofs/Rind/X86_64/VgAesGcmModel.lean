@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.AesGcmModel
-public import VerifiedGarbage.TCB.Mem
+public import VerifiedGarbage.Spec.Aes
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale
@@ -8,9 +8,23 @@ open Aeneas Aeneas.Std Result rind.vale
 /-!
 # Rust's verified-garbage context on x86_64
 
-A cell is used for a single AES key, so the model recomputes the context on
-each lookup. The cached and racing results have the same representation for
-that key. The assembly call that prepares the hash powers is opaque here.
+On Zen 5, `GhashTableAvx512::new` gives each key a `LazyVgKey`, a cell that
+the key's first long message fills with the context `VgKey::new` makes and
+later messages reuse. A filled cell's `get` returns the context it holds
+without reading its key argument, so `get` is opaque (`FunsExternal`) and
+`Rind.X86_64.VgAesGcm`'s prepare axiom states what it returns only on a cell
+`VgCellFor` its key: empty, or holding the context `VgKey::new` made for that
+key (`VgCtxOf`, quoting the Rust). `Rind.X86_64.AesGcmVaes` carries the
+invariant from `AesGcm::new`, where the table's cell is made beside its key,
+taking that `LazyVgKey::with` makes an empty cell (`RunsVaesAesGcm`) as a
+hypothesis, as the Rust it quotes is opaque to Aeneas. `get` takes `&self`,
+so the Lean model cannot see it fill the cell; the invariant still holds
+after it, as what it stores is the context of the key the invariant names.
+-/
+
+namespace rind.x86_64
+
+/-- The cell holds no context, as `LazyVgKey::with` leaves it:
 
 ```rust
 pub(crate) struct LazyVgKey {
@@ -18,6 +32,21 @@ pub(crate) struct LazyVgKey {
     token: HaveAvx512ForVgAesGcm,
 }
 
+    pub(crate) fn with(token: HaveAvx512ForVgAesGcm) -> Self {
+        Self {
+            ctx: AtomicPtr::new(ptr::null_mut()),
+            token,
+        }
+    }
+
+```
+-/
+opaque VgCellEmpty (c : low.x86_64.aes_gcm_vg.LazyVgKey) : Prop
+
+/-- The cell holds the `VgKey` that `VgKey::new` made for a key with `key`'s
+round keys, as `init` stores it and `get` then returns it:
+
+```rust
     pub(crate) fn get(&self, key: &HwKey) -> &VgKey {
         let ctx = self.ctx.load(Ordering::Acquire);
         if !ctx.is_null() {
@@ -49,6 +78,31 @@ pub(crate) struct LazyVgKey {
         }
     }
 
+```
+-/
+opaque VgCellHolds (c : low.x86_64.aes_gcm_vg.LazyVgKey) (key : low.x86_64.aes.HwKey) : Prop
+
+/-- The cell's invariant for the key it belongs to: empty, or holding that
+key's context, so `get` with that key returns that key's context. -/
+def VgCellFor (c : low.x86_64.aes_gcm_vg.LazyVgKey) (key : low.x86_64.aes.HwKey) : Prop :=
+  VgCellEmpty c ∨ VgCellHolds c key
+
+/-- The context bytes before VG computes the powers. x86 stores each round
+key and the hash subkey least significant byte first. -/
+def vgInitialContext (roundKeys : List Quad32) (hashKey : Quad32) : VG.Mem :=
+  fun a =>
+    if 240 ≤ a.toNat ∧ a.toNat < 256 then byte hashKey (a.toNat - 240)
+    else (leSeqQuad32ToBytes roundKeys)[a.toNat]!
+
+/-- The `VgKey` `VgKey::new` makes for `key`, before its one assembly call:
+its round count, and its context's first 256 bytes, the round keys from
+byte 0, each least significant byte first as the transmute stores it, zeros,
+and the zero block's encryption at bytes 240 to 255, which
+`u128::from_le_bytes` and the two words store in the order the block holds.
+The prepare axiom states the call keeps these bytes and writes the powers
+after them:
+
+```rust
 pub(crate) struct VgKey {
     ctx: [u64; 129],
     rounds: usize,
@@ -90,6 +144,18 @@ pub(crate) struct VgKey {
         }
     }
 
+```
+-/
+def VgCtxOf (key : low.x86_64.aes.HwKey) (vk : low.x86_64.aes_gcm_vg.VgKey) : Prop :=
+  vk.rounds = key.round_keys.2.1.length + 1 ∧
+  ∃ h, low.x86_64.aes_gcm.encrypt 0 key.round_keys.1 key.round_keys.2.1 key.round_keys.2.2 = ok h ∧
+    VG.Spec.Aes.bytesAt vk.ctx 0 256 = VG.Spec.Aes.bytesAt
+      (vgInitialContext (key.round_keys.1 :: key.round_keys.2.1 ++ [key.round_keys.2.2]) h) 0 256
+
+/-! `VgKey::seal` and `VgKey::open`, whose calls `Rind.X86_64.VgAesGcm`'s seal
+and open axioms restate:
+
+```rust
     pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
         let mut tag = [0u8; 16];
         let (data, len) = (inout.as_mut_ptr(), inout.len());
@@ -144,27 +210,5 @@ pub(crate) struct VgKey {
 
 ```
 -/
-
-namespace rind.x86_64
-
-/-- The context bytes before VG computes the powers. x86 stores each round
-key and the hash subkey least significant byte first. -/
-def vgInitialContext (roundKeys : List Quad32) (hashKey : Quad32) : VG.Mem :=
-  fun a =>
-    if 240 ≤ a.toNat ∧ a.toNat < 256 then byte hashKey (a.toNat - 240)
-    else (leSeqQuad32ToBytes roundKeys)[a.toNat]!
-
-/-- The one assembly call in `VgKey::new`. -/
-opaque vgPrepareContext : VG.Mem → Result VG.Mem
-
-/-- `LazyVgKey::get`, on the one key the cell was made for. -/
-def low.x86_64.aes_gcm_vg.LazyVgKey.get (_ : low.x86_64.aes_gcm_vg.LazyVgKey)
-    (key : low.x86_64.aes.HwKey) : Result low.x86_64.aes_gcm_vg.VgKey := do
-  let first := key.round_keys.1
-  let middle := key.round_keys.2.1
-  let last := key.round_keys.2.2
-  let h ← low.x86_64.aes_gcm.encrypt 0 first middle last
-  let ctx ← vgPrepareContext (vgInitialContext (first :: middle ++ [last]) h)
-  ok { ctx, rounds := middle.length + 1 }
 
 end rind.x86_64

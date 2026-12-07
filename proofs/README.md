@@ -1273,7 +1273,7 @@ none, do not.
   two-block GHASH accumulation and final reduction shared by both tails.
   With the last two powers and no pending terms, the combined blocks
   compute GHASH over both ciphertext blocks from the supplied accumulator.
-  The full GCM update remains open.
+  `AesGcmAvx2Update.lean` proves the whole update.
 
 - `Rind/X86_64/AesCbcVaesAsm.lean`: `constant_time`, that rind's AES-CBC
   decryption on VAES, `RindIsa/X86_64/AesCbcVaes.lean`'s `prog`, which
@@ -2957,7 +2957,7 @@ contracts `Rind/Aarch64/VgAesGcm.lean` restates as three axioms over VG's
 own spec (`seal_spec`, `open_spec` in `Rind/Aarch64/AesGcmAead.lean` compose
 them with `tagged`'s short path for the messages `vg` leaves to it).
 `Rind/VgGcm.lean` proves VG's `Spec.Gcm.encryptWith` and `decryptWith` with
-AES-192, a 96-bit IV, and a 16-byte tag are Vale's `gcm_encrypt_LE` and
+any AES key, a 96-bit IV, and a 16-byte tag are Vale's `gcm_encrypt_LE` and
 `gcm_decrypt_LE`: FIPS 197's cipher and key schedule as each states them,
 SP 800-38D's bit-by-bit product (Algorithm 1) as Vale's polynomial one, and
 the counter, length, and padding blocks. `VgKey::new`, which Aeneas cannot
@@ -3049,10 +3049,15 @@ bytes (`tagged_from_avx2_short_spec`). `aes_gcm_encrypt_avx2` and
 wrapper contract, including the short open branch where `vale_avx2_select`
 selects Vale.
 `Rind/X86_64/VgAesGcm.lean` composes the prepared verified-garbage
-contracts through the separate-tag AEAD API on the Zen 5 VG branch
-(`aes_gcm_seal_vg`, `aes_gcm_open_separate_tag_vg`). The prepared context
-satisfies VG's key contract (`vg_get_key_rounds`), and its AES and GCM specs
-agree with Vale's (`vg.aes_eq`, `vg.encrypt_eq`, `vg.openResult_eq`).
+contracts on the Zen 5 VG branch of `encrypt` and `decrypt`
+(`aes_gcm_encrypt_vg`, `aes_gcm_decrypt_vg`). `LazyVgKey::get` is opaque, and
+the prepare axiom states what it returns only on a cell `VgCellFor` its key,
+empty or holding that key's context (`Rind/X86_64/VgAesGcmModel.lean`, which
+quotes the Rust); `VaesReady` carries that invariant from `AesGcm::new`,
+taking that `LazyVgKey::with` makes an empty cell (`RunsVaesAesGcm`). The
+context `VgKey::new` makes satisfies VG's key contract (`vg_get_key_rounds`),
+and VG's AES and GCM specs agree with Vale's (`Rind/VgGcm.lean`'s
+`vg.aes_eq`, `vg.encryptWith_eq`, `vg.decryptWith_eq`).
 `Rind/X86_64/VaesCipher.lean` proves the Rust wrapper's continuation from
 whole blocks into the AVX2 partial block, and from the empty input case.
 Its separate-tag seal and open theorems on AVX2 and AVX-512 take the
