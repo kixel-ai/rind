@@ -85,13 +85,41 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
 - `Argon2`: `Memory`
 - `Armv7`: `FunsExternal`
-- `Der`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
+
+The hand models [the hand-model quest](/quest/m4/verified/aeneas-fn-pointers.md)
+retires stay until Aeneas translates the Rust they quote: the dispatch models,
+`Dispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
+`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `EcdsaDispatch`,
+`P256Dispatch`, and `P384Dispatch`, on function pointers and calls through `&dyn`
+([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
+`DigestAlgorithm`'s `Digest` also on `'static` borrows
+([#727](https://github.com/AeneasVerif/aeneas/issues/727)); `HkdfExpand` on a
+slice of borrowed slices
+([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
+`SignatureBuffer` on a closure that returns a borrow of its argument, which no
+issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
+`FunsExternal`'s Keccak and ML-KEM sampler loads and stores and `zeroise` on raw
+pointers, whose model is merged only into a side branch
+([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
+`transmute`, and zipped iterators
+([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64`'s
+`FunsExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a literal
+for Lean to elaborate; the `Cached` and `Held` hypotheses on atomics and
+`Cell`, which Aeneas models as pure
+([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
+iterator adapters and `FrostSort` on the standard library's sort, and
+`Rind/Core.lean` on the other standard-library items, which Aeneas's library
+has no model of. The ECDSA theorems' `Drbg` hypothesis is opaque by
+`admin/prove`'s choice, not a limitation, and so are `X86_64`'s
+`FunsExternal`'s models of `mlkem_keygen_interleaves`, since the translation
+leaves `crate::low` opaque, and of each `Curve::oid`, which it takes from DER's
+own translation.
 
 ## HOL Light proofs
 
