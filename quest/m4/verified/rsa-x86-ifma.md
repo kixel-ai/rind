@@ -2,7 +2,7 @@
 
 ## Goal
 
-On x86_64 CPUs with AVX-512 IFMA (Ice Lake and later, Zen 4 and later), aws-lc's dual RSAZ, which runs both CRT exponentiations at once for the keys pyca/verified-garbage's CRT does not take (a modulus one word narrower than its two primes together: 2945 to 3008 bits and 3969 to 4032), is proven, so RSA signing and decryption with those keys are proven there too.
+On x86_64 CPUs with AVX-512 IFMA (Ice Lake and later, Zen 4 and later), aws-lc's dual RSAZ, which runs both CRT exponentiations at once for the keys pyca/verified-garbage's CRT does not take (a modulus narrower than its two padded primes together, such as the 2945- to 3008-bit and 3969- to 4032-bit keys of balanced primes), is proven, so RSA signing and decryption with those keys are proven there too.
 
 ## Plan
 

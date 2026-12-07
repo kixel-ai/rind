@@ -533,7 +533,9 @@ multipliers, as VG's own dispatch does. It runs 1536-bit primes too: at VG
 `7768cb5e`, a 3072-bit key's CRT took 0.82× the dual RSAZ's time on Granite
 Rapids Xeons, 0.89 on an EPYC 9V74 (Zen 4), and 0.86 to 0.89 on a Ryzen 9
 9950X (Zen 5), where at VG's earlier pin `0aa40d6c` it had measured 1.2 to
-1.5× slower, so CPUs without AVX512_FP16 kept the dual RSAZ then. The dual
+1.5× slower, so CPUs without AVX512_FP16 kept the dual RSAZ then. No Intel
+CPU with IFMA but without AVX512_FP16, such as Ice Lake, was measured; it
+takes the same form as Zen 4 and 5. The dual
 RSAZ, as aws-lc's `BN_mod_exp_mont_consttime_x2` runs it, takes almost
 Montgomery products on 256-bit vectors over 52-bit limbs, two moduli at a
 time, and a 5-bit fixed window whose table entries are gathered by masking
@@ -1344,7 +1346,7 @@ from 1 byte to 2112, and 4 and 16 KiB: the SVE2 routine where it did on a
 Neoverse N2, at 0.53-0.997 of its time, and the NEON routine where it did on
 both an Apple M5 Pro and the N2 with SVE2 unused, at 0.57-0.998. Each
 sets up a 768-byte streaming state, so the SVE2 one lost by up to 2.3x
-below 192 bytes and 1.22x from 256 to 383, and the NEON one by up to 2.3x
+below 192 bytes, 1.22x from 256 to 383, and 1.02x from 416 to 447, and the NEON one by up to 2.3x
 below 512 on the N2 and 1.07x between its ranges, where it takes the blocks
 after its wide loops one at a time, XORing byte by byte. At VG's earlier pin `0aa40d6c` they had run from 128
 bytes with SVE2 and from 192 to 256 and from 448 with NEON

@@ -9,8 +9,8 @@
 //! HACL*'s rounds in its place took 1.07x its time at 32 bytes on Neoverse
 //! N2. Both of VG's routines set up a 768-byte streaming state, which loses
 //! to rind's code on short buffers, below each routine's first range, and
-//! its NEON routine takes what follows its wide loops one block at a time,
-//! XORing byte by byte, which loses between its ranges.
+//! both lose between their ranges, where the NEON routine takes what follows
+//! its wide loops one block at a time, XORing byte by byte.
 //!
 //! verified-garbage proves its routines correct and constant time in Lean,
 //! over its own models of the instructions, which `admin/prove vg`
@@ -81,8 +81,8 @@ impl ChaCha20 {
         // VG's routines run at the lengths where they took less time than
         // rind's code at VG `7768cb5e`, in an interleaved sweep of every
         // length to 2112 bytes: its SVE2 routine where it did on a Neoverse
-        // N2 (0.53-0.997 of rind's time; up to 2.3x slower below 192 bytes
-        // and 1.22x from 256 to 383), and its NEON routine where it did on
+        // N2 (0.53-0.997 of rind's time; up to 2.3x slower below 192 bytes,
+        // 1.22x from 256 to 383, and 1.02x from 416 to 447), and its NEON routine where it did on
         // both an Apple M5 Pro and the N2 with SVE2 unused (0.57-0.998; on
         // the N2 up to 2.3x slower below 512 bytes and 1.07x between the
         // ranges).

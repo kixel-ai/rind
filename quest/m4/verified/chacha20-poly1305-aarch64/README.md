@@ -2,7 +2,7 @@
 
 ## Goal
 
-ChaCha20-Poly1305 and XChaCha20-Poly1305 earn the ✓ on every aarch64 CPU, with and without SVE2 and the crypto extension, and `cipher::ChaCha20` earns it on every aarch64 CPU at the lengths its NEON code runs: below 128 bytes with SVE2, and without it below 192 bytes and from 257 to 447.
+ChaCha20-Poly1305 and XChaCha20-Poly1305 earn the ✓ on every aarch64 CPU, with and without SVE2 and the crypto extension, and `cipher::ChaCha20` earns it on every aarch64 CPU at the lengths its NEON code runs, which `ChaCha20::cipher` names: with SVE2, below 192 bytes, from 256 to 383, and from 416 to 447; without it, below 512 bytes, from 544 to 639, from 656 to 703, from 816 to 895, and from 928 to 959.
 
 ## Plan
 

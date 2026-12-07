@@ -32,8 +32,9 @@
 //! VG's routines zero their stack scratch before returning, which AGENTS.md
 //! allows an imported proven routine: VG defines each routine with that
 //! wipe, offers none without it, and its proofs are of the instructions as
-//! emitted. The lengths where they run are those where they outrun aws-lc's
-//! code with that cost included.
+//! emitted. The NEON routines run at the lengths where they outrun aws-lc's
+//! code with that cost included; the SVE2 ones at every length, as aws-lc's
+//! leads there are within 3% at scattered lengths.
 
 use super::cpu::HaveSve2;
 use super::vg::vg_chacha20_poly1305_open_neon::vg_chacha20_poly1305_open_neon;
