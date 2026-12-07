@@ -1863,7 +1863,7 @@ def load_verified(path=VERIFIED):
     rows.extend(["sha256-updates/1B", "sha256-updates/16B"])
     rows.extend(f"sha1/{size}" for size in ["32B", "64B", "1200B", "1350B", "8KB", "16KB"])
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "status", "note"}
+    optional = {"arch", "cpu", "os", "status", "note", "revision"}
     for i, e in enumerate(entries, 1):
         where = f"{os.path.relpath(path, ROOT)}: entry {i}"
         if set(e) - required - optional:
@@ -1913,6 +1913,10 @@ def proof_for(verified, library, row, host, any_os=False):
         if not any_os and e.get("os", host_os(host)) != host_os(host):
             continue
         if not all(cpuid.get(f.removeprefix("!")) == (0 if f.startswith("!") else 1) for f in e.get("cpu", [])):
+            continue
+        # A proof audited at one revision says nothing of another a host times.
+        versions = host.get("libraries", {}).get(library, {}).values()
+        if "revision" in e and any(f"({e['revision']}" not in v for v in versions):
             continue
         # A DIT-per-call row runs the same code as the row it repeats.
         if any(fnmatch.fnmatchcase(row.removeprefix(DIT_PER_CALL), p) for p in e["operations"]):
