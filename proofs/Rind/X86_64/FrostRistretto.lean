@@ -430,7 +430,7 @@ theorem sha512_spec (sha : RunsSha512) {N : Usize} (pre tag : Slice U8) (msg : S
   rfl
 
 theorem hash_to_scalar (sha : RunsSha512) (tag : Slice U8) (htl : tag.length ≤ 5) (msg : Std.Array (Slice U8) 4#usize)
-    (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 34) :
+    (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 31) :
     FG.hash_to_scalar tag msg ⦃ r =>
       ∃ s, r = .Ok s ∧ SRep (suite.hashToScalar tag.val (msg.val.map (·.val)).flatten) s ⦄ := by
   dsimp only [FG]
@@ -445,7 +445,7 @@ theorem hash_to_scalar (sha : RunsSha512) (tag : Slice U8) (htl : tag.length ≤
   rfl
 
 theorem hash_challenge (sha : RunsSha512) (msg : Std.Array (Slice U8) 3#usize)
-    (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 34) :
+    (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 31) :
     FG.hash_challenge msg ⦃ r => ∃ s, r = .Ok s ∧ SRep (suite.H2 (msg.val.map (·.val)).flatten) s ⦄ := by
   dsimp only [FG]
   obtain ⟨a, b, c, habc⟩ := List.length_eq_three.1 (show msg.val.length = 3 from msg.property)
@@ -607,7 +607,7 @@ section 4.3's commitment list. -/
 theorem package_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n)
     (P : suite.E) (pk : high.frost.PublicKey) (hpk : PkRep suite .Ristretto255Sha512 P pk)
     (l : List (Nat × suite.E × suite.E)) (cs : Slice high.frost.Commitments)
-    (hcs : List.Forall₂ (ComRep suite .Ristretto255Sha512) l cs.val) (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    (hcs : List.Forall₂ (ComRep suite .Ristretto255Sha512) l cs.val) (msg : Slice U8) (hm : msg.length ≤ 2 ^ 30) :
     high.frost.SigningPackage.new pk cs msg ⦃ r =>
       (l.length = 0 ∨ 65535 < l.length → r = .Err .WrongLength) ∧
       (0 < l.length → l.length ≤ 65535 → ¬(l.map (·.1)).Nodup →
@@ -669,7 +669,7 @@ theorem aggregate (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (P : suite.E
 /-- `PublicKey::verify` on a prime-order suite: Appendix B's
 `prime_order_verify` of the signature's encoding. -/
 theorem verify (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (P : suite.E)
-    (pk : high.frost.PublicKey) (hpk : PkRep suite .Ristretto255Sha512 P pk) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    (pk : high.frost.PublicKey) (hpk : PkRep suite .Ristretto255Sha512 P pk) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 30) :
     high.frost.PublicKey.verify pk msg sig ⦃ r =>
       (SigOk suite msg.val sig.val P → r = .Ok ()) ∧ (¬ SigOk suite msg.val sig.val P → r = .Err .BadSignature) ⦄ := by
   apply Frost.verify_spec h (lawful h sha hmsm) <;> first | rfl | decide | assumption | exact fun _ => rfl

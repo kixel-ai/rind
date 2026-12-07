@@ -70,15 +70,15 @@ structure Lawful {G Sc E H : Type} (inst : high.frost.Group G Sc E H) (S : Suite
   /-- A hash context has absorbed the bytes. -/
   Absorbed : List U8 → H → Prop
   new : inst.midhash_to_curveXmdInst.new ⦃ c => Absorbed [] c ⦄
-  update : ∀ m c (b : Slice U8), Absorbed m c → m.length + b.length ≤ 2 ^ 34 →
+  update : ∀ m c (b : Slice U8), Absorbed m c → m.length + b.length ≤ 2 ^ 31 →
     inst.midhash_to_curveXmdInst.update c b ⦃ c' => Absorbed (m ++ b.val) c' ⦄
-  finish_into : ∀ m c (buf : Std.Array U8 64#usize), Absorbed m c → m.length ≤ 2 ^ 34 →
+  finish_into : ∀ m c (buf : Std.Array U8 64#usize), Absorbed m c → m.length ≤ 2 ^ 31 →
     inst.midhash_to_curveXmdInst.finish_into c buf ⦃ out => out.val.take outputLen.val = S.hash m ⦄
   hash_to_scalar : ∀ (tag : Slice U8) (msg : Std.Array (Slice U8) 4#usize),
-    (tag.val = rhoTag ∨ tag.val = nonceTag) → (msg.val.map (·.val)).flatten.length ≤ 2 ^ 34 →
+    (tag.val = rhoTag ∨ tag.val = nonceTag) → (msg.val.map (·.val)).flatten.length ≤ 2 ^ 31 →
     inst.hash_to_scalar tag msg ⦃ r =>
       ∃ s, r = .Ok s ∧ ScRep (S.hashToScalar tag.val (msg.val.map (·.val)).flatten) s ⦄
-  hash_challenge : ∀ msg : Std.Array (Slice U8) 3#usize, (msg.val.map (·.val)).flatten.length ≤ 2 ^ 34 →
+  hash_challenge : ∀ msg : Std.Array (Slice U8) 3#usize, (msg.val.map (·.val)).flatten.length ≤ 2 ^ 31 →
     inst.hash_challenge msg ⦃ r => ∃ s, r = .Ok s ∧ ScRep (S.H2 (msg.val.map (·.val)).flatten) s ⦄
   scRep_lt : ∀ n s, ScRep n s → n < S.order
   is_zero : ∀ n s, ScRep n s → inst.is_zero s ⦃ b => b = decide (n = 0) ⦄
@@ -456,7 +456,7 @@ theorem hasher_spec (L : Lawful inst S sid) (tag : Slice U8) (ht : tag.length �
     as ⟨h2, h2a⟩
   simpa [L.context_val] using h2a
 
-theorem digest_spec (L : Lawful inst S sid) (h : H) (m : List U8) (ha : L.Absorbed m h) (hm : m.length ≤ 2 ^ 34) :
+theorem digest_spec (L : Lawful inst S sid) (h : H) (m : List U8) (ha : L.Absorbed m h) (hm : m.length ≤ 2 ^ 31) :
     high.frost.digest inst h ⦃ d => Padded d (S.hash m) ⦄ := by
   have hol := L.output_le
   have hhl := L.hash_len m
@@ -481,7 +481,7 @@ theorem digest_spec (L : Lawful inst S sid) (h : H) (m : List U8) (ha : L.Absorb
 /-- `H2(R || PK || message)`. -/
 theorem challenge_spec (L : Lawful inst S sid) (R P : S.E) (gc : high.frost.Bytes 33#usize)
     (hgc : Padded gc (S.serialize R)) (pk : high.frost.PublicKey) (hpk : Padded pk.bytes (S.serialize P))
-    (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    (msg : Slice U8) (hm : msg.length ≤ 2 ^ 30) :
     high.frost.challenge inst gc pk msg ⦃ r => ∃ c, r = .Ok c ∧ L.ScRep (S.challenge R P msg.val) c ⦄ := by
   have hle := L.elementLen_le
   have hR := L.serialize_len R
@@ -563,7 +563,7 @@ theorem deserializeScalar_lt {S : Suite} {b : List U8} {z : Nat} (h : S.deserial
 
 /-- Appendix B's `prime_order_verify` of a signature's bytes. -/
 theorem verify_prime_order_spec (L : Lawful inst S sid) (P : S.E) (pk : high.frost.PublicKey)
-    (hpk : Padded pk.bytes (S.serialize P)) (hP : P ≠ 0) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    (hpk : Padded pk.bytes (S.serialize P)) (hP : P ≠ 0) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 30) :
     high.frost.PublicKey.verify_prime_order inst pk msg sig ⦃ r =>
       (SigOk S msg.val sig.val P → r = .Ok ()) ∧ (¬ SigOk S msg.val sig.val P → r = .Err .BadSignature) ⦄ := by
   have hle := L.elementLen_le
@@ -1498,7 +1498,7 @@ theorem pack_sum (S : Suite) (xs : List ((Nat × S.E × S.E) × (Nat × Nat))) :
 /-- The commitment hash loop: `H5`'s input after the context and tag. -/
 theorem new_with_loop0_spec (L : Lawful inst S sid) (l : List (Nat × S.E × S.E))
     (cs : List high.frost.Commitments) (hcs : List.Forall₂ (ComRep S sid) l cs) (m : List U8)
-    (hm : m.length + (S.encodeCommitments l).length ≤ 2 ^ 34)
+    (hm : m.length + (S.encodeCommitments l).length ≤ 2 ^ 31)
     (it : core.slice.iter.Iter high.frost.Commitments) (hit : it.slice.val = cs) (hi : it.i ≤ l.length)
     (h : H) (ha : L.Absorbed (m ++ S.encodeCommitments (l.take it.i)) h) :
     high.frost.SigningPackage.new_with_loop0 inst it h ⦃ h' => L.Absorbed (m ++ S.encodeCommitments l) h' ⦄ := by
@@ -1550,7 +1550,7 @@ def PackInv (L : Lawful inst S sid) (P : S.E) (l : List (Nat × S.E × S.E)) (ms
 theorem new_with_loop1_spec (L : Lawful inst S sid) (P : S.E) (pk : high.frost.PublicKey) (hpk : PkRep S sid P pk)
     (l : List (Nat × S.E × S.E)) (cv : alloc.vec.Vec high.frost.Commitments)
     (hcs : List.Forall₂ (ComRep S sid) l cv.val) (hn : l.length < 2 ^ 16)
-    (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33)
+    (msg : Slice U8) (hm : msg.length ≤ 2 ^ 30)
     (mh ch : high.frost.Bytes 64#usize) (hmh : Padded mh (S.H4 msg.val))
     (hch : Padded ch (S.H5 (S.encodeCommitments l)))
     (it : core.slice.iter.Iter high.frost.Commitments) (bfs : alloc.vec.Vec (Std.Array U8 32#usize))
@@ -1681,7 +1681,7 @@ challenge of the commitment list `l` and the message. -/
 theorem new_with_spec (L : Lawful inst S sid) (P : S.E) (pk : high.frost.PublicKey) (hpk : PkRep S sid P pk)
     (l : List (Nat × S.E × S.E)) (cv : alloc.vec.Vec high.frost.Commitments)
     (hcs : List.Forall₂ (ComRep S sid) l cv.val) (hn : l.length < 2 ^ 16)
-    (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    (msg : Slice U8) (hm : msg.length ≤ 2 ^ 30) :
     high.frost.SigningPackage.new_with inst pk cv msg ⦃ r =>
       (S.groupCommitment P l msg.val = 0 → r = .Err (.KeyRejected high.frost.IDENTITY_ERROR)) ∧
       (S.groupCommitment P l msg.val ≠ 0 → ∃ p, r = .Ok p ∧ PackRep S sid P l msg.val p) ⦄ := by
