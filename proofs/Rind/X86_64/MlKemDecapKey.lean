@@ -30,7 +30,9 @@ through VG's decapsulation on its encoding, each composing VG's contract
 (`Rind.X86_64.VgMlKem`) with the bridge to SymCrypt's FIPS 203
 (`Rind.VgMlKemSpec`), and each falling back to rind's arithmetic where VG's
 `SampleNTT` reaches its bound or VG does not run. `decaps_parsed_fips` covers
-both kinds of key.
+both kinds of key, and assumes x86_64's AVX-512 probe answers for a rank-4
+matrix (`Probes8x`) only for a key with no decoded form, the only one it
+samples a matrix for.
 -/
 
 namespace rind.x86_64
@@ -743,9 +745,12 @@ arithmetic for a key that holds its decoded form, and otherwise as
 returns (`hvk`), given that `SampleNTT` finishes on each of the matrix's
 inputs. A key `DecapKey::parse` or `from_bytes` returns holds its decoded form,
 so neither of those hypotheses applies to it. -/
-theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X)
     (hvk : key.ek_pke.decoded = none → ∃ o, mid.mlkem.vg_key_pair P = ok o)
+    -- BEGIN x86_64
+    (h8x : key.ek_pke.decoded = none → Probes8x (k ps))
+    -- END x86_64
     (D : 𝔹 (768 * k ps + 96)) (hk : Decaps.KeyCheck ps D = true) (hkey : DkHolds ps key D)
     (hH : key.ek_pke.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
@@ -760,6 +765,9 @@ theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x :
       obtain ⟨hDE, -⟩ := hkey.ek.decoded Dd hd
       exact decaps_mitigated_fips hv h ps P hP key Dd hd (by rw [hkey.ek.bytes]; exact hDE) c
     | none =>
+      -- BEGIN x86_64
+      have h8x := h8x hd
+      -- END x86_64
       exact decaps_undecoded_fips hv h ps h8x P hP (hvk hd) key hd (by rw [hkey.bytes]; exact hH hd) c
   apply WP.spec_mono hint
   intro k hk'

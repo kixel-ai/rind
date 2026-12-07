@@ -359,8 +359,11 @@ theorem to_seed_spec (h : Runs) (ps : ParameterSet) (sk : high.kem.Decapsulation
 
 /-- `DecapsulationKey::decapsulate` of a key holding `D` is Algorithm 21's
 `ML-KEM.Decaps(D, c)` for every ciphertext `c`, implicit rejection included. -/
-theorem decapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem decapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (sk : high.kem.DecapsulationKey (alg ps)) (hkc : sk.key.ek_pke.decoded = none → VgKeyPairChecks ps)
+    -- BEGIN x86_64
+    (h8x : sk.key.ek_pke.decoded = none → Probes8x (k ps))
+    -- END x86_64
     (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
     (hH : sk.key.ek_pke.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
@@ -373,7 +376,7 @@ theorem decapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterS
   step with new_secret_spec h
   rw [params_decaps]
   apply WP.spec_mono
-    (decaps_parsed_fips hs h3 ps h8x _ (base_set ps) sk.key (fun hd => vg_key_pair_checks ps (hkc hd)) D hk.check
+    (decaps_parsed_fips hs h3 ps _ (base_set ps) sk.key (fun hd => vg_key_pair_checks ps (hkc hd)) h8x D hk.check
       hk.key hH c)
   intro ss hss
   exact hss.symm
