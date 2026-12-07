@@ -579,4 +579,435 @@ theorem four_ghash (h acc : Quad32) (z : Nat → Quad32) (ys : List P) :
     show ys.length + 3 + 1 = ys.length + 4 by omega]
   ring
 
+/-- The four-block products at the powers for `k + 4` blocks, with the GHASH
+of the `k` blocks after them from zero, are GHASH from `A` of all of them. -/
+theorem four_join (h A : Quad32) (g : Nat → Quad32) (m k : Nat) :
+    toPoly (mulModel (g m ^^^ A) (pw h (k + 4)) ^^^ mulModel (g (m + 1)) (pw h (k + 4 - 1)) ^^^
+      mulModel (g (m + 2)) (pw h (k + 4 - 2)) ^^^ mulModel (g (m + 3)) (pw h (k + 4 - 3))) +
+      ghashPoly (toPoly h) 0 ((List.range k).map fun j => toPoly (g (m + 4 + j))) =
+    ghashPoly (toPoly h) (toPoly A) ((List.range (k + 4)).map fun j => toPoly (g (m + j))) := by
+  have e := four_ghash h A (fun j => g (m + j)) ((List.range k).map fun j => toPoly (g (m + 4 + j)))
+  simp only [List.length_map, List.length_range, Nat.add_zero] at e
+  rw [show k + 4 - 1 = k + 3 by omega, show k + 4 - 2 = k + 2 by omega, show k + 4 - 3 = k + 1 by omega, e,
+    Nat.add_comm k 4, List.range_add, List.map_append, List.map_map]
+  simp only [Function.comp_def, Nat.add_assoc]
+
+/-! ## The remainder from the bulk phase's result -/
+
+theorem addr_add (buf : Addr) (a b : Nat) :
+    buf + BitVec.ofNat 64 a + BitVec.ofNat 64 b = buf + BitVec.ofNat 64 (a + b) := by
+  rw [BitVec.add_assoc, BitVec.ofNat_add_ofNat]
+
+theorem sep_offsets (buf : Addr) (a b : Nat) (ha : a + 64 ≤ b) (hb : b + 64 ≤ 2 ^ 64) :
+    64 ≤ (buf + BitVec.ofNat 64 b - (buf + BitVec.ofNat 64 a)).toNat ∧
+      64 ≤ (buf + BitVec.ofNat 64 a - (buf + BitVec.ofNat 64 b)).toNat := by
+  rw [add_sub_add_left_eq_sub, add_sub_add_left_eq_sub, BitVec.toNat_sub, BitVec.toNat_sub, BitVec.toNat_ofNat,
+    BitVec.toNat_ofNat]
+  omega
+
+theorem r8_eq (x : Addr) (n : Nat) (hn : n ≤ 8) :
+    x + 128 - BitVec.ofNat 64 (16 * n) = x + BitVec.ofNat 64 (128 - 16 * n) := by
+  bv_omega
+
+theorem ofNat_beq (a b : Nat) (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
+    (BitVec.ofNat 64 a == BitVec.ofNat 64 b) = decide (a = b) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, decide_eq_true_eq]
+  constructor
+  · intro e
+    have := congrArg BitVec.toNat e
+    simp only [BitVec.toNat_ofNat] at this
+    omega
+  · rintro rfl; rfl
+
+/-- Reads from offset `lo` of `buf` on still see the original memory. -/
+def Fresh (mem₀ : Mem) (buf : Addr) (lo : Nat) (mem : Mem) : Prop :=
+  ∀ o w, lo ≤ o → 0 < w / 8 → o + w / 8 ≤ 2 ^ 64 →
+    mem.readW (buf + BitVec.ofNat 64 o) w = mem₀.readW (buf + BitVec.ofNat 64 o) w
+
+theorem Fresh.writeW {mem₀ mem : Mem} {buf : Addr} {lo : Nat} (hf : Fresh mem₀ buf lo mem) (x lo' : Nat) {n : Nat}
+    (v : BitVec n) (hn : 0 < n / 8) (hx : x + n / 8 ≤ lo') (hlo : lo ≤ lo') :
+    Fresh mem₀ buf lo' (mem.writeW (buf + BitVec.ofNat 64 x) v) := fun o w ho hw hb => by
+  rw [readW_writeW_apart _ _ _ _ _ _ (.inl (by omega)) hn hw (by omega) hb]
+  exact hf o w (by omega) hw hb
+
+theorem writeBatches_fresh (mem₀ : Mem) (buf : Addr) (f : Nat → Nat → BitVec 256) (t : Nat) :
+    Fresh mem₀ buf (128 * t) (writeBatches mem₀ buf f t) :=
+  fun o w ho hw hb => readW_writeBatches mem₀ buf f t o w ho hw hb
+
+theorem restMem_blocks {mem : Mem} {buf : Addr} {f : Nat → Quad32} {m : Nat} (hb : Blocks mem buf f m)
+    (y : Nat → Quad32) {k : Nat} (hy : ∀ j < k, y j = f (m + j)) (hk : 1 ≤ k ∧ k ≤ 3)
+    (hm : 16 * (m + k) ≤ 2 ^ 64) :
+    Blocks (restMem mem (buf + BitVec.ofNat 64 (16 * m)) y k) buf f (m + k) := by
+  rcases (show k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl
+  · simp only [restMem, ite_true]
+    rw [hy 0 (by decide)]
+    exact hb.one (by omega)
+  · simp only [restMem, Nat.reduceEqDiff, ite_true, ite_false]
+    rw [hy 0 (by decide), hy 1 (by decide)]
+    exact hb.pair (by omega)
+  · simp only [restMem, Nat.reduceEqDiff, ite_false]
+    rw [hy 0 (by decide), hy 1 (by decide), hy 2 (by decide), addr_add,
+      show 16 * m + 32 = 16 * (m + 2) by ring]
+    exact (hb.pair (by omega)).one (by omega)
+
+theorem restMem_inBuf {mem₀ mem : Mem} {buf : Addr} {len m k : Nat} (hf : InBuf mem₀ buf len mem)
+    (y : Nat → Quad32) (hk : 1 ≤ k ∧ k ≤ 3) (ho : 16 * (m + k) ≤ len) (hlen : len < 2 ^ 64) :
+    InBuf mem₀ buf len (restMem mem (buf + BitVec.ofNat 64 (16 * m)) y k) := by
+  rcases (show k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl
+  · simp only [restMem, ite_true]
+    exact hf.writeW _ _ (by omega) hlen
+  · simp only [restMem, Nat.reduceEqDiff, ite_true, ite_false]
+    exact hf.writeW _ _ (by omega) hlen
+  · simp only [restMem, Nat.reduceEqDiff, ite_false]
+    rw [addr_add]
+    exact (hf.writeW _ _ (by omega) hlen).writeW _ _ (by omega) hlen
+
+theorem pendingTail_zero (g : G)
+    (h : ∀ i < 2, g.lane .xmm5 i = 0#128 ∧ g.lane .xmm6 i = 0#128 ∧ g.lane .xmm7 i = 0#128) :
+    pendingTail g = 0 := by
+  simp only [pendingTail, (h 0 (by decide)).1, (h 0 (by decide)).2.1, (h 0 (by decide)).2.2, (h 1 (by decide)).1,
+    (h 1 (by decide)).2.1, (h 1 (by decide)).2.2, BitVec.xor_self]
+  rfl
+
+/-- The reduction of the products held back. -/
+theorem reduction_pending (s : S) :
+    ∃ out, execBlock I EncUpdate.reduction s = some (out, [.addr 0]) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      (∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i) ∧ out.vg.lane .xmm1 0 = pendingTail s.vg := by
+  obtain ⟨out, x, k, m, l, a⟩ := reduction_run s
+  exact ⟨out, x, k, m, l, by rw [a, ← foldLane_eq, ← foldLane_eq]; rfl⟩
+
+/-- What the remainder leaves of the entry state `s₀`, besides the
+accumulator: the buffer's blocks hold their GCTR output, the rest of memory
+is the original, and all but the pointers, length, and power and round
+pointers are kept, with the mask. -/
+structure Stored (s₀ : S) (buf : Addr) (len : Nat) (alg : Algorithm) (kw : List (BitVec 32)) (icb : Quad32)
+    (s : S) : Prop where
+  gpr : ∀ r, r ∉ [Reg.rdi, .rsi, .rdx, .r8, .rax] → s.vg.gpr r = s₀.vg.gpr r
+  rd : s.vg.rd = s₀.vg.rd
+  wr : s.vg.wr = s₀.vg.wr
+  mxcsr : s.vg.mxcsr = s₀.vg.mxcsr
+  lo : s.lo = s₀.lo
+  mask : s.vg.lane .xmm0 0 = s₀.vg.lane .xmm0 0
+  blocks : Blocks s.vg.mem buf (outBlock alg kw icb s₀.vg.mem buf) (len / 16)
+  inBuf : InBuf s₀.vg.mem buf len s.vg.mem
+
+/-- The state before a remainder part, from the entry state `s₀`: `m`
+blocks are done and `k` remain, with the power pointer at `h^k`. -/
+structure Ready (s₀ : S) (buf : Addr) (len : Nat) (alg : Algorithm) (kw : List (BitVec 32)) (icb : Quad32)
+    (m k : Nat) (s : S) : Prop where
+  size : 16 * (m + k) = len
+  small : k < 8
+  rdi : s.vg.gpr .rdi = buf + BitVec.ofNat 64 (16 * m)
+  rsi : s.vg.gpr .rsi = buf + BitVec.ofNat 64 (16 * m)
+  rdx : s.vg.gpr .rdx = BitVec.ofNat 64 (16 * k)
+  r8 : s.vg.gpr .r8 = s₀.vg.gpr .r9 + BitVec.ofNat 64 (128 - 16 * k)
+  gpr : ∀ r, r ∉ [Reg.rdi, .rsi, .rdx, .r8, .rax] → s.vg.gpr r = s₀.vg.gpr r
+  rd : s.vg.rd = s₀.vg.rd
+  wr : s.vg.wr = s₀.vg.wr
+  mxcsr : s.vg.mxcsr = s₀.vg.mxcsr
+  lo : s.lo = s₀.lo
+  lanes : ∀ r ∈ [XReg.xmm0, .xmm9, .xmm10], ∀ i, s.vg.lane r i = s₀.vg.lane r i
+  ctr : ∀ i < 2, s.vg.lane .xmm11 i = inc32 icb (m + i)
+  acc₁ : s.vg.lane .xmm1 1 = 0
+  fresh : Fresh s₀.vg.mem buf (16 * m) s.vg.mem
+  blocks : Blocks s.vg.mem buf (outBlock alg kw icb s₀.vg.mem buf) m
+  inBuf : InBuf s₀.vg.mem buf len s.vg.mem
+
+theorem Kept.stored_gpr {s₀ s : S} (F : Kept s₀ s) (r : Reg) (hr : r ∉ [Reg.rdi, .rsi, .rdx, .r8, .rax]) :
+    s.vg.gpr r = s₀.vg.gpr r := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+  exact F.gpr r hr.1 hr.2.1 hr.2.2.1 hr.2.2.2.2
+
+section
+variable {s₀ s : S} {buf base : Addr} {len : Nat} {alg : Algorithm} {kw : List (BitVec 32)} {icb h : Quad32}
+  {m k : Nat}
+
+theorem Ready.rcx (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) :
+    s.vg.gpr .rcx = base := by
+  rw [R.gpr .rcx (by decide), E.rcx]
+
+theorem Ready.r11 (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) :
+    s.vg.gpr .r11 = roundAddr base (nr alg) := by
+  rw [R.gpr .r11 (by decide), E.r11]
+
+theorem Ready.keyRegion (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) :
+    ∀ j, 1 ≤ j → j < nr alg → InRegions (s.vg.rd ++ s.vg.wr) (roundAddr base j) 16 := by
+  intro j h₁ h₂; rw [R.rd, R.wr]; exact E.keyRegion j h₁ h₂
+
+theorem Ready.keyAt (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) :
+    ∀ j, 1 ≤ j → j < nr alg → s.vg.mem.readW (roundAddr base j) 128 = (keyToRoundKeys alg kw)[j]! := by
+  intro j h₁ h₂
+  obtain ⟨o, ho, hl, hb⟩ := E.keyOff j h₁ h₂
+  have := R.size
+  rw [ho, R.fresh o 128 (by omega) (by decide) (by omega), ← ho]
+  exact E.keyAt j h₁ h₂
+
+theorem Ready.keyFirst (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) :
+    ∀ i < 2, s.vg.lane .xmm9 i = (keyToRoundKeys alg kw)[0]! := by
+  intro i hi; rw [R.lanes .xmm9 (by decide)]; exact E.keyFirst i hi
+
+theorem Ready.keyLast (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) :
+    ∀ i < 2, s.vg.lane .xmm10 i = (keyToRoundKeys alg kw)[nr alg]! := by
+  intro i hi; rw [R.lanes .xmm10 (by decide)]; exact E.keyLast i hi
+
+theorem Ready.mask (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) :
+    ∀ i < 2, s.vg.lane .xmm0 i = counterMask := by
+  intro i hi; rw [R.lanes .xmm0 (by decide)]; exact E.mask i hi
+
+theorem Ready.out (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) (c : Nat)
+    (hc : c ≤ 16 * k) : InRegions s.vg.wr (buf + BitVec.ofNat 64 (16 * m)) c := by
+  have := R.size
+  rw [R.wr]; exact inRegions_sub E.region (by omega)
+
+theorem Ready.powers (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) (c : Nat)
+    (hc : c ≤ 64 + 16 * k) :
+    InRegions (s.vg.rd ++ s.vg.wr) (s₀.vg.gpr .r9 + BitVec.ofNat 64 (128 - 16 * k)) c := by
+  have := R.small
+  rw [R.rd, R.wr]; exact inRegions_sub E.table (by omega)
+
+theorem Ready.sep (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) :
+    64 ≤ (s₀.vg.gpr .r9 + BitVec.ofNat 64 (128 - 16 * k) - (buf + BitVec.ofNat 64 (16 * m))).toNat ∧
+      64 ≤ (buf + BitVec.ofNat 64 (16 * m) - (s₀.vg.gpr .r9 + BitVec.ofNat 64 (128 - 16 * k))).toNat := by
+  obtain ⟨o, ho, hl, hb⟩ := E.tableOff
+  have := R.size
+  have := R.small
+  rw [ho, addr_add]
+  exact sep_offsets buf _ _ (by omega) (by omega)
+
+theorem Ready.input (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) (j : Nat)
+    (hj : j < k) :
+    s.vg.mem.readW (buf + BitVec.ofNat 64 (16 * m) + BitVec.ofNat 64 (16 * j)) 128 =
+      inBlock s₀.vg.mem buf (m + j) := by
+  have := R.size
+  have := E.len_lt
+  rw [addr_add, R.fresh _ 128 (by omega) (by decide) (by omega), inBlock_eq, Nat.mul_add]
+
+theorem Ready.power (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s) (j : Nat)
+    (hj : j < k) :
+    s.vg.mem.readW (s₀.vg.gpr .r9 + BitVec.ofNat 64 (128 - 16 * k) + BitVec.ofNat 64 (16 * j)) 128 =
+      pw h (k - j) := by
+  obtain ⟨o, ho, hl, hb⟩ := E.tableOff
+  have := R.size
+  have := R.small
+  rw [addr_add, show 128 - 16 * k + 16 * j = 16 * (8 - k + j) by omega, ho, addr_add,
+    R.fresh _ 128 (by omega) (by decide) (by omega), ← addr_add, ← ho, E.powers (8 - k + j) (by omega)]
+  congr 1
+  omega
+
+theorem Ready.stored (R : Ready s₀ buf len alg kw icb m 0 s) {out : S} (ko : Keeps s out)
+    (mo : out.vg.mem = s.vg.mem) (l0 : out.vg.lane .xmm0 0 = s.vg.lane .xmm0 0) :
+    Stored s₀ buf len alg kw icb out where
+  gpr r hr := by rw [ko.gpr, R.gpr r hr]
+  rd := by rw [ko.rd, R.rd]
+  wr := by rw [ko.wr, R.wr]
+  mxcsr := by rw [ko.mxcsr, R.mxcsr]
+  lo := by rw [ko.lo, R.lo]
+  mask := by rw [l0, R.lanes .xmm0 (by decide)]
+  blocks := by
+    have := R.size
+    rw [mo, show len / 16 = m by omega]
+    exact R.blocks
+  inBuf := by rw [mo]; exact R.inBuf
+
+set_option maxHeartbeats 800000 in
+/-- One to three blocks remain: the kernel ciphers them and reduces. -/
+theorem Ready.short (ENC : Bool) (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s)
+    (hk : 1 ≤ k ∧ k ≤ 3) :
+    ∃ mid tr out t, Exec I (shortTail ENC) s tr mid ∧ execBlock I EncUpdate.reduction mid = some (out, t) ∧
+      Stored s₀ buf len alg kw icb out ∧
+      toPoly (out.vg.lane .xmm1 0) = toPoly (pendingTail s.vg) + ghashPoly (toPoly h) (toPoly (s.vg.lane .xmm1 0))
+        ((List.range k).map fun j => toPoly (hashBlock ENC alg kw icb s₀.vg.mem buf (m + j))) := by
+  have hlen := E.len_lt
+  have size := R.size
+  obtain ⟨mid, tr, out, t, xs, xr, g, rd, wr, mx, lo, mo, l0, acc⟩ :=
+    short_run ENC s (buf + BitVec.ofNat 64 (16 * m)) (s₀.vg.gpr .r9 + BitVec.ofNat 64 (128 - 16 * k)) base k m alg
+      kw icb h (fun j => inBlock s₀.vg.mem buf (m + j)) hk R.rdi R.rsi R.rdx R.r8 (R.rcx E) (R.r11 E)
+      (R.keyRegion E) (R.keyAt E) (R.keyFirst E) (R.keyLast E) (R.mask E) R.ctr R.acc₁ (R.out E _ le_rfl)
+      (R.powers E _ (by omega)) (R.sep E) (R.input E) (R.power E)
+  refine ⟨mid, tr, out, t, xs, xr, ⟨fun r hr => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, acc⟩
+  · rw [g r (by rintro rfl; exact hr (by simp)), R.gpr r hr]
+  · rw [rd, R.rd]
+  · rw [wr, R.wr]
+  · rw [mx, R.mxcsr]
+  · rw [lo, R.lo]
+  · rw [l0, R.lanes .xmm0 (by decide)]
+  · rw [mo, show len / 16 = m + k by omega]
+    exact restMem_blocks R.blocks _ (fun j _ => rfl) hk (by omega)
+  · rw [mo]
+    exact restMem_inBuf R.inBuf _ hk (by omega) hlen
+
+set_option maxHeartbeats 800000 in
+/-- At least four blocks remain: the kernel ciphers four and holds back their
+products. -/
+theorem Ready.four (ENC : Bool) (E : Entry s₀ buf len base alg kw icb h) (R : Ready s₀ buf len alg kw icb m k s)
+    (hk : 4 ≤ k) :
+    ∃ out tr, Exec I (fourTail ENC) s tr out ∧ Ready s₀ buf len alg kw icb (m + 4) (k - 4) out ∧
+      I.eval (.vg .e) out = some (decide (k = 4)) ∧ (k ≠ 4 → out.vg.lane .xmm1 0 = 0) ∧
+      pendingTail out.vg =
+        mulModel (hashBlock ENC alg kw icb s₀.vg.mem buf m ^^^ s.vg.lane .xmm1 0) (pw h k) ^^^
+        mulModel (hashBlock ENC alg kw icb s₀.vg.mem buf (m + 1)) (pw h (k - 1)) ^^^
+        mulModel (hashBlock ENC alg kw icb s₀.vg.mem buf (m + 2)) (pw h (k - 2)) ^^^
+        mulModel (hashBlock ENC alg kw icb s₀.vg.mem buf (m + 3)) (pw h (k - 3)) := by
+  have hlen := E.len_lt
+  have size := R.size
+  have small := R.small
+  obtain ⟨out, tr, x, rdi, rsi, rdx, r8, g, rd, wr, mx, lo, mo, l, ctr, e, a₁, a₀, pend⟩ :=
+    four_run ENC s (buf + BitVec.ofNat 64 (16 * m)) (s₀.vg.gpr .r9 + BitVec.ofNat 64 (128 - 16 * k)) base k m alg
+      kw icb h (fun j => inBlock s₀.vg.mem buf (m + j)) ⟨hk, small⟩ R.rdi R.rsi R.rdx R.r8 (R.rcx E) (R.r11 E)
+      (R.keyRegion E) (R.keyAt E) (R.keyFirst E) (R.keyLast E) (R.mask E) R.ctr R.acc₁ (R.out E _ (by omega))
+      (R.powers E _ (by omega)) (R.sep E) (fun j hj => R.input E j (by omega))
+      (fun j hj => R.power E j (by omega))
+  have p64 : buf + BitVec.ofNat 64 (16 * m) + 64#64 = buf + BitVec.ofNat 64 (16 * (m + 4)) := by
+    rw [addr_add, show 16 * m + 64 = 16 * (m + 4) by ring]
+  have q64 : s₀.vg.gpr .r9 + BitVec.ofNat 64 (128 - 16 * k) + 64#64 =
+      s₀.vg.gpr .r9 + BitVec.ofNat 64 (128 - 16 * (k - 4)) := by
+    rw [addr_add]; congr 2; omega
+  have p32 : buf + BitVec.ofNat 64 (16 * m) + 32#64 = buf + BitVec.ofNat 64 (16 * m + 32) := addr_add _ _ _
+  refine ⟨out, tr, x,
+    { size := by omega
+      small := by omega
+      rdi := by rw [rdi, p64]
+      rsi := by rw [rsi, p64]
+      rdx := rdx
+      r8 := by rw [r8, q64]
+      gpr := fun r hr => by rw [g r hr, R.gpr r hr]
+      rd := by rw [rd, R.rd]
+      wr := by rw [wr, R.wr]
+      mxcsr := by rw [mx, R.mxcsr]
+      lo := by rw [lo, R.lo]
+      lanes := fun r hr i => by rw [l r hr i, R.lanes r hr i]
+      ctr := ctr
+      acc₁ := a₁
+      fresh := by
+        rw [mo, p32]
+        exact (R.fresh.writeW (16 * m) (16 * m + 32) _ (by decide) (by omega) (by omega)).writeW (16 * m + 32)
+          (16 * (m + 4)) _ (by decide) (by omega) (by omega)
+      blocks := by
+        rw [mo, p32, show 16 * m + 32 = 16 * (m + 2) by ring]
+        exact (R.blocks.pair (by omega)).pair (by omega)
+      inBuf := by
+        rw [mo, p32]
+        exact (R.inBuf.writeW (16 * m) _ (by omega) hlen).writeW (16 * m + 32) _ (by omega) hlen },
+    e, a₀, pend⟩
+
+end
+
+/-- The remainder after the bulk phase: four blocks if at least four remain,
+then the last one to three, and the reduction of the products held back. -/
+def restBody (ENC : Bool) : Prog I :=
+  .ite (.vg .e) (.block [])
+    (seqs [.block EncUpdate.cryptLoop4xDone_1, .ite (.vg .b) (.block []) (fourTail ENC),
+      .ite (.vg .e) (.block []) (shortTail ENC), .block EncUpdate.reduction])
+
+set_option maxHeartbeats 1600000 in
+/-- Either kernel's remainder, after the bulk phase, ciphers the blocks left
+and completes GHASH over every block. -/
+theorem rest (ENC : Bool) (s₀ s : S) (buf base : Addr) (len : Nat) (alg : Algorithm) (kw : List (BitVec 32))
+    (icb h : Quad32) (E : Entry s₀ buf len base alg kw icb h) (B : Bulk ENC s₀ buf len alg kw icb h (len / 128) s)
+    (h16 : len % 16 = 0) :
+    ∃ out tr, Exec I (.seq (.block EncUpdate.cryptLoop4xDone) (restBody ENC)) s tr out ∧
+      Stored s₀ buf len alg kw icb out ∧
+      toPoly (out.vg.lane .xmm1 0) = ghashPoly (toPoly h) (toPoly (s₀.vg.lane .xmm1 0))
+        ((List.range (len / 16)).map fun n => toPoly (hashBlock ENC alg kw icb s₀.vg.mem buf n)) := by
+  have hlen := E.len_lt
+  obtain ⟨t, ht⟩ : ∃ t, len / 128 = t := ⟨_, rfl⟩
+  obtain ⟨n, hn⟩ : ∃ n, len % 128 / 16 = n := ⟨_, rfl⟩
+  rw [ht] at B
+  have split : len / 16 = 8 * t + n := by omega
+  have rdx : s.vg.gpr .rdx = BitVec.ofNat 64 (16 * n) := by rw [B.rdx]; congr 1; omega
+  have join (ys : List P)
+      (hy : ys = (List.range n).map fun j => toPoly (hashBlock ENC alg kw icb s₀.vg.mem buf (8 * t + j))) :
+      ghashPoly (toPoly h) (toPoly (s.vg.lane .xmm1 0)) ys = ghashPoly (toPoly h) (toPoly (s₀.vg.lane .xmm1 0))
+        ((List.range (len / 16)).map fun n => toPoly (hashBlock ENC alg kw icb s₀.vg.mem buf n)) := by
+    rw [B.acc, ← ghashPoly_append, hy, split, List.range_add, List.map_append, List.map_map]
+    rfl
+  obtain ⟨a, xa, ga, ma, rda, wra, mxa, loa, la, za⟩ := done_run s
+  by_cases h0 : n = 0
+  · subst h0
+    have he : I.eval (.vg .e) a = some true := by rw [za, rdx]; rfl
+    refine ⟨a, _, Exec.seq (Exec.block xa) (Exec.iteT he (Exec.block rfl)), ?_, ?_⟩
+    · exact
+        { gpr := fun r hr => by rw [ga, B.stored_gpr r hr]
+          rd := by rw [rda, B.rd]
+          wr := by rw [wra, B.wr]
+          mxcsr := by rw [mxa, B.mxcsr]
+          lo := by rw [loa, B.lo]
+          mask := by rw [la, B.lanes .xmm0 (by decide)]
+          blocks := by
+            rw [ma, B.mem, show len / 16 = 8 * t by omega]
+            exact writeBatches_blocks _ _ _ _ _ _ (by omega)
+          inBuf := by rw [ma, B.mem]; exact writeBatches_inBuf _ _ _ _ _ (by omega) hlen }
+    · rw [la, ← join [] (by rw [List.range_zero, List.map_nil]), ghashPoly_nil]
+  have he : I.eval (.vg .e) a = some false := by
+    rw [za, rdx, show (0#64 : BitVec 64) = BitVec.ofNat 64 0 from rfl, ofNat_beq _ _ (by omega) (by omega)]
+    congr 1
+    exact decide_eq_false (by omega)
+  obtain ⟨c, xc, c8, cg, cm, crd, cwr, clo, cmx, ccf, czf, cl, c0⟩ := tail_select a
+  have gc (r : Reg) (hr : r ≠ .r8) : c.vg.gpr r = s.vg.gpr r := by rw [cg r hr, ga]
+  have cx (i : Nat) : c.vg.lane .xmm1 i = s.vg.lane .xmm1 i := by rw [cl .xmm1 (by decide), la]
+  have m8 : 16 * (8 * t) = 128 * t := by ring
+  have R : Ready s₀ buf len alg kw icb (8 * t) n c :=
+    { size := by omega
+      small := by omega
+      rdi := by rw [gc .rdi (by decide), B.rdi, m8]
+      rsi := by rw [gc .rsi (by decide), B.rsi, m8]
+      rdx := by rw [gc .rdx (by decide), rdx]
+      r8 := by
+        rw [c8, ga, rdx, B.gpr .r9 (by decide) (by decide) (by decide) (by decide)]
+        exact r8_eq _ _ (by omega)
+      gpr := fun r hr => by rw [gc r (by rintro rfl; exact hr (by simp)), B.stored_gpr r hr]
+      rd := by rw [crd, rda, B.rd]
+      wr := by rw [cwr, wra, B.wr]
+      mxcsr := by rw [cmx, mxa, B.mxcsr]
+      lo := by rw [clo, loa, B.lo]
+      lanes := fun r hr i => by
+        have hr' : r ∉ [XReg.xmm5, .xmm6, .xmm7] := by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢
+          rcases hr with rfl | rfl | rfl <;> decide
+        rw [cl r hr' i, la, B.lanes r hr i]
+      ctr := fun i hi => by rw [cl .xmm11 (by decide) i, la, B.ctr i hi]
+      acc₁ := by rw [cx, B.acc₁]
+      fresh := by rw [cm, ma, B.mem, m8]; exact writeBatches_fresh _ _ _ _
+      blocks := by rw [cm, ma, B.mem]; exact writeBatches_blocks _ _ _ _ _ _ (by omega)
+      inBuf := by rw [cm, ma, B.mem]; exact writeBatches_inBuf _ _ _ _ _ (by omega) hlen }
+  have cdx : (a.vg.gpr .rdx).toNat = 16 * n := by
+    rw [ga, rdx, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+  have ceq : c.vg.zf = some (decide (n = 4)) := by
+    rw [czf, ga, rdx, show (64 : BitVec 64) = BitVec.ofNat 64 64 from rfl, ofNat_beq _ _ (by omega) (by omega)]
+    congr 1
+    exact decide_eq_decide.mpr (by omega)
+  by_cases h4 : n < 4
+  · have hb : I.eval (.vg .b) c = some true := by
+      change c.vg.cf = _; rw [ccf, cdx]; congr 1; exact decide_eq_true (by omega)
+    have he' : I.eval (.vg .e) c = some false := by
+      change c.vg.zf = _; rw [ceq]; congr 1; exact decide_eq_false (by omega)
+    obtain ⟨mid, tr, out, t', xs, xr, S', acc⟩ := R.short ENC E ⟨by omega, by omega⟩
+    refine ⟨out, _, Exec.seq (Exec.block xa) (Exec.iteF he (Exec.seq (Exec.block xc)
+      (Exec.seq (Exec.iteT hb (Exec.block rfl)) (Exec.seq (Exec.iteF he' xs) (Exec.block xr))))), S', ?_⟩
+    rw [acc, pendingTail_zero c.vg c0, toPoly_zero, zero_add, cx]
+    exact join _ rfl
+  have hb : I.eval (.vg .b) c = some false := by
+    change c.vg.cf = _; rw [ccf, cdx]; congr 1; exact decide_eq_false (by omega)
+  obtain ⟨k, rfl⟩ : ∃ k, n = k + 4 := ⟨n - 4, by omega⟩
+  obtain ⟨o₁, tr₁, x₁, R₁, e₁, a₀, pend⟩ := R.four ENC E (by omega)
+  rw [show k + 4 - 4 = k by omega] at R₁
+  have g := four_join h (c.vg.lane .xmm1 0) (hashBlock ENC alg kw icb s₀.vg.mem buf) (8 * t) k
+  by_cases hk0 : k = 0
+  · subst hk0
+    have he' : I.eval (.vg .e) o₁ = some true := by rw [e₁]; rfl
+    obtain ⟨out, xr, ko, mo, l0, ho⟩ := reduction_pending o₁
+    refine ⟨out, _, Exec.seq (Exec.block xa) (Exec.iteF he (Exec.seq (Exec.block xc)
+      (Exec.seq (Exec.iteF hb x₁) (Exec.seq (Exec.iteT he' (Exec.block rfl)) (Exec.block xr))))),
+      R₁.stored ko mo (l0 0), ?_⟩
+    rw [ho, pend, ← join _ rfl, ← cx, ← g]
+    simp only [List.range_zero, List.map_nil, ghashPoly_nil, add_zero]
+  · have he' : I.eval (.vg .e) o₁ = some false := by
+      rw [e₁]; congr 1; exact decide_eq_false (by omega)
+    obtain ⟨mid, tr, out, t', xs, xr, S', acc⟩ := R₁.short ENC E ⟨by omega, by have := R.small; omega⟩
+    refine ⟨out, _, Exec.seq (Exec.block xa) (Exec.iteF he (Exec.seq (Exec.block xc)
+      (Exec.seq (Exec.iteF hb x₁) (Exec.seq (Exec.iteF he' xs) (Exec.block xr))))), S', ?_⟩
+    rw [acc, pend, a₀ (by omega), toPoly_zero, g, cx]
+    exact join _ rfl
+
 end rind.x86_64.aesgcmavx2asm
