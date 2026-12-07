@@ -76,7 +76,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, `bn_sqr8x_mont`, and its copies of BoringSSL's AVX2 AES-GCM update kernels (x86_64) | `Aarch64/ChaCha20Poly1305`, `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks`, `X86_64/VaesUpdate` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, `Rind/X86_64/Sqr8xInternal.lean`, and `Rind/X86_64/AesGcmAvx2Update.lean`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, `bn_sqr8x_mont`, and its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `Aarch64/ChaCha20Poly1305`, `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks`, `X86_64/VaesUpdate` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, `Rind/X86_64/Sqr8xInternal.lean`, `Rind/X86_64/AesGcmAvx2Update.lean`, and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
 | rind's combined HOL Light theorem for the aarch64 Montgomery product | `Aarch64/RsaMont` | `BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and the address bounds are trusted in Lean |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
@@ -3046,13 +3046,13 @@ proves both whole AVX2 kernels from the call (`update`): the buffer's blocks
 become their GCTR output from the counter block at `r8`, the accumulator
 after it GHASH over every block from its old value, the rest of memory but
 the stack slot is unchanged, and so are the registers the System V ABI makes
-the callee keep. `Rind/X86_64/VaesUpdate.lean` restates that theorem about
-the Rust model's opaque `VaesKernel.update` (`avx2_update_spec`), proves the
-wrapper's contract from it (`avx2_bulk`), and so the AVX2 tier's seal and open
-with no hypothesis about the kernels (`aes_gcm_seal_avx2`,
-`aes_gcm_open_separate_tag_avx2`).
-[The VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers the AVX-512
-kernels' contracts and their Rust composition.
+the callee keep. `Rind/X86_64/VaesUpdate.lean` restates that theorem and
+the AVX-512 one about the Rust model's opaque `VaesKernel.update`
+(`avx2_update_spec`, `avx512_update_spec`), proves the wrapper's contract
+from each (`avx2_bulk`, `avx512_bulk`), and so both tiers' seal and open with
+no hypothesis about the kernels (`aes_gcm_seal_avx2`,
+`aes_gcm_open_separate_tag_avx2`, `aes_gcm_seal_avx512`,
+`aes_gcm_open_separate_tag_avx512`).
 `Rind/S2nGcmAe.lean` proves s2n-bignum's SP 800-38D, `common/gcm.ml`, Vale's:
 GCTR from any counter block is `gctr_encrypt_LE`'s blocks (`gctr_eq`), and
 `gcm_ae` and `gcm_ad` with a 96-bit IV and whole blocks are `gcm_encrypt_LE`
