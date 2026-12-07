@@ -55,7 +55,7 @@
 # imports reach only committed modules, and running their translation
 # checks. Copy guards run only for their selected architectures. Scoped
 # builds skip Rust quotation checks, intrinsic vectors, `rind_isa`, and
-# `dalek`. They compute no key and save no Lake outputs. `session` checks
+# `dalek`. They compute no key. `session` checks
 # nothing: it starts a HOL Light session for developing the proofs of `arch`,
 # `x86_64`, `aarch64`, or `armv7`, which `session` below describes. Run it in the flake's
 # `prove` dev shell: `nix develop .#prove --command admin/prove`, or for the
@@ -3587,12 +3587,11 @@ done
 
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
 # A scoped run builds its modules and stops: the checks below are the whole
-# `lean`'s, and its key and Lake outputs name a build of every module.
+# `lean`'s, and its key names a build of every module.
 if [[ ${#modules[@]} -gt 0 ]]; then
     hold lake
     cd proofs
     lean_deps
-    lake_get
     # Lake resolves a bare target name as a library before looking for a module.
     lake_build "${modules[@]/#/+}"
     echo "admin/prove: built ${modules[*]} alone, which is not a pass of lean" >&2
