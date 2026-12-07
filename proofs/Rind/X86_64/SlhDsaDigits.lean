@@ -84,14 +84,9 @@ private theorem checksum_le (xs : List Byte) (c : Nat) :
     omega
 
 private theorem complement_val (x : U8) (hx : x.val < 16) : (x ^^^ 15#u8).val = 15 - x.val := by
-  change (x.bv ^^^ 15#8).toNat = 15 - x.bv.toNat
-  change x.bv < 16#8 at hx
-  generalize x.bv = b at *
-  have he : b ^^^ 15#8 = 15#8 - b := by bv_decide
-  rw [he, BitVec.toNat_sub]
-  have hb : b.toNat < 16 := hx
-  change (256 - b.toNat + 15) % 256 = 15 - b.toNat
-  omega
+  rw [UScalar.val_xor, show (15#u8 : U8).val = 15 from rfl]
+  have h : ∀ v < 16, v ^^^ 15 = 15 - v := by decide
+  exact h _ hx
 
 private theorem take_set_succ {α : Type} (xs : List α) (i : Nat) (x : α) (hi : i < xs.length) :
     (xs.set i x).take (i + 1) = xs.take i ++ [x] := by
