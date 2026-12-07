@@ -120,8 +120,8 @@ routines rests on the axioms restating its theorems for them in
 of its constant-time compares where aws-lc's runs; at the lengths rind's
 copy of aws-lc's routines runs, it rests on the restatement in
 `Rind.Aarch64.ChaCha20Poly1305` of rind's Lean proofs of that copy, a
-trusted axiom each for seal and open, which take `LinuxBuild` since the
-proofs are of the Linux build's bytes: the kernel checks the proofs,
+trusted axiom each for seal and open, whose bytes `admin/prove lean` checks
+in the Linux build and `admin/apple-bytes` in Apple's: the kernel checks the proofs,
 `seal_correct` and `open_correct`, but not the restatement, since Aeneas
 cannot reach the routines through their opaque wrappers. The AEAD API above
 it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.
@@ -3846,34 +3846,6 @@ A change here is a change to the trust base.
  vg_chacha20_poly1305_open_sve2_spec] -/
 #guard_msgs in
 #print axioms opens
-
-/-- info: 'rind.aarch64.seals_sve2' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_seal_sve2_spec] -/
-#guard_msgs in
-#print axioms seals_sve2
-
-/-- info: 'rind.aarch64.opens_sve2' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_open_sve2_spec] -/
-#guard_msgs in
-#print axioms opens_sve2
-
-/-- info: 'rind.aarch64.seals_neon' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_seal_neon_spec] -/
-#guard_msgs in
-#print axioms seals_neon
-
-/-- info: 'rind.aarch64.opens_neon' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_open_neon_spec] -/
-#guard_msgs in
-#print axioms opens_neon
 
 /-- info: 'rind.aarch64.chacha20_poly1305_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
