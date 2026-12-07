@@ -2996,6 +2996,17 @@ pointer for their blocks, the full-vector loop, the masked last vector
 (`cipherMem`) and in `xmm10` GHASH from the accumulator over their blocks,
 the last zero-padded (`padBlock`), with the four lanes' products regrouped
 by block (`grid`) and each block's power for the blocks left (`tail_ghash`).
+`Rind/X86_64/AesGcmAvx512Bulk.lean` splits the interleaved part of both
+AVX-512 main loop bodies into its AES rounds and its GHASH, which touch
+disjoint registers (`zrun_split`), and proves both (`interleaved_run`): nine
+AES rounds on the four counter vectors, and the sixteen-block GHASH from the
+supplied accumulator into the first lane of `xmm10`, the steps the encrypting
+kernel also runs alone on its last ciphertext (`ghash_last`).
+`Rind/X86_64/AesGcmAvx512Loop.lean` composes one whole pass of either main
+loop for all three key sizes (`main_body`): the counter vectors, the
+key-length round prefix, the interleaved part, and the last round, which
+writes the sixteen GCTR blocks over the input, advances both pointers, and
+compares the remaining length with 256.
 `Rind/X86_64/VaesUpdateAbi.lean` proves the common stack save and each
 epilogue's accumulator store and stack restore.
 `Rind/X86_64/AesGcmAvx2Bulk.lean` proves the interleaved part of both AVX2

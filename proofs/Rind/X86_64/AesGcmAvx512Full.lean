@@ -298,12 +298,6 @@ theorem seq_inv {P Q : Prog I} {s s' : S} {t : List Leak} (h : Exec I (.seq P Q)
 
 theorem ea_zero (g : G) (r : Reg) : g.ea (m r 0) = g.gpr r := by simp [m, State.ea]
 
-theorem vz_hi_of_frame {s t : S} (h : roundFrame t = roundFrame s) (r : HReg) (i : Nat) :
-    t.vg.vz (.hi r) i = s.vg.vz (.hi r) i := by
-  simp only [roundFrame, Prod.mk.injEq] at h
-  obtain ⟨-, -, -, hy, hz⟩ := h
-  simp only [State.vz, State.zlaneH, hy, hz]
-
 set_option maxHeartbeats 800000 in
 /-- One pass of the full-vector loop ciphers the four blocks at `rdi` from
 the counter lanes into `rsi` and adds their GHASH products with the powers

@@ -20,6 +20,7 @@ private theorem first_bulk_inputs (s : S)
         some (out, (List.range 4).map fun j => .addr (s.vg.ea (m .rdi (vectorOffset j)))) ∧
       Keeps s out ∧ out.vg.mem = s.vg.mem ∧
       (∀ r ∉ cipherRegs, ∀ i, out.vg.zlane r i = s.vg.zlane r i) ∧
+      (∀ r ∉ cipherRegs.map .lo, ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
       ∀ j < 4, ∀ i < 4, out.vg.zlane cipherRegs[j]! i = s.vg.zlane .xmm14 i ^^^
         (s.vg.mem.readW (s.vg.ea (m .rdi (vectorOffset j))) 512).extractLsb' (128 * i) 128 := by
   have h0 := load512 _ _ (h 0 (by decide))
@@ -38,18 +39,26 @@ private theorem first_bulk_inputs (s : S)
   · run_block [EncUpdate.vaesencLoopFirst4Vecs_1, List.take_succ_cons, List.take_zero,
       Rind.X86_64.zbinWith, ea, step, h0, h1, h2, h3]
     rfl
-  · refine ⟨by zkeeps, by simp only [setZ_mem], ?_, ?_⟩
+  · refine ⟨by zkeeps, by simp only [setZ_mem], ?_, ?_, ?_⟩
     · intro r hr i
       simp only [cipherRegs, List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
       obtain ⟨h4, h5, h6, h7⟩ := hr
       zlanes [h4, h5, h6, h7]
+    · intro r hr i
+      cases r with
+      | hi x => rfl
+      | lo x =>
+        simp only [cipherRegs, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or,
+          VReg.lo.injEq] at hr
+        obtain ⟨h4, h5, h6, h7⟩ := hr
+        zlanes [h4, h5, h6, h7]
     · intro j hj i hi
       interval_cases j <;> interval_cases i <;>
         zlanes [cipherRegs, List.getElem!_cons_zero, List.getElem!_cons_succ, vectorOffset]
 
 private theorem first_bulk_last_round (s : S) :
     ∃ out, execBlock I ((EncUpdate.vaesencLoopFirst4Vecs_1.drop 4).take 4) s = some (out, []) ∧
-      Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      Keeps s out ∧ out.vg.mem = s.vg.mem ∧ (∀ r ∉ cipherRegs.map .lo, ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
       ∀ j < 4, ∀ i < 4, out.vg.zlane cipherRegs[j]! i =
         subBytes (shiftRows (s.vg.zlane (roundRegs true)[j]! i)) ^^^ s.vg.zlane cipherRegs[j]! i := by
   have regs : roundRegs true = [.xmm0, .xmm1, .xmm2, .xmm3] := rfl
@@ -58,12 +67,20 @@ private theorem first_bulk_last_round (s : S) :
   · run_block [EncUpdate.vaesencLoopFirst4Vecs_1, List.drop_succ_cons, List.drop_zero,
       List.take_succ_cons, List.take_zero]
     rfl
-  · refine ⟨⟨rfl, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  · refine ⟨⟨rfl, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
     · simp only [zvexec_gpr]
     · simp only [zvexec_rd]
     · simp only [zvexec_wr]
     · simp only [zvexec_mxcsr]
     · simp only [zvexec_mem]
+    · intro r hr i
+      cases r with
+      | hi x => rfl
+      | lo x =>
+        simp only [cipherRegs, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or,
+          VReg.lo.injEq] at hr
+        obtain ⟨h4, h5, h6, h7⟩ := hr
+        zlanes [Rind.X86_64.ZVOp.exec, h4, h5, h6, h7]
     · intro j hj i hi
       interval_cases j <;> interval_cases i <;>
         zlanes [Rind.X86_64.ZVOp.exec, cipherRegs, regs, List.getElem!_cons_zero,
@@ -76,7 +93,8 @@ private theorem first_bulk_stores (s : S)
     (h : ∀ j < 4, InRegions s.vg.wr (s.vg.ea (m .rsi (vectorOffset j))) 64) :
     ∃ out, execBlock I ((EncUpdate.vaesencLoopFirst4Vecs_1.drop 8).take 4) s =
         some (out, (List.range 4).map fun j => .addr (s.vg.ea (m .rsi (vectorOffset j)))) ∧
-      Keeps s out ∧ out.vg.mem = outputVectors s.vg ∧ ∀ r i, out.vg.zlane r i = s.vg.zlane r i := by
+      Keeps s out ∧ out.vg.mem = outputVectors s.vg ∧ (∀ r i, out.vg.zlane r i = s.vg.zlane r i) ∧
+      ∀ r i, out.vg.vz r i = s.vg.vz r i := by
   have h0 := h 0 (by decide)
   have h1 := h 1 (by decide)
   have h2 := h 2 (by decide)
@@ -95,7 +113,7 @@ private theorem first_bulk_stores (s : S)
       List.take_succ_cons, List.take_zero, store512_of _ h0, storeMem _ _ _ _ h1,
       storeMem _ _ _ _ h2, storeMem _ _ _ _ h3, ea_setMem, zmmMem]
     rfl
-  · exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, fun _ _ => rfl⟩
+  · exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, fun _ _ => rfl, fun r _ => by cases r <;> rfl⟩
 
 /-- The initial encrypting batch XORs all sixteen keystream blocks
 with the original input and writes the four ciphertext vectors. -/
@@ -105,25 +123,25 @@ theorem first_bulk_cipher (s : S)
     ∃ out, execBlock I (EncUpdate.vaesencLoopFirst4Vecs_1.take 12) s = some (out,
         (List.range 4).map (fun j => .addr (s.vg.ea (m .rdi (vectorOffset j)))) ++
         (List.range 4).map (fun j => .addr (s.vg.ea (m .rsi (vectorOffset j))))) ∧
-      Keeps s out ∧
+      Keeps s out ∧ (∀ r ∉ cipherRegs.map .lo, ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
       (∀ j < 4, ∀ i < 4, out.vg.zlane cipherRegs[j]! i =
         (subBytes (shiftRows (s.vg.zlane (roundRegs true)[j]! i)) ^^^ s.vg.zlane .xmm14 i) ^^^
           (s.vg.mem.readW (s.vg.ea (m .rdi (vectorOffset j))) 512).extractLsb' (128 * i) 128) ∧
       out.vg.mem = (List.range 4).foldl (fun mem j =>
         mem.writeW (s.vg.ea (m .rsi (vectorOffset j))) (out.vg.zmm cipherRegs[j]!)) s.vg.mem := by
-  obtain ⟨a, ha, ka, ma, fa, la⟩ := first_bulk_inputs s hr
-  obtain ⟨b, hb, kb, mb, lb⟩ := first_bulk_last_round a
+  obtain ⟨a, ha, ka, ma, fa, va, la⟩ := first_bulk_inputs s hr
+  obtain ⟨b, hb, kb, mb, vb, lb⟩ := first_bulk_last_round a
   have keep := ka.trans kb
   have ea (r : Reg) (off : Int) : b.vg.ea (m r off) = s.vg.ea (m r off) := by
     simp only [State.ea, keep.gpr]
-  obtain ⟨out, hc, kc, mc, lc⟩ := first_bulk_stores b (by
+  obtain ⟨out, hc, kc, mc, lc, vc⟩ := first_bulk_stores b (by
     intro j hj
     simpa only [keep.wr, ea] using hw j hj)
   have g (r : XReg) : out.vg.zmm r = b.vg.zmm r := by simp only [zmm_lanes, lc]
   have run := execBlock_app (execBlock_app ha hb) hc
   rw [List.append_nil] at run
   simp only [ea] at run
-  refine ⟨out, run, keep.trans kc, ?_, ?_⟩
+  refine ⟨out, run, keep.trans kc, fun r hr i => by rw [vc, vb r hr, va r hr], ?_, ?_⟩
   · intro j hj i hi
     have hframe : (roundRegs true)[j]! ∉ cipherRegs := by interval_cases j <;> decide
     rw [lc, lb j hj i hi, fa _ hframe i, la j hj i hi, BitVec.xor_assoc]
@@ -145,22 +163,36 @@ theorem first_bulk_gctr (s : S) (base : Addr) (alg : Algorithm) (kw : List (BitV
     ∃ out trace, Exec I (.seq (.loop (.block EncUpdate.vaesencLoopFirst4Vecs) (.vg .ne))
         (.block (EncUpdate.vaesencLoopFirst4Vecs_1.take 12))) s trace out ∧
       (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo ∧
+      (∀ r ∉ (XReg.xmm9 :: roundRegs true ++ cipherRegs).map .lo, ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
       (∀ j < 4, ∀ i < 4, out.vg.zlane cipherRegs[j]! i =
         aesEncrypt alg kw (reverseBytesQuad32 (inc32 icb (pos + 4 * j + i))) ^^^
           (s.vg.mem.readW (s.vg.ea (m .rdi (vectorOffset j))) 512).extractLsb' (128 * i) 128) ∧
       out.vg.mem = outputVectors { out.vg with mem := s.vg.mem, gpr := s.vg.gpr } := by
-  obtain ⟨a, ha, _, ga, ma, ra, wa, _, outside, lanes⟩ :=
+  obtain ⟨a, ha, _, ga, ma, ra, wa, fa, outside, lanes⟩ :=
     round_loop true s base alg (keyToRoundKeys alg kw) first last keyRegion keyAt
   rw [first_round_body] at ha
   have src (j : Nat) : a.vg.ea (m .rdi (vectorOffset j)) = s.vg.ea (m .rdi (vectorOffset j)) := by
     simp [m, State.ea, ga .rdi (by decide)]
   have dst (j : Nat) : a.vg.ea (m .rsi (vectorOffset j)) = s.vg.ea (m .rsi (vectorOffset j)) := by
     simp [m, State.ea, ga .rsi (by decide)]
-  obtain ⟨out, hb, keep, res, mem⟩ := first_bulk_cipher a
+  obtain ⟨out, hb, keep, vb, res, mem⟩ := first_bulk_cipher a
     (fun j hj => by rw [ra, wa, src]; exact hr j hj)
     (fun j hj => by rw [wa, dst]; exact hw j hj)
+  have fa' := fa
+  simp only [roundFrame, Prod.mk.injEq] at fa'
   refine ⟨out, _, Exec.seq ha (Exec.block hb), fun r h => by rw [keep.gpr, ga r h],
-    keep.rd.trans ra, keep.wr.trans wa, ?_, ?_⟩
+    keep.rd.trans ra, keep.wr.trans wa, keep.mxcsr.trans fa'.2.2.1, keep.lo.trans fa'.1, ?_, ?_, ?_⟩
+  · intro r hr i
+    have hc : r ∉ cipherRegs.map .lo := fun h => hr (by
+      simp only [List.map_cons, List.map_append, List.mem_cons, List.mem_append] at h ⊢; tauto)
+    rw [vb r hc i]
+    cases r with
+    | hi x => exact vz_hi_of_frame fa x i
+    | lo x =>
+      refine outside x (fun h => hr (List.mem_map_of_mem ?_)) i
+      simp only [List.mem_cons, List.mem_append] at h ⊢
+      tauto
   · intro j hj i hi
     have hreg : (roundRegs true)[j]! ∈ roundRegs true := by interval_cases j <;> decide
     rw [res j hj i hi, lanes _ hreg i hi, ctr j hj i hi, outside .xmm14 (by decide) i, keyLast i hi,

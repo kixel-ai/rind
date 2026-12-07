@@ -16,6 +16,13 @@ def counterMask : Quad32 := 0x000102030405060708090a0b0c0d0e0f#128
 upper-register bank untouched. -/
 def roundFrame (s : S) := (s.lo, s.k, s.vg.mxcsr, s.vg.ymmH, s.vg.zmmHiH)
 
+/-- A block that keeps `roundFrame` keeps the high sixteen vector registers. -/
+theorem vz_hi_of_frame {s t : S} (h : roundFrame t = roundFrame s) (r : HReg) (i : Nat) :
+    t.vg.vz (.hi r) i = s.vg.vz (.hi r) i := by
+  simp only [roundFrame, Prod.mk.injEq] at h
+  obtain ⟨-, -, -, hy, hz⟩ := h
+  simp only [State.vz, State.zlaneH, hy, hz]
+
 def ctrLanes : BitVec 512 := (0#96 ++ 3#32) ++ (0#96 ++ 2#32) ++ (0#96 ++ 1#32) ++ 0#128
 
 private theorem static_mask : Rind.X86_64.static128 bswapMask = some counterMask := rfl
