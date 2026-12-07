@@ -22,7 +22,7 @@ open mid.slhdsa SlhDsaAddress SlhDsaDigits SlhDsaHash
 private theorem lift_eq_spec {α : Type} (x : α) : lift x ⦃ y => y = x ⦄ := by
   simp only [lift, WP.spec_ok]
 
-private theorem get_set {α : Type} [Inhabited α] (l : List α) (i j : Nat) (x : α) (hi : i < l.length) :
+theorem get_set {α : Type} [Inhabited α] (l : List α) (i j : Nat) (x : α) (hi : i < l.length) :
     (l.set i x)[j]! = if j = i then x else l[j]! := by
   split_ifs with h
   · subst h
@@ -261,7 +261,7 @@ theorem getElem?_chunk {α : Type} (n c i : Nat) (l : List α) :
     (chunk n c l)[i]? = if i < n then l[c * n + i]? else none := by
   simp only [chunk, List.getElem?_take, List.getElem?_drop]
 
-private theorem mul_add_le (a b n : Nat) (h : a < b) : a * n + n ≤ b * n := by
+theorem mul_add_le (a b n : Nat) (h : a < b) : a * n + n ≤ b * n := by
   have := Nat.mul_le_mul_right n (show a + 1 ≤ b by omega)
   rwa [Nat.add_mul, Nat.one_mul] at this
 
@@ -287,7 +287,7 @@ theorem chunk_setSlice {α : Type} (n c c' : Nat) (l x : List α) (hx : x.length
   · rw [getElem?_chunk]
     simp only [h1, ↓reduceIte]
 
-private theorem length_flatMap_range {α : Type} (f : Nat → List α) (sz L : Nat)
+theorem length_flatMap_range {α : Type} (f : Nat → List α) (sz L : Nat)
     (hf : ∀ j < L, (f j).length = sz) : ((List.range L).flatMap f).length = L * sz := by
   induction L with
   | zero => simp
@@ -295,7 +295,7 @@ private theorem length_flatMap_range {α : Type} (f : Nat → List α) (sz L : N
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.length_append,
       ih (fun j hj => hf j (by omega)), hf L (by omega), Nat.succ_mul]
 
-private theorem chunk_flatMap {α : Type} (f : Nat → List α) (sz L c : Nat)
+theorem chunk_flatMap {α : Type} (f : Nat → List α) (sz L c : Nat)
     (hf : ∀ j < L, (f j).length = sz) (hc : c < L) :
     chunk sz c ((List.range L).flatMap f) = f c := by
   induction L with
@@ -315,7 +315,7 @@ private theorem chunk_flatMap {α : Type} (f : Nat → List α) (sz L c : Nat)
       rw [List.drop_left' hl, List.take_of_length_le (hf L (by omega)).le]
 
 /-- Lists of `L` chains of `n` bytes agree where each chain does. -/
-private theorem eq_of_chunks {α : Type} (n L : Nat) (l g : List α) (hl : l.length = L * n)
+theorem eq_of_chunks {α : Type} (n L : Nat) (l g : List α) (hl : l.length = L * n)
     (hg : g.length = L * n) (h : ∀ c < L, chunk n c l = chunk n c g) : l = g := by
   apply List.ext_getElem?
   intro p
@@ -330,14 +330,14 @@ private theorem eq_of_chunks {α : Type} (n L : Nat) (l g : List α) (hl : l.len
     rwa [Nat.div_add_mod' p n] at h1
   · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
 
-private theorem bv_slice_chunk (pk : List U8) (n c a b : Nat) (ha : a = c * n)
+theorem bv_slice_chunk (pk : List U8) (n c a b : Nat) (ha : a = c * n)
     (hb : b = (c + 1) * n) : bv (pk.slice a b) = chunk n c (bv pk) := by
   subst ha hb
   simp only [List.slice, chunk, bv, List.map_take, List.map_drop, Nat.add_mul, Nat.one_mul,
     Nat.add_sub_cancel_left]
 
 /-- Writing chain `ch`'s bytes changes only its chunk. -/
-private theorem chunk_write (n L ch c : Nat) (pk x : List U8) (hx : x.length = n) (hch : ch < L)
+theorem chunk_write (n L ch c : Nat) (pk x : List U8) (hx : x.length = n) (hch : ch < L)
     (hpk : pk.length = L * n) :
     chunk n c (bv (pk.setSlice! (ch * n) x)) = if c = ch then bv x else chunk n c (bv pk) := by
   rw [show bv (pk.setSlice! (ch * n) x) = (bv pk).setSlice! (ch * n) (bv x) by
@@ -345,18 +345,18 @@ private theorem chunk_write (n L ch c : Nat) (pk x : List U8) (hx : x.length = n
   exact chunk_setSlice n ch c (bv pk) (bv x) (by simp [bv, hx])
     (by simp only [bv, List.length_map, hpk]; exact mul_add_le ch L n hch)
 
-private theorem nodeBytes_setSlice (n : Nat) (o : Std.Array U8 32#usize) (base d : List U8)
+theorem nodeBytes_setSlice (n : Nat) (o : Std.Array U8 32#usize) (base d : List U8)
     (hd : d.length = n) (hb : n ≤ base.length) (ho : o.val = base.setSlice! 0 d) :
     nodeBytes n o = bv d := by
   rw [nodeBytes, ho, rind.spec.setSlice!_zero _ _ (by omega), List.map_append,
     List.take_left' (by simp [hd])]
   rfl
 
-private theorem bv_slice_zero (n : Nat) (a : Std.Array U8 32#usize) :
+theorem bv_slice_zero (n : Nat) (a : Std.Array U8 32#usize) :
     bv (a.val.slice 0 n) = nodeBytes n a := by
   simp [bv, nodeBytes, List.slice, List.map_take]
 
-private theorem repeat_get {α : Type} [Inhabited α] (N : Usize) (x : α) (i : Nat) (hi : i < N.val) :
+theorem repeat_get {α : Type} [Inhabited α] (N : Usize) (x : α) (i : Nat) (hi : i < N.val) :
     (Std.Array.repeat N x).val[i]! = x := by
   rw [Std.Array.repeat_val, List.getElem!_eq_getElem?_getD, List.getElem?_replicate]
   simp [hi]
@@ -404,7 +404,7 @@ theorem Sorted.at_pos {C : Chains} {order : Std.Array Usize 67#usize} (h : Sorte
   exact pos_injective C.steps C.L _ c h1 hc h2
 
 /-- `F` on the first `lanes` nodes, each under its own address. -/
-private theorem f_spec {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params)
+theorem f_spec {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params)
     (hasher : mid.slhdsa.Hasher X PK SK) (pkSeed skSeed : List Byte)
     (hH : Hashes inst P hasher pkSeed skSeed) (n : Usize) (hN : inst.N = ok n) (hn : n.val = P.n)
     (hn32 : P.n ≤ 32) (nodes : Std.Array (Std.Array U8 32#usize) 8#usize) (lanes : Usize)
@@ -1044,7 +1044,7 @@ theorem pkChains_adrs (P : Params) (sig M pkSeed : List Byte) (l t ty kp c i c' 
     pkChains P sig M pkSeed (adrs l t ty kp c i) = pkChains P sig M pkSeed (adrs l t ty kp c' i') := by
   simp only [pkChains, setChainAddress_adrs, chain, setHashAddress_adrs]
 
-private theorem wotsMsg_take (P : Params) (M : List Byte) (hn : P.n ≤ M.length) (hlen : P.len2 = 3) :
+theorem wotsMsg_take (P : Params) (M : List Byte) (hn : P.n ≤ M.length) (hlen : P.len2 = 3) :
     wotsMsg P (M.take P.n) = wotsMsg P M := by
   rw [wotsMsg_nibbles P M hn hlen, wotsMsg_nibbles P (M.take P.n) (by simp; omega) hlen,
     List.take_take, Nat.min_self]

@@ -21,18 +21,6 @@ open mid.slhdsa SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaChains
 private theorem lift_eq_spec {α : Type} (x : α) : lift x ⦃ y => y = x ⦄ := by
   simp only [lift, WP.spec_ok]
 
-private theorem get_set {α : Type} [Inhabited α] (l : List α) (i j : Nat) (x : α) (hi : i < l.length) :
-    (l.set i x)[j]! = if j = i then x else l[j]! := by
-  split_ifs with h
-  · subst h
-    rw [List.getElem!_eq_getElem?_getD, List.getElem?_set_self hi, Option.getD_some]
-  · rw [List.getElem!_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm h),
-      ← List.getElem!_eq_getElem?_getD]
-
-private theorem bv_slice_zero (n : Nat) (a : Std.Array U8 32#usize) :
-    bv (a.val.slice 0 n) = nodeBytes n a := by
-  simp [bv, nodeBytes, List.slice, List.map_take]
-
 private theorem bv_cat (x y : List U8) : bv (x ++ y) = bv x ++ bv y := List.map_append
 
 /-- The sibling of leaf `leaf`'s ancestor at height `h`: its authentication
@@ -340,10 +328,11 @@ structure Tree where
   th : Nat
   node : Nat → Nat → List Byte
 
-/-- Each node hashes its children. -/
+/-- Each node below the root's height hashes its children. -/
 def Tree.Grows (T : Tree) : Prop :=
-  ∀ z i, T.node (z + 1) i = H T.P T.pkSeed (adrs T.l T.t T.ty T.kp (z + 1) (T.off / 2 ^ (z + 1) + i))
-    (T.node z (2 * i) ++ T.node z (2 * i + 1))
+  ∀ z < T.th, ∀ i, T.node (z + 1) i =
+    H T.P T.pkSeed (adrs T.l T.t T.ty T.kp (z + 1) (T.off / 2 ^ (z + 1) + i))
+      (T.node z (2 * i) ++ T.node z (2 * i + 1))
 
 /-- Height `h`'s node of leaf `leaf`'s authentication path is in place. -/
 def Tree.Auth (T : Tree) (leaf : Nat) (ap : List U8) (h : Nat) : Prop :=
@@ -496,7 +485,8 @@ theorem subtree_spec {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (T : Tr
         omega
     have hnodes1 : ∀ j < lanes.val, nodeBytes T.P.n nodes1.val[j]! = T.node hz.val (first.val + j) := by
       intro j hj
-      rw [hnodes j hj, hkid _ (by omega), hkid _ (by omega), hhz, hT p (first.val + j), hi5, hi4']
+      rw [hnodes j hj, hkid _ (by omega), hkid _ (by omega), hhz, hT p (by omega) (first.val + j), hi5,
+        hi4']
       rw [show T.off / 2 ^ (p + 1) + first.val + j = T.off / 2 ^ (p + 1) + (first.val + j) by omega,
         show 2 * first.val + 2 * j = 2 * (first.val + j) by omega,
         show 2 * first.val + (2 * j + 1) = 2 * (first.val + j) + 1 by omega]
@@ -614,7 +604,7 @@ private theorem treehash_loop_spec {X PK SK : Type} (inst : mid.slhdsa.Params X 
           simp only [show x < lanes.val by omega, ↓reduceIte]
           exact hnd' x (by omega)
         rw [hnodes2 m hm, hk _ (by omega), hk _ (by omega), hi',
-          show it.start.val = it.start.val - 1 + 1 by omega, hT]
+          show it.start.val = it.start.val - 1 + 1 by omega, hT _ (by omega)]
         simp only [Nat.sub_add_cancel hz1]
       have hroom' : 0 ≤ sib leaf_idx.val it.start.val → sib leaf_idx.val it.start.val < 0 + width1.val →
           (it.start.val + 1) * T.P.n ≤ ap1.length := by
