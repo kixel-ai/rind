@@ -370,4 +370,182 @@ theorem four_run (ENC : Bool) (s : S) (p q base : Addr) (n u : Nat) (alg : Algor
     rw [p5, dp, ct0 0 (by decide), ct0 1 (by decide), ct1 0 (by decide), ct1 1 (by decide), pw0 0 (by decide),
       pw0 1 (by decide), pw1 0 (by decide), pw1 1 (by decide), lc .xmm1 (by decide) (by decide), Nat.sub_zero]
 
+/-! ## The last one to three blocks -/
+
+/-- The direction-dependent three-block tail. -/
+def xorThree (ENC : Bool) : List Ins := if ENC then EncUpdate.xorThreeBlocks else DecUpdate.xorThreeBlocks
+
+/-- The last one to three blocks of the remainder, before the reduction. -/
+def shortTail (ENC : Bool) : Prog I :=
+  seqs [.block EncUpdate.lessthan64bytes, .loop (.block EncUpdate.vaesencLoopTail2) (.vg .ne),
+    .block EncUpdate.vaesencLoopTail2_1,
+    .ite (.vg .b) (.block (xorOneBlock ENC))
+      (.ite (.vg .e) (.block (xorTwoBlocks ENC)) (.block (xorThree ENC))),
+    .block EncUpdate.ghashMulOneVecUnreduced]
+
+/-- Memory after the last `k` blocks `y` are stored at `p`. -/
+def restMem (mem : Mem) (p : Addr) (y : Nat → Quad32) (k : Nat) : Mem :=
+  if k = 1 then mem.writeW p (y 0)
+  else if k = 2 then mem.writeW p (y 1 ++ y 0)
+  else (mem.writeW p (y 1 ++ y 0)).writeW (p + 32#64) (y 2)
+
+set_option maxHeartbeats 1600000 in
+/-- One to three blocks remain: the kernel ciphers them in place and reduces
+their GHASH with the products held back. -/
+theorem short_run (ENC : Bool) (s : S) (p q base : Addr) (k u : Nat) (alg : Algorithm) (kw : List (BitVec 32))
+    (icb h : Quad32) (x : Nat → Quad32) (hk : 1 ≤ k ∧ k ≤ 3)
+    (hrdi : s.vg.gpr .rdi = p) (hrsi : s.vg.gpr .rsi = p) (hrdx : s.vg.gpr .rdx = BitVec.ofNat 64 (16 * k))
+    (hr8 : s.vg.gpr .r8 = q) (hrcx : s.vg.gpr .rcx = base) (hr11 : s.vg.gpr .r11 = roundAddr base (nr alg))
+    (keyRegion : ∀ k, 1 ≤ k → k < nr alg → InRegions (s.vg.rd ++ s.vg.wr) (roundAddr base k) 16)
+    (keyAt : ∀ k, 1 ≤ k → k < nr alg → s.vg.mem.readW (roundAddr base k) 128 = (keyToRoundKeys alg kw)[k]!)
+    (keyFirst : ∀ i < 2, s.vg.lane .xmm9 i = (keyToRoundKeys alg kw)[0]!)
+    (keyLast : ∀ i < 2, s.vg.lane .xmm10 i = (keyToRoundKeys alg kw)[nr alg]!)
+    (hm : ∀ i < 2, s.vg.lane .xmm0 i = counterMask)
+    (hctr : ∀ i < 2, s.vg.lane .xmm11 i = inc32 icb (u + i))
+    (hacc₁ : s.vg.lane .xmm1 1 = 0)
+    (hw : InRegions s.vg.wr p (16 * k)) (hp : InRegions (s.vg.rd ++ s.vg.wr) q (16 * k))
+    (hsep : 64 ≤ (q - p).toNat ∧ 64 ≤ (p - q).toNat)
+    (hx : ∀ j < k, s.vg.mem.readW (p + BitVec.ofNat 64 (16 * j)) 128 = x j)
+    (hpw : ∀ j < k, s.vg.mem.readW (q + BitVec.ofNat 64 (16 * j)) 128 = pw h (k - j)) :
+    let y := fun j => aesEncrypt alg kw (reverseBytesQuad32 (inc32 icb (u + j))) ^^^ x j
+    let z := fun j => reverseBytesQuad32 (if ENC then y j else x j)
+    ∃ mid tr out t, Exec I (shortTail ENC) s tr mid ∧ execBlock I EncUpdate.reduction mid = some (out, t) ∧
+      (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo ∧
+      out.vg.mem = restMem s.vg.mem p y k ∧ out.vg.lane .xmm0 0 = s.vg.lane .xmm0 0 ∧
+      toPoly (out.vg.lane .xmm1 0) = toPoly (pendingTail s.vg) +
+        ghashPoly (toPoly h) (toPoly (s.vg.lane .xmm1 0)) ((List.range k).map fun j => toPoly (z j)) := by
+  intro y z
+  obtain ⟨b, tb, xb, bax, bg, bm, brd, bwr, bmx, blo, -, -, bl, -, b12⟩ :=
+    tail_counter_batch false s icb u (keyToRoundKeys alg kw)[0]! hm hctr keyFirst
+  obtain ⟨mid, c₁, tc, xloop, xfin, cg, cm, crd, cwr, cmx, clo, cl, cc⟩ :=
+    rest_cipher b base alg kw icb u (by rw [bax, bg .rcx (by decide)])
+      (by rw [bg .rcx (by decide), hrcx]) (by rw [bg .r11 (by decide), hr11])
+      (fun k h₁ h₂ => by rw [brd, bwr]; exact keyRegion k h₁ h₂)
+      (fun k h₁ h₂ => by rw [bm]; exact keyAt k h₁ h₂)
+      (fun i hi => by rw [bl .xmm10 (by decide)]; exact keyLast i hi) b12
+  obtain ⟨c, xcmp, cg', cm', crd', cwr', cmx', clo', cl', ccf, czf⟩ := cmp32_run c₁
+  have xT : execBlock I EncUpdate.vaesencLoopTail2_1 mid = some (c, [] ++ []) := by
+    rw [← List.take_append_drop 2 EncUpdate.vaesencLoopTail2_1]; exact execBlock_app xfin xcmp
+  have gc (r : Reg) (hr : r ≠ .rax) : c.vg.gpr r = s.vg.gpr r := by rw [cg', cg r hr, bg r hr]
+  have mc : c.vg.mem = s.vg.mem := by rw [cm', cm, bm]
+  have rdc : c.vg.rd ++ c.vg.wr = s.vg.rd ++ s.vg.wr := by rw [crd', cwr', crd, cwr, brd, bwr]
+  have wrc : c.vg.wr = s.vg.wr := by rw [cwr', cwr, bwr]
+  have lc (r : XReg) (h₁ : r ∉ XReg.xmm2 :: roundRegs false) (h₂ : r ∉ [XReg.xmm11, .xmm12, .xmm13]) (i : Nat) :
+      c.vg.lane r i = s.vg.lane r i := by rw [cl' r i, cl r h₁ i, bl r h₂ i]
+  have pend : pendingTail c.vg = pendingTail s.vg := by
+    simp only [pendingTail, lc .xmm5 (by decide) (by decide), lc .xmm6 (by decide) (by decide),
+      lc .xmm7 (by decide) (by decide)]
+  have acc : c.vg.lane .xmm1 0 = s.vg.lane .xmm1 0 := lc .xmm1 (by decide) (by decide) 0
+  have mask (i : Nat) (hi : i < 2) : c.vg.lane .xmm0 i = counterMask := by
+    rw [lc .xmm0 (by decide) (by decide)]; exact hm i hi
+  have c12 (i : Nat) (hi : i < 2) : c.vg.lane .xmm12 i = aesEncrypt alg kw (reverseBytesQuad32 (inc32 icb (u + i))) :=
+    by rw [cl' .xmm12 i]; exact (cc i hi).1
+  have c13 : c.vg.lane .xmm13 0 = aesEncrypt alg kw (reverseBytesQuad32 (inc32 icb (u + 2))) :=
+    by rw [cl' .xmm13 0]; exact (cc 0 (by decide)).2
+  have cdx : c.vg.gpr .rdx = BitVec.ofNat 64 (16 * k) := by rw [gc .rdx (by decide), hrdx]
+  have cdi : c.vg.gpr .rdi = p := by rw [gc .rdi (by decide), hrdi]
+  have csi : c.vg.gpr .rsi = p := by rw [gc .rsi (by decide), hrsi]
+  have c8 : c.vg.gpr .r8 = q := by rw [gc .r8 (by decide), hr8]
+  have frame (out : S) (ko : Keeps c out) : (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo :=
+    ⟨fun r hr => by rw [ko.gpr, gc r hr], by rw [ko.rd, crd', crd, brd], by rw [ko.wr, cwr', cwr, bwr],
+      by rw [ko.mxcsr, cmx', cmx, bmx], by rw [ko.lo, clo', clo, blo]⟩
+  have run {tX tG : List Leak} {m₀ m₁ : S} (hX : Exec I (.ite (.vg .b) (.block (xorOneBlock ENC))
+      (.ite (.vg .e) (.block (xorTwoBlocks ENC)) (.block (xorThree ENC)))) c tX m₀)
+      (hG : execBlock I EncUpdate.ghashMulOneVecUnreduced m₀ = some (m₁, tG)) :
+      Exec I (shortTail ENC) s (tb ++ (tc ++ (([] ++ []) ++ (tX ++ tG)))) m₁ :=
+    Exec.seq (Exec.block xb) (Exec.seq xloop (Exec.seq (Exec.block xT) (Exec.seq hX (Exec.block hG))))
+  have cdx₁ : c₁.vg.gpr .rdx = BitVec.ofNat 64 (16 * k) := by
+    rw [cg .rdx (by decide), bg .rdx (by decide), hrdx]
+  rcases (show k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl
+  · have input : c.vg.mem.readW (c.vg.gpr .rdi) 128 = x 0 := by
+      rw [cdi, mc]; simpa using hx 0 (by decide)
+    obtain ⟨out, tr, xo, ko, mo, mko, ho⟩ := last_one_block ENC c h
+      (by rw [rdc, cdi]; exact inRegions_wr (by simpa using hw))
+      (by rw [wrc, csi]; simpa using hw) (by rw [rdc, c8]; simpa using hp)
+      (by rw [c8, csi]; omega) (mask 0 (by decide)) (by rw [c8, mc]; simpa using hpw 0 (by decide))
+    obtain ⟨m₁, t₁, t₂, x₁, xr⟩ := execBlock_split xo
+    obtain ⟨m₀, t₃, t₄, x₀, xg⟩ := execBlock_split x₁
+    have hb : I.eval (.vg .b) c = some true := by change c.vg.cf = _; rw [ccf, cdx₁]; rfl
+    obtain ⟨f₁, f₂, f₃, f₄, f₅⟩ := frame out ko
+    refine ⟨m₁, _, out, t₂, run (Exec.iteT hb (Exec.block x₀)) xg, xr, f₁, f₂, f₃, f₄, f₅, ?_,
+      by rw [mko, lc .xmm0 (by decide) (by decide)], ?_⟩
+    · rw [mo, csi, input, c12 0 (by decide), mc]; rfl
+    · rw [ho, input, c12 0 (by decide), acc, ← pend]
+      simp only [pendingTail, show List.range 1 = [0] from rfl, List.map_cons, List.map_nil, z, y, Nat.add_zero]
+  · have input (i : Nat) (hi : i < 2) : pairLane c.vg .rdi 0 i = x i := by
+      rw [pairLane_at c.vg .rdi p 0 0 rfl i hi cdi, mc, Nat.zero_add]; exact hx i (by omega)
+    obtain ⟨out, tr, xo, ko, mo, mko, ho⟩ := last_two_blocks ENC c h
+      (by rw [rdc, cdi]; exact inRegions_wr hw) (by rw [wrc, csi]; exact hw) (by rw [rdc, c8]; exact hp)
+      (by rw [c8, csi]; omega) mask (by rw [lc .xmm1 (by decide) (by decide)]; exact hacc₁)
+      (by rw [pairLane_at c.vg .r8 q 0 0 rfl 0 (by decide) c8, mc]; simpa using hpw 0 (by decide))
+      (by rw [pairLane_at c.vg .r8 q 0 0 rfl 1 (by decide) c8, mc]; simpa using hpw 1 (by decide))
+    obtain ⟨m₁, t₁, t₂, x₁, xr⟩ := execBlock_split xo
+    obtain ⟨m₀, t₃, t₄, x₀, xg⟩ := execBlock_split x₁
+    have hb : I.eval (.vg .b) c = some false := by change c.vg.cf = _; rw [ccf, cdx₁]; rfl
+    have he : I.eval (.vg .e) c = some true := by change c.vg.zf = _; rw [czf, cdx₁]; rfl
+    obtain ⟨f₁, f₂, f₃, f₄, f₅⟩ := frame out ko
+    refine ⟨m₁, _, out, t₂, run (Exec.iteF hb (Exec.iteT he (Exec.block x₀))) xg, xr, f₁, f₂, f₃, f₄, f₅, ?_,
+      by rw [mko, lc .xmm0 (by decide) (by decide)], ?_⟩
+    · rw [mo]
+      simp only [restMem, Nat.reduceEqDiff, ite_false, ite_true, csi, mc, input 0 (by decide), input 1 (by decide),
+        c12 0 (by decide), c12 1 (by decide), y, Nat.add_zero]
+    · rw [ho, acc, ← pend]
+      simp only [pendingTail, show List.range 2 = [0, 1] from rfl, List.map_cons, List.map_nil, z, y,
+        input 0 (by decide), input 1 (by decide), c12 0 (by decide), c12 1 (by decide), Nat.add_zero]
+  · have eaDi (e : Nat) : c.vg.ea (m .rdi (e : Int)) = p + BitVec.ofNat 64 e := ea_at _ _ _ _ _ rfl cdi
+    have eaSi (e : Nat) : c.vg.ea (m .rsi (e : Int)) = p + BitVec.ofNat 64 e := ea_at _ _ _ _ _ rfl csi
+    have ea8 (e : Nat) : c.vg.ea (m .r8 (e : Int)) = q + BitVec.ofNat 64 e := ea_at _ _ _ _ _ rfl c8
+    have input (i : Nat) (hi : i < 2) : pairLane c.vg .rdi 0 i = x i := by
+      rw [pairLane_at c.vg .rdi p 0 0 rfl i hi cdi, mc, Nat.zero_add]; exact hx i (by omega)
+    have input₂ : c.vg.mem.readW (c.vg.ea (m .rdi 32)) 128 = x 2 := by
+      rw [show (32 : Int) = ((32 : Nat) : Int) from rfl, eaDi, mc]; exact hx 2 (by decide)
+    obtain ⟨out, tr, xo, ko, mo, mko, ho⟩ := last_three_blocks ENC c h
+      (by rw [rdc, show (0 : Int) = ((0 : Nat) : Int) from rfl, eaDi]; exact inRegions_wr (inRegions_sub hw (by omega)))
+      (by rw [rdc, show (32 : Int) = ((32 : Nat) : Int) from rfl, eaDi]
+          exact inRegions_wr (inRegions_sub hw (by omega)))
+      (by rw [wrc, show (0 : Int) = ((0 : Nat) : Int) from rfl, eaSi]; exact inRegions_sub hw (by omega))
+      (by rw [wrc, show (32 : Int) = ((32 : Nat) : Int) from rfl, eaSi]; exact inRegions_sub hw (by omega))
+      (by rw [rdc, show (0 : Int) = ((0 : Nat) : Int) from rfl, ea8]; exact inRegions_sub hp (by omega))
+      (by rw [rdc, show (32 : Int) = ((32 : Nat) : Int) from rfl, ea8]; exact inRegions_sub hp (by omega))
+      (fun i j hi hj => by
+        rw [show 32 * (i : Int) = ((32 * i : Nat) : Int) by push_cast; ring,
+          show 32 * (j : Int) = ((32 * j : Nat) : Int) by push_cast; ring, ea8, eaSi]
+        have := sep_shift p q (32 * i) (32 * j) (by omega) (by omega) hsep
+        constructor <;> split <;> omega)
+      mask (by rw [lc .xmm1 (by decide) (by decide)]; exact hacc₁)
+      (by rw [pairLane_at c.vg .r8 q 0 0 rfl 0 (by decide) c8, mc]; simpa using hpw 0 (by decide))
+      (by rw [pairLane_at c.vg .r8 q 0 0 rfl 1 (by decide) c8, mc]; simpa using hpw 1 (by decide))
+      (by rw [show (32 : Int) = ((32 : Nat) : Int) from rfl, ea8, mc]; simpa using hpw 2 (by decide))
+    obtain ⟨m₁, t₁, t₂, x₁, xr⟩ := execBlock_split xo
+    obtain ⟨m₀, t₃, t₄, x₀, xg⟩ := execBlock_split x₁
+    have hb : I.eval (.vg .b) c = some false := by change c.vg.cf = _; rw [ccf, cdx₁]; rfl
+    have he : I.eval (.vg .e) c = some false := by change c.vg.zf = _; rw [czf, cdx₁]; rfl
+    obtain ⟨f₁, f₂, f₃, f₄, f₅⟩ := frame out ko
+    have out0 (i : Nat) (hi : i < 2) : tailOutput false c.vg 0 i = y i := by
+      simp only [tailOutput, tailInput, ite_true, input i hi, c12 i hi, y]
+    have out1 : tailOutput false c.vg 1 0 = y 2 := by
+      simp only [tailOutput, tailInput, one_ne_zero, ite_false, ite_true, Bool.false_eq_true, or_true,
+        input₂, c13, y]
+    have ct0 (i : Nat) (hi : i < 2) : tailCt false ENC c.vg 0 i = z i := by
+      simp only [tailCt, z]
+      cases ENC
+      · simp only [Bool.false_eq_true, ite_false, tailInput, ite_true, input i hi]
+      · simp only [ite_true, out0 i hi]
+    have ct1 : tailCt false ENC c.vg 1 0 = z 2 := by
+      simp only [tailCt, z]
+      cases ENC
+      · simp only [Bool.false_eq_true, ite_false, tailInput, one_ne_zero, ite_true, input₂]
+      · simp only [ite_true, out1]
+    refine ⟨m₁, _, out, t₂, run (Exec.iteF hb (Exec.iteF he (Exec.block x₀))) xg, xr, f₁, f₂, f₃, f₄, f₅, ?_,
+      by rw [mko, lc .xmm0 (by decide) (by decide)], ?_⟩
+    · rw [mo]
+      have e0 : c.vg.ea (m .rsi 0) = p := by simpa using eaSi 0
+      have e32 : c.vg.ea (m .rsi 32) = p + 32#64 := by simpa using eaSi 32
+      simp only [tailMemory, Bool.false_eq_true, ite_false, e0, e32, out0 0 (by decide), out0 1 (by decide),
+        out1, mc, restMem, Nat.reduceEqDiff]
+    · rw [ho, acc, pend, ct0 0 (by decide), ct0 1 (by decide), ct1]
+      rfl
+
 end rind.x86_64.aesgcmavx2asm
