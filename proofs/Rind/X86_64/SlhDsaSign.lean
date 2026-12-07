@@ -4,10 +4,13 @@ public import Rind.X86_64.SlhDsaApi
 import Rind.Bytes
 @[expose] public section
 
-/-! SLH-DSA signing and key generation against FIPS 205: `ht_sign` is
-algorithm 12, `sign_internal` and `KeyPair::sign_internal` are algorithm 19,
-and `top_root`, `KeyPair::from_seeds`, `public_key`, and `from_secret_key`
-are algorithm 18, for every parameter set of table 2. -/
+/-! SLH-DSA signing and key generation against FIPS 205, for every
+parameter set of table 2: `ht_sign` is algorithm 12, `sign_internal` and
+`KeyPair::sign_internal` are algorithm 19, `top_root`, `KeyPair::from_seeds`,
+`public_key`, and `from_secret_key` are algorithm 18, and the API's
+`KeyPair::sign` and `KeyPair::generate` are `slh_sign` (algorithm 22) with the
+empty context and `slh_keygen` (algorithm 21), of the bytes the system random
+source draws. -/
 
 open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
@@ -459,13 +462,6 @@ theorem top_root_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
   simp only [low.ct.into_public, WP.spec_ok]
   rw [hroot1, adrs0_eq, setLayerAddress_adrs]
 
-/-- `inst` is `[u8; m]`'s `ByteArray` impl, as `params!` makes the private
-key's: zeroed is every byte zero, and its slices are the array's. -/
-structure IsBytes {m : Usize} (inst : mid.util.ByteArray (Std.Array U8 m)) : Prop where
-  zeroed : inst.zeroed = ok (Std.Array.repeat m 0#u8)
-  as_ref : inst.coreconvertAsRefSelfSliceU8Inst = Array.Insts.CoreConvertAsRefSlice U8 m
-  as_mut : inst.coreconvertAsMutSelfSliceU8Inst = Array.Insts.CoreConvertAsMutSlice U8 m
-
 /-- The translation's name for `Params`'s bound on the private key's array. -/
 theorem utilByteArrayInst_secretKey {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) :
     inst.utilByteArrayInst (T := SK) = inst.utilByteArraySecretKeyInst := rfl
@@ -646,5 +642,190 @@ theorem from_secret_key_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsS
     · have ht : R' = bv pk_root.val := hcond.mpr rfl
       simp only [ht, ↓reduceIte, WP.spec_ok]
       exact ⟨key, rfl, (bv_inj _ _).mp (by rw [hkey, hkg, ht, ← hbsk])⟩
+
+/-! ## The signature API -/
+
+private theorem repeat_slice (k : Usize) :
+    (Std.Array.repeat k 0#u8).to_slice.val = List.replicate k.val 0#u8 := by
+  simp [Std.Array.val_to_slice]
+
+/-- `KeyPair::sign` (the mid layer's): `slh_sign_internal(prefix || M, SK,
+addrnd)` of the `n` bytes `addrnd` the system random source draws, and
+`RngFailed` for a failed draw. -/
+theorem key_pair_sign_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    {X PK : Type} {m : Usize} (inst : mid.slhdsa.Params X PK (Std.Array U8 m)) (P : Params)
+    (hP : P ∈ all) (hc : Consts inst P) (hg : Glue)
+    (has : inst.utilByteArraySecretKeyInst.coreconvertAsRefSelfSliceU8Inst =
+      Array.Insts.CoreConvertAsRefSlice U8 m) (hm : m.val = 4 * P.n)
+    (self : mid.slhdsa.KeyPair X PK (Std.Array U8 m)) (pre message : Slice U8)
+    (hmsg : pre.length + message.length ≤ maxInput - 256)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = P.n)
+    (hfill : ∀ s : Slice U8, s.val = List.replicate P.n 0#u8 → getrandom.fill s = ok (r, out)) :
+    mid.slhdsa.KeyPair.sign inst self pre message ⦃ res =>
+      match (generalizing := false) r with
+      | .Ok _ => ∃ sig, res = .Ok sig ∧ sig.length = P.sigLen ∧
+        bv sig.val = signInternal P (bv pre.val ++ bv message.val) (bv self.secret_key.val) (bv out.val)
+      | .Err _ => res = .Err .RngFailed ⦄ := by
+  obtain ⟨e, he⟩ := hent
+  obtain ⟨n, hN, hn⟩ := hc.n
+  have hM := msgBounds P hP
+  have hn32 : P.n ≤ 32 := by rcases hM.n with h | h | h <;> omega
+  unfold mid.slhdsa.KeyPair.sign mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  simp only [he, hN, lift, Std.Array.to_slice_mut, bind_ok, Std.bind_assoc, uncurry_apply_pair]
+  step with core.slice.Slice.split_at_mut.spec (Std.Array.repeat 32#usize 0#u8).to_slice n
+    (by rw [Slice.length, repeat_slice]; simp; omega) as ⟨a1, a2, back, ha1l, _, ha1, _, _⟩
+  have ha1v : a1.val = List.replicate P.n 0#u8 := by
+    rw [ha1, repeat_slice, hn, List.take_replicate, Nat.min_eq_left (by simp; omega)]
+  simp only [hfill a1 ha1v, bind_ok, uncurry_apply_pair]
+  rcases r with _ | err
+  · simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      low.ct.secret_slice, uncurry_apply_pair]
+    refine WP.spec_bind (key_pair_sign_internal_spec hb h512 h3 ⟨e, he⟩ inst P hP hc hg has hm self pre
+      message out hout hmsg) fun s hs => ?_
+    simp only [WP.spec_ok]
+    exact ⟨s, rfl, hs⟩
+  · simp [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
+
+/-- `KeyPair::sign` (the API's): FIPS 205's hedged `slh_sign(M, ctx, SK)`
+(algorithm 22) with the empty context, `addrnd` the `n` bytes the system
+random source draws, and `RngFailed` for a failed draw. -/
+theorem api_sign_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    {X PK : Type} {m : Usize} (inst : high.signature.slh_dsa.ParameterSet X PK (Std.Array U8 m))
+    (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
+    (hsk : IsBytes inst.midslhdsaParamsInst.utilByteArraySecretKeyInst) (hm : m.val = 4 * P.n)
+    (self : high.signature.slh_dsa.KeyPair X PK (Std.Array U8 m)) (message : Slice U8)
+    (hmsg : message.length ≤ maxInput - 258)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = P.n)
+    (hfill : ∀ s : Slice U8, s.val = List.replicate P.n 0#u8 → getrandom.fill s = ok (r, out)) :
+    high.signature.slh_dsa.KeyPair.sign inst self message ⦃ res =>
+      match (generalizing := false) r with
+      | .Ok _ => ∃ sig, res = .Ok sig ∧ rind.spec.slhdsa.sign P (bv message.val) []
+        (bv self.pair.secret_key.val) (bv out.val) = some (bv sig.1.val)
+      | .Err _ => res = .Err .RngFailed ⦄ := by
+  unfold high.signature.slh_dsa.KeyPair.sign
+  simp only [lift, bind_ok]
+  have := maxInput_ge
+  refine WP.spec_bind (key_pair_sign_spec hb h512 h3 hent inst.midslhdsaParamsInst P hP hc hg hsk.as_ref
+    hm self.pair _ message (by rw [prefix_length]; omega) r out hout hfill) fun res hres => ?_
+  rcases r with _ | err
+  · obtain ⟨sig, rfl, _, hsig⟩ := hres
+    refine WP.spec_mono (core.result.Result.map.spec_Ok _ sig () (post := fun _ y => y = (sig, ()))
+      ((WP.spec_ok _).mpr rfl))
+      fun y hy => ?_
+    obtain ⟨_, rfl, rfl⟩ := hy
+    refine ⟨(sig, ()), rfl, ?_⟩
+    simp [rind.spec.slhdsa.sign, pureMessage_nil, hsig, Std.Array.val_to_slice]
+  · subst hres
+    simp [core.result.Result.map]
+
+/-- `KeyPair::generate` (the mid layer's): algorithm 18's private key from
+the `3 n` bytes the system random source draws, `SK.seed`, `SK.prf`, and
+`PK.seed` in turn, as FIPS 205's `slh_keygen` (algorithm 21) draws them, and
+`RngFailed` for a failed draw. -/
+theorem generate_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    {X PK : Type} {m : Usize} (inst : mid.slhdsa.Params X PK (Std.Array U8 m)) (P : Params)
+    (hP : P ∈ all) (hc : Consts inst P) (hg : Glue)
+    (hB : IsBytes inst.utilByteArraySecretKeyInst) (hm : m.val = 4 * P.n)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 3 * P.n)
+    (hfill : ∀ s : Slice U8, s.val = List.replicate (3 * P.n) 0#u8 → getrandom.fill s = ok (r, out)) :
+    mid.slhdsa.KeyPair.generate inst ⦃ res =>
+      match (generalizing := false) r with
+      | .Ok _ => ∃ key, res = .Ok key ∧ bv key.secret_key.val =
+        (keygenInternal P ((bv out.val).take P.n) (((bv out.val).drop P.n).take P.n)
+          ((bv out.val).drop (2 * P.n))).1
+      | .Err _ => res = .Err .RngFailed ⦄ := by
+  obtain ⟨e, he⟩ := hent
+  obtain ⟨n, hN, hn⟩ := hc.n
+  have hM := msgBounds P hP
+  have hn32 : P.n ≤ 32 := by rcases hM.n with h | h | h <;> omega
+  unfold mid.slhdsa.KeyPair.generate mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  simp only [he, hN, lift, Std.Array.to_slice_mut, bind_ok, Std.bind_assoc, uncurry_apply_pair]
+  step as ⟨i, hi⟩
+  step with core.slice.Slice.split_at_mut.spec (Std.Array.repeat 96#usize 0#u8).to_slice i
+    (by rw [Slice.length, repeat_slice]; simp; omega) as ⟨a1, a2, back, ha1l, _, ha1, _, _⟩
+  have ha1v : a1.val = List.replicate (3 * P.n) 0#u8 := by
+    rw [ha1, repeat_slice, hi, hn, List.take_replicate, Nat.min_eq_left (by simp; omega)]
+  simp only [hfill a1 ha1v, bind_ok, uncurry_apply_pair]
+  rcases r with _ | err
+  · simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with core.slice.Slice.split_at.spec out n (by omega) as ⟨sk_seed, rest, hssl, hrl, hss, hr⟩
+    step with core.slice.Slice.split_at.spec rest n (by omega) as ⟨sk_prf, pk_seed, hspl, hpsl, hsp, hps⟩
+    step with from_seeds_spec hb h512 h3 ⟨e, he⟩ inst P hP hc hg hB hm sk_seed sk_prf pk_seed
+      (by omega) (by omega) (by omega) as ⟨key, hkey⟩
+    refine ⟨key, rfl, ?_⟩
+    rw [hkey, hss, hsp, hps, hr, hn]
+    simp [bv, List.map_take, List.map_drop, List.drop_drop, two_mul]
+  · simp [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
+
+/-- `KeyPair::from_pair`: the API's key pair, its public key the private
+key's last `2 n` bytes. -/
+theorem from_pair_spec {X : Type} {mp m : Usize}
+    (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) (Std.Array U8 m))
+    (P : Params) (hc : Consts inst.midslhdsaParamsInst P)
+    (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst) (hmp : mp.val = 2 * P.n)
+    (hsk : IsBytes inst.midslhdsaParamsInst.utilByteArraySecretKeyInst) (hm : m.val = 4 * P.n)
+    (pair : mid.slhdsa.KeyPair X (Std.Array U8 mp) (Std.Array U8 m)) :
+    high.signature.slh_dsa.KeyPair.from_pair inst pair ⦃ kp =>
+      kp.pair = pair ∧ kp.«public».val = pair.secret_key.val.drop (2 * P.n) ⦄ := by
+  unfold high.signature.slh_dsa.KeyPair.from_pair
+  simp only [show inst.midslhdsaParamsInst.utilByteArrayInst (T := Std.Array U8 mp) =
+      inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst from rfl, hpk.zeroed, hpk.as_mut,
+    Array.Insts.CoreConvertAsMutSlice, Array.Insts.CoreConvertAsMutSlice.as_mut, bind_ok]
+  have hkl : pair.secret_key.val.length = 4 * P.n := by rw [← hm]; simp
+  have hz : (Std.Array.repeat mp 0#u8).val.length = mp.val := by simp
+  step with public_key_spec inst.midslhdsaParamsInst P hc hsk hm pair as ⟨s1, hs1⟩
+  have hs1l : s1.length = mp.val := by
+    simp only [Slice.length, hs1, List.length_drop, hkl]
+    omega
+  step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8
+    (Slice.from (Std.Array.repeat mp 0#u8).val (by scalar_tac)) s1
+    (by simp only [Slice.length, Slice.from_val, hz] at hs1l ⊢; omega) as ⟨s2, hs2⟩
+  subst s2
+  rw [dite_eq_left hs1l, Std.Array.from_val, hs1]
+
+/-- `KeyPair::generate` (the API's): FIPS 205's `slh_keygen` (algorithm 21),
+algorithm 18's key pair from the `3 n` bytes the system random source draws,
+`SK.seed`, `SK.prf`, and `PK.seed` in turn, and `RngFailed` for a failed
+draw. -/
+theorem api_generate_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    {X : Type} {mp m : Usize}
+    (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) (Std.Array U8 m))
+    (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
+    (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst) (hmp : mp.val = 2 * P.n)
+    (hsk : IsBytes inst.midslhdsaParamsInst.utilByteArraySecretKeyInst) (hm : m.val = 4 * P.n)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 3 * P.n)
+    (hfill : ∀ s : Slice U8, s.val = List.replicate (3 * P.n) 0#u8 → getrandom.fill s = ok (r, out)) :
+    high.signature.slh_dsa.KeyPair.generate inst ⦃ res =>
+      match (generalizing := false) r with
+      | .Ok _ => ∃ key, res = .Ok key ∧ (bv key.pair.secret_key.val, bv key.«public».val) =
+        keygenInternal P ((bv out.val).take P.n) (((bv out.val).drop P.n).take P.n)
+          ((bv out.val).drop (2 * P.n))
+      | .Err _ => res = .Err .RngFailed ⦄ := by
+  unfold high.signature.slh_dsa.KeyPair.generate
+  refine WP.spec_bind (generate_spec hb h512 h3 hent inst.midslhdsaParamsInst P hP hc hg hsk hm r out
+    hout hfill) fun res hres => ?_
+  rcases r with _ | err
+  · obtain ⟨key, rfl, hkey⟩ := hres
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    refine WP.spec_bind (from_pair_spec inst P hc hpk hmp hsk hm key) fun kp hkp => ?_
+    obtain ⟨hp1, hp2⟩ := hkp
+    simp only [WP.spec_ok]
+    have hov : out.val.length = 3 * P.n := hout
+    refine ⟨kp, rfl, Prod.ext ?_ ?_⟩
+    · rw [hp1, hkey]
+    · rw [keygenInternal_snd P _ _ _ (by simp [length_bv]; omega) (by simp [length_bv]; omega), ← hkey,
+        hp2, hp1]
+      simp [bv, List.map_drop]
+  · subst hres
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end rind.x86_64.SlhDsaSign

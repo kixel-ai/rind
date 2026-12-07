@@ -1782,6 +1782,13 @@ mldsa_params_items() {
 check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
+# SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
+# `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
+slhdsa_params_items() {
+    items rind/src/mid/slhdsa.rs 'pub trait Params:' 'macro_rules! params {' 'params! {'
+    items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
+}
+check_quote X86_64/SlhDsaApi slhdsa_params_items
 # SLH-DSA's multilane glue, whose function pointers and lane borrows Aeneas
 # cannot translate: `shake256_xn`'s batches and four-state fallback, which
 # both targets share, then each target's SHAKE256 kernels and eight-way
@@ -2332,12 +2339,15 @@ rsa=(
     --opaque 'crate::high::rsa::_::to_pkcs1_der'
     --include crate::low::posint
 )
-# SLH-DSA's key generation, signing, and verification, generic over the
-# parameter set as ML-DSA's are, down to the single-state SHA-2 and SHAKE
-# sponges and the eight-way SHA-256 dispatch in `low`. The multi-way SHAKE
-# glue, `mid::sha3::shake256_xn`, picks a kernel through a function pointer,
-# which Aeneas cannot translate, so it is opaque.
+# SLH-DSA's key generation, signing, and verification, from the signature
+# API and generic over the parameter set as ML-DSA's are, down to the
+# single-state SHA-2 and SHAKE sponges and the eight-way SHA-256 dispatch in
+# `low`. The multi-way SHAKE glue, `mid::sha3::shake256_xn`, picks a kernel
+# through a function pointer, which Aeneas cannot translate, so it is opaque.
 slhdsa=(
+    --start-from crate::high::signature::slh_dsa::PublicKey::verify
+    --start-from crate::high::signature::slh_dsa::KeyPair::generate
+    --start-from crate::high::signature::slh_dsa::KeyPair::sign
     --start-from crate::mid::slhdsa::verify
     --start-from crate::mid::slhdsa::KeyPair::from_seeds
     --start-from crate::mid::slhdsa::KeyPair::from_secret_key

@@ -5,8 +5,10 @@ public import Rind.X86_64.SlhDsaLanes
 import Rind.Bytes
 @[expose] public section
 
-/-! SLH-DSA's verification, `mid::slhdsa::verify`, against FIPS 205's
-`slh_verify_internal` (algorithm 20) for every parameter set of table 2. -/
+/-! SLH-DSA's verification against FIPS 205 for every parameter set of
+table 2: `mid::slhdsa::verify` is `slh_verify_internal` (algorithm 20), and
+the API's `PublicKey::verify` is `slh_verify` (algorithm 24) with the empty
+context. -/
 
 open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
@@ -15,7 +17,119 @@ namespace rind.x86_64.SlhDsaApi
 open mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage SlhDsaGlue
   SlhDsaLanes
 
-/-! ## The parameter sets -/
+/-! ## The parameter sets
+
+Aeneas cannot translate a parameter set's `Params` impl (UPSTREAM.md, "Aeneas
+cannot translate an auto trait's built-in impl"), so each theorem takes it as
+an argument whose constants `Consts` describes, and the API's also its keys'
+`ByteArray` impls (`IsBytes`). `admin/prove` checks the trait, the macro that
+writes the impls, its rows, whose fields are `Rind/SlhDsa.lean`'s sets' in
+order, and the arrays' `ByteArray` impl are still these; `table2` and
+`sigLen_eq` check the trait's defaults for `LEN` and `SIG_LEN` give each
+set's `len` and signature length:
+
+```rust
+pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {
+    /// SHAKE256 rather than SHA-2.
+    #[doc(hidden)]
+    const SHAKE: bool;
+    /// `n`, the hash output length.
+    #[doc(hidden)]
+    const N: usize;
+    /// `h`, the hypertree's height.
+    #[doc(hidden)]
+    const H: usize;
+    /// `d`, the hypertree's layers.
+    #[doc(hidden)]
+    const D: usize;
+    /// `a`, each FORS tree's height.
+    #[doc(hidden)]
+    const A: usize;
+    /// `k`, the FORS trees.
+    #[doc(hidden)]
+    const K: usize;
+
+    /// `h'`, each XMSS tree's height.
+    #[doc(hidden)]
+    const HP: usize = Self::H / Self::D;
+    /// `len`, the WOTS+ chains per key.
+    #[doc(hidden)]
+    const LEN: usize = 2 * Self::N + 3;
+    /// A FORS signature's length.
+    #[doc(hidden)]
+    const FORS_LEN: usize = Self::K * (Self::A + 1) * Self::N;
+    /// An XMSS signature's length: a WOTS+ signature and an authentication
+    /// path.
+    #[doc(hidden)]
+    const XMSS_LEN: usize = (Self::LEN + Self::HP) * Self::N;
+    /// A signature's length.
+    #[doc(hidden)]
+    const SIG_LEN: usize = Self::N + Self::FORS_LEN + Self::D * Self::XMSS_LEN;
+
+    /// `PK.seed || PK.root`, FIPS 205's public key encoding.
+    #[doc(hidden)]
+    type PublicKey: ByteArray;
+    /// `SK.seed || SK.prf || PK.seed || PK.root`, FIPS 205's private key
+    /// encoding.
+    #[doc(hidden)]
+    type SecretKey: ByteArray;
+}
+
+macro_rules! params {
+    ($(
+        $set:ident: $family:ident, n = $n:literal, h = $h:literal, d = $d:literal,
+        a = $a:literal, k = $k:literal, m = $m:literal, sig = $sig:literal;
+    )*) => {$(
+        impl Params for $set {
+            const SHAKE: bool = params!(@shake $family);
+            const N: usize = $n;
+            const H: usize = $h;
+            const D: usize = $d;
+            const A: usize = $a;
+            const K: usize = $k;
+            type PublicKey = [u8; 2 * $n];
+            type SecretKey = [u8; 4 * $n];
+        }
+
+        // FIPS 205's table 2.
+        const _: () = {
+            assert!(<$set as Params>::SIG_LEN == $sig);
+            assert!(digest_len::<$set>() == $m && $m <= MAX_M);
+            assert!($n <= MAX_N && $a <= MAX_A && $k <= MAX_K);
+            assert!(<$set as Params>::HP * $d == $h);
+            // The trees hash a whole group of lanes at their foot.
+            assert!(1 << <$set as Params>::HP >= MAX_LANES && 1 << $a >= MAX_LANES);
+            // MGF1's digest takes at most two of SHA-2's blocks.
+            assert!($m <= 2 * if $n < 24 { 32 } else { 64 });
+        };
+    )*};
+    (@shake Sha2) => { false };
+    (@shake Shake) => { true };
+}
+
+params! {
+    SlhDsaSha2_128s: Sha2, n = 16, h = 63, d = 7, a = 12, k = 14, m = 30, sig = 7856;
+    SlhDsaSha2_128f: Sha2, n = 16, h = 66, d = 22, a = 6, k = 33, m = 34, sig = 17088;
+    SlhDsaSha2_192s: Sha2, n = 24, h = 63, d = 7, a = 14, k = 17, m = 39, sig = 16224;
+    SlhDsaSha2_192f: Sha2, n = 24, h = 66, d = 22, a = 8, k = 33, m = 42, sig = 35664;
+    SlhDsaSha2_256s: Sha2, n = 32, h = 64, d = 8, a = 14, k = 22, m = 47, sig = 29792;
+    SlhDsaSha2_256f: Sha2, n = 32, h = 68, d = 17, a = 9, k = 35, m = 49, sig = 49856;
+    SlhDsaShake128s: Shake, n = 16, h = 63, d = 7, a = 12, k = 14, m = 30, sig = 7856;
+    SlhDsaShake128f: Shake, n = 16, h = 66, d = 22, a = 6, k = 33, m = 34, sig = 17088;
+    SlhDsaShake192s: Shake, n = 24, h = 63, d = 7, a = 14, k = 17, m = 39, sig = 16224;
+    SlhDsaShake192f: Shake, n = 24, h = 66, d = 22, a = 8, k = 33, m = 42, sig = 35664;
+    SlhDsaShake256s: Shake, n = 32, h = 64, d = 8, a = 14, k = 22, m = 47, sig = 29792;
+    SlhDsaShake256f: Shake, n = 32, h = 68, d = 17, a = 9, k = 35, m = 49, sig = 49856;
+}
+
+impl<const LEN: usize> ByteArray for [u8; LEN] {
+    fn zeroed() -> Self {
+        [0; LEN]
+    }
+}
+
+```
+-/
 
 /-- `inst`'s constants are those of the parameter set `P`. -/
 structure Consts {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params) : Prop where
@@ -240,5 +354,55 @@ theorem verify_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
         rw [← hs4v, Slice.eq_iff]
         exact bv_inj _ _
       cases b <;> simp [hv]
+
+/-! ## The signature API -/
+
+/-- `inst` is `[u8; m]`'s `ByteArray` impl, as `params!` makes each key's:
+zeroed is every byte zero, and its slices are the array's. -/
+structure IsBytes {m : Usize} (inst : mid.util.ByteArray (Std.Array U8 m)) : Prop where
+  zeroed : inst.zeroed = ok (Std.Array.repeat m 0#u8)
+  as_ref : inst.coreconvertAsRefSelfSliceU8Inst = Array.Insts.CoreConvertAsRefSlice U8 m
+  as_mut : inst.coreconvertAsMutSelfSliceU8Inst = Array.Insts.CoreConvertAsMutSlice U8 m
+
+/-- The API's `PREFIX` is pure SLH-DSA's message prefix for the empty
+context. -/
+theorem pureMessage_nil (M : List Byte) :
+    pureMessage M [] = bv high.signature.slh_dsa.PREFIX.val ++ M := by
+  unfold high.signature.slh_dsa.PREFIX
+  simp [pureMessage, toByte, bv]
+
+/-- The API's `PREFIX` is two bytes. -/
+theorem prefix_length : (Std.Array.to_slice high.signature.slh_dsa.PREFIX).length = 2 := by
+  simp [Slice.length, Std.Array.val_to_slice]
+
+/-- The SHA-2 proofs' input limit has room for the API's prefix, `H_msg`'s
+96 bytes, and HMAC's block. -/
+theorem maxInput_ge : 258 ≤ maxInput := by
+  unfold maxInput
+  scalar_tac
+
+/-- `PublicKey::verify`: FIPS 205's `slh_verify(M, SIG, ctx, PK)` (algorithm
+24) with the empty context, for any parameter set of table 2 whose public key
+is a `[u8; 2n]` (`IsBytes`), and a message within the SHA-2 proofs' input
+limit less the prefix's 2 bytes and the 96 `H_msg` prepends. -/
+theorem api_verify_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
+    (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X SK : Type} {mp : Usize} (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) SK)
+    (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
+    (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst)
+    (pk : Std.Array U8 mp) (message signature : Slice U8) (hmsg : message.length ≤ maxInput - 98) :
+    high.signature.slh_dsa.PublicKey.verify inst pk message signature ⦃ r =>
+      r = if rind.spec.slhdsa.verify P (bv message.val) (bv signature.val) [] (bv pk.val)
+        then .Ok () else .Err .BadSignature ⦄ := by
+  unfold high.signature.slh_dsa.PublicKey.verify
+    high.signature.slh_dsa.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+  simp only [show inst.midslhdsaParamsInst.utilByteArrayInst (T := Std.Array U8 mp) =
+      inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst from rfl, hpk.as_ref,
+    Array.Insts.CoreConvertAsRefSlice, Array.Insts.CoreConvertAsRefSlice.as_ref, lift, bind_ok]
+  have := maxInput_ge
+  refine WP.spec_mono (verify_spec hb h512 h3 hent inst.midslhdsaParamsInst P hP hc hg _ _ message
+    signature (by rw [prefix_length]; omega)) fun r hr => ?_
+  rw [hr, rind.spec.slhdsa.verify, pureMessage_nil]
+  simp [Std.Array.val_to_slice]
 
 end rind.x86_64.SlhDsaApi

@@ -248,15 +248,15 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | SPAKE2+ P-256 verifier key | 58 ns | - | - | 81 ns | - | - | - | - |
 | Argon2id 16 MiB t=1 p=1 | 2.85 ms | - | - | 4.48 ms | - | - | 6.15 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 83.67 ms | - | - | 107.04 ms | - | - | 135.32 ms | - |
-| SLH-DSA-SHA2-128s key generation | 8.89 ms | - | - | 17.85 ms | - | - | 30.18 ms | - |
-| SLH-DSA-SHA2-128s sign | 66.66 ms | - | - | 138.79 ms | - | - | 226.91 ms | - |
-| SLH-DSA-SHA2-128s verify | 75.71 µs | - | - | 141.41 µs | - | - | 233.25 µs | - |
-| SLH-DSA-SHA2-128f key generation | 138.46 µs | - | - | 279.91 µs | - | - | 480.74 µs | - |
-| SLH-DSA-SHA2-128f sign | 3.35 ms | - | - | 6.58 ms | - | - | 10.93 ms | - |
-| SLH-DSA-SHA2-128f verify | 207.20 µs | - | - | 410.24 µs | - | - | 684.54 µs | - |
-| SLH-DSA-SHAKE-128f key generation | 482.31 µs | - | - | 2.86 ms | - | - | 1.29 ms | - |
-| SLH-DSA-SHAKE-128f sign | 10.91 ms | - | - | 66.57 ms | - | - | 30.02 ms | - |
-| SLH-DSA-SHAKE-128f verify | 743.46 µs | - | - | 3.99 ms | - | - | 1.76 ms | - |
+| SLH-DSA-SHA2-128s key generation | 8.89 ms ✓ | - | - | 17.85 ms | - | - | 30.18 ms | - |
+| SLH-DSA-SHA2-128s sign | 66.66 ms ✓ | - | - | 138.79 ms | - | - | 226.91 ms | - |
+| SLH-DSA-SHA2-128s verify | 75.71 µs ✓ | - | - | 141.41 µs | - | - | 233.25 µs | - |
+| SLH-DSA-SHA2-128f key generation | 138.46 µs ✓ | - | - | 279.91 µs | - | - | 480.74 µs | - |
+| SLH-DSA-SHA2-128f sign | 3.35 ms ✓ | - | - | 6.58 ms | - | - | 10.93 ms | - |
+| SLH-DSA-SHA2-128f verify | 207.20 µs ✓ | - | - | 410.24 µs | - | - | 684.54 µs | - |
+| SLH-DSA-SHAKE-128f key generation | 482.31 µs ✓ | - | - | 2.86 ms | - | - | 1.29 ms | - |
+| SLH-DSA-SHAKE-128f sign | 10.91 ms ✓ | - | - | 66.57 ms | - | - | 30.02 ms | - |
+| SLH-DSA-SHAKE-128f verify | 743.46 µs ✓ | - | - | 3.99 ms | - | - | 1.76 ms | - |
 
 </details>
 
@@ -406,15 +406,15 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | SPAKE2+ P-256 verifier key | 41 ns | - | - | 67 ns | - | - | - | - |
 | Argon2id 16 MiB t=1 p=1 | 2.41 ms | - | - | 4.14 ms | - | - | 5.68 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 74.61 ms | - | - | 97.77 ms | - | - | 123.37 ms | - |
-| SLH-DSA-SHA2-128s key generation | 4.74 ms | - | - | 13.54 ms | - | - | 18.06 ms | - |
-| SLH-DSA-SHA2-128s sign | 35.46 ms | - | - | 96.63 ms | - | - | 138.06 ms | - |
-| SLH-DSA-SHA2-128s verify | 44.00 µs | - | - | 98.61 µs | - | - | 131.05 µs | - |
-| SLH-DSA-SHA2-128f key generation | 72.71 µs | - | - | 199.94 µs | - | - | 284.46 µs | - |
-| SLH-DSA-SHA2-128f sign | 1.74 ms | - | - | 4.70 ms | - | - | 6.65 ms | - |
-| SLH-DSA-SHA2-128f verify | 122.33 µs | - | - | 282.15 µs | - | - | 397.29 µs | - |
-| SLH-DSA-SHAKE-128f key generation | 280.90 µs | - | - | 1.80 ms | - | - | 841.30 µs | - |
-| SLH-DSA-SHAKE-128f sign | 6.63 ms | - | - | 40.06 ms | - | - | 19.70 ms | - |
-| SLH-DSA-SHAKE-128f verify | 472.33 µs | - | - | 2.41 ms | - | - | 1.18 ms | - |
+| SLH-DSA-SHA2-128s key generation | 4.74 ms ✓ | - | - | 13.54 ms | - | - | 18.06 ms | - |
+| SLH-DSA-SHA2-128s sign | 35.46 ms ✓ | - | - | 96.63 ms | - | - | 138.06 ms | - |
+| SLH-DSA-SHA2-128s verify | 44.00 µs ✓ | - | - | 98.61 µs | - | - | 131.05 µs | - |
+| SLH-DSA-SHA2-128f key generation | 72.71 µs ✓ | - | - | 199.94 µs | - | - | 284.46 µs | - |
+| SLH-DSA-SHA2-128f sign | 1.74 ms ✓ | - | - | 4.70 ms | - | - | 6.65 ms | - |
+| SLH-DSA-SHA2-128f verify | 122.33 µs ✓ | - | - | 282.15 µs | - | - | 397.29 µs | - |
+| SLH-DSA-SHAKE-128f key generation | 280.90 µs ✓ | - | - | 1.80 ms | - | - | 841.30 µs | - |
+| SLH-DSA-SHAKE-128f sign | 6.63 ms ✓ | - | - | 40.06 ms | - | - | 19.70 ms | - |
+| SLH-DSA-SHAKE-128f verify | 472.33 µs ✓ | - | - | 2.41 ms | - | - | 1.18 ms | - |
 
 </details>
 
@@ -556,15 +556,15 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | SPAKE2+ P-256 verifier key | 38 ns | - | - | 177 ns | - | - | - | - |
 | Argon2id 16 MiB t=1 p=1 | 4.67 ms | - | - | 7.71 ms | - | - | 7.68 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 93.21 ms | - | - | 122.68 ms | - | - | 125.68 ms | - |
-| SLH-DSA-SHA2-128s key generation | 6.02 ms | - | - | 12.04 ms | - | - | 19.46 ms | - |
-| SLH-DSA-SHA2-128s sign | 45.53 ms | - | - | 94.64 ms | - | - | 150.06 ms | - |
-| SLH-DSA-SHA2-128s verify | 55.97 µs | - | - | 94.29 µs | - | - | 156.04 µs | - |
-| SLH-DSA-SHA2-128f key generation | 95.14 µs | - | - | 187.43 µs | - | - | 306.37 µs | - |
-| SLH-DSA-SHA2-128f sign | 2.24 ms | - | - | 4.44 ms | - | - | 7.24 ms | - |
-| SLH-DSA-SHA2-128f verify | 151.50 µs | - | - | 265.08 µs | - | - | 422.38 µs | - |
-| SLH-DSA-SHAKE-128f key generation | 591.93 µs | - | - | 2.27 ms | - | - | 1.04 ms | - |
-| SLH-DSA-SHAKE-128f sign | 13.92 ms | - | - | 54.02 ms | - | - | 24.32 ms | - |
-| SLH-DSA-SHAKE-128f verify | 877.27 µs | - | - | 3.12 ms | - | - | 1.47 ms | - |
+| SLH-DSA-SHA2-128s key generation | 6.02 ms ✓ | - | - | 12.04 ms | - | - | 19.46 ms | - |
+| SLH-DSA-SHA2-128s sign | 45.53 ms ✓ | - | - | 94.64 ms | - | - | 150.06 ms | - |
+| SLH-DSA-SHA2-128s verify | 55.97 µs ✓ | - | - | 94.29 µs | - | - | 156.04 µs | - |
+| SLH-DSA-SHA2-128f key generation | 95.14 µs ✓ | - | - | 187.43 µs | - | - | 306.37 µs | - |
+| SLH-DSA-SHA2-128f sign | 2.24 ms ✓ | - | - | 4.44 ms | - | - | 7.24 ms | - |
+| SLH-DSA-SHA2-128f verify | 151.50 µs ✓ | - | - | 265.08 µs | - | - | 422.38 µs | - |
+| SLH-DSA-SHAKE-128f key generation | 591.93 µs ✓ | - | - | 2.27 ms | - | - | 1.04 ms | - |
+| SLH-DSA-SHAKE-128f sign | 13.92 ms ✓ | - | - | 54.02 ms | - | - | 24.32 ms | - |
+| SLH-DSA-SHAKE-128f verify | 877.27 µs ✓ | - | - | 3.12 ms | - | - | 1.47 ms | - |
 
 </details>
 
@@ -716,15 +716,15 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | SPAKE2+ P-256 verifier key | 41 ns | - | - | 70 ns | - | - | - | - |
 | Argon2id 16 MiB t=1 p=1 | 2.56 ms | - | - | 3.94 ms | - | - | 4.86 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 62.40 ms | - | - | 77.98 ms | - | - | 92.66 ms | - |
-| SLH-DSA-SHA2-128s key generation | 7.34 ms | - | - | 15.91 ms | - | - | 24.97 ms | - |
-| SLH-DSA-SHA2-128s sign | 55.71 ms | - | - | 122.91 ms | - | - | 184.91 ms | - |
-| SLH-DSA-SHA2-128s verify | 60.38 µs | - | - | 121.10 µs | - | - | 184.42 µs | - |
-| SLH-DSA-SHA2-128f key generation | 114.78 µs | - | - | 247.28 µs | - | - | 379.92 µs | - |
-| SLH-DSA-SHA2-128f sign | 2.76 ms | - | - | 5.84 ms | - | - | 9.42 ms | - |
-| SLH-DSA-SHA2-128f verify | 182.70 µs | - | - | 367.37 µs | - | - | 551.40 µs | - |
-| SLH-DSA-SHAKE-128f key generation | 403.08 µs | - | - | 2.21 ms | - | - | 1.01 ms | - |
-| SLH-DSA-SHAKE-128f sign | 9.48 ms | - | - | 51.62 ms | - | - | 23.63 ms | - |
-| SLH-DSA-SHAKE-128f verify | 662.27 µs | - | - | 3.06 ms | - | - | 1.47 ms | - |
+| SLH-DSA-SHA2-128s key generation | 7.34 ms ✓ | - | - | 15.91 ms | - | - | 24.97 ms | - |
+| SLH-DSA-SHA2-128s sign | 55.71 ms ✓ | - | - | 122.91 ms | - | - | 184.91 ms | - |
+| SLH-DSA-SHA2-128s verify | 60.38 µs ✓ | - | - | 121.10 µs | - | - | 184.42 µs | - |
+| SLH-DSA-SHA2-128f key generation | 114.78 µs ✓ | - | - | 247.28 µs | - | - | 379.92 µs | - |
+| SLH-DSA-SHA2-128f sign | 2.76 ms ✓ | - | - | 5.84 ms | - | - | 9.42 ms | - |
+| SLH-DSA-SHA2-128f verify | 182.70 µs ✓ | - | - | 367.37 µs | - | - | 551.40 µs | - |
+| SLH-DSA-SHAKE-128f key generation | 403.08 µs ✓ | - | - | 2.21 ms | - | - | 1.01 ms | - |
+| SLH-DSA-SHAKE-128f sign | 9.48 ms ✓ | - | - | 51.62 ms | - | - | 23.63 ms | - |
+| SLH-DSA-SHAKE-128f verify | 662.27 µs ✓ | - | - | 3.06 ms | - | - | 1.47 ms | - |
 
 </details>
 
@@ -878,15 +878,15 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | SPAKE2+ P-256 verifier key | 20 ns | - | - | 46 ns | - | - | - | - |
 | Argon2id 16 MiB t=1 p=1 | 4.21 ms | - | - | 4.26 ms | - | - | 5.81 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 66.44 ms | - | - | 66.27 ms | - | - | 84.56 ms | - |
-| SLH-DSA-SHA2-128s key generation | 7.56 ms | - | - | 12.20 ms | - | - | 17.10 ms | - |
-| SLH-DSA-SHA2-128s sign | 56.47 ms | - | - | 92.63 ms | - | - | 133.09 ms | - |
-| SLH-DSA-SHA2-128s verify | 67.26 µs | - | - | 89.80 µs | - | - | 130.30 µs | - |
-| SLH-DSA-SHA2-128f key generation | 119.62 µs | - | - | 191.14 µs | - | - | 279.02 µs | - |
-| SLH-DSA-SHA2-128f sign | 2.74 ms | - | - | 4.41 ms | - | - | 6.55 ms | - |
-| SLH-DSA-SHA2-128f verify | 189.41 µs | - | - | 275.70 µs | - | - | 383.28 µs | - |
-| SLH-DSA-SHAKE-128f key generation | 335.34 µs | - | - | 1.33 ms | - | - | 713.82 µs | - |
-| SLH-DSA-SHAKE-128f sign | 7.82 ms | - | - | 31.02 ms | - | - | 16.52 ms | - |
-| SLH-DSA-SHAKE-128f verify | 521.66 µs | - | - | 1.91 ms | - | - | 1.01 ms | - |
+| SLH-DSA-SHA2-128s key generation | 7.56 ms ✓ | - | - | 12.20 ms | - | - | 17.10 ms | - |
+| SLH-DSA-SHA2-128s sign | 56.47 ms ✓ | - | - | 92.63 ms | - | - | 133.09 ms | - |
+| SLH-DSA-SHA2-128s verify | 67.26 µs ✓ | - | - | 89.80 µs | - | - | 130.30 µs | - |
+| SLH-DSA-SHA2-128f key generation | 119.62 µs ✓ | - | - | 191.14 µs | - | - | 279.02 µs | - |
+| SLH-DSA-SHA2-128f sign | 2.74 ms ✓ | - | - | 4.41 ms | - | - | 6.55 ms | - |
+| SLH-DSA-SHA2-128f verify | 189.41 µs ✓ | - | - | 275.70 µs | - | - | 383.28 µs | - |
+| SLH-DSA-SHAKE-128f key generation | 335.34 µs ✓ | - | - | 1.33 ms | - | - | 713.82 µs | - |
+| SLH-DSA-SHAKE-128f sign | 7.82 ms ✓ | - | - | 31.02 ms | - | - | 16.52 ms | - |
+| SLH-DSA-SHAKE-128f verify | 521.66 µs ✓ | - | - | 1.91 ms | - | - | 1.01 ms | - |
 | AES-128-GCM seal, 32 B, DIT set per call | 52 ns ✓ | - | - | - | - | - | - | - |
 | AES-128-GCM seal, 1350 B, DIT set per call | 203 ns ✓ | - | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 32 B, DIT set per call | 187 ns | - | - | - | - | - | - | - |
@@ -1050,15 +1050,15 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | SPAKE2+ P-256 verifier key | 25 ns | - | - | 38 ns | - | - | - | - |
 | Argon2id 16 MiB t=1 p=1 | 3.93 ms | - | - | 4.06 ms | - | - | 4.73 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 60.87 ms | - | - | 63.13 ms | - | - | 69.49 ms | - |
-| SLH-DSA-SHA2-128s key generation | 6.84 ms | - | - | 10.09 ms | - | - | 15.83 ms | - |
-| SLH-DSA-SHA2-128s sign | 54.94 ms | - | - | 76.22 ms | - | - | 123.30 ms | - |
-| SLH-DSA-SHA2-128s verify | 60.73 µs | - | - | 80.01 µs | - | - | 112.91 µs | - |
-| SLH-DSA-SHA2-128f key generation | 108.32 µs | - | - | 161.16 µs | - | - | 248.26 µs | - |
-| SLH-DSA-SHA2-128f sign | 2.53 ms | - | - | 3.71 ms | - | - | 5.80 ms | - |
-| SLH-DSA-SHA2-128f verify | 173.74 µs | - | - | 222.88 µs | - | - | 334.76 µs | - |
-| SLH-DSA-SHAKE-128f key generation | 312.28 µs | - | - | 1.24 ms | - | - | 675.33 µs | - |
-| SLH-DSA-SHAKE-128f sign | 7.32 ms | - | - | 29.14 ms | - | - | 15.79 ms | - |
-| SLH-DSA-SHAKE-128f verify | 478.55 µs | - | - | 1.71 ms | - | - | 941.51 µs | - |
+| SLH-DSA-SHA2-128s key generation | 6.84 ms ✓ | - | - | 10.09 ms | - | - | 15.83 ms | - |
+| SLH-DSA-SHA2-128s sign | 54.94 ms ✓ | - | - | 76.22 ms | - | - | 123.30 ms | - |
+| SLH-DSA-SHA2-128s verify | 60.73 µs ✓ | - | - | 80.01 µs | - | - | 112.91 µs | - |
+| SLH-DSA-SHA2-128f key generation | 108.32 µs ✓ | - | - | 161.16 µs | - | - | 248.26 µs | - |
+| SLH-DSA-SHA2-128f sign | 2.53 ms ✓ | - | - | 3.71 ms | - | - | 5.80 ms | - |
+| SLH-DSA-SHA2-128f verify | 173.74 µs ✓ | - | - | 222.88 µs | - | - | 334.76 µs | - |
+| SLH-DSA-SHAKE-128f key generation | 312.28 µs ✓ | - | - | 1.24 ms | - | - | 675.33 µs | - |
+| SLH-DSA-SHAKE-128f sign | 7.32 ms ✓ | - | - | 29.14 ms | - | - | 15.79 ms | - |
+| SLH-DSA-SHAKE-128f verify | 478.55 µs ✓ | - | - | 1.71 ms | - | - | 941.51 µs | - |
 | AES-128-GCM seal, 32 B, DIT set per call | 54 ns ✓ | - | - | - | - | - | - | - |
 | AES-128-GCM seal, 1350 B, DIT set per call | 194 ns ✓ | - | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 32 B, DIT set per call | 193 ns | - | - | - | - | - | - | - |
@@ -1222,15 +1222,15 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | SPAKE2+ P-256 verifier key | 174 ns | - | - | 178 ns | - | - | - |
 | Argon2id 16 MiB t=1 p=1 | 9.39 ms | - | - | 13.07 ms | - | 17.93 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 164.23 ms | - | - | 216.33 ms | - | 265.35 ms | - |
-| SLH-DSA-SHA2-128s key generation | 27.06 ms | - | - | 123.27 ms | - | 158.04 ms | - |
-| SLH-DSA-SHA2-128s sign | 214.03 ms | - | - | 967.91 ms | - | 1204.16 ms | - |
-| SLH-DSA-SHA2-128s verify | 296.62 µs | - | - | 982.15 µs | - | 1.27 ms | - |
-| SLH-DSA-SHA2-128f key generation | 416.54 µs | - | - | 1.92 ms | - | 2.45 ms | - |
-| SLH-DSA-SHA2-128f sign | 10.18 ms | - | - | 46.70 ms | - | 58.97 ms | - |
-| SLH-DSA-SHA2-128f verify | 782.23 µs | - | - | 2.74 ms | - | 3.93 ms | - |
-| SLH-DSA-SHAKE-128f key generation | 849.40 µs | - | - | 6.19 ms | - | 2.75 ms | - |
-| SLH-DSA-SHAKE-128f sign | 20.96 ms | - | - | 146.46 ms | - | 62.65 ms | - |
-| SLH-DSA-SHAKE-128f verify | 1.55 ms | - | - | 8.86 ms | - | 3.75 ms | - |
+| SLH-DSA-SHA2-128s key generation | 27.06 ms ✓ | - | - | 123.27 ms | - | 158.04 ms | - |
+| SLH-DSA-SHA2-128s sign | 214.03 ms ✓ | - | - | 967.91 ms | - | 1204.16 ms | - |
+| SLH-DSA-SHA2-128s verify | 296.62 µs ✓ | - | - | 982.15 µs | - | 1.27 ms | - |
+| SLH-DSA-SHA2-128f key generation | 416.54 µs ✓ | - | - | 1.92 ms | - | 2.45 ms | - |
+| SLH-DSA-SHA2-128f sign | 10.18 ms ✓ | - | - | 46.70 ms | - | 58.97 ms | - |
+| SLH-DSA-SHA2-128f verify | 782.23 µs ✓ | - | - | 2.74 ms | - | 3.93 ms | - |
+| SLH-DSA-SHAKE-128f key generation | 849.40 µs ✓ | - | - | 6.19 ms | - | 2.75 ms | - |
+| SLH-DSA-SHAKE-128f sign | 20.96 ms ✓ | - | - | 146.46 ms | - | 62.65 ms | - |
+| SLH-DSA-SHAKE-128f verify | 1.55 ms ✓ | - | - | 8.86 ms | - | 3.75 ms | - |
 
 </details>
 
@@ -1384,15 +1384,15 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | SPAKE2+ P-256 verifier key | 74 ns | - | - | 143 ns | - | - | - |
 | Argon2id 16 MiB t=1 p=1 | 8.46 ms | - | - | 11.80 ms | - | 17.53 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 161.02 ms | - | - | 201.74 ms | - | 253.69 ms | - |
-| SLH-DSA-SHA2-128s key generation | 24.97 ms | - | - | 120.00 ms | - | 145.18 ms | - |
-| SLH-DSA-SHA2-128s sign | 191.17 ms | - | - | 872.71 ms | - | 1082.82 ms | - |
-| SLH-DSA-SHA2-128s verify | 260.83 µs | - | - | 845.02 µs | - | 1.03 ms | - |
-| SLH-DSA-SHA2-128f key generation | 395.17 µs | - | - | 1.82 ms | - | 2.27 ms | - |
-| SLH-DSA-SHA2-128f sign | 9.17 ms | - | - | 42.00 ms | - | 53.01 ms | - |
-| SLH-DSA-SHA2-128f verify | 731.89 µs | - | - | 2.56 ms | - | 3.17 ms | - |
-| SLH-DSA-SHAKE-128f key generation | 806.96 µs | - | - | 5.64 ms | - | 2.47 ms | - |
-| SLH-DSA-SHAKE-128f sign | 18.98 ms | - | - | 135.15 ms | - | 57.90 ms | - |
-| SLH-DSA-SHAKE-128f verify | 1.32 ms | - | - | 7.78 ms | - | 3.35 ms | - |
+| SLH-DSA-SHA2-128s key generation | 24.97 ms ✓ | - | - | 120.00 ms | - | 145.18 ms | - |
+| SLH-DSA-SHA2-128s sign | 191.17 ms ✓ | - | - | 872.71 ms | - | 1082.82 ms | - |
+| SLH-DSA-SHA2-128s verify | 260.83 µs ✓ | - | - | 845.02 µs | - | 1.03 ms | - |
+| SLH-DSA-SHA2-128f key generation | 395.17 µs ✓ | - | - | 1.82 ms | - | 2.27 ms | - |
+| SLH-DSA-SHA2-128f sign | 9.17 ms ✓ | - | - | 42.00 ms | - | 53.01 ms | - |
+| SLH-DSA-SHA2-128f verify | 731.89 µs ✓ | - | - | 2.56 ms | - | 3.17 ms | - |
+| SLH-DSA-SHAKE-128f key generation | 806.96 µs ✓ | - | - | 5.64 ms | - | 2.47 ms | - |
+| SLH-DSA-SHAKE-128f sign | 18.98 ms ✓ | - | - | 135.15 ms | - | 57.90 ms | - |
+| SLH-DSA-SHAKE-128f verify | 1.32 ms ✓ | - | - | 7.78 ms | - | 3.35 ms | - |
 
 </details>
 
@@ -1961,6 +1961,9 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 public key loading and verification, context formatting and the reused expansion included, given that the key's expansion cache returns nothing or the expansion it built from that key, down to s2n-bignum's AVX2 ML-DSA routines, which rind runs on CPUs with AVX2, and its Keccak-f routines, or on CPUs with AVX-512 F and VL rind's eight-way Keccak-f, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and SampleInBall finish, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_nttunpack, mldsa_reduce, mldsa_caddq, mldsa_chknorm, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, mldsa_rej_uniform, mldsa_poly_use_hint_32, mldsa_poly_use_hint_88, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise, mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, mldsa_pointwise_acc_l7, ct_compare_16, and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean) |
 | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation from a seed, the private key's encoding and the public key's tr included, down to s2n-bignum's AVX2 ML-DSA routines, which rind runs on CPUs with AVX2, and its Keccak-f routines, or on CPUs with AVX-512 F and VL rind's eight-way Keccak-f, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and ExpandS finish, and of every key pair it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_nttunpack, mldsa_reduce, mldsa_caddq, mldsa_rej_uniform, mldsa_rej_uniform_eta2, mldsa_rej_uniform_eta4, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean) |
 | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 hedged signing, of a key pair from a seed or the system random source, context formatting and μ included, of the 32 bytes the system random source draws, down to s2n-bignum's AVX2 ML-DSA routines, which rind runs on CPUs with AVX2, and its Keccak-f routines, or on CPUs with AVX-512 F and VL rind's eight-way Keccak-f, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA, SampleInBall, and rejection loop finish, the last within κ's 16 bits, and of every signature it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_reduce, mldsa_caddq, mldsa_chknorm, mldsa_decompose_32, mldsa_decompose_88, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise, mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean) |
+| rind | `slhdsa-sha2-128s-keygen`, `slhdsa-sha2-128s-sign`, `slhdsa-sha2-128s-verify`, `slhdsa-sha2-128f-keygen`, `slhdsa-sha2-128f-sign`, `slhdsa-sha2-128f-verify`, `slhdsa-shake-128f-keygen`, `slhdsa-shake-128f-sign`, `slhdsa-shake-128f-verify` | aarch64 with aes, pmull, sha2 | [rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls and of the multilane hash glue, which Aeneas cannot translate, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to aws-lc's sha256_block_data_order_hw, which rind runs with the crypto extension, rind's four-way SHA-256 compression on the SHA-256 instructions, whose Lean proof is over its models of the NEON intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's Lean proof of that routine, of the object code rind's build emits, on its extension of pyca/verified-garbage's aarch64 model, which rind cosimulates against the CPU, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean) |
+| rind | `slhdsa-sha2-128s-keygen`, `slhdsa-sha2-128s-sign`, `slhdsa-sha2-128s-verify`, `slhdsa-sha2-128f-keygen`, `slhdsa-sha2-128f-sign`, `slhdsa-sha2-128f-verify`, `slhdsa-shake-128f-keygen`, `slhdsa-shake-128f-sign`, `slhdsa-shake-128f-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sha, sse4.1 | [rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls and of the multilane hash glue, which Aeneas cannot translate, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to sha256_compress_blocks_shaext and sha256_finish_shaext, which rind runs with the SHA extensions, rind's eight-way AVX2 SHA-256 compression and four-way AVX2 SHAKE256, or on CPUs with AVX-512 F and VL its eight-way Keccak-f and SHAKE256, whose Lean proofs are over its models of the AVX2 and AVX-512 intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's HOL Light proofs of those SHA-256 routines, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions awslabs/s2n-bignum#450, unmerged, adds to it at 7ef212f3, which rind cosimulates against the CPU, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600 and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean) |
+| rind | `slhdsa-sha2-128s-keygen`, `slhdsa-sha2-128s-sign`, `slhdsa-sha2-128s-verify`, `slhdsa-sha2-128f-keygen`, `slhdsa-sha2-128f-sign`, `slhdsa-sha2-128f-verify`, `slhdsa-shake-128f-keygen`, `slhdsa-shake-128f-sign`, `slhdsa-shake-128f-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without sha on Linux | [rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls and of the multilane hash glue, which Aeneas cannot translate, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to OpenSSL's sha256_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3 but not the SHA extensions, rind's eight-way AVX2 SHA-256 compression and four-way AVX2 SHAKE256, or on CPUs with AVX-512 F and VL its eight-way Keccak-f and SHAKE256, whose Lean proofs are over its models of the AVX2 and AVX-512 intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's HOL Light proof of that routine, of the object code rind's Linux build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600 and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean) |
 | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512bw | [rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 key generation, from the system random source or a seed, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's nine inputs, which no proof shows for every input, down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, which rind runs on CPUs with AVX2 where pyca/verified-garbage's key generation, which takes AVX-512 F, BW, and VL, does not, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tomont, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports, and rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) |
 | rind | `mlkem768-keygen`, `mlkem768-decaps` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 key generation, from the system random source or a seed, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's nine inputs, which no proof shows for every input, down to s2n-bignum's routines, mlkem-native's NEON compression, and the SHA-3 sponge, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tomont, mlkem_tobytes, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports, and rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) |
 | rind | `mlkem768-encaps` | aarch64 without sha3 | [rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 encapsulation key parsing, FIPS 203's modulus check included, and encapsulation, from the system random source, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's nine inputs, which no proof shows for every input, down to s2n-bignum's routines, mlkem-native's NEON compression, and the SHA-3 sponge, which rind runs on CPUs without the SHA-3 instructions, where pyca/verified-garbage's encapsulation does not, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tobytes, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) |
