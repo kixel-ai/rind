@@ -1,4 +1,6 @@
-import VerifiedGarbage.TCB.X86_64.Encode
+module
+public import VerifiedGarbage.TCB.X86_64.Encode
+@[expose] public section
 
 /-!
 # rind's extension of VG's x86_64 model
@@ -770,6 +772,10 @@ abbrev isa : ISA where
   push _ _ := none
   pop _ _ _ := none
   requires := Instr.requires
+  -- As VG's own models set them (`ISA.ptrEq`): Lean's pointer test at this
+  -- model's concrete code type.
+  ptrEq := withPtrEq
+  ptrEqDec := withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl)
 
 /-! ## Machine code -/
 

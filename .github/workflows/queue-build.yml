@@ -1,14 +1,15 @@
 name: Queue build
 
-# The merge queue's build of a group, on the host's self-hosted runner, and
-# rind's tests on aarch64 Linux, on the Mac mini's runner (a VM
-# admin/mac-mini-runners sets up). Only queue.yml and queue-pr.yml call it,
-# both at main. The rind-queue runner group, which holds both runners, admits
-# only this workflow at refs/heads/main, so no other workflow can reach the
-# runners, and a PR's edit to this file runs only after it lands.
+# The merge queue's build of a group, on kixel-ai's self-hosted `public`
+# runners, and rind's tests on aarch64 Linux, on its `public-linux-arm64`
+# runner (the Mac mini's VM, which dotfiles' mini/ sets up). Only queue.yml and
+# queue-pr.yml call it, both at main. Those runner groups admit only the
+# workflows on dotfiles' allowlist (nixos/modules/ci-public-workflows.nix and
+# mini/), this one at refs/heads/main among them, so no other workflow can
+# reach those runners, and a PR's edit to this file runs only after it lands.
 # queue-pr.yml's call runs on every pull request, a fork's included, so the
-# group admits those calls too: each job's `if` on the merge group is all that
-# keeps them off the runners. It uses no local action, since main's copy runs
+# groups admit those calls too: each job's `if` on the merge group and this
+# repository is all that keeps them off the runners. It uses no local action, since main's copy runs
 # against every group's tree, so a PR that moved or deleted one could not
 # land. The tree's own setup belongs in `just ci`.
 on:
@@ -25,9 +26,13 @@ jobs:
     name: Build
     # On a pull request queue-pr.yml's call reports this job's context as
     # skipped, without a runner, which satisfies the requirement there; only
-    # a merge group builds.
-    if: github.event_name == 'merge_group'
-    runs-on: [self-hosted, rind-queue]
+    # a merge group builds. GitHub's allowlist matches this called workflow,
+    # not its caller, and the `public` group is shared, so a sibling
+    # repository's merge group calling it must get no runner either.
+    if: github.repository == 'kixel-ai/rind' && github.event_name == 'merge_group'
+    # Labels alone, as kodecs' queue names its runners: with `group: public`
+    # the job never reached the group's idle runners.
+    runs-on: [self-hosted, public]
     # Below the queue's 90-minute response window, so a hung build reports
     # before the group expires.
     timeout-minutes: 60
@@ -35,8 +40,10 @@ jobs:
       BASE: ${{ github.event.merge_group.base_sha }}
       # A failure ejects the group whatever else fails, so stop at the first.
       CHECK_FAIL_FAST: 1
-      # Run the host's Rust checks and quick lints, plus the browser build
-      # when a diff touches admin/wasm-fixture/.
+      # Run the host's tests and quick lints, plus the browser build when a
+      # diff touches admin/wasm-fixture/. The rest of `rs` and the slower
+      # modules run in check.yml's nightly run, since every group waits on
+      # this build.
       CHECK_QUEUE: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,18 +56,6 @@ jobs:
         env:
           QUEST_GATE_PRIORITY: 1
         run: nix develop --command quest gate just ci "$BASE"
-      # Cargo's per-crate timings of the group's build, so a compile-time
-      # regression shows without profiling by hand. A diagnostic, so a failed
-      # upload never fails the group.
-      - name: Upload build timings
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cargo-timings
-          path: target/cargo-timings/cargo-timing-*.html
-          if-no-files-found: ignore
-          retention-days: 14
 
   # The x86_64 build above runs the tests only on x86_64, so this runs them
   # natively on aarch64, where rind runs its own assembly and dispatch, which
@@ -70,13 +65,18 @@ jobs:
   # macOS-only break two PRs make together shows first in the nightly `build`.
   linux-aarch64:
     name: Build aarch64 Linux
-    if: github.event_name == 'merge_group'
-    runs-on: [self-hosted, rind-queue-linux]
+    # The same guards as `Build`: both runner groups are shared, so a sibling
+    # repository's merge group calling this workflow must get no runner.
+    if: github.repository == 'kixel-ai/rind' && github.event_name == 'merge_group'
+    runs-on: [self-hosted, public-linux-arm64]
     timeout-minutes: 60
     env:
       BASE: ${{ github.event.merge_group.base_sha }}
       CHECK_FAIL_FAST: 1
       CHECK_MODULES: rs
+      # The tests alone, as the build above runs them. The rest of `rs`
+      # reaches aarch64 Linux only in the nightly `build`.
+      CHECK_QUEUE: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

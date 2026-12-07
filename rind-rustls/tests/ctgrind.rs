@@ -92,20 +92,40 @@ fn tls13_key_schedule() {
             unreachable!()
         };
 
-        let shared_secret = [0x42; 32];
+        // TLS 1.3's salts and Finished keys are derived secrets too.
+        let (salt, shared_secret) = ([0x24; 32], [0x42; 32]);
+        let reference = reference.hkdf_provider;
+        let expected_early = reference
+            .extract_from_zero_ikm(Some(&salt))
+            .expand_block(&[b"info"]);
         let expected = reference
-            .hkdf_provider
-            .extract_from_secret(Some(b"salt"), &shared_secret)
+            .extract_from_secret(Some(&salt), &shared_secret)
             .expand_block(&[b"info"]);
+        let expected_tag = reference.hmac_sign(&expected, b"transcript");
+        let expected_traffic = reference
+            .expander_for_okm(&expected)
+            .expand_block(&[b"traffic"]);
 
+        secret(&salt);
         secret(&shared_secret);
-        let okm = suite
-            .hkdf_provider
-            .extract_from_secret(Some(b"salt"), &shared_secret)
+        let hkdf = suite.hkdf_provider;
+        let early = hkdf
+            .extract_from_zero_ikm(Some(&salt))
             .expand_block(&[b"info"]);
+        let okm = hkdf
+            .extract_from_secret(Some(&salt), &shared_secret)
+            .expand_block(&[b"info"]);
+        let tag = hkdf.hmac_sign(&okm, b"transcript");
+        let traffic = hkdf.expander_for_okm(&okm).expand_block(&[b"traffic"]);
 
+        public(early.as_ref());
         public(okm.as_ref());
+        public(tag.as_ref());
+        public(traffic.as_ref());
+        assert_eq!(early.as_ref(), expected_early.as_ref());
         assert_eq!(okm.as_ref(), expected.as_ref());
+        assert_eq!(tag.as_ref(), expected_tag.as_ref());
+        assert_eq!(traffic.as_ref(), expected_traffic.as_ref());
     }
 }
 
@@ -249,6 +269,23 @@ fn quic_protection() {
         let opened = recv
             .packet
             .decrypt_in_place(7, header, &mut sealed)
+            .unwrap();
+        public(opened);
+        assert_eq!(opened, b"payload", "{label:?}");
+
+        // Multipath QUIC's per-path nonce, on a path other than 0.
+        let mut packet = *b"payload";
+        let tag = send
+            .packet
+            .encrypt_in_place_for_path(3, 7, header, &mut packet)
+            .unwrap();
+        public(&packet);
+        public(tag.as_ref());
+
+        let mut sealed = [&packet[..], tag.as_ref()].concat();
+        let opened = recv
+            .packet
+            .decrypt_in_place_for_path(3, 7, header, &mut sealed)
             .unwrap();
         public(opened);
         assert_eq!(opened, b"payload", "{label:?}");

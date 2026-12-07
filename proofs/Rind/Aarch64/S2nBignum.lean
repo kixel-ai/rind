@@ -1,9 +1,11 @@
-import Rind.Aarch64.Funs
-import Rind.Spec
-import Rind.Ed25519
-import Rind.Keccak
-import Rind.Nist
-import Rind.S2nGcm
+module
+public import Rind.Aarch64.Funs
+public import Rind.Spec
+public import Rind.Ed25519
+public import Rind.Keccak
+public import Rind.Nist
+public import Rind.S2nGcm
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -87,6 +89,88 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 axiom bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
     low.aarch64.bignum_mod_n25519.bignum_mod_n25519 z x ⦃ r =>
       wordsNat r.val = wordsNat x.val % n25519 ⦄
+
+/-- `BIGNUM_ADD_P25519_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p25519.ml#L118 -/
+@[step]
+axiom bignum_add_p25519_spec (z x y : Std.Array U64 4#usize) :
+    low.aarch64.bignum_add_p25519.bignum_add_p25519 z x y ⦃ r =>
+      wordsNat x.val < p25519 → wordsNat y.val < p25519 →
+      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p25519 ⦄
+
+/-- `BIGNUM_SUB_P25519_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sub_p25519.ml#L109 -/
+@[step]
+axiom bignum_sub_p25519_spec (z x y : Std.Array U64 4#usize) :
+    low.aarch64.bignum_sub_p25519.bignum_sub_p25519 z x y ⦃ r =>
+      wordsNat x.val < p25519 → wordsNat y.val < p25519 →
+      (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % p25519 ⦄
+
+/-- `BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sqr_p25519_alt.ml#L257 -/
+@[step]
+axiom bignum_sqr_p25519_spec (z x : Std.Array U64 4#usize) :
+    low.aarch64.bignum_sqr_p25519.bignum_sqr_p25519 z x ⦃ r =>
+      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄
+
+/-- `BIGNUM_ADD_P521_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p521.ml#L157 -/
+@[step]
+axiom bignum_add_p521_spec (z x y : Std.Array U64 9#usize) :
+    low.aarch64.bignum_add_p521.bignum_add_p521 z x y ⦃ r =>
+      wordsNat x.val < p521 → wordsNat y.val < p521 →
+      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p521 ⦄
+
+/-- `BIGNUM_NEG_P521_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p521.ml#L114 -/
+@[step]
+axiom bignum_neg_p521_spec (z x : Std.Array U64 9#usize) :
+    low.aarch64.bignum_neg_p521.bignum_neg_p521 z x ⦃ r =>
+      wordsNat x.val ≤ p521 → wordsNat r.val = (p521 - wordsNat x.val) % p521 ⦄
+
+/-- `BIGNUM_INV_P521_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p521.ml#L3530 -/
+@[step]
+axiom bignum_inv_p521_spec (z x : Std.Array U64 9#usize) :
+    low.aarch64.bignum_inv_p521.bignum_inv_p521 z x ⦃ r =>
+      wordsNat x.val < p521 → wordsNat r.val = nist.inv p521 (wordsNat x.val) ⦄
+
+/-- `BIGNUM_MUL_P521_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mul_p521_alt.ml#L659 -/
+@[step]
+axiom bignum_mul_p521_spec (z x y : Std.Array U64 9#usize) :
+    low.aarch64.bignum_mul_p521.bignum_mul_p521 z x y ⦃ r =>
+      wordsNat x.val < p521 → wordsNat y.val < p521 →
+      wordsNat r.val = wordsNat x.val * wordsNat y.val % p521 ⦄
+
+/-- `BIGNUM_SQR_P521_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sqr_p521_alt.ml#L485 -/
+@[step]
+axiom bignum_sqr_p521_spec (z x : Std.Array U64 9#usize) :
+    low.aarch64.bignum_sqr_p521.bignum_sqr_p521 z x ⦃ r =>
+      wordsNat x.val < p521 → wordsNat r.val = wordsNat x.val ^ 2 % p521 ⦄
+
+/-- `BIGNUM_MOD_N521_9_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mod_n521_9.ml#L250 -/
+@[step]
+axiom bignum_mod_n521_spec (z x : Std.Array U64 9#usize) :
+    low.aarch64.bignum_mod_n521.bignum_mod_n521 z x ⦃ r =>
+      wordsNat r.val = wordsNat x.val % n521 ⦄
+
+/-- `P521_JADD_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jadd_alt.ml#L6643 -/
+@[step]
+axiom p521_jadd_spec (z x y : Std.Array U64 27#usize) :
+    low.aarch64.p521_jadd.p521_jadd z x y ⦃ r =>
+      ∀ P Q, p521Represents P x.val → p521Represents Q y.val →
+      (P = Q → Q = none) → p521Represents (nist.add p521 P Q) r.val ⦄
+
+/-- `P521_JDOUBLE_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jdouble_alt.ml#L4616 -/
+@[step]
+axiom p521_jdouble_spec (z x : Std.Array U64 27#usize) :
+    low.aarch64.p521_jdouble.p521_jdouble z x ⦃ r =>
+      ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄
 
 /-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p25519.ml#L90 -/
@@ -392,6 +476,17 @@ axiom bignum_modinv_spec (z a b w : Slice U64) (ha : a.length = z.length)
         (Nat.Coprime (wordsNat a.val) (wordsNat b.val) → wordsNat b.val % 2 = 1 → wordsNat b.val ≠ 1 →
           wordsNat r.1.val < wordsNat b.val ∧ wordsNat a.val * wordsNat r.1.val % wordsNat b.val = 1) ⦄
 
+/-- `BIGNUM_MODSUB_SUBROUTINE_CORRECT`, whose `rem` is Euclidean, as Lean's
+`Int` `%` is,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modsub.ml#L261 -/
+@[step]
+axiom bignum_modsub_spec (z x y m : Slice U64) (hx : x.length = z.length)
+    (hy : y.length = z.length) (hm : m.length = z.length)
+    (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
+    low.aarch64.bignum_modsub.bignum_modsub z x y m ⦃ r =>
+      r.length = z.length ∧
+        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄
+
 /-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1248 bytes,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459 -/
 @[step]
@@ -613,9 +708,10 @@ def NoCurveIfma : Prop := CurveIfma none
 s2n-bignum's routines and rind's glue, as on x86_64 where `NoAvxIfma` holds. -/
 def NoAvxIfma : Prop := low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok none
 
-/-- `CurveIfma o` alone: x86_64's X25519 agreement also assumes `NoAvxIfma`
-where `o` is `none`, but every aarch64 CPU runs s2n-bignum's ladder whatever
-either check returns, so aarch64's agreement needs nothing about AVX-IFMA. -/
+/-- `CurveIfma o` alone: x86_64's X25519 agreement also reads the AVX-IFMA
+check where `o` is `none`, but every aarch64 CPU runs s2n-bignum's ladder
+whatever either check returns, so aarch64's agreement needs nothing about
+AVX-IFMA. -/
 def CurveIfmaLadder (o : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Prop :=
   CurveIfma o
 
@@ -653,5 +749,13 @@ theorem new_secret_spec (h : Runs) : low.entry.Entry.new_secret ⦃ _ => True �
 theorem new_public_spec (h : Runs) : low.entry.Entry.new_public ⦃ _ => True ⦄ := by
   obtain ⟨-, ⟨e, he⟩⟩ := h
   simp [he]
+
+/-- `P521_JMIXADD_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jmixadd_alt.ml#L4838 -/
+@[step]
+axiom p521_jmixadd_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
+    low.aarch64.p521_jmixadd.p521_jmixadd z x y ⦃ r =>
+      ∀ P Q, p521Represents P x.val → p521Affine Q y.val → P ≠ Q →
+        p521Represents (nist.add p521 P Q) r.val ⦄
 
 end rind.aarch64

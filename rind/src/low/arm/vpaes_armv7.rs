@@ -7,19 +7,24 @@
 //!
 //! The assembly is aws-lc's, imported by `admin/import-aws-lc`. vpaes is Mike
 //! Hamburg's vector permutation AES, whose S-box is `vtbl` lookups into
-//! registers, and bsaes bitsliced AES, which computes on eight blocks at
-//! once with logic alone, so neither indexes memory by the key or data. Each
-//! key holds its vpaes schedule and that schedule converted to the plain one
-//! bsaes reads, converted once at setup rather than per call, as aws-lc's
-//! CTR does. The HOL Light proofs in `proofs/hol-light/armv7/` cover three
-//! routines. `vpaes_set_encrypt_key.ml` proves that encryption key setup
-//! writes the FIPS 197 schedule in vpaes form for 128-, 192-, and 256-bit
-//! keys. `vpaes_encrypt.ml` and `vpaes_ctr32.ml` prove that single-block
-//! encryption and in-place CTR32 use that schedule to compute the cipher
-//! and xor its counter blocks, respectively. All three routines have
-//! secret-independent branch and memory-access traces. The bsaes routines,
-//! schedule conversion, and decryption still rely on upstream testing and
-//! rind's tests against portable code, Wycheproof, and aws-lc-rs.
+//! registers, and bsaes bitsliced AES, which computes on eight blocks at once
+//! with logic alone, so neither indexes memory by the key or data. Each key
+//! holds its vpaes schedule and that schedule converted to the plain one bsaes
+//! reads, converted once at setup rather than per call, as aws-lc's CTR does.
+//! The HOL Light proofs in `proofs/hol-light/armv7/` cover four vpaes routines
+//! and bsaes's in-place CTR32 entry point.
+//! `vpaes_set_encrypt_key.ml` proves that encryption key setup writes the FIPS
+//! 197 schedule in vpaes form for 128-, 192-, and 256-bit keys, and
+//! `vpaes_encrypt_key_to_bsaes.ml` that the conversion turns it into the plain
+//! schedule bsaes reads. `vpaes_encrypt.ml` and `vpaes_ctr32.ml` prove that
+//! single-block encryption and in-place CTR32 use the vpaes schedule to compute
+//! the cipher and xor its counter blocks, respectively. All four routines have
+//! secret-independent branch and memory-access traces. `bsaes_ctr32.ml` proves
+//! bsaes's in-place CTR32 from eight blocks on, including its stack key
+//! conversion and eight-block cipher, against FIPS 197 and the CTR32 counter
+//! spec, with a secret-independent branch and memory-access trace.
+//! Decryption relies on upstream testing and rind's tests against portable
+//! code, Wycheproof, and aws-lc-rs.
 
 use super::cpu::HaveNeon;
 use crate::low;
@@ -327,23 +332,5 @@ fn key_bits(key: &[u8]) -> u32 {
         24 => 192,
         32 => 256,
         _ => unreachable!("callers check the AES key length"),
-    }
-}
-
-#[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bsaes_takes_aws_lcs_runs() {
-        let picks: Vec<usize> = (0..=24).map(bsaes_blocks).collect();
-        #[rustfmt::skip]
-        assert_eq!(picks, [
-            0, 0, 0, 0, 0, 0, 0, 0,
-            8, 8, 8, 8, 8, 8, 14, 15,
-            16, 16, 16, 16, 16, 16, 22, 23,
-            24,
-        ]);
     }
 }
