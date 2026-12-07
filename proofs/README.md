@@ -414,8 +414,17 @@ those inputs, in any worktree, restores in under a second.
   pointer and caller's return address. Two calls to the same routine
   agreeing on these inputs emit identical traces, including the aligned
   NEON frame accesses, the pop's stack read and the final jump destination.
-  These trace theorems do not assert `memaccess_inbounds` over the code,
-  state, message and frame regions.
+  The integer and NEON routines' traces hold conditional accesses: the
+  integer routine's `ldreq r3, [sp, #0x40]`, and the NEON routine's
+  `strne r1, [sp, #0x44]`, `ldrne r2, [sp]` and `ldreq sp, [sp, #0x4c]`,
+  each recorded with length zero when skipped. So
+  `SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_SAFE` and
+  `SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_SAFE` bound those traces with
+  `memaccess_inbounds`: every load stays inside the 112 or 136 bytes below
+  the stack pointer, the state, the message, K256 with its terminator, or
+  the NEON routine's literal, and every store inside the stack region or
+  the state. The crypto extension routine has no conditional access, and
+  its trace carries no such bound.
   `Rind/Armv7/Sha256Entry.lean` restates the three about
   `sha256_compress_hw`, `sha256_compress_neon`, and `sha256_compress_nohw`,
   and proves that the Rust block dispatch computes the FIPS 180-4 block
