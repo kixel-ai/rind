@@ -429,19 +429,16 @@ class Verified(unittest.TestCase):
     def test_checked_in_table_loads(self):
         br.load_verified()
 
-    def test_zen4_earns_the_chacha20poly1305_tick_only_from_800_bytes(self):
+    def test_x86_ifma_chacha20poly1305_has_full_proof_at_long_report_sizes(self):
         ifma = {"avx": 1, "avx2": 1, "avx512f": 1, "avx512vl": 1, "avx512ifma": 1}
         table = br.load_verified()
-        for zen4, rows in [
-            (0, ["chacha20poly1305/32B", "chacha20poly1305/1350B", "xchacha20poly1305/16KB"]),
-            (1, ["chacha20poly1305/1350B", "chacha20poly1305/16KB", "xchacha20poly1305/1350B"]),
-        ]:
-            h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {"zen4": zen4}}}
-            for row in rows:
-                self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), "full", (zen4, row))
-        # Below 800 bytes on Zen 4, only the glue's proof holds.
-        h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {"zen4": 1}}}
-        self.assertEqual(br.status_of(br.proof_for(table, "rind", "chacha20poly1305/32B", h)), "partial")
+        for cpu in ["intel", "zen4", "zen5"]:
+            h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {cpu: 1}}}
+            for aead in ["chacha20poly1305", "xchacha20poly1305"]:
+                for size, status in [("32B", "partial"), ("1350B", "full"), ("16KB", "full")]:
+                    row = f"{aead}/{size}"
+                    with self.subTest(cpu=cpu, row=row):
+                        self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
     def test_aarch64_sha512_without_sha3_rests_on_an_assumption(self):
         table = br.load_verified()
