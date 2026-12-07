@@ -1402,10 +1402,13 @@ none, do not.
   double round wherever the programs run them on blocks one at a time, with
   their registers as parameters: `colSse` and `diagSse` on one block's rows
   in four `xmm` registers, and `colAvx2` and `diagAvx2` on two blocks', one
-  in each 128-bit lane of four `ymm` registers. The rounds of the main
-  loops and the AVX2 512-byte tails, which interleave four register groups
-  (four blocks with SSE4.1, eight with AVX2) and Poly1305 an instruction at
-  a time, stay unnamed. `ChaCha20Poly1305Lanes` states the quarter round on
+  in each 128-bit lane of four `ymm` registers. It names the halves on four
+  register groups (four blocks with SSE4.1, eight with AVX2, an instruction
+  to each group in turn) as fixed lists, `col4Sse`, `diag4Sse`, `col4Avx2`,
+  and `diag4Avx2`, where they run whole, in the seals' init rounds and the
+  first round of the AVX2 seal's main loop; the main
+  loops and the AVX2 512-byte tails spread Poly1305's instructions among
+  theirs, so there they stay unnamed. `ChaCha20Poly1305Lanes` states the quarter round on
   four rows as VG's `paddd`, `pxor`, `pshufb`, `pslld`, and `psrld` compute
   it (`qrV`), the masks and the shift pairs rotating each 32-bit word
   (`rotV`), and proves that a half then the rows turned by `palignr`
@@ -1421,6 +1424,24 @@ none, do not.
   register but `r10`, and no memory (`vec_*_iter`, `frame_iter`). They assume the
   constants' `pshufb` masks readable at their addresses (`Masks`,
   `MasksY`), which the whole program's proof will discharge from the static.
+
+- `Rind/X86_64/ChaCha20Poly1305Rounds4.lean`: the halves on four register
+  groups. Every register holds a row, so the last group's third row goes to
+  the frame at `rbp+80` (SSE4.1) or `rbp+128` (AVX2) while `xmm8` holds a
+  mask or a rotation's scratch. `col4Sse_eq` to `diag4Avx2_eq` run each
+  once: each group's rows become `colV` or `diagV` of theirs (`quad`), the
+  slot holds that third row before it is turned, and nothing else changes
+  but, with AVX2, every vector register's bits above 255, which clear; they
+  assume the slot aligned, writable, and apart from the masks (`Spill`,
+  `SpillY`). A store's state is named (`withMem`) and pushed under the
+  register writes, so a run's terms grow linearly with its length, and the
+  AVX2 halves run in pieces (the spill, two `stepY` halves of the quarter
+  round, and `tailY`'s reload and turns), since the kernel ran out of memory
+  checking either in one run. `initRoundsSse_loop` and `initRoundsAvx2_loop`
+  are the seals' init rounds, ten double rounds on four and eight blocks,
+  which leave `innerBlock^[10]` of every block in its rows (`rows_*_iter`),
+  and change no general-purpose register but `r10`, no static, and no memory
+  but the slot (`frame_*_iter`).
 
 ### The AVX-IFMA re-encoding
 
