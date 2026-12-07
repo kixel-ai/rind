@@ -124,18 +124,18 @@ theorem last_one_block (ENC : Bool) (s : S) (h : Quad32)
     let ct := reverseBytesQuad32 (if ENC then ciphered else input)
     ∃ out trace, execBlock I (xorOneBlock ENC ++ EncUpdate.ghashMulOneVecUnreduced ++ EncUpdate.reduction) s =
         some (out, trace) ∧ Keeps s out ∧
-      out.vg.mem = s.vg.mem.writeW (s.vg.gpr .rsi) ciphered ∧
+      out.vg.mem = s.vg.mem.writeW (s.vg.gpr .rsi) ciphered ∧ (∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i) ∧
       toPoly (out.vg.lane .xmm1 0) =
         toPoly (foldLane (s.vg.lane .xmm5 0) (s.vg.lane .xmm6 0) (s.vg.lane .xmm7 0) ^^^
           foldLane (s.vg.lane .xmm5 1) (s.vg.lane .xmm6 1) (s.vg.lane .xmm7 1)) +
         ghashPoly (toPoly h) (toPoly (s.vg.lane .xmm1 0)) [toPoly ct] := by
   dsimp only
   obtain ⟨a, t, ha, ka, ma, hv, hz, hk, -, hf⟩ := xor_one_block ENC s hr hw hp hsep hm
-  obtain ⟨out, he, ke, me, hg⟩ := ghash_one_block_pending a h (s.vg.lane .xmm1 0)
+  obtain ⟨out, he, ke, me, mask, hg⟩ := ghash_one_block_pending a h (s.vg.lane .xmm1 0)
     (reverseBytesQuad32 (if ENC then s.vg.lane .xmm12 0 ^^^ s.vg.mem.readW (s.vg.gpr .rdi) 128
                                     else s.vg.mem.readW (s.vg.gpr .rdi) 128))
     (hv.trans (BitVec.xor_comm _ _)) hz (hk.trans hh)
-  refine ⟨out, t ++ [.addr 0], ?_, ka.trans ke, me.trans ma, ?_⟩
+  refine ⟨out, t ++ [.addr 0], ?_, ka.trans ke, me.trans ma, fun i => (mask i).trans (hf .xmm0 (by decide) i), ?_⟩
   · rw [List.append_assoc]
     exact execBlock_app ha he
   · simpa only [hf .xmm5 (by decide), hf .xmm6 (by decide), hf .xmm7 (by decide)] using hg
@@ -252,6 +252,7 @@ theorem last_two_blocks (ENC : Bool) (s : S) (h : Quad32)
     ∃ out trace, execBlock I (xorTwoBlocks ENC ++ EncUpdate.ghashMulOneVecUnreduced ++ EncUpdate.reduction) s =
         some (out, trace) ∧ Keeps s out ∧
       out.vg.mem = s.vg.mem.writeW (s.vg.gpr .rsi) (ciphered 1 ++ ciphered 0) ∧
+      (∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i) ∧
       toPoly (out.vg.lane .xmm1 0) =
         toPoly (foldLane (s.vg.lane .xmm5 0) (s.vg.lane .xmm6 0) (s.vg.lane .xmm7 0) ^^^
           foldLane (s.vg.lane .xmm5 1) (s.vg.lane .xmm6 1) (s.vg.lane .xmm7 1)) +
@@ -260,9 +261,9 @@ theorem last_two_blocks (ENC : Bool) (s : S) (h : Quad32)
   obtain ⟨a, t, ha, ka, ma, hv, hf⟩ := xor_two_blocks ENC s hr hw hp hsep hm
   obtain ⟨x₀, k₀⟩ := hv 0 (by decide)
   obtain ⟨x₁, k₁⟩ := hv 1 (by decide)
-  obtain ⟨out, he, ke, me, hg⟩ := ghash_two_blocks_pending a h (s.vg.lane .xmm1 0) (ct 0) (ct 1)
+  obtain ⟨out, he, ke, me, mask, hg⟩ := ghash_two_blocks_pending a h (s.vg.lane .xmm1 0) (ct 0) (ct 1)
     (x₀.trans (BitVec.xor_comm _ _)) (by simpa only [hz, BitVec.xor_zero] using x₁) (k₀.trans hh₀) (k₁.trans hh₁)
-  refine ⟨out, t ++ [.addr 0], ?_, ka.trans ke, me.trans ma, ?_⟩
+  refine ⟨out, t ++ [.addr 0], ?_, ka.trans ke, me.trans ma, fun i => (mask i).trans (hf .xmm0 (by decide) i), ?_⟩
   · rw [List.append_assoc]
     exact execBlock_app ha he
   · simpa only [hf .xmm5 (by decide), hf .xmm6 (by decide), hf .xmm7 (by decide)] using hg
@@ -653,16 +654,16 @@ theorem last_three_blocks (ENC : Bool) (s : S) (h : Quad32)
     (hk₂ : s.vg.mem.readW (s.vg.ea (m .r8 32)) 128 = pw h 1) :
     ∃ out trace, execBlock I ((if ENC then EncUpdate.xorThreeBlocks else DecUpdate.xorThreeBlocks) ++
         EncUpdate.ghashMulOneVecUnreduced ++ EncUpdate.reduction) s = some (out, trace) ∧
-      Keeps s out ∧ out.vg.mem = tailMemory false s.vg ∧
+      Keeps s out ∧ out.vg.mem = tailMemory false s.vg ∧ (∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i) ∧
       toPoly (out.vg.lane .xmm1 0) =
         toPoly (pendingTail s.vg) +
         ghashPoly (toPoly h) (toPoly (s.vg.lane .xmm1 0))
           [toPoly (tailCt false ENC s.vg 0 0), toPoly (tailCt false ENC s.vg 0 1),
             toPoly (tailCt false ENC s.vg 1 0)] := by
-  obtain ⟨a, tr, ha, ka, ma, vals, first, _⟩ :=
+  obtain ⟨a, tr, ha, ka, ma, vals, first, outside⟩ :=
     tail_batch false ENC s hr₀ hr₁ hw₀ hw₁ hp₀ hp₁ hf hm
-  obtain ⟨out, hb, kb, mb, res⟩ := ghash_vector_pending a
-  refine ⟨out, tr ++ [.addr 0], ?_, ka.trans kb, mb.trans ma, ?_⟩
+  obtain ⟨out, hb, kb, mb, mask, res⟩ := ghash_vector_pending a
+  refine ⟨out, tr ++ [.addr 0], ?_, ka.trans kb, mb.trans ma, fun i => (mask i).trans (outside .xmm0 (by decide) i), ?_⟩
   · rw [List.append_assoc]
     exact execBlock_app ha hb
   · rw [res]
@@ -748,7 +749,7 @@ theorem tail_four_blocks (ENC : Bool) (s : S)
       simp only [toPoly_clmul, toPoly_zero', mul_zero]
     have hz : foldTerms (0#128, 0#128, 0#128) = 0#128 := by
       simp only [foldTerms, foldLane, show rind.vale.lo 0#128 = 0#64 from rfl, show swap 0#128 = 0#128 from rfl,
-        clzero, BitVec.xor_zero, BitVec.zero_xor]
+        clzero, BitVec.xor_zero]
     simp only [pendingTail, lane]
     change foldTerms (a.vg.lane .xmm5 0, a.vg.lane .xmm6 0, a.vg.lane .xmm7 0) ^^^
       foldTerms (a.vg.lane .xmm5 1, a.vg.lane .xmm6 1, a.vg.lane .xmm7 1) = _

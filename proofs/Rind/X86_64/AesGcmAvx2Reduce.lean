@@ -24,7 +24,7 @@ theorem mul_one_vec_eq :
 /-- The three unreduced schoolbook products in each lane after one pair of blocks. -/
 theorem mul_one_vec_run (s : Rind.X86_64.State) :
     ∃ out, execBlock Rind.X86_64.isa EncUpdate.ghashMulOneVecUnreduced s = some (out, []) ∧
-      Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      Keeps s out ∧ out.vg.mem = s.vg.mem ∧ (∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i) ∧
       ∀ i < 2,
         let x := s.vg.lane .xmm12 i
         let h := s.vg.lane .xmm2 i
@@ -36,7 +36,7 @@ theorem mul_one_vec_run (s : Rind.X86_64.State) :
   pick_goal 2
   · run_block [EncUpdate.ghashMulOneVecUnreduced, v]
     rfl
-  · refine ⟨by keeps, by simp only [vexec_mem], ?_⟩
+  · refine ⟨by keeps, by simp only [vexec_mem], fun i => by lanes, ?_⟩
     intro i hi
     interval_cases i <;> dsimp only <;> lanes <;> simp only [and_true]
 
@@ -74,7 +74,7 @@ theorem reduction_eq : DecUpdate.reduction = EncUpdate.reduction := rfl
 lanes' reductions in `xmm1`. -/
 theorem reduction_run (s : Rind.X86_64.State) :
     ∃ out, execBlock Rind.X86_64.isa EncUpdate.reduction s = some (out, [.addr 0]) ∧
-      Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      Keeps s out ∧ out.vg.mem = s.vg.mem ∧ (∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i) ∧
       out.vg.lane .xmm1 0 =
         reduceModel (s.vg.lane .xmm5 0)
           (s.vg.lane .xmm6 0 ^^^ s.vg.lane .xmm5 0 ^^^ s.vg.lane .xmm7 0) (s.vg.lane .xmm7 0) ^^^
@@ -84,7 +84,7 @@ theorem reduction_run (s : Rind.X86_64.State) :
   pick_goal 2
   · run_block [EncUpdate.reduction, v, gfpoly_eq]
     rfl
-  · refine ⟨by keeps, by simp only [vexec_mem, setV_mem], ?_⟩
+  · refine ⟨by keeps, by simp only [vexec_mem, setV_mem], fun i => by lanes, ?_⟩
     lanes
     rw [← foldLane_eq, ← foldLane_eq]
     exact BitVec.xor_comm _ _
@@ -103,14 +103,15 @@ theorem ghash_vector_pending (s : S) :
     ∃ out,
       execBlock Rind.X86_64.isa (EncUpdate.ghashMulOneVecUnreduced ++ EncUpdate.reduction) s =
         some (out, [.addr 0]) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      (∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i) ∧
       out.vg.lane .xmm1 0 =
         (foldLane (s.vg.lane .xmm5 0) (s.vg.lane .xmm6 0) (s.vg.lane .xmm7 0) ^^^
           foldLane (s.vg.lane .xmm5 1) (s.vg.lane .xmm6 1) (s.vg.lane .xmm7 1)) ^^^
         (mulModel (s.vg.lane .xmm12 0) (s.vg.lane .xmm2 0) ^^^
           mulModel (s.vg.lane .xmm12 1) (s.vg.lane .xmm2 1)) := by
-  obtain ⟨acc, he, keep, mem, lanesEq⟩ := mul_one_vec_run s
-  obtain ⟨out, he', keep', mem', hr⟩ := reduction_run acc
-  refine ⟨out, execBlock_app he he', keep.trans keep', mem'.trans mem, ?_⟩
+  obtain ⟨acc, he, keep, mem, mask, lanesEq⟩ := mul_one_vec_run s
+  obtain ⟨out, he', keep', mem', mask', hr⟩ := reduction_run acc
+  refine ⟨out, execBlock_app he he', keep.trans keep', mem'.trans mem, fun i => (mask' i).trans (mask i), ?_⟩
   obtain ⟨hl₀, hm₀, hh₀'⟩ := lanesEq 0 (by decide)
   obtain ⟨hl₁, hm₁, hh₁'⟩ := lanesEq 1 (by decide)
   rw [hr, ← foldLane_eq, ← foldLane_eq, hl₀, hm₀, hh₀', hl₁, hm₁, hh₁']
@@ -130,12 +131,13 @@ theorem ghash_one_block_pending (s : S) (h c x : Quad32)
     ∃ out,
       execBlock I (EncUpdate.ghashMulOneVecUnreduced ++ EncUpdate.reduction) s =
         some (out, [.addr 0]) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      (∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i) ∧
       toPoly (out.vg.lane .xmm1 0) =
         toPoly (foldLane (s.vg.lane .xmm5 0) (s.vg.lane .xmm6 0) (s.vg.lane .xmm7 0) ^^^
           foldLane (s.vg.lane .xmm5 1) (s.vg.lane .xmm6 1) (s.vg.lane .xmm7 1)) +
         ghashPoly (toPoly h) (toPoly c) [toPoly x] := by
-  obtain ⟨out, he, hk, hm, hv⟩ := ghash_vector_pending s
-  refine ⟨out, he, hk, hm, ?_⟩
+  obtain ⟨out, he, hk, hm, mask, hv⟩ := ghash_vector_pending s
+  refine ⟨out, he, hk, hm, mask, ?_⟩
   have hz' : mulModel 0#128 (s.vg.lane .xmm2 1) = 0#128 := by
     have left (a : BitVec 64) : rind.simd.clmul 0#64 a = 0#128 :=
       toPoly_inj (by rw [toPoly_clmul, toPoly_zero', zero_mul, toPoly_zero'])
@@ -154,12 +156,13 @@ theorem ghash_two_blocks_pending (s : S) (h c x y : Quad32)
     (hh₀ : s.vg.lane .xmm2 0 = pw h 2) (hh₁ : s.vg.lane .xmm2 1 = pw h 1) :
     ∃ out, execBlock I (EncUpdate.ghashMulOneVecUnreduced ++ EncUpdate.reduction) s =
         some (out, [.addr 0]) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      (∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i) ∧
       toPoly (out.vg.lane .xmm1 0) =
         toPoly (foldLane (s.vg.lane .xmm5 0) (s.vg.lane .xmm6 0) (s.vg.lane .xmm7 0) ^^^
           foldLane (s.vg.lane .xmm5 1) (s.vg.lane .xmm6 1) (s.vg.lane .xmm7 1)) +
         ghashPoly (toPoly h) (toPoly c) [toPoly x, toPoly y] := by
-  obtain ⟨out, he, hk, hm, hv⟩ := ghash_vector_pending s
-  refine ⟨out, he, hk, hm, ?_⟩
+  obtain ⟨out, he, hk, hm, mask, hv⟩ := ghash_vector_pending s
+  refine ⟨out, he, hk, hm, mask, ?_⟩
   rw [hv, hx, hy, hh₀, hh₁, toPoly_xor, toPoly_xor (mulModel _ _) (mulModel _ _),
     mul_data _ _ _ (small_gPower _ (small_toPoly h) 2) (pw_spec h 2 (by decide)),
     mul_data _ _ _ (small_gPower _ (small_toPoly h) 1) (pw_spec h 1 (by decide)), pair_ghash]
@@ -172,9 +175,10 @@ theorem ghash_two_blocks_run (s : Rind.X86_64.State) (h c x y : BitVec 128)
     ∃ out,
       execBlock Rind.X86_64.isa (EncUpdate.ghashMulOneVecUnreduced ++ EncUpdate.reduction) s =
         some (out, [.addr 0]) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      (∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i) ∧
       toPoly (out.vg.lane .xmm1 0) = ghashPoly (toPoly h) (toPoly c) [toPoly x, toPoly y] := by
-  obtain ⟨out, he, hk, hm, hg⟩ := ghash_two_blocks_pending s h c x y hx hy hh₀ hh₁
-  refine ⟨out, he, hk, hm, ?_⟩
+  obtain ⟨out, he, hk, hm, mask, hg⟩ := ghash_two_blocks_pending s h c x y hx hy hh₀ hh₁
+  refine ⟨out, he, hk, hm, mask, ?_⟩
   obtain ⟨zl₀, zm₀, zh₀⟩ := hz 0 (by decide)
   obtain ⟨zl₁, zm₁, zh₁⟩ := hz 1 (by decide)
   have hzMul : rind.simd.clmul c64 0#64 = 0#128 := by

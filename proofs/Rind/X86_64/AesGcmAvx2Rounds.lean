@@ -329,13 +329,19 @@ theorem round_loop (four : Bool) (s : S) (base : Addr) (alg : Algorithm) (ks : L
 private theorem tail_final (s : S) :
     ∃ out, execBlock I (EncUpdate.vaesencLoopTail2_1.take 2) s = some (out, []) ∧
       Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      (∀ r ∉ roundRegs false, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
       ∀ r ∈ roundRegs false, ∀ i < 2,
         out.vg.lane r i = shiftRows (subBytes (s.vg.lane r i)) ^^^ s.vg.lane .xmm10 i := by
   refine ⟨?_, ?_, ?_⟩
   pick_goal 2
   · run_block [EncUpdate.vaesencLoopTail2_1, v, List.take_succ_cons, List.take_zero]
     rfl
-  · refine ⟨by keeps, by simp only [vexec_mem], ?_⟩
+  · refine ⟨by keeps, by simp only [vexec_mem], ?_, ?_⟩
+    · intro r hr i
+      simp only [roundRegs, Bool.false_eq_true, ite_false, List.append_nil, List.mem_cons, List.not_mem_nil,
+        or_false, not_or] at hr
+      obtain ⟨h₁₂, h₁₃⟩ := hr
+      lanes
     intro r hr i hi
     simp [roundRegs] at hr
     rcases hr with rfl | rfl <;> interval_cases i <;>
@@ -353,13 +359,18 @@ theorem tail_cipher (s : S) (base : Addr) (alg : Algorithm) (ks : List Quad32)
     ∃ out, Exec I (.seq (.loop (.block EncUpdate.vaesencLoopTail2) (.vg .ne))
         (.block (EncUpdate.vaesencLoopTail2_1.take 2))) s
         (loopTrace (fun j => [.addr (roundAddr base (j + 1))]) 1 0 (nr alg - 2)) out ∧
-      out.vg.mem = s.vg.mem ∧
+      out.vg.gpr .rax = roundAddr base (nr alg) ∧ (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo ∧
+      (∀ r ∉ .xmm2 :: roundRegs false, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
       ∀ r ∈ roundRegs false, ∀ i < 2, out.vg.lane r i = evalCipher alg (input r i) ks := by
-  obtain ⟨st, hx, -, -, hm, -, -, -, -, ho, hr⟩ := round_loop false s base alg ks hfirst hlast hread hkey
+  obtain ⟨st, hx, ax, gp, hm, rd, wr, mx, lo, ho, hr⟩ := round_loop false s base alg ks hfirst hlast hread hkey
   rw [tail_round_bodies.2.1] at hx
-  obtain ⟨out, hdone, -, hm', hl⟩ := tail_final st
+  obtain ⟨out, hdone, k, hm', fo, hl⟩ := tail_final st
   refine ⟨out, by simpa only [List.append_nil] using Exec.seq hx (Exec.block hdone),
-    hm'.trans hm, ?_⟩
+    by rw [k.gpr, ax], fun r h => by rw [k.gpr, gp r h], hm'.trans hm, k.rd.trans rd, k.wr.trans wr,
+    k.mxcsr.trans mx, k.lo.trans lo, fun r h i => by
+      rw [fo r (fun h' => h (List.mem_cons_of_mem _ h')) i, ho r h i], ?_⟩
   intro r hreg i hi
   rw [hl r hreg i hi, hr r hreg i hi, hinit r hreg i hi, ho .xmm10 (by decide) i, hkeyLast i hi]
   rfl

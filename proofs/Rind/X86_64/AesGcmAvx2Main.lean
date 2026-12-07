@@ -41,17 +41,26 @@ structure Entry (s : S) (buf : Addr) (len : Nat) (base : Addr) (alg : Algorithm)
   ctr : ∀ i < 2, s.vg.lane .xmm11 i = inc32 icb i
   acc₁ : s.vg.lane .xmm1 1 = 0
   region : InRegions s.vg.wr buf len
-  table : ∀ k < 6, InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r9 (bulkOffset k))) 32
-  tableOff : ∀ k < 6,
-    ∃ o, s.vg.ea (m .r9 (bulkOffset k)) = buf + BitVec.ofNat 64 o ∧ len ≤ o ∧ o + 32 ≤ 2 ^ 64
+  table : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .r9) 192
+  tableOff : ∃ o, s.vg.gpr .r9 = buf + BitVec.ofNat 64 o ∧ len ≤ o ∧ o + 192 ≤ 2 ^ 64
   halves : ∀ i < 2, ∀ k < 4,
     let p := pairLane s.vg .r9 (bulkOffset k) i
     (if k < 2 then
       if k = 0 then lo (pairLane s.vg .r9 128 i) else hi (pairLane s.vg .r9 128 i)
     else
       if k = 2 then lo (pairLane s.vg .r9 160 i) else hi (pairLane s.vg .r9 160 i)) = hi p ^^^ lo p
-  powers : ∀ i < 2, ∀ k < 4, pairLane s.vg .r9 (bulkOffset k) i = pw h (8 - (2 * k + i))
+  powers : ∀ j < 8, s.vg.mem.readW (s.vg.gpr .r9 + BitVec.ofNat 64 (16 * j)) 128 = pw h (8 - j)
   below : I.eval .be s = some (decide (len ≤ 127))
+
+theorem ea_r9 (g : G) (k : Nat) : g.ea (m .r9 (bulkOffset k)) = g.gpr .r9 + BitVec.ofNat 64 (32 * k) := by
+  rw [show bulkOffset k = 32 * (k : Int) from rfl, ea_pair g .r9 (g.gpr .r9) 0 k (BitVec.add_zero _).symm,
+    Nat.zero_add]
+
+theorem Entry.tableAt {s : S} {buf : Addr} {len : Nat} {base : Addr} {alg : Algorithm} {kw : List (BitVec 32)}
+    {icb h : Quad32} (E : Entry s buf len base alg kw icb h) (k : Nat) (hk : k < 6) :
+    InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r9 (bulkOffset k))) 32 := by
+  rw [ea_r9]
+  exact inRegions_sub E.table (by omega)
 
 /-- What the bulk phase keeps of the entry state `s₀`: the registers other
 than the buffer pointers, the remaining length, and the round pointer; the
@@ -124,15 +133,19 @@ theorem Entry.ctx (E : Entry s₀ buf len base alg kw icb h) (F : Frame s₀ s�
   · intro i hi; rw [l .xmm10 (by decide)]; exact E.keyLast i hi
   · intro i hi; rw [l .xmm0 (by decide)]; exact E.mask i hi
   · rw [F.wr]; exact E.region
-  · intro k hk; rw [F.rd, F.wr, e9]; exact E.table k (by omega)
-  · intro k hk; rw [e9]; exact E.tableOff k (by omega)
+  · intro k hk; rw [F.rd, F.wr, e9]; exact E.tableAt k (by omega)
+  · intro k hk
+    obtain ⟨o, ho, hl, hb⟩ := E.tableOff
+    refine ⟨o + 32 * k, ?_, by omega, by omega⟩
+    rw [e9, ea_r9, ho, BitVec.add_assoc, BitVec.ofNat_add_ofNat]
   · intro i hi k hk
     have hp := E.halves i hi k hk
     simp only [(h78 i hi).1, (h78 i hi).2, e9]
     exact hp
   · intro i hi k hk
-    rw [e9]
-    exact E.powers i hi k hk
+    rw [e9, readW256_lane _ _ _ hi, ea_r9, BitVec.add_assoc, BitVec.ofNat_add_ofNat,
+      show 32 * k + 16 * i = 16 * (2 * k + i) by ring]
+    exact E.powers _ (by omega)
 
 /-- The decrypting kernel's passes leave the bulk phase's result. -/
 theorem Pass.bulk (hs : Pass false s₁ s₀.vg.mem buf len alg kw icb h (s₀.vg.lane .xmm1 0) t s)
@@ -221,7 +234,7 @@ theorem bulk (ENC : Bool) (s : S) (buf base : Addr) (len : Nat) (alg : Algorithm
     cases ENC <;> exact Exec.iteT hb (Exec.block rfl)
   have hb : I.eval .be s = some false := by rw [E.below]; simpa using hshort
   have r9 (k : Nat) (hk : k = 4 ∨ k = 5) :
-      InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r9 (bulkOffset k))) 32 := E.table k (by omega)
+      InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r9 (bulkOffset k))) 32 := E.tableAt k (by omega)
   cases ENC with
   | true =>
     obtain ⟨a, b, s₁, t₁, t₂, t₃, x₁, x₂, x₃, P, _, g₁, rd₁, wr₁, mx₁, lo₁, l₁, h78, cond⟩ :=
