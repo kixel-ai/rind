@@ -22,7 +22,7 @@ schedule, chaining value, and data. `check` (`Rind/X86_64/Taint.lean`) shows
 it in a computation the kernel checks.
 
 That it computes CBC decryption, `Rind.Spec.Cbc.aesDecryptInvContract`, is
-not yet proven.
+`Rind.X86_64.AesCbcVaes.correct` (`Rind/X86_64/AesCbcVaesCorrect.lean`).
 -/
 
 namespace rind.x86_64.aescbcvaesasm

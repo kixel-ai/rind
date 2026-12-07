@@ -1205,8 +1205,9 @@ none, do not.
   `admin/aes-cbc-vaes` writes to `low::x86_64::aes_cbc::aes_cbc_decrypt_vaes`
   as bytes, takes the same branches and addresses for any two states that
   agree on its six arguments and the stack pointer, whatever the key
-  schedule, chaining value, and data: `check` accepts the program. That it
-  meets `Rind.Spec.Cbc.aesDecryptInvContract` is not yet proven.
+  schedule, chaining value, and data: `check` accepts the program.
+  `Rind/X86_64/AesCbcVaesCorrect.lean`'s `correct` proves it meets
+  `Rind.Spec.Cbc.aesDecryptInvContract`.
 
 - `Rind/X86_64/AesGcmAvx512Asm.lean`: the same of rind's copies of
   BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
@@ -2711,10 +2712,15 @@ theorems of aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt`,
 in `hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml` and
 `hol-light/x86_64/aes_hw_cbc_encrypt.ml`. Those are of the Linux build's
 objects, so the theorems that run a mode take `AesModesBuild`, which is
-`LinuxBuild` on x86_64 and `True` on aarch64. On x86_64 the CTR theorems also
-take `RunsAwsLcCtr`, and the CBC decryption ones `RunsAwsLcCbc`: that the CPU
-check finds no VAES, so they cover only CPUs that run aws-lc's routines. With
-VAES, CTR from four blocks and CBC decryption from sixteen run unproven code.
+`LinuxBuild` on x86_64 and `True` on aarch64. With AVX2 and VAES, CTR from
+four blocks runs pyca/verified-garbage's `vg_aes_ctr_vaes`, whose theorem
+`Rind/X86_64/VgAesCtr.lean`'s `vg_aes_ctr_vaes_spec` restates, splitting each
+call where the 32-bit counter wraps; and CBC decryption from sixteen runs
+rind's `aes_cbc_decrypt_vaes`, which `Rind/X86_64/AesCbcVaesCorrect.lean`
+proves meets `Rind.Spec.Cbc.aesDecryptInvContract` and
+`Rind/X86_64/AesCbcVaesFfi.lean` binds to its Rust call. The CPU checks that
+pick either path are opaque in `Rind/X86_64/AesModesCpu.lean`, so the theorems
+hold on every CPU with AES-NI.
 
 AES key wrap on both targets, from `key_wrap::AesKek` to the block cipher and
 its inverse, in `Rind/<Arch>/AesKw.lean`, against `Rind/AesKw.lean`'s SP 800-38F
