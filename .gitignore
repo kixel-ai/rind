@@ -97,6 +97,8 @@ proofs/Rind/Aarch64/MlDsaSignFips.lean
 proofs/Rind/Aarch64/MlDsaSignApi.lean
 proofs/Rind/Aarch64/SlhDsaAddress.lean
 proofs/Rind/Aarch64/SlhDsaDigits.lean
+proofs/Rind/Aarch64/SlhDsaHash.lean
+proofs/Rind/Aarch64/SlhDsaVerify.lean
 proofs/Rind/Portable/QuicDispatch.lean
 proofs/Rind/Portable/DigestAlgorithm.lean
 proofs/Rind/Portable/DigestDispatch.lean
