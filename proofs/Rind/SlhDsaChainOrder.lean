@@ -48,7 +48,7 @@ theorem pos_lt (t : Nat → Nat) (L c : Nat) (hc : c < L) : pos t L c < L := by
   omega
 
 /-- A chain taking fewer steps, or as many from a later index, lands later. -/
-theorem pos_lt_pos (t : Nat → Nat) (L c c' : Nat) (hc : c < L) (hc' : c' < L)
+theorem pos_lt_pos (t : Nat → Nat) (L c c' : Nat) (hc : c < L)
     (h : t c' < t c ∨ (t c' = t c ∧ c < c')) : pos t L c < pos t L c' := by
   unfold pos
   rcases h with h | ⟨h, hlt⟩
@@ -92,11 +92,11 @@ theorem pos_injective (t : Nat → Nat) (L c c' : Nat) (hc : c < L) (hc' : c' < 
     (h : pos t L c = pos t L c') : c = c' := by
   by_contra hne
   rcases Nat.lt_trichotomy (t c) (t c') with hlt | heq | hgt
-  · have := pos_lt_pos t L c' c hc' hc (Or.inl hlt); omega
+  · have := pos_lt_pos t L c' c hc' (Or.inl hlt); omega
   · rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-    · have := pos_lt_pos t L c c' hc hc' (Or.inr ⟨heq.symm, hlt⟩); omega
-    · have := pos_lt_pos t L c' c hc' hc (Or.inr ⟨heq, hgt⟩); omega
-  · have := pos_lt_pos t L c c' hc hc' (Or.inl hgt); omega
+    · have := pos_lt_pos t L c c' hc (Or.inr ⟨heq.symm, hlt⟩); omega
+    · have := pos_lt_pos t L c' c hc' (Or.inr ⟨heq, hgt⟩); omega
+  · have := pos_lt_pos t L c c' hc (Or.inl hgt); omega
 
 /-- Every position below `L` holds a chain. -/
 theorem pos_surjective (t : Nat → Nat) (L p : Nat) (hp : p < L) : ∃ c < L, pos t L c = p := by
@@ -114,10 +114,10 @@ theorem pos_surjective (t : Nat → Nat) (L p : Nat) (hp : p < L) : ∃ c < L, p
   exact this
 
 /-- Later positions hold chains taking no more steps. -/
-theorem steps_antitone (t : Nat → Nat) (L c c' : Nat) (hc : c < L) (hc' : c' < L)
+theorem steps_antitone (t : Nat → Nat) (L c c' : Nat) (hc' : c' < L)
     (h : pos t L c < pos t L c') : t c' ≤ t c := by
   by_contra hlt
-  have := pos_lt_pos t L c' c hc' hc (Or.inl (by omega))
+  have := pos_lt_pos t L c' c hc' (Or.inl (by omega))
   omega
 
 /-- The chains of `L` that take at least `s` steps. -/

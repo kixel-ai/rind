@@ -100,6 +100,7 @@ proofs/Rind/Aarch64/SlhDsaDigits.lean
 proofs/Rind/Aarch64/SlhDsaHash.lean
 proofs/Rind/Aarch64/SlhDsaVerify.lean
 proofs/Rind/Aarch64/SlhDsaChains.lean
+proofs/Rind/Aarch64/SlhDsaHt.lean
 proofs/Rind/Portable/QuicDispatch.lean
 proofs/Rind/Portable/DigestAlgorithm.lean
 proofs/Rind/Portable/DigestDispatch.lean

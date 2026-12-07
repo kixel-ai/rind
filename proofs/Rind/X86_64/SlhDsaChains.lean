@@ -790,7 +790,7 @@ private theorem HashInv.next (C : Chains) (order : Std.Array Usize 67#usize) (ho
         C.steps order.val[first.val + j]!.val := by
       by_cases hjl : j = act1.val - 1
       · rw [hjl, show first.val + (act1.val - 1) = first.val + act1.val - 1 by omega]
-      · apply steps_antitone C.steps C.L _ _ (hord _ hpj).1 (hord _ hp).1
+      · apply steps_antitone C.steps C.L _ _ (hord _ hp).1
         rw [(hord _ hpj).2, (hord _ hp).2]
         omega
     omega
@@ -1033,6 +1033,17 @@ theorem wotsPkFromSig_eq (P : Params) (sig M pkSeed ADRS : List Byte) :
         (getKeyPairAddress ADRS))
         (pkChains P sig M pkSeed ADRS) := rfl
 
+/-- A chain sets its hash address before each hash. -/
+theorem chain_adrs (P : Params) (X : List Byte) (i s : Nat) (pkSeed : List Byte)
+    (l t ty kp c h h' : Nat) :
+    chain P X i s pkSeed (adrs l t ty kp c h) = chain P X i s pkSeed (adrs l t ty kp c h') := by
+  simp only [chain, setHashAddress_adrs]
+
+/-- Algorithm 8's chains set their chain and hash addresses. -/
+theorem pkChains_adrs (P : Params) (sig M pkSeed : List Byte) (l t ty kp c i c' i' : Nat) :
+    pkChains P sig M pkSeed (adrs l t ty kp c i) = pkChains P sig M pkSeed (adrs l t ty kp c' i') := by
+  simp only [pkChains, setChainAddress_adrs, chain, setHashAddress_adrs]
+
 private theorem wotsMsg_take (P : Params) (M : List Byte) (hn : P.n ≤ M.length) (hlen : P.len2 = 3) :
     wotsMsg P (M.take P.n) = wotsMsg P M := by
   rw [wotsMsg_nibbles P M hn hlen, wotsMsg_nibbles P (M.take P.n) (by simp; omega) hlen,
@@ -1059,6 +1070,7 @@ theorem wots_pk_from_sig_spec {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK
     (message : Std.Array U8 32#usize) (addr : Address) (l t ty kp c h : Nat)
     (ha : bytes addr = adrs l t ty kp c h) :
     mid.slhdsa.wots_pk_from_sig inst hasher pk sig message addr ⦃ r =>
+      r.length = P.len * P.n ∧
       bv r.val = pkChains P (bv sig.val) (nodeBytes P.n message) pkSeed (adrs l t ty kp c h) ⦄ := by
   have hlen1 : P.len1 = 2 * P.n := by simp [Params.len1, Params.lgw]; omega
   have hlen2 := checksum_width P hwidths
@@ -1140,6 +1152,7 @@ theorem wots_pk_from_sig_spec {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK
     (by rw [hsig]) (fun j hj => ⟨c, h, by rw [repeat_get _ _ _ (by simpa using hj), ha]; rfl⟩)
     (fun c' hc' => by simp; rfl))
   intro r ⟨hrl, hrc⟩
+  refine ⟨hrl, ?_⟩
   have hX : ∀ c' < P.len, (chunk P.n c' (bv sig.val)).length = P.n := fun c' hc' => by
     have := mul_add_le c' P.len P.n hc'
     simp only [chunk, List.length_take, List.length_drop, bv, List.length_map]
