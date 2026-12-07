@@ -66,15 +66,15 @@ macro "phead_disch" : tactic => `(tactic| no_recover first
       | (unfold Apart; constructor <;> bv_omega)
       | bv_omega)
 
-/-- Runs the prologue's instructions but `moveSp`. -/
-syntax "phead_run" : tactic
+/-- Runs the prologue's instructions but `moveSp`, given the prologue and its `lea` of `24k`'s lemma. -/
+syntax "phead_run " "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 set_option hygiene false in
 macro_rules
-  | `(tactic| phead_run) => `(tactic|
-    simp (config := { maxSteps := 4000000 }) (disch := phead_disch) only [Rind.X86_64.Powerx5.prologue, hrsp,
+  | `(tactic| phead_run [$xs,*]) => `(tactic|
+    simp (config := { maxSteps := 4000000 }) (disch := phead_disch) only [$xs,*, hrsp,
       hrdi, hr8, hwr, hn0, execAcc_cons, execAcc_nil, store64_of, load64_of, readW_writeW_sep, Rind.X86_64.exec,
       Rind.X86_64.addrs, VG.X86_64.addrs, srcAddrs, VG.X86_64.exec, execAlu, execShift, execShift32, readSrc,
-      readSrc32, VG.X86_64.State.setReg32, shl3_32' _ k hr9 hk, lea3 k, Option.map_some,
+      readSrc32, VG.X86_64.State.setReg32, shl3_32' _ k hr9 hk, Option.map_some,
       Option.bind_some, State.ea, Rind.X86_64.Mul4x.m, Rind.X86_64.Mul4x.mx, ofInt_lit, Int.reduceNeg, Int.reduceMod,
       Int.reduceToNat, Int.reducePow, sub_sub_ofNat, sub_sub_8, sub8_sub8, mul_ofNat_one, ofNat_zero, add_zero',
       signExtend_m64, signExtend_4095, Nat.reduceAdd, Nat.reduceSub, Nat.reduceDiv, Nat.reducePow,
@@ -102,8 +102,8 @@ theorem prologue_ok (s : S) (k : Nat) (sp0 rp n0p n0' : Addr) (rest : List Regio
       s'.vg.mxcsr = s.vg.mxcsr ∧ s'.vg.xmm = s.vg.xmm ∧ s'.lo = s.lo := by
   apply ex_of_eq
   · rw [execBlock_acc]
-    phead_run
-    iterate 6 (rw [moveSp_down]; phead_run; all_goals try phead_disch)
+    phead_run [Rind.X86_64.Powerx5.prologue, lea3 k]
+    iterate 6 (rw [moveSp_down]; phead_run [lea3 k]; all_goals try phead_disch)
     rfl
   · rfl
   · simp only [gpr_setReg, gpr_setWr, gpr_setMem, gpr_arithFlags, gpr_setFlags, wr_setReg, wr_setWr, wr_setMem,
@@ -248,15 +248,24 @@ abbrev spIte : Prog I :=
   .ite (Rind.X86_64.Cond.vg .b) (.seq (.block [.align 32]) (.block Rind.X86_64.Powerx5.spAlt))
     (.block Rind.X86_64.Powerx5.spNear)
 
+/-- What `prologue_ok` gives of a prologue `pro`, as `bn_power5`'s, whose `lea` of `24k` is 32-bit, gives too. -/
+def ProOk (pro : List Rind.X86_64.Instr) (s : S) (k : Nat) (sp0 rp n0p n0' : Addr) (rest : List Region) : Prop :=
+  ∃ s', execBlock I pro s = some (s', mulx4x.prologueATrace sp0 n0p) ∧
+    s'.vg.gpr .rsp = sp0 - BitVec.ofNat 64 48 ∧ s'.vg.gpr .rax = sp0 ∧ s'.vg.gpr .r8 = n0' ∧
+    s'.vg.gpr .r9 = 0 - BitVec.ofNat 64 (8 * k) ∧ s'.vg.gpr .r10 = BitVec.ofNat 64 (24 * k) ∧
+    s'.vg.gpr .rbp = sp0 - BitVec.ofNat 64 48 ∧ s'.vg.gpr .r11 = offOf sp0 rp k ∧
+    s'.vg.cf = some (decide (24 * k < (offOf sp0 rp k).toNat)) ∧
+    s'.vg.wr = ⟨sp0 - BitVec.ofNat 64 48, 56⟩ :: rest ∧
+    s'.vg.mem = pushes s.vg.mem sp0 s.vg.gpr ∧
+    (∀ r, r ∉ [Reg.rsp, .rax, .rbp, .r8, .r9, .r10, .r11] → s'.vg.gpr r = s.vg.gpr r) ∧ others s'.vg = others s.vg ∧
+    s'.vg.mxcsr = s.vg.mxcsr ∧ s'.vg.xmm = s.vg.xmm ∧ s'.lo = s.lo
+
 set_option maxHeartbeats 1000000 in
-theorem head_ok (s : S) (k : Nat) (sp0 rp n0p n0' : Addr) (rest : List Region)
+/-- `head_ok` from any prologue that `ProOk` holds of. -/
+theorem head_ok_of (pro : List Rind.X86_64.Instr) (s : S) (k : Nat) (sp0 rp n0p n0' : Addr) (rest : List Region)
     (hk8 : 8 ≤ k) (hk : k < 2 ^ 29) (hlo : s.lo.toNat + 40 * k + 760 ≤ sp0.toNat) (hsp : sp0.toNat + 8 ≤ 2 ^ 64)
-    (hrsp : s.vg.gpr .rsp = sp0) (hr9 : (s.vg.gpr .r9).toNat % 2 ^ 32 = k) (hr8 : s.vg.gpr .r8 = n0p)
-    (hrdi : s.vg.gpr .rdi = rp)
-    (hwr : s.vg.wr = ⟨sp0, 8⟩ :: rest) (rN0 : ⟨n0p, 8⟩ ∈ s.vg.rd) (hn0p : n0p.toNat + 8 ≤ 2 ^ 64)
-    (sepN0 : n0p.toNat + 8 ≤ sp0.toNat - 48 ∨ sp0.toNat + 8 ≤ n0p.toNat)
-    (hn0 : s.vg.mem.readW n0p 64 = n0') :
-    ∃ s₁ s₂ s₃ s', Exec I (.block Rind.X86_64.Powerx5.prologue) s (mulx4x.prologueATrace sp0 n0p) s₁ ∧
+    (hP : ProOk pro s k sp0 rp n0p n0' rest) :
+    ∃ s₁ s₂ s₃ s', Exec I (.block pro) s (mulx4x.prologueATrace sp0 n0p) s₁ ∧
       Exec I spIte s₁ [.branch (decide (24 * k < (offOf sp0 rp k).toNat))] s₂ ∧
       Exec I (.block Rind.X86_64.Powerx5.frame) s₂
         [.addr (pagesOf sp0 (fpOf sp0 rp k) + fpOf sp0 rp k)] s₃ ∧
@@ -268,8 +277,7 @@ theorem head_ok (s : S) (k : Nat) (sp0 rp n0p n0' : Addr) (rest : List Region)
       s'.vg.mem = pushes s.vg.mem sp0 s.vg.gpr ∧
       (∀ r, r ∉ [Reg.rsp, .rax, .rbp, .r8, .r9, .r10, .r11] → s'.vg.gpr r = s.vg.gpr r) ∧
       others s'.vg = others s.vg ∧ s'.vg.mxcsr = s.vg.mxcsr ∧ s'.vg.xmm = s.vg.xmm ∧ s'.lo = s.lo := by
-  obtain ⟨s₁, hxA, a_sp, a_ax, a8, a9, a10, abp, a11, acf, awr, amem, ag, aoth, amx, axm, alo⟩ :=
-    prologue_ok s k sp0 rp n0p n0' rest hk (by omega) hsp hrsp hr9 hr8 hrdi hwr rN0 hn0p sepN0 hn0
+  obtain ⟨s₁, hxA, a_sp, a_ax, a8, a9, a10, abp, a11, acf, awr, amem, ag, aoth, amx, axm, alo⟩ := hP
   -- The frame's bottom.
   have hite : ∃ s₂, Exec I spIte s₁ [.branch (decide (24 * k < (offOf sp0 rp k).toNat))] s₂ ∧
       s₂.vg.gpr .rbp = bOf sp0 rp k ∧ s₂.vg.wr = s₁.vg.wr ∧ FrameS s₁ s₂ [.rbp, .r10, .r11] := by
@@ -372,5 +380,27 @@ theorem head_ok (s : S) (k : Nat) (sp0 rp n0p n0' : Addr) (rest : List Region)
   · rw [F.mxcsr, fF.mxcsr, bF.mxcsr, amx]
   · rw [F.xmm, fF.xmm, bF.xmm, axm]
   · rw [F.lo, hlo2]
+
+theorem head_ok (s : S) (k : Nat) (sp0 rp n0p n0' : Addr) (rest : List Region)
+    (hk8 : 8 ≤ k) (hk : k < 2 ^ 29) (hlo : s.lo.toNat + 40 * k + 760 ≤ sp0.toNat) (hsp : sp0.toNat + 8 ≤ 2 ^ 64)
+    (hrsp : s.vg.gpr .rsp = sp0) (hr9 : (s.vg.gpr .r9).toNat % 2 ^ 32 = k) (hr8 : s.vg.gpr .r8 = n0p)
+    (hrdi : s.vg.gpr .rdi = rp)
+    (hwr : s.vg.wr = ⟨sp0, 8⟩ :: rest) (rN0 : ⟨n0p, 8⟩ ∈ s.vg.rd) (hn0p : n0p.toNat + 8 ≤ 2 ^ 64)
+    (sepN0 : n0p.toNat + 8 ≤ sp0.toNat - 48 ∨ sp0.toNat + 8 ≤ n0p.toNat)
+    (hn0 : s.vg.mem.readW n0p 64 = n0') :
+    ∃ s₁ s₂ s₃ s', Exec I (.block Rind.X86_64.Powerx5.prologue) s (mulx4x.prologueATrace sp0 n0p) s₁ ∧
+      Exec I spIte s₁ [.branch (decide (24 * k < (offOf sp0 rp k).toNat))] s₂ ∧
+      Exec I (.block Rind.X86_64.Powerx5.frame) s₂
+        [.addr (pagesOf sp0 (fpOf sp0 rp k) + fpOf sp0 rp k)] s₃ ∧
+      Exec I (.ite Rind.X86_64.Cond.a (.loop walkBody Rind.X86_64.Cond.a) (.block [])) s₃
+        (mulx4x.walkTrace (fpOf sp0 rp k) ((pagesOf sp0 (fpOf sp0 rp k)).toNat / 4096)) s' ∧
+      s'.vg.gpr .rsp = fpOf sp0 rp k ∧ s'.vg.gpr .rax = sp0 ∧ s'.vg.gpr .r8 = n0' ∧
+      s'.vg.gpr .r9 = 0 - BitVec.ofNat 64 (8 * k) ∧
+      s'.vg.wr = ⟨fpOf sp0 rp k, sp0.toNat + 8 - (fpOf sp0 rp k).toNat⟩ :: rest ∧
+      s'.vg.mem = pushes s.vg.mem sp0 s.vg.gpr ∧
+      (∀ r, r ∉ [Reg.rsp, .rax, .rbp, .r8, .r9, .r10, .r11] → s'.vg.gpr r = s.vg.gpr r) ∧
+      others s'.vg = others s.vg ∧ s'.vg.mxcsr = s.vg.mxcsr ∧ s'.vg.xmm = s.vg.xmm ∧ s'.lo = s.lo :=
+  head_ok_of _ s k sp0 rp n0p n0' rest hk8 hk hlo hsp
+    (prologue_ok s k sp0 rp n0p n0' rest hk (by omega) hsp hrsp hr9 hr8 hrdi hwr rN0 hn0p sepN0 hn0)
 
 end rind.x86_64.powerx5
