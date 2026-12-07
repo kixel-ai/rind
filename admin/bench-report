@@ -1893,22 +1893,6 @@ def load_verified(path=VERIFIED):
     return entries
 
 
-def check_revisions(hosts, verified):
-    """Refuse a host whose data times another revision of a library than the
-    one an entry's proof was audited at, so a refresh cannot keep a stale mark."""
-    for i, e in enumerate(verified, 1):
-        if "revision" not in e:
-            continue
-        for name, host in hosts.items():
-            versions = host.get("libraries", {}).get(e["library"], {})
-            stale = [v for v in versions.values() if f"({e['revision']}" not in v]
-            if stale:
-                fail(
-                    f"benchmarks/verified.toml: entry {i} audits {e['library']} at {e['revision']}, "
-                    f"but {name} times {', '.join(stale)}: re-audit the entry"
-                )
-
-
 def proof_for(verified, library, row, host, any_os=False):
     """The entry that verifies a library's code for an operation on a host,
     or with `any_os`, on the same CPU under any OS: of those that match, the
@@ -1927,6 +1911,10 @@ def proof_for(verified, library, row, host, any_os=False):
         if not any_os and e.get("os", host_os(host)) != host_os(host):
             continue
         if not all(cpuid.get(f.removeprefix("!")) == (0 if f.startswith("!") else 1) for f in e.get("cpu", [])):
+            continue
+        # A proof audited at one revision says nothing of another a host times.
+        versions = host.get("libraries", {}).get(library, {}).values()
+        if "revision" in e and any(f"({e['revision']}" not in v for v in versions):
             continue
         # A DIT-per-call row runs the same code as the row it repeats.
         if any(fnmatch.fnmatchcase(row.removeprefix(DIT_PER_CALL), p) for p in e["operations"]):
@@ -3256,7 +3244,6 @@ def render(args):
         with open(tiers_path) as f:
             tiers = json.load(f)
     verified = load_verified()
-    check_revisions(hosts, verified)
     sizes = None
     if os.path.exists(SIZES):
         with open(SIZES) as f:

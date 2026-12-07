@@ -55,7 +55,7 @@
 #   proof       whose proof, of which routines, and any restriction
 #   revision    optional: the library revision the proof was audited at, as
 #               benchmarks/data records it, such as a git SHA's prefix;
-#               render refuses a host whose data records another
+#               a host whose data records another shows no mark from it
 #   link        the proof itself
 #
 # An arch of portable names rind's portable backend, the report's portable
