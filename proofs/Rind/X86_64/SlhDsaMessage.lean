@@ -7,7 +7,8 @@ import Rind.Sha2Lemmas
 
 /-! SLH-DSA's message digest, `mid::slhdsa::hash_message`, against FIPS 205's
 `H_msg` (section 11) and the FORS message and tree and leaf indices that
-algorithms 19 and 20 read from it. -/
+algorithms 19 and 20 read from it, and its randomiser, `mid::slhdsa::prf_msg`,
+against `PRF_msg`. -/
 
 open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
@@ -480,5 +481,206 @@ theorem hash_message_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3
         rw [hleafv]
         exact lt_of_lt_of_le (Nat.mod_lt _ (by positivity)) (Nat.pow_le_pow_right (by norm_num) hhp32)
       rw [hi16, UScalar.cast_val_mod_pow_of_inBounds_eq .U32 leaf (by simpa using hlt), hleafv, hlbv]
+
+/-! ## The randomiser, `PRF_msg` -/
+
+private theorem hmac_pad_loop_spec (key : Slice U8) (byte : U8) (hk : key.length ≤ 128)
+    (iter : core.ops.range.Range Usize) (pad : Std.Array U8 128#usize)
+    (he : iter.end.val = key.length) (hi : iter.start.val ≤ key.length)
+    (hp : pad.val = (key.val.take iter.start.val).map (byte ^^^ ·) ++
+      List.replicate (128 - iter.start.val) byte) :
+    mid.slhdsa.hmac_pad_loop iter key pad ⦃ out =>
+      out.val = key.val.map (byte ^^^ ·) ++ List.replicate (128 - key.length) byte ⦄ := by
+  unfold mid.slhdsa.hmac_pad_loop
+  apply loop.spec_decr_nat (fun x => key.length - x.1.start.val)
+    (fun x => x.1.end.val = key.length ∧ x.1.start.val ≤ key.length ∧
+      x.2.val = (key.val.take x.1.start.val).map (byte ^^^ ·) ++
+        List.replicate (128 - x.1.start.val) byte)
+  · rintro ⟨it, p⟩ ⟨he', hi', hp'⟩
+    simp only at he' hi' hp' ⊢
+    unfold mid.slhdsa.hmac_pad_loop.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, next, ho, hs, hEnd⟩
+      subst o
+      have hik : it.start.val < key.val.length := by simpa [he', Slice.length] using hlt
+      have hpl : p.val.length = 128 := p.property
+      step as ⟨i1, hi1⟩
+      step as ⟨i2, hi2⟩
+      step as ⟨i3, hi3⟩
+      step as ⟨a, ha⟩
+      refine ⟨by rw [hEnd, he'], by omega, ?_, by omega⟩
+      have hi2' : i2 = byte := by
+        rw [hi2]
+        simp only [hp']
+        rw [List.getElem_append_right (by simp)]
+        simp
+      have hi3' : i3 = i2 ^^^ i1 := UScalar.eq_of_val_eq hi3
+      rw [ha, Std.Array.set_val_eq, hs, hp', hi3', hi2', hi1, List.take_succ_eq_append_getElem hik, List.map_append,
+        List.append_assoc]
+      have hl : ((key.val.take it.start.val).map (byte ^^^ ·)).length = it.start.val := by
+        simp; omega
+      rw [List.set_append_right _ _ (by omega), hl, Nat.sub_self,
+        show 128 - it.start.val = (128 - (it.start.val + 1)) + 1 by omega, List.replicate_succ]
+      simp
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, next, ho, _⟩
+      subst o
+      have hEq : it.start.val = key.length := by omega
+      simp only [WP.spec_ok]
+      rw [hp', hEq, List.take_of_length_le (by simp [Slice.length])]
+  · exact ⟨he, hi, hp⟩
+
+theorem hmac_pad_spec (key : Slice U8) (byte : U8) (hk : key.length ≤ 128) :
+    mid.slhdsa.hmac_pad key byte ⦃ out =>
+      out.val = key.val.map (byte ^^^ ·) ++ List.replicate (128 - key.length) byte ⦄ := by
+  unfold mid.slhdsa.hmac_pad
+  exact hmac_pad_loop_spec key byte hk _ _ (by simp [Slice.len, Slice.length]) (by simp)
+    (by simp [Array.repeat_val])
+
+/-- HMAC's padded key, `B` bytes, as `hmac_pad`'s first `B`. -/
+private theorem pad_take (key : Slice U8) (byte : U8) (B : Nat) (hk : key.length ≤ B) (hB : B ≤ 128)
+    (out : List U8) (ho : out = key.val.map (byte ^^^ ·) ++ List.replicate (128 - key.length) byte) :
+    bv (out.take B) = (bv key.val ++ List.replicate (B - (bv key.val).length) 0).map (· ^^^ byte.bv) := by
+  have hkl : key.val.length = key.length := rfl
+  rw [ho, List.take_append, List.take_of_length_le (by simp; omega), List.take_replicate]
+  simp only [bv, List.map_append, List.map_map, List.map_replicate, List.length_map]
+  congr 1
+  · apply List.map_congr_left
+    intro x _
+    simp [BitVec.xor_comm]
+  · rw [Nat.min_eq_left (by omega)]
+    simp
+
+theorem sha2_block_spec {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (n : Usize)
+    (hN : inst.N = ok n) :
+    mid.slhdsa.sha2_block inst ⦃ b => b.val = if n.val < 24 then 64 else 128 ⦄ := by
+  unfold mid.slhdsa.sha2_block
+  simp only [hN, bind_ok]
+  split
+  · rename_i h
+    have : n.val < 24 := by scalar_tac
+    simp [this]
+  · rename_i h
+    have : ¬ n.val < 24 := by scalar_tac
+    simp [this]
+
+/-- The first `n` bytes after `r[..n].copy_from_slice(src)`, through
+`to_slice_mut` and `split_at_mut`. -/
+private theorem front_copy (n : Nat) (r : Std.Array U8 32#usize) (src s3 : Slice U8)
+    (bk : Slice U8 × Slice U8 → Slice U8) (hsrc : src.length = n) (hs3 : s3.length = 32 - n)
+    (hbk : ∀ a b, a.length = n → b.length = 32 - n → (bk (a, b)).val = a.val ++ b.val ∧
+      (bk (a, b)).length = 32) :
+    nodeBytes n (Array.from_slice r (bk (src, s3))) = bv src.val := by
+  obtain ⟨hv, hvl⟩ := hbk src s3 hsrc hs3
+  have hv32 : (bk (src, s3)).val.length = 32 := by simpa [Slice.length] using hvl
+  rw [nodeBytes, ← List.map_take, Array.from_slice_val _ _ hv32, hv,
+    List.take_left' (by simpa [Slice.length] using hsrc)]
+  rfl
+
+/-- `PRF_msg` for the SHA-2 sets, through `sha2`'s hash and HMAC's padded
+keys, `B` bytes each. -/
+theorem PRFmsg_sha2 (P : Params) (hfam : P.family = .sha2) (hn : P.n = 16 ∨ P.n = 24 ∨ P.n = 32)
+    (skPrf optRand M : List Byte) (hsk : skPrf.length = P.n) :
+    PRFmsg P skPrf optRand M =
+      (sha2Hash P.n
+        ((skPrf ++ List.replicate ((if P.n < 24 then 64 else 128) - skPrf.length) 0).map (· ^^^ 0x5c) ++
+          sha2Hash P.n ((skPrf ++ List.replicate ((if P.n < 24 then 64 else 128) - skPrf.length) 0).map
+            (· ^^^ 0x36) ++ (optRand ++ M)))).take P.n := by
+  have hH : sha2Hash P.n = if P.n < 24 then rind.spec.sha256.hash else rind.spec.slhdsa.sha512 := by
+    funext M
+    unfold sha2Hash
+    split <;> rfl
+  rw [hH]
+  rcases hn with h | h | h <;>
+    simp [PRFmsg, hfam, Params.cat1, h, rind.spec.hmac, hsk]
+
+theorem prf_msg_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3) {X PK SK : Type}
+    (inst : mid.slhdsa.Params X PK SK) (P : Params) (hP : P.n = 16 ∨ P.n = 24 ∨ P.n = 32)
+    (n : Usize) (hN : inst.N = ok n) (hn : n.val = P.n) (hS : inst.SHAKE = ok (P.family == .shake))
+    (sk_prf opt_rand pre message : Slice U8) (hsk : sk_prf.length = P.n)
+    (hopt : opt_rand.length = P.n) (hmsg : pre.length + message.length ≤ maxInput - 256) :
+    mid.slhdsa.prf_msg inst sk_prf opt_rand pre message ⦃ r =>
+      nodeBytes P.n r = PRFmsg P (bv sk_prf.val) (bv opt_rand.val) (bv pre.val ++ bv message.val) ⦄ := by
+  have hn32 : P.n ≤ 32 := by omega
+  have hmax : 1000 ≤ maxInput := by simp [maxInput, U64.max_eq]
+  unfold mid.slhdsa.prf_msg
+  simp only [hS, bind_ok]
+  split
+  · rename_i hfam
+    have hfam' : P.family = .shake := by simpa using hfam
+    step as ⟨s, hs⟩
+    step with Std.Array.to_slice_mut_spec as ⟨s1, back, hs1, hback⟩
+    simp only [hN, bind_ok]
+    have hs1l : s1.length = 32 := by simp [Slice.length, hs1]
+    step with core.slice.Slice.split_at_mut.spec s1 n (by rw [hs1l]; omega)
+      as ⟨s2, s3, back1, hl2, hl3, hs2, hs3, hback1⟩
+    step with shake256_spec h3 s s2 as ⟨out, hol, hout⟩
+    rw [hback, ← hn, front_copy n.val (Array.repeat 32#usize 0#u8) out s3 back1 (by rw [hol, hl2])
+      (by rw [hl3, hs1l]) (fun a b ha hb' => by rw [← hs1l]; exact hback1 a b ha (by rw [hs1l]; exact hb')),
+      hout, hl2, hn]
+    have hsv : s.val = [sk_prf, opt_rand, pre, message] := by rw [hs]; rfl
+    simp [PRFmsg, hfam', hsv, bv]
+  · rename_i hfam
+    have hfam' : P.family = .sha2 := by cases hf : P.family <;> simp_all
+    step with sha2_block_spec inst n hN as ⟨blk, hblk⟩
+    have hB : blk.val = if P.n < 24 then 64 else 128 := by rw [hblk, hn]
+    have hB' : P.n ≤ blk.val ∧ blk.val ≤ 128 := by rw [hB]; split <;> omega
+    step with hmac_pad_spec sk_prf 54#u8 (by omega) as ⟨ipad, hipad⟩
+    step with hmac_pad_spec sk_prf 92#u8 (by omega) as ⟨opad, hopad⟩
+    step as ⟨s, hs⟩
+    step with core.slice.Slice.split_at.spec s blk (by simp [Slice.length, hs]; omega)
+      as ⟨s1, _, hs1l, _, hs1, _⟩
+    step as ⟨s2, hs2⟩
+    have hs2v : s2.val = [s1, opt_rand, pre, message] := by rw [hs2]; rfl
+    step with sha2_spec hb h512 inst n hN s2
+      (by rw [hs2v]; simp [Slice.length] at hs1l hopt hmsg ⊢; omega) as ⟨inner, len, hlen, hinner⟩
+    have hL : len.val = sha2Len n.val := hlen
+    have hL64 : 32 ≤ len.val ∧ len.val ≤ 64 := by rw [hL]; unfold sha2Len; split <;> omega
+    step as ⟨s3, hs3⟩
+    step with core.slice.Slice.split_at.spec s3 blk (by simp [Slice.length, hs3]; omega)
+      as ⟨s4, _, hs4l, _, hs4, _⟩
+    step as ⟨s5, hs5⟩
+    step with core.slice.Slice.split_at.spec s5 len (by simp [Slice.length, hs5]; omega)
+      as ⟨s6, _, hs6l, _, hs6, _⟩
+    step as ⟨s7, hs7⟩
+    have hs7v : s7.val = [s4, s6] := by rw [hs7]; rfl
+    step with sha2_spec hb h512 inst n hN s7
+      (by rw [hs7v]; simp [Slice.length] at hs4l hs6l ⊢; omega) as ⟨outer, olen, holen, houter⟩
+    step with Std.Array.to_slice_mut_spec as ⟨s8, back, hs8, hback⟩
+    simp only [hN, bind_ok]
+    have hs8l : s8.length = 32 := by simp [Slice.length, hs8]
+    step with core.slice.Slice.split_at_mut.spec s8 n (by rw [hs8l]; omega)
+      as ⟨s9, s10, back1, hl9, hl10, hs9, hs10, hback1⟩
+    step as ⟨s11, hs11⟩
+    step with core.slice.Slice.split_at.spec s11 n (by simp [Slice.length, hs11]; omega)
+      as ⟨s12, _, hs12l, _, hs12, _⟩
+    step with core.slice.Slice.copy_from_slice.step_spec _ s9 s12 (by rw [hl9, hs12l]) as ⟨s13, hs13⟩
+    subst s13
+    rw [hback, ← hn, front_copy n.val (Array.repeat 32#usize 0#u8) s12 s10 back1 hs12l
+      (by rw [hl10, hs8l]) (fun a b ha hb' => by rw [← hs8l]; exact hback1 a b ha (by rw [hs8l]; exact hb')),
+      PRFmsg_sha2 P hfam' hP _ _ _ (by simp [bv]; exact hsk)]
+    -- The keys' pads, and the hashes' inputs.
+    have hs1v : bv s1.val = (bv sk_prf.val ++ List.replicate ((if P.n < 24 then 64 else 128) -
+        (bv sk_prf.val).length) 0).map (· ^^^ 0x36) := by
+      rw [hs1, hs, Array.val_to_slice, ← hB]
+      exact pad_take sk_prf 54#u8 blk.val (by omega) hB'.2 _ hipad
+    have hs4v : bv s4.val = (bv sk_prf.val ++ List.replicate ((if P.n < 24 then 64 else 128) -
+        (bv sk_prf.val).length) 0).map (· ^^^ 0x5c) := by
+      rw [hs4, hs3, Array.val_to_slice, ← hB]
+      exact pad_take sk_prf 92#u8 blk.val (by omega) hB'.2 _ hopad
+    have hs6v : bv s6.val = sha2Hash P.n ((bv sk_prf.val ++ List.replicate
+        ((if P.n < 24 then 64 else 128) - (bv sk_prf.val).length) 0).map (· ^^^ 0x36) ++
+          (bv opt_rand.val ++ (bv pre.val ++ bv message.val))) := by
+      rw [hs6, hs5, Array.val_to_slice, ← hn]
+      simp only [bv, List.map_take] at hinner ⊢
+      rw [hinner, hs2v]
+      simp only [bv] at hs1v
+      simp [hs1v, hn]
+    have hon : n.val ≤ olen.val := by rw [holen]; unfold sha2Len; split <;> omega
+    have e := congrArg (List.take n.val) houter
+    rw [List.take_take, Nat.min_eq_left hon, hs7v] at e
+    rw [hs12, hs11, Array.val_to_slice]
+    simp only [bv, List.map_take] at e hs4v hs6v ⊢
+    rw [e, ← hn]
+    simp [hs4v, hs6v, hn]
 
 end rind.x86_64.SlhDsaMessage
