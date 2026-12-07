@@ -248,8 +248,9 @@ ARM_IMPORTS = [
         "dir": "crypto/poly1305",
         "tag": "poly1305",
         "notice": [
+            "Copyright (c) 2014, Google Inc.",
             "Public domain: the neon2 version in SUPERCOP by D. J. Bernstein and",
-            "Peter Schwabe, as BoringSSL imported it. Copyright (c) 2014, Google Inc.",
+            "Peter Schwabe, as BoringSSL imported it.",
             "SPDX-License-Identifier: ISC",
         ],
         "local": "._",

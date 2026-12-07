@@ -167,7 +167,8 @@ def lean_params(name, header):
 
 # The Lean definitions the programs are written in, which the output copies
 # and the parts below are read from.
-HELPERS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'helpers.lean')).read()
+# The generated file already gets the same notice from header.lean.
+HELPERS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'helpers.lean')).read().split('\n\n', 1)[1]
 # Poly1305's parts that are fixed lists, as the Lean programs name them:
 # the multiply-and-reduce in its two forms, `mul`, as `poly_hash_ad_internal`
 # and the SSE4.1 halves run it, and `mulx`, as the AVX2 halves mostly do; and
