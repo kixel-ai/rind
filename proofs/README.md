@@ -621,8 +621,9 @@ those inputs, in any worktree, restores in under a second.
   covers `k` a multiple of eight below 8192, the most for which each
   column's two 64-bit lanes, worth `L + 2^16 H`, stay below `2^63`; it may
   write the `16k + 288` bytes below SP and reads the stack arguments above
-  them. The NEON trace and the Lean restatements through `mont_mul`'s
-  dispatch remain to prove.
+  them. `BN_MUL8X_MONT_NEON_SUBROUTINE_SAFE` proves its trace, too,
+  depends only on the pointers, `k`, SP, and the code and return addresses.
+  The Lean restatements through `mont_mul`'s dispatch remain to prove.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,

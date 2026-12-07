@@ -4744,54 +4744,59 @@ let neon_subroutine_goal =
                       memory :> bytes(word_sub stackpointer (word(16 * k + 288)),16 * k + 192);
                       memory :> bytes(word_sub stackpointer (word 96),96)])`;;
 
+(* Both proofs' start: stk is SP after the pushes, and fr the frame below
+   it, which the prologue's and core's accesses stay within. *)
+let neon_sub_setup : tactic list =
+  [REWRITE_TAC[ALL; C_ARGUMENTS; MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI; SOME_FLAGS] THEN
+     REPEAT GEN_TAC THEN SPEC_TAC(`stackpointer:int32`,`stackpointer:int32`) THEN
+     WORD_FORALL_OFFSET_TAC 96 THEN X_GEN_TAC `stk:int32` THEN
+     REWRITE_TAC[WORD_RULE `word_sub (word_add stk (word 96)) (word 96):int32 = stk`;
+                 NOHW_WORD_ADD_ASSOC] THEN
+     CONV_TAC(DEPTH_CONV NUM_ADD_CONV) THEN
+     REWRITE_TAC[WORD_RULE `word_sub (word_add stk (word 96)) (word(16 * k + 288)):int32 =
+                            word_sub stk (word(16 * k + 192))`];
+   ABBREV_TAC `fr = word_sub stk (word(16 * k + 192)):int32` THEN
+     STRIP_TAC THEN
+     RULE_ASSUM_TAC(CONV_RULE(ONCE_DEPTH_CONV NORMALIZE_ALIGNED_WORD_CONV)) THEN
+     SUBGOAL_THEN `stk:int32 = word_add fr (word(16 * k + 192))` ASSUME_TAC THENL
+      [EXPAND_TAC "fr" THEN CONV_TAC WORD_RULE; ALL_TAC] THEN
+     SUBGOAL_THEN `aarch32_nowrap (stk:int32) 104 /\
+                   ALL (nonoverlapping (stk:int32,104))
+                       [word pc,0xab4; ap,4 * k; bp,4 * k; np,4 * k; rp,4 * k; n0p,4] /\
+                   nonoverlapping (fr:int32,16 * k + 192) (stk,104)`
+     MP_TAC THENL
+      [FIRST_ASSUM SUBST1_TAC THEN REWRITE_TAC[ALL] THEN REPEAT CONJ_TAC THENL
+        [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `16 * k + 296` THEN
+         ASM_REWRITE_TAC[] THEN ARITH_TAC;
+         MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
+         ASM_REWRITE_TAC[] THEN ARITH_TAC;
+         MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
+         ASM_REWRITE_TAC[] THEN ARITH_TAC;
+         MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
+         ASM_REWRITE_TAC[] THEN ARITH_TAC;
+         MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
+         ASM_REWRITE_TAC[] THEN ARITH_TAC;
+         MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
+         ASM_REWRITE_TAC[] THEN ARITH_TAC;
+         MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
+         ASM_REWRITE_TAC[] THEN ARITH_TAC;
+         MP_TAC(SPECL [`fr:int32`; `0`; `16 * k + 192`; `16 * k + 192`; `104`] NEON_FRAME_DISJOINT) THEN
+         REWRITE_TAC[WORD_ADD_0] THEN DISCH_THEN MATCH_MP_TAC THEN
+         UNDISCH_TAC `k < 8192` THEN ARITH_TAC];
+       REWRITE_TAC[ALL] THEN STRIP_TAC] THEN
+     FIRST_X_ASSUM(K ALL_TAC o check (fun th -> concl th = `stk:int32 = word_add fr (word(16 * k + 192))`)) THEN
+     SUBGOAL_THEN `val(word k:int32) = k` ASSUME_TAC THENL
+      [REWRITE_TAC[VAL_WORD; DIMINDEX_32] THEN MATCH_MP_TAC MOD_LT THEN
+       UNDISCH_TAC `k < 8192` THEN ARITH_TAC; ALL_TAC]];;
+
 (* k = 8. *)
 let NEON_K8_CORE_N = CONV_RULE(DEPTH_CONV(NUM_MULT_CONV ORELSEC NUM_ADD_CONV)) NEON_K8_CORE;;
 
 let BN_MUL8X_MONT_NEON_SUBROUTINE_CORRECT = prove
  (neon_subroutine_goal,
   NEON_SEQ_TAC
-   [REWRITE_TAC[ALL; C_ARGUMENTS; MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI; SOME_FLAGS] THEN
-      REPEAT GEN_TAC THEN SPEC_TAC(`stackpointer:int32`,`stackpointer:int32`) THEN
-      WORD_FORALL_OFFSET_TAC 96 THEN X_GEN_TAC `stk:int32` THEN
-      REWRITE_TAC[WORD_RULE `word_sub (word_add stk (word 96)) (word 96):int32 = stk`;
-                  NOHW_WORD_ADD_ASSOC] THEN
-      CONV_TAC(DEPTH_CONV NUM_ADD_CONV) THEN
-      REWRITE_TAC[WORD_RULE `word_sub (word_add stk (word 96)) (word(16 * k + 288)):int32 =
-                             word_sub stk (word(16 * k + 192))`];
-    ABBREV_TAC `fr = word_sub stk (word(16 * k + 192)):int32` THEN
-      STRIP_TAC THEN
-      RULE_ASSUM_TAC(CONV_RULE(ONCE_DEPTH_CONV NORMALIZE_ALIGNED_WORD_CONV)) THEN
-      SUBGOAL_THEN `stk:int32 = word_add fr (word(16 * k + 192))` ASSUME_TAC THENL
-       [EXPAND_TAC "fr" THEN CONV_TAC WORD_RULE; ALL_TAC] THEN
-      SUBGOAL_THEN `aarch32_nowrap (stk:int32) 104 /\
-                    ALL (nonoverlapping (stk:int32,104))
-                        [word pc,0xab4; ap,4 * k; bp,4 * k; np,4 * k; rp,4 * k; n0p,4] /\
-                    nonoverlapping (fr:int32,16 * k + 192) (stk,104)`
-      MP_TAC THENL
-       [FIRST_ASSUM SUBST1_TAC THEN REWRITE_TAC[ALL] THEN REPEAT CONJ_TAC THENL
-         [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `16 * k + 296` THEN
-          ASM_REWRITE_TAC[] THEN ARITH_TAC;
-          MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
-          ASM_REWRITE_TAC[] THEN ARITH_TAC;
-          MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
-          ASM_REWRITE_TAC[] THEN ARITH_TAC;
-          MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
-          ASM_REWRITE_TAC[] THEN ARITH_TAC;
-          MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
-          ASM_REWRITE_TAC[] THEN ARITH_TAC;
-          MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
-          ASM_REWRITE_TAC[] THEN ARITH_TAC;
-          MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
-          ASM_REWRITE_TAC[] THEN ARITH_TAC;
-          MP_TAC(SPECL [`fr:int32`; `0`; `16 * k + 192`; `16 * k + 192`; `104`] NEON_FRAME_DISJOINT) THEN
-          REWRITE_TAC[WORD_ADD_0] THEN DISCH_THEN MATCH_MP_TAC THEN
-          UNDISCH_TAC `k < 8192` THEN ARITH_TAC];
-        REWRITE_TAC[ALL] THEN STRIP_TAC] THEN
-      FIRST_X_ASSUM(K ALL_TAC o check (fun th -> concl th = `stk:int32 = word_add fr (word(16 * k + 192))`)) THEN
-      SUBGOAL_THEN `val(word k:int32) = k` ASSUME_TAC THENL
-       [REWRITE_TAC[VAL_WORD; DIMINDEX_32] THEN MATCH_MP_TAC MOD_LT THEN
-        UNDISCH_TAC `k < 8192` THEN ARITH_TAC; ALL_TAC];
-    ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
+   (neon_sub_setup @
+   [ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
       MAP_EVERY (fun c -> ENSURES_PRESERVED_TAC ("init_" ^ fst(dest_const c)) c)
         [`R4`; `R5`; `R6`; `R7`; `R8`; `R9`; `R10`; `R11`; `Q4`; `Q5`; `Q6`; `Q7`] THEN
       ENSURES_INIT_TAC "s0" THEN
@@ -4860,4 +4865,1418 @@ let BN_MUL8X_MONT_NEON_SUBROUTINE_CORRECT = prove
         ALL_TAC];
     PURE_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s8";
     AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (9--12) THEN
-      ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[AARCH32_JOIN_HALVES]]);;
+      ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[AARCH32_JOIN_HALVES]]));;
+
+(* ------------------------------------------------------------------------- *)
+(* The public trace: the branches and addresses depend only on the pointers, *)
+(* k, SP and the code and return addresses, and stay within the operands    *)
+(* and the frame.                                                            *)
+(* ------------------------------------------------------------------------- *)
+
+(* Four words of the final subtraction, 0xa08 back to 0xa08 or on to 0xa2c. *)
+let NEON_SUB_BODY_SAFE = prove
+ (`exists f_events. !e k np rp tp i pc.
+   4 * (i + 1) <= k /\ 16 * k <= 2 EXP 32 /\
+   aligned 4 np /\ aligned 4 rp /\ aligned 4 tp /\
+   aarch32_nowrap np (4 * k) /\ aarch32_nowrap rp (4 * k) /\
+   aarch32_nowrap tp (16 * k) /\
+   nonoverlapping (rp,4 * k) (word pc,0xab4)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0xa08) /\
+         read R0 s = word_add rp (word(16 * i)) /\
+         read R1 s = word_add tp (word(16 * i)) /\
+         read R2 s = word_add tp (word(4 * k)) /\
+         read R3 s = word_add np (word(16 * i)) /\
+         read events s = e)
+    (\s. read PC s = word(if 4 * (i + 1) < k then pc + 0xa08 else pc + 0xa2c) /\
+         read R0 s = word_add rp (word(16 * (i + 1))) /\
+         read R1 s = word_add tp (word(16 * (i + 1))) /\
+         read R2 s = word_add tp (word(4 * k)) /\
+         read R3 s = word_add np (word(16 * (i + 1))) /\
+         exists e2. read events s = APPEND e2 e /\ e2 = f_events k np rp tp i pc /\
+           memaccess_inbounds e2 [np,4 * k; rp,4 * k; tp,16 * k] [rp,4 * k])
+    (MAYCHANGE [PC; R0; R1; R3; R4; R5; R6; R7; R8; R9; R10; R11] ,,
+     MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(rp,4 * k)])`,
+  META_EXISTS_TAC THEN REWRITE_TAC[SOME_FLAGS] THEN REPEAT STRIP_TAC THEN
+  MAP_EVERY (fun t -> SUBGOAL_THEN t ASSUME_TAC THENL [NOHW_NOWRAP_TAC; ALL_TAC])
+   [`aarch32_nowrap (word_add (np:int32) (word(16 * i))) 16`;
+    `aarch32_nowrap (word_add (rp:int32) (word(16 * i))) 16`;
+    `aarch32_nowrap (word_add (tp:int32) (word(16 * i))) 16`] THEN
+  MAP_EVERY (fun t -> SUBGOAL_THEN t ASSUME_TAC THENL [NEON_ALIGNED_TAC; ALL_TAC])
+   [`aligned 4 (word_add (np:int32) (word(16 * i)))`;
+    `aligned 4 (word_add (rp:int32) (word(16 * i)))`;
+    `aligned 4 (word_add (tp:int32) (word(16 * i)))`] THEN
+  ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (1--8) THEN
+  NOHW_ZF_TAC NOHW_TEQ_EQ `16 * i + 16 = 4 * k <=> 4 * (i + 1) = k` THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [9] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[ARITH_RULE `4 * (i + 1) <= k ==> (4 * (i + 1) < k <=> ~(4 * (i + 1) = k))`] THEN
+  NOHW_BODY_POST_TAC);;
+
+(* Eight words of the final selection, which also wipes the frame above t,
+   0xa50 back to 0xa50 or on to 0xaa4. *)
+let NEON_COPY_BODY_SAFE = prove
+ (`exists f_events. !e k rp tp i pc.
+   8 * (i + 1) <= k /\ 8 divides k /\ 16 * k <= 2 EXP 32 /\
+   aligned 4 rp /\ aligned 32 tp /\
+   aarch32_nowrap rp (4 * k) /\ aarch32_nowrap tp (16 * k) /\
+   ALL (nonoverlapping (tp,16 * k)) [word pc,0xab4; rp,4 * k] /\
+   nonoverlapping (rp,4 * k) (word pc,0xab4)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0xa50) /\
+         read R0 s = word_add rp (word(32 * i)) /\
+         read R1 s = word_add tp (word(32 * i)) /\
+         read R2 s = word_add tp (word(4 * k)) /\
+         read R3 s = word_add tp (word(4 * k + 96 * i)) /\
+         read events s = e)
+    (\s. read PC s = word(if 8 * (i + 1) < k then pc + 0xa50 else pc + 0xaa4) /\
+         read R0 s = word_add rp (word(32 * (i + 1))) /\
+         read R1 s = word_add tp (word(32 * (i + 1))) /\
+         read R2 s = word_add tp (word(4 * k)) /\
+         read R3 s = word_add tp (word(4 * k + 96 * (i + 1))) /\
+         exists e2. read events s = APPEND e2 e /\ e2 = f_events k rp tp i pc /\
+           memaccess_inbounds e2 [rp,4 * k; tp,16 * k] [rp,4 * k; tp,16 * k])
+    (MAYCHANGE [PC; R0; R1; R3; R4; R5; R6; R7; R8; R9; R10; R11] ,,
+     MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(rp,4 * k); memory :> bytes(tp,16 * k)])`,
+  META_EXISTS_TAC THEN REWRITE_TAC[ALL; SOME_FLAGS] THEN REPEAT STRIP_TAC THEN
+  MAP_EVERY (fun t -> SUBGOAL_THEN t ASSUME_TAC THENL [NOHW_NOWRAP_TAC; ALL_TAC])
+   [`aarch32_nowrap (word_add (rp:int32) (word(32 * i))) 32`;
+    `aarch32_nowrap (word_add (rp:int32) (word(32 * i + 16))) 16`;
+    `aarch32_nowrap (word_add (tp:int32) (word(32 * i + 16))) 16`;
+    `aarch32_nowrap (word_add (tp:int32) (word(32 * i))) 32`;
+    `aarch32_nowrap (word_add (tp:int32) (word(4 * k + 96 * i))) 32`;
+    `aarch32_nowrap (word_add (tp:int32) (word((4 * k + 96 * i) + 32))) 32`;
+    `aarch32_nowrap (word_add (tp:int32) (word((4 * k + 96 * i) + 64))) 32`] THEN
+  SUBGOAL_THEN `aligned 4 (tp:int32)` ASSUME_TAC THENL
+   [MP_TAC(ISPECL [`4`; `32`; `tp:int32`] ALIGNED_WORD_WEAKEN) THEN
+    CONV_TAC(ONCE_DEPTH_CONV DIVIDES_CONV) THEN ASM_REWRITE_TAC[]; ALL_TAC] THEN
+  MAP_EVERY (fun t -> SUBGOAL_THEN t ASSUME_TAC THENL
+     [MATCH_MP_TAC NEON_ALIGNED_ADD THEN ASM_REWRITE_TAC[] THEN NEON_DIVIDES_TAC; ALL_TAC])
+   [`aligned 4 (word_add (rp:int32) (word(32 * i)))`;
+    `aligned 4 (word_add (rp:int32) (word(32 * i + 16)))`;
+    `aligned 4 (word_add (tp:int32) (word(32 * i + 16)))`;
+    `aligned 32 (word_add (tp:int32) (word(32 * i)))`] THEN
+  SUBGOAL_THEN `32 divides 4 * k` ASSUME_TAC THENL
+   [MP_TAC(SPECL [`k:num`; `0`] NEON_DIV32) THEN ASM_REWRITE_TAC[MULT_CLAUSES; ADD_CLAUSES];
+    ALL_TAC] THEN
+  MAP_EVERY (fun t -> SUBGOAL_THEN t ASSUME_TAC THENL
+     [MATCH_MP_TAC NEON_ALIGNED_ADD THEN ASM_REWRITE_TAC[] THEN
+      NEON_DIVIDES_TAC; ALL_TAC])
+   [`aligned 32 (word_add (tp:int32) (word(4 * k + 96 * i)))`;
+    `aligned 32 (word_add (tp:int32) (word((4 * k + 96 * i) + 32)))`;
+    `aligned 32 (word_add (tp:int32) (word((4 * k + 96 * i) + 64)))`] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  ASM_CASES_TAC `read CF s0` THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (1--20) THEN
+  NOHW_ZF_TAC NOHW_TEQ_EQ `32 * i + 32 = 4 * k <=> 8 * (i + 1) = k` THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [21] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[ARITH_RULE `8 * (i + 1) <= k ==> (8 * (i + 1) < k <=> ~(8 * (i + 1) = k))`] THEN
+  NOHW_BODY_POST_TAC);;
+
+(* One iteration of a loop from the body lemma labelled lbl, whose exit
+   tests cnds state in the loop's count. *)
+let NEON_LOOP_STEP_TAC (lbl:string) (args:term list) (cnds:term list) : tactic =
+  ENSURES_INIT_TAC "s0" THEN
+  USE_THEN lbl (MP_TAC o SPECL (`read events s0` :: args)) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[ALL] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  MAP_EVERY (fun cnd ->
+    SUBGOAL_THEN cnd (fun th -> REWRITE_TAC[th]) THENL [ASM_ARITH_TAC; ALL_TAC]) cnds THEN
+  ASM_REWRITE_TAC[SOME_FLAGS] THEN
+  AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s1" THEN
+  NOHW_SUBST_TRACE_TAC THEN
+  ENSURES_FINAL_STATE_TAC THEN
+  ASM_REWRITE_TAC[ENUMERATEL_ADD1; APPEND_ASSOC; MEMACCESS_INBOUNDS_APPEND];;
+
+(* A loop's exit: its registers at the last count, in the lemma's form. *)
+let NEON_LOOP_EXIT_TAC =
+  ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  REPEAT CONJ_TAC THEN AP_TERM_TAC THEN AP_TERM_TAC THEN ASM_ARITH_TAC;;
+
+(* The final subtraction, 0xa08 to 0xa2c. *)
+let NEON_SUB_LOOP_SAFE = prove
+ (`!k m np rp tp pc.
+   8 * m = k /\ 1 <= m /\ 16 * k <= 2 EXP 32 /\
+   aligned 4 np /\ aligned 4 rp /\ aligned 4 tp /\
+   aarch32_nowrap np (4 * k) /\ aarch32_nowrap rp (4 * k) /\
+   aarch32_nowrap tp (16 * k) /\
+   nonoverlapping (rp,4 * k) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0xa08) /\
+         read R0 s = rp /\ read R1 s = tp /\ read R2 s = word_add tp (word(4 * k)) /\
+         read R3 s = np /\ read events s = e)
+    (\s. read PC s = word(pc + 0xa2c) /\
+         read R0 s = word_add rp (word(4 * k)) /\
+         read R1 s = word_add tp (word(4 * k)) /\
+         read R2 s = word_add tp (word(4 * k)) /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [np,4 * k; rp,4 * k; tp,16 * k] [rp,4 * k])
+    (MAYCHANGE [PC; R0; R1; R3; R4; R5; R6; R7; R8; R9; R10; R11] ,,
+     MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(rp,4 * k)])`,
+  REPEAT STRIP_TAC THEN
+  X_CHOOSE_THEN `f:num->int32->int32->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "body") NEON_SUB_BODY_SAFE THEN
+  EXISTS_TAC `ENUMERATEL (2 * m) (\i. (f:num->int32->int32->int32->num->num->aarch32_uarch_event list) k np rp tp i pc)` THEN
+  GEN_TAC THEN REWRITE_TAC[SOME_FLAGS] THEN
+  ENSURES_WHILE_UP2_TAC `2 * m` `pc + 0xa08` `pc + 0xa2c`
+   `\i s. read R0 s = word_add rp (word(16 * i)) /\
+          read R1 s = word_add tp (word(16 * i)) /\
+          read R2 s = word_add tp (word(4 * k)) /\
+          read R3 s = word_add np (word(16 * i)) /\
+          read events s = APPEND (ENUMERATEL i (\i. (f:num->int32->int32->int32->num->num->aarch32_uarch_event list) k np rp tp i pc)) e /\
+          memaccess_inbounds (ENUMERATEL i (\i. f k np rp tp i pc))
+            [np,4 * k; rp,4 * k; tp,16 * k] [rp,4 * k]` THEN
+  REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    NOHW_LOOP_START_TAC;
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    NEON_LOOP_STEP_TAC "body" [`k:num`; `np:int32`; `rp:int32`; `tp:int32`; `i:num`; `pc:num`]
+      [`4 * (i + 1) < k <=> i + 1 < 2 * m`];
+    NEON_LOOP_EXIT_TAC]);;
+
+(* The final selection, 0xa50 to 0xaa4. *)
+let NEON_COPY_LOOP_SAFE = prove
+ (`!k m rp tp pc.
+   8 * m = k /\ 1 <= m /\ 16 * k <= 2 EXP 32 /\
+   aligned 4 rp /\ aligned 32 tp /\
+   aarch32_nowrap rp (4 * k) /\ aarch32_nowrap tp (16 * k) /\
+   ALL (nonoverlapping (tp,16 * k)) [word pc,0xab4; rp,4 * k] /\
+   nonoverlapping (rp,4 * k) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0xa50) /\
+         read R0 s = rp /\ read R1 s = tp /\ read R2 s = word_add tp (word(4 * k)) /\
+         read R3 s = word_add tp (word(4 * k)) /\ read events s = e)
+    (\s. read PC s = word(pc + 0xaa4) /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [rp,4 * k; tp,16 * k] [rp,4 * k; tp,16 * k])
+    (MAYCHANGE [PC; R0; R1; R3; R4; R5; R6; R7; R8; R9; R10; R11] ,,
+     MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(rp,4 * k); memory :> bytes(tp,16 * k)])`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[ALL] THEN STRIP_TAC THEN
+  SUBGOAL_THEN `8 divides k` ASSUME_TAC THENL
+   [REWRITE_TAC[divides] THEN EXISTS_TAC `m:num` THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  X_CHOOSE_THEN `f:num->int32->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "body") NEON_COPY_BODY_SAFE THEN
+  EXISTS_TAC `ENUMERATEL m (\i. (f:num->int32->int32->num->num->aarch32_uarch_event list) k rp tp i pc)` THEN
+  GEN_TAC THEN REWRITE_TAC[SOME_FLAGS] THEN
+  ENSURES_WHILE_UP2_TAC `m:num` `pc + 0xa50` `pc + 0xaa4`
+   `\i s. read R0 s = word_add rp (word(32 * i)) /\
+          read R1 s = word_add tp (word(32 * i)) /\
+          read R2 s = word_add tp (word(4 * k)) /\
+          read R3 s = word_add tp (word(4 * k + 96 * i)) /\
+          read events s = APPEND (ENUMERATEL i (\i. (f:num->int32->int32->num->num->aarch32_uarch_event list) k rp tp i pc)) e /\
+          memaccess_inbounds (ENUMERATEL i (\i. f k rp tp i pc))
+            [rp,4 * k; tp,16 * k] [rp,4 * k; tp,16 * k]` THEN
+  REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    NOHW_LOOP_START_TAC;
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    NEON_LOOP_STEP_TAC "body" [`k:num`; `rp:int32`; `tp:int32`; `i:num`; `pc:num`]
+      [`8 * (i + 1) < k <=> i + 1 < m`];
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+(* Restates `read c s = x` as tm, proved by rewriting with the assumptions
+   and ths and then tac, dropping the old form. *)
+let NEON_FIX_TAC (tm:term) (ths:thm list) (tac:tactic) : tactic =
+  SUBGOAL_THEN tm MP_TAC THENL
+   [ASM_REWRITE_TAC(NOHW_WORD_ADD_ASSOC :: NEON_SHL2 :: ths) THEN tac; ALL_TAC] THEN
+  FIRST_X_ASSUM(K ALL_TAC o check (fun th ->
+    try lhs(concl th) = lhs tm with Failure _ -> false)) THEN
+  DISCH_TAC;;
+
+let NEON_FIX_WORD_TAC (tm:term) : tactic = NEON_FIX_TAC tm [] (CONV_TAC WORD_RULE);;
+
+(* The final reduction, 0x9f8 to 0xaa4. *)
+let NEON_FINAL_SAFE = prove
+ (`!k np rp tp pc.
+   8 <= k /\ 8 divides k /\ 16 * k <= 2 EXP 32 /\
+   aligned 4 np /\ aligned 4 rp /\ aligned 32 tp /\
+   aarch32_nowrap np (4 * k) /\ aarch32_nowrap rp (4 * k) /\
+   aarch32_nowrap tp (16 * k) /\
+   ALL (nonoverlapping (tp,16 * k)) [word pc,0xab4; np,4 * k; rp,4 * k] /\
+   nonoverlapping (rp,4 * k) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x9f8) /\
+         read R0 s = rp /\ read R3 s = word_add np (word(4 * k)) /\
+         read R5 s = word k /\ read R7 s = word_add tp (word(4 * k)) /\
+         read SP s = tp /\ read events s = e)
+    (\s. read PC s = word(pc + 0xaa4) /\ read SP s = tp /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [np,4 * k; rp,4 * k; tp,16 * k] [rp,4 * k; tp,16 * k])
+    (MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11] ,,
+     MAYCHANGE [Q0; Q1] ,, MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(rp,4 * k); memory :> bytes(tp,16 * k)])`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[ALL] THEN STRIP_TAC THEN
+  FIRST_ASSUM(X_CHOOSE_THEN `m:num` (ASSUME_TAC o SYM) o REWRITE_RULE[divides]) THEN
+  SUBGOAL_THEN `1 <= m` ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aligned 4 (tp:int32)` ASSUME_TAC THENL
+   [MP_TAC(ISPECL [`4`; `32`; `tp:int32`] ALIGNED_WORD_WEAKEN) THEN
+    CONV_TAC(ONCE_DEPTH_CONV DIVIDES_CONV) THEN ASM_REWRITE_TAC[]; ALL_TAC] THEN
+  MP_TAC(SPECL [`k:num`; `m:num`; `np:int32`; `rp:int32`; `tp:int32`; `pc:num`]
+    NEON_SUB_LOOP_SAFE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[]; DISCH_THEN(X_CHOOSE_THEN
+    `sub:aarch32_uarch_event list` (LABEL_TAC "sub"))] THEN
+  MP_TAC(SPECL [`k:num`; `m:num`; `rp:int32`; `tp:int32`; `pc:num`] NEON_COPY_LOOP_SAFE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[ALL]; DISCH_THEN(X_CHOOSE_THEN
+    `copy:aarch32_uarch_event list` (LABEL_TAC "copy"))] THEN
+  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN REWRITE_TAC[SOME_FLAGS] THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add (tp:int32) (word(4 * k))) 4` ASSUME_TAC THENL
+   [NOHW_NOWRAP_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aligned 4 (word_add (tp:int32) (word(4 * k)))` ASSUME_TAC THENL
+   [NEON_ALIGNED_TAC; ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (1--4) THEN
+  NEON_FIX_WORD_TAC `read R3 s4 = np` THEN
+  NEON_FIX_WORD_TAC `read R1 s4 = tp` THEN
+  NEON_FIX_WORD_TAC `read R2 s4 = word_add tp (word(4 * k))` THEN
+  REMOVE_THEN "sub" (MP_TAC o SPEC `read events s4`) THEN
+  ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s5" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (6--14) THEN
+  NEON_FIX_WORD_TAC `read R0 s14 = rp` THEN
+  REMOVE_THEN "copy" (MP_TAC o SPEC `read events s14`) THEN
+  ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s15" THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [CONV_TAC(LAND_CONV NOHW_PREFIXES_CONV) THEN REWRITE_TAC[APPEND_ASSOC] THEN
+    EXISTS_E2_TAC allowed_vars_e;
+    NOHW_INBOUNDS_TAC]);;
+
+(* SUBS #n on a count of at least n leaves zero exactly when the count was n. *)
+let NEON_SUBN_EQ = prove
+ (`!r n. n <= r /\ r < 2 EXP 32 ==> (val(word_sub (word r:int32) (word n)) = 0 <=> r = n)`,
+  REPEAT STRIP_TAC THEN ASM_SIMP_TAC[WORD_SUB_WORD_LE; VAL_WORD; DIMINDEX_32] THEN
+  ASM_SIMP_TAC[MOD_LT; ARITH_RULE `r < 2 EXP 32 ==> r - n < 2 EXP 32`] THEN ASM_ARITH_TAC);;
+
+(* Rewrites a SUBS #n's zero flag, as an assumption, to eq. *)
+let NEON_ZFN_TAC (eq:term) : tactic =
+  FIRST_X_ASSUM(MP_TAC o check (fun th -> can (term_match [] `read ZF s <=> x`) (concl th))) THEN
+  W(fun (asl,w) -> let t = rand(lhand w) in
+     MP_TAC(PART_MATCH (lhand o rand) NEON_SUBN_EQ t)) THEN
+  ANTS_TAC THENL [ASM_ARITH_TAC; DISCH_THEN SUBST1_TAC] THEN
+  SUBGOAL_THEN eq SUBST1_TAC THENL [ASM_ARITH_TAC; DISCH_TAC];;
+
+(* Folds the offsets a post-incremented register has gathered, as base plus
+   one sum. *)
+let NEON_NORM2_TAC c =
+  FIRST_X_ASSUM(fun th -> match concl th with
+      Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),c'),_)),_) when c' = c ->
+        ASSUME_TAC(CONV_RULE(RAND_CONV(DEPTH_CONV NUM_ADD_CONV))
+          (REWRITE_RULE[NOHW_WORD_ADD_ASSOC; GSYM ADD_ASSOC] th))
+    | _ -> failwith "NEON_NORM2_TAC");;
+
+(* NOHW_BODY_POST_TAC, also closing `word a = word b` by arithmetic. *)
+let NEON_BODY_POST_TAC =
+  REPEAT CONJ_TAC THEN
+  FIRST [COND_CASES_TAC THEN ASM_REWRITE_TAC[] THEN NO_TAC;
+         REWRITE_TAC[NOHW_WORD_ADD_ASSOC] THEN AP_TERM_TAC THEN AP_TERM_TAC THEN ARITH_TAC;
+         AP_TERM_TAC THEN ARITH_TAC;
+         DISCHARGE_SAFETY_PROPERTY_TAC;
+         HINT_EXISTS_REFL_TAC THEN REPEAT CONJ_TAC THEN
+         FIRST [REWRITE_TAC[APPEND; GSYM APPEND_ASSOC] THEN NO_TAC; BETA_TAC THEN REFL_TAC;
+                DISCHARGE_MEMACCESS_INBOUNDS_TAC]];;
+
+(* The tail's first eight columns, 0x940 to the loop head or past its BNE;
+   the eighth column's load is from tp + d, which the k = 8 and 8n entries
+   set differently. *)
+let NEON_TAIL_FIRST_SAFE = prove
+ (`exists f_events. !e k tp d pc.
+   8 <= k /\ d <= 16 * k /\ 32 divides d /\ 16 * k + 32 <= 2 EXP 32 /\ aligned 32 tp /\
+   aarch32_nowrap tp (16 * k + 32) /\ nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x940) /\
+         read R6 s = word_add tp (word d) /\ read R7 s = tp /\ read R8 s = word k /\
+         read events s = e)
+    (\s. read PC s = word(if 8 < k then pc + 0x920 else pc + 0x9f8) /\
+         read R6 s = word_add tp (word(d + 32)) /\
+         read R7 s = word_add tp (word 32) /\
+         read R8 s = word(k - 8) /\
+         exists e2. read events s = APPEND e2 e /\ e2 = f_events k tp d pc /\
+           memaccess_inbounds e2 [tp,16 * k + 32] [tp,4 * k])
+    (MAYCHANGE [PC; R6; R7; R8] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13] ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(tp,4 * k)])`,
+  META_EXISTS_TAC THEN REPEAT STRIP_TAC THEN
+  SUBGOAL_THEN `aligned 4 (tp:int32)` ASSUME_TAC THENL
+   [MP_TAC(ISPECL [`4`; `32`; `tp:int32`] ALIGNED_WORD_WEAKEN) THEN
+    CONV_TAC(ONCE_DEPTH_CONV DIVIDES_CONV) THEN ASM_REWRITE_TAC[]; ALL_TAC] THEN
+  SUBGOAL_THEN `aligned 32 (word_add (tp:int32) (word d))` ASSUME_TAC THENL
+   [MATCH_MP_TAC NEON_ALIGNED_ADD THEN ASM_REWRITE_TAC[]; ALL_TAC] THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add (tp:int32) (word d)) 32` ASSUME_TAC THENL
+   [NOHW_NOWRAP_TAC; ALL_TAC] THEN
+  MAP_EVERY (fun j -> SUBGOAL_THEN (subst [mk_small_numeral j,`j:num`]
+      `aligned 4 (word_add (tp:int32) (word j))`) ASSUME_TAC THENL
+     [MATCH_MP_TAC NEON_ALIGNED_ADD THEN ASM_REWRITE_TAC[] THEN CONV_TAC NUMBER_RULE; ALL_TAC])
+   [4; 8; 12; 16; 20; 24; 28] THEN
+  MAP_EVERY (fun j -> SUBGOAL_THEN (subst [mk_small_numeral j,`j:num`]
+      `aarch32_nowrap (word_add (tp:int32) (word j)) 4`) ASSUME_TAC THENL
+     [NOHW_NOWRAP_TAC; ALL_TAC])
+   [4; 8; 12; 16; 20; 24; 28] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [n] THEN
+     NEON_NORM2_TAC `R6` THEN NEON_NORM2_TAC `R7`) (1--44) THEN
+  NEON_ZFN_TAC `k = 8 <=> ~(8 < k)` THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (45--46) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[WORD_SUB_WORD_LE] THEN NEON_BODY_POST_TAC);;
+
+(* Eight more columns from the loop head 0x920, after i passes. *)
+let NEON_TAIL_BODY_SAFE = prove
+ (`exists f_events. !e k tp i pc.
+   8 * (i + 1) <= k /\ 16 * k + 32 <= 2 EXP 32 /\ aligned 32 tp /\
+   aarch32_nowrap tp (16 * k + 32) /\ nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x920) /\
+         read R6 s = word_add tp (word(128 * i + 32)) /\
+         read R7 s = word_add tp (word(32 * i)) /\
+         read R8 s = word(k - 8 * i) /\
+         read events s = e)
+    (\s. read PC s = word(if 8 * (i + 1) < k then pc + 0x920 else pc + 0x9f8) /\
+         read R6 s = word_add tp (word(128 * (i + 1) + 32)) /\
+         read R7 s = word_add tp (word(32 * (i + 1))) /\
+         read R8 s = word(k - 8 * (i + 1)) /\
+         exists e2. read events s = APPEND e2 e /\ e2 = f_events k tp i pc /\
+           memaccess_inbounds e2 [tp,16 * k + 32] [tp,4 * k])
+    (MAYCHANGE [PC; R6; R7; R8] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13] ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(tp,4 * k)])`,
+  META_EXISTS_TAC THEN REPEAT STRIP_TAC THEN
+  SUBGOAL_THEN `aligned 4 (tp:int32)` ASSUME_TAC THENL
+   [MP_TAC(ISPECL [`4`; `32`; `tp:int32`] ALIGNED_WORD_WEAKEN) THEN
+    CONV_TAC(ONCE_DEPTH_CONV DIVIDES_CONV) THEN ASM_REWRITE_TAC[]; ALL_TAC] THEN
+  MAP_EVERY (fun j -> SUBGOAL_THEN (subst [mk_small_numeral j,`j:num`]
+      `aligned 32 (word_add (tp:int32) (word(128 * i + j)))`) ASSUME_TAC THENL
+     [MATCH_MP_TAC NEON_ALIGNED_ADD THEN ASM_REWRITE_TAC[] THEN NEON_DIVIDES_TAC; ALL_TAC])
+   [32; 64; 96; 128] THEN
+  MAP_EVERY (fun j -> SUBGOAL_THEN (subst [mk_small_numeral j,`j:num`]
+      `aarch32_nowrap (word_add (tp:int32) (word(128 * i + j))) 32`) ASSUME_TAC THENL
+     [NOHW_NOWRAP_TAC; ALL_TAC])
+   [32; 64; 96; 128] THEN
+  MAP_EVERY (fun j -> SUBGOAL_THEN (subst [mk_small_numeral j,`j:num`]
+      `aligned 4 (word_add (tp:int32) (word(32 * i + j)))`) ASSUME_TAC THENL
+     [MATCH_MP_TAC NEON_ALIGNED_ADD THEN ASM_REWRITE_TAC[] THEN NEON_DIVIDES_TAC; ALL_TAC])
+   [4; 8; 12; 16; 20; 24; 28] THEN
+  SUBGOAL_THEN `aligned 4 (word_add (tp:int32) (word(32 * i)))` ASSUME_TAC THENL
+   [MATCH_MP_TAC NEON_ALIGNED_ADD THEN ASM_REWRITE_TAC[] THEN NEON_DIVIDES_TAC; ALL_TAC] THEN
+  MAP_EVERY (fun j -> SUBGOAL_THEN (subst [mk_small_numeral j,`j:num`]
+      `aarch32_nowrap (word_add (tp:int32) (word(32 * i + j))) 4`) ASSUME_TAC THENL
+     [NOHW_NOWRAP_TAC; ALL_TAC])
+   [4; 8; 12; 16; 20; 24; 28] THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add (tp:int32) (word(32 * i))) 4` ASSUME_TAC THENL
+   [NOHW_NOWRAP_TAC; ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [n] THEN
+     NEON_NORM2_TAC `R6` THEN NEON_NORM2_TAC `R7`) (1--52) THEN
+  NEON_ZFN_TAC `k - 8 * i = 8 <=> 8 * (i + 1) = k` THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (53--54) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[WORD_SUB_WORD_LE; ARITH_RULE `8 * (i + 1) <= k ==> 8 <= k - 8 * i`] THEN
+  ASM_SIMP_TAC[ARITH_RULE `8 * (i + 1) <= k ==> (8 * (i + 1) < k <=> ~(8 * (i + 1) = k))`] THEN
+  NEON_BODY_POST_TAC);;
+
+(* The tail loop's passes after the first, from its head to its exit. *)
+let NEON_TAIL_LOOP_SAFE = prove
+ (`!k m tp pc.
+   8 * m = k /\ 2 <= m /\ 16 * k + 32 <= 2 EXP 32 /\ aligned 32 tp /\
+   aarch32_nowrap tp (16 * k + 32) /\ nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x920) /\
+         read R6 s = word_add tp (word 160) /\ read R7 s = word_add tp (word 32) /\
+         read R8 s = word(k - 8) /\ read events s = e)
+    (\s. read PC s = word(pc + 0x9f8) /\
+         read R7 s = word_add tp (word(4 * k)) /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [tp,16 * k + 32] [tp,4 * k])
+    (MAYCHANGE [PC; R6; R7; R8] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13] ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(tp,4 * k)])`,
+  REPEAT STRIP_TAC THEN
+  X_CHOOSE_THEN `f:num->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "body") NEON_TAIL_BODY_SAFE THEN
+  EXISTS_TAC `ENUMERATEL (m - 1) (\i. (f:num->int32->num->num->aarch32_uarch_event list) k tp (i + 1) pc)` THEN
+  GEN_TAC THEN
+  ENSURES_WHILE_UP2_TAC `m - 1` `pc + 0x920` `pc + 0x9f8`
+   `\i s. read R6 s = word_add tp (word(128 * (i + 1) + 32)) /\
+          read R7 s = word_add tp (word(32 * (i + 1))) /\
+          read R8 s = word(k - 8 * (i + 1)) /\
+          read events s = APPEND (ENUMERATEL i (\i. (f:num->int32->num->num->aarch32_uarch_event list) k tp (i + 1) pc)) e /\
+          memaccess_inbounds (ENUMERATEL i (\i. f k tp (i + 1) pc)) [tp,16 * k + 32] [tp,4 * k]` THEN
+  REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN CONV_TAC NUM_REDUCE_CONV THEN
+    ASM_REWRITE_TAC[CONJUNCT1 ENUMERATEL; APPEND; memaccess_inbounds_def; ALL];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    NEON_LOOP_STEP_TAC "body" [`k:num`; `tp:int32`; `i + 1`; `pc:num`]
+      [`8 * ((i + 1) + 1) < k <=> i + 1 < m - 1`];
+    NEON_LOOP_EXIT_TAC]);;
+
+(* The k = 8n tail, 0x8f0 to 0x9f8: wipes the smashed words at sp0, then
+   the first pass and the loop. *)
+let NEON_TAIL_8N_SAFE = prove
+ (`!k m sp0 tp pc.
+   8 * m = k /\ 2 <= m /\ 16 * k + 32 <= 2 EXP 32 /\
+   word_add sp0 (word 128) = tp /\ aligned 32 sp0 /\ aligned 32 tp /\
+   aarch32_nowrap sp0 128 /\ aarch32_nowrap tp (16 * k + 32) /\
+   nonoverlapping (sp0,128) (word pc,0xab4) /\ nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x8f0) /\
+         read SP s = sp0 /\ read R5 s = word k /\ read R6 s = word_add tp (word 128) /\
+         read events s = e)
+    (\s. read PC s = word(pc + 0x9f8) /\
+         read SP s = tp /\ read R7 s = word_add tp (word(4 * k)) /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [sp0,128; tp,16 * k + 32] [sp0,128; tp,4 * k])
+    (MAYCHANGE [PC; R6; R7; R8; SP] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13] ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(sp0,128); memory :> bytes(tp,4 * k)])`,
+  REPEAT STRIP_TAC THEN
+  X_CHOOSE_THEN `first:num->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "first") NEON_TAIL_FIRST_SAFE THEN
+  MP_TAC(SPECL [`k:num`; `m:num`; `tp:int32`; `pc:num`] NEON_TAIL_LOOP_SAFE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[]; DISCH_THEN(X_CHOOSE_THEN
+    `loop:aarch32_uarch_event list` (LABEL_TAC "loop"))] THEN
+  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN
+  MAP_EVERY (fun j -> SUBGOAL_THEN (subst [mk_small_numeral j,`j:num`]
+      `aligned 32 (word_add (sp0:int32) (word j))`) ASSUME_TAC THENL
+     [MATCH_MP_TAC NEON_ALIGNED_ADD THEN ASM_REWRITE_TAC[] THEN CONV_TAC NUMBER_RULE; ALL_TAC])
+   [32; 64; 96] THEN
+  MAP_EVERY (fun j -> SUBGOAL_THEN (subst [mk_small_numeral j,`j:num`]
+      `aarch32_nowrap (word_add (sp0:int32) (word j)) 32`) ASSUME_TAC THENL
+     [NOHW_NOWRAP_TAC; ALL_TAC])
+   [32; 64; 96] THEN
+  SUBGOAL_THEN `8 < k` ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (1--11) THEN
+  NEON_FIX_WORD_TAC `read R7 s11 = tp` THEN
+  NEON_FIX_WORD_TAC `read SP s11 = tp` THEN
+  REMOVE_THEN "first" (MP_TAC o SPECL [`read events s11`; `k:num`; `tp:int32`; `128`; `pc:num`]) THEN
+  ANTS_TAC THENL
+   [ASM_REWRITE_TAC[] THEN CONV_TAC(ONCE_DEPTH_CONV DIVIDES_CONV) THEN ASM_ARITH_TAC;
+    ALL_TAC] THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s12" THEN
+  NOHW_SUBST_TRACE_TAC THEN
+  RULE_ASSUM_TAC(CONV_RULE(DEPTH_CONV NUM_ADD_CONV)) THEN
+  REMOVE_THEN "loop" (MP_TAC o SPEC `read events s12`) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s13" THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [CONV_TAC(LAND_CONV NOHW_PREFIXES_CONV) THEN REWRITE_TAC[APPEND_ASSOC] THEN
+    EXISTS_E2_TAC allowed_vars_e;
+    NOHW_INBOUNDS_TAC]);;
+
+(* One more word of b on the k = 8 path, 0x0d0 back to 0x0d0 or on to 0x16c. *)
+let NEON_K8_BODY_SAFE = prove
+ (`exists f_events. !e bp i pc.
+   i < 7 /\ aligned 4 bp /\ aarch32_nowrap bp 32
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0xd0) /\
+         read R2 s = word_add bp (word(4 * (i + 1))) /\
+         read R9 s = word(7 - i) /\ read events s = e)
+    (\s. read PC s = word(if i + 1 < 7 then pc + 0xd0 else pc + 0x16c) /\
+         read R2 s = word_add bp (word(4 * (i + 1) + 4)) /\
+         read R9 s = word(7 - (i + 1)) /\
+         exists e2. read events s = APPEND e2 e /\ e2 = f_events bp i pc /\
+           memaccess_inbounds e2 [bp,32] [])
+    (MAYCHANGE [PC; R2; R9] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE [events])`,
+  META_EXISTS_TAC THEN REPEAT STRIP_TAC THEN
+  SUBGOAL_THEN `aligned 4 (word_add (bp:int32) (word(4 * (i + 1))))` ASSUME_TAC THENL
+   [NEON_ALIGNED_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add (bp:int32) (word(4 * (i + 1)))) 4` ASSUME_TAC THENL
+   [NOHW_NOWRAP_TAC; ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (1--12) THEN
+  NEON_ZFN_TAC `7 - i = 1 <=> i + 1 = 7` THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (13--39) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[WORD_SUB_WORD_LE; ARITH_RULE `i < 7 ==> 1 <= 7 - i`] THEN
+  ASM_SIMP_TAC[ARITH_RULE `i < 7 ==> (i + 1 < 7 <=> ~(i + 1 = 7))`] THEN
+  NEON_BODY_POST_TAC);;
+
+(* The rest of b's words on the k = 8 path, 0x0d0 to 0x16c. *)
+let NEON_K8_LOOP_SAFE = prove
+ (`!bp pc.
+   aligned 4 bp /\ aarch32_nowrap bp 32
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0xd0) /\
+         read R2 s = word_add bp (word 4) /\ read R9 s = word 7 /\ read events s = e)
+    (\s. read PC s = word(pc + 0x16c) /\
+         read events s = APPEND delta e /\ memaccess_inbounds delta [bp,32] [])
+    (MAYCHANGE [PC; R2; R9] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE [events])`,
+  REPEAT STRIP_TAC THEN
+  X_CHOOSE_THEN `f:int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "body") NEON_K8_BODY_SAFE THEN
+  EXISTS_TAC `ENUMERATEL 7 (\i. (f:int32->num->num->aarch32_uarch_event list) bp i pc)` THEN
+  GEN_TAC THEN
+  ENSURES_WHILE_UP2_TAC `7` `pc + 0xd0` `pc + 0x16c`
+   `\i s. read R2 s = word_add bp (word(4 * (i + 1))) /\ read R9 s = word(7 - i) /\
+          read events s = APPEND (ENUMERATEL i (\i. (f:int32->num->num->aarch32_uarch_event list) bp i pc)) e /\
+          memaccess_inbounds (ENUMERATEL i (\i. f bp i pc)) [bp,32] []` THEN
+  REPEAT CONJ_TAC THENL
+   [ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN CONV_TAC NUM_REDUCE_CONV THEN
+    ASM_REWRITE_TAC[CONJUNCT1 ENUMERATEL; APPEND; memaccess_inbounds_def; ALL];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    NEON_LOOP_STEP_TAC "body" [`bp:int32`; `i:num`; `pc:num`] [] THEN
+    REPEAT CONJ_TAC THEN AP_TERM_TAC THEN AP_TERM_TAC THEN ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+(* The k = 8 path, 0x01c to 0xaa4. *)
+let NEON_K8_CORE_SAFE = prove
+ (`!ap bp np rp n0p sp tp pc.
+   word_and (word_sub sp (word 128)) (word 4294967232) = tp /\
+   aligned 4 ap /\ aligned 4 bp /\ aligned 4 np /\ aligned 4 rp /\ aligned 4 n0p /\
+   aarch32_nowrap ap 32 /\ aarch32_nowrap bp 32 /\ aarch32_nowrap np 32 /\
+   aarch32_nowrap rp 32 /\ aarch32_nowrap tp 160 /\
+   ALL (nonoverlapping (tp,160)) [word pc,0xab4; np,32; rp,32] /\
+   nonoverlapping (rp,32) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x1c) /\
+         read R0 s = rp /\ read R1 s = ap /\ read R2 s = bp /\ read R3 s = np /\
+         read R4 s = n0p /\ read R5 s = word 8 /\ read SP s = sp /\ read events s = e)
+    (\s. read PC s = word(pc + 0xaa4) /\ read SP s = tp /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [ap,32; bp,32; np,32; rp,32; n0p,4; tp,160]
+                                  [rp,32; tp,128])
+    (MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; SP] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(rp,32); memory :> bytes(tp,128)])`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[ALL] THEN STRIP_TAC THEN
+  SUBGOAL_THEN `aligned 32 (tp:int32)` ASSUME_TAC THENL
+   [MP_TAC(ISPECL [`32`; `64`; `tp:int32`] ALIGNED_WORD_WEAKEN) THEN
+    CONV_TAC(ONCE_DEPTH_CONV DIVIDES_CONV) THEN REWRITE_TAC[] THEN
+    DISCH_THEN MATCH_MP_TAC THEN EXPAND_TAC "tp" THEN REWRITE_TAC[NEON_ALIGNED_MASK];
+    ALL_TAC] THEN
+  MP_TAC(SPECL [`bp:int32`; `pc:num`] NEON_K8_LOOP_SAFE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[]; DISCH_THEN(X_CHOOSE_THEN
+    `loop:aarch32_uarch_event list` (LABEL_TAC "loop"))] THEN
+  X_CHOOSE_THEN `first:num->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "first") NEON_TAIL_FIRST_SAFE THEN
+  MP_TAC(REWRITE_RULE[] (CONV_RULE(ONCE_DEPTH_CONV DIVIDES_CONV THENC NUM_REDUCE_CONV)
+    (SPECL [`8`; `np:int32`; `rp:int32`; `tp:int32`; `pc:num`] NEON_FINAL_SAFE))) THEN
+  ANTS_TAC THENL
+   [ASM_REWRITE_TAC[ALL] THEN REPEAT CONJ_TAC THEN
+    TRY(MATCH_MP_TAC(REWRITE_RULE[WORD_ADD_0]
+          (SPECL [`tp:int32`; `160`; `0`; `128`] NEON_FRAME_NONOVERLAPPING)) THEN
+        ASM_REWRITE_TAC[] THEN ARITH_TAC THEN NO_TAC) THEN
+    MATCH_MP_TAC(REWRITE_RULE[WORD_ADD_0]
+      (SPECL [`tp:int32`; `160`; `0`; `128`] AARCH32_NOWRAP_OFFSET)) THEN
+    ASM_REWRITE_TAC[] THEN ARITH_TAC;
+    DISCH_THEN(X_CHOOSE_THEN `final:aarch32_uarch_event list` (LABEL_TAC "final"))] THEN
+  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN REWRITE_TAC[SOME_FLAGS] THEN
+  SUBGOAL_THEN `aligned 4 (tp:int32)` ASSUME_TAC THENL
+   [MP_TAC(ISPECL [`4`; `32`; `tp:int32`] ALIGNED_WORD_WEAKEN) THEN
+    CONV_TAC(ONCE_DEPTH_CONV DIVIDES_CONV) THEN ASM_REWRITE_TAC[]; ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (1--44) THEN
+  NEON_FIX_WORD_TAC `read SP s44 = tp` THEN
+  NEON_FIX_WORD_TAC `read R9 s44 = word 7` THEN
+  NEON_FIX_WORD_TAC `read R2 s44 = word_add bp (word 4)` THEN
+  REMOVE_THEN "loop" (MP_TAC o SPEC `read events s44`) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s45" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (46--54) THEN
+  NEON_FIX_WORD_TAC `read R6 s54 = word_add tp (word 96)` THEN
+  REMOVE_THEN "first" (MP_TAC o SPECL [`read events s54`; `8`; `tp:int32`; `96`; `pc:num`]) THEN
+  CONV_TAC(ONCE_DEPTH_CONV DIVIDES_CONV) THEN CONV_TAC NUM_REDUCE_CONV THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s55" THEN
+  NOHW_SUBST_TRACE_TAC THEN
+  RULE_ASSUM_TAC(CONV_RULE(DEPTH_CONV NUM_ADD_CONV)) THEN
+  REMOVE_THEN "final" (MP_TAC o SPEC `read events s55`) THEN
+  ASM_REWRITE_TAC[] THEN PURE_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s56" THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [CONV_TAC(LAND_CONV NOHW_PREFIXES_CONV) THEN REWRITE_TAC[APPEND_ASSOC] THEN
+    EXISTS_E2_TAC allowed_vars_e;
+    NOHW_INBOUNDS_TAC]);;
+
+(* ------------------------------------------------------------------------- *)
+(* The k = 8n path's trace.                                                  *)
+(* ------------------------------------------------------------------------- *)
+
+(* Forgets the vector registers' and memory's values, which no address or
+   branch on this path depends on, so stepped terms stay small. *)
+let NEON_FORGET_TAC : tactic =
+  DISCARD_ASSUMPTIONS_TAC (fun th -> match concl th with
+      Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),c),_)),_) ->
+        (match c with
+           Const(n,_) -> String.length n >= 2 && (n.[0] = 'Q' || n.[0] = 'D') &&
+                         n.[1] >= '0' && n.[1] <= '9'
+         | Comb(Comb(Const(":>",_),Const("memory",_)),_) -> true
+         | _ -> false)
+    | _ -> false);;
+
+(* Closes `f a = f b` when a and b are equal numbers, through any number of
+   function applications and conditionals on the assumptions. *)
+let NEON_OFFSET_TAC : tactic =
+  REWRITE_TAC[NOHW_WORD_ADD_ASSOC] THEN REPEAT AP_TERM_TAC THEN
+  REPEAT COND_CASES_TAC THEN ASM_ARITH_TAC;;
+
+(* NEON_BODY_POST_TAC with offsets that need the assumptions. *)
+let NEON_BODY_POST2_TAC =
+  REPEAT CONJ_TAC THEN
+  FIRST [COND_CASES_TAC THEN ASM_REWRITE_TAC[] THEN NO_TAC;
+         NEON_OFFSET_TAC THEN NO_TAC;
+         DISCHARGE_SAFETY_PROPERTY_TAC;
+         HINT_EXISTS_REFL_TAC THEN REPEAT CONJ_TAC THEN
+         FIRST [REWRITE_TAC[APPEND; GSYM APPEND_ASSOC] THEN NO_TAC; BETA_TAC THEN REFL_TAC;
+                DISCHARGE_MEMACCESS_INBOUNDS_TAC]];;
+
+(* Proves `aligned n x` from an assumption, or from `aligned 64 x`. *)
+let NEON_ALIGNED_BASE_TAC : tactic =
+  FIRST_ASSUM ACCEPT_TAC ORELSE
+  (MATCH_MP_TAC(REWRITE_RULE[IMP_IMP] ALIGNED_WORD_WEAKEN) THEN EXISTS_TAC `64` THEN
+   CONV_TAC(LAND_CONV DIVIDES_CONV) THEN ASM_REWRITE_TAC[]);;
+
+(* Turns the hypothesis k = 8 J around, so rewriting with the assumptions
+   leaves k alone. *)
+let NEON_FLIPK_TAC : tactic =
+  FIRST_X_ASSUM(ASSUME_TAC o SYM o check (fun th -> concl th = `k = 8 * J`));;
+
+(* NEON_NOWRAP_TAC, from whichever aarch32_nowrap assumption on the base
+   gives it. *)
+let NEON_NOWRAP_ANY_TAC : tactic = fun (asl,w) ->
+  let b0 = rand(rator w) in
+  let isadd = try fst(dest_const(rator(rator b0))) = "word_add" with _ -> false in
+  let b = if isadd then lhand b0 else b0 in
+  let ths = mapfilter (fun (_,th) -> match concl th with
+      Comb(Comb(Const("aarch32_nowrap",_),b'),_) when b' = b -> th | _ -> fail()) asl in
+  FIRST (map (fun th ->
+    if not isadd then
+      MP_TAC(SPECL [b; rand(concl th); `0`; rand w] AARCH32_NOWRAP_OFFSET) THEN
+      REWRITE_TAC[WORD_ADD_0] THEN DISCH_THEN MATCH_MP_TAC THEN
+      CONJ_TAC THENL [ACCEPT_TAC th; NEON_ARITH_TAC]
+    else
+      MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC (rand(concl th)) THEN
+      CONJ_TAC THENL [ACCEPT_TAC th; NEON_ARITH_TAC]) ths) (asl,w);;
+
+(* Assumes aligned n and aarch32_nowrap len for base + off, for each term
+   off. *)
+let NEON_ADDRS_TAC (n:int) (len:int) (base:term) (offs:term list) : tactic =
+  MAP_EVERY (fun off ->
+    let a = if off = `0` then base
+            else mk_comb(mk_comb(`word_add:int32->int32->int32`, base), mk_comb(`word:num->int32`, off)) in
+    SUBGOAL_THEN (mk_comb(mk_comb(`aligned:num->int32->bool`, mk_small_numeral n), a)) ASSUME_TAC THENL
+     [if off = `0` then
+        NEON_ALIGNED_BASE_TAC
+      else
+        (MATCH_MP_TAC NEON_ALIGNED_ADD THEN CONJ_TAC THENL
+          [NEON_ALIGNED_BASE_TAC; NEON_DIVIDES_TAC]);
+      ALL_TAC] THEN
+    SUBGOAL_THEN (mk_comb(mk_comb(`aarch32_nowrap:int32->num->bool`, a), mk_small_numeral len)) ASSUME_TAC THENL
+     [NEON_NOWRAP_ANY_TAC; ALL_TAC]) offs;;
+
+let neon_nums = map mk_small_numeral;;
+
+(* One block of the frame's zeroing, 0x1c8 back to 0x1c8 or on to 0x1e0. *)
+let NEON_8N_ZBODY_SAFE = prove
+ (`exists f_events. !e k tp t pc.
+   8 * (t + 2) <= k /\ k < 2 EXP 28 /\ aligned 64 tp /\ aarch32_nowrap tp (16 * k + 32) /\
+   nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x1c8) /\
+         read R7 s = word_add tp (word(128 * (t + 1))) /\ read R8 s = word(k - 8 * (t + 1)) /\
+         read events s = e)
+    (\s. read PC s = word(if 8 * (t + 2) < k then pc + 0x1c8 else pc + 0x1e0) /\
+         read R7 s = word_add tp (word(128 * (t + 2))) /\ read R8 s = word(k - 8 * (t + 2)) /\
+         exists e2. read events s = APPEND e2 e /\ e2 = f_events k tp t pc /\
+           memaccess_inbounds e2 [] [tp,16 * k])
+    (MAYCHANGE [PC; R7; R8] ,, MAYCHANGE [NF; ZF; CF; VF] ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(tp,16 * k)])`,
+  META_EXISTS_TAC THEN REPEAT STRIP_TAC THEN
+  NEON_ADDRS_TAC 32 32 `tp:int32` [`128 * (t + 1)`; `128 * (t + 1) + 32`; `128 * (t + 1) + 64`; `128 * (t + 1) + 96`] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [n] THEN NEON_NORM2_TAC `R7`) (1--5) THEN
+  NEON_ZFN_TAC `k - 8 * (t + 1) = 8 <=> ~(8 * (t + 2) < k)` THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [6] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[WORD_SUB_WORD_LE; ARITH_RULE `8 * (t + 2) <= k ==> 8 <= k - 8 * (t + 1)`] THEN
+  NEON_BODY_POST2_TAC);;
+
+(* The zeroing of the columns above the first eight, 0x1c8 to 0x1e0. *)
+let NEON_8N_ZERO_SAFE = prove
+ (`!k J tp pc.
+   k = 8 * J /\ 2 <= J /\ J <= 1023 /\ aligned 64 tp /\ aarch32_nowrap tp (16 * k + 32) /\
+   nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x1c8) /\
+         read R7 s = word_add tp (word 128) /\ read R8 s = word(k - 8) /\ read events s = e)
+    (\s. read PC s = word(pc + 0x1e0) /\
+         read events s = APPEND delta e /\ memaccess_inbounds delta [] [tp,16 * k])
+    (MAYCHANGE [PC; R7; R8] ,, MAYCHANGE [NF; ZF; CF; VF] ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(tp,16 * k)])`,
+  REPEAT STRIP_TAC THEN NEON_FLIPK_TAC THEN
+  X_CHOOSE_THEN `f:num->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "body") NEON_8N_ZBODY_SAFE THEN
+  EXISTS_TAC `ENUMERATEL (J - 1) (\t. (f:num->int32->num->num->aarch32_uarch_event list) k tp t pc)` THEN
+  GEN_TAC THEN
+  SUBGOAL_THEN `k < 2 EXP 28` ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  ENSURES_WHILE_UP2_TAC `J - 1` `pc + 0x1c8` `pc + 0x1e0`
+   `\t s. read R7 s = word_add tp (word(128 * (t + 1))) /\ read R8 s = word(k - 8 * (t + 1)) /\
+          read events s = APPEND (ENUMERATEL t (\t. (f:num->int32->num->num->aarch32_uarch_event list) k tp t pc)) e /\
+          memaccess_inbounds (ENUMERATEL t (\t. f k tp t pc)) [] [tp,16 * k]` THEN
+  REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN CONV_TAC NUM_REDUCE_CONV THEN
+    ASM_REWRITE_TAC[CONJUNCT1 ENUMERATEL; APPEND; memaccess_inbounds_def; ALL];
+    X_GEN_TAC `t:num` THEN STRIP_TAC THEN
+    NEON_LOOP_STEP_TAC "body" [`k:num`; `tp:int32`; `t:num`; `pc:num`]
+      [`8 * (t + 2) < k <=> t + 1 < J - 1`] THEN
+    REPEAT CONJ_TAC THEN NEON_OFFSET_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+(* The k = 8n path's frame and its zeroing, 0x190 to the first pass. *)
+let NEON_8N_INIT_SAFE = prove
+ (`!k J ap n0p sp0 sp tp pc.
+   k = 8 * J /\ 2 <= J /\ J <= 1023 /\
+   word_and (word_sub sp0 (word(128 + 16 * k))) (word 4294967232) = sp /\
+   word_add sp (word 128) = tp /\ aligned 4 n0p /\
+   aarch32_nowrap ap (4 * k) /\ aarch32_nowrap tp (16 * k + 32) /\
+   nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x190) /\
+         read R1 s = ap /\ read R4 s = n0p /\ read R5 s = word k /\ read SP s = sp0 /\
+         read events s = e)
+    (\s. read PC s = word(pc + 0x200) /\
+         read R1 s = word_add ap (word 32) /\
+         read R6 s = word_add tp (word 128) /\ read R9 s = word k /\
+         read R10 s = word_add sp (word 8) /\ read SP s = sp /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [ap,4 * k; n0p,4] [tp,16 * k])
+    (MAYCHANGE [PC; R1; R6; R7; R8; R9; R10; SP] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q0; Q1; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q15] ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(tp,16 * k)])`,
+  REPEAT STRIP_TAC THEN NEON_FLIPK_TAC THEN
+  SUBGOAL_THEN `k < 2 EXP 28 /\ 16 <= k` STRIP_ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aligned 64 (sp:int32)` ASSUME_TAC THENL
+   [EXPAND_TAC "sp" THEN REWRITE_TAC[NEON_ALIGNED_MASK]; ALL_TAC] THEN
+  SUBGOAL_THEN `aligned 64 (tp:int32)` ASSUME_TAC THENL [EXPAND_TAC "tp" THEN NEON_ALIGNED_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aarch32_nowrap (ap:int32) 32` ASSUME_TAC THENL [NEON_NOWRAP_TAC; ALL_TAC] THEN
+  MP_TAC(SPECL [`k:num`; `J:num`; `tp:int32`; `pc:num`] NEON_8N_ZERO_SAFE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[]; DISCH_THEN(X_CHOOSE_THEN
+    `zero:aarch32_uarch_event list` (LABEL_TAC "zero"))] THEN
+  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (1--14) THEN
+  NEON_FIX_TAC `read SP s14 = sp` [MATCH_MP NEON_8N_FRAME (ASSUME `k < 2 EXP 28`)]
+    ALL_TAC THEN
+  NEON_FIX_TAC `read R7 s14 = word_add tp (word 128)` [MATCH_MP NEON_8N_FRAME (ASSUME `k < 2 EXP 28`)]
+    (EXPAND_TAC "tp" THEN CONV_TAC WORD_RULE) THEN
+  NEON_FIX_TAC `read R8 s14 = word(k - 8)` []
+    (ASM_SIMP_TAC[WORD_SUB_WORD_LE; ARITH_RULE `16 <= k ==> 8 <= k`]) THEN
+  REMOVE_THEN "zero" (MP_TAC o SPEC `read events s14`) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s15" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (16--21) THEN
+  NEON_FIX_TAC `read R6 s21 = word_add tp (word 128)` [] (EXPAND_TAC "tp" THEN CONV_TAC WORD_RULE) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [CONV_TAC(LAND_CONV NOHW_PREFIXES_CONV) THEN REWRITE_TAC[APPEND_ASSOC] THEN
+    EXISTS_E2_TAC allowed_vars_e;
+    NOHW_INBOUNDS_TAC]);;
+
+(* The end of pass i, 0x8b8 to the next pass or, after the last, 0x8f0. Its
+   SUBNE needs the exit test decided, so the two cases step apart. *)
+let NEON_8N_END_SAFE = prove
+ (`!k J np sp tp i pc.
+   i < J /\ k = 8 * J /\ 2 <= J /\ J <= 1023 /\
+   word_add sp (word 128) = tp /\ aligned 64 tp /\ aarch32_nowrap tp (16 * k + 32) /\
+   nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x8b8) /\
+         read R3 s = word_add np (word(4 * k)) /\ read R5 s = word k /\
+         read R7 s = word_add tp (word(128 * (J - 1))) /\ read R9 s = word(k - 8 * i) /\
+         read SP s = sp /\ read events s = e)
+    (\s. read PC s = word(if i + 1 < J then pc + 0x200 else pc + 0x8f0) /\
+         read R3 s = word_add np (word(if i + 1 < J then 0 else 4 * k)) /\
+         read R6 s = word_add tp (word 128) /\ read R9 s = word(k - 8 * (i + 1)) /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [tp,16 * k + 32] [tp,16 * k])
+    (MAYCHANGE [PC; R3; R6; R7; R9] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(tp,16 * k)])`,
+  REPEAT STRIP_TAC THEN NEON_FLIPK_TAC THEN
+  NEON_ADDRS_TAC 32 32 `tp:int32` [`0`; `32`; `64`; `96`] THEN
+  NEON_ADDRS_TAC 32 32 `tp:int32` [`128 * (J - 1)`; `128 * (J - 1) + 32`; `128 * (J - 1) + 64`] THEN
+  NEON_ADDRS_TAC 16 16 `tp:int32` [`128 * (J - 1) + 96`] THEN
+  SUBGOAL_THEN `val(word(k - 8 * i):int32) = k - 8 * i /\ 8 <= k - 8 * i /\
+                (k - 8 * i = 8 <=> ~(i + 1 < J))` STRIP_ASSUME_TAC THENL
+   [REPEAT CONJ_TAC THENL
+     [MATCH_MP_TAC VAL_WORD_EQ THEN REWRITE_TAC[DIMINDEX_32] THEN NEON_ARITH_TAC;
+      NEON_ARITH_TAC; NEON_ARITH_TAC];
+    ALL_TAC] THEN
+  ASM_CASES_TAC `i + 1 < J` THEN ASM_REWRITE_TAC[] THENL
+   [ALL_TAC; CONV_TAC(GEN_ALPHA_CONV `delta2:aarch32_uarch_event list`)] THEN
+  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [1] THEN
+  NEON_FIX_TAC `read R6 s1 = tp` [] ALL_TAC THEN
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [n] THEN NEON_FORGET_TAC THEN
+     NEON_NORM2_TAC `R6` THEN NEON_NORM2_TAC `R7` THEN
+     (if n = 8 then
+        FIRST_ASSUM(fun c -> if concl c = `i + 1 < J` || concl c = `~(i + 1 < J)` then
+          AARCH32_CMP_FLAGS_TAC [ASSUME `val(word(k - 8 * i):int32) = k - 8 * i`;
+                                 ASSUME `k - 8 * i = 8 <=> ~(i + 1 < J)`; c]
+          else failwith "case")
+      else ALL_TAC)) (2--14) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[WORD_SUB_WORD_LE] THEN
+  REPEAT CONJ_TAC THEN
+  TRY(REWRITE_TAC[NEON_SHL2; WORD_ADD_0] THEN CONV_TAC WORD_RULE THEN NO_TAC) THEN
+  TRY(NEON_OFFSET_TAC THEN NO_TAC) THEN
+  TRY(CONV_TAC(LAND_CONV NOHW_PREFIXES_CONV) THEN REWRITE_TAC[APPEND_ASSOC] THEN
+      EXISTS_E2_TAC allowed_vars_e THEN NO_TAC) THEN
+  NOHW_INBOUNDS_TAC);;
+
+let neon_offs base ds =
+  map (fun d -> if d = 0 then base else mk_binop `(+):num->num->num` base (mk_small_numeral d)) ds;;
+
+(* A pass's first eight columns, 0x200 to the inner loop. *)
+let NEON_8N_HEAD_SAFE = prove
+ (`exists f_events. !e k J ap bp np sp tp i pc.
+   i < J /\ k = 8 * J /\ 2 <= J /\ J <= 1023 /\
+   word_add sp (word 128) = tp /\ aligned 64 sp /\ aligned 64 tp /\ aligned 4 bp /\
+   aarch32_nowrap sp 128 /\ aarch32_nowrap tp (16 * k + 32) /\
+   aarch32_nowrap ap (4 * k) /\ aarch32_nowrap bp (4 * k) /\ aarch32_nowrap np (4 * k) /\
+   nonoverlapping (sp,128) (word pc,0xab4)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x200) /\
+         read R1 s = word_add ap (word 32) /\ read R2 s = word_add bp (word(32 * i)) /\
+         read R3 s = np /\ read R5 s = word k /\ read R6 s = word_add tp (word 128) /\
+         read R10 s = word_add sp (word 8) /\ read SP s = sp /\ read events s = e)
+    (\s. read PC s = word(pc + 0x600) /\
+         read R1 s = word_add ap (word 64) /\ read R2 s = word_add bp (word(32 * (i + 1))) /\
+         read R3 s = word_add np (word 32) /\ read R6 s = word_add tp (word 240) /\
+         read R7 s = tp /\ read R8 s = word(k - 8) /\ read R10 s = word_add sp (word 8) /\
+         exists e2. read events s = APPEND e2 e /\ e2 = f_events k ap bp np sp tp i pc /\
+           memaccess_inbounds e2 [ap,4 * k; bp,4 * k; np,4 * k; sp,128; tp,16 * k + 32] [sp,128])
+    (MAYCHANGE [PC; R1; R2; R3; R6; R7; R8; R10] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(sp,128)])`,
+  META_EXISTS_TAC THEN REPEAT STRIP_TAC THEN NEON_FLIPK_TAC THEN
+  SUBGOAL_THEN `16 <= k` ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  NEON_ADDRS_TAC 4 4 `bp:int32` (neon_offs `32 * i` [0; 4; 8; 12; 16; 20; 24; 28]) THEN
+  NEON_ADDRS_TAC 16 16 `tp:int32` (neon_nums [128; 144; 160; 176; 192; 208; 224]) THEN
+  NEON_ADDRS_TAC 8 8 `sp:int32` (`0` :: neon_nums (map (fun v -> 8 + 8 * v) (0--14))) THEN
+  SUBGOAL_THEN `aarch32_nowrap (np:int32) 32 /\ aarch32_nowrap (word_add ap (word 32)) 32`
+    STRIP_ASSUME_TAC THENL [CONJ_TAC THEN NEON_NOWRAP_ANY_TAC; ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [n] THEN NEON_FORGET_TAC THEN
+     NEON_NORM2_TAC `R2` THEN NEON_NORM2_TAC `R6` THEN NEON_NORM2_TAC `R10`) (1--254) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[WORD_SUB_WORD_LE; ARITH_RULE `16 <= k ==> 8 <= k`] THEN
+  NEON_BODY_POST2_TAC);;
+
+(* Block i + 1 of a pass's inner loop, before its last: 0x600 back to 0x600. *)
+let NEON_8N_IBODY_MID_SAFE = prove
+ (`exists f_events. !e k J ap np sp tp i pc.
+   i + 2 < J /\ k = 8 * J /\ J <= 1023 /\
+   word_add sp (word 128) = tp /\ aligned 64 sp /\ aligned 64 tp /\
+   aarch32_nowrap sp 128 /\ aarch32_nowrap tp (16 * k + 32) /\
+   aarch32_nowrap ap (4 * k) /\ aarch32_nowrap np (4 * k) /\
+   nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x600) /\
+         read R1 s = word_add ap (word(32 * (i + 2))) /\
+         read R3 s = word_add np (word(32 * (i + 1))) /\ read R5 s = word k /\
+         read R6 s = word_add tp (word(16 * (8 * (i + 1) + 7))) /\
+         read R7 s = word_add tp (word(128 * i)) /\ read R8 s = word(k - 8 * (i + 1)) /\
+         read R10 s = word_add sp (word 8) /\ read SP s = sp /\ read events s = e)
+    (\s. read PC s = word(pc + 0x600) /\
+         read R1 s = word_add ap (word(32 * (i + 3))) /\
+         read R3 s = word_add np (word(32 * (i + 2))) /\
+         read R6 s = word_add tp (word(16 * (8 * (i + 2) + 7))) /\
+         read R7 s = word_add tp (word(128 * (i + 1))) /\ read R8 s = word(k - 8 * (i + 2)) /\
+         read R10 s = word_add sp (word 8) /\
+         exists e2. read events s = APPEND e2 e /\ e2 = f_events k ap np sp tp i pc /\
+           memaccess_inbounds e2 [ap,4 * k; np,4 * k; sp,128; tp,16 * k + 32] [tp,16 * k])
+    (MAYCHANGE [PC; R1; R3; R6; R7; R8; R10] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(tp,16 * k)])`,
+  META_EXISTS_TAC THEN REPEAT STRIP_TAC THEN NEON_FLIPK_TAC THEN
+  SUBGOAL_THEN `val(word(k - 8 * (i + 1)):int32) = k - 8 * (i + 1) /\
+                ~(k - 8 * (i + 1) = 8) /\ 8 <= k - 8 * (i + 1)` STRIP_ASSUME_TAC THENL
+   [REPEAT CONJ_TAC THENL
+     [MATCH_MP_TAC VAL_WORD_EQ THEN REWRITE_TAC[DIMINDEX_32] THEN NEON_ARITH_TAC;
+      NEON_ARITH_TAC; NEON_ARITH_TAC];
+    ALL_TAC] THEN
+  NEON_ADDRS_TAC 16 16 `tp:int32` (neon_offs `16 * (8 * (i + 1) + 7)` [0; 16; 32; 48; 64; 80; 96; 112]) THEN
+  NEON_ADDRS_TAC 16 16 `tp:int32` (neon_offs `128 * i` [0; 16; 32; 48; 64; 80; 96; 112]) THEN
+  NEON_ADDRS_TAC 8 8 `sp:int32` (`0` :: neon_nums (map (fun v -> 8 + 8 * v) (0--14))) THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add np (word(32 * (i + 1)))) 32 /\
+                aarch32_nowrap (word_add ap (word(32 * (i + 2)))) 32`
+    STRIP_ASSUME_TAC THENL [CONJ_TAC THEN NEON_NOWRAP_ANY_TAC; ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [1] THEN
+  AARCH32_CMP_FLAGS_TAC [ASSUME `val(word(k - 8 * (i + 1)):int32) = k - 8 * (i + 1)`;
+                         ASSUME `~(k - 8 * (i + 1) = 8)`] THEN
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [n] THEN NEON_FORGET_TAC THEN
+     NEON_NORM2_TAC `R6` THEN NEON_NORM2_TAC `R7` THEN NEON_NORM2_TAC `R10`) (2--174) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[WORD_SUB_WORD_LE] THEN
+  NEON_BODY_POST2_TAC);;
+
+(* A pass's last inner block, i + 1 = J - 1: 0x600 to 0x8b8, rewinding a. *)
+let NEON_8N_IBODY_LAST_SAFE = prove
+ (`exists f_events. !e k J ap np sp tp i pc.
+   i + 2 = J /\ k = 8 * J /\ J <= 1023 /\
+   word_add sp (word 128) = tp /\ aligned 64 sp /\ aligned 64 tp /\
+   aarch32_nowrap sp 128 /\ aarch32_nowrap tp (16 * k + 32) /\
+   aarch32_nowrap ap (4 * k) /\ aarch32_nowrap np (4 * k) /\
+   nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x600) /\
+         read R1 s = word_add ap (word(32 * (i + 2))) /\
+         read R3 s = word_add np (word(32 * (i + 1))) /\ read R5 s = word k /\
+         read R6 s = word_add tp (word(16 * (8 * (i + 1) + 7))) /\
+         read R7 s = word_add tp (word(128 * i)) /\ read R8 s = word(k - 8 * (i + 1)) /\
+         read R10 s = word_add sp (word 8) /\ read SP s = sp /\ read events s = e)
+    (\s. read PC s = word(pc + 0x8b8) /\
+         read R1 s = word_add ap (word 32) /\
+         read R3 s = word_add np (word(32 * (i + 2))) /\
+         read R6 s = word_add tp (word(16 * (8 * (i + 1) + 7))) /\
+         read R7 s = word_add tp (word(128 * (i + 1))) /\ read R8 s = word(k - 8 * (i + 2)) /\
+         read R10 s = word_add sp (word 8) /\
+         exists e2. read events s = APPEND e2 e /\ e2 = f_events k ap np sp tp i pc /\
+           memaccess_inbounds e2 [ap,4 * k; np,4 * k; sp,128; tp,16 * k + 32] [tp,16 * k])
+    (MAYCHANGE [PC; R1; R3; R6; R7; R8; R10] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(tp,16 * k)])`,
+  META_EXISTS_TAC THEN REPEAT STRIP_TAC THEN NEON_FLIPK_TAC THEN
+  SUBGOAL_THEN `val(word(k - 8 * (i + 1)):int32) = 8 /\ 8 <= k - 8 * (i + 1) /\
+                32 * (i + 2) = 4 * k` STRIP_ASSUME_TAC THENL
+   [REPEAT CONJ_TAC THENL
+     [SUBGOAL_THEN `k - 8 * (i + 1) = 8` SUBST1_TAC THENL [NEON_ARITH_TAC; ALL_TAC] THEN
+      REWRITE_TAC[VAL_WORD; DIMINDEX_32] THEN CONV_TAC NUM_REDUCE_CONV;
+      NEON_ARITH_TAC; NEON_ARITH_TAC];
+    ALL_TAC] THEN
+  NEON_ADDRS_TAC 16 16 `tp:int32` [`16 * (8 * (i + 1) + 7)`] THEN
+  NEON_ADDRS_TAC 16 16 `tp:int32` (neon_offs `128 * i` [0; 16; 32; 48; 64; 80; 96; 112]) THEN
+  NEON_ADDRS_TAC 8 8 `sp:int32` (`0` :: neon_nums (map (fun v -> 8 + 8 * v) (0--14))) THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add np (word(32 * (i + 1)))) 32 /\
+                aarch32_nowrap (ap:int32) 32`
+    STRIP_ASSUME_TAC THENL [CONJ_TAC THEN NEON_NOWRAP_ANY_TAC; ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [1] THEN
+  AARCH32_CMP_FLAGS_TAC [ASSUME `val(word(k - 8 * (i + 1)):int32) = 8`] THEN
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [n] THEN NEON_FORGET_TAC THEN
+     NEON_NORM2_TAC `R6` THEN NEON_NORM2_TAC `R7` THEN NEON_NORM2_TAC `R10` THEN
+     (if n = 161 then
+        NEON_FIX_TAC (subst [mk_var("s" ^ string_of_int n,`:aarch32state`),`s:aarch32state`]
+                        `read R1 s = ap`) [] (CONV_TAC WORD_RULE)
+      else ALL_TAC)) (2--174) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[WORD_SUB_WORD_LE] THEN
+  NEON_BODY_POST2_TAC);;
+
+(* A pass's inner loop over blocks 1 to J - 1, 0x600 to 0x8b8. *)
+let NEON_8N_ILOOP_SAFE = prove
+ (`!k J ap np sp tp pc.
+   k = 8 * J /\ 2 <= J /\ J <= 1023 /\
+   word_add sp (word 128) = tp /\ aligned 64 sp /\ aligned 64 tp /\
+   aarch32_nowrap sp 128 /\ aarch32_nowrap tp (16 * k + 32) /\
+   aarch32_nowrap ap (4 * k) /\ aarch32_nowrap np (4 * k) /\
+   nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x600) /\
+         read R1 s = word_add ap (word 64) /\ read R3 s = word_add np (word 32) /\
+         read R5 s = word k /\ read R6 s = word_add tp (word 240) /\ read R7 s = tp /\
+         read R8 s = word(k - 8) /\ read R10 s = word_add sp (word 8) /\ read SP s = sp /\
+         read events s = e)
+    (\s. read PC s = word(pc + 0x8b8) /\
+         read R1 s = word_add ap (word 32) /\ read R3 s = word_add np (word(4 * k)) /\
+         read R7 s = word_add tp (word(128 * (J - 1))) /\ read R10 s = word_add sp (word 8) /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [ap,4 * k; np,4 * k; sp,128; tp,16 * k + 32] [tp,16 * k])
+    (MAYCHANGE [PC; R1; R3; R6; R7; R8; R10] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(tp,16 * k)])`,
+  REPEAT STRIP_TAC THEN NEON_FLIPK_TAC THEN
+  X_CHOOSE_THEN `fm:num->int32->int32->int32->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "mid") NEON_8N_IBODY_MID_SAFE THEN
+  X_CHOOSE_THEN `fl:num->int32->int32->int32->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "last") NEON_8N_IBODY_LAST_SAFE THEN
+  EXISTS_TAC `ENUMERATEL (J - 1) (\i. if i + 2 < J
+      then (fm:num->int32->int32->int32->int32->num->num->aarch32_uarch_event list) k ap np sp tp i pc
+      else (fl:num->int32->int32->int32->int32->num->num->aarch32_uarch_event list) k ap np sp tp i pc)` THEN
+  GEN_TAC THEN
+  ENSURES_WHILE_UP2_TAC `J - 1` `pc + 0x600` `pc + 0x8b8`
+   `\i s. read R1 s = word_add ap (word(32 * (if i + 1 < J then i + 2 else 1))) /\
+          read R3 s = word_add np (word(32 * (i + 1))) /\ read R5 s = word k /\
+          read R6 s = word_add tp (word(16 * (8 * (if i + 1 < J then i + 1 else i) + 7))) /\
+          read R7 s = word_add tp (word(128 * i)) /\ read R8 s = word(k - 8 * (i + 1)) /\
+          read R10 s = word_add sp (word 8) /\ read SP s = sp /\
+          read events s = APPEND (ENUMERATEL i (\i. if i + 2 < J
+            then (fm:num->int32->int32->int32->int32->num->num->aarch32_uarch_event list) k ap np sp tp i pc
+            else (fl:num->int32->int32->int32->int32->num->num->aarch32_uarch_event list) k ap np sp tp i pc)) e /\
+          memaccess_inbounds (ENUMERATEL i (\i. if i + 2 < J then fm k ap np sp tp i pc
+                                                else fl k ap np sp tp i pc))
+            [ap,4 * k; np,4 * k; sp,128; tp,16 * k + 32] [tp,16 * k]` THEN
+  REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN
+    SUBGOAL_THEN `0 + 1 < J` (fun th -> REWRITE_TAC[th]) THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+    CONV_TAC NUM_REDUCE_CONV THEN
+    ASM_REWRITE_TAC[CONJUNCT1 ENUMERATEL; APPEND; memaccess_inbounds_def; ALL; WORD_ADD_0];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    SUBGOAL_THEN `i + 1 < J` (fun th -> REWRITE_TAC[th]) THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+    ASM_CASES_TAC `i + 2 < J` THENL
+     [NEON_LOOP_STEP_TAC "mid" [`k:num`; `J:num`; `ap:int32`; `np:int32`; `sp:int32`;
+                                 `tp:int32`; `i:num`; `pc:num`] [`i + 1 < J - 1`];
+      NEON_LOOP_STEP_TAC "last" [`k:num`; `J:num`; `ap:int32`; `np:int32`; `sp:int32`;
+                                  `tp:int32`; `i:num`; `pc:num`] [`~(i + 1 < J - 1)`]] THEN
+    REPEAT CONJ_TAC THEN NEON_OFFSET_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    REPEAT CONJ_TAC THEN NEON_OFFSET_TAC]);;
+
+(* Pass i of the k = 8n path, 0x200 back to 0x200 or, after the last, on to
+   0x8f0. *)
+let NEON_8N_PASS_SAFE = prove
+ (`!k J ap bp np sp tp i pc.
+   i < J /\ k = 8 * J /\ 2 <= J /\ J <= 1023 /\
+   word_add sp (word 128) = tp /\ aligned 64 sp /\ aligned 64 tp /\ aligned 4 bp /\
+   aarch32_nowrap sp 128 /\ aarch32_nowrap tp (16 * k + 32) /\
+   aarch32_nowrap ap (4 * k) /\ aarch32_nowrap bp (4 * k) /\ aarch32_nowrap np (4 * k) /\
+   nonoverlapping (sp,128) (word pc,0xab4) /\ nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x200) /\
+         read R1 s = word_add ap (word 32) /\ read R2 s = word_add bp (word(32 * i)) /\
+         read R3 s = np /\ read R5 s = word k /\ read R6 s = word_add tp (word 128) /\
+         read R9 s = word(k - 8 * i) /\ read R10 s = word_add sp (word 8) /\ read SP s = sp /\
+         read events s = e)
+    (\s. read PC s = word(if i + 1 < J then pc + 0x200 else pc + 0x8f0) /\
+         read R1 s = word_add ap (word 32) /\ read R2 s = word_add bp (word(32 * (i + 1))) /\
+         read R3 s = word_add np (word(if i + 1 < J then 0 else 4 * k)) /\
+         read R6 s = word_add tp (word 128) /\ read R9 s = word(k - 8 * (i + 1)) /\
+         read R10 s = word_add sp (word 8) /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [ap,4 * k; bp,4 * k; np,4 * k; sp,128; tp,16 * k + 32]
+                                  [sp,128; tp,16 * k])
+    (MAYCHANGE [PC; R1; R2; R3; R6; R7; R8; R9; R10] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(sp,128); memory :> bytes(tp,16 * k)])`,
+  REPEAT STRIP_TAC THEN
+  X_CHOOSE_THEN `f_events_callee_head:num->int32->int32->int32->int32->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "head") NEON_8N_HEAD_SAFE THEN
+  MP_TAC(SPECL [`k:num`; `J:num`; `ap:int32`; `np:int32`; `sp:int32`; `tp:int32`; `pc:num`]
+    NEON_8N_ILOOP_SAFE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[]; DISCH_THEN(X_CHOOSE_THEN
+    `iloop:aarch32_uarch_event list` (LABEL_TAC "iloop"))] THEN
+  MP_TAC(SPECL [`k:num`; `J:num`; `np:int32`; `sp:int32`; `tp:int32`; `i:num`; `pc:num`]
+    NEON_8N_END_SAFE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[]; DISCH_THEN(X_CHOOSE_THEN
+    `endd:aarch32_uarch_event list` (LABEL_TAC "end"))] THEN
+  NEON_FLIPK_TAC THEN
+  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN
+  REMOVE_THEN "head" (MP_TAC o SPECL [`read events s0`; `k:num`; `J:num`; `ap:int32`; `bp:int32`;
+    `np:int32`; `sp:int32`; `tp:int32`; `i:num`; `pc:num`]) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s1" THEN
+  NOHW_SUBST_TRACE_TAC THEN
+  REMOVE_THEN "iloop" (MP_TAC o SPEC `read events s1`) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s2" THEN
+  REMOVE_THEN "end" (MP_TAC o SPEC `read events s2`) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s3" THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [CONV_TAC(LAND_CONV NOHW_PREFIXES_CONV) THEN REWRITE_TAC[APPEND_ASSOC] THEN
+    EXISTS_E2_TAC allowed_vars_e;
+    NOHW_INBOUNDS_TAC]);;
+
+(* The k = 8n path's J passes, 0x200 to 0x8f0. *)
+let NEON_8N_OLOOP_SAFE = prove
+ (`!k J ap bp np sp tp pc.
+   k = 8 * J /\ 2 <= J /\ J <= 1023 /\
+   word_add sp (word 128) = tp /\ aligned 64 sp /\ aligned 64 tp /\ aligned 4 bp /\
+   aarch32_nowrap sp 128 /\ aarch32_nowrap tp (16 * k + 32) /\
+   aarch32_nowrap ap (4 * k) /\ aarch32_nowrap bp (4 * k) /\ aarch32_nowrap np (4 * k) /\
+   nonoverlapping (sp,128) (word pc,0xab4) /\ nonoverlapping (tp,16 * k + 32) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x200) /\
+         read R1 s = word_add ap (word 32) /\ read R2 s = bp /\
+         read R3 s = np /\ read R5 s = word k /\ read R6 s = word_add tp (word 128) /\
+         read R9 s = word k /\ read R10 s = word_add sp (word 8) /\ read SP s = sp /\
+         read events s = e)
+    (\s. read PC s = word(pc + 0x8f0) /\
+         read R3 s = word_add np (word(4 * k)) /\ read R6 s = word_add tp (word 128) /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta [ap,4 * k; bp,4 * k; np,4 * k; sp,128; tp,16 * k + 32]
+                                  [sp,128; tp,16 * k])
+    (MAYCHANGE [PC; R1; R2; R3; R6; R7; R8; R9; R10] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(sp,128); memory :> bytes(tp,16 * k)])`,
+  REPEAT STRIP_TAC THEN NEON_FLIPK_TAC THEN
+  X_CHOOSE_THEN `f:num->num->int32->int32->int32->int32->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "pass") (REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] NEON_8N_PASS_SAFE) THEN
+  EXISTS_TAC `ENUMERATEL J (\i. (f:num->num->int32->int32->int32->int32->int32->num->num->aarch32_uarch_event list) k J ap bp np sp tp i pc)` THEN
+  GEN_TAC THEN
+  ENSURES_WHILE_UP2_TAC `J:num` `pc + 0x200` `pc + 0x8f0`
+   `\i s. read R1 s = word_add ap (word 32) /\ read R2 s = word_add bp (word(32 * i)) /\
+          read R3 s = word_add np (word(if i < J then 0 else 4 * k)) /\
+          read R5 s = word k /\ read R6 s = word_add tp (word 128) /\
+          read R9 s = word(k - 8 * i) /\ read R10 s = word_add sp (word 8) /\ read SP s = sp /\
+          read events s = APPEND (ENUMERATEL i (\i. (f:num->num->int32->int32->int32->int32->int32->num->num->aarch32_uarch_event list) k J ap bp np sp tp i pc)) e /\
+          memaccess_inbounds (ENUMERATEL i (\i. f k J ap bp np sp tp i pc))
+            [ap,4 * k; bp,4 * k; np,4 * k; sp,128; tp,16 * k + 32] [sp,128; tp,16 * k]` THEN
+  REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN
+    SUBGOAL_THEN `0 < J` (fun th -> REWRITE_TAC[th]) THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+    CONV_TAC NUM_REDUCE_CONV THEN
+    ASM_REWRITE_TAC[CONJUNCT1 ENUMERATEL; APPEND; memaccess_inbounds_def; ALL; WORD_ADD_0; SUB_0];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    ENSURES_INIT_TAC "s0" THEN
+    NEON_FIX_TAC `read R3 s0 = np` [] (CONV_TAC WORD_RULE) THEN
+    USE_THEN "pass" (MP_TAC o SPECL [`k:num`; `J:num`; `ap:int32`; `bp:int32`; `np:int32`;
+      `sp:int32`; `tp:int32`; `i:num`; `pc:num`]) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[]; DISCH_THEN(MP_TAC o SPEC `read events s0`)] THEN
+    ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s1" THEN
+    ENSURES_FINAL_STATE_TAC THEN
+    ASM_REWRITE_TAC[ENUMERATEL_ADD1; APPEND_ASSOC; MEMACCESS_INBOUNDS_APPEND];
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[LT_REFL]]);;
+
+(* The k = 8n path, 0x190 to 0xaa4. *)
+let NEON_8N_CORE_SAFE = prove
+ (`!k J ap bp np rp n0p sp0 sp tp pc.
+   k = 8 * J /\ 2 <= J /\ J <= 1023 /\
+   word_and (word_sub sp0 (word(128 + 16 * k))) (word 4294967232) = sp /\
+   word_add sp (word 128) = tp /\
+   aligned 4 bp /\ aligned 4 np /\ aligned 4 rp /\ aligned 4 n0p /\
+   aarch32_nowrap ap (4 * k) /\ aarch32_nowrap bp (4 * k) /\ aarch32_nowrap np (4 * k) /\
+   aarch32_nowrap rp (4 * k) /\ aarch32_nowrap sp 128 /\ aarch32_nowrap tp (16 * k + 32) /\
+   ALL (nonoverlapping (tp,16 * k + 32)) [word pc,0xab4; np,4 * k; rp,4 * k] /\
+   nonoverlapping (sp,128) (word pc,0xab4) /\ nonoverlapping (rp,4 * k) (word pc,0xab4)
+   ==> ?delta. !e. ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x190) /\
+         read R0 s = rp /\ read R1 s = ap /\ read R2 s = bp /\ read R3 s = np /\
+         read R4 s = n0p /\ read R5 s = word k /\ read SP s = sp0 /\ read events s = e)
+    (\s. read PC s = word(pc + 0xaa4) /\ read SP s = tp /\
+         read events s = APPEND delta e /\
+         memaccess_inbounds delta
+           [ap,4 * k; bp,4 * k; np,4 * k; rp,4 * k; n0p,4; sp,128; tp,16 * k + 32]
+           [rp,4 * k; sp,128; tp,16 * k])
+    (MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; SP] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(rp,4 * k); memory :> bytes(sp,128); memory :> bytes(tp,16 * k)])`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[ALL] THEN STRIP_TAC THEN NEON_FLIPK_TAC THEN
+  SUBGOAL_THEN `aligned 64 (sp:int32)` ASSUME_TAC THENL
+   [EXPAND_TAC "sp" THEN REWRITE_TAC[NEON_ALIGNED_MASK]; ALL_TAC] THEN
+  SUBGOAL_THEN `aligned 64 (tp:int32)` ASSUME_TAC THENL [EXPAND_TAC "tp" THEN NEON_ALIGNED_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aligned 32 (sp:int32) /\ aligned 32 (tp:int32)` STRIP_ASSUME_TAC THENL
+   [CONJ_TAC THEN NEON_ALIGNED_BASE_TAC; ALL_TAC] THEN
+  MP_TAC(SPECL [`k:num`; `J:num`; `ap:int32`; `n0p:int32`; `sp0:int32`; `sp:int32`; `tp:int32`;
+                `pc:num`] NEON_8N_INIT_SAFE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[]; DISCH_THEN(X_CHOOSE_THEN
+    `init:aarch32_uarch_event list` (LABEL_TAC "init"))] THEN
+  MP_TAC(SPECL [`k:num`; `J:num`; `ap:int32`; `bp:int32`; `np:int32`; `sp:int32`; `tp:int32`;
+                `pc:num`] NEON_8N_OLOOP_SAFE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[]; DISCH_THEN(X_CHOOSE_THEN
+    `oloop:aarch32_uarch_event list` (LABEL_TAC "oloop"))] THEN
+  MP_TAC(SPECL [`k:num`; `J:num`; `sp:int32`; `tp:int32`; `pc:num`] NEON_TAIL_8N_SAFE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; DISCH_THEN(X_CHOOSE_THEN
+    `tail:aarch32_uarch_event list` (LABEL_TAC "tail"))] THEN
+  MP_TAC(SPECL [`k:num`; `np:int32`; `rp:int32`; `tp:int32`; `pc:num`] NEON_FINAL_SAFE) THEN
+  ANTS_TAC THENL
+   [ASM_REWRITE_TAC[ALL] THEN REPEAT CONJ_TAC THEN
+    TRY(ASM_ARITH_TAC THEN NO_TAC) THEN
+    TRY(REWRITE_TAC[DIVIDES_MOD] THEN ASM_ARITH_TAC THEN NO_TAC) THEN
+    TRY(EXPAND_TAC "k" THEN MATCH_MP_TAC DIVIDES_RMUL THEN CONV_TAC DIVIDES_CONV THEN NO_TAC) THEN
+    TRY(MATCH_MP_TAC(REWRITE_RULE[WORD_ADD_0]
+          (SPECL [`tp:int32`; `16 * k + 32`; `0`; `16 * k`] NEON_FRAME_NONOVERLAPPING)) THEN
+        ASM_REWRITE_TAC[] THEN ARITH_TAC THEN NO_TAC) THEN
+    MATCH_MP_TAC(REWRITE_RULE[WORD_ADD_0]
+      (SPECL [`tp:int32`; `16 * k + 32`; `0`; `16 * k`] AARCH32_NOWRAP_OFFSET)) THEN
+    ASM_REWRITE_TAC[] THEN ARITH_TAC;
+    DISCH_THEN(X_CHOOSE_THEN `final:aarch32_uarch_event list` (LABEL_TAC "final"))] THEN
+  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN REWRITE_TAC[SOME_FLAGS] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  REMOVE_THEN "init" (MP_TAC o SPEC `read events s0`) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s1" THEN
+  REMOVE_THEN "oloop" (MP_TAC o SPEC `read events s1`) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s2" THEN
+  REMOVE_THEN "tail" (MP_TAC o SPEC `read events s2`) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s3" THEN
+  REMOVE_THEN "final" (MP_TAC o SPEC `read events s3`) THEN
+  ASM_REWRITE_TAC[] THEN PURE_REWRITE_TAC[SOME_FLAGS] THEN
+  AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s4" THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [CONV_TAC(LAND_CONV NOHW_PREFIXES_CONV) THEN REWRITE_TAC[APPEND_ASSOC] THEN
+    EXISTS_E2_TAC allowed_vars_e;
+    NOHW_INBOUNDS_TAC]);;
+
+(* ------------------------------------------------------------------------- *)
+(* The subroutine's trace.                                                   *)
+(* ------------------------------------------------------------------------- *)
+
+(* A stack access, a fixed offset above stk, within the frame below stk. *)
+let NEON_CONTAINED_TOP = prove
+ (`!(stk:int32) f m d l len.
+     word_sub stk (word m) = f /\ m + d + l <= len
+     ==> contained_modulo (2 EXP 32) (val(word_add stk (word d)),l) (val f,len)`,
+  REPEAT GEN_TAC THEN DISCH_THEN(CONJUNCTS_THEN2 (SUBST1_TAC o SYM) ASSUME_TAC) THEN
+  MATCH_MP_TAC NOHW_CONTAINED_TOP THEN ASM_REWRITE_TAC[]);;
+
+let NEON_CONTAINED_TOP0 = prove
+ (`!(stk:int32) f m l len.
+     word_sub stk (word m) = f /\ m + l <= len
+     ==> contained_modulo (2 EXP 32) (val stk,l) (val f,len)`,
+  REPEAT GEN_TAC THEN DISCH_THEN(CONJUNCTS_THEN2 (SUBST1_TAC o SYM) ASSUME_TAC) THEN
+  MATCH_MP_TAC NOHW_CONTAINED_TOP0 THEN ASM_REWRITE_TAC[]);;
+
+(* The subroutine's accesses: the core's from its lemma, and the prologue's
+   and epilogue's within the frame f = stk - m, at fixed offsets from stk. *)
+let NEON_INBOUNDS_TAC (m:term) =
+  let top = FIRST [MATCH_MP_TAC NEON_CONTAINED_TOP; MATCH_MP_TAC NEON_CONTAINED_TOP0] THEN
+            EXISTS_TAC m THEN ASM_REWRITE_TAC[] THEN ARITH_TAC in
+  let contained = FIRST [CONTAINED_TAC; top] in
+  REWRITE_TAC[MEMACCESS_INBOUNDS_APPEND] THEN REPEAT CONJ_TAC THEN
+  (DISCHARGE_MEMACCESS_INBOUNDS_USING_ASM_TAC ORELSE
+   (REWRITE_TAC[memaccess_inbounds_def; ALL; EX; CONTAINED_MODULO_TRIVIAL; DIMINDEX_32] THEN
+    REPEAT CONJ_TAC THEN
+    REPEAT ((DISJ1_TAC THEN contained) ORELSE DISJ2_TAC ORELSE contained)));;
+
+(* The whole subroutine's trace: its branches and addresses depend only on
+   the pointers, k, SP and the return address, and it reads only the
+   operands, n0p and the frame, which reaches the two stack arguments, and
+   writes only z and the frame. Each path proves its own trace, so the proof
+   splits on k = 8 before choosing it. *)
+let neon_subroutine_safe_goal =
+ `!rp ap bp np n0p k pc stackpointer returnaddress.
+     8 divides k /\ 8 <= k /\ k < 8192 /\
+     aligned 4 ap /\ aligned 4 bp /\ aligned 4 np /\ aligned 4 rp /\ aligned 4 n0p /\
+     aarch32_nowrap ap (4 * k) /\ aarch32_nowrap bp (4 * k) /\
+     aarch32_nowrap np (4 * k) /\ aarch32_nowrap rp (4 * k) /\
+     aarch32_nowrap (word_sub stackpointer (word(16 * k + 288))) (16 * k + 296) /\
+     aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
+     ALL (nonoverlapping (word_sub stackpointer (word(16 * k + 288)),16 * k + 296))
+         [word pc,0xab4; ap,4 * k; bp,4 * k; np,4 * k; rp,4 * k; n0p,4] /\
+     nonoverlapping (rp,4 * k) (word pc,0xab4)
+     ==> ?delta. !e. ensures aarch32
+          (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+               read PC s = word pc /\ read SP s = stackpointer /\
+               read LR s = returnaddress /\
+               C_ARGUMENTS [rp; ap; bp; np] s /\
+               read (memory :> bytes32 stackpointer) s = n0p /\
+               read (memory :> bytes32 (word_add stackpointer (word 4))) s = word k /\
+               read events s = e)
+          (\s. read PC s = returnaddress /\
+               read events s = APPEND delta e /\
+               memaccess_inbounds delta
+                 [ap,4 * k; bp,4 * k; np,4 * k; rp,4 * k; n0p,4;
+                  word_sub stackpointer (word(16 * k + 288)),16 * k + 296]
+                 [rp,4 * k; word_sub stackpointer (word(16 * k + 288)),16 * k + 288])
+          (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+           MAYCHANGE [memory :> bytes(rp,4 * k);
+                      memory :> bytes(word_sub stackpointer (word(16 * k + 288)),16 * k + 192);
+                      memory :> bytes(word_sub stackpointer (word 96),96)])`;;
+
+(* The prologue, 0x000 to the BHI that picks the path. *)
+let NEON_SUB_PRE_TAC : tactic =
+  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN
+  ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
+  MAP_EVERY (fun c -> ENSURES_PRESERVED_TAC ("init_" ^ fst(dest_const c)) c)
+    [`R4`; `R5`; `R6`; `R7`; `R8`; `R9`; `R10`; `R11`; `Q4`; `Q5`; `Q6`; `Q7`] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (1--6);;
+
+(* The path's core, from its lemma, then the epilogue, 0xaa4 to the return. *)
+let neon_sub_post (m:term) : tactic list =
+  [REMOVE_THEN "core" (MP_TAC o SPEC `read events s7`) THEN
+     ASM_REWRITE_TAC[] THEN PURE_REWRITE_TAC[SOME_FLAGS] THEN
+     AARCH32_BIGSTEP_TAC BN_MUL8X_MONT_NEON_EXEC "s8";
+   AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC (9--12);
+   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[AARCH32_JOIN_HALVES] THEN CONJ_TAC;
+   CONV_TAC(LAND_CONV NOHW_PREFIXES_CONV) THEN REWRITE_TAC[APPEND_ASSOC] THEN
+     EXISTS_E2_TAC allowed_vars_e;
+   NEON_INBOUNDS_TAC m];;
+
+let BN_MUL8X_MONT_NEON_SUBROUTINE_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (prove
+ (neon_subroutine_safe_goal,
+  NEON_SEQ_TAC
+   (neon_sub_setup @
+   [ASM_CASES_TAC `k = 8`;
+    (* k = 8. *)
+    FIRST_X_ASSUM(SUBST_ALL_TAC o check (fun th -> concl th = `k = 8`)) THEN
+      RULE_ASSUM_TAC(REWRITE_RULE[] o
+        CONV_RULE(DEPTH_CONV(NUM_MULT_CONV ORELSEC NUM_ADD_CONV ORELSEC NUM_EQ_CONV))) THEN
+      CONV_TAC(DEPTH_CONV(NUM_MULT_CONV ORELSEC NUM_ADD_CONV)) THEN
+      X_CHOOSE_THEN `r:num` (CONJUNCTS_THEN2 ASSUME_TAC (LABEL_TAC "mask"))
+        (SPEC `word_sub stk (word 128):int32` NEON_MASK_SUB) THEN
+      MP_TAC(SPECL
+        [`ap:int32`; `bp:int32`; `np:int32`; `rp:int32`; `n0p:int32`; `stk:int32`;
+         `word_add fr (word(192 - r)):int32`; `pc:num`] NEON_K8_CORE_SAFE) THEN
+      ANTS_TAC THENL
+       [REWRITE_TAC[ALL] THEN REPEAT CONJ_TAC THEN
+        TRY(FIRST_ASSUM ACCEPT_TAC THEN NO_TAC) THEN
+        TRY(MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `424` THEN
+            ASM_REWRITE_TAC[] THEN NEON_ARITH_TAC THEN NO_TAC) THEN
+        TRY(MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `424` THEN
+            ASM_REWRITE_TAC[] THEN NEON_ARITH_TAC THEN NO_TAC) THEN
+        USE_THEN "mask" (fun th -> REWRITE_TAC[th]) THEN EXPAND_TAC "fr" THEN
+        SIMP_TAC[WORD_SUB; MATCH_MP (ARITH_RULE `r < 64 ==> r <= 192`) (ASSUME `r < 64`)] THEN
+        CONV_TAC WORD_RULE;
+        DISCH_THEN(X_CHOOSE_THEN `core:aarch32_uarch_event list` (LABEL_TAC "core"))];
+    NEON_SUB_PRE_TAC THEN
+      AARCH32_CMP_FLAGS_TAC[ASSUME `val(word 8:int32) = 8`; LE_REFL] THEN
+      AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [7]] @
+    neon_sub_post `320` @
+   [(* k = 8 J. *)
+    SUBGOAL_THEN `?J. 8 * J = k /\ 2 <= J /\ J <= 1023` STRIP_ASSUME_TAC THENL
+       [UNDISCH_TAC `8 divides k` THEN REWRITE_TAC[divides] THEN
+        DISCH_THEN(X_CHOOSE_TAC `J:num`) THEN EXISTS_TAC `J:num` THEN NEON_ARITH_TAC;
+        ALL_TAC] THEN
+      X_CHOOSE_THEN `r:num` (CONJUNCTS_THEN2 ASSUME_TAC (LABEL_TAC "mask"))
+        (SPEC `word_sub stk (word(128 + 16 * k)):int32` NEON_MASK_SUB) THEN
+      MP_TAC(SPECL
+        [`k:num`; `J:num`; `ap:int32`; `bp:int32`; `np:int32`; `rp:int32`; `n0p:int32`;
+         `stk:int32`; `word_add fr (word(64 - r)):int32`; `word_add fr (word(192 - r)):int32`;
+         `pc:num`] NEON_8N_CORE_SAFE) THEN
+      ANTS_TAC THENL
+       [REWRITE_TAC[ALL] THEN REPEAT CONJ_TAC THEN
+        TRY(FIRST_ASSUM ACCEPT_TAC THEN NO_TAC) THEN
+        TRY(FIRST_ASSUM(ACCEPT_TAC o SYM) THEN NO_TAC) THEN
+        TRY(MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `16 * k + 296` THEN
+            ASM_REWRITE_TAC[] THEN NEON_ARITH_TAC THEN NO_TAC) THEN
+        TRY(MATCH_MP_TAC NEON_FRAME_NONOVERLAPPING THEN EXISTS_TAC `16 * k + 296` THEN
+            ASM_REWRITE_TAC[] THEN NEON_ARITH_TAC THEN NO_TAC) THEN
+        TRY(REWRITE_TAC[NOHW_WORD_ADD_ASSOC] THEN AP_TERM_TAC THEN AP_TERM_TAC THEN
+            NEON_ARITH_TAC THEN NO_TAC) THEN
+        USE_THEN "mask" (fun th -> REWRITE_TAC[th]) THEN EXPAND_TAC "fr" THEN
+        SIMP_TAC[WORD_SUB; MATCH_MP (ARITH_RULE `r < 64 ==> r <= 64`) (ASSUME `r < 64`)] THEN
+        REWRITE_TAC[WORD_ADD] THEN CONV_TAC WORD_RULE;
+        DISCH_THEN(X_CHOOSE_THEN `core:aarch32_uarch_event list` (LABEL_TAC "core"))];
+    CONV_TAC(GEN_ALPHA_CONV `delta2:aarch32_uarch_event list`) THEN NEON_SUB_PRE_TAC THEN
+      AARCH32_CMP_FLAGS_TAC[ASSUME `val(word k:int32) = k`; ASSUME `8 <= k`] THEN
+      RULE_ASSUM_TAC(REWRITE_RULE[ASSUME `~(k = 8)`]) THEN
+      SUBGOAL_THEN `&k - &8:int = &(val(word_sub (word k:int32) (word 8)))`
+        (fun th -> RULE_ASSUM_TAC(REWRITE_RULE[GSYM th])) THENL
+       [REWRITE_TAC[VAL_WORD_SUB_CASES; VAL_WORD; DIMINDEX_32] THEN CONV_TAC NUM_REDUCE_CONV THEN
+        SUBGOAL_THEN `k MOD 4294967296 = k` SUBST1_TAC THENL
+         [MATCH_MP_TAC MOD_LT THEN NEON_ARITH_TAC; ALL_TAC] THEN
+        ASM_SIMP_TAC[INT_OF_NUM_SUB];
+        ALL_TAC] THEN
+      AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [7]] @
+    neon_sub_post `16 * k + 192`)));;

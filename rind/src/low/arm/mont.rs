@@ -10,10 +10,9 @@
 //! prove, on s2n-bignum's AArch32 model, that for `k` 32-bit words and
 //! `x * y <= 2^(32k) * m` both routines leave `x * y / 2^(32k) mod m`: the
 //! integer one for `k >= 2`, and the NEON one for `k` a multiple of eight
-//! below 8192. For the integer routine, branches and memory accesses from
-//! entry to return depend only on the public addresses and width; for NEON
-//! that is not yet proven, nor is this dispatch, which rind's tests check
-//! against the portable Montgomery reduction.
+//! below 8192. For both, branches and memory accesses from entry to return
+//! depend only on the public addresses and width. This dispatch is not yet
+//! proven; rind's tests check it against the portable Montgomery reduction.
 //!
 //! The routines take 32-bit words. A little-endian slice of 64-bit words is
 //! the same bytes as twice as many 32-bit words, and the low half of
