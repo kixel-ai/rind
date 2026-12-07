@@ -183,9 +183,9 @@ theorem context_update_spec (h : RunsSha512) (iv : List U64) (c : mid.sha2.Sha51
     mid.sha2.Sha512Context.update c bytes ⦃ c' => Hashed iv c' (m ++ bytes.val) ⦄ := by
   unfold mid.sha2.Sha512Context.update
   step with update_spec (N := 128#usize) mid.sha2.Sha512State.Insts.RindLowGenericBlockwiseUpdateBlocks
-    (Sha512Absorbed iv) (2 ^ 64 - 1)
-    (fun p s b hs hm hb => sha512_update_blocks_spec h iv p s b hs hm (by omega))
-    m c.blockwise bytes c.state hc (by decide) (by omega) as ⟨bw, s', h'⟩
+    (Sha512Absorbed iv) (2 ^ 64 - 1) Usize.max
+    (fun p s b hs hm hb _ => sha512_update_blocks_spec h iv p s b hs hm (by omega))
+    m c.blockwise bytes c.state hc (by decide) (by omega) (by scalar_tac) bytes.property as ⟨bw, s', h'⟩
   exact h'
 
 /-! ## Starting and finishing contexts -/

@@ -1767,11 +1767,15 @@ def IfmaCrtSet (n p q : Slice U64) (c : low.x86_64.rsa_ifma.IfmaCrt) : Prop :=
         (VG.Spec.Rsa.i2osp (wordsNat p.val) (8 * c.w.val)) (VG.Spec.Rsa.i2osp (wordsNat q.val) (8 * c.w.val)) =
       some ((c.pre.val.take (6 * c.w.val)).map (·.bv))
 
+/-- The FP16 check returns if dispatch selects its IFMA token. -/
+abbrev Fp16Returns : Prop :=
+  ∀ t, low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t) →
+    ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b
+
 /-- `IfmaCrt::try_new` returns VG's CRT values, as `IfmaCrtSet` says, or
 none: on a CPU whose AVX-512 check fails, at a width other than 16, 24 with
 AVX512_FP16, or 32 words, or for inputs `precompute` refuses. -/
-theorem try_new_spec (hifma : IfmaCheckReturns)
-    (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b) (n nm p q : Slice U64)
+theorem try_new_spec (hifma : IfmaCheckReturns) (hfp16 : Fp16Returns) (n nm p q : Slice U64)
     (hnmv : wordsNat nm.val = 2 ^ (128 * n.length) % wordsNat n.val) :
     low.x86_64.rsa_ifma.IfmaCrt.try_new n nm p q ⦃ r => ∀ c, r = some c → IfmaCrtSet n p q c ⦄ := by
   obtain ⟨o, ho⟩ := hifma
@@ -1795,7 +1799,7 @@ theorem try_new_spec (hifma : IfmaCheckReturns)
       rcases hb hbt with h | h <;> omega
     · split
       · rename_i h24
-        obtain ⟨b', hb'⟩ := hfp16 t
+        obtain ⟨b', hb'⟩ := hfp16 t ho
         rw [hb', WP.spec_ok]
         intro _
         have : (Slice.len p).val = 24 := by rw [h24]; rfl
@@ -1836,8 +1840,7 @@ theorem try_new_spec (hifma : IfmaCheckReturns)
 
 /-- `IfmaCrt::new` sets pyca/verified-garbage's CRT up, as `IfmaCrtSet`
 says, or leaves it off, `w = 0`. -/
-theorem ifma_crt_new_spec (hifma : IfmaCheckReturns)
-    (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b) (n nm p q : Slice U64)
+theorem ifma_crt_new_spec (hifma : IfmaCheckReturns) (hfp16 : Fp16Returns) (n nm p q : Slice U64)
     (hnmv : wordsNat nm.val = 2 ^ (128 * n.length) % wordsNat n.val) :
     low.x86_64.rsa_ifma.IfmaCrt.new n nm p q ⦃ r => r.w = 0#usize ∨ IfmaCrtSet n p q r ⦄ := by
   unfold low.x86_64.rsa_ifma.IfmaCrt.new
@@ -1942,7 +1945,7 @@ def PrivKeyLoaded (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (
 /-- `RsaPrivateKey::new` refuses components it cannot use, without fault, and
 otherwise returns a key it loaded from them. -/
 theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns) (hfp16 : Fp16Returns)
     (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (e : U64)
     (hpu : p.used.val ≤ 64) (hqu : q.used.val ≤ 64) (hdpu : dp.used.val ≤ 64) (hdqu : dq.used.val ≤ 64)
     (hiu : iqmp.used.val ≤ 64) (hdu : d.used.val ≤ 128) (hnu : n.used.val ≤ 128)

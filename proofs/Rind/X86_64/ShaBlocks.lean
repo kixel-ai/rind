@@ -147,8 +147,8 @@ theorem sha1_compress_padded_spec (hb : Sha1Blocks) (P : List U8) (state : Std.A
     step with split_tail_spec (N := 64#usize) (L := 8#usize) message (by decide) (by scalar_tac)
       (by decide) as ⟨bl, re, hs1, hs2, hs3, hs4⟩
     exact compress_tail_spec low.x86_64.sha1_mux.sha1_compress_blocks
-      (Absorbed sha1.compress sha1.H0) (P.length + message.length + 9 + 64)
-      (fun p s b hR hl _ => by
+      (Absorbed sha1.compress sha1.H0) (P.length + message.length + 9 + 64) Usize.max
+      (fun p s b hR hl _ _ => by
         apply WP.spec_mono (hb.sha1 s b hl)
         intro h' hh
         exact absorbed_append hR hl hh)
@@ -157,6 +157,7 @@ theorem sha1_compress_padded_spec (hb : Sha1Blocks) (P : List U8) (state : Std.A
           have h8 : (8#usize).val = 8 := by simp
           have := padZeros_lt (64#usize).val (8#usize).val message.length (by omega)
           omega)
+      (by scalar_tac) message.property
   obtain ⟨p, hp⟩ := hb.sha1_path
   unfold low.x86_64.sha1_mux.sha1_compress_padded
   rw [hp]
@@ -199,8 +200,8 @@ theorem sha256_compress_padded_spec (hb : Sha256Blocks) (P : List U8) (state : S
           (P ++ message.val ++ [128#u8] ++ List.replicate (padZeros 64 8 message.length) 0#u8 ++
             length.val) h' ⦄ :=
     fun blocks rest hs => compress_tail_spec low.x86_64.sha256_mux.sha256_compress_blocks
-      (Absorbed sha256.compress sha256.H0) (P.length + message.length + 9 + 64)
-      (fun p s b hR hl _ => by
+      (Absorbed sha256.compress sha256.H0) (P.length + message.length + 9 + 64) Usize.max
+      (fun p s b hR hl _ _ => by
         apply WP.spec_mono (sha256_compress_blocks_spec hb s b hl)
         intro h' hh
         exact absorbed_append hR hl hh)
@@ -209,6 +210,7 @@ theorem sha256_compress_padded_spec (hb : Sha256Blocks) (P : List U8) (state : S
           have h8 : (8#usize).val = 8 := by simp
           have := padZeros_lt (64#usize).val (8#usize).val message.length (by omega)
           omega)
+      (by scalar_tac) message.property
   unfold low.x86_64.sha256_mux.sha256_compress_padded
   step with split_tail_spec (N := 64#usize) (L := 8#usize) message (by decide) (by scalar_tac)
     (by decide) as ⟨bl, re, hs1, hs2, hs3, hs4⟩

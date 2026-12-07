@@ -80,11 +80,11 @@ theorem public_key (h : Runs) (pt : Array mid.p256.FieldElement 3#usize) (P : ni
 
 /-- The concrete random-oracle entry point returns the affine sum of the
 two RFC maps. An empty DST and a sum at infinity have distinct errors. -/
-theorem hash_to_key (h : Runs) (h64 : System.Platform.numBits = 64)
+theorem hash_to_key (h : Runs)
     (sha : Sha256Blocks) (msg dst : Slice U8)
     (bound : valid 96 32 dst.length → rind.xmd.HashBounds
       (xmdTraitOps mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd 64#usize 32#usize)
-      maxInput (bv msg.val) (bv dst.val)) :
+      xmdSha256Limit (bv msg.val) (bv dst.val)) :
     mid.p256.hash_to_curve.hash_to_curve msg dst ⦃ r =>
       match expand sha256.hash 64 32 (bv msg.val) (bv dst.val) 96 with
       | none => r = .Err .WrongLength
@@ -93,7 +93,7 @@ theorem hash_to_key (h : Runs) (h64 : System.Platform.numBits = 64)
           (rfcMap (p := p256) (-3) b256 (-10) (beNat ((ofBv bytes).drop 48)))) r ⦄ := by
   unfold mid.p256.hash_to_curve.hash_to_curve
   step with new_secret_spec h
-  step with hash_to_curve h h64 sha msg dst bound as ⟨r, hr⟩
+  step with hash_to_curve h sha msg dst bound as ⟨r, hr⟩
   cases e : expand sha256.hash 64 32 (bv msg.val) (bv dst.val) 96 with
   | none =>
     rw [e] at hr
@@ -204,11 +204,11 @@ theorem public_key (h : Runs) (pt : Array mid.p384.FieldElement 3#usize) (P : ni
 
 /-- The concrete random-oracle entry point returns the affine sum of the
 two RFC maps. An empty DST and a sum at infinity have distinct errors. -/
-theorem hash_to_key (h : Runs) (h64 : System.Platform.numBits = 64)
+theorem hash_to_key (h : Runs)
     (sha : RunsSha512) (msg dst : Slice U8)
     (bound : valid 144 48 dst.length → rind.xmd.HashBounds
       (xmdTraitOps mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd 128#usize 48#usize)
-      (2^64-1) (bv msg.val) (bv dst.val)) :
+      xmdSha512Limit (bv msg.val) (bv dst.val)) :
     mid.p384.hash_to_curve.hash_to_curve msg dst ⦃ r =>
       match expand sha384Bytes 128 48 (bv msg.val) (bv dst.val) 144 with
       | none => r = .Err .WrongLength
@@ -217,7 +217,7 @@ theorem hash_to_key (h : Runs) (h64 : System.Platform.numBits = 64)
           (rfcMap (p := p384) (-3) b384 (-12) (beNat ((ofBv bytes).drop 72)))) r ⦄ := by
   unfold mid.p384.hash_to_curve.hash_to_curve
   step with new_secret_spec h
-  step with hash_to_curve h h64 sha msg dst bound as ⟨r, hr⟩
+  step with hash_to_curve h sha msg dst bound as ⟨r, hr⟩
   cases e : expand sha384Bytes 128 48 (bv msg.val) (bv dst.val) 144 with
   | none =>
     rw [e] at hr
@@ -321,11 +321,11 @@ theorem public_key (h : Runs) (pt : Array mid.p521.FieldElement 3#usize) (P : ni
 
 /-- The concrete random-oracle entry point returns the affine sum of the
 two RFC maps. An empty DST and a sum at infinity have distinct errors. -/
-theorem hash_to_key (h : Runs) (h64 : System.Platform.numBits = 64)
+theorem hash_to_key (h : Runs)
     (sha : RunsSha512) (msg dst : Slice U8)
     (bound : valid 196 64 dst.length → rind.xmd.HashBounds
       (xmdTraitOps mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd 128#usize 64#usize)
-      (2^64-1) (bv msg.val) (bv dst.val)) :
+      xmdSha512Limit (bv msg.val) (bv dst.val)) :
     mid.p521.hash_to_curve.hash_to_curve msg dst ⦃ r =>
       match expand sha512Bytes 128 64 (bv msg.val) (bv dst.val) 196 with
       | none => r = .Err .WrongLength
@@ -334,7 +334,7 @@ theorem hash_to_key (h : Runs) (h64 : System.Platform.numBits = 64)
           (rfcMap (p := p521) (-3) b521 (-4) (beNat ((ofBv bytes).drop 98)))) r ⦄ := by
   unfold mid.p521.hash_to_curve.hash_to_curve
   step with new_secret_spec h
-  step with hash_to_curve h h64 sha msg dst bound as ⟨r, hr⟩
+  step with hash_to_curve h sha msg dst bound as ⟨r, hr⟩
   cases e : expand sha512Bytes 128 64 (bv msg.val) (bv dst.val) 196 with
   | none =>
     rw [e] at hr

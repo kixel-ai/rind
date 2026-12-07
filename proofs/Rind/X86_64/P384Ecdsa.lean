@@ -1213,6 +1213,10 @@ theorem more_odd_spec (_hr : Runs) (Q : nist.Point) (hQ : p384OnCurve Q) (hQo : 
 
 /-! ## Raw verification, `VerifyingKey::raw_ecdsa_verify` -/
 
+/-- The point cache can be allocated before the first verification. -/
+abbrev CacheNew : Prop :=
+  ∃ c, low.generic.reuse_cache.ReuseCache.new (core.default.DefaultArray 8#usize mid.p384.AffineMontPoint.Insts.CoreDefaultDefault) = ok c
+
 /-- A verifying key's caches of P, ..., 15P and 17P, ..., 31P, and a signing
 key's cache of its encoded public key, whose atomics Aeneas cannot translate:
 `ReuseCache::new` returns a cache, each cache holds only what its build
@@ -1224,8 +1228,7 @@ aarch64's verification (`raw_ecdsa_verify`'s own build) returns too. P-384's
 key check stores no encoding, so unlike P-256's this assumes nothing of other
 builds. -/
 structure Cached : Prop where
-  new : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.default.DefaultArray 8#usize mid.p384.AffineMontPoint.Insts.CoreDefaultDefault) = ok c
+  new : CacheNew
   get_or_build_now : ∀ (key : mid.p384.VerifyingKey) (P : Std.Array mid.p384.AffineMontPoint 8#usize → Prop),
     mid.p384.AffineMontPoint.public_odd_multiples key.point ⦃ P ⦄ →
     low.generic.reuse_cache.ReuseCache.get_or_build_now
@@ -1388,9 +1391,13 @@ theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p3
       simpa using mt hiff.mp hv
     simp [this, hv]
 
+/-- The cache contract for the selected verification path. -/
+abbrev VerifyCached : Prop :=
+  low.x86_64.p384_vg.Verify.check = ok none → Cached
+
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's: VG's or rind's, which agree. -/
-theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (hc : Cached) (key : mid.p384.VerifyingKey)
+theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (hcache : VerifyCached) (key : mid.p384.VerifyingKey)
     (Q : nist.Point) (hQ : p384OnCurve Q) (hQo : P384OrderOf Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
     (r s e : mid.p384.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n384) (hs0 : 0 < scNat s)
     (hs : scNat s < n384) (he : scNat e < n384) :
@@ -1401,17 +1408,20 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (hc : Cached) (key : mid.p
   unfold mid.p384.VerifyingKey.raw_ecdsa_verify
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
-  have hrind := rind_verify_spec _hr hc key Q hQ hQo hpt r s e hr0 hr hs0 hs he
   rcases t with _ | vg
-  · exact hrind
+  · have hc : Cached := by first | exact hcache ht | exact hcache
+    exact rind_verify_spec _hr hc key Q hQ hQo hpt r s e hr0 hr hs0 hs he
   have hvgv := vg_verify_spec _hr vg key Q hQ hpt r s e
   -- x86_64 runs VG's every time; aarch64 first reads whether the multiples
   -- are ready.
   first
     | exact hvgv
-    | (obtain ⟨o, ho⟩ := hc.peek key
+    | (have hc : Cached := hcache
+       obtain ⟨o, ho⟩ := hc.peek key
        simp only [ho, bind_ok]
-       split <;> assumption)
+       split <;> first
+       | exact hvgv
+       | exact rind_verify_spec _hr hc key Q hQ hQo hpt r s e hr0 hr hs0 hs he)
 
 /-! ## Verifying keys, `mid::p384::VerifyingKey` -/
 
@@ -1433,7 +1443,7 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 def VKey (Q : nist.Point) (key : mid.p384.VerifyingKey) : Prop :=
   p384OnCurve Q ∧ Q ≠ none ∧ p384Represents2 Q (pairNat6 key.point.xy.val)
 
-theorem vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice U8) :
+theorem vk_from_x962_spec (h : Runs) (hheld : Held) (hc : CacheNew) (bytes : Slice U8) :
     mid.p384.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
       x962Outcome bytes.val (VKey (some (p384Coords bytes.val))) r ⦄ := by
   unfold mid.p384.VerifyingKey.from_x962_uncompressed
@@ -1451,7 +1461,7 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice
       · by_cases hon : p384OnCurve (some (p384Coords bytes.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
         · obtain ⟨pk, rfl, hpk⟩ := hr
           simp only
-          obtain ⟨c, hcv⟩ := hc.new
+          obtain ⟨c, hcv⟩ := hc
           rw [hcv]
           simp only [bind_ok, WP.spec_ok]
           exact ⟨_, rfl, hon, by simp, hpk⟩
@@ -1505,7 +1515,7 @@ theorem hash_to_scalar_spec (dg : Slice U8) (hdg : 48 ≤ dg.length) :
   rw [hh48] at he
   exact ⟨e, rfl, he⟩
 
-theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP384) (hc : Cached) {H Ctx St : Type}
+theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP384) (hc : VerifyCached) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St)
     (key : high.ecdsa.VerifyingKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (Q : nist.Point) (hk : VKey Q key.public_key) (hQo : P384OrderOf Q) (msg sig dg : Slice U8)
@@ -1580,7 +1590,7 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP384) (hc : Cached) {H Ctx St : 
     simp only [hne, ↓reduceIte, WP.spec_ok, hlen, false_and, not_false_eq_true, true_and, or_true]
 
 /-- `ecdsa::VerifyingKey::from_x962_uncompressed` at P-384. -/
-theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice U8) :
+theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (hc : CacheNew) (bytes : Slice U8) :
     high.ecdsa.VerifyingKey.from_x962_uncompressed P384C bytes ⦃ r =>
       x962Outcome bytes.val (fun key => VKey (some (p384Coords bytes.val)) key.public_key) r ⦄ := by
   unfold high.ecdsa.VerifyingKey.from_x962_uncompressed

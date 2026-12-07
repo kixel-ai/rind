@@ -409,7 +409,7 @@ theorem load_tail_spec (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached) 
   step with encoded_point_as_ref_spec ep (by rw [hl]; decide) as ⟨sl, hsl⟩
   rw [hl] at hsl
   unfold high.signature.ecdsa.EcdsaVerifier.parse_p256_sha256_fixed
-  step with ecdsa_vk_from_x962_spec h hheld hc sl as ⟨vr, hvr⟩
+  step with ecdsa_vk_from_x962_spec h hheld hc.new sl as ⟨vr, hvr⟩
   obtain ⟨hl65, h4, hq⟩ := id hpk
   obtain ⟨x, y, hxy, hon⟩ := g_mult d hd0 hd
   rw [hq] at hxy
@@ -431,7 +431,7 @@ theorem verifies_lt {Q : P256Point} {e r s : Nat} (h : ecdsaP256Verifies Q e r s
 
 /-- `verify_asn1`'s outcome under the key `Q`, for the message's digest `dg`:
 `ecdsaDerVerdict` of the integer `verify` takes from it. -/
-theorem ecdsa_verify_asn1_spec (h : Runs) (hvg : RunsP256) (hc : Cached) {H Ctx St : Type}
+theorem ecdsa_verify_asn1_spec (h : Runs) (hvg : RunsP256) (hc : VerifyCached) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St) (key : P256VerifyingKey)
     (Q : P256Point) (hk : VKey Q key.public_key) (hQo : P256OrderOf Q) (msg sig dg : Slice U8)
     (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
@@ -596,7 +596,7 @@ theorem p256_ecdsa_key_pair_public_key (kp : high.signature.ecdsa.KeyPair) (d : 
 
 /-- Verification with a key pair's public key: ECDSA's verification of
 `msg`'s SHA-256 under its scalar times the generator. -/
-theorem p256_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP256) (hc : Cached)
+theorem p256_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP256) (hc : VerifyCached)
     (hsha : Sha256Blocks) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf kp d)
     (msg sig : Slice U8) (hm : msg.length ≤ maxInput) :
     (do
@@ -616,7 +616,8 @@ theorem p256_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP256) (hc : Cached)
 /-- A P-256 public key parsed from its encoding: refused unless it is an
 X9.62 uncompressed point on the curve, and otherwise its verification is
 ECDSA's of a message's SHA-256 under that point. -/
-theorem p256_ecdsa_public_key_new (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached)
+theorem p256_ecdsa_public_key_new (h : Runs) (hvg : RunsP256) (hheld : Held)
+    (hnew : CacheNew) (hc : VerifyCached)
     (hsha : Sha256Blocks) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_FIXED bytes ⦃ r =>
       x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
@@ -625,7 +626,7 @@ theorem p256_ecdsa_public_key_new (h : Runs) (hvg : RunsP256) (hheld : Held) (hc
   unfold high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_FIXED
     high.signature.ecdsa.parse_ecdsa_p256_sha256_fixed high.signature.ecdsa.EcdsaVerifier.parse_p256_sha256_fixed
   simp only
-  step with ecdsa_vk_from_x962_spec h hheld hc bytes as ⟨r, hr⟩
+  step with ecdsa_vk_from_x962_spec h hheld hnew bytes as ⟨r, hr⟩
   unfold x962Outcome at hr ⊢
   rcases hb : bytes.val.head? with _ | b0
   · simp only [hb] at hr ⊢; subst hr; simp
@@ -650,7 +651,8 @@ theorem p256_ecdsa_public_key_new (h : Runs) (hvg : RunsP256) (hheld : Held) (hc
 unless it is an X9.62 uncompressed point on the curve, and otherwise its
 verification is ECDSA's of a message's SHA-256 under that point, of the r and
 s a DER signature encodes. -/
-theorem p256_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached)
+theorem p256_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held)
+    (hnew : CacheNew) (hc : VerifyCached)
     (hsha : Sha256Blocks) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_ASN1 bytes ⦃ r =>
       x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
@@ -659,7 +661,7 @@ theorem p256_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held
   unfold high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_ASN1
     high.signature.ecdsa.parse_ecdsa_p256_sha256_asn1 high.signature.ecdsa.EcdsaVerifier.parse_p256_sha256_asn1
   simp only
-  step with ecdsa_vk_from_x962_spec h hheld hc bytes as ⟨r, hr⟩
+  step with ecdsa_vk_from_x962_spec h hheld hnew bytes as ⟨r, hr⟩
   unfold x962Outcome at hr ⊢
   rcases hb : bytes.val.head? with _ | b0
   · simp only [hb] at hr ⊢; subst hr; simp

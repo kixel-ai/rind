@@ -76,11 +76,11 @@ private theorem scale_high (a : mid.p256.Scalar) (ha : scNat a < n256) :
 
 /-- HashToScalar reduces the RFC expansion modulo the order, including zero.
 Invalid domain separation tags return the expansion error. -/
-theorem hash_to_scalar (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem hash_to_scalar (h : Runs) (sha : Sha256Blocks)
     (msg : Slice (Slice U8)) (dst : Slice U8)
     (bound : valid 48 32 dst.length → rind.xmd.HashBounds
       (xmdTraitOps mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd 64#usize 32#usize)
-      maxInput (xmdParts msg).flatten (bv dst.val)) :
+      xmdSha256Limit (xmdParts msg).flatten (bv dst.val)) :
     mid.p256.hash_to_curve.hash_to_scalar msg dst ⦃ r =>
       match expand sha256.hash 64 32 (xmdParts msg).flatten (bv dst.val) 48 with
       | none => r = .Err .WrongLength
@@ -90,7 +90,7 @@ theorem hash_to_scalar (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sh
   simp only [Array.to_slice_mut, lift, bind_ok]
   let buf := Array.repeat 48#usize 0#u8
   have run := expand_array_spec mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd
-    64#usize 32#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (sha256_trait_contract h64 sha) msg dst buf bound
+    64#usize 32#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (sha256_trait_contract sha) msg dst buf bound
   step with run as ⟨r, written, post⟩
   cases he : expand sha256.hash 64 32 (xmdParts msg).flatten (bv dst.val) 48 with
   | none =>
@@ -147,11 +147,11 @@ private theorem scale_high (a : mid.p384.Scalar) (ha : scNat a < n384) :
 
 /-- HashToScalar reduces the RFC expansion modulo the order, including zero.
 Invalid domain separation tags return the expansion error. -/
-theorem hash_to_scalar (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+theorem hash_to_scalar (h : Runs) (sha : RunsSha512)
     (msg : Slice (Slice U8)) (dst : Slice U8)
     (bound : valid 72 48 dst.length → rind.xmd.HashBounds
       (xmdTraitOps mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd 128#usize 48#usize)
-      (2 ^ 64 - 1) (xmdParts msg).flatten (bv dst.val)) :
+      xmdSha512Limit (xmdParts msg).flatten (bv dst.val)) :
     mid.p384.hash_to_curve.hash_to_scalar msg dst ⦃ r =>
       match expand sha384Bytes 128 48 (xmdParts msg).flatten (bv dst.val) 72 with
       | none => r = .Err .WrongLength
@@ -161,7 +161,7 @@ theorem hash_to_scalar (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Ru
   simp only [Array.to_slice_mut, lift, bind_ok]
   let buf := Array.repeat 72#usize 0#u8
   have run := expand_array_spec mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd
-    128#usize 48#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (sha384_trait_contract h64 sha) msg dst buf bound
+    128#usize 48#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (sha384_trait_contract sha) msg dst buf bound
   step with run as ⟨r, written, post⟩
   cases he : expand sha384Bytes 128 48 (xmdParts msg).flatten (bv dst.val) 72 with
   | none =>
@@ -209,11 +209,11 @@ namespace P521
 
 /-- HashToScalar reduces the RFC expansion modulo the order, including zero.
 Invalid domain separation tags return the expansion error. -/
-theorem hash_to_scalar (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+theorem hash_to_scalar (h : Runs) (sha : RunsSha512)
     (msg : Slice (Slice U8)) (dst : Slice U8)
     (bound : valid 98 64 dst.length → rind.xmd.HashBounds
       (xmdTraitOps mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd 128#usize 64#usize)
-      (2 ^ 64 - 1) (xmdParts msg).flatten (bv dst.val)) :
+      xmdSha512Limit (xmdParts msg).flatten (bv dst.val)) :
     mid.p521.hash_to_curve.hash_to_scalar msg dst ⦃ r =>
       match expand sha512Bytes 128 64 (xmdParts msg).flatten (bv dst.val) 98 with
       | none => r = .Err .WrongLength
@@ -223,7 +223,7 @@ theorem hash_to_scalar (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Ru
   simp only [Array.to_slice_mut, lift, bind_ok]
   let buf := Array.repeat 98#usize 0#u8
   have run := expand_array_spec mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd
-    128#usize 64#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (sha512_trait_contract h64 sha) msg dst buf bound
+    128#usize 64#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (sha512_trait_contract sha) msg dst buf bound
   step with run as ⟨r, written, post⟩
   cases he : expand sha512Bytes 128 64 (xmdParts msg).flatten (bv dst.val) 98 with
   | none =>

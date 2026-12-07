@@ -12,6 +12,18 @@ about them beyond what each theorem takes as a hypothesis.
 
 namespace rind.armv7
 
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p384.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p256.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
 /-- Two equal input pointers multiply a lane by itself into a separate output. -/
 opaque low.arm.poly1305_arm.square (out x : low.arm.poly1305_arm.Fe1305x2) :
   Result low.arm.poly1305_arm.Fe1305x2

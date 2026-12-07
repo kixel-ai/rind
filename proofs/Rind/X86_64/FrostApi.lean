@@ -355,7 +355,7 @@ section 4.3's commitment list. -/
 theorem new_spec (h : Runs) (L : Lawful inst S sid) (hle : S.littleEndian = decide (sid ≠ .P256Sha256))
     (P : S.E) (pk : high.frost.PublicKey) (hpk : PkRep S sid P pk)
     (l : List (Nat × S.E × S.E)) (cs : Slice high.frost.Commitments)
-    (hcs : List.Forall₂ (ComRep S sid) l cs.val) (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33)
+    (hcs : List.Forall₂ (ComRep S sid) l cs.val) (msg : Slice U8) (hm : msg.length ≤ 2 ^ 30)
     (hdisp : ∀ cv, (match (generalizing := false) sid with
       | .Ed25519Sha512 => high.frost.SigningPackage.new_with
           high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context pk cv msg
@@ -582,7 +582,7 @@ theorem from_scalar_spec (h : Runs) (L : Lawful inst S sid) (Cs : List S.E) (v :
 /-- `PublicKey::verify` on a prime-order suite: Appendix B's
 `prime_order_verify` of the signature's encoding. -/
 theorem verify_spec (h : Runs) (L : Lawful inst S sid) (hne : sid ≠ .Ed25519Sha512) (P : S.E)
-    (pk : high.frost.PublicKey) (hpk : PkRep S sid P pk) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 33)
+    (pk : high.frost.PublicKey) (hpk : PkRep S sid P pk) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 30)
     (hdisp : (match (generalizing := false) sid with
       | .Ed25519Sha512 => high.frost.PublicKey.verify_prime_order
           high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context pk msg sig

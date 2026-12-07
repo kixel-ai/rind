@@ -150,13 +150,13 @@ def VgKeyPairOf (kp : high.signature.ed25519.KeyPair) (seed : List U8) : Prop :=
 the 32 bytes the random source drew, and a failed draw is refused. -/
 theorem ed25519_generate_ifma (h : Runs) {t : Curve25519Ifma} (hi : CurveIfma (some t))
     (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.signature.ed25519.KeyPair.generate ⦃ kp =>
       match (generalizing := false) r with
       | .Ok _ => ∃ k, kp = core.result.Result.Ok k ∧ VgKeyPairOf k out.val
       | .Err _ => kp = core.result.Result.Err error.Error.RngFailed ⦄ :=
-  ed25519_generate_of h VgSeedKey (from_seed_ifma_spec hi) (fun _ _ hk => hk.clone) r out hout hfill
+  ed25519_generate_of h VgSeedKey (from_seed_ifma_spec hi) (fun _ _ hk => hk.clone) r out hfill
 
 /-- `ed25519_from_seed_and_public_key` on VG's routines: refused unless the
 seed is 32 bytes and the public key is VG's of it, and otherwise its private

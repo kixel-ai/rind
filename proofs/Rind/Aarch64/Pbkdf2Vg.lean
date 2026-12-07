@@ -187,13 +187,9 @@ theorem vg_key_derive_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List
       core.convert.FromSame.from]
     simp
 
-/-- `zeroise` returns: it only wipes its slice. -/
-def ZeroiseReturns : Prop :=
-  ∀ s : Slice U8, ∃ s', low.generic.zeroise.zeroise U8.Insts.RindLowGenericZeroiseZeroable s = ok s'
-
 /-- `Key::verify` accepts exactly PBKDF2's output, of at least the tag's
 length and at most `u32::MAX` blocks, as `Rind::verify` does. -/
-theorem vg_key_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (hz : ZeroiseReturns)
+theorem vg_key_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (P : List Byte) (key : mid.pbkdf2_vg.Key) (hk : VgKeyOf a P key)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt prev : Slice U8) :
@@ -236,11 +232,7 @@ theorem vg_key_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (hz : Zer
     rintro r ⟨hrl, hrb⟩
     apply WP.spec_bind (ct_equal_spec hr.held _ prev)
     rintro eq rfl
-    obtain ⟨s', hs'⟩ := hz r
-    simp only [bind_ok, low.ct.into_public]
-    have hzs : low.generic.zeroise.zeroise U8.Insts.RindLowGenericZeroiseZeroable r ⦃ _ => True ⦄ := by
-      rw [hs']; simp
-    step with hzs as ⟨z⟩
+    simp only [bind_ok, low.ct.into_public, low.generic.zeroise.zeroise]
     have hd : (alloc.vec.Vec.deref ({ slice := r } : alloc.vec.Vec U8)).val = r.val := by
       simp [alloc.vec.Vec.deref, alloc.vec.Vec.val]
     rw [hd]
@@ -252,8 +244,10 @@ theorem vg_key_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (hz : Zer
         pbkdf2 (hmacOf a) (tagLen a) P (bv salt.val) iterations.val prev.length := by
       rw [← hp, bv_inj, eq_comm]
     by_cases hb : r.val = prev.val
-    · simp only [hb, decide_true, ↓reduceIte, hiff.mp hb, WP.spec_ok]
-    · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte, mt hiff.mpr hb, WP.spec_ok]
+    · simp only [hb, decide_true, ↓reduceIte, hiff.mp hb]
+      exact (WP.spec_ok _).2 rfl
+    · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte, mt hiff.mpr hb]
+      exact (WP.spec_ok _).2 rfl
   · simp only [hc, not_false_eq_true, ↓reduceIte,
       core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
@@ -497,7 +491,7 @@ theorem secret_derive_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List
 
 /-- `Secret::verify` accepts exactly PBKDF2's output, of at least the tag's
 length and at most `u32::MAX` blocks, on either branch. -/
-theorem secret_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (hz : ZeroiseReturns)
+theorem secret_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (P : List Byte) (s : high.pbkdf2.Secret) (hs : SecretOf a P s)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt prev : Slice U8)
@@ -512,6 +506,6 @@ theorem secret_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (hz : Zer
   | Rind k => exact verify_spec a hr P k hs iterations salt prev hm
   | Vg alg key =>
     unfold high.pbkdf2.Secret.verify
-    exact vg_key_verify_spec a hr hz P key hs.2 iterations hi salt prev
+    exact vg_key_verify_spec a hr P key hs.2 iterations hi salt prev
 
 end rind.aarch64.kdf

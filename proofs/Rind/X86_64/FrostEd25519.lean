@@ -408,7 +408,7 @@ theorem context_val :
   rfl
 
 theorem hash_to_scalar (sha : RunsSha512) (tag : Slice U8) (htl : tag.length ≤ 5) (msg : Std.Array (Slice U8) 4#usize)
-    (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 34) :
+    (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 31) :
     FG.hash_to_scalar tag msg ⦃ r =>
       ∃ s, r = .Ok s ∧ SRep (suite.hashToScalar tag.val (msg.val.map (·.val)).flatten) s ⦄ := by
   dsimp only [FG]
@@ -423,7 +423,7 @@ theorem hash_to_scalar (sha : RunsSha512) (tag : Slice U8) (htl : tag.length ≤
   rfl
 
 theorem hash_challenge (sha : RunsSha512) (msg : Std.Array (Slice U8) 3#usize)
-    (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 34) :
+    (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 31) :
     FG.hash_challenge msg ⦃ r => ∃ s, r = .Ok s ∧ SRep (suite.H2 (msg.val.map (·.val)).flatten) s ⦄ := by
   dsimp only [FG]
   unfold high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context.hash_challenge
@@ -578,7 +578,7 @@ section 4.3's commitment list. -/
 theorem package_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2)
     (P : suite.E) (pk : high.frost.PublicKey) (hpk : PkRep suite .Ed25519Sha512 P pk)
     (l : List (Nat × suite.E × suite.E)) (cs : Slice high.frost.Commitments)
-    (hcs : List.Forall₂ (ComRep suite .Ed25519Sha512) l cs.val) (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    (hcs : List.Forall₂ (ComRep suite .Ed25519Sha512) l cs.val) (msg : Slice U8) (hm : msg.length ≤ 2 ^ 30) :
     high.frost.SigningPackage.new pk cs msg ⦃ r =>
       (l.length = 0 ∨ 65535 < l.length → r = .Err .WrongLength) ∧
       (0 < l.length → l.length ≤ 65535 → ¬(l.map (·.1)).Nodup →
@@ -687,7 +687,7 @@ section 6.1 has this suite's signatures verified, on CPUs that run
 s2n-bignum's Ed25519 routines. -/
 theorem verify (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (hi : NoCurveIfma) (ha : NoAvxIfma) (P : suite.E)
     (pk : high.frost.PublicKey) (hpk : Frost.PkRep suite .Ed25519Sha512 P pk) (msg sig : Slice U8)
-    (hm : msg.length ≤ 2 ^ 33) :
+    (hm : msg.length ≤ 2 ^ 30) :
     high.frost.PublicKey.verify pk msg sig ⦃ r =>
       r = if ed25519Verifies (pt P).1 (suite.serialize P) msg.val sig.val then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.frost.PublicKey.verify high.frost.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref

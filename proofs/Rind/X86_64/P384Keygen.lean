@@ -57,19 +57,22 @@ def p384Key (d : Nat) (key : high.agreement.PrivateKey) : Prop :=
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref key.«public» ⦃ b =>
       p384PublicKey d b.val ⦄
 
+/-- One status and buffer from a 48-byte key-generation draw. -/
+abbrev P384.Draw := getrandom.Draw (Array.repeat 48#usize 0#u8).to_slice.length
+
 /-- P-384 key generation's outcome, for the system source's successive
 draws: a `p384Key` whose scalar is the first of `n` draws, from the `i`th,
 whose bytes, read big-endian, are in [1, n), unless a draw fails first;
 refused if none is. -/
-def p384Keygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def p384Keygen (draws : Nat → P384.Draw) (i : Nat) :
     Nat → core.result.Result high.agreement.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val ∧ beNat out.val < n384 then
-        ∃ key', key = .Ok key' ∧ p384Key (beNat out.val) key'
+      if 0 < beNat out.val.val ∧ beNat out.val.val < n384 then
+        ∃ key', key = .Ok key' ∧ p384Key (beNat out.val.val) key'
       else p384Keygen draws (i + 1) n key
 
 namespace P384
@@ -1046,20 +1049,19 @@ theorem private_key_spec (k : mid.p384.PrivateKey) (pk : high.agreement.PublicKe
   exact ⟨{ key := k, ops := () }, rfl, rfl, hpk⟩
 
 /-- `p384Keygen`, for the scalar `generate_loop` returns. -/
-def drawKeygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def drawKeygen (draws : Nat → P384.Draw) (i : Nat) :
     Nat → core.result.Result mid.p384.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val ∧ beNat out.val < n384 then
-        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val
+      if 0 < beNat out.val.val ∧ beNat out.val.val < n384 then
+        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val.val
       else drawKeygen draws (i + 1) n key
 
-theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 48) (n i : Nat) :
+theorem generate_loop_spec (draws : Nat → P384.Draw)
+    (hdraw : ∀ i, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok (draws i)) (n i : Nat) :
     mid.p384.PrivateKey.generate_loop i n ⦃ key => drawKeygen draws i n key ⦄ := by
   induction n generalizing i with
   | zero => simp [mid.p384.PrivateKey.generate_loop, drawKeygen]
@@ -1070,10 +1072,10 @@ theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.er
       rw [hdraw]; simp [WP.spec_ok]
     step with hf as ⟨r, out, hd⟩
     simp only [drawKeygen, ← hd]
-    have hout : out.length = 48 := by simpa [← hd] using hlen i
-    have hfrom : ((Array.repeat 48#usize 0#u8).from_slice out).to_slice.val = out.val := by
+    have hout : out.val.length = 48 := out.property
+    have hfrom : ((Array.repeat 48#usize 0#u8).from_slice out.val).to_slice.val = out.val.val := by
       simp [Array.from_slice, hout]
-    have hl : ((Array.repeat 48#usize 0#u8).from_slice out).to_slice.length = 48 := by
+    have hl : ((Array.repeat 48#usize 0#u8).from_slice out.val).to_slice.length = 48 := by
       simp only [Slice.length, hfrom]; simpa [Slice.length] using hout
     rcases r with _ | e
     · simp only
@@ -1088,7 +1090,7 @@ theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.er
 
 /-- A scalar `generate_loop` returns is in [1, n), and is `p384Keygen`'s with
 any public key a `p384Key` holds for it. -/
-theorem drawKeygen_ok (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem drawKeygen_ok (draws : Nat → P384.Draw)
     (n i : Nat) (k : mid.p384.PrivateKey) (hr : drawKeygen draws i n (.Ok k)) :
     0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n384 ∧
       ∀ key, p384Key (wordsNat k.scalar.val) key → p384Keygen draws i n (.Ok key) := by
@@ -1110,7 +1112,7 @@ theorem drawKeygen_ok (draws : Nat → core.result.Result Unit getrandom.error.E
     · simp at hr
 
 /-- A failure `generate_loop` returns is `p384Keygen`'s. -/
-theorem drawKeygen_err (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem drawKeygen_err (draws : Nat → P384.Draw)
     (n i : Nat) (e : error.Error) (hr : drawKeygen draws i n (.Err e)) :
     p384Keygen draws i n (.Err e) := by
   induction n generalizing i with
@@ -1170,16 +1172,15 @@ open P384
 system source whose bytes, read big-endian, are in [1, n), and key generation
 is refused if a draw fails before one is, or none is. The draws themselves are
 outside the functional spec. -/
-theorem p384_generate (h : Runs) (hvg : RunsP384) (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 48) :
+theorem p384_generate (h : Runs) (hvg : RunsP384) (draws : Nat → P384.Draw)
+    (hdraw : ∀ i, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok (draws i)) :
     high.agreement.PrivateKey.generate high.agreement.ECDH_P384 ⦃ key => p384Keygen draws 0 64 key ⦄ := by
   unfold high.agreement.PrivateKey.generate high.agreement.ECDH_P384 high.agreement.Algorithm.generate
     high.agreement.Keyed.generate
   simp only [p384Agree_random]
   unfold mid.p384.PrivateKey.generate
   step as ⟨_⟩
-  step with generate_loop_spec draws hdraw hlen 64 0 as ⟨r, hr⟩
+  step with generate_loop_spec draws hdraw 64 0 as ⟨r, hr⟩
   rcases r with k | e
   · obtain ⟨hk0, hk, hkey⟩ := drawKeygen_ok draws 64 0 k hr
     simp only [p384Agree_encode_public]
