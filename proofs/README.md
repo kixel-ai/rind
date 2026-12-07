@@ -2989,6 +2989,13 @@ the full-vector loop from its counter lanes and middle rounds (`full_step`).
 `full_passes` runs that loop over every whole vector left: each vector's
 AES-CTR output written in place, and each vector's ciphertext products with
 its powers summed into the accumulators (`FullPass`).
+`Rind/X86_64/AesGcmAvx512Rest.lean` composes either kernel's whole
+remainder after the main loop (`rest`): from fewer than 256 bytes, the power
+pointer for their blocks, the full-vector loop, the masked last vector
+(`partial_run`), and the reduction leave the bytes' AES-CTR output in place
+(`cipherMem`) and in `xmm10` GHASH from the accumulator over their blocks,
+the last zero-padded (`padBlock`), with the four lanes' products regrouped
+by block (`grid`) and each block's power for the blocks left (`tail_ghash`).
 `Rind/X86_64/VaesUpdateAbi.lean` proves the common stack save and each
 epilogue's accumulator store and stack restore.
 `Rind/X86_64/AesGcmAvx2Bulk.lean` proves the interleaved part of both AVX2

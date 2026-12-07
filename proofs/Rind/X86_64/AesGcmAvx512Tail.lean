@@ -27,10 +27,18 @@ private theorem bzhi_ones (n : BitVec 64) (hn : n.toNat ≤ 64) :
   · have he : n.toNat = 64 := by omega
     simp [bytePrefixMask, he]
 
+/-- Masking with `-16` clears the low four bits. -/
+theorem and_neg16 (x : BitVec 64) : x &&& (-16#64) = x >>> 4 <<< 4 := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  have h16 : (-16#64).getLsbD i = decide (4 ≤ i) := by interval_cases i <;> rfl
+  rw [BitVec.getLsbD_and, h16, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight]
+  by_cases h : 4 ≤ i
+  · simp [h, hi, show 4 + (i - 4) = i by omega]
+  · simp [h]
+
 private theorem round_bytes (n : BitVec 64) (hn : n.toNat < 64) :
     ((n + 15#64) &&& (-16#64)).toNat = (n.toNat + 15) / 16 * 16 := by
-  have ha (x : BitVec 64) : x &&& (-16#64) = x >>> 4 <<< 4 := by bv_decide
-  rw [ha, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, BitVec.toNat_add]
+  rw [and_neg16, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, BitVec.toNat_add]
   have h15 : (15#64).toNat = 15 := rfl
   rw [h15, Nat.mod_eq_of_lt (by omega : n.toNat + 15 < 2 ^ 64),
     Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, Nat.mod_eq_of_lt (by omega)]
@@ -42,7 +50,9 @@ theorem partial_masks (s : S) (hn : (s.vg.gpr .rdx).toNat < 64) :
       execBlock I (DecUpdate.partialVec.take 8) s = some (out, []) ∧
       out.k .k1 = bytePrefixMask (s.vg.gpr .rdx).toNat ∧
       out.k .k2 = bytePrefixMask (((s.vg.gpr .rdx).toNat + 15) / 16 * 16) ∧
-      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr := by
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.lo = s.lo ∧ out.vg.mxcsr = s.vg.mxcsr ∧ (∀ r ∉ [Reg.rax, .rdx], out.vg.gpr r = s.vg.gpr r) ∧
+      ∀ r i, out.vg.vz r i = s.vg.vz r i := by
   have same : DecUpdate.partialVec.take 8 = EncUpdate.partialVec.take 8 := rfl
   rw [same]
   have hr := round_bytes (s.vg.gpr .rdx) hn
@@ -53,16 +63,17 @@ theorem partial_masks (s : S) (hn : (s.vg.gpr .rdx).toNat < 64) :
   · run_block [EncUpdate.partialVec, List.take_succ_cons, List.take_zero, execAlu, readSrc, Option.bind_some,
       gpr_setReg, gpr_arithFlags, State.setFlags, hones, ite_true, ite_false, reduceCtorEq]
     rfl
-  · refine ⟨rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨rfl, ?_, ?_, rfl, rfl, rfl, rfl, rfl, ?_, fun _ _ => rfl⟩
     · exact bzhi_ones _ (by omega)
     · let n := (s.vg.gpr .rdx + 15#64) &&& (-16#64)
       change (if n.toNat % 256 < 64 then BitVec.allOnes 64 &&& bytePrefixMask (n.toNat % 256)
         else BitVec.allOnes 64) = _
       rw [bzhi_ones _ hrle]
       exact congrArg bytePrefixMask hr
-    · rfl
-    · rfl
-    · rfl
+    · intro r hr
+      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+      obtain ⟨ha, hd⟩ := hr
+      simp only [gpr_setReg, gpr_arithFlags, ha, hd, ite_false]
 
 private theorem prefix_mask_bit {n : Nat} (hn : n ≤ 64) (i : Nat) :
     (bytePrefixMask n).getLsbD i = decide (i < n) := by
@@ -344,7 +355,7 @@ theorem partial_hash_inputs (ENC : Bool) (s : S) (n : Nat) (hn : n ≤ 64)
       else Rind.X86_64.zval s.vg r1
     ∃ out, execBlock I (partialHashInputs ENC) s = some (out, [.addr a, .addr (s.k .k2)]) ∧
       Keeps s out ∧ out.vg.mem = s.vg.mem ∧ out.k = s.k ∧
-      (∀ i, reduceTail out.vg i = reduceTail s.vg i ∧ out.vg.vz r31 i = s.vg.vz r31 i) ∧
+      (∀ r ∉ [r0, r1, r30], ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
       ∀ i < 4, out.vg.vz r0 i = reverseBytesQuad32 (ct.extractLsb' (128 * i) 128) ^^^ s.vg.vz r10 i ∧
         out.vg.vz r30 i = p.extractLsb' (128 * i) 128 := by
   intro a p ct
@@ -403,9 +414,11 @@ theorem partial_hash_inputs (ENC : Bool) (s : S) (n : Nat) (hn : n ≤ 64)
   · cases ENC <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · cases ENC <;> rfl
   · cases ENC <;> rfl
-  · intro i
+  · intro r hr i
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    obtain ⟨_, _, _⟩ := hr
     cases ENC <;> simp (disch := reg_ne) only [out, shuffled, inputs, masked, powered,
-      Rind.X86_64.setZv, reduceTail, vz_set_ne, Bool.false_eq_true, ite_false, ite_true, and_self]
+      Rind.X86_64.setZv, vz_set_ne, Bool.false_eq_true, ite_false, ite_true]
   · intro i hi
     cases ENC <;> interval_cases i <;>
       simp (disch := reg_ne) only [out, shuffled, inputs, masked, powered, Rind.X86_64.setZv,
@@ -414,19 +427,21 @@ theorem partial_hash_inputs (ENC : Bool) (s : S) (n : Nat) (hn : n ≤ 64)
 
 private theorem fold_tail_lanes (s : S) (poly : ∀ i < 4, s.vg.vz r31 i = gfv) :
     ∃ out, execBlock I (EncUpdate.reduction.take 6) s = some (out, []) ∧
-      Keeps s out ∧ out.vg.mem = s.vg.mem ∧ ∀ i < 4, out.vg.vz r6 i = reduceTail s.vg i := by
+      Keeps s out ∧ out.vg.mem = s.vg.mem ∧ out.vg.vz r8 0 = s.vg.vz r8 0 ∧
+      ∀ i < 4, out.vg.vz r6 i = reduceTail s.vg i := by
   have reducePoly (x : Quad32) : pclmul gfv x 1 = rind.simd.clmul c64 (lo x) := by
     rw [pclmul_01, hi_gfv]
   refine ⟨?_, ?_, ?_⟩
   pick_goal 2
   · run_block [EncUpdate.reduction, List.take_succ_cons, List.take_zero]
     rfl
-  · refine ⟨⟨rfl, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  · refine ⟨⟨rfl, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
     · simp only [zvexec_gpr]
     · simp only [zvexec_rd]
     · simp only [zvexec_wr]
     · simp only [zvexec_mxcsr]
     · simp only [zvexec_mem]
+    · simp (disch := reg_ne) only [Rind.X86_64.ZVOp.exec, vz_set_ne]
     · intro i hi
       interval_cases i <;>
         simp (disch := reg_ne) only [Rind.X86_64.ZVOp.exec, vz_set0, vz_set1, vz_set2, vz_set3, vz_set_ne,
@@ -434,12 +449,12 @@ private theorem fold_tail_lanes (s : S) (poly : ∀ i < 4, s.vg.vz r31 i = gfv) 
 
 private theorem horizontal_tail (s : S) : ∃ out,
     execBlock I (EncUpdate.reduction.drop 6) s = some (out, []) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
-    out.vg.lane .xmm10 0 = s.vg.vz r6 0 ^^^ s.vg.vz r6 1 ^^^ s.vg.vz r6 2 ^^^ s.vg.vz r6 3 := by
+    out.vg.lane .xmm8 0 = s.vg.lane .xmm8 0 ∧ out.vg.lane .xmm10 0 = s.vg.vz r6 0 ^^^ s.vg.vz r6 1 ^^^ s.vg.vz r6 2 ^^^ s.vg.vz r6 3 := by
   refine ⟨?_, ?_, ?_⟩
   pick_goal 2
   · run_block [EncUpdate.reduction, v, List.drop_succ_cons, List.drop_zero]
     rfl
-  · refine ⟨by zkeeps, by simp only [vexec_mem, zexec_mem], ?_⟩
+  · refine ⟨by zkeeps, by simp only [vexec_mem, zexec_mem], by zlanes, ?_⟩
     zlanes [r6, zlane_0, show (1#8).toNat % 4 = 1 by decide, show (2#8).toNat % 4 = 2 by decide,
       show (3#8).toNat % 4 = 3 by decide]
     ac_rfl
@@ -449,12 +464,13 @@ and XOR them into the low 128 bits of `xmm10`. -/
 theorem reduce_tail (s : S) (poly : ∀ i < 4, s.vg.vz r31 i = gfv) :
     ∃ out, execBlock I EncUpdate.reduction s = some (out, []) ∧
       execBlock I DecUpdate.reduction s = some (out, []) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      out.vg.lane .xmm8 0 = s.vg.lane .xmm8 0 ∧
       out.vg.lane .xmm10 0 = reduceTail s.vg 0 ^^^ reduceTail s.vg 1 ^^^ reduceTail s.vg 2 ^^^ reduceTail s.vg 3 := by
-  obtain ⟨mid, h₁, k₁, m₁, lanes₁⟩ := fold_tail_lanes s poly
-  obtain ⟨out, h₂, k₂, m₂, result⟩ := horizontal_tail mid
+  obtain ⟨mid, h₁, k₁, m₁, mask₁, lanes₁⟩ := fold_tail_lanes s poly
+  obtain ⟨out, h₂, k₂, m₂, mask₂, result⟩ := horizontal_tail mid
   have run := execBlock_app h₁ h₂
   rw [List.take_append_drop] at run
-  refine ⟨out, run, run, k₁.trans k₂, m₂.trans m₁, ?_⟩
+  refine ⟨out, run, run, k₁.trans k₂, m₂.trans m₁, mask₂.trans mask₁, ?_⟩
   rw [result, lanes₁ 0 (by decide), lanes₁ 1 (by decide), lanes₁ 2 (by decide), lanes₁ 3 (by decide)]
 
 /-- The full and partial AVX-512 tail vectors accumulate the same four
@@ -516,16 +532,17 @@ theorem partial_vector (ENC : Bool) (s : S) (n powBytes : Nat)
     let ct := if ENC then result &&& Rind.X86_64.byteMask (bytePrefixMask n) else input
     ∃ out trace, execBlock I (if ENC then EncUpdate.vaesencLoopTailPartialvec_1
         else DecUpdate.vaesencLoopTailPartialvec_1) s = some (out, trace) ∧
-      Keeps s out ∧ out.vg.mem = mem ∧ (∀ i < 4, out.vg.vz r31 i = s.vg.vz r31 i) ∧
+      Keeps s out ∧ out.k = s.k ∧ out.vg.mem = mem ∧
+      (∀ r ∉ [r0, r1, .lo .xmm2, .lo .xmm3, r4, r5, r6, .lo .xmm7, r30], ∀ i < 4, out.vg.vz r i = s.vg.vz r i) ∧
       ∀ i < 4, reduceTail out.vg i = reduceTail s.vg i ^^^
         mulModel (reverseBytesQuad32 (lane128 ct i) ^^^ s.vg.vz r10 i) (lane128 powers i) := by
   intro src dst tab input lane result mem powers ct
   obtain ⟨data, enc, dec, kd, km, ciphered, loaded, md, fd⟩ := partial_cipher s n hn h₁ hr hw
   have addr : data.vg.ea (m .r8 0) = tab := by simp only [State.ea, kd.gpr, tab]
   have hb' (i : Nat) (hi : i < 4) := (fd r8 (by decide) (by decide) i hi).trans (hb i hi)
-  obtain ⟨terms, ready, kt, mt, _, ft, vt⟩ := partial_hash_inputs ENC data powBytes ht
+  obtain ⟨terms, ready, kt, mt, tk, ft, vt⟩ := partial_hash_inputs ENC data powBytes ht
     ((congrFun km .k2).trans h₂) (by rwa [kd.rd, kd.wr, addr]) hb'
-  obtain ⟨out, done, ko, -, mo, fo, vo⟩ := accumulate_tail terms
+  obtain ⟨out, done, ko, kko, mo, fo, vo⟩ := accumulate_tail terms
   have hrun : execBlock I ((if ENC then EncUpdate.vaesencLoopTailPartialvec_1.take 4
       else DecUpdate.vaesencLoopTailPartialvec_1.take 4)) s =
       some (data, [.addr src, .addr (s.k .k1), .addr dst, .addr (s.k .k1)]) := by
@@ -541,14 +558,18 @@ theorem partial_vector (ENC : Bool) (s : S) (n powBytes : Nat)
     rw [ciphered, loaded, congrFun km .k1, h₁]
     rfl
   refine ⟨out, _, blocks ▸ execBlock_app hrun (execBlock_app ready done), kd.trans (kt.trans ko),
-    mo.trans (mt.trans md), ?_, ?_⟩
-  · intro i hi
-    exact (fo r31 (by decide) i).trans ((ft i).2.trans (fd r31 (by decide) (by decide) i hi))
+    kko.trans (tk.trans km), mo.trans (mt.trans md), ?_, ?_⟩
+  · intro r hr i hi
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h30⟩ := hr
+    rw [fo r (by simp [h1, h2, h3, h4, h5, h6, h7]) i, ft r (by simp [h0, h1, h30]) i, fd r h0 h1 i hi]
   · intro i hi
     have keepProducts : reduceTail data.vg i = reduceTail s.vg i := by
       simp only [reduceTail, fd r4 (by decide) (by decide) i hi, fd r5 (by decide) (by decide) i hi,
         fd r6 (by decide) (by decide) i hi]
-    rw [vo i hi, (ft i).1, keepProducts, (vt i hi).1, (vt i hi).2, cteq, addr, md,
+    have keepTerms : reduceTail terms.vg i = reduceTail data.vg i := by
+      simp only [reduceTail, ft r4 (by decide) i, ft r5 (by decide) i, ft r6 (by decide) i]
+    rw [vo i hi, keepTerms, keepProducts, (vt i hi).1, (vt i hi).2, cteq, addr, md,
       fd r10 (by decide) (by decide) i hi]
     rfl
 
