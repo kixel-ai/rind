@@ -1,8 +1,8 @@
 {
  "schema": 1,
  "host": "mini",
- "commit": "8008a074467d4950efb9df19c28b32ad43160244",
- "started": "2026-12-03T07:17:15+00:00",
+ "commit": "f5a6f47848a47f9492b63955ccf16ba648b544e8",
+ "started": "2026-12-07T09:42:27+00:00",
  "cpu": {
   "model": "Apple M5 Pro",
   "arch": "arm64",
@@ -15,8 +15,8 @@
  },
  "libraries": {
   "rind": {
-   "rind": "0.4.0",
-   "rind-rustls": "0.23.4"
+   "rind": "0.5.0",
+   "rind-rustls": "0.23.5"
   },
   "aws-lc-rs": {
    "aws-lc-rs": "1.19.0",
@@ -77,7 +77,7 @@
    "linked": "OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)"
   },
   "verified-garbage": {
-   "verified-garbage": "0.0.0 (0aa40d6c)"
+   "verified-garbage": "0.0.0 (7768cb5e)"
   },
   "tls": {
    "rustls": "0.23.46"
@@ -96,7 +96,7 @@
  },
  "refused": {},
  "status": "ok",
- "finished": "2026-12-03T07:31:52+00:00",
+ "finished": "2026-12-07T09:56:49+00:00",
  "swole_args": [
   "bench",
   "--",
@@ -108,1031 +108,1031 @@
  "load": {
   "reserved_cpus": "10,11,12,13,14",
   "limit_cpus": 0.5,
-  "other_busy_cpus_on_reserved": 0.04,
-  "other_busy_cpus_during_run": 4.89,
+  "other_busy_cpus_on_reserved": 0.12,
+  "other_busy_cpus_during_run": 4.79,
   "noisy": false,
-  "background_processes": 1705
+  "background_processes": 2427
  },
  "results": [
   {
    "operation": "rustls-full-handshake-group/x25519mlkem768/{lib}",
    "library": "aws-lc-rs",
    "id": "rustls-full-handshake-group/x25519mlkem768/aws-lc-rs",
-   "ns": 201050.0
+   "ns": 204310.0
   },
   {
    "operation": "rustls-full-handshake-group/x25519mlkem768/{lib}",
    "library": "graviola",
    "id": "rustls-full-handshake-group/x25519mlkem768/graviola",
-   "ns": 163100.0
+   "ns": 167040.0
   },
   {
    "operation": "rustls-full-handshake-group/x25519mlkem768/{lib}",
    "library": "openssl",
    "id": "rustls-full-handshake-group/x25519mlkem768/openssl",
-   "ns": 369220.0
+   "ns": 390780.0
   },
   {
    "operation": "rustls-full-handshake-group/x25519mlkem768/{lib}",
    "library": "rind",
    "id": "rustls-full-handshake-group/x25519mlkem768/rind",
-   "ns": 142740.0
+   "ns": 139650.0
   },
   {
    "operation": "rustls-full-handshake-group/x25519/{lib}",
    "library": "aws-lc-rs",
    "id": "rustls-full-handshake-group/x25519/aws-lc-rs",
-   "ns": 173940.0
+   "ns": 179090.0
   },
   {
    "operation": "rustls-full-handshake-group/x25519/{lib}",
    "library": "graviola",
    "id": "rustls-full-handshake-group/x25519/graviola",
-   "ns": 143000.0
+   "ns": 146270.0
   },
   {
    "operation": "rustls-full-handshake-group/x25519/{lib}",
    "library": "openssl",
    "id": "rustls-full-handshake-group/x25519/openssl",
-   "ns": 315680.0
+   "ns": 333990.0
   },
   {
    "operation": "rustls-full-handshake-group/x25519/{lib}",
    "library": "rind",
    "id": "rustls-full-handshake-group/x25519/rind",
-   "ns": 124180.0
+   "ns": 122100.0
   },
   {
    "operation": "rustls-full-handshake-group/x25519/{lib}",
    "library": "ring",
    "id": "rustls-full-handshake-group/x25519/ring",
-   "ns": 173050.0
+   "ns": 174810.0
   },
   {
    "operation": "rustls-full-handshake-group/secp256r1/{lib}",
    "library": "aws-lc-rs",
    "id": "rustls-full-handshake-group/secp256r1/aws-lc-rs",
-   "ns": 194200.0
+   "ns": 197500.0
   },
   {
    "operation": "rustls-full-handshake-group/secp256r1/{lib}",
    "library": "graviola",
    "id": "rustls-full-handshake-group/secp256r1/graviola",
-   "ns": 168290.0
+   "ns": 170850.0
   },
   {
    "operation": "rustls-full-handshake-group/secp256r1/{lib}",
    "library": "openssl",
    "id": "rustls-full-handshake-group/secp256r1/openssl",
-   "ns": 341570.0
+   "ns": 365530.0
   },
   {
    "operation": "rustls-full-handshake-group/secp256r1/{lib}",
    "library": "rind",
    "id": "rustls-full-handshake-group/secp256r1/rind",
-   "ns": 141570.0
+   "ns": 140720.0
   },
   {
    "operation": "rustls-full-handshake-group/secp256r1/{lib}",
    "library": "ring",
    "id": "rustls-full-handshake-group/secp256r1/ring",
-   "ns": 186840.0
+   "ns": 188950.0
   },
   {
    "operation": "rustls-full-handshake-key/ed25519/{lib}",
    "library": "aws-lc-rs",
    "id": "rustls-full-handshake-key/ed25519/aws-lc-rs",
-   "ns": 141610.0
+   "ns": 142580.0
   },
   {
    "operation": "rustls-full-handshake-key/ed25519/{lib}",
    "library": "graviola",
    "id": "rustls-full-handshake-key/ed25519/graviola",
-   "ns": 113260.0
+   "ns": 114280.0
   },
   {
    "operation": "rustls-full-handshake-key/ed25519/{lib}",
    "library": "openssl",
    "id": "rustls-full-handshake-key/ed25519/openssl",
-   "ns": 316980.0
+   "ns": 330180.0
   },
   {
    "operation": "rustls-full-handshake-key/ed25519/{lib}",
    "library": "rind",
    "id": "rustls-full-handshake-key/ed25519/rind",
-   "ns": 102090.0
+   "ns": 100920.0
   },
   {
    "operation": "rustls-full-handshake-key/ed25519/{lib}",
    "library": "ring",
    "id": "rustls-full-handshake-key/ed25519/ring",
-   "ns": 145470.0
+   "ns": 146910.0
   },
   {
    "operation": "rustls-full-handshake-key/rsa-2048/{lib}",
    "library": "aws-lc-rs",
    "id": "rustls-full-handshake-key/rsa-2048/aws-lc-rs",
-   "ns": 379330.0
+   "ns": 382990.0
   },
   {
    "operation": "rustls-full-handshake-key/rsa-2048/{lib}",
    "library": "graviola",
    "id": "rustls-full-handshake-key/rsa-2048/graviola",
-   "ns": 619730.0
+   "ns": 625290.0
   },
   {
    "operation": "rustls-full-handshake-key/rsa-2048/{lib}",
    "library": "openssl",
    "id": "rustls-full-handshake-key/rsa-2048/openssl",
-   "ns": 551980.0
+   "ns": 568500.0
   },
   {
    "operation": "rustls-full-handshake-key/rsa-2048/{lib}",
    "library": "rind",
    "id": "rustls-full-handshake-key/rsa-2048/rind",
-   "ns": 338070.0
+   "ns": 338160.0
   },
   {
    "operation": "rustls-full-handshake-key/rsa-2048/{lib}",
    "library": "ring",
    "id": "rustls-full-handshake-key/rsa-2048/ring",
-   "ns": 416930.0
+   "ns": 419760.0
   },
   {
    "operation": "rustls-resumed-handshake/x25519/{lib}",
    "library": "aws-lc-rs",
    "id": "rustls-resumed-handshake/x25519/aws-lc-rs",
-   "ns": 88977.0
+   "ns": 90044.0
   },
   {
    "operation": "rustls-resumed-handshake/x25519/{lib}",
    "library": "graviola",
    "id": "rustls-resumed-handshake/x25519/graviola",
-   "ns": 57935.0
+   "ns": 59251.0
   },
   {
    "operation": "rustls-resumed-handshake/x25519/{lib}",
    "library": "openssl",
    "id": "rustls-resumed-handshake/x25519/openssl",
-   "ns": 211590.0
+   "ns": 226940.0
   },
   {
    "operation": "rustls-resumed-handshake/x25519/{lib}",
    "library": "rind",
    "id": "rustls-resumed-handshake/x25519/rind",
-   "ns": 55251.0
+   "ns": 53614.0
   },
   {
    "operation": "rustls-resumed-handshake/x25519/{lib}",
    "library": "ring",
    "id": "rustls-resumed-handshake/x25519/ring",
-   "ns": 82542.0
+   "ns": 83849.0
   },
   {
    "operation": "rustls-bulk/aes128-gcm/{lib}",
    "library": "aws-lc-rs",
    "id": "rustls-bulk/aes128-gcm/aws-lc-rs",
-   "ns": 284690.0
+   "ns": 283930.0
   },
   {
    "operation": "rustls-bulk/aes128-gcm/{lib}",
    "library": "graviola",
    "id": "rustls-bulk/aes128-gcm/graviola",
-   "ns": 295740.0
+   "ns": 298390.0
   },
   {
    "operation": "rustls-bulk/aes128-gcm/{lib}",
    "library": "openssl",
    "id": "rustls-bulk/aes128-gcm/openssl",
-   "ns": 374200.0
+   "ns": 374390.0
   },
   {
    "operation": "rustls-bulk/aes128-gcm/{lib}",
    "library": "rind",
    "id": "rustls-bulk/aes128-gcm/rind",
-   "ns": 271270.0
+   "ns": 278410.0
   },
   {
    "operation": "rustls-bulk/aes128-gcm/{lib}",
    "library": "ring",
    "id": "rustls-bulk/aes128-gcm/ring",
-   "ns": 341640.0
+   "ns": 345910.0
   },
   {
    "operation": "rustls-bulk/aes256-gcm/{lib}",
    "library": "aws-lc-rs",
    "id": "rustls-bulk/aes256-gcm/aws-lc-rs",
-   "ns": 317140.0
+   "ns": 315520.0
   },
   {
    "operation": "rustls-bulk/aes256-gcm/{lib}",
    "library": "graviola",
    "id": "rustls-bulk/aes256-gcm/graviola",
-   "ns": 365430.0
+   "ns": 364700.0
   },
   {
    "operation": "rustls-bulk/aes256-gcm/{lib}",
    "library": "openssl",
    "id": "rustls-bulk/aes256-gcm/openssl",
-   "ns": 374020.0
+   "ns": 375270.0
   },
   {
    "operation": "rustls-bulk/aes256-gcm/{lib}",
    "library": "rind",
    "id": "rustls-bulk/aes256-gcm/rind",
-   "ns": 314050.0
+   "ns": 311160.0
   },
   {
    "operation": "rustls-bulk/aes256-gcm/{lib}",
    "library": "ring",
    "id": "rustls-bulk/aes256-gcm/ring",
-   "ns": 355190.0
+   "ns": 357090.0
   },
   {
    "operation": "rustls-bulk/chacha20poly1305/{lib}",
    "library": "aws-lc-rs",
    "id": "rustls-bulk/chacha20poly1305/aws-lc-rs",
-   "ns": 1050500.0
+   "ns": 1057400.0
   },
   {
    "operation": "rustls-bulk/chacha20poly1305/{lib}",
    "library": "graviola",
    "id": "rustls-bulk/chacha20poly1305/graviola",
-   "ns": 1725200.0
+   "ns": 1740900.0
   },
   {
    "operation": "rustls-bulk/chacha20poly1305/{lib}",
    "library": "openssl",
    "id": "rustls-bulk/chacha20poly1305/openssl",
-   "ns": 1034100.0
+   "ns": 1043200.0
   },
   {
    "operation": "rustls-bulk/chacha20poly1305/{lib}",
    "library": "rind",
    "id": "rustls-bulk/chacha20poly1305/rind",
-   "ns": 771190.0
+   "ns": 778650.0
   },
   {
    "operation": "rustls-bulk/chacha20poly1305/{lib}",
    "library": "ring",
    "id": "rustls-bulk/chacha20poly1305/ring",
-   "ns": 1045100.0
+   "ns": 1051700.0
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/64B",
    "library": "aws-lc-rs",
    "id": "rustls-records/aes128-gcm/aws-lc-rs/64B",
-   "ns": 211.58
+   "ns": 219.33
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/64B",
    "library": "graviola",
    "id": "rustls-records/aes128-gcm/graviola/64B",
-   "ns": 263.77
+   "ns": 271.63
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/64B",
    "library": "openssl",
    "id": "rustls-records/aes128-gcm/openssl/64B",
-   "ns": 530.77
+   "ns": 525.39
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/64B",
    "library": "rind",
    "id": "rustls-records/aes128-gcm/rind/64B",
-   "ns": 132.49
+   "ns": 147.73
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/64B",
    "library": "ring",
    "id": "rustls-records/aes128-gcm/ring/64B",
-   "ns": 202.42
+   "ns": 214.13
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/256B",
    "library": "aws-lc-rs",
    "id": "rustls-records/aes128-gcm/aws-lc-rs/256B",
-   "ns": 273.13
+   "ns": 275.34
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/256B",
    "library": "graviola",
    "id": "rustls-records/aes128-gcm/graviola/256B",
-   "ns": 288.06
+   "ns": 295.48
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/256B",
    "library": "openssl",
    "id": "rustls-records/aes128-gcm/openssl/256B",
-   "ns": 561.1
+   "ns": 567.89
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/256B",
    "library": "rind",
    "id": "rustls-records/aes128-gcm/rind/256B",
-   "ns": 214.07
+   "ns": 217.17
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/256B",
    "library": "ring",
    "id": "rustls-records/aes128-gcm/ring/256B",
-   "ns": 268.69
+   "ns": 277.92
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/1KB",
    "library": "aws-lc-rs",
    "id": "rustls-records/aes128-gcm/aws-lc-rs/1KB",
-   "ns": 444.49
+   "ns": 452.2
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/1KB",
    "library": "graviola",
    "id": "rustls-records/aes128-gcm/graviola/1KB",
-   "ns": 471.74
+   "ns": 472.28
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/1KB",
    "library": "openssl",
    "id": "rustls-records/aes128-gcm/openssl/1KB",
-   "ns": 776.46
+   "ns": 773.48
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/1KB",
    "library": "rind",
    "id": "rustls-records/aes128-gcm/rind/1KB",
-   "ns": 400.41
+   "ns": 396.8
   },
   {
    "operation": "rustls-records/aes128-gcm/{lib}/1KB",
    "library": "ring",
    "id": "rustls-records/aes128-gcm/ring/1KB",
-   "ns": 484.76
+   "ns": 482.23
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/64B",
    "library": "aws-lc-rs",
    "id": "rustls-records/chacha20poly1305/aws-lc-rs/64B",
-   "ns": 436.22
+   "ns": 444.81
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/64B",
    "library": "graviola",
    "id": "rustls-records/chacha20poly1305/graviola/64B",
-   "ns": 589.5
+   "ns": 602.27
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/64B",
    "library": "openssl",
    "id": "rustls-records/chacha20poly1305/openssl/64B",
-   "ns": 863.39
+   "ns": 892.01
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/64B",
    "library": "rind",
    "id": "rustls-records/chacha20poly1305/rind/64B",
-   "ns": 426.81
+   "ns": 436.86
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/64B",
    "library": "ring",
    "id": "rustls-records/chacha20poly1305/ring/64B",
-   "ns": 420.76
+   "ns": 427.95
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/256B",
    "library": "aws-lc-rs",
    "id": "rustls-records/chacha20poly1305/aws-lc-rs/256B",
-   "ns": 686.48
+   "ns": 690.8
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/256B",
    "library": "graviola",
    "id": "rustls-records/chacha20poly1305/graviola/256B",
-   "ns": 826.7
+   "ns": 852.54
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/256B",
    "library": "openssl",
    "id": "rustls-records/chacha20poly1305/openssl/256B",
-   "ns": 1063.9
+   "ns": 1071.6
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/256B",
    "library": "rind",
    "id": "rustls-records/chacha20poly1305/rind/256B",
-   "ns": 680.5
+   "ns": 689.41
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/256B",
    "library": "ring",
    "id": "rustls-records/chacha20poly1305/ring/256B",
-   "ns": 665.12
+   "ns": 672.85
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/1KB",
    "library": "aws-lc-rs",
    "id": "rustls-records/chacha20poly1305/aws-lc-rs/1KB",
-   "ns": 1459.1
+   "ns": 1470.1
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/1KB",
    "library": "graviola",
    "id": "rustls-records/chacha20poly1305/graviola/1KB",
-   "ns": 2043.2
+   "ns": 2067.3
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/1KB",
    "library": "openssl",
    "id": "rustls-records/chacha20poly1305/openssl/1KB",
-   "ns": 1666.0
+   "ns": 1668.0
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/1KB",
    "library": "rind",
    "id": "rustls-records/chacha20poly1305/rind/1KB",
-   "ns": 1170.7
+   "ns": 1240.6
   },
   {
    "operation": "rustls-records/chacha20poly1305/{lib}/1KB",
    "library": "ring",
    "id": "rustls-records/chacha20poly1305/ring/1KB",
-   "ns": 1446.0
+   "ns": 1448.3
   },
   {
    "operation": "aes128-gcm/{lib}/32B",
    "library": "aws-lc-rs",
    "id": "aes128-gcm/aws-lc-rs/32B",
-   "ns": 47.12
+   "ns": 47.203
   },
   {
    "operation": "aes128-gcm/{lib}/32B",
    "library": "graviola",
    "id": "aes128-gcm/graviola/32B",
-   "ns": 68.516
+   "ns": 68.659
   },
   {
    "operation": "aes128-gcm/{lib}/32B",
    "library": "libcrux",
    "id": "aes128-gcm/libcrux/32B",
-   "ns": 52.881
+   "ns": 55.415
   },
   {
    "operation": "aes128-gcm/{lib}/32B",
    "library": "openssl",
    "id": "aes128-gcm/openssl/32B",
-   "ns": 58.253
+   "ns": 55.34
   },
   {
    "operation": "aes128-gcm/{lib}/32B",
    "library": "rind",
    "id": "aes128-gcm/rind/32B",
-   "ns": 10.27
+   "ns": 13.537
   },
   {
    "operation": "aes128-gcm/{lib}/32B",
    "library": "ring",
    "id": "aes128-gcm/ring/32B",
-   "ns": 34.634
+   "ns": 34.639
   },
   {
    "operation": "aes128-gcm/{lib}/32B",
    "library": "rustcrypto",
    "id": "aes128-gcm/rustcrypto/32B",
-   "ns": 22.753
+   "ns": 22.16
   },
   {
    "operation": "aes128-gcm/{lib}/32B",
    "library": "verified-garbage",
    "id": "aes128-gcm/verified-garbage/32B",
-   "ns": 88.669
+   "ns": 75.226
   },
   {
    "operation": "aes128-gcm/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "aes128-gcm/aws-lc-rs/1350B",
-   "ns": 172.68
+   "ns": 167.65
   },
   {
    "operation": "aes128-gcm/{lib}/1350B",
    "library": "graviola",
    "id": "aes128-gcm/graviola/1350B",
-   "ns": 197.46
+   "ns": 196.48
   },
   {
    "operation": "aes128-gcm/{lib}/1350B",
    "library": "libcrux",
    "id": "aes128-gcm/libcrux/1350B",
-   "ns": 605.66
+   "ns": 600.39
   },
   {
    "operation": "aes128-gcm/{lib}/1350B",
    "library": "openssl",
    "id": "aes128-gcm/openssl/1350B",
-   "ns": 212.92
+   "ns": 205.72
   },
   {
    "operation": "aes128-gcm/{lib}/1350B",
    "library": "rind",
    "id": "aes128-gcm/rind/1350B",
-   "ns": 155.0
+   "ns": 148.67
   },
   {
    "operation": "aes128-gcm/{lib}/1350B",
    "library": "ring",
    "id": "aes128-gcm/ring/1350B",
-   "ns": 196.74
+   "ns": 187.63
   },
   {
    "operation": "aes128-gcm/{lib}/1350B",
    "library": "rustcrypto",
    "id": "aes128-gcm/rustcrypto/1350B",
-   "ns": 194.83
+   "ns": 192.4
   },
   {
    "operation": "aes128-gcm/{lib}/1350B",
    "library": "verified-garbage",
    "id": "aes128-gcm/verified-garbage/1350B",
-   "ns": 212.97
+   "ns": 191.09
   },
   {
    "operation": "aes128-gcm/{lib}/16KB",
    "library": "aws-lc-rs",
    "id": "aes128-gcm/aws-lc-rs/16KB",
-   "ns": 1412.2
+   "ns": 1339.4
   },
   {
    "operation": "aes128-gcm/{lib}/16KB",
    "library": "graviola",
    "id": "aes128-gcm/graviola/16KB",
-   "ns": 1561.2
+   "ns": 1469.0
   },
   {
    "operation": "aes128-gcm/{lib}/16KB",
    "library": "libcrux",
    "id": "aes128-gcm/libcrux/16KB",
-   "ns": 6873.4
+   "ns": 6857.1
   },
   {
    "operation": "aes128-gcm/{lib}/16KB",
    "library": "openssl",
    "id": "aes128-gcm/openssl/16KB",
-   "ns": 1968.3
+   "ns": 1869.3
   },
   {
    "operation": "aes128-gcm/{lib}/16KB",
    "library": "rind",
    "id": "aes128-gcm/rind/16KB",
-   "ns": 1388.8
+   "ns": 1317.4
   },
   {
    "operation": "aes128-gcm/{lib}/16KB",
    "library": "ring",
    "id": "aes128-gcm/ring/16KB",
-   "ns": 1849.6
+   "ns": 1768.4
   },
   {
    "operation": "aes128-gcm/{lib}/16KB",
    "library": "rustcrypto",
    "id": "aes128-gcm/rustcrypto/16KB",
-   "ns": 2136.6
+   "ns": 2104.0
   },
   {
    "operation": "aes128-gcm/{lib}/16KB",
    "library": "verified-garbage",
    "id": "aes128-gcm/verified-garbage/16KB",
-   "ns": 1459.2
+   "ns": 1323.3
   },
   {
    "operation": "aes128-gcm-open/{lib}/32B",
    "library": "aws-lc-rs",
    "id": "aes128-gcm-open/aws-lc-rs/32B",
-   "ns": 46.513
+   "ns": 43.318
   },
   {
    "operation": "aes128-gcm-open/{lib}/32B",
    "library": "graviola",
    "id": "aes128-gcm-open/graviola/32B",
-   "ns": 73.664
+   "ns": 72.628
   },
   {
    "operation": "aes128-gcm-open/{lib}/32B",
    "library": "libcrux",
    "id": "aes128-gcm-open/libcrux/32B",
-   "ns": 61.216
+   "ns": 61.485
   },
   {
    "operation": "aes128-gcm-open/{lib}/32B",
    "library": "openssl",
    "id": "aes128-gcm-open/openssl/32B",
-   "ns": 59.165
+   "ns": 60.27
   },
   {
    "operation": "aes128-gcm-open/{lib}/32B",
    "library": "rind",
    "id": "aes128-gcm-open/rind/32B",
-   "ns": 12.698
+   "ns": 13.444
   },
   {
    "operation": "aes128-gcm-open/{lib}/32B",
    "library": "ring",
    "id": "aes128-gcm-open/ring/32B",
-   "ns": 38.197
+   "ns": 38.136
   },
   {
    "operation": "aes128-gcm-open/{lib}/32B",
    "library": "rustcrypto",
    "id": "aes128-gcm-open/rustcrypto/32B",
-   "ns": 25.48
+   "ns": 26.065
   },
   {
    "operation": "aes128-gcm-open/{lib}/32B",
    "library": "verified-garbage",
    "id": "aes128-gcm-open/verified-garbage/32B",
-   "ns": 90.006
+   "ns": 92.209
   },
   {
    "operation": "aes128-gcm-open/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "aes128-gcm-open/aws-lc-rs/1350B",
-   "ns": 178.35
+   "ns": 176.14
   },
   {
    "operation": "aes128-gcm-open/{lib}/1350B",
    "library": "graviola",
    "id": "aes128-gcm-open/graviola/1350B",
-   "ns": 209.97
+   "ns": 208.72
   },
   {
    "operation": "aes128-gcm-open/{lib}/1350B",
    "library": "libcrux",
    "id": "aes128-gcm-open/libcrux/1350B",
-   "ns": 624.61
+   "ns": 628.05
   },
   {
    "operation": "aes128-gcm-open/{lib}/1350B",
    "library": "openssl",
    "id": "aes128-gcm-open/openssl/1350B",
-   "ns": 223.39
+   "ns": 224.14
   },
   {
    "operation": "aes128-gcm-open/{lib}/1350B",
    "library": "rind",
    "id": "aes128-gcm-open/rind/1350B",
-   "ns": 154.45
+   "ns": 152.41
   },
   {
    "operation": "aes128-gcm-open/{lib}/1350B",
    "library": "ring",
    "id": "aes128-gcm-open/ring/1350B",
-   "ns": 229.53
+   "ns": 228.96
   },
   {
    "operation": "aes128-gcm-open/{lib}/1350B",
    "library": "rustcrypto",
    "id": "aes128-gcm-open/rustcrypto/1350B",
-   "ns": 206.75
+   "ns": 206.7
   },
   {
    "operation": "aes128-gcm-open/{lib}/1350B",
    "library": "verified-garbage",
    "id": "aes128-gcm-open/verified-garbage/1350B",
-   "ns": 218.4
+   "ns": 221.51
   },
   {
    "operation": "aes128-gcm-open/{lib}/16KB",
    "library": "aws-lc-rs",
    "id": "aes128-gcm-open/aws-lc-rs/16KB",
-   "ns": 1537.7
+   "ns": 1456.2
   },
   {
    "operation": "aes128-gcm-open/{lib}/16KB",
    "library": "graviola",
    "id": "aes128-gcm-open/graviola/16KB",
-   "ns": 1685.0
+   "ns": 1595.1
   },
   {
    "operation": "aes128-gcm-open/{lib}/16KB",
    "library": "libcrux",
    "id": "aes128-gcm-open/libcrux/16KB",
-   "ns": 6884.0
+   "ns": 6914.1
   },
   {
    "operation": "aes128-gcm-open/{lib}/16KB",
    "library": "openssl",
    "id": "aes128-gcm-open/openssl/16KB",
-   "ns": 2041.7
+   "ns": 2040.0
   },
   {
    "operation": "aes128-gcm-open/{lib}/16KB",
    "library": "rind",
    "id": "aes128-gcm-open/rind/16KB",
-   "ns": 1486.8
+   "ns": 1439.7
   },
   {
    "operation": "aes128-gcm-open/{lib}/16KB",
    "library": "ring",
    "id": "aes128-gcm-open/ring/16KB",
-   "ns": 2019.3
+   "ns": 2007.4
   },
   {
    "operation": "aes128-gcm-open/{lib}/16KB",
    "library": "rustcrypto",
    "id": "aes128-gcm-open/rustcrypto/16KB",
-   "ns": 2240.4
+   "ns": 2248.6
   },
   {
    "operation": "aes128-gcm-open/{lib}/16KB",
    "library": "verified-garbage",
    "id": "aes128-gcm-open/verified-garbage/16KB",
-   "ns": 1558.8
+   "ns": 1565.8
   },
   {
    "operation": "aes256-gcm/{lib}/32B",
    "library": "aws-lc-rs",
    "id": "aes256-gcm/aws-lc-rs/32B",
-   "ns": 51.587
+   "ns": 49.938
   },
   {
    "operation": "aes256-gcm/{lib}/32B",
    "library": "graviola",
    "id": "aes256-gcm/graviola/32B",
-   "ns": 69.092
+   "ns": 68.445
   },
   {
    "operation": "aes256-gcm/{lib}/32B",
    "library": "libcrux",
    "id": "aes256-gcm/libcrux/32B",
-   "ns": 53.032
+   "ns": 52.859
   },
   {
    "operation": "aes256-gcm/{lib}/32B",
    "library": "openssl",
    "id": "aes256-gcm/openssl/32B",
-   "ns": 58.7
+   "ns": 56.245
   },
   {
    "operation": "aes256-gcm/{lib}/32B",
    "library": "rind",
    "id": "aes256-gcm/rind/32B",
-   "ns": 11.269
+   "ns": 14.817
   },
   {
    "operation": "aes256-gcm/{lib}/32B",
    "library": "ring",
    "id": "aes256-gcm/ring/32B",
-   "ns": 34.945
+   "ns": 35.801
   },
   {
    "operation": "aes256-gcm/{lib}/32B",
    "library": "rustcrypto",
    "id": "aes256-gcm/rustcrypto/32B",
-   "ns": 23.468
+   "ns": 23.563
   },
   {
    "operation": "aes256-gcm/{lib}/32B",
    "library": "verified-garbage",
    "id": "aes256-gcm/verified-garbage/32B",
-   "ns": 88.526
+   "ns": 74.472
   },
   {
    "operation": "aes256-gcm/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "aes256-gcm/aws-lc-rs/1350B",
-   "ns": 186.7
+   "ns": 186.33
   },
   {
    "operation": "aes256-gcm/{lib}/1350B",
    "library": "graviola",
    "id": "aes256-gcm/graviola/1350B",
-   "ns": 238.61
+   "ns": 238.89
   },
   {
    "operation": "aes256-gcm/{lib}/1350B",
    "library": "libcrux",
    "id": "aes256-gcm/libcrux/1350B",
-   "ns": 624.94
+   "ns": 631.04
   },
   {
    "operation": "aes256-gcm/{lib}/1350B",
    "library": "openssl",
    "id": "aes256-gcm/openssl/1350B",
-   "ns": 208.94
+   "ns": 207.77
   },
   {
    "operation": "aes256-gcm/{lib}/1350B",
    "library": "rind",
    "id": "aes256-gcm/rind/1350B",
-   "ns": 172.74
+   "ns": 172.68
   },
   {
    "operation": "aes256-gcm/{lib}/1350B",
    "library": "ring",
    "id": "aes256-gcm/ring/1350B",
-   "ns": 194.5
+   "ns": 193.08
   },
   {
    "operation": "aes256-gcm/{lib}/1350B",
    "library": "rustcrypto",
    "id": "aes256-gcm/rustcrypto/1350B",
-   "ns": 215.24
+   "ns": 214.87
   },
   {
    "operation": "aes256-gcm/{lib}/1350B",
    "library": "verified-garbage",
    "id": "aes256-gcm/verified-garbage/1350B",
-   "ns": 238.4
+   "ns": 213.61
   },
   {
    "operation": "aes256-gcm/{lib}/16KB",
    "library": "aws-lc-rs",
    "id": "aes256-gcm/aws-lc-rs/16KB",
-   "ns": 1619.1
+   "ns": 1595.6
   },
   {
    "operation": "aes256-gcm/{lib}/16KB",
    "library": "graviola",
    "id": "aes256-gcm/graviola/16KB",
-   "ns": 1990.2
+   "ns": 1996.5
   },
   {
    "operation": "aes256-gcm/{lib}/16KB",
    "library": "libcrux",
    "id": "aes256-gcm/libcrux/16KB",
-   "ns": 7116.0
+   "ns": 7156.7
   },
   {
    "operation": "aes256-gcm/{lib}/16KB",
    "library": "openssl",
    "id": "aes256-gcm/openssl/16KB",
-   "ns": 1902.3
+   "ns": 1870.7
   },
   {
    "operation": "aes256-gcm/{lib}/16KB",
    "library": "rind",
    "id": "aes256-gcm/rind/16KB",
-   "ns": 1624.6
+   "ns": 1582.0
   },
   {
    "operation": "aes256-gcm/{lib}/16KB",
    "library": "ring",
    "id": "aes256-gcm/ring/16KB",
-   "ns": 1918.2
+   "ns": 1852.1
   },
   {
    "operation": "aes256-gcm/{lib}/16KB",
    "library": "rustcrypto",
    "id": "aes256-gcm/rustcrypto/16KB",
-   "ns": 2421.4
+   "ns": 2423.4
   },
   {
    "operation": "aes256-gcm/{lib}/16KB",
    "library": "verified-garbage",
    "id": "aes256-gcm/verified-garbage/16KB",
-   "ns": 1686.7
+   "ns": 1558.2
   },
   {
    "operation": "aes256-gcm-open/{lib}/32B",
    "library": "aws-lc-rs",
    "id": "aes256-gcm-open/aws-lc-rs/32B",
-   "ns": 53.28
+   "ns": 51.525
   },
   {
    "operation": "aes256-gcm-open/{lib}/32B",
    "library": "graviola",
    "id": "aes256-gcm-open/graviola/32B",
-   "ns": 73.555
+   "ns": 72.627
   },
   {
    "operation": "aes256-gcm-open/{lib}/32B",
    "library": "libcrux",
    "id": "aes256-gcm-open/libcrux/32B",
-   "ns": 62.701
+   "ns": 62.64
   },
   {
    "operation": "aes256-gcm-open/{lib}/32B",
    "library": "openssl",
    "id": "aes256-gcm-open/openssl/32B",
-   "ns": 60.632
+   "ns": 59.837
   },
   {
    "operation": "aes256-gcm-open/{lib}/32B",
    "library": "rind",
    "id": "aes256-gcm-open/rind/32B",
-   "ns": 12.777
+   "ns": 13.973
   },
   {
    "operation": "aes256-gcm-open/{lib}/32B",
    "library": "ring",
    "id": "aes256-gcm-open/ring/32B",
-   "ns": 38.167
+   "ns": 38.296
   },
   {
    "operation": "aes256-gcm-open/{lib}/32B",
    "library": "rustcrypto",
    "id": "aes256-gcm-open/rustcrypto/32B",
-   "ns": 25.712
+   "ns": 25.805
   },
   {
    "operation": "aes256-gcm-open/{lib}/32B",
    "library": "verified-garbage",
    "id": "aes256-gcm-open/verified-garbage/32B",
-   "ns": 90.391
+   "ns": 90.825
   },
   {
    "operation": "aes256-gcm-open/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "aes256-gcm-open/aws-lc-rs/1350B",
-   "ns": 198.94
+   "ns": 198.98
   },
   {
    "operation": "aes256-gcm-open/{lib}/1350B",
    "library": "graviola",
    "id": "aes256-gcm-open/graviola/1350B",
-   "ns": 246.96
+   "ns": 245.46
   },
   {
    "operation": "aes256-gcm-open/{lib}/1350B",
    "library": "libcrux",
    "id": "aes256-gcm-open/libcrux/1350B",
-   "ns": 649.24
+   "ns": 643.96
   },
   {
    "operation": "aes256-gcm-open/{lib}/1350B",
    "library": "openssl",
    "id": "aes256-gcm-open/openssl/1350B",
-   "ns": 226.61
+   "ns": 226.95
   },
   {
    "operation": "aes256-gcm-open/{lib}/1350B",
    "library": "rind",
    "id": "aes256-gcm-open/rind/1350B",
-   "ns": 174.25
+   "ns": 174.03
   },
   {
    "operation": "aes256-gcm-open/{lib}/1350B",
    "library": "ring",
    "id": "aes256-gcm-open/ring/1350B",
-   "ns": 231.53
+   "ns": 232.3
   },
   {
    "operation": "aes256-gcm-open/{lib}/1350B",
    "library": "rustcrypto",
    "id": "aes256-gcm-open/rustcrypto/1350B",
-   "ns": 231.64
+   "ns": 233.03
   },
   {
    "operation": "aes256-gcm-open/{lib}/1350B",
    "library": "verified-garbage",
    "id": "aes256-gcm-open/verified-garbage/1350B",
-   "ns": 242.59
+   "ns": 245.8
   },
   {
    "operation": "aes256-gcm-open/{lib}/16KB",
    "library": "aws-lc-rs",
    "id": "aes256-gcm-open/aws-lc-rs/16KB",
-   "ns": 1700.4
+   "ns": 1695.6
   },
   {
    "operation": "aes256-gcm-open/{lib}/16KB",
    "library": "graviola",
    "id": "aes256-gcm-open/graviola/16KB",
-   "ns": 2113.7
+   "ns": 2050.5
   },
   {
    "operation": "aes256-gcm-open/{lib}/16KB",
    "library": "libcrux",
    "id": "aes256-gcm-open/libcrux/16KB",
-   "ns": 7154.3
+   "ns": 7113.0
   },
   {
    "operation": "aes256-gcm-open/{lib}/16KB",
    "library": "openssl",
    "id": "aes256-gcm-open/openssl/16KB",
-   "ns": 2046.3
+   "ns": 2042.7
   },
   {
    "operation": "aes256-gcm-open/{lib}/16KB",
    "library": "rind",
    "id": "aes256-gcm-open/rind/16KB",
-   "ns": 1681.0
+   "ns": 1676.2
   },
   {
    "operation": "aes256-gcm-open/{lib}/16KB",
    "library": "ring",
    "id": "aes256-gcm-open/ring/16KB",
-   "ns": 2032.1
+   "ns": 2035.6
   },
   {
    "operation": "aes256-gcm-open/{lib}/16KB",
    "library": "rustcrypto",
    "id": "aes256-gcm-open/rustcrypto/16KB",
-   "ns": 2554.4
+   "ns": 2557.7
   },
   {
    "operation": "aes256-gcm-open/{lib}/16KB",
    "library": "verified-garbage",
    "id": "aes256-gcm-open/verified-garbage/16KB",
-   "ns": 1810.1
+   "ns": 1816.4
   },
   {
    "operation": "chacha20poly1305/{lib}/32B",
@@ -1144,3091 +1144,3475 @@
    "operation": "chacha20poly1305/{lib}/32B",
    "library": "graviola",
    "id": "chacha20poly1305/graviola/32B",
-   "ns": 185.15
+   "ns": 185.88
   },
   {
    "operation": "chacha20poly1305/{lib}/32B",
    "library": "libcrux",
    "id": "chacha20poly1305/libcrux/32B",
-   "ns": 165.66
+   "ns": 166.54
   },
   {
    "operation": "chacha20poly1305/{lib}/32B",
    "library": "openssl",
    "id": "chacha20poly1305/openssl/32B",
-   "ns": 204.85
+   "ns": 206.72
   },
   {
    "operation": "chacha20poly1305/{lib}/32B",
    "library": "rind",
    "id": "chacha20poly1305/rind/32B",
-   "ns": 152.08
+   "ns": 150.75
   },
   {
    "operation": "chacha20poly1305/{lib}/32B",
    "library": "ring",
    "id": "chacha20poly1305/ring/32B",
-   "ns": 152.08
+   "ns": 130.28
   },
   {
    "operation": "chacha20poly1305/{lib}/32B",
    "library": "rustcrypto",
    "id": "chacha20poly1305/rustcrypto/32B",
-   "ns": 369.46
+   "ns": 368.96
   },
   {
    "operation": "chacha20poly1305/{lib}/32B",
    "library": "verified-garbage",
    "id": "chacha20poly1305/verified-garbage/32B",
-   "ns": 189.39
+   "ns": 198.1
   },
   {
    "operation": "chacha20poly1305/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "chacha20poly1305/aws-lc-rs/1350B",
-   "ns": 729.29
+   "ns": 729.06
   },
   {
    "operation": "chacha20poly1305/{lib}/1350B",
    "library": "graviola",
    "id": "chacha20poly1305/graviola/1350B",
-   "ns": 1210.9
+   "ns": 1233.6
   },
   {
    "operation": "chacha20poly1305/{lib}/1350B",
    "library": "libcrux",
    "id": "chacha20poly1305/libcrux/1350B",
-   "ns": 1861.0
+   "ns": 1890.0
   },
   {
    "operation": "chacha20poly1305/{lib}/1350B",
    "library": "openssl",
    "id": "chacha20poly1305/openssl/1350B",
-   "ns": 786.6
+   "ns": 782.39
   },
   {
    "operation": "chacha20poly1305/{lib}/1350B",
    "library": "rind",
    "id": "chacha20poly1305/rind/1350B",
-   "ns": 666.79
+   "ns": 679.79
   },
   {
    "operation": "chacha20poly1305/{lib}/1350B",
    "library": "ring",
    "id": "chacha20poly1305/ring/1350B",
-   "ns": 729.05
+   "ns": 716.43
   },
   {
    "operation": "chacha20poly1305/{lib}/1350B",
    "library": "rustcrypto",
    "id": "chacha20poly1305/rustcrypto/1350B",
-   "ns": 1731.6
+   "ns": 1720.0
   },
   {
    "operation": "chacha20poly1305/{lib}/1350B",
    "library": "verified-garbage",
    "id": "chacha20poly1305/verified-garbage/1350B",
-   "ns": 697.29
+   "ns": 701.86
   },
   {
    "operation": "chacha20poly1305/{lib}/16KB",
    "library": "aws-lc-rs",
    "id": "chacha20poly1305/aws-lc-rs/16KB",
-   "ns": 7233.7
+   "ns": 7231.6
   },
   {
    "operation": "chacha20poly1305/{lib}/16KB",
    "library": "graviola",
    "id": "chacha20poly1305/graviola/16KB",
-   "ns": 12562.0
+   "ns": 12737.0
   },
   {
    "operation": "chacha20poly1305/{lib}/16KB",
    "library": "libcrux",
    "id": "chacha20poly1305/libcrux/16KB",
-   "ns": 20840.0
+   "ns": 20888.0
   },
   {
    "operation": "chacha20poly1305/{lib}/16KB",
    "library": "openssl",
    "id": "chacha20poly1305/openssl/16KB",
-   "ns": 6961.1
+   "ns": 6958.5
   },
   {
    "operation": "chacha20poly1305/{lib}/16KB",
    "library": "rind",
    "id": "chacha20poly1305/rind/16KB",
-   "ns": 5124.8
+   "ns": 5133.5
   },
   {
    "operation": "chacha20poly1305/{lib}/16KB",
    "library": "ring",
    "id": "chacha20poly1305/ring/16KB",
-   "ns": 7398.8
+   "ns": 7218.6
   },
   {
    "operation": "chacha20poly1305/{lib}/16KB",
    "library": "rustcrypto",
    "id": "chacha20poly1305/rustcrypto/16KB",
-   "ns": 14041.0
+   "ns": 14037.0
   },
   {
    "operation": "chacha20poly1305/{lib}/16KB",
    "library": "verified-garbage",
    "id": "chacha20poly1305/verified-garbage/16KB",
-   "ns": 5163.7
+   "ns": 5157.9
   },
   {
    "operation": "xchacha20poly1305/{lib}/32B",
    "library": "aws-lc-rs",
    "id": "xchacha20poly1305/aws-lc-rs/32B",
-   "ns": 1068.1
+   "ns": 1112.0
   },
   {
    "operation": "xchacha20poly1305/{lib}/32B",
    "library": "graviola",
    "id": "xchacha20poly1305/graviola/32B",
-   "ns": 1103.5
+   "ns": 1129.0
   },
   {
    "operation": "xchacha20poly1305/{lib}/32B",
    "library": "libcrux",
    "id": "xchacha20poly1305/libcrux/32B",
-   "ns": 1094.7
+   "ns": 1124.6
   },
   {
    "operation": "xchacha20poly1305/{lib}/32B",
    "library": "rind",
    "id": "xchacha20poly1305/rind/32B",
-   "ns": 884.67
+   "ns": 903.4
   },
   {
    "operation": "xchacha20poly1305/{lib}/32B",
    "library": "rustcrypto",
    "id": "xchacha20poly1305/rustcrypto/32B",
-   "ns": 1257.9
+   "ns": 1312.1
   },
   {
    "operation": "xchacha20poly1305/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "xchacha20poly1305/aws-lc-rs/1350B",
-   "ns": 1682.7
+   "ns": 1690.5
   },
   {
    "operation": "xchacha20poly1305/{lib}/1350B",
    "library": "graviola",
    "id": "xchacha20poly1305/graviola/1350B",
-   "ns": 2137.3
+   "ns": 2170.6
   },
   {
    "operation": "xchacha20poly1305/{lib}/1350B",
    "library": "libcrux",
    "id": "xchacha20poly1305/libcrux/1350B",
-   "ns": 2820.8
+   "ns": 2834.0
   },
   {
    "operation": "xchacha20poly1305/{lib}/1350B",
    "library": "rind",
    "id": "xchacha20poly1305/rind/1350B",
-   "ns": 1407.5
+   "ns": 1426.8
   },
   {
    "operation": "xchacha20poly1305/{lib}/1350B",
    "library": "rustcrypto",
    "id": "xchacha20poly1305/rustcrypto/1350B",
-   "ns": 2687.9
+   "ns": 2712.6
   },
   {
    "operation": "xchacha20poly1305/{lib}/16KB",
    "library": "aws-lc-rs",
    "id": "xchacha20poly1305/aws-lc-rs/16KB",
-   "ns": 8196.6
+   "ns": 8240.2
   },
   {
    "operation": "xchacha20poly1305/{lib}/16KB",
    "library": "graviola",
    "id": "xchacha20poly1305/graviola/16KB",
-   "ns": 13511.0
+   "ns": 13598.0
   },
   {
    "operation": "xchacha20poly1305/{lib}/16KB",
    "library": "libcrux",
    "id": "xchacha20poly1305/libcrux/16KB",
-   "ns": 21838.0
+   "ns": 21959.0
   },
   {
    "operation": "xchacha20poly1305/{lib}/16KB",
    "library": "rind",
    "id": "xchacha20poly1305/rind/16KB",
-   "ns": 5863.0
+   "ns": 5906.3
   },
   {
    "operation": "xchacha20poly1305/{lib}/16KB",
    "library": "rustcrypto",
    "id": "xchacha20poly1305/rustcrypto/16KB",
-   "ns": 15619.0
+   "ns": 15709.0
   },
   {
    "operation": "quic-header-protection/aes128/{lib}",
    "library": "aws-lc-rs",
    "id": "quic-header-protection/aes128/aws-lc-rs",
-   "ns": 3.29
+   "ns": 3.0705
   },
   {
    "operation": "quic-header-protection/aes128/{lib}",
    "library": "rind",
    "id": "quic-header-protection/aes128/rind",
-   "ns": 3.1214
+   "ns": 3.7599
   },
   {
    "operation": "quic-header-protection/aes128/{lib}",
    "library": "ring",
    "id": "quic-header-protection/aes128/ring",
-   "ns": 3.9277
+   "ns": 3.5727
   },
   {
    "operation": "quic-header-protection/aes128/{lib}",
    "library": "verified-garbage",
    "id": "quic-header-protection/aes128/verified-garbage",
-   "ns": 35.923
+   "ns": 34.772
   },
   {
    "operation": "quic-header-protection/aes256/{lib}",
    "library": "aws-lc-rs",
    "id": "quic-header-protection/aes256/aws-lc-rs",
-   "ns": 3.6759
+   "ns": 3.5804
   },
   {
    "operation": "quic-header-protection/aes256/{lib}",
    "library": "rind",
    "id": "quic-header-protection/aes256/rind",
-   "ns": 3.4444
+   "ns": 4.1444
   },
   {
    "operation": "quic-header-protection/aes256/{lib}",
    "library": "ring",
    "id": "quic-header-protection/aes256/ring",
-   "ns": 4.3928
+   "ns": 4.1596
   },
   {
    "operation": "quic-header-protection/aes256/{lib}",
    "library": "verified-garbage",
    "id": "quic-header-protection/aes256/verified-garbage",
-   "ns": 36.682
+   "ns": 36.893
   },
   {
    "operation": "quic-header-protection/chacha20/{lib}",
    "library": "aws-lc-rs",
    "id": "quic-header-protection/chacha20/aws-lc-rs",
-   "ns": 69.382
+   "ns": 69.56
   },
   {
    "operation": "quic-header-protection/chacha20/{lib}",
    "library": "rind",
    "id": "quic-header-protection/chacha20/rind",
-   "ns": 57.138
+   "ns": 58.104
   },
   {
    "operation": "quic-header-protection/chacha20/{lib}",
    "library": "ring",
    "id": "quic-header-protection/chacha20/ring",
-   "ns": 66.275
+   "ns": 66.406
   },
   {
    "operation": "quic-header-protection/chacha20/{lib}",
    "library": "verified-garbage",
    "id": "quic-header-protection/chacha20/verified-garbage",
-   "ns": 102.98
+   "ns": 101.63
   },
   {
    "operation": "x25519-ecdh/{lib}",
    "library": "aws-lc-rs",
    "id": "x25519-ecdh/aws-lc-rs",
-   "ns": 16911.0
+   "ns": 17020.0
   },
   {
    "operation": "x25519-ecdh/{lib}",
    "library": "graviola",
    "id": "x25519-ecdh/graviola",
-   "ns": 15525.0
+   "ns": 15623.0
   },
   {
    "operation": "x25519-ecdh/{lib}",
    "library": "libcrux",
    "id": "x25519-ecdh/libcrux",
-   "ns": 33453.0
+   "ns": 33642.0
   },
   {
    "operation": "x25519-ecdh/{lib}",
    "library": "openssl",
    "id": "x25519-ecdh/openssl",
-   "ns": 28547.0
+   "ns": 28867.0
   },
   {
    "operation": "x25519-ecdh/{lib}",
    "library": "rind",
    "id": "x25519-ecdh/rind",
-   "ns": 15522.0
+   "ns": 15667.0
   },
   {
    "operation": "x25519-ecdh/{lib}",
    "library": "ring",
    "id": "x25519-ecdh/ring",
-   "ns": 22986.0
+   "ns": 23377.0
   },
   {
    "operation": "x25519-ecdh/{lib}",
    "library": "rustcrypto",
    "id": "x25519-ecdh/dalek",
-   "ns": 26544.0
+   "ns": 26710.0
   },
   {
    "operation": "x25519-ecdh/{lib}",
    "library": "verified-garbage",
    "id": "x25519-ecdh/verified-garbage",
-   "ns": 15957.0
+   "ns": 16850.0
   },
   {
    "operation": "p256-ecdh/{lib}",
    "library": "aws-lc-rs",
    "id": "p256-ecdh/aws-lc-rs",
-   "ns": 26690.0
+   "ns": 26922.0
   },
   {
    "operation": "p256-ecdh/{lib}",
    "library": "graviola",
    "id": "p256-ecdh/graviola",
-   "ns": 27262.0
+   "ns": 27414.0
   },
   {
    "operation": "p256-ecdh/{lib}",
    "library": "libcrux",
    "id": "p256-ecdh/libcrux",
-   "ns": 164580.0
+   "ns": 165680.0
   },
   {
    "operation": "p256-ecdh/{lib}",
    "library": "openssl",
    "id": "p256-ecdh/openssl",
-   "ns": 43975.0
+   "ns": 45885.0
   },
   {
    "operation": "p256-ecdh/{lib}",
    "library": "rind",
    "id": "p256-ecdh/rind",
-   "ns": 23908.0
+   "ns": 23615.0
   },
   {
    "operation": "p256-ecdh/{lib}",
    "library": "ring",
    "id": "p256-ecdh/ring",
-   "ns": 29860.0
+   "ns": 29994.0
   },
   {
    "operation": "p256-ecdh/{lib}",
    "library": "rustcrypto",
    "id": "p256-ecdh/p256-rustcrypto",
-   "ns": 128710.0
+   "ns": 129150.0
   },
   {
    "operation": "p256-ecdh/{lib}",
    "library": "verified-garbage",
    "id": "p256-ecdh/verified-garbage",
-   "ns": 24339.0
+   "ns": 24006.0
   },
   {
    "operation": "ed25519-sign/{lib}",
    "library": "aws-lc-rs",
    "id": "ed25519-sign/aws-lc-rs",
-   "ns": 3812.8
+   "ns": 3833.6
   },
   {
    "operation": "ed25519-sign/{lib}",
    "library": "graviola",
    "id": "ed25519-sign/graviola",
-   "ns": 3855.6
+   "ns": 3854.3
   },
   {
    "operation": "ed25519-sign/{lib}",
    "library": "libcrux",
    "id": "ed25519-sign/libcrux",
-   "ns": 19958.0
+   "ns": 19951.0
   },
   {
    "operation": "ed25519-sign/{lib}",
    "library": "openssl",
    "id": "ed25519-sign/openssl",
-   "ns": 13263.0
+   "ns": 13255.0
   },
   {
    "operation": "ed25519-sign/{lib}",
    "library": "rind",
    "id": "ed25519-sign/rind",
-   "ns": 3600.5
+   "ns": 3608.2
   },
   {
    "operation": "ed25519-sign/{lib}",
    "library": "ring",
    "id": "ed25519-sign/ring",
-   "ns": 7542.5
+   "ns": 6509.6
   },
   {
    "operation": "ed25519-sign/{lib}",
    "library": "rustcrypto",
    "id": "ed25519-sign/dalek",
-   "ns": 7691.7
+   "ns": 7699.7
   },
   {
    "operation": "ed25519-sign/{lib}",
    "library": "verified-garbage",
    "id": "ed25519-sign/verified-garbage",
-   "ns": 3815.9
+   "ns": 3792.0
   },
   {
    "operation": "ed25519-verify/{lib}",
    "library": "aws-lc-rs",
    "id": "ed25519-verify/aws-lc-rs",
-   "ns": 16576.0
+   "ns": 16609.0
   },
   {
    "operation": "ed25519-verify/{lib}",
    "library": "graviola",
    "id": "ed25519-verify/graviola",
-   "ns": 14890.0
+   "ns": 14882.0
   },
   {
    "operation": "ed25519-verify/{lib}",
    "library": "libcrux",
    "id": "ed25519-verify/libcrux",
-   "ns": 27223.0
+   "ns": 27094.0
   },
   {
    "operation": "ed25519-verify/{lib}",
    "library": "openssl",
    "id": "ed25519-verify/openssl",
-   "ns": 33690.0
+   "ns": 33643.0
   },
   {
    "operation": "ed25519-verify/{lib}",
    "library": "rind",
    "id": "ed25519-verify/rind",
-   "ns": 12012.0
+   "ns": 11987.0
   },
   {
    "operation": "ed25519-verify/{lib}",
    "library": "ring",
    "id": "ed25519-verify/ring",
-   "ns": 18614.0
+   "ns": 18611.0
   },
   {
    "operation": "ed25519-verify/{lib}",
    "library": "rustcrypto",
    "id": "ed25519-verify/dalek",
-   "ns": 15798.0
+   "ns": 15790.0
   },
   {
    "operation": "ed25519-verify/{lib}",
    "library": "verified-garbage",
    "id": "ed25519-verify/verified-garbage",
-   "ns": 18419.0
+   "ns": 18410.0
   },
   {
    "operation": "p256-ecdsa-sign/{lib}",
    "library": "aws-lc-rs",
    "id": "p256-ecdsa-sign/aws-lc-rs",
-   "ns": 10666.0
+   "ns": 10847.0
   },
   {
    "operation": "p256-ecdsa-sign/{lib}",
    "library": "graviola",
    "id": "p256-ecdsa-sign/graviola",
-   "ns": 7978.2
+   "ns": 7984.1
   },
   {
    "operation": "p256-ecdsa-sign/{lib}",
    "library": "libcrux",
    "id": "p256-ecdsa-sign/libcrux",
-   "ns": 105190.0
+   "ns": 106180.0
   },
   {
    "operation": "p256-ecdsa-sign/{lib}",
    "library": "openssl",
    "id": "p256-ecdsa-sign/openssl",
-   "ns": 11032.0
+   "ns": 11292.0
   },
   {
    "operation": "p256-ecdsa-sign/{lib}",
    "library": "rind",
    "id": "p256-ecdsa-sign/rind",
-   "ns": 6316.9
+   "ns": 6309.4
   },
   {
    "operation": "p256-ecdsa-sign/{lib}",
    "library": "ring",
    "id": "p256-ecdsa-sign/ring",
-   "ns": 10277.0
+   "ns": 10308.0
   },
   {
    "operation": "p256-ecdsa-sign/{lib}",
    "library": "rustcrypto",
    "id": "p256-ecdsa-sign/rustcrypto",
-   "ns": 33622.0
+   "ns": 33632.0
   },
   {
    "operation": "p256-ecdsa-sign/{lib}",
    "library": "verified-garbage",
    "id": "p256-ecdsa-sign/verified-garbage",
-   "ns": 5873.9
+   "ns": 5888.0
   },
   {
    "operation": "p256-ecdsa-verify/{lib}",
    "library": "aws-lc-rs",
    "id": "p256-ecdsa-verify/aws-lc-rs",
-   "ns": 24940.0
+   "ns": 25221.0
   },
   {
    "operation": "p256-ecdsa-verify/{lib}",
    "library": "graviola",
    "id": "p256-ecdsa-verify/graviola",
-   "ns": 24721.0
+   "ns": 24781.0
   },
   {
    "operation": "p256-ecdsa-verify/{lib}",
    "library": "libcrux",
    "id": "p256-ecdsa-verify/libcrux",
-   "ns": 258430.0
+   "ns": 258660.0
   },
   {
    "operation": "p256-ecdsa-verify/{lib}",
    "library": "rind",
    "id": "p256-ecdsa-verify/rind",
-   "ns": 19851.0
+   "ns": 19552.0
   },
   {
    "operation": "p256-ecdsa-verify/{lib}",
    "library": "ring",
    "id": "p256-ecdsa-verify/ring",
-   "ns": 26871.0
+   "ns": 26947.0
   },
   {
    "operation": "p256-ecdsa-verify/{lib}",
    "library": "rustcrypto",
    "id": "p256-ecdsa-verify/rustcrypto",
-   "ns": 98888.0
+   "ns": 100560.0
   },
   {
    "operation": "p256-ecdsa-verify/{lib}",
    "library": "verified-garbage",
    "id": "p256-ecdsa-verify/verified-garbage",
-   "ns": 19683.0
+   "ns": 19380.0
   },
   {
    "operation": "p256-ecdsa-verify-der/{lib}",
    "library": "aws-lc-rs",
    "id": "p256-ecdsa-verify-der/aws-lc-rs",
-   "ns": 24710.0
+   "ns": 24917.0
   },
   {
    "operation": "p256-ecdsa-verify-der/{lib}",
    "library": "openssl",
    "id": "p256-ecdsa-verify-der/openssl",
-   "ns": 37160.0
+   "ns": 38435.0
   },
   {
    "operation": "p256-ecdsa-verify-der/{lib}",
    "library": "rind",
    "id": "p256-ecdsa-verify-der/rind",
-   "ns": 19857.0
+   "ns": 19549.0
   },
   {
    "operation": "p256-ecdsa-verify-der/{lib}",
    "library": "ring",
    "id": "p256-ecdsa-verify-der/ring",
-   "ns": 26885.0
+   "ns": 26951.0
   },
   {
    "operation": "p256-ecdsa-verify-der/{lib}",
    "library": "rustcrypto",
    "id": "p256-ecdsa-verify-der/rustcrypto",
-   "ns": 98893.0
+   "ns": 100980.0
+  },
+  {
+   "operation": "p256-ecdsa-load-pkcs8/{lib}",
+   "library": "aws-lc-rs",
+   "id": "p256-ecdsa-load-pkcs8/aws-lc-rs",
+   "ns": 5137.4
+  },
+  {
+   "operation": "p256-ecdsa-load-pkcs8/{lib}",
+   "library": "openssl",
+   "id": "p256-ecdsa-load-pkcs8/openssl",
+   "ns": 22251.0
+  },
+  {
+   "operation": "p256-ecdsa-load-pkcs8/{lib}",
+   "library": "rind",
+   "id": "p256-ecdsa-load-pkcs8/rind",
+   "ns": 4336.9
+  },
+  {
+   "operation": "p256-ecdsa-load-pkcs8/{lib}",
+   "library": "ring",
+   "id": "p256-ecdsa-load-pkcs8/ring",
+   "ns": 7090.0
+  },
+  {
+   "operation": "p256-ecdsa-load-pkcs8/{lib}",
+   "library": "rustcrypto",
+   "id": "p256-ecdsa-load-pkcs8/rustcrypto",
+   "ns": 58784.0
+  },
+  {
+   "operation": "p256-ecdsa-load-sec1/{lib}",
+   "library": "aws-lc-rs",
+   "id": "p256-ecdsa-load-sec1/aws-lc-rs",
+   "ns": 5126.8
+  },
+  {
+   "operation": "p256-ecdsa-load-sec1/{lib}",
+   "library": "openssl",
+   "id": "p256-ecdsa-load-sec1/openssl",
+   "ns": 5942.1
+  },
+  {
+   "operation": "p256-ecdsa-load-sec1/{lib}",
+   "library": "rind",
+   "id": "p256-ecdsa-load-sec1/rind",
+   "ns": 4287.3
+  },
+  {
+   "operation": "p256-ecdsa-load-sec1/{lib}",
+   "library": "rustcrypto",
+   "id": "p256-ecdsa-load-sec1/rustcrypto",
+   "ns": 58676.0
   },
   {
    "operation": "sha256/{lib}/64B",
    "library": "aws-lc-rs",
    "id": "sha256/aws-lc-rs/64B",
-   "ns": 71.47
+   "ns": 72.422
   },
   {
    "operation": "sha256/{lib}/64B",
    "library": "graviola",
    "id": "sha256/graviola/64B",
-   "ns": 33.48
+   "ns": 33.318
   },
   {
    "operation": "sha256/{lib}/64B",
    "library": "libcrux",
    "id": "sha256/libcrux/64B",
-   "ns": 219.03
+   "ns": 219.8
   },
   {
    "operation": "sha256/{lib}/64B",
    "library": "openssl",
    "id": "sha256/openssl/64B",
-   "ns": 139.98
+   "ns": 154.79
   },
   {
    "operation": "sha256/{lib}/64B",
    "library": "rind",
    "id": "sha256/rind/64B",
-   "ns": 35.051
+   "ns": 35.427
   },
   {
    "operation": "sha256/{lib}/64B",
    "library": "ring",
    "id": "sha256/ring/64B",
-   "ns": 44.097
+   "ns": 44.158
   },
   {
    "operation": "sha256/{lib}/64B",
    "library": "rustcrypto",
    "id": "sha256/rustcrypto/64B",
-   "ns": 36.144
+   "ns": 36.31
   },
   {
    "operation": "sha256/{lib}/64B",
    "library": "verified-garbage",
    "id": "sha256/verified-garbage/64B",
-   "ns": 38.12
+   "ns": 40.063
   },
   {
    "operation": "sha256/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "sha256/aws-lc-rs/1350B",
-   "ns": 441.56
+   "ns": 449.61
   },
   {
    "operation": "sha256/{lib}/1350B",
    "library": "graviola",
    "id": "sha256/graviola/1350B",
-   "ns": 415.92
+   "ns": 417.12
   },
   {
    "operation": "sha256/{lib}/1350B",
    "library": "libcrux",
    "id": "sha256/libcrux/1350B",
-   "ns": 2418.0
+   "ns": 2424.2
   },
   {
    "operation": "sha256/{lib}/1350B",
    "library": "openssl",
    "id": "sha256/openssl/1350B",
-   "ns": 521.79
+   "ns": 536.93
   },
   {
    "operation": "sha256/{lib}/1350B",
    "library": "rind",
    "id": "sha256/rind/1350B",
-   "ns": 413.01
+   "ns": 417.36
   },
   {
    "operation": "sha256/{lib}/1350B",
    "library": "ring",
    "id": "sha256/ring/1350B",
-   "ns": 423.8
+   "ns": 424.87
   },
   {
    "operation": "sha256/{lib}/1350B",
    "library": "rustcrypto",
    "id": "sha256/rustcrypto/1350B",
-   "ns": 409.72
+   "ns": 413.16
   },
   {
    "operation": "sha256/{lib}/1350B",
    "library": "verified-garbage",
    "id": "sha256/verified-garbage/1350B",
-   "ns": 412.46
+   "ns": 422.84
   },
   {
    "operation": "sha256/{lib}/16KB",
    "library": "aws-lc-rs",
    "id": "sha256/aws-lc-rs/16KB",
-   "ns": 4949.7
+   "ns": 4969.7
   },
   {
    "operation": "sha256/{lib}/16KB",
    "library": "graviola",
    "id": "sha256/graviola/16KB",
-   "ns": 4868.7
+   "ns": 4923.7
   },
   {
    "operation": "sha256/{lib}/16KB",
    "library": "libcrux",
    "id": "sha256/libcrux/16KB",
-   "ns": 28251.0
+   "ns": 28322.0
   },
   {
    "operation": "sha256/{lib}/16KB",
    "library": "openssl",
    "id": "sha256/openssl/16KB",
-   "ns": 5032.7
+   "ns": 5063.3
   },
   {
    "operation": "sha256/{lib}/16KB",
    "library": "rind",
    "id": "sha256/rind/16KB",
-   "ns": 4923.8
+   "ns": 4958.5
   },
   {
    "operation": "sha256/{lib}/16KB",
    "library": "ring",
    "id": "sha256/ring/16KB",
-   "ns": 4931.3
+   "ns": 4942.2
   },
   {
    "operation": "sha256/{lib}/16KB",
    "library": "rustcrypto",
    "id": "sha256/rustcrypto/16KB",
-   "ns": 4835.0
+   "ns": 4916.8
   },
   {
    "operation": "sha256/{lib}/16KB",
    "library": "verified-garbage",
    "id": "sha256/verified-garbage/16KB",
-   "ns": 4847.5
+   "ns": 4932.1
   },
   {
    "operation": "sha512/{lib}/64B",
    "library": "aws-lc-rs",
    "id": "sha512/aws-lc-rs/64B",
-   "ns": 102.36
+   "ns": 104.43
   },
   {
    "operation": "sha512/{lib}/64B",
    "library": "graviola",
    "id": "sha512/graviola/64B",
-   "ns": 166.33
+   "ns": 168.63
   },
   {
    "operation": "sha512/{lib}/64B",
    "library": "libcrux",
    "id": "sha512/libcrux/64B",
-   "ns": 137.72
+   "ns": 138.04
   },
   {
    "operation": "sha512/{lib}/64B",
    "library": "openssl",
    "id": "sha512/openssl/64B",
-   "ns": 177.53
+   "ns": 193.85
   },
   {
    "operation": "sha512/{lib}/64B",
    "library": "rind",
    "id": "sha512/rind/64B",
-   "ns": 65.437
+   "ns": 66.797
   },
   {
    "operation": "sha512/{lib}/64B",
    "library": "ring",
    "id": "sha512/ring/64B",
-   "ns": 85.828
+   "ns": 85.842
   },
   {
    "operation": "sha512/{lib}/64B",
    "library": "rustcrypto",
    "id": "sha512/rustcrypto/64B",
-   "ns": 80.465
+   "ns": 82.336
   },
   {
    "operation": "sha512/{lib}/64B",
    "library": "verified-garbage",
    "id": "sha512/verified-garbage/64B",
-   "ns": 73.288
+   "ns": 87.245
   },
   {
    "operation": "sha512/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "sha512/aws-lc-rs/1350B",
-   "ns": 773.86
+   "ns": 781.03
   },
   {
    "operation": "sha512/{lib}/1350B",
    "library": "graviola",
    "id": "sha512/graviola/1350B",
-   "ns": 1959.9
+   "ns": 1805.2
   },
   {
    "operation": "sha512/{lib}/1350B",
    "library": "libcrux",
    "id": "sha512/libcrux/1350B",
-   "ns": 1510.6
+   "ns": 1514.9
   },
   {
    "operation": "sha512/{lib}/1350B",
    "library": "openssl",
    "id": "sha512/openssl/1350B",
-   "ns": 852.68
+   "ns": 874.73
   },
   {
    "operation": "sha512/{lib}/1350B",
    "library": "rind",
    "id": "sha512/rind/1350B",
-   "ns": 627.67
+   "ns": 629.9
   },
   {
    "operation": "sha512/{lib}/1350B",
    "library": "ring",
    "id": "sha512/ring/1350B",
-   "ns": 728.21
+   "ns": 728.53
   },
   {
    "operation": "sha512/{lib}/1350B",
    "library": "rustcrypto",
    "id": "sha512/rustcrypto/1350B",
-   "ns": 716.1
+   "ns": 717.75
   },
   {
    "operation": "sha512/{lib}/1350B",
    "library": "verified-garbage",
    "id": "sha512/verified-garbage/1350B",
-   "ns": 637.27
+   "ns": 650.63
   },
   {
    "operation": "sha512/{lib}/16KB",
    "library": "aws-lc-rs",
    "id": "sha512/aws-lc-rs/16KB",
-   "ns": 8761.4
+   "ns": 8794.9
   },
   {
    "operation": "sha512/{lib}/16KB",
    "library": "graviola",
    "id": "sha512/graviola/16KB",
-   "ns": 22697.0
+   "ns": 21210.0
   },
   {
    "operation": "sha512/{lib}/16KB",
    "library": "libcrux",
    "id": "sha512/libcrux/16KB",
-   "ns": 17745.0
+   "ns": 17783.0
   },
   {
    "operation": "sha512/{lib}/16KB",
    "library": "openssl",
    "id": "sha512/openssl/16KB",
-   "ns": 8839.5
+   "ns": 8875.5
   },
   {
    "operation": "sha512/{lib}/16KB",
    "library": "rind",
    "id": "sha512/rind/16KB",
-   "ns": 7317.9
+   "ns": 7338.1
   },
   {
    "operation": "sha512/{lib}/16KB",
    "library": "ring",
    "id": "sha512/ring/16KB",
-   "ns": 8717.5
+   "ns": 8740.7
   },
   {
    "operation": "sha512/{lib}/16KB",
    "library": "rustcrypto",
    "id": "sha512/rustcrypto/16KB",
-   "ns": 8600.9
+   "ns": 8643.1
   },
   {
    "operation": "sha512/{lib}/16KB",
    "library": "verified-garbage",
    "id": "sha512/verified-garbage/16KB",
-   "ns": 7327.3
+   "ns": 7367.8
   },
   {
    "operation": "sha3-256/{lib}/64B",
    "library": "aws-lc-rs",
    "id": "sha3-256/aws-lc-rs/64B",
-   "ns": 163.72
+   "ns": 166.05
   },
   {
    "operation": "sha3-256/{lib}/64B",
    "library": "libcrux",
    "id": "sha3-256/libcrux/64B",
-   "ns": 145.68
+   "ns": 131.29
   },
   {
    "operation": "sha3-256/{lib}/64B",
    "library": "openssl",
    "id": "sha3-256/openssl/64B",
-   "ns": 278.75
+   "ns": 284.95
   },
   {
    "operation": "sha3-256/{lib}/64B",
    "library": "rind",
    "id": "sha3-256/rind/64B",
-   "ns": 130.96
+   "ns": 130.86
   },
   {
    "operation": "sha3-256/{lib}/64B",
    "library": "rustcrypto",
    "id": "sha3-256/rustcrypto/64B",
-   "ns": 124.67
+   "ns": 124.38
   },
   {
    "operation": "sha3-256/{lib}/64B",
    "library": "verified-garbage",
    "id": "sha3-256/verified-garbage/64B",
-   "ns": 129.55
+   "ns": 147.01
   },
   {
    "operation": "sha3-256/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "sha3-256/aws-lc-rs/1350B",
-   "ns": 1278.5
+   "ns": 1284.4
   },
   {
    "operation": "sha3-256/{lib}/1350B",
    "library": "libcrux",
    "id": "sha3-256/libcrux/1350B",
-   "ns": 1556.7
+   "ns": 1405.2
   },
   {
    "operation": "sha3-256/{lib}/1350B",
    "library": "openssl",
    "id": "sha3-256/openssl/1350B",
-   "ns": 1351.0
+   "ns": 1365.8
   },
   {
    "operation": "sha3-256/{lib}/1350B",
    "library": "rind",
    "id": "sha3-256/rind/1350B",
-   "ns": 1243.1
+   "ns": 1247.1
   },
   {
    "operation": "sha3-256/{lib}/1350B",
    "library": "rustcrypto",
    "id": "sha3-256/rustcrypto/1350B",
-   "ns": 1214.5
+   "ns": 1212.9
   },
   {
    "operation": "sha3-256/{lib}/1350B",
    "library": "verified-garbage",
    "id": "sha3-256/verified-garbage/1350B",
-   "ns": 1177.9
+   "ns": 1232.3
   },
   {
    "operation": "sha3-256/{lib}/16KB",
    "library": "aws-lc-rs",
    "id": "sha3-256/aws-lc-rs/16KB",
-   "ns": 15102.0
+   "ns": 15168.0
   },
   {
    "operation": "sha3-256/{lib}/16KB",
    "library": "libcrux",
    "id": "sha3-256/libcrux/16KB",
-   "ns": 19001.0
+   "ns": 16928.0
   },
   {
    "operation": "sha3-256/{lib}/16KB",
    "library": "openssl",
    "id": "sha3-256/openssl/16KB",
-   "ns": 14572.0
+   "ns": 14642.0
   },
   {
    "operation": "sha3-256/{lib}/16KB",
    "library": "rind",
    "id": "sha3-256/rind/16KB",
-   "ns": 15048.0
+   "ns": 15088.0
   },
   {
    "operation": "sha3-256/{lib}/16KB",
    "library": "rustcrypto",
    "id": "sha3-256/rustcrypto/16KB",
-   "ns": 14640.0
+   "ns": 14611.0
   },
   {
    "operation": "sha3-256/{lib}/16KB",
    "library": "verified-garbage",
    "id": "sha3-256/verified-garbage/16KB",
-   "ns": 14174.0
+   "ns": 14627.0
   },
   {
    "operation": "sha3-512/{lib}/64B",
    "library": "aws-lc-rs",
    "id": "sha3-512/aws-lc-rs/64B",
-   "ns": 162.11
+   "ns": 164.35
   },
   {
    "operation": "sha3-512/{lib}/64B",
    "library": "libcrux",
    "id": "sha3-512/libcrux/64B",
-   "ns": 163.84
+   "ns": 163.98
   },
   {
    "operation": "sha3-512/{lib}/64B",
    "library": "openssl",
    "id": "sha3-512/openssl/64B",
-   "ns": 289.33
+   "ns": 289.71
   },
   {
    "operation": "sha3-512/{lib}/64B",
    "library": "rind",
    "id": "sha3-512/rind/64B",
-   "ns": 132.75
+   "ns": 131.65
   },
   {
    "operation": "sha3-512/{lib}/64B",
    "library": "rustcrypto",
    "id": "sha3-512/rustcrypto/64B",
-   "ns": 124.98
+   "ns": 125.61
   },
   {
    "operation": "sha3-512/{lib}/64B",
    "library": "verified-garbage",
    "id": "sha3-512/verified-garbage/64B",
-   "ns": 130.73
+   "ns": 147.67
   },
   {
    "operation": "sha3-512/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "sha3-512/aws-lc-rs/1350B",
-   "ns": 2394.4
+   "ns": 2406.2
   },
   {
    "operation": "sha3-512/{lib}/1350B",
    "library": "libcrux",
    "id": "sha3-512/libcrux/1350B",
-   "ns": 3016.4
+   "ns": 3026.2
   },
   {
    "operation": "sha3-512/{lib}/1350B",
    "library": "openssl",
    "id": "sha3-512/openssl/1350B",
-   "ns": 2414.2
+   "ns": 2429.7
   },
   {
    "operation": "sha3-512/{lib}/1350B",
    "library": "rind",
    "id": "sha3-512/rind/1350B",
-   "ns": 2353.4
+   "ns": 2361.2
   },
   {
    "operation": "sha3-512/{lib}/1350B",
    "library": "rustcrypto",
    "id": "sha3-512/rustcrypto/1350B",
-   "ns": 2278.6
+   "ns": 2284.2
   },
   {
    "operation": "sha3-512/{lib}/1350B",
    "library": "verified-garbage",
    "id": "sha3-512/verified-garbage/1350B",
-   "ns": 2226.8
+   "ns": 2303.0
   },
   {
    "operation": "sha3-512/{lib}/16KB",
    "library": "aws-lc-rs",
    "id": "sha3-512/aws-lc-rs/16KB",
-   "ns": 28379.0
+   "ns": 28461.0
   },
   {
    "operation": "sha3-512/{lib}/16KB",
    "library": "libcrux",
    "id": "sha3-512/libcrux/16KB",
-   "ns": 36064.0
+   "ns": 36141.0
   },
   {
    "operation": "sha3-512/{lib}/16KB",
    "library": "openssl",
    "id": "sha3-512/openssl/16KB",
-   "ns": 27117.0
+   "ns": 27229.0
   },
   {
    "operation": "sha3-512/{lib}/16KB",
    "library": "rind",
    "id": "sha3-512/rind/16KB",
-   "ns": 28259.0
+   "ns": 28361.0
   },
   {
    "operation": "sha3-512/{lib}/16KB",
    "library": "rustcrypto",
    "id": "sha3-512/rustcrypto/16KB",
-   "ns": 27264.0
+   "ns": 27348.0
   },
   {
    "operation": "sha3-512/{lib}/16KB",
    "library": "verified-garbage",
    "id": "sha3-512/verified-garbage/16KB",
-   "ns": 26594.0
+   "ns": 27326.0
   },
   {
    "operation": "hmac-sha256/{lib}/64B",
    "library": "aws-lc-rs",
    "id": "hmac-sha256/aws-lc-rs/64B",
-   "ns": 242.69
+   "ns": 244.47
   },
   {
    "operation": "hmac-sha256/{lib}/64B",
    "library": "graviola",
    "id": "hmac-sha256/graviola/64B",
-   "ns": 95.776
+   "ns": 96.357
   },
   {
    "operation": "hmac-sha256/{lib}/64B",
    "library": "libcrux",
    "id": "hmac-sha256/libcrux/64B",
-   "ns": 545.74
+   "ns": 544.58
   },
   {
    "operation": "hmac-sha256/{lib}/64B",
    "library": "openssl",
    "id": "hmac-sha256/openssl/64B",
-   "ns": 1571.7
+   "ns": 1744.1
   },
   {
    "operation": "hmac-sha256/{lib}/64B",
    "library": "rind",
    "id": "hmac-sha256/rind/64B",
-   "ns": 98.798
+   "ns": 99.965
   },
   {
    "operation": "hmac-sha256/{lib}/64B",
    "library": "ring",
    "id": "hmac-sha256/ring/64B",
-   "ns": 140.18
+   "ns": 126.98
   },
   {
    "operation": "hmac-sha256/{lib}/64B",
    "library": "rustcrypto",
    "id": "hmac-sha256/rustcrypto/64B",
-   "ns": 117.16
+   "ns": 116.95
   },
   {
    "operation": "hmac-sha256/{lib}/64B",
    "library": "verified-garbage",
    "id": "hmac-sha256/verified-garbage/64B",
-   "ns": 224.8
+   "ns": 217.41
   },
   {
    "operation": "hmac-sha256/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "hmac-sha256/aws-lc-rs/1350B",
-   "ns": 615.11
+   "ns": 613.79
   },
   {
    "operation": "hmac-sha256/{lib}/1350B",
    "library": "graviola",
    "id": "hmac-sha256/graviola/1350B",
-   "ns": 478.88
+   "ns": 474.09
   },
   {
    "operation": "hmac-sha256/{lib}/1350B",
    "library": "libcrux",
    "id": "hmac-sha256/libcrux/1350B",
-   "ns": 2743.2
+   "ns": 2749.3
   },
   {
    "operation": "hmac-sha256/{lib}/1350B",
    "library": "openssl",
    "id": "hmac-sha256/openssl/1350B",
-   "ns": 1975.0
+   "ns": 2125.7
   },
   {
    "operation": "hmac-sha256/{lib}/1350B",
    "library": "rind",
    "id": "hmac-sha256/rind/1350B",
-   "ns": 483.08
+   "ns": 482.49
   },
   {
    "operation": "hmac-sha256/{lib}/1350B",
    "library": "ring",
    "id": "hmac-sha256/ring/1350B",
-   "ns": 517.94
+   "ns": 509.64
   },
   {
    "operation": "hmac-sha256/{lib}/1350B",
    "library": "rustcrypto",
    "id": "hmac-sha256/rustcrypto/1350B",
-   "ns": 501.1
+   "ns": 489.81
   },
   {
    "operation": "hmac-sha256/{lib}/1350B",
    "library": "verified-garbage",
    "id": "hmac-sha256/verified-garbage/1350B",
-   "ns": 614.73
+   "ns": 593.81
   },
   {
    "operation": "hmac-sha384/{lib}/64B",
    "library": "aws-lc-rs",
    "id": "hmac-sha384/aws-lc-rs/64B",
-   "ns": 389.11
+   "ns": 393.26
   },
   {
    "operation": "hmac-sha384/{lib}/64B",
    "library": "graviola",
    "id": "hmac-sha384/graviola/64B",
-   "ns": 672.53
+   "ns": 673.45
   },
   {
    "operation": "hmac-sha384/{lib}/64B",
    "library": "libcrux",
    "id": "hmac-sha384/libcrux/64B",
-   "ns": 545.55
+   "ns": 547.36
   },
   {
    "operation": "hmac-sha384/{lib}/64B",
    "library": "openssl",
    "id": "hmac-sha384/openssl/64B",
-   "ns": 1743.7
+   "ns": 1954.7
   },
   {
    "operation": "hmac-sha384/{lib}/64B",
    "library": "rind",
    "id": "hmac-sha384/rind/64B",
-   "ns": 252.3
+   "ns": 251.72
   },
   {
    "operation": "hmac-sha384/{lib}/64B",
    "library": "ring",
    "id": "hmac-sha384/ring/64B",
-   "ns": 296.9
+   "ns": 307.13
   },
   {
    "operation": "hmac-sha384/{lib}/64B",
    "library": "rustcrypto",
    "id": "hmac-sha384/rustcrypto/64B",
-   "ns": 286.55
+   "ns": 285.34
   },
   {
    "operation": "hmac-sha384/{lib}/64B",
    "library": "verified-garbage",
    "id": "hmac-sha384/verified-garbage/64B",
-   "ns": 375.99
+   "ns": 386.5
   },
   {
    "operation": "hmac-sha384/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "hmac-sha384/aws-lc-rs/1350B",
-   "ns": 1060.1
+   "ns": 1061.4
   },
   {
    "operation": "hmac-sha384/{lib}/1350B",
    "library": "graviola",
    "id": "hmac-sha384/graviola/1350B",
-   "ns": 2305.2
+   "ns": 2310.4
   },
   {
    "operation": "hmac-sha384/{lib}/1350B",
    "library": "libcrux",
    "id": "hmac-sha384/libcrux/1350B",
-   "ns": 1919.9
+   "ns": 1925.0
   },
   {
    "operation": "hmac-sha384/{lib}/1350B",
    "library": "openssl",
    "id": "hmac-sha384/openssl/1350B",
-   "ns": 2431.8
+   "ns": 2560.1
   },
   {
    "operation": "hmac-sha384/{lib}/1350B",
    "library": "rind",
    "id": "hmac-sha384/rind/1350B",
-   "ns": 819.76
+   "ns": 823.47
   },
   {
    "operation": "hmac-sha384/{lib}/1350B",
    "library": "ring",
    "id": "hmac-sha384/ring/1350B",
-   "ns": 950.11
+   "ns": 960.08
   },
   {
    "operation": "hmac-sha384/{lib}/1350B",
    "library": "rustcrypto",
    "id": "hmac-sha384/rustcrypto/1350B",
-   "ns": 936.78
+   "ns": 929.58
   },
   {
    "operation": "hmac-sha384/{lib}/1350B",
    "library": "verified-garbage",
    "id": "hmac-sha384/verified-garbage/1350B",
-   "ns": 947.1
+   "ns": 956.12
   },
   {
    "operation": "hmac-sha512/{lib}/64B",
    "library": "aws-lc-rs",
    "id": "hmac-sha512/aws-lc-rs/64B",
-   "ns": 389.64
+   "ns": 391.45
   },
   {
    "operation": "hmac-sha512/{lib}/64B",
    "library": "graviola",
    "id": "hmac-sha512/graviola/64B",
-   "ns": 671.63
+   "ns": 673.86
   },
   {
    "operation": "hmac-sha512/{lib}/64B",
    "library": "libcrux",
    "id": "hmac-sha512/libcrux/64B",
-   "ns": 544.94
+   "ns": 545.65
   },
   {
    "operation": "hmac-sha512/{lib}/64B",
    "library": "openssl",
    "id": "hmac-sha512/openssl/64B",
-   "ns": 1752.2
+   "ns": 1910.2
   },
   {
    "operation": "hmac-sha512/{lib}/64B",
    "library": "rind",
    "id": "hmac-sha512/rind/64B",
-   "ns": 237.18
+   "ns": 240.15
   },
   {
    "operation": "hmac-sha512/{lib}/64B",
    "library": "ring",
    "id": "hmac-sha512/ring/64B",
-   "ns": 278.91
+   "ns": 310.34
   },
   {
    "operation": "hmac-sha512/{lib}/64B",
    "library": "rustcrypto",
    "id": "hmac-sha512/rustcrypto/64B",
-   "ns": 290.11
+   "ns": 289.2
   },
   {
    "operation": "hmac-sha512/{lib}/64B",
    "library": "verified-garbage",
    "id": "hmac-sha512/verified-garbage/64B",
-   "ns": 379.1
+   "ns": 388.36
   },
   {
    "operation": "hmac-sha512/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "hmac-sha512/aws-lc-rs/1350B",
-   "ns": 1060.8
+   "ns": 1064.7
   },
   {
    "operation": "hmac-sha512/{lib}/1350B",
    "library": "graviola",
    "id": "hmac-sha512/graviola/1350B",
-   "ns": 2300.0
+   "ns": 2310.9
   },
   {
    "operation": "hmac-sha512/{lib}/1350B",
    "library": "libcrux",
    "id": "hmac-sha512/libcrux/1350B",
-   "ns": 1919.7
+   "ns": 1925.7
   },
   {
    "operation": "hmac-sha512/{lib}/1350B",
    "library": "openssl",
    "id": "hmac-sha512/openssl/1350B",
-   "ns": 2441.2
+   "ns": 2557.5
   },
   {
    "operation": "hmac-sha512/{lib}/1350B",
    "library": "rind",
    "id": "hmac-sha512/rind/1350B",
-   "ns": 807.03
+   "ns": 811.95
   },
   {
    "operation": "hmac-sha512/{lib}/1350B",
    "library": "ring",
    "id": "hmac-sha512/ring/1350B",
-   "ns": 923.81
+   "ns": 961.83
   },
   {
    "operation": "hmac-sha512/{lib}/1350B",
    "library": "rustcrypto",
    "id": "hmac-sha512/rustcrypto/1350B",
-   "ns": 931.88
+   "ns": 933.15
   },
   {
    "operation": "hmac-sha512/{lib}/1350B",
    "library": "verified-garbage",
    "id": "hmac-sha512/verified-garbage/1350B",
-   "ns": 947.82
+   "ns": 956.28
   },
   {
    "operation": "hkdf-sha256/extract-expand/{lib}",
    "library": "aws-lc-rs",
    "id": "hkdf-sha256/extract-expand/aws-lc-rs",
-   "ns": 300.75
+   "ns": 309.94
   },
   {
    "operation": "hkdf-sha256/extract-expand/{lib}",
    "library": "libcrux",
    "id": "hkdf-sha256/extract-expand/libcrux",
-   "ns": 894.76
+   "ns": 905.92
   },
   {
    "operation": "hkdf-sha256/extract-expand/{lib}",
    "library": "openssl",
    "id": "hkdf-sha256/extract-expand/openssl",
-   "ns": 1773.8
+   "ns": 1917.5
   },
   {
    "operation": "hkdf-sha256/extract-expand/{lib}",
    "library": "rind",
    "id": "hkdf-sha256/extract-expand/rind",
-   "ns": 212.4
+   "ns": 212.23
   },
   {
    "operation": "hkdf-sha256/extract-expand/{lib}",
    "library": "ring",
    "id": "hkdf-sha256/extract-expand/ring",
-   "ns": 250.83
+   "ns": 296.96
   },
   {
    "operation": "hkdf-sha256/extract-expand/{lib}",
    "library": "rustcrypto",
    "id": "hkdf-sha256/extract-expand/rustcrypto",
-   "ns": 208.55
+   "ns": 207.54
   },
   {
    "operation": "hkdf-sha256/extract-expand/{lib}",
    "library": "verified-garbage",
    "id": "hkdf-sha256/extract-expand/verified-garbage",
-   "ns": 367.45
+   "ns": 358.33
   },
   {
    "operation": "hkdf-sha256/expand/{lib}",
    "library": "aws-lc-rs",
    "id": "hkdf-sha256/expand/aws-lc-rs",
-   "ns": 144.96
+   "ns": 154.89
   },
   {
    "operation": "hkdf-sha256/expand/{lib}",
    "library": "libcrux",
    "id": "hkdf-sha256/expand/libcrux",
-   "ns": 457.21
+   "ns": 509.2
   },
   {
    "operation": "hkdf-sha256/expand/{lib}",
    "library": "openssl",
    "id": "hkdf-sha256/expand/openssl",
-   "ns": 1214.1
+   "ns": 1435.0
   },
   {
    "operation": "hkdf-sha256/expand/{lib}",
    "library": "rind",
    "id": "hkdf-sha256/expand/rind",
-   "ns": 63.655
+   "ns": 70.722
   },
   {
    "operation": "hkdf-sha256/expand/{lib}",
    "library": "ring",
    "id": "hkdf-sha256/expand/ring",
-   "ns": 88.53
+   "ns": 94.889
   },
   {
    "operation": "hkdf-sha256/expand/{lib}",
    "library": "rustcrypto",
    "id": "hkdf-sha256/expand/rustcrypto",
-   "ns": 66.642
+   "ns": 66.625
   },
   {
    "operation": "hkdf-sha256/expand/{lib}",
    "library": "verified-garbage",
    "id": "hkdf-sha256/expand/verified-garbage",
-   "ns": 244.02
+   "ns": 232.56
   },
   {
    "operation": "hkdf-sha384/extract-expand/{lib}",
    "library": "aws-lc-rs",
    "id": "hkdf-sha384/extract-expand/aws-lc-rs",
-   "ns": 649.96
+   "ns": 652.59
   },
   {
    "operation": "hkdf-sha384/extract-expand/{lib}",
    "library": "libcrux",
    "id": "hkdf-sha384/extract-expand/libcrux",
-   "ns": 1123.2
+   "ns": 1138.1
   },
   {
    "operation": "hkdf-sha384/extract-expand/{lib}",
    "library": "openssl",
    "id": "hkdf-sha384/extract-expand/openssl",
-   "ns": 2213.9
+   "ns": 2376.3
   },
   {
    "operation": "hkdf-sha384/extract-expand/{lib}",
    "library": "rind",
    "id": "hkdf-sha384/extract-expand/rind",
-   "ns": 548.56
+   "ns": 550.2
   },
   {
    "operation": "hkdf-sha384/extract-expand/{lib}",
    "library": "ring",
    "id": "hkdf-sha384/extract-expand/ring",
-   "ns": 607.65
+   "ns": 614.32
   },
   {
    "operation": "hkdf-sha384/extract-expand/{lib}",
    "library": "rustcrypto",
    "id": "hkdf-sha384/extract-expand/rustcrypto",
-   "ns": 596.15
+   "ns": 598.53
   },
   {
    "operation": "hkdf-sha384/extract-expand/{lib}",
    "library": "verified-garbage",
    "id": "hkdf-sha384/extract-expand/verified-garbage",
-   "ns": 698.36
+   "ns": 733.58
   },
   {
    "operation": "hkdf-sha384/expand/{lib}",
    "library": "aws-lc-rs",
    "id": "hkdf-sha384/expand/aws-lc-rs",
-   "ns": 309.2
+   "ns": 308.78
   },
   {
    "operation": "hkdf-sha384/expand/{lib}",
    "library": "libcrux",
    "id": "hkdf-sha384/expand/libcrux",
-   "ns": 565.8
+   "ns": 579.53
   },
   {
    "operation": "hkdf-sha384/expand/{lib}",
    "library": "openssl",
    "id": "hkdf-sha384/expand/openssl",
-   "ns": 1503.7
+   "ns": 1606.4
   },
   {
    "operation": "hkdf-sha384/expand/{lib}",
    "library": "rind",
    "id": "hkdf-sha384/expand/rind",
-   "ns": 149.08
+   "ns": 149.16
   },
   {
    "operation": "hkdf-sha384/expand/{lib}",
    "library": "ring",
    "id": "hkdf-sha384/expand/ring",
-   "ns": 185.98
+   "ns": 198.34
   },
   {
    "operation": "hkdf-sha384/expand/{lib}",
    "library": "rustcrypto",
    "id": "hkdf-sha384/expand/rustcrypto",
-   "ns": 170.9
+   "ns": 172.72
   },
   {
    "operation": "hkdf-sha384/expand/{lib}",
    "library": "verified-garbage",
    "id": "hkdf-sha384/expand/verified-garbage",
-   "ns": 412.03
+   "ns": 425.62
   },
   {
    "operation": "hkdf-sha512/extract-expand/{lib}",
    "library": "aws-lc-rs",
    "id": "hkdf-sha512/extract-expand/aws-lc-rs",
-   "ns": 635.05
+   "ns": 661.88
   },
   {
    "operation": "hkdf-sha512/extract-expand/{lib}",
    "library": "libcrux",
    "id": "hkdf-sha512/extract-expand/libcrux",
-   "ns": 1121.1
+   "ns": 1139.0
   },
   {
    "operation": "hkdf-sha512/extract-expand/{lib}",
    "library": "openssl",
    "id": "hkdf-sha512/extract-expand/openssl",
-   "ns": 2180.8
+   "ns": 2400.3
   },
   {
    "operation": "hkdf-sha512/extract-expand/{lib}",
    "library": "rind",
    "id": "hkdf-sha512/extract-expand/rind",
-   "ns": 541.95
+   "ns": 544.32
   },
   {
    "operation": "hkdf-sha512/extract-expand/{lib}",
    "library": "ring",
    "id": "hkdf-sha512/extract-expand/ring",
-   "ns": 608.13
+   "ns": 615.2
   },
   {
    "operation": "hkdf-sha512/extract-expand/{lib}",
    "library": "rustcrypto",
    "id": "hkdf-sha512/extract-expand/rustcrypto",
-   "ns": 598.03
+   "ns": 599.61
   },
   {
    "operation": "hkdf-sha512/extract-expand/{lib}",
    "library": "verified-garbage",
    "id": "hkdf-sha512/extract-expand/verified-garbage",
-   "ns": 696.96
+   "ns": 736.65
   },
   {
    "operation": "hkdf-sha512/expand/{lib}",
    "library": "aws-lc-rs",
    "id": "hkdf-sha512/expand/aws-lc-rs",
-   "ns": 310.64
+   "ns": 311.72
   },
   {
    "operation": "hkdf-sha512/expand/{lib}",
    "library": "libcrux",
    "id": "hkdf-sha512/expand/libcrux",
-   "ns": 566.94
+   "ns": 577.25
   },
   {
    "operation": "hkdf-sha512/expand/{lib}",
    "library": "openssl",
    "id": "hkdf-sha512/expand/openssl",
-   "ns": 1487.0
+   "ns": 1623.7
   },
   {
    "operation": "hkdf-sha512/expand/{lib}",
    "library": "rind",
    "id": "hkdf-sha512/expand/rind",
-   "ns": 146.57
+   "ns": 147.18
   },
   {
    "operation": "hkdf-sha512/expand/{lib}",
    "library": "ring",
    "id": "hkdf-sha512/expand/ring",
-   "ns": 186.17
+   "ns": 193.2
   },
   {
    "operation": "hkdf-sha512/expand/{lib}",
    "library": "rustcrypto",
    "id": "hkdf-sha512/expand/rustcrypto",
-   "ns": 174.9
+   "ns": 176.98
   },
   {
    "operation": "hkdf-sha512/expand/{lib}",
    "library": "verified-garbage",
    "id": "hkdf-sha512/expand/verified-garbage",
-   "ns": 413.24
+   "ns": 426.54
   },
   {
    "operation": "rsa2048-pkcs1-sha256-sign/{lib}",
    "library": "aws-lc-rs",
    "id": "rsa2048-pkcs1-sha256-sign/aws-lc-rs",
-   "ns": 260500.0
+   "ns": 261600.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-sign/{lib}",
    "library": "graviola",
    "id": "rsa2048-pkcs1-sha256-sign/graviola",
-   "ns": 506020.0
+   "ns": 506940.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-sign/{lib}",
    "library": "openssl",
    "id": "rsa2048-pkcs1-sha256-sign/openssl",
-   "ns": 313360.0
+   "ns": 299830.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-sign/{lib}",
    "library": "rind",
    "id": "rsa2048-pkcs1-sha256-sign/rind",
-   "ns": 255740.0
+   "ns": 256620.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-sign/{lib}",
    "library": "ring",
    "id": "rsa2048-pkcs1-sha256-sign/ring",
-   "ns": 299530.0
+   "ns": 300920.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-sign/{lib}",
    "library": "rustcrypto",
    "id": "rsa2048-pkcs1-sha256-sign/rustcrypto",
-   "ns": 980810.0
+   "ns": 984920.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-sign/{lib}",
    "library": "verified-garbage",
    "id": "rsa2048-pkcs1-sha256-sign/verified-garbage",
-   "ns": 261540.0
+   "ns": 261860.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-verify/{lib}",
    "library": "aws-lc-rs",
    "id": "rsa2048-pkcs1-sha256-verify/aws-lc-rs",
-   "ns": 8683.1
+   "ns": 8777.3
   },
   {
    "operation": "rsa2048-pkcs1-sha256-verify/{lib}",
    "library": "graviola",
    "id": "rsa2048-pkcs1-sha256-verify/graviola",
-   "ns": 16953.0
+   "ns": 16971.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-verify/{lib}",
    "library": "openssl",
    "id": "rsa2048-pkcs1-sha256-verify/openssl",
-   "ns": 14669.0
+   "ns": 14985.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-verify/{lib}",
    "library": "rind",
    "id": "rsa2048-pkcs1-sha256-verify/rind",
-   "ns": 7570.0
+   "ns": 7478.2
   },
   {
    "operation": "rsa2048-pkcs1-sha256-verify/{lib}",
    "library": "ring",
    "id": "rsa2048-pkcs1-sha256-verify/ring",
-   "ns": 10251.0
+   "ns": 10289.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-verify/{lib}",
    "library": "rustcrypto",
    "id": "rsa2048-pkcs1-sha256-verify/rustcrypto",
-   "ns": 28715.0
+   "ns": 28917.0
   },
   {
    "operation": "rsa2048-pkcs1-sha256-verify/{lib}",
    "library": "verified-garbage",
    "id": "rsa2048-pkcs1-sha256-verify/verified-garbage",
-   "ns": 7328.8
+   "ns": 7396.8
   },
   {
    "operation": "rsa2048-pss-sha256-sign/{lib}",
    "library": "aws-lc-rs",
    "id": "rsa2048-pss-sha256-sign/aws-lc-rs",
-   "ns": 263020.0
+   "ns": 263700.0
   },
   {
    "operation": "rsa2048-pss-sha256-sign/{lib}",
    "library": "graviola",
    "id": "rsa2048-pss-sha256-sign/graviola",
-   "ns": 507380.0
+   "ns": 508210.0
   },
   {
    "operation": "rsa2048-pss-sha256-sign/{lib}",
    "library": "libcrux",
    "id": "rsa2048-pss-sha256-sign/libcrux",
-   "ns": 3867000.0
+   "ns": 4146400.0
   },
   {
    "operation": "rsa2048-pss-sha256-sign/{lib}",
    "library": "openssl",
    "id": "rsa2048-pss-sha256-sign/openssl",
-   "ns": 300280.0
+   "ns": 301420.0
   },
   {
    "operation": "rsa2048-pss-sha256-sign/{lib}",
    "library": "rind",
    "id": "rsa2048-pss-sha256-sign/rind",
-   "ns": 256520.0
+   "ns": 257140.0
   },
   {
    "operation": "rsa2048-pss-sha256-sign/{lib}",
    "library": "ring",
    "id": "rsa2048-pss-sha256-sign/ring",
-   "ns": 301010.0
+   "ns": 302590.0
   },
   {
    "operation": "rsa2048-pss-sha256-sign/{lib}",
    "library": "rustcrypto",
    "id": "rsa2048-pss-sha256-sign/rustcrypto",
-   "ns": 983850.0
+   "ns": 986620.0
   },
   {
    "operation": "rsa2048-pss-sha256-sign/{lib}",
    "library": "verified-garbage",
    "id": "rsa2048-pss-sha256-sign/verified-garbage",
-   "ns": 263050.0
+   "ns": 263290.0
   },
   {
    "operation": "rsa2048-pss-sha256-verify/{lib}",
    "library": "aws-lc-rs",
    "id": "rsa2048-pss-sha256-verify/aws-lc-rs",
-   "ns": 9274.4
+   "ns": 9059.9
   },
   {
    "operation": "rsa2048-pss-sha256-verify/{lib}",
    "library": "graviola",
    "id": "rsa2048-pss-sha256-verify/graviola",
-   "ns": 17223.0
+   "ns": 17298.0
   },
   {
    "operation": "rsa2048-pss-sha256-verify/{lib}",
    "library": "libcrux",
    "id": "rsa2048-pss-sha256-verify/libcrux",
-   "ns": 261330.0
+   "ns": 283660.0
   },
   {
    "operation": "rsa2048-pss-sha256-verify/{lib}",
    "library": "openssl",
    "id": "rsa2048-pss-sha256-verify/openssl",
-   "ns": 15272.0
+   "ns": 15667.0
   },
   {
    "operation": "rsa2048-pss-sha256-verify/{lib}",
    "library": "rind",
    "id": "rsa2048-pss-sha256-verify/rind",
-   "ns": 7766.4
+   "ns": 7804.4
   },
   {
    "operation": "rsa2048-pss-sha256-verify/{lib}",
    "library": "ring",
    "id": "rsa2048-pss-sha256-verify/ring",
-   "ns": 10603.0
+   "ns": 10824.0
   },
   {
    "operation": "rsa2048-pss-sha256-verify/{lib}",
    "library": "rustcrypto",
    "id": "rsa2048-pss-sha256-verify/rustcrypto",
-   "ns": 35604.0
+   "ns": 36327.0
   },
   {
    "operation": "rsa2048-pss-sha256-verify/{lib}",
    "library": "verified-garbage",
    "id": "rsa2048-pss-sha256-verify/verified-garbage",
-   "ns": 7895.5
+   "ns": 7969.4
   },
   {
    "operation": "mlkem768-keygen/{lib}",
    "library": "aws-lc-rs",
    "id": "mlkem768-keygen/aws-lc-rs",
-   "ns": 7509.0
+   "ns": 7587.8
   },
   {
    "operation": "mlkem768-keygen/{lib}",
    "library": "graviola",
    "id": "mlkem768-keygen/graviola",
-   "ns": 5965.2
+   "ns": 5995.3
   },
   {
    "operation": "mlkem768-keygen/{lib}",
    "library": "libcrux",
    "id": "mlkem768-keygen/libcrux-ml-kem",
-   "ns": 11792.0
+   "ns": 11759.0
   },
   {
    "operation": "mlkem768-keygen/{lib}",
    "library": "openssl",
    "id": "mlkem768-keygen/openssl",
-   "ns": 16585.0
+   "ns": 16727.0
   },
   {
    "operation": "mlkem768-keygen/{lib}",
    "library": "rind",
    "id": "mlkem768-keygen/rind",
-   "ns": 6362.1
+   "ns": 6360.2
   },
   {
    "operation": "mlkem768-keygen/{lib}",
    "library": "rustcrypto",
    "id": "mlkem768-keygen/rustcrypto",
-   "ns": 25447.0
+   "ns": 25640.0
   },
   {
    "operation": "mlkem768-keygen/{lib}",
    "library": "verified-garbage",
    "id": "mlkem768-keygen/verified-garbage",
-   "ns": 5091.1
+   "ns": 5367.1
   },
   {
    "operation": "mlkem768-encaps/{lib}",
    "library": "aws-lc-rs",
    "id": "mlkem768-encaps/aws-lc-rs",
-   "ns": 7998.0
+   "ns": 8154.3
   },
   {
    "operation": "mlkem768-encaps/{lib}",
    "library": "graviola",
    "id": "mlkem768-encaps/graviola",
-   "ns": 6197.8
+   "ns": 6239.1
   },
   {
    "operation": "mlkem768-encaps/{lib}",
    "library": "libcrux",
    "id": "mlkem768-encaps/libcrux-ml-kem",
-   "ns": 9099.6
+   "ns": 9165.4
   },
   {
    "operation": "mlkem768-encaps/{lib}",
    "library": "openssl",
    "id": "mlkem768-encaps/openssl",
-   "ns": 16391.0
+   "ns": 16597.0
   },
   {
    "operation": "mlkem768-encaps/{lib}",
    "library": "rind",
    "id": "mlkem768-encaps/rind",
-   "ns": 4646.2
+   "ns": 4883.8
   },
   {
    "operation": "mlkem768-encaps/{lib}",
    "library": "rustcrypto",
    "id": "mlkem768-encaps/rustcrypto",
-   "ns": 26547.0
+   "ns": 26646.0
   },
   {
    "operation": "mlkem768-encaps/{lib}",
    "library": "verified-garbage",
    "id": "mlkem768-encaps/verified-garbage",
-   "ns": 4889.3
+   "ns": 5069.5
   },
   {
    "operation": "mlkem768-decaps/{lib}",
    "library": "aws-lc-rs",
    "id": "mlkem768-decaps/aws-lc-rs",
-   "ns": 7122.2
+   "ns": 7180.7
   },
   {
    "operation": "mlkem768-decaps/{lib}",
    "library": "graviola",
    "id": "mlkem768-decaps/graviola",
-   "ns": 3836.7
+   "ns": 3826.1
   },
   {
    "operation": "mlkem768-decaps/{lib}",
    "library": "libcrux",
    "id": "mlkem768-decaps/libcrux-ml-kem",
-   "ns": 9040.4
+   "ns": 9275.4
   },
   {
    "operation": "mlkem768-decaps/{lib}",
    "library": "openssl",
    "id": "mlkem768-decaps/openssl",
-   "ns": 13442.0
+   "ns": 13486.0
   },
   {
    "operation": "mlkem768-decaps/{lib}",
    "library": "rind",
    "id": "mlkem768-decaps/rind",
-   "ns": 3879.5
+   "ns": 3893.1
   },
   {
    "operation": "mlkem768-decaps/{lib}",
    "library": "rustcrypto",
    "id": "mlkem768-decaps/rustcrypto",
-   "ns": 32102.0
+   "ns": 32152.0
   },
   {
    "operation": "mlkem768-decaps/{lib}",
    "library": "verified-garbage",
    "id": "mlkem768-decaps/verified-garbage",
-   "ns": 4431.8
+   "ns": 4617.8
   },
   {
    "operation": "mlkem1024-keygen/{lib}",
    "library": "aws-lc-rs",
    "id": "mlkem1024-keygen/aws-lc-rs",
-   "ns": 9877.0
+   "ns": 9932.9
   },
   {
    "operation": "mlkem1024-keygen/{lib}",
    "library": "libcrux",
    "id": "mlkem1024-keygen/libcrux-ml-kem",
-   "ns": 17554.0
+   "ns": 17472.0
   },
   {
    "operation": "mlkem1024-keygen/{lib}",
    "library": "rind",
    "id": "mlkem1024-keygen/rind",
-   "ns": 9430.0
+   "ns": 9423.2
   },
   {
    "operation": "mlkem1024-encaps/{lib}",
    "library": "aws-lc-rs",
    "id": "mlkem1024-encaps/aws-lc-rs",
-   "ns": 10534.0
+   "ns": 10620.0
   },
   {
    "operation": "mlkem1024-encaps/{lib}",
    "library": "libcrux",
    "id": "mlkem1024-encaps/libcrux-ml-kem",
-   "ns": 12782.0
+   "ns": 12826.0
   },
   {
    "operation": "mlkem1024-encaps/{lib}",
    "library": "rind",
    "id": "mlkem1024-encaps/rind",
-   "ns": 8955.1
+   "ns": 9210.3
   },
   {
    "operation": "mlkem1024-decaps/{lib}",
    "library": "aws-lc-rs",
    "id": "mlkem1024-decaps/aws-lc-rs",
-   "ns": 10492.0
+   "ns": 10281.0
   },
   {
    "operation": "mlkem1024-decaps/{lib}",
    "library": "libcrux",
    "id": "mlkem1024-decaps/libcrux-ml-kem",
-   "ns": 12945.0
+   "ns": 13204.0
   },
   {
    "operation": "mlkem1024-decaps/{lib}",
    "library": "rind",
    "id": "mlkem1024-decaps/rind",
-   "ns": 5097.3
+   "ns": 5129.6
   },
   {
    "operation": "mlkem512-keygen/{lib}",
    "library": "aws-lc-rs",
    "id": "mlkem512-keygen/aws-lc-rs",
-   "ns": 5306.6
+   "ns": 5363.1
   },
   {
    "operation": "mlkem512-keygen/{lib}",
    "library": "libcrux",
    "id": "mlkem512-keygen/libcrux-ml-kem",
-   "ns": 6265.8
+   "ns": 6336.1
   },
   {
    "operation": "mlkem512-keygen/{lib}",
    "library": "rind",
    "id": "mlkem512-keygen/rind",
-   "ns": 4097.8
+   "ns": 4122.7
   },
   {
    "operation": "mlkem512-encaps/{lib}",
    "library": "aws-lc-rs",
    "id": "mlkem512-encaps/aws-lc-rs",
-   "ns": 5798.0
+   "ns": 5874.5
   },
   {
    "operation": "mlkem512-encaps/{lib}",
    "library": "libcrux",
    "id": "mlkem512-encaps/libcrux-ml-kem",
-   "ns": 5288.2
+   "ns": 5314.1
   },
   {
    "operation": "mlkem512-encaps/{lib}",
    "library": "rind",
    "id": "mlkem512-encaps/rind",
-   "ns": 4163.6
+   "ns": 4221.8
   },
   {
    "operation": "mlkem512-decaps/{lib}",
    "library": "aws-lc-rs",
    "id": "mlkem512-decaps/aws-lc-rs",
-   "ns": 4591.9
+   "ns": 4632.4
   },
   {
    "operation": "mlkem512-decaps/{lib}",
    "library": "libcrux",
    "id": "mlkem512-decaps/libcrux-ml-kem",
-   "ns": 4958.2
+   "ns": 4990.1
   },
   {
    "operation": "mlkem512-decaps/{lib}",
    "library": "rind",
    "id": "mlkem512-decaps/rind",
-   "ns": 2941.4
+   "ns": 2949.9
   },
   {
    "operation": "xwing-keygen/{lib}",
    "library": "libcrux",
    "id": "xwing-keygen/libcrux-kem",
-   "ns": 28270.0
+   "ns": 28629.0
   },
   {
    "operation": "xwing-keygen/{lib}",
    "library": "rind",
    "id": "xwing-keygen/rind",
-   "ns": 10142.0
+   "ns": 10276.0
   },
   {
    "operation": "xwing-keygen/{lib}",
    "library": "rustcrypto",
    "id": "xwing-keygen/rustcrypto",
-   "ns": 32266.0
+   "ns": 32779.0
   },
   {
    "operation": "xwing-encaps/{lib}",
    "library": "libcrux",
    "id": "xwing-encaps/libcrux-kem",
-   "ns": 48557.0
+   "ns": 44099.0
   },
   {
    "operation": "xwing-encaps/{lib}",
    "library": "rind",
    "id": "xwing-encaps/rind",
-   "ns": 19699.0
+   "ns": 20258.0
   },
   {
    "operation": "xwing-encaps/{lib}",
    "library": "rustcrypto",
    "id": "xwing-encaps/rustcrypto",
-   "ns": 52417.0
+   "ns": 53611.0
   },
   {
    "operation": "xwing-decaps/{lib}",
    "library": "libcrux",
    "id": "xwing-decaps/libcrux-kem",
-   "ns": 50048.0
+   "ns": 50318.0
   },
   {
    "operation": "xwing-decaps/{lib}",
    "library": "rind",
    "id": "xwing-decaps/rind",
-   "ns": 16837.0
+   "ns": 15518.0
   },
   {
    "operation": "xwing-decaps/{lib}",
    "library": "rustcrypto",
    "id": "xwing-decaps/rustcrypto",
-   "ns": 87980.0
+   "ns": 80646.0
   },
   {
    "operation": "mldsa65-keygen/{lib}",
    "library": "aws-lc-rs",
    "id": "mldsa65-keygen/aws-lc-rs",
-   "ns": 23842.0
+   "ns": 22857.0
   },
   {
    "operation": "mldsa65-keygen/{lib}",
    "library": "libcrux",
    "id": "mldsa65-keygen/libcrux",
-   "ns": 43149.0
+   "ns": 42346.0
   },
   {
    "operation": "mldsa65-keygen/{lib}",
    "library": "openssl",
    "id": "mldsa65-keygen/openssl",
-   "ns": 79566.0
+   "ns": 78117.0
   },
   {
    "operation": "mldsa65-keygen/{lib}",
    "library": "rind",
    "id": "mldsa65-keygen/rind",
-   "ns": 21576.0
+   "ns": 21202.0
   },
   {
    "operation": "mldsa65-keygen/{lib}",
    "library": "rustcrypto",
    "id": "mldsa65-keygen/rustcrypto",
-   "ns": 117030.0
+   "ns": 116330.0
   },
   {
    "operation": "mldsa65-keygen/{lib}",
    "library": "verified-garbage",
    "id": "mldsa65-keygen/verified-garbage",
-   "ns": 20020.0
+   "ns": 20664.0
   },
   {
    "operation": "mldsa65-sign/{lib}",
    "library": "aws-lc-rs",
    "id": "mldsa65-sign/aws-lc-rs",
-   "ns": 58315.0
+   "ns": 58445.0
   },
   {
    "operation": "mldsa65-sign/{lib}",
    "library": "libcrux",
    "id": "mldsa65-sign/libcrux",
-   "ns": 118990.0
+   "ns": 117760.0
   },
   {
    "operation": "mldsa65-sign/{lib}",
    "library": "openssl",
    "id": "mldsa65-sign/openssl",
-   "ns": 371580.0
+   "ns": 360110.0
   },
   {
    "operation": "mldsa65-sign/{lib}",
    "library": "rind",
    "id": "mldsa65-sign/rind",
-   "ns": 35966.0
+   "ns": 36091.0
   },
   {
    "operation": "mldsa65-sign/{lib}",
    "library": "rustcrypto",
    "id": "mldsa65-sign/rustcrypto",
-   "ns": 307120.0
+   "ns": 365570.0
   },
   {
    "operation": "mldsa65-sign/{lib}",
    "library": "verified-garbage",
    "id": "mldsa65-sign/verified-garbage",
-   "ns": 48722.0
+   "ns": 49678.0
   },
   {
    "operation": "mldsa65-verify/{lib}",
    "library": "aws-lc-rs",
    "id": "mldsa65-verify/aws-lc-rs",
-   "ns": 18859.0
+   "ns": 18892.0
   },
   {
    "operation": "mldsa65-verify/{lib}",
    "library": "libcrux",
    "id": "mldsa65-verify/libcrux",
-   "ns": 32297.0
+   "ns": 32414.0
   },
   {
    "operation": "mldsa65-verify/{lib}",
    "library": "openssl",
    "id": "mldsa65-verify/openssl",
-   "ns": 68888.0
+   "ns": 69070.0
   },
   {
    "operation": "mldsa65-verify/{lib}",
    "library": "rind",
    "id": "mldsa65-verify/rind",
-   "ns": 3754.5
+   "ns": 3840.1
   },
   {
    "operation": "mldsa65-verify/{lib}",
    "library": "rustcrypto",
    "id": "mldsa65-verify/rustcrypto",
-   "ns": 43046.0
+   "ns": 43111.0
   },
   {
    "operation": "mldsa65-verify/{lib}",
    "library": "verified-garbage",
    "id": "mldsa65-verify/verified-garbage",
-   "ns": 16201.0
+   "ns": 16469.0
   },
   {
    "operation": "mldsa65-load-verify/{lib}",
    "library": "aws-lc-rs",
    "id": "mldsa65-load-verify/aws-lc-rs",
-   "ns": 19292.0
+   "ns": 18986.0
   },
   {
    "operation": "mldsa65-load-verify/{lib}",
    "library": "libcrux",
    "id": "mldsa65-load-verify/libcrux",
-   "ns": 32242.0
+   "ns": 32465.0
   },
   {
    "operation": "mldsa65-load-verify/{lib}",
    "library": "openssl",
    "id": "mldsa65-load-verify/openssl",
-   "ns": 72979.0
+   "ns": 72362.0
   },
   {
    "operation": "mldsa65-load-verify/{lib}",
    "library": "rind",
    "id": "mldsa65-load-verify/rind",
-   "ns": 18175.0
+   "ns": 18227.0
   },
   {
    "operation": "mldsa65-load-verify/{lib}",
    "library": "rustcrypto",
    "id": "mldsa65-load-verify/rustcrypto",
-   "ns": 79620.0
+   "ns": 80456.0
+  },
+  {
+   "operation": "mldsa87-keygen/{lib}",
+   "library": "aws-lc-rs",
+   "id": "mldsa87-keygen/aws-lc-rs",
+   "ns": 35462.0
+  },
+  {
+   "operation": "mldsa87-keygen/{lib}",
+   "library": "libcrux",
+   "id": "mldsa87-keygen/libcrux",
+   "ns": 52280.0
+  },
+  {
+   "operation": "mldsa87-keygen/{lib}",
+   "library": "openssl",
+   "id": "mldsa87-keygen/openssl",
+   "ns": 104820.0
+  },
+  {
+   "operation": "mldsa87-keygen/{lib}",
+   "library": "rind",
+   "id": "mldsa87-keygen/rind",
+   "ns": 34846.0
+  },
+  {
+   "operation": "mldsa87-keygen/{lib}",
+   "library": "rustcrypto",
+   "id": "mldsa87-keygen/rustcrypto",
+   "ns": 162890.0
+  },
+  {
+   "operation": "mldsa87-keygen/{lib}",
+   "library": "verified-garbage",
+   "id": "mldsa87-keygen/verified-garbage",
+   "ns": 32737.0
+  },
+  {
+   "operation": "mldsa87-sign/{lib}",
+   "library": "aws-lc-rs",
+   "id": "mldsa87-sign/aws-lc-rs",
+   "ns": 74490.0
+  },
+  {
+   "operation": "mldsa87-sign/{lib}",
+   "library": "libcrux",
+   "id": "mldsa87-sign/libcrux",
+   "ns": 147850.0
+  },
+  {
+   "operation": "mldsa87-sign/{lib}",
+   "library": "openssl",
+   "id": "mldsa87-sign/openssl",
+   "ns": 435970.0
+  },
+  {
+   "operation": "mldsa87-sign/{lib}",
+   "library": "rind",
+   "id": "mldsa87-sign/rind",
+   "ns": 37979.0
+  },
+  {
+   "operation": "mldsa87-sign/{lib}",
+   "library": "rustcrypto",
+   "id": "mldsa87-sign/rustcrypto",
+   "ns": 395070.0
+  },
+  {
+   "operation": "mldsa87-sign/{lib}",
+   "library": "verified-garbage",
+   "id": "mldsa87-sign/verified-garbage",
+   "ns": 62276.0
+  },
+  {
+   "operation": "mldsa87-verify/{lib}",
+   "library": "aws-lc-rs",
+   "id": "mldsa87-verify/aws-lc-rs",
+   "ns": 30861.0
+  },
+  {
+   "operation": "mldsa87-verify/{lib}",
+   "library": "libcrux",
+   "id": "mldsa87-verify/libcrux",
+   "ns": 51741.0
+  },
+  {
+   "operation": "mldsa87-verify/{lib}",
+   "library": "openssl",
+   "id": "mldsa87-verify/openssl",
+   "ns": 108770.0
+  },
+  {
+   "operation": "mldsa87-verify/{lib}",
+   "library": "rind",
+   "id": "mldsa87-verify/rind",
+   "ns": 5297.6
+  },
+  {
+   "operation": "mldsa87-verify/{lib}",
+   "library": "rustcrypto",
+   "id": "mldsa87-verify/rustcrypto",
+   "ns": 64223.0
+  },
+  {
+   "operation": "mldsa87-verify/{lib}",
+   "library": "verified-garbage",
+   "id": "mldsa87-verify/verified-garbage",
+   "ns": 27485.0
+  },
+  {
+   "operation": "mldsa87-load-verify/{lib}",
+   "library": "aws-lc-rs",
+   "id": "mldsa87-load-verify/aws-lc-rs",
+   "ns": 31126.0
+  },
+  {
+   "operation": "mldsa87-load-verify/{lib}",
+   "library": "libcrux",
+   "id": "mldsa87-load-verify/libcrux",
+   "ns": 51710.0
+  },
+  {
+   "operation": "mldsa87-load-verify/{lib}",
+   "library": "openssl",
+   "id": "mldsa87-load-verify/openssl",
+   "ns": 112750.0
+  },
+  {
+   "operation": "mldsa87-load-verify/{lib}",
+   "library": "rind",
+   "id": "mldsa87-load-verify/rind",
+   "ns": 30460.0
+  },
+  {
+   "operation": "mldsa87-load-verify/{lib}",
+   "library": "rustcrypto",
+   "id": "mldsa87-load-verify/rustcrypto",
+   "ns": 127060.0
+  },
+  {
+   "operation": "mldsa44-keygen/{lib}",
+   "library": "aws-lc-rs",
+   "id": "mldsa44-keygen/aws-lc-rs",
+   "ns": 13976.0
+  },
+  {
+   "operation": "mldsa44-keygen/{lib}",
+   "library": "libcrux",
+   "id": "mldsa44-keygen/libcrux",
+   "ns": 19471.0
+  },
+  {
+   "operation": "mldsa44-keygen/{lib}",
+   "library": "openssl",
+   "id": "mldsa44-keygen/openssl",
+   "ns": 41880.0
+  },
+  {
+   "operation": "mldsa44-keygen/{lib}",
+   "library": "rind",
+   "id": "mldsa44-keygen/rind",
+   "ns": 12703.0
+  },
+  {
+   "operation": "mldsa44-keygen/{lib}",
+   "library": "rustcrypto",
+   "id": "mldsa44-keygen/rustcrypto",
+   "ns": 68676.0
+  },
+  {
+   "operation": "mldsa44-keygen/{lib}",
+   "library": "verified-garbage",
+   "id": "mldsa44-keygen/verified-garbage",
+   "ns": 12632.0
+  },
+  {
+   "operation": "mldsa44-sign/{lib}",
+   "library": "aws-lc-rs",
+   "id": "mldsa44-sign/aws-lc-rs",
+   "ns": 39186.0
+  },
+  {
+   "operation": "mldsa44-sign/{lib}",
+   "library": "libcrux",
+   "id": "mldsa44-sign/libcrux",
+   "ns": 72479.0
+  },
+  {
+   "operation": "mldsa44-sign/{lib}",
+   "library": "openssl",
+   "id": "mldsa44-sign/openssl",
+   "ns": 219070.0
+  },
+  {
+   "operation": "mldsa44-sign/{lib}",
+   "library": "rind",
+   "id": "mldsa44-sign/rind",
+   "ns": 23842.0
+  },
+  {
+   "operation": "mldsa44-sign/{lib}",
+   "library": "rustcrypto",
+   "id": "mldsa44-sign/rustcrypto",
+   "ns": 227960.0
+  },
+  {
+   "operation": "mldsa44-sign/{lib}",
+   "library": "verified-garbage",
+   "id": "mldsa44-sign/verified-garbage",
+   "ns": 32831.0
+  },
+  {
+   "operation": "mldsa44-verify/{lib}",
+   "library": "aws-lc-rs",
+   "id": "mldsa44-verify/aws-lc-rs",
+   "ns": 11233.0
+  },
+  {
+   "operation": "mldsa44-verify/{lib}",
+   "library": "libcrux",
+   "id": "mldsa44-verify/libcrux",
+   "ns": 19560.0
+  },
+  {
+   "operation": "mldsa44-verify/{lib}",
+   "library": "openssl",
+   "id": "mldsa44-verify/openssl",
+   "ns": 44843.0
+  },
+  {
+   "operation": "mldsa44-verify/{lib}",
+   "library": "rind",
+   "id": "mldsa44-verify/rind",
+   "ns": 3193.0
+  },
+  {
+   "operation": "mldsa44-verify/{lib}",
+   "library": "rustcrypto",
+   "id": "mldsa44-verify/rustcrypto",
+   "ns": 30286.0
+  },
+  {
+   "operation": "mldsa44-verify/{lib}",
+   "library": "verified-garbage",
+   "id": "mldsa44-verify/verified-garbage",
+   "ns": 10221.0
+  },
+  {
+   "operation": "mldsa44-load-verify/{lib}",
+   "library": "aws-lc-rs",
+   "id": "mldsa44-load-verify/aws-lc-rs",
+   "ns": 11333.0
+  },
+  {
+   "operation": "mldsa44-load-verify/{lib}",
+   "library": "libcrux",
+   "id": "mldsa44-load-verify/libcrux",
+   "ns": 19531.0
+  },
+  {
+   "operation": "mldsa44-load-verify/{lib}",
+   "library": "openssl",
+   "id": "mldsa44-load-verify/openssl",
+   "ns": 47668.0
+  },
+  {
+   "operation": "mldsa44-load-verify/{lib}",
+   "library": "rind",
+   "id": "mldsa44-load-verify/rind",
+   "ns": 11178.0
+  },
+  {
+   "operation": "mldsa44-load-verify/{lib}",
+   "library": "rustcrypto",
+   "id": "mldsa44-load-verify/rustcrypto",
+   "ns": 51857.0
   },
   {
    "operation": "p384-ecdh/{lib}",
    "library": "aws-lc-rs",
    "id": "p384-ecdh/aws-lc-rs",
-   "ns": 96203.0
+   "ns": 96852.0
   },
   {
    "operation": "p384-ecdh/{lib}",
    "library": "graviola",
    "id": "p384-ecdh/graviola",
-   "ns": 138760.0
+   "ns": 139680.0
   },
   {
    "operation": "p384-ecdh/{lib}",
    "library": "openssl",
    "id": "p384-ecdh/openssl",
-   "ns": 673830.0
+   "ns": 743750.0
   },
   {
    "operation": "p384-ecdh/{lib}",
    "library": "rind",
    "id": "p384-ecdh/rind",
-   "ns": 81312.0
+   "ns": 80250.0
   },
   {
    "operation": "p384-ecdh/{lib}",
    "library": "ring",
    "id": "p384-ecdh/ring",
-   "ns": 349250.0
+   "ns": 350690.0
   },
   {
    "operation": "p384-ecdh/{lib}",
    "library": "rustcrypto",
    "id": "p384-ecdh/p384-rustcrypto",
-   "ns": 395820.0
+   "ns": 420670.0
   },
   {
    "operation": "p384-ecdh/{lib}",
    "library": "verified-garbage",
    "id": "p384-ecdh/verified-garbage",
-   "ns": 88023.0
+   "ns": 83008.0
   },
   {
    "operation": "p384-ecdsa-sign/{lib}",
    "library": "aws-lc-rs",
    "id": "p384-ecdsa-sign/aws-lc-rs",
-   "ns": 42941.0
+   "ns": 43156.0
   },
   {
    "operation": "p384-ecdsa-sign/{lib}",
    "library": "graviola",
    "id": "p384-ecdsa-sign/graviola",
-   "ns": 74440.0
+   "ns": 74643.0
   },
   {
    "operation": "p384-ecdsa-sign/{lib}",
    "library": "openssl",
    "id": "p384-ecdsa-sign/openssl",
-   "ns": 346770.0
+   "ns": 350730.0
   },
   {
    "operation": "p384-ecdsa-sign/{lib}",
    "library": "rind",
    "id": "p384-ecdsa-sign/rind",
-   "ns": 16875.0
+   "ns": 15728.0
   },
   {
    "operation": "p384-ecdsa-sign/{lib}",
    "library": "ring",
    "id": "p384-ecdsa-sign/ring",
-   "ns": 189140.0
+   "ns": 190220.0
   },
   {
    "operation": "p384-ecdsa-sign/{lib}",
    "library": "rustcrypto",
    "id": "p384-ecdsa-sign/rustcrypto",
-   "ns": 85654.0
+   "ns": 96522.0
   },
   {
    "operation": "p384-ecdsa-sign/{lib}",
    "library": "verified-garbage",
    "id": "p384-ecdsa-sign/verified-garbage",
-   "ns": 15938.0
+   "ns": 14799.0
   },
   {
    "operation": "p384-ecdsa-verify/{lib}",
    "library": "aws-lc-rs",
    "id": "p384-ecdsa-verify/aws-lc-rs",
-   "ns": 98945.0
+   "ns": 99216.0
   },
   {
    "operation": "p384-ecdsa-verify/{lib}",
    "library": "graviola",
    "id": "p384-ecdsa-verify/graviola",
-   "ns": 136330.0
+   "ns": 136650.0
   },
   {
    "operation": "p384-ecdsa-verify/{lib}",
    "library": "rind",
    "id": "p384-ecdsa-verify/rind",
-   "ns": 76091.0
+   "ns": 73716.0
   },
   {
    "operation": "p384-ecdsa-verify/{lib}",
    "library": "ring",
    "id": "p384-ecdsa-verify/ring",
-   "ns": 337400.0
+   "ns": 338940.0
   },
   {
    "operation": "p384-ecdsa-verify/{lib}",
    "library": "rustcrypto",
    "id": "p384-ecdsa-verify/rustcrypto",
-   "ns": 348190.0
+   "ns": 352310.0
   },
   {
    "operation": "p384-ecdsa-verify/{lib}",
    "library": "verified-garbage",
    "id": "p384-ecdsa-verify/verified-garbage",
-   "ns": 75643.0
+   "ns": 71686.0
   },
   {
    "operation": "p384-ecdsa-verify-der/{lib}",
    "library": "aws-lc-rs",
    "id": "p384-ecdsa-verify-der/aws-lc-rs",
-   "ns": 98789.0
+   "ns": 98878.0
   },
   {
    "operation": "p384-ecdsa-verify-der/{lib}",
    "library": "openssl",
    "id": "p384-ecdsa-verify-der/openssl",
-   "ns": 299690.0
+   "ns": 303540.0
   },
   {
    "operation": "p384-ecdsa-verify-der/{lib}",
    "library": "rind",
    "id": "p384-ecdsa-verify-der/rind",
-   "ns": 76104.0
+   "ns": 73792.0
   },
   {
    "operation": "p384-ecdsa-verify-der/{lib}",
    "library": "ring",
    "id": "p384-ecdsa-verify-der/ring",
-   "ns": 337560.0
+   "ns": 339440.0
   },
   {
    "operation": "p384-ecdsa-verify-der/{lib}",
    "library": "rustcrypto",
    "id": "p384-ecdsa-verify-der/rustcrypto",
-   "ns": 347840.0
+   "ns": 352110.0
+  },
+  {
+   "operation": "p384-ecdsa-load-pkcs8/{lib}",
+   "library": "aws-lc-rs",
+   "id": "p384-ecdsa-load-pkcs8/aws-lc-rs",
+   "ns": 26148.0
+  },
+  {
+   "operation": "p384-ecdsa-load-pkcs8/{lib}",
+   "library": "openssl",
+   "id": "p384-ecdsa-load-pkcs8/openssl",
+   "ns": 360720.0
+  },
+  {
+   "operation": "p384-ecdsa-load-pkcs8/{lib}",
+   "library": "rind",
+   "id": "p384-ecdsa-load-pkcs8/rind",
+   "ns": 11864.0
+  },
+  {
+   "operation": "p384-ecdsa-load-pkcs8/{lib}",
+   "library": "ring",
+   "id": "p384-ecdsa-load-pkcs8/ring",
+   "ns": 176200.0
+  },
+  {
+   "operation": "p384-ecdsa-load-pkcs8/{lib}",
+   "library": "rustcrypto",
+   "id": "p384-ecdsa-load-pkcs8/rustcrypto",
+   "ns": 177420.0
+  },
+  {
+   "operation": "p384-ecdsa-load-sec1/{lib}",
+   "library": "aws-lc-rs",
+   "id": "p384-ecdsa-load-sec1/aws-lc-rs",
+   "ns": 26230.0
+  },
+  {
+   "operation": "p384-ecdsa-load-sec1/{lib}",
+   "library": "openssl",
+   "id": "p384-ecdsa-load-sec1/openssl",
+   "ns": 341100.0
+  },
+  {
+   "operation": "p384-ecdsa-load-sec1/{lib}",
+   "library": "rind",
+   "id": "p384-ecdsa-load-sec1/rind",
+   "ns": 11815.0
+  },
+  {
+   "operation": "p384-ecdsa-load-sec1/{lib}",
+   "library": "rustcrypto",
+   "id": "p384-ecdsa-load-sec1/rustcrypto",
+   "ns": 176790.0
   },
   {
    "operation": "p521-ecdh/{lib}",
    "library": "aws-lc-rs",
    "id": "p521-ecdh/aws-lc-rs",
-   "ns": 134640.0
+   "ns": 135140.0
   },
   {
    "operation": "p521-ecdh/{lib}",
    "library": "openssl",
    "id": "p521-ecdh/openssl",
-   "ns": 1625400.0
+   "ns": 1642400.0
   },
   {
    "operation": "p521-ecdh/{lib}",
    "library": "rind",
    "id": "p521-ecdh/rind",
-   "ns": 124190.0
+   "ns": 124530.0
   },
   {
    "operation": "p521-ecdh/{lib}",
    "library": "rustcrypto",
    "id": "p521-ecdh/rustcrypto",
-   "ns": 369270.0
+   "ns": 368220.0
   },
   {
    "operation": "p521-ecdh/{lib}",
    "library": "verified-garbage",
    "id": "p521-ecdh/verified-garbage",
-   "ns": 137180.0
+   "ns": 145160.0
   },
   {
    "operation": "p521-ecdsa-sign/{lib}",
    "library": "aws-lc-rs",
    "id": "p521-ecdsa-sign/aws-lc-rs",
-   "ns": 75635.0
+   "ns": 76661.0
   },
   {
    "operation": "p521-ecdsa-sign/{lib}",
    "library": "openssl",
    "id": "p521-ecdsa-sign/openssl",
-   "ns": 862140.0
+   "ns": 866330.0
   },
   {
    "operation": "p521-ecdsa-sign/{lib}",
    "library": "rind",
    "id": "p521-ecdsa-sign/rind",
-   "ns": 33356.0
+   "ns": 33492.0
   },
   {
    "operation": "p521-ecdsa-sign/{lib}",
    "library": "rustcrypto",
    "id": "p521-ecdsa-sign/rustcrypto",
-   "ns": 67966.0
+   "ns": 68315.0
   },
   {
    "operation": "p521-ecdsa-sign/{lib}",
    "library": "verified-garbage",
    "id": "p521-ecdsa-sign/verified-garbage",
-   "ns": 42924.0
+   "ns": 41655.0
   },
   {
    "operation": "p521-ecdsa-verify/{lib}",
    "library": "aws-lc-rs",
    "id": "p521-ecdsa-verify/aws-lc-rs",
-   "ns": 155430.0
+   "ns": 154550.0
   },
   {
    "operation": "p521-ecdsa-verify/{lib}",
    "library": "rind",
    "id": "p521-ecdsa-verify/rind",
-   "ns": 111600.0
+   "ns": 111710.0
   },
   {
    "operation": "p521-ecdsa-verify/{lib}",
    "library": "rustcrypto",
    "id": "p521-ecdsa-verify/rustcrypto",
-   "ns": 253030.0
+   "ns": 221030.0
   },
   {
    "operation": "p521-ecdsa-verify/{lib}",
    "library": "verified-garbage",
    "id": "p521-ecdsa-verify/verified-garbage",
-   "ns": 150490.0
+   "ns": 119140.0
   },
   {
    "operation": "p521-ecdsa-verify-der/{lib}",
    "library": "aws-lc-rs",
    "id": "p521-ecdsa-verify-der/aws-lc-rs",
-   "ns": 153120.0
+   "ns": 154360.0
   },
   {
    "operation": "p521-ecdsa-verify-der/{lib}",
    "library": "openssl",
    "id": "p521-ecdsa-verify-der/openssl",
-   "ns": 677410.0
+   "ns": 680170.0
   },
   {
    "operation": "p521-ecdsa-verify-der/{lib}",
    "library": "rind",
    "id": "p521-ecdsa-verify-der/rind",
-   "ns": 111580.0
+   "ns": 111730.0
   },
   {
    "operation": "p521-ecdsa-verify-der/{lib}",
    "library": "rustcrypto",
    "id": "p521-ecdsa-verify-der/rustcrypto",
-   "ns": 253070.0
+   "ns": 221030.0
   },
   {
    "operation": "hpke-x25519-setup-sender/{lib}",
    "library": "aws-lc-rs",
    "id": "hpke-x25519-setup-sender/aws-lc-rs",
-   "ns": 19388.0
+   "ns": 19717.0
   },
   {
    "operation": "hpke-x25519-setup-sender/{lib}",
    "library": "libcrux",
    "id": "hpke-x25519-setup-sender/libcrux",
-   "ns": 40422.0
+   "ns": 39790.0
   },
   {
    "operation": "hpke-x25519-setup-sender/{lib}",
    "library": "rind",
    "id": "hpke-x25519-setup-sender/rind",
-   "ns": 16958.0
+   "ns": 16575.0
   },
   {
    "operation": "hpke-x25519-setup-sender/{lib}",
    "library": "rustcrypto",
    "id": "hpke-x25519-setup-sender/rustcrypto",
-   "ns": 36023.0
+   "ns": 35268.0
   },
   {
    "operation": "hpke-x25519-setup-recipient/{lib}",
    "library": "aws-lc-rs",
    "id": "hpke-x25519-setup-recipient/aws-lc-rs",
-   "ns": 17458.0
+   "ns": 17499.0
   },
   {
    "operation": "hpke-x25519-setup-recipient/{lib}",
    "library": "libcrux",
    "id": "hpke-x25519-setup-recipient/libcrux",
-   "ns": 39467.0
+   "ns": 42339.0
   },
   {
    "operation": "hpke-x25519-setup-recipient/{lib}",
    "library": "rind",
    "id": "hpke-x25519-setup-recipient/rind",
-   "ns": 12578.0
+   "ns": 12478.0
   },
   {
    "operation": "hpke-x25519-setup-recipient/{lib}",
    "library": "rustcrypto",
    "id": "hpke-x25519-setup-recipient/rustcrypto",
-   "ns": 27044.0
+   "ns": 26741.0
   },
   {
    "operation": "hpke-x25519-aes128-gcm-seal/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "hpke-x25519-aes128-gcm-seal/aws-lc-rs/1350B",
-   "ns": 303.72
+   "ns": 301.88
   },
   {
    "operation": "hpke-x25519-aes128-gcm-seal/{lib}/1350B",
    "library": "libcrux",
    "id": "hpke-x25519-aes128-gcm-seal/libcrux/1350B",
-   "ns": 658.47
+   "ns": 672.25
   },
   {
    "operation": "hpke-x25519-aes128-gcm-seal/{lib}/1350B",
    "library": "rind",
    "id": "hpke-x25519-aes128-gcm-seal/rind/1350B",
-   "ns": 168.12
+   "ns": 169.0
   },
   {
    "operation": "hpke-x25519-aes128-gcm-seal/{lib}/1350B",
    "library": "rustcrypto",
    "id": "hpke-x25519-aes128-gcm-seal/rustcrypto/1350B",
-   "ns": 233.11
+   "ns": 230.19
   },
   {
    "operation": "hpke-x25519-aes128-gcm-open/{lib}/1350B",
    "library": "aws-lc-rs",
    "id": "hpke-x25519-aes128-gcm-open/aws-lc-rs/1350B",
-   "ns": 320.84
+   "ns": 313.05
   },
   {
    "operation": "hpke-x25519-aes128-gcm-open/{lib}/1350B",
    "library": "libcrux",
    "id": "hpke-x25519-aes128-gcm-open/libcrux/1350B",
-   "ns": 715.25
+   "ns": 726.38
   },
   {
    "operation": "hpke-x25519-aes128-gcm-open/{lib}/1350B",
    "library": "rind",
    "id": "hpke-x25519-aes128-gcm-open/rind/1350B",
-   "ns": 192.6
+   "ns": 192.14
   },
   {
    "operation": "hpke-x25519-aes128-gcm-open/{lib}/1350B",
    "library": "rustcrypto",
    "id": "hpke-x25519-aes128-gcm-open/rustcrypto/1350B",
-   "ns": 273.72
+   "ns": 273.33
   },
   {
    "operation": "blind-rsa2048-blind/{lib}",
    "library": "rind",
    "id": "blind-rsa2048-blind/rind",
-   "ns": 32400.0
+   "ns": 32717.0
   },
   {
    "operation": "blind-rsa2048-blind/{lib}",
    "library": "rustcrypto",
    "id": "blind-rsa2048-blind/rustcrypto",
-   "ns": 266360.0
+   "ns": 294610.0
   },
   {
    "operation": "blind-rsa2048-sign/{lib}",
    "library": "rind",
    "id": "blind-rsa2048-sign/rind",
-   "ns": 256240.0
+   "ns": 255440.0
   },
   {
    "operation": "blind-rsa2048-sign/{lib}",
    "library": "rustcrypto",
    "id": "blind-rsa2048-sign/rustcrypto",
-   "ns": 985380.0
+   "ns": 995440.0
   },
   {
    "operation": "blind-rsa2048-finalize/{lib}",
    "library": "rind",
    "id": "blind-rsa2048-finalize/rind",
-   "ns": 7404.0
+   "ns": 7558.3
   },
   {
    "operation": "blind-rsa2048-finalize/{lib}",
    "library": "rustcrypto",
    "id": "blind-rsa2048-finalize/rustcrypto",
-   "ns": 34499.0
+   "ns": 34969.0
   },
   {
    "operation": "blind-rsa2048-verify/{lib}",
    "library": "rind",
    "id": "blind-rsa2048-verify/rind",
-   "ns": 6706.4
+   "ns": 6790.7
   },
   {
    "operation": "blind-rsa2048-verify/{lib}",
    "library": "rustcrypto",
    "id": "blind-rsa2048-verify/rustcrypto",
-   "ns": 29487.0
+   "ns": 30049.0
   },
   {
    "operation": "oprf-ristretto255-blind/{lib}",
    "library": "rind",
    "id": "oprf-ristretto255-blind/rind",
-   "ns": 24380.0
+   "ns": 24472.0
   },
   {
    "operation": "oprf-ristretto255-blind/{lib}",
    "library": "rustcrypto",
    "id": "oprf-ristretto255-blind/rustcrypto",
-   "ns": 37779.0
+   "ns": 37888.0
   },
   {
    "operation": "oprf-ristretto255-evaluate/{lib}",
    "library": "rind",
    "id": "oprf-ristretto255-evaluate/rind",
-   "ns": 16949.0
+   "ns": 17010.0
   },
   {
    "operation": "oprf-ristretto255-evaluate/{lib}",
    "library": "rustcrypto",
    "id": "oprf-ristretto255-evaluate/rustcrypto",
-   "ns": 20532.0
+   "ns": 20607.0
   },
   {
    "operation": "oprf-ristretto255-finalize/{lib}",
    "library": "rind",
    "id": "oprf-ristretto255-finalize/rind",
-   "ns": 17773.0
+   "ns": 17786.0
   },
   {
    "operation": "oprf-ristretto255-finalize/{lib}",
    "library": "rustcrypto",
    "id": "oprf-ristretto255-finalize/rustcrypto",
-   "ns": 27676.0
+   "ns": 27868.0
   },
   {
    "operation": "voprf-p384-blind/{lib}",
    "library": "rind",
    "id": "voprf-p384-blind/rind",
-   "ns": 86380.0
+   "ns": 86870.0
   },
   {
    "operation": "voprf-p384-blind/{lib}",
    "library": "rustcrypto",
    "id": "voprf-p384-blind/rustcrypto",
-   "ns": 393810.0
+   "ns": 393510.0
   },
   {
    "operation": "voprf-p384-evaluate/{lib}",
    "library": "rind",
    "id": "voprf-p384-evaluate/rind",
-   "ns": 297340.0
+   "ns": 300880.0
   },
   {
    "operation": "voprf-p384-evaluate/{lib}",
    "library": "rustcrypto",
    "id": "voprf-p384-evaluate/rustcrypto",
-   "ns": 1676600.0
+   "ns": 1687100.0
   },
   {
    "operation": "voprf-p384-finalize/{lib}",
    "library": "rind",
    "id": "voprf-p384-finalize/rind",
-   "ns": 425170.0
+   "ns": 387750.0
   },
   {
    "operation": "voprf-p384-finalize/{lib}",
    "library": "rustcrypto",
    "id": "voprf-p384-finalize/rustcrypto",
-   "ns": 2325900.0
+   "ns": 2326100.0
   },
   {
    "operation": "vrf-edwards25519-prove/{lib}",
    "library": "rind",
    "id": "vrf-edwards25519-prove/rind",
-   "ns": 48874.0
+   "ns": 49074.0
   },
   {
    "operation": "vrf-edwards25519-prove/{lib}",
    "library": "rustcrypto",
    "id": "vrf-edwards25519-prove/rustcrypto",
-   "ns": 65758.0
+   "ns": 65951.0
   },
   {
    "operation": "vrf-edwards25519-verify/{lib}",
    "library": "rind",
    "id": "vrf-edwards25519-verify/rind",
-   "ns": 60745.0
+   "ns": 39961.0
   },
   {
    "operation": "vrf-edwards25519-verify/{lib}",
    "library": "rustcrypto",
    "id": "vrf-edwards25519-verify/rustcrypto",
-   "ns": 74497.0
+   "ns": 74745.0
   },
   {
    "operation": "vrf-p256-prove/{lib}",
    "library": "rind",
    "id": "vrf-p256-prove/rind",
-   "ns": 51124.0
+   "ns": 51293.0
   },
   {
    "operation": "vrf-p256-prove/{lib}",
    "library": "rustcrypto",
    "id": "vrf-p256-prove/rustcrypto",
-   "ns": 258860.0
+   "ns": 261170.0
   },
   {
    "operation": "vrf-p256-verify/{lib}",
    "library": "rind",
    "id": "vrf-p256-verify/rind",
-   "ns": 69747.0
+   "ns": 55255.0
   },
   {
    "operation": "vrf-p256-verify/{lib}",
    "library": "rustcrypto",
    "id": "vrf-p256-verify/rustcrypto",
-   "ns": 331080.0
+   "ns": 336490.0
   },
   {
    "operation": "spake2plus-p256-prover-start/{lib}",
    "library": "rind",
    "id": "spake2plus-p256-prover-start/rind",
-   "ns": 25553.0
+   "ns": 15489.0
   },
   {
    "operation": "spake2plus-p256-prover-start/{lib}",
    "library": "rustcrypto",
    "id": "spake2plus-p256-prover-start/rustcrypto",
-   "ns": 189800.0
+   "ns": 188960.0
   },
   {
    "operation": "spake2plus-p256-verifier-start/{lib}",
    "library": "rind",
    "id": "spake2plus-p256-verifier-start/rind",
-   "ns": 84893.0
+   "ns": 64932.0
   },
   {
    "operation": "spake2plus-p256-verifier-start/{lib}",
    "library": "rustcrypto",
    "id": "spake2plus-p256-verifier-start/rustcrypto",
-   "ns": 476170.0
+   "ns": 474660.0
   },
   {
    "operation": "spake2plus-p256-prover-finish/{lib}",
    "library": "rind",
    "id": "spake2plus-p256-prover-finish/rind",
-   "ns": 59691.0
+   "ns": 49577.0
   },
   {
    "operation": "spake2plus-p256-prover-finish/{lib}",
    "library": "rustcrypto",
    "id": "spake2plus-p256-prover-finish/rustcrypto",
-   "ns": 287230.0
+   "ns": 284220.0
   },
   {
    "operation": "spake2plus-p256-verifier-finish/{lib}",
    "library": "rind",
    "id": "spake2plus-p256-verifier-finish/rind",
-   "ns": 25.764
+   "ns": 27.365
   },
   {
    "operation": "spake2plus-p256-verifier-finish/{lib}",
    "library": "rustcrypto",
    "id": "spake2plus-p256-verifier-finish/rustcrypto",
-   "ns": 34.828
+   "ns": 38.281
   },
   {
    "operation": "argon2id-16MiB-t1-p1/{lib}",
    "library": "openssl",
    "id": "argon2id-16MiB-t1-p1/openssl",
-   "ns": 4666000.0
+   "ns": 4662600.0
   },
   {
    "operation": "argon2id-16MiB-t1-p1/{lib}",
    "library": "rind",
    "id": "argon2id-16MiB-t1-p1/rind",
-   "ns": 2218400.0
+   "ns": 2222400.0
   },
   {
    "operation": "argon2id-16MiB-t1-p1/{lib}",
    "library": "rustcrypto",
    "id": "argon2id-16MiB-t1-p1/rustcrypto",
-   "ns": 4033300.0
+   "ns": 4023900.0
   },
   {
    "operation": "argon2id-64MiB-t3-p4/{lib}",
    "library": "openssl",
    "id": "argon2id-64MiB-t3-p4/openssl",
-   "ns": 67904000.0
+   "ns": 67946000.0
   },
   {
    "operation": "argon2id-64MiB-t3-p4/{lib}",
    "library": "rind",
    "id": "argon2id-64MiB-t3-p4/rind",
-   "ns": 40537000.0
+   "ns": 41130000.0
   },
   {
    "operation": "argon2id-64MiB-t3-p4/{lib}",
    "library": "rustcrypto",
    "id": "argon2id-64MiB-t3-p4/rustcrypto",
-   "ns": 60592000.0
+   "ns": 61351000.0
   },
   {
    "operation": "slhdsa-sha2-128s-keygen/{lib}",
    "library": "openssl",
    "id": "slhdsa-sha2-128s-keygen/openssl",
-   "ns": 15724000.0
+   "ns": 15297000.0
   },
   {
    "operation": "slhdsa-sha2-128s-keygen/{lib}",
    "library": "rind",
    "id": "slhdsa-sha2-128s-keygen/rind",
-   "ns": 6761100.0
+   "ns": 6615900.0
   },
   {
    "operation": "slhdsa-sha2-128s-keygen/{lib}",
    "library": "rustcrypto",
    "id": "slhdsa-sha2-128s-keygen/rustcrypto",
-   "ns": 9939400.0
+   "ns": 10202000.0
   },
   {
    "operation": "slhdsa-sha2-128s-sign/{lib}",
    "library": "openssl",
    "id": "slhdsa-sha2-128s-sign/openssl",
-   "ns": 118120000.0
+   "ns": 121540000.0
   },
   {
    "operation": "slhdsa-sha2-128s-sign/{lib}",
    "library": "rind",
    "id": "slhdsa-sha2-128s-sign/rind",
-   "ns": 51199000.0
+   "ns": 50390000.0
   },
   {
    "operation": "slhdsa-sha2-128s-sign/{lib}",
    "library": "rustcrypto",
    "id": "slhdsa-sha2-128s-sign/rustcrypto",
-   "ns": 75105000.0
+   "ns": 76987000.0
   },
   {
    "operation": "slhdsa-sha2-128s-verify/{lib}",
    "library": "openssl",
    "id": "slhdsa-sha2-128s-verify/openssl",
-   "ns": 112730.0
+   "ns": 113530.0
   },
   {
    "operation": "slhdsa-sha2-128s-verify/{lib}",
    "library": "rind",
    "id": "slhdsa-sha2-128s-verify/rind",
-   "ns": 62552.0
+   "ns": 53720.0
   },
   {
    "operation": "slhdsa-sha2-128s-verify/{lib}",
    "library": "rustcrypto",
    "id": "slhdsa-sha2-128s-verify/rustcrypto",
-   "ns": 85327.0
+   "ns": 77085.0
   },
   {
    "operation": "slhdsa-sha2-128f-keygen/{lib}",
    "library": "openssl",
    "id": "slhdsa-sha2-128f-keygen/openssl",
-   "ns": 248380.0
+   "ns": 248610.0
   },
   {
    "operation": "slhdsa-sha2-128f-keygen/{lib}",
    "library": "rind",
    "id": "slhdsa-sha2-128f-keygen/rind",
-   "ns": 107370.0
+   "ns": 104530.0
   },
   {
    "operation": "slhdsa-sha2-128f-keygen/{lib}",
    "library": "rustcrypto",
    "id": "slhdsa-sha2-128f-keygen/rustcrypto",
-   "ns": 159670.0
+   "ns": 161040.0
   },
   {
    "operation": "slhdsa-sha2-128f-sign/{lib}",
    "library": "openssl",
    "id": "slhdsa-sha2-128f-sign/openssl",
-   "ns": 5626700.0
+   "ns": 5760300.0
   },
   {
    "operation": "slhdsa-sha2-128f-sign/{lib}",
    "library": "rind",
    "id": "slhdsa-sha2-128f-sign/rind",
-   "ns": 2513500.0
+   "ns": 2429300.0
   },
   {
    "operation": "slhdsa-sha2-128f-sign/{lib}",
    "library": "rustcrypto",
    "id": "slhdsa-sha2-128f-sign/rustcrypto",
-   "ns": 3693000.0
+   "ns": 3694400.0
   },
   {
    "operation": "slhdsa-sha2-128f-verify/{lib}",
    "library": "openssl",
    "id": "slhdsa-sha2-128f-verify/openssl",
-   "ns": 333350.0
+   "ns": 348110.0
   },
   {
    "operation": "slhdsa-sha2-128f-verify/{lib}",
    "library": "rind",
    "id": "slhdsa-sha2-128f-verify/rind",
-   "ns": 168980.0
+   "ns": 148660.0
   },
   {
    "operation": "slhdsa-sha2-128f-verify/{lib}",
    "library": "rustcrypto",
    "id": "slhdsa-sha2-128f-verify/rustcrypto",
-   "ns": 220870.0
+   "ns": 219220.0
   },
   {
    "operation": "slhdsa-shake-128f-keygen/{lib}",
    "library": "openssl",
    "id": "slhdsa-shake-128f-keygen/openssl",
-   "ns": 674580.0
+   "ns": 693980.0
   },
   {
    "operation": "slhdsa-shake-128f-keygen/{lib}",
    "library": "rind",
    "id": "slhdsa-shake-128f-keygen/rind",
-   "ns": 311700.0
+   "ns": 313390.0
   },
   {
    "operation": "slhdsa-shake-128f-keygen/{lib}",
    "library": "rustcrypto",
    "id": "slhdsa-shake-128f-keygen/rustcrypto",
-   "ns": 1242700.0
+   "ns": 1245100.0
   },
   {
    "operation": "slhdsa-shake-128f-sign/{lib}",
    "library": "openssl",
    "id": "slhdsa-shake-128f-sign/openssl",
-   "ns": 15724000.0
+   "ns": 15992000.0
   },
   {
    "operation": "slhdsa-shake-128f-sign/{lib}",
    "library": "rind",
    "id": "slhdsa-shake-128f-sign/rind",
-   "ns": 7305000.0
+   "ns": 7289100.0
   },
   {
    "operation": "slhdsa-shake-128f-sign/{lib}",
    "library": "rustcrypto",
    "id": "slhdsa-shake-128f-sign/rustcrypto",
-   "ns": 29096000.0
+   "ns": 29046000.0
   },
   {
    "operation": "slhdsa-shake-128f-verify/{lib}",
    "library": "openssl",
    "id": "slhdsa-shake-128f-verify/openssl",
-   "ns": 977670.0
+   "ns": 979690.0
   },
   {
    "operation": "slhdsa-shake-128f-verify/{lib}",
    "library": "rind",
    "id": "slhdsa-shake-128f-verify/rind",
-   "ns": 475530.0
+   "ns": 480910.0
   },
   {
    "operation": "slhdsa-shake-128f-verify/{lib}",
    "library": "rustcrypto",
    "id": "slhdsa-shake-128f-verify/rustcrypto",
-   "ns": 1751500.0
+   "ns": 1683000.0
   },
   {
    "operation": "dit-per-call/aes128-gcm/{lib}/32B",
    "library": "rind",
    "id": "dit-per-call/aes128-gcm/rind/32B",
-   "ns": 53.708
+   "ns": 53.192
   },
   {
    "operation": "dit-per-call/aes128-gcm/{lib}/1350B",
    "library": "rind",
    "id": "dit-per-call/aes128-gcm/rind/1350B",
-   "ns": 190.66
+   "ns": 187.27
   },
   {
    "operation": "dit-per-call/chacha20poly1305/{lib}/32B",
    "library": "rind",
    "id": "dit-per-call/chacha20poly1305/rind/32B",
-   "ns": 191.11
+   "ns": 192.04
   },
   {
    "operation": "dit-per-call/chacha20poly1305/{lib}/1350B",
    "library": "rind",
    "id": "dit-per-call/chacha20poly1305/rind/1350B",
-   "ns": 699.46
+   "ns": 704.28
   },
   {
    "operation": "dit-per-call/x25519-ecdh/{lib}",
    "library": "rind",
    "id": "dit-per-call/x25519-ecdh/rind",
-   "ns": 15625.0
+   "ns": 15655.0
   },
   {
    "operation": "dit-per-call/ed25519-sign/{lib}",
    "library": "rind",
    "id": "dit-per-call/ed25519-sign/rind",
-   "ns": 3635.3
+   "ns": 3644.5
   },
   {
    "operation": "dit-per-call/ed25519-verify/{lib}",
    "library": "rind",
    "id": "dit-per-call/ed25519-verify/rind",
-   "ns": 11885.0
+   "ns": 11897.0
   },
   {
    "operation": "dit-per-call/p256-ecdsa-sign/{lib}",
    "library": "rind",
    "id": "dit-per-call/p256-ecdsa-sign/rind",
-   "ns": 6349.3
+   "ns": 6390.1
   },
   {
    "operation": "dit-per-call/p256-ecdsa-verify/{lib}",
    "library": "rind",
    "id": "dit-per-call/p256-ecdsa-verify/rind",
-   "ns": 19748.0
+   "ns": 19478.0
   },
   {
    "operation": "dit-per-call/rustls-records/aes128-gcm/{lib}/64B",
    "library": "rind",
    "id": "dit-per-call/rustls-records/aes128-gcm/rind/64B",
-   "ns": 208.14
+   "ns": 234.42
   }
  ]
 }
