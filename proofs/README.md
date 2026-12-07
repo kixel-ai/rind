@@ -367,7 +367,14 @@ those inputs, in any worktree, restores in under a second.
   base. Its last block reloads that block's words, which the proof steps
   through. For each routine a `_TRACE` theorem also proves that the code,
   state and message addresses, block count, incoming stack pointer and
-  return address determine its trace through return. The shared
+  return address determine its trace through return. The NEON routine's
+  `ldrne r9, [sp]` is conditional: after the last block, SP is already
+  restored and the load is skipped. So
+  `SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_SAFE` also bounds that routine's
+  trace with `memaccess_inbounds`: every load stays inside the 120 bytes
+  below the stack pointer, the state, the message, or the four round
+  constants, and every store inside the stack region or the state. As for
+  armv7 SHA-256, the other two routines' traces carry no such bound. The shared
   specification, `sha1_spec.ml`, checks the padded `abc` block against its
   known digest. The proof reads the four round constants from the same
   release object as the instruction bytes.
