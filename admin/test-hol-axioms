@@ -213,6 +213,15 @@ def arm_unguarded_decode(stmts):
     stmts[key] = replace(th, guarded, ha.app(guarded, "==>", 2)[1])
 
 
+def arm_core_misaligned_stack(stmts):
+    key = ha.statement_key("aarch64", "theorem", "P256_SCALARMUL_ALT_CORRECT")
+    th = stmts[key]
+    pre = ha.ensures(th, "arm")[2]
+    sp = find(pre, lambda t: ha.read_of(t, "SP", pre[1]) is not None)
+    # A local subroutines' stack base 8 bytes off 16-byte alignment.
+    stmts[key] = replace(th, sp, replace(sp, ("N", 224), ("N", 232)))
+
+
 CASES = [
     (
         "a theorem citing the wrong routine",
@@ -308,6 +317,11 @@ CASES = [
         "a decoded Ed25519 point without its encoding's validity",
         lambda s, m: arm_unguarded_decode(s),
         "the constant ed25519_decode : num->int#int is not in",
+    ),
+    (
+        "an AArch64 core whose local subroutines' stack is misaligned",
+        lambda s, m: arm_core_misaligned_stack(s),
+        "the precondition must bind SP to one variable",
     ),
     (
         "a HOL Light definition whose choice does not fix its value",

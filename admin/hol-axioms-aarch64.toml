@@ -174,6 +174,20 @@ file = "arm/proofs/bignum_invsqrt_p25519_alt.ml"
 theorem = "BIGNUM_INVSQRT_P25519_ALT_SUBROUTINE_CORRECT"
 core = "BIGNUM_INVSQRT_P25519_ALT_CORRECT"
 
+[[axiom]]
+name = "p256_scalarmul_spec_generated"
+wrapper = "rind::low::aarch64::p256_scalarmul::p256_scalarmul"
+file = "arm/proofs/p256_scalarmul_alt.ml"
+theorem = "P256_SCALARMUL_ALT_SUBROUTINE_CORRECT"
+core = "P256_SCALARMUL_ALT_CORRECT"
+
+[[axiom]]
+name = "p384_montjscalarmul_spec_generated"
+wrapper = "rind::low::aarch64::p384_montjscalarmul::p384_montjscalarmul"
+file = "arm/proofs/p384_montjscalarmul_alt.ml"
+theorem = "P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT"
+core = "P384_MONTJSCALARMUL_ALT_CORRECT"
+
 [[vocab]]
 hol = "p_25519"
 type = "num"
@@ -734,3 +748,52 @@ hol = "EVEN"
 type = "num->bool"
 lean = "(Even {0})"
 why = "both say the number is twice another"
+
+[[vocab]]
+hol = "IN"
+type = "(int#int)option->((int#int)option->bool)->bool"
+lean = "({1} {0})"
+split_pair = false
+why = "membership in a set defined by its characteristic predicate"
+
+[[vocab]]
+shape = "(group_carrier p256_group)"
+type = "(int#int)option->bool"
+lean = "rind.spec.p256OnCurve"
+why = "`P256_GROUP` shows the carrier is `weierstrass_curve` over `integer_mod_ring p_256` with P-256's coefficients, the point at infinity and the reduced points on the curve, which `nist.OnCurve` in `Rind/Spec.lean` transliterates"
+
+[[vocab]]
+shape = "(group_carrier p384_group)"
+type = "(int#int)option->bool"
+lean = "rind.spec.p384OnCurve"
+import = "Nist"
+why = "`P384_GROUP` shows the carrier is `weierstrass_curve` over `integer_mod_ring p_384` with P-384's coefficients, the point at infinity and the reduced points on the curve, which `nist.OnCurve` in `Rind/Spec.lean` transliterates"
+
+[[vocab]]
+shape = "(group_pow p256_group)"
+type = "(int#int)option->num->(int#int)option"
+apply = 2
+lean = "(rind.spec.p256Pow {0} {1})"
+why = "`nist.pow` in `Rind/Spec.lean` transliterates `group_pow`: the identity, the point at infinity, at 0, and `group_mul p256_group`, which `P256_GROUP` shows is `weierstrass_add` (`nist.add`), of the point and the previous power"
+
+[[vocab]]
+shape = "(group_pow p384_group)"
+type = "(int#int)option->num->(int#int)option"
+apply = 2
+lean = "(rind.spec.p384Pow {0} {1})"
+import = "Nist"
+why = "`nist.pow` in `Rind/Spec.lean` transliterates `group_pow`: the identity, the point at infinity, at 0, and `group_mul p384_group`, which `P384_GROUP` shows is `weierstrass_add` (`nist.add`), of the point and the previous power"
+
+[[vocab]]
+hol = "affinepoint_p256"
+type = "num#num->(int#int)option->bool"
+lean = "(rind.spec.p256Affine {0} {1})"
+split_pair = false
+why = "`p256Affine` in `Rind/Spec.lean` transliterates p256_scalarmul_alt.ml's definition: the point is `SOME` of the coordinates reduced mod p_256 (`modular_decode`)"
+
+[[vocab]]
+hol = "affinepointz_p256"
+type = "num#num->(int#int)option->bool"
+lean = "(rind.spec.p256AffineZ {0} {1})"
+split_pair = false
+why = "`p256AffineZ` in `Rind/Spec.lean` transliterates p256_scalarmul_alt.ml's definition: (0, 0) is the point at infinity, and otherwise as `affinepoint_p256`"

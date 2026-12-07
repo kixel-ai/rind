@@ -436,11 +436,12 @@ theorem bignum_inv_p384_spec (z x : Std.Array U64 6#usize) :
 /-- `P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjscalarmul_alt.ml#L8917 -/
 @[step]
-axiom p384_montjscalarmul_spec (res : Std.Array U64 18#usize) (scalar : Std.Array U64 6#usize)
+theorem p384_montjscalarmul_spec (res : Std.Array U64 18#usize) (scalar : Std.Array U64 6#usize)
     (point : Std.Array U64 18#usize) :
     low.aarch64.p384_montjscalarmul.p384_montjscalarmul res scalar point ⦃ r =>
       ∀ P, p384OnCurve P → p384Represents P (tripleNat6 point.val) →
-        p384Represents (p384Pow P (wordsNat scalar.val)) (tripleNat6 r.val) ⦄
+        p384Represents (p384Pow P (wordsNat scalar.val)) (tripleNat6 r.val) ⦄ :=
+  WP.spec_mono (p384_montjscalarmul_spec_generated res scalar point) fun _ h P hP hr => h P ⟨hP, hr⟩
 
 /-- `P384_MONTJADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjadd_alt.ml#L5225 -/
@@ -591,11 +592,12 @@ theorem bignum_modsub_spec (z x y m : Slice U64) (hx : x.length = z.length)
 /-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1248 bytes,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459 -/
 @[step]
-axiom p256_scalarmul_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize)
+theorem p256_scalarmul_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize)
     (point : Std.Array U64 8#usize) :
     low.aarch64.p256_scalarmul.p256_scalarmul res scalar point ⦃ r =>
       ∀ P, p256OnCurve P → p256Affine (pairNat point.val) P →
-        p256AffineZ (pairNat r.val) (p256Pow P (wordsNat scalar.val)) ⦄
+        p256AffineZ (pairNat r.val) (p256Pow P (wordsNat scalar.val)) ⦄ :=
+  WP.spec_mono (p256_scalarmul_spec_generated res scalar point) fun _ h P hP hr => h P ⟨hP, hr⟩
 
 /-- `P256_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`, with the block size 6 the
 wrapper passes and a table it reads but cannot overlap,

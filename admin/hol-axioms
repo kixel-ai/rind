@@ -1060,6 +1060,13 @@ class Axiom:
                     self.fail("the precondition reads PC twice")
                 env["entry"] = x
             elif (x := read_of(c, "SP", pre[1])) is not None and stack_size:
+                # A core whose local subroutines push below its entry stack
+                # pointer names their stack's base, `k` bytes further down.
+                if not subroutine and (a := app(x, "word_add", 2)) and (w := app(a[1], "word", 1)) and \
+                        (k := numeral(w[0])) is not None and k % 16 == 0:
+                    x = a[0]
+                    env["depth"] -= k
+                    env["stack_size"] += k
                 if x not in vs or "stackpointer" in env:
                     self.fail("the precondition must bind SP to one variable")
                 env["stackpointer"] = x
@@ -1244,8 +1251,21 @@ class Axiom:
         if not self.ret_offsets or ret_offset != min(self.ret_offsets) or not 0 < start < end:
             self.fail("the core theorem leaves unequal prologue and epilogue instruction counts")
         depth, saved = 0, []
-        for p, e in zip(insns[:start // 4], reversed(insns[end // 4:ret_offset // 4]), strict=True):
-            save, restore = [int.from_bytes(i.data, "little") for i in (p, e)]
+        prologue = [int.from_bytes(i.data, "little") for i in insns[:start // 4]]
+        epilogue = [int.from_bytes(i.data, "little") for i in insns[end // 4:ret_offset // 4]]
+        # STP Xt,Xt2,[SP,#off] after the frame is allocated and LDP Xt,Xt2,
+        # [SP,#off] before it is freed, in any order, save callee-saved pairs
+        # in its slots.
+        slot = lambda i, op: i & 0xffc003e0 == op | 0x3e0
+        saves = [i for i in prologue if slot(i, 0xa9000000)]
+        restores = [i for i in epilogue if slot(i, 0xa9400000)]
+        if prologue[len(prologue) - len(saves):] != saves or epilogue[:len(restores)] != restores or \
+                sorted(saves) != sorted(i & ~0x00400000 for i in restores):
+            self.fail("the core theorem's stack slot saves and restores do not match")
+        prologue, epilogue = prologue[:len(prologue) - len(saves)], epilogue[len(restores):]
+        if len(prologue) != len(epilogue):
+            self.fail("the core theorem leaves unequal prologue and epilogue instruction counts")
+        for save, restore in zip(prologue, reversed(epilogue), strict=True):
             # STP Xt,Xt2,[SP,#-16]! and LDP Xt,Xt2,[SP],#16 preserve all
             # caller-saved registers when both operands are callee-saved.
             first, second = save & 31, (save >> 10) & 31
@@ -1261,6 +1281,13 @@ class Axiom:
                 depth += n
             else:
                 self.fail(f"the core theorem leaves instructions {save:#010x} and {restore:#010x} outside matching stack saves and restores")
+        for save in saves:
+            first, second, off = save & 31, (save >> 10) & 31, ((save >> 15) & 0x7f) * 8
+            if not (19 <= first <= 30 and 19 <= second <= 30 and first != second) or off & 0x200 or off + 16 > depth:
+                self.fail(f"the core theorem's stack save {save:#010x} is not a callee-saved pair in the allocated frame")
+            if any(-depth + off < hi and lo < -depth + off + 16 for lo, hi, _ in saved):
+                self.fail(f"the core theorem's stack save {save:#010x} overlaps another")
+            saved.append((-depth + off, -depth + off + 16, {f"X{first}", f"X{second}"}))
         env, hyps = self.arm_conditions(vs, pre, depth, depth, False)
         for c in ([] if main else [*hyps, *ant]):
             for d in expand_all(c):
@@ -1274,7 +1301,9 @@ class Axiom:
             alloc, off, size = self.range(m, env)
             if alloc == "stack" and any(off < hi and lo < off + size for lo, hi, _ in saved):
                 self.fail("the core frame may write a register's saved stack slot")
-        return regs, depth, end, set().union(*(regs for _, _, regs in saved))
+        # The subroutine theorem's stack also holds what the core's local
+        # subroutines push; a direct theorem rebinds its own conditions.
+        return regs, depth if main else env["stack_size"], end, set().union(*(regs for _, _, regs in saved))
 
     def arm_aligned(self, c, env):
         return self.arch == "aarch64" and "stackpointer" in env and \

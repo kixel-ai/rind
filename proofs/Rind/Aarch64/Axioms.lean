@@ -326,7 +326,7 @@ A change here is a change to the trust base.
  bignum_mux_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -701,7 +701,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.server_derive
@@ -729,7 +729,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.server_blind_evaluate
@@ -757,7 +757,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.server_evaluate
@@ -785,7 +785,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.blind_finalize
@@ -813,7 +813,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.blind_new
@@ -841,7 +841,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_derive
@@ -869,7 +869,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_blind_evaluate
@@ -897,7 +897,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_evaluate
@@ -925,7 +925,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.public_key_new
@@ -953,7 +953,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_new
@@ -981,7 +981,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_finalize_batch
@@ -1009,7 +1009,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec,
+ p384_montjscalarmul_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_finalize
@@ -1036,7 +1036,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1064,7 +1064,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1092,7 +1092,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1120,7 +1120,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1148,7 +1148,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1176,7 +1176,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1204,7 +1204,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1232,7 +1232,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1260,7 +1260,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1288,7 +1288,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1316,7 +1316,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -1344,7 +1344,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
@@ -2208,7 +2208,7 @@ A change here is a change to the trust base.
  bignum_montmul_p256_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_scalarmul_spec,
+ p256_scalarmul_spec_generated,
  vg_p256_ecdh_spec] -/
 #guard_msgs in
 #print axioms p256_agree
@@ -2311,7 +2311,7 @@ A change here is a change to the trust base.
  bignum_montmul_p384_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_tomont_p384_spec_generated,
- p384_montjscalarmul_spec] -/
+ p384_montjscalarmul_spec_generated] -/
 #guard_msgs in
 #print axioms p384_agree
 

@@ -3837,8 +3837,13 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   the Rust inline assembly contract and AAPCS64. Its core frame can
   exclude caller-saved registers if the instructions outside its range
   are matched stack saves and restores, and every core precondition holds
-  at that entry. The stack ranges the generator drops must fit in the
-  space those instructions allocate.
+  at that entry. Those are pushes of callee-saved pairs and frame
+  allocations, undone in reverse, then stores of callee-saved pairs into
+  the allocated frame, loaded back in any order before it is freed. A core
+  whose local subroutines push below its entry names that stack's base, a
+  multiple of 16 bytes further down, which the block's stack then includes.
+  The stack ranges the generator drops must fit in the space those
+  instructions allocate.
 - **Values and results.** `bignum_from_memory (p,k) s = v` binds `v` to the
   `k` words at its offset in the argument `p` names, which they must lie
   inside; in the postcondition, of the result for the `&mut` argument. Every

@@ -248,6 +248,22 @@ axiom bignum_invsqrt_p25519_spec_generated (z x : Std.Array U64 4#usize) :
       (Even (rind.spec.wordsNat r.2.val)) ∧
       (((jacobiSym (rind.spec.wordsNat x.val) rind.spec.p25519) = (1 : Int)) → ((Nat.ModEq rind.spec.p25519) ((rind.spec.wordsNat x.val) * ((rind.spec.wordsNat r.2.val) ^ 2)) 1)) ⦄
 
+/-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459, whose registers `P256_SCALARMUL_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L6540.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom p256_scalarmul_spec_generated (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize) (point : Std.Array U64 8#usize) :
+    low.aarch64.p256_scalarmul.p256_scalarmul res scalar point ⦃ r =>
+      ∀ hol_2 : rind.spec.nist.Point, (((rind.spec.p256OnCurve hol_2) ∧ (rind.spec.p256Affine (rind.spec.pairNat point.val) hol_2)) → (rind.spec.p256AffineZ (rind.spec.pairNat r.val) (rind.spec.p256Pow hol_2 (rind.spec.wordsNat scalar.val)))) ⦄
+
+/-- `P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjscalarmul_alt.ml#L8917, whose registers `P384_MONTJSCALARMUL_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjscalarmul_alt.ml#L7954.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom p384_montjscalarmul_spec_generated (res : Std.Array U64 18#usize) (scalar : Std.Array U64 6#usize) (point : Std.Array U64 18#usize) :
+    low.aarch64.p384_montjscalarmul.p384_montjscalarmul res scalar point ⦃ r =>
+      ∀ hol_2 : rind.spec.nist.Point, (((rind.spec.p384OnCurve hol_2) ∧ (rind.spec.p384Represents hol_2 (rind.spec.tripleNat6 point.val))) → (rind.spec.p384Represents (rind.spec.p384Pow hol_2 (rind.spec.wordsNat scalar.val)) (rind.spec.tripleNat6 r.val))) ⦄
+
 /-- `BIGNUM_EQ_CORRECT`,
 proofs/hol-light/aarch64/bignum_eq.ml#L53.
 Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
