@@ -10,15 +10,15 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spe
 /-!
 # ML-KEM's key encapsulation on x86_64
 
-FIPS 203's `ML-KEM.KeyGen_internal`, `Encaps_internal`, and `Decaps_internal`
-for each parameter set, and the encapsulation key check, over K-PKE's proofs,
-SHA-3's contexts and sponge, and the constant-time compare: `encaps_rind`
-and `decaps_rind` are the Fujisaki-Okamoto transform (`encaps_rind_fips`,
+FIPS 203's `ML-KEM.Encaps_internal` and `Decaps_internal` for each
+parameter set, and the encapsulation key check, over K-PKE's proofs, SHA-3's
+contexts and sponge, and the constant-time compare: `encaps_rind` and
+`decaps_rind` are the Fujisaki-Okamoto transform (`encaps_rind_fips`,
 `decaps_rind_fips`), and the `_mitigated` entry points each `Params` method
-calls reach them: key generation where pyca/verified-garbage's does not run
-(`vg_key_pair` finds none, as it always does outside ML-KEM-768), where rind's
-arithmetic runs, decapsulation for a key that holds its decoded form, and
-encapsulation and the encapsulation key check on every CPU. Where VG's
+calls reach them: decapsulation for a key that holds its decoded form, and
+encapsulation and the encapsulation key check on every CPU. Key generation,
+and decapsulation for a key without its decoded form, which need
+`DecapKey::decode`, are in `Rind.X86_64.MlKemDecapKey`. Where VG's
 encapsulation runs, which is for ML-KEM-768 alone, they compose its
 contracts (`Rind.X86_64.VgMlKem`) with the bridge from VG's FIPS 203 to
 SymCrypt's (`Rind.VgMlKemSpec`), and fall back to rind's arithmetic where
@@ -343,47 +343,6 @@ theorem keygen_internal_snd (ps : ParameterSet) (d z : 𝔹 32) :
         (H (K_PKE.KeyGen ps d).1).toList ++ z.toList := by
   unfold KeyGen_internal
   simp only [Vector.toList_cast, vappend_toList]
-
-/-- `keygen_mitigated`, which `Params::keygen` runs, is FIPS 203's
-`ML-KEM.KeyGen_internal` where rind's arithmetic runs, which
-pyca/verified-garbage's key generation does not (`hvk`), from the seed
-`d ‖ z`: the key's encapsulation key holds `ek` (`EkHolds`) and its fields
-encode `dk`, given that `SampleNTT` finishes on each of the matrix's inputs. -/
-theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
-    (P : Params ps X) (hP : IsSet ps P)
-    (hvk : mid.mlkem.vg_key_pair P = ok none) (seed : Std.Array U8 64#usize)
-    (hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-      Halts ((kgG ps (seedD seed)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) :
-    mid.mlkem.DecapKey.keygen_mitigated P seed ⦃ key =>
-      toVec _ key.ek_pke.bytes.val (ek_length ps key.ek_pke.bytes) =
-          (KeyGen_internal ps (seedD seed) (seedZ seed)).1 ∧
-        dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z =
-          (KeyGen_internal ps (seedD seed) (seedZ seed)).2 ∧
-        EkHolds ps key.ek_pke (toVec _ key.ek_pke.bytes.val (ek_length ps key.ek_pke.bytes)) ⦄ := by
-  have hsl : seed.val.length = 64 := seed.property
-  unfold mid.mlkem.DecapKey.keygen_mitigated
-  simp only [hvk, bind_ok]
-  step as ⟨s, hs⟩
-  step as ⟨d1, z1, hdl, hzl, hdv, hzv⟩
-  have hzl' : z1.length = 32 := by rw [hzl]; show s.val.length - 32 = 32; rw [hs, Std.Array.val_to_slice, hsl]
-  rw [try_copy_eq 32#usize _ d1 hdl, try_copy_eq 32#usize _ z1 hzl']
-  simp only [core.result.Result.unwrap, low.ct.into_secret, bind_ok]
-  have hd : toVec 32 (Std.Array.from (n := 32#usize) d1.val hdl).val (Std.Array.property _) = seedD seed := by
-    apply toVec_congr
-    rw [Std.Array.from_val, hdv, hs, Std.Array.val_to_slice]
-    simp [sub]
-  have hz : toVec 32 (Std.Array.from (n := 32#usize) z1.val hzl').val (Std.Array.property _) = seedZ seed := by
-    apply toVec_congr
-    rw [Std.Array.from_val, hzv, hs, Std.Array.val_to_slice]
-    simp [sub, List.take_of_length_le, hsl]
-  step with kpke_keygen_fips hv h ps h8x P hP _ (by rw [hd]; exact hH) as ⟨ek, dk, hek, hdk, hk⟩
-  rw [hd] at hek hdk
-  refine ⟨hek, ?_, hk⟩
-  apply Vector.toList_inj.mp
-  unfold dkBytes
-  rw [toVec_toList, keygen_internal_snd, ← hdk, ← hek, ← hk.h_ek, ← hz]
-  unfold dkPke
-  simp only [bv, List.map_append, toVec_toList]
 
 /-- `decaps_mitigated`, which `Params::decaps` runs, is FIPS 203's
 `ML-KEM.Decaps_internal`, through rind's arithmetic, for a key whose

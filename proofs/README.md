@@ -2430,12 +2430,9 @@ for each parameter set on both targets, where rind's arithmetic runs:
 `ML-KEM.Encaps_internal` (Algorithm 17) and `DecapKey::decaps_rind` as
 `ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
 compare's axioms in `Rind/<Arch>/CtEqual.lean` and `ct_copy_spec`; and the
-entry points each `Params` method calls reach them: `keygen_mitigated_fips`
-(`ML-KEM.KeyGen_internal`, Algorithm 16, from the seed `d ‖ z`), where
-pyca/verified-garbage's key generation does not run (`vg_key_pair` finds
-none, as it always does on aarch64 and outside ML-KEM-768),
-`decaps_mitigated_fips`, for a key that holds its decoded form, as every key
-rind's key generation makes does, and, on every CPU, `encaps_mitigated_fips`
+entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
+for a key that holds its decoded form, as every key rind's arithmetic makes
+does, and, on every CPU, `encaps_mitigated_fips`
 and `MlKemKem.parse_mitigated_fips`, which accepts a key exactly when FIPS
 203's encapsulation key check (`Encaps.KeyCheck`, section 7.2) does. Where
 VG's encapsulation runs, for ML-KEM-768 on every x86_64 CPU and on aarch64
@@ -2459,7 +2456,21 @@ module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does; and
 FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions sample
 the matrix before they check the hash, so they assume `Halts` too.
 `encode_spec` states that `DecapKey::encode`, which `as_bytes` runs, writes
-`dkPKE ‖ ek ‖ H(ek) ‖ z`.
+`dkPKE ‖ ek ‖ H(ek) ‖ z`. Key generation and decapsulation, which
+`DecapKey::decode` serves, are here too, on every CPU whose check for VG's
+`KeyPair` returns: `MlKemDecapKey.keygen_mitigated_fips` states
+`keygen_mitigated` as `ML-KEM.KeyGen_internal` (Algorithm 16, from the seed
+`d ‖ z`), through VG's key generation where it runs, for ML-KEM-768 on x86_64
+with AVX-512, whose key `decode … false` splits into fields with no decoded
+form (`decode_any_spec`), and through rind's arithmetic elsewhere or where
+VG's `SampleNTT` reaches its bound. `decaps_undecoded_fips` states
+`decaps_mitigated` of a key without its decoded form as
+`ML-KEM.Decaps_internal` on its encoding: through VG's decapsulation where it
+runs, and otherwise through `decode … true` and rind's arithmetic, assuming
+`Halts` for the key's matrix. Both compose VG's contracts with
+`keyGenInternal_eq` and `decapsInternal_eq`. `decaps_parsed_fips` covers
+either kind of key that holds `dk` (`DkHolds`, whose encapsulation key holds
+its decoded form or none, `EkHas`).
 
 Aeneas does not translate the layer above those entry points: `high::kem`'s
 `Algorithm` trait and generic keys, and `mid::mlkem`'s `FixedArray`, `Vector`,
@@ -2472,19 +2483,18 @@ quote and that no translated function calls a `Params` method.
 proves the API over it on both targets, for each set's impl (`params ps`):
 `DecapsulationKey::from_seed`, `generate`, and `new` return a key that holds
 the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
-`ML-KEM.Decaps` on it (`decapsulate_fips`), with AVX2 on x86_64 (`Simd`). Key
-generation also assumes pyca/verified-garbage's does not run
-(`NoVgKeyPairFor`: outside ML-KEM-768, or where `NoVgKeyPair`, whose check
-each target's `MlKemLayout` names, holds), as it does on x86_64 with AVX-512
-and never does on aarch64 (`noVgKeyPair`). The public key such a key holds
+`ML-KEM.Decaps` on it (`decapsulate_fips`), with AVX2 on x86_64 (`Simd`), on
+every CPU whose check for pyca/verified-garbage's key generation and
+decapsulation returns (`VgKeyPairChecks`), through VG's routines where they
+run. Decapsulating a key VG generated, which holds no decoded form, assumes
+`Halts` for its matrix, which rind's fallback samples. The public key such a key holds
 keeps its bytes and hash, and its decoded form only where VG's encapsulation
 does not run: `DecapKey::encapsulation_key` drops it where VG encapsulates,
 and decapsulation reads only the key's own. `EncapsulationKey::new`,
 `encapsulate`, and `Message::encapsulate` are the encapsulation key check and
 `ML-KEM.Encaps` on every CPU whose VG check returns (`VgEncapsChecks`), for
 each parameter set; a key VG's check parsed holds neither its hash nor its
-decoded form (`EkHas`). VG's key generation and decapsulation on x86_64 with
-AVX-512 are [its quest](/quest/m4/verified/mlkem-vg.md)'s remaining step.
+decoded form (`EkHas`).
 
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:
 `ByteEncode_bit`, `ByteDecode_get`, and `SamplePolyCBD_get` give each bit or

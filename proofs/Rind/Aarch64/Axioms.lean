@@ -3219,26 +3219,6 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlKemKem.decaps_rind_fips
 
-/-- info: 'rind.aarch64.MlKemKem.keygen_mitigated_fips' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha3_keccak2_f1600_spec,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak4_f1600_spec,
- sha3_keccak_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_basemul_k2_axiom,
- MlKemRoutines.mlkem_basemul_k3_axiom,
- MlKemRoutines.mlkem_basemul_k4_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_reduce_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
- MlKemRoutines.mlkem_tobytes_axiom,
- MlKemRoutines.mlkem_tomont_axiom] -/
-#guard_msgs in
-#print axioms MlKemKem.keygen_mitigated_fips
-
 /-- info: 'rind.aarch64.MlKemKem.decaps_mitigated_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -3331,6 +3311,51 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlKemDecapKey.parse_mitigated_fips
 
+/-- info: 'rind.aarch64.MlKemDecapKey.keygen_mitigated_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_tobytes_axiom,
+ MlKemRoutines.mlkem_tomont_axiom] -/
+#guard_msgs in
+#print axioms MlKemDecapKey.keygen_mitigated_fips
+
+/-- info: 'rind.aarch64.MlKemDecapKey.decaps_undecoded_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
+ MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
+ MlKemRoutines.mlkem_intt_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
+#guard_msgs in
+#print axioms MlKemDecapKey.decaps_undecoded_fips
+
 /-- info: 'rind.aarch64.MlKemDecapKey.decaps_parsed_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -3351,7 +3376,8 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_reduce_axiom] -/
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.decaps_parsed_fips
 
@@ -3419,7 +3445,8 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_reduce_axiom] -/
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
 #guard_msgs in
 #print axioms MlKemApi.decapsulate_fips
 
