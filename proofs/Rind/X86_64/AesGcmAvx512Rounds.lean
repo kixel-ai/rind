@@ -44,6 +44,15 @@ private theorem zlane_setZH (s : G) (r : HReg) (a b c d : Quad32) (v : XReg) (i 
 private theorem lane_setZH (s : G) (r : HReg) (a b c d : Quad32) (v : XReg) (i : Nat) :
     (s.setZH r a b c d).lane v i = s.lane v i := by rfl
 
+/-- A VEX-encoded 128-bit write zeroes every lane above the first. -/
+theorem zlane_setV_128_hi (g : G) (r : XReg) (x y : Quad32) (i : Nat) (h1 : 1 ≤ i) :
+    (g.setV .l128 r x y).zlane r i = 0 := by
+  unfold State.zlane State.lane State.setV
+  by_cases h2 : i < 2
+  · simp [h2, show i ≠ 0 by omega]
+  · simp only [h2, ite_false, ite_true]
+    apply BitVec.eq_of_getLsbD_eq; intro k hk; simp
+
 private theorem shuffle_counter (x : Quad32) : ZBinOp.vpshufb.sse.eval x counterMask = reverseBytesQuad32 x :=
   vaes.pshufb_bswap x
 
@@ -68,6 +77,7 @@ theorem setup (ENC : Bool) (s : S)
       out.vg.gpr .rsi = s.vg.gpr .rdi ∧ out.vg.gpr .r11 = s.vg.gpr .rcx + s.vg.gpr .rsi * 4 + 96 ∧
       (∀ r, r ≠ .r12 → r ≠ .r10 → r ≠ .rsi → r ≠ .r11 → out.vg.gpr r = s.vg.gpr r) ∧
       out.vg.zlane .xmm10 0 = reverseBytesQuad32 (s.vg.mem.readW (s.vg.gpr .r8 + 16) 128) ∧
+      (∀ i, 1 ≤ i → i < 4 → out.vg.zlane .xmm10 i = 0) ∧
       (∀ i < 4, out.vg.zlane .xmm8 i = counterMask ∧ out.vg.vz (.hi .xmm31) i = gfv ∧
         out.vg.zlane .xmm11 i = 0#96 ++ 4#32 ∧
         out.vg.zlane .xmm12 i = inc32 (reverseBytesQuad32 (s.vg.mem.readW (s.vg.gpr .r8) 128)) i ∧
@@ -93,13 +103,18 @@ theorem setup (ENC : Bool) (s : S)
       (setZH_frame _ _ _ _ _ _).2.1, (setZH_frame _ _ _ _ _ _).2.2.1, (setZH_frame _ _ _ _ _ _).2.2.2,
       hs, hc, hk, hl, ite_true]
     rfl
-  · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, rfl, rfl⟩
+  · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, rfl, rfl⟩
     · intro r h12 h10 hsi h11
       simp only [gpr_arithFlags, gpr_setReg, vexec_gpr, setV_gpr, setZ_gpr, zvexec_gpr,
         (setZH_frame _ _ _ _ _ _).1, h12, h10, hsi, h11, ↓reduceIte]
     · zlanes [zlane_arithFlags, zlane_setReg, Rind.X86_64.ZVOp.exec, zlane_setZH, lane_setZH,
         counterMask, vaes.pshufb_bswap]
       rfl
+    · intro i h₁ h₄
+      interval_cases i <;>
+        zlanes [zlane_arithFlags, zlane_setReg, Rind.X86_64.ZVOp.exec, zlane_setZH, lane_setZH,
+          zlane_setV_128_hi _ _ _ _ 1 (by decide), zlane_setV_128_hi _ _ _ _ 2 (by decide),
+          zlane_setV_128_hi _ _ _ _ 3 (by decide)]
     · intro i hi
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
       case refine_2 =>

@@ -3007,6 +3007,21 @@ loop for all three key sizes (`main_body`): the counter vectors, the
 key-length round prefix, the interleaved part, and the last round, which
 writes the sixteen GCTR blocks over the input, advances both pointers, and
 compares the remaining length with 256.
+`Rind/X86_64/AesGcmAvx512Passes.lean` runs that pass until fewer than 256
+bytes remain (`main_passes`): after `t` passes the first `4 t` vectors hold
+their GCTR output, and GHASH has absorbed every vector but, when
+encrypting, the last pass's four, which wait in `xmm4` to `xmm7`.
+`Rind/X86_64/AesGcmAvx512Main.lean` composes either kernel's bulk phase
+from the entry block's result (`dec_bulk`, `enc_bulk`): the loads of the
+powers and round keys, the encrypting kernel's first batch and its GHASH of
+the last ciphertext (`enc_last`), and the main loop.
+`Rind/X86_64/AesGcmAvx512Update.lean` proves both whole AVX-512 kernels from
+the call (`update`): the entry block, the bulk phase, the remainder
+(`rest`), and the epilogue leave each of the buffer's bytes XORed with GCTR's
+keystream from the counter block at `r8`, the accumulator after it GHASH
+over the buffer's blocks, the last zero-padded, from its old value, the rest
+of memory but the stack slot unchanged, and the registers the System V ABI
+makes the callee keep.
 `Rind/X86_64/VaesUpdateAbi.lean` proves the common stack save and each
 epilogue's accumulator store and stack restore.
 `Rind/X86_64/AesGcmAvx2Bulk.lean` proves the interleaved part of both AVX2
