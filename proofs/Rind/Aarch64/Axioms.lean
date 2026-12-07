@@ -169,7 +169,11 @@ impl is (`Consts`, `IsBytes`), since Aeneas cannot translate it, and that the
 multilane hash glue, which Aeneas cannot translate either, is its models in
 `Rind.Aarch64.SlhDsaGlue` (`Glue`), which `admin/prove` quote-checks against
 the Rust. The random draws `KeyPair::generate` and `KeyPair::sign` take are
-hypotheses, outside the functional spec.
+hypotheses, outside the functional spec. Without the SHA-512 instructions, the
+SHA2 sets of security categories 3 and 5, which hash with SHA-512, rest on
+`compress_nohw_spec`, which leaves out its NSym proof's premise that the input
+is 8-byte aligned, and no proof shows rind's calls meet it
+(https://github.com/kixel-ai/rind/issues/1559).
 A change here is a change to the trust base.
 -/
 
