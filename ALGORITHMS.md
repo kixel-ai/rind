@@ -1403,9 +1403,9 @@ or level on one of the two chips.
 [`proofs/`](proofs/README.md) restates VG's theorems for its SVE2 and NEON
 routines as axioms and proves rind's AEAD API around them, so VG's code
 earns the ✓ wherever it runs. It proves rind's copy of aws-lc's NEON routine
-too, in Lean against RFC 8439, for the Linux build's bytes, so the ✓ covers
-every length on Linux; Apple's build of the copy differs, so on macOS only
-VG's lengths earn it.
+too, in Lean against RFC 8439, for the Linux build's bytes, which
+`admin/apple-bytes` checks Apple's build holds in any layout, so the ✓
+covers every length on Linux and macOS.
 
 Elsewhere, 32-bit `arm` runs ChaCha20 on aws-lc's `chacha-armv4` assembly,
 switching from its integer routine to its NEON one at 192 bytes as aws-lc

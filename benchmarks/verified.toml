@@ -111,9 +111,9 @@
 # pyca/verified-garbage's one pass, whose Lean proofs `proofs/` imports, under glue it proves. Without
 # SVE2, VG's NEON one pass runs at the lengths where it outruns aws-lc's,
 # 1350 bytes and 16 KiB among them, and rind's copy of aws-lc's at the rest,
-# which `proofs/` proves in Lean, so every row earns the ✓ on Linux, where
-# that copy's bytes are checked, and on macOS the 1350-byte and 16 KiB rows,
-# which run only VG's code. On armv7, ChaCha20-Poly1305 and
+# which `proofs/` proves in Lean, so every row earns the ✓, on macOS too,
+# where `admin/apple-bytes` checks Apple's build holds that copy's proven
+# bytes. On armv7, ChaCha20-Poly1305 and
 # XChaCha20-Poly1305 run aws-lc's ChaCha20 and, with NEON, its Poly1305
 # routines, which rind's HOL Light proofs cover, or HACL*'s streaming
 # Poly1305 without it, under glue `proofs/` proves. Every other rind
