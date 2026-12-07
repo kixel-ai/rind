@@ -1,4 +1,4 @@
-// Copyright (c) 2016-2021 isis agora lovecruft
+// Copyright (c) 2016-2021 isis lovecruft
 // Copyright (c) 2016-2019 Henry de Valence
 // SPDX-License-Identifier: BSD-3-Clause
 
