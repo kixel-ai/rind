@@ -81,10 +81,6 @@ const AEADS: [(Option<&Aead>, AeadAlgorithm); 4] = [
 #[derive(Arbitrary, Debug)]
 struct Input {
     suite: u8,
-    kdf: u8,
-    aead: u8,
-    context: Vec<u8>,
-    len: u16,
     ikm: Vec<u8>,
     info: Vec<u8>,
     aad: Vec<u8>,
@@ -92,6 +88,12 @@ struct Input {
     enc: edit::Edit,
     ciphertext: edit::Edit,
     peer: Vec<u8>,
+    // Only the post-quantum arms read these, after the fields the DHKEMs'
+    // saved corpus decodes.
+    kdf: u8,
+    aead: u8,
+    context: Vec<u8>,
+    len: u16,
     public_key: edit::Edit,
 }
 
@@ -227,68 +229,61 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
         f(&mut out).map(|()| out)
     };
 
-    // Their sender to our recipient, with `enc` and the ciphertext tampered
-    // with or not: both refuse, or both agree on the plaintext and exports.
+    // The plaintext and the export rind's recipient gives, each refused or
+    // given, as an implicitly rejected ciphertext gives both sides the same
+    // unrelated key. `None` is a refused setup.
+    let ours_of = |enc: &[u8], ciphertext: &[u8]| match aead {
+        Some(aead) => {
+            let mut recipient =
+                Recipient::new(Suite { kdf, aead }, &private_key, enc, info).ok()?;
+            let mut in_out = ciphertext.to_vec();
+            let opened = recipient
+                .open_in_place(aad, &mut in_out)
+                .ok()
+                .map(|plaintext| plaintext.to_vec());
+            Some((
+                opened,
+                export(&mut |out| recipient.export(context, out)).ok(),
+            ))
+        }
+        None => {
+            let recipient = Exporter::recipient(kdf, &private_key, enc, info).ok()?;
+            Some((None, export(&mut |out| recipient.export(context, out)).ok()))
+        }
+    };
+
+    // Their sender to our recipient: the sealed message opens with their
+    // export, then, with `enc` and the ciphertext tampered with or not, both
+    // refuse, or both agree on the plaintext and export.
     let (enc, mut their_sender) = theirs
         .setup_sender(&their_public, info, None, None, None)
         .unwrap();
     let their_export = their_sender.export(context, len).unwrap();
     let sealed = aead.map(|_| their_sender.seal(aad, &input.plaintext).unwrap());
-    let mut enc = enc;
-    let mut ciphertext = sealed.clone().unwrap_or_default();
-    let changed = input.enc.apply(&mut enc) | input.ciphertext.apply(&mut ciphertext);
-    // The plaintext and the export, each refused or given, as an implicitly
-    // rejected ciphertext gives both sides the same unrelated key.
-    let mut ours_setup = true;
-    let ours = match aead {
-        Some(aead) => match Recipient::new(Suite { kdf, aead }, &private_key, &enc, info) {
-            Ok(mut recipient) => {
-                let mut in_out = ciphertext.clone();
-                let opened = recipient
-                    .open_in_place(aad, &mut in_out)
-                    .ok()
-                    .map(|plaintext| plaintext.to_vec());
-                (
-                    opened,
-                    export(&mut |out| recipient.export(context, out)).ok(),
-                )
-            }
-            Err(_) => {
-                ours_setup = false;
-                (None, None)
-            }
-        },
-        None => match Exporter::recipient(kdf, &private_key, &enc, info) {
-            Ok(recipient) => (None, export(&mut |out| recipient.export(context, out)).ok()),
-            Err(_) => {
-                ours_setup = false;
-                (None, None)
-            }
-        },
-    };
-    let mut their_receiver = theirs.setup_receiver(&enc, &their_private, info, None, None, None);
-    let theirs_out = match their_receiver.as_mut() {
-        Ok(receiver) => (
-            aead.and_then(|_| receiver.open(aad, &ciphertext).ok()),
-            receiver.export(context, len).ok(),
-        ),
-        Err(_) => (None, None),
-    };
+    let clean = ours_of(&enc, sealed.as_deref().unwrap_or_default());
     assert_eq!(
-        ours_setup,
-        their_receiver.is_ok(),
-        "setup disagrees on an enc of {} bytes",
-        enc.len()
+        clean,
+        Some((
+            sealed.as_ref().map(|_| input.plaintext.clone()),
+            Some(their_export)
+        ))
     );
-    if !changed {
-        assert_eq!(ours.0.is_some(), aead.is_some());
-        assert_eq!(
-            ours.0.as_ref().unwrap_or(&input.plaintext),
-            &input.plaintext
-        );
-        assert_eq!(ours.1.as_deref(), Some(&their_export[..]));
+    let mut ciphertext = sealed.unwrap_or_default();
+    let mut enc = enc;
+    let changed = input.enc.apply(&mut enc) | input.ciphertext.apply(&mut ciphertext);
+    // libcrux refuses an X-Wing share rind takes, so only the rest must agree.
+    if changed && !non_contributory(kem, &enc) {
+        let ours = ours_of(&enc, &ciphertext);
+        let mut their_receiver =
+            theirs.setup_receiver(&enc, &their_private, info, None, None, None);
+        let theirs_out = their_receiver.as_mut().ok().map(|receiver| {
+            (
+                aead.and_then(|_| receiver.open(aad, &ciphertext).ok()),
+                receiver.export(context, len).ok(),
+            )
+        });
+        assert_eq!(ours, theirs_out, "an enc of {} bytes", enc.len());
     }
-    assert_eq!(ours, theirs_out);
 
     // Theirs opens what ours seals.
     let (enc, our_export, sealed) = match aead {
@@ -312,41 +307,20 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
         .setup_receiver(enc.as_ref(), &their_private, info, None, None, None)
         .unwrap();
     assert_eq!(receiver.export(context, len).unwrap(), our_export);
-    if let Some(sealed) = sealed {
+    if let (Some(sealed), Some(aead)) = (sealed, aead) {
+        // Other AAD, with a receiver of each side that has opened nothing yet,
+        // so that the AAD alone fails the open.
+        let mut other = input.aad.clone();
+        other.push(0);
+        assert!(receiver.open(&other, &sealed).is_err());
+        let mut recipient =
+            Recipient::new(Suite { kdf, aead }, &private_key, enc.as_ref(), info).unwrap();
+        assert!(
+            recipient
+                .open_in_place(&other, &mut sealed.clone())
+                .is_err()
+        );
         assert_eq!(receiver.open(aad, &sealed).unwrap(), input.plaintext);
-
-        // A tampered AAD or ciphertext fails on both, never panics.
-        if !input.aad.is_empty() {
-            let mut other = input.aad.clone();
-            other[0] ^= 1;
-            assert!(receiver.open(&other, &sealed).is_err());
-        }
-    }
-
-    // Each of rind and hpke-rs opens what the other seals.
-    let (enc, mut their_sender) = theirs
-        .setup_sender(&their_public, info, None, None, None)
-        .unwrap();
-    let their_export = their_sender.export(context, len).unwrap();
-    match aead {
-        Some(aead) => {
-            let mut sealed = their_sender.seal(aad, &input.plaintext).unwrap();
-            let mut recipient =
-                Recipient::new(Suite { kdf, aead }, &private_key, &enc, info).unwrap();
-            let opened = recipient.open_in_place(aad, &mut sealed).unwrap();
-            assert_eq!(opened, &input.plaintext[..]);
-            assert_eq!(
-                export(&mut |out| recipient.export(context, out)).unwrap(),
-                their_export
-            );
-        }
-        None => {
-            let recipient = Exporter::recipient(kdf, &private_key, &enc, info).unwrap();
-            assert_eq!(
-                export(&mut |out| recipient.export(context, out)).unwrap(),
-                their_export
-            );
-        }
     }
 
     // Both take or refuse a peer's public key alike, a fuzzer-written one or
@@ -369,6 +343,22 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
                 None,
             )
             .is_ok();
-        assert_eq!(ours, theirs, "public key of {} bytes", peer.len());
+        if !non_contributory(kem, peer) {
+            assert_eq!(ours, theirs, "public key of {} bytes", peer.len());
+        }
     }
+}
+
+/// Whether `bytes` ends in an X25519 share that gives an all-zero output, as
+/// MLKEM768-X25519's encapsulated and public keys do. The draft takes it, as
+/// rind does, and libcrux refuses it, the policy difference
+/// `high::kem::xwing_non_contributory_shares` pins.
+fn non_contributory(kem: &Kem, bytes: &[u8]) -> bool {
+    let Some(share) = core::ptr::eq(kem, &MLKEM768_X25519)
+        .then(|| bytes.last_chunk::<32>())
+        .flatten()
+    else {
+        return false;
+    };
+    libcrux_curve25519::ecdh(&mut [0; 32], share, &[1; 32]).is_err()
 }
