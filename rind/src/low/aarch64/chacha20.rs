@@ -8,9 +8,9 @@
 //! time, then cifra's one block at a time in general-purpose registers;
 //! HACL*'s rounds in its place took 1.07x its time at 32 bytes on Neoverse
 //! N2. Both of VG's routines set up a 768-byte streaming state, which loses
-//! to rind's code below three blocks, and its NEON routine takes what
-//! follows its wide loops one block at a time, XORing byte by byte, which
-//! loses at some lengths past them.
+//! to rind's code on short buffers, below each routine's first range, and
+//! its NEON routine takes what follows its wide loops one block at a time,
+//! XORing byte by byte, which loses between its ranges.
 //!
 //! verified-garbage proves its routines correct and constant time in Lean,
 //! over its own models of the instructions, which `admin/prove vg`
