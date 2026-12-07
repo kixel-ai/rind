@@ -2995,7 +2995,16 @@ pass until fewer than 128 bytes remain (`passes`): after `t` passes the
 first `t` batches of the buffer hold their GCTR output, the rest their
 input, and GHASH has absorbed every batch but, when encrypting, the last.
 `first_batch` proves the encrypting kernel's first batch reaches the first
-pass's state, GHASH not yet begun.
+pass's state, GHASH not yet begun. `Rind/X86_64/AesGcmAvx2Main.lean`
+composes either kernel's bulk phase from the entry block's result (`bulk`),
+and `Rind/X86_64/AesGcmAvx2Rest.lean` the remainder after it (`rest`): four
+blocks if at least four remain, then the last one to three, and the
+reduction of the products held back. `Rind/X86_64/AesGcmAvx2Update.lean`
+proves both whole AVX2 kernels from the call (`update`): the buffer's blocks
+become their GCTR output from the counter block at `r8`, the accumulator
+after it GHASH over every block from its old value, the rest of memory but
+the stack slot is unchanged, and so are the registers the System V ABI makes
+the callee keep.
 [The VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers the full
 BoringSSL update contracts and their Rust composition.
 `Rind/S2nGcmAe.lean` proves s2n-bignum's SP 800-38D, `common/gcm.ml`, Vale's:

@@ -70,6 +70,7 @@ theorem setup (s : S)
       out.vg.gpr .rsi = s.vg.gpr .rdi ∧ out.vg.gpr .r11 = s.vg.gpr .rcx + s.vg.gpr .rsi * 4 + 96 ∧
       (∀ r, r ≠ .r12 → r ≠ .r10 → r ≠ .rsi → r ≠ .r11 → out.vg.gpr r = s.vg.gpr r) ∧
       out.vg.lane .xmm1 0 = reverseBytesQuad32 (s.vg.mem.readW (s.vg.gpr .r8 + 16) 128) ∧
+      out.vg.lane .xmm1 1 = 0 ∧
       (∀ i < 2, out.vg.lane .xmm0 i = counterMask ∧
         out.vg.lane .xmm9 i = s.vg.mem.readW (s.vg.gpr .rcx) 128 ∧
         out.vg.lane .xmm10 i = s.vg.mem.readW (s.vg.gpr .rcx + s.vg.gpr .rsi * 4 + 96) 128 ∧
@@ -89,11 +90,12 @@ theorem setup (s : S)
       State.load128, rd_setReg, wr_setReg, mem_setReg, vexec_rd, vexec_wr, vexec_mem,
       setV_rd, setV_wr, setV_mem, hs, hc, hk, hl, ite_true]
     rfl
-  · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, rfl, rfl⟩
+  · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, rfl, rfl⟩
     · intro r h12 h10 hsi h11
       simp only [gpr_arithFlags, gpr_setReg, vexec_gpr, setV_gpr, h12, h10, hsi, h11, ↓reduceIte]
     · lanes [lane_arithFlags, lane_setReg, counterMask, vaes.pshufb_bswap]
       rfl
+    · lanes [lane_arithFlags, lane_setReg]
     · intro i hi
       interval_cases i <;>
         lanes [lane_arithFlags, lane_setReg, initLo, initHi, counterMask, vaes.pshufb_bswap, true_and, and_true] <;>
