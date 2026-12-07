@@ -596,9 +596,6 @@ LOOSE = {
     ("x86_64", "mlkem_unpack", "RAX"),
     ("aarch64", "bignum_demont", "X12"),
     ("aarch64", "bignum_demont", "X13"),
-    ("aarch64", "bignum_demont_p384", "X11"),
-    ("aarch64", "bignum_demont_p384", "X12"),
-    ("aarch64", "bignum_madd_n25519", "X17"),
 }
 
 

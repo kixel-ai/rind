@@ -378,6 +378,8 @@ if __name__ == "__main__":
                 ("inout", "x.as_ptr() => _"),
             ],
             rust_decl="fn bignum_demont_p384(z: &mut [u64; 6], x: &[u64; 6])",
+            # The AArch64 core theorem's frame permits both registers.
+            extra_clobbers=("x11", "x12"),
         )
         parse_file(input, d)
 
