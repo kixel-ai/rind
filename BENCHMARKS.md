@@ -11,7 +11,7 @@ How long rind and the usual Rust crypto libraries take for the same operations, 
 | `nixos` | AMD Ryzen 9 5900XT 16-Core Processor | NixOS 26.11 (Zokor) (Linux 6.18.63) | 2026-12-03 at [`8008a074`](https://github.com/kixel-ai/rind/commit/8008a074467d4950efb9df19c28b32ad43160244) |
 | `desktop` | Intel(R) Core(TM) Ultra 7 270K Plus | Ubuntu 26.04.1 LTS (Linux 7.0.0-44-generic) | 2026-12-05 at [`208eab19`](https://github.com/kixel-ai/rind/commit/208eab198474e5f2d59a80acb3228789fbbb9bd4) |
 | `fedora` | AMD Ryzen 9 9950X 16-Core Processor | Fedora Linux 45 (Workstation Edition) (Linux 7.3.3-300.fc45.x86_64) | 2026-12-03 at [`8008a074`](https://github.com/kixel-ai/rind/commit/8008a074467d4950efb9df19c28b32ad43160244) |
-| `kixtop` | Apple M4 | macOS 26.6.2 (25.6.0) | 2026-11-26 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656d89bd9ade57720e72802fd6096b8b2bcdc82) |
+| `kixtop` | Apple M4 | macOS 26.6.2 (25.6.0) | 2026-12-07 at [`f5a6f478`](https://github.com/kixel-ai/rind/commit/f5a6f47848a47f9492b63955ccf16ba648b544e8) |
 | `mini` | Apple M5 Pro | macOS 27.2.1 (27.2.0) | 2026-12-03 at [`8008a074`](https://github.com/kixel-ai/rind/commit/8008a074467d4950efb9df19c28b32ad43160244) |
 
 Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host runs `admin/bench-report` only when idle. A host that CI runners and agent sessions keep busy runs it on cores it keeps that work off for the timing: on Linux two whole cores, or on a hybrid Intel CPU two of each type, timed in a pass each, and on macOS the fastest cores, by moving the work into the background band. The work then shares only the caches and power budget, and the host times no every-logical-CPU rows and no build cost.
@@ -19,8 +19,6 @@ Each host builds with the pinned toolchain in the Nix dev shell. A dedicated hos
 ## Methodology
 
 Each host lists the report's rows by running each of `rind-bench`'s once, then times them with [swole](https://github.com/kixel-ai/swole), which `flake.nix` pins, as `swole_args` in its `benchmarks/data/<host>.json` records: `swole bench` runs each row in a process of its own, in samples of as many calls as fill a millisecond, for a second and ten samples at least, and takes the samples' median time a call.
-
-A host whose record holds `criterion_args` instead was timed with criterion, before `rind-bench` moved to swole: `kixtop`.
 
 On aarch64, every rind row except those marked *DIT set per call* holds a `rind::cpu::Dit::hold()` guard across its calls (`Dit` in `rind-bench/benches/common/mod.rs`), so it pays for turning DIT on and off once, as a caller holding the guard around a batch of calls does. A caller holding none pays it on every call: the rows marked *DIT set per call* time rind that way. On x86_64 the guard does nothing, and no other library sets DIT.
 
@@ -38,8 +36,8 @@ The versions of each library's crates that `rind-bench` built, from `Cargo.lock`
 
 | Library | Crate | Version |
 |---|---|---|
-| rind | `rind` | 0.4.0 on `nixos`, `fedora`, `mini`; 0.5.0 on `desktop`; 0.3.2 on `kixtop` |
-| rind | `rind-rustls` | 0.23.4 on `nixos`, `fedora`, `kixtop`, `mini`; 0.23.5 on `desktop` |
+| rind | `rind` | 0.4.0 on `nixos`, `fedora`, `mini`; 0.5.0 on `desktop`, `kixtop` |
+| rind | `rind-rustls` | 0.23.4 on `nixos`, `fedora`, `mini`; 0.23.5 on `desktop`, `kixtop` |
 | aws-lc-rs | `aws-lc-rs` | 1.19.0 |
 | aws-lc-rs | `aws-lc-sys` | 0.47.0 |
 | ring | `ring` | 0.17.14 |
@@ -55,11 +53,11 @@ The versions of each library's crates that `rind-bench` built, from `Cargo.lock`
 | RustCrypto + dalek | `rsa` | 0.10.0 |
 | RustCrypto + dalek | `ml-dsa` | 0.1.2 |
 | RustCrypto + dalek | `ml-kem` | 0.3.4 |
-| RustCrypto + dalek | `x-wing` | 0.1.1 on `nixos`, `desktop`, `fedora`, `mini` |
+| RustCrypto + dalek | `x-wing` | 0.1.1 |
 | RustCrypto + dalek | `ed25519-dalek` | 3.0.0 |
 | RustCrypto + dalek | `x25519-dalek` | 3.0.0 |
 | RustCrypto + dalek | `hpke` | 0.15.1 |
-| RustCrypto + dalek | `blind-rsa-signatures` | 0.19.0 (rind's fork in `thirdparty/blind-rsa-signatures`) on `nixos`, `desktop`, `fedora`, `mini`; 0.18.0 (rind's fork in `thirdparty/blind-rsa-signatures`) on `kixtop` |
+| RustCrypto + dalek | `blind-rsa-signatures` | 0.19.0 (rind's fork in `thirdparty/blind-rsa-signatures`) |
 | RustCrypto + dalek | `voprf` | 0.6.0-pre.2 |
 | RustCrypto + dalek | `vrf-rfc9381` | 0.0.7 |
 | RustCrypto + dalek | `spake2plus` | 0.1.0 |
@@ -70,23 +68,23 @@ The versions of each library's crates that `rind-bench` built, from `Cargo.lock`
 | libcrux | `libcrux-aes` | 0.0.10 |
 | libcrux | `libcrux-chacha20poly1305` | 0.0.10 |
 | libcrux | `libcrux-ecdh` | 0.0.9 |
-| libcrux | `libcrux-ecdsa` | 0.0.10 on `nixos`, `desktop`, `fedora`, `mini`; 0.0.9 on `kixtop` |
+| libcrux | `libcrux-ecdsa` | 0.0.10 |
 | libcrux | `libcrux-ed25519` | 0.0.10 |
 | libcrux | `libcrux-hkdf` | 0.0.9 |
 | libcrux | `libcrux-hmac` | 0.0.9 |
-| libcrux | `libcrux-kem` | 0.0.10 on `nixos`, `desktop`, `fedora`, `mini` |
+| libcrux | `libcrux-kem` | 0.0.10 |
 | libcrux | `libcrux-ml-dsa` | 0.0.11 |
 | libcrux | `libcrux-ml-kem` | 0.0.11 |
 | libcrux | `libcrux-rsa` | 0.0.9 |
 | libcrux | `libcrux-sha2` | 0.0.9 |
 | libcrux | `libcrux-sha3` | 0.0.11 |
-| libcrux | `hpke-rs` | 0.8.1 on `nixos`, `desktop`, `fedora`, `mini`; 0.8.0 on `kixtop` |
-| libcrux | `hpke-rs-libcrux` | 0.8.1 on `nixos`, `desktop`, `fedora`, `mini`; 0.8.0 on `kixtop` |
+| libcrux | `hpke-rs` | 0.8.1 |
+| libcrux | `hpke-rs-libcrux` | 0.8.1 |
 | OpenSSL | `openssl` | 0.10.82 |
 | OpenSSL | `openssl-sys` | 0.9.118 |
 | OpenSSL | `rustls-openssl` | 0.4.2 |
 | OpenSSL | linked library | OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026) |
-| verified-garbage | `verified-garbage` | 0.0.0 (0aa40d6c) on `nixos`, `fedora`, `kixtop`, `mini`; 0.0.0 (7768cb5e) on `desktop` |
+| verified-garbage | `verified-garbage` | 0.0.0 (0aa40d6c) on `nixos`, `fedora`, `mini`; 0.0.0 (7768cb5e) on `desktop`, `kixtop` |
 | rustls | `rustls` | 0.23.46 |
 
 ## Speed
@@ -728,173 +726,171 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 
 ### `kixtop`: Apple M4
 
-Measured 2026-11-26 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656d89bd9ade57720e72802fd6096b8b2bcdc82), on macOS 26.6.2 (25.6.0) with rustc 1.98.1 (48a229cea 2026-09-01).
+Measured 2026-12-07 at [`f5a6f478`](https://github.com/kixel-ai/rind/commit/f5a6f47848a47f9492b63955ccf16ba648b544e8), on macOS 26.6.2 (25.6.0) with rustc 1.98.1 (48a229cea 2026-09-01).
 
 The maintainer's MacBook Air, in daily use. Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` across calls, as MoQ does, so the rustls rows run rustls' own code with DIT on too. On every logical CPU, rind-rustls's handshakes gain less than aws-lc-rs's from the 6 efficiency cores: more of their time is multiplication-heavy assembly, which those cores run at 34-45% of a performance core's speed. The Air has no fan, so its performance cores slow within a minute there, giving those cores a larger share.
 
-Not timed on `kixtop`: P-256 ECDSA key load, PKCS#8, P-256 ECDSA key load, SEC 1, HMAC-SHA384, 64 B, HMAC-SHA384, 1350 B, HMAC-SHA512, 64 B, HMAC-SHA512, 1350 B, HKDF-SHA384 extract and expand, HKDF-SHA384 expand, HKDF-SHA512 extract and expand, HKDF-SHA512 expand, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate, ML-DSA-87 key generation, ML-DSA-87 sign, ML-DSA-87 verify, ML-DSA-87 load and verify, ML-DSA-44 key generation, ML-DSA-44 sign, ML-DSA-44 verify, ML-DSA-44 load and verify, P-384 ECDSA key load, PKCS#8, P-384 ECDSA key load, SEC 1.
+rind-rustls on all 10 logical CPUs runs full handshakes at 4.5 times and resumed handshakes at 4.3 times its one-thread rate.
 
-rind-rustls on all 10 logical CPUs runs full handshakes at 5.1 times and resumed handshakes at 4.8 times its one-thread rate.
-
-Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 33 ns to 81 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
+Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 39 ns to 80 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
 
 <details>
 <summary>Times on kixtop</summary>
 
 | Operation | rind | aws-lc-rs | ring | RustCrypto + dalek | graviola | libcrux | OpenSSL | verified-garbage |
 |---|---|---|---|---|---|---|---|---|
-| full handshake, X25519MLKEM768 | 151.71 µs | 214.08 µs | - | - | 181.93 µs | - | 457.13 µs | - |
-| full handshake, X25519 | 132.14 µs | 184.85 µs | 187.68 µs | - | 159.77 µs | - | 373.76 µs | - |
-| full handshake, P-256 | 152.08 µs | 207.05 µs | 202.21 µs | - | 192.16 µs | - | 403.59 µs | - |
-| full handshake, Ed25519 certificate | 119.09 µs | 152.10 µs | 156.04 µs | - | 123.71 µs | - | 381.25 µs | - |
-| full handshake, RSA-2048 certificate | 362.88 µs | 409.10 µs | 449.13 µs | - | 684.19 µs | - | 640.64 µs | - |
-| resumed handshake, X25519 | 58.39 µs | 91.30 µs | 87.70 µs | - | 61.84 µs | - | 255.04 µs | - |
-| full handshake, X25519, every logical CPU | 26.03 µs | 34.49 µs | 35.34 µs | - | 30.73 µs | - | 133.04 µs | - |
-| resumed handshake, X25519, every logical CPU | 12.19 µs | 18.09 µs | 18.02 µs | - | 12.61 µs | - | 188.21 µs | - |
-| 1 MB transfer, AES-128-GCM | 306.09 µs | 307.76 µs | 375.83 µs | - | 324.94 µs | - | 339.59 µs | - |
-| 1 MB transfer, AES-256-GCM | 342.62 µs | 346.87 µs | 392.30 µs | - | 399.11 µs | - | 375.42 µs | - |
-| 1 MB transfer, ChaCha20-Poly1305 | 830.25 µs | 1.12 ms | 1.13 ms | - | 1.82 ms | - | 1.11 ms | - |
-| one record, AES-128-GCM, 64 B | 161 ns | 262 ns | 249 ns | - | 322 ns | - | 569 ns | - |
-| one record, AES-128-GCM, 256 B | 243 ns | 327 ns | 316 ns | - | 347 ns | - | 637 ns | - |
-| one record, AES-128-GCM, 1 KB | 448 ns | 509 ns | 554 ns | - | 548 ns | - | 826 ns | - |
-| one record, ChaCha20-Poly1305, 64 B | 466 ns | 486 ns | 456 ns | - | 672 ns | - | 935 ns | - |
-| one record, ChaCha20-Poly1305, 256 B | 726 ns | 746 ns | 717 ns | - | 910 ns | - | 1.13 µs | - |
-| one record, ChaCha20-Poly1305, 1 KB | 1.28 µs | 1.55 µs | 1.54 µs | - | 2.16 µs | - | 1.81 µs | - |
-| AES-128-GCM seal, 32 B | 9 ns ✓ | 50 ns | 47 ns | 24 ns | 79 ns | 53 ns | 68 ns | 93 ns |
-| AES-128-GCM seal, 1350 B | 164 ns ✓ | 181 ns | 215 ns | 213 ns | 217 ns | 631 ns | 198 ns | 230 ns |
-| AES-128-GCM seal, 16 KB | 1.43 µs ✓ | 1.48 µs | 1.95 µs | 2.35 µs | 1.61 µs | 7.03 µs | 1.52 µs | 1.57 µs |
-| AES-128-GCM open, 32 B | 12 ns ✓ | 47 ns | 39 ns | 28 ns | 85 ns | 64 ns | 66 ns | 91 ns |
-| AES-128-GCM open, 1350 B | 169 ns ✓ | 195 ns | 246 ns | 233 ns | 228 ns | 631 ns | 198 ns | 239 ns |
-| AES-128-GCM open, 16 KB | 1.55 µs ✓ | 1.58 µs | 2.17 µs | 2.48 µs | 1.70 µs | 7.10 µs | 1.66 µs | 1.69 µs |
-| AES-256-GCM seal, 32 B | 10 ns ✓ | 54 ns | 50 ns | 25 ns | 78 ns | 53 ns | 67 ns | 90 ns |
-| AES-256-GCM seal, 1350 B | 190 ns ✓ | 205 ns | 222 ns | 243 ns | 261 ns | 644 ns | 220 ns | 251 ns |
-| AES-256-GCM seal, 16 KB | 1.69 µs ✓ | 1.73 µs | 2.08 µs | 2.69 µs | 2.17 µs | 7.19 µs | 1.78 µs | 1.83 µs |
-| AES-256-GCM open, 32 B | 13 ns ✓ | 49 ns | 40 ns | 40 ns | 85 ns | 67 ns | 67 ns | 91 ns |
-| AES-256-GCM open, 1350 B | 191 ns ✓ | 217 ns | 251 ns | 267 ns | 264 ns | 668 ns | 225 ns | 260 ns |
-| AES-256-GCM open, 16 KB | 1.81 µs ✓ | 1.83 µs | 2.24 µs | 2.87 µs | 2.18 µs | 7.38 µs | 1.92 µs | 1.96 µs |
-| ChaCha20-Poly1305 seal, 32 B | 154 ns ◐ | 162 ns | 148 ns | 368 ns | 197 ns | 170 ns ✓ | 219 ns | 196 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 720 ns ✓ | 769 ns | 749 ns | 1.81 µs | 1.24 µs | 1.97 µs ✓ | 845 ns | 753 ns |
-| ChaCha20-Poly1305 seal, 16 KB | 5.48 µs ✓ | 7.64 µs | 7.58 µs | 15.38 µs | 12.73 µs | 22.03 µs ✓ | 7.48 µs | 5.52 µs |
-| XChaCha20-Poly1305 seal, 32 B | 692 ns ◐ | 864 ns | - | 1.07 µs | 922 ns | 912 ns ◐ | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 1.26 µs ✓ | 1.50 µs | - | 2.49 µs | 1.95 µs | 2.74 µs ◐ | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 6.06 µs ✓ | 8.30 µs | - | 15.84 µs | 13.38 µs | 23.00 µs ◐ | - | - |
-| AES-128 header protection | 3 ns ✓ | 3 ns | 3 ns | - | - | - | - | 36 ns |
-| AES-256 header protection | 3 ns ✓ | 3 ns | 4 ns | - | - | - | - | 38 ns |
-| ChaCha20 header protection | 59 ns ✓ | 73 ns | 68 ns | - | - | - | - | 111 ns |
-| X25519 | 16.51 µs ✓ | 17.76 µs ◐ | 24.58 µs | 29.62 µs | 16.67 µs ◐ | 37.25 µs ✓ | 36.00 µs | 16.78 µs |
-| P-256 ECDH | 25.62 µs ✓ | 28.55 µs | 32.25 µs | 171.01 µs | 31.21 µs | 183.20 µs ✓ | 50.38 µs | 25.91 µs |
-| Ed25519 sign | 3.87 µs ✓ | 4.14 µs ◐ | 7.09 µs | 8.61 µs | 4.18 µs ◐ | 22.32 µs ✓ | 16.49 µs | 4.11 µs |
-| Ed25519 verify | 16.48 µs ✓ | 18.61 µs ◐ | 20.13 µs | 18.61 µs | 16.79 µs ◐ | 29.47 µs ✓ | 40.40 µs | 20.98 µs |
-| P-256 ECDSA sign | 6.87 µs ✓ | 11.32 µs | 11.01 µs | 36.93 µs | 8.80 µs | 67.38 µs ✓ | 12.45 µs | 6.65 µs |
-| P-256 ECDSA verify | 21.20 µs ✓ | 27.10 µs | 29.24 µs | 153.94 µs | 28.47 µs | 155.94 µs ✓ | - | 21.15 µs |
-| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | 41.81 µs | - |
-| P-256 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
-| P-256 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| SHA-256, 64 B | 37 ns ✓ | 71 ns | 45 ns | 38 ns | 36 ns | 228 ns ✓ | 163 ns | 40 ns |
-| SHA-256, 1350 B | 411 ns ✓ | 437 ns | 411 ns | 471 ns | 478 ns | 2.50 µs ✓ | 534 ns | 411 ns |
-| SHA-256, 16 KB | 4.88 µs ✓ | 4.89 µs | 4.86 µs | 5.66 µs | 5.77 µs | 29.17 µs ✓ | 5.00 µs | 4.87 µs |
-| SHA-512, 64 B | 68 ns ✓ | 108 ns ◐ | 87 ns | 86 ns | 175 ns | 143 ns ✓ | 212 ns | 81 ns |
-| SHA-512, 1350 B | 673 ns ✓ | 775 ns ◐ | 739 ns | 718 ns | 1.87 µs | 1.57 µs ✓ | 888 ns | 671 ns |
-| SHA-512, 16 KB | 7.77 µs ✓ | 8.76 µs ◐ | 8.77 µs | 8.51 µs | 21.75 µs | 18.42 µs ✓ | 8.81 µs | 7.85 µs |
-| SHA3-256, 64 B | 138 ns ✓ | 175 ns | - | 133 ns | - | 153 ns | - | 138 ns |
-| SHA3-256, 1350 B | 1.32 µs ✓ | 1.35 µs | - | 1.30 µs | - | 1.66 µs | - | 1.28 µs |
-| SHA3-256, 16 KB | 16.21 µs ✓ | 15.91 µs | - | 15.87 µs | - | 20.19 µs | - | 15.42 µs |
-| SHA3-512, 64 B | 141 ns ✓ | 174 ns | - | 141 ns | - | 177 ns | - | 139 ns |
-| SHA3-512, 1350 B | 2.54 µs ✓ | 2.52 µs | - | 2.42 µs | - | 3.20 µs | - | 2.43 µs |
-| SHA3-512, 16 KB | 30.46 µs ✓ | 30.41 µs | - | 29.02 µs | - | 38.45 µs | - | 28.87 µs |
-| HMAC-SHA256, 64 B | 104 ns ✓ | 261 ns | 144 ns | 127 ns | 133 ns | 572 ns ✓ | 2.14 µs | 225 ns |
-| HMAC-SHA256, 1350 B | 479 ns ✓ | 623 ns | 510 ns | 566 ns | 579 ns | 2.88 µs ✓ | 2.44 µs | 605 ns |
-| HMAC-SHA384, 64 B | - | - | - | - | - | - | - | - |
-| HMAC-SHA384, 1350 B | - | - | - | - | - | - | - | - |
-| HMAC-SHA512, 64 B | - | - | - | - | - | - | - | - |
-| HMAC-SHA512, 1350 B | - | - | - | - | - | - | - | - |
-| HKDF-SHA256 extract and expand | 227 ns ✓ | 335 ns | 282 ns | 247 ns | - | 941 ns ✓ | 2.19 µs | 378 ns |
-| HKDF-SHA256 expand | 70 ns ✓ | 155 ns | 119 ns | 75 ns | - | 482 ns ✓ | 1.59 µs | 253 ns |
-| HKDF-SHA384 extract and expand | - | - | - | - | - | - | - | - |
-| HKDF-SHA384 expand | - | - | - | - | - | - | - | - |
-| HKDF-SHA512 extract and expand | - | - | - | - | - | - | - | - |
-| HKDF-SHA512 expand | - | - | - | - | - | - | - | - |
-| RSA-2048 PKCS#1 sign | 275.89 µs | 285.22 µs | 323.70 µs | 1.12 ms | 562.13 µs | - | 340.97 µs | 282.99 µs |
-| RSA-2048 PKCS#1 verify | 8.13 µs | 9.52 µs | 11.03 µs | 31.48 µs | 18.52 µs | - | 16.66 µs | 7.84 µs |
-| RSA-2048 PSS sign | 276.04 µs | 285.79 µs | 323.66 µs | 1.11 ms | 558.34 µs | 4.49 ms ✓ | 342.06 µs | 287.52 µs |
-| RSA-2048 PSS verify | 8.37 µs | 9.98 µs | 11.45 µs | 39.40 µs | 19.05 µs | 299.08 µs ✓ | 17.57 µs | 8.47 µs |
-| ML-KEM-768 key generation | 6.39 µs ? | 7.47 µs | - | 26.92 µs | 6.14 µs | 11.96 µs | 25.08 µs | 5.21 µs |
-| ML-KEM-768 encapsulate | 4.80 µs | 8.04 µs | - | 27.71 µs | 6.42 µs | 9.53 µs | 23.78 µs | 4.99 µs |
-| ML-KEM-768 decapsulate | 4.17 µs ? | 7.69 µs | - | 33.95 µs | 4.03 µs | 9.68 µs | 24.38 µs | 5.21 µs |
-| ML-KEM-1024 key generation | 9.78 µs ? | 9.98 µs | - | - | - | 17.96 µs | - | - |
-| ML-KEM-1024 encapsulate | 9.27 µs ? | 10.69 µs | - | - | - | 13.63 µs | - | - |
-| ML-KEM-1024 decapsulate | 5.46 µs ? | 11.17 µs | - | - | - | 13.94 µs | - | - |
-| ML-KEM-512 key generation | 4.17 µs ? | 5.10 µs | - | - | - | 6.21 µs | - | - |
-| ML-KEM-512 encapsulate | 4.15 µs ? | 5.69 µs | - | - | - | 5.39 µs | - | - |
-| ML-KEM-512 decapsulate | 3.18 µs ? | 4.95 µs | - | - | - | 5.34 µs | - | - |
-| X-Wing key generation | - | - | - | - | - | - | - | - |
-| X-Wing encapsulate | - | - | - | - | - | - | - | - |
-| X-Wing decapsulate | - | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 22.42 µs ? | 23.83 µs | - | 132.92 µs | - | 46.74 µs | 82.37 µs | 21.16 µs |
-| ML-DSA-65 sign | 35.76 µs ? | 63.86 µs | - | 459.95 µs | - | 131.12 µs | 399.32 µs | 52.39 µs |
-| ML-DSA-65 verify | 4.10 µs ? | 20.24 µs | - | 50.72 µs | - | 36.03 µs | 73.41 µs | 17.39 µs |
-| ML-DSA-65 load and verify | 19.05 µs ? | 20.47 µs | - | 92.91 µs | - | 36.00 µs | 77.40 µs | - |
-| ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
-| ML-DSA-87 sign | - | - | - | - | - | - | - | - |
-| ML-DSA-87 verify | - | - | - | - | - | - | - | - |
-| ML-DSA-87 load and verify | - | - | - | - | - | - | - | - |
-| ML-DSA-44 key generation | - | - | - | - | - | - | - | - |
-| ML-DSA-44 sign | - | - | - | - | - | - | - | - |
-| ML-DSA-44 verify | - | - | - | - | - | - | - | - |
-| ML-DSA-44 load and verify | - | - | - | - | - | - | - | - |
-| P-384 ECDH | 88.36 µs ✓ | 104.93 µs | 413.80 µs | 494.74 µs | 153.40 µs | - | 282.46 µs | 96.73 µs |
-| P-384 ECDSA sign | 18.75 µs ✓ | 49.46 µs | 223.29 µs | 113.10 µs | 81.25 µs | - | 104.04 µs | 17.87 µs |
-| P-384 ECDSA verify | 82.49 µs ✓ | 112.87 µs | 397.33 µs | 430.60 µs | 153.23 µs | - | - | 82.39 µs |
-| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | 237.52 µs | - |
-| P-384 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
-| P-384 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| P-521 ECDH | 134.52 µs | 143.25 µs | - | 397.39 µs | - | - | 248.34 µs | 148.94 µs |
-| P-521 ECDSA sign | 35.99 µs | 84.27 µs | - | 81.39 µs | - | - | 132.52 µs | 49.07 µs |
-| P-521 ECDSA verify | 119.15 µs | 166.38 µs | - | 252.41 µs | - | - | - | 168.13 µs |
-| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | 254.86 µs | - |
-| HPKE X25519 sender setup | 17.82 µs | 20.87 µs | - | 39.46 µs | - | 44.15 µs | - | - |
-| HPKE X25519 recipient setup | 13.46 µs | 19.02 µs | - | 30.07 µs | - | 41.45 µs | - | - |
-| HPKE AES-128-GCM seal, 1350 B | 182 ns | 331 ns | - | 239 ns | - | 698 ns | - | - |
-| HPKE AES-128-GCM open, 1350 B | 151 ns | 312 ns | - | 226 ns | - | 752 ns | - | - |
-| Blind RSA-2048 blind | 34.65 µs | - | - | 302.58 µs | - | - | - | - |
-| Blind RSA-2048 sign | 273.82 µs | - | - | 1.10 ms | - | - | - | - |
-| Blind RSA-2048 finalize | 7.96 µs | - | - | 38.04 µs | - | - | - | - |
-| Blind RSA-2048 verify | 7.18 µs | - | - | 32.20 µs | - | - | - | - |
-| OPRF ristretto255 blind | 27.17 µs ✓ | - | - | 38.04 µs | - | - | - | - |
-| OPRF ristretto255 evaluate | 19.17 µs ✓ | - | - | 23.43 µs | - | - | - | - |
-| OPRF ristretto255 finalize | 19.98 µs ✓ | - | - | 31.41 µs | - | - | - | - |
-| VOPRF P-384 blind | 92.79 µs ✓ | - | - | 468.83 µs | - | - | - | - |
-| VOPRF P-384 evaluate | 318.61 µs ✓ | - | - | 2.00 ms | - | - | - | - |
-| VOPRF P-384 finalize | 462.60 µs ✓ | - | - | 2.77 ms | - | - | - | - |
-| ECVRF edwards25519 prove | 55.32 µs ✓ | - | - | 77.44 µs | - | - | - | - |
-| ECVRF edwards25519 verify | 68.58 µs ✓ | - | - | 84.43 µs | - | - | - | - |
-| ECVRF P-256 prove | 56.24 µs ✓ | - | - | 351.83 µs | - | - | - | - |
-| ECVRF P-256 verify | 76.71 µs | - | - | 476.87 µs | - | - | - | - |
-| SPAKE2+ P-256 prover share | 27.52 µs | - | - | 265.46 µs | - | - | - | - |
-| SPAKE2+ P-256 verifier share and confirmation | 92.14 µs | - | - | 671.86 µs | - | - | - | - |
-| SPAKE2+ P-256 prover confirmation and key | 64.39 µs | - | - | 398.36 µs | - | - | - | - |
-| SPAKE2+ P-256 verifier key | 20 ns | - | - | 46 ns | - | - | - | - |
-| Argon2id 16 MiB t=1 p=1 | 4.21 ms | - | - | 4.26 ms | - | - | 5.81 ms | - |
-| Argon2id 64 MiB t=3 p=4 | 66.44 ms | - | - | 66.27 ms | - | - | 84.56 ms | - |
-| SLH-DSA-SHA2-128s key generation | 7.56 ms | - | - | 12.20 ms | - | - | 17.10 ms | - |
-| SLH-DSA-SHA2-128s sign | 56.47 ms | - | - | 92.63 ms | - | - | 133.09 ms | - |
-| SLH-DSA-SHA2-128s verify | 67.26 µs | - | - | 89.80 µs | - | - | 130.30 µs | - |
-| SLH-DSA-SHA2-128f key generation | 119.62 µs | - | - | 191.14 µs | - | - | 279.02 µs | - |
-| SLH-DSA-SHA2-128f sign | 2.74 ms | - | - | 4.41 ms | - | - | 6.55 ms | - |
-| SLH-DSA-SHA2-128f verify | 189.41 µs | - | - | 275.70 µs | - | - | 383.28 µs | - |
-| SLH-DSA-SHAKE-128f key generation | 335.34 µs | - | - | 1.33 ms | - | - | 713.82 µs | - |
-| SLH-DSA-SHAKE-128f sign | 7.82 ms | - | - | 31.02 ms | - | - | 16.52 ms | - |
-| SLH-DSA-SHAKE-128f verify | 521.66 µs | - | - | 1.91 ms | - | - | 1.01 ms | - |
-| AES-128-GCM seal, 32 B, DIT set per call | 52 ns ✓ | - | - | - | - | - | - | - |
-| AES-128-GCM seal, 1350 B, DIT set per call | 203 ns ✓ | - | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 32 B, DIT set per call | 187 ns ◐ | - | - | - | - | - | - | - |
+| full handshake, X25519MLKEM768 | 147.84 µs | 212.07 µs | - | - | 180.71 µs | - | 454.32 µs | - |
+| full handshake, X25519 | 128.32 µs | 184.46 µs | 184.65 µs | - | 159.64 µs | - | 371.60 µs | - |
+| full handshake, P-256 | 148.36 µs | 206.60 µs | 200.07 µs | - | 190.96 µs | - | 395.48 µs | - |
+| full handshake, Ed25519 certificate | 107.62 µs | 151.28 µs | 154.58 µs | - | 123.03 µs | - | 380.33 µs | - |
+| full handshake, RSA-2048 certificate | 362.33 µs | 402.88 µs | 451.22 µs | - | 694.09 µs | - | 643.50 µs | - |
+| resumed handshake, X25519 | 55.13 µs | 92.10 µs | 87.35 µs | - | 61.59 µs | - | 253.03 µs | - |
+| full handshake, X25519, every logical CPU | 28.32 µs | 39.30 µs | 40.13 µs | - | 34.17 µs | - | 138.73 µs | - |
+| resumed handshake, X25519, every logical CPU | 12.94 µs | 21.57 µs | 19.50 µs | - | 14.05 µs | - | 150.90 µs | - |
+| 1 MB transfer, AES-128-GCM | 308.10 µs | 304.01 µs | 376.63 µs | - | 325.52 µs | - | 334.80 µs | - |
+| 1 MB transfer, AES-256-GCM | 342.14 µs | 354.91 µs | 385.93 µs | - | 408.09 µs | - | 382.25 µs | - |
+| 1 MB transfer, ChaCha20-Poly1305 | 821.31 µs | 1.10 ms | 1.10 ms | - | 1.80 ms | - | 1.10 ms | - |
+| one record, AES-128-GCM, 64 B | 164 ns | 258 ns | 249 ns | - | 322 ns | - | 592 ns | - |
+| one record, AES-128-GCM, 256 B | 243 ns | 320 ns | 315 ns | - | 347 ns | - | 665 ns | - |
+| one record, AES-128-GCM, 1 KB | 444 ns | 503 ns | 554 ns | - | 546 ns | - | 847 ns | - |
+| one record, ChaCha20-Poly1305, 64 B | 456 ns | 475 ns | 448 ns | - | 680 ns | - | 939 ns | - |
+| one record, ChaCha20-Poly1305, 256 B | 725 ns | 728 ns | 708 ns | - | 944 ns | - | 1.15 µs | - |
+| one record, ChaCha20-Poly1305, 1 KB | 1.33 µs | 1.57 µs | 1.54 µs | - | 2.18 µs | - | 1.87 µs | - |
+| AES-128-GCM seal, 32 B | 15 ns ✓ | 49 ns | 43 ns | 25 ns | 79 ns | 53 ns | 72 ns | 75 ns |
+| AES-128-GCM seal, 1350 B | 162 ns ✓ | 179 ns | 210 ns | 213 ns | 216 ns | 603 ns | 204 ns | 210 ns |
+| AES-128-GCM seal, 16 KB | 1.46 µs ✓ | 1.44 µs | 2.00 µs | 2.29 µs | 1.59 µs | 6.88 µs | 1.50 µs | 1.41 µs |
+| AES-128-GCM open, 32 B | 15 ns ✓ | 47 ns | 40 ns | 36 ns | 85 ns | 64 ns | 66 ns | 102 ns |
+| AES-128-GCM open, 1350 B | 167 ns ✓ | 192 ns | 244 ns | 235 ns | 226 ns | 638 ns | 199 ns | 238 ns |
+| AES-128-GCM open, 16 KB | 1.54 µs ✓ | 1.57 µs | 2.16 µs | 2.42 µs | 1.69 µs | 7.01 µs | 1.65 µs | 1.68 µs |
+| AES-256-GCM seal, 32 B | 16 ns ✓ | 52 ns | 45 ns | 25 ns | 81 ns | 55 ns | 69 ns | 75 ns |
+| AES-256-GCM seal, 1350 B | 187 ns ✓ | 205 ns | 216 ns | 238 ns | 262 ns | 647 ns | 222 ns | 233 ns |
+| AES-256-GCM seal, 16 KB | 1.70 µs ✓ | 1.73 µs | 2.01 µs | 2.64 µs | 2.16 µs | 7.23 µs | 1.76 µs | 1.70 µs |
+| AES-256-GCM open, 32 B | 15 ns ✓ | 49 ns | 41 ns | 30 ns | 85 ns | 65 ns | 70 ns | 94 ns |
+| AES-256-GCM open, 1350 B | 191 ns ✓ | 214 ns | 252 ns | 262 ns | 263 ns | 646 ns | 230 ns | 262 ns |
+| AES-256-GCM open, 16 KB | 1.80 µs ✓ | 1.82 µs | 2.23 µs | 2.79 µs | 2.18 µs | 7.12 µs | 1.96 µs | 1.95 µs |
+| ChaCha20-Poly1305 seal, 32 B | 151 ns ◐ | 176 ns | 152 ns | 365 ns | 195 ns | 170 ns ✓ | 213 ns | 207 ns |
+| ChaCha20-Poly1305 seal, 1350 B | 729 ns ✓ | 767 ns | 749 ns | 1.75 µs | 1.31 µs | 1.96 µs ✓ | 828 ns | 750 ns |
+| ChaCha20-Poly1305 seal, 16 KB | 5.44 µs ✓ | 7.66 µs | 7.56 µs | 14.58 µs | 13.75 µs | 21.89 µs ✓ | 7.37 µs | 5.47 µs |
+| XChaCha20-Poly1305 seal, 32 B | 725 ns ◐ | 876 ns | - | 1.07 µs | 912 ns | 951 ns ◐ | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 1.32 µs ✓ | 1.44 µs | - | 2.53 µs | 1.92 µs | 2.70 µs ◐ | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 6.12 µs ✓ | 8.24 µs | - | 15.90 µs | 13.10 µs | 23.23 µs ◐ | - | - |
+| AES-128 header protection | 4 ns ✓ | 3 ns | 4 ns | - | - | - | - | 37 ns |
+| AES-256 header protection | 4 ns ✓ | 4 ns | 4 ns | - | - | - | - | 39 ns |
+| ChaCha20 header protection | 59 ns ✓ | 74 ns | 70 ns | - | - | - | - | 114 ns |
+| X25519 | 16.39 µs ✓ | 17.66 µs ◐ | 24.28 µs | 28.21 µs | 16.47 µs ◐ | 36.99 µs ✓ | 36.00 µs | 17.57 µs |
+| P-256 ECDH | 25.23 µs ✓ | 28.44 µs | 32.08 µs | 186.15 µs | 30.95 µs | 182.64 µs ✓ | 49.70 µs | 25.59 µs |
+| Ed25519 sign | 3.86 µs ✓ | 4.12 µs ◐ | 7.00 µs | 8.54 µs | 4.13 µs ◐ | 21.94 µs ✓ | 16.57 µs | 4.04 µs |
+| Ed25519 verify | 13.44 µs ✓ | 18.39 µs ◐ | 19.92 µs | 17.05 µs | 16.53 µs ◐ | 29.22 µs ✓ | 40.24 µs | 20.85 µs |
+| P-256 ECDSA sign | 6.80 µs ✓ | 11.23 µs | 10.99 µs | 45.47 µs | 8.60 µs | 111.20 µs ✓ | 12.40 µs | 6.73 µs |
+| P-256 ECDSA verify | 21.00 µs ✓ | 27.54 µs | 29.00 µs | 154.26 µs | 28.21 µs | 271.91 µs ✓ | - | 20.85 µs |
+| P-256 ECDSA verify, DER signature | 21.00 µs ✓ | 26.76 µs | 29.00 µs | 153.34 µs | - | - | 41.67 µs | - |
+| P-256 ECDSA key load, PKCS#8 | 4.85 µs ✓ | 5.68 µs | 7.47 µs | 79.41 µs | - | - | 25.16 µs | - |
+| P-256 ECDSA key load, SEC 1 | 4.81 µs ✓ | 5.64 µs | - | 79.41 µs | - | - | 6.50 µs | - |
+| SHA-256, 64 B | 37 ns ✓ | 70 ns | 47 ns | 39 ns | 36 ns | 232 ns ✓ | 162 ns | 42 ns |
+| SHA-256, 1350 B | 414 ns ✓ | 452 ns | 415 ns | 469 ns | 482 ns | 2.50 µs ✓ | 581 ns | 414 ns |
+| SHA-256, 16 KB | 4.84 µs ✓ | 4.86 µs | 4.84 µs | 5.65 µs | 5.74 µs | 29.24 µs ✓ | 5.48 µs | 4.84 µs |
+| SHA-512, 64 B | 71 ns ✓ | 115 ns ◐ | 92 ns | 91 ns | 175 ns | 142 ns ✓ | 209 ns | 96 ns |
+| SHA-512, 1350 B | 664 ns ✓ | 769 ns ◐ | 733 ns | 804 ns | 1.85 µs | 1.56 µs ✓ | 858 ns | 726 ns |
+| SHA-512, 16 KB | 7.71 µs ✓ | 8.67 µs ◐ | 8.65 µs | 9.38 µs | 21.57 µs | 18.29 µs ✓ | 8.78 µs | 8.01 µs |
+| SHA3-256, 64 B | 138 ns ✓ | 176 ns | - | 130 ns | - | 136 ns | 306 ns | 155 ns |
+| SHA3-256, 1350 B | 1.32 µs ✓ | 1.34 µs | - | 1.28 µs | - | 1.46 µs | 1.39 µs | 1.28 µs |
+| SHA3-256, 16 KB | 15.83 µs ✓ | 15.83 µs | - | 15.41 µs | - | 17.56 µs | 15.19 µs | 15.61 µs |
+| SHA3-512, 64 B | 143 ns ✓ | 172 ns | - | 137 ns | - | 173 ns | 308 ns | 156 ns |
+| SHA3-512, 1350 B | 2.49 µs ✓ | 2.49 µs | - | 2.50 µs | - | 3.18 µs | 2.47 µs | 2.47 µs |
+| SHA3-512, 16 KB | 31.06 µs ✓ | 29.87 µs | - | 29.73 µs | - | 37.91 µs | 28.66 µs | 29.25 µs |
+| HMAC-SHA256, 64 B | 107 ns ✓ | 248 ns | 140 ns | 130 ns | 109 ns | 565 ns ✓ | 2.16 µs | 230 ns |
+| HMAC-SHA256, 1350 B | 524 ns ✓ | 608 ns | 533 ns | 565 ns | 550 ns | 2.83 µs ✓ | 2.49 µs | 606 ns |
+| HMAC-SHA384, 64 B | 274 ns ✓ | 415 ns | 320 ns | 301 ns | 699 ns | 562 ns | 2.21 µs | 398 ns |
+| HMAC-SHA384, 1350 B | 863 ns ✓ | 1.08 µs | 976 ns | 937 ns | 2.37 µs | 1.98 µs | 2.85 µs | 991 ns |
+| HMAC-SHA512, 64 B | 284 ns ✓ | 421 ns | 321 ns | 312 ns | 697 ns | 564 ns | 2.18 µs | 396 ns |
+| HMAC-SHA512, 1350 B | 870 ns ✓ | 1.06 µs | 1.04 µs | 971 ns | 2.37 µs | 1.98 µs | 2.85 µs | 987 ns |
+| HKDF-SHA256 extract and expand | 240 ns ✓ | 337 ns | 283 ns | 260 ns | - | 952 ns ✓ | 2.25 µs | 395 ns |
+| HKDF-SHA256 expand | 71 ns ✓ | 153 ns | 96 ns | 77 ns | - | 479 ns ✓ | 1.58 µs | 259 ns |
+| HKDF-SHA384 extract and expand | 611 ns ✓ | 724 ns | 660 ns | 639 ns | - | 1.16 µs | 2.61 µs | 785 ns |
+| HKDF-SHA384 expand | 173 ns ✓ | 362 ns | 210 ns | 194 ns | - | 605 ns | 1.83 µs | 469 ns |
+| HKDF-SHA512 extract and expand | 587 ns ✓ | 714 ns | 657 ns | 630 ns | - | 1.17 µs | 2.57 µs | 766 ns |
+| HKDF-SHA512 expand | 158 ns ✓ | 341 ns | 198 ns | 182 ns | - | 590 ns | 1.77 µs | 440 ns |
+| RSA-2048 PKCS#1 sign | 278.47 µs | 277.00 µs | 332.16 µs | 1.11 ms | 553.25 µs | - | 340.85 µs | 281.71 µs |
+| RSA-2048 PKCS#1 verify | 8.00 µs | 9.42 µs | 10.93 µs | 31.17 µs | 18.48 µs | - | 16.40 µs | 7.81 µs |
+| RSA-2048 PSS sign | 273.61 µs | 279.73 µs | 329.07 µs | 1.10 ms | 553.02 µs | 4.50 ms ✓ | 333.82 µs | 281.67 µs |
+| RSA-2048 PSS verify | 8.30 µs | 10.10 µs | 11.37 µs | 39.32 µs | 18.72 µs | 295.04 µs ✓ | 17.37 µs | 8.41 µs |
+| ML-KEM-768 key generation | 6.40 µs ? | 7.41 µs | - | 26.42 µs | 6.07 µs | 12.15 µs | 24.87 µs | 5.41 µs |
+| ML-KEM-768 encapsulate | 4.99 µs | 7.88 µs | - | 27.37 µs | 6.30 µs | 9.59 µs | 23.49 µs | 5.13 µs |
+| ML-KEM-768 decapsulate | 4.14 µs ? | 7.57 µs | - | 33.76 µs | 4.10 µs | 9.55 µs | 24.27 µs | 4.91 µs |
+| ML-KEM-1024 key generation | 10.03 µs ? | 9.86 µs | - | - | - | 18.35 µs | - | - |
+| ML-KEM-1024 encapsulate | 9.40 µs ? | 10.62 µs | - | - | - | 13.38 µs | - | - |
+| ML-KEM-1024 decapsulate | 5.42 µs ? | 10.91 µs | - | - | - | 13.82 µs | - | - |
+| ML-KEM-512 key generation | 4.10 µs ? | 5.08 µs | - | - | - | 6.45 µs | - | - |
+| ML-KEM-512 encapsulate | 4.27 µs ? | 5.66 µs | - | - | - | 5.38 µs | - | - |
+| ML-KEM-512 decapsulate | 3.21 µs ? | 5.03 µs | - | - | - | 5.47 µs | - | - |
+| X-Wing key generation | 10.42 µs | - | - | 34.11 µs | - | 30.96 µs | - | - |
+| X-Wing encapsulate | 21.20 µs | - | - | 55.09 µs | - | 48.22 µs | - | - |
+| X-Wing decapsulate | 16.54 µs | - | - | 84.16 µs | - | 55.33 µs | - | - |
+| ML-DSA-65 key generation | 21.93 µs ? | 23.57 µs | - | 130.35 µs | - | 45.75 µs | 82.02 µs | 21.45 µs |
+| ML-DSA-65 sign | 38.06 µs ? | 62.54 µs | - | 428.37 µs | - | 127.78 µs | 372.36 µs | 51.78 µs |
+| ML-DSA-65 verify | 4.24 µs ? | 20.01 µs | - | 50.40 µs | - | 35.94 µs | 72.84 µs | 18.04 µs |
+| ML-DSA-65 load and verify | 19.25 µs ? | 20.33 µs | - | 90.12 µs | - | 35.98 µs | 76.49 µs | - |
+| ML-DSA-87 key generation | 36.73 µs ? | 37.27 µs | - | 181.45 µs | - | 57.50 µs | 109.62 µs | 34.49 µs |
+| ML-DSA-87 sign | 40.83 µs ? | 77.95 µs | - | 443.88 µs | - | 154.47 µs | 431.10 µs | 66.02 µs |
+| ML-DSA-87 verify | 5.51 µs ? | 32.54 µs | - | 73.89 µs | - | 57.12 µs | 114.88 µs | 29.31 µs |
+| ML-DSA-87 load and verify | 32.17 µs ? | 32.78 µs | - | 142.34 µs | - | 57.47 µs | 119.08 µs | - |
+| ML-DSA-44 key generation | 13.12 µs ? | 14.14 µs | - | 76.58 µs | - | 21.09 µs | 43.65 µs | 13.00 µs |
+| ML-DSA-44 sign | 25.73 µs ? | 42.49 µs | - | 246.57 µs | - | 79.17 µs | 229.82 µs | 34.29 µs |
+| ML-DSA-44 verify | 3.42 µs ? | 11.89 µs | - | 34.59 µs | - | 21.53 µs | 47.44 µs | 10.88 µs |
+| ML-DSA-44 load and verify | 12.29 µs ? | 12.07 µs | - | 59.54 µs | - | 21.55 µs | 50.39 µs | - |
+| P-384 ECDH | 85.62 µs ✓ | 103.81 µs | 409.05 µs | 502.49 µs | 153.19 µs | - | 278.20 µs | 90.11 µs |
+| P-384 ECDSA sign | 17.28 µs ✓ | 49.17 µs | 226.94 µs | 114.68 µs | 80.72 µs | - | 102.55 µs | 16.93 µs |
+| P-384 ECDSA verify | 79.20 µs ✓ | 112.06 µs | 394.82 µs | 423.90 µs | 150.47 µs | - | - | 78.17 µs |
+| P-384 ECDSA verify, DER signature | 79.17 µs ✓ | 110.05 µs | 394.66 µs | 424.77 µs | - | - | 234.85 µs | - |
+| P-384 ECDSA key load, PKCS#8 | 13.20 µs ✓ | 29.48 µs | 204.91 µs | 206.49 µs | - | - | 105.60 µs | - |
+| P-384 ECDSA key load, SEC 1 | 13.18 µs ✓ | 29.41 µs | - | 206.20 µs | - | - | 72.23 µs | - |
+| P-521 ECDH | 129.54 µs | 141.46 µs | - | 367.90 µs | - | - | 245.06 µs | 160.88 µs |
+| P-521 ECDSA sign | 35.78 µs | 83.71 µs | - | 75.53 µs | - | - | 131.48 µs | 47.32 µs |
+| P-521 ECDSA verify | 117.30 µs | 165.34 µs | - | 235.53 µs | - | - | - | 129.32 µs |
+| P-521 ECDSA verify, DER signature | 117.34 µs | 165.03 µs | - | 235.57 µs | - | - | 252.25 µs | - |
+| HPKE X25519 sender setup | 17.50 µs | 20.46 µs | - | 37.86 µs | - | 43.64 µs | - | - |
+| HPKE X25519 recipient setup | 13.37 µs | 18.84 µs | - | 28.77 µs | - | 41.11 µs | - | - |
+| HPKE AES-128-GCM seal, 1350 B | 182 ns | 329 ns | - | 246 ns | - | 679 ns | - | - |
+| HPKE AES-128-GCM open, 1350 B | 209 ns | 346 ns | - | 296 ns | - | 793 ns | - | - |
+| Blind RSA-2048 blind | 34.44 µs | - | - | 326.49 µs | - | - | - | - |
+| Blind RSA-2048 sign | 272.62 µs | - | - | 1.12 ms | - | - | - | - |
+| Blind RSA-2048 finalize | 7.95 µs | - | - | 38.48 µs | - | - | - | - |
+| Blind RSA-2048 verify | 7.25 µs | - | - | 32.40 µs | - | - | - | - |
+| OPRF ristretto255 blind | 27.00 µs ✓ | - | - | 37.03 µs | - | - | - | - |
+| OPRF ristretto255 evaluate | 18.96 µs ✓ | - | - | 23.28 µs | - | - | - | - |
+| OPRF ristretto255 finalize | 20.13 µs ✓ | - | - | 31.06 µs | - | - | - | - |
+| VOPRF P-384 blind | 93.89 µs ✓ | - | - | 463.44 µs | - | - | - | - |
+| VOPRF P-384 evaluate | 321.74 µs ✓ | - | - | 1.99 ms | - | - | - | - |
+| VOPRF P-384 finalize | 416.04 µs ✓ | - | - | 2.76 ms | - | - | - | - |
+| ECVRF edwards25519 prove | 54.74 µs ✓ | - | - | 72.11 µs | - | - | - | - |
+| ECVRF edwards25519 verify | 44.58 µs ✓ | - | - | 81.95 µs | - | - | - | - |
+| ECVRF P-256 prove | 55.12 µs ✓ | - | - | 379.11 µs | - | - | - | - |
+| ECVRF P-256 verify | 61.56 µs | - | - | 493.78 µs | - | - | - | - |
+| SPAKE2+ P-256 prover share | 16.84 µs | - | - | 289.09 µs | - | - | - | - |
+| SPAKE2+ P-256 verifier share and confirmation | 70.20 µs | - | - | 725.02 µs | - | - | - | - |
+| SPAKE2+ P-256 prover confirmation and key | 54.28 µs | - | - | 441.85 µs | - | - | - | - |
+| SPAKE2+ P-256 verifier key | 33 ns | - | - | 43 ns | - | - | - | - |
+| Argon2id 16 MiB t=1 p=1 | 2.41 ms | - | - | 4.22 ms | - | - | 5.16 ms | - |
+| Argon2id 64 MiB t=3 p=4 | 44.91 ms | - | - | 65.83 ms | - | - | 76.11 ms | - |
+| SLH-DSA-SHA2-128s key generation | 7.16 ms | - | - | 12.88 ms | - | - | 16.77 ms | - |
+| SLH-DSA-SHA2-128s sign | 54.29 ms | - | - | 94.78 ms | - | - | 130.54 ms | - |
+| SLH-DSA-SHA2-128s verify | 58.23 µs | - | - | 99.23 µs | - | - | 131.89 µs | - |
+| SLH-DSA-SHA2-128f key generation | 112.75 µs | - | - | 194.67 µs | - | - | 280.20 µs | - |
+| SLH-DSA-SHA2-128f sign | 2.62 ms | - | - | 4.48 ms | - | - | 6.30 ms | - |
+| SLH-DSA-SHA2-128f verify | 157.52 µs | - | - | 271.42 µs | - | - | 402.10 µs | - |
+| SLH-DSA-SHAKE-128f key generation | 327.14 µs | - | - | 1.30 ms | - | - | 704.79 µs | - |
+| SLH-DSA-SHAKE-128f sign | 7.68 ms | - | - | 30.64 ms | - | - | 16.30 ms | - |
+| SLH-DSA-SHAKE-128f verify | 514.10 µs | - | - | 1.91 ms | - | - | 988.27 µs | - |
+| AES-128-GCM seal, 32 B, DIT set per call | 56 ns ✓ | - | - | - | - | - | - | - |
+| AES-128-GCM seal, 1350 B, DIT set per call | 198 ns ✓ | - | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 32 B, DIT set per call | 190 ns ◐ | - | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 1350 B, DIT set per call | 750 ns ✓ | - | - | - | - | - | - | - |
-| X25519, DIT set per call | 16.56 µs ✓ | - | - | - | - | - | - | - |
-| Ed25519 sign, DIT set per call | 3.91 µs ✓ | - | - | - | - | - | - | - |
-| Ed25519 verify, DIT set per call | 16.60 µs ✓ | - | - | - | - | - | - | - |
-| P-256 ECDSA sign, DIT set per call | 6.92 µs ✓ | - | - | - | - | - | - | - |
-| P-256 ECDSA verify, DIT set per call | 21.03 µs ✓ | - | - | - | - | - | - | - |
-| one record, AES-128-GCM, 64 B, DIT set per call | 242 ns | - | - | - | - | - | - | - |
+| X25519, DIT set per call | 16.52 µs ✓ | - | - | - | - | - | - | - |
+| Ed25519 sign, DIT set per call | 3.95 µs ✓ | - | - | - | - | - | - | - |
+| Ed25519 verify, DIT set per call | 13.57 µs ✓ | - | - | - | - | - | - | - |
+| P-256 ECDSA sign, DIT set per call | 6.84 µs ✓ | - | - | - | - | - | - | - |
+| P-256 ECDSA verify, DIT set per call | 20.88 µs ✓ | - | - | - | - | - | - | - |
+| one record, AES-128-GCM, 64 B, DIT set per call | 243 ns | - | - | - | - | - | - | - |
 
 </details>
 
@@ -1085,22 +1081,22 @@ What rind and rind-rustls add to the rind and rustls + rind-rustls programs, by 
 
 ### `kixtop`
 
-Measured 2026-11-27 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656d89bd9ade57720e72802fd6096b8b2bcdc82), with rustc 1.98.1 (48a229cea 2026-09-01), clang version 21.1.8, and 4 jobs.
+Measured 2026-12-07 at [`f5a6f478`](https://github.com/kixel-ai/rind/commit/f5a6f47848a47f9492b63955ccf16ba648b544e8), with rustc 1.98.1 (48a229cea 2026-09-01), clang version 21.1.8, and 4 jobs.
 
 | Build | Wall s (range) | CPU s | Stripped MB | Tools needed | Crates |
 |---|---|---|---|---|---|
-| rind | 7.0 (7.0 to 7.1) | 15 | 0.86 | none | 5 |
-| aws-lc-rs | 29.7 (29.2 to 29.8) | 94 | 2.14 | cc | 14 |
-| ring | 8.3 (8.2 to 8.5) | 10 | 0.64 | cc | 9 |
-| RustCrypto + dalek | 5.2 (5.1 to 5.2) | 17 | 0.46 | none | 52 |
-| graviola | 3.1 (3.1 to 3.1) | 6 | 0.82 | none | 5 |
-| libcrux | 8.2 (8.1 to 8.2) | 18 | 0.59 | none | 27 |
-| verified-garbage | 2.4 (2.4 to 2.5) | 5 | 0.84 | none | 7 |
-| OpenSSL, the system's, linked dynamically | 4.7 (4.6 to 4.7) | 10 | 0.36 | cc | 18 |
-| OpenSSL, vendored | 136.2 (135.2 to 136.3) | 438 | 3.75 | cc, make, perl | 19 |
-| rustls + rind-rustls | 8.6 (8.5 to 8.7) | 29 | 3.23 | none | 14 |
-| rustls + aws-lc-rs | 35.0 (35.0 to 35.0) | 113 | 3.06 | cc | 20 |
-| rustls + ring | 12.3 (12.2 to 12.4) | 23 | 1.60 | cc | 16 |
+| rind | 6.9 (6.7 to 7.0) | 16 | 0.86 | none | 5 |
+| aws-lc-rs | 29.4 (29.3 to 29.7) | 94 | 2.14 | cc | 14 |
+| ring | 8.1 (8.1 to 8.3) | 10 | 0.64 | cc | 9 |
+| RustCrypto + dalek | 5.5 (5.3 to 5.8) | 17 | 0.48 | none | 52 |
+| graviola | 3.1 (3.0 to 3.1) | 6 | 0.82 | none | 5 |
+| libcrux | 7.2 (7.2 to 7.6) | 15 | 0.57 | none | 27 |
+| verified-garbage | 2.4 (2.3 to 2.5) | 5 | 0.79 | none | 7 |
+| OpenSSL, the system's, linked dynamically | 5.0 (4.7 to 5.9) | 12 | 0.36 | cc | 18 |
+| OpenSSL, vendored | 153.8 (133.6 to 154.5) | 483 | 3.75 | cc, make, perl | 19 |
+| rustls + rind-rustls | 9.0 (8.9 to 9.5) | 31 | 3.31 | none | 14 |
+| rustls + aws-lc-rs | 35.2 (34.8 to 35.3) | 114 | 3.08 | cc | 20 |
+| rustls + ring | 12.4 (12.2 to 12.8) | 24 | 1.61 | cc | 16 |
 
 ## CPU tiers
 
@@ -1542,6 +1538,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 | `sha1/*`, `hmac-sha1/*` | portable tier | 1.15× to 1.30× (aws-lc-rs) | rind's portable SHA-1 trails aws-lc's C by 1.15 to 1.30× from 1200 B up in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689). SHA-1 survives only for legacy signatures and HMAC-SHA-1, which are rare on targets without assembly, so it stays rather than take aws-lc's integer `sha1_block_data_order_nohw`, which armv7 without NEON already runs, as a speed quest. |
 | `aes*-kw-unwrap/*/16B`, `aes*-kwp-unwrap/*/16B`, `aes*-kw-unwrap/*/32B` | x86_64 tier, no AVX2 tier | 1.10× to 1.19× (aws-lc-rs) | Unwrapping a short key takes a fixed 30 to 55 ns more than aws-lc-rs on AMD runners: in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689) the x86_64 tier's EPYC 7763 unwrapped a 16-byte AES-128 key in 365 ns against aws-lc-rs's 321 (1.14×), and the no AVX2 tier's EPYC 9V45 took 1.11 to 1.19× at 16 B and 1.10 to 1.11× at 32 B. The Xeon 6975P-C of the run before unwrapped in 0.94 to 1.00× aws-lc-rs's time, every longer key and every wrap are within 10%, and aarch64 unwraps in 0.71 to 0.76×. Key wrap is rare and runs once per stored key, so the fixed cost stays without a quest; the next refresh rechecks it. |
 | ML-KEM-768 key generation | `desktop` P-cores, `kixtop`, `mini` | 1.18× to 1.25× (verified-garbage) | [ML-KEM-768 keygen closes the non-AVX-512 and Apple M4 gap without regressing decaps](quest/m2/speed/mlkem768-keygen-lazy-decode.md) |
+| AES-128 header protection, AES-256 header protection | `kixtop` | 1.20× to 1.21× (aws-lc-rs) | [AES header protection on Apple silicon matches aws-lc-rs](quest/m2/speed/aarch64-quic-header-protection.md) |
 | AES-256-GCM seal, 1350 B | `fedora` | 1.12× (verified-garbage) | The Zen 5 dispatch brought the 1350-byte AES-256-GCM seal to about 0.9× verified-garbage's time on `fedora` with both 13-byte and 32-byte AAD. The next refresh rechecks the older data. [kixel-ai/rind#1429](https://github.com/kixel-ai/rind/pull/1429) |
 | RSA-2048 PKCS#1 verify | `fedora` | 1.11× (verified-garbage) | 1.11× pyca/verified-garbage's time on `fedora` (5.70 against 5.15 µs), measured before [kixel-ai/rind#1437](https://github.com/kixel-ai/rind/pull/1437) moved IFMA verification onto verified-garbage's precomputed key block. Three collections of a commit with that change measured 1.01×, 1.03×, and 1.01×, but `fedora` had 23 to 28 other CPUs busy for each, so they stayed out of the report. The next refresh rechecks it. |
 | `aes*-gcm*/16KB` | `desktop` P-cores | 1.10× (verified-garbage) | Decided in [kixel-ai/rind#1181](https://github.com/kixel-ai/rind/pull/1181#issuecomment-7255554277). The report gap compares public APIs. Under rind's glue at 16 KB, verified-garbage's 256-bit kernel took 0.93 to 0.96 of BoringSSL's seal time and 0.95 to 0.97 of its open time on Arrow Lake P-cores, and 1.00 to 1.04 and 1.02 to 1.05 on E-cores. The shared-host trial found no consistent E-core gain from 10 KB. Alder Lake, Raptor Lake, Meteor Lake, and Lunar Lake were unmeasured. rind keeps BoringSSL's VAES-AVX2 kernel on Intel CPUs with VAES and VPCLMULQDQ but no AVX-512. |
@@ -1551,7 +1548,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 | RSA-2048 PKCS#1 sign, RSA-2048 PSS sign | `desktop` E-cores | 1.42× to 1.43× (OpenSSL) | Rind takes 1.41 to 1.42× OpenSSL 3.5.9's time on the E-cores and 0.86 to 0.89× on the P-cores. OpenSSL's lead comes from its AVX-IFMA dual CRT path: with AVX-IFMA masked, OpenSSL took about 1.34× rind's time on the E-cores, and on the P-cores the masked build signed 10 to 13% faster than the native one. That P-core cost rules out an AVX-IFMA tier for rind. [kixel-ai/rind#1508](https://github.com/kixel-ai/rind/pull/1508) |
 | ChaCha20-Poly1305 seal, 32 B, ChaCha20-Poly1305 seal, 16 KB | `desktop` P-cores, `desktop` E-cores | 1.10× to 1.12× (verified-garbage) | [kixel-ai/rind#1166](https://github.com/kixel-ai/rind/pull/1166) compared both AVX2 kernels under rind's glue. At 32 B, VG's seal took 1.07× aws-lc's time on the P-cores and 0.81× on the E-cores. At 16 KB those ratios reversed to 0.91× and 1.07×. This collection shows the same pattern in the libraries' APIs, with rind taking 1.12× VG's time at 32 B on the E-cores and 1.10× at 16 KB on the P-cores. A thread can run on either core type, so rind uses aws-lc's AVX2 one pass on both. |
 | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | `desktop` P-cores, `desktop` E-cores | 1.14× to 4.12× (verified-garbage) | pyca/verified-garbage uses the SHA-512 instructions for SHA-512 and the SHA-384/512 HMACs that its HKDF rows use. On both types of Arrow Lake core, rind runs OpenSSL's AVX2 SHA-384/512 routine because Intel's data-independent-timing list omits `VSHA512RNDS2`, `VSHA512MSG1`, and `VSHA512MSG2` (PLATFORMS.md). The HMAC key setup from [kixel-ai/rind#1261](https://github.com/kixel-ai/rind/pull/1261) needs AVX-512 VL and FP16, which Arrow Lake lacks. |
-| `dit-per-call/*` | `kixtop`, `mini` | 1.10× to 2.36× (RustCrypto + dalek, aws-lc-rs, ring) | Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which took 33 to 43 ns a call on `kixtop`'s Apple M4 (52.3 against 9.33 ns to seal 32 B with AES-128-GCM while holding it, 187 against 154 with ChaCha20-Poly1305) and 42 to 44 ns on `mini`'s M5 Pro (54.2 against 9.84 ns, 193 against 151). The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone. |
+| `dit-per-call/*` | `kixtop`, `mini` | 1.10× to 2.36× (RustCrypto + dalek, aws-lc-rs, ring) | Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which took about 40 ns a call on `kixtop`'s Apple M4 (55.7 against 15.4 ns to seal 32 B with AES-128-GCM while holding it, 190 against 151 with ChaCha20-Poly1305) and 42 to 44 ns on `mini`'s M5 Pro (54.2 against 9.84 ns, 193 against 151). The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone. |
 | `aes*-cbc-decrypt/*/32B` | x86_64 tier, no AVX2 tier, no AVX tier | 1.10× to 1.29× (aws-lc-rs) | Not reproduced: only the November 28 weekly run, which these tier columns still hold, timed it, on AMD's EPYC 7763 (Zen 3), 9V74 (Zen 4), and 9V45 (Zen 5). Twelve later hosted rows on those three CPUs, covering each tier on each but the 9V45 without AVX, took 0.57 to 0.89× aws-lc-rs's time with the same CBC code and harness; https://github.com/kixel-ai/rind/pull/1444 lists them and the Ryzen 9 5900XT and 9950X runs. Delete this entry once a tier refresh drops the gap. |
 
 ## Verified code

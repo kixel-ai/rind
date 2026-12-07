@@ -41,6 +41,11 @@ on = ["nixos", "desktop", "kixtop", "mini"]
 quest = "/quest/m2/speed/mlkem768-keygen-lazy-decode.md"
 
 [[gap]]
+operations = ["quic-header-protection/aes128", "quic-header-protection/aes256"]
+on = ["kixtop"]
+quest = "/quest/m2/speed/aarch64-quic-header-protection.md"
+
+[[gap]]
 operations = ["aes256-gcm/1350B"]
 on = ["fedora"]
 reason = "The Zen 5 dispatch brought the 1350-byte AES-256-GCM seal to about 0.9× verified-garbage's time on `fedora` with both 13-byte and 32-byte AAD. The next refresh rechecks the older data. [kixel-ai/rind#1429](https://github.com/kixel-ai/rind/pull/1429)"
@@ -92,7 +97,7 @@ reason = "pyca/verified-garbage uses the SHA-512 instructions for SHA-512 and th
 [[gap]]
 operations = ["dit-per-call/*"]
 on = ["kixtop", "mini"]
-reason = "Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which took 33 to 43 ns a call on `kixtop`'s Apple M4 (52.3 against 9.33 ns to seal 32 B with AES-128-GCM while holding it, 187 against 154 with ChaCha20-Poly1305) and 42 to 44 ns on `mini`'s M5 Pro (54.2 against 9.84 ns, 193 against 151). The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone."
+reason = "Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which took about 40 ns a call on `kixtop`'s Apple M4 (55.7 against 15.4 ns to seal 32 B with AES-128-GCM while holding it, 190 against 151 with ChaCha20-Poly1305) and 42 to 44 ns on `mini`'s M5 Pro (54.2 against 9.84 ns, 193 against 151). The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone."
 
 [[gap]]
 operations = ["aes*-cbc-decrypt/*/32B"]
