@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.FrostP256
+public import Rind.X86_64.FrostEd25519
 public import Rind.X86_64.CurveWitnesses
 @[expose] public section
 
@@ -38,12 +39,22 @@ abbrev emptyBytes : Slice U8 := Slice.from [] (by scalar_tac)
 
 variable {G Sc E H : Type} {inst : high.frost.Group G Sc E H} {S : Suite} {sid : high.frost.SuiteId}
 
+/-- The public key `P`, whose encoding has `len` bytes. -/
+def pkOf (S : Suite) (sid : high.frost.SuiteId) (len : Usize) (P : S.E) (hl : (S.serialize P).length = len.val)
+    (hN : len.val ≤ 33) : high.frost.PublicKey :=
+  ⟨sid, padded 33#usize len (S.serialize P) hl hN⟩
+
+theorem pkOfRep (S : Suite) (sid : high.frost.SuiteId) (len : Usize) (P : S.E)
+    (hl : (S.serialize P).length = len.val) (hN : len.val ≤ 33) (hP : P ≠ 0) :
+    PkRep S sid P (pkOf S sid len P hl hN) :=
+  ⟨rfl, padded_spec 33#usize len (S.serialize P) hl hN, hP⟩
+
 /-- The public key `P`. -/
-def pk (L : Lawful inst S sid) (P : S.E) : high.frost.PublicKey :=
-  ⟨sid, padded 33#usize L.elementLen (S.serialize P) (L.serialize_len P) L.elementLen_le⟩
+abbrev pk (L : Lawful inst S sid) (P : S.E) : high.frost.PublicKey :=
+  pkOf S sid L.elementLen P (L.serialize_len P) L.elementLen_le
 
 theorem pkRep (L : Lawful inst S sid) (P : S.E) (hP : P ≠ 0) : PkRep S sid P (pk L P) :=
-  ⟨rfl, padded_spec 33#usize L.elementLen (S.serialize P) (L.serialize_len P) L.elementLen_le, hP⟩
+  pkOfRep S sid L.elementLen P (L.serialize_len P) L.elementLen_le hP
 
 theorem one_lt (L : Lawful inst S sid) : 1 < S.order := by
   have := L.order_gt
@@ -250,5 +261,192 @@ theorem aggregate (h : Runs) (sha : Sha256Checks) : hypotheses_of% FrostP256.agg
     Slice.from [] (by scalar_tac), by rw [Slice.from_val]; exact .nil, trivial⟩
 
 end frostP256
+
+/-! ## FROST over edwards25519's prime-order group
+
+The ristretto255 and Ed25519 suites share edwards25519's scalars. Their
+signing packages need the encoding of the basepoint, which these witnesses do
+not compute yet, so `sign`, `verify_share`, and `aggregate` keep their
+exceptions. -/
+
+namespace frostEdwards
+
+open frost
+
+/-- The scalar 1. -/
+private abbrev one : mid.edwards25519.Scalar := Array.make 4#usize [1#u64, 0#u64, 0#u64, 0#u64]
+
+private theorem oneRep : OprfRistretto.SRep 1 one := ⟨by decide +kernel, by simp [n25519]⟩
+
+private theorem coeffsRep :
+    List.Forall₂ OprfRistretto.SRep [1, 1] (Slice.from [one, one] (by scalar_tac)).val := by
+  rw [Slice.from_val]
+  exact .cons oneRep (.cons oneRep .nil)
+
+-- BEGIN x86_64
+/-- The returning checks the x86_64 ristretto255 suite takes: its curve and
+SHA-512 dispatch, and the multi-scalar multiplication on s2n-bignum's
+routines. -/
+def RistrettoChecks : Prop := Runs ∧ RunsSha512 ∧ Msm.MsmS2n
+
+/-- The x86_64 Ed25519 suite also takes the AVX2 check finding no AVX2
+multiplication. -/
+def EdChecks : Prop := RistrettoChecks ∧ low.x86_64.cpu.HaveAvx2.check_edwards25519 = ok none
+
+noncomputable abbrev ristretto (c : RistrettoChecks) := FrostRistretto.lawful c.1 c.2.1 c.2.2
+
+theorem mulAvx2 (c : EdChecks) : Edwards25519.MulAvx2 := ⟨none, c.2, by simp⟩
+
+noncomputable abbrev ed (c : EdChecks) := FrostEd25519.lawful c.1.1 c.1.2.1 c.1.2.2 (mulAvx2 c)
+
+theorem rRuns (c : RistrettoChecks) : Runs := c.1
+theorem rSha (c : RistrettoChecks) : RunsSha512 := c.2.1
+theorem edRuns (c : EdChecks) : Runs := c.1.1
+theorem edSha (c : EdChecks) : RunsSha512 := c.1.2.1
+-- END x86_64
+
+/- BEGIN aarch64
+/-- The returning checks the aarch64 ristretto255 suite takes: its curve and
+SHA-512 dispatch. -/
+def RistrettoChecks : Prop := Runs ∧ RunsSha512
+
+/-- The aarch64 Ed25519 suite takes the same checks. -/
+abbrev EdChecks : Prop := RistrettoChecks
+
+noncomputable abbrev ristretto (c : RistrettoChecks) := FrostRistretto.lawful c.1 c.2
+
+noncomputable abbrev ed (c : EdChecks) := FrostEd25519.lawful c.1 c.2
+
+theorem rRuns (c : RistrettoChecks) : Runs := c.1
+theorem rSha (c : RistrettoChecks) : RunsSha512 := c.2
+theorem edRuns (c : EdChecks) : Runs := c.1
+theorem edSha (c : EdChecks) : RunsSha512 := c.2
+END aarch64 -/
+
+private abbrev random := Array.repeat 2#usize (Array.repeat 32#usize 0#u8)
+
+/-! ### ristretto255 -/
+
+section
+open FrostRistretto
+
+theorem ristrettoDealWith (c : RistrettoChecks) : hypotheses_of% FrostRistretto.deal_with := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨_, [1, 1], coeffsRep, by simp, by simp, by simp, 2#u16, trivial⟩
+
+theorem ristrettoCommitWith (c : RistrettoChecks) : hypotheses_of% FrostRistretto.commit_with := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨1, 1, suite.generator, 2, share (ristretto c), shareRep (ristretto c), random, trivial⟩
+
+theorem ristrettoPackageNew (c : RistrettoChecks) : hypotheses_of% FrostRistretto.package_new := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨suite.generator, pk (ristretto c) suite.generator, pkRep (ristretto c) _ (ristretto c).generator_ne,
+    [], Slice.from [] (by scalar_tac), by rw [Slice.from_val]; exact .nil, emptyBytes, by simp, trivial⟩
+
+theorem ristrettoVerify (c : RistrettoChecks) : hypotheses_of% FrostRistretto.verify := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨suite.generator, pk (ristretto c) suite.generator, pkRep (ristretto c) _ (ristretto c).generator_ne,
+    emptyBytes, emptyBytes, by simp, trivial⟩
+
+theorem ristrettoPublicKeyNew (c : RistrettoChecks) : hypotheses_of% FrostRistretto.public_key_new := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨emptyBytes, trivial⟩
+
+theorem ristrettoVssNew (c : RistrettoChecks) : hypotheses_of% FrostRistretto.vss_new := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨emptyBytes, trivial⟩
+
+theorem ristrettoFromScalar (c : RistrettoChecks) : hypotheses_of% FrostRistretto.from_scalar := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨[suite.generator, suite.generator], vss (ristretto c), vssRep (ristretto c), 1,
+    identifier suite .Ristretto255Sha512, idRep (ristretto c), emptyBytes, trivial⟩
+
+end
+
+/-! ### Ed25519 -/
+
+section
+open FrostEd25519
+
+theorem edDealWith (c : EdChecks) : hypotheses_of% FrostEd25519.deal_with := by
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  -- END x86_64
+  exact ⟨_, [1, 1], coeffsRep, by simp, by simp, by simp, 2#u16, trivial⟩
+
+theorem edCommitWith (c : EdChecks) : hypotheses_of% FrostEd25519.commit_with := by
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  -- END x86_64
+  exact ⟨1, 1, suite.generator, 2, share (ed c), shareRep (ed c), random, trivial⟩
+
+theorem edPackageNew (c : EdChecks) : hypotheses_of% FrostEd25519.package_new := by
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  -- END x86_64
+  exact ⟨suite.generator, pk (ed c) suite.generator, pkRep (ed c) _ (ed c).generator_ne,
+    [], Slice.from [] (by scalar_tac), by rw [Slice.from_val]; exact .nil, emptyBytes, by simp, trivial⟩
+
+/-- `PublicKey::verify` takes none of the group's arithmetic, so its witness
+builds the key without the suite's contract. -/
+theorem edVerify (c : RistrettoChecks) (hi : NoCurveIfma) (ha : NoAvxIfma) :
+    hypotheses_of% FrostEd25519.verify := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨hi, ha, suite.generator, pkOf suite .Ed25519Sha512 32#usize _ (serialize_len _) (by decide),
+    pkOfRep suite .Ed25519Sha512 32#usize _ (serialize_len _) (by decide) gen_ne, emptyBytes, emptyBytes,
+    by simp, trivial⟩
+
+theorem edPublicKeyNew (c : EdChecks) : hypotheses_of% FrostEd25519.public_key_new := by
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  -- END x86_64
+  exact ⟨emptyBytes, trivial⟩
+
+theorem edVssNew (c : EdChecks) : hypotheses_of% FrostEd25519.vss_new := by
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  -- END x86_64
+  exact ⟨emptyBytes, trivial⟩
+
+theorem edFromScalar (c : EdChecks) : hypotheses_of% FrostEd25519.from_scalar := by
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  -- END x86_64
+  exact ⟨[suite.generator, suite.generator], vss (ed c), vssRep (ed c), 1,
+    identifier suite .Ed25519Sha512, idRep (ed c), emptyBytes, trivial⟩
+
+end
+
+end frostEdwards
 
 end rind.x86_64.witness

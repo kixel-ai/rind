@@ -1762,6 +1762,15 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms FrostP256.from_scalar
 
+/-- info: rind.aarch64.witness.frostEdwards.ristrettoDealWith witnesses rind.aarch64.FrostRistretto.deal_with; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostRistretto.deal_with using witness.frostEdwards.ristrettoDealWith
+
 /-- info: 'rind.aarch64.FrostRistretto.deal_with' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1785,8 +1794,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostRistretto.deal_with
+
+/-- info: rind.aarch64.witness.frostEdwards.ristrettoCommitWith witnesses rind.aarch64.FrostRistretto.commit_with; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostRistretto.commit_with using witness.frostEdwards.ristrettoCommitWith
 
 /-- info: 'rind.aarch64.FrostRistretto.commit_with' depends on axioms: [propext,
  Classical.choice,
@@ -1811,8 +1828,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostRistretto.commit_with
+
+/-- info: rind.aarch64.witness.frostEdwards.ristrettoPackageNew witnesses rind.aarch64.FrostRistretto.package_new; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostRistretto.package_new using witness.frostEdwards.ristrettoPackageNew
 
 /-- info: 'rind.aarch64.FrostRistretto.package_new' depends on axioms: [propext,
  Classical.choice,
@@ -1837,7 +1862,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostRistretto.package_new
 
 /-- info: 'rind.aarch64.FrostRistretto.sign' depends on axioms: [propext,
@@ -1920,6 +1944,15 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms FrostRistretto.aggregate
 
+/-- info: rind.aarch64.witness.frostEdwards.ristrettoVerify witnesses rind.aarch64.FrostRistretto.verify; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostRistretto.verify using witness.frostEdwards.ristrettoVerify
+
 /-- info: 'rind.aarch64.FrostRistretto.verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1943,8 +1976,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostRistretto.verify
+
+/-- info: rind.aarch64.witness.frostEdwards.ristrettoPublicKeyNew witnesses rind.aarch64.FrostRistretto.public_key_new; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostRistretto.public_key_new using witness.frostEdwards.ristrettoPublicKeyNew
 
 /-- info: 'rind.aarch64.FrostRistretto.public_key_new' depends on axioms: [propext,
  Classical.choice,
@@ -1969,8 +2010,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostRistretto.public_key_new
+
+/-- info: rind.aarch64.witness.frostEdwards.ristrettoVssNew witnesses rind.aarch64.FrostRistretto.vss_new; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostRistretto.vss_new using witness.frostEdwards.ristrettoVssNew
 
 /-- info: 'rind.aarch64.FrostRistretto.vss_new' depends on axioms: [propext,
  Classical.choice,
@@ -1995,8 +2044,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostRistretto.vss_new
+
+/-- info: rind.aarch64.witness.frostEdwards.ristrettoFromScalar witnesses rind.aarch64.FrostRistretto.from_scalar; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostRistretto.from_scalar using witness.frostEdwards.ristrettoFromScalar
 
 /-- info: 'rind.aarch64.FrostRistretto.from_scalar' depends on axioms: [propext,
  Classical.choice,
@@ -2021,8 +2078,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostRistretto.from_scalar
+
+/-- info: rind.aarch64.witness.frostEdwards.edDealWith witnesses rind.aarch64.FrostEd25519.deal_with; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostEd25519.deal_with using witness.frostEdwards.edDealWith
 
 /-- info: 'rind.aarch64.FrostEd25519.deal_with' depends on axioms: [propext,
  Classical.choice,
@@ -2045,8 +2110,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.deal_with
+
+/-- info: rind.aarch64.witness.frostEdwards.edCommitWith witnesses rind.aarch64.FrostEd25519.commit_with; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostEd25519.commit_with using witness.frostEdwards.edCommitWith
 
 /-- info: 'rind.aarch64.FrostEd25519.commit_with' depends on axioms: [propext,
  Classical.choice,
@@ -2069,8 +2142,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.commit_with
+
+/-- info: rind.aarch64.witness.frostEdwards.edPackageNew witnesses rind.aarch64.FrostEd25519.package_new; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostEd25519.package_new using witness.frostEdwards.edPackageNew
 
 /-- info: 'rind.aarch64.FrostEd25519.package_new' depends on axioms: [propext,
  Classical.choice,
@@ -2093,7 +2174,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.package_new
 
 /-- info: 'rind.aarch64.FrostEd25519.sign' depends on axioms: [propext,
@@ -2170,6 +2250,17 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms FrostEd25519.aggregate
 
+/-- info: rind.aarch64.witness.frostEdwards.edVerify witnesses rind.aarch64.FrostEd25519.verify; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
+ low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness FrostEd25519.verify using witness.frostEdwards.edVerify
+
 /-- info: 'rind.aarch64.FrostEd25519.verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -2186,8 +2277,16 @@ set_option rind.requireWitness false in
  edwards25519_pdouble_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.verify
+
+/-- info: rind.aarch64.witness.frostEdwards.edPublicKeyNew witnesses rind.aarch64.FrostEd25519.public_key_new; outside facts: [((∃
+       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostEd25519.public_key_new using witness.frostEdwards.edPublicKeyNew
 
 /-- info: 'rind.aarch64.FrostEd25519.public_key_new' depends on axioms: [propext,
  Classical.choice,
@@ -2210,8 +2309,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.public_key_new
+
+/-- info: rind.aarch64.witness.frostEdwards.edVssNew witnesses rind.aarch64.FrostEd25519.vss_new; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostEd25519.vss_new using witness.frostEdwards.edVssNew
 
 /-- info: 'rind.aarch64.FrostEd25519.vss_new' depends on axioms: [propext,
  Classical.choice,
@@ -2234,8 +2341,16 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.vss_new
+
+/-- info: rind.aarch64.witness.frostEdwards.edFromScalar witnesses rind.aarch64.FrostEd25519.from_scalar; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+       ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness FrostEd25519.from_scalar using witness.frostEdwards.edFromScalar
 
 /-- info: 'rind.aarch64.FrostEd25519.from_scalar' depends on axioms: [propext,
  Classical.choice,
@@ -2258,7 +2373,6 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms FrostEd25519.from_scalar
 
 /-- info: rind.aarch64.witness.sha256Compress witnesses rind.aarch64.sha256x4.block_spec; outside facts: [] -/
