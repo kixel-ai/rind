@@ -1340,7 +1340,8 @@ none, do not.
   in each 128-bit lane of four `ymm` registers. It names the halves on four
   register groups (four blocks with SSE4.1, eight with AVX2, an instruction
   to each group in turn) as fixed lists, `col4Sse`, `diag4Sse`, `col4Avx2`,
-  and `diag4Avx2`, where they run whole, in the seals' init rounds; the main
+  and `diag4Avx2`, where they run whole, in the seals' init rounds and the
+  first round of the AVX2 seal's main loop; the main
   loops and the AVX2 512-byte tails spread Poly1305's instructions among
   theirs, so there they stay unnamed. `ChaCha20Poly1305Lanes` states the quarter round on
   four rows as VG's `paddd`, `pxor`, `pshufb`, `pslld`, and `psrld` compute
@@ -1364,7 +1365,8 @@ none, do not.
   the frame at `rbp+80` (SSE4.1) or `rbp+128` (AVX2) while `xmm8` holds a
   mask or a rotation's scratch. `col4Sse_eq` to `diag4Avx2_eq` run each
   once: each group's rows become `colV` or `diagV` of theirs (`quad`), the
-  slot that third row before it is turned, and nothing else changes; they
+  slot holds that third row before it is turned, and nothing else changes
+  but, with AVX2, every vector register's bits above 255, which clear; they
   assume the slot aligned, writable, and apart from the masks (`Spill`,
   `SpillY`). A store's state is named (`withMem`) and pushed under the
   register writes, so a run's terms grow linearly with its length, and the

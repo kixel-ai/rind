@@ -23,7 +23,8 @@ frame at `rbp+80` (SSE4.1) or `rbp+128` (AVX2) while `xmm8` holds a
 `col4Sse_eq` to `diag4Avx2_eq` run each once: each group's rows become
 `colV` or `diagV` of theirs (`quad`), as `colSse_eq` and its kin leave one
 group's, and the spill slot the last group's third row before it is turned;
-nothing else changes. The theorems take the slot's alignment and
+nothing else changes but, with AVX2, every vector register's bits above
+255, which clear (`half4OutY`). The theorems take the slot's alignment and
 permissions, and its distance from the masks, as hypotheses (`Spill`,
 `SpillY`), for the whole program's proof to discharge from the frame.
 
