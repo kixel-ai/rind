@@ -326,7 +326,7 @@ theorem from_bytes_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
         #v[(j : Byte)]).toList) :
     mid.mlkem.DecapKey.from_bytes_mitigated P dk ⦃ r => match r with
       | some key => Decaps.KeyCheck ps (toVec _ dk.val (dk_length ps dk)) = true ∧
-          DkHolds ps key (toVec _ dk.val (dk_length ps dk))
+          DkHolds ps key (toVec _ dk.val (dk_length ps dk)) ∧ key.ek_pke.decoded.isSome
       | none => Decaps.KeyCheck ps (toVec _ dk.val (dk_length ps dk)) = false ⦄ := by
   unfold mid.mlkem.DecapKey.from_bytes_mitigated
   step with decode_spec hv h ps h8x P hP dk hH as ⟨key, hkb, hke, hkh, hks, D, hD, hDE⟩
@@ -349,7 +349,7 @@ theorem from_bytes_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
     · exact absurd (hb.mpr (hkc.mp hc')) (by simp)
   · simp only [↓reduceIte]
     have he := hb.mp rfl
-    refine ⟨hkc.mpr he, hkb, hke, fun _ => ?_, fun D' hD' => ?_⟩
+    refine ⟨hkc.mpr he, ⟨hkb, hke, fun _ => ?_, fun D' hD' => ?_⟩, by rw [hD]; rfl⟩
     · rw [← hHa]
       exact toVec_congr _ _ _ _ _ he.symm
     · rw [hD] at hD'
@@ -370,7 +370,8 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
       Halts (slice (dkEk ps (toVec _ dk.val (dk_length ps dk))) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖
         #v[(j : Byte)]).toList) :
     mid.mlkem.DecapKey.parse_mitigated P dk ⦃ r => match r with
-      | .Ok key => Accepted ps (toVec _ dk.val (dk_length ps dk)) ∧ DkHolds ps key (toVec _ dk.val (dk_length ps dk))
+      | .Ok key => Accepted ps (toVec _ dk.val (dk_length ps dk)) ∧
+          DkHolds ps key (toVec _ dk.val (dk_length ps dk)) ∧ key.ek_pke.decoded.isSome
       | .Err _ => ¬ Accepted ps (toVec _ dk.val (dk_length ps dk)) ⦄ := by
   have hdl := dk_length ps dk
   have hkU := kU_val ps
@@ -414,7 +415,7 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
         exact Bool.false_ne_true hk
       | some key =>
         simp only [WP.spec_ok] at ho ⊢
-        exact ⟨⟨ho.1, hb.mp hbt, hb1.mp hb1t⟩, ho.2⟩
+        exact ⟨⟨ho.1, hb.mp hbt, hb1.mp hb1t⟩, ho.2.1, ho.2.2⟩
     · rename_i hb1f
       unfold error.Error.Insts.CoreConvertFromKeyFormatError.from
       simp only [bind_ok, WP.spec_ok]
@@ -740,9 +741,11 @@ generation, `DecapKey::parse`, or `DecapKey::from_bytes` returns, is FIPS 203's
 arithmetic for a key that holds its decoded form, and otherwise as
 `decaps_undecoded_fips` gives it, on a CPU whose check for VG's decapsulation
 returns (`hvk`), given that `SampleNTT` finishes on each of the matrix's
-inputs. -/
+inputs. A key `DecapKey::parse` or `from_bytes` returns holds its decoded form,
+so neither of those hypotheses applies to it. -/
 theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
-    (P : Params ps X) (hP : IsSet ps P) (hvk : ∃ o, mid.mlkem.vg_key_pair P = ok o) (key : DecapKey ps X)
+    (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X)
+    (hvk : key.ek_pke.decoded = none → ∃ o, mid.mlkem.vg_key_pair P = ok o)
     (D : 𝔹 (768 * k ps + 96)) (hk : Decaps.KeyCheck ps D = true) (hkey : DkHolds ps key D)
     (hH : key.ek_pke.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
@@ -757,7 +760,7 @@ theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x :
       obtain ⟨hDE, -⟩ := hkey.ek.decoded Dd hd
       exact decaps_mitigated_fips hv h ps P hP key Dd hd (by rw [hkey.ek.bytes]; exact hDE) c
     | none =>
-      exact decaps_undecoded_fips hv h ps h8x P hP hvk key hd (by rw [hkey.bytes]; exact hH hd) c
+      exact decaps_undecoded_fips hv h ps h8x P hP (hvk hd) key hd (by rw [hkey.bytes]; exact hH hd) c
   apply WP.spec_mono hint
   intro k hk'
   unfold Decaps

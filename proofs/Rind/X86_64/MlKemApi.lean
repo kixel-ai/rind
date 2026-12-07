@@ -360,8 +360,8 @@ theorem to_seed_spec (h : Runs) (ps : ParameterSet) (sk : high.kem.Decapsulation
 /-- `DecapsulationKey::decapsulate` of a key holding `D` is Algorithm 21's
 `ML-KEM.Decaps(D, c)` for every ciphertext `c`, implicit rejection included. -/
 theorem decapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
-    (hkc : VgKeyPairChecks ps) (sk : high.kem.DecapsulationKey (alg ps)) (D : 𝔹 (768 * k ps + 96))
-    (hk : KeyHolds ps sk D)
+    (sk : high.kem.DecapsulationKey (alg ps)) (hkc : sk.key.ek_pke.decoded = none → VgKeyPairChecks ps)
+    (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
     (hH : sk.key.ek_pke.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
     (c : high.kem.Ciphertext (alg ps)) :
@@ -373,7 +373,8 @@ theorem decapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterS
   step with new_secret_spec h
   rw [params_decaps]
   apply WP.spec_mono
-    (decaps_parsed_fips hs h3 ps h8x _ (base_set ps) (vg_key_pair_checks ps hkc) sk.key D hk.check hk.key hH c)
+    (decaps_parsed_fips hs h3 ps h8x _ (base_set ps) sk.key (fun hd => vg_key_pair_checks ps (hkc hd)) D hk.check
+      hk.key hH c)
   intro ss hss
   exact hss.symm
 
@@ -387,7 +388,9 @@ theorem public_key_spec (ps : ParameterSet) (sk : high.kem.DecapsulationKey (alg
 `768 k + 96` bytes, and of those accepts exactly the ones `DecapKey::parse`
 accepts: FIPS 203's decapsulation input check, its encapsulation key check on
 the `ek` the encoding holds, and the same modulus check on `dkPKE`
-(`Accepted`). The key it returns holds the encoding, and no seed. -/
+(`Accepted`). The key it returns holds the encoding, no seed, and its encapsulation
+key's decoded form, so `decapsulate_fips` needs no hypothesis of the undecoded
+path for it. -/
 theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
     (hv : VgEncapsChecks ps) (bytes : Slice U8)
     (hH : ∀ dk : DkBytes ps, dk.val = bytes.val → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
@@ -397,7 +400,7 @@ theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x
       if hl : bytes.length = 768 * k ps + 96 then
         match r with
         | .Ok sk => Accepted ps (toVec _ bytes.val hl) ∧ KeyHolds ps sk (toVec _ bytes.val hl) ∧
-            sk.seed.held = 0#u64
+            sk.seed.held = 0#u64 ∧ sk.key.ek_pke.decoded.isSome
         | .Err _ => ¬ Accepted ps (toVec _ bytes.val hl)
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
   unfold high.kem.DecapsulationKey.new
@@ -417,9 +420,9 @@ theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x
     cases r with
     | Err e => exact (WP.spec_ok _).2 hr
     | Ok key =>
-      obtain ⟨hacc, hkey⟩ := hr
+      obtain ⟨hacc, hkey, hdec⟩ := hr
       step with from_parts_spec h ps hv key _ hkey none as ⟨sk, hk1, hk2, hk3, _⟩
-      exact ⟨hacc, ⟨by rw [hk1]; exact hkey, hacc.1, hk2⟩, by simpa using hk3⟩
+      exact ⟨hacc, ⟨by rw [hk1]; exact hkey, hacc.1, hk2⟩, by simpa using hk3, by rw [hk1]; exact hdec⟩
   · have hl' : ¬ bytes.length = (dkU ps).val := by rw [dkU_val]; exact hl
     simp only [mid.mlkem.FixedArray.array, hl', hl, ↓reduceDIte, bind_ok,
       error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok]
