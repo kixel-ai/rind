@@ -2,10 +2,12 @@
 
 ## Goal
 
-Every public hostile-input parser, verification, and decapsulation entry point in `rind`, and every translated function carrying `#[expect(clippy::indexing_slicing)]` or `#[expect(clippy::arithmetic_side_effects)]`, has a pinned Lean theorem over Aeneas's translation proving `∀ bytes : List U8, f bytes ≠ Result.fail .panic`, mechanically enforced by CI so unchecked panic-lint reasons cannot drift or creep in.
+Every public hostile-input parser, verification, and decapsulation entry point in `rind`, and every translated function carrying `#[expect(clippy::indexing_slicing)]` or `#[expect(clippy::arithmetic_side_effects)]` (across all ~710 multi-line attribute sites in `rind/src/`, ~367 in `mid`/`high`), has a Lean-type-checked theorem over Aeneas's translation proving `∀ s : Slice U8, ∀ e, f s ≠ Result.fail e` (no Aeneas failure constructor, including `.panic`, `.arrayOutOfBounds`, `.integerOverflow`, `.divisionByZero`, or `.undef`), mechanically enforced by CI so unchecked panic-lint reasons cannot drift or creep in.
 
 ## Plan
 
-Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ prove total panic-freedom over arbitrary byte slices for public hostile-input parsers and verification/decapsulation entry points, and pair it with an automated CI guard mapping every `#[expect(clippy::indexing_slicing | arithmetic_side_effects)]` in translated modules to its Lean panic-freedom theorem (rejected: proving parsers/entry points without mechanically tracking the 57 clippy-expect sites; dropping).
+Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ prove total panic-freedom over arbitrary byte slices for public hostile-input parsers and verification/decapsulation entry points, and pair it with an automated CI guard mapping every `#[expect(clippy::indexing_slicing | arithmetic_side_effects)]` in translated modules to a Lean-type-checked panic-freedom theorem (rejected: proving parsers/entry points without mechanically tracking the clippy-expect sites; dropping).
 
+- Always quantify `PanicFree` over all Aeneas `Error` constructors (`∀ e, ... ≠ .fail e`, allowing `.ok` including `Err(...)` values and `.div`), and use Aeneas's `Slice U8` (or the function's exact translated parameter types), never `≠ .fail .panic` alone.
+- Parse Rust attributes cleanly (handling multi-line and multi-lint `#[expect(...)]` attributes, never single-line regexes) and stage discharging the ~367 translated `mid`/`high` sites behind an automated baseline ratchet so no new unchecked expect can land while existing sites burn down.
 - Non-goal: proving panic-freedom for adapter crates outside `rind` or proving OOM freedom on allocator failure.
