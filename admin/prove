@@ -2453,7 +2453,9 @@ to_lean() {
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
 # aws-lc's crypto-extension AES and GHASH routines, which
-# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and ChaCha20-Poly1305,
+# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and NEON's
+# `NeonKey::ctr32`, down to the wrappers around aws-lc's bsaes and vpaes
+# CTR routines, which `Rind/Armv7/AesNeon.lean` states, and ChaCha20-Poly1305,
 # from its cipher impl, and XChaCha20-Poly1305, from `mid::xchacha20poly1305`
 # and HACL*'s HChaCha20, through `low::generic::chacha20poly1305` to the same
 # ChaCha20 wrappers, the NEON Poly1305 wrappers around the assembly calls
@@ -2586,6 +2588,9 @@ extract_armv7() {
         --include crate::low::portable::ghash_nohw \
         --include crate::low::arm::curve25519 \
         --opaque crate::low::arm::curve25519::ladder_neon \
+        --include 'crate::low::arm::vpaes_armv7::_::ctr32' \
+        --include crate::low::arm::vpaes_armv7::bsaes_blocks \
+        --include crate::low::arm::vpaes_armv7::add32 \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::new \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::finish \
