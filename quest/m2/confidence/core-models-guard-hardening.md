@@ -14,10 +14,6 @@ Decided 2026-12-08 (maintainer, `/quest-run` import of [#1681](https://github.co
 - **Docs.** Restore the "or rind's" case in `From::Vector`'s doc (`admin/spec-tests/src/main.rs`, near line 274 on #1545's head), which CCTV's ed25519 edge cases still use. Describe the `core` section in the spec-test docs (`admin/spec-tests/src/main.rs`'s module doc, `admin/prove`'s `spec_tests` comment, and `proofs/README.md`'s "The spec tests" section): what it compares (`Rind/Core.lean`'s models against a Rust oracle built with `overflow-checks = true`), that it runs in the `rest` group, and that it needs no Charon toolchain once the niche oracle is gone.
 - **Verify** each guard fails on a scratch edit before restoring it: a new `core.num.U128.from_ne_bytes` in `Core.lean`, a `_root_.core.*` definition in a `FunsExternal.lean` (caught by `admin/prove lean`'s `endianness` step), and an existing target-local `core.core_arch.*` helper still passing. Run `admin/prove lean` and `SPEC_TESTS_GROUP=rest admin/prove spec-tests` on the final head.
 
-## Required
-
-- [Rind/Core.lean is differentially tested against rustc and guarded on Portable](/quest/m2/confidence/core-models-endianness-and-tests.md) - adds `check-core-models`, the `core` section, and the niche-clone oracle this quest changes
-
 ## Closes
 
 - [#1681](https://github.com/kixel-ai/rind/issues/1681)

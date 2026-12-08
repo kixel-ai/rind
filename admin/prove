@@ -1356,13 +1356,20 @@ spec_server_build() {
 # and the slowest specs' vectors unless `SPEC_TESTS_FULL` is set, as in the
 # nightly, which runs every vector the driver's filters admit.
 spec_tests() {
-    local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
+    local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server niche_rustc
+    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
+        admin/spec-tests/check-core-models coverage
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
     if [[ -z $server ]]; then
         spec_server_build
         server=proofs/.lake/build/bin/spec-server
     fi
-    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
+    # Only this oracle needs the unstable niche type that Charon extracts.
+    niche_rustc="$(charon toolchain-path)/bin/rustc"
+    "$niche_rustc" --edition=2024 -O -C overflow-checks=yes \
+        -o "$out/niche-clone" admin/spec-tests/niche-clone.rs
+    SPEC_TESTS_NICHE_CLONE="$PWD/$out/niche-clone" \
+        CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
         "$server" thirdparty/vectors "$seed" "$random" "${full[@]}"
     [[ -n $spec_server ]] || release lake
 }
@@ -3905,7 +3912,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors has no key to save.
 if [[ ${#skipped[@]} -eq 0 ]]; then
-    result_shell=prove result_key lean admin/prove admin/lean-modules admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/lean-modules admin/spec-tests/check-core-models admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
@@ -3915,6 +3922,7 @@ dalek
 hold lake
 cd proofs
 lean_deps
+../admin/spec-tests/check-core-models endianness
 echo "admin/prove: building Lean proofs" >&2
 lake_build
 echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
