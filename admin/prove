@@ -2514,9 +2514,10 @@ family_lean() {
 import re, sys
 family, target = sys.argv[1:]
 # Attributes may wrap or share the keyword's line, and the name may start
-# the next line; a quoted attribute argument may hold `]`.
+# the next line; a quoted attribute argument may hold `]`, and an unquoted one
+# one level of brackets, as `@[discriminant isize [1]]` does.
 decl = re.compile(
-    r'(?:@\[(?:"[^"]*"|[^\]"])*\]\s*)*(?:(?:noncomputable|private|protected|partial)\s+)*'
+    r'(?:@\[(?:"[^"]*"|\[[^\]]*\]|[^\]"])*\]\s*)*(?:(?:noncomputable|private|protected|partial)\s+)*'
     r'(?:def|impl_def|structure|inductive|class|abbrev|opaque|axiom|instance|theorem)\s+(\S+)'
 )
 slice_eq = 'Slice.Insts.CoreCmpPartialEqSlice'
