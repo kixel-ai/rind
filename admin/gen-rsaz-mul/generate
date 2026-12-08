@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Writes the symbolic lemmas of rind_isa's rsaz_1024_mul_avx2 model,
+# proofs/Rind/X86_64/RsazMulRound.lean (each round's four substeps and the
+# round) and proofs/Rind/X86_64/RsazMulTail.lean (the normalization), from
+# aws-lc's text as admin/import-aws-lc carries it.
+#
+# Usage: admin/gen-rsaz-mul/generate
+#
+# gen_mul.py lists the routine's instructions in the model's syntax;
+# mulsym.py runs them on terms over the inputs (`E`), mulplan.py bounds each
+# lane by iterating the round to a fixed point, and gen_round.py, gen_all.py,
+# and gen_tail.py write the lemmas that state each result as its term.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+dir=admin/gen-rsaz-mul
+mkdir -p .tmp
+export RSAZ_MUL_INSTRS=.tmp/rsaz-mul-instrs.txt
+python3 "$dir/gen_mul.py" mul > "$RSAZ_MUL_INSTRS"
+python3 "$dir/gen_all.py" mod proofs/Rind/X86_64/RsazMulRound.lean
+python3 "$dir/gen_tail.py" mod proofs/Rind/X86_64/RsazMulTail.lean
