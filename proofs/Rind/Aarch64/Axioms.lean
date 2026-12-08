@@ -1606,7 +1606,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec,
  p256_montjmixadd_spec,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.commitments_new
 
@@ -1632,7 +1632,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec,
  p256_montjmixadd_spec,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.share_new
 
