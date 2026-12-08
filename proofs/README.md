@@ -3396,7 +3396,7 @@ functional spec leaves out. The signing theorems assume `Runs`,
 modulus's width and, where rind's CRT runs, at the primes' with
 `NoRsazPair`; PSS's also `Fills`, that the system random source returns. The
 loaders assume `Runs`, the entry guard, and that `HaveAvx512ForRsa`'s CPU
-checks return. A key pair `KeyPair::generate` returns is not covered yet:
+check returns (`IfmaCheckReturns`). A key pair `KeyPair::generate` returns is not covered yet:
 key generation's proof is [its quest's](/quest/m4/verified/rsa-sign.md) last
 item. `KeyPair::sign` reaches each algorithm through a function pointer and
 writes the signature with `Buffer::write`, which
