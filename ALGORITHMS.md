@@ -74,7 +74,7 @@ verified-garbage's routines re-encoded for it ✓.
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ + Graviola ⚡ + verified-garbage ✓ |  |  |  |  |
 | P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ |  |  |  |  |
 | ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ✓ + s2n-bignum ✓ + Graviola ✓ |  |  |  |
-| ML-KEM-768 | verified-garbage ✓ | mlkem-native ✓ + s2n-bignum ✓ + Graviola ✓ + verified-garbage |  |  |  |
+| ML-KEM-768 | verified-garbage ✓ | mlkem-native ✓ + s2n-bignum ✓ + Graviola ✓ + verified-garbage ✓ |  |  |  |
 | X-Wing, over the rows it builds on | rind |  |  |  |  |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ✓ | mldsa-native ⚡ + s2n-bignum ✓ |  |  |  |
 | SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ + XKCP ✓ + rind | SPHINCS+ |  |  |  |
@@ -862,9 +862,10 @@ mlkem-native's portable C arithmetic instead, in natural coefficient order as
 aarch64 keeps it, and Keccak-f four states one at a time, chosen once per
 process. It measured 1.3x faster than libcrux's portable ML-KEM for key
 generation and encapsulation there, and 2x for decapsulation. [`proofs/`](proofs/README.md)
-proves the port against FIPS 203, and with it every operation of ML-KEM-512
-and ML-KEM-1024 and ML-KEM-768's key generation and decapsulation there, as
-with AVX2.
+proves the port against FIPS 203, and with it every operation of ML-KEM-512,
+ML-KEM-768, and ML-KEM-1024 there, as with AVX2: ML-KEM-768's encapsulation
+runs verified-garbage's routines there too, and the port where its
+`SampleNTT` reaches its bound.
 
 armv7 runs the same construction and arithmetic, with [OpenSSL]'s Keccak-f:
 NEON where the CPU has it, and integer code on bit-interleaved lanes
