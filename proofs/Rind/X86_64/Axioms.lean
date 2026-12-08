@@ -48,6 +48,7 @@ public import Rind.X86_64.AesKw
 public import Rind.X86_64.AesModesApi
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.P384Signature
+public import Rind.X86_64.P521Signature
 public import Rind.X86_64.KeyLoad
 public import Rind.X86_64.PointSelect
 public import Rind.X86_64.MlKemCoding
@@ -4209,6 +4210,159 @@ change to the trust base.
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
+
+/-- info: 'rind.x86_64.p521_ecdsa_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_alt_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_alt_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_alt_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_alt_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_alt_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_generate
+
+/-- info: 'rind.x86_64.p521_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_alt_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_alt_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_alt_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_alt_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_alt_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_from_scalar_and_public_key
+
+/-- info: 'rind.x86_64.p521_ecdsa_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_alt_spec,
+ bignum_mod_n521_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_montmul_spec,
+ bignum_mul_p521_alt_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_alt_spec,
+ bignum_sqr_p521_spec,
+ compress_avx_spec,
+ p521_jdouble_alt_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_alt_spec,
+ p521_jmixadd_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_sign
+
+/-- info: 'rind.x86_64.p521_ecdsa_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms p521_ecdsa_key_pair_public_key
+
+/-- info: 'rind.x86_64.p521_ecdsa_key_pair_verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_alt_spec,
+ bignum_mod_n521_spec,
+ bignum_modinv_spec,
+ bignum_montmul_spec,
+ bignum_mul_p521_alt_spec,
+ bignum_mul_p521_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_alt_spec,
+ bignum_sqr_p521_spec,
+ compress_avx_spec,
+ p521_jadd_alt_spec,
+ p521_jadd_spec,
+ p521_jdouble_alt_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_alt_spec,
+ p521_jmixadd_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_key_pair_verify
+
+/-- info: 'rind.x86_64.p521_ecdsa_public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_alt_spec,
+ bignum_mod_n521_spec,
+ bignum_modinv_spec,
+ bignum_montmul_spec,
+ bignum_mul_p521_alt_spec,
+ bignum_mul_p521_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_alt_spec,
+ bignum_sqr_p521_spec,
+ compress_avx_spec,
+ p521_jadd_alt_spec,
+ p521_jadd_spec,
+ p521_jdouble_alt_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_alt_spec,
+ p521_jmixadd_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_public_key_new
+
+/-- info: 'rind.x86_64.p521_ecdsa_public_key_new_asn1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_alt_spec,
+ bignum_mod_n521_spec,
+ bignum_modinv_spec,
+ bignum_montmul_spec,
+ bignum_mul_p521_alt_spec,
+ bignum_mul_p521_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_alt_spec,
+ bignum_sqr_p521_spec,
+ compress_avx_spec,
+ p521_jadd_alt_spec,
+ p521_jadd_spec,
+ p521_jdouble_alt_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_alt_spec,
+ p521_jmixadd_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_public_key_new_asn1
 
 /-- info: 'rind.x86_64.rsa_signature_new_spec' depends on axioms: [propext,
  Classical.choice,
