@@ -2100,10 +2100,8 @@ The theorems over an HMAC algorithm assume `RunsHmac`: `Sha1Blocks` for SHA-1,
 checks their axioms.
 `benchmarks/verified.toml` gives HMAC-SHA384, HMAC-SHA512, HKDF-SHA384, and
 HKDF-SHA512 the ✓ on exactly the CPUs and operating systems where it gives
-SHA-512 its own. That is narrower than where `RunsSha512`, defined with
-SHA-512's theorems below, holds: on aarch64 without the SHA-512 instructions
-it holds through aws-lc-verification's NSym proof, whose alignment assumption
-withdraws the ✓ there. Their theorems are the generic ones over every HMAC algorithm,
+SHA-512 its own, which are where `RunsSha512` holds, as defined with SHA-512's
+theorems below. Their theorems are the generic ones over every HMAC algorithm,
 where SHA-384 and SHA-512 select `RunsSha512`, so `Rind/<Arch>/Axioms.lean`'s
 `#print axioms` lists the axioms of every hash's routines at once, SHA-256's
 included, and the SHA-384 and SHA-512 cases use only SHA-512's.
@@ -3963,8 +3961,7 @@ Beyond Lean's kernel:
 - The restatement of each s2n-bignum, mlkem-native, and aws-lc-verification
   theorem, and of each of rind's own HOL Light theorems, as an axiom, under the composition rule in the
   [verification epic](/quest/m4/verified/README.md#composition-rule), and on aarch64 the
-  caveats of aws-lc-verification's NSym proof, including the alignment
-  assumption in `Rind/Aarch64/AwsLc.lean`. The rule lets a
+  caveats aws-lc-verification lists for its NSym proof. It lets a
   group-membership fact a proof must decide be its defining equation, so
   `group_carrier p256_group` is the curve equation that HOL Light's
   [`P256_GROUP`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/nistp256.ml#L82)
