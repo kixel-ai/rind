@@ -14,9 +14,11 @@ Each axiom restates one of the HOL Light theorems about the AVX2 routines
 x86_64's ML-KEM runs, about the opaque Rust function around it, which the
 translated wrapper in `low::x86_64::mlkem` calls once `HaveAvx2::check` finds
 AVX2 (`HasAvx2`): s2n-bignum's, at the revision rind transliterates
-(ff331f43), for the NTTs, the mulcache, base multiplication, reduction,
-Montgomery conversion, 12-bit packing and unpacking, the reordering into the
-AVX2 layout, and rejection sampling, and mlkem-native's, at the revision
+(ff331f43), for the NTTs, the mulcache, base multiplication, Montgomery
+conversion, 12-bit packing and unpacking, the reordering into the
+AVX2 layout, and rejection sampling, rind's fork of s2n-bignum's, whose
+VEX constant loads `thirdparty/s2n-bignum/RIND.md` lists, for reduction, and
+mlkem-native's, at the revision
 `admin/import-mlkem-native` imports (4d69d6b0), for ciphertext compression.
 Each theorem's preconditions on memory hold for every call from safe Rust: a
 `&mut` result cannot overlap an input, the routine's code, or its table, the
@@ -266,8 +268,10 @@ theorem mlkem_basemul_k4_axiom (r : MlkemPoly)
       exact_mod_cast this
 
 /-- `MLKEM_REDUCE_SUBROUTINE_CORRECT`, whose `rem` is the remainder in
-`[0, 3329)`, as Lean's `%` on integers is, from `mlkem_reduce_generated`,
-which `admin/hol-axioms` generates from its statement. -/
+`[0, 3329)`, as Lean's `%` on integers is, in rind's fork of s2n-bignum,
+whose VEX constant loads `thirdparty/s2n-bignum/RIND.md` lists as changed,
+from `mlkem_reduce_generated`, which `admin/hol-axioms` generates from its
+statement. -/
 theorem mlkem_reduce_axiom (a : MlkemPoly) :
     low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 3329 ⦄ :=
   WP.spec_mono (mlkem_reduce_generated a) fun _ h i hi => h i hi

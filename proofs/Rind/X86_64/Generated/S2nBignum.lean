@@ -695,8 +695,9 @@ axiom p521_jmixadd_alt_spec_generated (p3 p1 : Std.Array U64 27#usize) (p2 : Std
       ∀ P1, (∀ P2, (((rind.spec.p521RepresentsXyz P1 ((rind.spec.wordsNat (p1.val.take 9)), (rind.spec.wordsNat ((p1.val.drop 9).take 9)), (rind.spec.wordsNat ((p1.val.drop 18).take 9)))) ∧ ((rind.spec.p521Represents2Xy P2 ((rind.spec.wordsNat (p2.val.take 9)), (rind.spec.wordsNat ((p2.val.drop 9).take 9)))) ∧ (¬(P1 = P2)))) → (rind.spec.p521RepresentsXyz (rind.spec.p521Add P1 P2) ((rind.spec.wordsNat (r.val.take 9)), (rind.spec.wordsNat ((r.val.drop 9).take 9)), (rind.spec.wordsNat ((r.val.drop 18).take 9)))))) ⦄
 
 /-- `MLKEM_REDUCE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_reduce.ml#L419, whose registers `MLKEM_REDUCE_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_reduce.ml#L328.
+thirdparty/s2n-bignum/x86/proofs/mlkem_reduce.ml#L419, whose registers `MLKEM_REDUCE_CORRECT` bounds,
+thirdparty/s2n-bignum/x86/proofs/mlkem_reduce.ml#L328.
+rind's fork changes the proof or its routine, as its `RIND.md` lists, and `admin/prove hol-light` checks it.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_reduce_generated (a : Std.Array I16 256#usize) :
     low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r =>

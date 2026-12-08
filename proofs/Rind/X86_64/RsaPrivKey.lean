@@ -16,7 +16,7 @@ the components: `n = p·q`, `dP = d mod (p - 1)`, `dP·e ≡ 1 (mod p - 1)`, the
 same for `q`, and `qInv < p` with `qInv·q ≡ 1 (mod p)`. Beyond the entry
 guard and the inputs' representation (each within its width, its words above
 that width zero, and `n`'s top word nonzero), it assumes that
-`HaveAvx512ForRsa`'s CPU checks return, for AVX-512 IFMA and AVX512_FP16, and
+`HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA, and
 that `MontProducts` holds at the wider prime's width. Where `IfmaCrt::new`
 sets pyca/verified-garbage's AVX-512 IFMA CRT up, `precompute_spec` proves
 its values against `VG.Spec.Rsa.privatePrecompute`, as `IfmaCrtInv` states.
@@ -1779,10 +1779,9 @@ def IfmaCrtSet (n p q : Slice U64) (c : low.x86_64.rsa_ifma.IfmaCrt) : Prop :=
       some ((c.pre.val.take (6 * c.w.val)).map (·.bv))
 
 /-- `IfmaCrt::try_new` returns VG's CRT values, as `IfmaCrtSet` says, or
-none: on a CPU whose AVX-512 check fails, at a width other than 16, 24 with
-AVX512_FP16, or 32 words, or for inputs `precompute` refuses. -/
-theorem try_new_spec (hifma : IfmaCheckReturns)
-    (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b) (n nm p q : Slice U64)
+none: on a CPU whose AVX-512 check fails, at a width other than 16, 24, or
+32 words, or for inputs `precompute` refuses. -/
+theorem try_new_spec (hifma : IfmaCheckReturns) (n nm p q : Slice U64)
     (hnmv : wordsNat nm.val = 2 ^ (128 * n.length) % wordsNat n.val) :
     low.x86_64.rsa_ifma.IfmaCrt.try_new n nm p q ⦃ r => ∀ c, r = some c → IfmaCrtSet n p q c ⦄ := by
   obtain ⟨o, ho⟩ := hifma
@@ -1794,25 +1793,9 @@ theorem try_new_spec (hifma : IfmaCheckReturns)
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, WP.spec_ok]
   | some t =>
   simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch, bind_ok]
-  refine WP.spec_bind (Pₘ := fun b : Bool => b = true → p.length = 16 ∨ p.length = 32) ?_ ?_
-  · split <;> simp_all [WP.spec_ok]
-  intro b hb
   refine WP.spec_bind (Pₘ := fun sized : Bool => sized = true → p.length = 16 ∨ p.length = 24 ∨ p.length = 32)
     ?_ ?_
-  · split
-    · rename_i hbt
-      simp only [WP.spec_ok]
-      intro _
-      rcases hb hbt with h | h <;> omega
-    · split
-      · rename_i h24
-        obtain ⟨b', hb'⟩ := hfp16 t
-        rw [hb', WP.spec_ok]
-        intro _
-        have : (Slice.len p).val = 24 := by rw [h24]; rfl
-        rw [Slice.len_val] at this
-        omega
-      · simp [WP.spec_ok]
+  · split <;> simp_all [WP.spec_ok]
   intro sized hsized
   split
   swap
@@ -1847,12 +1830,11 @@ theorem try_new_spec (hifma : IfmaCheckReturns)
 
 /-- `IfmaCrt::new` sets pyca/verified-garbage's CRT up, as `IfmaCrtSet`
 says, or leaves it off, `w = 0`. -/
-theorem ifma_crt_new_spec (hifma : IfmaCheckReturns)
-    (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b) (n nm p q : Slice U64)
+theorem ifma_crt_new_spec (hifma : IfmaCheckReturns) (n nm p q : Slice U64)
     (hnmv : wordsNat nm.val = 2 ^ (128 * n.length) % wordsNat n.val) :
     low.x86_64.rsa_ifma.IfmaCrt.new n nm p q ⦃ r => r.w = 0#usize ∨ IfmaCrtSet n p q r ⦄ := by
   unfold low.x86_64.rsa_ifma.IfmaCrt.new
-  refine WP.spec_bind (try_new_spec hifma hfp16 n nm p q hnmv) ?_
+  refine WP.spec_bind (try_new_spec hifma n nm p q hnmv) ?_
   intro o ho
   cases o with
   | none => simp [core.option.Option.unwrap_or, WP.spec_ok]
@@ -1953,7 +1935,7 @@ def PrivKeyLoaded (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (
 /-- `RsaPrivateKey::new` refuses components it cannot use, without fault, and
 otherwise returns a key it loaded from them. -/
 theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns)
     (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (e : U64)
     (hpu : p.used.val ≤ 64) (hqu : q.used.val ≤ 64) (hdpu : dp.used.val ≤ 64) (hdqu : dq.used.val ≤ 64)
     (hiu : iqmp.used.val ≤ 64) (hdu : d.used.val ≤ 128) (hnu : n.used.val ≤ 128)
@@ -2204,7 +2186,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   have hnmv : wordsNat s1.val = 2 ^ (128 * s.length) % wordsNat s.val := by
     obtain ⟨-, -, -, -, hm, -⟩ := hpub
     rw [hs1v, hsv, hsl]; exact hm
-  step with ifma_crt_new_spec hifma hfp16 s s1 s2 s3 hnmv as ⟨ic, hic⟩
+  step with ifma_crt_new_spec hifma s s1 s2 s3 hnmv as ⟨ic, hic⟩
   dsimp only [PrivKeyLoaded, PrivKeyInv]
   refine ⟨⟨hpub, hq3u, hk64, by rw [hp3u]; omega, by rw [hp3v]; exact hPo, by rw [hq3v]; exact hQo,
     by rw [hp3v]; omega, by rw [hq3v]; omega, by rw [hvn, hp3v, hq3v]; exact hb11t.symm, hp0,

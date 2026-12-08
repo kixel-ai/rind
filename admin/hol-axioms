@@ -596,10 +596,11 @@ class Axiom:
         want = f"{ARCH[arch][1]}/proofs/{self.routine}.ml"
         if file != want:
             raise Untranslatable(f"cites {file}, but `admin/prove bytes` checks {self.wrapper.path} against {want}")
-        for f in (file, self.asm):
-            if f in changed:
-                raise Untranslatable(f"cites {file}, but rind's fork changes {f}, and the generator cites only upstream's files")
-        self.url = f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}"
+        # A proof the fork changes, or whose routine it changes, is the fork's,
+        # which `hol_light_fork` in `admin/prove` checks, since upstream's CI
+        # checks only upstream's: it runs this routine's proof for either.
+        self.fork = file in changed or self.asm in changed
+        self.url = f"thirdparty/s2n-bignum/{file}" if self.fork else f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}"
         # The bytes the proof asserts, which `admin/prove bytes` checks the
         # block is, and those of the trimmed code, without the ENDBR64.
         insns = prove_bytes.proven(arch, self.asm[: -len(".S")])
@@ -1470,7 +1471,9 @@ class Axiom:
             "x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes"
         # A proposition the routine's result depends on need not be decidable.
         lines = ["open Classical in"] if any("(if " in x for x in self.hyps + self.results) else []
-        lines.append("/-- " + ", ".join(cites) + f".\nIts bytes are those of {builds}. -/")
+        fork = "\nrind's fork changes the proof or its routine, as its `RIND.md` lists, and `admin/prove hol-light` checks it." \
+            if self.fork else ""
+        lines.append("/-- " + ", ".join(cites) + f".{fork}\nIts bytes are those of {builds}. -/")
         lines.append(f"axiom {self.name} " + " ".join(f"({' '.join(n)} : {ty})" for n, ty in binders) + " :")
         lines += [f"    {strip_parens(h)} →" for h in self.hyps]
         lines.append(f"    {w.lean} {' '.join(w.order)} ⦃ {self.result} =>")
