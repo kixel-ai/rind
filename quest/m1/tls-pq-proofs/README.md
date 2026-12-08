@@ -2,17 +2,12 @@
 
 ## Goal
 
-Every post-quantum operation a TLS 1.3 handshake through rind-rustls runs earns `benchmarks/verified.toml`'s strict ✓ on the hot x86_64 and aarch64 tiers, so a handshake's key exchange and certificate signatures are proven end to end. That is ML-KEM-512, -768, and -1024 key generation, encapsulation, and decapsulation, behind the `X25519MLKEM768`, `SECP256R1MLKEM768`, and `MLKEM1024` groups, and ML-DSA-44, -65, and -87 one-shot key generation, signing, and verification, for certificates.
+Every post-quantum operation a TLS 1.3 handshake through rind-rustls runs earns `benchmarks/verified.toml`'s strict ✓ on the hot x86_64 tiers (AVX2 and up) and on aarch64, so a handshake's key exchange and certificate signatures are proven end to end. That is ML-KEM-768 and ML-KEM-1024 key generation, encapsulation, and decapsulation, behind the `X25519MLKEM768`, `SECP256R1MLKEM768`, `MLKEM768`, and `MLKEM1024` groups (`rind-rustls/src/kx_group.rs`), and ML-DSA-44, -65, and -87 key generation, one-shot signing, and verification, for certificates. ML-KEM-512 shares their proofs, so it earns the ✓ alongside them.
 
-Non-goals: X-Wing and the CFRG hybrids, which TLS doesn't use; ML-DSA's streaming `Signer` and `Verifier`, which rind-rustls never calls; armv7 and the other cold tiers ([m5](/quest/m5/README.md)); and the handshake's classical pieces (RSA verification, ChaCha20-Poly1305).
+Non-goals: X-Wing and the CFRG hybrids, which TLS doesn't use; ML-DSA's streaming `Signer` and `Verifier`, which rind-rustls never calls; loading an ML-DSA PKCS#8 key that holds only the expanded form (`from_secret_key`), which runs once at setup and has no report row; and cold tiers: x86_64 without AVX2, armv7, and the portable backend ([m5](/quest/m5/README.md)). The handshake's classical pieces (RSA verification, ChaCha20-Poly1305) are also out.
 
 ## Plan
 
-Planned with the maintainer on 2026-12-07 (`/quest-plan`): ✅ rank these proofs above all non-urgent work, in m1 (rejected: m0, which would put long proofs ahead of the CI and nightly fixes that every proof agent depends on; dropping the reprioritization). ✅ TLS's post-quantum path only (rejected: adding the streaming ML-DSA API or X-Wing).
+Planned with the maintainer on 2026-12-07 (`/quest-plan`): ✅ rank these proofs above all non-urgent work by putting them in m1, behind only m0's urgent fixes (rejected: m0, which would put long proofs ahead of the CI and nightly fixes every proof agent depends on; dropping the reprioritization). ✅ TLS's post-quantum path only (rejected: adding the streaming ML-DSA API or X-Wing).
 
-Two claimed m4 quests carry the rest of this goal. A claimed quest cannot move, so they stay in m4 and land on their own:
-
-- [kixel-ai/rind#1558](https://github.com/kixel-ai/rind/pull/1558) proves the glue around verified-garbage's ML-KEM-768 routines: encapsulation on every x86_64 CPU and on aarch64 with the SHA-3 instructions, and key generation and decapsulation with AVX-512.
-- [kixel-ai/rind#1575](https://github.com/kixel-ai/rind/pull/1575) proves the portable arithmetic that x86_64 runs without AVX2.
-
-Once those land, the only assumption left in every ML-KEM and ML-DSA entry is the one this epic's children remove: the sampling loops finish, and for ML-DSA verification, the expansion cache behaves.
+[kixel-ai/rind#1558](https://github.com/kixel-ai/rind/pull/1558) carries the rest of this goal. It proves the glue around verified-garbage's ML-KEM-768 routines: encapsulation on every x86_64 CPU and on aarch64 with the SHA-3 instructions, and key generation and decapsulation with AVX-512. Its quest is claimed, so it stays in m4 and lands on its own. Once it lands, the only assumptions left in the ML-KEM and ML-DSA entries are the ones this epic's children remove: that the sampling loops finish, and for ML-DSA verification, that the expansion cache behaves.

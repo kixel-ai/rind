@@ -2,20 +2,24 @@
 
 ## Goal
 
-ML-DSA-44, -65, and -87 key generation, hedged signing, and verification (loaded key and load-and-verify) have theorems with no assumption about FIPS 204's ExpandA, ExpandS, SampleInBall, or signing loops. Each states that rind returns exactly the result FIPS 204 returns, and returns nothing where FIPS 204 does not finish. So, together with [the expansion cache's model](/quest/m1/tls-pq-proofs/reuse-cache-model.md), every `mldsa*` entry in `benchmarks/verified.toml` earns the strict ✓ on x86_64 and aarch64.
+ML-DSA-44, -65, and -87 key generation, hedged signing, and verification (loaded key and load-and-verify) have theorems with no assumption that FIPS 204's ExpandA, ExpandS, SampleInBall, or signing loops finish. Each states rind's result for every input: FIPS 204's result exactly where FIPS 204 finishes, never a failure or panic it doesn't specify, and otherwise running forever. Every `mldsa*` entry in `benchmarks/verified.toml` on x86_64 with AVX2 and on aarch64 then earns the strict ✓, the verify entries once [the expansion cache's model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) has also landed.
 
-Non-goals: changing any Rust; the streaming `Signer` and `Verifier`.
+Non-goals: changing any Rust; the streaming `Signer` and `Verifier`; x86_64 without AVX2, whose portable ML-DSA has no proof.
 
 ## Plan
 
 Route (maintainer, 2026-12-07, `/quest-plan`): ✅ prove that rind computes the same partial function as FIPS 204 (rejected: adding bounds to the Rust and failing past them), as [the ML-KEM quest](/quest/m1/tls-pq-proofs/mlkem-halts.md) does for `SampleNTT`.
 
-- verified-garbage's FIPS 204 spec (`proofs/verified-garbage/VerifiedGarbage/Spec/MlDsa.lean`) takes `Bounds`, one per loop, and returns `none` when a loop exceeds its bound. FIPS 204's unbounded algorithm returns `x` when the bounded one returns `some x` for some bounds, and larger bounds give the same result. The target statement per operation: rind returns `r` if and only if some bounds make the spec return `some r`.
-- Key generation and signing already prove one direction, `rind returns r → ∃ bounds, spec = some r` (`Rind/X86_64/MlDsaKeyPair.lean`, `MlDsaSignFips.lean`, `MlDsaSignApi.lean`). Add the converse: if some bounds make the spec finish, rind's XOF loops finish within the same output bytes and so return. This is a termination measure on bytes consumed, not the fixpoint lemma.
-- Verification already proves agreement for any bounds within which ExpandA and SampleInBall finish (`MlDsaVerify.lean`, `MlDsaVerifyFips.lean`, `MlDsaApi.lean`). Add the converse, `rind returns → ∃ such bounds`, with [the ML-KEM quest](/quest/m1/tls-pq-proofs/mlkem-halts.md)'s lemma about Aeneas loops.
-- The signing loop is already bounded in the Rust: it stops at `MAX_KAPPA` (`rind/src/mid/mldsa.rs`), mldsa-native's 16-bit nonce limit, which is far more iterations than FIPS 204 Appendix C's Table 3 minimum (`minBounds`). State that bound concretely, as the spec's signing-loop bound, so failing past it is the bounded spec's `none`. Keep the "within κ's 16 bits" wording only if the theorem still needs it.
-- Re-pin both targets' `Axioms.lean`, give the keygen and sign entries the full status and the verify entries the full status once [the cache model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) has also landed (until then their note keeps only the cache half), and update the `verified.toml` header comment, `proofs/README.md`, and `ALGORITHMS.md`. Then run `admin/bench-report render`.
+verified-garbage's FIPS 204 spec (`proofs/verified-garbage/VerifiedGarbage/Spec/MlDsa.lean`) takes `Bounds`, one per loop, and returns `none` when a loop exceeds its bound. FIPS 204's unbounded algorithm returns `x` when the bounded one returns `some x` for some bounds, and larger bounds give the same result.
 
-## Required
+- **Key generation** already has both halves: `from_seed_87` and `generate_87` (`Rind/X86_64/MlDsaKeyPair.lean`) give the spec's keys for any bounds within which it finishes, `from_seed_87_returns` gives bounds for any key rind returns, and `from_seed_diverges` covers the rest, for all three parameter sets. Check that together they exclude a failure and match the form above. Then give the keygen entries the full status, with a `proof` that names both theorems. No new loop proof is needed.
+- **Signing**: `sign_87` (`Rind/X86_64/MlDsaSignApi.lean`) and its `_returns` twin already give both directions for bounds whose signing bound keeps κ within 16 bits. The remaining gap is the end of the signing loop. rind stops at `MAX_KAPPA` (`rind/src/mid/mldsa.rs`, mldsa-native's 16-bit nonce limit) and returns `Err(Error::Fault)`. That is far past FIPS 204 Appendix C's minimum (Table 3, `minBounds`), so it is a bounded signing loop the standard allows. State the theorem at rind's concrete attempt limit, and separate its three outcomes:
+  - a signature, which is the spec's at that signing bound for some sampler bounds;
+  - `Fault` when every attempt rejects, which is the spec's `none` at that signing bound when ExpandA and SampleInBall finish;
+  - running forever when a sampler never finishes.
+- **Verification** (`MlDsaVerify.lean`, `MlDsaVerifyFips.lean`, `MlDsaApi.lean`) proves agreement for any bounds within which ExpandA and SampleInBall finish. Add the `⦃ ⦄div` half: rind never fails beyond its specified errors, and if it returns after sampling, some bounds make the spec finish with the same verdict. `expand_a_dspec` (`MlDsaExpand.lean`) and `sample_in_ball_dspec` (`MlDsaBall.lean`) already give the loop halves through `loop_dspec`. Prove separately the inputs rind refuses before sampling, such as a `z` out of range: the spec refuses each of them for every bounds within which it finishes, even though it samples first. Where no bounds suffice, the cache may never be built, so this half needs a `⦃ ⦄div` form of `Kept`, which [reuse-cache-model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) proves. Until that lands, take that form as a hypothesis, and keep the cache in the verify entries' note.
+- Re-pin both targets' `Axioms.lean`. Update the `verified.toml` header comment that says every ML-DSA entry takes a `?`, plus `proofs/README.md` and `ALGORITHMS.md`. Then run `admin/bench-report render`.
 
-- [No ML-KEM proof assumes SampleNTT finishes](/quest/m1/tls-pq-proofs/mlkem-halts.md) - lands the lemma about Aeneas loops that verification's converse uses
+## Related
+
+- [ReuseCache has a quote-checked hand model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) - the other half of ML-DSA verification's `?`
