@@ -67,12 +67,12 @@ operations = [
     "rustls-bulk/aes128-gcm", "rustls-bulk/aes256-gcm",
 ]
 on = ["desktop E-cores"]
-reason = "AES-256-GCM at 1350 B takes 1.12 to 1.15× aws-lc-rs's time, and the AES-128/256 seals and opens at 16 KB take 1.23 to 1.36×. The rustls bulk rows, which seal and open full 16 KB records, take 1.22 to 1.25×. VG's 16 KB API rows here take 1.03 to 1.05× rind's time. The lead comes from aws-lc's 128-bit six-block stitched kernel: under rind's glue it took 0.73 to 0.82× the time of rind's BoringSSL VAES AVX2 kernel on the E-cores but 1.38 to 1.71× on the P-cores, and rind's HACL* Vale kernel of the same design behaved alike. A thread can run on either core type, so rind keeps BoringSSL's kernel. [kixel-ai/rind#1520](https://github.com/kixel-ai/rind/pull/1520)"
+reason = "AES-256-GCM at 1350 B takes 1.12 to 1.15× aws-lc-rs's time, and the AES-128/256 seals and opens at 16 KB take 1.23 to 1.36×. The rustls bulk rows, which seal and open full 16 KB records, take 1.22 to 1.23×. VG's 16 KB API rows here take 1.04 to 1.06× rind's time. The lead comes from aws-lc's 128-bit six-block stitched kernel: under rind's glue it took 0.73 to 0.82× the time of rind's BoringSSL VAES AVX2 kernel on the E-cores but 1.38 to 1.71× on the P-cores, and rind's HACL* Vale kernel of the same design behaved alike. A thread can run on either core type, so rind keeps BoringSSL's kernel. [kixel-ai/rind#1520](https://github.com/kixel-ai/rind/pull/1520)"
 
 [[gap]]
 operations = ["p384-ecdsa-sign"]
 on = ["desktop", "fedora"]
-reason = "1.17× pyca/verified-garbage's time on `desktop`'s P-cores (19.7 against 16.9 µs) and 1.16× on its E-cores (31.3 against 27.1 µs), and 1.11× on `fedora` (18.4 against 16.6 µs), where three busier collections of a later commit measured 1.06 to 1.13×. `nixos` measured 1.07× (28.1 against 26.2 µs). rind already runs VG's `d·G` for each signature's `k·G` ([kixel-ai/rind#847](https://github.com/kixel-ai/rind/pull/847)), so the difference is in rind's other steps, among them its hedged nonce: fresh randomness for each signature, as aws-lc-rs draws, where VG derives its nonce deterministically by RFC 6979. That behavior is deliberate, so it stays."
+reason = "1.17× pyca/verified-garbage's time on `desktop`'s P-cores (19.7 against 16.9 µs) and 1.16× on its E-cores (31.4 against 27.1 µs), and 1.11× on `fedora` (18.4 against 16.6 µs), where three busier collections of a later commit measured 1.06 to 1.13×. `nixos` measured 1.08× (27.7 against 25.7 µs). rind already runs VG's `d·G` for each signature's `k·G` ([kixel-ai/rind#847](https://github.com/kixel-ai/rind/pull/847)), so the difference is in rind's other steps, among them its hedged nonce: fresh randomness for each signature, as aws-lc-rs draws, where VG derives its nonce deterministically by RFC 6979. That behavior is deliberate, so it stays."
 
 [[gap]]
 operations = ["p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]
@@ -82,12 +82,12 @@ reason = "Skymont E-cores run `shrd r64, r64, imm8` from microcode, at about 15 
 [[gap]]
 operations = ["rsa2048-pkcs1-sha256-sign", "rsa2048-pss-sha256-sign"]
 on = ["desktop E-cores"]
-reason = "Rind takes 1.42 to 1.43× OpenSSL 3.5.9's time on the E-cores and 0.86 to 0.89× on the P-cores. OpenSSL's lead comes from its AVX-IFMA dual CRT path: with AVX-IFMA masked, OpenSSL took about 1.34× rind's time on the E-cores, and on the P-cores the masked build signed 10 to 13% faster than the native one. That P-core cost rules out an AVX-IFMA tier for rind. [kixel-ai/rind#1508](https://github.com/kixel-ai/rind/pull/1508)"
+reason = "Rind takes 1.42 to 1.43× OpenSSL 3.5.9's time on the E-cores and 0.83 to 0.91× on the P-cores. OpenSSL's lead comes from its AVX-IFMA dual CRT path: with AVX-IFMA masked, OpenSSL took about 1.34× rind's time on the E-cores, and on the P-cores the masked build signed 10 to 13% faster than the native one. That P-core cost rules out an AVX-IFMA tier for rind. [kixel-ai/rind#1508](https://github.com/kixel-ai/rind/pull/1508)"
 
 [[gap]]
 operations = ["chacha20poly1305/32B"]
 on = ["mini"]
-reason = "ring's 32-byte seal on `mini`'s M5 Pro swings with the build while rind's holds: ring 0.17.14 took 129 to 132 ns in three quiet collections of `f5a6f4784`, against 148 to 152 ns at `8008a0744`, while rind took 150 to 152 ns at both. On `kixtop`'s M4 at `f5a6f4784`, ring and rind both took 151 ns. Every longer size is within 10%. The next refresh rechecks it."
+reason = "ring's 32-byte seal on `mini`'s M5 Pro swings with the build while rind's holds: ring 0.17.14 took 129 to 132 ns in three quiet collections of `f5a6f4784`, against 148 to 152 ns at `8008a0744`, while rind took 150 to 152 ns at both. On `kixtop`'s M4 at `f5a6f4784`, ring took 152.5 ns and rind 151.0. Every longer size is within 10%. The next refresh rechecks it."
 
 [[gap]]
 operations = ["chacha20poly1305/32B", "chacha20poly1305/16KB"]
