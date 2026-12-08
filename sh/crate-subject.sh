@@ -55,9 +55,9 @@ if [[ -n "$publisher" && "$expected" != "$publisher" ]]; then
 fi
 
 # The publisher's digest lives only in this runner, so ride out a transient
-# CDN error rather than lose it.
-curl --disable --proto '=https' --fail --silent --show-error --max-time 300 \
-    --retry 5 --retry-all-errors --output "$pending" "https://static.crates.io/crates/$name/$package.crate"
+# CDN error rather than lose it, within minutes, since release-plz waits.
+curl --disable --proto '=https' --fail --silent --show-error --max-time 60 \
+    --retry 3 --retry-all-errors --output "$pending" "https://static.crates.io/crates/$name/$package.crate"
 actual=$(sha256sum <"$pending")
 if [[ "${actual%% *}" != "$expected" ]]; then
     echo "error: crates.io archive for $selection does not match its index checksum" >&2
