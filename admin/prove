@@ -2561,7 +2561,8 @@ EOF
 # at once. Charon's builds that share a target directory still take turns, on
 # Cargo's lock. At most `RIND_PROVE_TRANSLATIONS` run at once, by default one
 # per 4 GiB of the host's memory and no more than its CPUs, so a 16 GB CI
-# runner runs three. `translated` waits for them all and fails if any did.
+# runner runs three. `translated` waits for them all and fails if any did;
+# after a failure is reaped, `translating` starts no more.
 translations_running=()
 translations_failed=()
 declare -A translations_reaped=()
@@ -2572,6 +2573,10 @@ translation_slots=${RIND_PROVE_TRANSLATIONS:-$(
         sysctl -n hw.memsize
     fi | awk -v cpus="$(nproc)" '{ n = int($1 / 2 ^ 32); print (n > cpus ? cpus : n < 1 ? 1 : n) }'
 )}
+if [[ ! $translation_slots =~ ^[1-9][0-9]*$ ]]; then
+    echo "admin/prove: RIND_PROVE_TRANSLATIONS must be a positive integer, not '$translation_slots'" >&2
+    exit 2
+fi
 stop_translation() {
     local pid=$1 child
     # Stop the parent before looking for children so it cannot start another
@@ -2608,7 +2613,8 @@ trap 'exit 143' TERM
 reap_translation() {
     local pid= status=0 job
     wait -n -p pid || status=$?
-    [[ -n $pid ]] || return 0
+    # Bash unsets `pid` when no child is left to wait for.
+    [[ -n ${pid:-} ]] || return 0
     translations_reaped[$pid]=1
     [[ $status -ne 0 ]] || return 0
     for job in "${translations_running[@]}"; do
@@ -2624,6 +2630,8 @@ translating() {
     while [[ $(jobs -rp | wc -l) -ge $translation_slots ]]; do
         reap_translation
     done
+    # Once one translation failed the run fails, so start no more.
+    [[ ${#translations_failed[@]} -eq 0 ]] || return 0
     (
         # When the whole group gets TERM or HUP, let this shell wait for its
         # foreground command so the parent can still find any stopped child.
@@ -2929,7 +2937,7 @@ extract_argon2() {
     done
     for file in Types.lean Funs.lean; do
         diff -u "$out/argon2-x86_64/Rind/Argon2/$file" "$out/argon2-aarch64/Rind/Argon2/$file"
-        cp "$out/argon2-x86_64/Rind/Argon2/$file" proofs/Rind/Argon2/
+        install_lean "$out/argon2-x86_64/Rind/Argon2/$file" "proofs/Rind/Argon2/$file"
     done
 }
 
@@ -3754,11 +3762,12 @@ fi
 # takes one, so the check cannot pass on a translation that moved. It reads
 # only the definitions that take ML-KEM's `Params`, since ML-DSA's has a
 # `keygen` method its key pair calls: each runs from a line in the first
-# column to the next, so a blank line inside one cannot hide its body.
-for dir in X86_64 Aarch64; do
-    funs=proofs/Rind/$dir/MlKem/Funs.lean
+# column to the next, so a blank line inside one cannot hide its body. The
+# family's translation must take one; the target's, which `KemModel.lean` also
+# imports, is checked alike but may take none.
+for funs in proofs/Rind/{X86_64,Aarch64}/{MlKem/,}Funs.lean; do
     binders=$({ grep -o '(ParamsInst : mid\.mlkem\.Params\b' "$funs" || true; } | wc -l)
-    if [[ $binders -eq 0 ]] ||
+    if [[ $binders -eq 0 && $funs == */MlKem/Funs.lean ]] ||
         awk 'function flush() { if (d ~ /mid\.mlkem\.Params/) printf "%s", d; d = "" }
             /^[^ \t]/ { flush() } { d = d $0 "\n" } END { flush() }' "$funs" |
         grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' ||
