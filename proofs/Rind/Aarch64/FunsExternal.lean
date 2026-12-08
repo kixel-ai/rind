@@ -1,6 +1,7 @@
 module
 public import Rind.RistrettoSelect
 public import Aeneas
+public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
 public import Rind.FrostSort
@@ -25,13 +26,6 @@ as a hypothesis. `Rind.Aarch64.RsaMont` states the Linux contract for
 -/
 
 namespace rind.aarch64
-
--- Aeneas supplies the conversion functions but omits these two trait records.
-def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
-  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩
-
-def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
-  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU8Bool.from b)⟩
 
 abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
 
@@ -154,12 +148,6 @@ parameter set: their rows number 4, 5, or 7. -/
 opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
   Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
     Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
-
-/-- `u8::try_from(usize)`, which ML-DSA's context length takes, modelled as
-Aeneas's library models `u32::try_from(usize)`. -/
-def U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from (i : Usize) :
-    Result (core.result.Result U8 core.num.error.TryFromIntError) :=
-  core.num.tryFromUScalar .U8 i
 
 /-- Which of ML-DSA's `Params` bounds on its three arrays is the one on `T`. -/
 class mid.mldsa.Params.ByteArrayOf (Self PK SK Sig T : Type _) where
@@ -1134,11 +1122,26 @@ def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
 opaque low.aarch64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
 
-/-! SLH-DSA's multi-lane hashing: which kernel runs, the eight-way SHA-256
-entry point, and the multi-way SHAKE256 glue, whose function-pointer
-dispatch Aeneas cannot translate. No proof assumes anything about them yet. -/
+/-! SLH-DSA's multi-lane hashing: the eight-way SHA-256 entry point and the
+multi-way SHAKE256 glue, whose lane borrows and function-pointer dispatch
+Aeneas cannot translate. `Rind.Aarch64.SlhDsaGlue` models both, quoting their
+Rust, and its theorems take them to be those models (`SlhDsaGlue.Glue`). -/
 
-opaque low.generic.keccak4x.sha3_keccak8x_available : Result Bool
+/-- Whether SLH-DSA's SHAKE256 hashes eight lanes at once: never off
+x86_64, modelled by hand, since the translation leaves `crate::low` opaque.
+`admin/prove` fails unless this quote is still that Rust:
+
+```rust
+pub(crate) fn sha3_keccak8x_available() -> bool {
+    #[cfg(rind_backend = "x86_64")]
+    return super::super::x86_64::cpu::HaveAvx512Vl::check().is_some();
+    #[cfg(not(rind_backend = "x86_64"))]
+    false
+}
+
+```
+-/
+def low.generic.keccak4x.sha3_keccak8x_available : Result Bool := ok false
 
 opaque low.aarch64.sha256x8.sha256_finish_x8 :
   Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →
