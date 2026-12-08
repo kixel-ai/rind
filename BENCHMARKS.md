@@ -132,18 +132,18 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | one record, ChaCha20-Poly1305, 64 B | 450 ns | 501 ns | 471 ns | - | 738 ns | - | 1.45 µs | - |
 | one record, ChaCha20-Poly1305, 256 B | 607 ns | 642 ns | 584 ns | - | 1.24 µs | - | 1.70 µs | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.23 µs | 1.23 µs | 1.19 µs | - | 2.16 µs | - | 2.16 µs | - |
-| AES-128-GCM seal, 32 B | 41 ns | 81 ns | 60 ns | 101 ns | 77 ns | 346 ns | 136 ns | 60 ns ◐ |
-| AES-128-GCM seal, 1350 B | 182 ns | 308 ns | 201 ns | 469 ns | 336 ns | 4.44 µs | 370 ns | 211 ns ◐ |
-| AES-128-GCM seal, 16 KB | 1.46 µs | 2.90 µs | 1.46 µs | 4.53 µs | 3.09 µs | 50.47 µs | 3.02 µs | 1.55 µs ◐ |
-| AES-128-GCM open, 32 B | 36 ns | 84 ns | 64 ns | 112 ns | 73 ns | 353 ns | 128 ns | 60 ns ◐ |
-| AES-128-GCM open, 1350 B | 174 ns | 329 ns | 198 ns | 487 ns | 350 ns | 4.42 µs | 355 ns | 213 ns ◐ |
-| AES-128-GCM open, 16 KB | 1.56 µs | 3.06 µs | 1.57 µs | 4.63 µs | 3.08 µs | 50.42 µs | 2.98 µs | 1.68 µs ◐ |
-| AES-256-GCM seal, 32 B | 52 ns | 86 ns | 64 ns | 110 ns | 82 ns | 459 ns | 130 ns | 62 ns ◐ |
-| AES-256-GCM seal, 1350 B | 201 ns | 342 ns | 229 ns | 533 ns | 364 ns | 7.21 µs | 368 ns | 227 ns ◐ |
-| AES-256-GCM seal, 16 KB | 1.62 µs | 3.00 µs | 1.64 µs | 5.16 µs | 3.26 µs | 82.66 µs | 3.02 µs | 1.75 µs ◐ |
-| AES-256-GCM open, 32 B | 40 ns | 85 ns | 67 ns | 118 ns | 82 ns | 469 ns | 131 ns | 63 ns ◐ |
-| AES-256-GCM open, 1350 B | 188 ns | 344 ns | 219 ns | 540 ns | 368 ns | 7.30 µs | 375 ns | 228 ns ◐ |
-| AES-256-GCM open, 16 KB | 1.71 µs | 3.10 µs | 1.72 µs | 5.29 µs | 3.29 µs | 82.44 µs | 3.15 µs | 1.88 µs ◐ |
+| AES-128-GCM seal, 32 B | 41 ns ✓ | 81 ns | 60 ns | 101 ns | 77 ns | 346 ns | 136 ns | 60 ns ◐ |
+| AES-128-GCM seal, 1350 B | 182 ns ✓ | 308 ns | 201 ns | 469 ns | 336 ns | 4.44 µs | 370 ns | 211 ns ◐ |
+| AES-128-GCM seal, 16 KB | 1.46 µs ✓ | 2.90 µs | 1.46 µs | 4.53 µs | 3.09 µs | 50.47 µs | 3.02 µs | 1.55 µs ◐ |
+| AES-128-GCM open, 32 B | 36 ns ✓ | 84 ns | 64 ns | 112 ns | 73 ns | 353 ns | 128 ns | 60 ns ◐ |
+| AES-128-GCM open, 1350 B | 174 ns ✓ | 329 ns | 198 ns | 487 ns | 350 ns | 4.42 µs | 355 ns | 213 ns ◐ |
+| AES-128-GCM open, 16 KB | 1.56 µs ✓ | 3.06 µs | 1.57 µs | 4.63 µs | 3.08 µs | 50.42 µs | 2.98 µs | 1.68 µs ◐ |
+| AES-256-GCM seal, 32 B | 52 ns ✓ | 86 ns | 64 ns | 110 ns | 82 ns | 459 ns | 130 ns | 62 ns ◐ |
+| AES-256-GCM seal, 1350 B | 201 ns ✓ | 342 ns | 229 ns | 533 ns | 364 ns | 7.21 µs | 368 ns | 227 ns ◐ |
+| AES-256-GCM seal, 16 KB | 1.62 µs ✓ | 3.00 µs | 1.64 µs | 5.16 µs | 3.26 µs | 82.66 µs | 3.02 µs | 1.75 µs ◐ |
+| AES-256-GCM open, 32 B | 40 ns ✓ | 85 ns | 67 ns | 118 ns | 82 ns | 469 ns | 131 ns | 63 ns ◐ |
+| AES-256-GCM open, 1350 B | 188 ns ✓ | 344 ns | 219 ns | 540 ns | 368 ns | 7.30 µs | 375 ns | 228 ns ◐ |
+| AES-256-GCM open, 16 KB | 1.71 µs ✓ | 3.10 µs | 1.72 µs | 5.29 µs | 3.29 µs | 82.44 µs | 3.15 µs | 1.88 µs ◐ |
 | ChaCha20-Poly1305 seal, 32 B | 123 ns ◐ | 130 ns | 126 ns | 1.31 µs | 231 ns | 238 ns ✓ | 275 ns | 136 ns ◐ |
 | ChaCha20-Poly1305 seal, 1350 B | 576 ns ◐ | 582 ns | 583 ns | 2.13 µs | 1.17 µs | 2.51 µs ✓ | 807 ns | 605 ns ◐ |
 | ChaCha20-Poly1305 seal, 16 KB | 4.96 µs ◐ | 4.98 µs | 4.98 µs | 10.72 µs | 16.60 µs | 28.04 µs ✓ | 5.54 µs | 5.05 µs ◐ |
@@ -290,18 +290,18 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | one record, ChaCha20-Poly1305, 64 B | 310 ns | 326 ns | 324 ns | - | 514 ns | - | 789 ns | - |
 | one record, ChaCha20-Poly1305, 256 B | 432 ns | 465 ns | 445 ns | - | 883 ns | - | 957 ns | - |
 | one record, ChaCha20-Poly1305, 1 KB | 859 ns | 869 ns | 856 ns | - | 1.55 µs | - | 1.31 µs | - |
-| AES-128-GCM seal, 32 B | 19 ns | 39 ns | 42 ns | 74 ns | 43 ns | 172 ns | 57 ns | 42 ns ◐ |
-| AES-128-GCM seal, 1350 B | 92 ns | 154 ns | 121 ns | 277 ns | 224 ns | 1.97 µs | 161 ns | 110 ns ◐ |
-| AES-128-GCM seal, 16 KB | 779 ns | 1.33 µs | 831 ns | 2.49 µs | 2.06 µs | 22.29 µs | 1.35 µs | 730 ns ◐ |
-| AES-128-GCM open, 32 B | 15 ns | 38 ns | 45 ns | 80 ns | 37 ns | 163 ns | 59 ns | 40 ns ◐ |
-| AES-128-GCM open, 1350 B | 90 ns | 149 ns | 115 ns | 287 ns | 178 ns | 2.00 µs | 166 ns | 97 ns ◐ |
-| AES-128-GCM open, 16 KB | 812 ns | 1.28 µs | 826 ns | 2.55 µs | 1.42 µs | 22.31 µs | 1.32 µs | 742 ns ◐ |
-| AES-256-GCM seal, 32 B | 20 ns | 41 ns | 45 ns | 79 ns | 45 ns | 220 ns | 59 ns | 45 ns ◐ |
-| AES-256-GCM seal, 1350 B | 107 ns | 178 ns | 140 ns | 323 ns | 260 ns | 2.86 µs | 187 ns | 125 ns ◐ |
-| AES-256-GCM seal, 16 KB | 938 ns | 1.60 µs | 968 ns | 2.91 µs | 2.46 µs | 32.55 µs | 1.60 µs | 841 ns ◐ |
-| AES-256-GCM open, 32 B | 16 ns | 39 ns | 49 ns | 84 ns | 39 ns | 219 ns | 62 ns | 23 ns ◐ |
-| AES-256-GCM open, 1350 B | 99 ns | 174 ns | 123 ns | 384 ns | 204 ns | 2.88 µs | 195 ns | 110 ns ◐ |
-| AES-256-GCM open, 16 KB | 915 ns | 1.58 µs | 931 ns | 2.97 µs | 1.75 µs | 32.90 µs | 1.62 µs | 888 ns ◐ |
+| AES-128-GCM seal, 32 B | 19 ns ✓ | 39 ns | 42 ns | 74 ns | 43 ns | 172 ns | 57 ns | 42 ns ◐ |
+| AES-128-GCM seal, 1350 B | 92 ns ✓ | 154 ns | 121 ns | 277 ns | 224 ns | 1.97 µs | 161 ns | 110 ns ◐ |
+| AES-128-GCM seal, 16 KB | 779 ns ✓ | 1.33 µs | 831 ns | 2.49 µs | 2.06 µs | 22.29 µs | 1.35 µs | 730 ns ◐ |
+| AES-128-GCM open, 32 B | 15 ns ✓ | 38 ns | 45 ns | 80 ns | 37 ns | 163 ns | 59 ns | 40 ns ◐ |
+| AES-128-GCM open, 1350 B | 90 ns ✓ | 149 ns | 115 ns | 287 ns | 178 ns | 2.00 µs | 166 ns | 97 ns ◐ |
+| AES-128-GCM open, 16 KB | 812 ns ✓ | 1.28 µs | 826 ns | 2.55 µs | 1.42 µs | 22.31 µs | 1.32 µs | 742 ns ◐ |
+| AES-256-GCM seal, 32 B | 20 ns ✓ | 41 ns | 45 ns | 79 ns | 45 ns | 220 ns | 59 ns | 45 ns ◐ |
+| AES-256-GCM seal, 1350 B | 107 ns ✓ | 178 ns | 140 ns | 323 ns | 260 ns | 2.86 µs | 187 ns | 125 ns ◐ |
+| AES-256-GCM seal, 16 KB | 938 ns ✓ | 1.60 µs | 968 ns | 2.91 µs | 2.46 µs | 32.55 µs | 1.60 µs | 841 ns ◐ |
+| AES-256-GCM open, 32 B | 16 ns ✓ | 39 ns | 49 ns | 84 ns | 39 ns | 219 ns | 62 ns | 23 ns ◐ |
+| AES-256-GCM open, 1350 B | 99 ns ✓ | 174 ns | 123 ns | 384 ns | 204 ns | 2.88 µs | 195 ns | 110 ns ◐ |
+| AES-256-GCM open, 16 KB | 915 ns ✓ | 1.58 µs | 931 ns | 2.97 µs | 1.75 µs | 32.90 µs | 1.62 µs | 888 ns ◐ |
 | ChaCha20-Poly1305 seal, 32 B | 98 ns ◐ | 105 ns | 102 ns | 1.08 µs | 181 ns | 158 ns ✓ | 179 ns | 105 ns ◐ |
 | ChaCha20-Poly1305 seal, 1350 B | 451 ns ◐ | 454 ns | 447 ns | 1.69 µs | 906 ns | 1.77 µs ✓ | 597 ns | 427 ns ◐ |
 | ChaCha20-Poly1305 seal, 16 KB | 4.10 µs ◐ | 4.20 µs | 4.20 µs | 8.26 µs | 8.37 µs | 19.58 µs ✓ | 4.45 µs | 3.71 µs ◐ |
@@ -440,18 +440,18 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | one record, ChaCha20-Poly1305, 64 B | 465 ns | 481 ns | 477 ns | - | 579 ns | - | 957 ns | - |
 | one record, ChaCha20-Poly1305, 256 B | 759 ns | 773 ns | 766 ns | - | 1.02 µs | - | 1.37 µs | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.31 µs | 1.32 µs | 1.32 µs | - | 2.30 µs | - | 2.07 µs | - |
-| AES-128-GCM seal, 32 B | 26 ns | 62 ns | 46 ns | 73 ns | 45 ns | 266 ns | 85 ns | 53 ns ◐ |
-| AES-128-GCM seal, 1350 B | 215 ns | 205 ns | 235 ns | 333 ns | 257 ns | 3.15 µs | 216 ns | 251 ns ◐ |
-| AES-128-GCM seal, 16 KB | 2.17 µs | 1.71 µs | 2.18 µs | 3.24 µs | 2.37 µs | 35.52 µs | 1.74 µs | 2.24 µs ◐ |
-| AES-128-GCM open, 32 B | 26 ns | 59 ns | 51 ns | 79 ns | 49 ns | 277 ns | 82 ns | 53 ns ◐ |
-| AES-128-GCM open, 1350 B | 227 ns | 207 ns | 249 ns | 351 ns | 263 ns | 3.16 µs | 230 ns | 251 ns ◐ |
-| AES-128-GCM open, 16 KB | 2.43 µs | 1.97 µs | 2.44 µs | 3.50 µs | 2.64 µs | 35.50 µs | 1.99 µs | 2.51 µs ◐ |
-| AES-256-GCM seal, 32 B | 28 ns | 66 ns | 49 ns | 76 ns | 48 ns | 331 ns | 91 ns | 57 ns ◐ |
-| AES-256-GCM seal, 1350 B | 265 ns | 232 ns | 279 ns | 383 ns | 292 ns | 4.49 µs | 243 ns | 298 ns ◐ |
-| AES-256-GCM seal, 16 KB | 2.73 µs | 2.01 µs | 2.70 µs | 3.79 µs | 2.83 µs | 51.28 µs | 2.03 µs | 2.81 µs ◐ |
-| AES-256-GCM open, 32 B | 28 ns | 64 ns | 51 ns | 86 ns | 48 ns | 348 ns | 84 ns | 64 ns ◐ |
-| AES-256-GCM open, 1350 B | 271 ns | 237 ns | 289 ns | 401 ns | 303 ns | 4.57 µs | 258 ns | 301 ns ◐ |
-| AES-256-GCM open, 16 KB | 2.94 µs | 2.26 µs | 2.99 µs | 4.04 µs | 3.09 µs | 52.01 µs | 2.29 µs | 3.09 µs ◐ |
+| AES-128-GCM seal, 32 B | 26 ns ✓ | 62 ns | 46 ns | 73 ns | 45 ns | 266 ns | 85 ns | 53 ns ◐ |
+| AES-128-GCM seal, 1350 B | 215 ns ✓ | 205 ns | 235 ns | 333 ns | 257 ns | 3.15 µs | 216 ns | 251 ns ◐ |
+| AES-128-GCM seal, 16 KB | 2.17 µs ✓ | 1.71 µs | 2.18 µs | 3.24 µs | 2.37 µs | 35.52 µs | 1.74 µs | 2.24 µs ◐ |
+| AES-128-GCM open, 32 B | 26 ns ✓ | 59 ns | 51 ns | 79 ns | 49 ns | 277 ns | 82 ns | 53 ns ◐ |
+| AES-128-GCM open, 1350 B | 227 ns ✓ | 207 ns | 249 ns | 351 ns | 263 ns | 3.16 µs | 230 ns | 251 ns ◐ |
+| AES-128-GCM open, 16 KB | 2.43 µs ✓ | 1.97 µs | 2.44 µs | 3.50 µs | 2.64 µs | 35.50 µs | 1.99 µs | 2.51 µs ◐ |
+| AES-256-GCM seal, 32 B | 28 ns ✓ | 66 ns | 49 ns | 76 ns | 48 ns | 331 ns | 91 ns | 57 ns ◐ |
+| AES-256-GCM seal, 1350 B | 265 ns ✓ | 232 ns | 279 ns | 383 ns | 292 ns | 4.49 µs | 243 ns | 298 ns ◐ |
+| AES-256-GCM seal, 16 KB | 2.73 µs ✓ | 2.01 µs | 2.70 µs | 3.79 µs | 2.83 µs | 51.28 µs | 2.03 µs | 2.81 µs ◐ |
+| AES-256-GCM open, 32 B | 28 ns ✓ | 64 ns | 51 ns | 86 ns | 48 ns | 348 ns | 84 ns | 64 ns ◐ |
+| AES-256-GCM open, 1350 B | 271 ns ✓ | 237 ns | 289 ns | 401 ns | 303 ns | 4.57 µs | 258 ns | 301 ns ◐ |
+| AES-256-GCM open, 16 KB | 2.94 µs ✓ | 2.26 µs | 2.99 µs | 4.04 µs | 3.09 µs | 52.01 µs | 2.29 µs | 3.09 µs ◐ |
 | ChaCha20-Poly1305 seal, 32 B | 150 ns ◐ | 154 ns | 154 ns | 660 ns | 204 ns | 215 ns ✓ | 227 ns | 121 ns ◐ |
 | ChaCha20-Poly1305 seal, 1350 B | 718 ns ◐ | 716 ns | 714 ns | 1.63 µs | 1.23 µs | 2.43 µs ✓ | 1.03 µs | 744 ns ◐ |
 | ChaCha20-Poly1305 seal, 16 KB | 6.26 µs ◐ | 6.02 µs | 6.03 µs | 12.01 µs | 12.46 µs | 27.09 µs ✓ | 8.79 µs | 6.49 µs ◐ |
@@ -600,18 +600,18 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | one record, ChaCha20-Poly1305, 64 B | 454 ns | 483 ns | 446 ns | - | 784 ns | - | 1.31 µs | - |
 | one record, ChaCha20-Poly1305, 256 B | 536 ns | 551 ns | 534 ns | - | 1.43 µs | - | 1.36 µs | - |
 | one record, ChaCha20-Poly1305, 1 KB | 998 ns | 1.09 µs | 1.10 µs | - | 2.00 µs | - | 1.52 µs | - |
-| AES-128-GCM seal, 32 B | 30 ns | 58 ns | 51 ns | 113 ns | 58 ns | 229 ns | 74 ns | 40 ns ◐ |
-| AES-128-GCM seal, 1350 B | 99 ns | 130 ns | 165 ns | 437 ns | 160 ns | 2.72 µs | 143 ns | 110 ns ◐ |
-| AES-128-GCM seal, 16 KB | 565 ns | 592 ns | 1.20 µs | 3.81 µs | 840 ns | 30.58 µs | 629 ns | 506 ns ◐ |
-| AES-128-GCM open, 32 B | 32 ns | 58 ns | 72 ns | 130 ns | 55 ns | 274 ns | 69 ns | 38 ns ◐ |
-| AES-128-GCM open, 1350 B | 95 ns | 135 ns | 181 ns | 445 ns | 155 ns | 2.78 µs | 146 ns | 122 ns ◐ |
-| AES-128-GCM open, 16 KB | 639 ns | 658 ns | 1.27 µs | 3.84 µs | 758 ns | 31.01 µs | 682 ns | 556 ns ◐ |
-| AES-256-GCM seal, 32 B | 32 ns | 62 ns | 54 ns | 140 ns | 60 ns | 318 ns | 79 ns | 45 ns ◐ |
-| AES-256-GCM seal, 1350 B | 119 ns | 143 ns | 188 ns | 488 ns | 179 ns | 3.77 µs | 173 ns | 107 ns ◐ |
-| AES-256-GCM seal, 16 KB | 647 ns | 684 ns | 1.35 µs | 3.94 µs | 1.03 µs | 42.76 µs | 700 ns | 586 ns ◐ |
-| AES-256-GCM open, 32 B | 32 ns | 59 ns | 71 ns | 147 ns | 56 ns | 353 ns | 72 ns | 40 ns ◐ |
-| AES-256-GCM open, 1350 B | 101 ns | 145 ns | 190 ns | 505 ns | 163 ns | 3.82 µs | 155 ns | 124 ns ◐ |
-| AES-256-GCM open, 16 KB | 694 ns | 731 ns | 1.32 µs | 4.00 µs | 805 ns | 42.96 µs | 752 ns | 652 ns ◐ |
+| AES-128-GCM seal, 32 B | 30 ns ✓ | 58 ns | 51 ns | 113 ns | 58 ns | 229 ns | 74 ns | 40 ns ◐ |
+| AES-128-GCM seal, 1350 B | 99 ns ✓ | 130 ns | 165 ns | 437 ns | 160 ns | 2.72 µs | 143 ns | 110 ns ◐ |
+| AES-128-GCM seal, 16 KB | 565 ns ✓ | 592 ns | 1.20 µs | 3.81 µs | 840 ns | 30.58 µs | 629 ns | 506 ns ◐ |
+| AES-128-GCM open, 32 B | 32 ns ✓ | 58 ns | 72 ns | 130 ns | 55 ns | 274 ns | 69 ns | 38 ns ◐ |
+| AES-128-GCM open, 1350 B | 95 ns ✓ | 135 ns | 181 ns | 445 ns | 155 ns | 2.78 µs | 146 ns | 122 ns ◐ |
+| AES-128-GCM open, 16 KB | 639 ns ✓ | 658 ns | 1.27 µs | 3.84 µs | 758 ns | 31.01 µs | 682 ns | 556 ns ◐ |
+| AES-256-GCM seal, 32 B | 32 ns ✓ | 62 ns | 54 ns | 140 ns | 60 ns | 318 ns | 79 ns | 45 ns ◐ |
+| AES-256-GCM seal, 1350 B | 119 ns ✓ | 143 ns | 188 ns | 488 ns | 179 ns | 3.77 µs | 173 ns | 107 ns ◐ |
+| AES-256-GCM seal, 16 KB | 647 ns ✓ | 684 ns | 1.35 µs | 3.94 µs | 1.03 µs | 42.76 µs | 700 ns | 586 ns ◐ |
+| AES-256-GCM open, 32 B | 32 ns ✓ | 59 ns | 71 ns | 147 ns | 56 ns | 353 ns | 72 ns | 40 ns ◐ |
+| AES-256-GCM open, 1350 B | 101 ns ✓ | 145 ns | 190 ns | 505 ns | 163 ns | 3.82 µs | 155 ns | 124 ns ◐ |
+| AES-256-GCM open, 16 KB | 694 ns ✓ | 731 ns | 1.32 µs | 4.00 µs | 805 ns | 42.96 µs | 752 ns | 652 ns ◐ |
 | ChaCha20-Poly1305 seal, 32 B | 160 ns ✓ | 159 ns | 154 ns | 1.10 µs | 312 ns | 170 ns ✓ | 310 ns | 145 ns ◐ |
 | ChaCha20-Poly1305 seal, 1350 B | 444 ns ✓ | 556 ns | 547 ns | 2.08 µs | 1.26 µs | 1.77 µs ✓ | 695 ns | 410 ns ◐ |
 | ChaCha20-Poly1305 seal, 16 KB | 3.04 µs ✓ | 5.01 µs | 5.00 µs | 12.04 µs | 9.84 µs | 19.80 µs ✓ | 2.89 µs | 3.00 µs ◐ |
@@ -1974,6 +1974,7 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, and of the SIMD intrinsics as Intel's manual defines them, of its header-protection API's AES-128 and AES-256 against RFC 9001 and Vale's FIPS 197 spec](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesCipher.lean). |
 | ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | aarch64 with aes, pmull, sha2 | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, and of the NEON intrinsics as Arm's manual defines them, tested on an aarch64 CPU, of its header-protection API's AES-128 and AES-256 against RFC 9001 and Vale's FIPS 197 spec](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean). |
 | ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, movbe without vaes on Linux | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the by-8 AES-GCM and PCLMULQDQ GHASH Aeneas cannot translate, and of the SIMD intrinsics as Intel's manual defines them, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to HACL*'s Vale AES-GCM routines and, for seals under 129 bytes and AAD or messages of 2^32 bytes or more, rind's by-8 AES-CTR and PCLMULQDQ GHASH against Vale's gcm_encrypt_LE and gcm_decrypt_LE without their bound of 2^32 bytes, composed with Vale's F* proofs of Gcm_blocks_stdcall, Gcm_blocks_decrypt_stdcall, and Compute_iv_stdcall, of the code Vale prints at HACL* f557259007db, which rind imports, and with rind's HOL Light proofs of its constant-time tag compare](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean). |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, avx2, bmi2, movbe, vaes, vpclmulqdq on Linux | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the by-8 AES-GCM and PCLMULQDQ GHASH, of the VAES key table and kernel call, and of pyca/verified-garbage's lazily made key context Aeneas cannot translate, and of the SIMD intrinsics as Intel's manual defines them, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to rind's structured copies of BoringSSL's aes_gcm_enc_update_vaes_avx2, aes_gcm_dec_update_vaes_avx2, aes_gcm_enc_update_vaes_avx512, and aes_gcm_dec_update_vaes_avx512, the table gcm_init_vpclmulqdq_avx2 and gcm_init_vpclmulqdq_avx512 write, rind's by-8 and AVX-512 by-16 AES-CTR and GHASH at the lengths its selector gives them, HACL*'s Vale AES-GCM routines for opens under 256 bytes without AVX-512, and on Zen 5 pyca/verified-garbage's vg_aes_gcm_prepare_vpclmul_avx512, vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512, and vg_aes_gcm_open_prepared_vaes_vpclmul_avx512 from 9 KB, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with rind's Lean proofs of those four update kernels and two key setups, as rind's Linux build emits them, in its extension of pyca/verified-garbage's x86_64 model, which rind cosimulates against the CPU, with Vale's F* proofs of Gcm_blocks_decrypt_stdcall and Compute_iv_stdcall, of the code Vale prints at HACL* f557259007db, which rind imports, with pyca/verified-garbage's Lean proofs of its routines against its model of its own machine code, and with rind's HOL Light proofs of its constant-time tag compare](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmVaes.lean). |
 | ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 without avx | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the by-8 AES-GCM and PCLMULQDQ GHASH Aeneas cannot translate, and of the SIMD intrinsics as Intel's manual defines them, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to its by-8 AES-CTR and PCLMULQDQ GHASH, against Vale's gcm_encrypt_LE and gcm_decrypt_LE without their bound of 2^32 bytes, composed with rind's HOL Light proofs of its constant-time tag compare](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean). |
 | ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | aarch64 with aes, pmull, sha2 | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, the NEON transmutes, the one-pass short path, and the kernel dispatch Aeneas cannot translate, and of the NEON intrinsics as Arm's manual defines them, tested on an aarch64 CPU, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to its PMULL GHASH, its one-pass AES-GCM for short messages, and s2n-bignum's aes128_gcm_enc, aes128_gcm_dec, aes256_gcm_enc, and aes256_gcm_dec for the whole blocks of longer ones, and on cores with SHA3 their _alt forms, which rind runs only when the blocks' address plus their length is below 2^63, as their proofs require, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with s2n-bignum's HOL Light proofs of those kernels at ff331f43 and with rind's HOL Light proofs of its constant-time tag compare](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesGcmAead.lean). |
 | ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | aarch64 with sve2 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_sve2 and vg_chacha20_poly1305_open_sve2, which rind runs at every length on CPUs with SVE2, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against that model, and rind's Lean proof that that project's RFC 8439 spec is its own](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean). |

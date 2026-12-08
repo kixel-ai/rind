@@ -115,12 +115,21 @@ opaque low.x86_64.vpaes_x86_64.VpaesDecKey : Type
 opaque low.x86_64.aes_nohw.NohwKey : Type
 opaque low.x86_64.ghash_ssse3_x86_64.Ssse3Table : Type
 opaque low.x86_64.ghash_nohw.NohwTable : Type
-opaque low.x86_64.aes_gcm_vaes.VaesKernel : Type
+inductive low.x86_64.aes_gcm_vaes.Width where
+  | Avx2 (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
+  | Avx512 (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
+
+/-- The 16 consecutive blocks of the assembly table and its CPU token. -/
+structure low.x86_64.aes_gcm_vaes.VaesKernel where
+  htable : Fin 16 → BitVec 128
+  width : low.x86_64.aes_gcm_vaes.Width
 
 /-- pyca/verified-garbage's AES-GCM key context, which a key on Zen 5 makes on
 its first long message, and the cell that holds it. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey : Type
-opaque low.x86_64.aes_gcm_vg.VgKey : Type
+structure low.x86_64.aes_gcm_vg.VgKey where
+  ctx : BitVec 64 → BitVec 8
+  rounds : Nat
 
 /-- A `&'static T` that a wiped value may hold, as `Rind.X86_64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
