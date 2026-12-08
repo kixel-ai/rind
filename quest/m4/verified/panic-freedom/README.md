@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every public hostile-input parser, verification, and decapsulation entry point in `rind`, and every translated function carrying `#[expect(clippy::indexing_slicing)]` or `#[expect(clippy::arithmetic_side_effects)]` (across all ~710 multi-line attribute sites in `rind/src/`, ~367 in `mid`/`high`), has a Lean-type-checked theorem over Aeneas's translation proving `∀ s : Slice U8, ∀ e, f s ≠ Result.fail e` (no Aeneas failure constructor, including `.panic`, `.arrayOutOfBounds`, `.integerOverflow`, `.divisionByZero`, or `.undef`), mechanically enforced by CI so unchecked panic-lint reasons cannot drift or creep in.
+Every public hostile-input parser, verification, and decapsulation entry point in `rind` has a Lean-type-checked unconditional full-domain theorem over Aeneas's translation proving `∀ s : Slice U8, ∀ e, f s ≠ Result.fail e` (no Aeneas failure constructor, including `.panic`, `.arrayOutOfBounds`, `.integerOverflow`, `.divisionByZero`, or `.undef`), and every translated internal function carrying `#[expect(clippy::indexing_slicing)]` or `#[expect(clippy::arithmetic_side_effects)]` (across all ~710 multi-line attribute sites in `rind/src/`, ~367 in `mid`/`high`) has a Lean-type-checked `PanicFree` theorem (full-domain or over an explicit pinned precondition `Pre` discharged by its translated callers), mechanically enforced by CI so unchecked panic-lint reasons cannot drift or creep in.
 
 ## Plan
 
