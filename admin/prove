@@ -2513,9 +2513,11 @@ family_lean() {
     python3 - "$lean" "proofs/Rind/$dir" <<'EOF'
 import re, sys
 family, target = sys.argv[1:]
+# Attributes may wrap or share the keyword's line, and the name may start
+# the next line; a quoted attribute argument may hold `]`.
 decl = re.compile(
-    r'(?:@\[[^\n]*\]\n)*(?:(?:noncomputable|private|protected|partial) )*'
-    r'(?:def|impl_def|structure|inductive|class|abbrev|opaque|axiom|instance|theorem) (\S+)'
+    r'(?:@\[(?:"[^"]*"|[^\]"])*\]\s*)*(?:(?:noncomputable|private|protected|partial)\s+)*'
+    r'(?:def|impl_def|structure|inductive|class|abbrev|opaque|axiom|instance|theorem)\s+(\S+)'
 )
 slice_eq = 'Slice.Insts.CoreCmpPartialEqSlice'
 slice_ne = (f'\n  ne := core.cmp.PartialEq.ne.trait_default ({slice_eq}\n'
@@ -2594,7 +2596,8 @@ cancel_translations() {
     # A second signal during cleanup must not exit between a worker's STOP
     # and CONT, which would leave it stopped and holding the `lean` lock.
     trap '' HUP INT QUIT TERM
-    mapfile -t pids < <(jobs -p)
+    # Only live workers: a finished one bash has reaped may have a recycled PID.
+    mapfile -t pids < <(jobs -rp; jobs -sp)
     for pid in "${pids[@]}"; do
         stop_translation "$pid"
     done
