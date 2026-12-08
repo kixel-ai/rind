@@ -277,9 +277,8 @@ opaque core.num.error.TryFromIntError.Insts.CoreFmtDebug.fmt :
     core.num.error.TryFromIntError → core.fmt.Formatter →
       Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
-/-! The CPU feature checks. `Rind.Armv7.AesGcm`'s theorems take each one's
-answer as a hypothesis: the crypto extension, or no feature, on the CPUs
-they are about. -/
+/-! The CPU feature checks. `Rind.Armv7.AesGcm`'s theorems take as a
+hypothesis that each check `AesGcm::new` reaches returns. -/
 
 opaque low.arm.cpu.HaveCryptoExt.check : Result (Option low.arm.cpu.HaveCryptoExt)
 
@@ -295,7 +294,8 @@ opaque low.arm.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result S
 
 /-! aws-lc's AES and GHASH assembly for the crypto extension, whose HOL Light
 proofs `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate, and its AES for
-NEON, whose HOL Light proofs no Lean file restates yet. -/
+NEON, whose HOL Light proofs `Rind.Armv7.AesNeon` restates; `NeonKey::ctr32`,
+which splits the blocks between bsaes and vpaes, is translated. -/
 
 opaque low.arm.aesv8_armx.AesHwKey.Insts.CoreCloneClone.clone
   : low.arm.aesv8_armx.AesHwKey → Result low.arm.aesv8_armx.AesHwKey
@@ -380,7 +380,11 @@ opaque low.arm.vpaes_armv7.NeonKey.new
 opaque low.arm.vpaes_armv7.NeonKey.encrypt_block
   : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
 
-opaque low.arm.vpaes_armv7.NeonKey.ctr32
+opaque low.arm.vpaes_armv7.NeonKey.ctr32_bsaes
+  : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
+    Result (Slice (Array Std.U8 16#usize))
+
+opaque low.arm.vpaes_armv7.NeonKey.ctr32_vpaes
   : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Slice (Array Std.U8 16#usize))
 
