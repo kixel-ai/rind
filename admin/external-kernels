@@ -271,8 +271,19 @@ def check_group(group, allowed, con_ron_custom):
         d, a = audit(path)
         declared |= d
         axioms |= a
-    failures = []
     missing = want - declared
+    if missing:
+        # Some lazily realized equation lemmas count as used by a declaration
+        # the export does not hold, so no root reaches them: export those too.
+        log(f"group {group.stem}: {len(missing)} declarations no root reached, such as {render(min(missing, key=str))}; exporting them as roots")
+        extra = export(spec["modules"], sorted(render(m) for m in missing), group.with_suffix(".extra.ndjson"))
+        for path in extra:
+            d, a = audit(path)
+            declared |= d
+            axioms |= a
+        files += extra
+        missing = want - declared
+    failures = []
     if missing:
         failures.append(f"group {group.stem}'s export lacks {len(missing)} of its declarations, such as {render(min(missing, key=str))}")
     bad = {a for a in axioms if not is_allowed(a, allowed)}
