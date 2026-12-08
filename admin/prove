@@ -2565,8 +2565,8 @@ EOF
 # Aeneas, which takes most of a translation's time, runs for several targets
 # at once. Charon's builds that share a target directory still take turns, on
 # Cargo's lock. At most `RIND_PROVE_TRANSLATIONS` run at once, by default one
-# per 4 GiB of the host's memory and no more than its CPUs, so a 16 GB CI
-# runner runs three. `translated` waits for them all and fails if any did;
+# per 4 GiB of the host's memory and no more than its CPUs, so a 16 GB host
+# runs three; `prove.yml`'s lean job sets two. `translated` waits for them all and fails if any did;
 # after a failure is reaped, `translating` starts no more.
 translations_running=()
 translations_failed=()
