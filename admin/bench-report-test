@@ -449,9 +449,9 @@ class Verified(unittest.TestCase):
         h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {"zen4": 1}}}
         self.assertEqual(br.status_of(br.proof_for(table, "rind", "chacha20poly1305/32B", h)), "partial")
 
-    def test_aarch64_sha512_without_sha3_rests_on_an_assumption(self):
+    def test_aarch64_sha512_with_and_without_sha3_is_full(self):
         table = br.load_verified()
-        for sha3, status in [(1, "full"), (0, "assumed")]:
+        for sha3, status in [(1, "full"), (0, "full")]:
             h = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": sha3}}}
             for row in ["sha512/16KB", "hmac-sha512/1350B", "ed25519-sign", "vrf-edwards25519-verify", "oprf-ristretto255-blind"]:
                 with self.subTest(sha3=sha3, row=row):

@@ -1059,9 +1059,11 @@ not VG's wipe of its scratch or what the routine may leak. The contracts
 they restate, VG's `Spec/MlKem/Contract.lean` and `Spec/MlKem/EncapsH.lean`,
 are vendored by `admin/import-vg-models` with the modules of VG's `Impl/` the
 x86_64 leakage axioms below need, so a re-pin that changes them fails
-`admin/import-vg-models --check`. No theorem rests
-on them yet: the ✓ also needs rind's glue in `mid/mlkem.rs` proven, and its
-fallback to rind's arithmetic. The ten axioms in
+`admin/import-vg-models --check`. `MlKemKem.encaps_mitigated_fips` and
+`parse_mitigated_fips`, `MlKemDecapKey.keygen_mitigated_fips`,
+`decaps_undecoded_fips`, and `decaps_parsed_fips`, and the `MlKemApi`
+theorems over them, rest on them, with rind's glue in `mid/mlkem.rs` and its
+fallback to rind's arithmetic proven around them. The ten axioms in
 `Rind/X86_64/VgMlKem768Ct.lean` state `VG.ConstantTime` of x86_64's key
 generation and decapsulation with AVX-512 and of encapsulation, with `H(ek)`
 given or not, at each of its four widths, over `Cosim.ProgsX86_64`, VG's own
@@ -1625,7 +1627,7 @@ which rind proves in HOL Light:
   refused unless `Rind/Der/Keys.lean`'s `decodeSec1Pkcs8` or `decodeSec1`
   decodes it, below, and then unless the private key it holds, read
   big-endian at any length, is in [1, n) and the public key it may hold is
-  the scalar's, X9.62 uncompressed or compressed (`ecLoadDer`, in
+  the scalar's, X9.62 uncompressed, compressed, or hybrid (`ecLoadDer`, in
   `Rind/X86_64/KeyLoad.lean`); otherwise the key's scalar is that private
   key, and it holds its public key;
 - `p256_public_key`: the public key a key holds is the X9.62 uncompressed
@@ -1670,7 +1672,7 @@ with the generator multiplication's Jacobian result, without encoding it:
   draws fail;
 - `p256_ecdsa_from_scalar_and_public_key`: a scalar that is not 32 bytes
   is refused, so is one outside [1, n), and so is a public key that is neither
-  X9.62 encoding, uncompressed or compressed, of the scalar times G, and
+  X9.62 encoding, uncompressed, compressed, or hybrid, of the scalar times G, and
   otherwise the key pair's scalar is the scalar, and it holds the public key
   below;
 - `p256_ecdsa_from_pkcs8`, `p256_ecdsa_from_sec1`: a key pair loaded from
@@ -1683,16 +1685,19 @@ with the generator multiplication's Jacobian result, without encoding it:
   nonce's random input cannot be drawn;
 - `p256_ecdsa_key_pair_public_key`: the public key's bytes are the X9.62
   uncompressed encoding of the scalar times G;
-- `p256_ecdsa_public_key_new`: a public key is refused unless it is a 65-byte
-  uncompressed point whose coordinates are below p and on the curve, and
-  otherwise its `verify` accepts exactly the signatures ECDSA verifies with
-  that point: 64 bytes, r and s in [1, n), and the x-coordinate of
+- `p256_ecdsa_public_key_new` (in `Rind/X86_64/EcdsaPublicKey.lean`): a
+  public key is refused unless it is a 65-byte uncompressed point whose
+  coordinates are below p and on the curve, a compressed point SEC 1's
+  decompression takes (`OprfP256.decompress`), or a hybrid point whose prefix
+  agrees with its y's parity and whose uncompressed form is such a point
+  (`P256.sec1Outcome`), and otherwise its `verify` accepts exactly the
+  signatures ECDSA verifies with that point: 64 bytes, r and s in [1, n), and the x-coordinate of
   e/s·G + r/s·Q, a finite point, equal to r mod n;
 - `p256_ecdsa_key_pair_verify`: a key pair's public key verifies the same
   way, with its point the scalar times G;
-- `p256_ecdsa_public_key_new_asn1`: a public key for `P256_SHA256_ASN1` is
-  refused the same way, and otherwise its `verify` accepts exactly DER's
-  `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
+- `p256_ecdsa_public_key_new_asn1` (in `Rind/X86_64/EcdsaPublicKey.lean`): a
+  public key for `P256_SHA256_ASN1` is refused the same way, and otherwise
+  its `verify` accepts exactly DER's `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
   INTEGER in its fewest bytes (`derSig`).
 
 DER signatures' decoding, `high::ecdsa::der_to_fixed` and the `high::asn1`
@@ -1754,7 +1759,7 @@ signing and verification take its `Sha256Blocks` and messages of at most
 nonzero, with no bound, so `p256_ecdsa_sign` says what a returned signature
 is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
 with 16 bytes from the system source. Randomness is outside the functional
-spec, so the `HmacDrbg` wrapper is opaque, and the theorems assume `Drbg`: it
+spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
 They also assume `Fills`, that the system source returns, `Held`, that the
 entry guard holds, and `Cached`: a verifying key's lock-free caches of P to
@@ -1797,8 +1802,10 @@ points, 96-byte signatures, and the message's SHA-384 (`sha384E`), through
 the SHA-384 proof below, so signing and verification take its `RunsSha512`:
 `p384_ecdsa_generate`, `p384_ecdsa_from_scalar_and_public_key`,
 `p384_ecdsa_from_pkcs8`, `p384_ecdsa_from_sec1`, `p384_ecdsa_sign`, `p384_ecdsa_key_pair_public_key`,
-`p384_ecdsa_public_key_new`, `p384_ecdsa_key_pair_verify`, and
-`p384_ecdsa_public_key_new_asn1`.
+`p384_ecdsa_from_uncompressed`, `p384_ecdsa_key_pair_verify`, and
+`p384_ecdsa_from_uncompressed_asn1`, which
+`Rind/X86_64/EcdsaPublicKey.lean`'s `p384_ecdsa_public_key_new` and
+`p384_ecdsa_public_key_new_asn1` extend to every point form, as P-256's do.
 `ecdsaP384Sign` and `ecdsaP384Verifies` in `Rind/Nist.lean` are
 `Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-384's p, n, and G. Verification's
 twin multiplication reads a 385-digit width-5 NAF of e/s, whose multiples of G
@@ -2178,8 +2185,10 @@ does, a `U` or `V` at infinity included, which section 5.5's
 `point_to_string` hashes as SEC 1's one-byte 0x00 rather than the suite's 33
 bytes). The nonce
 is RFC 6979's: `Rind/Rfc6979.lean` states SP 800-90A's HMAC_DRBG over any PRF
-and RFC 6979 section 3.2's candidates, and `hmac_drbg::State`, the key and
-value behind the opaque `HmacDrbg` wrapper ECDSA draws through, computes them.
+and RFC 6979 section 3.2's candidates. `hmac_drbg::State` holds the key and
+value. ECVRF's `State::generate` computes the candidates; ECDSA's opaque
+`Rfc6979` wrapper reorders that loop, deferring the closing update to the next
+draw.
 `prove` and the nonce are proven correct whenever they return, as RFC 6979's
 retry has no bound.
 [RFC 9381 §5](https://www.rfc-editor.org/rfc/rfc9381#section-5)
@@ -2272,7 +2281,12 @@ whose proof is rind's HOL Light proof above,
 which `Rind/X86_64/AwsLc.lean` restates as the axiom
 `sha512_block_data_order_avx2_spec`; on aarch64 only that rind's checks pass,
 as both routines there have proofs: aws-lc-verification's of aws-lc's
-scalar routine, and pyca/verified-garbage's Lean proof of its routine for
+scalar routine, which assumes 8-byte-aligned input, so rind copies input
+that is not, a block at a time, to an aligned block on the stack, and
+`Rind/Aarch64/AwsLc.lean` restates the proof as the axiom
+`compress_aligned_spec`, about a wrapper only aligned input reaches, and
+proves both paths over a hand model of the address check, which Aeneas
+cannot translate, that covers either answer; and pyca/verified-garbage's Lean proof of its routine for
 the SHA-512 instructions, which `Rind/Aarch64/VgSha512.lean` restates as the
 axiom `vg_sha512_compress_sha512_spec`. For the HOL Light proof,
 `Rind/S2nSha512.lean` proves s2n-bignum's spec `Rind/Sha2.lean`'s, and for
@@ -2549,17 +2563,18 @@ for each parameter set on both targets, where rind's arithmetic runs:
 `ML-KEM.Encaps_internal` (Algorithm 17) and `DecapKey::decaps_rind` as
 `ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
 compare's axioms in `Rind/<Arch>/CtEqual.lean` and `ct_copy_spec`; and the
-entry points each `Params` method calls reach them: `keygen_mitigated_fips`
-(`ML-KEM.KeyGen_internal`, Algorithm 16, from the seed `d ‖ z`), where
-pyca/verified-garbage's key generation does not run (`vg_key_pair` finds
-none, as it always does on aarch64 and outside ML-KEM-768),
-`decaps_mitigated_fips`, for a key that holds its decoded form, as every key
-rind's key generation makes does, and, where VG's encapsulation does not run
-(`NoVgEncaps`: outside ML-KEM-768, and on aarch64 CPUs without the SHA-3
-instructions), `encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`,
-which accepts a key exactly when FIPS 203's encapsulation key check
-(`Encaps.KeyCheck`, section 7.2) does; x86_64 always runs VG's for
-ML-KEM-768. Each that samples a matrix assumes `Halts` for its inputs.
+entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
+for a key that holds its decoded form, as every key rind's arithmetic makes
+does, and, on every CPU whose VG check returns (`VgEncapsChecks`), with AVX2
+on x86_64 (`Simd`), `encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`, which accepts a key exactly when FIPS
+203's encapsulation key check (`Encaps.KeyCheck`, section 7.2) does. Where
+VG's encapsulation runs, for ML-KEM-768 on every x86_64 CPU and on aarch64
+CPUs with the SHA-3 instructions, the two compose VG's contracts in
+`Rind/<Arch>/VgMlKem.lean` with `Rind/VgMlKemSpec.lean`, which proves VG's
+FIPS 203 spec SymCrypt's at ML-KEM-768 (`ekCheck_eq`, `encapsInternal_eq`),
+and encapsulation falls back to rind's arithmetic where VG's `SampleNTT`
+reaches its bound; elsewhere they run rind's (`parse_rind_fips`). Each that
+samples a matrix assumes `Halts` for its inputs.
 
 `Rind/X86_64/MlKemDecapKey.lean` covers a decapsulation key from outside
 rind, FIPS 203's encoding `dk`: `MlKemDecapKey.parse_mitigated_fips` states
@@ -2574,7 +2589,21 @@ module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does; and
 FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions sample
 the matrix before they check the hash, so they assume `Halts` too.
 `encode_spec` states that `DecapKey::encode`, which `as_bytes` runs, writes
-`dkPKE ‖ ek ‖ H(ek) ‖ z`.
+`dkPKE ‖ ek ‖ H(ek) ‖ z`. Key generation and decapsulation, which
+`DecapKey::decode` serves, are here too, on every CPU whose check for VG's
+`KeyPair` returns: `MlKemDecapKey.keygen_mitigated_fips` states
+`keygen_mitigated` as `ML-KEM.KeyGen_internal` (Algorithm 16, from the seed
+`d ‖ z`), through VG's key generation where it runs, for ML-KEM-768 on x86_64
+with AVX-512, whose key `decode … false` splits into fields with no decoded
+form (`decode_any_spec`), and through rind's arithmetic elsewhere or where
+VG's `SampleNTT` reaches its bound. `decaps_undecoded_fips` states
+`decaps_mitigated` of a key without its decoded form as
+`ML-KEM.Decaps_internal` on its encoding: through VG's decapsulation where it
+runs, and otherwise through `decode … true` and rind's arithmetic, assuming
+`Halts` for the key's matrix. Both compose VG's contracts with
+`keyGenInternal_eq` and `decapsInternal_eq`. `decaps_parsed_fips` covers
+either kind of key that holds `dk` (`DkHolds`, whose encapsulation key holds
+its decoded form or none, `EkHas`).
 
 Aeneas does not translate the layer above those entry points: `high::kem`'s
 `Algorithm` trait and generic keys, and `mid::mlkem`'s `FixedArray`, `Vector`,
@@ -2587,19 +2616,18 @@ quote and that no translated function calls a `Params` method.
 proves the API over it on both targets, for each set's impl (`params ps`):
 `DecapsulationKey::from_seed`, `generate`, and `new` return a key that holds
 the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
-`ML-KEM.Decaps` on it (`decapsulate_fips`), with AVX2 on x86_64 (`Simd`). Key
-generation also assumes pyca/verified-garbage's does not run
-(`NoVgKeyPairFor`: outside ML-KEM-768, or where `NoVgKeyPair`, whose check
-each target's `MlKemLayout` names, holds), as it does on x86_64 with AVX-512
-and never does on aarch64 (`noVgKeyPair`). The public key such a key holds
+`ML-KEM.Decaps` on it (`decapsulate_fips`), with AVX2 on x86_64 (`Simd`), on
+every CPU whose check for pyca/verified-garbage's key generation and
+decapsulation returns (`VgKeyPairChecks`), through VG's routines where they
+run. Decapsulating a key VG generated, which holds no decoded form, assumes
+`Halts` for its matrix, which rind's fallback samples. The public key such a key holds
 keeps its bytes and hash, and its decoded form only where VG's encapsulation
 does not run: `DecapKey::encapsulation_key` drops it where VG encapsulates,
 and decapsulation reads only the key's own. `EncapsulationKey::new`,
 `encapsulate`, and `Message::encapsulate` are the encapsulation key check and
-`ML-KEM.Encaps` where VG's encapsulation does not run (`NoVgEncaps`): for
-ML-KEM-512 and ML-KEM-1024 on both targets, and for ML-KEM-768 on aarch64
-without the SHA-3 instructions; x86_64 always runs VG's encapsulation for
-ML-KEM-768, which [its quest](/quest/m4/verified/mlkem-vg.md) proves.
+`ML-KEM.Encaps` on every CPU whose VG check returns (`VgEncapsChecks`), for
+each parameter set; a key VG's check parsed holds neither its hash nor its
+decoded form (`EkHas`).
 
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:
 `ByteEncode_bit`, `ByteDecode_get`, and `SamplePolyCBD_get` give each bit or
@@ -3621,7 +3649,8 @@ beyond Lean's own.
   `Rind/VgChaCha20Glue.lean`, what both targets' `cipher::ChaCha20` proofs
   share, and `Rind/{X86_64,Aarch64}/VgChaCha20.lean`, each target's glue over
   VG's routines; `Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean`, the axioms
-  restating what VG's ML-KEM-768 routines return.
+  restating what VG's ML-KEM-768 routines return; `Rind/VgMlKemSpec.lean`, the
+  proof that VG's FIPS 203 spec is SymCrypt's at ML-KEM-768.
 - `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's verification,
   transliterated, and its lemmas; `Rind/X86_64/{RsaBytes,RsaMont,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
   the RSA verification proof, on x86_64 alone,
@@ -3669,13 +3698,14 @@ beyond Lean's own.
   `Rind/X86_64/MlKemKeygen.lean`: K-PKE key generation;
   `Rind/X86_64/MlKemKeygenRow.lean`: the lanes of x86_64's interleaved key
   generation;
-  `Rind/X86_64/MlKemKem.lean`: its key encapsulation, as FIPS 203's internal
-  functions; `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key
-  parsing, as FIPS 203's input checks, and decapsulation of a parsed key;
-  `Rind/X86_64/KemModel.lean`: the hand model of `high::kem` and the
-  parameter sets' impls; `Rind/X86_64/MlKemApi.lean`: the KEM API for
-  ML-KEM-512, ML-KEM-768, and ML-KEM-1024, encapsulation where VG's does
-  not run.
+  `Rind/X86_64/MlKemKem.lean`: its encapsulation, the encapsulation key
+  check, and decapsulation of a key with its decoded form, as FIPS 203's;
+  `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key parsing, as FIPS
+  203's input checks, key generation, and decapsulation of any key, VG's
+  routines included where they run; `Rind/X86_64/KemModel.lean`: the hand
+  model of `high::kem` and the parameter sets' impls;
+  `Rind/X86_64/MlKemApi.lean`: the KEM API for ML-KEM-512, ML-KEM-768, and
+  ML-KEM-1024.
 - `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;
   `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
   `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on both targets:
@@ -3767,6 +3797,9 @@ beyond Lean's own.
 - `Rind/X86_64/KeyLoad.lean`, on both targets: P-256 and P-384 PKCS#8 and
   SEC 1 key loading for the agreement and signature APIs, over
   `Rind/Der/Keys.lean`'s decoders.
+- `Rind/X86_64/EcdsaPublicKey.lean`, on both targets: the signature API's
+  P-256 and P-384 `ecdsa::PublicKey::new` of every SEC 1 point form, over
+  `sec1::hybrid` and each curve's `PublicKey::decompress`.
 
 ## Trust base
 
