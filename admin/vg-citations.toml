@@ -6,6 +6,12 @@
 # and the declarations choosing its variant. Internals name their own proof.
 
 [x86_64]
+vg_aes_ctr_vaes = [
+    "Proof/Aes/X86_64/FinalScrub.lean:theorem ctr_scrubbed (",
+    "Artifacts/AesCtr/X86_64.lean:Spec.Ctr.aesApi.artifact X86_64.target {\nsuffix := v.suffix\ncode := Impl.AesCtr.X86_64.Fn.ctr v.level v.callee\nverified := Proof.Aes.X86_64.FinalScrub.ctr_scrubbed v",
+    "Proof/Variants/AesCtr32/X86_64.lean:def vaes :",
+    "Proof/Aes/X86_64/Variant.lean:def vaes : Ctr32Impl where",
+]
 vg_chacha20_init = [
     "Proof/ChaCha20/X86_64/ScrubInit.lean:theorem init_scrubbed :",
     "Artifacts/ChaCha20/X86_64.lean:Spec.ChaCha20.initApi.artifact X86_64.target {\ncode := Impl.ChaCha20.X86_64.Fn.init\nverified := Proof.ChaCha20.X86_64.Scrub.init_scrubbed",
