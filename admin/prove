@@ -1804,6 +1804,7 @@ ecdsa_items() {
         '    pub static P384_SHA384_FIXED: SigningAlgorithm' '    pub static P256_SHA256_ASN1: VerificationAlgorithm' \
         '    pub static P384_SHA384_ASN1: VerificationAlgorithm' '    pub static P256_SHA256_FIXED: VerificationAlgorithm' \
         '    pub static P384_SHA384_FIXED: VerificationAlgorithm'
+    items rind/src/high/sec1.rs 'pub(crate) type Decompress =' 'pub(crate) fn uncompressed<'
 }
 check_quote X86_64/EcdsaDispatch ecdsa_items
 check_quote X86_64/DigestAlgorithm items rind/src/high/digest.rs 'pub struct Algorithm ' 'impl Algorithm {' \
@@ -1825,6 +1826,8 @@ aes_gcm_items() {
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
 }
 check_quote X86_64/AesGcmModel aes_gcm_items
+check_quote X86_64/AesModesCpu items rind/src/low/x86_64/cpu.rs \
+    'impl HaveVaesForVgAesCtr {' 'impl HaveVaesForAesCbc {'
 xwing_items() {
     items rind/src/mid/xwing.rs 'pub(crate) const SEED_LEN:' 'pub(crate) const ENCAP_KEY_LEN:' \
         'pub(crate) const CIPHERTEXT_LEN:' 'const ESEED_LEN:' 'const MLKEM_KEY_LEN:' \
@@ -1868,7 +1871,11 @@ kem_items() {
 check_quote X86_64/KemModel kem_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
-check_quote Aarch64/FunsExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+funs_external_items() {
+    items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
+    items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+}
+check_quote Aarch64/FunsExternal funs_external_items
 sha256x4_items() {
     items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
@@ -2451,7 +2458,9 @@ to_lean() {
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
 # aws-lc's crypto-extension AES and GHASH routines, which
-# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and ChaCha20-Poly1305,
+# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and NEON's
+# `NeonKey::ctr32`, down to the wrappers around aws-lc's bsaes and vpaes
+# CTR routines, which `Rind/Armv7/AesNeon.lean` states, and ChaCha20-Poly1305,
 # from its cipher impl, and XChaCha20-Poly1305, from `mid::xchacha20poly1305`
 # and HACL*'s HChaCha20, through `low::generic::chacha20poly1305` to the same
 # ChaCha20 wrappers, the NEON Poly1305 wrappers around the assembly calls
@@ -2584,6 +2593,9 @@ extract_armv7() {
         --include crate::low::portable::ghash_nohw \
         --include crate::low::arm::curve25519 \
         --opaque crate::low::arm::curve25519::ladder_neon \
+        --include 'crate::low::arm::vpaes_armv7::_::ctr32' \
+        --include crate::low::arm::vpaes_armv7::bsaes_blocks \
+        --include crate::low::arm::vpaes_armv7::add32 \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::new \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::finish \
@@ -2769,6 +2781,9 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::sha256::ended \
     --start-from crate::mid::p256::PrivateKey::from_bytes \
     --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed \
+    --start-from crate::mid::p256::PublicKey::decompress \
+    --start-from crate::mid::p384::PublicKey::decompress \
+    --start-from crate::high::sec1::hybrid \
     --start-from crate::high::ecdsa::VerifyingKey::verify \
     --start-from crate::high::ecdsa::VerifyingKey::verify_asn1 \
     --opaque crate::high::ecdsa::der_to_fixed \
@@ -2783,9 +2798,9 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::high::ecdsa::SigningKey::public_key_uncompressed \
     --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}' \
     --start-from crate::high::ecdsa::SigningKey::sign \
-    --opaque crate::high::hmac_drbg::HmacDrbg \
+    --opaque crate::high::hmac_drbg::Rfc6979 \
     --opaque 'crate::high::hmac_drbg::_::new' \
-    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::HmacDrbg<_>}::fill' \
+    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::Rfc6979<_>}::fill' \
     --start-from crate::high::ecdsa::hash_to_scalar \
     --start-from '{impl crate::high::curve::Curve for crate::high::curve::P256}' \
     --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p256::StaticPrivateKey}' \
@@ -2899,7 +2914,7 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::generic::ctr \
     --include crate::low::x86_64::aes_ctr \
     --opaque crate::low::x86_64::aes_ctr::hw_ctr32 \
-    --opaque crate::low::x86_64::aes_ctr::vg_ctr32 \
+    --opaque crate::low::x86_64::aes_ctr::vg_ctr128 \
     --opaque crate::low::x86_64::aes::HwKey::vg_schedule \
     --opaque crate::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks \
     --include crate::low::x86_64::aes_cbc \
@@ -2997,10 +3012,16 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[
     --include crate::low::aarch64::mldsa \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
-    --include crate::low::aarch64::sha512::sha512_compress_blocks \
+    --include crate::low::aarch64::sha512 \
+    --opaque crate::low::aarch64::sha512::compress_hw \
+    --opaque crate::low::aarch64::sha512::aligned::compress_aligned \
+    --opaque crate::low::aarch64::sha512::aligned::is_aligned \
     --include crate::low::generic::edwards25519_msm \
     --start-from crate::mid::p256::PrivateKey::from_bytes \
     --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed \
+    --start-from crate::mid::p256::PublicKey::decompress \
+    --start-from crate::mid::p384::PublicKey::decompress \
+    --start-from crate::high::sec1::hybrid \
     --start-from crate::high::ecdsa::VerifyingKey::verify \
     --start-from crate::high::ecdsa::VerifyingKey::verify_asn1 \
     --opaque crate::high::ecdsa::der_to_fixed \
@@ -3015,9 +3036,9 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[
     --start-from crate::high::ecdsa::SigningKey::public_key_uncompressed \
     --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}' \
     --start-from crate::high::ecdsa::SigningKey::sign \
-    --opaque crate::high::hmac_drbg::HmacDrbg \
+    --opaque crate::high::hmac_drbg::Rfc6979 \
     --opaque 'crate::high::hmac_drbg::_::new' \
-    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::HmacDrbg<_>}::fill' \
+    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::Rfc6979<_>}::fill' \
     --start-from crate::high::ecdsa::hash_to_scalar \
     --start-from '{impl crate::high::curve::Curve for crate::high::curve::P256}' \
     --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p256::StaticPrivateKey}' \
@@ -3245,7 +3266,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P256Sum P384Ecdsa P384Signature P384Sum KeyLoad MlKemCoding MlKemCbd MlKemTail AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
+    P256Sum P384Ecdsa P384Signature P384Sum KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # aarch64 calls the s2n-bignum multiplier directly.

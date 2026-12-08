@@ -73,12 +73,13 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | s2n-bignum's HOL Light theorems of its assembly, generated from their statements | `X86_64/Generated/S2nBignum` | published proofs; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
-| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
+| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
+| the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`; `admin/prove lean` checks that rind's Linux build emits the modeled bytes |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/ChaCha20Poly1305`, `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/ChaCha20Poly1305`, `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/AesNeon`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
 | rind's combined HOL Light theorem for the aarch64 Montgomery product | `Aarch64/RsaMont` | `BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and the address bounds are trusted in Lean |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
@@ -89,7 +90,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -347,8 +348,12 @@ those inputs, in any worktree, restores in under a second.
   key, which its `NIST_GHASH_IS_POLYVAL` relates to `nist_ghash`. Both are
   A32 routines in a `global_asm!` that `admin/prove` finds by their
   symbols, and the theorems cover each from entry to return for a caller in
-  A32 or T32, so every armv7 target. `Rind/Armv7/GhashNeon.lean` restates
-  them about `NeonTable::new` and `NeonTable::ghash`, and
+  A32 or T32, so every armv7 target. `GCM_INIT_NEON_SAFE` and
+  `GCM_GHASH_NEON_SAFE` prove that each one's branch and memory-access trace
+  depends only on its addresses, block count, and return address, and every
+  access stays within H, the table, Xi, or the input.
+  `Rind/Armv7/GhashNeon.lean` restates the functional theorems about
+  `NeonTable::new` and `NeonTable::ghash`, and `Rind/Armv7/AesGcm.lean`'s
   `neon_new_ghashFor` proves the table `new` builds hashes as `GhashFor`
   asks, which `Parts::tagged`'s proof takes.
 - `armv7/poly1305_arm.ml`: `OPENSSL_POLY1305_NEON2_ADDMULMOD_SAFE` proves
@@ -587,6 +592,14 @@ those inputs, in any worktree, restores in under a second.
   `bsaes_ctr32_encrypt_blocks`, since `bsaes_cbc_encrypt` between them
   calls `_bsaes_decrypt8`. `BSAES_KEY_CONVERT_CORRECT` proves the
   conversion from `bsaes_schedule` to that frame.
+- `Rind/Armv7/AesNeon.lean` restates the FIPS 197 theorems of the five routines above about
+  `NeonKey::new`, `encrypt_block`, and the opaque wrappers `ctr32_bsaes` and
+  `ctr32_vpaes`, over its transliterations of `aes_fips_cipher`,
+  `aes192_key_expansion`, and `bsaes_schedule`, leaving `vpaes_schedule`
+  opaque, since it only links key setup to the ciphers. It proves the
+  cipher and the key schedules Vale's, and `Rind/Armv7/AesGcm.lean` that the
+  translated `NeonKey::ctr32`, bsaes over the run `bsaes_blocks` picks and
+  vpaes from the counter `add32` steps past it, XORs in GCTR's keystream.
 - `armv7/x25519_neon.ml`: `X25519_NEON_SUBROUTINE_CORRECT`, rind's proof
   that BoringSSL's `x25519_NEON` in `low::arm::curve25519`, SUPERCOP's
   `neon2` Montgomery ladder, which armv7 runs for X25519's shared secret
@@ -1047,9 +1060,11 @@ not VG's wipe of its scratch or what the routine may leak. The contracts
 they restate, VG's `Spec/MlKem/Contract.lean` and `Spec/MlKem/EncapsH.lean`,
 are vendored by `admin/import-vg-models` with the modules of VG's `Impl/` the
 x86_64 leakage axioms below need, so a re-pin that changes them fails
-`admin/import-vg-models --check`. No theorem rests
-on them yet: the ✓ also needs rind's glue in `mid/mlkem.rs` proven, and its
-fallback to rind's arithmetic. The ten axioms in
+`admin/import-vg-models --check`. `MlKemKem.encaps_mitigated_fips` and
+`parse_mitigated_fips`, `MlKemDecapKey.keygen_mitigated_fips`,
+`decaps_undecoded_fips`, and `decaps_parsed_fips`, and the `MlKemApi`
+theorems over them, rest on them, with rind's glue in `mid/mlkem.rs` and its
+fallback to rind's arithmetic proven around them. The ten axioms in
 `Rind/X86_64/VgMlKem768Ct.lean` state `VG.ConstantTime` of x86_64's key
 generation and decapsulation with AVX-512 and of encapsulation, with `H(ek)`
 given or not, at each of its four widths, over `Cosim.ProgsX86_64`, VG's own
@@ -1280,8 +1295,9 @@ none, do not.
   `admin/aes-cbc-vaes` writes to `low::x86_64::aes_cbc::aes_cbc_decrypt_vaes`
   as bytes, takes the same branches and addresses for any two states that
   agree on its six arguments and the stack pointer, whatever the key
-  schedule, chaining value, and data: `check` accepts the program. That it
-  meets `Rind.Spec.Cbc.aesDecryptInvContract` is not yet proven.
+  schedule, chaining value, and data: `check` accepts the program.
+  `Rind/X86_64/AesCbcVaesCorrect.lean`'s `correct` proves it meets
+  `Rind.Spec.Cbc.aesDecryptInvContract`.
 
 - `Rind/X86_64/AesGcmAvx512Asm.lean`: the same of rind's copies of
   BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
@@ -1601,7 +1617,7 @@ which rind proves in HOL Light:
   refused unless `Rind/Der/Keys.lean`'s `decodeSec1Pkcs8` or `decodeSec1`
   decodes it, below, and then unless the private key it holds, read
   big-endian at any length, is in [1, n) and the public key it may hold is
-  the scalar's, X9.62 uncompressed or compressed (`ecLoadDer`, in
+  the scalar's, X9.62 uncompressed, compressed, or hybrid (`ecLoadDer`, in
   `Rind/X86_64/KeyLoad.lean`); otherwise the key's scalar is that private
   key, and it holds its public key;
 - `p256_public_key`: the public key a key holds is the X9.62 uncompressed
@@ -1646,7 +1662,7 @@ with the generator multiplication's Jacobian result, without encoding it:
   draws fail;
 - `p256_ecdsa_from_scalar_and_public_key`: a scalar that is not 32 bytes
   is refused, so is one outside [1, n), and so is a public key that is neither
-  X9.62 encoding, uncompressed or compressed, of the scalar times G, and
+  X9.62 encoding, uncompressed, compressed, or hybrid, of the scalar times G, and
   otherwise the key pair's scalar is the scalar, and it holds the public key
   below;
 - `p256_ecdsa_from_pkcs8`, `p256_ecdsa_from_sec1`: a key pair loaded from
@@ -1659,16 +1675,19 @@ with the generator multiplication's Jacobian result, without encoding it:
   nonce's random input cannot be drawn;
 - `p256_ecdsa_key_pair_public_key`: the public key's bytes are the X9.62
   uncompressed encoding of the scalar times G;
-- `p256_ecdsa_public_key_new`: a public key is refused unless it is a 65-byte
-  uncompressed point whose coordinates are below p and on the curve, and
-  otherwise its `verify` accepts exactly the signatures ECDSA verifies with
-  that point: 64 bytes, r and s in [1, n), and the x-coordinate of
+- `p256_ecdsa_public_key_new` (in `Rind/X86_64/EcdsaPublicKey.lean`): a
+  public key is refused unless it is a 65-byte uncompressed point whose
+  coordinates are below p and on the curve, a compressed point SEC 1's
+  decompression takes (`OprfP256.decompress`), or a hybrid point whose prefix
+  agrees with its y's parity and whose uncompressed form is such a point
+  (`P256.sec1Outcome`), and otherwise its `verify` accepts exactly the
+  signatures ECDSA verifies with that point: 64 bytes, r and s in [1, n), and the x-coordinate of
   e/s·G + r/s·Q, a finite point, equal to r mod n;
 - `p256_ecdsa_key_pair_verify`: a key pair's public key verifies the same
   way, with its point the scalar times G;
-- `p256_ecdsa_public_key_new_asn1`: a public key for `P256_SHA256_ASN1` is
-  refused the same way, and otherwise its `verify` accepts exactly DER's
-  `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
+- `p256_ecdsa_public_key_new_asn1` (in `Rind/X86_64/EcdsaPublicKey.lean`): a
+  public key for `P256_SHA256_ASN1` is refused the same way, and otherwise
+  its `verify` accepts exactly DER's `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
   INTEGER in its fewest bytes (`derSig`).
 
 DER signatures' decoding, `high::ecdsa::der_to_fixed` and the `high::asn1`
@@ -1730,7 +1749,7 @@ signing and verification take its `Sha256Blocks` and messages of at most
 nonzero, with no bound, so `p256_ecdsa_sign` says what a returned signature
 is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
 with 16 bytes from the system source. Randomness is outside the functional
-spec, so the `HmacDrbg` wrapper is opaque, and the theorems assume `Drbg`: it
+spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
 They also assume `Fills`, that the system source returns, `Held`, that the
 entry guard holds, and `Cached`: a verifying key's lock-free caches of P to
@@ -1773,8 +1792,10 @@ points, 96-byte signatures, and the message's SHA-384 (`sha384E`), through
 the SHA-384 proof below, so signing and verification take its `RunsSha512`:
 `p384_ecdsa_generate`, `p384_ecdsa_from_scalar_and_public_key`,
 `p384_ecdsa_from_pkcs8`, `p384_ecdsa_from_sec1`, `p384_ecdsa_sign`, `p384_ecdsa_key_pair_public_key`,
-`p384_ecdsa_public_key_new`, `p384_ecdsa_key_pair_verify`, and
-`p384_ecdsa_public_key_new_asn1`.
+`p384_ecdsa_from_uncompressed`, `p384_ecdsa_key_pair_verify`, and
+`p384_ecdsa_from_uncompressed_asn1`, which
+`Rind/X86_64/EcdsaPublicKey.lean`'s `p384_ecdsa_public_key_new` and
+`p384_ecdsa_public_key_new_asn1` extend to every point form, as P-256's do.
 `ecdsaP384Sign` and `ecdsaP384Verifies` in `Rind/Nist.lean` are
 `Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-384's p, n, and G. Verification's
 twin multiplication reads a 385-digit width-5 NAF of e/s, whose multiples of G
@@ -1893,11 +1914,12 @@ encrypt and decrypt share, for any `Parts` whose table hashes, whose
 `encrypt_block` is AES, and whose `ctr` is GCTR (`PartsFor`, `tagged_spec`),
 `portable_partsFor` that `Portable` is one, and `arm_partsFor` that any
 `Arm` is whose block key encrypts and counts as AES and whose table hashes,
-so the NEON composition needs only those, and `hw_partsFor` that the crypto
-extension's is. Under `RunsAesGcm`, that the entry guard passes and the CPU
-checks find the crypto extension, or neither it nor NEON,
-`aes_gcm_new_spec` keys the crypto extension's `Arm` or `Portable` with the
-key's words. On any
+`hw_partsFor` that the crypto extension's is, over `Rind/Armv7/AesHw.lean`'s
+and `Rind/Armv7/GhashV8.lean`'s restatements of its AES and GHASH proofs, and
+`neon_partsFor` that NEON's is, over `Rind/Armv7/AesNeon.lean`'s of the vpaes
+and bsaes proofs and `Rind/Armv7/GhashNeon.lean`'s of NEON GHASH's. Under `RunsAesGcm`, that the entry guard passes and the CPU checks
+return, `aes_gcm_new_spec` keys the crypto extension's `Arm`, NEON's, or
+`Portable`, whichever they pick, with the key's words. On any
 `GcmReady` key, one whose tier's `Parts` are `PartsFor`,
 `aes_gcm_encrypt_spec`, `aes_gcm_decrypt_spec`, `aes_gcm_encrypt_any_spec`,
 and `aes_gcm_decrypt_any_spec` state `AesGcm`'s API against Vale's
@@ -1909,11 +1931,10 @@ lengths x86_64's refuse with `WrongLength`, so
 model. The tag check rests on
 `Rind/Armv7/CtEqual.lean`, which `admin/prove` writes from x86_64's, and its
 restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
-`Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, and
-`bv_decide`'s. The ✓ waits for the NEON tier, whose `AesGcm::new` and `Parts`
-remain to prove, since both armv7 benchmark rows have NEON and an armv7 entry
-in `benchmarks/verified.toml` names no CPU features:
-[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md).
+`Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, NEON's,
+and `bv_decide`'s. Adding armv7's entry to `benchmarks/verified.toml`, under
+its functional-correctness rubric, is
+[its own quest](/quest/m5/verified-armv7/aes-gcm-verified-toml.md).
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
@@ -2150,14 +2171,14 @@ that decompress to a point, which is all section 5.4.5's `ECVRF_validate_key`
 asks of a cofactor-1 curve), encode-to-curve's try-and-increment, `prove` (its
 proof is `ECVRF_prove`'s, and its output `ECVRF_proof_to_hash` of that proof),
 and `verify` (its output is `ECVRF_verify`'s, and it fails exactly where that
-does, except that it also refuses a `U` or `V` at infinity, which SEC 1's
-`point_to_string` encodes in one byte rather than the suite's 33; an honest
-proof's `U` and `V` are never infinity, as its nonce is nonzero, so
-`benchmarks/verified.toml` gives only `prove` the ✓ until
-[#1613](https://github.com/kixel-ai/rind/issues/1613) hashes that encoding). The nonce
+does, a `U` or `V` at infinity included, which section 5.5's
+`point_to_string` hashes as SEC 1's one-byte 0x00 rather than the suite's 33
+bytes). The nonce
 is RFC 6979's: `Rind/Rfc6979.lean` states SP 800-90A's HMAC_DRBG over any PRF
-and RFC 6979 section 3.2's candidates, and `hmac_drbg::State`, the key and
-value behind the opaque `HmacDrbg` wrapper ECDSA draws through, computes them.
+and RFC 6979 section 3.2's candidates. `hmac_drbg::State` holds the key and
+value. ECVRF's `State::generate` computes the candidates; ECDSA's opaque
+`Rfc6979` wrapper reorders that loop, deferring the closing update to the next
+draw.
 `prove` and the nonce are proven correct whenever they return, as RFC 6979's
 retry has no bound.
 [RFC 9381 §5](https://www.rfc-editor.org/rfc/rfc9381#section-5)
@@ -2250,7 +2271,12 @@ whose proof is rind's HOL Light proof above,
 which `Rind/X86_64/AwsLc.lean` restates as the axiom
 `sha512_block_data_order_avx2_spec`; on aarch64 only that rind's checks pass,
 as both routines there have proofs: aws-lc-verification's of aws-lc's
-scalar routine, and pyca/verified-garbage's Lean proof of its routine for
+scalar routine, which assumes 8-byte-aligned input, so rind copies input
+that is not, a block at a time, to an aligned block on the stack, and
+`Rind/Aarch64/AwsLc.lean` restates the proof as the axiom
+`compress_aligned_spec`, about a wrapper only aligned input reaches, and
+proves both paths over a hand model of the address check, which Aeneas
+cannot translate, that covers either answer; and pyca/verified-garbage's Lean proof of its routine for
 the SHA-512 instructions, which `Rind/Aarch64/VgSha512.lean` restates as the
 axiom `vg_sha512_compress_sha512_spec`. For the HOL Light proof,
 `Rind/S2nSha512.lean` proves s2n-bignum's spec `Rind/Sha2.lean`'s, and for
@@ -2527,17 +2553,18 @@ for each parameter set on both targets, where rind's arithmetic runs:
 `ML-KEM.Encaps_internal` (Algorithm 17) and `DecapKey::decaps_rind` as
 `ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
 compare's axioms in `Rind/<Arch>/CtEqual.lean` and `ct_copy_spec`; and the
-entry points each `Params` method calls reach them: `keygen_mitigated_fips`
-(`ML-KEM.KeyGen_internal`, Algorithm 16, from the seed `d ‖ z`), where
-pyca/verified-garbage's key generation does not run (`vg_key_pair` finds
-none, as it always does on aarch64 and outside ML-KEM-768),
-`decaps_mitigated_fips`, for a key that holds its decoded form, as every key
-rind's key generation makes does, and, where VG's encapsulation does not run
-(`NoVgEncaps`: outside ML-KEM-768, and on aarch64 CPUs without the SHA-3
-instructions), `encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`,
-which accepts a key exactly when FIPS 203's encapsulation key check
-(`Encaps.KeyCheck`, section 7.2) does; x86_64 always runs VG's for
-ML-KEM-768. Each that samples a matrix assumes `Halts` for its inputs.
+entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
+for a key that holds its decoded form, as every key rind's arithmetic makes
+does, and, on every CPU whose VG check returns (`VgEncapsChecks`), with AVX2
+on x86_64 (`Simd`), `encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`, which accepts a key exactly when FIPS
+203's encapsulation key check (`Encaps.KeyCheck`, section 7.2) does. Where
+VG's encapsulation runs, for ML-KEM-768 on every x86_64 CPU and on aarch64
+CPUs with the SHA-3 instructions, the two compose VG's contracts in
+`Rind/<Arch>/VgMlKem.lean` with `Rind/VgMlKemSpec.lean`, which proves VG's
+FIPS 203 spec SymCrypt's at ML-KEM-768 (`ekCheck_eq`, `encapsInternal_eq`),
+and encapsulation falls back to rind's arithmetic where VG's `SampleNTT`
+reaches its bound; elsewhere they run rind's (`parse_rind_fips`). Each that
+samples a matrix assumes `Halts` for its inputs.
 
 `Rind/X86_64/MlKemDecapKey.lean` covers a decapsulation key from outside
 rind, FIPS 203's encoding `dk`: `MlKemDecapKey.parse_mitigated_fips` states
@@ -2552,7 +2579,21 @@ module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does; and
 FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions sample
 the matrix before they check the hash, so they assume `Halts` too.
 `encode_spec` states that `DecapKey::encode`, which `as_bytes` runs, writes
-`dkPKE ‖ ek ‖ H(ek) ‖ z`.
+`dkPKE ‖ ek ‖ H(ek) ‖ z`. Key generation and decapsulation, which
+`DecapKey::decode` serves, are here too, on every CPU whose check for VG's
+`KeyPair` returns: `MlKemDecapKey.keygen_mitigated_fips` states
+`keygen_mitigated` as `ML-KEM.KeyGen_internal` (Algorithm 16, from the seed
+`d ‖ z`), through VG's key generation where it runs, for ML-KEM-768 on x86_64
+with AVX-512, whose key `decode … false` splits into fields with no decoded
+form (`decode_any_spec`), and through rind's arithmetic elsewhere or where
+VG's `SampleNTT` reaches its bound. `decaps_undecoded_fips` states
+`decaps_mitigated` of a key without its decoded form as
+`ML-KEM.Decaps_internal` on its encoding: through VG's decapsulation where it
+runs, and otherwise through `decode … true` and rind's arithmetic, assuming
+`Halts` for the key's matrix. Both compose VG's contracts with
+`keyGenInternal_eq` and `decapsInternal_eq`. `decaps_parsed_fips` covers
+either kind of key that holds `dk` (`DkHolds`, whose encapsulation key holds
+its decoded form or none, `EkHas`).
 
 Aeneas does not translate the layer above those entry points: `high::kem`'s
 `Algorithm` trait and generic keys, and `mid::mlkem`'s `FixedArray`, `Vector`,
@@ -2565,19 +2606,18 @@ quote and that no translated function calls a `Params` method.
 proves the API over it on both targets, for each set's impl (`params ps`):
 `DecapsulationKey::from_seed`, `generate`, and `new` return a key that holds
 the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
-`ML-KEM.Decaps` on it (`decapsulate_fips`), with AVX2 on x86_64 (`Simd`). Key
-generation also assumes pyca/verified-garbage's does not run
-(`NoVgKeyPairFor`: outside ML-KEM-768, or where `NoVgKeyPair`, whose check
-each target's `MlKemLayout` names, holds), as it does on x86_64 with AVX-512
-and never does on aarch64 (`noVgKeyPair`). The public key such a key holds
+`ML-KEM.Decaps` on it (`decapsulate_fips`), with AVX2 on x86_64 (`Simd`), on
+every CPU whose check for pyca/verified-garbage's key generation and
+decapsulation returns (`VgKeyPairChecks`), through VG's routines where they
+run. Decapsulating a key VG generated, which holds no decoded form, assumes
+`Halts` for its matrix, which rind's fallback samples. The public key such a key holds
 keeps its bytes and hash, and its decoded form only where VG's encapsulation
 does not run: `DecapKey::encapsulation_key` drops it where VG encapsulates,
 and decapsulation reads only the key's own. `EncapsulationKey::new`,
 `encapsulate`, and `Message::encapsulate` are the encapsulation key check and
-`ML-KEM.Encaps` where VG's encapsulation does not run (`NoVgEncaps`): for
-ML-KEM-512 and ML-KEM-1024 on both targets, and for ML-KEM-768 on aarch64
-without the SHA-3 instructions; x86_64 always runs VG's encapsulation for
-ML-KEM-768, which [its quest](/quest/m4/verified/mlkem-vg.md) proves.
+`ML-KEM.Encaps` on every CPU whose VG check returns (`VgEncapsChecks`), for
+each parameter set; a key VG's check parsed holds neither its hash nor its
+decoded form (`EkHas`).
 
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:
 `ByteEncode_bit`, `ByteDecode_get`, and `SamplePolyCBD_get` give each bit or
@@ -2794,12 +2834,15 @@ rind's NEON CTR by 8 and CBC on the AES instructions, in
   keys;
 - `aes_cbc_encrypt_blocks_spec` and `aes_cbc_decrypt_blocks_spec`: a buffer
   that is not whole blocks is refused, and otherwise becomes SP 800-38A's CBC
-  encryption or decryption of it;
+  encryption or decryption of it. Decryption assumes the buffer is at most
+  `isize::MAX` bytes, as Rust bounds every object, so that x86_64's VAES
+  routine's buffers fit in the address space;
 - `aes_cbc_encrypt_vec_spec`: a `Vec` message always succeeds and becomes
   the CBC encryption of its PKCS#7 padding;
-- `aes_cbc_decrypting_key_decrypt_spec`: whole blocks decrypt, and the message
-  is returned if the PKCS#7 padding is good; otherwise decryption fails with
-  the buffer zeroed, and a buffer of no or partial blocks fails unchanged.
+- `aes_cbc_decrypting_key_decrypt_spec`: with the same bound, whole blocks
+  decrypt, and the message is returned if the PKCS#7 padding is good;
+  otherwise decryption fails with the buffer zeroed, and a buffer of no or
+  partial blocks fails unchanged.
 
 On x86_64, `Rind/X86_64/AesModesApi.lean` proves the same over
 `Rind/X86_64/AesModesLow.lean`, whose axioms `hw_ctr32_spec`,
@@ -2808,10 +2851,15 @@ theorems of aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt`,
 in `hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml` and
 `hol-light/x86_64/aes_hw_cbc_encrypt.ml`. Those are of the Linux build's
 objects, so the theorems that run a mode take `AesModesBuild`, which is
-`LinuxBuild` on x86_64 and `True` on aarch64. On x86_64 the CTR theorems also
-take `RunsAwsLcCtr`, and the CBC decryption ones `RunsAwsLcCbc`: that the CPU
-check finds no VAES, so they cover only CPUs that run aws-lc's routines. With
-VAES, CTR from four blocks and CBC decryption from sixteen run unproven code.
+`LinuxBuild` on x86_64 and `True` on aarch64. With AVX2 and VAES, CTR from
+four blocks runs pyca/verified-garbage's `vg_aes_ctr_vaes`, whose theorem
+`Rind/X86_64/VgAesCtr.lean`'s `vg_aes_ctr_vaes_spec` restates, splitting each
+call where the 32-bit counter wraps; and CBC decryption from sixteen runs
+rind's `aes_cbc_decrypt_vaes`, which `Rind/X86_64/AesCbcVaesCorrect.lean`
+proves meets `Rind.Spec.Cbc.aesDecryptInvContract` and
+`Rind/X86_64/AesCbcVaesFfi.lean` binds to its Rust call. The CPU checks that
+pick either path are opaque in `Rind/X86_64/AesModesCpu.lean`, so the theorems
+hold on every CPU with AES-NI.
 
 AES key wrap on both targets, from `key_wrap::AesKek` to the block cipher and
 its inverse, in `Rind/<Arch>/AesKw.lean`, against `Rind/AesKw.lean`'s SP 800-38F
@@ -3591,7 +3639,8 @@ beyond Lean's own.
   `Rind/VgChaCha20Glue.lean`, what both targets' `cipher::ChaCha20` proofs
   share, and `Rind/{X86_64,Aarch64}/VgChaCha20.lean`, each target's glue over
   VG's routines; `Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean`, the axioms
-  restating what VG's ML-KEM-768 routines return.
+  restating what VG's ML-KEM-768 routines return; `Rind/VgMlKemSpec.lean`, the
+  proof that VG's FIPS 203 spec is SymCrypt's at ML-KEM-768.
 - `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's verification,
   transliterated, and its lemmas; `Rind/X86_64/{RsaBytes,RsaMont,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
   the RSA verification proof, on x86_64 alone,
@@ -3639,13 +3688,14 @@ beyond Lean's own.
   `Rind/X86_64/MlKemKeygen.lean`: K-PKE key generation;
   `Rind/X86_64/MlKemKeygenRow.lean`: the lanes of x86_64's interleaved key
   generation;
-  `Rind/X86_64/MlKemKem.lean`: its key encapsulation, as FIPS 203's internal
-  functions; `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key
-  parsing, as FIPS 203's input checks, and decapsulation of a parsed key;
-  `Rind/X86_64/KemModel.lean`: the hand model of `high::kem` and the
-  parameter sets' impls; `Rind/X86_64/MlKemApi.lean`: the KEM API for
-  ML-KEM-512, ML-KEM-768, and ML-KEM-1024, encapsulation where VG's does
-  not run.
+  `Rind/X86_64/MlKemKem.lean`: its encapsulation, the encapsulation key
+  check, and decapsulation of a key with its decoded form, as FIPS 203's;
+  `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key parsing, as FIPS
+  203's input checks, key generation, and decapsulation of any key, VG's
+  routines included where they run; `Rind/X86_64/KemModel.lean`: the hand
+  model of `high::kem` and the parameter sets' impls;
+  `Rind/X86_64/MlKemApi.lean`: the KEM API for ML-KEM-512, ML-KEM-768, and
+  ML-KEM-1024.
 - `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;
   `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
   `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on both targets:
@@ -3737,6 +3787,9 @@ beyond Lean's own.
 - `Rind/X86_64/KeyLoad.lean`, on both targets: P-256 and P-384 PKCS#8 and
   SEC 1 key loading for the agreement and signature APIs, over
   `Rind/Der/Keys.lean`'s decoders.
+- `Rind/X86_64/EcdsaPublicKey.lean`, on both targets: the signature API's
+  P-256 and P-384 `ecdsa::PublicKey::new` of every SEC 1 point form, over
+  `sec1::hybrid` and each curve's `PublicKey::decompress`.
 
 ## Trust base
 
@@ -3799,9 +3852,11 @@ Beyond Lean's kernel:
   s2n-bignum AES, GHASH, GCM, and key-schedule specs they name, and
   `Rind/Armv7/AesHw.lean` rind's `armv7/aesv8_spec.ml` and
   `armv7/aes_ctr32_spec.ml`, and s2n-bignum's `aese`, `aesmc`,
-  `aes_shift_rows`, and `aes_mix_columns`, and `Rind/Armv7/AesInverseTables.lean`
+  `aes_shift_rows`, and `aes_mix_columns`, `Rind/Armv7/AesInverseTables.lean`
   s2n-bignum's `aesd`, `aesimc`, `aes_inv_shift_rows`, and the inverse
-  `MixColumns` word.
+  `MixColumns` word, and `Rind/Armv7/AesNeon.lean` rind's
+  `armv7/aes_cipher_spec.ml`, `common/fips197_192.ml`, and
+  `armv7/bsaes_schedule.ml`.
 - That `Rind/Sha2.lean` restates cryptol-specs' SHA-512, its
   `processBlock_Common` as FIPS 180-4's, `Rind/S2nSha256.lean` and
   `Rind/S2nSha512.lean` transliterate s2n-bignum's SHA-256 and SHA-512 specs,

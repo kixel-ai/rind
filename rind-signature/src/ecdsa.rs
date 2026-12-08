@@ -48,23 +48,20 @@ macro_rules! curve {
                     /// or compact, refused as rind refuses one that is not a point
                     /// on the curve.
                     ///
-                    /// rind's ECDSA key takes only the uncompressed point, so a
-                    /// compressed one is decompressed by rind's key agreement public
-                    /// key on the same curve, which checks it is on the curve. A
-                    /// compact one, `0x05 || x`, which `sec1` parses and RustCrypto's
-                    /// curves load, is the point at x whose y is the smaller of its
-                    /// two roots.
+                    /// A compact one, `0x05 || x`, which `sec1` parses and
+                    /// RustCrypto's curves load, is the point at x whose y is the
+                    /// smaller of its two roots.
                     pub fn from_sec1_bytes(bytes: &[u8]) -> Result<Self, Error> {
-                        // RustCrypto refuses a hybrid point, which rind's
-                        // key agreement public key takes.
+                        // RustCrypto refuses a hybrid point, which rind's ECDSA
+                        // public key takes.
                         if matches!(bytes.first(), Some(0x06 | 0x07)) {
                             return Err(Error::new());
                         }
                         let decode = |bytes: &[u8]| {
-                            ::rind::agreement::PublicKey::new(&::rind::agreement::$ecdh, bytes)
+                            ::rind::ecdsa::PublicKey::new(&::rind::ecdsa::verify::$algorithm, bytes)
                                 .map_err(|_| Error::new())
                         };
-                        let point = match bytes {
+                        let key = match bytes {
                             [0x05, x @ ..] => {
                                 if x.len() != core::mem::size_of::<$field>() {
                                     return Err(Error::new());
@@ -85,12 +82,7 @@ macro_rules! curve {
                             }
                             _ => decode(bytes)?,
                         };
-                        ::rind::ecdsa::PublicKey::new(
-                            &::rind::ecdsa::verify::$algorithm,
-                            point.as_ref(),
-                        )
-                        .map(|key| Self { key })
-                        .map_err(|_| Error::new())
+                        Ok(Self { key })
                     }
 
                     /// rind's public key as this wrapper, borrowed rather than

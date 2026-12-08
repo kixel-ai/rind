@@ -13,5 +13,4 @@ The three X-Wing rows for key generation, encapsulation, and decapsulation earn 
 ## Required
 
 - [X-Wing on aarch64 without SHA3 instructions](/quest/m4/verified/xwing-aarch64.md) - supplies the shared public-wrapper theorem to instantiate on the remaining tiers
-- [ML-KEM-768 on VG](/quest/m4/verified/mlkem-vg.md) - discharges the VG dispatch and fallback on the tiers that run it
 - [Portable ML-KEM arithmetic](/quest/m4/verified/mlkem-portable.md) - discharges the x86_64 fallback without AVX2
