@@ -357,8 +357,26 @@ opaque low.aarch64.sha512.compress_hw
   low.aarch64.cpu.HaveSha3 → Array Std.U64 8#usize → Slice Std.U8 → Result
     (Array Std.U64 8#usize)
 
-opaque low.aarch64.sha512.compress_nohw
-  : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
+opaque low.aarch64.sha512.aligned.compress_aligned
+  : Array Std.U64 8#usize → low.aarch64.sha512.aligned.Aligned → Result (Array Std.U64 8#usize)
+
+/-- Whether a slice starts at an 8-byte-aligned address, which the
+translation's slices, lists of their elements, do not record. No proof assumes
+anything about it, so each covers both answers. -/
+opaque sha512.addressAligned : Slice Std.U8 → Bool
+
+/-- `is_aligned`, which Aeneas cannot translate, modelled by hand: it reads
+the slice's address and never fails.
+
+```rust
+    fn is_aligned(bytes: &[u8]) -> bool {
+        bytes.as_ptr().cast::<u64>().is_aligned()
+    }
+
+```
+-/
+def low.aarch64.sha512.aligned.is_aligned (bytes : Slice Std.U8) : Result Bool :=
+  ok (sha512.addressAligned bytes)
 
 /-! s2n-bignum's Ed25519 routines, transliterated to inline assembly. -/
 
@@ -430,19 +448,19 @@ opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p256.StaticPrivateKey error.Error) × T0)
 
-/-! The HMAC-DRBG an ECDSA signature draws its nonces from. -/
+/-! The RFC 6979 generator an ECDSA signature draws its nonces from. -/
 
-opaque high.hmac_drbg.HmacDrbg.new
+opaque high.hmac_drbg.Rfc6979.new
   {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
   (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
   Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (high.hmac_drbg.HmacDrbg H Clause0_Context Clause0_State)
+    Result (high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State)
 
-opaque high.hmac_drbg.HmacDrbg.Insts.RindMidRngRandomSource.fill
+opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
   {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
   (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  high.hmac_drbg.HmacDrbg H Clause0_Context Clause0_State → Slice Std.U8 →
-    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.HmacDrbg H
+  high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State → Slice Std.U8 →
+    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
     Clause0_Context Clause0_State) × (Slice Std.U8))
 
 /-! The verifying key's caches of P, ..., 15P and 17P, ..., 31P, which ECDSA

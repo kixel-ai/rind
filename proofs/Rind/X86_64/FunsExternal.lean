@@ -304,18 +304,6 @@ opaque low.x86_64.ghash_nohw.NohwTable.new
 opaque low.x86_64.ghash_nohw.NohwTable.Insts.CoreCloneClone.clone
   : low.x86_64.ghash_nohw.NohwTable → Result low.x86_64.ghash_nohw.NohwTable
 
-opaque low.x86_64.ghash.ClmulTable.from_powers
-  : Slice core.core_arch.x86.__m128i → low.x86_64.cpu.HaveAesHardware → Result low.x86_64.ghash.ClmulTable
-
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx512
-  : Std.U128 → low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.aes_gcm_vaes.VaesKernel
-
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx2
-  : Std.U128 → low.x86_64.cpu.HaveVaesAvx2ForAesGcm → Result low.x86_64.aes_gcm_vaes.VaesKernel
-
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.Insts.CoreCloneClone.clone
-  : low.x86_64.aes_gcm_vaes.VaesKernel → Result low.x86_64.aes_gcm_vaes.VaesKernel
-
 /-- The empty cell for VG's AES-GCM context. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
   : low.x86_64.cpu.HaveAvx512ForVgAesGcm → Result low.x86_64.aes_gcm_vg.LazyVgKey
@@ -328,6 +316,9 @@ opaque low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.wipe
   : low.x86_64.aes_gcm_vg.LazyVgKey → Result low.x86_64.aes_gcm_vg.LazyVgKey
 
+/-- The context the cell holds, or the one it makes and stores for the key:
+`Rind.X86_64.VgAesGcm`'s prepare axiom states which, for a cell
+`VgCellFor` the key. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.get
   : low.x86_64.aes_gcm_vg.LazyVgKey → low.x86_64.aes.HwKey → Result low.x86_64.aes_gcm_vg.VgKey
 
@@ -1061,19 +1052,19 @@ opaque low.x86_64.bignum_modinv.bignum_modinv
 opaque low.x86_64.ecp_nistz256.p256_point_add_affine
   : Array Std.U64 12#usize → Array Std.U64 8#usize → Result (Array Std.U64 12#usize)
 
-/-! The HMAC-DRBG an ECDSA signature draws its nonces from. -/
+/-! The RFC 6979 generator an ECDSA signature draws its nonces from. -/
 
-opaque high.hmac_drbg.HmacDrbg.new
+opaque high.hmac_drbg.Rfc6979.new
   {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
   (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
   Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (high.hmac_drbg.HmacDrbg H Clause0_Context Clause0_State)
+    Result (high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State)
 
-opaque high.hmac_drbg.HmacDrbg.Insts.RindMidRngRandomSource.fill
+opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
   {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
   (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  high.hmac_drbg.HmacDrbg H Clause0_Context Clause0_State → Slice Std.U8 →
-    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.HmacDrbg H
+  high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State → Slice Std.U8 →
+    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
     Clause0_Context Clause0_State) × (Slice Std.U8))
 
 /-! The verifying key's caches of P, ..., 15P and 17P, ..., 31P, and the

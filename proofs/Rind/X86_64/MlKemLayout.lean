@@ -11,11 +11,8 @@ writes aarch64's copies. Each states a routine through this file's names,
 which `Rind.Aarch64.MlKemLayout` gives aarch64's meaning: a polynomial in the
 NTT domain sits in memory in `lay`'s order, which on x86_64 is the AVX2
 layout, and the routines run where `Simd` holds, here where
-`HaveAvx2::check` finds AVX2. ML-KEM-768's key generation runs rind's
-arithmetic where `NoVgKeyPair` holds, here where the CPU lacks the AVX-512
-that pyca/verified-garbage's key generation takes, and a rank-4 matrix's
-sampling asks the CPU for AVX-512 too (`Probes8x`), a hypothesis aarch64's
-copies drop.
+`HaveAvx2::check` finds AVX2, and a rank-4 matrix's sampling asks the CPU
+for AVX-512 too (`Probes8x`), a hypothesis aarch64's copies drop.
 -/
 
 namespace rind.x86_64
@@ -27,10 +24,6 @@ open low.generic.mlkem (MlkemPoly MlkemMulCache)
 
 /-- What the CPU needs for the routines below: AVX2. -/
 def Simd : Prop := HasAvx2
-
-/-- pyca/verified-garbage's key generation and decapsulation do not run here:
-their CPU check finds no token. -/
-def NoVgKeyPair : Prop := low.x86_64.mlkem768_vg.KeyPair.check = ok none
 
 /-- The CPU probe for AVX-512 answers, as `sample_ntt` asks it for a rank-4
 matrix: the eight-way sampler runs where it finds the features, and the
