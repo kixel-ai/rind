@@ -32,7 +32,7 @@ Measured 2026-12-06 on commit f241384df with `admin/bench-report collect --match
 - `desktop`'s efficiency cores, timed in a pass of their own, show rind ahead of aws-lc-rs on every row too.
 - verified-garbage's ML-DSA-87 keygen beats rind's by about 7% on the two Apple hosts (32.59 against 34.94 µs on `mini`), under the report's 10% gap rule.
 - rind's loaded `PublicKey` caches its expanded matrix, which aws-lc-rs's parsed key doesn't, so "verify (loaded key)" is where rind gains most; "load and verify" times both from the encoded key.
-- The report no longer has Haswell hosts. `ovh-iad` and `ovh-sea` left it in [kixel-ai/rind#1480](https://github.com/kixel-ai/rind/pull/1480), and their last ML-KEM-1024 rows (rind 0.4) showed rind ahead (decapsulation 17.33 against 41.94 µs on `ovh-iad`).
+- The report no longer has Haswell hosts. `ovh-iad` and `ovh-sea` left it in [kixel-ai/rind#1480](https://github.com/kixel-ai/rind/pull/1480), and their last ML-KEM-1024 rows (rind 0.3.2, at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656d89bd9ade57720e72802fd6096b8b2bcdc82)) showed rind ahead (decapsulation 17.33 against 41.94 µs on `ovh-iad`).
 
 ### Post stub
 

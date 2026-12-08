@@ -102,7 +102,7 @@ reason = "pyca/verified-garbage uses the SHA-512 instructions for SHA-512 and th
 [[gap]]
 operations = ["dit-per-call/*"]
 on = ["kixtop", "mini"]
-reason = "Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which took about 40 ns a call on `kixtop`'s Apple M4 (55.7 against 15.4 ns to seal 32 B with AES-128-GCM while holding it, 190 against 151 with ChaCha20-Poly1305) and 42 to 44 ns on `mini`'s M5 Pro (54.2 against 9.84 ns, 193 against 151). The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone."
+reason = "Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which took about 40 ns a call on both `kixtop`'s Apple M4 (55.7 against 15.4 ns to seal 32 B with AES-128-GCM while holding it, 190 against 151 with ChaCha20-Poly1305) and `mini`'s M5 Pro (53.2 against 13.5 ns, 192 against 151). The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone."
 
 [[gap]]
 operations = ["aes*-cbc-decrypt/*/32B"]
