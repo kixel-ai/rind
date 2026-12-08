@@ -12,7 +12,7 @@ Usage:
   admin/bench-report demote
 
 `collect` copies one commit to each host in turn, waits for room under
-`quest gate` and for any lease it has, builds rind-bench there in the commit's Nix dev shell with
+`quest gate`, builds rind-bench there in the commit's Nix dev shell with
 its pinned toolchain, and times every operation in OPERATIONS for every
 library that offers it, then measures each library's build cost with
 admin/build-cost. On a host that CI runners and agent sessions share, it
@@ -85,13 +85,10 @@ import tomllib
 
 # The report's hosts, in the order they run. `jobs` caps the build. `ssh` is the
 # destination where it isn't the name, and `note` describes the machine in the
-# report. Other work on a host with a `lease` holds that lock file with
-# flock(1) for its whole run, so collect holds it too, or skips the host as
-# busy, and leaves no copy, build, or download cache behind. A host with
+# report. A host with
 # `reserve` also runs CI runners and agent sessions, which keep it at about
 # its CPU count or more, so collect times it on cores it keeps for the run:
 # see reserve() on Linux and background_others() on macOS.
-VPS_NOTE = "OVH VPS in {}, 4 shared vCPUs: other tenants add noise that a dedicated host's times lack."
 HOSTS = {
     "nixos": {"jobs": 16, "reserve": True},
     "desktop": {"jobs": 12, "reserve": True},
@@ -118,18 +115,6 @@ HOSTS = {
         "Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` as on `kixtop`. It also runs the "
         "merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is "
         "timed.",
-    },
-    "ovh-iad": {
-        "jobs": 4,
-        "ssh": "root@vps-bcb7229a.vps.ovh.us",
-        "lease": "/run/lock/moq-perf.lock",
-        "note": VPS_NOTE.format("Virginia"),
-    },
-    "ovh-sea": {
-        "jobs": 4,
-        "ssh": "root@vps-39a0ff2a.vps.ovh.us",
-        "lease": "/run/lock/moq-perf.lock",
-        "note": VPS_NOTE.format("Oregon"),
     },
 }
 
@@ -1266,32 +1251,21 @@ def on_host(host, script, **kwargs):
     return subprocess.run(ssh(host) + [script], **kwargs)
 
 
-# The host script's exit status when another run holds the host's lease, and
-# when it could not copy the commit.
-LEASE_HELD = 73
+# The host script's exit status when it could not copy the commit.
 COPY_FAILED = 74
 
 
-def host_script(host, work, cmd):
+def host_script(work, cmd):
     """The shell script that copies the commit from stdin into a directory of
     its own under `work`, runs `cmd` there with its output on stderr, prints
-    the result, and removes the copy. On a leased host it holds the lease
-    throughout, and removes all of `work` before letting go."""
-    q = shlex.quote
-    w = q(work)
+    the result, and removes the copy."""
+    w = shlex.quote(work)
     # `cmd` runs in a subshell, since `work` may be relative to the start.
-    script = (
+    return (
         f'mkdir -p {w} && src=$(mktemp -d {w}/src.XXXXXX) && tar -x -C "$src" || exit {COPY_FAILED}\n'
         f'(cd "$src" && {cmd}) </dev/null >&2\n'
         'cat "$src/result.json"; code=$?; rm -rf "$src"; exit $code\n'
     )
-    if "lease" not in HOSTS[host]:
-        return script
-    # The script's processes inherit the descriptor holding the lock. Python
-    # closes it in its own children, but subprocess.run kills its child when
-    # Python fails, so no child outlives the lease.
-    lock = f"exec 9>{q(HOSTS[host]['lease'])} && {{ flock -n -E {LEASE_HELD} 9 || exit; }}\n"
-    return lock + f"trap 'rm -rf {w}' EXIT\n" + script
 
 
 def collect_host(host, commit, out_dir, match):
@@ -1333,14 +1307,9 @@ def collect_host(host, commit, out_dir, match):
     with open(os.path.join(ROOT, "flake.lock")) as f:
         quest = json.load(f)["nodes"]["quest"]["locked"]
     cmd = f"nix shell github:{quest['owner']}/{quest['repo']}/{quest['rev']} --command quest gate {cmd}"
-    if "lease" in HOSTS[host]:
-        # Crate downloads too, so that removing the work directory leaves nothing.
-        cmd = f'CARGO_HOME="$PWD/../cargo" {cmd}'
     # A macOS ssh session runs no login shell, which is what puts Nix on PATH.
     cmd = f'export PATH="$PATH:/nix/var/nix/profiles/default/bin" && {cmd}'
-    ran = on_host(host, host_script(host, work, cmd), input=archive.stdout, stdout=subprocess.PIPE)
-    if ran.returncode == LEASE_HELD:
-        return record("busy", "another run holds its lease")
+    ran = on_host(host, host_script(work, cmd), input=archive.stdout, stdout=subprocess.PIPE)
     if ran.returncode == COPY_FAILED:
         return record("failed", "could not copy the commit")
     if ran.returncode != 0:

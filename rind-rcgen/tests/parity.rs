@@ -90,20 +90,21 @@ fn encodings() -> Vec<(&'static str, Vec<u8>)> {
         let pkcs8 = key.to_pkcs8().as_ref().to_vec();
         out.push((name, pkcs8.clone()));
         out.push((name, with_version(&pkcs8, 1)));
-        out.push((name, key.to_sec1().as_ref().to_vec()));
+        let sec1 = key.to_sec1().as_ref().to_vec();
+        out.push((name, sec1.clone()));
+        // The public key, last in its BIT STRING, in X9.62's hybrid form.
+        let mut hybrid = sec1;
+        let at = hybrid.len() - key.public_key().as_ref().len();
+        assert_eq!(hybrid[at], 0x04);
+        hybrid[at] = 0x06 | (hybrid[hybrid.len() - 1] & 1);
+        out.push((name, hybrid));
     }
     out
 }
 
 /// Keys rcgen loads through AWS-LC that rind refuses: curves given by
-/// explicit parameters, and public points in X9.62's hybrid form.
+/// explicit parameters.
 fn refused() -> Vec<(&'static str, Vec<u8>)> {
-    let key = EcdsaKeyPair::generate(&ecdsa::sign::P256_SHA256_ASN1).unwrap();
-    let mut hybrid = key.to_sec1().as_ref().to_vec();
-    // The public key's BIT STRING: 65 bytes after its unused-bits byte.
-    let at = hybrid.len() - 65;
-    assert_eq!(hybrid[at - 3..=at], [0x03, 0x42, 0x00, 0x04]);
-    hybrid[at] = 0x06 | (hybrid[hybrid.len() - 1] & 1);
     vec![
         (
             "P-256 SEC1 with explicit parameters",
@@ -113,7 +114,6 @@ fn refused() -> Vec<(&'static str, Vec<u8>)> {
             "P-256 PKCS#8 with explicit parameters",
             include_bytes!("data/p256-explicit.pkcs8.der").to_vec(),
         ),
-        ("P-256 SEC1 with a hybrid public point", hybrid),
     ]
 }
 

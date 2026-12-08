@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Tests admin/bench-report's rendering on synthetic results, and its lease.
+"""Tests admin/bench-report's rendering on synthetic results, and its host script.
 
 Usage: admin/bench-report-test
 """
 
 import contextlib
 import copy
-import fcntl
 import importlib.machinery
 import importlib.util
 import io
@@ -157,8 +156,8 @@ class Render(unittest.TestCase):
     def test_overview_marks_each_measured_square(self):
         svg = br.overview_svg(hosts(), VERIFIED, "light")
         titles = squares(svg)
-        # nixos: x25519 3 + aes 2; desktop: aes 2; kixtop: x25519 2; ovh-iad
-        # is unmeasured, so it has no squares.
+        # nixos: x25519 3 + aes 2; desktop: aes 2; kixtop: x25519 2.
+        # Unmeasured hosts have no squares.
         self.assertEqual(len(titles), 9)
         self.assertIn("left to right: nixos, desktop, kixtop.", svg)
         # Only the libraries some host timed get a column.
@@ -278,8 +277,8 @@ class Render(unittest.TestCase):
         md = files[br.REPORT]
         self.assertIn("on three machines", md)
         self.assertIn("Not timed on `kixtop`: full handshake, X25519MLKEM768, ", md)
-        self.assertIn("Not measured yet: `fedora`, `mini`, `ovh-iad`, `ovh-sea`.", md)
-        self.assertNotIn("`ovh-iad` |", md)
+        self.assertIn("Not measured yet: `fedora`, `mini`.", md)
+        self.assertNotIn("`fedora` |", md)
         self.assertIn("No weekly results yet.", md)
         self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
         self.assertIn("| X25519 | 30.00 µs ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
@@ -450,9 +449,9 @@ class Verified(unittest.TestCase):
         h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {"zen4": 1}}}
         self.assertEqual(br.status_of(br.proof_for(table, "rind", "chacha20poly1305/32B", h)), "partial")
 
-    def test_aarch64_sha512_without_sha3_rests_on_an_assumption(self):
+    def test_aarch64_sha512_with_and_without_sha3_is_full(self):
         table = br.load_verified()
-        for sha3, status in [(1, "full"), (0, "assumed")]:
+        for sha3, status in [(1, "full"), (0, "full")]:
             h = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": sha3}}}
             for row in ["sha512/16KB", "hmac-sha512/1350B", "ed25519-sign", "vrf-edwards25519-verify", "oprf-ristretto255-blind"]:
                 with self.subTest(sha3=sha3, row=row):
@@ -522,7 +521,7 @@ class Gaps(unittest.TestCase):
             gaps = self.load(self.X25519, self.SHA256, {**self.GCM, "on": on})
             self.assertIn("| AES-256-GCM seal, 16 KB | `desktop` E-cores | 1.20× (aws-lc-rs) | r |", "\n".join(br.gap_table(gaps)))
         # A core type with no gap is no gap, so its entry is refused, and so is a gap with no entry.
-        for on in ['["desktop P-cores"]', '["ovh-iad E-cores"]', '["kixtop E-cores"]']:
+        for on in ['["desktop P-cores"]', '["unlisted E-cores"]', '["kixtop E-cores"]']:
             with self.subTest(on=on), self.assertRaises(SystemExit):
                 self.load(self.X25519, self.SHA256, {**self.GCM, "on": on})
         with self.assertRaises(SystemExit):
@@ -667,12 +666,12 @@ class Gaps(unittest.TestCase):
 
 class HostScript(unittest.TestCase):
     def run_script(self, cmd):
-        """The host script's exit status and output on the host "vps" here."""
+        """The host script's exit status and output, run here."""
         archive = io.BytesIO()
         with tarfile.open(fileobj=archive, mode="w") as tar:
             tar.addfile(tarfile.TarInfo("file"), io.BytesIO())
         ran = subprocess.run(
-            ["sh", "-c", br.host_script("vps", self.work, cmd)], input=archive.getvalue(), capture_output=True
+            ["sh", "-c", br.host_script(self.work, cmd)], input=archive.getvalue(), capture_output=True
         )
         return ran.returncode, ran.stdout
 
@@ -680,30 +679,11 @@ class HostScript(unittest.TestCase):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.work = os.path.join(d.name, "work")
-        self.lock = os.path.join(d.name, "lock")
-        self.addCleanup(setattr, br, "HOSTS", br.HOSTS)
 
     def test_removes_its_copy_and_keeps_the_rest(self):
-        br.HOSTS = {"vps": {"jobs": 1}}
         os.makedirs(os.path.join(self.work, "target"))
         self.assertEqual(self.run_script("echo $(ls) > result.json"), (0, b"file\n"))
         self.assertEqual(os.listdir(self.work), ["target"])
-
-    def test_holds_the_lease_through_the_run_and_its_cleanup(self):
-        br.HOSTS = {"vps": {"jobs": 1, "lease": self.lock}}
-        # Another run's lease: its work stays.
-        os.makedirs(os.path.join(self.work, "target"))
-        with open(self.lock, "w") as held:
-            fcntl.flock(held, fcntl.LOCK_EX)
-            self.assertEqual(self.run_script("true"), (br.LEASE_HELD, b""))
-        self.assertTrue(os.path.isdir(os.path.join(self.work, "target")))
-        # Ours: the run sees the lease held and its copy, and nothing is left
-        # once it lets go.
-        status, out = self.run_script(f"flock -n {self.lock} true; echo $? $(ls) > result.json")
-        self.assertEqual((status, out), (0, b"1 file\n"))
-        self.assertFalse(os.path.exists(self.work))
-        with open(self.lock) as other:
-            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 class Reserve(unittest.TestCase):
