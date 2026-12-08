@@ -165,21 +165,47 @@ class Render(unittest.TestCase):
         self.assertIn(">OpenSSL<", svg)
         self.assertNotIn(">graviola<", svg)
         self.assertIn("X25519, OpenSSL on nixos: 300.00 µs, 10.00× the fastest", titles)
-        self.assertIn("X25519, ring on nixos: 33.00 µs, 1.10× the fastest; verified: any-arch proof", titles)
+        self.assertIn("X25519, ring on nixos: 33.00 µs, 1.10× the fastest; ✓ fully proven: any-arch proof", titles)
 
     def test_verified_follows_cpu_and_os(self):
-        titles = [t for t in squares(br.overview_svg(hosts(), VERIFIED, "dark")) if "verified" in t]
+        titles = [t for t in squares(br.overview_svg(hosts(), VERIFIED, "dark")) if "proven" in t]
         # Zen 3 has ADX but VAES; Coffee Lake lacks VAES; kixtop is macOS;
         # an entry without an arch holds on both.
         self.assertEqual(
             sorted(titles),
             [
-                "AES-256-GCM seal, 16 KB, rind on desktop: 2.00 µs, 1.00× the fastest; verified: aes proof",
-                "X25519, rind on nixos: 30.00 µs, 1.00× the fastest; verified: x86 proof",
-                "X25519, ring on kixtop: 40.00 µs, 2.00× the fastest; verified: any-arch proof",
-                "X25519, ring on nixos: 33.00 µs, 1.10× the fastest; verified: any-arch proof",
+                "AES-256-GCM seal, 16 KB, rind on desktop: 2.00 µs, 1.00× the fastest; ✓ fully proven: aes proof",
+                "X25519, rind on nixos: 30.00 µs, 1.00× the fastest; ✓ fully proven: x86 proof",
+                "X25519, ring on kixtop: 40.00 µs, 2.00× the fastest; ✓ fully proven: any-arch proof",
+                "X25519, ring on nixos: 33.00 µs, 1.10× the fastest; ✓ fully proven: any-arch proof",
             ],
         )
+
+    def test_marks_each_status_in_tooltip_svg_and_table(self):
+        verified = [
+            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "assumed", "note": "n", "proof": "a", "link": "l"},
+            {"library": "ring", "operations": ["x25519-ecdh"], "status": "partial", "note": "glue", "proof": "r", "link": "l"},
+        ]
+        svg = br.overview_svg(hosts(), verified, "light")
+        titles = squares(svg)
+        self.assertIn("X25519, rind on nixos: 30.00 µs, 1.00× the fastest; ? proven under an assumption: a (n)", titles)
+        self.assertIn("X25519, ring on nixos: 33.00 µs, 1.10× the fastest; ◐ partly proven: r (glue)", titles)
+        # The legend's marks carry their meaning as an accessible label; the squares' tooltips name theirs.
+        for meaning in ["fully proven", "proven under an assumption", "partly proven"]:
+            self.assertEqual(svg.count(f'aria-label="{meaning}"'), 1)
+        md = br.report(hosts(), None, verified, [])[br.REPORT]
+        self.assertIn("| X25519 | 30.00 µs ? | - | 33.00 µs ◐ | 300.00 µs |", md)
+        self.assertIn("| ? | rind | `x25519-ecdh` | x86_64 | [a](l). Not a ✓: n |", md)
+
+    def test_shows_the_strongest_mark_that_holds(self):
+        partial = {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "partial", "note": "n", "proof": "p", "link": "l"}
+        full = {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": ["adx"], "proof": "f", "link": "l"}
+        nixos = hosts()["nixos"]
+        for table in [[partial, full], [full, partial]]:
+            self.assertIs(br.proof_for(table, "rind", "x25519-ecdh", nixos), full)
+        # Without ADX, only the partial entry holds.
+        no_adx = nixos | {"rind_cpu": {"cpuid": ZEN3 | {"adx": 0}}}
+        self.assertIs(br.proof_for([partial, full], "rind", "x25519-ecdh", no_adx), partial)
 
     def test_fastest_bin_holds_within_ten_percent(self):
         self.assertEqual(br.bin_of(1.0, br.SPEED_BINS), 0)
@@ -289,15 +315,22 @@ class Render(unittest.TestCase):
         out = {
             "samples": [
                 {"commit": "0" * 40, "metrics": {"a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 9.0}}}},
-                {"metrics": {"a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 7.5}}}},
+                {
+                    "metrics": {
+                        "a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 7.5}},
+                        "a.rs::x25519_ecdh::ring": {"own time (x86_64-1)": {"value": 8.5}},
+                    }
+                },
             ],
-            "units": {"time (x86_64-1)": "ns"},
+            "units": {"time (x86_64-1)": "ns", "own time (x86_64-1)": "ns"},
         }
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "out.json")
             with open(path, "w") as f:
                 json.dump(out, f)
-            self.assertEqual(br.swole_times(path), [{"id": "x25519-ecdh/rind", "ns": 7.5}])
+            self.assertEqual(
+                br.swole_times(path), [{"id": "x25519-ecdh/rind", "ns": 7.5}, {"id": "x25519-ecdh/ring", "ns": 8.5}]
+            )
 
     def test_leaves_out_a_library_the_cpu_lacks_features_for(self):
         everyone = hosts()
@@ -324,6 +357,12 @@ class Render(unittest.TestCase):
         self.assertEqual(data["verified"][3]["os"], "linux")
         self.assertEqual(data["verified"][3]["platform"], "aarch64 on Linux")
         self.assertEqual(data["rule"], br.VERIFIED_RULE)
+        self.assertEqual(data["verified"][0]["status"], "full")
+        self.assertNotIn("note", data["verified"][0])
+        self.assertEqual(list(data["marks"]), ["full", "assumed", "partial"])
+        self.assertEqual(data["marks"]["assumed"], {"glyph": "?", "meaning": "proven under an assumption"})
+        marked = [VERIFIED[0] | {"status": "partial", "note": "n"}]
+        self.assertEqual(br.site_data(h, None, marked, [])["verified"][0]["note"], "n")
 
     def test_svgs_are_well_formed(self):
         import xml.etree.ElementTree as ET
@@ -363,6 +402,9 @@ class Verified(unittest.TestCase):
         self.assertEqual(len(self.load(self.entry(cpu='["adx", "!vaes"]'))), 1)
         self.assertEqual(len(self.load(self.entry(arch=None))), 1)
         self.assertEqual(len(self.load(self.entry(arch='"armv7"', cpu=None))), 1)
+        for status in ["assumed", "partial"]:
+            self.assertEqual(len(self.load(self.entry(status=f'"{status}"', note='"why"'))), 1)
+        self.assertEqual(len(self.load(self.entry(status='"full"'))), 1)
 
     def test_accepts_weekly_update_rows_without_weekly_results(self):
         entry = self.entry(operations='["sha256-updates/1B", "sha256-updates/16B"]', arch='"armv7"')
@@ -381,6 +423,12 @@ class Verified(unittest.TestCase):
             {"link": '"http://example.com"'},
             {"proof": None},
             {"platform": '"x86_64"'},
+            {"status": '"proven"', "note": '"n"'},
+            {"status": '"assumed"'},
+            {"status": '"partial"'},
+            {"note": '"n"'},
+            {"status": '"full"', "note": '"n"'},
+            {"status": '"partial"', "note": '" "'},
         ]:
             with self.subTest(fields=fields), self.assertRaises(SystemExit):
                 self.load(self.entry(**fields))
@@ -397,9 +445,18 @@ class Verified(unittest.TestCase):
         ]:
             h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {"zen4": zen4}}}
             for row in rows:
-                self.assertIsNotNone(br.proof_for(table, "rind", row, h), (zen4, row))
+                self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), "full", (zen4, row))
+        # Below 800 bytes on Zen 4, only the glue's proof holds.
         h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {"zen4": 1}}}
-        self.assertIsNone(br.proof_for(table, "rind", "chacha20poly1305/32B", h))
+        self.assertEqual(br.status_of(br.proof_for(table, "rind", "chacha20poly1305/32B", h)), "partial")
+
+    def test_aarch64_sha512_without_sha3_rests_on_an_assumption(self):
+        table = br.load_verified()
+        for sha3, status in [(1, "full"), (0, "assumed")]:
+            h = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": sha3}}}
+            for row in ["sha512/16KB", "hmac-sha512/1350B", "ed25519-sign", "vrf-edwards25519-verify", "oprf-ristretto255-blind"]:
+                with self.subTest(sha3=sha3, row=row):
+                    self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
     def test_unproven_avx2_ed25519_verification_has_no_tick(self):
         adx = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "adx"], 1) | {"avx512ifma": 0, "avxifma": 0}
@@ -791,6 +848,17 @@ class Comparison(unittest.TestCase):
         ]
         table = br.comparison_table(hosts(), verified)
         self.assertIn("[x86_64: Ed25519 (some CPUs)]", table[2])
+
+    def test_marks_an_assumed_algorithm_and_leaves_out_a_partial_one(self):
+        verified = [
+            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "assumed", "note": "n", "proof": "p", "link": "l"},
+            {"library": "rind", "operations": ["aes256-gcm/*"], "arch": "x86_64", "status": "partial", "note": "n", "proof": "p", "link": "l"},
+            # A full proof outranks one under an assumption on another CPU.
+            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "aarch64", "cpu": ["sha3"], "proof": "p", "link": "l"},
+            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "aarch64", "cpu": ["!sha3"], "status": "assumed", "note": "n", "proof": "p", "link": "l"},
+        ]
+        table = br.comparison_table(hosts(), verified)
+        self.assertIn("[aarch64: X25519 (some CPUs); x86_64: X25519 ?]", table[2])
 
     def test_an_unmeasured_library_reads_not_measured(self):
         _, rows = self.cells(hosts())

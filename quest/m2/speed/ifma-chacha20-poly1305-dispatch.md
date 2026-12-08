@@ -20,4 +20,3 @@ Non-goals: mobile double-pumped Zen 5 512-bit dispatch (tracked separately in [k
 ## Related
 
 - [aws-lc's ChaCha20-Poly1305 seal and open are proven on x86_64](/quest/m4/verified/chacha20-poly1305-x86/aead.md) - [kixel-ai/rind#1616](https://github.com/kixel-ai/rind/pull/1616) proves `seal_avx2`/`open_avx2`, keeping 32 B `✓` after this dispatch change
-- [Recheck VG 7768cb5e dispatch choices](/quest/m2/speed/vg-7768cb5e-dispatch.md) - sibling VG re-pin dispatch follow-up
