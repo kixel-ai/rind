@@ -30,7 +30,7 @@ To time rows without Nix, install the pinned toolchain and swole, and time a ben
 
 ```sh
 rustup toolchain install 1.98.1
-cargo install --locked --git https://github.com/kixel-ai/swole --rev b031d30e870b4925e5dd44deece539e0ebad8f75 cargo-swole
+cargo install --locked --git https://github.com/kixel-ai/swole --rev 80e06eb967c0a7833a9a289ebac687eb301f1b91 cargo-swole
 RUSTUP_TOOLCHAIN=1.98.1 swole bench -- -p rind-bench --features __bench_openssl --bench aes_gcm
 ```
 
@@ -132,67 +132,67 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | one record, ChaCha20-Poly1305, 64 B | 450 ns | 501 ns | 471 ns | - | 738 ns | - | 1.45 µs | - |
 | one record, ChaCha20-Poly1305, 256 B | 607 ns | 642 ns | 584 ns | - | 1.24 µs | - | 1.70 µs | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.23 µs | 1.23 µs | 1.19 µs | - | 2.16 µs | - | 2.16 µs | - |
-| AES-128-GCM seal, 32 B | 41 ns | 81 ns | 60 ns | 101 ns | 77 ns | 346 ns | 136 ns | 60 ns |
-| AES-128-GCM seal, 1350 B | 182 ns | 308 ns | 201 ns | 469 ns | 336 ns | 4.44 µs | 370 ns | 211 ns |
-| AES-128-GCM seal, 16 KB | 1.46 µs | 2.90 µs | 1.46 µs | 4.53 µs | 3.09 µs | 50.47 µs | 3.02 µs | 1.55 µs |
-| AES-128-GCM open, 32 B | 36 ns | 84 ns | 64 ns | 112 ns | 73 ns | 353 ns | 128 ns | 60 ns |
-| AES-128-GCM open, 1350 B | 174 ns | 329 ns | 198 ns | 487 ns | 350 ns | 4.42 µs | 355 ns | 213 ns |
-| AES-128-GCM open, 16 KB | 1.56 µs | 3.06 µs | 1.57 µs | 4.63 µs | 3.08 µs | 50.42 µs | 2.98 µs | 1.68 µs |
-| AES-256-GCM seal, 32 B | 52 ns | 86 ns | 64 ns | 110 ns | 82 ns | 459 ns | 130 ns | 62 ns |
-| AES-256-GCM seal, 1350 B | 201 ns | 342 ns | 229 ns | 533 ns | 364 ns | 7.21 µs | 368 ns | 227 ns |
-| AES-256-GCM seal, 16 KB | 1.62 µs | 3.00 µs | 1.64 µs | 5.16 µs | 3.26 µs | 82.66 µs | 3.02 µs | 1.75 µs |
-| AES-256-GCM open, 32 B | 40 ns | 85 ns | 67 ns | 118 ns | 82 ns | 469 ns | 131 ns | 63 ns |
-| AES-256-GCM open, 1350 B | 188 ns | 344 ns | 219 ns | 540 ns | 368 ns | 7.30 µs | 375 ns | 228 ns |
-| AES-256-GCM open, 16 KB | 1.71 µs | 3.10 µs | 1.72 µs | 5.29 µs | 3.29 µs | 82.44 µs | 3.15 µs | 1.88 µs |
-| ChaCha20-Poly1305 seal, 32 B | 123 ns ◐ | 130 ns | 126 ns | 1.31 µs | 231 ns | 238 ns ✓ | 275 ns | 136 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 576 ns ◐ | 582 ns | 583 ns | 2.13 µs | 1.17 µs | 2.51 µs ✓ | 807 ns | 605 ns |
-| ChaCha20-Poly1305 seal, 16 KB | 4.96 µs ◐ | 4.98 µs | 4.98 µs | 10.72 µs | 16.60 µs | 28.04 µs ✓ | 5.54 µs | 5.05 µs |
+| AES-128-GCM seal, 32 B | 41 ns | 81 ns | 60 ns | 101 ns | 77 ns | 346 ns | 136 ns | 60 ns ◐ |
+| AES-128-GCM seal, 1350 B | 182 ns | 308 ns | 201 ns | 469 ns | 336 ns | 4.44 µs | 370 ns | 211 ns ◐ |
+| AES-128-GCM seal, 16 KB | 1.46 µs | 2.90 µs | 1.46 µs | 4.53 µs | 3.09 µs | 50.47 µs | 3.02 µs | 1.55 µs ◐ |
+| AES-128-GCM open, 32 B | 36 ns | 84 ns | 64 ns | 112 ns | 73 ns | 353 ns | 128 ns | 60 ns ◐ |
+| AES-128-GCM open, 1350 B | 174 ns | 329 ns | 198 ns | 487 ns | 350 ns | 4.42 µs | 355 ns | 213 ns ◐ |
+| AES-128-GCM open, 16 KB | 1.56 µs | 3.06 µs | 1.57 µs | 4.63 µs | 3.08 µs | 50.42 µs | 2.98 µs | 1.68 µs ◐ |
+| AES-256-GCM seal, 32 B | 52 ns | 86 ns | 64 ns | 110 ns | 82 ns | 459 ns | 130 ns | 62 ns ◐ |
+| AES-256-GCM seal, 1350 B | 201 ns | 342 ns | 229 ns | 533 ns | 364 ns | 7.21 µs | 368 ns | 227 ns ◐ |
+| AES-256-GCM seal, 16 KB | 1.62 µs | 3.00 µs | 1.64 µs | 5.16 µs | 3.26 µs | 82.66 µs | 3.02 µs | 1.75 µs ◐ |
+| AES-256-GCM open, 32 B | 40 ns | 85 ns | 67 ns | 118 ns | 82 ns | 469 ns | 131 ns | 63 ns ◐ |
+| AES-256-GCM open, 1350 B | 188 ns | 344 ns | 219 ns | 540 ns | 368 ns | 7.30 µs | 375 ns | 228 ns ◐ |
+| AES-256-GCM open, 16 KB | 1.71 µs | 3.10 µs | 1.72 µs | 5.29 µs | 3.29 µs | 82.44 µs | 3.15 µs | 1.88 µs ◐ |
+| ChaCha20-Poly1305 seal, 32 B | 123 ns ◐ | 130 ns | 126 ns | 1.31 µs | 231 ns | 238 ns ✓ | 275 ns | 136 ns ◐ |
+| ChaCha20-Poly1305 seal, 1350 B | 576 ns ◐ | 582 ns | 583 ns | 2.13 µs | 1.17 µs | 2.51 µs ✓ | 807 ns | 605 ns ◐ |
+| ChaCha20-Poly1305 seal, 16 KB | 4.96 µs ◐ | 4.98 µs | 4.98 µs | 10.72 µs | 16.60 µs | 28.04 µs ✓ | 5.54 µs | 5.05 µs ◐ |
 | XChaCha20-Poly1305 seal, 32 B | 252 ns ◐ | 282 ns | - | 1.49 µs | 381 ns | 365 ns ◐ | - | - |
 | XChaCha20-Poly1305 seal, 1350 B | 709 ns ◐ | 744 ns | - | 2.25 µs | 1.36 µs | 2.79 µs ◐ | - | - |
 | XChaCha20-Poly1305 seal, 16 KB | 5.27 µs ◐ | 5.33 µs | - | 10.55 µs | 11.38 µs | 29.16 µs ◐ | - | - |
-| AES-128 header protection | 5 ns ✓ | 8 ns | 9 ns | - | - | - | - | 9 ns |
-| AES-256 header protection | 6 ns ✓ | 10 ns | 11 ns | - | - | - | - | 10 ns |
-| ChaCha20 header protection | 78 ns ✓ | 87 ns | 80 ns | - | - | - | - | 88 ns |
-| X25519 | 26.62 µs ✓ | 26.88 µs ◐ | 50.59 µs | 57.57 µs | 26.39 µs ◐ | 69.45 µs ✓ | 54.50 µs | 26.04 µs |
-| P-256 ECDH | 39.94 µs ✓ | 44.50 µs | 45.50 µs | 286.76 µs | 45.45 µs | 268.19 µs ✓ | 74.90 µs | 40.11 µs |
-| Ed25519 sign | 6.08 µs ✓ | 6.49 µs ◐ | 18.25 µs | 14.12 µs | 6.24 µs ◐ | 43.94 µs ✓ | 24.90 µs | 6.23 µs |
-| Ed25519 verify | 22.67 µs ✓ | 28.84 µs ◐ | 41.08 µs | 32.05 µs | 26.50 µs ◐ | 56.61 µs ✓ | 83.09 µs | 23.70 µs |
-| P-256 ECDSA sign | 9.65 µs ✓ | 13.02 µs | 14.33 µs | 73.06 µs | 11.33 µs | 96.02 µs ✓ | 18.82 µs | 9.45 µs |
-| P-256 ECDSA verify | 33.42 µs ✓ | 41.85 µs | 42.29 µs | 233.78 µs | 43.42 µs | 224.95 µs ✓ | - | 33.17 µs |
+| AES-128 header protection | 5 ns ✓ | 8 ns | 9 ns | - | - | - | - | 9 ns ◐ |
+| AES-256 header protection | 6 ns ✓ | 10 ns | 11 ns | - | - | - | - | 10 ns ◐ |
+| ChaCha20 header protection | 78 ns ✓ | 87 ns | 80 ns | - | - | - | - | 88 ns ◐ |
+| X25519 | 26.62 µs ✓ | 26.88 µs ◐ | 50.59 µs | 57.57 µs | 26.39 µs ◐ | 69.45 µs ✓ | 54.50 µs | 26.04 µs ◐ |
+| P-256 ECDH | 39.94 µs ✓ | 44.50 µs | 45.50 µs | 286.76 µs | 45.45 µs | 268.19 µs ✓ | 74.90 µs | 40.11 µs ◐ |
+| Ed25519 sign | 6.08 µs ✓ | 6.49 µs ◐ | 18.25 µs | 14.12 µs | 6.24 µs ◐ | 43.94 µs ✓ | 24.90 µs | 6.23 µs ◐ |
+| Ed25519 verify | 22.67 µs ✓ | 28.84 µs ◐ | 41.08 µs | 32.05 µs | 26.50 µs ◐ | 56.61 µs ✓ | 83.09 µs | 23.70 µs ◐ |
+| P-256 ECDSA sign | 9.65 µs ✓ | 13.02 µs | 14.33 µs | 73.06 µs | 11.33 µs | 96.02 µs ✓ | 18.82 µs | 9.45 µs ◐ |
+| P-256 ECDSA verify | 33.42 µs ✓ | 41.85 µs | 42.29 µs | 233.78 µs | 43.42 µs | 224.95 µs ✓ | - | 33.17 µs ◐ |
 | P-256 ECDSA verify, DER signature | - | - | - | - | - | - | 61.63 µs | - |
 | P-256 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-256 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| SHA-256, 64 B | 64 ns ✓ | 102 ns | 90 ns | 76 ns | 67 ns | 378 ns ✓ | 258 ns | 84 ns |
-| SHA-256, 1350 B | 621 ns ✓ | 716 ns | 657 ns | 649 ns | 637 ns | 3.84 µs ✓ | 823 ns | 658 ns |
-| SHA-256, 16 KB | 7.29 µs ✓ | 7.39 µs | 7.42 µs | 7.26 µs | 7.30 µs | 44.82 µs ✓ | 7.49 µs | 7.25 µs |
-| SHA-512, 64 B | 143 ns ✓ | 224 ns | 212 ns | 203 ns | 199 ns | 252 ns ✓ | 353 ns | 160 ns |
-| SHA-512, 1350 B | 1.33 µs ✓ | 1.91 µs | 1.91 µs | 1.92 µs | 1.89 µs | 2.64 µs ✓ | 1.55 µs | 1.47 µs |
-| SHA-512, 16 KB | 15.31 µs ✓ | 21.72 µs | 22.31 µs | 22.12 µs | 21.68 µs | 30.47 µs ✓ | 15.76 µs | 16.99 µs |
-| SHA3-256, 64 B | 252 ns ✓ | 292 ns | - | 292 ns | - | 294 ns | 446 ns | 249 ns |
-| SHA3-256, 1350 B | 2.24 µs ✓ | 2.28 µs | - | 2.80 µs | - | 2.77 µs | 2.43 µs | 2.32 µs |
-| SHA3-256, 16 KB | 26.89 µs ✓ | 26.82 µs | - | 33.62 µs | - | 33.22 µs | 27.54 µs | 27.82 µs |
-| SHA3-512, 64 B | 249 ns ✓ | 295 ns | - | 299 ns | - | 294 ns | 456 ns | 252 ns |
-| SHA3-512, 1350 B | 4.18 µs ✓ | 4.27 µs | - | 5.28 µs | - | 5.23 µs | 4.33 µs | 4.35 µs |
-| SHA3-512, 16 KB | 49.99 µs ✓ | 50.21 µs | - | 63.41 µs | - | 62.05 µs | 49.04 µs | 51.57 µs |
-| HMAC-SHA256, 64 B | 146 ns ✓ | 288 ns | 232 ns | 189 ns | 215 ns | 946 ns ✓ | 2.69 µs | 169 ns |
-| HMAC-SHA256, 1350 B | 704 ns ✓ | 852 ns | 807 ns | 781 ns | 740 ns | 4.70 µs ✓ | 3.27 µs | 737 ns |
+| SHA-256, 64 B | 64 ns ✓ | 102 ns | 90 ns | 76 ns | 67 ns | 378 ns ✓ | 258 ns | 84 ns ◐ |
+| SHA-256, 1350 B | 621 ns ✓ | 716 ns | 657 ns | 649 ns | 637 ns | 3.84 µs ✓ | 823 ns | 658 ns ◐ |
+| SHA-256, 16 KB | 7.29 µs ✓ | 7.39 µs | 7.42 µs | 7.26 µs | 7.30 µs | 44.82 µs ✓ | 7.49 µs | 7.25 µs ◐ |
+| SHA-512, 64 B | 143 ns ✓ | 224 ns | 212 ns | 203 ns | 199 ns | 252 ns ✓ | 353 ns | 160 ns ◐ |
+| SHA-512, 1350 B | 1.33 µs ✓ | 1.91 µs | 1.91 µs | 1.92 µs | 1.89 µs | 2.64 µs ✓ | 1.55 µs | 1.47 µs ◐ |
+| SHA-512, 16 KB | 15.31 µs ✓ | 21.72 µs | 22.31 µs | 22.12 µs | 21.68 µs | 30.47 µs ✓ | 15.76 µs | 16.99 µs ◐ |
+| SHA3-256, 64 B | 252 ns ✓ | 292 ns | - | 292 ns | - | 294 ns | 446 ns | 249 ns ◐ |
+| SHA3-256, 1350 B | 2.24 µs ✓ | 2.28 µs | - | 2.80 µs | - | 2.77 µs | 2.43 µs | 2.32 µs ◐ |
+| SHA3-256, 16 KB | 26.89 µs ✓ | 26.82 µs | - | 33.62 µs | - | 33.22 µs | 27.54 µs | 27.82 µs ◐ |
+| SHA3-512, 64 B | 249 ns ✓ | 295 ns | - | 299 ns | - | 294 ns | 456 ns | 252 ns ◐ |
+| SHA3-512, 1350 B | 4.18 µs ✓ | 4.27 µs | - | 5.28 µs | - | 5.23 µs | 4.33 µs | 4.35 µs ◐ |
+| SHA3-512, 16 KB | 49.99 µs ✓ | 50.21 µs | - | 63.41 µs | - | 62.05 µs | 49.04 µs | 51.57 µs ◐ |
+| HMAC-SHA256, 64 B | 146 ns ✓ | 288 ns | 232 ns | 189 ns | 215 ns | 946 ns ✓ | 2.69 µs | 169 ns ◐ |
+| HMAC-SHA256, 1350 B | 704 ns ✓ | 852 ns | 807 ns | 781 ns | 740 ns | 4.70 µs ✓ | 3.27 µs | 737 ns ◐ |
 | HMAC-SHA384, 64 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA384, 1350 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA512, 64 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA512, 1350 B | - | - | - | - | - | - | - | - |
-| HKDF-SHA256 extract and expand | 280 ns ✓ | 395 ns | 441 ns | 338 ns | - | 1.46 µs ✓ | 2.92 µs | 297 ns |
-| HKDF-SHA256 expand | 93 ns ✓ | 189 ns | 153 ns | 113 ns | - | 740 ns ✓ | 2.19 µs | 162 ns |
+| HKDF-SHA256 extract and expand | 280 ns ✓ | 395 ns | 441 ns | 338 ns | - | 1.46 µs ✓ | 2.92 µs | 297 ns ◐ |
+| HKDF-SHA256 expand | 93 ns ✓ | 189 ns | 153 ns | 113 ns | - | 740 ns ✓ | 2.19 µs | 162 ns ◐ |
 | HKDF-SHA384 extract and expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA384 expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA512 extract and expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA512 expand | - | - | - | - | - | - | - | - |
-| RSA-2048 PKCS#1 sign | 456.77 µs | 493.19 µs | 487.49 µs | 2.03 ms | 468.55 µs | - | 496.93 µs | 519.58 µs |
-| RSA-2048 PKCS#1 verify | 12.00 µs ◐ | 15.39 µs | 17.10 µs | 52.20 µs | 20.03 µs | - | 23.60 µs | 12.65 µs |
-| RSA-2048 PSS sign | 449.60 µs | 491.91 µs | 469.16 µs | 1.96 ms | 466.57 µs | 5.64 ms ✓ | 489.04 µs | 509.90 µs |
-| RSA-2048 PSS verify | 12.71 µs ◐ | 15.61 µs | 18.12 µs | 63.27 µs | 19.93 µs | 315.48 µs ✓ | 24.92 µs | 13.73 µs |
-| ML-KEM-768 key generation | 9.15 µs ? | 10.32 µs | - | 65.46 µs | 9.76 µs | 19.49 µs | 28.62 µs | 7.16 µs |
-| ML-KEM-768 encapsulate | 6.56 µs | 10.30 µs | - | 75.78 µs | 11.60 µs | 17.00 µs | 30.10 µs | 6.48 µs |
-| ML-KEM-768 decapsulate | 6.54 µs ? | 12.34 µs | - | 98.53 µs | 7.98 µs | 17.77 µs | 25.30 µs | 6.85 µs |
+| RSA-2048 PKCS#1 sign | 456.77 µs | 493.19 µs | 487.49 µs | 2.03 ms | 468.55 µs | - | 496.93 µs | 519.58 µs ◐ |
+| RSA-2048 PKCS#1 verify | 12.00 µs ◐ | 15.39 µs | 17.10 µs | 52.20 µs | 20.03 µs | - | 23.60 µs | 12.65 µs ◐ |
+| RSA-2048 PSS sign | 449.60 µs | 491.91 µs | 469.16 µs | 1.96 ms | 466.57 µs | 5.64 ms ✓ | 489.04 µs | 509.90 µs ◐ |
+| RSA-2048 PSS verify | 12.71 µs ◐ | 15.61 µs | 18.12 µs | 63.27 µs | 19.93 µs | 315.48 µs ✓ | 24.92 µs | 13.73 µs ◐ |
+| ML-KEM-768 key generation | 9.15 µs ? | 10.32 µs | - | 65.46 µs | 9.76 µs | 19.49 µs | 28.62 µs | 7.16 µs ◐ |
+| ML-KEM-768 encapsulate | 6.56 µs | 10.30 µs | - | 75.78 µs | 11.60 µs | 17.00 µs | 30.10 µs | 6.48 µs ◐ |
+| ML-KEM-768 decapsulate | 6.54 µs ? | 12.34 µs | - | 98.53 µs | 7.98 µs | 17.77 µs | 25.30 µs | 6.85 µs ◐ |
 | ML-KEM-1024 key generation | 13.06 µs ? | 14.17 µs | - | - | - | 25.85 µs | - | - |
 | ML-KEM-1024 encapsulate | 12.87 µs ? | 14.65 µs | - | - | - | 23.25 µs | - | - |
 | ML-KEM-1024 decapsulate | 8.60 µs ? | 17.84 µs | - | - | - | 24.84 µs | - | - |
@@ -202,9 +202,9 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 30.52 µs ? | 35.97 µs | - | 273.39 µs | - | 47.90 µs | 141.68 µs | 50.90 µs |
-| ML-DSA-65 sign | 55.86 µs ? | 99.24 µs | - | 933.30 µs | - | 121.10 µs | 715.71 µs | 92.12 µs |
-| ML-DSA-65 verify | 6.85 µs ? | 33.52 µs | - | 120.13 µs | - | 53.74 µs | 149.87 µs | 28.12 µs |
+| ML-DSA-65 key generation | 30.52 µs ? | 35.97 µs | - | 273.39 µs | - | 47.90 µs | 141.68 µs | 50.90 µs ◐ |
+| ML-DSA-65 sign | 55.86 µs ? | 99.24 µs | - | 933.30 µs | - | 121.10 µs | 715.71 µs | 92.12 µs ◐ |
+| ML-DSA-65 verify | 6.85 µs ? | 33.52 µs | - | 120.13 µs | - | 53.74 µs | 149.87 µs | 28.12 µs ◐ |
 | ML-DSA-65 load and verify | 27.44 µs ? | 32.73 µs | - | 198.77 µs | - | 51.95 µs | 149.16 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
@@ -214,15 +214,15 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | ML-DSA-44 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-44 verify | - | - | - | - | - | - | - | - |
 | ML-DSA-44 load and verify | - | - | - | - | - | - | - | - |
-| P-384 ECDH | 132.63 µs ✓ | 156.87 µs | 665.26 µs | 807.98 µs | 222.47 µs | - | 492.20 µs | 140.20 µs |
-| P-384 ECDSA sign | 29.66 µs ✓ | 73.47 µs | 359.38 µs | 203.04 µs | 126.18 µs | - | 186.65 µs | 27.35 µs |
-| P-384 ECDSA verify | 127.13 µs ✓ | 173.57 µs | 630.88 µs | 759.91 µs | 236.23 µs | - | - | 126.64 µs |
+| P-384 ECDH | 132.63 µs ✓ | 156.87 µs | 665.26 µs | 807.98 µs | 222.47 µs | - | 492.20 µs | 140.20 µs ◐ |
+| P-384 ECDSA sign | 29.66 µs ✓ | 73.47 µs | 359.38 µs | 203.04 µs | 126.18 µs | - | 186.65 µs | 27.35 µs ◐ |
+| P-384 ECDSA verify | 127.13 µs ✓ | 173.57 µs | 630.88 µs | 759.91 µs | 236.23 µs | - | - | 126.64 µs ◐ |
 | P-384 ECDSA verify, DER signature | - | - | - | - | - | - | 426.71 µs | - |
 | P-384 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-384 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| P-521 ECDH | 247.43 µs | 270.47 µs | - | 617.70 µs | - | - | 452.24 µs | 255.76 µs |
-| P-521 ECDSA sign | 63.85 µs | 141.19 µs | - | 152.07 µs | - | - | 214.15 µs | 68.09 µs |
-| P-521 ECDSA verify | 216.25 µs | 299.86 µs | - | 502.62 µs | - | - | - | 237.50 µs |
+| P-521 ECDH | 247.43 µs | 270.47 µs | - | 617.70 µs | - | - | 452.24 µs | 255.76 µs ◐ |
+| P-521 ECDSA sign | 63.85 µs | 141.19 µs | - | 152.07 µs | - | - | 214.15 µs | 68.09 µs ◐ |
+| P-521 ECDSA verify | 216.25 µs | 299.86 µs | - | 502.62 µs | - | - | - | 237.50 µs ◐ |
 | P-521 ECDSA verify, DER signature | - | - | - | - | - | - | 432.81 µs | - |
 | HPKE X25519 sender setup | 28.02 µs | 29.26 µs | - | 71.37 µs | - | 83.28 µs | - | - |
 | HPKE X25519 recipient setup | 20.96 µs | 28.65 µs | - | 56.70 µs | - | 73.21 µs | - | - |
@@ -290,67 +290,67 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | one record, ChaCha20-Poly1305, 64 B | 310 ns | 326 ns | 324 ns | - | 514 ns | - | 789 ns | - |
 | one record, ChaCha20-Poly1305, 256 B | 432 ns | 465 ns | 445 ns | - | 883 ns | - | 957 ns | - |
 | one record, ChaCha20-Poly1305, 1 KB | 859 ns | 869 ns | 856 ns | - | 1.55 µs | - | 1.31 µs | - |
-| AES-128-GCM seal, 32 B | 19 ns | 39 ns | 42 ns | 74 ns | 43 ns | 172 ns | 57 ns | 42 ns |
-| AES-128-GCM seal, 1350 B | 92 ns | 154 ns | 121 ns | 277 ns | 224 ns | 1.97 µs | 161 ns | 110 ns |
-| AES-128-GCM seal, 16 KB | 779 ns | 1.33 µs | 831 ns | 2.49 µs | 2.06 µs | 22.29 µs | 1.35 µs | 730 ns |
-| AES-128-GCM open, 32 B | 15 ns | 38 ns | 45 ns | 80 ns | 37 ns | 163 ns | 59 ns | 40 ns |
-| AES-128-GCM open, 1350 B | 90 ns | 149 ns | 115 ns | 287 ns | 178 ns | 2.00 µs | 166 ns | 97 ns |
-| AES-128-GCM open, 16 KB | 812 ns | 1.28 µs | 826 ns | 2.55 µs | 1.42 µs | 22.31 µs | 1.32 µs | 742 ns |
-| AES-256-GCM seal, 32 B | 20 ns | 41 ns | 45 ns | 79 ns | 45 ns | 220 ns | 59 ns | 45 ns |
-| AES-256-GCM seal, 1350 B | 107 ns | 178 ns | 140 ns | 323 ns | 260 ns | 2.86 µs | 187 ns | 125 ns |
-| AES-256-GCM seal, 16 KB | 938 ns | 1.60 µs | 968 ns | 2.91 µs | 2.46 µs | 32.55 µs | 1.60 µs | 841 ns |
-| AES-256-GCM open, 32 B | 16 ns | 39 ns | 49 ns | 84 ns | 39 ns | 219 ns | 62 ns | 23 ns |
-| AES-256-GCM open, 1350 B | 99 ns | 174 ns | 123 ns | 384 ns | 204 ns | 2.88 µs | 195 ns | 110 ns |
-| AES-256-GCM open, 16 KB | 915 ns | 1.58 µs | 931 ns | 2.97 µs | 1.75 µs | 32.90 µs | 1.62 µs | 888 ns |
-| ChaCha20-Poly1305 seal, 32 B | 98 ns ◐ | 105 ns | 102 ns | 1.08 µs | 181 ns | 158 ns ✓ | 179 ns | 105 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 451 ns ◐ | 454 ns | 447 ns | 1.69 µs | 906 ns | 1.77 µs ✓ | 597 ns | 427 ns |
-| ChaCha20-Poly1305 seal, 16 KB | 4.10 µs ◐ | 4.20 µs | 4.20 µs | 8.26 µs | 8.37 µs | 19.58 µs ✓ | 4.45 µs | 3.71 µs |
+| AES-128-GCM seal, 32 B | 19 ns | 39 ns | 42 ns | 74 ns | 43 ns | 172 ns | 57 ns | 42 ns ◐ |
+| AES-128-GCM seal, 1350 B | 92 ns | 154 ns | 121 ns | 277 ns | 224 ns | 1.97 µs | 161 ns | 110 ns ◐ |
+| AES-128-GCM seal, 16 KB | 779 ns | 1.33 µs | 831 ns | 2.49 µs | 2.06 µs | 22.29 µs | 1.35 µs | 730 ns ◐ |
+| AES-128-GCM open, 32 B | 15 ns | 38 ns | 45 ns | 80 ns | 37 ns | 163 ns | 59 ns | 40 ns ◐ |
+| AES-128-GCM open, 1350 B | 90 ns | 149 ns | 115 ns | 287 ns | 178 ns | 2.00 µs | 166 ns | 97 ns ◐ |
+| AES-128-GCM open, 16 KB | 812 ns | 1.28 µs | 826 ns | 2.55 µs | 1.42 µs | 22.31 µs | 1.32 µs | 742 ns ◐ |
+| AES-256-GCM seal, 32 B | 20 ns | 41 ns | 45 ns | 79 ns | 45 ns | 220 ns | 59 ns | 45 ns ◐ |
+| AES-256-GCM seal, 1350 B | 107 ns | 178 ns | 140 ns | 323 ns | 260 ns | 2.86 µs | 187 ns | 125 ns ◐ |
+| AES-256-GCM seal, 16 KB | 938 ns | 1.60 µs | 968 ns | 2.91 µs | 2.46 µs | 32.55 µs | 1.60 µs | 841 ns ◐ |
+| AES-256-GCM open, 32 B | 16 ns | 39 ns | 49 ns | 84 ns | 39 ns | 219 ns | 62 ns | 23 ns ◐ |
+| AES-256-GCM open, 1350 B | 99 ns | 174 ns | 123 ns | 384 ns | 204 ns | 2.88 µs | 195 ns | 110 ns ◐ |
+| AES-256-GCM open, 16 KB | 915 ns | 1.58 µs | 931 ns | 2.97 µs | 1.75 µs | 32.90 µs | 1.62 µs | 888 ns ◐ |
+| ChaCha20-Poly1305 seal, 32 B | 98 ns ◐ | 105 ns | 102 ns | 1.08 µs | 181 ns | 158 ns ✓ | 179 ns | 105 ns ◐ |
+| ChaCha20-Poly1305 seal, 1350 B | 451 ns ◐ | 454 ns | 447 ns | 1.69 µs | 906 ns | 1.77 µs ✓ | 597 ns | 427 ns ◐ |
+| ChaCha20-Poly1305 seal, 16 KB | 4.10 µs ◐ | 4.20 µs | 4.20 µs | 8.26 µs | 8.37 µs | 19.58 µs ✓ | 4.45 µs | 3.71 µs ◐ |
 | XChaCha20-Poly1305 seal, 32 B | 185 ns ◐ | 198 ns | - | 1.18 µs | 259 ns | 246 ns ◐ | - | - |
 | XChaCha20-Poly1305 seal, 1350 B | 541 ns ◐ | 552 ns | - | 1.78 µs | 1.01 µs | 1.86 µs ◐ | - | - |
 | XChaCha20-Poly1305 seal, 16 KB | 4.19 µs ◐ | 4.30 µs | - | 8.32 µs | 13.69 µs | 19.91 µs ◐ | - | - |
-| AES-128 header protection | 2 ns ✓ | 4 ns | 4 ns | - | - | - | - | 3 ns |
-| AES-256 header protection | 2 ns ✓ | 6 ns | 6 ns | - | - | - | - | 3 ns |
-| ChaCha20 header protection | 55 ns ✓ | 69 ns | 62 ns | - | - | - | - | 66 ns |
-| X25519 | 16.56 µs ✓ | 19.66 µs ◐ | 35.87 µs | 35.15 µs | 18.50 µs ◐ | 43.12 µs ✓ | 34.16 µs | 17.84 µs |
-| P-256 ECDH | 28.02 µs ✓ | 32.86 µs | 34.35 µs | 127.42 µs | 33.97 µs | 171.93 µs ✓ | 53.55 µs | 27.98 µs |
-| Ed25519 sign | 4.33 µs ✓ | 4.59 µs ◐ | 13.34 µs | 9.45 µs | 4.41 µs ◐ | 29.32 µs ✓ | 13.84 µs | 4.31 µs |
-| Ed25519 verify | 13.79 µs ✓ | 21.83 µs ◐ | 26.48 µs | 22.27 µs | 19.54 µs ◐ | 42.74 µs ✓ | 45.20 µs | 17.91 µs |
-| P-256 ECDSA sign | 6.66 µs ✓ | 12.80 µs | 12.47 µs | 31.33 µs | 9.30 µs | 111.75 µs ✓ | 14.62 µs | 6.20 µs |
-| P-256 ECDSA verify | 24.36 µs ✓ | 30.37 µs | 33.73 µs | 105.36 µs | 33.30 µs | 271.28 µs ✓ | - | 24.18 µs |
+| AES-128 header protection | 2 ns ✓ | 4 ns | 4 ns | - | - | - | - | 3 ns ◐ |
+| AES-256 header protection | 2 ns ✓ | 6 ns | 6 ns | - | - | - | - | 3 ns ◐ |
+| ChaCha20 header protection | 55 ns ✓ | 69 ns | 62 ns | - | - | - | - | 66 ns ◐ |
+| X25519 | 16.56 µs ✓ | 19.66 µs ◐ | 35.87 µs | 35.15 µs | 18.50 µs ◐ | 43.12 µs ✓ | 34.16 µs | 17.84 µs ◐ |
+| P-256 ECDH | 28.02 µs ✓ | 32.86 µs | 34.35 µs | 127.42 µs | 33.97 µs | 171.93 µs ✓ | 53.55 µs | 27.98 µs ◐ |
+| Ed25519 sign | 4.33 µs ✓ | 4.59 µs ◐ | 13.34 µs | 9.45 µs | 4.41 µs ◐ | 29.32 µs ✓ | 13.84 µs | 4.31 µs ◐ |
+| Ed25519 verify | 13.79 µs ✓ | 21.83 µs ◐ | 26.48 µs | 22.27 µs | 19.54 µs ◐ | 42.74 µs ✓ | 45.20 µs | 17.91 µs ◐ |
+| P-256 ECDSA sign | 6.66 µs ✓ | 12.80 µs | 12.47 µs | 31.33 µs | 9.30 µs | 111.75 µs ✓ | 14.62 µs | 6.20 µs ◐ |
+| P-256 ECDSA verify | 24.36 µs ✓ | 30.37 µs | 33.73 µs | 105.36 µs | 33.30 µs | 271.28 µs ✓ | - | 24.18 µs ◐ |
 | P-256 ECDSA verify, DER signature | 24.43 µs ✓ | 30.29 µs | 33.83 µs | 104.88 µs | - | - | 46.64 µs | - |
 | P-256 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-256 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| SHA-256, 64 B | 26 ns ✓ | 60 ns | 59 ns | 40 ns | 40 ns | 211 ns ✓ | 159 ns | 43 ns |
-| SHA-256, 1350 B | 275 ns ✓ | 313 ns | 307 ns | 297 ns | 297 ns | 2.30 µs ✓ | 415 ns | 298 ns |
-| SHA-256, 16 KB | 3.24 µs ✓ | 3.29 µs | 3.28 µs | 3.26 µs | 3.27 µs | 26.58 µs ✓ | 3.39 µs | 3.26 µs |
-| SHA-512, 64 B | 112 ns ✓ | 140 ns ✓ | 146 ns | 122 ns | 152 ns | 162 ns ✓ | 231 ns | 73 ns |
-| SHA-512, 1350 B | 1.08 µs ✓ | 1.27 µs ✓ | 1.27 µs | 1.17 µs | 1.50 µs | 1.69 µs ✓ | 1.21 µs | 294 ns |
-| SHA-512, 16 KB | 12.38 µs ✓ | 14.31 µs ✓ | 14.31 µs | 13.58 µs | 17.80 µs | 20.43 µs ✓ | 12.53 µs | 3.00 µs |
-| SHA3-256, 64 B | 179 ns ✓ | 191 ns | - | 176 ns | - | 174 ns | 313 ns | 167 ns |
-| SHA3-256, 1350 B | 1.59 µs ✓ | 1.59 µs | - | 1.63 µs | - | 1.64 µs | 1.74 µs | 1.53 µs |
-| SHA3-256, 16 KB | 19.01 µs ✓ | 18.88 µs | - | 19.50 µs | - | 19.63 µs | 19.31 µs | 18.36 µs |
-| SHA3-512, 64 B | 174 ns ✓ | 188 ns | - | 179 ns | - | 194 ns | 310 ns | 169 ns |
-| SHA3-512, 1350 B | 2.97 µs ✓ | 2.96 µs | - | 3.06 µs | - | 3.02 µs | 3.13 µs | 2.81 µs |
-| SHA3-512, 16 KB | 35.16 µs ✓ | 35.14 µs | - | 36.34 µs | - | 36.01 µs | 35.94 µs | 33.43 µs |
-| HMAC-SHA256, 64 B | 75 ns ✓ | 182 ns | 146 ns | 131 ns | 113 ns | 594 ns ✓ | 1.57 µs | 100 ns |
-| HMAC-SHA256, 1350 B | 328 ns ✓ | 443 ns | 402 ns | 384 ns | 373 ns | 2.88 µs ✓ | 1.82 µs | 358 ns |
-| HMAC-SHA384, 64 B | 424 ns ✓ | 544 ns | 536 ns | 464 ns | 575 ns | 608 ns | 1.93 µs | 197 ns |
-| HMAC-SHA384, 1350 B | 1.40 µs ✓ | 1.66 µs | 1.66 µs | 1.55 µs | 1.94 µs | 2.09 µs | 2.87 µs | 425 ns |
-| HMAC-SHA512, 64 B | 417 ns ✓ | 547 ns | 538 ns | 463 ns | 570 ns | 631 ns | 1.91 µs | 197 ns |
-| HMAC-SHA512, 1350 B | 1.39 µs ✓ | 1.67 µs | 1.66 µs | 1.56 µs | 1.93 µs | 2.16 µs | 2.88 µs | 424 ns |
-| HKDF-SHA256 extract and expand | 161 ns ✓ | 328 ns | 312 ns | 231 ns | - | 973 ns ✓ | 1.76 µs | 186 ns |
-| HKDF-SHA256 expand | 50 ns ✓ | 126 ns | 128 ns | 89 ns | - | 483 ns ✓ | 1.28 µs | 100 ns |
-| HKDF-SHA384 extract and expand | 889 ns ✓ | 1.04 µs | 1.09 µs | 937 ns | - | 1.29 µs | 2.48 µs | 394 ns |
-| HKDF-SHA384 expand | 245 ns ✓ | 508 ns | 297 ns | 250 ns | - | 643 ns | 1.61 µs | 205 ns |
-| HKDF-SHA512 extract and expand | 872 ns ✓ | 1.04 µs | 1.08 µs | 936 ns | - | 1.30 µs | 2.47 µs | 393 ns |
-| HKDF-SHA512 expand | 234 ns ✓ | 504 ns | 299 ns | 247 ns | - | 647 ns | 1.61 µs | 206 ns |
-| RSA-2048 PKCS#1 sign | 350.17 µs | 345.91 µs | 343.27 µs | 1.06 ms | 344.84 µs | - | 404.90 µs | 342.60 µs |
-| RSA-2048 PKCS#1 verify | 8.73 µs ◐ | 10.91 µs | 12.81 µs | 28.29 µs | 14.27 µs | - | 15.94 µs | 8.89 µs |
-| RSA-2048 PSS sign | 347.51 µs | 348.40 µs | 343.88 µs | 1.05 ms | 347.57 µs | 3.78 ms ✓ | 388.78 µs | 343.67 µs |
-| RSA-2048 PSS verify | 8.95 µs ◐ | 11.38 µs | 13.34 µs | 35.03 µs | 14.57 µs | 259.28 µs ✓ | 16.58 µs | 9.20 µs |
-| ML-KEM-768 key generation | 5.97 µs ? | 8.42 µs | - | 40.88 µs | 7.52 µs | 15.13 µs | 20.27 µs | 4.91 µs |
-| ML-KEM-768 encapsulate | 4.50 µs | 8.78 µs | - | 42.27 µs | 9.17 µs | 13.22 µs | 19.11 µs | 4.46 µs |
-| ML-KEM-768 decapsulate | 4.62 µs ? | 9.29 µs | - | 54.77 µs | 6.71 µs | 13.70 µs | 16.24 µs | 4.78 µs |
+| SHA-256, 64 B | 26 ns ✓ | 60 ns | 59 ns | 40 ns | 40 ns | 211 ns ✓ | 159 ns | 43 ns ◐ |
+| SHA-256, 1350 B | 275 ns ✓ | 313 ns | 307 ns | 297 ns | 297 ns | 2.30 µs ✓ | 415 ns | 298 ns ◐ |
+| SHA-256, 16 KB | 3.24 µs ✓ | 3.29 µs | 3.28 µs | 3.26 µs | 3.27 µs | 26.58 µs ✓ | 3.39 µs | 3.26 µs ◐ |
+| SHA-512, 64 B | 112 ns ✓ | 140 ns ✓ | 146 ns | 122 ns | 152 ns | 162 ns ✓ | 231 ns | 73 ns ◐ |
+| SHA-512, 1350 B | 1.08 µs ✓ | 1.27 µs ✓ | 1.27 µs | 1.17 µs | 1.50 µs | 1.69 µs ✓ | 1.21 µs | 294 ns ◐ |
+| SHA-512, 16 KB | 12.38 µs ✓ | 14.31 µs ✓ | 14.31 µs | 13.58 µs | 17.80 µs | 20.43 µs ✓ | 12.53 µs | 3.00 µs ◐ |
+| SHA3-256, 64 B | 179 ns ✓ | 191 ns | - | 176 ns | - | 174 ns | 313 ns | 167 ns ◐ |
+| SHA3-256, 1350 B | 1.59 µs ✓ | 1.59 µs | - | 1.63 µs | - | 1.64 µs | 1.74 µs | 1.53 µs ◐ |
+| SHA3-256, 16 KB | 19.01 µs ✓ | 18.88 µs | - | 19.50 µs | - | 19.63 µs | 19.31 µs | 18.36 µs ◐ |
+| SHA3-512, 64 B | 174 ns ✓ | 188 ns | - | 179 ns | - | 194 ns | 310 ns | 169 ns ◐ |
+| SHA3-512, 1350 B | 2.97 µs ✓ | 2.96 µs | - | 3.06 µs | - | 3.02 µs | 3.13 µs | 2.81 µs ◐ |
+| SHA3-512, 16 KB | 35.16 µs ✓ | 35.14 µs | - | 36.34 µs | - | 36.01 µs | 35.94 µs | 33.43 µs ◐ |
+| HMAC-SHA256, 64 B | 75 ns ✓ | 182 ns | 146 ns | 131 ns | 113 ns | 594 ns ✓ | 1.57 µs | 100 ns ◐ |
+| HMAC-SHA256, 1350 B | 328 ns ✓ | 443 ns | 402 ns | 384 ns | 373 ns | 2.88 µs ✓ | 1.82 µs | 358 ns ◐ |
+| HMAC-SHA384, 64 B | 424 ns ✓ | 544 ns | 536 ns | 464 ns | 575 ns | 608 ns | 1.93 µs | 197 ns ◐ |
+| HMAC-SHA384, 1350 B | 1.40 µs ✓ | 1.66 µs | 1.66 µs | 1.55 µs | 1.94 µs | 2.09 µs | 2.87 µs | 425 ns ◐ |
+| HMAC-SHA512, 64 B | 417 ns ✓ | 547 ns | 538 ns | 463 ns | 570 ns | 631 ns | 1.91 µs | 197 ns ◐ |
+| HMAC-SHA512, 1350 B | 1.39 µs ✓ | 1.67 µs | 1.66 µs | 1.56 µs | 1.93 µs | 2.16 µs | 2.88 µs | 424 ns ◐ |
+| HKDF-SHA256 extract and expand | 161 ns ✓ | 328 ns | 312 ns | 231 ns | - | 973 ns ✓ | 1.76 µs | 186 ns ◐ |
+| HKDF-SHA256 expand | 50 ns ✓ | 126 ns | 128 ns | 89 ns | - | 483 ns ✓ | 1.28 µs | 100 ns ◐ |
+| HKDF-SHA384 extract and expand | 889 ns ✓ | 1.04 µs | 1.09 µs | 937 ns | - | 1.29 µs | 2.48 µs | 394 ns ◐ |
+| HKDF-SHA384 expand | 245 ns ✓ | 508 ns | 297 ns | 250 ns | - | 643 ns | 1.61 µs | 205 ns ◐ |
+| HKDF-SHA512 extract and expand | 872 ns ✓ | 1.04 µs | 1.08 µs | 936 ns | - | 1.30 µs | 2.47 µs | 393 ns ◐ |
+| HKDF-SHA512 expand | 234 ns ✓ | 504 ns | 299 ns | 247 ns | - | 647 ns | 1.61 µs | 206 ns ◐ |
+| RSA-2048 PKCS#1 sign | 350.17 µs | 345.91 µs | 343.27 µs | 1.06 ms | 344.84 µs | - | 404.90 µs | 342.60 µs ◐ |
+| RSA-2048 PKCS#1 verify | 8.73 µs ◐ | 10.91 µs | 12.81 µs | 28.29 µs | 14.27 µs | - | 15.94 µs | 8.89 µs ◐ |
+| RSA-2048 PSS sign | 347.51 µs | 348.40 µs | 343.88 µs | 1.05 ms | 347.57 µs | 3.78 ms ✓ | 388.78 µs | 343.67 µs ◐ |
+| RSA-2048 PSS verify | 8.95 µs ◐ | 11.38 µs | 13.34 µs | 35.03 µs | 14.57 µs | 259.28 µs ✓ | 16.58 µs | 9.20 µs ◐ |
+| ML-KEM-768 key generation | 5.97 µs ? | 8.42 µs | - | 40.88 µs | 7.52 µs | 15.13 µs | 20.27 µs | 4.91 µs ◐ |
+| ML-KEM-768 encapsulate | 4.50 µs | 8.78 µs | - | 42.27 µs | 9.17 µs | 13.22 µs | 19.11 µs | 4.46 µs ◐ |
+| ML-KEM-768 decapsulate | 4.62 µs ? | 9.29 µs | - | 54.77 µs | 6.71 µs | 13.70 µs | 16.24 µs | 4.78 µs ◐ |
 | ML-KEM-1024 key generation | 9.78 µs ? | 11.34 µs | - | - | - | 19.91 µs | - | - |
 | ML-KEM-1024 encapsulate | 9.72 µs ? | 11.92 µs | - | - | - | 17.79 µs | - | - |
 | ML-KEM-1024 decapsulate | 6.09 µs ? | 12.76 µs | - | - | - | 19.00 µs | - | - |
@@ -360,9 +360,9 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | X-Wing key generation | 10.18 µs | - | - | 50.05 µs | - | 37.22 µs | - | - |
 | X-Wing encapsulate | 21.41 µs | - | - | 78.13 µs | - | 57.23 µs | - | - |
 | X-Wing decapsulate | 17.24 µs | - | - | 129.14 µs | - | 72.69 µs | - | - |
-| ML-DSA-65 key generation | 22.77 µs ? | 28.25 µs | - | 149.36 µs | - | 42.34 µs | 96.83 µs | 40.58 µs |
-| ML-DSA-65 sign | 43.13 µs ? | 75.00 µs | - | 457.66 µs | - | 93.87 µs | 400.78 µs | 61.96 µs |
-| ML-DSA-65 verify | 4.65 µs ? | 25.18 µs | - | 53.86 µs | - | 41.87 µs | 92.36 µs | 19.60 µs |
+| ML-DSA-65 key generation | 22.77 µs ? | 28.25 µs | - | 149.36 µs | - | 42.34 µs | 96.83 µs | 40.58 µs ◐ |
+| ML-DSA-65 sign | 43.13 µs ? | 75.00 µs | - | 457.66 µs | - | 93.87 µs | 400.78 µs | 61.96 µs ◐ |
+| ML-DSA-65 verify | 4.65 µs ? | 25.18 µs | - | 53.86 µs | - | 41.87 µs | 92.36 µs | 19.60 µs ◐ |
 | ML-DSA-65 load and verify | 19.97 µs ? | 25.11 µs | - | 103.88 µs | - | 42.24 µs | 96.11 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
@@ -372,15 +372,15 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ML-DSA-44 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-44 verify | - | - | - | - | - | - | - | - |
 | ML-DSA-44 load and verify | - | - | - | - | - | - | - | - |
-| P-384 ECDH | 94.50 µs ✓ | 111.80 µs | 372.27 µs | 409.91 µs | 173.42 µs | - | 267.18 µs | 99.06 µs |
-| P-384 ECDSA sign | 19.67 µs ✓ | 47.23 µs | 201.50 µs | 87.77 µs | 90.98 µs | - | 90.94 µs | 16.85 µs |
-| P-384 ECDSA verify | 89.48 µs ✓ | 116.57 µs | 360.92 µs | 366.98 µs | 168.97 µs | - | - | 89.51 µs |
+| P-384 ECDH | 94.50 µs ✓ | 111.80 µs | 372.27 µs | 409.91 µs | 173.42 µs | - | 267.18 µs | 99.06 µs ◐ |
+| P-384 ECDSA sign | 19.67 µs ✓ | 47.23 µs | 201.50 µs | 87.77 µs | 90.98 µs | - | 90.94 µs | 16.85 µs ◐ |
+| P-384 ECDSA verify | 89.48 µs ✓ | 116.57 µs | 360.92 µs | 366.98 µs | 168.97 µs | - | - | 89.51 µs ◐ |
 | P-384 ECDSA verify, DER signature | 89.39 µs ✓ | 116.63 µs | 361.53 µs | 367.73 µs | - | - | 220.42 µs | - |
 | P-384 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-384 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| P-521 ECDH | 161.24 µs | 171.81 µs | - | 399.53 µs | - | - | 279.42 µs | 159.47 µs |
-| P-521 ECDSA sign | 42.40 µs | 90.60 µs | - | 88.43 µs | - | - | 131.22 µs | 42.16 µs |
-| P-521 ECDSA verify | 146.25 µs | 188.81 µs | - | 327.98 µs | - | - | - | 165.74 µs |
+| P-521 ECDH | 161.24 µs | 171.81 µs | - | 399.53 µs | - | - | 279.42 µs | 159.47 µs ◐ |
+| P-521 ECDSA sign | 42.40 µs | 90.60 µs | - | 88.43 µs | - | - | 131.22 µs | 42.16 µs ◐ |
+| P-521 ECDSA verify | 146.25 µs | 188.81 µs | - | 327.98 µs | - | - | - | 165.74 µs ◐ |
 | P-521 ECDSA verify, DER signature | 146.70 µs | 191.26 µs | - | 327.94 µs | - | - | 269.10 µs | - |
 | HPKE X25519 sender setup | 17.44 µs | 21.89 µs | - | 46.22 µs | - | 50.60 µs | - | - |
 | HPKE X25519 recipient setup | 13.35 µs | 20.28 µs | - | 36.73 µs | - | 47.90 µs | - | - |
@@ -440,67 +440,67 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | one record, ChaCha20-Poly1305, 64 B | 465 ns | 481 ns | 477 ns | - | 579 ns | - | 957 ns | - |
 | one record, ChaCha20-Poly1305, 256 B | 759 ns | 773 ns | 766 ns | - | 1.02 µs | - | 1.37 µs | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.31 µs | 1.32 µs | 1.32 µs | - | 2.30 µs | - | 2.07 µs | - |
-| AES-128-GCM seal, 32 B | 26 ns | 62 ns | 46 ns | 73 ns | 45 ns | 266 ns | 85 ns | 53 ns |
-| AES-128-GCM seal, 1350 B | 215 ns | 205 ns | 235 ns | 333 ns | 257 ns | 3.15 µs | 216 ns | 251 ns |
-| AES-128-GCM seal, 16 KB | 2.17 µs | 1.71 µs | 2.18 µs | 3.24 µs | 2.37 µs | 35.52 µs | 1.74 µs | 2.24 µs |
-| AES-128-GCM open, 32 B | 26 ns | 59 ns | 51 ns | 79 ns | 49 ns | 277 ns | 82 ns | 53 ns |
-| AES-128-GCM open, 1350 B | 227 ns | 207 ns | 249 ns | 351 ns | 263 ns | 3.16 µs | 230 ns | 251 ns |
-| AES-128-GCM open, 16 KB | 2.43 µs | 1.97 µs | 2.44 µs | 3.50 µs | 2.64 µs | 35.50 µs | 1.99 µs | 2.51 µs |
-| AES-256-GCM seal, 32 B | 28 ns | 66 ns | 49 ns | 76 ns | 48 ns | 331 ns | 91 ns | 57 ns |
-| AES-256-GCM seal, 1350 B | 265 ns | 232 ns | 279 ns | 383 ns | 292 ns | 4.49 µs | 243 ns | 298 ns |
-| AES-256-GCM seal, 16 KB | 2.73 µs | 2.01 µs | 2.70 µs | 3.79 µs | 2.83 µs | 51.28 µs | 2.03 µs | 2.81 µs |
-| AES-256-GCM open, 32 B | 28 ns | 64 ns | 51 ns | 86 ns | 48 ns | 348 ns | 84 ns | 64 ns |
-| AES-256-GCM open, 1350 B | 271 ns | 237 ns | 289 ns | 401 ns | 303 ns | 4.57 µs | 258 ns | 301 ns |
-| AES-256-GCM open, 16 KB | 2.94 µs | 2.26 µs | 2.99 µs | 4.04 µs | 3.09 µs | 52.01 µs | 2.29 µs | 3.09 µs |
-| ChaCha20-Poly1305 seal, 32 B | 150 ns ◐ | 154 ns | 154 ns | 660 ns | 204 ns | 215 ns ✓ | 227 ns | 121 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 718 ns ◐ | 716 ns | 714 ns | 1.63 µs | 1.23 µs | 2.43 µs ✓ | 1.03 µs | 744 ns |
-| ChaCha20-Poly1305 seal, 16 KB | 6.26 µs ◐ | 6.02 µs | 6.03 µs | 12.01 µs | 12.46 µs | 27.09 µs ✓ | 8.79 µs | 6.49 µs |
+| AES-128-GCM seal, 32 B | 26 ns | 62 ns | 46 ns | 73 ns | 45 ns | 266 ns | 85 ns | 53 ns ◐ |
+| AES-128-GCM seal, 1350 B | 215 ns | 205 ns | 235 ns | 333 ns | 257 ns | 3.15 µs | 216 ns | 251 ns ◐ |
+| AES-128-GCM seal, 16 KB | 2.17 µs | 1.71 µs | 2.18 µs | 3.24 µs | 2.37 µs | 35.52 µs | 1.74 µs | 2.24 µs ◐ |
+| AES-128-GCM open, 32 B | 26 ns | 59 ns | 51 ns | 79 ns | 49 ns | 277 ns | 82 ns | 53 ns ◐ |
+| AES-128-GCM open, 1350 B | 227 ns | 207 ns | 249 ns | 351 ns | 263 ns | 3.16 µs | 230 ns | 251 ns ◐ |
+| AES-128-GCM open, 16 KB | 2.43 µs | 1.97 µs | 2.44 µs | 3.50 µs | 2.64 µs | 35.50 µs | 1.99 µs | 2.51 µs ◐ |
+| AES-256-GCM seal, 32 B | 28 ns | 66 ns | 49 ns | 76 ns | 48 ns | 331 ns | 91 ns | 57 ns ◐ |
+| AES-256-GCM seal, 1350 B | 265 ns | 232 ns | 279 ns | 383 ns | 292 ns | 4.49 µs | 243 ns | 298 ns ◐ |
+| AES-256-GCM seal, 16 KB | 2.73 µs | 2.01 µs | 2.70 µs | 3.79 µs | 2.83 µs | 51.28 µs | 2.03 µs | 2.81 µs ◐ |
+| AES-256-GCM open, 32 B | 28 ns | 64 ns | 51 ns | 86 ns | 48 ns | 348 ns | 84 ns | 64 ns ◐ |
+| AES-256-GCM open, 1350 B | 271 ns | 237 ns | 289 ns | 401 ns | 303 ns | 4.57 µs | 258 ns | 301 ns ◐ |
+| AES-256-GCM open, 16 KB | 2.94 µs | 2.26 µs | 2.99 µs | 4.04 µs | 3.09 µs | 52.01 µs | 2.29 µs | 3.09 µs ◐ |
+| ChaCha20-Poly1305 seal, 32 B | 150 ns ◐ | 154 ns | 154 ns | 660 ns | 204 ns | 215 ns ✓ | 227 ns | 121 ns ◐ |
+| ChaCha20-Poly1305 seal, 1350 B | 718 ns ◐ | 716 ns | 714 ns | 1.63 µs | 1.23 µs | 2.43 µs ✓ | 1.03 µs | 744 ns ◐ |
+| ChaCha20-Poly1305 seal, 16 KB | 6.26 µs ◐ | 6.02 µs | 6.03 µs | 12.01 µs | 12.46 µs | 27.09 µs ✓ | 8.79 µs | 6.49 µs ◐ |
 | XChaCha20-Poly1305 seal, 32 B | 265 ns ◐ | 286 ns | - | 789 ns | 314 ns | 329 ns ◐ | - | - |
 | XChaCha20-Poly1305 seal, 1350 B | 837 ns ◐ | 848 ns | - | 1.76 µs | 1.35 µs | 2.55 µs ◐ | - | - |
 | XChaCha20-Poly1305 seal, 16 KB | 6.46 µs ◐ | 6.19 µs | - | 12.16 µs | 12.62 µs | 27.28 µs ◐ | - | - |
-| AES-128 header protection | 5 ns ✓ | 4 ns | 6 ns | - | - | - | - | 5 ns |
-| AES-256 header protection | 5 ns ✓ | 5 ns | 6 ns | - | - | - | - | 5 ns |
-| ChaCha20 header protection | 75 ns ✓ | 93 ns | 83 ns | - | - | - | - | 91 ns |
-| X25519 | 25.68 µs ✓ | 36.85 µs ◐ | 55.98 µs | 87.21 µs | 35.20 µs ◐ | 104.69 µs ✓ | 56.09 µs | 32.34 µs |
-| P-256 ECDH | 45.64 µs ✓ | 59.35 µs | 55.90 µs | 163.25 µs | 59.60 µs | 216.54 µs ✓ | 81.62 µs | 45.83 µs |
-| Ed25519 sign | 7.82 µs ✓ | 12.36 µs ◐ | 21.84 µs | 19.96 µs | 8.02 µs ◐ | 55.45 µs ✓ | 17.48 µs | 7.32 µs |
-| Ed25519 verify | 26.71 µs ✓ | 41.43 µs ◐ | 60.57 µs | 37.35 µs | 36.51 µs ◐ | 78.78 µs ✓ | 57.74 µs | 32.66 µs |
-| P-256 ECDSA sign | 10.19 µs ✓ | 18.88 µs | 17.41 µs | 42.10 µs | 13.21 µs | 138.82 µs ✓ | 20.69 µs | 9.35 µs |
-| P-256 ECDSA verify | 39.80 µs ✓ | 55.14 µs | 53.28 µs | 139.14 µs | 58.81 µs | 343.09 µs ✓ | - | 39.66 µs |
+| AES-128 header protection | 5 ns ✓ | 4 ns | 6 ns | - | - | - | - | 5 ns ◐ |
+| AES-256 header protection | 5 ns ✓ | 5 ns | 6 ns | - | - | - | - | 5 ns ◐ |
+| ChaCha20 header protection | 75 ns ✓ | 93 ns | 83 ns | - | - | - | - | 91 ns ◐ |
+| X25519 | 25.68 µs ✓ | 36.85 µs ◐ | 55.98 µs | 87.21 µs | 35.20 µs ◐ | 104.69 µs ✓ | 56.09 µs | 32.34 µs ◐ |
+| P-256 ECDH | 45.64 µs ✓ | 59.35 µs | 55.90 µs | 163.25 µs | 59.60 µs | 216.54 µs ✓ | 81.62 µs | 45.83 µs ◐ |
+| Ed25519 sign | 7.82 µs ✓ | 12.36 µs ◐ | 21.84 µs | 19.96 µs | 8.02 µs ◐ | 55.45 µs ✓ | 17.48 µs | 7.32 µs ◐ |
+| Ed25519 verify | 26.71 µs ✓ | 41.43 µs ◐ | 60.57 µs | 37.35 µs | 36.51 µs ◐ | 78.78 µs ✓ | 57.74 µs | 32.66 µs ◐ |
+| P-256 ECDSA sign | 10.19 µs ✓ | 18.88 µs | 17.41 µs | 42.10 µs | 13.21 µs | 138.82 µs ✓ | 20.69 µs | 9.35 µs ◐ |
+| P-256 ECDSA verify | 39.80 µs ✓ | 55.14 µs | 53.28 µs | 139.14 µs | 58.81 µs | 343.09 µs ✓ | - | 39.66 µs ◐ |
 | P-256 ECDSA verify, DER signature | 39.90 µs ✓ | 54.93 µs | 53.26 µs | 137.32 µs | - | - | 71.57 µs | - |
 | P-256 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-256 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| SHA-256, 64 B | 31 ns ✓ | 69 ns | 66 ns | 43 ns | 48 ns | 302 ns ✓ | 199 ns | 51 ns |
-| SHA-256, 1350 B | 333 ns ✓ | 368 ns | 350 ns | 347 ns | 348 ns | 3.24 µs ✓ | 489 ns | 359 ns |
-| SHA-256, 16 KB | 3.86 µs ✓ | 3.85 µs | 3.85 µs | 3.89 µs | 3.89 µs | 37.67 µs ✓ | 3.99 µs | 3.93 µs |
-| SHA-512, 64 B | 130 ns ✓ | 1.58 µs ✓ | 1.55 µs | 165 ns | 214 ns | 189 ns ✓ | 291 ns | 82 ns |
-| SHA-512, 1350 B | 1.22 µs ✓ | 16.80 µs ✓ | 16.73 µs | 1.76 µs | 2.07 µs | 1.97 µs ✓ | 1.37 µs | 635 ns |
-| SHA-512, 16 KB | 14.01 µs ✓ | 197.22 µs ✓ | 198.21 µs | 20.40 µs | 23.77 µs | 22.96 µs ✓ | 14.24 µs | 7.06 µs |
-| SHA3-256, 64 B | 210 ns ✓ | 235 ns | - | 229 ns | - | 230 ns | 382 ns | 203 ns |
-| SHA3-256, 1350 B | 1.91 µs ✓ | 1.93 µs | - | 2.21 µs | - | 2.27 µs | 2.13 µs | 1.97 µs |
-| SHA3-256, 16 KB | 22.77 µs ✓ | 22.87 µs | - | 26.64 µs | - | 27.43 µs | 23.40 µs | 23.54 µs |
-| SHA3-512, 64 B | 212 ns ✓ | 238 ns | - | 231 ns | - | 221 ns | 381 ns | 203 ns |
-| SHA3-512, 1350 B | 3.60 µs ✓ | 3.64 µs | - | 4.20 µs | - | 3.97 µs | 3.75 µs | 3.62 µs |
-| SHA3-512, 16 KB | 42.75 µs ✓ | 42.99 µs | - | 49.19 µs | - | 47.46 µs | 42.61 µs | 43.12 µs |
-| HMAC-SHA256, 64 B | 93 ns ✓ | 228 ns | 157 ns | 137 ns | 132 ns | 738 ns ✓ | 2.08 µs | 115 ns |
-| HMAC-SHA256, 1350 B | 393 ns ✓ | 523 ns | 448 ns | 433 ns | 430 ns | 3.66 µs ✓ | 2.37 µs | 422 ns |
-| HMAC-SHA384, 64 B | 490 ns ✓ | 6.24 µs | 6.18 µs | 630 ns | 836 ns | 719 ns | 2.59 µs | 274 ns |
-| HMAC-SHA384, 1350 B | 1.57 µs ✓ | 21.61 µs | 21.44 µs | 2.22 µs | 2.70 µs | 2.49 µs | 3.69 µs | 821 ns |
-| HMAC-SHA512, 64 B | 489 ns ✓ | 6.31 µs | 6.15 µs | 631 ns | 841 ns | 719 ns | 2.57 µs | 274 ns |
-| HMAC-SHA512, 1350 B | 1.57 µs ✓ | 21.52 µs | 21.46 µs | 2.22 µs | 2.67 µs | 2.50 µs | 3.69 µs | 819 ns |
-| HKDF-SHA256 extract and expand | 197 ns ✓ | 317 ns | 322 ns | 247 ns | - | 1.21 µs ✓ | 2.39 µs | 208 ns |
-| HKDF-SHA256 expand | 59 ns ✓ | 137 ns | 107 ns | 81 ns | - | 607 ns ✓ | 1.74 µs | 112 ns |
-| HKDF-SHA384 extract and expand | 1.01 µs ✓ | 12.32 µs | 12.41 µs | 1.25 µs | - | 1.46 µs | 3.26 µs | 547 ns |
-| HKDF-SHA384 expand | 267 ns ✓ | 6.15 µs | 3.13 µs | 327 ns | - | 736 ns | 2.20 µs | 283 ns |
-| HKDF-SHA512 extract and expand | 997 ns ✓ | 12.41 µs | 12.47 µs | 1.25 µs | - | 1.46 µs | 3.25 µs | 544 ns |
-| HKDF-SHA512 expand | 261 ns ✓ | 6.19 µs | 3.10 µs | 328 ns | - | 735 ns | 2.19 µs | 284 ns |
-| RSA-2048 PKCS#1 sign | 632.01 µs | 835.56 µs | 824.97 µs | 1.60 ms | 640.03 µs | - | 449.68 µs | 635.63 µs |
-| RSA-2048 PKCS#1 verify | 16.42 µs ◐ | 25.73 µs | 31.25 µs | 44.19 µs | 28.10 µs | - | 33.34 µs | 16.65 µs |
-| RSA-2048 PSS sign | 631.96 µs | 838.28 µs | 829.38 µs | 1.60 ms | 640.39 µs | 4.91 ms ✓ | 444.77 µs | 636.84 µs |
-| RSA-2048 PSS verify | 16.69 µs ◐ | 25.97 µs | 31.74 µs | 52.15 µs | 28.41 µs | 303.62 µs ✓ | 34.23 µs | 17.09 µs |
-| ML-KEM-768 key generation | 9.25 µs ? | 11.51 µs | - | 44.13 µs | 9.64 µs | 14.89 µs | 25.37 µs | 9.25 µs |
-| ML-KEM-768 encapsulate | 9.24 µs | 11.79 µs | - | 46.99 µs | 10.47 µs | 14.97 µs | 24.67 µs | 9.12 µs |
-| ML-KEM-768 decapsulate | 6.50 µs ? | 12.95 µs | - | 60.21 µs | 6.32 µs | 16.17 µs | 21.60 µs | 9.81 µs |
+| SHA-256, 64 B | 31 ns ✓ | 69 ns | 66 ns | 43 ns | 48 ns | 302 ns ✓ | 199 ns | 51 ns ◐ |
+| SHA-256, 1350 B | 333 ns ✓ | 368 ns | 350 ns | 347 ns | 348 ns | 3.24 µs ✓ | 489 ns | 359 ns ◐ |
+| SHA-256, 16 KB | 3.86 µs ✓ | 3.85 µs | 3.85 µs | 3.89 µs | 3.89 µs | 37.67 µs ✓ | 3.99 µs | 3.93 µs ◐ |
+| SHA-512, 64 B | 130 ns ✓ | 1.58 µs ✓ | 1.55 µs | 165 ns | 214 ns | 189 ns ✓ | 291 ns | 82 ns ◐ |
+| SHA-512, 1350 B | 1.22 µs ✓ | 16.80 µs ✓ | 16.73 µs | 1.76 µs | 2.07 µs | 1.97 µs ✓ | 1.37 µs | 635 ns ◐ |
+| SHA-512, 16 KB | 14.01 µs ✓ | 197.22 µs ✓ | 198.21 µs | 20.40 µs | 23.77 µs | 22.96 µs ✓ | 14.24 µs | 7.06 µs ◐ |
+| SHA3-256, 64 B | 210 ns ✓ | 235 ns | - | 229 ns | - | 230 ns | 382 ns | 203 ns ◐ |
+| SHA3-256, 1350 B | 1.91 µs ✓ | 1.93 µs | - | 2.21 µs | - | 2.27 µs | 2.13 µs | 1.97 µs ◐ |
+| SHA3-256, 16 KB | 22.77 µs ✓ | 22.87 µs | - | 26.64 µs | - | 27.43 µs | 23.40 µs | 23.54 µs ◐ |
+| SHA3-512, 64 B | 212 ns ✓ | 238 ns | - | 231 ns | - | 221 ns | 381 ns | 203 ns ◐ |
+| SHA3-512, 1350 B | 3.60 µs ✓ | 3.64 µs | - | 4.20 µs | - | 3.97 µs | 3.75 µs | 3.62 µs ◐ |
+| SHA3-512, 16 KB | 42.75 µs ✓ | 42.99 µs | - | 49.19 µs | - | 47.46 µs | 42.61 µs | 43.12 µs ◐ |
+| HMAC-SHA256, 64 B | 93 ns ✓ | 228 ns | 157 ns | 137 ns | 132 ns | 738 ns ✓ | 2.08 µs | 115 ns ◐ |
+| HMAC-SHA256, 1350 B | 393 ns ✓ | 523 ns | 448 ns | 433 ns | 430 ns | 3.66 µs ✓ | 2.37 µs | 422 ns ◐ |
+| HMAC-SHA384, 64 B | 490 ns ✓ | 6.24 µs | 6.18 µs | 630 ns | 836 ns | 719 ns | 2.59 µs | 274 ns ◐ |
+| HMAC-SHA384, 1350 B | 1.57 µs ✓ | 21.61 µs | 21.44 µs | 2.22 µs | 2.70 µs | 2.49 µs | 3.69 µs | 821 ns ◐ |
+| HMAC-SHA512, 64 B | 489 ns ✓ | 6.31 µs | 6.15 µs | 631 ns | 841 ns | 719 ns | 2.57 µs | 274 ns ◐ |
+| HMAC-SHA512, 1350 B | 1.57 µs ✓ | 21.52 µs | 21.46 µs | 2.22 µs | 2.67 µs | 2.50 µs | 3.69 µs | 819 ns ◐ |
+| HKDF-SHA256 extract and expand | 197 ns ✓ | 317 ns | 322 ns | 247 ns | - | 1.21 µs ✓ | 2.39 µs | 208 ns ◐ |
+| HKDF-SHA256 expand | 59 ns ✓ | 137 ns | 107 ns | 81 ns | - | 607 ns ✓ | 1.74 µs | 112 ns ◐ |
+| HKDF-SHA384 extract and expand | 1.01 µs ✓ | 12.32 µs | 12.41 µs | 1.25 µs | - | 1.46 µs | 3.26 µs | 547 ns ◐ |
+| HKDF-SHA384 expand | 267 ns ✓ | 6.15 µs | 3.13 µs | 327 ns | - | 736 ns | 2.20 µs | 283 ns ◐ |
+| HKDF-SHA512 extract and expand | 997 ns ✓ | 12.41 µs | 12.47 µs | 1.25 µs | - | 1.46 µs | 3.25 µs | 544 ns ◐ |
+| HKDF-SHA512 expand | 261 ns ✓ | 6.19 µs | 3.10 µs | 328 ns | - | 735 ns | 2.19 µs | 284 ns ◐ |
+| RSA-2048 PKCS#1 sign | 632.01 µs | 835.56 µs | 824.97 µs | 1.60 ms | 640.03 µs | - | 449.68 µs | 635.63 µs ◐ |
+| RSA-2048 PKCS#1 verify | 16.42 µs ◐ | 25.73 µs | 31.25 µs | 44.19 µs | 28.10 µs | - | 33.34 µs | 16.65 µs ◐ |
+| RSA-2048 PSS sign | 631.96 µs | 838.28 µs | 829.38 µs | 1.60 ms | 640.39 µs | 4.91 ms ✓ | 444.77 µs | 636.84 µs ◐ |
+| RSA-2048 PSS verify | 16.69 µs ◐ | 25.97 µs | 31.74 µs | 52.15 µs | 28.41 µs | 303.62 µs ✓ | 34.23 µs | 17.09 µs ◐ |
+| ML-KEM-768 key generation | 9.25 µs ? | 11.51 µs | - | 44.13 µs | 9.64 µs | 14.89 µs | 25.37 µs | 9.25 µs ◐ |
+| ML-KEM-768 encapsulate | 9.24 µs | 11.79 µs | - | 46.99 µs | 10.47 µs | 14.97 µs | 24.67 µs | 9.12 µs ◐ |
+| ML-KEM-768 decapsulate | 6.50 µs ? | 12.95 µs | - | 60.21 µs | 6.32 µs | 16.17 µs | 21.60 µs | 9.81 µs ◐ |
 | ML-KEM-1024 key generation | 14.91 µs ? | 16.39 µs | - | - | - | 20.41 µs | - | - |
 | ML-KEM-1024 encapsulate | 14.96 µs ? | 16.90 µs | - | - | - | 21.34 µs | - | - |
 | ML-KEM-1024 decapsulate | 8.56 µs ? | 18.14 µs | - | - | - | 22.72 µs | - | - |
@@ -510,9 +510,9 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | X-Wing key generation | 17.05 µs | - | - | 64.77 µs | - | 68.32 µs | - | - |
 | X-Wing encapsulate | 35.22 µs | - | - | 135.96 µs | - | 119.11 µs | - | - |
 | X-Wing decapsulate | 24.88 µs | - | - | 191.38 µs | - | 136.65 µs | - | - |
-| ML-DSA-65 key generation | 42.32 µs ? | 43.03 µs | - | 204.23 µs | - | 46.68 µs | 123.30 µs | 63.14 µs |
-| ML-DSA-65 sign | 75.01 µs ? | 115.04 µs | - | 605.17 µs | - | 137.99 µs | 604.35 µs | 126.82 µs |
-| ML-DSA-65 verify | 7.94 µs ? | 39.39 µs | - | 73.08 µs | - | 47.43 µs | 125.19 µs | 40.44 µs |
+| ML-DSA-65 key generation | 42.32 µs ? | 43.03 µs | - | 204.23 µs | - | 46.68 µs | 123.30 µs | 63.14 µs ◐ |
+| ML-DSA-65 sign | 75.01 µs ? | 115.04 µs | - | 605.17 µs | - | 137.99 µs | 604.35 µs | 126.82 µs ◐ |
+| ML-DSA-65 verify | 7.94 µs ? | 39.39 µs | - | 73.08 µs | - | 47.43 µs | 125.19 µs | 40.44 µs ◐ |
 | ML-DSA-65 load and verify | 37.30 µs ? | 39.53 µs | - | 140.84 µs | - | 47.58 µs | 129.04 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
@@ -522,15 +522,15 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ML-DSA-44 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-44 verify | - | - | - | - | - | - | - | - |
 | ML-DSA-44 load and verify | - | - | - | - | - | - | - | - |
-| P-384 ECDH | 166.16 µs ✓ | 187.98 µs | 473.58 µs | 540.65 µs | 288.80 µs | - | 1.49 ms | 170.40 µs |
-| P-384 ECDSA sign | 31.29 µs ✓ | 68.23 µs | 259.53 µs | 113.71 µs | 151.79 µs | - | 427.65 µs | 27.08 µs |
-| P-384 ECDSA verify | 154.36 µs ✓ | 188.23 µs | 458.65 µs | 484.30 µs | 286.74 µs | - | - | 153.62 µs |
+| P-384 ECDH | 166.16 µs ✓ | 187.98 µs | 473.58 µs | 540.65 µs | 288.80 µs | - | 1.49 ms | 170.40 µs ◐ |
+| P-384 ECDSA sign | 31.29 µs ✓ | 68.23 µs | 259.53 µs | 113.71 µs | 151.79 µs | - | 427.65 µs | 27.08 µs ◐ |
+| P-384 ECDSA verify | 154.36 µs ✓ | 188.23 µs | 458.65 µs | 484.30 µs | 286.74 µs | - | - | 153.62 µs ◐ |
 | P-384 ECDSA verify, DER signature | 154.15 µs ✓ | 186.82 µs | 458.81 µs | 484.76 µs | - | - | 1.15 ms | - |
 | P-384 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-384 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| P-521 ECDH | 436.69 µs | 446.38 µs | - | 603.23 µs | - | - | 338.99 µs | 416.09 µs |
-| P-521 ECDSA sign | 97.73 µs | 159.22 µs | - | 128.41 µs | - | - | 162.90 µs | 74.22 µs |
-| P-521 ECDSA verify | 398.56 µs | 455.32 µs | - | 493.01 µs | - | - | - | 296.08 µs |
+| P-521 ECDH | 436.69 µs | 446.38 µs | - | 603.23 µs | - | - | 338.99 µs | 416.09 µs ◐ |
+| P-521 ECDSA sign | 97.73 µs | 159.22 µs | - | 128.41 µs | - | - | 162.90 µs | 74.22 µs ◐ |
+| P-521 ECDSA verify | 398.56 µs | 455.32 µs | - | 493.01 µs | - | - | - | 296.08 µs ◐ |
 | P-521 ECDSA verify, DER signature | 403.52 µs | 456.76 µs | - | 502.46 µs | - | - | 332.04 µs | - |
 | HPKE X25519 sender setup | 26.63 µs | 39.20 µs | - | 112.72 µs | - | 112.25 µs | - | - |
 | HPKE X25519 recipient setup | 19.04 µs | 37.82 µs | - | 88.83 µs | - | 108.64 µs | - | - |
@@ -600,67 +600,67 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | one record, ChaCha20-Poly1305, 64 B | 454 ns | 483 ns | 446 ns | - | 784 ns | - | 1.31 µs | - |
 | one record, ChaCha20-Poly1305, 256 B | 536 ns | 551 ns | 534 ns | - | 1.43 µs | - | 1.36 µs | - |
 | one record, ChaCha20-Poly1305, 1 KB | 998 ns | 1.09 µs | 1.10 µs | - | 2.00 µs | - | 1.52 µs | - |
-| AES-128-GCM seal, 32 B | 30 ns | 58 ns | 51 ns | 113 ns | 58 ns | 229 ns | 74 ns | 40 ns |
-| AES-128-GCM seal, 1350 B | 99 ns | 130 ns | 165 ns | 437 ns | 160 ns | 2.72 µs | 143 ns | 110 ns |
-| AES-128-GCM seal, 16 KB | 565 ns | 592 ns | 1.20 µs | 3.81 µs | 840 ns | 30.58 µs | 629 ns | 506 ns |
-| AES-128-GCM open, 32 B | 32 ns | 58 ns | 72 ns | 130 ns | 55 ns | 274 ns | 69 ns | 38 ns |
-| AES-128-GCM open, 1350 B | 95 ns | 135 ns | 181 ns | 445 ns | 155 ns | 2.78 µs | 146 ns | 122 ns |
-| AES-128-GCM open, 16 KB | 639 ns | 658 ns | 1.27 µs | 3.84 µs | 758 ns | 31.01 µs | 682 ns | 556 ns |
-| AES-256-GCM seal, 32 B | 32 ns | 62 ns | 54 ns | 140 ns | 60 ns | 318 ns | 79 ns | 45 ns |
-| AES-256-GCM seal, 1350 B | 119 ns | 143 ns | 188 ns | 488 ns | 179 ns | 3.77 µs | 173 ns | 107 ns |
-| AES-256-GCM seal, 16 KB | 647 ns | 684 ns | 1.35 µs | 3.94 µs | 1.03 µs | 42.76 µs | 700 ns | 586 ns |
-| AES-256-GCM open, 32 B | 32 ns | 59 ns | 71 ns | 147 ns | 56 ns | 353 ns | 72 ns | 40 ns |
-| AES-256-GCM open, 1350 B | 101 ns | 145 ns | 190 ns | 505 ns | 163 ns | 3.82 µs | 155 ns | 124 ns |
-| AES-256-GCM open, 16 KB | 694 ns | 731 ns | 1.32 µs | 4.00 µs | 805 ns | 42.96 µs | 752 ns | 652 ns |
-| ChaCha20-Poly1305 seal, 32 B | 160 ns ✓ | 159 ns | 154 ns | 1.10 µs | 312 ns | 170 ns ✓ | 310 ns | 145 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 444 ns ✓ | 556 ns | 547 ns | 2.08 µs | 1.26 µs | 1.77 µs ✓ | 695 ns | 410 ns |
-| ChaCha20-Poly1305 seal, 16 KB | 3.04 µs ✓ | 5.01 µs | 5.00 µs | 12.04 µs | 9.84 µs | 19.80 µs ✓ | 2.89 µs | 3.00 µs |
+| AES-128-GCM seal, 32 B | 30 ns | 58 ns | 51 ns | 113 ns | 58 ns | 229 ns | 74 ns | 40 ns ◐ |
+| AES-128-GCM seal, 1350 B | 99 ns | 130 ns | 165 ns | 437 ns | 160 ns | 2.72 µs | 143 ns | 110 ns ◐ |
+| AES-128-GCM seal, 16 KB | 565 ns | 592 ns | 1.20 µs | 3.81 µs | 840 ns | 30.58 µs | 629 ns | 506 ns ◐ |
+| AES-128-GCM open, 32 B | 32 ns | 58 ns | 72 ns | 130 ns | 55 ns | 274 ns | 69 ns | 38 ns ◐ |
+| AES-128-GCM open, 1350 B | 95 ns | 135 ns | 181 ns | 445 ns | 155 ns | 2.78 µs | 146 ns | 122 ns ◐ |
+| AES-128-GCM open, 16 KB | 639 ns | 658 ns | 1.27 µs | 3.84 µs | 758 ns | 31.01 µs | 682 ns | 556 ns ◐ |
+| AES-256-GCM seal, 32 B | 32 ns | 62 ns | 54 ns | 140 ns | 60 ns | 318 ns | 79 ns | 45 ns ◐ |
+| AES-256-GCM seal, 1350 B | 119 ns | 143 ns | 188 ns | 488 ns | 179 ns | 3.77 µs | 173 ns | 107 ns ◐ |
+| AES-256-GCM seal, 16 KB | 647 ns | 684 ns | 1.35 µs | 3.94 µs | 1.03 µs | 42.76 µs | 700 ns | 586 ns ◐ |
+| AES-256-GCM open, 32 B | 32 ns | 59 ns | 71 ns | 147 ns | 56 ns | 353 ns | 72 ns | 40 ns ◐ |
+| AES-256-GCM open, 1350 B | 101 ns | 145 ns | 190 ns | 505 ns | 163 ns | 3.82 µs | 155 ns | 124 ns ◐ |
+| AES-256-GCM open, 16 KB | 694 ns | 731 ns | 1.32 µs | 4.00 µs | 805 ns | 42.96 µs | 752 ns | 652 ns ◐ |
+| ChaCha20-Poly1305 seal, 32 B | 160 ns ✓ | 159 ns | 154 ns | 1.10 µs | 312 ns | 170 ns ✓ | 310 ns | 145 ns ◐ |
+| ChaCha20-Poly1305 seal, 1350 B | 444 ns ✓ | 556 ns | 547 ns | 2.08 µs | 1.26 µs | 1.77 µs ✓ | 695 ns | 410 ns ◐ |
+| ChaCha20-Poly1305 seal, 16 KB | 3.04 µs ✓ | 5.01 µs | 5.00 µs | 12.04 µs | 9.84 µs | 19.80 µs ✓ | 2.89 µs | 3.00 µs ◐ |
 | XChaCha20-Poly1305 seal, 32 B | 274 ns ✓ | 283 ns | - | 1.23 µs | 505 ns | 292 ns ◐ | - | - |
 | XChaCha20-Poly1305 seal, 1350 B | 573 ns ✓ | 681 ns | - | 2.21 µs | 1.46 µs | 1.89 µs ◐ | - | - |
 | XChaCha20-Poly1305 seal, 16 KB | 3.16 µs ✓ | 5.18 µs | - | 12.07 µs | 10.02 µs | 19.71 µs ◐ | - | - |
-| AES-128 header protection | 3 ns ✓ | 5 ns | 6 ns | - | - | - | - | 6 ns |
-| AES-256 header protection | 4 ns ✓ | 6 ns | 7 ns | - | - | - | - | 6 ns |
-| ChaCha20 header protection | 59 ns ✓ | 67 ns | 60 ns | - | - | - | - | 67 ns |
-| X25519 | 12.41 µs ✓ | 17.90 µs ◐ | 34.88 µs | 39.31 µs | 17.54 µs ◐ | 47.59 µs ✓ | 36.00 µs | 12.45 µs |
-| P-256 ECDH | 25.42 µs ✓ | 30.25 µs | 31.78 µs | 149.77 µs | 35.47 µs | 190.82 µs ✓ | 50.79 µs | 25.34 µs |
-| Ed25519 sign | 2.70 µs ✓ | 4.52 µs ◐ | 13.66 µs | 10.54 µs | 4.33 µs ◐ | 33.98 µs ✓ | 15.78 µs | 2.74 µs |
-| Ed25519 verify | 12.67 µs ✓ | 19.89 µs ◐ | 26.14 µs | 22.82 µs | 18.07 µs ◐ | 42.08 µs ✓ | 49.87 µs | 12.53 µs |
-| P-256 ECDSA sign | 6.69 µs ✓ | 9.54 µs | 9.90 µs | 39.99 µs | 8.59 µs | 67.45 µs ✓ | 12.47 µs | 6.17 µs |
-| P-256 ECDSA verify | 20.62 µs ✓ | 29.09 µs | 30.28 µs | 119.19 µs | 33.95 µs | 160.99 µs ✓ | - | 20.51 µs |
+| AES-128 header protection | 3 ns ✓ | 5 ns | 6 ns | - | - | - | - | 6 ns ◐ |
+| AES-256 header protection | 4 ns ✓ | 6 ns | 7 ns | - | - | - | - | 6 ns ◐ |
+| ChaCha20 header protection | 59 ns ✓ | 67 ns | 60 ns | - | - | - | - | 67 ns ◐ |
+| X25519 | 12.41 µs ✓ | 17.90 µs ◐ | 34.88 µs | 39.31 µs | 17.54 µs ◐ | 47.59 µs ✓ | 36.00 µs | 12.45 µs ◐ |
+| P-256 ECDH | 25.42 µs ✓ | 30.25 µs | 31.78 µs | 149.77 µs | 35.47 µs | 190.82 µs ✓ | 50.79 µs | 25.34 µs ◐ |
+| Ed25519 sign | 2.70 µs ✓ | 4.52 µs ◐ | 13.66 µs | 10.54 µs | 4.33 µs ◐ | 33.98 µs ✓ | 15.78 µs | 2.74 µs ◐ |
+| Ed25519 verify | 12.67 µs ✓ | 19.89 µs ◐ | 26.14 µs | 22.82 µs | 18.07 µs ◐ | 42.08 µs ✓ | 49.87 µs | 12.53 µs ◐ |
+| P-256 ECDSA sign | 6.69 µs ✓ | 9.54 µs | 9.90 µs | 39.99 µs | 8.59 µs | 67.45 µs ✓ | 12.47 µs | 6.17 µs ◐ |
+| P-256 ECDSA verify | 20.62 µs ✓ | 29.09 µs | 30.28 µs | 119.19 µs | 33.95 µs | 160.99 µs ✓ | - | 20.51 µs ◐ |
 | P-256 ECDSA verify, DER signature | - | - | - | - | - | - | 42.91 µs | - |
 | P-256 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-256 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| SHA-256, 64 B | 44 ns ✓ | 89 ns | 71 ns | 60 ns | 64 ns | 229 ns ✓ | 205 ns | 64 ns |
-| SHA-256, 1350 B | 572 ns ✓ | 602 ns | 591 ns | 576 ns | 582 ns | 2.44 µs ✓ | 724 ns | 593 ns |
-| SHA-256, 16 KB | 6.61 µs ✓ | 6.64 µs | 6.62 µs | 6.64 µs | 6.64 µs | 28.30 µs ✓ | 6.78 µs | 6.65 µs |
-| SHA-512, 64 B | 108 ns ✓ | 156 ns | 154 ns | 131 ns | 165 ns | 148 ns ✓ | 259 ns | 130 ns |
-| SHA-512, 1350 B | 998 ns ✓ | 1.38 µs | 1.37 µs | 1.36 µs | 1.59 µs | 1.52 µs ✓ | 1.15 µs | 1.08 µs |
-| SHA-512, 16 KB | 11.50 µs ✓ | 15.78 µs | 15.66 µs | 15.74 µs | 18.39 µs | 17.67 µs ✓ | 11.64 µs | 11.86 µs |
-| SHA3-256, 64 B | 212 ns ✓ | 229 ns | - | 231 ns | - | 220 ns | 374 ns | 201 ns |
-| SHA3-256, 1350 B | 1.88 µs ✓ | 1.91 µs | - | 2.19 µs | - | 2.18 µs | 2.04 µs | 1.93 µs |
-| SHA3-256, 16 KB | 22.37 µs ✓ | 22.63 µs | - | 26.25 µs | - | 26.21 µs | 22.32 µs | 22.98 µs |
-| SHA3-512, 64 B | 210 ns ✓ | 233 ns | - | 233 ns | - | 232 ns | 370 ns | 202 ns |
-| SHA3-512, 1350 B | 3.54 µs ✓ | 3.57 µs | - | 4.11 µs | - | 4.08 µs | 3.66 µs | 3.56 µs |
-| SHA3-512, 16 KB | 42.12 µs ✓ | 42.08 µs | - | 49.18 µs | - | 48.70 µs | 41.56 µs | 42.38 µs |
-| HMAC-SHA256, 64 B | 126 ns ✓ | 247 ns | 197 ns | 182 ns | 157 ns | 577 ns ✓ | 1.92 µs | 155 ns |
-| HMAC-SHA256, 1350 B | 641 ns ✓ | 755 ns | 704 ns | 697 ns | 674 ns | 2.78 µs ✓ | 2.47 µs | 674 ns |
+| SHA-256, 64 B | 44 ns ✓ | 89 ns | 71 ns | 60 ns | 64 ns | 229 ns ✓ | 205 ns | 64 ns ◐ |
+| SHA-256, 1350 B | 572 ns ✓ | 602 ns | 591 ns | 576 ns | 582 ns | 2.44 µs ✓ | 724 ns | 593 ns ◐ |
+| SHA-256, 16 KB | 6.61 µs ✓ | 6.64 µs | 6.62 µs | 6.64 µs | 6.64 µs | 28.30 µs ✓ | 6.78 µs | 6.65 µs ◐ |
+| SHA-512, 64 B | 108 ns ✓ | 156 ns | 154 ns | 131 ns | 165 ns | 148 ns ✓ | 259 ns | 130 ns ◐ |
+| SHA-512, 1350 B | 998 ns ✓ | 1.38 µs | 1.37 µs | 1.36 µs | 1.59 µs | 1.52 µs ✓ | 1.15 µs | 1.08 µs ◐ |
+| SHA-512, 16 KB | 11.50 µs ✓ | 15.78 µs | 15.66 µs | 15.74 µs | 18.39 µs | 17.67 µs ✓ | 11.64 µs | 11.86 µs ◐ |
+| SHA3-256, 64 B | 212 ns ✓ | 229 ns | - | 231 ns | - | 220 ns | 374 ns | 201 ns ◐ |
+| SHA3-256, 1350 B | 1.88 µs ✓ | 1.91 µs | - | 2.19 µs | - | 2.18 µs | 2.04 µs | 1.93 µs ◐ |
+| SHA3-256, 16 KB | 22.37 µs ✓ | 22.63 µs | - | 26.25 µs | - | 26.21 µs | 22.32 µs | 22.98 µs ◐ |
+| SHA3-512, 64 B | 210 ns ✓ | 233 ns | - | 233 ns | - | 232 ns | 370 ns | 202 ns ◐ |
+| SHA3-512, 1350 B | 3.54 µs ✓ | 3.57 µs | - | 4.11 µs | - | 4.08 µs | 3.66 µs | 3.56 µs ◐ |
+| SHA3-512, 16 KB | 42.12 µs ✓ | 42.08 µs | - | 49.18 µs | - | 48.70 µs | 41.56 µs | 42.38 µs ◐ |
+| HMAC-SHA256, 64 B | 126 ns ✓ | 247 ns | 197 ns | 182 ns | 157 ns | 577 ns ✓ | 1.92 µs | 155 ns ◐ |
+| HMAC-SHA256, 1350 B | 641 ns ✓ | 755 ns | 704 ns | 697 ns | 674 ns | 2.78 µs ✓ | 2.47 µs | 674 ns ◐ |
 | HMAC-SHA384, 64 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA384, 1350 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA512, 64 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA512, 1350 B | - | - | - | - | - | - | - | - |
-| HKDF-SHA256 extract and expand | 271 ns ✓ | 362 ns | 396 ns | 334 ns | - | 941 ns ✓ | 2.20 µs | 295 ns |
-| HKDF-SHA256 expand | 84 ns ✓ | 158 ns | 132 ns | 102 ns | - | 470 ns ✓ | 1.60 µs | 143 ns |
+| HKDF-SHA256 extract and expand | 271 ns ✓ | 362 ns | 396 ns | 334 ns | - | 941 ns ✓ | 2.20 µs | 295 ns ◐ |
+| HKDF-SHA256 expand | 84 ns ✓ | 158 ns | 132 ns | 102 ns | - | 470 ns ✓ | 1.60 µs | 143 ns ◐ |
 | HKDF-SHA384 extract and expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA384 expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA512 extract and expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA512 expand | - | - | - | - | - | - | - | - |
-| RSA-2048 PKCS#1 sign | 150.60 µs | 171.10 µs | 358.84 µs | 1.28 ms | 324.81 µs | - | 173.79 µs | 150.01 µs |
-| RSA-2048 PKCS#1 verify | 6.02 µs ◐ | 11.54 µs | 13.19 µs | 34.37 µs | 13.99 µs | - | 16.93 µs | 5.48 µs |
-| RSA-2048 PSS sign | 151.35 µs | 171.61 µs | 360.69 µs | 1.28 ms | 329.64 µs | 4.01 ms ✓ | 175.00 µs | 150.64 µs |
-| RSA-2048 PSS verify | 6.33 µs ◐ | 11.82 µs | 13.79 µs | 41.25 µs | 14.42 µs | 255.12 µs ✓ | 17.68 µs | 5.94 µs |
-| ML-KEM-768 key generation | 5.02 µs | 10.80 µs | - | 43.58 µs | 4.93 µs | 14.24 µs | 22.95 µs | 4.90 µs |
-| ML-KEM-768 encapsulate | 4.29 µs | 11.52 µs | - | 45.51 µs | 5.19 µs | 12.70 µs | 22.57 µs | 4.55 µs |
-| ML-KEM-768 decapsulate | 5.06 µs | 12.93 µs | - | 58.94 µs | 4.44 µs | 12.92 µs | 19.01 µs | 4.71 µs |
+| RSA-2048 PKCS#1 sign | 150.60 µs | 171.10 µs | 358.84 µs | 1.28 ms | 324.81 µs | - | 173.79 µs | 150.01 µs ◐ |
+| RSA-2048 PKCS#1 verify | 6.02 µs ◐ | 11.54 µs | 13.19 µs | 34.37 µs | 13.99 µs | - | 16.93 µs | 5.48 µs ◐ |
+| RSA-2048 PSS sign | 151.35 µs | 171.61 µs | 360.69 µs | 1.28 ms | 329.64 µs | 4.01 ms ✓ | 175.00 µs | 150.64 µs ◐ |
+| RSA-2048 PSS verify | 6.33 µs ◐ | 11.82 µs | 13.79 µs | 41.25 µs | 14.42 µs | 255.12 µs ✓ | 17.68 µs | 5.94 µs ◐ |
+| ML-KEM-768 key generation | 5.02 µs | 10.80 µs | - | 43.58 µs | 4.93 µs | 14.24 µs | 22.95 µs | 4.90 µs ◐ |
+| ML-KEM-768 encapsulate | 4.29 µs | 11.52 µs | - | 45.51 µs | 5.19 µs | 12.70 µs | 22.57 µs | 4.55 µs ◐ |
+| ML-KEM-768 decapsulate | 5.06 µs | 12.93 µs | - | 58.94 µs | 4.44 µs | 12.92 µs | 19.01 µs | 4.71 µs ◐ |
 | ML-KEM-1024 key generation | 7.10 µs ? | 15.75 µs | - | - | - | 19.55 µs | - | - |
 | ML-KEM-1024 encapsulate | 6.98 µs ? | 16.20 µs | - | - | - | 16.64 µs | - | - |
 | ML-KEM-1024 decapsulate | 5.95 µs ? | 18.86 µs | - | - | - | 18.15 µs | - | - |
@@ -670,9 +670,9 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 16.07 µs ? | 32.19 µs | - | 179.83 µs | - | 37.63 µs | 114.54 µs | 41.56 µs |
-| ML-DSA-65 sign | 35.57 µs ? | 89.76 µs | - | 528.92 µs | - | 89.37 µs | 489.01 µs | 64.76 µs |
-| ML-DSA-65 verify | 4.90 µs ? | 28.00 µs | - | 66.00 µs | - | 39.97 µs | 113.46 µs | 19.02 µs |
+| ML-DSA-65 key generation | 16.07 µs ? | 32.19 µs | - | 179.83 µs | - | 37.63 µs | 114.54 µs | 41.56 µs ◐ |
+| ML-DSA-65 sign | 35.57 µs ? | 89.76 µs | - | 528.92 µs | - | 89.37 µs | 489.01 µs | 64.76 µs ◐ |
+| ML-DSA-65 verify | 4.90 µs ? | 28.00 µs | - | 66.00 µs | - | 39.97 µs | 113.46 µs | 19.02 µs ◐ |
 | ML-DSA-65 load and verify | 14.59 µs ? | 28.30 µs | - | 126.63 µs | - | 40.25 µs | 116.91 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
@@ -682,15 +682,15 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | ML-DSA-44 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-44 verify | - | - | - | - | - | - | - | - |
 | ML-DSA-44 load and verify | - | - | - | - | - | - | - | - |
-| P-384 ECDH | 94.29 µs ✓ | 111.54 µs | 414.60 µs | 469.78 µs | 170.77 µs | - | 354.89 µs | 100.64 µs |
-| P-384 ECDSA sign | 19.06 µs ✓ | 49.23 µs | 222.89 µs | 103.29 µs | 90.19 µs | - | 117.21 µs | 17.43 µs |
-| P-384 ECDSA verify | 90.34 µs ✓ | 116.09 µs | 402.29 µs | 414.48 µs | 168.34 µs | - | - | 89.52 µs |
+| P-384 ECDH | 94.29 µs ✓ | 111.54 µs | 414.60 µs | 469.78 µs | 170.77 µs | - | 354.89 µs | 100.64 µs ◐ |
+| P-384 ECDSA sign | 19.06 µs ✓ | 49.23 µs | 222.89 µs | 103.29 µs | 90.19 µs | - | 117.21 µs | 17.43 µs ◐ |
+| P-384 ECDSA verify | 90.34 µs ✓ | 116.09 µs | 402.29 µs | 414.48 µs | 168.34 µs | - | - | 89.52 µs ◐ |
 | P-384 ECDSA verify, DER signature | - | - | - | - | - | - | 288.63 µs | - |
 | P-384 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-384 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| P-521 ECDH | 173.03 µs | 180.62 µs | - | 435.98 µs | - | - | 271.95 µs | 171.31 µs |
-| P-521 ECDSA sign | 46.67 µs | 96.13 µs | - | 98.96 µs | - | - | 134.14 µs | 42.82 µs |
-| P-521 ECDSA verify | 160.33 µs | 196.94 µs | - | 340.51 µs | - | - | - | 164.20 µs |
+| P-521 ECDH | 173.03 µs | 180.62 µs | - | 435.98 µs | - | - | 271.95 µs | 171.31 µs ◐ |
+| P-521 ECDSA sign | 46.67 µs | 96.13 µs | - | 98.96 µs | - | - | 134.14 µs | 42.82 µs ◐ |
+| P-521 ECDSA verify | 160.33 µs | 196.94 µs | - | 340.51 µs | - | - | - | 164.20 µs ◐ |
 | P-521 ECDSA verify, DER signature | - | - | - | - | - | - | 267.31 µs | - |
 | HPKE X25519 sender setup | 13.79 µs | 20.29 µs | - | 50.98 µs | - | 55.38 µs | - | - |
 | HPKE X25519 recipient setup | 11.28 µs | 19.99 µs | - | 40.50 µs | - | 52.43 µs | - | - |
@@ -762,67 +762,67 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | one record, ChaCha20-Poly1305, 64 B | 466 ns | 486 ns | 456 ns | - | 672 ns | - | 935 ns | - |
 | one record, ChaCha20-Poly1305, 256 B | 726 ns | 746 ns | 717 ns | - | 910 ns | - | 1.13 µs | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.28 µs | 1.55 µs | 1.54 µs | - | 2.16 µs | - | 1.81 µs | - |
-| AES-128-GCM seal, 32 B | 9 ns ✓ | 50 ns | 47 ns | 24 ns | 79 ns | 53 ns | 68 ns | 93 ns |
-| AES-128-GCM seal, 1350 B | 164 ns ✓ | 181 ns | 215 ns | 213 ns | 217 ns | 631 ns | 198 ns | 230 ns |
-| AES-128-GCM seal, 16 KB | 1.43 µs ✓ | 1.48 µs | 1.95 µs | 2.35 µs | 1.61 µs | 7.03 µs | 1.52 µs | 1.57 µs |
-| AES-128-GCM open, 32 B | 12 ns ✓ | 47 ns | 39 ns | 28 ns | 85 ns | 64 ns | 66 ns | 91 ns |
-| AES-128-GCM open, 1350 B | 169 ns ✓ | 195 ns | 246 ns | 233 ns | 228 ns | 631 ns | 198 ns | 239 ns |
-| AES-128-GCM open, 16 KB | 1.55 µs ✓ | 1.58 µs | 2.17 µs | 2.48 µs | 1.70 µs | 7.10 µs | 1.66 µs | 1.69 µs |
-| AES-256-GCM seal, 32 B | 10 ns ✓ | 54 ns | 50 ns | 25 ns | 78 ns | 53 ns | 67 ns | 90 ns |
-| AES-256-GCM seal, 1350 B | 190 ns ✓ | 205 ns | 222 ns | 243 ns | 261 ns | 644 ns | 220 ns | 251 ns |
-| AES-256-GCM seal, 16 KB | 1.69 µs ✓ | 1.73 µs | 2.08 µs | 2.69 µs | 2.17 µs | 7.19 µs | 1.78 µs | 1.83 µs |
-| AES-256-GCM open, 32 B | 13 ns ✓ | 49 ns | 40 ns | 40 ns | 85 ns | 67 ns | 67 ns | 91 ns |
-| AES-256-GCM open, 1350 B | 191 ns ✓ | 217 ns | 251 ns | 267 ns | 264 ns | 668 ns | 225 ns | 260 ns |
-| AES-256-GCM open, 16 KB | 1.81 µs ✓ | 1.83 µs | 2.24 µs | 2.87 µs | 2.18 µs | 7.38 µs | 1.92 µs | 1.96 µs |
-| ChaCha20-Poly1305 seal, 32 B | 154 ns ✓ | 162 ns | 148 ns | 368 ns | 197 ns | 170 ns ✓ | 219 ns | 196 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 720 ns ✓ | 769 ns | 749 ns | 1.81 µs | 1.24 µs | 1.97 µs ✓ | 845 ns | 753 ns |
-| ChaCha20-Poly1305 seal, 16 KB | 5.48 µs ✓ | 7.64 µs | 7.58 µs | 15.38 µs | 12.73 µs | 22.03 µs ✓ | 7.48 µs | 5.52 µs |
+| AES-128-GCM seal, 32 B | 9 ns ✓ | 50 ns | 47 ns | 24 ns | 79 ns | 53 ns | 68 ns | 93 ns ◐ |
+| AES-128-GCM seal, 1350 B | 164 ns ✓ | 181 ns | 215 ns | 213 ns | 217 ns | 631 ns | 198 ns | 230 ns ◐ |
+| AES-128-GCM seal, 16 KB | 1.43 µs ✓ | 1.48 µs | 1.95 µs | 2.35 µs | 1.61 µs | 7.03 µs | 1.52 µs | 1.57 µs ◐ |
+| AES-128-GCM open, 32 B | 12 ns ✓ | 47 ns | 39 ns | 28 ns | 85 ns | 64 ns | 66 ns | 91 ns ◐ |
+| AES-128-GCM open, 1350 B | 169 ns ✓ | 195 ns | 246 ns | 233 ns | 228 ns | 631 ns | 198 ns | 239 ns ◐ |
+| AES-128-GCM open, 16 KB | 1.55 µs ✓ | 1.58 µs | 2.17 µs | 2.48 µs | 1.70 µs | 7.10 µs | 1.66 µs | 1.69 µs ◐ |
+| AES-256-GCM seal, 32 B | 10 ns ✓ | 54 ns | 50 ns | 25 ns | 78 ns | 53 ns | 67 ns | 90 ns ◐ |
+| AES-256-GCM seal, 1350 B | 190 ns ✓ | 205 ns | 222 ns | 243 ns | 261 ns | 644 ns | 220 ns | 251 ns ◐ |
+| AES-256-GCM seal, 16 KB | 1.69 µs ✓ | 1.73 µs | 2.08 µs | 2.69 µs | 2.17 µs | 7.19 µs | 1.78 µs | 1.83 µs ◐ |
+| AES-256-GCM open, 32 B | 13 ns ✓ | 49 ns | 40 ns | 40 ns | 85 ns | 67 ns | 67 ns | 91 ns ◐ |
+| AES-256-GCM open, 1350 B | 191 ns ✓ | 217 ns | 251 ns | 267 ns | 264 ns | 668 ns | 225 ns | 260 ns ◐ |
+| AES-256-GCM open, 16 KB | 1.81 µs ✓ | 1.83 µs | 2.24 µs | 2.87 µs | 2.18 µs | 7.38 µs | 1.92 µs | 1.96 µs ◐ |
+| ChaCha20-Poly1305 seal, 32 B | 154 ns ✓ | 162 ns | 148 ns | 368 ns | 197 ns | 170 ns ✓ | 219 ns | 196 ns ◐ |
+| ChaCha20-Poly1305 seal, 1350 B | 720 ns ✓ | 769 ns | 749 ns | 1.81 µs | 1.24 µs | 1.97 µs ✓ | 845 ns | 753 ns ◐ |
+| ChaCha20-Poly1305 seal, 16 KB | 5.48 µs ✓ | 7.64 µs | 7.58 µs | 15.38 µs | 12.73 µs | 22.03 µs ✓ | 7.48 µs | 5.52 µs ◐ |
 | XChaCha20-Poly1305 seal, 32 B | 692 ns ✓ | 864 ns | - | 1.07 µs | 922 ns | 912 ns ◐ | - | - |
 | XChaCha20-Poly1305 seal, 1350 B | 1.26 µs ✓ | 1.50 µs | - | 2.49 µs | 1.95 µs | 2.74 µs ◐ | - | - |
 | XChaCha20-Poly1305 seal, 16 KB | 6.06 µs ✓ | 8.30 µs | - | 15.84 µs | 13.38 µs | 23.00 µs ◐ | - | - |
-| AES-128 header protection | 3 ns ✓ | 3 ns | 3 ns | - | - | - | - | 36 ns |
-| AES-256 header protection | 3 ns ✓ | 3 ns | 4 ns | - | - | - | - | 38 ns |
-| ChaCha20 header protection | 59 ns ✓ | 73 ns | 68 ns | - | - | - | - | 111 ns |
-| X25519 | 16.51 µs ✓ | 17.76 µs ◐ | 24.58 µs | 29.62 µs | 16.67 µs ◐ | 37.25 µs ✓ | 36.00 µs | 16.78 µs |
-| P-256 ECDH | 25.62 µs ✓ | 28.55 µs | 32.25 µs | 171.01 µs | 31.21 µs | 183.20 µs ✓ | 50.38 µs | 25.91 µs |
-| Ed25519 sign | 3.87 µs ✓ | 4.14 µs ◐ | 7.09 µs | 8.61 µs | 4.18 µs ◐ | 22.32 µs ✓ | 16.49 µs | 4.11 µs |
-| Ed25519 verify | 16.48 µs ✓ | 18.61 µs ◐ | 20.13 µs | 18.61 µs | 16.79 µs ◐ | 29.47 µs ✓ | 40.40 µs | 20.98 µs |
-| P-256 ECDSA sign | 6.87 µs ✓ | 11.32 µs | 11.01 µs | 36.93 µs | 8.80 µs | 67.38 µs ✓ | 12.45 µs | 6.65 µs |
-| P-256 ECDSA verify | 21.20 µs ✓ | 27.10 µs | 29.24 µs | 153.94 µs | 28.47 µs | 155.94 µs ✓ | - | 21.15 µs |
+| AES-128 header protection | 3 ns ✓ | 3 ns | 3 ns | - | - | - | - | 36 ns ◐ |
+| AES-256 header protection | 3 ns ✓ | 3 ns | 4 ns | - | - | - | - | 38 ns ◐ |
+| ChaCha20 header protection | 59 ns ✓ | 73 ns | 68 ns | - | - | - | - | 111 ns ◐ |
+| X25519 | 16.51 µs ✓ | 17.76 µs ◐ | 24.58 µs | 29.62 µs | 16.67 µs ◐ | 37.25 µs ✓ | 36.00 µs | 16.78 µs ◐ |
+| P-256 ECDH | 25.62 µs ✓ | 28.55 µs | 32.25 µs | 171.01 µs | 31.21 µs | 183.20 µs ✓ | 50.38 µs | 25.91 µs ◐ |
+| Ed25519 sign | 3.87 µs ✓ | 4.14 µs ◐ | 7.09 µs | 8.61 µs | 4.18 µs ◐ | 22.32 µs ✓ | 16.49 µs | 4.11 µs ◐ |
+| Ed25519 verify | 16.48 µs ✓ | 18.61 µs ◐ | 20.13 µs | 18.61 µs | 16.79 µs ◐ | 29.47 µs ✓ | 40.40 µs | 20.98 µs ◐ |
+| P-256 ECDSA sign | 6.87 µs ✓ | 11.32 µs | 11.01 µs | 36.93 µs | 8.80 µs | 67.38 µs ✓ | 12.45 µs | 6.65 µs ◐ |
+| P-256 ECDSA verify | 21.20 µs ✓ | 27.10 µs | 29.24 µs | 153.94 µs | 28.47 µs | 155.94 µs ✓ | - | 21.15 µs ◐ |
 | P-256 ECDSA verify, DER signature | - | - | - | - | - | - | 41.81 µs | - |
 | P-256 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-256 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| SHA-256, 64 B | 37 ns ✓ | 71 ns | 45 ns | 38 ns | 36 ns | 228 ns ✓ | 163 ns | 40 ns |
-| SHA-256, 1350 B | 411 ns ✓ | 437 ns | 411 ns | 471 ns | 478 ns | 2.50 µs ✓ | 534 ns | 411 ns |
-| SHA-256, 16 KB | 4.88 µs ✓ | 4.89 µs | 4.86 µs | 5.66 µs | 5.77 µs | 29.17 µs ✓ | 5.00 µs | 4.87 µs |
-| SHA-512, 64 B | 68 ns ✓ | 108 ns ◐ | 87 ns | 86 ns | 175 ns | 143 ns ✓ | 212 ns | 81 ns |
-| SHA-512, 1350 B | 673 ns ✓ | 775 ns ◐ | 739 ns | 718 ns | 1.87 µs | 1.57 µs ✓ | 888 ns | 671 ns |
-| SHA-512, 16 KB | 7.77 µs ✓ | 8.76 µs ◐ | 8.77 µs | 8.51 µs | 21.75 µs | 18.42 µs ✓ | 8.81 µs | 7.85 µs |
-| SHA3-256, 64 B | 138 ns ✓ | 175 ns | - | 133 ns | - | 153 ns | - | 138 ns |
-| SHA3-256, 1350 B | 1.32 µs ✓ | 1.35 µs | - | 1.30 µs | - | 1.66 µs | - | 1.28 µs |
-| SHA3-256, 16 KB | 16.21 µs ✓ | 15.91 µs | - | 15.87 µs | - | 20.19 µs | - | 15.42 µs |
-| SHA3-512, 64 B | 141 ns ✓ | 174 ns | - | 141 ns | - | 177 ns | - | 139 ns |
-| SHA3-512, 1350 B | 2.54 µs ✓ | 2.52 µs | - | 2.42 µs | - | 3.20 µs | - | 2.43 µs |
-| SHA3-512, 16 KB | 30.46 µs ✓ | 30.41 µs | - | 29.02 µs | - | 38.45 µs | - | 28.87 µs |
-| HMAC-SHA256, 64 B | 104 ns ✓ | 261 ns | 144 ns | 127 ns | 133 ns | 572 ns ✓ | 2.14 µs | 225 ns |
-| HMAC-SHA256, 1350 B | 479 ns ✓ | 623 ns | 510 ns | 566 ns | 579 ns | 2.88 µs ✓ | 2.44 µs | 605 ns |
+| SHA-256, 64 B | 37 ns ✓ | 71 ns | 45 ns | 38 ns | 36 ns | 228 ns ✓ | 163 ns | 40 ns ◐ |
+| SHA-256, 1350 B | 411 ns ✓ | 437 ns | 411 ns | 471 ns | 478 ns | 2.50 µs ✓ | 534 ns | 411 ns ◐ |
+| SHA-256, 16 KB | 4.88 µs ✓ | 4.89 µs | 4.86 µs | 5.66 µs | 5.77 µs | 29.17 µs ✓ | 5.00 µs | 4.87 µs ◐ |
+| SHA-512, 64 B | 68 ns ✓ | 108 ns ◐ | 87 ns | 86 ns | 175 ns | 143 ns ✓ | 212 ns | 81 ns ◐ |
+| SHA-512, 1350 B | 673 ns ✓ | 775 ns ◐ | 739 ns | 718 ns | 1.87 µs | 1.57 µs ✓ | 888 ns | 671 ns ◐ |
+| SHA-512, 16 KB | 7.77 µs ✓ | 8.76 µs ◐ | 8.77 µs | 8.51 µs | 21.75 µs | 18.42 µs ✓ | 8.81 µs | 7.85 µs ◐ |
+| SHA3-256, 64 B | 138 ns ✓ | 175 ns | - | 133 ns | - | 153 ns | - | 138 ns ◐ |
+| SHA3-256, 1350 B | 1.32 µs ✓ | 1.35 µs | - | 1.30 µs | - | 1.66 µs | - | 1.28 µs ◐ |
+| SHA3-256, 16 KB | 16.21 µs ✓ | 15.91 µs | - | 15.87 µs | - | 20.19 µs | - | 15.42 µs ◐ |
+| SHA3-512, 64 B | 141 ns ✓ | 174 ns | - | 141 ns | - | 177 ns | - | 139 ns ◐ |
+| SHA3-512, 1350 B | 2.54 µs ✓ | 2.52 µs | - | 2.42 µs | - | 3.20 µs | - | 2.43 µs ◐ |
+| SHA3-512, 16 KB | 30.46 µs ✓ | 30.41 µs | - | 29.02 µs | - | 38.45 µs | - | 28.87 µs ◐ |
+| HMAC-SHA256, 64 B | 104 ns ✓ | 261 ns | 144 ns | 127 ns | 133 ns | 572 ns ✓ | 2.14 µs | 225 ns ◐ |
+| HMAC-SHA256, 1350 B | 479 ns ✓ | 623 ns | 510 ns | 566 ns | 579 ns | 2.88 µs ✓ | 2.44 µs | 605 ns ◐ |
 | HMAC-SHA384, 64 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA384, 1350 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA512, 64 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA512, 1350 B | - | - | - | - | - | - | - | - |
-| HKDF-SHA256 extract and expand | 227 ns ✓ | 335 ns | 282 ns | 247 ns | - | 941 ns ✓ | 2.19 µs | 378 ns |
-| HKDF-SHA256 expand | 70 ns ✓ | 155 ns | 119 ns | 75 ns | - | 482 ns ✓ | 1.59 µs | 253 ns |
+| HKDF-SHA256 extract and expand | 227 ns ✓ | 335 ns | 282 ns | 247 ns | - | 941 ns ✓ | 2.19 µs | 378 ns ◐ |
+| HKDF-SHA256 expand | 70 ns ✓ | 155 ns | 119 ns | 75 ns | - | 482 ns ✓ | 1.59 µs | 253 ns ◐ |
 | HKDF-SHA384 extract and expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA384 expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA512 extract and expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA512 expand | - | - | - | - | - | - | - | - |
-| RSA-2048 PKCS#1 sign | 275.89 µs | 285.22 µs | 323.70 µs | 1.12 ms | 562.13 µs | - | 340.97 µs | 282.99 µs |
-| RSA-2048 PKCS#1 verify | 8.13 µs | 9.52 µs | 11.03 µs | 31.48 µs | 18.52 µs | - | 16.66 µs | 7.84 µs |
-| RSA-2048 PSS sign | 276.04 µs | 285.79 µs | 323.66 µs | 1.11 ms | 558.34 µs | 4.49 ms ✓ | 342.06 µs | 287.52 µs |
-| RSA-2048 PSS verify | 8.37 µs | 9.98 µs | 11.45 µs | 39.40 µs | 19.05 µs | 299.08 µs ✓ | 17.57 µs | 8.47 µs |
-| ML-KEM-768 key generation | 6.39 µs ? | 7.47 µs | - | 26.92 µs | 6.14 µs | 11.96 µs | 25.08 µs | 5.21 µs |
-| ML-KEM-768 encapsulate | 4.80 µs | 8.04 µs | - | 27.71 µs | 6.42 µs | 9.53 µs | 23.78 µs | 4.99 µs |
-| ML-KEM-768 decapsulate | 4.17 µs ? | 7.69 µs | - | 33.95 µs | 4.03 µs | 9.68 µs | 24.38 µs | 5.21 µs |
+| RSA-2048 PKCS#1 sign | 275.89 µs | 285.22 µs | 323.70 µs | 1.12 ms | 562.13 µs | - | 340.97 µs | 282.99 µs ◐ |
+| RSA-2048 PKCS#1 verify | 8.13 µs | 9.52 µs | 11.03 µs | 31.48 µs | 18.52 µs | - | 16.66 µs | 7.84 µs ◐ |
+| RSA-2048 PSS sign | 276.04 µs | 285.79 µs | 323.66 µs | 1.11 ms | 558.34 µs | 4.49 ms ✓ | 342.06 µs | 287.52 µs ◐ |
+| RSA-2048 PSS verify | 8.37 µs | 9.98 µs | 11.45 µs | 39.40 µs | 19.05 µs | 299.08 µs ✓ | 17.57 µs | 8.47 µs ◐ |
+| ML-KEM-768 key generation | 6.39 µs ? | 7.47 µs | - | 26.92 µs | 6.14 µs | 11.96 µs | 25.08 µs | 5.21 µs ◐ |
+| ML-KEM-768 encapsulate | 4.80 µs | 8.04 µs | - | 27.71 µs | 6.42 µs | 9.53 µs | 23.78 µs | 4.99 µs ◐ |
+| ML-KEM-768 decapsulate | 4.17 µs ? | 7.69 µs | - | 33.95 µs | 4.03 µs | 9.68 µs | 24.38 µs | 5.21 µs ◐ |
 | ML-KEM-1024 key generation | 9.78 µs ? | 9.98 µs | - | - | - | 17.96 µs | - | - |
 | ML-KEM-1024 encapsulate | 9.27 µs ? | 10.69 µs | - | - | - | 13.63 µs | - | - |
 | ML-KEM-1024 decapsulate | 5.46 µs ? | 11.17 µs | - | - | - | 13.94 µs | - | - |
@@ -832,9 +832,9 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 22.42 µs ? | 23.83 µs | - | 132.92 µs | - | 46.74 µs | 82.37 µs | 21.16 µs |
-| ML-DSA-65 sign | 35.76 µs ? | 63.86 µs | - | 459.95 µs | - | 131.12 µs | 399.32 µs | 52.39 µs |
-| ML-DSA-65 verify | 4.10 µs ? | 20.24 µs | - | 50.72 µs | - | 36.03 µs | 73.41 µs | 17.39 µs |
+| ML-DSA-65 key generation | 22.42 µs ? | 23.83 µs | - | 132.92 µs | - | 46.74 µs | 82.37 µs | 21.16 µs ◐ |
+| ML-DSA-65 sign | 35.76 µs ? | 63.86 µs | - | 459.95 µs | - | 131.12 µs | 399.32 µs | 52.39 µs ◐ |
+| ML-DSA-65 verify | 4.10 µs ? | 20.24 µs | - | 50.72 µs | - | 36.03 µs | 73.41 µs | 17.39 µs ◐ |
 | ML-DSA-65 load and verify | 19.05 µs ? | 20.47 µs | - | 92.91 µs | - | 36.00 µs | 77.40 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
@@ -844,15 +844,15 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ML-DSA-44 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-44 verify | - | - | - | - | - | - | - | - |
 | ML-DSA-44 load and verify | - | - | - | - | - | - | - | - |
-| P-384 ECDH | 88.36 µs ✓ | 104.93 µs | 413.80 µs | 494.74 µs | 153.40 µs | - | 282.46 µs | 96.73 µs |
-| P-384 ECDSA sign | 18.75 µs ✓ | 49.46 µs | 223.29 µs | 113.10 µs | 81.25 µs | - | 104.04 µs | 17.87 µs |
-| P-384 ECDSA verify | 82.49 µs ✓ | 112.87 µs | 397.33 µs | 430.60 µs | 153.23 µs | - | - | 82.39 µs |
+| P-384 ECDH | 88.36 µs ✓ | 104.93 µs | 413.80 µs | 494.74 µs | 153.40 µs | - | 282.46 µs | 96.73 µs ◐ |
+| P-384 ECDSA sign | 18.75 µs ✓ | 49.46 µs | 223.29 µs | 113.10 µs | 81.25 µs | - | 104.04 µs | 17.87 µs ◐ |
+| P-384 ECDSA verify | 82.49 µs ✓ | 112.87 µs | 397.33 µs | 430.60 µs | 153.23 µs | - | - | 82.39 µs ◐ |
 | P-384 ECDSA verify, DER signature | - | - | - | - | - | - | 237.52 µs | - |
 | P-384 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-384 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| P-521 ECDH | 134.52 µs | 143.25 µs | - | 397.39 µs | - | - | 248.34 µs | 148.94 µs |
-| P-521 ECDSA sign | 35.99 µs | 84.27 µs | - | 81.39 µs | - | - | 132.52 µs | 49.07 µs |
-| P-521 ECDSA verify | 119.15 µs | 166.38 µs | - | 252.41 µs | - | - | - | 168.13 µs |
+| P-521 ECDH | 134.52 µs | 143.25 µs | - | 397.39 µs | - | - | 248.34 µs | 148.94 µs ◐ |
+| P-521 ECDSA sign | 35.99 µs | 84.27 µs | - | 81.39 µs | - | - | 132.52 µs | 49.07 µs ◐ |
+| P-521 ECDSA verify | 119.15 µs | 166.38 µs | - | 252.41 µs | - | - | - | 168.13 µs ◐ |
 | P-521 ECDSA verify, DER signature | - | - | - | - | - | - | 254.86 µs | - |
 | HPKE X25519 sender setup | 17.82 µs | 20.87 µs | - | 39.46 µs | - | 44.15 µs | - | - |
 | HPKE X25519 recipient setup | 13.46 µs | 19.02 µs | - | 30.07 µs | - | 41.45 µs | - | - |
@@ -934,67 +934,67 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | one record, ChaCha20-Poly1305, 64 B | 438 ns | 444 ns | 432 ns | - | 597 ns | - | 901 ns | - |
 | one record, ChaCha20-Poly1305, 256 B | 698 ns | 696 ns | 681 ns | - | 844 ns | - | 1.10 µs | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.17 µs | 1.48 µs | 1.47 µs | - | 2.05 µs | - | 1.67 µs | - |
-| AES-128-GCM seal, 32 B | 10 ns ✓ | 45 ns | 36 ns | 22 ns | 69 ns | 55 ns | 57 ns | 89 ns |
-| AES-128-GCM seal, 1350 B | 152 ns ✓ | 167 ns | 187 ns | 192 ns | 197 ns | 607 ns | 206 ns | 215 ns |
-| AES-128-GCM seal, 16 KB | 1.32 µs ✓ | 1.35 µs | 1.77 µs | 2.12 µs | 1.48 µs | 6.92 µs | 1.87 µs | 1.45 µs |
-| AES-128-GCM open, 32 B | 12 ns ✓ | 43 ns | 39 ns | 26 ns | 73 ns | 62 ns | 61 ns | 91 ns |
-| AES-128-GCM open, 1350 B | 156 ns ✓ | 177 ns | 229 ns | 207 ns | 210 ns | 632 ns | 224 ns | 218 ns |
-| AES-128-GCM open, 16 KB | 1.44 µs ✓ | 1.47 µs | 2.02 µs | 2.26 µs | 1.60 µs | 6.94 µs | 2.05 µs | 1.57 µs |
-| AES-256-GCM seal, 32 B | 11 ns ✓ | 50 ns | 36 ns | 24 ns | 69 ns | 53 ns | 56 ns | 90 ns |
-| AES-256-GCM seal, 1350 B | 176 ns ✓ | 189 ns | 189 ns | 220 ns | 239 ns | 630 ns | 208 ns | 239 ns |
-| AES-256-GCM seal, 16 KB | 1.58 µs ✓ | 1.59 µs | 1.86 µs | 2.44 µs | 2.00 µs | 7.18 µs | 1.85 µs | 1.69 µs |
-| AES-256-GCM open, 32 B | 13 ns ✓ | 52 ns | 39 ns | 26 ns | 74 ns | 62 ns | 62 ns | 91 ns |
-| AES-256-GCM open, 1350 B | 177 ns ✓ | 198 ns | 233 ns | 237 ns | 246 ns | 644 ns | 232 ns | 247 ns |
-| AES-256-GCM open, 16 KB | 1.68 µs ✓ | 1.71 µs | 2.05 µs | 2.58 µs | 2.06 µs | 7.09 µs | 2.06 µs | 1.82 µs |
-| ChaCha20-Poly1305 seal, 32 B | 151 ns ✓ | 161 ns | 149 ns | 371 ns | 185 ns | 166 ns ✓ | 207 ns | 190 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 669 ns ✓ | 733 ns | 718 ns | 1.73 µs | 1.22 µs | 1.88 µs ✓ | 787 ns | 699 ns |
-| ChaCha20-Poly1305 seal, 16 KB | 5.14 µs ✓ | 7.27 µs | 7.25 µs | 14.09 µs | 12.62 µs | 20.99 µs ✓ | 7.00 µs | 5.18 µs |
+| AES-128-GCM seal, 32 B | 10 ns ✓ | 45 ns | 36 ns | 22 ns | 69 ns | 55 ns | 57 ns | 89 ns ◐ |
+| AES-128-GCM seal, 1350 B | 152 ns ✓ | 167 ns | 187 ns | 192 ns | 197 ns | 607 ns | 206 ns | 215 ns ◐ |
+| AES-128-GCM seal, 16 KB | 1.32 µs ✓ | 1.35 µs | 1.77 µs | 2.12 µs | 1.48 µs | 6.92 µs | 1.87 µs | 1.45 µs ◐ |
+| AES-128-GCM open, 32 B | 12 ns ✓ | 43 ns | 39 ns | 26 ns | 73 ns | 62 ns | 61 ns | 91 ns ◐ |
+| AES-128-GCM open, 1350 B | 156 ns ✓ | 177 ns | 229 ns | 207 ns | 210 ns | 632 ns | 224 ns | 218 ns ◐ |
+| AES-128-GCM open, 16 KB | 1.44 µs ✓ | 1.47 µs | 2.02 µs | 2.26 µs | 1.60 µs | 6.94 µs | 2.05 µs | 1.57 µs ◐ |
+| AES-256-GCM seal, 32 B | 11 ns ✓ | 50 ns | 36 ns | 24 ns | 69 ns | 53 ns | 56 ns | 90 ns ◐ |
+| AES-256-GCM seal, 1350 B | 176 ns ✓ | 189 ns | 189 ns | 220 ns | 239 ns | 630 ns | 208 ns | 239 ns ◐ |
+| AES-256-GCM seal, 16 KB | 1.58 µs ✓ | 1.59 µs | 1.86 µs | 2.44 µs | 2.00 µs | 7.18 µs | 1.85 µs | 1.69 µs ◐ |
+| AES-256-GCM open, 32 B | 13 ns ✓ | 52 ns | 39 ns | 26 ns | 74 ns | 62 ns | 62 ns | 91 ns ◐ |
+| AES-256-GCM open, 1350 B | 177 ns ✓ | 198 ns | 233 ns | 237 ns | 246 ns | 644 ns | 232 ns | 247 ns ◐ |
+| AES-256-GCM open, 16 KB | 1.68 µs ✓ | 1.71 µs | 2.05 µs | 2.58 µs | 2.06 µs | 7.09 µs | 2.06 µs | 1.82 µs ◐ |
+| ChaCha20-Poly1305 seal, 32 B | 151 ns ✓ | 161 ns | 149 ns | 371 ns | 185 ns | 166 ns ✓ | 207 ns | 190 ns ◐ |
+| ChaCha20-Poly1305 seal, 1350 B | 669 ns ✓ | 733 ns | 718 ns | 1.73 µs | 1.22 µs | 1.88 µs ✓ | 787 ns | 699 ns ◐ |
+| ChaCha20-Poly1305 seal, 16 KB | 5.14 µs ✓ | 7.27 µs | 7.25 µs | 14.09 µs | 12.62 µs | 20.99 µs ✓ | 7.00 µs | 5.18 µs ◐ |
 | XChaCha20-Poly1305 seal, 32 B | 887 ns ✓ | 1.08 µs | - | 1.25 µs | 1.12 µs | 1.09 µs ◐ | - | - |
 | XChaCha20-Poly1305 seal, 1350 B | 1.41 µs ✓ | 1.69 µs | - | 2.69 µs | 2.17 µs | 2.83 µs ◐ | - | - |
 | XChaCha20-Poly1305 seal, 16 KB | 5.87 µs ✓ | 8.20 µs | - | 15.48 µs | 13.53 µs | 21.86 µs ◐ | - | - |
-| AES-128 header protection | 4 ns ✓ | 3 ns | 4 ns | - | - | - | - | 36 ns |
-| AES-256 header protection | 4 ns ✓ | 4 ns | 4 ns | - | - | - | - | 37 ns |
-| ChaCha20 header protection | 58 ns ✓ | 70 ns | 67 ns | - | - | - | - | 103 ns |
-| X25519 | 15.54 µs ✓ | 16.76 µs ◐ | 24.32 µs | 27.27 µs | 15.55 µs ◐ | 33.46 µs ✓ | 28.58 µs | 15.97 µs |
-| P-256 ECDH | 24.05 µs ✓ | 26.85 µs | 29.98 µs | 128.33 µs | 27.45 µs | 170.71 µs ✓ | 44.06 µs | 24.41 µs |
-| Ed25519 sign | 3.61 µs ✓ | 3.83 µs ◐ | 6.51 µs | 8.31 µs | 3.87 µs ◐ | 20.02 µs ✓ | 13.31 µs | 3.83 µs |
-| Ed25519 verify | 14.90 µs ✓ | 16.68 µs ◐ | 18.67 µs | 16.99 µs | 14.93 µs ◐ | 27.23 µs ✓ | 33.90 µs | 18.49 µs |
-| P-256 ECDSA sign | 6.32 µs ✓ | 10.70 µs | 10.30 µs | 33.23 µs | 8.00 µs | 64.09 µs ✓ | 11.29 µs | 5.88 µs |
-| P-256 ECDSA verify | 19.86 µs ✓ | 24.97 µs | 26.88 µs | 97.65 µs | 24.81 µs | 143.25 µs ✓ | - | 19.74 µs |
+| AES-128 header protection | 4 ns ✓ | 3 ns | 4 ns | - | - | - | - | 36 ns ◐ |
+| AES-256 header protection | 4 ns ✓ | 4 ns | 4 ns | - | - | - | - | 37 ns ◐ |
+| ChaCha20 header protection | 58 ns ✓ | 70 ns | 67 ns | - | - | - | - | 103 ns ◐ |
+| X25519 | 15.54 µs ✓ | 16.76 µs ◐ | 24.32 µs | 27.27 µs | 15.55 µs ◐ | 33.46 µs ✓ | 28.58 µs | 15.97 µs ◐ |
+| P-256 ECDH | 24.05 µs ✓ | 26.85 µs | 29.98 µs | 128.33 µs | 27.45 µs | 170.71 µs ✓ | 44.06 µs | 24.41 µs ◐ |
+| Ed25519 sign | 3.61 µs ✓ | 3.83 µs ◐ | 6.51 µs | 8.31 µs | 3.87 µs ◐ | 20.02 µs ✓ | 13.31 µs | 3.83 µs ◐ |
+| Ed25519 verify | 14.90 µs ✓ | 16.68 µs ◐ | 18.67 µs | 16.99 µs | 14.93 µs ◐ | 27.23 µs ✓ | 33.90 µs | 18.49 µs ◐ |
+| P-256 ECDSA sign | 6.32 µs ✓ | 10.70 µs | 10.30 µs | 33.23 µs | 8.00 µs | 64.09 µs ✓ | 11.29 µs | 5.88 µs ◐ |
+| P-256 ECDSA verify | 19.86 µs ✓ | 24.97 µs | 26.88 µs | 97.65 µs | 24.81 µs | 143.25 µs ✓ | - | 19.74 µs ◐ |
 | P-256 ECDSA verify, DER signature | - | - | - | - | - | - | 39.64 µs | - |
 | P-256 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-256 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| SHA-256, 64 B | 35 ns ✓ | 71 ns | 44 ns | 36 ns | 33 ns | 217 ns ✓ | 141 ns | 38 ns |
-| SHA-256, 1350 B | 416 ns ✓ | 442 ns | 435 ns | 413 ns | 418 ns | 2.42 µs ✓ | 522 ns | 415 ns |
-| SHA-256, 16 KB | 4.93 µs ✓ | 4.95 µs | 4.93 µs | 4.92 µs | 4.92 µs | 28.28 µs ✓ | 5.04 µs | 4.92 µs |
-| SHA-512, 64 B | 67 ns ✓ | 102 ns ◐ | 86 ns | 82 ns | 167 ns | 138 ns ✓ | 179 ns | 73 ns |
-| SHA-512, 1350 B | 629 ns ✓ | 776 ns ◐ | 730 ns | 719 ns | 1.80 µs | 1.51 µs ✓ | 856 ns | 639 ns |
-| SHA-512, 16 KB | 7.33 µs ✓ | 8.77 µs ◐ | 8.75 µs | 8.62 µs | 21.18 µs | 17.78 µs ✓ | 8.86 µs | 7.35 µs |
-| SHA3-256, 64 B | 132 ns ✓ | 166 ns | - | 124 ns | - | 130 ns | 282 ns | 130 ns |
-| SHA3-256, 1350 B | 1.24 µs ✓ | 1.28 µs | - | 1.22 µs | - | 1.40 µs | 1.36 µs | 1.18 µs |
-| SHA3-256, 16 KB | 15.07 µs ✓ | 15.13 µs | - | 14.53 µs | - | 16.94 µs | 14.60 µs | 14.20 µs |
-| SHA3-512, 64 B | 131 ns ✓ | 162 ns | - | 125 ns | - | 154 ns | 282 ns | 131 ns |
-| SHA3-512, 1350 B | 2.36 µs ✓ | 2.40 µs | - | 2.29 µs | - | 2.37 µs | 2.41 µs | 2.23 µs |
-| SHA3-512, 16 KB | 28.33 µs ✓ | 28.43 µs | - | 27.40 µs | - | 28.05 µs | 27.19 µs | 26.63 µs |
-| HMAC-SHA256, 64 B | 98 ns ✓ | 234 ns | 127 ns | 117 ns | 97 ns | 548 ns ✓ | 1.59 µs | 224 ns |
-| HMAC-SHA256, 1350 B | 484 ns ✓ | 606 ns | 513 ns | 503 ns | 482 ns | 2.76 µs ✓ | 1.99 µs | 615 ns |
+| SHA-256, 64 B | 35 ns ✓ | 71 ns | 44 ns | 36 ns | 33 ns | 217 ns ✓ | 141 ns | 38 ns ◐ |
+| SHA-256, 1350 B | 416 ns ✓ | 442 ns | 435 ns | 413 ns | 418 ns | 2.42 µs ✓ | 522 ns | 415 ns ◐ |
+| SHA-256, 16 KB | 4.93 µs ✓ | 4.95 µs | 4.93 µs | 4.92 µs | 4.92 µs | 28.28 µs ✓ | 5.04 µs | 4.92 µs ◐ |
+| SHA-512, 64 B | 67 ns ✓ | 102 ns ◐ | 86 ns | 82 ns | 167 ns | 138 ns ✓ | 179 ns | 73 ns ◐ |
+| SHA-512, 1350 B | 629 ns ✓ | 776 ns ◐ | 730 ns | 719 ns | 1.80 µs | 1.51 µs ✓ | 856 ns | 639 ns ◐ |
+| SHA-512, 16 KB | 7.33 µs ✓ | 8.77 µs ◐ | 8.75 µs | 8.62 µs | 21.18 µs | 17.78 µs ✓ | 8.86 µs | 7.35 µs ◐ |
+| SHA3-256, 64 B | 132 ns ✓ | 166 ns | - | 124 ns | - | 130 ns | 282 ns | 130 ns ◐ |
+| SHA3-256, 1350 B | 1.24 µs ✓ | 1.28 µs | - | 1.22 µs | - | 1.40 µs | 1.36 µs | 1.18 µs ◐ |
+| SHA3-256, 16 KB | 15.07 µs ✓ | 15.13 µs | - | 14.53 µs | - | 16.94 µs | 14.60 µs | 14.20 µs ◐ |
+| SHA3-512, 64 B | 131 ns ✓ | 162 ns | - | 125 ns | - | 154 ns | 282 ns | 131 ns ◐ |
+| SHA3-512, 1350 B | 2.36 µs ✓ | 2.40 µs | - | 2.29 µs | - | 2.37 µs | 2.41 µs | 2.23 µs ◐ |
+| SHA3-512, 16 KB | 28.33 µs ✓ | 28.43 µs | - | 27.40 µs | - | 28.05 µs | 27.19 µs | 26.63 µs ◐ |
+| HMAC-SHA256, 64 B | 98 ns ✓ | 234 ns | 127 ns | 117 ns | 97 ns | 548 ns ✓ | 1.59 µs | 224 ns ◐ |
+| HMAC-SHA256, 1350 B | 484 ns ✓ | 606 ns | 513 ns | 503 ns | 482 ns | 2.76 µs ✓ | 1.99 µs | 615 ns ◐ |
 | HMAC-SHA384, 64 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA384, 1350 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA512, 64 B | - | - | - | - | - | - | - | - |
 | HMAC-SHA512, 1350 B | - | - | - | - | - | - | - | - |
-| HKDF-SHA256 extract and expand | 213 ns ✓ | 302 ns | 253 ns | 224 ns | - | 899 ns ✓ | 1.73 µs | 366 ns |
-| HKDF-SHA256 expand | 65 ns ✓ | 146 ns | 88 ns | 67 ns | - | 459 ns ✓ | 1.25 µs | 242 ns |
+| HKDF-SHA256 extract and expand | 213 ns ✓ | 302 ns | 253 ns | 224 ns | - | 899 ns ✓ | 1.73 µs | 366 ns ◐ |
+| HKDF-SHA256 expand | 65 ns ✓ | 146 ns | 88 ns | 67 ns | - | 459 ns ✓ | 1.25 µs | 242 ns ◐ |
 | HKDF-SHA384 extract and expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA384 expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA512 extract and expand | - | - | - | - | - | - | - | - |
 | HKDF-SHA512 expand | - | - | - | - | - | - | - | - |
-| RSA-2048 PKCS#1 sign | 255.52 µs | 260.69 µs | 299.46 µs | 995.46 µs | 507.00 µs | - | 299.01 µs | 261.39 µs |
-| RSA-2048 PKCS#1 verify | 7.53 µs | 8.63 µs | 10.25 µs | 28.46 µs | 16.95 µs | - | 14.72 µs | 7.33 µs |
-| RSA-2048 PSS sign | 257.52 µs | 262.80 µs | 300.87 µs | 995.46 µs | 506.69 µs | 3.90 ms ✓ | 300.72 µs | 262.90 µs |
-| RSA-2048 PSS verify | 7.78 µs | 8.93 µs | 10.65 µs | 35.42 µs | 17.22 µs | 256.05 µs ✓ | 15.34 µs | 7.93 µs |
-| ML-KEM-768 key generation | 6.38 µs ? | 7.54 µs | - | 25.52 µs | 5.99 µs | 11.72 µs | 16.52 µs | 5.10 µs |
-| ML-KEM-768 encapsulate | 4.68 µs | 7.99 µs | - | 26.47 µs | 6.20 µs | 9.11 µs | 16.45 µs | 4.85 µs |
-| ML-KEM-768 decapsulate | 3.88 µs ? | 7.13 µs | - | 32.05 µs | 3.83 µs | 9.04 µs | 13.47 µs | 4.36 µs |
+| RSA-2048 PKCS#1 sign | 255.52 µs | 260.69 µs | 299.46 µs | 995.46 µs | 507.00 µs | - | 299.01 µs | 261.39 µs ◐ |
+| RSA-2048 PKCS#1 verify | 7.53 µs | 8.63 µs | 10.25 µs | 28.46 µs | 16.95 µs | - | 14.72 µs | 7.33 µs ◐ |
+| RSA-2048 PSS sign | 257.52 µs | 262.80 µs | 300.87 µs | 995.46 µs | 506.69 µs | 3.90 ms ✓ | 300.72 µs | 262.90 µs ◐ |
+| RSA-2048 PSS verify | 7.78 µs | 8.93 µs | 10.65 µs | 35.42 µs | 17.22 µs | 256.05 µs ✓ | 15.34 µs | 7.93 µs ◐ |
+| ML-KEM-768 key generation | 6.38 µs ? | 7.54 µs | - | 25.52 µs | 5.99 µs | 11.72 µs | 16.52 µs | 5.10 µs ◐ |
+| ML-KEM-768 encapsulate | 4.68 µs | 7.99 µs | - | 26.47 µs | 6.20 µs | 9.11 µs | 16.45 µs | 4.85 µs ◐ |
+| ML-KEM-768 decapsulate | 3.88 µs ? | 7.13 µs | - | 32.05 µs | 3.83 µs | 9.04 µs | 13.47 µs | 4.36 µs ◐ |
 | ML-KEM-1024 key generation | 9.47 µs ? | 9.98 µs | - | - | - | 17.56 µs | - | - |
 | ML-KEM-1024 encapsulate | 9.36 µs ? | 10.56 µs | - | - | - | 12.83 µs | - | - |
 | ML-KEM-1024 decapsulate | 5.11 µs ? | 10.23 µs | - | - | - | 12.97 µs | - | - |
@@ -1004,9 +1004,9 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 21.30 µs ? | 23.00 µs | - | 116.52 µs | - | 42.40 µs | 81.64 µs | 20.07 µs |
-| ML-DSA-65 sign | 33.35 µs ? | 59.04 µs | - | 367.19 µs | - | 118.54 µs | 344.60 µs | 49.23 µs |
-| ML-DSA-65 verify | 3.77 µs ? | 18.92 µs | - | 43.09 µs | - | 32.50 µs | 69.20 µs | 16.19 µs |
+| ML-DSA-65 key generation | 21.30 µs ? | 23.00 µs | - | 116.52 µs | - | 42.40 µs | 81.64 µs | 20.07 µs ◐ |
+| ML-DSA-65 sign | 33.35 µs ? | 59.04 µs | - | 367.19 µs | - | 118.54 µs | 344.60 µs | 49.23 µs ◐ |
+| ML-DSA-65 verify | 3.77 µs ? | 18.92 µs | - | 43.09 µs | - | 32.50 µs | 69.20 µs | 16.19 µs ◐ |
 | ML-DSA-65 load and verify | 17.95 µs ? | 19.05 µs | - | 80.62 µs | - | 32.66 µs | 72.77 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - | - |
@@ -1016,15 +1016,15 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ML-DSA-44 sign | - | - | - | - | - | - | - | - |
 | ML-DSA-44 verify | - | - | - | - | - | - | - | - |
 | ML-DSA-44 load and verify | - | - | - | - | - | - | - | - |
-| P-384 ECDH | 81.63 µs ✓ | 97.10 µs | 351.04 µs | 399.85 µs | 139.27 µs | - | 677.49 µs | 88.24 µs |
-| P-384 ECDSA sign | 17.38 µs ✓ | 43.20 µs | 192.98 µs | 89.28 µs | 74.90 µs | - | 350.49 µs | 16.81 µs |
-| P-384 ECDSA verify | 80.30 µs ✓ | 104.61 µs | 356.11 µs | 368.55 µs | 143.66 µs | - | - | 77.56 µs |
+| P-384 ECDH | 81.63 µs ✓ | 97.10 µs | 351.04 µs | 399.85 µs | 139.27 µs | - | 677.49 µs | 88.24 µs ◐ |
+| P-384 ECDSA sign | 17.38 µs ✓ | 43.20 µs | 192.98 µs | 89.28 µs | 74.90 µs | - | 350.49 µs | 16.81 µs ◐ |
+| P-384 ECDSA verify | 80.30 µs ✓ | 104.61 µs | 356.11 µs | 368.55 µs | 143.66 µs | - | - | 77.56 µs ◐ |
 | P-384 ECDSA verify, DER signature | - | - | - | - | - | - | 319.84 µs | - |
 | P-384 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - | - |
 | P-384 ECDSA key load, SEC 1 | - | - | - | - | - | - | - | - |
-| P-521 ECDH | 126.88 µs | 135.23 µs | - | 369.89 µs | - | - | 1.70 ms | 137.84 µs |
-| P-521 ECDSA sign | 33.51 µs | 78.23 µs | - | 68.11 µs | - | - | 867.04 µs | 42.98 µs |
-| P-521 ECDSA verify | 111.78 µs | 155.51 µs | - | 214.15 µs | - | - | - | 149.93 µs |
+| P-521 ECDH | 126.88 µs | 135.23 µs | - | 369.89 µs | - | - | 1.70 ms | 137.84 µs ◐ |
+| P-521 ECDSA sign | 33.51 µs | 78.23 µs | - | 68.11 µs | - | - | 867.04 µs | 42.98 µs ◐ |
+| P-521 ECDSA verify | 111.78 µs | 155.51 µs | - | 214.15 µs | - | - | - | 149.93 µs ◐ |
 | P-521 ECDSA verify, DER signature | - | - | - | - | - | - | 678.60 µs | - |
 | HPKE X25519 sender setup | 16.60 µs | 19.46 µs | - | 36.03 µs | - | 39.64 µs | - | - |
 | HPKE X25519 recipient setup | 12.48 µs | 17.47 µs | - | 27.55 µs | - | 37.28 µs | - | - |
@@ -1106,67 +1106,67 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | one record, ChaCha20-Poly1305, 64 B | 771 ns | 824 ns | 759 ns | - | - | 2.44 µs | - |
 | one record, ChaCha20-Poly1305, 256 B | 1.04 µs | 1.06 µs | 1.03 µs | - | - | 3.28 µs | - |
 | one record, ChaCha20-Poly1305, 1 KB | 2.11 µs | 2.14 µs | 2.12 µs | - | - | 4.43 µs | - |
-| AES-128-GCM seal, 32 B | 67 ns ✓ | 148 ns | 113 ns | 159 ns | 451 ns | 257 ns | 104 ns |
-| AES-128-GCM seal, 1350 B | 413 ns ✓ | 492 ns | 452 ns | 873 ns | 5.46 µs | 577 ns | 475 ns |
-| AES-128-GCM seal, 16 KB | 3.86 µs ✓ | 3.88 µs | 3.74 µs | 8.88 µs | 61.59 µs | 4.20 µs | 3.97 µs |
-| AES-128-GCM open, 32 B | 59 ns ✓ | 144 ns | 129 ns | 169 ns | 474 ns | 262 ns | 117 ns |
-| AES-128-GCM open, 1350 B | 371 ns ✓ | 460 ns | 461 ns | 921 ns | 5.45 µs | 591 ns | 478 ns |
-| AES-128-GCM open, 16 KB | 3.86 µs ✓ | 4.13 µs | 3.92 µs | 9.05 µs | 65.02 µs | 4.69 µs | 3.82 µs |
-| AES-256-GCM seal, 32 B | 74 ns ✓ | 157 ns | 121 ns | 169 ns | 546 ns | 252 ns | 109 ns |
-| AES-256-GCM seal, 1350 B | 518 ns ✓ | 582 ns | 554 ns | 997 ns | 7.15 µs | 670 ns | 571 ns |
-| AES-256-GCM seal, 16 KB | 5.13 µs ✓ | 5.23 µs | 5.07 µs | 10.17 µs | 82.09 µs | 5.43 µs | 5.20 µs |
-| AES-256-GCM open, 32 B | 71 ns ✓ | 155 ns | 137 ns | 176 ns | 580 ns | 279 ns | 121 ns |
-| AES-256-GCM open, 1350 B | 492 ns ✓ | 581 ns | 582 ns | 1.02 µs | 7.24 µs | 686 ns | 594 ns |
-| AES-256-GCM open, 16 KB | 5.31 µs ✓ | 5.39 µs | 5.58 µs | 10.58 µs | 81.04 µs | 5.79 µs | 5.37 µs |
-| ChaCha20-Poly1305 seal, 32 B | 195 ns ◐ | 216 ns | 193 ns | 1.84 µs | 428 ns ✓ | 523 ns | 203 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 1.05 µs ◐ | 1.12 µs | 1.09 µs | 3.29 µs | 4.99 µs ✓ | 1.68 µs | 1.15 µs |
-| ChaCha20-Poly1305 seal, 16 KB | 10.26 µs ◐ | 10.21 µs | 10.15 µs | 19.37 µs | 54.41 µs ✓ | 11.71 µs | 10.53 µs |
+| AES-128-GCM seal, 32 B | 67 ns ✓ | 148 ns | 113 ns | 159 ns | 451 ns | 257 ns | 104 ns ◐ |
+| AES-128-GCM seal, 1350 B | 413 ns ✓ | 492 ns | 452 ns | 873 ns | 5.46 µs | 577 ns | 475 ns ◐ |
+| AES-128-GCM seal, 16 KB | 3.86 µs ✓ | 3.88 µs | 3.74 µs | 8.88 µs | 61.59 µs | 4.20 µs | 3.97 µs ◐ |
+| AES-128-GCM open, 32 B | 59 ns ✓ | 144 ns | 129 ns | 169 ns | 474 ns | 262 ns | 117 ns ◐ |
+| AES-128-GCM open, 1350 B | 371 ns ✓ | 460 ns | 461 ns | 921 ns | 5.45 µs | 591 ns | 478 ns ◐ |
+| AES-128-GCM open, 16 KB | 3.86 µs ✓ | 4.13 µs | 3.92 µs | 9.05 µs | 65.02 µs | 4.69 µs | 3.82 µs ◐ |
+| AES-256-GCM seal, 32 B | 74 ns ✓ | 157 ns | 121 ns | 169 ns | 546 ns | 252 ns | 109 ns ◐ |
+| AES-256-GCM seal, 1350 B | 518 ns ✓ | 582 ns | 554 ns | 997 ns | 7.15 µs | 670 ns | 571 ns ◐ |
+| AES-256-GCM seal, 16 KB | 5.13 µs ✓ | 5.23 µs | 5.07 µs | 10.17 µs | 82.09 µs | 5.43 µs | 5.20 µs ◐ |
+| AES-256-GCM open, 32 B | 71 ns ✓ | 155 ns | 137 ns | 176 ns | 580 ns | 279 ns | 121 ns ◐ |
+| AES-256-GCM open, 1350 B | 492 ns ✓ | 581 ns | 582 ns | 1.02 µs | 7.24 µs | 686 ns | 594 ns ◐ |
+| AES-256-GCM open, 16 KB | 5.31 µs ✓ | 5.39 µs | 5.58 µs | 10.58 µs | 81.04 µs | 5.79 µs | 5.37 µs ◐ |
+| ChaCha20-Poly1305 seal, 32 B | 195 ns ◐ | 216 ns | 193 ns | 1.84 µs | 428 ns ✓ | 523 ns | 203 ns ◐ |
+| ChaCha20-Poly1305 seal, 1350 B | 1.05 µs ◐ | 1.12 µs | 1.09 µs | 3.29 µs | 4.99 µs ✓ | 1.68 µs | 1.15 µs ◐ |
+| ChaCha20-Poly1305 seal, 16 KB | 10.26 µs ◐ | 10.21 µs | 10.15 µs | 19.37 µs | 54.41 µs ✓ | 11.71 µs | 10.53 µs ◐ |
 | XChaCha20-Poly1305 seal, 32 B | 431 ns ◐ | 465 ns | - | 2.07 µs | 649 ns ◐ | - | - |
 | XChaCha20-Poly1305 seal, 1350 B | 1.44 µs ◐ | 1.36 µs | - | 3.51 µs | 5.46 µs ◐ | - | - |
 | XChaCha20-Poly1305 seal, 16 KB | 10.61 µs ◐ | 11.25 µs | - | 19.66 µs | 55.12 µs ◐ | - | - |
-| AES-128 header protection | 8 ns ✓ | 12 ns | 12 ns | - | - | - | 8 ns |
-| AES-256 header protection | 10 ns ✓ | 16 ns | 15 ns | - | - | - | 11 ns |
-| ChaCha20 header protection | 143 ns ✓ | 152 ns | 140 ns | - | - | - | 174 ns |
-| X25519 | 52.19 µs ✓ | 60.91 µs ◐ | 80.71 µs | 97.02 µs | 125.07 µs ✓ | 103.01 µs | 54.76 µs |
-| P-256 ECDH | 83.25 µs ✓ | 91.28 µs | 90.27 µs | 378.40 µs | 460.19 µs ✓ | 147.52 µs | 102.61 µs |
-| Ed25519 sign | 13.02 µs ✓ | 16.00 µs ◐ | 31.30 µs | 26.48 µs | 79.58 µs ✓ | 43.39 µs | 15.25 µs |
-| Ed25519 verify | 36.42 µs ✓ | 63.19 µs ◐ | 62.61 µs | 47.99 µs | 102.41 µs ✓ | 135.82 µs | 52.17 µs |
-| P-256 ECDSA sign | 22.46 µs ✓ | 25.23 µs | 26.90 µs | 96.67 µs | 163.89 µs ✓ | 32.35 µs | 27.23 µs |
-| P-256 ECDSA verify | 74.34 µs ✓ | 78.74 µs | 83.19 µs | 319.28 µs | 381.91 µs ✓ | - | 84.49 µs |
+| AES-128 header protection | 8 ns ✓ | 12 ns | 12 ns | - | - | - | 8 ns ◐ |
+| AES-256 header protection | 10 ns ✓ | 16 ns | 15 ns | - | - | - | 11 ns ◐ |
+| ChaCha20 header protection | 143 ns ✓ | 152 ns | 140 ns | - | - | - | 174 ns ◐ |
+| X25519 | 52.19 µs ✓ | 60.91 µs ◐ | 80.71 µs | 97.02 µs | 125.07 µs ✓ | 103.01 µs | 54.76 µs ◐ |
+| P-256 ECDH | 83.25 µs ✓ | 91.28 µs | 90.27 µs | 378.40 µs | 460.19 µs ✓ | 147.52 µs | 102.61 µs ◐ |
+| Ed25519 sign | 13.02 µs ✓ | 16.00 µs ◐ | 31.30 µs | 26.48 µs | 79.58 µs ✓ | 43.39 µs | 15.25 µs ◐ |
+| Ed25519 verify | 36.42 µs ✓ | 63.19 µs ◐ | 62.61 µs | 47.99 µs | 102.41 µs ✓ | 135.82 µs | 52.17 µs ◐ |
+| P-256 ECDSA sign | 22.46 µs ✓ | 25.23 µs | 26.90 µs | 96.67 µs | 163.89 µs ✓ | 32.35 µs | 27.23 µs ◐ |
+| P-256 ECDSA verify | 74.34 µs ✓ | 78.74 µs | 83.19 µs | 319.28 µs | 381.91 µs ✓ | - | 84.49 µs ◐ |
 | P-256 ECDSA verify, DER signature | - | - | - | - | - | 119.64 µs | - |
 | P-256 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - |
 | P-256 ECDSA key load, SEC 1 | - | - | - | - | - | - | - |
-| SHA-256, 64 B | 382 ns ✓ | 495 ns | 441 ns | 758 ns | 773 ns ✓ | 809 ns | 464 ns |
-| SHA-256, 1350 B | 3.94 µs ✓ | 4.41 µs | 4.43 µs | 7.87 µs | 8.48 µs ✓ | 4.30 µs | 4.22 µs |
-| SHA-256, 16 KB | 49.54 µs ✓ | 60.04 µs | 57.90 µs | 107.06 µs | 102.98 µs ✓ | 46.69 µs | 49.78 µs |
-| SHA-512, 64 B | 333 ns ✓ | 418 ns ✓ | 349 ns | 493 ns | 503 ns ✓ | 771 ns | 382 ns |
-| SHA-512, 1350 B | 2.80 µs ✓ | 3.34 µs ✓ | 3.30 µs | 4.69 µs | 5.11 µs ✓ | 3.23 µs | 3.04 µs |
-| SHA-512, 16 KB | 32.12 µs ✓ | 36.96 µs ✓ | 34.91 µs | 51.88 µs | 61.55 µs ✓ | 32.44 µs | 35.01 µs |
-| SHA3-256, 64 B | 540 ns ✓ | 621 ns | - | 651 ns | 642 ns | - | 483 ns |
-| SHA3-256, 1350 B | 4.75 µs ✓ | 5.02 µs | - | 6.34 µs | 6.26 µs | - | 4.81 µs |
-| SHA3-256, 16 KB | 57.24 µs ✓ | 58.06 µs | - | 74.59 µs | 82.33 µs | - | 58.25 µs |
-| SHA3-512, 64 B | 519 ns ✓ | 648 ns | - | 644 ns | 667 ns | - | 493 ns |
-| SHA3-512, 1350 B | 9.13 µs ✓ | 9.13 µs | - | 11.61 µs | 12.15 µs | - | 8.83 µs |
-| SHA3-512, 16 KB | 101.66 µs ✓ | 107.81 µs | - | 140.16 µs | 140.56 µs | - | 105.38 µs |
-| HMAC-SHA256, 64 B | 1.02 µs ✓ | 1.30 µs | 1.14 µs | 1.97 µs | 1.91 µs ✓ | 5.94 µs | 1.11 µs |
-| HMAC-SHA256, 1350 B | 4.54 µs ✓ | 5.40 µs | 5.07 µs | 9.18 µs | 9.48 µs ✓ | 9.61 µs | 5.02 µs |
+| SHA-256, 64 B | 382 ns ✓ | 495 ns | 441 ns | 758 ns | 773 ns ✓ | 809 ns | 464 ns ◐ |
+| SHA-256, 1350 B | 3.94 µs ✓ | 4.41 µs | 4.43 µs | 7.87 µs | 8.48 µs ✓ | 4.30 µs | 4.22 µs ◐ |
+| SHA-256, 16 KB | 49.54 µs ✓ | 60.04 µs | 57.90 µs | 107.06 µs | 102.98 µs ✓ | 46.69 µs | 49.78 µs ◐ |
+| SHA-512, 64 B | 333 ns ✓ | 418 ns ✓ | 349 ns | 493 ns | 503 ns ✓ | 771 ns | 382 ns ◐ |
+| SHA-512, 1350 B | 2.80 µs ✓ | 3.34 µs ✓ | 3.30 µs | 4.69 µs | 5.11 µs ✓ | 3.23 µs | 3.04 µs ◐ |
+| SHA-512, 16 KB | 32.12 µs ✓ | 36.96 µs ✓ | 34.91 µs | 51.88 µs | 61.55 µs ✓ | 32.44 µs | 35.01 µs ◐ |
+| SHA3-256, 64 B | 540 ns ✓ | 621 ns | - | 651 ns | 642 ns | - | 483 ns ◐ |
+| SHA3-256, 1350 B | 4.75 µs ✓ | 5.02 µs | - | 6.34 µs | 6.26 µs | - | 4.81 µs ◐ |
+| SHA3-256, 16 KB | 57.24 µs ✓ | 58.06 µs | - | 74.59 µs | 82.33 µs | - | 58.25 µs ◐ |
+| SHA3-512, 64 B | 519 ns ✓ | 648 ns | - | 644 ns | 667 ns | - | 493 ns ◐ |
+| SHA3-512, 1350 B | 9.13 µs ✓ | 9.13 µs | - | 11.61 µs | 12.15 µs | - | 8.83 µs ◐ |
+| SHA3-512, 16 KB | 101.66 µs ✓ | 107.81 µs | - | 140.16 µs | 140.56 µs | - | 105.38 µs ◐ |
+| HMAC-SHA256, 64 B | 1.02 µs ✓ | 1.30 µs | 1.14 µs | 1.97 µs | 1.91 µs ✓ | 5.94 µs | 1.11 µs ◐ |
+| HMAC-SHA256, 1350 B | 4.54 µs ✓ | 5.40 µs | 5.07 µs | 9.18 µs | 9.48 µs ✓ | 9.61 µs | 5.02 µs ◐ |
 | HMAC-SHA384, 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA384, 1350 B | - | - | - | - | - | - | - |
 | HMAC-SHA512, 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA512, 1350 B | - | - | - | - | - | - | - |
-| HKDF-SHA256 extract and expand | 1.74 µs ✓ | 2.28 µs | 1.98 µs | 3.18 µs | 3.21 µs ✓ | 7.30 µs | 1.82 µs |
-| HKDF-SHA256 expand | 508 ns ✓ | 1.07 µs | 537 ns | 836 ns | 1.63 µs ✓ | 4.71 µs | 952 ns |
+| HKDF-SHA256 extract and expand | 1.74 µs ✓ | 2.28 µs | 1.98 µs | 3.18 µs | 3.21 µs ✓ | 7.30 µs | 1.82 µs ◐ |
+| HKDF-SHA256 expand | 508 ns ✓ | 1.07 µs | 537 ns | 836 ns | 1.63 µs ✓ | 4.71 µs | 952 ns ◐ |
 | HKDF-SHA384 extract and expand | - | - | - | - | - | - | - |
 | HKDF-SHA384 expand | - | - | - | - | - | - | - |
 | HKDF-SHA512 extract and expand | - | - | - | - | - | - | - |
 | HKDF-SHA512 expand | - | - | - | - | - | - | - |
-| RSA-2048 PKCS#1 sign | 775.43 µs | 833.28 µs | 1.03 ms | 3.34 ms | - | 842.65 µs | 1.74 ms |
-| RSA-2048 PKCS#1 verify | 32.66 µs | 34.67 µs | 39.49 µs | 85.24 µs | - | 52.26 µs | 67.82 µs |
-| RSA-2048 PSS sign | 774.20 µs | 804.59 µs | 1.06 ms | 3.18 ms | 11.72 ms ✓ | 838.53 µs | 1.74 ms |
-| RSA-2048 PSS verify | 34.41 µs | 38.02 µs | 42.28 µs | 106.60 µs | 630.14 µs ✓ | 53.41 µs | 72.46 µs |
-| ML-KEM-768 key generation | 19.14 µs ? | 24.41 µs | - | 97.70 µs | 34.84 µs | 63.07 µs | 15.59 µs |
-| ML-KEM-768 encapsulate | 14.72 µs | 24.62 µs | - | 106.95 µs | 33.78 µs | 70.80 µs | 14.18 µs |
-| ML-KEM-768 decapsulate | 13.09 µs ? | 29.72 µs | - | 139.65 µs | 34.30 µs | 50.11 µs | 15.65 µs |
+| RSA-2048 PKCS#1 sign | 775.43 µs | 833.28 µs | 1.03 ms | 3.34 ms | - | 842.65 µs | 1.74 ms ◐ |
+| RSA-2048 PKCS#1 verify | 32.66 µs | 34.67 µs | 39.49 µs | 85.24 µs | - | 52.26 µs | 67.82 µs ◐ |
+| RSA-2048 PSS sign | 774.20 µs | 804.59 µs | 1.06 ms | 3.18 ms | 11.72 ms ✓ | 838.53 µs | 1.74 ms ◐ |
+| RSA-2048 PSS verify | 34.41 µs | 38.02 µs | 42.28 µs | 106.60 µs | 630.14 µs ✓ | 53.41 µs | 72.46 µs ◐ |
+| ML-KEM-768 key generation | 19.14 µs ? | 24.41 µs | - | 97.70 µs | 34.84 µs | 63.07 µs | 15.59 µs ◐ |
+| ML-KEM-768 encapsulate | 14.72 µs | 24.62 µs | - | 106.95 µs | 33.78 µs | 70.80 µs | 14.18 µs ◐ |
+| ML-KEM-768 decapsulate | 13.09 µs ? | 29.72 µs | - | 139.65 µs | 34.30 µs | 50.11 µs | 15.65 µs ◐ |
 | ML-KEM-1024 key generation | 26.53 µs ? | 34.43 µs | - | - | 46.88 µs | - | - |
 | ML-KEM-1024 encapsulate | 27.34 µs ? | 37.13 µs | - | - | 45.41 µs | - | - |
 | ML-KEM-1024 decapsulate | 17.33 µs ? | 41.94 µs | - | - | 48.67 µs | - | - |
@@ -1176,9 +1176,9 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | X-Wing key generation | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 65.12 µs ? | 84.52 µs | - | 445.73 µs | 97.12 µs | 309.68 µs | 115.69 µs |
-| ML-DSA-65 sign | 116.24 µs ? | 233.72 µs | - | 1.47 ms | 251.15 µs | 1.49 ms | 206.85 µs |
-| ML-DSA-65 verify | 13.59 µs ? | 75.01 µs | - | 162.16 µs | 104.07 µs | 297.28 µs | 62.79 µs |
+| ML-DSA-65 key generation | 65.12 µs ? | 84.52 µs | - | 445.73 µs | 97.12 µs | 309.68 µs | 115.69 µs ◐ |
+| ML-DSA-65 sign | 116.24 µs ? | 233.72 µs | - | 1.47 ms | 251.15 µs | 1.49 ms | 206.85 µs ◐ |
+| ML-DSA-65 verify | 13.59 µs ? | 75.01 µs | - | 162.16 µs | 104.07 µs | 297.28 µs | 62.79 µs ◐ |
 | ML-DSA-65 load and verify | 58.55 µs ? | 71.99 µs | - | 323.07 µs | 101.88 µs | 290.78 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - |
@@ -1188,15 +1188,15 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | ML-DSA-44 sign | - | - | - | - | - | - | - |
 | ML-DSA-44 verify | - | - | - | - | - | - | - |
 | ML-DSA-44 load and verify | - | - | - | - | - | - | - |
-| P-384 ECDH | 272.04 µs ✓ | 302.11 µs | 1.03 ms | 1.26 ms | - | 796.42 µs | 290.73 µs |
-| P-384 ECDSA sign | 63.23 µs ✓ | 137.96 µs | 562.63 µs | 328.37 µs | - | 280.75 µs | 59.49 µs |
-| P-384 ECDSA verify | 254.62 µs ✓ | 318.51 µs | 990.32 µs | 1.13 ms | - | - | 255.10 µs |
+| P-384 ECDH | 272.04 µs ✓ | 302.11 µs | 1.03 ms | 1.26 ms | - | 796.42 µs | 290.73 µs ◐ |
+| P-384 ECDSA sign | 63.23 µs ✓ | 137.96 µs | 562.63 µs | 328.37 µs | - | 280.75 µs | 59.49 µs ◐ |
+| P-384 ECDSA verify | 254.62 µs ✓ | 318.51 µs | 990.32 µs | 1.13 ms | - | - | 255.10 µs ◐ |
 | P-384 ECDSA verify, DER signature | - | - | - | - | - | 704.45 µs | - |
 | P-384 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - |
 | P-384 ECDSA key load, SEC 1 | - | - | - | - | - | - | - |
-| P-521 ECDH | 468.55 µs | 502.33 µs | - | 1.28 ms | - | 779.19 µs | 588.60 µs |
-| P-521 ECDSA sign | 119.15 µs | 265.65 µs | - | 305.46 µs | - | 371.76 µs | 134.90 µs |
-| P-521 ECDSA verify | 418.49 µs | 560.72 µs | - | 1.02 ms | - | - | 542.03 µs |
+| P-521 ECDH | 468.55 µs | 502.33 µs | - | 1.28 ms | - | 779.19 µs | 588.60 µs ◐ |
+| P-521 ECDSA sign | 119.15 µs | 265.65 µs | - | 305.46 µs | - | 371.76 µs | 134.90 µs ◐ |
+| P-521 ECDSA verify | 418.49 µs | 560.72 µs | - | 1.02 ms | - | - | 542.03 µs ◐ |
 | P-521 ECDSA verify, DER signature | - | - | - | - | - | 768.00 µs | - |
 | HPKE X25519 sender setup | 59.53 µs | 66.17 µs | - | 134.93 µs | 137.67 µs | - | - |
 | HPKE X25519 recipient setup | 47.54 µs | 66.29 µs | - | 108.75 µs | 136.31 µs | - | - |
@@ -1268,67 +1268,67 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | one record, ChaCha20-Poly1305, 64 B | 726 ns | 753 ns | 703 ns | - | - | 2.23 µs | - |
 | one record, ChaCha20-Poly1305, 256 B | 940 ns | 986 ns | 939 ns | - | - | 3.13 µs | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.96 µs | 2.01 µs | 2.02 µs | - | - | 4.01 µs | - |
-| AES-128-GCM seal, 32 B | 61 ns ✓ | 136 ns | 108 ns | 153 ns | 433 ns | 234 ns | 98 ns |
-| AES-128-GCM seal, 1350 B | 373 ns ✓ | 437 ns | 426 ns | 840 ns | 5.27 µs | 536 ns | 439 ns |
-| AES-128-GCM seal, 16 KB | 3.58 µs ✓ | 3.66 µs | 3.63 µs | 8.60 µs | 60.02 µs | 3.82 µs | 3.72 µs |
-| AES-128-GCM open, 32 B | 58 ns ✓ | 134 ns | 121 ns | 162 ns | 463 ns | 244 ns | 113 ns |
-| AES-128-GCM open, 1350 B | 362 ns ✓ | 438 ns | 435 ns | 875 ns | 5.27 µs | 551 ns | 455 ns |
-| AES-128-GCM open, 16 KB | 3.81 µs ✓ | 3.84 µs | 3.82 µs | 8.82 µs | 59.94 µs | 3.90 µs | 3.79 µs |
-| AES-256-GCM seal, 32 B | 69 ns ✓ | 143 ns | 117 ns | 163 ns | 522 ns | 239 ns | 104 ns |
-| AES-256-GCM seal, 1350 B | 491 ns ✓ | 549 ns | 538 ns | 955 ns | 6.82 µs | 641 ns | 547 ns |
-| AES-256-GCM seal, 16 KB | 4.92 µs ✓ | 4.95 µs | 4.94 µs | 9.83 µs | 77.34 µs | 5.08 µs | 5.00 µs |
-| AES-256-GCM open, 32 B | 69 ns ✓ | 143 ns | 126 ns | 171 ns | 554 ns | 247 ns | 115 ns |
-| AES-256-GCM open, 1350 B | 482 ns ✓ | 557 ns | 541 ns | 978 ns | 6.76 µs | 649 ns | 572 ns |
-| AES-256-GCM open, 16 KB | 5.10 µs ✓ | 5.17 µs | 5.15 µs | 10.03 µs | 77.75 µs | 5.35 µs | 5.13 µs |
-| ChaCha20-Poly1305 seal, 32 B | 187 ns ◐ | 209 ns | 188 ns | 1.79 µs | 423 ns ✓ | 488 ns | 197 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 1.05 µs ◐ | 1.09 µs | 1.03 µs | 3.18 µs | 4.53 µs ✓ | 1.60 µs | 1.14 µs |
-| ChaCha20-Poly1305 seal, 16 KB | 9.55 µs ◐ | 9.58 µs | 9.53 µs | 18.22 µs | 51.02 µs ✓ | 10.78 µs | 9.78 µs |
+| AES-128-GCM seal, 32 B | 61 ns ✓ | 136 ns | 108 ns | 153 ns | 433 ns | 234 ns | 98 ns ◐ |
+| AES-128-GCM seal, 1350 B | 373 ns ✓ | 437 ns | 426 ns | 840 ns | 5.27 µs | 536 ns | 439 ns ◐ |
+| AES-128-GCM seal, 16 KB | 3.58 µs ✓ | 3.66 µs | 3.63 µs | 8.60 µs | 60.02 µs | 3.82 µs | 3.72 µs ◐ |
+| AES-128-GCM open, 32 B | 58 ns ✓ | 134 ns | 121 ns | 162 ns | 463 ns | 244 ns | 113 ns ◐ |
+| AES-128-GCM open, 1350 B | 362 ns ✓ | 438 ns | 435 ns | 875 ns | 5.27 µs | 551 ns | 455 ns ◐ |
+| AES-128-GCM open, 16 KB | 3.81 µs ✓ | 3.84 µs | 3.82 µs | 8.82 µs | 59.94 µs | 3.90 µs | 3.79 µs ◐ |
+| AES-256-GCM seal, 32 B | 69 ns ✓ | 143 ns | 117 ns | 163 ns | 522 ns | 239 ns | 104 ns ◐ |
+| AES-256-GCM seal, 1350 B | 491 ns ✓ | 549 ns | 538 ns | 955 ns | 6.82 µs | 641 ns | 547 ns ◐ |
+| AES-256-GCM seal, 16 KB | 4.92 µs ✓ | 4.95 µs | 4.94 µs | 9.83 µs | 77.34 µs | 5.08 µs | 5.00 µs ◐ |
+| AES-256-GCM open, 32 B | 69 ns ✓ | 143 ns | 126 ns | 171 ns | 554 ns | 247 ns | 115 ns ◐ |
+| AES-256-GCM open, 1350 B | 482 ns ✓ | 557 ns | 541 ns | 978 ns | 6.76 µs | 649 ns | 572 ns ◐ |
+| AES-256-GCM open, 16 KB | 5.10 µs ✓ | 5.17 µs | 5.15 µs | 10.03 µs | 77.75 µs | 5.35 µs | 5.13 µs ◐ |
+| ChaCha20-Poly1305 seal, 32 B | 187 ns ◐ | 209 ns | 188 ns | 1.79 µs | 423 ns ✓ | 488 ns | 197 ns ◐ |
+| ChaCha20-Poly1305 seal, 1350 B | 1.05 µs ◐ | 1.09 µs | 1.03 µs | 3.18 µs | 4.53 µs ✓ | 1.60 µs | 1.14 µs ◐ |
+| ChaCha20-Poly1305 seal, 16 KB | 9.55 µs ◐ | 9.58 µs | 9.53 µs | 18.22 µs | 51.02 µs ✓ | 10.78 µs | 9.78 µs ◐ |
 | XChaCha20-Poly1305 seal, 32 B | 390 ns ◐ | 424 ns | - | 1.97 µs | 611 ns ◐ | - | - |
 | XChaCha20-Poly1305 seal, 1350 B | 1.24 µs ◐ | 1.27 µs | - | 3.36 µs | 4.76 µs ◐ | - | - |
 | XChaCha20-Poly1305 seal, 16 KB | 9.83 µs ◐ | 9.85 µs | - | 18.36 µs | 50.59 µs ◐ | - | - |
-| AES-128 header protection | 7 ns ✓ | 12 ns | 11 ns | - | - | - | 8 ns |
-| AES-256 header protection | 9 ns ✓ | 15 ns | 14 ns | - | - | - | 10 ns |
-| ChaCha20 header protection | 138 ns ✓ | 149 ns | 134 ns | - | - | - | 164 ns |
-| X25519 | 48.69 µs ✓ | 53.72 µs ◐ | 75.27 µs | 87.61 µs | 109.74 µs ✓ | 95.33 µs | 49.60 µs |
-| P-256 ECDH | 78.40 µs ✓ | 83.56 µs | 82.08 µs | 353.37 µs | 433.29 µs ✓ | 132.48 µs | 98.11 µs |
-| Ed25519 sign | 11.53 µs ✓ | 12.44 µs ◐ | 28.49 µs | 22.94 µs | 71.96 µs ✓ | 40.95 µs | 13.09 µs |
-| Ed25519 verify | 35.88 µs ✓ | 57.51 µs ◐ | 59.08 µs | 46.42 µs | 92.15 µs ✓ | 132.65 µs | 48.42 µs |
-| P-256 ECDSA sign | 21.09 µs ✓ | 23.60 µs | 25.23 µs | 93.53 µs | 151.52 µs ✓ | 30.94 µs | 25.29 µs |
-| P-256 ECDSA verify | 72.20 µs ✓ | 74.86 µs | 78.04 µs | 310.98 µs | 369.08 µs ✓ | - | 83.65 µs |
+| AES-128 header protection | 7 ns ✓ | 12 ns | 11 ns | - | - | - | 8 ns ◐ |
+| AES-256 header protection | 9 ns ✓ | 15 ns | 14 ns | - | - | - | 10 ns ◐ |
+| ChaCha20 header protection | 138 ns ✓ | 149 ns | 134 ns | - | - | - | 164 ns ◐ |
+| X25519 | 48.69 µs ✓ | 53.72 µs ◐ | 75.27 µs | 87.61 µs | 109.74 µs ✓ | 95.33 µs | 49.60 µs ◐ |
+| P-256 ECDH | 78.40 µs ✓ | 83.56 µs | 82.08 µs | 353.37 µs | 433.29 µs ✓ | 132.48 µs | 98.11 µs ◐ |
+| Ed25519 sign | 11.53 µs ✓ | 12.44 µs ◐ | 28.49 µs | 22.94 µs | 71.96 µs ✓ | 40.95 µs | 13.09 µs ◐ |
+| Ed25519 verify | 35.88 µs ✓ | 57.51 µs ◐ | 59.08 µs | 46.42 µs | 92.15 µs ✓ | 132.65 µs | 48.42 µs ◐ |
+| P-256 ECDSA sign | 21.09 µs ✓ | 23.60 µs | 25.23 µs | 93.53 µs | 151.52 µs ✓ | 30.94 µs | 25.29 µs ◐ |
+| P-256 ECDSA verify | 72.20 µs ✓ | 74.86 µs | 78.04 µs | 310.98 µs | 369.08 µs ✓ | - | 83.65 µs ◐ |
 | P-256 ECDSA verify, DER signature | - | - | - | - | - | 113.21 µs | - |
 | P-256 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - |
 | P-256 ECDSA key load, SEC 1 | - | - | - | - | - | - | - |
-| SHA-256, 64 B | 361 ns ✓ | 468 ns | 429 ns | 735 ns | 735 ns ✓ | 776 ns | 432 ns |
-| SHA-256, 1350 B | 3.66 µs ✓ | 4.19 µs | 4.12 µs | 7.58 µs | 7.87 µs ✓ | 4.07 µs | 3.85 µs |
-| SHA-256, 16 KB | 41.94 µs ✓ | 47.12 µs | 47.39 µs | 89.98 µs | 92.23 µs ✓ | 42.43 µs | 43.70 µs |
-| SHA-512, 64 B | 283 ns ✓ | 346 ns ✓ | 310 ns | 413 ns | 447 ns ✓ | 658 ns | 316 ns |
-| SHA-512, 1350 B | 2.46 µs ✓ | 2.91 µs ✓ | 2.89 µs | 4.15 µs | 4.58 µs ✓ | 2.85 µs | 2.71 µs |
-| SHA-512, 16 KB | 29.26 µs ✓ | 32.98 µs ✓ | 33.55 µs | 47.90 µs | 54.57 µs ✓ | 28.80 µs | 33.32 µs |
-| SHA3-256, 64 B | 473 ns ✓ | 554 ns | - | 595 ns | 592 ns | - | 457 ns |
-| SHA3-256, 1350 B | 4.37 µs ✓ | 4.53 µs | - | 5.75 µs | 5.82 µs | - | 4.65 µs |
-| SHA3-256, 16 KB | 51.80 µs ✓ | 53.23 µs | - | 68.33 µs | 70.40 µs | - | 51.89 µs |
-| SHA3-512, 64 B | 467 ns ✓ | 567 ns | - | 594 ns | 606 ns | - | 450 ns |
-| SHA3-512, 1350 B | 8.24 µs ✓ | 8.30 µs | - | 10.66 µs | 11.22 µs | - | 8.03 µs |
-| SHA3-512, 16 KB | 97.73 µs ✓ | 98.46 µs | - | 128.48 µs | 130.32 µs | - | 97.08 µs |
-| HMAC-SHA256, 64 B | 961 ns ✓ | 1.25 µs | 1.08 µs | 1.82 µs | 1.83 µs ✓ | 5.68 µs | 1.07 µs |
-| HMAC-SHA256, 1350 B | 4.26 µs ✓ | 5.07 µs | 4.91 µs | 8.72 µs | 9.07 µs ✓ | 8.90 µs | 4.50 µs |
+| SHA-256, 64 B | 361 ns ✓ | 468 ns | 429 ns | 735 ns | 735 ns ✓ | 776 ns | 432 ns ◐ |
+| SHA-256, 1350 B | 3.66 µs ✓ | 4.19 µs | 4.12 µs | 7.58 µs | 7.87 µs ✓ | 4.07 µs | 3.85 µs ◐ |
+| SHA-256, 16 KB | 41.94 µs ✓ | 47.12 µs | 47.39 µs | 89.98 µs | 92.23 µs ✓ | 42.43 µs | 43.70 µs ◐ |
+| SHA-512, 64 B | 283 ns ✓ | 346 ns ✓ | 310 ns | 413 ns | 447 ns ✓ | 658 ns | 316 ns ◐ |
+| SHA-512, 1350 B | 2.46 µs ✓ | 2.91 µs ✓ | 2.89 µs | 4.15 µs | 4.58 µs ✓ | 2.85 µs | 2.71 µs ◐ |
+| SHA-512, 16 KB | 29.26 µs ✓ | 32.98 µs ✓ | 33.55 µs | 47.90 µs | 54.57 µs ✓ | 28.80 µs | 33.32 µs ◐ |
+| SHA3-256, 64 B | 473 ns ✓ | 554 ns | - | 595 ns | 592 ns | - | 457 ns ◐ |
+| SHA3-256, 1350 B | 4.37 µs ✓ | 4.53 µs | - | 5.75 µs | 5.82 µs | - | 4.65 µs ◐ |
+| SHA3-256, 16 KB | 51.80 µs ✓ | 53.23 µs | - | 68.33 µs | 70.40 µs | - | 51.89 µs ◐ |
+| SHA3-512, 64 B | 467 ns ✓ | 567 ns | - | 594 ns | 606 ns | - | 450 ns ◐ |
+| SHA3-512, 1350 B | 8.24 µs ✓ | 8.30 µs | - | 10.66 µs | 11.22 µs | - | 8.03 µs ◐ |
+| SHA3-512, 16 KB | 97.73 µs ✓ | 98.46 µs | - | 128.48 µs | 130.32 µs | - | 97.08 µs ◐ |
+| HMAC-SHA256, 64 B | 961 ns ✓ | 1.25 µs | 1.08 µs | 1.82 µs | 1.83 µs ✓ | 5.68 µs | 1.07 µs ◐ |
+| HMAC-SHA256, 1350 B | 4.26 µs ✓ | 5.07 µs | 4.91 µs | 8.72 µs | 9.07 µs ✓ | 8.90 µs | 4.50 µs ◐ |
 | HMAC-SHA384, 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA384, 1350 B | - | - | - | - | - | - | - |
 | HMAC-SHA512, 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA512, 1350 B | - | - | - | - | - | - | - |
-| HKDF-SHA256 extract and expand | 1.75 µs ✓ | 1.94 µs | 1.81 µs | 3.02 µs | 2.99 µs ✓ | 6.70 µs | 1.75 µs |
-| HKDF-SHA256 expand | 454 ns ✓ | 964 ns | 530 ns | 781 ns | 1.52 µs ✓ | 4.36 µs | 894 ns |
+| HKDF-SHA256 extract and expand | 1.75 µs ✓ | 1.94 µs | 1.81 µs | 3.02 µs | 2.99 µs ✓ | 6.70 µs | 1.75 µs ◐ |
+| HKDF-SHA256 expand | 454 ns ✓ | 964 ns | 530 ns | 781 ns | 1.52 µs ✓ | 4.36 µs | 894 ns ◐ |
 | HKDF-SHA384 extract and expand | - | - | - | - | - | - | - |
 | HKDF-SHA384 expand | - | - | - | - | - | - | - |
 | HKDF-SHA512 extract and expand | - | - | - | - | - | - | - |
 | HKDF-SHA512 expand | - | - | - | - | - | - | - |
-| RSA-2048 PKCS#1 sign | 738.70 µs | 762.92 µs | 968.29 µs | 3.01 ms | - | 782.99 µs | 1.63 ms |
-| RSA-2048 PKCS#1 verify | 30.64 µs | 33.02 µs | 38.48 µs | 82.55 µs | - | 48.24 µs | 62.42 µs |
-| RSA-2048 PSS sign | 738.23 µs | 768.19 µs | 978.46 µs | 3.05 ms | 10.84 ms ✓ | 800.94 µs | 1.64 ms |
-| RSA-2048 PSS verify | 33.13 µs | 35.39 µs | 39.87 µs | 97.42 µs | 571.68 µs ✓ | 50.99 µs | 64.03 µs |
-| ML-KEM-768 key generation | 18.02 µs ? | 23.34 µs | - | 92.86 µs | 33.52 µs | 62.77 µs | 15.02 µs |
-| ML-KEM-768 encapsulate | 13.71 µs | 23.54 µs | - | 101.68 µs | 31.50 µs | 62.62 µs | 13.43 µs |
-| ML-KEM-768 decapsulate | 12.49 µs ? | 27.53 µs | - | 127.66 µs | 33.07 µs | 48.16 µs | 14.52 µs |
+| RSA-2048 PKCS#1 sign | 738.70 µs | 762.92 µs | 968.29 µs | 3.01 ms | - | 782.99 µs | 1.63 ms ◐ |
+| RSA-2048 PKCS#1 verify | 30.64 µs | 33.02 µs | 38.48 µs | 82.55 µs | - | 48.24 µs | 62.42 µs ◐ |
+| RSA-2048 PSS sign | 738.23 µs | 768.19 µs | 978.46 µs | 3.05 ms | 10.84 ms ✓ | 800.94 µs | 1.64 ms ◐ |
+| RSA-2048 PSS verify | 33.13 µs | 35.39 µs | 39.87 µs | 97.42 µs | 571.68 µs ✓ | 50.99 µs | 64.03 µs ◐ |
+| ML-KEM-768 key generation | 18.02 µs ? | 23.34 µs | - | 92.86 µs | 33.52 µs | 62.77 µs | 15.02 µs ◐ |
+| ML-KEM-768 encapsulate | 13.71 µs | 23.54 µs | - | 101.68 µs | 31.50 µs | 62.62 µs | 13.43 µs ◐ |
+| ML-KEM-768 decapsulate | 12.49 µs ? | 27.53 µs | - | 127.66 µs | 33.07 µs | 48.16 µs | 14.52 µs ◐ |
 | ML-KEM-1024 key generation | 25.62 µs ? | 32.78 µs | - | - | 45.66 µs | - | - |
 | ML-KEM-1024 encapsulate | 25.20 µs ? | 34.30 µs | - | - | 43.75 µs | - | - |
 | ML-KEM-1024 decapsulate | 16.43 µs ? | 39.23 µs | - | - | 47.01 µs | - | - |
@@ -1338,9 +1338,9 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | X-Wing key generation | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - |
-| ML-DSA-65 key generation | 61.18 µs ? | 79.65 µs | - | 427.60 µs | 94.49 µs | 272.46 µs | 110.70 µs |
-| ML-DSA-65 sign | 110.41 µs ? | 220.53 µs | - | 1.37 ms | 239.09 µs | 1.42 ms | 200.50 µs |
-| ML-DSA-65 verify | 12.70 µs ? | 69.17 µs | - | 147.38 µs | 99.12 µs | 270.13 µs | 59.45 µs |
+| ML-DSA-65 key generation | 61.18 µs ? | 79.65 µs | - | 427.60 µs | 94.49 µs | 272.46 µs | 110.70 µs ◐ |
+| ML-DSA-65 sign | 110.41 µs ? | 220.53 µs | - | 1.37 ms | 239.09 µs | 1.42 ms | 200.50 µs ◐ |
+| ML-DSA-65 verify | 12.70 µs ? | 69.17 µs | - | 147.38 µs | 99.12 µs | 270.13 µs | 59.45 µs ◐ |
 | ML-DSA-65 load and verify | 54.49 µs ? | 69.67 µs | - | 312.16 µs | 98.44 µs | 281.58 µs | - |
 | ML-DSA-87 key generation | - | - | - | - | - | - | - |
 | ML-DSA-87 sign | - | - | - | - | - | - | - |
@@ -1350,15 +1350,15 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | ML-DSA-44 sign | - | - | - | - | - | - | - |
 | ML-DSA-44 verify | - | - | - | - | - | - | - |
 | ML-DSA-44 load and verify | - | - | - | - | - | - | - |
-| P-384 ECDH | 256.16 µs ✓ | 293.27 µs | 970.76 µs | 1.22 ms | - | 746.29 µs | 274.81 µs |
-| P-384 ECDSA sign | 59.93 µs ✓ | 131.14 µs | 527.35 µs | 292.51 µs | - | 249.38 µs | 55.31 µs |
-| P-384 ECDSA verify | 251.94 µs ✓ | 298.49 µs | 947.00 µs | 1.06 ms | - | - | 239.85 µs |
+| P-384 ECDH | 256.16 µs ✓ | 293.27 µs | 970.76 µs | 1.22 ms | - | 746.29 µs | 274.81 µs ◐ |
+| P-384 ECDSA sign | 59.93 µs ✓ | 131.14 µs | 527.35 µs | 292.51 µs | - | 249.38 µs | 55.31 µs ◐ |
+| P-384 ECDSA verify | 251.94 µs ✓ | 298.49 µs | 947.00 µs | 1.06 ms | - | - | 239.85 µs ◐ |
 | P-384 ECDSA verify, DER signature | - | - | - | - | - | 621.31 µs | - |
 | P-384 ECDSA key load, PKCS#8 | - | - | - | - | - | - | - |
 | P-384 ECDSA key load, SEC 1 | - | - | - | - | - | - | - |
-| P-521 ECDH | 467.15 µs | 520.31 µs | - | 1.21 ms | - | 727.31 µs | 558.93 µs |
-| P-521 ECDSA sign | 113.27 µs | 249.26 µs | - | 279.18 µs | - | 337.05 µs | 131.77 µs |
-| P-521 ECDSA verify | 394.16 µs | 519.72 µs | - | 951.77 µs | - | - | 488.56 µs |
+| P-521 ECDH | 467.15 µs | 520.31 µs | - | 1.21 ms | - | 727.31 µs | 558.93 µs ◐ |
+| P-521 ECDSA sign | 113.27 µs | 249.26 µs | - | 279.18 µs | - | 337.05 µs | 131.77 µs ◐ |
+| P-521 ECDSA verify | 394.16 µs | 519.72 µs | - | 951.77 µs | - | - | 488.56 µs ◐ |
 | P-521 ECDSA verify, DER signature | - | - | - | - | - | 688.67 µs | - |
 | HPKE X25519 sender setup | 58.58 µs | 62.59 µs | - | 126.31 µs | 133.83 µs | - | - |
 | HPKE X25519 recipient setup | 45.88 µs | 61.64 µs | - | 103.43 µs | 127.17 µs | - | - |
@@ -2018,6 +2018,10 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | libcrux | `ed25519-sign`, `ed25519-verify` | any architecture | [HACL*'s F* proof of Hacl.Ed25519's sign and verify, compiled to Rust by an unverified step](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ed25519/Hacl.Ed25519.fst). |
 | ✓ | libcrux | `p256-ecdh`, `p256-ecdsa-sign`, `p256-ecdsa-verify` | any architecture | [HACL*'s F* proof of Hacl.P256's dh_initiator, dh_responder, ecdsa_sign_p256_sha2, and ecdsa_verif_p256_sha2, compiled to Rust by an unverified step](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ecdsap256/Hacl.P256.fst). |
 | ✓ | libcrux | `rsa2048-pss-sha256-sign`, `rsa2048-pss-sha256-verify` | any architecture | [HACL*'s F* proof of Hacl.RSAPSS's rsapss_skey_sign and rsapss_pkey_verify, signing without the CRT, compiled to Rust by an unverified step](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/rsapss/Hacl.RSAPSS.fst). |
+| ◐ | verified-garbage | `sha256/*`, `sha512/*`, `sha3-256/*`, `sha3-512/*`, `hmac-sha256/*`, `hmac-sha384/*`, `hmac-sha512/*`, `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*`, `chacha20poly1305/*`, `quic-header-protection/*`, `x25519-ecdh`, `ed25519-sign`, `ed25519-verify`, `p256-ecdh`, `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p384-ecdh`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p521-ecdh`, `p521-ecdsa-sign`, `p521-ecdsa-verify`, `rsa2048-pkcs1-sha256-sign`, `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-sign`, `rsa2048-pss-sha256-verify`, `mlkem768-keygen`, `mlkem768-encaps`, `mlkem768-decaps`, `mldsa65-keygen`, `mldsa65-sign`, `mldsa65-verify` | x86_64 | [pyca/verified-garbage's Lean proofs, of total correctness against its specs of FIPS 180-4, FIPS 202, FIPS 198-1, SP 800-38D, RFC 8439, RFC 7748, RFC 8032, FIPS 186-5 with RFC 6979, RFC 8017, FIPS 203, and FIPS 204, of the whole routines each operation runs (SHA-2 and SHA-3 padding, GCM's J0, length block, and tag comparison, ECDSA's RFC 6979 nonce, and ML-KEM and ML-DSA's whole internal algorithms included) on each CPU tier it dispatches, against its model of its own machine code](https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts). Not a ✓: verified-garbage's Rust API around them, which carries state between the routines (a hash's length, Ed25519's expanded key, RSA's precomputed key, ML-DSA's cached tr), parses keys, and checks lengths and ranges, has no proof |
+| ◐ | verified-garbage | `sha256/*`, `sha512/*`, `sha3-256/*`, `sha3-512/*`, `hmac-sha256/*`, `hmac-sha384/*`, `hmac-sha512/*`, `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*`, `chacha20poly1305/*`, `quic-header-protection/*`, `x25519-ecdh`, `ed25519-sign`, `ed25519-verify`, `p256-ecdh`, `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p384-ecdh`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p521-ecdh`, `p521-ecdsa-sign`, `p521-ecdsa-verify`, `rsa2048-pkcs1-sha256-sign`, `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-sign`, `rsa2048-pss-sha256-verify`, `mlkem768-keygen`, `mlkem768-encaps`, `mlkem768-decaps`, `mldsa65-keygen`, `mldsa65-sign`, `mldsa65-verify` | aarch64 | [pyca/verified-garbage's Lean proofs, of total correctness against its specs of FIPS 180-4, FIPS 202, FIPS 198-1, SP 800-38D, RFC 8439, RFC 7748, RFC 8032, FIPS 186-5 with RFC 6979, RFC 8017, FIPS 203, and FIPS 204, of the whole routines each operation runs (SHA-2 and SHA-3 padding, GCM's J0, length block, and tag comparison, ECDSA's RFC 6979 nonce, and ML-KEM and ML-DSA's whole internal algorithms included) on each CPU tier it dispatches, against its model of its own machine code](https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts). Not a ✓: verified-garbage's Rust API around them, which carries state between the routines (a hash's length, Ed25519's expanded key, RSA's precomputed key, ML-DSA's cached tr), parses keys, and checks lengths and ranges, has no proof |
+| ◐ | verified-garbage | `hkdf-sha256/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 | [pyca/verified-garbage's Lean proofs, of total correctness against its FIPS 198-1 and FIPS 180-4 specs, of its HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512 routines on each CPU tier it dispatches, against its model of its own machine code](https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts). Not a ✓: rind-bench's Rust, which chains HKDF-Expand's blocks and counter over verified-garbage's HMAC, has no proof |
+| ◐ | verified-garbage | `hkdf-sha256/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | aarch64 | [pyca/verified-garbage's Lean proofs, of total correctness against its FIPS 198-1 and FIPS 180-4 specs, of its HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512 routines on each CPU tier it dispatches, against its model of its own machine code](https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts). Not a ✓: rind-bench's Rust, which chains HKDF-Expand's blocks and counter over verified-garbage's HMAC, has no proof |
 
 ## Updating this report
 

@@ -315,15 +315,22 @@ class Render(unittest.TestCase):
         out = {
             "samples": [
                 {"commit": "0" * 40, "metrics": {"a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 9.0}}}},
-                {"metrics": {"a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 7.5}}}},
+                {
+                    "metrics": {
+                        "a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 7.5}},
+                        "a.rs::x25519_ecdh::ring": {"own time (x86_64-1)": {"value": 8.5}},
+                    }
+                },
             ],
-            "units": {"time (x86_64-1)": "ns"},
+            "units": {"time (x86_64-1)": "ns", "own time (x86_64-1)": "ns"},
         }
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "out.json")
             with open(path, "w") as f:
                 json.dump(out, f)
-            self.assertEqual(br.swole_times(path), [{"id": "x25519-ecdh/rind", "ns": 7.5}])
+            self.assertEqual(
+                br.swole_times(path), [{"id": "x25519-ecdh/rind", "ns": 7.5}, {"id": "x25519-ecdh/ring", "ns": 8.5}]
+            )
 
     def test_leaves_out_a_library_the_cpu_lacks_features_for(self):
         everyone = hosts()
