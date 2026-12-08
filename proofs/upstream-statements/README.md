@@ -15,7 +15,9 @@ unchanged. Each directory includes its upstream Apache-2.0 license.
 
 `admin/prove quotes` checks the recorded pins, the excerpts, and the Lean
 docstrings against the Rust wrapper targets offline. `admin/prove bytes`
-also compares each excerpt to its upstream Git object, then checks the
-object code. The Lean restatement of each upstream theorem remains a
-reviewed assumption. The docstring of aarch64's `compress_aligned_spec`
-records the NSym alignment precondition and why every call meets it.
+also compares each excerpt to its upstream Git object, checks that each
+Vale excerpt ends where its procedure's body opens and that the SAW scripts
+bind `do_prove` and `asm_switch` once, then checks the object code. The
+Lean restatement of each upstream theorem remains a reviewed assumption. The
+docstring of aarch64's `compress_aligned_spec` records the NSym alignment
+precondition and why every call meets it.

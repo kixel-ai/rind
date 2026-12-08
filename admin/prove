@@ -25,9 +25,13 @@
 # assembly matches the instructions covered by its proof, declares
 # each register they let it change, and that rind's Apple build holds the same
 # bytes as its Linux build for each proven routine, whatever its layout, or its
-# row says `os = "linux"`, which `admin/apple-bytes` describes, and that the
+# row says `os = "linux"`, which `admin/apple-bytes` describes, that the
 # axioms `admin/hol-axioms` generates from HOL Light theorems' statements are
-# the committed ones, as `hol_axioms` below describes. `hol-light <arch>`
+# the committed ones, as `hol_axioms` below describes, and that the vendored
+# Vale, SAW, and NSym excerpts are their upstream Git objects' lines.
+# `quotes`, which `lean` and a run of everything include, checks offline that
+# the seven Vale, SAW, and NSym axioms' docstrings quote those excerpts and
+# that the Rust wrappers call the routines they bind. `hol-light <arch>`
 # checks only that target's HOL Light proofs, rind's own and the routine
 # proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job.

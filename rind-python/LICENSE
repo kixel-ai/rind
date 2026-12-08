@@ -18,7 +18,8 @@ rind copies code and proof excerpts from the projects below. Copied source
 files keep their copyright lines and name their licenses in
 SPDX-License-Identifier comments. The excerpt directories carry their
 upstream license files and notices. The license texts for the copied code
-follow this list. The Sources table in ALGORITHMS.md names the same projects.
+follow this list. The Sources table in ALGORITHMS.md names the same projects:
+a change that copies code or proof excerpts from a new project updates both.
 
 Graviola <https://github.com/ctz/graviola>
 

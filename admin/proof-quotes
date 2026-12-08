@@ -106,9 +106,11 @@ def proof_symbol(symbols, arch, path, obj):
 
 
 def comment_depths(text):
-    """The nesting depth of Lean comments at each offset, by the rules
-    `admin/ledger` masks them with: `--` to the end of the line, nested
-    `/- -/` blocks, and string literals, whose text opens no comment."""
+    """The nesting depth of Lean comments at each offset: `--` to the end
+    of the line, nested `/- -/` blocks, and string literals, whose text opens
+    no comment. Unlike `admin/ledger`'s `strip`, it does not know character
+    literals, raw strings, or `«»` names, so one of those holding a quote
+    mark makes the check fail rather than pass."""
     depth = [0] * (len(text) + 1)
     level = 0
     i, n = 0, len(text)
