@@ -6,12 +6,15 @@
 //! (`poly.c`, `poly_k.c`, `compress.c`, and `sampling.c`, as aws-lc
 //! 5ed12cce0fd4453f2f63300d44325ed14f845d6f vendors it), whose contracts
 //! s2n-bignum's routines share. mlkem-native's CBMC proofs of its C do not
-//! cover this port; rind's tests check it against s2n-bignum's AVX2 routines.
+//! cover this port; `proofs/Rind/X86_64/MlKemPortable*.lean` prove it against
+//! FIPS 203 over Aeneas's translation, and rind's tests check it against
+//! s2n-bignum's AVX2 routines.
 //!
 //! Coefficient arithmetic wraps: the bounds rule out overflow, and a debug
 //! build's overflow check would branch on secret values. Loops are counted,
 //! not zipped or chunked: the proof is about Aeneas's translation, which takes
-//! no iterator adapter, and the counted loops measured as fast.
+//! no iterator adapter. The counted NTT and inverse NTT cost about 6% in
+//! decapsulation; `quest/m4/verified/mlkem-portable-ntt-speed.md` wins it back.
 
 use super::mlkem::{MlkemMulCache, MlkemPoly};
 
