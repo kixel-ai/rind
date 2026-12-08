@@ -19,15 +19,19 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean | spec-tests | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean | quotes | spec-tests | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
 # each register they let it change, and that rind's Apple build holds the same
 # bytes as its Linux build for each proven routine, whatever its layout, or its
-# row says `os = "linux"`, which `admin/apple-bytes` describes, and that the
+# row says `os = "linux"`, which `admin/apple-bytes` describes, that the
 # axioms `admin/hol-axioms` generates from HOL Light theorems' statements are
-# the committed ones, as `hol_axioms` below describes. `hol-light <arch>`
+# the committed ones, as `hol_axioms` below describes, and that the vendored
+# Vale, SAW, and NSym excerpts are their upstream Git objects' lines.
+# `quotes`, which `lean` and a run of everything include, checks offline that
+# the seven Vale, SAW, and NSym axioms' docstrings quote those excerpts and
+# that the Rust wrappers call the routines they bind. `hol-light <arch>`
 # checks only that target's HOL Light proofs, rind's own and the routine
 # proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job.
@@ -66,7 +70,7 @@
 # passes.
 set -euo pipefail
 
-usage="usage: admin/prove [bytes | hol-light [x86_64 | aarch64 | armv7] | cosim | vg | dalek | lean | spec-tests | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
+usage="usage: admin/prove [bytes | hol-light [x86_64 | aarch64 | armv7] | cosim | vg | dalek | lean | quotes | spec-tests | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
 key_only=
 if [[ ${1:-} == key ]]; then
     if [[ ! (($# -eq 3 && $2 == hol-light && $3 != '') || ($# -eq 2 && ($2 == cosim || $2 == lean))) ]]; then
@@ -80,7 +84,7 @@ if [[ ${1:-} == key ]]; then
     exec 3>&1 1>&2
 fi
 case "${1:-}" in
-'' | bytes | cosim | vg | dalek | lean) only=${1:-} ;;
+'' | bytes | cosim | vg | dalek | lean | quotes) only=${1:-} ;;
 spec-tests)
     # Its settings come from the environment, as `spec_tests` says.
     if [[ $# -gt 1 ]]; then
@@ -111,6 +115,16 @@ session)
     ;;
 esac
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# The Lean and key checks verify the quotes without fetching upstream.
+# The bytes check also compares their source excerpts to the Git objects.
+if [[ -z $only || $only == lean || $only == quotes ]]; then
+    admin/import-proof-quotes --check hacl-star
+    admin/import-proof-quotes --check aws-lc-verification
+    admin/proof-quotes check
+fi
+if [[ $only == quotes ]]; then
+    exit 0
+fi
 if [[ -z $only || $only == lean ]]; then
     python3 admin/lean-modules
 fi
@@ -1678,6 +1692,9 @@ bytes() {
     local hacl aws_lc
     hacl=.tmp/upstream/hacl-star aws_lc=.tmp/upstream/aws-lc@$(admin/prove-bytes aws-lc-revision)
     admin/upstream hacl-star
+    admin/upstream aws-lc-verification
+    admin/import-proof-quotes --check hacl-star "$hacl"
+    admin/import-proof-quotes --check aws-lc-verification .tmp/upstream/aws-lc-verification
     admin/upstream aws-lc "${aws_lc#*@}"
     admin/upstream mlkem-native
     # `-L` keeps the local symbols that size aws-lc's tables.
@@ -1773,8 +1790,7 @@ items() {
 check_quote() {
     local path=$1 model=${1#*/}
     shift
-    sed -n '/^```rust$/,/^```$/{//!p}' "proofs/Rind/$path.lean" >"$out/$model.rs"
-    diff -u --label "$model.lean" --label rind/src "$out/$model.rs" <("$@")
+    "$@" | admin/proof-quotes rust "proofs/Rind/$path.lean" "$out/$model.rs"
 }
 items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \
     'pub static ECDH_P256:' 'pub static ECDH_P384:' 'pub static ECDH_P521:' 'pub struct PrivateKey {' \
