@@ -2279,7 +2279,12 @@ whose proof is rind's HOL Light proof above,
 which `Rind/X86_64/AwsLc.lean` restates as the axiom
 `sha512_block_data_order_avx2_spec`; on aarch64 only that rind's checks pass,
 as both routines there have proofs: aws-lc-verification's of aws-lc's
-scalar routine, and pyca/verified-garbage's Lean proof of its routine for
+scalar routine, which assumes 8-byte-aligned input, so rind copies input
+that is not, a block at a time, to an aligned block on the stack, and
+`Rind/Aarch64/AwsLc.lean` restates the proof as the axiom
+`compress_aligned_spec`, about a wrapper only aligned input reaches, and
+proves both paths over a hand model of the address check, which Aeneas
+cannot translate, that covers either answer; and pyca/verified-garbage's Lean proof of its routine for
 the SHA-512 instructions, which `Rind/Aarch64/VgSha512.lean` restates as the
 axiom `vg_sha512_compress_sha512_spec`. For the HOL Light proof,
 `Rind/S2nSha512.lean` proves s2n-bignum's spec `Rind/Sha2.lean`'s, and for
