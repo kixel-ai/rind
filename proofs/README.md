@@ -44,6 +44,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m4/verified/README.md#composition-rule) bounds what it says, and for VG's, `admin/vg-binding`; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
+| HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
 | Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` and `admin/prove vg` run each on the CPU, under Intel SDE, or under qemu |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
@@ -1535,7 +1536,9 @@ and `Scalar`'s `from_bytes_mod_order`, `from_bytes_mod_order_wide`,
 definitions the theorems state it in, the point it represents and its
 coordinates' invariant, so rind's proofs only pass points between dalek's
 functions. `curve25519-dalek/` holds the spec modules those statements name,
-`ForHumans/Specs/X25519.lean`, `ForHumans/Specs/Edwards.lean`, and the
+`ForHumans/Specs/X25519.lean`, `ForHumans/Specs/Edwards.lean`,
+`Proofs/Curve25519/X25519.lean`, whose ladder `Rind/Spec.lean`'s
+`rfcx25519`, the X25519 spec on every target, is defined from, and the
 modules of BAIF's they import, which `admin/import-dalek` copies byte for
 byte at the commit it pins, with the fork's license; `lakefile.toml`
 requires BAIF's elliptic-curve library at the revision that commit pins, from
@@ -1583,42 +1586,29 @@ also writes for aarch64:
   `cpuX25519 o (scalar, u)`, for the peer's bytes `u` read little-endian;
 - `x25519_shared_secret`: the secret's bytes are those.
 
-`cpuX25519 o` is RFC 7748's X25519, clamping and masking included, as the
-code the CPU runs is proven against: HOL Light's `rfcx25519` where the IFMA
-check returns no token (`o = none`) and the CPU lacks AVX-IFMA, and on every
-aarch64 CPU, and otherwise VG's
-`VerifiedGarbage.Spec.X25519.x25519` of the 32 little-endian bytes, as
-`Rind/VgCurve25519.lean`'s `vgX25519` reads it.
-`cpuX25519Base o` is the base-point routine's X25519 of the scalar and 9:
-the same, but that on x86_64 CPUs with AVX-IFMA and not AVX-512 IFMA,
-`cpuX25519 o` is VG's spec too, since their ladder is VG's re-encoded by
-`admin/avx-ifma`, while their base-point routine is s2n-bignum's. On
-x86_64, agreement's theorems take `CurveIfmaLadder o`, which for `o = none`
-also takes the AVX-IFMA check's result (aarch64's `CurveIfmaLadder o` is
-`CurveIfma o` alone, since no aarch64 CPU runs that ladder); key generation
-and loading take only `CurveIfma o`. The two specs both transliterate RFC
-7748, but HOL Light's stays opaque, so no proof equates them. On IFMA CPUs
-the theorems rest on the axioms `vg_x25519_base_spec` and
-`vg_x25519_exchange_spec`, and agreement on AVX-IFMA ones on
+`cpuX25519 o` is `rind.spec.rfcx25519` for every dispatch path covered by
+the proofs. The x86_64 IFMA axioms `vg_x25519_base_spec` and
+`vg_x25519_exchange_spec` state VG's byte-oriented spec, which
+`vgX25519_eq_rfcx25519` proves equal to the numeric one. The s2n-bignum
+axioms use the [HOL Light definition equivalence](#trust-base).
+`cpuX25519Base o` fixes the peer coordinate to 9.
+On x86_64 the agreement theorems take `CurveIfmaLadder o`, which for
+`o = none` also takes the AVX-IFMA check's result: a CPU with AVX-IFMA alone
+runs VG's ladder re-encoded by `admin/avx-ifma`, and its theorems rest on
 `avx_ifma_x25519_spec`, which `Rind/X86_64/AvxIfmaCurve25519.lean` restates
 from rind's proof that the re-encoding meets VG's contract
-([below](#the-avx-ifma-re-encoding)).
+([below](#the-avx-ifma-re-encoding)). Key generation and loading take
+`CurveIfma o`, since both base-point routines have proofs. On aarch64
+`CurveIfmaLadder o` is `CurveIfma o` alone.
 
-X25519 on armv7, from the same `PrivateKey` to curve25519-dalek's serial
-32-bit backend and, for the shared secret where the CPU has NEON, to
-BoringSSL's NEON ladder, in the same five theorems, which `admin/prove`
-writes for armv7 from `Rind/X86_64/X25519.lean` over
-`Rind/Armv7/Curve25519.lean`'s dispatch, for the NEON check's result `o`,
-`NeonCheck o`. There the public key's `cpuX25519Base o`, and the shared
-secret's `cpuX25519 o` on a CPU without NEON, are `dalekX25519`: Beneficial
-AI Foundation's (BAIF's) `curve25519.X25519` of the 32 little-endian bytes,
-as `Rind/Dalek.lean` reads it. On a CPU with NEON `cpuX25519 o` is
-`rfcx25519`, which `X25519_NEON_SUBROUTINE_CORRECT` states of the ladder.
-The public key runs dalek on every CPU, so its theorems state dalek's spec
-whatever the check returns. They rest on the axioms
-`dalek_mul_base_clamped_spec` and `dalek_mul_clamped_spec`, which
-[curve25519-dalek's proofs](#curve25519-daleks-proofs) describes, and the
-shared secret's on `ladder_neon_spec`, the ladder theorem's restatement.
+On armv7, `admin/prove` writes the same five theorems from
+`Rind/X86_64/X25519.lean` over `Rind/Armv7/Curve25519.lean`'s dispatch and
+`NeonCheck o`. The shared secret runs on BoringSSL's NEON ladder when the
+CPU has NEON and on curve25519-dalek's serial 32-bit backend otherwise.
+The public key runs on dalek on every CPU. `dalekX25519_eq_rfcx25519`
+relates the spec of `dalek_mul_base_clamped_spec` and
+`dalek_mul_clamped_spec` to the common result.
+`ladder_neon_spec` uses the HOL Light definition equivalence.
 
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
 routines, in `Rind/X86_64/P256Agree.lean` and `Rind/X86_64/P256.lean`, which
@@ -3713,10 +3703,10 @@ beyond Lean's own.
   `Rind/ValeBytes.lean`, and `Rind/Gf128.lean`: Vale's AES and GF(2^128) specs
   and their lemmas, and `Rind/AesInverse.lean`, FIPS 197's equivalent inverse
   cipher.
-- `Rind/SpecTest/`: the spec tests' executable twins, each proven equal to
-  the spec it runs, `Upstream.lean`'s stand-ins for the opaque constants,
-  and `Server.lean`, the executable `admin/spec-tests` drives, which
-  [the spec tests](#the-spec-tests) describes.
+- `Rind/SpecTest/`: the spec tests' executable twins proven equal to their
+  specs, the executable Ed25519 group operations in `Upstream.lean`, and
+  `Server.lean`, the executable `admin/spec-tests` drives. See
+  [the spec tests](#the-spec-tests).
 - `Rind/X86_64/{Dispatch,QuicDispatch,DigestDispatch,DigestAlgorithm,AeadDispatch,HmacDispatch,GcmKey}.lean`:
   the hand models of the agreement, header-protection, digest, AEAD, and HMAC
   APIs' dispatch, `Rind/X86_64/SignatureBuffer.lean`, of the signature
@@ -3952,6 +3942,18 @@ Beyond Lean's kernel:
   compiled checker accepted a SAT solver's certificate.
 - That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 2104, RFC 5869,
   and RFC 8018.
+- **HOL Light X25519 definition equivalence.** For the little-endian
+  numbers of the scalar and coordinate, HOL Light's
+  [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608) and Lean's
+  `rind.spec.rfcx25519 k q` give the same canonical coordinate.
+  HOL Light clamps and masks its inputs before applying the
+  [`purex25519` group definition](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L570).
+  Lean uses the executable RFC 7748 Montgomery ladder. The equivalence is
+  the [composition rule's X25519 exception](/quest/m4/verified/README.md#composition-rule)
+  and is trusted when importing the s2n-bignum X25519 and X25519-base routine
+  contracts on x86_64 and aarch64 and `X25519_NEON_SUBROUTINE_CORRECT` on armv7.
+  Lean proves `vgX25519_eq_rfcx25519` and `dalekX25519_eq_rfcx25519` for all
+  numeric inputs, including zero denominators and non-canonical coordinates.
 - The restatement of each s2n-bignum, mlkem-native, and aws-lc-verification
   theorem, and of each of rind's own HOL Light theorems, as an axiom, under the composition rule in the
   [verification epic](/quest/m4/verified/README.md#composition-rule), and on aarch64 the
@@ -4222,15 +4224,17 @@ it:
   words. The spec server uses these twins for HMAC, HKDF, PBKDF2, and RSA
   verification. The equalities hold for every message (`Sha2.lean`).
 
-`rfcx25519` is opaque: under the composition rule it stands for HOL Light's
-definition, and nothing is assumed of it, so no twin can be proven equal to
-it. `edPow` transliterates HOL Light's `group_pow`, which adds its point once
-per unit of its exponent, too slowly to run. The tests run the specs around
-them, X25519's
-encoding of the scalar and the result, and Ed25519's hashing, clamping, and
-encodings, with `Rind/SpecTest/Upstream.lean`'s transliterations of the
-upstream definitions in their place, which checks those specs, not the
-constants.
+`rfcx25519` runs directly on the RFC 7748, Wycheproof, and ACVP
+Curve25519 vectors and against rind on random scalars and coordinates.
+The tests exercise both settings of bit 255 of every non-canonical
+coordinate in the masked range, small-order inputs, and scalar clamping.
+X-Wing's spec tests call the same ladder.
+
+The Ed25519 tests use the executable group operations in
+`Rind/SpecTest/Upstream.lean` to exercise hashing, clamping, and encodings.
+Those group operations compute `edwards_add` and double-and-add scalar
+multiplication, since `edPow`'s transliteration of HOL Light's `group_pow`
+adds the point once per unit of the scalar.
 
 Run through a spec proven equal to them rather than themselves:
 `Rind/S2nSha256.lean`'s SHA-256 runs on short messages only, as HOL Light's
