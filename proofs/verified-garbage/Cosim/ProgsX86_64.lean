@@ -1,6 +1,5 @@
 module
 public import VerifiedGarbage.Impl.AesCtr.X86_64.Fn
-public import VerifiedGarbage.Impl.Ecdh.P256.X86_64.Ifma
 public import VerifiedGarbage.Impl.MlKem.X86_64.Fn
 public import VerifiedGarbage.Impl.Zeroize.X86_64
 public import VerifiedGarbage.Spec.MlKem.Contract
@@ -66,10 +65,6 @@ def encapsAvx := Fn.encaps .avx Callee4.scalar "" "vg_zeroize_avx_core" Impl.Zer
 def encapsHAvx := Fn.encapsH .avx Callee4.scalar "" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 def encapsBase := Fn.encaps .sse Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.X86_64.zeroize
 def encapsHBase := Fn.encapsH .sse Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.X86_64.zeroize
-
-/-- `vg_ecdh_p256_ifma` as VG registers it, including the register and stack cleanup. -/
-def ecdhP256Ifma : Prog VG.X86_64.isa :=
-  Impl.Ecdh.X86_64.Fn.exchangeP256Ifma
 
 /-! ## X25519 and Ed25519 verification with AVX512_IFMA
 

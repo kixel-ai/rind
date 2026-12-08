@@ -1,5 +1,5 @@
 module
-public import Cosim.ProgsX86_64
+public import Cosim.ProgsX86_64P256
 public import VerifiedGarbage.Spec.Ecdh.P256
 public import VerifiedGarbage.TCB.X86_64.Target
 @[expose] public section

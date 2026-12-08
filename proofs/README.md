@@ -771,8 +771,9 @@ for this CPU's target:
   the statics it reaches, has VG's size, bytes, and relocations;
 - that each compiled leakage axiom uses the `Prog` constant registered in
   `vg-print` for its routine, and that the text of each `Prog` (aarch64's
-  ChaCha20-Poly1305 in `Cosim/Progs.lean`, x86_64's ML-KEM-768 in
-  `Cosim/ProgsX86_64.lean`), and of each function it calls, which `vg-print`
+  ChaCha20-Poly1305 in `Cosim/Progs.lean`, x86_64's ML-KEM-768 and AES-CTR in
+  `Cosim/ProgsX86_64.lean` and its P-256 ECDH with AVX-512 IFMA in
+  `Cosim/ProgsX86_64P256.lean`), and of each function it calls, which `vg-print`
   prints, is VG's assembly for it: `admin/vg-bytes --progs` compares them, so
   VG's vendored printer is trusted to print a `Prog` as the text of the code
   it builds, which is not checked;
@@ -1029,7 +1030,7 @@ for the P-384 public key and ECDSA verification routines, over
 `Rind/VgP384.lean` proves VG's P-384 matches rind's. The P-256 and P-384
 theorems below rest on them.
 The axiom in `Rind/X86_64/VgP256Ct.lean` states `VG.ConstantTime` of
-x86_64's ECDH with AVX-512 IFMA, over `Cosim.ProgsX86_64`'s `Prog` of it (the
+x86_64's ECDH with AVX-512 IFMA, over `Cosim/ProgsX86_64P256.lean`'s `Prog` of it (the
 routine and the scrub VG appends, from the vendored `Impl/` closure, whose
 two tables of points `admin/import-vg-models --tables` writes and checks are
 VG's), which `vg-print` and `admin/vg-bytes --progs` bind to VG's assembly
@@ -3872,7 +3873,7 @@ beyond Lean's own.
   (`Cosim/PrintMain.lean`'s `vg-print` prints them for `admin/vg-bytes`), and
   `Rind/X86_64/VgMlKem768Ct.lean`, the ten that state ML-KEM-768's over
   `Cosim/ProgsX86_64.lean` (as `Rind/X86_64/VgP256Ct.lean` states IFMA
-  P-256 ECDH's); `Rind/VgChaCha20.lean`, the proof that
+  P-256 ECDH's over `Cosim/ProgsX86_64P256.lean`); `Rind/VgChaCha20.lean`, the proof that
   pyca/verified-garbage's ChaCha20 spec is `Rind/Spec.lean`'s,
   `Rind/VgSha3.lean`, the proof that its SHAKE128 and SHAKE256, which its
   FIPS 204 spec hashes with, are `Rind/Sha3.lean`'s sponge,

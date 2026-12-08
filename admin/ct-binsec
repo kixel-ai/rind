@@ -21,7 +21,8 @@
 # through `--cfg rind_cpu_disable`, as `admin/ctgrind`'s jobs deny theirs.
 # `RIND_CPU_DISABLE_*` in the environment denies more. A test may force the
 # CPU check of a routine in `CONTRACTS`, which this stubs, to check the Rust
-# around it on any CPU.
+# around it on a CPU without that routine's features, though not without
+# those of the code the region runs natively, such as P-256's ADX.
 #
 # Run it in `nix develop .#binsec`.
 
