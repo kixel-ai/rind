@@ -6,7 +6,7 @@ use super::curve::{
     Curve, MAX_SCALAR_LEN, MAX_UNCOMPRESSED_PUBLIC_KEY_LEN, PrivateKey, PublicKey, Scalar,
 };
 use super::hash::{Hash, SignatureHash};
-use super::hmac_drbg::HmacDrbg;
+use super::hmac_drbg::Rfc6979;
 use super::sec1;
 use crate::error::{Error, KeyFormatError};
 use crate::low::{Entry, ReuseCache};
@@ -316,7 +316,7 @@ impl<C: Curve> SigningKey<C> {
         let e = hash_to_scalar::<C>(hash.as_ref())?;
         let mut e_bytes = [0u8; MAX_SCALAR_LEN];
         e.write_bytes(&mut e_bytes[..C::Scalar::LEN_BYTES]);
-        let mut rng = HmacDrbg::<H>::new(
+        let mut rng = Rfc6979::<H>::new(
             encoded_private_key,
             &e_bytes[..C::Scalar::LEN_BYTES],
             random,
@@ -354,7 +354,7 @@ impl<C: Curve> SigningKey<C> {
         let e = hash_to_scalar::<C>(digest)?;
         let mut e_bytes = [0u8; MAX_SCALAR_LEN];
         e.write_bytes(&mut e_bytes[..C::Scalar::LEN_BYTES]);
-        let mut rng = HmacDrbg::<H>::new(
+        let mut rng = Rfc6979::<H>::new(
             encoded_private_key,
             &e_bytes[..C::Scalar::LEN_BYTES],
             random,
