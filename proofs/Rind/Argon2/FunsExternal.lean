@@ -15,19 +15,75 @@ reads become a count of set blocks per lane and a function from lane and
 column to contents. Each assertion fails the model as it panics the Rust, so
 a traversal that succeeds met every assertion `compress`, `block`, and `push`
 make. The compression G and the seed hash H' never panic, and their values
-are opaque: no theorem here depends on a block's contents. The quote opens
-with `argon2id`'s allocation and its call of `Geometry::fill`, which
-`traversal_spec` assumes: one lane per cost lane, each of the geometry's
-length. `admin/prove` checks this quote against the source.
+are opaque: no theorem here depends on a block's contents. That G never
+panics is assumed, not quoted: each target's `Argon2Kernel::compress` is
+opaque. The quote opens with all of `argon2id`, which `traversal_spec`
+assumes allocates one lane per cost lane, each of the geometry's length,
+and hands `Geometry::fill` that memory untouched. `admin/prove` checks this
+quote against the source.
 
 ```rust
+pub(crate) fn argon2id(
+    cost: Cost,
+    password: &[u8],
+    salt: &[u8],
+    secret: &[u8],
+    data: &[u8],
+    out: &mut [u8],
+) -> Result<(), Error> {
+    // The AVX2 kernel's `vpmuludq` multiplies password-derived words.
+    let _mcdt = low::Mcdt::enter();
     let lanes = cost.lanes as usize;
-
     let geometry = Geometry::new(cost);
-
     let mut memory = Memory::new(lanes, geometry.lane_len)?;
 
+    let mut h = Blake2b::new(blake2b::MAX_OUT_LEN);
+    for word in [
+        cost.lanes,
+        out.len() as u32,
+        cost.memory_kib,
+        cost.passes,
+        VERSION,
+        ARGON2ID,
+        password.len() as u32,
+    ] {
+        h.update(&word.to_le_bytes());
+    }
+    h.update(password);
+    for input in [salt, secret, data] {
+        h.update(&(input.len() as u32).to_le_bytes());
+        h.update(input);
+    }
+    let mut h0 = [0u8; blake2b::MAX_OUT_LEN];
+    h.finish(&mut h0);
+
+    // Picked once, so no block checks the CPU again.
     geometry.fill(Argon2Kernel::new(), &mut memory, &h0);
+
+    // The xor of each lane's last block, indexed rather than through
+    // `chunks_exact`, whose `len % chunk` the compiler folds away only in
+    // some builds, so `admin/ct-vartime` would find it in others.
+    let mut last = Block::ZERO;
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "`Cost` holds at least 8 KiB a lane, so lane_len >= 8"
+    )]
+    for lane in 0..lanes {
+        for (last, word) in last
+            .0
+            .iter_mut()
+            .zip(&memory.block(lane, geometry.lane_len - 1).0)
+        {
+            *last ^= word;
+        }
+    }
+    let mut bytes = [0u8; BLOCK_BYTES];
+    for (bytes, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(&last.0) {
+        *bytes = word.to_le_bytes();
+    }
+    long_hash(&[&bytes], out);
+    Ok(())
+}
 
 impl Argon2Kernel {
     /// G(`x`, `y`).

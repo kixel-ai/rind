@@ -1969,8 +1969,7 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
 argon2_items() {
-    items rind/src/mid/argon2.rs '    let lanes = cost.lanes as usize;' '    let geometry = Geometry::new(cost);' \
-        '    let mut memory = Memory::new(' '    geometry.fill('
+    items rind/src/mid/argon2.rs 'pub(crate) fn argon2id('
     items rind/src/low/generic/argon2.rs 'impl Argon2Kernel {' 'pub(crate) struct Argon2Memory {' \
         '    pub(crate) fn new(lanes:' '    pub(crate) fn push(' '    pub(crate) fn block(' \
         '    pub(crate) fn compress('
@@ -2717,7 +2716,10 @@ extract_der() {
 argon2_canonical() {
     awk 'h || /^def / {
             h = 1; buf = buf " " $0
-            if (index($0, ":=")) { gsub(/[[:space:]]+/, " ", buf); print buf; buf = ""; h = 0 }
+            if (i = index(buf, ":=")) {
+                head = substr(buf, 1, i - 1); gsub(/[[:space:]]+/, " ", head)
+                print head substr(buf, i); buf = ""; h = 0
+            }
             next
         }
         { print }
