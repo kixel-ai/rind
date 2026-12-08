@@ -18,6 +18,15 @@ public import Rind.Aarch64.P256
 public import Rind.Aarch64.ChaCha20
 public import Rind.Aarch64.Ed25519
 public import Rind.Aarch64.Ed25519Verify
+public import Rind.Aarch64.Vrf
+public import Rind.Aarch64.VrfEdwards
+public import Rind.Aarch64.VrfP256
+public import Rind.Aarch64.OprfRistretto
+public import Rind.Aarch64.OprfP384
+public import Rind.Aarch64.OprfP256
+public import Rind.Aarch64.FrostP256
+public import Rind.Aarch64.FrostEd25519
+public import Rind.Aarch64.FrostRistretto
 public import Rind.Aarch64.Sha3
 public import Rind.Aarch64.P256Signature
 public import Rind.Aarch64.P384Signature
@@ -50,6 +59,7 @@ public import Rind.Aarch64.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20Neon
 public import Rind.Aarch64.RsaMont
 public import Rind.Aarch64.VgChaCha20Poly1305Ct
+public import Rind.Aarch64.VgAesGcmCt
 public import Rind.Aarch64.VgAesGcm
 public import Rind.Aarch64.XWing
 public import Rind.Aarch64.Sha256x4
@@ -95,10 +105,13 @@ one, `KernelBuffersLow` in the hand model. AES-192 past the short path, proven
 only on cores without SHA3, runs pyca/verified-garbage's routines, whose
 three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open` proofs, and the
 AEAD API above them, rest on; `composed`, the AES-CTR and GHASH it replaced
-there, rests on no axiom. Those three axioms state VG's contracts in `Rind.Vale`'s
-`gcmEncrypt` and `gcmDecrypt`, so they trust, beyond VG's proofs, that VG's AES-GCM
-spec is the same NIST function, and that `LazyVgKey::get` builds the key context
-VG's `KeyRepr` and `Powers8Repr` describe: no Lean theorem here proves either.
+there, rests on no axiom. Those three axioms state VG's contracts over VG's own
+spec, which `Rind.VgGcm` proves is `Rind.Vale`'s `gcmEncrypt` and `gcmDecrypt`
+for AES-192. Beyond VG's proofs they trust a hand model of `VgKey::new`
+(`VgCtxOf`), from which the key context's `KeyRepr` is proven, and that
+`LazyVgKey::get` returns that context on a cell empty or holding that key's
+(`VgCellFor`), which `RunsAesGcm` and `aes_gcm_clone_spec` take as hypotheses
+of the opaque cell's `new` and `clone`.
 ML-KEM's decompression, message coding, CBD sampling, and 12-bit unpacking
 rest on no axiom; its noise sampling, `sample_poly_cbd`, rests on SHAKE256's.
 ChaCha20-Poly1305's one pass on pyca/verified-garbage's SVE2 and NEON
@@ -107,14 +120,16 @@ routines rests on the axioms restating its theorems for them in
 of its constant-time compares where aws-lc's runs; at the lengths rind's
 copy of aws-lc's routines runs, it rests on the restatement in
 `Rind.Aarch64.ChaCha20Poly1305` of rind's Lean proofs of that copy, a
-trusted axiom each for seal and open, which take `LinuxBuild` since the
-proofs are of the Linux build's bytes: the kernel checks the proofs,
+trusted axiom each for seal and open, whose bytes `admin/prove lean` checks
+in the Linux build and `admin/apple-bytes` in Apple's: the kernel checks the proofs,
 `seal_correct` and `open_correct`, but not the restatement, since Aeneas
 cannot reach the routines through their opaque wrappers. The AEAD API above
 it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.
 Its two axioms that VG's SVE2 routines are constant time under their contracts,
 in `Rind.Aarch64.VgChaCha20Poly1305Ct`, are used by no theorem about rind's
 wrappers.
+So are the three that VG's AES-GCM routines for AES-192 are, in
+`Rind.Aarch64.VgAesGcmCt`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states.
@@ -146,6 +161,2057 @@ and trusts that Linux user-space addresses leave room for the 4x path's
 `x + 32` and `m + 32` additions. The `rsa-aarch64-end-to-end` quest tracks macOS.
 A change here is a change to the trust base.
 -/
+
+/-- info: 'rind.aarch64.vrf_split_proof' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vrf_split_proof
+
+/-- info: 'rind.aarch64.vrf_edwards_response' depends on axioms: [propext, Classical.choice, Quot.sound, bignum_cmp_lt_spec] -/
+#guard_msgs in
+#print axioms vrf_edwards_response
+
+/-- info: 'rind.aarch64.vrf_edwards_challenge' depends on axioms: [propext, Classical.choice, Quot.sound, bignum_cmp_lt_spec] -/
+#guard_msgs in
+#print axioms vrf_edwards_challenge
+
+/-- info: 'rind.aarch64.vrf_p256_response' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_eq_spec,
+ bignum_mod_n256_spec] -/
+#guard_msgs in
+#print axioms vrf_p256_response
+
+/-- info: 'rind.aarch64.Edwards25519.encode_to_curve_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mul_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.encode_to_curve_spec
+
+/-- info: 'rind.aarch64.Edwards25519.proof_to_hash_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mul_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.proof_to_hash_spec
+
+/-- info: 'rind.aarch64.Edwards25519.from_seed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mod_n25519_spec,
+ bignum_mul_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.from_seed_spec
+
+/-- info: 'rind.aarch64.Edwards25519.public_key_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_eq_spec,
+ bignum_mul_p25519_spec,
+ edwards25519_decode_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.public_key_new_spec
+
+/-- info: 'rind.aarch64.Edwards25519.prove_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.prove_spec
+
+/-- info: 'rind.aarch64.Edwards25519.verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_mul_p25519_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.verify_spec
+
+/-- info: 'rind.aarch64.VrfP256.encode_to_curve_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_montmul_p256_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms VrfP256.encode_to_curve_spec
+
+/-- info: 'rind.aarch64.VrfP256.proof_to_hash_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms VrfP256.proof_to_hash_spec
+
+/-- info: 'rind.aarch64.VrfP256.from_seed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_demont_p256_spec,
+ bignum_eq_spec,
+ bignum_mod_n256_spec,
+ bignum_tomont_p256_spec,
+ p256_scalarmulbase_spec] -/
+#guard_msgs in
+#print axioms VrfP256.from_seed_spec
+
+/-- info: 'rind.aarch64.VrfP256.public_key_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_montmul_p256_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec] -/
+#guard_msgs in
+#print axioms VrfP256.public_key_new_spec
+
+/-- info: 'rind.aarch64.VrfP256.prove_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms VrfP256.prove_spec
+
+/-- info: 'rind.aarch64.VrfP256.verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms VrfP256.verify_spec
+
+/-- info: 'rind.aarch64.OprfRistretto.server_derive' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.server_derive
+
+/-- info: 'rind.aarch64.OprfRistretto.server_blind_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.server_blind_evaluate
+
+/-- info: 'rind.aarch64.OprfRistretto.server_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.server_evaluate
+
+/-- info: 'rind.aarch64.OprfRistretto.blind_finalize' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.blind_finalize
+
+/-- info: 'rind.aarch64.OprfRistretto.blind_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.blind_new
+
+/-- info: 'rind.aarch64.OprfRistretto.voprf_server_derive' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.voprf_server_derive
+
+/-- info: 'rind.aarch64.OprfRistretto.voprf_server_blind_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.voprf_server_blind_evaluate
+
+/-- info: 'rind.aarch64.OprfRistretto.voprf_server_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.voprf_server_evaluate
+
+/-- info: 'rind.aarch64.OprfRistretto.public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.public_key_new
+
+/-- info: 'rind.aarch64.OprfRistretto.voprf_blind_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.voprf_blind_new
+
+/-- info: 'rind.aarch64.OprfRistretto.voprf_blind_finalize_batch' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.voprf_blind_finalize_batch
+
+/-- info: 'rind.aarch64.OprfRistretto.voprf_blind_finalize' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfRistretto.voprf_blind_finalize
+
+/-- info: 'rind.aarch64.OprfP384.server_derive' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.server_derive
+
+/-- info: 'rind.aarch64.OprfP384.server_blind_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.server_blind_evaluate
+
+/-- info: 'rind.aarch64.OprfP384.server_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.server_evaluate
+
+/-- info: 'rind.aarch64.OprfP384.blind_finalize' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.blind_finalize
+
+/-- info: 'rind.aarch64.OprfP384.blind_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.blind_new
+
+/-- info: 'rind.aarch64.OprfP384.voprf_server_derive' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.voprf_server_derive
+
+/-- info: 'rind.aarch64.OprfP384.voprf_server_blind_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.voprf_server_blind_evaluate
+
+/-- info: 'rind.aarch64.OprfP384.voprf_server_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.voprf_server_evaluate
+
+/-- info: 'rind.aarch64.OprfP384.public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.public_key_new
+
+/-- info: 'rind.aarch64.OprfP384.voprf_blind_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.voprf_blind_new
+
+/-- info: 'rind.aarch64.OprfP384.voprf_blind_finalize_batch' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.voprf_blind_finalize_batch
+
+/-- info: 'rind.aarch64.OprfP384.voprf_blind_finalize' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.voprf_blind_finalize
+
+/-- info: 'rind.aarch64.OprfP256.server_derive' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.server_derive
+
+/-- info: 'rind.aarch64.OprfP256.server_blind_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.server_blind_evaluate
+
+/-- info: 'rind.aarch64.OprfP256.server_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.server_evaluate
+
+/-- info: 'rind.aarch64.OprfP256.blind_finalize' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.blind_finalize
+
+/-- info: 'rind.aarch64.OprfP256.blind_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.blind_new
+
+/-- info: 'rind.aarch64.OprfP256.voprf_server_derive' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.voprf_server_derive
+
+/-- info: 'rind.aarch64.OprfP256.voprf_server_blind_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.voprf_server_blind_evaluate
+
+/-- info: 'rind.aarch64.OprfP256.voprf_server_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.voprf_server_evaluate
+
+/-- info: 'rind.aarch64.OprfP256.public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.public_key_new
+
+/-- info: 'rind.aarch64.OprfP256.voprf_blind_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.voprf_blind_new
+
+/-- info: 'rind.aarch64.OprfP256.voprf_blind_finalize_batch' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.voprf_blind_finalize_batch
+
+/-- info: 'rind.aarch64.OprfP256.voprf_blind_finalize' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms OprfP256.voprf_blind_finalize
+
+/-- info: 'rind.aarch64.FrostP256.deal_with' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.deal_with
+
+/-- info: 'rind.aarch64.FrostP256.commit_with' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.commit_with
+
+/-- info: 'rind.aarch64.FrostP256.package_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.package_new
+
+/-- info: 'rind.aarch64.FrostP256.sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.sign
+
+/-- info: 'rind.aarch64.FrostP256.verify_share' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.verify_share
+
+/-- info: 'rind.aarch64.FrostP256.aggregate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.aggregate
+
+/-- info: 'rind.aarch64.FrostP256.verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.verify
+
+/-- info: 'rind.aarch64.FrostP256.public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.public_key_new
+
+/-- info: 'rind.aarch64.FrostP256.vss_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.vss_new
+
+/-- info: 'rind.aarch64.FrostP256.from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.from_scalar
+
+/-- info: 'rind.aarch64.FrostP256.commitments_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.commitments_new
+
+/-- info: 'rind.aarch64.FrostP256.share_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.share_new
+
+/-- info: 'rind.aarch64.FrostRistretto.deal_with' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.deal_with
+
+/-- info: 'rind.aarch64.FrostRistretto.commit_with' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.commit_with
+
+/-- info: 'rind.aarch64.FrostRistretto.package_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.package_new
+
+/-- info: 'rind.aarch64.FrostRistretto.sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.sign
+
+/-- info: 'rind.aarch64.FrostRistretto.verify_share' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.verify_share
+
+/-- info: 'rind.aarch64.FrostRistretto.aggregate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.aggregate
+
+/-- info: 'rind.aarch64.FrostRistretto.verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.verify
+
+/-- info: 'rind.aarch64.FrostRistretto.public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.public_key_new
+
+/-- info: 'rind.aarch64.FrostRistretto.vss_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.vss_new
+
+/-- info: 'rind.aarch64.FrostRistretto.from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.from_scalar
+
+/-- info: 'rind.aarch64.FrostRistretto.commitments_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.commitments_new
+
+/-- info: 'rind.aarch64.FrostRistretto.share_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.share_new
+
+/-- info: 'rind.aarch64.FrostEd25519.deal_with' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.deal_with
+
+/-- info: 'rind.aarch64.FrostEd25519.commit_with' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.commit_with
+
+/-- info: 'rind.aarch64.FrostEd25519.package_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.package_new
+
+/-- info: 'rind.aarch64.FrostEd25519.sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.sign
+
+/-- info: 'rind.aarch64.FrostEd25519.verify_share' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.verify_share
+
+/-- info: 'rind.aarch64.FrostEd25519.aggregate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.aggregate
+
+/-- info: 'rind.aarch64.FrostEd25519.verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_mul_p25519_spec,
+ bignum_neg_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.verify
+
+/-- info: 'rind.aarch64.FrostEd25519.public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.public_key_new
+
+/-- info: 'rind.aarch64.FrostEd25519.vss_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.vss_new
+
+/-- info: 'rind.aarch64.FrostEd25519.from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.from_scalar
+
+/-- info: 'rind.aarch64.FrostEd25519.commitments_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.commitments_new
+
+/-- info: 'rind.aarch64.FrostEd25519.share_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_nohw_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.share_new
 
 /-- info: 'rind.aarch64.sha256x4.block_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -1929,34 +3995,6 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms opens
 
-/-- info: 'rind.aarch64.seals_sve2' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_seal_sve2_spec] -/
-#guard_msgs in
-#print axioms seals_sve2
-
-/-- info: 'rind.aarch64.opens_sve2' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_open_sve2_spec] -/
-#guard_msgs in
-#print axioms opens_sve2
-
-/-- info: 'rind.aarch64.seals_neon' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_seal_neon_spec] -/
-#guard_msgs in
-#print axioms seals_neon
-
-/-- info: 'rind.aarch64.opens_neon' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_open_neon_spec] -/
-#guard_msgs in
-#print axioms opens_neon
-
 /-- info: 'rind.aarch64.chacha20_poly1305_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_new
@@ -2017,6 +4055,27 @@ A change here is a change to the trust base.
  vg_chacha20_poly1305_open_sve2_ct] -/
 #guard_msgs in
 #print axioms vg_chacha20_poly1305_open_sve2_ct
+
+/-- info: 'rind.aarch64.vg_aes_gcm_seal_with_powers_aes_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_aes_gcm_seal_with_powers_aes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_seal_with_powers_aes_ct
+
+/-- info: 'rind.aarch64.vg_aes_gcm_open_with_powers_aes_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_aes_gcm_open_with_powers_aes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_open_with_powers_aes_ct
+
+/-- info: 'rind.aarch64.vg_aes_gcm_store_powers_aes_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_aes_gcm_store_powers_aes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_store_powers_aes_ct
 
 /-- info: 'rind.spec.ristretto255.decode_with_invsqrt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

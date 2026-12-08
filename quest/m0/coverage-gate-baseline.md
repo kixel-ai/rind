@@ -26,4 +26,4 @@ Decided 2026-12-05 (maintainer, /quest-run): land [kixel-ai/rind#1168](https://g
 
 ## Related
 
-- [kixel-ai/rind#1582](https://github.com/kixel-ai/rind/issues/1582) - attributing a failing gate's gaps to PRs, so this doesn't pile up again
+- [A failing nightly coverage gate lists the PRs that may have lost coverage](/quest/m2/confidence/coverage-gate-blame.md) - attributing a failing gate's gaps to PRs, so this doesn't pile up again
