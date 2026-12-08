@@ -182,8 +182,9 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' \
     tools='cargo-vet' check
 # proofs/README.md's TCB & Axiom Ledger counts the axioms the Lean files
-# declare, and fails on a `sorry` or an axiom its groups do not name.
-module ledger '^(proofs/(README\.md|.*\.lean)$|AUDIT\.md$|admin/(ledger|prove)$)' \
+# declare, and fails on a `sorry` or an axiom its groups do not name. Check the
+# proof trees' module headers here too, without running Lake.
+module ledger '^(proofs/(README\.md|.*\.lean)$|AUDIT\.md$|admin/(ledger|lean-modules(-test)?|prove)$)' \
     tools='python3 git' check fix
 # An adapter's manifest holds both its version and its upstream requirement.
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
@@ -198,8 +199,8 @@ module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/semver\.sh$)' \
 # theirs in tests/upstream.rs (admin/adapter-api says why).
 module adapters '^(rind/(src/|Cargo\.toml$)|rind-(aws-lc-rs|ring|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls)/(src/|Cargo\.toml$|README\.md$)|Cargo\.lock$|flake\.(nix|lock)$|admin/adapter-api$)' \
     tools='cargo python3'
-module license '^(rind/src/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/scan-license$)' \
-    tools='cmp find grep' check fix
+module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
+    tools='cmp find grep python3' check fix
 # TESTING.md's table names every export, test, and vector file.
 module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' \
     tools='python3' check
@@ -440,6 +441,18 @@ names() {
     return 1
 }
 
+rs_packages() {
+    local select=()
+    [[ "$action" == ci ]] || select=(--no-dependents-on-low)
+    sh/select.sh "$changed" "$all" "${select[@]}"
+}
+
+rs_scope() {
+    if [[ "$action" == check && " $* " == *" -p rind "* ]]; then
+        python3 admin/test-scope args "$changed" "$merge_base"
+    fi
+}
+
 # One module's check or fix, run through `run`.
 step() {
     local listed=$logs/$2.files packages libs backends target targets
@@ -450,9 +463,8 @@ step() {
             # tests for the primitive families the diff touches
             # (admin/test-scope), leaving out the dependents then too; ci
             # runs every test.
-            local select=() rind='' rest=() scoped=() filter='' i
-            [[ "$action" == ci ]] || select=(--no-dependents-on-low)
-            mapfile -t packages < <(sh/select.sh "$changed" "$all" "${select[@]}")
+            local rind='' rest=() scoped=() filter='' i
+            mapfile -t packages < <(rs_packages)
             for ((i = 0; i < ${#packages[@]}; i++)); do
                 if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind ]]; then
                     rind=1
@@ -461,9 +473,7 @@ step() {
                     rest+=("${packages[i]}")
                 fi
             done
-            if [[ "$action" == check && -n "$rind" ]]; then
-                filter=$(python3 admin/test-scope args "$changed" "$merge_base") || return 1
-            fi
+            filter=$(rs_scope "${packages[@]}") || return 1
             # A change the map scopes alters no public signature, so rind's
             # dependents still compile against it, and rind's own tests, its
             # differential ones among them, cover what it does: only the
@@ -602,10 +612,20 @@ step() {
         check:scope)
             # Under the wrapper and warnings `rs` builds rind's tests with,
             # so the two share one build.
-            local RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS=deny
+            local RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS=deny filter
             RUSTC_WORKSPACE_WRAPPER=$(command -v clippy-driver)
             export RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS
-            run python3 admin/test-scope check
+            packages=(-p rind)
+            if [[ " ${selected[*]} " == *" rs "* ]]; then
+                mapfile -t packages < <(rs_packages)
+                filter=$(rs_scope "${packages[@]}") || return 1
+                # A scoped rs run selects only rind. A run that selects
+                # other crates cannot share rind's test build.
+                if [[ -n "$filter" ]] || ! names rind "${packages[@]}"; then
+                    packages=(-p rind)
+                fi
+            fi
+            run python3 admin/test-scope check "${packages[@]}"
             ;;
         fix:rs)
             mapfile -t packages < <(sh/select.sh "$changed" "$all")
@@ -821,12 +841,19 @@ step() {
             ;;
         check:adapters) run python3 admin/adapter-api ;;
         check:quest) run quest check ;;
-        check:license) run bash admin/scan-license ;;
+        check:license)
+            run bash admin/scan-license
+            run python3 admin/check-upstream-license
+            ;;
         fix:license) run bash admin/scan-license fix ;;
         check:testing) run python3 admin/testing ;;
         check:audit) run python3 admin/audit check ;;
         fix:audit) run python3 admin/audit fix ;;
-        check:ledger) run python3 admin/ledger check ;;
+        check:ledger)
+            run python3 admin/lean-modules
+            run python3 admin/lean-modules-test
+            run python3 admin/ledger check
+            ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
