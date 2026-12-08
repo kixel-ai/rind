@@ -106,7 +106,7 @@ PRs land on `main` through GitHub's merge queue, one PR at a time, as squash com
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 `queue-pr.yml`'s `pull_request_target` run reports the required `Queue build / Build` check as a skipped job on each push to or edit of a pull request, a fork's included, running `main`'s copy with read access only, without checking out the PR or starting a runner; a head pushed with a `GITHUB_TOKEN` starts no run, so edit its PR's title or body to report it, and GitHub starts no `pull_request_target` run for a fork branch named like a SHA, so open that PR again from another branch. `queue.yml` runs only for the merge group, so no pull request's run can hide the group's checks. The merge group runs `just ci` against the merge group's base on the self-hosted runner, and that job's own result decides the group, unless a fork PR pushed at the group's public commit reports its skipped contexts there: accepted, since a group holds only picked PRs (see `queue-pr.yml`).
 It runs the host's Rust tests and the quick repository lints (`CHECK_QUEUE` in `sh/dispatch.sh`). Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled. The rest of `rs` (the other targets' builds, rind's feature sets, the FIPS module unless its crates change, the doc tests, and the docs) and the slower `pr` modules run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
-Beside it, `Queue build / Build aarch64 Linux` runs the group's tests natively on aarch64, in a VM on the maintainer's Mac mini (`admin/mac-mini-runners`), and is reported as skipped on pull requests the same way; main's ruleset requires its context too, so it fails the group as `Build` does.
+Beside it, `Queue build / Build aarch64 Linux` runs the group's tests natively on aarch64, on the `public-linux-arm64` runner, a VM on the maintainer's Mac mini that kixel-ai's dotfiles sets up, and is reported as skipped on pull requests the same way; main's ruleset requires its context too, so it fails the group as `Build` does.
 These builds live in `.github/workflows/queue-build.yml`, which the merge group calls from `main`, so a PR's edit to it runs only after the PR lands.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
@@ -133,6 +133,11 @@ rind began as a fork of [ctz/graviola](https://github.com/ctz/graviola) and no l
 Report bugs in graviola or any other upstream rind imports, depends on, or works around as you find them, with the maintainer's OK on the text where [AGENTS.md](AGENTS.md#development) asks for it, and link each report from its `UPSTREAM.md` entry where it has one; never block on the fix.
 Report a vulnerability privately, through the upstream's security policy, and link it from `UPSTREAM.md` only once it is public.
 Each `Written for Graviola by ...` header is attribution; keep it on files that carry one.
+When copying code under narrower terms, put the upstream copyright notice and
+SPDX expression on each copy, including proof files that embed its instructions.
+Add the paths to [the license manifest](admin/upstream-licenses.toml) and put
+the same notices in any generator that writes them. `just check` and `just ci`
+check those declarations.
 
 When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.

@@ -708,4 +708,22 @@ theorem verify (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (hi : NoCurveIf
   intro r hr
   rw [hr, hvb, hs]
 
+/-- `Commitments::new`: participant `c.1`'s commitments `c`, if the bytes
+encode them, in the form `package_new` takes. -/
+theorem commitments_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (bytes : Slice U8) :
+    high.frost.Commitments.new { id := .Ed25519Sha512 } bytes ⦃ r =>
+      (∀ c, bytes.val = Frost.comBytes suite c → 0 < c.1 → c.1 < suite.order → c.2.1 ≠ 0 → c.2.2 ≠ 0 →
+        ∃ x, r = .Ok x ∧ ComRep suite .Ed25519Sha512 c x) ∧
+      (¬ Frost.ComOk suite bytes.val → ∃ e, r = .Err e) ⦄ :=
+  Frost.commitments_new_spec h (lawful h sha hmsm hmul) bytes rfl
+
+/-- `SignatureShare::new`: participant `i`'s share `z`, if the bytes encode
+it, in the form `verify_share` and `aggregate` take. -/
+theorem share_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (bytes : Slice U8) :
+    high.frost.SignatureShare.new { id := .Ed25519Sha512 } bytes ⦃ r =>
+      (∀ i z, bytes.val = suite.serializeScalar i ++ suite.serializeScalar z → 0 < i → i < suite.order →
+        z < suite.order → ∃ s, r = .Ok s ∧ SigShareRep suite .Ed25519Sha512 i z s) ∧
+      (¬ Frost.SigShareOk suite bytes.val → ∃ e, r = .Err e) ⦄ :=
+  Frost.share_new_spec h (lawful h sha hmsm hmul) bytes (Frost.scalar_from_bytes_isSome (lawful h sha hmsm hmul))
+
 end rind.x86_64.FrostEd25519
