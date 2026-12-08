@@ -1,7 +1,8 @@
 name: prove
 
-# Checks that the assembly rind imports is the object code its upstream's
-# proofs check, and rind's HOL Light proofs in `proofs/hol-light/`,
+# Checks that the assembly rind imports is the object code its proofs check,
+# rind's HOL Light proofs in `proofs/hol-light/`, and the routine proofs
+# rind's fork of s2n-bignum changes,
 # cosimulates rind's additions to s2n-bignum's x86 model against the runner's
 # CPU, cosimulates pyca/verified-garbage's models against the code rind takes
 # from it, checks that the NEON vectors the Lean proofs test their aarch64
@@ -45,9 +46,15 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/prove
+      - admin/lean-modules
       - admin/kernel-replay.lean
       - admin/prove-bytes
       - admin/apple-bytes
+      - admin/hol-axioms
+      - admin/hol-axioms.ml
+      - admin/hol-axioms.toml
+      - admin/test-hol-axioms
+      - admin/test-hol-axioms.lean
       - benchmarks/verified.toml
       - admin/simd-vectors.rs
       - admin/neon-vectors.rs
@@ -108,12 +115,32 @@ jobs:
           JOBS: ${{ inputs.jobs }}
 
   # Checks the bytes, which nothing caches, on every run: a release relies on
-  # them as on the proofs (sh/release-proved.sh). On a push to main it also
-  # computes the key of each cached HOL Light check, looking each up without
-  # downloading anything. The jobs below skip a check whose key main saved.
-  # The Lean proofs and the cosimulation compute their own key in their job:
-  # the cosimulation's depends on the runner's CPU, which checks the SHA
-  # extensions and, with AVX-512, the whole ZMM and opmask registers.
+  # them as on the proofs (sh/release-proved.sh). That includes regenerating
+  # the HOL Light-generated Lean axioms, whose statement program a hosted
+  # runner, having no artifact cache, compiles and runs cold each time: the
+  # whole step takes about 28 minutes on ubuntu-24.04. No job needs this one,
+  # so that time delays none of the proofs.
+  bytes:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Bytes
+        run: nix develop .#hol-light --command admin/prove bytes
+
+  # On a push to main, computes the key of each cached HOL Light check,
+  # looking each up without downloading anything. The jobs below skip a check
+  # whose key main saved. The Lean proofs and the cosimulation compute their
+  # own key in their job: the cosimulation's depends on the runner's CPU,
+  # which checks the SHA extensions and, with AVX-512, the whole ZMM and
+  # opmask registers.
   keys:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
@@ -132,9 +159,6 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/nix
-
-      - name: Bytes
-        run: nix develop .#hol-light --command admin/prove bytes
 
       - name: Keys
         id: keys
@@ -181,7 +205,7 @@ jobs:
   # it sits well above the target's measured time, with room for the proofs
   # queued next, and `admin/prove` prints each proof's time to show where it
   # goes. Each cached job runs unless `keys` found its key, even when `keys`
-  # failed, so the nightly checks the proofs whether or not the bytes match.
+  # failed.
   # No job shares a concurrency group with another run's, so no run on main is
   # ever cancelled and its conclusion is its proofs' result, which
   # sh/release-proved.sh reads. Two pushes that overlap and both lack a key
@@ -214,7 +238,8 @@ jobs:
   # rest took 2540 s there and 3363 s and 4541 s on GitHub's runners. The
   # ML-DSA pointwise product, added since, took 392 s alone on that machine,
   # so at up to 1.8 times as long the job can run about 230 minutes with the
-  # build.
+  # build. The fork's changed `mlkem_reduce` proof, which `admin/prove` runs
+  # before them, took 262 s on an AMD Ryzen 9 5900XT.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
