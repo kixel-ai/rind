@@ -138,10 +138,10 @@ fn mlkem768() -> u64 {
 /// Each key type's allocations per handshake over rind-rustls's default
 /// provider, which leads with X25519MLKEM768, less [`mlkem768`]'s.
 const EXPECTED: [(&str, u64); 4] = [
-    ("ecdsa-p256", 245),
-    ("ecdsa-p384", 249),
-    ("ecdsa-p521", 253),
-    ("ed25519", 245),
+    ("ecdsa-p256", 207),
+    ("ecdsa-p384", 211),
+    ("ecdsa-p521", 215),
+    ("ed25519", 207),
 ];
 
 #[test]
