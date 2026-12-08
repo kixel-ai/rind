@@ -37,9 +37,9 @@ export RUNNER_TEMP="$FIXTURE/run" GITHUB_OUTPUT="$FIXTURE/output"
 export CRATE_SUBJECTS="$RUNNER_TEMP/release-crates" CRATE_INDEX_DELAY=0
 
 archive() {
-    local name=$1 dirty=$2 digest
+    local name=$1 dirty=$2 commit=${3:-$RELEASE_COMMIT} digest
     mkdir -p "contents/$name-1.0.0"
-    jq -nc --arg sha1 "$RELEASE_COMMIT" --argjson dirty "$dirty" '{git: {$sha1, $dirty}}' \
+    jq -nc --arg sha1 "$commit" --argjson dirty "$dirty" '{git: {$sha1, $dirty}}' \
         >"contents/$name-1.0.0/.cargo_vcs_info.json"
     tar -czf "registry/$name-1.0.0.crate" -C contents "$name-1.0.0"
     cp "registry/$name-1.0.0.crate" packaged/
@@ -62,7 +62,7 @@ set -euo pipefail
 [[ "${GITHUB_TOKEN:-synthetic-app}" == synthetic-app && ! -v CARGO_REGISTRY_TOKEN && ! -v ACTIONS_ID_TOKEN_REQUEST_TOKEN ]]
 case "$1" in
     metadata)
-        jq -nc '{packages: [("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty","substituted","no-package") |
+        jq -nc '{packages: [("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty","substituted","no-package","no-archive","side") |
             {name: ., version: "1.0.0", publish: null}]}'
         ;;
     package | publish)
@@ -84,6 +84,8 @@ case "$1" in
                 echo 'error: injected package failure' >&2
                 exit 1
             fi
+            # Cargo reports success but leaves no archive to hash.
+            [[ "$name" != no-archive ]] || exit 0
             mkdir -p "$CARGO_TARGET_DIR/package"
             cp "$FIXTURE/packaged/$name-1.0.0.crate" "$CARGO_TARGET_DIR/package/"
             exit 0
@@ -208,6 +210,7 @@ yq -o=json . "$workflow" | jq -e '
 yq -o=json '.' "$attest_workflow" | jq -e '
     (.on | keys) == ["workflow_dispatch"] and (.jobs | keys) == ["attest"] and
     .jobs.attest.environment == "publish" and
+    any(.jobs.attest.steps[]; .with["fetch-depth"] == 0) and
     (.jobs.attest.if | contains("github.ref == \u0027refs/heads/main\u0027")) and
     ([.. | objects | select(has("predicate-type")) | .["predicate-type"]] ==
         ["https://github.com/kixel-ai/rind/attestations/crates-io-archive/v1"]) and
@@ -245,7 +248,7 @@ jq -e --arg run "$GITHUB_SHA" --arg commit "$RELEASE_COMMIT" '
 jq -e --arg commit "$RELEASE_COMMIT" '.buildDefinition.externalParameters.crateSources ==
     {"clean-1.0.0.crate": $commit}' "$RUNNER_TEMP/crate-provenance.json" >/dev/null
 
-for attempt in noop manual indexed-late wrong-digest missing dirty substituted no-package; do
+for attempt in noop manual indexed-late wrong-digest missing dirty substituted no-package no-archive; do
     rm -r -- "$RUNNER_TEMP"
     rm -f -- signer-input tagged
     status=0
@@ -253,6 +256,13 @@ for attempt in noop manual indexed-late wrong-digest missing dirty substituted n
     case "$attempt" in
         noop | manual) [[ "$status" == 0 && ! -e tagged ]] ;;
         indexed-late) [[ "$status" == 101 && ! -e tagged ]] ;;
+        # Without the packaged digest the wrapper refuses to upload at all.
+        no-package | no-archive)
+            [[ "$status" == 1 && ! -e tagged ]]
+            if grep -qx "$attempt" cargo-success; then exit 1; fi
+            if grep -qx completed=true "$GITHUB_OUTPUT"; then exit 1; fi
+            grep -Fq "could not hash the package for $attempt@1.0.0" "$attempt.log"
+            ;;
         *)
             [[ "$status" == 1 && "$(cat tagged)" == "$attempt" ]]
             grep -qx completed=true "$GITHUB_OUTPUT"
@@ -300,3 +310,15 @@ jq -e --arg run 'https://github.com/fixture/repo/actions/runs/100/attempts/2' \
         digest: {sha256: $sha}, verificationRun: $run}' "$RUNNER_TEMP/crate-verification.json" >/dev/null
 if CRATE=wrong-digest@1.0.0 run_attest_step 'Verify the published crate' 2>/dev/null; then exit 1; fi
 if CRATE=unknown@1.0.0 run_attest_step 'Verify the published crate' 2>/dev/null; then exit 1; fi
+
+# The recovery path vouches only for archives built from main's first-parent
+# history, not from a branch merely merged into it.
+ident=(-c user.name=Test -c user.email=test@example.com)
+side=$(git "${ident[@]}" commit-tree 'HEAD^{tree}' -p "$BEFORE" -m 'Side branch')
+git update-ref HEAD "$(git "${ident[@]}" commit-tree 'HEAD^{tree}' -p HEAD -p "$side" -m 'Merge side branch')"
+git merge-base --is-ancestor "$side" HEAD
+archive side false "$side"
+if CRATE=side@1.0.0 run_attest_step 'Verify the published crate' 2>side.log; then exit 1; fi
+grep -Fq "built from $side, which is not on main's first-parent history" side.log
+[[ ! -e "$RUNNER_TEMP/crates/side-1.0.0.crate" ]]
+CRATE=indexed-late@1.0.0 run_attest_step 'Verify the published crate'
