@@ -191,12 +191,14 @@ mod tests {
 
     // The scalar routine's proof assumes 8-byte-aligned input, so input at
     // every other offset is staged on the stack; all agree with the portable
-    // SHA-512.
+    // SHA-512. Under `admin/ctgrind`, which hides SHA3 so this routine runs,
+    // neither path may branch on or index by the input.
     #[test]
     fn nohw_any_alignment() {
-        let bytes: Vec<u8> = (0..3 * 128 + 8u32)
+        let mut bytes: Vec<u8> = (0..3 * 128 + 8u32)
             .map(|i| (i.wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect();
+        crate::low::ct::secret_slice(&mut bytes);
         for n in 1..=3 {
             for offset in 0..8 {
                 let blocks = &bytes[offset..offset + 128 * n];
@@ -208,6 +210,7 @@ mod tests {
                 crate::low::generic::sha512::sha512_compress_blocks(&mut want, blocks);
                 // SAFETY: `blocks` holds `n` whole blocks, at least one.
                 unsafe { compress_nohw(&mut got, blocks) };
+                let (got, want) = crate::low::ct::into_public((got, want));
                 assert_eq!(got, want, "{n} blocks at offset {offset}");
             }
         }
