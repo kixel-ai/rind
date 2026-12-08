@@ -28,7 +28,8 @@ are written.
 - 🛡️ **Verified, and more each release.** Machine-checked proofs cover
   AES-GCM, ChaCha20-Poly1305, SHA-2, SHA-3, HMAC, HKDF, X25519, Ed25519,
   P-256, P-384, ML-KEM, and ML-DSA end to end on some or all x86_64 and
-  aarch64 CPUs, and for ML-KEM some operations. rind's [Lean proofs][proofs] compose its Rust with
+  aarch64 CPUs, and for ML-KEM some operations; ML-KEM's and ML-DSA's assume
+  their sampling loops finish. rind's [Lean proofs][proofs] compose its Rust with
   s2n-bignum's and pyca/verified-garbage's proven assembly, as
   [Verified code][verified] lists.
 - 🦀 **No C toolchain.** rind's assembly lives in Rust source: no C
@@ -45,7 +46,9 @@ are written.
 Each row is an operation and each column a library, with one square per
 machine, from Haswell to Zen 5 and Arrow Lake, and Apple M4 and M5 Pro.
 Green is the fastest library on that machine or within 10% of it, red is
-over 8× slower, and a shield marks formally verified code.
+over 8× slower, and a shield marks a formal proof: with a check where it
+covers all the code (✓), a question mark where it rests on an assumption (?),
+and half filled where it covers only part (◐).
 [BENCHMARKS.md][benchmarks] has every time, build time, and binary size, and
 [Known gaps][gaps] says what closes each place another library leads.
 
@@ -54,7 +57,7 @@ over 8× slower, and a shield marks formally verified code.
 <!-- comparison: `admin/bench-report render` writes this table -->
 | Library | Build tools beyond rustc | Lacks, of the 24 algorithms benchmarked | Formally verified | Fastest, or within 10% |
 |---|---|---|---|---|
-| rind | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, ML-KEM (some CPUs), ML-DSA, OPRF (some CPUs), VRF (some CPUs, some operations); armv7: ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, X25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256 (some CPUs), P-384, RSA (some operations), ML-KEM (some CPUs, some operations), ML-DSA (some CPUs), OPRF (some CPUs), VRF (some CPUs, some operations)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [801 of its 838 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
+| rind | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, ML-KEM ? (some CPUs), ML-DSA ?, OPRF (some CPUs), VRF (some CPUs, some operations); armv7: ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, X25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256 (some CPUs), P-384, RSA (some operations), ML-KEM ? (some CPUs, some operations), ML-DSA ? (some CPUs), OPRF (some CPUs), VRF (some CPUs, some operations)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [801 of its 838 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
 | [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305 (aws-lc has it, through aws-lc-sys), X-Wing, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [157 of its 612 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
 | [ring](https://github.com/briansmith/ring) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, SHA-3, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [95 of its 401 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
 | [RustCrypto + dalek](https://github.com/RustCrypto) | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [50 of its 644 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |

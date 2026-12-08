@@ -52,6 +52,22 @@ fn same_key_and_cross_verification<P: Params>() {
                 .multipart_verify(&parts, &multi)
                 .unwrap();
             theirs.verifying_key().verify(&msg, &multi).unwrap();
+            // RustCrypto's one-shot signature verifies over rind's streamed
+            // hash however the message is split.
+            for cut in [0, 1, len / 2, len].into_iter().filter(|&c| c <= len) {
+                let parts: [&[u8]; 2] = [&msg[..cut], &msg[cut..]];
+                ours.verifying_key()
+                    .multipart_verify(&parts, &theirs_sig)
+                    .unwrap();
+            }
+            if len == 0 {
+                let none: [&[u8]; 0] = [];
+                let sig: Signature<P> = ours.try_multipart_sign(&none).unwrap();
+                theirs.verifying_key().verify(&[], &sig).unwrap();
+                ours.verifying_key()
+                    .multipart_verify(&none, &theirs_sig)
+                    .unwrap();
+            }
         }
     }
 }

@@ -72,9 +72,9 @@ them. Builds for `x86_64` macOS are untested.
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly (on Zen 4 from 800 bytes sealing and 512 opening, below which aws-lc's is faster), RSA-2048 and 4096 signing and
   the public operation of 2048-, 3072-, and 4096-bit moduli with
-  e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too with `avx512fp16`, as on Intel's
-  since Sapphire Rapids, and aws-lc's dual AVX-512 RSAZ without it, as
-  for the 3969- to 4032-bit keys VG's CRT does not take. On AMD's Zen 5,
+  e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too,
+  and aws-lc's dual AVX-512 RSAZ for the 2945- to 3008-bit and 3969- to
+  4032-bit keys VG's CRT does not take. On AMD's Zen 5,
   AES-GCM seals and opens of 9 KB or more run [verified-garbage]'s AVX-512
   assembly, which is slower on Intel's cores and for shorter messages. With
   `avx512fp16` and `avx512vl`, HMAC-SHA384 and HMAC-SHA512 key setup runs

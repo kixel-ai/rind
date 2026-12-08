@@ -2,7 +2,7 @@
 """Times rind and the libraries it is compared with on the report's hosts.
 
 Usage:
-  admin/bench-report collect [--commit REV] [--host NAME]... [--out DIR]
+  admin/bench-report collect [--commit REV] [--host NAME]... [--out DIR] [--match REGEX]
   admin/bench-report weekly
   admin/bench-report render [--from DIR] [--check]
   admin/bench-report gate DIR [--previous DIR]
@@ -22,8 +22,12 @@ times in a pass each, see reservation(); on macOS the fastest cores, which
 the run frees by moving its user's other processes into the background band,
 see background_others(). It runs here for the host this is, and over ssh for the
 others. A host that is busy, unreachable, or fails is recorded and skipped,
-never measured. DIR (default `.tmp/bench-report/<commit>`) gets one
+never measured. DIR (default `.tmp/bench-report/<commit>`, with `-match`
+appended under `--match`) gets one
 `<host>.json` per host, with its CPU, OS, toolchain, and library versions.
+`--match` times only the rows whose ID REGEX matches, and no build cost, to
+refresh a few operations' numbers for `summary`; `render` refuses to import
+such a partial collection, since it would replace the host's other rows.
 
 `weekly` saves the latest weekly `bench` run's results on main, with gh, as
 the report's CPU tiers, and that run's measure of rind's bytes in
@@ -503,7 +507,9 @@ def swole_times(path):
     # With a base, the base's sample comes first; the run's own is last.
     times = []
     for name, measures in samples[-1]["metrics"].items():
-        (measure,) = [m for m in measures if m.startswith("time (")]
+        # swole names a row that returns its own duration, as the threaded
+        # handshakes do, `own time`.
+        (measure,) = [m for m in measures if m.startswith(("time (", "own time ("))]
         times.append({"id": bench_id(name), "ns": measures[measure]["value"]})
     return times
 
@@ -1141,9 +1147,13 @@ def run(args):
         cargo,
         env,
         bench_args,
-        match=lambda i: operation_of(i) and not (reserved and EVERY_CPU.match(i)),
+        match=lambda i: operation_of(i)
+        and not (reserved and EVERY_CPU.match(i))
+        and not (args.match and not re.search(args.match, i)),
         timed=True,
     )
+    if not names:
+        fail(f"{args.host}: no report row matches {args.match!r}")
     # Beside the result, in this collection's own copy, since another may
     # share the target directory.
     listed = os.path.join(os.path.dirname(os.path.abspath(args.out)), "bench-report.benchmarks")
@@ -1235,7 +1245,9 @@ def run(args):
         **({"e_cores": timings[1]} if len(timings) > 1 else {}),
         # A cold build's wall time on a host other work keeps busy measures
         # that work, so only dedicated hosts measure build cost.
-        **({} if reserved else {"build_cost": build_cost(env, args.jobs, result["refused"])}),
+        # A partial run measures none, since it is no report refresh.
+        **({"match": args.match} if args.match else {}),
+        **({} if reserved or args.match else {"build_cost": build_cost(env, args.jobs, result["refused"])}),
     )
 
 
@@ -1305,7 +1317,7 @@ def host_script(host, work, cmd):
     return lock + f"trap 'rm -rf {w}' EXIT\n" + script
 
 
-def collect_host(host, commit, out_dir):
+def collect_host(host, commit, out_dir, match):
     out = os.path.join(out_dir, f"{host}.json")
     work = os.path.join(ROOT, ".tmp", "bench-report", "host") if is_local(host) else REMOTE_DIR
     q = shlex.quote
@@ -1328,6 +1340,9 @@ def collect_host(host, commit, out_dir):
         f"--host {q(host)} --commit {q(commit)} --jobs {HOSTS[host]['jobs']} "
         f"--target-dir ../target --out result.json"
     )
+    if match:
+        cmd += f" --match {q(match)}"
+
     # A revision older than the reservation takes its own idle-check path, and
     # one older than macOS's reserves only on Linux.
     runner = output(["git", "-C", ROOT, "show", f"{commit}:admin/bench-report"])
@@ -1369,11 +1384,13 @@ def collect(args):
     for host in hosts:
         if host not in HOSTS:
             fail(f"unknown host {host}; known: {', '.join(HOSTS)}")
-    out_dir = args.out or os.path.join(ROOT, ".tmp", "bench-report", commit[:12])
+    # A partial collection keeps its own directory, so it never replaces a full one's hosts.
+    default = commit[:12] + ("-match" if args.match else "")
+    out_dir = args.out or os.path.join(ROOT, ".tmp", "bench-report", default)
     os.makedirs(out_dir, exist_ok=True)
     # One host at a time, so no run shares a machine or a network with another.
     for host in hosts:
-        collect_host(host, commit, out_dir)
+        collect_host(host, commit, out_dir, args.match)
     print(out_dir)
 
 
@@ -1824,15 +1841,42 @@ def host_os(host):
     return "macos" if host["os"].startswith("macOS") else "linux"
 
 
+# Each mark a proof entry's `status` earns, strongest first: its glyph, and
+# what it means in a few words, for tooltips and accessible labels.
+MARKS = {
+    "full": ("✓", "fully proven"),
+    "assumed": ("?", "proven under an assumption"),
+    "partial": ("◐", "partly proven"),
+}
+
+
+def status_of(entry):
+    return entry.get("status", "full")
+
+
+def mark_of(entry):
+    """An entry's glyph."""
+    return MARKS[status_of(entry)][0]
+
+
+def mark_label(entry):
+    """An entry's glyph and meaning, as a tooltip or accessible label says it."""
+    glyph, meaning = MARKS[status_of(entry)]
+    return f"{glyph} {meaning}"
+
+
 def load_verified(path=VERIFIED):
-    """The table of verified code, refusing an entry that names nothing."""
+    """The table of verified code, refusing an entry that names nothing, or
+    one marked short of a ✓ without saying why."""
     with open(path, "rb") as f:
         entries = tomllib.load(f).get("verified", [])
     rows = [row_name(op) for op in OPERATIONS]
-    # The weekly-only SHA-256 update rows use CHUNKS in rind-bench/benches/sha2.rs.
+    # The weekly-only SHA-256 update rows use CHUNKS in rind-bench/benches/sha2.rs,
+    # and the SHA-1 rows HASH_SIZES in rind-bench/benches/sha1.rs.
     rows.extend(["sha256-updates/1B", "sha256-updates/16B"])
+    rows.extend(f"sha1/{size}" for size in ["32B", "64B", "1200B", "1350B", "8KB", "16KB"])
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "since"}
+    optional = {"arch", "cpu", "os", "since", "status", "note", "revision"}
     for i, e in enumerate(entries, 1):
         where = f"{os.path.relpath(path, ROOT)}: entry {i}"
         if set(e) - required - optional:
@@ -1857,6 +1901,12 @@ def load_verified(path=VERIFIED):
             fail(f"{where}: the link is not https")
         if "since" in e and not _git_commit(e["since"]):
             fail(f"{where}: since {e['since']} is no commit this checkout has; fetch its full history")
+        if status_of(e) not in MARKS:
+            fail(f"{where}: unknown status {e['status']}")
+        if ("note" in e) != (status_of(e) != "full"):
+            fail(f"{where}: a note says why an entry falls short of a ✓, so only a status other than full takes one")
+        if "note" in e and not e["note"].strip():
+            fail(f"{where}: the note is blank")
     return entries
 
 
@@ -1888,13 +1938,16 @@ def measured_since(since, commit):
 
 def proof_for(verified, library, row, host, any_os=False):
     """The entry that verifies a library's code for an operation on a host,
-    or with `any_os`, on the same CPU under any OS."""
+    or with `any_os`, on the same CPU under any OS: of those that match, the
+    first with the strongest mark, so a partial entry can cover every CPU
+    while a full one covers those it holds on."""
     cpuid = host.get("rind_cpu", {}).get("cpuid", {})
     # Reports from before the Coffee Lake U0 gate measured the old dispatch.
     cpuid = {"coffee_lake_u0": 0} | cpuid
     # Reports from before rind-cpuid read `zen3` lack it; an Intel CPU is none.
     if cpuid.get("intel") == 1:
         cpuid = {"zen3": 0} | cpuid
+    best = None
     for e in verified:
         if e["library"] != library or e.get("arch", host_arch(host)) != host_arch(host):
             continue
@@ -1905,10 +1958,15 @@ def proof_for(verified, library, row, host, any_os=False):
         # A result measured before the code the proof covers ran other code.
         if "since" in e and not measured_since(e["since"], host.get("commit", "")):
             continue
+        # A proof audited at one revision says nothing of another a host times.
+        versions = host.get("libraries", {}).get(library, {}).values()
+        if "revision" in e and any(f"({e['revision']}" not in v for v in versions):
+            continue
         # A DIT-per-call row runs the same code as the row it repeats.
         if any(fnmatch.fnmatchcase(row.removeprefix(DIT_PER_CALL), p) for p in e["operations"]):
-            return e
-    return None
+            if best is None or list(MARKS).index(status_of(e)) < list(MARKS).index(status_of(best)):
+                best = e
+    return best
 
 
 def load_hosts(directory):
@@ -2226,15 +2284,36 @@ class Svg:
         else:
             self.items.append(f"<rect {attrs}/>")
 
-    def verified(self, x, y, size, fill):
-        """The verified mark, a shield with a check, drawn over a square of
-        this fill. It lets the pointer through to the square's tooltip."""
+    def mark(self, x, y, size, fill, status, labelled=False):
+        """A proof's mark drawn over a square of this fill, a shield: whole
+        with a check for a full proof, whole with a question mark for one
+        under an assumption, and half filled for a partial one. It lets the
+        pointer through to the square's tooltip, which names the mark, so only
+        the legend's, `labelled`, carry their meaning themselves."""
         ink = ink_on(fill)
+        shield = "M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z"
+        glyph, meaning = MARKS[status]
+        if status == "full":
+            body = (
+                f'<path d="{shield}" fill="{ink}"/>'
+                f'<path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="{fill}" stroke-width="1.6" '
+                'stroke-linecap="round" stroke-linejoin="round"/>'
+            )
+        elif status == "assumed":
+            body = (
+                f'<path d="{shield}" fill="{ink}"/>'
+                f'<path d="M4.4 4.7 C4.4 2.4 7.6 2.4 7.6 4.5 C7.6 5.9 6 5.9 6 7.3" fill="none" stroke="{fill}" '
+                'stroke-width="1.5" stroke-linecap="round"/>'
+                f'<circle cx="6" cy="9.3" r="0.85" fill="{fill}"/>'
+            )
+        else:
+            body = (
+                f'<path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="{ink}"/>'
+                f'<path d="{shield}" fill="none" stroke="{ink}" stroke-width="1.1" stroke-linejoin="round"/>'
+            )
+        label = f' role="img" aria-label="{esc(meaning)}"><title>{esc(f"{glyph} {meaning}")}</title>' if labelled else ">"
         self.items.append(
-            f'<g transform="translate({x:.1f} {y:.1f}) scale({size / 12:.3f})" pointer-events="none">'
-            f'<path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="{ink}"/>'
-            f'<path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="{fill}" stroke-width="1.6" '
-            'stroke-linecap="round" stroke-linejoin="round"/></g>'
+            f'<g transform="translate({x:.1f} {y:.1f}) scale({size / 12:.3f})" pointer-events="none"{label}{body}</g>'
         )
 
     def line(self, x1, y1, x2, y2, color="rule"):
@@ -2256,15 +2335,17 @@ class Svg:
 
 
 def speed_legend(svg, x, y):
-    """The speed bins' swatches in one row, then the verified mark."""
+    """The speed bins' swatches in one row, then each proof's mark."""
     for i, name in enumerate(SPEED_LABELS):
         svg.rect(x, y - 10, 12, 12, svg.theme["speed"][i])
         svg.text(x + 16, y, name, size=11, color="muted")
         x += 16 + text_width(name, 11) + 12
-    svg.rect(x, y - 10, 12, 12, svg.theme["speed"][0])
-    svg.verified(x + 1, y - 9, 10, svg.theme["speed"][0])
-    svg.text(x + 16, y, "formally verified", size=11, color="muted")
-    return x + 16 + text_width("formally verified", 11) + 12
+    for status, (_, meaning) in MARKS.items():
+        svg.rect(x, y - 10, 12, 12, svg.theme["speed"][0])
+        svg.mark(x + 1, y - 9, 10, svg.theme["speed"][0], status, labelled=True)
+        svg.text(x + 16, y, meaning, size=11, color="muted")
+        x += 16 + text_width(meaning, 11) + 12
+    return x
 
 
 SQUARE = 14
@@ -2357,10 +2438,12 @@ def overview_svg(hosts, verified, theme):
                     proof = proof_for(verified, lib, row, hosts[name])
                     title = f"{label(row)}, {COLUMNS[lib]} on {name}: {human(libs[lib])}, {ratio:.2f}× the fastest"
                     if proof:
-                        title += f"; verified: {proof['proof']}"
+                        title += f"; {mark_label(proof)}: {proof['proof']}"
+                        if "note" in proof:
+                            title += f" ({proof['note']})"
                     svg.rect(sx, y + 3, SQUARE, SQUARE, fill, title)
                     if proof:
-                        svg.verified(sx + 1.5, y + 4.5, SQUARE - 3, fill)
+                        svg.mark(sx + 1.5, y + 4.5, SQUARE - 3, fill, status_of(proof))
             y += ROW
     return svg.render(width, y + 12, "Time over the fastest library's, by operation, library, and host")
 
@@ -2419,15 +2502,19 @@ def measured(host):
     return f"{host['started'][:10]} at {commit_link(host['commit'])}{noisy}"
 
 
-# What a ✓ means, which the report and the site's verified page both state.
+# What each mark means, which the report and the site's verified page both state.
 VERIFIED_RULE = (
     "A ✓ means a published, machine-checked proof shows that all the code computing the operation, as "
     "that library runs it on that host, gives the specified result for every input: the cipher and its "
     "mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, "
     "and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the "
     "message hash a signature takes are left out, but not parsing a DER key container or decoding a DER "
-    "signature. Proofs of "
-    "memory safety alone, or of only some of the code, earn no ✓."
+    "signature. A ? means such a proof rests on an assumption it states and no proof discharges, such as a "
+    "precondition of an imported theorem that no proof shows every call meets. A ◐ means a published proof "
+    "covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or "
+    "proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety "
+    "alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. Each ? and ◐ "
+    "says why it falls short of a ✓."
 )
 
 
@@ -2475,8 +2562,8 @@ def host_table(host, verified):
             if lib not in libs:
                 cells.append("-")
                 continue
-            check = " ✓" if proof_for(verified, lib, row, host) else ""
-            cells.append(f"{human(libs[lib])}{check}")
+            proof = proof_for(verified, lib, row, host)
+            cells.append(f"{human(libs[lib])}{f' {mark_of(proof)}' if proof else ''}")
         lines.append(f"| {label(row)} | " + " | ".join(cells) + " |")
     return lines
 
@@ -2542,10 +2629,12 @@ def comparison_table(hosts, verified):
         ]
         # Each verified algorithm by architecture, marked when only some of
         # that architecture's CPUs run the proven code of one of its
-        # operations, or the proofs cover only some of its benchmarked ones.
+        # operations, or the proofs cover only some of its benchmarked ones,
+        # from its full proofs, or with a ? from those under an assumption
+        # where it has no full one. A partial proof verifies no algorithm.
         proven = {}
         for e in verified:
-            if e["library"] != lib:
+            if e["library"] != lib or status_of(e) == "partial":
                 continue
             covered = {r for p in e["operations"] for r in fnmatch.filter(rows, p) if r in algorithm}
             # An entry with no arch runs the same code on every one.
@@ -2553,21 +2642,24 @@ def comparison_table(hosts, verified):
             everywhere = not (e.get("cpu") or e.get("os"))
             for row in covered:
                 # Each row, and whether some proof of it runs on every CPU.
-                ops = proven.setdefault(arch, {}).setdefault(algorithm[row], {})
+                ops = proven.setdefault(arch, {}).setdefault(algorithm[row], {}).setdefault(status_of(e), {})
                 ops[row] = ops.get(row, False) or everywhere
         order = [name for name, _ in ALGORITHMS]
 
-        def limits(name, ops):
+        def shown(name, by_status):
+            status = "full" if "full" in by_status else "assumed"
+            ops = by_status[status]
             some = ["some CPUs"] if not all(ops.values()) else []
             if any(algorithm[r] == name and r not in ops for r in algorithm):
                 some.append("some operations")
-            return f" ({', '.join(some)})" if some else ""
+            mark = "" if status == "full" else f" {MARKS[status][0]}"
+            return name + mark + (f" ({', '.join(some)})" if some else "")
 
         arches = [
             f"{arch}: "
             + ", ".join(
-                name + limits(name, ops)
-                for name, ops in sorted(proven[arch].items(), key=lambda item: order.index(item[0]))
+                shown(name, by_status)
+                for name, by_status in sorted(proven[arch].items(), key=lambda item: order.index(item[0]))
             )
             for arch in sorted(proven, key=lambda arch: (arch != "all", arch))
         ]
@@ -2781,6 +2873,8 @@ def site_data(hosts, tiers, verified, gaps):
         "schema": 1,
         "slower": SLOWER,
         "rule": VERIFIED_RULE,
+        # Each proof's mark by its status, strongest first.
+        "marks": {status: {"glyph": glyph, "meaning": meaning} for status, (glyph, meaning) in MARKS.items()},
         "bins": [
             {"to": edge, "label": text, "color": color}
             for edge, text, color in zip(SPEED_BINS + [None], SPEED_LABELS, SPEED)
@@ -2801,6 +2895,8 @@ def site_data(hosts, tiers, verified, gaps):
                 "operations": e["operations"],
                 "platform": platform_of(e),
                 **({"os": e["os"]} if "os" in e else {}),
+                "status": status_of(e),
+                **({"note": e["note"]} if "note" in e else {}),
                 "proof": e["proof"],
                 "link": e["link"],
             }
@@ -2939,7 +3035,8 @@ def report(hosts, tiers, verified, gaps, sizes=None):
         "",
         f"How long rind and the usual Rust crypto libraries take for the same operations, on {count} "
         f"machine{'' if len(shown) == 1 else 's'}, and what each costs to build. Every library runs its native "
-        "path on each host. A ✓ marks an operation whose whole computation a published formal proof covers, as "
+        "path on each host. A ✓ marks an operation whose whole computation a published formal proof covers, a ? "
+        "one whose proof rests on an assumption, and a ◐ one a proof covers only part of, as "
         "[Verified code](#verified-code) lists.",
         "",
         "## Hosts",
@@ -2968,7 +3065,8 @@ def report(hosts, tiers, verified, gaps, sizes=None):
             "",
             "Each row is one operation and each column one library. Each cell holds a square per host, colored "
             "by that library's time over the fastest library's on the same host, as the legend shows. A shield in "
-            "a square marks verified code. Each square's tooltip, in the SVG opened on its own, gives its time; "
+            "a square marks a proof: whole with a check where it covers all the code (✓), with a question mark "
+            "where it rests on an assumption (?), and half filled where it covers only part (◐). Each square's tooltip, in the SVG opened on its own, gives its time; "
             "the tables below each host give them all. A library with no square doesn't offer the operation, or "
             "the host didn't time it, as its section says.",
             "",
@@ -2981,7 +3079,11 @@ def report(hosts, tiers, verified, gaps, sizes=None):
             "Over rustls's aws-lc-rs provider it makes 214 through Rust's allocator and about 90 more in AWS-LC's C "
             "code, which only a process-wide count such as valgrind's sees (2026-11-13).",
             "",
-            *picture("overview", "Time over the fastest library's, by operation, library, and host"),
+            *picture(
+                "overview",
+                "Time over the fastest library's, by operation, library, and host, with each proof's mark: "
+                + ", ".join(f"{glyph} {meaning}" for glyph, meaning in MARKS.values()),
+            ),
             "",
         ]
         for theme, suffix in (("light", ""), ("dark", "-dark")):
@@ -3119,12 +3221,16 @@ def report(hosts, tiers, verified, gaps, sizes=None):
         "",
         f"{VERIFIED_RULE} `benchmarks/verified.toml` holds this table.",
         "",
-        "| Library | Operations | Platform | Proof |",
-        "|---|---|---|---|",
+        "| Mark | Library | Operations | Platform | Proof |",
+        "|---|---|---|---|---|",
     ]
     for e in verified:
         ops = ", ".join(f"`{p}`" for p in e["operations"])
-        md.append(f"| {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [{e['proof']}]({e['link']}) |")
+        note = f" Not a ✓: {cell_text(e['note'])}" if "note" in e else ""
+        md.append(
+            f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} "
+            f"| [{cell_text(e['proof'])}]({e['link']}).{note} |"
+        )
     md += [
         "",
         "## Updating this report",
@@ -3155,7 +3261,7 @@ def report(hosts, tiers, verified, gaps, sizes=None):
 
 def import_hosts(directory):
     """Copies a collection's measured hosts into the report's data."""
-    os.makedirs(DATA_DIR, exist_ok=True)
+    measured = []
     for name in HOSTS:
         path = os.path.join(directory, f"{name}.json")
         if not os.path.exists(path):
@@ -3165,6 +3271,12 @@ def import_hosts(directory):
         if host["status"] != "ok":
             print(f"bench-report: {name}: not imported, {host['status']}: {host['reason']}", file=sys.stderr)
             continue
+        if "match" in host:
+            fail(f"{path} times only the rows matching {host['match']!r}, so it cannot replace the host's data")
+        measured.append((name, path))
+    # Only once every host passes, so a refused collection changes nothing.
+    os.makedirs(DATA_DIR, exist_ok=True)
+    for name, path in measured:
         shutil.copy(path, os.path.join(DATA_DIR, f"{name}.json"))
 
 
@@ -3392,6 +3504,7 @@ def main():
     p.add_argument("--commit", default="HEAD", help="the commit to measure (default HEAD)")
     p.add_argument("--host", action="append", help="a host to measure (default: all, in order)")
     p.add_argument("--out", help="the results directory (default .tmp/bench-report/<commit>)")
+    p.add_argument("--match", metavar="REGEX", help="time only the rows whose ID this matches, for summary")
     p.set_defaults(func=collect)
 
     p = sub.add_parser("summary", help="print a collection's rind-versus-fastest table")
@@ -3427,6 +3540,7 @@ def main():
     p.add_argument("--target-dir", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--reserve", action="store_true", help="time the benchmarks on cores reserved for them")
+    p.add_argument("--match", metavar="REGEX", help="time only the rows whose ID this matches")
     p.set_defaults(func=run)
 
     p = sub.add_parser("demote", help="run's macOS helper: keep other work in the background band")
