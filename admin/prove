@@ -1766,9 +1766,11 @@ bytes() {
 }
 # Before the first check, so a missing token fails a run at once, but only
 # for the checks that translate, and `bytes`, whose generated axioms' HOL
-# Light statements are cached alike.
+# Light statements are cached alike. A scoped `lean` reads it once it knows
+# it translates something.
 case $only in
-'' | bytes | dalek | lean) artifact_cache ;;
+'' | bytes | dalek) artifact_cache ;;
+lean) [[ ${#modules[@]} -gt 0 ]] || artifact_cache ;;
 esac
 if [[ -z $only || $only == bytes ]]; then
     bytes
@@ -2834,7 +2836,7 @@ reaches_generated() {
         [[ -n ${committed[$path]:-} && -f $path ]] || return 0
         while read -r dep; do
             stack+=("$dep")
-        done < <(sed -nE 's/^(public +)?(meta +)?import +([A-Za-z0-9_.]+).*/\3/p' "$path")
+        done < <(sed -nE 's/^(public +)?(meta +)?import +(all +)?([A-Za-z0-9_.]+).*/\4/p' "$path")
     done
     return 1
 }
@@ -2880,9 +2882,12 @@ if [[ ${#modules[@]} -gt 0 ]]; then
     done
     translated=("${selected[@]}")
     echo "admin/prove: building ${modules[*]}, translating ${translated[*]:-nothing}" >&2
+    [[ ${#translated[@]} -eq 0 ]] || artifact_cache
 fi
+# A full run translates every family, so a new one missing from the list
+# above is still translated; the list selects only for a scoped run.
 translates() {
-    [[ " ${translated[*]} " == *" $1 "* ]]
+    [[ ${#modules[@]} -eq 0 || " ${translated[*]} " == *" $1 "* ]]
 }
 
 # The AVX2 compression model calls the translated arithmetic helpers.
@@ -3412,7 +3417,7 @@ for file in "${mlkem_copies[@]}"; do
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 mlkem_copies=("${mlkem_copies[@]/#/proofs/Rind/Aarch64/}")
-if grep -n 'h8x\|Probes8x\|Sample8x' "${mlkem_copies[@]/%/.lean}" >&2; then
+if translates Aarch64 && grep -n 'h8x\|Probes8x\|Sample8x' "${mlkem_copies[@]/%/.lean}" >&2; then
     echo "admin/prove: aarch64's ML-KEM copies still name x86_64's eight-way sampler" >&2
     exit 1
 fi
