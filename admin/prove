@@ -1900,11 +1900,12 @@ kem_items() {
 check_quote X86_64/KemModel kem_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
-funs_external_items() {
+aarch64_funs_external_items() {
     items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
     items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 }
-check_quote Aarch64/FunsExternal funs_external_items
+check_quote Aarch64/FunsExternal aarch64_funs_external_items
 sha256x4_items() {
     items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
@@ -1920,6 +1921,37 @@ mldsa_params_items() {
 check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
+# SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
+# `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
+slhdsa_params_items() {
+    items rind/src/mid/slhdsa.rs 'pub trait Params:' 'macro_rules! params {' 'params! {'
+    items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
+}
+check_quote X86_64/SlhDsaApi slhdsa_params_items
+# SLH-DSA's multilane glue, whose function pointers and lane borrows Aeneas
+# cannot translate: `shake256_xn`'s batches and four-state fallback, which
+# both targets share, then each target's SHAKE256 kernels and eight-way
+# SHA-256 entry point.
+check_quote X86_64/SlhDsaShake items rind/src/mid/sha3.rs 'type Kernel<' 'fn batch<' 'fn shake256_x4<' \
+    'pub(crate) fn shake256_xn<'
+slhdsa_glue_x86_64_items() {
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak4x_shake256<'
+    items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'pub(crate) fn sha3_keccak4x_shake256<'
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_shake256<'
+    items rind/src/low/x86_64/sha3_keccak8_f1600.rs 'pub(crate) fn sha3_keccak8x_shake256<'
+    items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
+    items rind/src/low/x86_64/sha256x8.rs 'fn finish_avx2(' 'fn sha256_compress_x8_avx2(' \
+        'pub(crate) fn sha256_finish_x8('
+}
+check_quote X86_64/SlhDsaGlue slhdsa_glue_x86_64_items
+slhdsa_glue_aarch64_items() {
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak4x_shake256<' \
+        'pub(crate) fn sha3_keccak8x_shake256<'
+    items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
+    items rind/src/low/aarch64/sha256x8.rs 'fn finish_neon(' 'fn finish_group(' 'const WIDTH:' \
+        'const SERIAL:' 'fn finish(' 'pub(crate) fn sha256_finish_x8('
+}
+check_quote Aarch64/SlhDsaGlue slhdsa_glue_aarch64_items
 check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
     'const fn u32_slice_to_uint32x4_t('
 aarch64_aes_gcm_items() {
@@ -1953,6 +1985,7 @@ funs_external_items() {
     items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
     items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 }
 check_quote X86_64/FunsExternal funs_external_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
@@ -2006,14 +2039,13 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
 argon2_items() {
-    items rind/src/mid/argon2.rs 'const SYNC_POINTS:' '    let lanes = cost.lanes as usize;' \
-        '    let geometry = Geometry::new(cost);' '    let mut memory = Memory::new(' \
-        '    for lane in 0..cost.lanes {' '    for pass in 0..cost.passes {' '    fn fill_segment('
-    items rind/src/low/generic/argon2.rs 'pub(crate) struct Argon2Memory {' \
+    items rind/src/mid/argon2.rs 'pub(crate) fn argon2id('
+    items rind/src/low/generic/argon2.rs 'impl Argon2Kernel {' 'pub(crate) struct Argon2Memory {' \
         '    pub(crate) fn new(lanes:' '    pub(crate) fn push(' '    pub(crate) fn block(' \
         '    pub(crate) fn compress('
+    items rind/src/mid/argon2.rs 'fn seed_block('
 }
-check_quote Argon2/Memory argon2_items
+check_quote Argon2/FunsExternal argon2_items
 check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
@@ -2441,12 +2473,15 @@ rsa=(
     --opaque 'crate::high::rsa::_::to_pkcs1_der'
     --include crate::low::posint
 )
-# SLH-DSA's key generation, signing, and verification, generic over the
-# parameter set as ML-DSA's are, down to the single-state SHA-2 and SHAKE
-# sponges and the eight-way SHA-256 dispatch in `low`. The multi-way SHAKE
-# glue, `mid::sha3::shake256_xn`, picks a kernel through a function pointer,
-# which Aeneas cannot translate, so it is opaque.
+# SLH-DSA's key generation, signing, and verification, from the signature
+# API and generic over the parameter set as ML-DSA's are, down to the
+# single-state SHA-2 and SHAKE sponges and the eight-way SHA-256 dispatch in
+# `low`. The multi-way SHAKE glue, `mid::sha3::shake256_xn`, picks a kernel
+# through a function pointer, which Aeneas cannot translate, so it is opaque.
 slhdsa=(
+    --start-from crate::high::signature::slh_dsa::PublicKey::verify
+    --start-from crate::high::signature::slh_dsa::KeyPair::generate
+    --start-from crate::high::signature::slh_dsa::KeyPair::sign
     --start-from crate::mid::slhdsa::verify
     --start-from crate::mid::slhdsa::KeyPair::from_seeds
     --start-from crate::mid::slhdsa::KeyPair::from_secret_key
@@ -2747,8 +2782,32 @@ extract_der() {
     done
 }
 
-# Argon2id's parameter validation and pure indexing have one proof. First
-# check both 64-bit targets give the same Lean translation.
+# Argon2id's parameter validation, indexing, and memory traversal have one
+# proof, over `Rind/Argon2/FunsExternal.lean`'s models of the memory, the
+# compression kernel, and the seed hash. Each target names its kernel type
+# after its own module, so both translations call it `low.Argon2Kernel`, as
+# `crate::low` does. Aeneas then wraps a renamed binder list differently, so
+# `argon2_canonical` joins each `def`'s header up to its `:=`, where Lean's
+# layout means nothing, and the translations must agree byte for byte after
+# that, every body's layout included. A header that never reaches its `:=`
+# fails rather than dropping the rest of the file from the comparison.
+argon2_canonical() {
+    awk 'h || /^def / {
+            h = 1; buf = buf " " $0
+            if (i = index(buf, ":=")) {
+                head = substr(buf, 1, i - 1); gsub(/[[:space:]]+/, " ", head)
+                print head substr(buf, i); buf = ""; h = 0
+            }
+            next
+        }
+        { print }
+        END {
+            if (h) {
+                print "admin/prove: " FILENAME " has a def header with no :=" > "/dev/stderr"
+                exit 1
+            }
+        }' "$1"
+}
 extract_argon2() {
     local arch dest file
     for arch in x86_64 aarch64; do
@@ -2758,14 +2817,34 @@ extract_argon2() {
             --start-from crate::high::argon2::Params::cost \
             --start-from crate::mid::argon2::Geometry::new \
             --start-from crate::mid::argon2::Geometry::reference \
+            --start-from crate::mid::argon2::Geometry::fill \
+            --start-from crate::high::argon2::Params::FIRST_RECOMMENDED \
+            --start-from crate::high::argon2::Params::SECOND_RECOMMENDED \
+            --opaque "crate::low::$arch::argon2::_" \
+            --opaque crate::low::generic::argon2::Argon2Memory \
+            --opaque 'crate::low::generic::argon2::_::new' \
+            --opaque 'crate::low::generic::argon2::_::push' \
+            --opaque 'crate::low::generic::argon2::_::block' \
+            --opaque 'crate::low::generic::argon2::_::compress' \
+            --opaque 'crate::low::generic::argon2::_::g' \
+            --opaque crate::mid::argon2::seed_block \
             --dest-file "$PWD/../$dest.llbc" \
             -- -p rind --lib --target "$(triple "$arch")")
         aeneas_cached aeneas "$dest.llbc" "$dest" -backend lean -split-files -abort-on-error \
             -no-progress-bar -subdir Rind/Argon2 -namespace rind.argon2
+        for file in Types Funs; do
+            sed "s/low\.$arch\.argon2\.Argon2Kernel/low.Argon2Kernel/g" "$dest/Rind/Argon2/$file.lean" \
+                >"$dest-$file.lean"
+        done
     done
-    for file in Types.lean Funs.lean; do
-        diff -u "$out/argon2-x86_64/Rind/Argon2/$file" "$out/argon2-aarch64/Rind/Argon2/$file"
-        cp "$out/argon2-x86_64/Rind/Argon2/$file" proofs/Rind/Argon2/
+    for file in Types Funs; do
+        # Into files first, since `set -e` ignores a process substitution's
+        # failure and two empty outputs would compare equal.
+        for arch in x86_64 aarch64; do
+            argon2_canonical "$out/argon2-$arch-$file.lean" >"$out/argon2-$arch-$file.canonical"
+        done
+        diff -u "$out/argon2-x86_64-$file.canonical" "$out/argon2-aarch64-$file.canonical"
+        cp "$out/argon2-x86_64-$file.lean" "proofs/Rind/Argon2/$file.lean"
     done
 }
 
@@ -3341,6 +3420,14 @@ for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDs
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         s/ (havx : MlDsaRoutines\.HasAvx2)//g
         s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
+# SLH-DSA's proofs read no target-specific name but the four-way Keccak-f's,
+# which is x86_64's shim and aarch64's mux, so aarch64's are copies. Each
+# target's `SlhDsaGlue` models its own kernels and eight-way SHA-256.
+for file in SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage \
+    SlhDsaShake SlhDsaLanes SlhDsaApi SlhDsaTreehash SlhDsaFors SlhDsaXmss SlhDsaSign; do
+    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g; s/sha3_keccak4_f1600_shim/sha3_keccak4_f1600_mux/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the
