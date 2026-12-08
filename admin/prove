@@ -1307,16 +1307,28 @@ PY
 # Re-checks the declarations the replay wrote for each of its groups through
 # the toolchain's two external kernels, `nanoda_bin` and `con-ron`, with an
 # audit of the axioms they rest on, as `admin/external-kernels` describes,
-# after checking both reject `proofs/KernelReplayFixture.lean`'s theorem.
-# Only `RIND_PROVE_EXTERNAL_KERNELS=1` turns it on, as the quest
-# `quest/m2/confidence/external-lean-kernels.md` waits for a `con-ron` that
-# checks the custom axioms the proofs pin rather than declining them: until
-# then it fails, after every other check passes, naming each group `con-ron`
-# declined. From `proofs/`, after `kernel_replay` wrote the groups.
+# each step under its memory cap. First its fixtures check that both kernels
+# reject `proofs/KernelReplayFixture.lean`'s theorem, that `nanoda_bin`
+# checks proofs from an allowed axiom, and whether `con-ron` does too: the
+# bundled one declines any axiom beyond Lean's own, so it checks only the
+# groups that need none. `RIND_PROVE_EXTERNAL_KERNELS=1` turns it on until
+# `nanoda_bin` fits every group in its cap, as the quest
+# `quest/m2/confidence/external-lean-kernels.md` says. From `proofs/`, after
+# `kernel_replay` wrote the groups.
 external_kernels() {
-    local dir=$1
-    LEAN_PATH=$dir lake env ../admin/external-kernels --reject KernelReplayFixture unchecked
-    lake env ../admin/external-kernels "$dir/export"
+    local dir=$1 custom flag=()
+    lake env lean -o "$dir/ExternalKernelFixture.olean" ExternalKernelFixture.lean
+    custom=$(LEAN_PATH=$dir lake env ../admin/external-kernels --fixtures)
+    case $custom in
+        "con-ron-custom-axioms: checked") flag=(--con-ron-custom-axioms) ;;
+        "con-ron-custom-axioms: declined") ;;
+        *)
+            echo "admin/prove: admin/external-kernels --fixtures printed '$custom'" >&2
+            return 1
+            ;;
+    esac
+    echo "admin/prove: $custom" >&2
+    lake env ../admin/external-kernels "${flag[@]}" "$dir/export"
 }
 
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:

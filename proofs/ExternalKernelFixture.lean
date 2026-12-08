@@ -1,0 +1,19 @@
+import Lean
+
+/-! `admin/external-kernels --fixtures`'s inputs, beside
+`KernelReplayFixture`: a clean private theorem both external kernels must
+accept, an axiom standing in for one of rind's pins with a proof from it,
+which `nanoda_bin` must accept once allowed the axiom, and a theorem of
+`False` over it the kernel never saw, which every kernel allowed the axiom
+must reject. No library builds it; `admin/prove` compiles it alone. -/
+
+private theorem clean (x : Nat) : x % 2 < 2 := Nat.mod_lt _ (by decide)
+
+axiom pinnedAssumption : True
+
+theorem usesPin : True := pinnedAssumption
+
+open Lean in
+run_meta withOptions (debug.skipKernelTC.set · true) do
+  addDecl <| .thmDecl
+    { name := `badPin, levelParams := [], type := mkConst ``False, value := mkConst `pinnedAssumption }

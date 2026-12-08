@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
 # Usage, from `proofs/` under `lake env`, after the build:
-#   admin/external-kernels <dir>
-#   admin/external-kernels --reject <module> <declaration>
+#   admin/external-kernels --fixtures
+#   admin/external-kernels [--con-ron-custom-axioms] <dir>
 #
 # Re-checks the declarations `admin/kernel-replay.lean --roots=<dir>` wrote
 # for each group of modules it replays through the two external kernels the
@@ -18,18 +18,27 @@
 #   `#guard_msgs` or armv7's `#bv_axioms`, so no declaration rests on
 #   `sorryAx` or an axiom no pin names;
 # - `nanoda_bin` accepts it, allowing only the axioms it holds;
-# - `con-ron --verified` accepts it.
-# It checks every group and runs both kernels even on an export that fails
+# - `con-ron --verified` accepts it, where it holds no axiom beyond Lean's
+#   own or `--con-ron-custom-axioms` says this `con-ron` checks those.
+# It checks every group and runs the kernels even on an export that fails
 # the audit, so one run names every failure.
 #
-# `--reject` exports one declaration and fails unless both kernels reject it,
-# for `proofs/KernelReplayFixture.lean`'s theorem no kernel checked.
+# `--fixtures`, with `KernelReplayFixture` and `ExternalKernelFixture` on
+# `LEAN_PATH`, fails unless both kernels reject the former's theorem no
+# kernel checked and accept the latter's clean theorem, and `nanoda_bin`
+# refuses an axiom it was not allowed, accepts a proof from an allowed one,
+# and rejects an ill-typed theorem over it. A rejection counts only when the
+# same export without the rejected declaration passes, since `nanoda_bin`
+# panics without naming it. It then prints `con-ron-custom-axioms: checked`
+# if `con-ron` accepts the proof from the axiom and rejects the ill-typed
+# theorem, or `declined` if it declines both, as the bundled one does.
 #
-# Exits 0 when every check passes, 1 when one fails, and 2 when all passed
-# but `con-ron` declined some group, as its exit 2 says: the Lean 4.36.0
-# bundle declines any export holding an axiom beyond Lean's own, as
-# `admin/external-kernel-fixtures` shows. Each step prints its wall time and
-# peak resident set on stderr.
+# Each step runs under a memory cap, `RIND_PROVE_EXTERNAL_KERNELS_MEMORY`
+# (default 8G), in its own systemd scope, or under `prlimit --as` where no
+# systemd user manager runs; a step that reaches it, or overflows a stack,
+# fails its group as a resource limit. Each step prints its wall time and
+# peak resident set on stderr. Exits 0 when every check passes and 1 when
+# one fails.
 
 import json, os, pathlib, re, subprocess, sys, tempfile, time
 
@@ -117,17 +126,56 @@ def is_allowed(axiom, allowed):
     return axiom in allowed or len(render(axiom).split(BV_DECIDE)) == 2
 
 
+def memory_cap():
+    """The cap on each step, as systemd writes it, and in bytes."""
+    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_MEMORY") or "8G"
+    m = re.fullmatch(r"([0-9]+)([KMGT]?)", text)
+    if not m:
+        raise SystemExit(f"external-kernels: RIND_PROVE_EXTERNAL_KERNELS_MEMORY={text} is not a size such as 8G")
+    return text, int(m.group(1)) << (10 * " KMGT".index(m.group(2) or " "))
+
+
+def capper():
+    """The command prefix that caps a step's memory: its own systemd scope,
+    or `prlimit --as` without a systemd user manager."""
+    text, size = memory_cap()
+    scope = ["systemd-run", "--user", "--scope", "--quiet", "-p", f"MemoryMax={text}", "-p", "MemorySwapMax=0"]
+    try:
+        if subprocess.run([*scope, "true"], capture_output=True).returncode == 0:
+            return scope
+    except FileNotFoundError:
+        pass
+    return ["prlimit", f"--as={size}", "--"]
+
+
+CAP = None
+RESOURCE = re.compile(r"has overflowed its stack|memory allocation of [0-9]+ bytes failed|out of memory", re.I)
+
+
+class ResourceLimit(Exception):
+    pass
+
+
 def run(label, argv, stdin=None, stdout=None):
-    """Runs `argv`, printing its wall time and peak resident set, and returns
-    its exit status (negative for a signal) and combined output."""
+    """Runs `argv` under the memory cap, printing its wall time and peak
+    resident set, and returns its exit status (negative for a signal) and
+    combined output; raises `ResourceLimit` when it reached the cap or
+    overflowed a stack."""
+    global CAP
+    if CAP is None:
+        CAP = capper()
     start = time.monotonic()
     with tempfile.TemporaryFile() as out:
-        proc = subprocess.Popen(argv, stdin=stdin, stdout=stdout or out, stderr=out)
+        proc = subprocess.Popen([*CAP, *argv], stdin=stdin, stdout=stdout or out, stderr=out)
         _, status, usage = os.wait4(proc.pid, 0)
         proc.returncode = os.waitstatus_to_exitcode(status)
         out.seek(0)
         text = out.read().decode(errors="replace")
     log(f"{label}: exit {proc.returncode}, {time.monotonic() - start:.1f} s, {usage.ru_maxrss} KiB peak RSS")
+    # A cgroup at its cap kills with SIGKILL, which nothing else here sends.
+    if proc.returncode == -9 or (proc.returncode != 0 and RESOURCE.search(text)):
+        what = "a stack overflow" if "overflowed its stack" in text else f"the {memory_cap()[0]} memory cap"
+        raise ResourceLimit(f"{label} stopped at {what}")
     return proc.returncode, text
 
 
@@ -205,10 +253,11 @@ def con_ron(path, label):
 NANODA_OK = re.compile(r"Checked [1-9][0-9]* declarations with no typechecker errors")
 CON_RON_OK = re.compile(r"^con-ron: accepted [1-9][0-9]* declarations \(--verified\)$", re.M)
 CON_RON_DECLINED = re.compile(r"^con-ron: declined: .*$", re.M)
+CON_RON_REJECTED = re.compile(r"^con-ron: rejected: .*\[at \w+ (\S+),", re.M)
 
 
-def check_group(group, allowed):
-    """Checks one group, returning "accepted", "declined", or the failures,
+def check_group(group, allowed, con_ron_custom):
+    """Checks one group, returning "accepted" or the failures,
     after running both kernels even on an export that fails the audit, so one
     run reports every failure."""
     spec = json.loads(group.read_text())
@@ -232,39 +281,104 @@ def check_group(group, allowed):
         failures.append(f"group {group.stem}'s declarations rest on axioms no pin in Rind/ or verified-garbage/ names: {names}")
     custom = axioms - STANDARD
     log(f"group {group.stem}: {len(declared)} declarations exported, axioms beyond Lean's own: {len(custom)}")
-    verdict = "accepted"
     for path in files:
-        status, text = nanoda(path, axioms, path.name)
-        if status != 0 or not NANODA_OK.search(text):
-            sys.stderr.write(text[-4000:])
-            failures.append(f"nanoda_bin did not accept {path}")
-        status, text = con_ron(path, path.name)
-        if status == 2 and CON_RON_DECLINED.search(text):
-            log(f"group {group.stem}: con-ron declined {path.name}: {CON_RON_DECLINED.search(text).group(0)}")
-            verdict = "declined"
-        elif status != 0 or not CON_RON_OK.search(text):
-            sys.stderr.write(text[-4000:])
-            failures.append(f"con-ron did not accept {path}")
+        try:
+            status, text = nanoda(path, axioms, path.name)
+            if status != 0 or not NANODA_OK.search(text):
+                sys.stderr.write(text[-4000:])
+                failures.append(f"nanoda_bin did not accept {path}")
+        except ResourceLimit as e:
+            failures.append(f"group {group.stem}: resource limit: {e}")
+        if custom and not con_ron_custom:
+            log(f"group {group.stem}: con-ron skipped {path.name}, which needs axioms beyond Lean's own that it declines")
+            continue
+        try:
+            status, text = con_ron(path, path.name)
+            if status != 0 or not CON_RON_OK.search(text):
+                sys.stderr.write(text[-4000:])
+                failures.append(f"con-ron did not accept {path}")
+        except ResourceLimit as e:
+            failures.append(f"group {group.stem}: resource limit: {e}")
     if failures:
         for f in failures:
             log(f)
         return failures
     for path in files:
         path.unlink()
-    return verdict
+    return "accepted"
 
 
-def reject(module, decl, dir):
-    path = pathlib.Path(dir) / f"{module}.ndjson"
+def without(path, name):
+    """A copy of the export `path` without the declaration `name`, the
+    control for a rejection of it."""
+    names, out = {0: ()}, path.with_suffix(".control.ndjson")
+    with open(path) as f, open(out, "w") as g:
+        for line in f:
+            rec = json.loads(line)
+            if "in" in rec:
+                k = "str" if "str" in rec else "num"
+                names[rec["in"]] = names[rec[k]["pre"]] + (rec[k].get("str", rec[k].get("i")),)
+            elif any(k in rec and names[rec[k]["name"]] == name for k in ("thm", "def", "opaque")):
+                continue
+            g.write(line)
+    return out
+
+
+def fixture(dir, module, decl):
+    path = pathlib.Path(dir) / f"{decl}.ndjson"
     export([module], [decl], path)
-    status, text = nanoda(path, STANDARD, f"{module} (expecting a rejection)")
-    if status == 0 or "assertion failed" not in text:
+    return path
+
+
+def expect(cond, what, text=""):
+    if not cond:
         sys.stderr.write(text[-4000:])
-        raise SystemExit(f"external-kernels: nanoda_bin did not reject {decl} of {module}")
-    status, text = con_ron(path, f"{module} (expecting a rejection)")
-    if status != 1 or not re.search(r"^con-ron: rejected: ", text, re.M):
-        sys.stderr.write(text[-4000:])
-        raise SystemExit(f"external-kernels: con-ron did not reject {decl} of {module}")
+        raise SystemExit(f"external-kernels: failed: {what}")
+    log(f"passed: {what}")
+
+
+def nanoda_rejects(path, decl, permitted):
+    """`nanoda_bin` rejects `decl` of the export `path`: it fails on it, and
+    passes the same export without it."""
+    status, text = nanoda(path, permitted, f"{path.stem} (expecting a rejection)")
+    expect(status != 0, f"nanoda_bin rejects {decl}", text)
+    status, text = nanoda(without(path, parse_name(decl)), permitted, f"{path.stem} without it")
+    expect(status == 0 and NANODA_OK.search(text) is not None, f"nanoda_bin accepts the export of {decl} without it", text)
+
+
+def con_ron_rejects(path, decl):
+    status, text = con_ron(path, f"{path.stem} (expecting a rejection)")
+    m = CON_RON_REJECTED.search(text)
+    return status == 1 and m is not None and m.group(1) == decl, status, text
+
+
+def fixtures(dir):
+    """The negative and capability tests `--fixtures` describes; returns
+    whether `con-ron` checks custom axioms."""
+    pin = STANDARD | {("pinnedAssumption",)}
+    unchecked = fixture(dir, "KernelReplayFixture", "unchecked")
+    nanoda_rejects(unchecked, "unchecked", STANDARD)
+    ok, status, text = con_ron_rejects(unchecked, "unchecked")
+    expect(ok, "con-ron rejects unchecked", text)
+    clean = fixture(dir, "ExternalKernelFixture", "_private.ExternalKernelFixture.0.clean")
+    status, text = nanoda(clean, STANDARD, "clean")
+    expect(status == 0 and NANODA_OK.search(text) is not None, "nanoda_bin accepts the clean theorem", text)
+    status, text = con_ron(clean, "clean")
+    expect(status == 0 and CON_RON_OK.search(text) is not None, "con-ron accepts the clean theorem", text)
+    uses = fixture(dir, "ExternalKernelFixture", "usesPin")
+    status, text = nanoda(uses, STANDARD, "usesPin without the axiom allowed")
+    expect(status != 0 and 'unpermitted axiom "pinnedAssumption"' in text, "nanoda_bin refuses the axiom it was not allowed", text)
+    status, text = nanoda(uses, pin, "usesPin")
+    expect(status == 0 and NANODA_OK.search(text) is not None, "nanoda_bin accepts the proof from the allowed axiom", text)
+    bad = fixture(dir, "ExternalKernelFixture", "badPin")
+    nanoda_rejects(bad, "badPin", pin)
+    good_status, good_text = con_ron(uses, "usesPin")
+    rejected, bad_status, bad_text = con_ron_rejects(bad, "badPin")
+    if good_status == 0 and CON_RON_OK.search(good_text) and rejected:
+        return True
+    declined = good_status == bad_status == 2 and CON_RON_DECLINED.search(good_text) and CON_RON_DECLINED.search(bad_text)
+    expect(declined, "con-ron checks the axiom fixtures (accepting usesPin, rejecting badPin) or declines both", good_text + bad_text)
+    return False
 
 
 def main():
@@ -274,36 +388,38 @@ def main():
     # `leanexport` panics on a root it cannot find and still exits 0.
     os.environ["LEAN_ABORT_ON_PANIC"] = "1"
     args = sys.argv[1:]
-    if len(args) == 3 and args[0] == "--reject":
+    if args == ["--fixtures"]:
         with tempfile.TemporaryDirectory() as dir:
-            reject(args[1], args[2], dir)
-        log(f"both kernels rejected {args[2]} of {args[1]}")
+            try:
+                checked = fixtures(dir)
+            except ResourceLimit as e:
+                raise SystemExit(f"external-kernels: resource limit: {e}")
+        print(f"con-ron-custom-axioms: {'checked' if checked else 'declined'}")
         return 0
+    con_ron_custom = args[:1] == ["--con-ron-custom-axioms"]
+    args = args[1:] if con_ron_custom else args
     if len(args) != 1:
-        raise SystemExit("usage: admin/external-kernels <dir> | --reject <module> <declaration>")
+        raise SystemExit("usage: admin/external-kernels --fixtures | [--con-ron-custom-axioms] <dir>")
     groups = sorted(pathlib.Path(args[0]).glob("*.json"), key=lambda p: int(p.stem))
     if not groups:
         raise SystemExit(f"external-kernels: {args[0]} names no group")
     allowed = STANDARD | pinned()
-    declined, failures = [], []
+    failures = []
     for g in groups:
         try:
-            verdict = check_group(g, allowed)
+            verdict = check_group(g, allowed, con_ron_custom)
+        except ResourceLimit as e:
+            verdict = [f"group {g.stem}: resource limit: {e}"]
         except SystemExit as e:
             verdict = [str(e)]
-        if verdict == "declined":
-            declined.append(g.stem)
-        elif verdict != "accepted":
+        if verdict != "accepted":
             failures += verdict
     if failures:
         log(f"{len(failures)} failures:")
         for f in failures:
             log(f"  {f}")
         return 1
-    if declined:
-        log(f"con-ron declined groups {' '.join(declined)}; every other check passed")
-        return 2
-    log(f"both kernels accepted all {len(groups)} groups")
+    log(f"both kernels accepted all {len(groups)} groups" + ("" if con_ron_custom else ", con-ron where no custom axiom is needed"))
     return 0
 
 
