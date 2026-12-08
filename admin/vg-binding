@@ -57,9 +57,7 @@ DECL = re.compile(r"^\s*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable
 # Routines rind vendors that no axiom covers, and why. A routine that calls
 # others covers them too.
 UNCOVERED = {
-    "x86_64": {
-        "vg_aes_ctr_vaes": "rind's VAES AES-CTR is not proven yet; [its quest](/quest/m2/speed/vaes-aes-ctr-cbc.md) restates VG's",
-    },
+    "x86_64": {},
     "aarch64": {
         "vg_rsa_public_precompute": "rind's [aarch64 RSA proof](/quest/m4/verified/rsa-aarch64-end-to-end.md) is pending",
     },
@@ -450,6 +448,7 @@ def main():
     subprocess.run(
         [
             "lake", "build", "vg-print",
+            "+VerifiedGarbage.Spec.Ctr.Contract",
             "+VerifiedGarbage.Spec.ChaCha20Poly1305.Contract",
             "+VerifiedGarbage.Spec.Gcm.Powers8",
             "+VerifiedGarbage.Spec.MlKem.Contract",

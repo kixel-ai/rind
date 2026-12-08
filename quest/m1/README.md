@@ -22,3 +22,7 @@ too. Quests a claim holds cannot move, and an m1 quest cannot require an m4 one,
 so `m4/verified/`'s `xwing-tiers` stays in m4 until its three claimed blockers
 (`xwing-aarch64`, `mlkem-portable`, `mlkem-vg`) merge
 ([move-pq-hybrids-to-m1](/quest/m1/move-pq-hybrids-to-m1.md)).
+m1 also holds the proofs that give TLS 1.3's post-quantum operations, ML-KEM
+and one-shot ML-DSA, the strict ✓, ranked behind only m0's urgent fixes
+([tls-pq-proofs](/quest/m1/tls-pq-proofs/README.md); maintainer, 2026-12-07,
+`/quest-plan`).
