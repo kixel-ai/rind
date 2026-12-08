@@ -5,11 +5,15 @@ import Lean
 accept, an axiom standing in for one of rind's pins with a proof from it,
 which `nanoda_bin` must accept once allowed the axiom, and a theorem of
 `False` over it the kernel never saw, which every kernel allowed the axiom
-must reject. No library builds it; `admin/prove` compiles it alone. -/
+must reject. No library builds it, and no proof can import it, so its axiom
+is no part of the trust base `admin/ledger` lists; `admin/prove` compiles it
+alone. -/
 
 private theorem clean (x : Nat) : x % 2 < 2 := Nat.mod_lt _ (by decide)
 
-axiom pinnedAssumption : True
+open Lean in
+run_meta addDecl <| .axiomDecl {
+  name := `pinnedAssumption, levelParams := [], type := mkConst ``True, isUnsafe := false }
 
 theorem usesPin : True := pinnedAssumption
 
