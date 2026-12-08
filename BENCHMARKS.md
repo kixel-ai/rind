@@ -20,7 +20,7 @@ Each host builds with the pinned toolchain in the Nix dev shell. A dedicated hos
 
 ## Methodology
 
-Each host lists the report's rows by running each of `rind-bench`'s once, then times them with [swole](https://github.com/kixel-ai/swole), which `flake.nix` pins, as `swole_args` in its `benchmarks/data/<host>.json` records: `swole bench` runs each row in a process of its own, in samples of as many calls as fill a millisecond, for a second and ten samples at least, and takes the samples' median time a call.
+Each host lists and times the report's rows with [swole](https://github.com/kixel-ai/swole), which `flake.nix` pins, as `swole_args` in its `benchmarks/data/<host>.json` records: `swole bench` runs each row in a process of its own, in samples of as many calls as fill a millisecond, for a second and ten samples at least, and takes the samples' median time a call.
 
 A host whose record holds `criterion_args` instead was timed with criterion, before `rind-bench` moved to swole: `kixtop`, `ovh-iad`, `ovh-sea`.
 
