@@ -33,6 +33,11 @@
 # if `con-ron` accepts the proof from the axiom and rejects the ill-typed
 # theorem, or `declined` if it declines both, as the bundled one does.
 #
+# Each group's roots export in batches of at most
+# `RIND_PROVE_EXTERNAL_KERNELS_BATCH` (default 2000), and a batch on which a
+# kernel reaches a resource limit splits in two, down to a single root, so
+# the limit names the declaration behind it.
+#
 # Each step runs under a memory cap, `RIND_PROVE_EXTERNAL_KERNELS_MEMORY`
 # (default 8G), in its own systemd scope, or under `prlimit --as` where no
 # systemd user manager runs; a step that reaches it, or overflows a stack,
@@ -256,67 +261,101 @@ CON_RON_DECLINED = re.compile(r"^con-ron: declined: .*$", re.M)
 CON_RON_REJECTED = re.compile(r"^con-ron: rejected: .*\[at \w+ (\S+),", re.M)
 
 
+def batch_size():
+    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_BATCH") or "2000"
+    if not text.isdigit() or int(text) < 1:
+        raise SystemExit(f"external-kernels: RIND_PROVE_EXTERNAL_KERNELS_BATCH={text} is not a positive count of roots")
+    return int(text)
+
+
+class Group:
+    """One group's check: what its exports declare and rest on, and its
+    failures."""
+
+    def __init__(self, group, con_ron_custom):
+        self.group, self.con_ron_custom = group, con_ron_custom
+        self.declared, self.axioms, self.failures, self.exports = set(), set(), [], 0
+
+    def check(self, modules, roots, label):
+        """Exports `roots` in batches of at most the batch size and checks
+        each through both kernels, splitting a batch in two whenever a kernel
+        reaches a resource limit on it, down to a single root."""
+        size = batch_size()
+        for k in range(0, len(roots), size):
+            self.batch(modules, roots[k : k + size], f"{label}.{k // size}" if len(roots) > size else label)
+
+    def batch(self, modules, roots, label):
+        self.exports += 1
+        try:
+            files = export(modules, roots, self.group.with_suffix(f".{label}.ndjson"))
+        except ResourceLimit as e:
+            return self.limit(modules, roots, label, e)
+        try:
+            for path in files:
+                declared, axioms = audit(path)
+                self.declared |= declared
+                self.axioms |= axioms
+                try:
+                    self.kernels(path, axioms)
+                except ResourceLimit as e:
+                    return self.limit(modules, roots, label, e)
+        finally:
+            for path in files:
+                path.unlink(missing_ok=True)
+
+    def limit(self, modules, roots, label, e):
+        if len(roots) == 1:
+            self.failures.append(f"group {self.group.stem}: resource limit: {e}, on the single root {roots[0]}")
+            return
+        log(f"group {self.group.stem}: {e}; splitting its {len(roots)} roots in two")
+        half = len(roots) // 2
+        self.batch(modules, roots[:half], f"{label}a")
+        self.batch(modules, roots[half:], f"{label}b")
+
+    def kernels(self, path, axioms):
+        status, text = nanoda(path, axioms, path.name)
+        if status != 0 or not NANODA_OK.search(text):
+            sys.stderr.write(text[-4000:])
+            self.failures.append(f"nanoda_bin did not accept {path.name}")
+        if axioms - STANDARD and not self.con_ron_custom:
+            log(f"group {self.group.stem}: con-ron skipped {path.name}, which needs axioms beyond Lean's own that it declines")
+            return
+        status, text = con_ron(path, path.name)
+        if status != 0 or not CON_RON_OK.search(text):
+            sys.stderr.write(text[-4000:])
+            self.failures.append(f"con-ron did not accept {path.name}")
+
+
 def check_group(group, allowed, con_ron_custom):
-    """Checks one group, returning "accepted" or the failures,
-    after running both kernels even on an export that fails the audit, so one
-    run reports every failure."""
+    """Checks one group, returning "accepted" or the failures, after running
+    both kernels even on an export that fails the audit, so one run reports
+    every failure."""
     spec = json.loads(group.read_text())
     want = {tuple(d) for d in spec["declarations"]}
     if not want:
         return "accepted"
     log(f"group {group.stem}: {len(want)} declarations, {len(spec['roots'])} roots, from {' '.join(spec['modules'])}")
-    files = export(spec["modules"], spec["roots"], group.with_suffix(".ndjson"))
-    declared, axioms = set(), set()
-    for path in files:
-        d, a = audit(path)
-        declared |= d
-        axioms |= a
-    missing = want - declared
+    g = Group(group, con_ron_custom)
+    g.check(spec["modules"], spec["roots"], "0")
+    missing = want - g.declared
     if missing:
         # Some lazily realized equation lemmas count as used by a declaration
         # the export does not hold, so no root reaches them: export those too.
         log(f"group {group.stem}: {len(missing)} declarations no root reached, such as {render(min(missing, key=str))}; exporting them as roots")
-        extra = export(spec["modules"], sorted(render(m) for m in missing), group.with_suffix(".extra.ndjson"))
-        for path in extra:
-            d, a = audit(path)
-            declared |= d
-            axioms |= a
-        files += extra
-        missing = want - declared
-    failures = []
+        g.check(spec["modules"], sorted(render(m) for m in missing), "extra")
+        missing = want - g.declared
+    # The audit reads each export before the kernels run, so a batch a
+    # kernel stopped on still counts its declarations.
     if missing:
-        failures.append(f"group {group.stem}'s export lacks {len(missing)} of its declarations, such as {render(min(missing, key=str))}")
-    bad = {a for a in axioms if not is_allowed(a, allowed)}
+        g.failures.append(f"group {group.stem}'s export lacks {len(missing)} of its declarations, such as {render(min(missing, key=str))}")
+    bad = {a for a in g.axioms if not is_allowed(a, allowed)}
     if bad:
         names = ", ".join(sorted(render(a) for a in bad))
-        failures.append(f"group {group.stem}'s declarations rest on axioms no pin in Rind/ or verified-garbage/ names: {names}")
-    custom = axioms - STANDARD
-    log(f"group {group.stem}: {len(declared)} declarations exported, axioms beyond Lean's own: {len(custom)}")
-    for path in files:
-        try:
-            status, text = nanoda(path, axioms, path.name)
-            if status != 0 or not NANODA_OK.search(text):
-                sys.stderr.write(text[-4000:])
-                failures.append(f"nanoda_bin did not accept {path}")
-        except ResourceLimit as e:
-            failures.append(f"group {group.stem}: resource limit: {e}")
-        if custom and not con_ron_custom:
-            log(f"group {group.stem}: con-ron skipped {path.name}, which needs axioms beyond Lean's own that it declines")
-            continue
-        try:
-            status, text = con_ron(path, path.name)
-            if status != 0 or not CON_RON_OK.search(text):
-                sys.stderr.write(text[-4000:])
-                failures.append(f"con-ron did not accept {path}")
-        except ResourceLimit as e:
-            failures.append(f"group {group.stem}: resource limit: {e}")
-    if failures:
-        for f in failures:
-            log(f)
-        return failures
-    for path in files:
-        path.unlink()
-    return "accepted"
+        g.failures.append(f"group {group.stem}'s declarations rest on axioms no pin in Rind/ or verified-garbage/ names: {names}")
+    log(f"group {group.stem}: {len(g.declared)} declarations in {g.exports} exports, axioms beyond Lean's own: {len(g.axioms - STANDARD)}")
+    for f in g.failures:
+        log(f)
+    return g.failures or "accepted"
 
 
 def without(path, name):
