@@ -62,14 +62,14 @@ open Classical in
 `n` whose X9.62 uncompressed public key for a scalar is `pub` and whose
 compression is `compress`, for the big-endian scalar `sk` and the public key
 `pk`, if any, the container holds: refused unless the scalar is in [1, n) and
-`pk`, if present, is its public key, uncompressed or compressed; otherwise a
-key `K` states for that scalar. -/
+`pk`, if present, is its public key, uncompressed, compressed, or hybrid;
+otherwise a key `K` states for that scalar. -/
 def ecLoad {α : Type} (n : Nat) (pub : Nat → List U8 → Prop) (compress : List U8 → List U8)
     (K : α → Nat → Prop) (sk : List U8) (pk : Option (List U8))
     (r : core.result.Result α error.Error) : Prop :=
   if 0 < beNat sk ∧ beNat sk < n then
     ∃ b, pub (beNat sk) b ∧
-      if ∀ p, pk = some p → p = b ∨ p = compress b then ∃ k, r = .Ok k ∧ K k (beNat sk)
+      if ∀ p, pk = some p → p = b ∨ p = compress b ∨ p = x962Hybrid b then ∃ k, r = .Ok k ∧ K k (beNat sk)
       else r = .Err (.KeyRejected .MismatchedSec1PublicKey)
   else r = .Err (.KeyRejected .ScalarOutOfRange)
 
@@ -167,7 +167,8 @@ namespace P256
 
 /-- `sec1::is_public_key` of a key's own uncompressed public key. -/
 theorem is_own_public_key_spec (s enc : Slice U8) (d : Nat) (hs : p256PublicKey d s.val) :
-    high.sec1.is_public_key s enc ⦃ b => b ↔ enc.val = s.val ∨ enc.val = x962Compress s.val ⦄ := by
+    high.sec1.is_public_key s enc ⦃ b => b ↔ enc.val = s.val ∨ enc.val = x962Compress s.val ∨
+      enc.val = x962Hybrid s.val ⦄ := by
   obtain ⟨hl, h4, -⟩ := hs
   obtain ⟨xy, hxy⟩ : ∃ xy, s.val = 4#u8 :: xy := by
     revert h4; cases s.val with
@@ -376,7 +377,8 @@ namespace P384
 
 /-- `sec1::is_public_key` of a key's own uncompressed public key. -/
 theorem is_own_public_key_spec (s enc : Slice U8) (d : Nat) (hs : p384PublicKey d s.val) :
-    high.sec1.is_public_key s enc ⦃ b => b ↔ enc.val = s.val ∨ enc.val = x962Compress384 s.val ⦄ := by
+    high.sec1.is_public_key s enc ⦃ b => b ↔ enc.val = s.val ∨ enc.val = x962Compress384 s.val ∨
+      enc.val = x962Hybrid s.val ⦄ := by
   obtain ⟨hl, h4, -⟩ := hs
   obtain ⟨xy, hxy⟩ : ∃ xy, s.val = 4#u8 :: xy := by
     revert h4; cases s.val with
