@@ -12,16 +12,18 @@
 //! and the key's length as an argument, in place of the output's pointer,
 //! which is the input's.
 //!
-//! Only the key setups, `gcm_init_vpclmulqdq_avx2` and `_avx512`, are formally
-//! verified (`proofs/Rind/X86_64/GcmInitAvx2.lean`, `GcmInitAvx512.lean`).
-//! `proofs/Rind/X86_64/AesGcmAvx2Asm.lean` and `AesGcmAvx512Asm.lean` prove
-//! that the update copies take the same branches and addresses, and the
-//! AVX-512 ones the same masks, in fault-free runs given the same key length,
-//! data length, and pointers, whatever the key's bytes, counter, accumulator,
-//! and data, but not yet that they compute GCM. The kernels' correctness rests
-//! on their use and testing in BoringSSL and Linux, the copies' on keeping
-//! BoringSSL's instructions, and on rind's tests of them against the portable
-//! GHASH, Wycheproof, and aws-lc-rs. All of them encrypt and decrypt in place.
+//! As rind's Linux build emits them, the key setups,
+//! `gcm_init_vpclmulqdq_avx2` and `_avx512`, are formally verified
+//! (`proofs/Rind/X86_64/GcmInitAvx2.lean`, `GcmInitAvx512.lean`), and so are
+//! the update copies: `proofs/Rind/X86_64/AesGcmAvx2Update.lean`
+//! and `AesGcmAvx512Update.lean` prove that they cipher the buffer in place
+//! from the counter block and hash it into the accumulator, and
+//! `AesGcmAvx2Asm.lean` and `AesGcmAvx512Asm.lean` that they take the same
+//! branches and addresses, and the AVX-512 ones the same masks, in fault-free
+//! runs given the same key length, data length, and pointers, whatever the
+//! key's bytes, counter, accumulator, and data. `VaesUpdate.lean` restates the
+//! update theorems about `cipher`'s calls, trusting that it passes the
+//! pointers and length they name. All of them encrypt and decrypt in place.
 
 use core::arch::x86_64::*;
 

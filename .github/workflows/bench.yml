@@ -302,7 +302,7 @@ jobs:
 
       # Only rind, the libraries it is measured against, and
       # pyca/verified-garbage, whose code rind takes where it is faster:
-      # listed natively, then timed by swole.
+      # listed and timed by swole.
       # VG_CPU_FEATURES lists the features verified-garbage may use, so
       # `vg_deny` names those the CPU has, by its names, less those the tier
       # denies; it panics on a feature the CPU lacks, and on one named without
@@ -424,7 +424,7 @@ jobs:
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})
-          admin/bench-report names --timed --match "$filter" "${cargo[@]}" >"$RUNNER_TEMP/benchmarks"
+          admin/bench-report names --match "$filter" "${cargo[@]}" >"$RUNNER_TEMP/benchmarks"
           swole bench --benchmarks "$RUNNER_TEMP/benchmarks" --out "$RUNNER_TEMP/times.json" -- -p rind-bench "${cargo[@]}"
         env:
           CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc

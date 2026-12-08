@@ -292,7 +292,7 @@ Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as RSAZ, the exponentiation's
-  `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
+  `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM on macOS, and all of
   armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
   `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
@@ -312,8 +312,11 @@ Hand-written arithmetic no proof covers, by where it came from:
   restatements `seal_aws_lc_spec` and `open_aws_lc_spec`, whose claim that
   the wrappers meet the proofs' `Pre` is the point to read. Its
   copies of aws-lc's x86_64 seal and open are proven constant-time but not
-  correct, and aws-lc-rs's originals check them; so are its copies of BoringSSL's AVX2
-  and AVX-512 AES-GCM update kernels, which aws-lc-rs checks.
+  correct, and aws-lc-rs's originals check them. Its copies of BoringSSL's AVX2
+  and AVX-512 AES-GCM update kernels are proven correct and constant-time for
+  the Linux build's bytes through the trusted restatements `avx2_update_spec`
+  and `avx512_update_spec`, whose claim that `VaesKernel::cipher` passes the
+  pointers and length the proofs' `Call` names is the point to read.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
