@@ -67,6 +67,7 @@ public import Rind.X86_64.MlDsaKeygen
 public import Rind.X86_64.MlDsaKeyPair
 public import Rind.X86_64.MlDsaSignApi
 public import Rind.X86_64.MlDsaLoad
+public import Rind.X86_64.SlhDsaSign
 @[expose] public section
 open rind.x86_64
 
@@ -177,6 +178,20 @@ macro `Rind.X86_64.MlDsaApi` quotes, which `admin/prove` fails on when the
 macro changes.
 Eight-way SHA-256 compression uses the modeled AVX2 intrinsics and the
 quote-checked code in `Rind.X86_64.Sha256x8Model`.
+SLH-DSA's key generation, signing, private key loading, and verification,
+for every parameter set, rest on SHA-256's, the SHA-512 family's, and SHA-3's
+axioms above and the eight-way SHA-256 compression's `bv_decide` axioms. They
+take as hypotheses, which no axiom states, that each hash's dispatch runs
+those routines (`Sha256Blocks`, `RunsSha512`, `RunsSha3`; on a CPU whose
+SHA-256 dispatch picks neither the SHA extensions' nor the AVX2 routine,
+`Sha256Blocks` assumes the SSSE3, AVX, or no-hardware routine it picks
+computes FIPS 180-4's block function, `Sha256Routine`), that the entry
+guard returns, what the parameter set's `Params` impl is (`Consts`,
+`IsBytes`), since Aeneas cannot translate it, and that the multilane hash
+glue, which Aeneas cannot translate either, is its models in
+`Rind.X86_64.SlhDsaGlue` (`Glue`), which `admin/prove` quote-checks against
+the Rust. The random draws `KeyPair::generate` and `KeyPair::sign` take are
+hypotheses, outside the functional spec.
 A change here is a
 change to the trust base.
 -/
@@ -6562,3 +6577,87 @@ change to the trust base.
 /-- info: 'rind.x86_64.MlDsaApi.new_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms MlDsaApi.new_spec
+
+/-- info: 'rind.x86_64.SlhDsaApi.api_verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ sha512_block_data_order_avx2_spec,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+#guard_msgs in
+#print axioms SlhDsaApi.api_verify_spec
+
+/-- info: 'rind.x86_64.SlhDsaSign.api_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ sha512_block_data_order_avx2_spec,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+#guard_msgs in
+#print axioms SlhDsaSign.api_sign_spec
+
+/-- info: 'rind.x86_64.SlhDsaSign.api_generate_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ sha512_block_data_order_avx2_spec,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+#guard_msgs in
+#print axioms SlhDsaSign.api_generate_spec
+
+/-- info: 'rind.x86_64.SlhDsaSign.from_secret_key_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ sha512_block_data_order_avx2_spec,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+#guard_msgs in
+#print axioms SlhDsaSign.from_secret_key_spec

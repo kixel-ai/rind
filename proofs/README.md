@@ -40,7 +40,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and `Rind/Core.lean`'s | the Lean translation computes what the Rust does; drops are ignored | upstream's tests only |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m4/verified/aeneas-fn-pointers.md) retires them |
-| Transliterated specs: FIPS 180-4, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 6979's, RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run |
+| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 6979's, RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m4/verified/README.md#composition-rule) bounds what it says, and for VG's, `admin/vg-binding`; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
@@ -84,13 +84,13 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`, `VgAesGcm`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `SlhDsaGlue`, `TypesExternal`, `VgAesGcm`
 - `Argon2`: `FunsExternal`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -2030,11 +2030,8 @@ kernel entry points. The opaque bodies use hand models whose Rust quotes
 `admin/prove` checks and SIMD intrinsic models checked against the CPU.
 The AVX2 model calls Aeneas's translation of the Rust arithmetic helpers.
 `Rind/<Arch>/Axioms.lean` pins each theorem's axioms.
-Padding and the callers that select and group lanes belong to
-the [SLH-DSA construction proof](/quest/m4/verified/slh-dsa/construction.md).
-`admin/prove` already translates `mid::slhdsa` on x86_64 and aarch64. Until
-their glue is proven, the translation leaves `mid::sha3::shake256_xn`, each
-target's `sha256_finish_x8`, and the eight-way Keccak probe opaque.
+The padding and the callers that select and group lanes are SLH-DSA's
+multilane glue, which the SLH-DSA proofs below cover.
 
 The APIs above them, on x86_64 and aarch64, over SHA-1 and SHA-256 and, where
 they take an HMAC algorithm, SHA-384 and SHA-512, against RFC 2104, RFC 5869,
@@ -2378,6 +2375,68 @@ hand models of the four-way kernel's `shared`, a pointer compare modelled as
 equality and an opaque test of the address, and its `row` and `store`, a
 32-byte load and store. No theorem assumes `RunsSha3`: the kernels' callers
 pick them by CPU feature.
+
+SLH-DSA is proven against `Rind/SlhDsa.lean`'s transliteration of FIPS 205
+for every parameter set of its table 2 (`P ∈ all`): the SHA2 and SHAKE sets
+at each security category, small and fast. Each proof is written once, in the
+`Rind/X86_64/SlhDsa*.lean` files below, and `admin/prove` writes aarch64's
+copy of each, since both targets translate every function they cover alike;
+only the multilane glue, `SlhDsaGlue.lean`, is each target's own. The
+signature API's theorems:
+
+- `api_verify_spec` (`SlhDsaApi.lean`): `rind::slh_dsa::PublicKey::verify` is
+  `slh_verify` (algorithm 24) with the empty context, over `verify_spec`:
+  `mid::slhdsa::verify` is `slh_verify_internal` (algorithm 20) of the prefix
+  and message, refusing a public key or signature of another length.
+- `api_sign_spec` (`SlhDsaSign.lean`): `KeyPair::sign` is the hedged
+  `slh_sign` (algorithm 22) with the empty context, `addrnd` the `n` bytes
+  the system random source draws, and refuses a failed draw, over
+  `key_pair_sign_internal_spec`: `slh_sign_internal` (algorithm 19).
+- `api_generate_spec` (`SlhDsaSign.lean`): `KeyPair::generate` is
+  `slh_keygen` (algorithm 21), `slh_keygen_internal` (algorithm 18) of the
+  `3n` bytes the system random source draws, `SK.seed`, `SK.prf`, and
+  `PK.seed` in turn, and refuses a failed draw.
+- `from_secret_key_spec` (`SlhDsaSign.lean`):
+  `mid::slhdsa::KeyPair::from_secret_key`, which `KeyPair::from_pkcs8` loads
+  through, keeps a private key exactly when algorithm 18 makes it from its
+  own seeds, and refuses others as `WrongLength` or `MismatchedPublicKey`.
+
+Beneath them, `SlhDsaAddress.lean` proves `Address`'s setters and SHA-2
+address compression (table 1 and figures 2 and 18); `SlhDsaHash.lean` the
+keyed hashes `F`, `H`, `T_l`, and `PRF` one input at a time;
+`SlhDsaDigits.lean` `to_int` and the WOTS+ message and checksum digits;
+`SlhDsaChains.lean` WOTS+ public key recovery (algorithm 8), which hashes
+the chains in lane groups, longest first; `SlhDsaVerify.lean` the climb to a
+tree's root and FORS's indices and public key recovery (algorithm 17);
+`SlhDsaHt.lean` hypertree verification (algorithm 13); `SlhDsaMessage.lean`
+`H_msg`, `PRF_msg`, and the indices algorithms 19 and 20 read from the
+digest; `SlhDsaTreehash.lean` TreeHash over a tree whose leaves come a group
+of lanes at a time, which `SlhDsaFors.lean` (algorithm 16) and
+`SlhDsaXmss.lean` (algorithms 6, 9, and 10) instantiate; and
+`SlhDsaSign.lean` hypertree signing (algorithm 12), `sign_internal`, and key
+generation's `top_root`. `Rind/SlhDsaTree.lean` holds the target-independent
+address normal form and tree lemmas, `Rind/SlhDsaChainOrder.lean` the
+counting sort's chain order, and `Rind/SlhDsaWots.lean` that the WOTS+
+signature reconstructs the public key TreeHash computes while signing.
+
+Each theorem takes as hypotheses that each hash's dispatch runs the routines
+proven above (`Sha256Blocks`, `RunsSha512`, `RunsSha3`) and that the entry
+guard returns. Aeneas cannot translate a parameter set's `Params` impl, so
+each takes the set's constants (`Consts`) and that each key's `ByteArray`
+impl is its byte array's (`IsBytes`). Nor can it translate the multilane
+glue, `mid::sha3::shake256_xn` and each target's `sha256_finish_x8`, which
+pass kernels as function pointers and lanes as arrays of borrows, so each
+takes `Glue`: that they are the models in `Rind/<Arch>/SlhDsaGlue.lean`,
+which quote their dispatch, padding, and lane grouping, and which
+`admin/prove` checks against the Rust. Those files, with
+`SlhDsaShake.lean`'s model of `shake256_xn` over either target's kernels,
+prove that each lane is its input's SHAKE256 or SHA-256, from the four- and
+eight-way kernels' theorems above, and `SlhDsaLanes.lean` that the multilane
+`Hasher::thash` is `F`, `H`, and `T_l` of each lane. `SlhDsaShake.lean`
+models only `batch`'s copying path, since its in-place path writes the same
+digests to the same outputs. The random draws are
+hypotheses, outside the functional spec. A message is within the SHA-2
+proofs' `maxInput`, less the bytes `H_msg`, HMAC, and the API's prefix add.
 
 The portable backend's Keccak-f, which its SHA-3, ML-KEM, and ML-DSA run, in
 `Rind/Portable/Keccak.lean`, over a translation of `low/portable/keccak.rs`
@@ -3810,8 +3869,9 @@ beyond Lean's own.
   SHAKE proofs, which `admin/prove` writes for aarch64 and the portable backend.
 - `Rind/SlhDsa.lean`: FIPS 205's SLH-DSA, transliterated over the SHA-2,
   SHAKE256, HMAC, and MGF1 specs above, which `admin/spec-tests` runs on
-  ACVP's vectors and against rind and no proof uses yet:
-  [the SLH-DSA epic](/quest/m4/verified/slh-dsa/README.md) proves rind's against it.
+  ACVP's vectors and against rind, and which the `SlhDsa*.lean` proofs state
+  rind's against; `Rind/SlhDsaTree.lean`, `Rind/SlhDsaChainOrder.lean`, and
+  `Rind/SlhDsaWots.lean`: their target-independent lemmas.
 - `Rind/SymCrypt/{NatBit,Round,Xof,MlKem,MlKemPolynomials,MlKemNtt}.lean`:
   SymCrypt's Lean FIPS 203 spec and its NTT lemmas, vendored;
   `Rind/MlKem.lean`: FIPS 203's NTT and inverse NTT in closed form;

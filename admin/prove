@@ -1886,11 +1886,12 @@ kem_items() {
 check_quote X86_64/KemModel kem_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
-funs_external_items() {
+aarch64_funs_external_items() {
     items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
     items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 }
-check_quote Aarch64/FunsExternal funs_external_items
+check_quote Aarch64/FunsExternal aarch64_funs_external_items
 sha256x4_items() {
     items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
@@ -1906,6 +1907,37 @@ mldsa_params_items() {
 check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
+# SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
+# `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
+slhdsa_params_items() {
+    items rind/src/mid/slhdsa.rs 'pub trait Params:' 'macro_rules! params {' 'params! {'
+    items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
+}
+check_quote X86_64/SlhDsaApi slhdsa_params_items
+# SLH-DSA's multilane glue, whose function pointers and lane borrows Aeneas
+# cannot translate: `shake256_xn`'s batches and four-state fallback, which
+# both targets share, then each target's SHAKE256 kernels and eight-way
+# SHA-256 entry point.
+check_quote X86_64/SlhDsaShake items rind/src/mid/sha3.rs 'type Kernel<' 'fn batch<' 'fn shake256_x4<' \
+    'pub(crate) fn shake256_xn<'
+slhdsa_glue_x86_64_items() {
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak4x_shake256<'
+    items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'pub(crate) fn sha3_keccak4x_shake256<'
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_shake256<'
+    items rind/src/low/x86_64/sha3_keccak8_f1600.rs 'pub(crate) fn sha3_keccak8x_shake256<'
+    items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
+    items rind/src/low/x86_64/sha256x8.rs 'fn finish_avx2(' 'fn sha256_compress_x8_avx2(' \
+        'pub(crate) fn sha256_finish_x8('
+}
+check_quote X86_64/SlhDsaGlue slhdsa_glue_x86_64_items
+slhdsa_glue_aarch64_items() {
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak4x_shake256<' \
+        'pub(crate) fn sha3_keccak8x_shake256<'
+    items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
+    items rind/src/low/aarch64/sha256x8.rs 'fn finish_neon(' 'fn finish_group(' 'const WIDTH:' \
+        'const SERIAL:' 'fn finish(' 'pub(crate) fn sha256_finish_x8('
+}
+check_quote Aarch64/SlhDsaGlue slhdsa_glue_aarch64_items
 check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
     'const fn u32_slice_to_uint32x4_t('
 aarch64_aes_gcm_items() {
@@ -1938,6 +1970,7 @@ funs_external_items() {
     items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
     items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 }
 check_quote X86_64/FunsExternal funs_external_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
@@ -2425,12 +2458,15 @@ rsa=(
     --opaque 'crate::high::rsa::_::to_pkcs1_der'
     --include crate::low::posint
 )
-# SLH-DSA's key generation, signing, and verification, generic over the
-# parameter set as ML-DSA's are, down to the single-state SHA-2 and SHAKE
-# sponges and the eight-way SHA-256 dispatch in `low`. The multi-way SHAKE
-# glue, `mid::sha3::shake256_xn`, picks a kernel through a function pointer,
-# which Aeneas cannot translate, so it is opaque.
+# SLH-DSA's key generation, signing, and verification, from the signature
+# API and generic over the parameter set as ML-DSA's are, down to the
+# single-state SHA-2 and SHAKE sponges and the eight-way SHA-256 dispatch in
+# `low`. The multi-way SHAKE glue, `mid::sha3::shake256_xn`, picks a kernel
+# through a function pointer, which Aeneas cannot translate, so it is opaque.
 slhdsa=(
+    --start-from crate::high::signature::slh_dsa::PublicKey::verify
+    --start-from crate::high::signature::slh_dsa::KeyPair::generate
+    --start-from crate::high::signature::slh_dsa::KeyPair::sign
     --start-from crate::mid::slhdsa::verify
     --start-from crate::mid::slhdsa::KeyPair::from_seeds
     --start-from crate::mid::slhdsa::KeyPair::from_secret_key
@@ -3369,6 +3405,14 @@ for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDs
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         s/ (havx : MlDsaRoutines\.HasAvx2)//g
         s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
+# SLH-DSA's proofs read no target-specific name but the four-way Keccak-f's,
+# which is x86_64's shim and aarch64's mux, so aarch64's are copies. Each
+# target's `SlhDsaGlue` models its own kernels and eight-way SHA-256.
+for file in SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage \
+    SlhDsaShake SlhDsaLanes SlhDsaApi SlhDsaTreehash SlhDsaFors SlhDsaXmss SlhDsaSign; do
+    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g; s/sha3_keccak4_f1600_shim/sha3_keccak4_f1600_mux/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the
