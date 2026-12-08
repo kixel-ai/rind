@@ -91,6 +91,28 @@ macro_rules! curve_tests {
                             .multipart_verify(&parts, &multi)
                             .unwrap();
                         theirs.verifying_key().verify(&msg, &multi).unwrap();
+                        let multi_der: rind::DerSignature =
+                            ours.try_multipart_sign(&parts).unwrap();
+                        theirs.verifying_key().verify(&msg, &multi_der).unwrap();
+                        // RustCrypto's one-shot signatures verify over rind's
+                        // streamed hash however the message is split.
+                        for cut in [0, 1, len / 2, len].into_iter().filter(|&c| c <= len) {
+                            let parts: [&[u8]; 2] = [&msg[..cut], &msg[cut..]];
+                            ours.verifying_key()
+                                .multipart_verify(&parts, &theirs_fixed)
+                                .unwrap();
+                            ours.verifying_key()
+                                .multipart_verify(&parts, &theirs_der)
+                                .unwrap();
+                        }
+                        if len == 0 {
+                            let none: [&[u8]; 0] = [];
+                            let sig: rind::Signature = ours.try_multipart_sign(&none).unwrap();
+                            theirs.verifying_key().verify(&[], &sig).unwrap();
+                            ours.verifying_key()
+                                .multipart_verify(&none, &theirs_fixed)
+                                .unwrap();
+                        }
                     }
                 }
             }

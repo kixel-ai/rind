@@ -7,12 +7,10 @@
 //! AVX-512 IFMA for 2048-, 3072-, and 4096-bit moduli with `e = 65537`, and
 //! 64-bit Montgomery products on BMI2 and ADX for the rest, which rind
 //! leaves to its own code: VG's measured slower at 2056 bits. The CRT runs the
-//! exponentiations modulo `p` and `q` at once on IFMA for 2048- and 4096-bit
-//! keys of balanced primes, by a fixed window of 4 or 5 bits whose table entry
-//! is gathered by masking every entry, and for 3072-bit keys on CPUs with
-//! AVX512_FP16, where it runs its form for two 512-bit multipliers. Its other
-//! form measured slower than aws-lc's dual RSAZ at 3072 bits on Zen 5, so
-//! other CPUs keep that there.
+//! exponentiations modulo `p` and `q` at once on IFMA for 2048-, 3072-, and
+//! 4096-bit keys of balanced primes, by a fixed window of 4 or 5 bits whose
+//! table entry is gathered by masking every entry, in its form for two
+//! 512-bit multipliers on CPUs with AVX512_FP16, as VG's own dispatch picks.
 //!
 //! VG proves each correct and constant time in Lean, over its own models of
 //! the instructions, which `admin/prove vg` cosimulates: the public operation by
@@ -214,11 +212,10 @@ impl RsaIfma {
 impl IfmaCrt {
     /// The values VG's CRT takes for the key of `n`, `p`, and `q`, little-endian
     /// words, given `n`'s `R^2 mod n` for `R = 2^(64w)` and `n`'s `w` words:
-    /// if the CPU runs it, and it is the fastest there, for 2048- and
-    /// 4096-bit moduli of primes as wide as each other, as aws-lc's dual RSAZ
-    /// requires, and 3072-bit ones on CPUs with AVX512_FP16. Otherwise, or if
-    /// `n` is even or not `p q`, a value
-    /// that [`IfmaCrt::runs`] refuses.
+    /// if the CPU runs it, for 2048-, 3072-, and 4096-bit moduli of primes as
+    /// wide as each other, as aws-lc's dual RSAZ requires, where it is the
+    /// fastest. Otherwise, or if `n` is even or not `p q`, a value that
+    /// [`IfmaCrt::runs`] refuses.
     pub(crate) fn new(n: &[u64], n_montifier: &[u64], p: &[u64], q: &[u64]) -> Self {
         Self::try_new(n, n_montifier, p, q).unwrap_or(Self {
             w: 0,
@@ -233,9 +230,9 @@ impl IfmaCrt {
         reason = "w is 16, 24, or 32 when 2 * w is taken"
     )]
     fn try_new(n: &[u64], n_montifier: &[u64], p: &[u64], q: &[u64]) -> Option<Self> {
-        let token = HaveAvx512ForRsa::check()?;
+        HaveAvx512ForRsa::check()?;
         let w = p.len();
-        let sized = matches!(w, 16 | 32) || (w == 24 && token.fp16());
+        let sized = matches!(w, 16 | 24 | 32);
         if !sized || q.len() != w || n.len() != 2 * w || n_montifier.len() != 2 * w {
             return None;
         }
@@ -455,6 +452,12 @@ mod tests {
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_crt_ifma_2048() {
         trace_crt(16, false);
+    }
+
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_crt_ifma_3072() {
+        trace_crt(24, false);
     }
 
     #[test]
