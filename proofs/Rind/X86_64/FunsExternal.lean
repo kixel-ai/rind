@@ -976,6 +976,11 @@ opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
 
+/-- P-521's ECDSA key generation, which the signing theorems model. -/
+opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
+
 /-! P-256's s2n-bignum routines. -/
 
 opaque low.x86_64.bignum_tomont_p256.bignum_tomont_p256
@@ -1155,13 +1160,6 @@ opaque mid.p384.PrivateKey.new_random
 `dyn RandomSource`, which its protocols' theorems take as an input. -/
 
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
-
-/-! P-521's public twin multiplication, which stays opaque until the P-521
-proofs cover it. -/
-
-opaque mid.p521.JacobianPoint.public_twin_multiply
-  : mid.p521.Scalar → mid.p521.Scalar → Slice (Array mid.p521.AffinePoint 8#usize) →
-    Result mid.p521.JacobianPoint
 
 
 /-! MD5, which no proof covers. -/

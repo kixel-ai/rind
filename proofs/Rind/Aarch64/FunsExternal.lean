@@ -636,6 +636,11 @@ opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
 
+/-- P-521's ECDSA key generation, which the signing theorems model. -/
+opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
+
 /-! Whether the CPU runs pyca/verified-garbage's P-256, which reads no input,
 and its routines behind their Rust wrappers, whose contracts
 `Rind.Aarch64.VgP256` states. -/
@@ -669,13 +674,6 @@ opaque mid.p384.PrivateKey.new_random
 `dyn RandomSource`, which its protocols' theorems take as an input. -/
 
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
-
-/-! P-521's public twin multiplication, which stays opaque until the P-521
-proofs cover it. -/
-
-opaque mid.p521.JacobianPoint.public_twin_multiply
-  : mid.p521.Scalar → mid.p521.Scalar → Slice (Array mid.p521.AffinePoint 8#usize) →
-    Result mid.p521.JacobianPoint
 
 /-! NEON's AES, which CPUs without the crypto extension run, and which no proof covers. -/
 

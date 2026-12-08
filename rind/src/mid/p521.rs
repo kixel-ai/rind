@@ -87,10 +87,7 @@ impl VerifyingKey {
         let more = self
             .more_odd_multiples
             .get_or_build(|| AffinePoint::public_more_odd_multiples(&odd_multiples));
-        let point = match more {
-            Some(more) => JacobianPoint::public_twin_multiply(&u1, &u2, &[&odd_multiples, more]),
-            None => JacobianPoint::public_twin_multiply(&u1, &u2, &[&odd_multiples]),
-        };
+        let point = JacobianPoint::public_twin_multiply(&u1, &u2, &odd_multiples, more);
 
         if point.public_is_infinity() {
             return Err(Error::BadSignature);
@@ -242,7 +239,8 @@ impl StaticPrivateKey {
     /// `n` (ie, the input is never reduced mod n),  or the value is zero.
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        PrivateKey::from_bytes(bytes).map(Self)
+        // Not `.map(Self)`, whose constructor Aeneas names as P-256's does.
+        Ok(Self(PrivateKey::from_bytes(bytes)?))
     }
 
     /// Return a fixed-length encoding of this private key's value, still secret.
@@ -329,7 +327,7 @@ impl Point {
     /// `g * G + p * self` for public scalars, or `None` at infinity.
     pub(crate) fn public_mul_base_add(&self, g: &Scalar, p: &Scalar) -> Option<Self> {
         let odd_multiples = self.0.public_odd_multiples();
-        let sum = JacobianPoint::public_twin_multiply(g, p, &[&odd_multiples]);
+        let sum = JacobianPoint::public_twin_multiply(g, p, &odd_multiples, None);
         (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
     }
 
@@ -693,20 +691,24 @@ impl JacobianPoint {
         r
     }
 
-    /// `g * G + p * P` for public scalars, given P's odd multiples in rows
-    /// of 8.
+    /// `g * G + p * P` for public scalars, given P's odd multiples P to
+    /// 15P, and 17P to 31P in `more`.
     ///
-    /// One chain of doublings serves both: P's digits are a NAF over
-    /// `odd_multiples`, width 5 for one row and 6 for two, and G's a width-5
-    /// NAF over the first comb table, which holds G to 16G.
-    fn public_twin_multiply(g: &Scalar, p: &Scalar, odd_multiples: &[&[AffinePoint; 8]]) -> Self {
-        let (mut g_digits, mut p_digits) = ([0; 522], [0; 522]);
-        low::public_naf::<5>(&g.0, &mut g_digits);
-        match odd_multiples.len() {
-            1 => low::public_naf::<5>(&p.0, &mut p_digits),
-            _ => low::public_naf::<6>(&p.0, &mut p_digits),
-        }
-        Self::public_twin_multiply_naf(&g_digits, &p_digits, odd_multiples)
+    /// One chain of doublings serves both: P's digits are a NAF over its odd
+    /// multiples, width 5 without `more` and 6 with it, and G's a width-5 NAF
+    /// over the first comb table, which holds G to 16G.
+    fn public_twin_multiply(
+        g: &Scalar,
+        p: &Scalar,
+        odd_multiples: &[AffinePoint; 8],
+        more: Option<&[AffinePoint; 8]>,
+    ) -> Self {
+        let g_digits = g.public_naf::<5>();
+        let p_digits = match more {
+            None => p.public_naf::<5>(),
+            Some(_) => p.public_naf::<6>(),
+        };
+        Self::public_twin_multiply_naf(&g_digits, &p_digits, odd_multiples, more)
     }
 
     /// `public_twin_multiply` from the digits, by the portable backend's own
@@ -715,12 +717,13 @@ impl JacobianPoint {
     #[expect(
         clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
-        reason = "i < 8 picks the even rows of the table's 16, and odd_multiples holds one or two rows, so its points fill at most the 16 of p_multiples"
+        reason = "i < 8 picks the even rows of the table's 16, and the odd multiples fill at most the 16 of p_multiples"
     )]
     fn public_twin_multiply_naf(
         g_digits: &[i8; 522],
         p_digits: &[i8; 522],
-        odd_multiples: &[&[AffinePoint; 8]],
+        odd_multiples: &[AffinePoint; 8],
+        more: Option<&[AffinePoint; 8]>,
     ) -> Self {
         // G's odd multiples are the comb table's even rows.
         let (g_rows, _) = precomp::CURVE_GENERATOR_PRECOMP_COMB[0].as_chunks::<18>();
@@ -728,10 +731,11 @@ impl JacobianPoint {
         let mut p_multiples = [[0; 18]; 16];
         for (row, point) in p_multiples
             .iter_mut()
-            .zip(odd_multiples.iter().flat_map(|row| row.iter()))
+            .zip(odd_multiples.iter().chain(more.into_iter().flatten()))
         {
             *row = point.xy;
         }
+        let rows = if more.is_some() { 16 } else { 8 };
 
         let mut r = Self::infinity();
         low::p521_public_twin_multiply(
@@ -742,7 +746,7 @@ impl JacobianPoint {
             },
             &low::P521Naf {
                 digits: p_digits,
-                odd_multiples: &p_multiples[..odd_multiples.len() * 8],
+                odd_multiples: &p_multiples[..rows],
             },
         );
         r
@@ -750,27 +754,36 @@ impl JacobianPoint {
 
     /// `public_twin_multiply` from the digits, composed from s2n-bignum's
     /// point routines.
+    ///
+    /// The rows are two arguments, and the digits indexed rather than zipped,
+    /// as Aeneas cannot translate a slice of borrowed rows or the zip.
     #[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
     #[expect(
+        clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
-        reason = "a width-5 digit's magnitude is at most 15 for one row and a width-6 one's at most 31 for two, so i / 8 < odd_multiples.len()"
+        reason = "both NAFs have the same length, and a width-5 digit's magnitude is at most 15 and a width-6 one's at most 31, so i < 8, or i < 16 when `more` holds 8 to 15"
     )]
     fn public_twin_multiply_naf(
         g_digits: &[i8; 522],
         p_digits: &[i8; 522],
-        odd_multiples: &[&[AffinePoint; 8]],
+        odd_multiples: &[AffinePoint; 8],
+        more: Option<&[AffinePoint; 8]>,
     ) -> Self {
         let g_multiples = &precomp::CURVE_GENERATOR_PRECOMP_COMB[0];
 
         let mut result = Self::infinity();
-        for (g_digit, p_digit) in g_digits.iter().zip(p_digits).rev() {
+        for i in (0..g_digits.len()).rev() {
+            let (g_digit, p_digit) = (&g_digits[i], &p_digits[i]);
             // `p521_jdouble` requires a nonzero z.
             if !result.public_is_infinity() {
                 result = result.double();
             }
             if *p_digit != 0 {
                 let i = usize::from(p_digit.unsigned_abs() / 2);
-                let mut term = odd_multiples[i / 8][i % 8];
+                let mut term = match more {
+                    Some(more) if i >= 8 => more[i - 8],
+                    _ => odd_multiples[i],
+                };
                 if *p_digit < 0 {
                     term.negate_y();
                 }
@@ -1215,6 +1228,14 @@ impl Scalar {
         }
         windows
     }
+
+    /// The width-`W` non-adjacent form of this scalar, by
+    /// [`low::public_naf`].
+    fn public_naf<const W: u32>(&self) -> [i8; 522] {
+        let mut digits = [0; 522];
+        low::public_naf::<W>(&self.0, &mut digits);
+        digits
+    }
 }
 
 /// The signed digit and sign of a 6-bit Booth window, as the comment above
@@ -1358,7 +1379,7 @@ mod tests {
         let point = CURVE_GENERATOR.slow_multiply(&Scalar::small_u64(5));
         let odd_multiples = point.public_odd_multiples();
         let more = AffinePoint::public_more_odd_multiples(&odd_multiples);
-        let both = [&[&odd_multiples][..], &[&odd_multiples, &more]];
+        let both = [None, Some(&more)];
         for scalar in edge_scalars() {
             let expected = point.slow_multiply(&scalar).xy;
             assert_eq!(
@@ -1368,7 +1389,7 @@ mod tests {
             let zero = Scalar::default();
             for rows in both {
                 assert_eq!(
-                    JacobianPoint::public_twin_multiply(&zero, &scalar, rows)
+                    JacobianPoint::public_twin_multiply(&zero, &scalar, &odd_multiples, rows)
                         .as_affine()
                         .xy,
                     expected
@@ -1382,7 +1403,7 @@ mod tests {
             );
             for rows in both {
                 assert_eq!(
-                    JacobianPoint::public_twin_multiply(&scalar, &zero, rows)
+                    JacobianPoint::public_twin_multiply(&scalar, &zero, &odd_multiples, rows)
                         .as_affine()
                         .xy,
                     expected
@@ -1490,8 +1511,8 @@ mod tests {
         ] {
             let sum = g.add(&p);
             let expected = CURVE_GENERATOR.slow_multiply(&sum).xy;
-            for rows in [&[&odd_multiples][..], &[&odd_multiples, &more]] {
-                let result = JacobianPoint::public_twin_multiply(&g, &p, rows);
+            for rows in [None, Some(&more)] {
+                let result = JacobianPoint::public_twin_multiply(&g, &p, &odd_multiples, rows);
                 assert_eq!(result.as_affine().xy, expected);
                 // Verification refuses a sum at infinity by this check, and the
                 // constant-time multiplications keep infinity by the other.
@@ -1511,9 +1532,9 @@ mod tests {
             (Scalar::small_u64(6), Scalar::small_u64(3)),
         ] {
             let expected = CURVE_GENERATOR.slow_multiply(&g.add(&p).add(&p)).xy;
-            for rows in [&[&odd_multiples][..], &[&odd_multiples, &more]] {
+            for rows in [None, Some(&more)] {
                 assert_eq!(
-                    JacobianPoint::public_twin_multiply(&g, &p, rows)
+                    JacobianPoint::public_twin_multiply(&g, &p, &odd_multiples, rows)
                         .as_affine()
                         .xy,
                     expected
