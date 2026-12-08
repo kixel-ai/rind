@@ -345,8 +345,26 @@ opaque low.aarch64.sha512.compress_hw
   low.aarch64.cpu.HaveSha3 → Array Std.U64 8#usize → Slice Std.U8 → Result
     (Array Std.U64 8#usize)
 
-opaque low.aarch64.sha512.compress_nohw
-  : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
+opaque low.aarch64.sha512.aligned.compress_aligned
+  : Array Std.U64 8#usize → low.aarch64.sha512.aligned.Aligned → Result (Array Std.U64 8#usize)
+
+/-- Whether a slice starts at an 8-byte-aligned address, which the
+translation's slices, lists of their elements, do not record. No proof assumes
+anything about it, so each covers both answers. -/
+opaque sha512.addressAligned : Slice Std.U8 → Bool
+
+/-- `is_aligned`, which Aeneas cannot translate, modelled by hand: it reads
+the slice's address and never fails.
+
+```rust
+    fn is_aligned(bytes: &[u8]) -> bool {
+        bytes.as_ptr().cast::<u64>().is_aligned()
+    }
+
+```
+-/
+def low.aarch64.sha512.aligned.is_aligned (bytes : Slice Std.U8) : Result Bool :=
+  ok (sha512.addressAligned bytes)
 
 /-! s2n-bignum's Ed25519 routines, transliterated to inline assembly. -/
 
@@ -1104,11 +1122,26 @@ def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
 opaque low.aarch64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
 
-/-! SLH-DSA's multi-lane hashing: which kernel runs, the eight-way SHA-256
-entry point, and the multi-way SHAKE256 glue, whose function-pointer
-dispatch Aeneas cannot translate. No proof assumes anything about them yet. -/
+/-! SLH-DSA's multi-lane hashing: the eight-way SHA-256 entry point and the
+multi-way SHAKE256 glue, whose lane borrows and function-pointer dispatch
+Aeneas cannot translate. `Rind.Aarch64.SlhDsaGlue` models both, quoting their
+Rust, and its theorems take them to be those models (`SlhDsaGlue.Glue`). -/
 
-opaque low.generic.keccak4x.sha3_keccak8x_available : Result Bool
+/-- Whether SLH-DSA's SHAKE256 hashes eight lanes at once: never off
+x86_64, modelled by hand, since the translation leaves `crate::low` opaque.
+`admin/prove` fails unless this quote is still that Rust:
+
+```rust
+pub(crate) fn sha3_keccak8x_available() -> bool {
+    #[cfg(rind_backend = "x86_64")]
+    return super::super::x86_64::cpu::HaveAvx512Vl::check().is_some();
+    #[cfg(not(rind_backend = "x86_64"))]
+    false
+}
+
+```
+-/
+def low.generic.keccak4x.sha3_keccak8x_available : Result Bool := ok false
 
 opaque low.aarch64.sha256x8.sha256_finish_x8 :
   Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →

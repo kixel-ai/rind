@@ -1,7 +1,7 @@
 //! Tests the Lean specs `proofs/README.md`'s trust base trusts as
 //! transliterations of their standards: runs each, as the compiled
 //! `spec-server` answers, on its algorithm's published vectors from
-//! `thirdparty/vectors/` and, for ML-DSA and SLH-DSA, `thirdparty/acvp/`, and
+//! `thirdparty/vectors/` and, for ML-DSA, SLH-DSA, and X25519, `thirdparty/acvp/`, and
 //! on random inputs from a fixed seed compared with rind's output, and fails
 //! on any disagreement. `admin/prove spec-tests` runs it.
 //!
