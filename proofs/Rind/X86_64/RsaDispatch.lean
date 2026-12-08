@@ -857,7 +857,7 @@ returns holds the two-prime RSA private key its big-endian integers are,
 which meet RFC 8017's relations but for the primes' primality, given
 Montgomery products at the wider prime's width. -/
 theorem rsa_key_pair_from_components_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns)
     (n e d p q dp dq qi : Slice U8) (hP : MontProducts (keyWords (beNat p.val) (beNat q.val)))
     (kp : high.signature.rsa.KeyPair)
     (hkp : high.signature.rsa.KeyPair.from_components n e d p q dp dq qi = ok (.Ok kp)) :
@@ -865,7 +865,7 @@ theorem rsa_key_pair_from_components_spec (h : Runs) (hheld : low.entry.Entry.as
       (beNat dq.val) (beNat qi.val) := by
   unfold high.signature.rsa.KeyPair.from_components at hkp
   obtain ⟨r, hr, hkp⟩ := bind_eq_ok hkp
-  have hs := signing_from_components_spec h hheld hifma hfp16 { n, e, d, p, q, dp, dq, qi } hP
+  have hs := signing_from_components_spec h hheld hifma { n, e, d, p, q, dp, dq, qi } hP
   rw [hr, WP.spec_ok] at hs
   rcases r with key | err
   · exact key_pair_new_ok h (hs key rfl) hkp
@@ -893,13 +893,13 @@ theorem signing_from_pkcs1_ok {der : Slice U8} {key : high.rsa.SigningKey}
 /-- A key pair whose key `from_unsigned` loaded from `c` holds it, given
 Montgomery products at the wider prime's width. -/
 theorem key_pair_of_unsigned (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns)
     {c : high.rsa.Components} {key : high.rsa.SigningKey} (hk : high.rsa.SigningKey.from_unsigned c = ok (.Ok key))
     (hP : MontProducts (keyWords (beNat c.p.val) (beNat c.q.val)))
     {kp : high.signature.rsa.KeyPair} (hkp : high.signature.rsa.KeyPair.new key = ok (.Ok kp)) :
     RsaKeyPairOf kp (beNat c.n.val) (beNat c.e.val) (beNat c.d.val) (beNat c.p.val) (beNat c.q.val)
       (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val) := by
-  have hs := from_unsigned_priv_spec h hheld hifma hfp16 c hP
+  have hs := from_unsigned_priv_spec h hheld hifma c hP
   rw [hk, WP.spec_ok] at hs
   exact key_pair_new_ok h (hs key rfl) hkp
 
@@ -908,7 +908,7 @@ private key of the integers its PKCS#1 DER, which the ✓ leaves out, encodes,
 which meet RFC 8017's relations but for the primes' primality, given
 Montgomery products at the wider prime's width. -/
 theorem rsa_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns)
     (der : Slice U8) (kp : high.signature.rsa.KeyPair)
     (hkp : high.signature.rsa.KeyPair.from_pkcs1 der = ok (.Ok kp)) :
     ∃ c : high.rsa.Components, high.rsa.pkcs1_private_components der = ok (.Ok c) ∧
@@ -919,7 +919,7 @@ theorem rsa_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_
   obtain ⟨r, hr, hkp⟩ := bind_eq_ok hkp
   rcases r with key | err
   · obtain ⟨c, hcomponents, hc⟩ := signing_from_pkcs1_ok hr
-    exact ⟨c, hcomponents, fun hP => key_pair_of_unsigned h hheld hifma hfp16 hc hP hkp⟩
+    exact ⟨c, hcomponents, fun hP => key_pair_of_unsigned h hheld hifma hc hP hkp⟩
   · simp at hkp
 
 /-- `KeyPair::from_pkcs8`: a key pair it returns holds the two-prime RSA
@@ -927,7 +927,7 @@ private key of the integers its PKCS#8 DER, which the ✓ leaves out, encodes,
 which meet RFC 8017's relations but for the primes' primality, given
 Montgomery products at the wider prime's width. -/
 theorem rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns)
     (der : Slice U8) (kp : high.signature.rsa.KeyPair)
     (hkp : high.signature.rsa.KeyPair.from_pkcs8 der = ok (.Ok kp)) :
     ∃ (inner : Slice U8) (c : high.rsa.Components),
@@ -947,7 +947,7 @@ theorem rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_
     · simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
       subst hcf
       obtain ⟨c, hcomponents, hc⟩ := signing_from_pkcs1_ok hr
-      exact ⟨inner, c, hinner, hcomponents, fun hP => key_pair_of_unsigned h hheld hifma hfp16 hc hP hkp⟩
+      exact ⟨inner, c, hinner, hcomponents, fun hP => key_pair_of_unsigned h hheld hifma hc hP hkp⟩
     · simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
       subst hcf
       simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
@@ -1138,14 +1138,14 @@ of the integers its PKCS#1 DER, which the ✓ leaves out, encodes, as
 `rsa2048_pkcs1_sha256_sign_spec` and `rsa2048_pss_sha256_sign_spec` take it. -/
 theorem rsa2048_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns)
     (der : Slice U8) (kp : high.signature.rsa.KeyPair)
     (hkp : high.signature.rsa.KeyPair.from_pkcs1 der = ok (.Ok kp)) :
     ∃ c : high.rsa.Components, high.rsa.pkcs1_private_components der = ok (.Ok c) ∧
       ((beNat c.p.val).size = 1024 → (beNat c.q.val).size = 1024 →
       RsaKeyPairOf kp (beNat c.n.val) (beNat c.e.val) (beNat c.d.val) (beNat c.p.val) (beNat c.q.val)
         (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val)) := by
-  obtain ⟨c, hcomponents, hc⟩ := rsa_key_pair_from_pkcs1_spec h hheld hifma hfp16 der kp hkp
+  obtain ⟨c, hcomponents, hc⟩ := rsa_key_pair_from_pkcs1_spec h hheld hifma der kp hkp
   refine ⟨c, hcomponents, fun hp hq => hc ?_⟩
   have : keyWords (beNat c.p.val) (beNat c.q.val) = 16 := by unfold keyWords; omega
   rw [this]

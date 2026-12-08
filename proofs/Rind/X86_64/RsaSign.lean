@@ -1131,7 +1131,7 @@ set_option maxHeartbeats 1000000 in
 /-- `SigningKey::from_unsigned` returns only a key it loaded from its
 components. -/
 theorem from_unsigned_priv_spec (hrun : Runs) (h : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns)
     (c : high.rsa.Components) (hP : MontProducts (keyWords (beNat c.p.val) (beNat c.q.val))) :
     high.rsa.SigningKey.from_unsigned c ⦃ r => ∀ key, r = .Ok key → KeyFrom c key ⦄ := by
   unfold high.rsa.SigningKey.from_unsigned
@@ -1188,7 +1188,7 @@ theorem from_unsigned_priv_spec (hrun : Runs) (h : low.entry.Entry.assert_held =
           error.Error.Insts.CoreConvertFromKeyFormatError.from, core.convert.FromSame.from]
       obtain ⟨hiu, hic, hiv⟩ := hr8 qi rfl
       simp only [bind_ok]
-      step with rsa_private_key_new_spec hrun h hifma hfp16 p q dp dq qi d n e hpu hqu hdpu hdqu hiu hdu hnu
+      step with rsa_private_key_new_spec hrun h hifma p q dp dq qi d n e hpu hqu hdpu hdqu hiu hdu hnu
         hpc hqc hdpc hdqc hic (by rw [hpv, hqv]; exact hP) as ⟨r9, hr9⟩
       rcases r9 with key | err
       swap
@@ -1213,7 +1213,7 @@ theorem from_unsigned_priv_spec (hrun : Runs) (h : low.entry.Entry.assert_held =
 /-- `SigningKey::from_components` returns only a key it loaded from its
 components. -/
 theorem signing_from_components_spec (hrun : Runs) (h : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns)
     (c : high.rsa.Components) (hP : MontProducts (keyWords (beNat c.p.val) (beNat c.q.val))) :
     high.rsa.SigningKey.from_components c ⦃ r => ∀ key, r = .Ok key → KeyFrom c key ⦄ := by
   unfold high.rsa.SigningKey.from_components
@@ -1229,7 +1229,7 @@ theorem signing_from_components_spec (hrun : Runs) (h : low.entry.Entry.assert_h
   intro b1 _
   split
   · simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
-  exact from_unsigned_priv_spec hrun h hifma hfp16 c hP
+  exact from_unsigned_priv_spec hrun h hifma c hP
 
 /-- A private key's public key is a copy of its own. -/
 theorem priv_public_key_spec (key : mid.rsa_priv.RsaPrivateKey) :
