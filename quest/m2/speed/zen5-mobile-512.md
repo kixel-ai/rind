@@ -28,7 +28,6 @@ What to time. List every place `rind/src/low/x86_64` picks a 512-bit kernel on t
 - RSA: VG's and aws-lc's AVX-512 IFMA routines (`rsa_ifma.rs`, `rsaz_avx512.rs`), against the ADX/BMI2 tier, for 2048/3072/4096 signing and public operations.
 - X25519 and Ed25519: VG's AVX-512 IFMA routines, against the ADX tier.
 - Argon2id: `argon2_avx512.rs` against the AVX2 tier, with RustCrypto's `argon2` (`rind-bench/benches/argon2.rs`) as the control, since aws-lc-rs has no Argon2id.
-- If [x86_64 VAES AES-CTR and AES-CBC](/quest/m2/speed/vaes-aes-ctr-cbc.md) lands first, add its 512-bit kernels too.
 
 How to time:
 
@@ -42,7 +41,7 @@ Decision rule, per row:
 - Change dispatch for a row only if another tier takes ≤ 0.95 of the shipped tier's time at a caller-visible size on both core types. For AES-GCM, apply the same rule, comparing each of the other two tiers against the shipped one. Gate it on a mobile Zen 5 check: AMD's CPUID Fn8000_001A performance-optimization bits if they tell the datapath width apart (check on this host and on `fedora`), otherwise family 1Ah model numbers. Keep `fedora`'s dispatch unchanged.
 - If the core types disagree, keep the shipped dispatch and record the numbers for both, as the Arrow Lake RSA note did for P- and E-cores. A thread can run on either core type.
 - Otherwise record the refusal.
-- Any dispatch change carries its proof obligations with it, like the threshold move in #1429. Keep the theorems stated over the table's choice, and leave the kernels' own proofs with [VAES AES-GCM](/quest/m4/verified/aes-gcm-x86-vaes.md).
+- Any dispatch change carries its proof obligations with it, like the threshold move in [kixel-ai/rind#1429](https://github.com/kixel-ai/rind/pull/1429). Keep the theorems stated over the table's choice, so the kernels' own proofs ([kixel-ai/rind#1525](https://github.com/kixel-ai/rind/pull/1525)) stand unchanged.
 
 Write the results to `benchmarks/zen5-mobile-512.md`, in the shape of the Arrow Lake note. Update PLATFORMS.md's Zen 5 sentence and the `is_zen5` doc comment to say what holds on mobile parts.
 
@@ -52,6 +51,5 @@ Considered and left out (contributor steelhead99x, /quest-plan, 2026-12-05, a pr
 
 - [Speed regressions fail the weekly bench by its second run after they land](/quest/m2/bench/README.md) - its 2026-11-29 hybrid-host decision sets how the two core types are timed
 - [Benchmarks say what load they ran under](/quest/m2/bench/load-aware-benchmarking.md) - measures load effects on this same laptop
-- [x86_64 VAES AES-CTR and AES-CBC](/quest/m2/speed/vaes-aes-ctr-cbc.md) - adds 512-bit VAES kernels this should cover if it lands first
 - [x86_64 IFMA ChaCha20-Poly1305 dispatches short messages to AVX2 where it beats VG](/quest/m2/speed/ifma-chacha20-poly1305-dispatch.md) - may change the ChaCha20-Poly1305 dispatch this times; names this plan as the mobile Zen 5 tracker
 - [Constant-time holds on real Zen 5 and Zen 5c silicon](/quest/m2/confidence/ct-timing-zen5.md) - uses the same host and core reservation
