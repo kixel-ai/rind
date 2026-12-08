@@ -1068,11 +1068,26 @@ def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
 opaque low.aarch64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
 
-/-! SLH-DSA's multi-lane hashing: which kernel runs, the eight-way SHA-256
-entry point, and the multi-way SHAKE256 glue, whose function-pointer
-dispatch Aeneas cannot translate. No proof assumes anything about them yet. -/
+/-! SLH-DSA's multi-lane hashing: the eight-way SHA-256 entry point and the
+multi-way SHAKE256 glue, whose lane borrows and function-pointer dispatch
+Aeneas cannot translate. `Rind.Aarch64.SlhDsaGlue` models both, quoting their
+Rust, and its theorems take them to be those models (`SlhDsaGlue.Glue`). -/
 
-opaque low.generic.keccak4x.sha3_keccak8x_available : Result Bool
+/-- Whether SLH-DSA's SHAKE256 hashes eight lanes at once: never off
+x86_64, modelled by hand, since the translation leaves `crate::low` opaque.
+`admin/prove` fails unless this quote is still that Rust:
+
+```rust
+pub(crate) fn sha3_keccak8x_available() -> bool {
+    #[cfg(rind_backend = "x86_64")]
+    return super::super::x86_64::cpu::HaveAvx512Vl::check().is_some();
+    #[cfg(not(rind_backend = "x86_64"))]
+    false
+}
+
+```
+-/
+def low.generic.keccak4x.sha3_keccak8x_available : Result Bool := ok false
 
 opaque low.aarch64.sha256x8.sha256_finish_x8 :
   Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →
