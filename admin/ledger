@@ -63,6 +63,11 @@ GROUPS = [
         "rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms",
     ),
     (
+        r"X86_64/AesCbcVaesFfi\.lean",
+        "the Rust call to rind's VAES AES-CBC decryption",
+        "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`; `admin/prove lean` checks that rind's Linux build emits the modeled bytes",
+    ),
+    (
         r"Armv7/Dalek\.lean",
         "Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors",
         "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",

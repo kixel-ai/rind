@@ -72,8 +72,9 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | s2n-bignum's HOL Light theorems of its assembly, generated from their statements | `X86_64/Generated/S2nBignum` | published proofs; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
-| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
+| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
+| the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`; `admin/prove lean` checks that rind's Linux build emits the modeled bytes |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
@@ -89,7 +90,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
@@ -1281,8 +1282,9 @@ none, do not.
   `admin/aes-cbc-vaes` writes to `low::x86_64::aes_cbc::aes_cbc_decrypt_vaes`
   as bytes, takes the same branches and addresses for any two states that
   agree on its six arguments and the stack pointer, whatever the key
-  schedule, chaining value, and data: `check` accepts the program. That it
-  meets `Rind.Spec.Cbc.aesDecryptInvContract` is not yet proven.
+  schedule, chaining value, and data: `check` accepts the program.
+  `Rind/X86_64/AesCbcVaesCorrect.lean`'s `correct` proves it meets
+  `Rind.Spec.Cbc.aesDecryptInvContract`.
 
 - `Rind/X86_64/AesGcmAvx512Asm.lean`: the same of rind's copies of
   BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
@@ -2162,11 +2164,9 @@ that decompress to a point, which is all section 5.4.5's `ECVRF_validate_key`
 asks of a cofactor-1 curve), encode-to-curve's try-and-increment, `prove` (its
 proof is `ECVRF_prove`'s, and its output `ECVRF_proof_to_hash` of that proof),
 and `verify` (its output is `ECVRF_verify`'s, and it fails exactly where that
-does, except that it also refuses a `U` or `V` at infinity, which SEC 1's
-`point_to_string` encodes in one byte rather than the suite's 33; an honest
-proof's `U` and `V` are never infinity, as its nonce is nonzero, so
-`benchmarks/verified.toml` gives only `prove` the ✓ until
-[#1613](https://github.com/kixel-ai/rind/issues/1613) hashes that encoding). The nonce
+does, a `U` or `V` at infinity included, which section 5.5's
+`point_to_string` hashes as SEC 1's one-byte 0x00 rather than the suite's 33
+bytes). The nonce
 is RFC 6979's: `Rind/Rfc6979.lean` states SP 800-90A's HMAC_DRBG over any PRF
 and RFC 6979 section 3.2's candidates, and `hmac_drbg::State`, the key and
 value behind the opaque `HmacDrbg` wrapper ECDSA draws through, computes them.
@@ -2819,12 +2819,15 @@ rind's NEON CTR by 8 and CBC on the AES instructions, in
   keys;
 - `aes_cbc_encrypt_blocks_spec` and `aes_cbc_decrypt_blocks_spec`: a buffer
   that is not whole blocks is refused, and otherwise becomes SP 800-38A's CBC
-  encryption or decryption of it;
+  encryption or decryption of it. Decryption assumes the buffer is at most
+  `isize::MAX` bytes, as Rust bounds every object, so that x86_64's VAES
+  routine's buffers fit in the address space;
 - `aes_cbc_encrypt_vec_spec`: a `Vec` message always succeeds and becomes
   the CBC encryption of its PKCS#7 padding;
-- `aes_cbc_decrypting_key_decrypt_spec`: whole blocks decrypt, and the message
-  is returned if the PKCS#7 padding is good; otherwise decryption fails with
-  the buffer zeroed, and a buffer of no or partial blocks fails unchanged.
+- `aes_cbc_decrypting_key_decrypt_spec`: with the same bound, whole blocks
+  decrypt, and the message is returned if the PKCS#7 padding is good;
+  otherwise decryption fails with the buffer zeroed, and a buffer of no or
+  partial blocks fails unchanged.
 
 On x86_64, `Rind/X86_64/AesModesApi.lean` proves the same over
 `Rind/X86_64/AesModesLow.lean`, whose axioms `hw_ctr32_spec`,
@@ -2833,10 +2836,15 @@ theorems of aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt`,
 in `hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml` and
 `hol-light/x86_64/aes_hw_cbc_encrypt.ml`. Those are of the Linux build's
 objects, so the theorems that run a mode take `AesModesBuild`, which is
-`LinuxBuild` on x86_64 and `True` on aarch64. On x86_64 the CTR theorems also
-take `RunsAwsLcCtr`, and the CBC decryption ones `RunsAwsLcCbc`: that the CPU
-check finds no VAES, so they cover only CPUs that run aws-lc's routines. With
-VAES, CTR from four blocks and CBC decryption from sixteen run unproven code.
+`LinuxBuild` on x86_64 and `True` on aarch64. With AVX2 and VAES, CTR from
+four blocks runs pyca/verified-garbage's `vg_aes_ctr_vaes`, whose theorem
+`Rind/X86_64/VgAesCtr.lean`'s `vg_aes_ctr_vaes_spec` restates, splitting each
+call where the 32-bit counter wraps; and CBC decryption from sixteen runs
+rind's `aes_cbc_decrypt_vaes`, which `Rind/X86_64/AesCbcVaesCorrect.lean`
+proves meets `Rind.Spec.Cbc.aesDecryptInvContract` and
+`Rind/X86_64/AesCbcVaesFfi.lean` binds to its Rust call. The CPU checks that
+pick either path are opaque in `Rind/X86_64/AesModesCpu.lean`, so the theorems
+hold on every CPU with AES-NI.
 
 AES key wrap on both targets, from `key_wrap::AesKek` to the block cipher and
 its inverse, in `Rind/<Arch>/AesKw.lean`, against `Rind/AesKw.lean`'s SP 800-38F
