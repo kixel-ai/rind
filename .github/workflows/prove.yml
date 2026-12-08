@@ -1,7 +1,8 @@
 name: prove
 
-# Checks that the assembly rind imports is the object code its upstream's
-# proofs check, and rind's HOL Light proofs in `proofs/hol-light/`,
+# Checks that the assembly rind imports is the object code its proofs check,
+# rind's HOL Light proofs in `proofs/hol-light/`, and the routine proofs
+# rind's fork of s2n-bignum changes,
 # cosimulates rind's additions to s2n-bignum's x86 model against the runner's
 # CPU, cosimulates pyca/verified-garbage's models against the code rind takes
 # from it, checks that the NEON vectors the Lean proofs test their aarch64
@@ -238,7 +239,8 @@ jobs:
   # rest took 2540 s there and 3363 s and 4541 s on GitHub's runners. The
   # ML-DSA pointwise product, added since, took 392 s alone on that machine,
   # so at up to 1.8 times as long the job can run about 230 minutes with the
-  # build.
+  # build. The fork's changed `mlkem_reduce` proof, which `admin/prove` runs
+  # before them, took 262 s on an AMD Ryzen 9 5900XT.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
