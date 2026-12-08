@@ -45,7 +45,7 @@ GROUPS = {
     "vale": [(VALE_MODULE, "counter_block_spec")]
     + [(VALE_MODULE, f"gcm{bits}_{op}_opt_spec") for _, bits, op, _ in AEAD],
     "saw": [(SHA_MODULES["x86_64"], "compress_avx_spec")],
-    "nsym": [(SHA_MODULES["aarch64"], "compress_nohw_spec")],
+    "nsym": [(SHA_MODULES["aarch64"], "compress_aligned_spec")],
 }
 LANGUAGES = {".vaf": "vale", ".saw": "saw", ".ml": "ocaml"}
 
@@ -76,7 +76,11 @@ def unique(pattern, text, label, flags=0):
 def rust_wrapper(arch, module, wrapper):
     path = ROOT / f"rind/src/low/{arch}/{module}.rs"
     text = re.sub(r"//[^\n]*|/\*.*?\*/", "", path.read_text(), flags=re.S)
-    return unique(rf"^(?:unsafe )?fn {wrapper}\b.*?\n}}", text, f"{path}:{wrapper}", re.M | re.S)[0]
+    # A wrapper may sit in a private module, as aarch64's scalar SHA-512 does;
+    # its body ends at the brace at the indentation of its `fn`.
+    return unique(
+        rf"^( *)(?:pub(?:\([\w ]+\))? )?(?:unsafe )?fn {wrapper}\b.*?\n\1}}", text, f"{path}:{wrapper}", re.M | re.S
+    )[0]
 
 
 def asm_call(wrapper):
@@ -239,9 +243,9 @@ def check_sha(symbols):
            r'       then llvm_verify_fixpoint_x86 m bin func globals pathsat loop spec tactic\n'
            r'       else crucible_llvm_unsafe_assume_spec m func spec\n'
            r'  else crucible_llvm_unsafe_assume_spec m func spec;$', ops, "SAW verify/assume binding", re.M)
-    for arch, wrapper, args, obj, proved in (
-        ("x86_64", "compress_avx", "t state blocks", "sha512-x86_64.o", choices[1]),
-        ("aarch64", "compress_nohw", "state blocks", "sha512-armv8.o", choices[2]),
+    for arch, wrapper, lean, args, obj, proved in (
+        ("x86_64", "compress_avx", "compress_avx", "t state blocks", "sha512-x86_64.o", choices[1]),
+        ("aarch64", "compress_aligned", "aligned.compress_aligned", "state blocks", "sha512-armv8.o", choices[2]),
     ):
         rust = asm_call(rust_wrapper(arch, "sha512", wrapper))
         symbol = proof_symbol(symbols, arch, f"rind::low::{arch}::sha512::{rust}", obj)
@@ -260,7 +264,7 @@ def check_sha(symbols):
             init = (AWS / "sha512-program-init.ml").read_text()
             unique(r"^ +~program:Sha512_program\.sha512_block_data_order_bytes$", init, "NSym program binding", re.M)
             entries = SHA_QUOTES + NSYM_QUOTES
-        check_axiom(SHA_MODULES[arch], f"{wrapper}_spec", f"low.{arch}.sha512.{wrapper} {args}", source_quotes(AWS, entries))
+        check_axiom(SHA_MODULES[arch], f"{wrapper}_spec", f"low.{arch}.sha512.{lean} {args}", source_quotes(AWS, entries))
 
 
 def main():

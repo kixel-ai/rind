@@ -18,10 +18,9 @@ opaque low.entry.Entry : Type
 @[reducible] def high.digest.Ops (_C : Type) : Type := Unit
 
 /-! The CPU feature tokens, and the keys and GHASH tables of the assembly they
-gate: `Rind.Armv7.AesGcm`'s theorems are about a CPU with the crypto
-extension or with neither feature. `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8`
-restate the proofs of the crypto extension's key and table, and
-`Rind.Armv7.GhashNeon` those of NEON's GHASH table. -/
+gate. `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate the proofs of the
+crypto extension's key and table, and `Rind.Armv7.AesNeon` and
+`Rind.Armv7.GhashNeon` those of NEON's. -/
 
 /-- The token that the CPU has the crypto extension. -/
 opaque low.arm.cpu.HaveCryptoExt : Type
