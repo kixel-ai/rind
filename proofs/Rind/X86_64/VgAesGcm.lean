@@ -186,7 +186,7 @@ theorem vg_get_key_rounds (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
   have hks : ks.length = nr alg + 1 := by simp [ks, keyToRoundKeys_eq]
   have hsize : 16 * ks.length ≤ 240 := by rw [hks]; cases alg <;> decide
   have hcipher : reverseBytesQuad32 (VG.Spec.Gcm.aes raw 0) = hash := by
-    rw [vg.aes_eq alg raw hlen, reverseBytesQuad32_involutive, vg.rev_zero]
+    rw [vg.gcm_aes_eq alg raw hlen, reverseBytesQuad32_involutive, vg.rev_zero]
   apply WP.spec_mono (vg_get_context cell key alg kw hw hc)
   rintro vk ⟨hrv, hprep, hctx⟩
   change VG.Spec.Aes.bytesAt vk.ctx 0 256 = VG.Spec.Aes.bytesAt (vgInitialContext ks hash) 0 256 at hctx

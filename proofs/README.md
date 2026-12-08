@@ -3021,8 +3021,8 @@ own spec (`seal_spec`, `open_spec` in `Rind/Aarch64/AesGcmAead.lean` compose
 them with `tagged`'s short path for the messages `vg` leaves to it).
 `Rind/VgGcm.lean` proves VG's `Spec.Gcm.encryptWith` and `decryptWith` with
 any AES key, a 96-bit IV, and a 16-byte tag are Vale's `gcm_encrypt_LE` and
-`gcm_decrypt_LE`: FIPS 197's cipher and key schedule as each states them,
-SP 800-38D's bit-by-bit product (Algorithm 1) as Vale's polynomial one, and
+`gcm_decrypt_LE`: FIPS 197's cipher and key schedule as each states them
+(`Rind/VgAes.lean`, which x86_64's AES-CTR and AES-CBC proofs share), SP 800-38D's bit-by-bit product (Algorithm 1) as Vale's polynomial one, and
 the counter, length, and padding blocks. `VgKey::new`, which Aeneas cannot
 translate, is modelled by hand (`VgCtxOf`, quoting the Rust), and that its
 context is VG's `KeyRepr` is proven from the FIPS 197 round keys `HwKeyIs`
@@ -3120,7 +3120,7 @@ quotes the Rust); `VaesReady` carries that invariant from `AesGcm::new`,
 taking that `LazyVgKey::with` makes an empty cell (`RunsVaesAesGcm`). The
 context `VgKey::new` makes satisfies VG's key contract (`vg_get_key_rounds`),
 and VG's AES and GCM specs agree with Vale's (`Rind/VgGcm.lean`'s
-`vg.aes_eq`, `vg.encryptWith_eq`, `vg.decryptWith_eq`).
+`vg.gcm_aes_eq`, `vg.encryptWith_eq`, `vg.decryptWith_eq`).
 `Rind/X86_64/VaesCipher.lean` proves the Rust wrapper's continuation from
 whole blocks into the AVX2 partial block, and from the empty input case.
 Its separate-tag seal and open theorems on AVX2 and AVX-512 take the

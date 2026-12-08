@@ -1,6 +1,6 @@
 module
-public import Rind.AesSbox
 public import Rind.GcmSpec
+public import Rind.VgAes
 public import VerifiedGarbage.Spec.Gcm
 @[expose] public section
 open Polynomial
@@ -210,243 +210,15 @@ theorem toBytes_eq (x : BitVec 128) : VG.Spec.Gcm.toBytes x = leQuad32ToBytes (r
 
 /-! ## AES -/
 
-/-- Whether VG's S-box and its products by 2 and 3 agree with Vale's on byte `n`. -/
-def tablesAgree (n : Nat) : Bool :=
-  let b := BitVec.ofNat 8 n
-  VG.Spec.Aes.sbox b == sboxTree b && VG.Spec.Aes.mul 0x02 b == xtime b &&
-    VG.Spec.Aes.mul 0x03 b == (xtime b ^^^ b)
-
-theorem tablesAgree_all : (List.range 256).all tablesAgree = true := by decide +kernel
-
-theorem tablesAgree_of (b : BitVec 8) : tablesAgree b.toNat = true := by
-  have h := tablesAgree_all
-  rw [List.all_eq_true] at h
-  exact h b.toNat (List.mem_range.2 b.isLt)
-
-theorem sbox_eq (b : BitVec 8) : VG.Spec.Aes.sbox b = sbox b := by
-  have h := tablesAgree_of b
-  simp only [tablesAgree, BitVec.ofNat_toNat, BitVec.setWidth_eq, Bool.and_eq_true, beq_iff_eq] at h
-  rw [h.1.1, sbox_eq_tree]
-
-theorem mul2_eq (b : BitVec 8) : VG.Spec.Aes.mul 0x02 b = xtime b := by
-  have h := tablesAgree_of b
-  simp only [tablesAgree, BitVec.ofNat_toNat, BitVec.setWidth_eq, Bool.and_eq_true, beq_iff_eq] at h
-  exact h.1.2
-
-theorem mul3_eq (b : BitVec 8) : VG.Spec.Aes.mul 0x03 b = xtime b ^^^ b := by
-  have h := tablesAgree_of b
-  simp only [tablesAgree, BitVec.ofNat_toNat, BitVec.setWidth_eq, Bool.and_eq_true, beq_iff_eq] at h
-  exact h.2
-
-/-- VG's AES state, byte `r + 4c` being row `r` of column `c`, as Vale's
-`quad32`, the same byte its byte `r + 4c`. -/
-def toQ (s : VG.Spec.Aes.State) : Quad32 := ofBytes fun i => s.getD i 0
-
-theorem byte_toQ (s : VG.Spec.Aes.State) {i : Nat} (hi : i < 16) : byte (toQ s) i = s.getD i 0 :=
-  byte_ofBytes _ hi
-
-theorem getD_ofFn (f : Fin 16 → BitVec 8) {i : Nat} (hi : i < 16) :
-    (Vector.ofFn f).getD i 0 = f ⟨i, hi⟩ := by
-  simp [Vector.getD, hi]
-
-theorem list_getD (l : List (BitVec 8)) (i : Nat) : l.getD i 0 = l[i]! := by
-  simp [List.getElem!_eq_getElem?_getD]; rfl
-
-theorem toQ_subBytes (s : VG.Spec.Aes.State) : toQ (VG.Spec.Aes.subBytes s) = subBytes (toQ s) := by
-  apply eq_of_byte_eq; intro i hi
-  rw [byte_toQ _ hi, byte_subBytes _ hi, byte_toQ _ hi, VG.Spec.Aes.subBytes, ← sbox_eq]
-  simp [Vector.getD, hi]
-
-theorem toQ_shiftRows (s : VG.Spec.Aes.State) : toQ (VG.Spec.Aes.shiftRows s) = shiftRows (toQ s) := by
-  apply eq_of_byte_eq; intro i hi
-  rw [byte_toQ _ hi, byte_shiftRows _ hi, byte_toQ _ (by omega), VG.Spec.Aes.shiftRows, getD_ofFn _ hi]
-
-theorem toQ_mixColumns (s : VG.Spec.Aes.State) : toQ (VG.Spec.Aes.mixColumns s) = mixColumns (toQ s) := by
-  rw [mixColumns_eq]
-  apply eq_of_byte_eq; intro i hi
-  rw [byte_toQ _ hi, fips197MixColumns, byte_ofBytes _ hi, VG.Spec.Aes.mixColumns, getD_ofFn _ hi]
-  simp only [mul2_eq, mul3_eq]
-  rw [byte_toQ _ (by omega), byte_toQ _ (by omega), byte_toQ _ (by omega), byte_toQ _ (by omega)]
-  have e : ∀ k, (i % 4 + k) % 4 + 4 * (i / 4) = i / 4 * 4 + (i % 4 + k) % 4 := fun k => by omega
-  simp only [e]
-  ac_rfl
-
-theorem toQ_addRoundKey (s : VG.Spec.Aes.State) (rk : List (BitVec 8)) :
-    toQ (VG.Spec.Aes.addRoundKey s rk) = toQ s ^^^ leBytesToQuad32 rk := by
-  apply eq_of_byte_eq; intro i hi
-  rw [byte_toQ _ hi, byte_xor, byte_toQ _ hi, byte_leBytesToQuad32 _ hi, VG.Spec.Aes.addRoundKey,
-    getD_ofFn _ hi, list_getD]
-
-/-- A round key of a schedule laid out as its round keys' bytes is that round key. -/
-theorem roundKey_eq (rks : List Quad32) {j : Nat} (hj : j < rks.length) :
-    leBytesToQuad32 (VG.Spec.Aes.roundKey (leSeqQuad32ToBytes rks) j) = rks[j]! := by
-  apply eq_of_byte_eq; intro i hi
-  rw [byte_leBytesToQuad32 _ hi, VG.Spec.Aes.roundKey, getElem!_take_drop _ _ _ _ hi,
-    getElem!_leSeq _ (by omega), show (16 * j + i) / 16 = j by omega, show (16 * j + i) % 16 = i by omega]
-
-theorem cipher_rounds (rks : List Quad32) (s : VG.Spec.Aes.State) : ∀ n, n + 1 ≤ rks.length →
-    toQ ((List.range n).foldl (fun s j => VG.Spec.Aes.addRoundKey
-        (VG.Spec.Aes.mixColumns (VG.Spec.Aes.shiftRows (VG.Spec.Aes.subBytes s)))
-        (VG.Spec.Aes.roundKey (leSeqQuad32ToBytes rks) (j + 1))) s) = evalRounds (toQ s) rks n
-  | 0, _ => rfl
-  | n + 1, h => by
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, toQ_addRoundKey,
-      toQ_mixColumns, toQ_shiftRows, toQ_subBytes, cipher_rounds rks s n (by omega), roundKey_eq _ (by omega),
-      evalRounds, evalRound]
-
-/-- FIPS 197's cipher, on a schedule laid out as Vale's round keys' bytes, is
-Vale's `eval_cipher` on those round keys. -/
-theorem toQ_cipher (alg : Algorithm) (rks : List Quad32) (h : nr alg + 1 ≤ rks.length) (s : VG.Spec.Aes.State) :
-    toQ (VG.Spec.Aes.cipher (nr alg) (leSeqQuad32ToBytes rks) s) = evalCipher alg (toQ s) rks := by
-  rw [VG.Spec.Aes.cipher, evalCipher]
-  rw [toQ_addRoundKey, toQ_shiftRows, toQ_subBytes, cipher_rounds _ _ _ (by omega), toQ_addRoundKey,
-    roundKey_eq _ (by omega), roundKey_eq _ (by omega)]
-
-theorem toQ_toList (s : VG.Spec.Aes.State) : leBytesToQuad32 s.toList = toQ s := by
-  apply eq_of_byte_eq; intro i hi
-  rw [byte_leBytesToQuad32 _ hi, byte_toQ _ hi]
-  simp [Vector.getD, hi]
-
-/-- VG's `CIPH_K` on a schedule laid out as Vale's round keys' bytes is
-Vale's cipher on those round keys, the blocks' bytes reversed. -/
-theorem aesWith_eq (alg : Algorithm) (rks : List Quad32) (h : nr alg + 1 ≤ rks.length) (x : BitVec 128) :
-    VG.Spec.Gcm.aesWith (nr alg) (leSeqQuad32ToBytes rks) x =
-      reverseBytesQuad32 (evalCipher alg (reverseBytesQuad32 x) rks) := by
-  have hin : toQ (Vector.ofFn fun i => (VG.Spec.Gcm.toBytes x).getD i 0) = reverseBytesQuad32 x := by
-    apply eq_of_byte_eq; intro i hi
-    rw [byte_toQ _ hi, getD_ofFn _ hi, list_getD, toBytes_eq, leQuad32ToBytes_getElem! _ hi]
-  rw [VG.Spec.Gcm.aesWith, ofBytes_eq _ (by simp), toQ_toList, toQ_cipher _ _ h, hin]
-
-/-! ## The key schedule -/
-
-/-- A word's 4 bytes, the least significant first, as VG's key schedule holds it. -/
-def wb (w : BitVec 32) : List (BitVec 8) := (List.range 4).map fun j => w.extractLsb' (8 * j) 8
-
-theorem wb_xor (a b : BitVec 32) : wb (a ^^^ b) = VG.Spec.Aes.xorWord (wb a) (wb b) := by
-  apply List.ext_getElem (by simp [wb, VG.Spec.Aes.xorWord])
-  intro i h1 _
-  have hi : i < 4 := by simpa [wb] using h1
-  simp only [VG.Spec.Aes.xorWord, List.getElem_zipWith, wb, List.getElem_map, List.getElem_range]
-  exact wbyte_xor a b i
-
-theorem wb_subWord (w : BitVec 32) : wb (subWord w) = VG.Spec.Aes.subWord (wb w) := by
-  apply List.ext_getElem (by simp [wb, VG.Spec.Aes.subWord])
-  intro i h1 _
-  have hi : i < 4 := by simpa [wb] using h1
-  simp only [VG.Spec.Aes.subWord, wb, List.getElem_map, List.getElem_range, sbox_eq]
-  exact wbyte_subWord w hi
-
-theorem wb_rotWord (w : BitVec 32) : wb (rotWord w) = VG.Spec.Aes.rotWord (wb w) := by
-  have e : ∀ v : BitVec 32, wb v = [wbyte v 0, wbyte v 1, wbyte v 2, wbyte v 3] := fun _ => rfl
-  rw [e, e, wbyte_rotWord _ (by omega), wbyte_rotWord _ (by omega), wbyte_rotWord _ (by omega),
-    wbyte_rotWord _ (by omega)]
-  rfl
-
-theorem rcon_eq {j : Nat} (h1 : 1 ≤ j) (h2 : j ≤ 10) : VG.Spec.Aes.rcon j = wb (aesRcon (j - 1)) := by
-  interval_cases j <;> decide
-
-/-- The words of a key, read as Vale reads them, have the key's bytes. -/
-theorem wb_key (key : List (BitVec 8)) {i : Nat} (hi : 4 * i + 4 ≤ key.length) :
-    wb (seqNat8ToSeqNat32LE key)[i]! = (key.drop (4 * i)).take 4 := by
-  have hk : i < key.length / 4 := by omega
-  rw [seqNat8ToSeqNat32LE, getElem!_range_map _ hk]
-  apply List.ext_getElem (by simp [wb]; omega)
-  intro j h1 _
-  have hj : j < 4 := by simpa [wb] using h1
-  simp only [wb, List.getElem_map, List.getElem_range]
-  rw [byte_word _ hj, getElem!_pos _ _ (by simp; omega)]
-
-theorem length_expandKey (alg : Algorithm) (kw : List (BitVec 32)) :
-    ∀ n, (expandKey alg kw n).length = n
-  | 0 => rfl
-  | n + 1 => by
-    rw [expandKey]; simp only []
-    split <;> simp [length_expandKey alg kw n]
-
-theorem getD_map_wb (ws : List (BitVec 32)) {i : Nat} (hi : i < ws.length) :
-    (ws.map wb).getD i [] = wb ws[i]! := by
-  simp [List.getD_eq_getElem?_getD, hi]
-
-/-- VG's key schedule is Vale's, word by word, for the `4 (Nr + 1)` words it has. -/
-theorem expandWords_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk alg) :
-    ∀ n, n ≤ 4 * (nr alg + 1) →
-      VG.Spec.Aes.expandWords key (nk alg) n = (expandKey alg (seqNat8ToSeqNat32LE key) n).map wb
-  | 0, _ => rfl
-  | n + 1, h => by
-    have ih := expandWords_eq alg key hk n (by omega)
-    have hl := length_expandKey alg (seqNat8ToSeqNat32LE key) n
-    have hnz : 0 < nk alg := by cases alg <;> decide
-    rw [VG.Spec.Aes.expandWords, expandKey, ih]
-    by_cases hn : n < nk alg
-    · simp only [hn, ↓reduceIte, List.map_append, List.map_singleton, wb_key _ (by omega : 4 * n + 4 ≤ key.length)]
-    · simp only [hn, ↓reduceIte, List.map_append, List.map_singleton]
-      rw [getD_map_wb _ (by omega), getD_map_wb _ (by omega), wb_xor]
-      by_cases h0 : n % nk alg = 0
-      · have h1 : 1 ≤ n / nk alg := (Nat.le_div_iff_mul_le hnz).2 (by omega)
-        have h10 : n / nk alg ≤ 10 := by cases alg <;> simp only [nr, nk] at h ⊢ <;> omega
-        simp only [h0, ↓reduceIte]
-        rw [wb_xor, wb_subWord, wb_rotWord, rcon_eq h1 h10]
-      · by_cases hs : nk alg > 6 ∧ n % nk alg = 4
-        · simp only [ite_eq_right h0, ite_eq_left hs, wb_subWord]
-        · simp only [ite_eq_right h0, ite_eq_right hs]
-
-theorem leQuad32ToBytes_mkfour (a b c d : BitVec 32) :
-    leQuad32ToBytes (mkfour a b c d) = wb a ++ wb b ++ wb c ++ wb d := by
-  apply List.ext_getElem (by simp [leQuad32ToBytes, wb])
-  intro i h1 _
-  have hi : i < 16 := by simpa [leQuad32ToBytes] using h1
-  have := leQuad32ToBytes_getElem! (mkfour a b c d) hi
-  rw [getElem!_pos _ _ (by simp [leQuad32ToBytes]; omega)] at this
-  rw [this, byte_mkfour _ _ _ _ hi]
-  have e : ∀ v : BitVec 32, wb v = [wbyte v 0, wbyte v 1, wbyte v 2, wbyte v 3] := fun _ => rfl
-  simp only [e, List.cons_append, List.nil_append]
-  interval_cases i <;> rfl
-
-theorem leSeq_keySchedule (ws : List (BitVec 32)) :
-    ∀ r, 4 * r ≤ ws.length → leSeqQuad32ToBytes (keyScheduleToRoundKeys r ws) = ((ws.take (4 * r)).map wb).flatten
-  | 0, _ => by simp [keyScheduleToRoundKeys, leSeqQuad32ToBytes]
-  | r + 1, h => by
-    rw [keyScheduleToRoundKeys, leSeqQuad32ToBytes, List.flatMap_append, ← leSeqQuad32ToBytes,
-      leSeq_keySchedule ws r (by omega), List.flatMap_singleton, leQuad32ToBytes_mkfour]
-    have ht : ws.take (4 * (r + 1)) = ws.take (4 * r) ++ [ws[4 * r]!, ws[4 * r + 1]!, ws[4 * r + 2]!, ws[4 * r + 3]!] := by
-      apply List.ext_getElem (by simp; omega)
-      intro i h1 h2
-      simp only [List.length_take, List.length_append, List.length_cons, List.length_nil] at h1 h2
-      rw [List.getElem_take]
-      by_cases hi : i < 4 * r
-      · rw [List.getElem_append_left (by simp; omega), List.getElem_take]
-      · rw [List.getElem_append_right (by simp; omega)]
-        simp only [List.length_take, show min (4 * r) ws.length = 4 * r by omega]
-        obtain ⟨k, rfl, hk⟩ : ∃ k, i = 4 * r + k ∧ k < 4 := ⟨i - 4 * r, by omega, by omega⟩
-        simp only [Nat.add_sub_cancel_left]
-        interval_cases k <;>
-          simp [getElem!_pos ws (4 * r) (by omega), getElem!_pos ws (4 * r + 1) (by omega),
-            getElem!_pos ws (4 * r + 2) (by omega), getElem!_pos ws (4 * r + 3) (by omega)]
-    rw [ht, List.map_append, List.flatten_append]
-    simp [List.append_assoc]
-
-/-- VG's key schedule, as bytes, is Vale's round keys' bytes. -/
-theorem expandKey_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk alg) :
-    VG.Spec.Aes.expandKey key = leSeqQuad32ToBytes (keyToRoundKeys alg (seqNat8ToSeqNat32LE key)) := by
-  have hnk : key.length / 4 = nk alg := by omega
-  have hr : VG.Spec.Aes.rounds (nk alg) = nr alg := by cases alg <;> rfl
-  rw [VG.Spec.Aes.expandKey, hnk, hr, expandWords_eq alg key hk _ le_rfl, keyToRoundKeys, nb,
-    leSeq_keySchedule _ _ (by rw [length_expandKey]), List.take_of_length_le (by rw [length_expandKey])]
-
-theorem length_keyToRoundKeys (alg : Algorithm) (kw : List (BitVec 32)) :
-    (keyToRoundKeys alg kw).length = nr alg + 1 := by
-  have : ∀ r ws, (keyScheduleToRoundKeys r ws).length = r := by
-    intro r ws; induction r with
-    | zero => rfl
-    | succ r ih => simp [keyScheduleToRoundKeys, ih]
-  exact this _ _
-
-/-- VG's AES is Vale's, the blocks' bytes reversed. -/
-theorem aes_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk alg) (x : BitVec 128) :
+/-- VG's AES on a block is Vale's, the block's bytes reversed: `Rind/VgAes.lean`'s
+`aes_eq` on the block's bytes. -/
+theorem gcm_aes_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk alg) (x : BitVec 128) :
     VG.Spec.Gcm.aes key x =
       reverseBytesQuad32 (aesEncrypt alg (seqNat8ToSeqNat32LE key) (reverseBytesQuad32 x)) := by
-  have hr : VG.Spec.Aes.rounds (key.length / 4) = nr alg := by rw [hk]; cases alg <;> rfl
-  rw [VG.Spec.Gcm.aes, expandKey_eq alg key hk, hr, aesWith_eq _ _ (by rw [length_keyToRoundKeys]), aesEncrypt]
+  have h := aes_eq alg key (VG.Spec.Gcm.toBytes x) hk (by simp [VG.Spec.Gcm.toBytes])
+  simp only [VG.Spec.Cbc.aes, VG.Spec.Cbc.aesWith] at h
+  rw [VG.Spec.Gcm.aes, VG.Spec.Gcm.aesWith, h, aesBlock, ofBytes_eq _ (by simp [leQuad32ToBytes]),
+    leBytesToQuad32_leQuad32ToBytes, toBytes_eq, leBytesToQuad32_leQuad32ToBytes]
 
 /-! ## GCM -/
 
@@ -469,7 +241,7 @@ theorem keystream_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length 
         aesEncrypt alg (seqNat8ToSeqNat32LE key) (reverseBytesQuad32 (inc32 icb i))) := by
   rw [VG.Spec.Gcm.keystream, leSeqQuad32ToBytes, List.flatMap_map, List.flatMap_map]
   congr 1; funext i
-  rw [toBytes_eq, aes_eq alg _ hk, reverseBytesQuad32_involutive, repeat_inc32]
+  rw [toBytes_eq, gcm_aes_eq alg _ hk, reverseBytesQuad32_involutive, repeat_inc32]
 
 /-- SP 800-38D's `GCTR` with AES is Vale's. -/
 theorem gctr_eq (alg : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk alg) (icb : BitVec 128)
@@ -595,7 +367,7 @@ theorem fullTag_eq (alg : Algorithm) (key iv a c : List (BitVec 8)) (hk : key.le
       gcmTag alg key iv c a := by
   have hh : VG.Spec.Gcm.aes key 0 =
       reverseBytesQuad32 (aesEncrypt alg (seqNat8ToSeqNat32LE key) (mkfour 0 0 0 0)) := by
-    rw [aes_eq alg _ hk, rev_zero]; rfl
+    rw [gcm_aes_eq alg _ hk, rev_zero]; rfl
   rw [VG.Spec.Gcm.fullTag, gcmTag, gctr_eq alg _ hk, j0_eq _ (aesEncrypt alg (seqNat8ToSeqNat32LE key)
     (mkfour 0 0 0 0)) _ hiv, hh, ghash_eq, toBytes_eq, reverseBytesQuad32_involutive]
 

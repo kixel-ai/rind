@@ -231,7 +231,7 @@ theorem vgKeyRepr_of (vk : low.aarch64.aes_gcm_vg.VgKey) (k : low.aarch64.aes.Ae
       have hsb : ∀ v, bvs (storeBytes v).val = leQuad32ToBytes v := fun v => by
         simp [bvs, storeBytes, List.map_map]
       rw [hsb, leBytesToQuad32_leQuad32ToBytes]
-    rw [hs, vg.aes_eq .AES_192 _ (vg.length_key192 kw), vg.rev_zero, aesEncrypt, vg.keyToRoundKeys_key192, hrk]
+    rw [hs, vg.gcm_aes_eq .AES_192 _ (vg.length_key192 kw), vg.rev_zero, aesEncrypt, vg.keyToRoundKeys_key192, hrk]
     rfl
 
 /-- `LazyVgKey::get`, on a cell `VgCellFor` its key, returns a `VgKey` that is
