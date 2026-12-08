@@ -1,0 +1,193 @@
+# The Lean axioms `admin/hol-axioms` generates from HOL Light theorems, and the
+# vocabulary it translates their statements with. Both are trusted: the trust
+# base in proofs/README.md lists them.
+#
+# Each `[[axiom]]` is one generated axiom about one opaque Rust wrapper:
+# - `name`: the axiom's name, in the target's namespace. The hand-written
+#   statement it replaces stays a theorem under the old name, proven from it.
+# - `wrapper`: the Rust function, whose `asm!` block the theorem is about.
+# - `file`: the proof file under `thirdparty/s2n-bignum`, which must be
+#   `admin/prove-bytes`' proof of the routine the wrapper transliterates.
+# - `theorem`: the theorem the axiom restates.
+# - `core`: for a block inlined without its `ret`, the routine's core theorem,
+#   whose frame names the registers its body writes.
+#
+# Each `[[vocab]]` maps one HOL Light constant, at one type, or one closed
+# term, to Lean:
+# - `hol`: the constant's name, or for a closed term (`shape`), the term with
+#   each application in parentheses.
+# - `type`: the constant's HOL Light type, `->` for functions and `#` for
+#   pairs, right-associated.
+# - `lean`: the Lean it becomes, with `{0}`, `{1}`, ... for its arguments, a
+#   pair's components counted separately.
+# - `numeral`: the constant is defined as a numeral, which the generated file
+#   checks the Lean is equal to.
+# - `check`: a Lean term proving `checks`, which the generated file states, for
+#   an entry whose equivalence is shown that way.
+# - `why`: why the Lean means what the HOL Light means.
+
+[[axiom]]
+name = "curve25519_x25519_spec_generated"
+wrapper = "rind::low::x86_64::curve25519_x25519::curve25519_x25519"
+file = "x86/proofs/curve25519_x25519.ml"
+theorem = "CURVE25519_X25519_SUBROUTINE_CORRECT"
+core = "CURVE25519_X25519_CORRECT"
+
+[[axiom]]
+name = "curve25519_x25519_alt_spec_generated"
+wrapper = "rind::low::x86_64::curve25519_x25519_alt::curve25519_x25519_alt"
+file = "x86/proofs/curve25519_x25519_alt.ml"
+theorem = "CURVE25519_X25519_ALT_SUBROUTINE_CORRECT"
+core = "CURVE25519_X25519_ALT_CORRECT"
+
+[[axiom]]
+name = "curve25519_x25519base_spec_generated"
+wrapper = "rind::low::x86_64::curve25519_x25519base::curve25519_x25519base"
+file = "x86/proofs/curve25519_x25519base.ml"
+theorem = "CURVE25519_X25519BASE_SUBROUTINE_CORRECT"
+core = "CURVE25519_X25519BASE_CORRECT"
+
+[[axiom]]
+name = "curve25519_x25519base_alt_spec_generated"
+wrapper = "rind::low::x86_64::curve25519_x25519base_alt::curve25519_x25519base_alt"
+file = "x86/proofs/curve25519_x25519base_alt.ml"
+theorem = "CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT"
+core = "CURVE25519_X25519BASE_ALT_CORRECT"
+
+[[axiom]]
+name = "bignum_montmul_p256_spec_generated"
+wrapper = "rind::low::x86_64::bignum_montmul_p256::bignum_montmul_p256"
+file = "x86/proofs/bignum_montmul_p256.ml"
+theorem = "BIGNUM_MONTMUL_P256_SUBROUTINE_CORRECT"
+core = "BIGNUM_MONTMUL_P256_CORRECT"
+
+# Logic.
+
+[[vocab]]
+hol = "/\\"
+type = "bool->bool->bool"
+lean = "({0} ∧ {1})"
+why = "conjunction"
+
+[[vocab]]
+hol = "\\/"
+type = "bool->bool->bool"
+lean = "({0} ∨ {1})"
+why = "disjunction"
+
+[[vocab]]
+hol = "==>"
+type = "bool->bool->bool"
+lean = "({0} → {1})"
+why = "implication"
+
+[[vocab]]
+hol = "~"
+type = "bool->bool"
+lean = "(¬{0})"
+why = "negation"
+
+[[vocab]]
+hol = "T"
+type = "bool"
+lean = "True"
+why = "truth"
+
+[[vocab]]
+hol = "F"
+type = "bool"
+lean = "False"
+why = "falsity"
+
+[[vocab]]
+hol = "="
+type = "num->num->bool"
+lean = "({0} = {1})"
+why = "equality of numbers"
+
+# Natural-number arithmetic. HOL Light's `num` is Lean's `Nat`, and both
+# truncate subtraction at zero and take `m DIV 0 = 0` and `m MOD 0 = m`
+# (HOL Light's `DIVISION_0`).
+
+[[vocab]]
+hol = "+"
+type = "num->num->num"
+lean = "({0} + {1})"
+why = "addition"
+
+[[vocab]]
+hol = "-"
+type = "num->num->num"
+lean = "({0} - {1})"
+why = "truncated subtraction"
+
+[[vocab]]
+hol = "*"
+type = "num->num->num"
+lean = "({0} * {1})"
+why = "multiplication"
+
+[[vocab]]
+hol = "DIV"
+type = "num->num->num"
+lean = "({0} / {1})"
+why = "floor division, 0 when dividing by 0"
+
+[[vocab]]
+hol = "MOD"
+type = "num->num->num"
+lean = "({0} % {1})"
+why = "remainder, the dividend when dividing by 0"
+
+[[vocab]]
+hol = "EXP"
+type = "num->num->num"
+lean = "({0} ^ {1})"
+why = "power"
+
+[[vocab]]
+hol = "<"
+type = "num->num->bool"
+lean = "({0} < {1})"
+why = "order"
+
+[[vocab]]
+hol = "<="
+type = "num->num->bool"
+lean = "({0} ≤ {1})"
+why = "order"
+
+[[vocab]]
+hol = ">"
+type = "num->num->bool"
+lean = "({0} > {1})"
+why = "order"
+
+[[vocab]]
+hol = ">="
+type = "num->num->bool"
+lean = "({0} ≥ {1})"
+why = "order"
+
+# Curves and fields.
+
+[[vocab]]
+hol = "rfcx25519"
+type = "num#num->num"
+lean = "(rind.spec.rfcx25519 {0} {1})"
+why = "`rind.spec.rfcx25519` is the executable RFC 7748 ladder; its equivalence with HOL Light's `rfcx25519` (EC/x25519.ml), curried, is a trust-base row in `proofs/README.md`"
+
+[[vocab]]
+hol = "p_256"
+type = "num"
+lean = "rind.spec.p256"
+numeral = true
+why = "P-256's field prime, checked equal to HOL Light's definition"
+
+[[vocab]]
+shape = "(inverse_mod p_256 (EXP 2 256))"
+type = "num"
+lean = "rind.spec.p256RInv"
+checks = "rind.spec.p256RInv < rind.spec.p256 ∧ 2 ^ 256 * rind.spec.p256RInv % rind.spec.p256 = 1"
+check = "rind.spec.p256RInv_spec"
+why = "HOL Light's `inverse_mod n a` is the number below `n` whose product with `a` is 1 mod `n` when they are coprime, and `p_256` is odd, so it is the one number this example describes"

@@ -55,9 +55,9 @@ opaque low.aarch64.cpu.HaveCryptoExt : Type
 translate. -/
 opaque low.generic.reuse_cache.ReuseCache (T : Type) : Type
 
-/-- The HMAC-DRBG an ECDSA signature draws its nonces from, whose output the
+/-- The RFC 6979 generator an ECDSA signature draws its nonces from, whose output the
 functional spec leaves out. -/
-opaque high.hmac_drbg.HmacDrbg (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
+opaque high.hmac_drbg.Rfc6979 (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
 
 /-- The NEON AES keys aarch64 CPUs without the crypto extension run. -/
 opaque low.aarch64.vpaes_armv8.VpaesKey : Type

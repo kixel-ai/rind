@@ -476,6 +476,17 @@ axiom bignum_modinv_spec (z a b w : Slice U64) (ha : a.length = z.length)
         (Nat.Coprime (wordsNat a.val) (wordsNat b.val) → wordsNat b.val % 2 = 1 → wordsNat b.val ≠ 1 →
           wordsNat r.1.val < wordsNat b.val ∧ wordsNat a.val * wordsNat r.1.val % wordsNat b.val = 1) ⦄
 
+/-- `BIGNUM_MODSUB_SUBROUTINE_CORRECT`, whose `rem` is Euclidean, as Lean's
+`Int` `%` is,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modsub.ml#L261 -/
+@[step]
+axiom bignum_modsub_spec (z x y m : Slice U64) (hx : x.length = z.length)
+    (hy : y.length = z.length) (hm : m.length = z.length)
+    (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
+    low.aarch64.bignum_modsub.bignum_modsub z x y m ⦃ r =>
+      r.length = z.length ∧
+        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄
+
 /-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1248 bytes,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459 -/
 @[step]
@@ -704,8 +715,8 @@ AVX-IFMA. -/
 def CurveIfmaLadder (o : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Prop :=
   CurveIfma o
 
-/-- RFC 7748's X25519 as x86_64's dispatch computes it where `CurveIfma o`,
-which on aarch64 is s2n-bignum's, HOL Light's `rfcx25519`, for any `o`. -/
+/-- RFC 7748's X25519 on every aarch64 CPU. The s2n-bignum contracts use
+the HOL Light definition equivalence in `proofs/README.md`'s trust base. -/
 def cpuX25519 (_ : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Nat → Nat → Nat := rfcx25519
 
 /-- X25519 of a scalar and the base point, 9: `cpuX25519 o` at 9, the spec

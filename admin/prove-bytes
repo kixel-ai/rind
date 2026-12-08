@@ -27,8 +27,8 @@ harness in `rind/src/low/abi.rs` checks that it does.
 
 s2n-bignum's proofs each assert the bytes of the object code they are about,
 as a list in the proof's source, which `define_assert_from_elf` checks
-against s2n-bignum's build. `check` reads that list in rind's fork, whose
-proofs of routines are upstream's at its base commit. mlkem-native's proofs
+against s2n-bignum's build. `check` reads that list in rind's fork. Its
+RIND.md lists the proofs changed from upstream. mlkem-native's proofs
 of its ML-KEM compressors assert theirs alike, which `check` reads at the
 revision `admin/import-mlkem-native` pins, along with the constant table each
 proof's precondition names: rind passes that table by pointer, so no
