@@ -1932,9 +1932,9 @@ model. The tag check rests on
 `Rind/Armv7/CtEqual.lean`, which `admin/prove` writes from x86_64's, and its
 restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, NEON's,
-and `bv_decide`'s. Whether armv7's entry in `benchmarks/verified.toml` also
-waits for a constant-time proof of the portable tier is
-https://github.com/kixel-ai/rind/issues/1657.
+and `bv_decide`'s. Adding armv7's entry to `benchmarks/verified.toml`, under
+its functional-correctness rubric, is
+[its own quest](/quest/m5/verified-armv7/aes-gcm-verified-toml.md).
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
