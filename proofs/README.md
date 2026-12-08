@@ -1583,9 +1583,9 @@ with the generator multiplication's Jacobian result, without encoding it:
   e/s·G + r/s·Q, a finite point, equal to r mod n;
 - `p256_ecdsa_key_pair_verify`: a key pair's public key verifies the same
   way, with its point the scalar times G;
-- `p256_ecdsa_public_key_new_asn1`: a public key for `P256_SHA256_ASN1` is
-  refused the same way, and otherwise its `verify` accepts exactly DER's
-  `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
+- `p256_ecdsa_public_key_new_asn1` (in `Rind/X86_64/EcdsaPublicKey.lean`): a
+  public key for `P256_SHA256_ASN1` is refused the same way, and otherwise
+  its `verify` accepts exactly DER's `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
   INTEGER in its fewest bytes (`derSig`).
 
 DER signatures' decoding, `high::ecdsa::der_to_fixed` and the `high::asn1`

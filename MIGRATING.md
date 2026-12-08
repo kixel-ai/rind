@@ -244,7 +244,8 @@ for ECDSA and RSA, and version 2 only with its public key for Ed25519.
 
 `ecdsa::PublicKey::new` takes a point uncompressed, compressed, or hybrid,
 as aws-lc-rs does, but refuses a `SubjectPublicKeyInfo`, which aws-lc-rs
-takes. `from_spki` takes the latter, with its point in any of those forms,
+takes. ring takes only the uncompressed point, as rind-ring does; check for
+the `0x04` prefix to keep that. `from_spki` takes the latter, with its point in any of those forms,
 though not bytes after it or curve parameters written out.
 
 A key pair's loaders take its public key uncompressed, compressed, or hybrid,

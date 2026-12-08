@@ -451,8 +451,8 @@ theorem p384_ecdsa_generate (h : Runs) (hvg : RunsP384) (hheld : Held) (hc : P38
 open Classical in
 /-- A P-384 key pair loaded from a private scalar and the public key it
 claims: refused unless the scalar is 48 bytes, in [1, n), and the public key
-is its uncompressed or compressed encoding, and otherwise its private scalar
-is the scalar. -/
+is its uncompressed, compressed, or hybrid encoding, and otherwise its
+private scalar is the scalar. -/
 theorem p384_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : RunsP384) (hheld : Held) (hc : P384.Cached)
     (sk pk : Slice U8) :
     high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P384_SHA384_FIXED

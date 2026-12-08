@@ -550,7 +550,7 @@ theorem p256_ecdsa_generate (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cac
 open Classical in
 /-- A key pair loaded from a private scalar and the public key it claims:
 refused unless the scalar is 32 bytes, in [1, n), and the public key is its
-uncompressed or compressed encoding, and otherwise its private scalar is the
+uncompressed, compressed, or hybrid encoding, and otherwise its private scalar is the
 scalar. -/
 theorem p256_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached) (sk pk : Slice U8) :
     high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P256_SHA256_FIXED
