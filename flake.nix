@@ -683,9 +683,6 @@
                   # sh/alert.sh reads the workflows.
                   yq-go
                   nixfmt
-                  # admin/bench-report-test runs the script that holds a
-                  # leased host.
-                  flock
                   cargo-modules
                   rustfmt-unstable
                   quest-cli
