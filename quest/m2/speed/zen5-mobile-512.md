@@ -2,7 +2,7 @@
 
 ## Goal
 
-On a mobile Zen 5 CPU, whose cores run 512-bit instructions on a 256-bit datapath in two halves, each 512-bit kernel rind dispatches to is timed against its 256-bit or AVX2 tier at the sizes callers use. The timing runs on a full Zen 5 core and on a Zen 5c core. Where another tier (the 256-bit one, or for AES-GCM plain AVX-512 without the Zen 5 tuning) wins on that CPU, rind's dispatch picks it there; where none does, the refusal is recorded with its numbers. Out of scope: the NPU, and Intel's cores that lower their clock for 512-bit registers (no host here has one).
+On a mobile Zen 5 CPU, whose cores run 512-bit instructions on a 256-bit datapath in two halves, each 512-bit kernel rind dispatches to is timed against its 256-bit or AVX2 tier at the sizes callers use. The timing runs on a full Zen 5 core and on a Zen 5c core. Where another tier (the 256-bit one, or for AES-GCM plain AVX-512 without the Zen 5 tuning) wins on that CPU, rind's dispatch picks it there; where none does, the refusal is recorded with its numbers. VG's X25519 and Ed25519 IFMA routines use only 256-bit registers, so they are out of scope here, as are the NPU and Intel's cores that lower their clock for 512-bit registers (no host here has one).
 
 ## Plan
 
@@ -22,11 +22,11 @@ The host is a contributor's laptop with an AMD Ryzen AI 9 HX 470 (Strix/Gorgon P
 What to time. List every place `rind/src/low/x86_64` picks a 512-bit kernel on this CPU, and add any found beyond these:
 
 - AES-GCM: three tiers at each size. (1) As shipped: the Zen 5 tuning, meaning the 512-bit VAES short-record dispatch and VG's AVX-512 kernel from 9 KB. (2) Plain AVX-512 without the Zen 5 tuning (`RIND_CPU_DISABLE_family1ah`), which keeps BoringSSL's 512-bit kernel as on other AVX-512 CPUs. (3) The VAES AVX2 tier (`RIND_CPU_DISABLE_avx512f`). Time seal and open at 32 B, 128 B, 256 B, 512 B, 1200 B, 1350 B, 8 KB, 9 KB, and 16 KB. Label each row with the kernel it actually reaches (`ghash.rs`, `aes_gcm.rs`), since the shortest sizes may reach no VAES kernel.
+- ChaCha20: VG's AVX-512 VL keystream on zmm vectors (`chacha20.rs`, used by the cipher API and QUIC header protection), against its AVX2 form (`RIND_CPU_DISABLE_avx512vl`), at the same sizes.
 - ChaCha20-Poly1305: VG's AVX-512 IFMA seal/open, against the AVX2 tier, at the same sizes. Time whatever dispatch ships at the time of the run, since [IFMA ChaCha20-Poly1305 dispatch](/quest/m2/speed/ifma-chacha20-poly1305-dispatch.md) may move Zen 5's short lengths to `seal_avx2`/`open_avx2`.
-- ML-KEM, as separate rows: ML-KEM-1024 key generation and encapsulation with public-key parsing on the 8-way AVX-512 sampler (`mlkem_sample_poly_ntt_8x.rs`), the only parameter set that runs it (decapsulation reuses the matrix cached at key load, so it times no sampler), against the 4-way AVX2 sampler; and ML-KEM-768 on VG's AVX-512 encaps/decaps, against the AVX2 tier. ML-KEM-512 reaches neither kernel and is left out.
+- ML-KEM, as separate rows: ML-KEM-1024 key generation and encapsulation with public-key parsing on the 8-way AVX-512 sampler (`mlkem_sample_poly_ntt_8x.rs`), the only parameter set that runs it (decapsulation reuses the matrix cached at key load, so it times no sampler), against the 4-way AVX2 sampler; and ML-KEM-768 on VG's AVX-512 key generation, encapsulation, and decapsulation, against the AVX2 tier. Key generation and decapsulation share one dispatch gate (`KeyPair` in `mlkem768_vg.rs`, since VG's decapsulation needs a `dk` VG's key generation wrote), so decide them as one row: both move only if the AVX2 tier wins each; encapsulation is its own row. ML-KEM-512 reaches neither kernel and is left out.
 - Keccak: 8-way AVX-512 Keccak-f (`sha3_keccak8_f1600.rs`, used by SLH-DSA's SHAKE sets and ML-KEM), against the 4-way AVX2 one (`sha3_keccak4x_avx2.rs`), through SLH-DSA sign and verify, with RustCrypto's `slh-dsa` rows (`rind-bench/benches/slhdsa.rs`) as the control, since aws-lc-rs has no SLH-DSA.
-- RSA: VG's and aws-lc's AVX-512 IFMA routines (`rsa_ifma.rs`, `rsaz_avx512.rs`), against the ADX/BMI2 tier, for 2048/3072/4096 signing and public operations.
-- X25519 and Ed25519: VG's AVX-512 IFMA routines, against the ADX tier.
+- RSA: at 2048/3072/4096, signing and public operations, against the ADX/BMI2 tier (denying IFMA turns off every IFMA routine), with aws-lc-rs as a separate control. Without AVX-512 FP16, signing here runs VG's IFMA CRT (`crt_vg` in `rsa_ifma.rs`), and aws-lc's AVX-512 RSAZ (`rsaz_avx512.rs`) only where VG's CRT does not run; label each row with the routine it reaches. At 2048 bits, also time VG's 512-bit-multiplier CRT (`crt_vg512`) against `crt_vg`, the choice a halved datapath affects most. If [Zen 5 RSA-2048 IFMA CRT](/quest/m2/speed/zen5-rsa2048-ifma512.md) has landed, `RIND_CPU_DISABLE_family1ah` restores `crt_vg`; otherwise apply its change on a local branch for this row. Where `crt_vg` wins on both core types, that quest's `is_zen5` gate narrows to this quest's mobile check.
 - Argon2id: `argon2_avx512.rs` against the AVX2 tier, with RustCrypto's `argon2` (`rind-bench/benches/argon2.rs`) as the control, since aws-lc-rs has no Argon2id.
 
 How to time:
@@ -50,6 +50,7 @@ Considered and left out (contributor steelhead99x, /quest-plan, 2026-12-05, a pr
 ## Related
 
 - [Speed regressions fail the weekly bench by its second run after they land](/quest/m2/bench/README.md) - its 2026-11-29 hybrid-host decision sets how the two core types are timed
+- [Dispatch Zen 5 RSA-2048 IFMA CRT to the 512-bit-multiplier form](/quest/m2/speed/zen5-rsa2048-ifma512.md) - picks `crt_vg512` for all of family 1Ah on desktop timings; the RSA row checks it on mobile parts
 - [Benchmarks say what load they ran under](/quest/m2/bench/load-aware-benchmarking.md) - measures load effects on this same laptop
 - [x86_64 IFMA ChaCha20-Poly1305 dispatches short messages to AVX2 where it beats VG](/quest/m2/speed/ifma-chacha20-poly1305-dispatch.md) - may change the ChaCha20-Poly1305 dispatch this times; names this plan as the mobile Zen 5 tracker
 - [Constant-time holds on real Zen 5 and Zen 5c silicon](/quest/m2/confidence/ct-timing-zen5.md) - uses the same host and core reservation
