@@ -64,14 +64,19 @@ GROUPS = [
         "rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms",
     ),
     (
+        r"X86_64/AesCbcVaesFfi\.lean",
+        "the Rust call to rind's VAES AES-CBC decryption",
+        "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`; `admin/prove lean` checks that rind's Linux build emits the modeled bytes",
+    ),
+    (
         r"Armv7/Dalek\.lean",
         "Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors",
         "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",
     ),
     (
-        r"(X86_64/(AesModesLow|CtEqual|RsaMont|ShaBlocks|Sha256Shaext|ChaCha20Cipher)|Aarch64/(Sha256Hw|ChaCha20Poly1305)|Armv7/(AesHw|ChaCha20Cipher|Curve25519|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry))\.lean",
-        "rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64)",
-        "rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits",
+        r"(X86_64/(AesModesLow|CtEqual|RsaMont|ShaBlocks|Sha256Shaext|ChaCha20Cipher|VaesUpdate)|Aarch64/(Sha256Hw|ChaCha20Poly1305)|Armv7/(AesHw|AesNeon|ChaCha20Cipher|Curve25519|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry))\.lean",
+        "rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, `bn_sqr8x_mont`, and its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64)",
+        "rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, `Rind/X86_64/Sqr8xInternal.lean`, `Rind/X86_64/AesGcmAvx2Update.lean`, and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
         r"Aarch64/RsaMont\.lean",

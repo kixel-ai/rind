@@ -17,5 +17,5 @@ unchanged. Each directory includes its upstream Apache-2.0 license.
 docstrings against the Rust wrapper targets offline. `admin/prove bytes`
 also compares each excerpt to its upstream Git object, then checks the
 object code. The Lean restatement of each upstream theorem remains a
-reviewed assumption. The docstring of aarch64's `compress_nohw_spec`
-records the NSym input alignment assumption.
+reviewed assumption. The docstring of aarch64's `compress_aligned_spec`
+records the NSym alignment precondition and why every call meets it.

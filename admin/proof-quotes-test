@@ -134,8 +134,8 @@ class QuoteTests(unittest.TestCase):
             return [(f, t + extra if f == path else t) for f, t in files]
 
         nsym = "proofs/Rind/Aarch64/AwsLc.lean"
-        with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(nsym, "compress_nohw_spec")}):
-            with self.assertRaisesRegex(SystemExit, r"names `Aarch64/AwsLc\.lean:compress_nohw_spec`, which more than one axiom"):
+        with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(nsym, "compress_aligned_spec")}):
+            with self.assertRaisesRegex(SystemExit, r"names `Aarch64/AwsLc\.lean:compress_aligned_spec`, which more than one axiom"):
                 render()
         # A file the ledger groups by path may repeat a short name.
         grouped = "proofs/Rind/Armv7/Sha256Entry.lean"
