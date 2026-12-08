@@ -441,6 +441,9 @@ fn independent(selector: u8) -> Option<Independent> {
 
 /// Whether the curve's oracle verifies an ECDSA signature, DER-encoded when
 /// `der` and fixed-width otherwise, over the message's digest under `D`.
+///
+/// No oracle parses a hybrid point, so one whose prefix agrees with `y`'s
+/// parity is given as the uncompressed point it carries.
 fn nist<D: sha2::Digest>(
     oracle: &impl Nist,
     len: usize,
@@ -449,6 +452,14 @@ fn nist<D: sha2::Digest>(
     message: &[u8],
     signature: &[u8],
 ) -> bool {
+    let uncompressed;
+    let key = match (key.first(), key.last()) {
+        (Some(&prefix @ (0x06 | 0x07)), Some(&y)) if y & 1 == prefix & 1 => {
+            uncompressed = [&[0x04][..], &key[1..]].concat();
+            &uncompressed[..]
+        }
+        _ => key,
+    };
     der::fixed_width(signature, len, der)
         .is_some_and(|signature| oracle.verify(key, &D::digest(message), &signature))
 }
