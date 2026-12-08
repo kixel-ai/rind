@@ -424,8 +424,8 @@ fn ecdsa_verify() {
 }
 
 /// The group's SPKI parses as its point, and encodes back to itself; with
-/// its point compressed, it parses as the same point; and the raw point
-/// compressed is refused, as `PublicKey::new` takes only uncompressed ones.
+/// its point compressed or hybrid, it parses as the same point, raw or in
+/// a `SubjectPublicKeyInfo`.
 fn check_ecdsa_spki(
     algorithm: &'static ecdsa::VerificationAlgorithm,
     group: &TestGroup,
@@ -436,17 +436,26 @@ fn check_ecdsa_spki(
     assert_eq!(from_spki.as_ref(), key.as_ref());
     assert_eq!(from_spki.to_spki().as_ref(), &der[..]);
 
-    let compressed = compress(key.as_ref());
-    let compressed_der = spki(algorithm_identifier(der), &compressed);
-    let from_compressed = ecdsa::PublicKey::from_spki(algorithm, &compressed_der);
-    assert_eq!(from_compressed.unwrap().as_ref(), key.as_ref());
-    rejected(ecdsa::PublicKey::new(algorithm, &compressed), "compressed");
+    for encoded in [compress(key.as_ref()), hybrid(key.as_ref())] {
+        let encoded_der = spki(algorithm_identifier(der), &encoded);
+        let from_spki = ecdsa::PublicKey::from_spki(algorithm, &encoded_der);
+        assert_eq!(from_spki.unwrap().as_ref(), key.as_ref());
+        let from_raw = ecdsa::PublicKey::new(algorithm, &encoded);
+        assert_eq!(from_raw.unwrap().as_ref(), key.as_ref());
+    }
 }
 
 /// The point `uncompressed`, compressed.
 fn compress(uncompressed: &[u8]) -> Vec<u8> {
     let (x, y) = uncompressed[1..].split_at(uncompressed.len() / 2);
     [&[2 | (y[y.len() - 1] & 1)][..], x].concat()
+}
+
+/// The point `uncompressed`, in X9.62's hybrid form.
+fn hybrid(uncompressed: &[u8]) -> Vec<u8> {
+    let mut hybrid = uncompressed.to_vec();
+    hybrid[0] = 6 | (uncompressed[uncompressed.len() - 1] & 1);
+    hybrid
 }
 
 /// A DER element: `tag`, the length of `body`, and `body`.
