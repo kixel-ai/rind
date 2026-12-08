@@ -424,6 +424,7 @@ def high.signature.rsa.PublicKey.from_components (n e : Slice Std.U8) :
   | .Ok key => high.signature.rsa.PublicKey.from_key key
   | .Err e => ok (.Err e)
 
+-- BEGIN x86_64
 /-- `KeyPair`: the private key and its public key. -/
 structure high.signature.rsa.KeyPair where
   key : high.rsa.SigningKey
@@ -445,6 +446,7 @@ def high.signature.rsa.KeyPair.from_pkcs8 (der : Slice Std.U8) :
   match r with
   | .Ok key => high.signature.rsa.KeyPair.new key
   | .Err e => ok (.Err e)
+-- END x86_64
 
 /-- `PublicKey::verify`. -/
 def high.signature.rsa.PublicKey.verify (self : high.signature.rsa.PublicKey)

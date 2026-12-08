@@ -163,10 +163,15 @@ theorem from_secret_bytes_any_spec (N : Usize) (hN : 8 * N.val ≤ Usize.max) (b
     simp only [show ¬ (8#usize).val = 0 by decide, _root_.dite_false, bind_ok, WP.spec_ok]
     exact fill_post r1 bytes.val hv _ (by simp [UScalar.ofNatCore_val_eq]) (by omega)
 
+/-- An RSA modulus's 128 words, as a constant: a `128#usize` in a theorem's
+statement leaves its bound's proof for later, so a `match` on a `PosInt 128#usize`
+result would bind a variable whose type still holds that proof. -/
+abbrev rsaWords : Usize := 128#usize
+
 /-- `from_bytes` returns, refusing a number of `2^8192` or more, and a value
 it reads is the number its big-endian bytes encode. -/
 theorem posint_from_bytes_any_spec (bytes : Slice U8) :
-    low.posint.PosInt.from_bytes 128#usize bytes ⦃ r => match r with
+    low.posint.PosInt.from_bytes rsaWords bytes ⦃ r => match r with
       | .Ok p => p.used.val ≤ 128 ∧ Clean p ∧ wordsNat (lowWords p p.used) = beNat bytes.val ∧
           (p.used.val = 0 ∨ 2 ^ (64 * (p.used.val - 1)) ≤ beNat bytes.val)
       | .Err _ => True ⦄ := by
@@ -180,6 +185,7 @@ theorem posint_from_bytes_any_spec (bytes : Slice U8) :
     conv_lhs => rw [hsplit]
     rw [hz]; simp
   · unfold low.posint.PosInt.from_bytes low.posint.PosInt.zero
+    simp only [rsaWords]
     step with trim_leading_zeroes_spec as ⟨b1, hb1v, hb1l, hb1h⟩
     have hbig : 1024 < b1.length := by
       by_contra hc
