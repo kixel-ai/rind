@@ -160,7 +160,7 @@ impl PrivateKey {
     /// Draws a scalar as RFC6979's `bits2int` does: the leftmost 521 bits
     /// of 66 random bytes, retried until it is in range.
     ///
-    /// Through `HmacDrbg`, this is RFC6979's nonce generation; from the
+    /// Through `Rfc6979`, this is RFC6979's nonce generation; from the
     /// system RNG, it is a uniform key.
     #[expect(
         clippy::arithmetic_side_effects,

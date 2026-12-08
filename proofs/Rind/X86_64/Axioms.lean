@@ -43,6 +43,7 @@ public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.Sha3
 public import Rind.X86_64.AesKw
 public import Rind.X86_64.AesModesApi
+public import Rind.X86_64.VgAesCtrCt
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.P384Signature
 public import Rind.X86_64.KeyLoad
@@ -4600,7 +4601,11 @@ change to the trust base.
 #guard_msgs in
 #print axioms dec_key_new_mode_spec
 
-/-- info: 'rind.x86_64.aes_ctr_apply_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_ctr32_spec] -/
+/-- info: 'rind.x86_64.aes_ctr_apply_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ hw_ctr32_spec,
+ vg_aes_ctr_vaes_spec] -/
 #guard_msgs in
 #print axioms aes_ctr_apply_spec
 
@@ -4608,7 +4613,11 @@ change to the trust base.
 #guard_msgs in
 #print axioms aes_cbc_encrypt_spec
 
-/-- info: 'rind.x86_64.aes_cbc_decrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_cbc_decrypt_spec] -/
+/-- info: 'rind.x86_64.aes_cbc_decrypt_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ hw_cbc_decrypt_spec,
+ vaes_cbc_decrypt_ffi] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypt_spec
 
@@ -4616,9 +4625,17 @@ change to the trust base.
 #guard_msgs in
 #print axioms aes_ctr_new_spec
 
-/-- info: 'rind.x86_64.aes_ctr_apply_keystream_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_ctr32_spec] -/
+/-- info: 'rind.x86_64.aes_ctr_apply_keystream_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ hw_ctr32_spec,
+ vg_aes_ctr_vaes_spec] -/
 #guard_msgs in
 #print axioms aes_ctr_apply_keystream_spec
+
+/-- info: 'rind.x86_64.vg_aes_ctr_vaes_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_aes_ctr_vaes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_ctr_vaes_ct
 
 /-- info: 'rind.x86_64.aes_cbc_encrypting_key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4638,7 +4655,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.aes_cbc_decrypt_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- hw_cbc_decrypt_spec] -/
+ hw_cbc_decrypt_spec,
+ vaes_cbc_decrypt_ffi] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypt_blocks_spec
 
@@ -4649,7 +4667,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.aes_cbc_decrypting_key_decrypt_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- hw_cbc_decrypt_spec] -/
+ hw_cbc_decrypt_spec,
+ vaes_cbc_decrypt_ffi] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypting_key_decrypt_spec
 
