@@ -2341,11 +2341,11 @@ let CHACHA_PRE_CONV conv = RAND_CONV(RATOR_CONV(RATOR_CONV(RAND_CONV conv)));;
 (* The constants' words, .Lchacha_sigma, which the code reads at pc:
    `aligned_bytes_loaded s (word pc) chacha_armv4_mc ==>
     read (memory :> bytes32 (word_add (word pc) (word off))) s = word v`,
-   the address as LDM forms it. *)
+   the address as LDM forms it (`word pc` at offset 0). *)
 let CHACHA_READ_RULE off =
   REWRITE_RULE[WORD_ADD] (CODE_READ32_RULE chacha_armv4_mc off);;
 
-let CHACHA_SIGMA = map (REWRITE_RULE[WORD_ADD_0] o CHACHA_READ_RULE) [0; 4; 8; 12];;
+let CHACHA_SIGMA = map CHACHA_READ_RULE [0; 4; 8; 12];;
 
 (* ------------------------------------------------------------------------- *)
 (* The whole integer routine, as rind calls it: in place, on a nonempty      *)

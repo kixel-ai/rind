@@ -1610,7 +1610,7 @@ let SHA1_HW_LOOP = prove
 
 (* `aligned_bytes_loaded s (word pc) sha1_armv4_mc ==>
     read (memory :> bytes32 (word_add (word pc) (word off))) s = word v`,
-   the address of a shared round constant. *)
+   the address of a shared round constant (off > 0; offset 0 gives `word pc`). *)
 let SHA1_READ_RULE off =
   REWRITE_RULE[WORD_ADD] (CODE_READ32_RULE sha1_armv4_mc off);;
 
