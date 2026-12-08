@@ -263,7 +263,11 @@ restated as a work list:
    `seal_aws_lc_spec` and `open_aws_lc_spec`, which restate rind's own Lean
    proofs of its aarch64 ChaCha20-Poly1305 copy, `seal_correct` and
    `open_correct`, that they state those theorems and that the wrappers meet
-   their precondition, `Pre`.
+   their precondition, `Pre`; and likewise for `avx2_update_spec` and
+   `avx512_update_spec`, which restate rind's proofs of its copies of
+   BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, `aesgcmavx2asm.update`
+   and `aesgcmavx512asm.update`, that they state those theorems and that
+   `VaesKernel::cipher`'s calls meet their precondition, `Call`.
 5. `high`'s parsers and the `rind-rustls` boundary, as hostile-input code.
 6. CPU dispatch, `Mcdt`, and DIT: the code that decides which of the above runs
    and in what mode.

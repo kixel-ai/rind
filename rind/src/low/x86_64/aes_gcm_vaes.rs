@@ -12,9 +12,10 @@
 //! and the key's length as an argument, in place of the output's pointer,
 //! which is the input's.
 //!
-//! The key setups, `gcm_init_vpclmulqdq_avx2` and `_avx512`, are formally
-//! verified (`proofs/Rind/X86_64/GcmInitAvx2.lean`, `GcmInitAvx512.lean`),
-//! and so are the update copies: `proofs/Rind/X86_64/AesGcmAvx2Update.lean`
+//! As rind's Linux build emits them, the key setups,
+//! `gcm_init_vpclmulqdq_avx2` and `_avx512`, are formally verified
+//! (`proofs/Rind/X86_64/GcmInitAvx2.lean`, `GcmInitAvx512.lean`), and so are
+//! the update copies: `proofs/Rind/X86_64/AesGcmAvx2Update.lean`
 //! and `AesGcmAvx512Update.lean` prove that they cipher the buffer in place
 //! from the counter block and hash it into the accumulator, and
 //! `AesGcmAvx2Asm.lean` and `AesGcmAvx512Asm.lean` that they take the same

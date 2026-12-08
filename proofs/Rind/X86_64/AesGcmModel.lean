@@ -977,6 +977,11 @@ The model departs from the Rust in these ways, and adds no axiom:
   as `with_powers` does.
 - The SSSE3 and integer tables' `add_by`, which no theorem here is about, stays
   opaque.
+- In `VaesKernel::cipher`, the four `asm_call!`s are one opaque `update`, which
+  takes and returns the counter and accumulator as memory-order values and
+  `State` as a tuple; `add_to_counter`'s SSE body is `addToCounter` (reverse
+  the bytes, `inc32`, reverse back); and `key.encrypt_block` is
+  `aes_gcm.encrypt` over `round_keys`.
 -/
 
 namespace rind.x86_64
