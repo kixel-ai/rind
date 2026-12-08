@@ -223,9 +223,9 @@ dependencies = [
 
 [[package]]
 name = "arrayvec"
-version = "0.7.8"
+version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "asn1-rs"
@@ -400,7 +400,7 @@ dependencies = [
  "regex",
  "rustc-hash",
  "shlex 2.0.1",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -1402,7 +1402,7 @@ dependencies = [
  "ed25519 3.0.0",
  "rand_core 0.10.1",
  "serde",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "signature 3.0.0",
  "subtle",
  "zeroize",
@@ -2173,9 +2173,9 @@ dependencies = [
 
 [[package]]
 name = "hpke"
-version = "0.15.1"
+version = "0.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f512e325a1a71bf3273fb9b7fc9e5d96dac136fb4a95d0e6637001b12ea3e09"
+checksum = "34d620bb85b79e01a3447fa82ac496a7b8e1c4e63d961c18593f0a80f2f4741b"
 dependencies = [
  "aead 0.6.1",
  "aes-gcm 0.11.1",
@@ -2186,7 +2186,7 @@ dependencies = [
  "hybrid-array",
  "ml-kem",
  "rand_core 0.10.1",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sha3 0.12.0",
  "shake",
  "subtle",
@@ -2301,7 +2301,7 @@ dependencies = [
  "rand 0.10.4",
  "rand_chacha 0.10.0",
  "rand_core 0.10.1",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "x-wing",
  "x25519-dalek 2.0.1",
@@ -2325,7 +2325,7 @@ dependencies = [
  "rand 0.10.4",
  "rand_chacha 0.10.0",
  "rand_core 0.10.1",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "x25519-dalek 3.0.0",
 ]
@@ -4101,7 +4101,7 @@ dependencies = [
  "rand_chacha 0.3.1",
  "rand_core 0.10.1",
  "rand_core 0.6.4",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "tls_codec",
 ]
@@ -4206,7 +4206,7 @@ dependencies = [
  "hash2curve",
  "primefield",
  "primeorder 0.14.0",
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -4233,7 +4233,7 @@ dependencies = [
  "hash2curve",
  "primefield",
  "primeorder 0.14.0",
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -4260,7 +4260,7 @@ dependencies = [
  "hash2curve",
  "primefield",
  "primeorder 0.14.0",
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -4289,7 +4289,7 @@ dependencies = [
  "p256 0.14.0",
  "pakery-core",
  "rand_core 0.10.1",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "zeroize",
 ]
@@ -5078,7 +5078,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.10.9",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sha3 0.12.0",
  "slh-dsa",
  "voprf 0.5.0",
@@ -5125,7 +5125,7 @@ dependencies = [
  "rind",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "untrusted 0.7.1",
  "zeroize",
 ]
@@ -5185,7 +5185,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sha3 0.12.0",
  "slh-dsa",
  "spake2plus",
@@ -5217,7 +5217,7 @@ dependencies = [
  "digest 0.11.3",
  "hmac 0.13.0",
  "rind",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sha3 0.12.0",
 ]
 
@@ -5318,7 +5318,7 @@ dependencies = [
  "rustls",
  "sha1",
  "sha2 0.10.9",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sha3 0.12.0",
  "slh-dsa",
  "str0m",
@@ -5478,7 +5478,7 @@ dependencies = [
  "rind",
  "rind-digest",
  "rsa",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "signature 3.0.0",
  "zeroize",
 ]
@@ -5560,7 +5560,7 @@ dependencies = [
  "rs-matter-utils",
  "sec1 0.8.1",
  "sha1",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "signature 3.0.0",
 ]
 
@@ -5731,7 +5731,7 @@ dependencies = [
  "rand_core 0.10.1",
  "serde",
  "serdect",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "signature 3.0.0",
  "spki 0.8.1",
  "zeroize",
@@ -6086,9 +6086,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.1"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -6194,7 +6194,7 @@ dependencies = [
  "hybrid-array",
  "pkcs8 0.11.0",
  "rand_core 0.10.1",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sha3 0.11.0",
  "signature 3.0.0",
  "typenum",
@@ -6226,7 +6226,7 @@ dependencies = [
  "hkdf 0.13.0",
  "hmac 0.13.0",
  "p256 0.14.0",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "zeroize",
 ]
@@ -6430,7 +6430,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
@@ -6914,7 +6914,7 @@ dependencies = [
  "hash2curve",
  "hybrid-array",
  "rand_core 0.10.1",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "zeroize",
 ]
@@ -6931,7 +6931,7 @@ dependencies = [
  "hash2curve",
  "p256 0.14.0",
  "rfc6979 0.6.0",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "signature 3.0.0",
  "subtle",
  "thiserror 2.0.21",
