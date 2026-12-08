@@ -76,9 +76,12 @@ points scanners here.
   releases. The first resolved dependency names the commit that started the
   run. A separate dependency, when present, names the artifact's source.
   For crates, the predicate also maps archive names to source commits in `buildDefinition.externalParameters.crateSources`.
-  Check build provenance with `gh attestation verify <file> --repo kixel-ai/rind`.
-  Cargo keeps downloads under `~/.cargo/registry/cache/`. An attest-only run
-  records registry checksum verification under the distinct predicate
+  Check build provenance with `gh attestation verify <file> --repo kixel-ai/rind`,
+  adding `--signer-workflow kixel-ai/rind/.github/workflows/release.yml` to
+  accept only what a release run itself published and signed.
+  Cargo keeps downloads under `~/.cargo/registry/cache/`. The separate Attest
+  crate workflow, which re-attests a published crate whose release never
+  signed it, records registry checksum verification under the distinct predicate
   `https://github.com/kixel-ai/rind/attestations/crates-io-archive/v1`, which
   can be passed to `gh attestation verify --predicate-type`.
 - **Reproducible builds.** Each build of rind-dart's and rind-openssl's

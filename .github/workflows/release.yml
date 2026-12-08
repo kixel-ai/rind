@@ -1,14 +1,12 @@
 name: Release
-# Whitespace lets GitHub use the normal event title for release alerts.
-run-name: ${{ inputs.attest-only != '' && 'Attest existing crate' || ' ' }}
 
 # Releases use the GitHub App token. Attestations use the scoped Actions token.
 permissions:
   contents: read
 
-# Serialize publishers. A verification dispatch must not displace a queued release.
+# Only one release job can run at a time.
 concurrency:
-  group: ${{ inputs.attest-only != '' && format('attest-only-{0}', github.run_id) || 'release' }}
+  group: release
   cancel-in-progress: false
 
 # release-plz opens a release PR from `main` and publishes once that PR merges
@@ -34,10 +32,6 @@ on:
         description: Commit of main to release the commits after
         required: false
         default: ""
-      attest-only:
-        description: Published crate@version to attest without running a release
-        required: false
-        default: ""
 
 jobs:
   # The proofs gate no merge but gate a release: before a release PR's commit
@@ -48,7 +42,7 @@ jobs:
   proofs:
     name: Proofs
     runs-on: ubuntu-latest
-    if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' && inputs.attest-only == '' }}
+    if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
     # GitHub's limit for a hosted job: prove's run may take 30 minutes for its
     # keys and up to 300 for HOL Light x86_64, prove.yml's limits, after
     # queueing for runners.
@@ -77,8 +71,7 @@ jobs:
     name: Plz
     needs: proofs
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() && github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' &&
-      (needs.proofs.result == 'success' || (inputs.attest-only != '' && needs.proofs.result == 'skipped')) }}
+    if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
     # The environment, which only `main` can deploy to, holds the App key, and
     # crates.io trusts only this workflow in it, so a workflow on another
     # branch can neither read the key nor publish.
@@ -99,7 +92,6 @@ jobs:
       # A GitHub App token, since the repository does not let GITHUB_TOKEN open
       # pull requests.
       - name: Generate GitHub token
-        if: inputs.attest-only == ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         id: generate-token
         with:
@@ -110,14 +102,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ steps.generate-token.outputs.token || github.token }}
-          persist-credentials: ${{ inputs.attest-only == '' }}
+          token: ${{ steps.generate-token.outputs.token }}
 
       - uses: ./.github/actions/nix
 
       - name: Release
         id: publish
-        if: inputs.attest-only == ''
         run: |
           nix develop --command just release "$BEFORE"
           echo "completed=true" >>"$GITHUB_OUTPUT"
@@ -158,28 +148,6 @@ jobs:
             echo "::error::One or more published crates lack verified attestation subjects"
             exit 1
           fi
-
-      - name: Verify an already published crate
-        if: inputs.attest-only != ''
-        shell: bash
-        env:
-          CRATE: ${{ inputs.attest-only }}
-          BEFORE: ${{ inputs.before }}
-        run: |
-          if [[ -n "$BEFORE" ]]; then
-            echo "::error::attest-only does not take a release range"
-            exit 1
-          fi
-          nix develop --command sh/attest-existing-crate.sh "$CRATE" \
-            "$RUNNER_TEMP/attest-only" "$RUNNER_TEMP/crate-verification.json"
-
-      - name: Attest the verified registry archive
-        if: inputs.attest-only != ''
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/attest-only/*.crate
-          predicate-type: https://github.com/kixel-ai/rind/attestations/crates-io-archive/v1
-          predicate-path: ${{ runner.temp }}/crate-verification.json
 
       # release-plz tags pyrind's version rather than publishing it, and does
       # not know pyrind-cryptography.

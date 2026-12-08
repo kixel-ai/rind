@@ -13,6 +13,7 @@ if [[ "${1:-}" != --isolated ]]; then
 fi
 export FIXTURE=$2
 workflow="$scripts/../.github/workflows/release.yml"
+attest_workflow="$scripts/../.github/workflows/crate-attest.yml"
 cd "$FIXTURE"
 mkdir sh bin registry packaged
 cp "$scripts"/{release,cargo-publish,crate-subject,crate-provenance,provenance,attest-existing-crate}.sh sh/
@@ -176,6 +177,10 @@ run_step() {
     yq -er ".jobs.release.steps[] | select(.name == \"$1\") | .run" "$workflow" >"$FIXTURE/step.sh"
     bash -eo pipefail "$FIXTURE/step.sh"
 }
+run_attest_step() {
+    yq -er ".jobs.attest.steps[] | select(.name == \"$1\") | .run" "$attest_workflow" >"$FIXTURE/step.sh"
+    bash -eo pipefail "$FIXTURE/step.sh"
+}
 
 # Check the workflow routes earlier subjects to the signer after failure, and
 # that neither the failed publish nor a failed signer is made nonfatal.
@@ -190,17 +195,24 @@ jq -e '
     any(.[]; .name == "Fail on missing crate attestations" and .["continue-on-error"] != true and
         (.if | contains("steps.publish.outcome") and contains("failure") and contains("!cancelled()")))
 ' <<<"$steps" >/dev/null
-# A failed crate attestation fails `release`, so no later job may wait on the
-# implicit success() of every ancestor.
-yq -o=json '.jobs | to_entries | map(select(.value.needs != null))' "$workflow" |
+# A failed crate attestation fails `release`, so no job below it may wait on
+# the implicit success() of every ancestor.
+yq -o=json '.jobs | to_entries | map(select(.value.needs != null and .key != "release"))' "$workflow" |
     jq -e 'all(.[]; .value.if | type == "string" and contains("!cancelled()"))' >/dev/null
 
-yq -r '.["run-name"]' "$workflow" | grep -Fq "Attest existing crate"
-yq -r '.concurrency.group' "$workflow" | grep -Fq "format('attest-only-{0}', github.run_id)"
-site_workflow="$scripts/../.github/workflows/site-deploy.yml"
-yq -r '.jobs.deploy.if' "$site_workflow" |
-    grep -Fq "github.event.workflow_run.display_title != 'Attest existing crate'"
-yq -e '(has("concurrency") | not) and .jobs.deploy.concurrency.group == "site-deploy"' "$site_workflow" >/dev/null
+# Release signs only build provenance for what its run published, and the
+# attest workflow signs only the registry predicate, from main's environment.
+yq -o=json . "$workflow" | jq -e '
+    [.. | objects | select(has("predicate-type")) | .["predicate-type"]] | unique ==
+        ["https://slsa.dev/provenance/v1"]' >/dev/null
+yq -o=json '.' "$attest_workflow" | jq -e '
+    (.on | keys) == ["workflow_dispatch"] and (.jobs | keys) == ["attest"] and
+    .jobs.attest.environment == "publish" and
+    (.jobs.attest.if | contains("github.ref == \u0027refs/heads/main\u0027")) and
+    ([.. | objects | select(has("predicate-type")) | .["predicate-type"]] ==
+        ["https://github.com/kixel-ai/rind/attestations/crates-io-archive/v1"]) and
+    any(.jobs.attest.steps[]; .name == "Attest the verified registry archive" and
+        .with["subject-path"] == "${{ runner.temp }}/crates/*.crate")' >/dev/null
 
 simulate_release() {
     local publish_status=0 attest_status=0 missing_status=0
@@ -276,16 +288,15 @@ grep -qx completed=true "$GITHUB_OUTPUT"
 
 # The recovery path checks the immutable registry digest and describes the
 # current verification attempt, even when the earlier upload exited nonzero.
-export CRATE=indexed-late@1.0.0 BEFORE=
+export CRATE=indexed-late@1.0.0
 unset GITHUB_TOKEN
 rm -f cargo-success
-run_step 'Verify an already published crate'
+run_attest_step 'Verify the published crate'
 [[ ! -e cargo-success ]]
-cmp registry/indexed-late-1.0.0.crate "$RUNNER_TEMP/attest-only/indexed-late-1.0.0.crate"
+cmp registry/indexed-late-1.0.0.crate "$RUNNER_TEMP/crates/indexed-late-1.0.0.crate"
 jq -e --arg run 'https://github.com/fixture/repo/actions/runs/100/attempts/2' \
     --arg sha "$(jq -r .cksum registry/indexed-late)" '
     . == {crate: "indexed-late@1.0.0", registry: "https://crates.io",
         digest: {sha256: $sha}, verificationRun: $run}' "$RUNNER_TEMP/crate-verification.json" >/dev/null
-if CRATE=wrong-digest@1.0.0 run_step 'Verify an already published crate' 2>/dev/null; then exit 1; fi
-if CRATE=unknown@1.0.0 run_step 'Verify an already published crate' 2>/dev/null; then exit 1; fi
-if BEFORE=abc run_step 'Verify an already published crate' >/dev/null; then exit 1; fi
+if CRATE=wrong-digest@1.0.0 run_attest_step 'Verify the published crate' 2>/dev/null; then exit 1; fi
+if CRATE=unknown@1.0.0 run_attest_step 'Verify the published crate' 2>/dev/null; then exit 1; fi
