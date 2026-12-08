@@ -51,8 +51,12 @@ ROOTS = [
     # The specs whose functions rind's axioms about VG's routines state.
     "VerifiedGarbage.Spec.ChaCha20Poly1305",
     "VerifiedGarbage.Spec.Gcm.Powers8",
+    "VerifiedGarbage.Spec.Gcm.Prepared",
     "VerifiedGarbage.Spec.MlKem",
     "VerifiedGarbage.Spec.Rsa.PrivatePrecompute",
+    # The memory model's lemmas, which rind's proofs of its copies of
+    # BoringSSL's AVX2 and AVX-512 AES-GCM update kernels use.
+    "VerifiedGarbage.Proof.Framework.Mem",
     # FIPS 204, which admin/spec-tests runs and rind's ML-DSA theorems are
     # to state, though rind runs none of VG's ML-DSA routines.
     "VerifiedGarbage.Spec.MlDsa",
@@ -101,6 +105,17 @@ ROOTS = [
     # proofs/verified-garbage/RindIsa/Spec/Cbc.lean restates for a key
     # schedule of the equivalent inverse cipher, as rind's AES-NI keys hold it.
     "VerifiedGarbage.Spec.Cbc.Contract",
+    # InvMixColumns linearity for the equivalent inverse cipher proof.
+    "VerifiedGarbage.Proof.Aes.InvRounds",
+    "VerifiedGarbage.Proof.Aes.KeyExp",
+    "VerifiedGarbage.Proof.Aes.X86_64.AesNi.Dec",
+    "VerifiedGarbage.Proof.Aes.X86_64.Vaes.Rounds",
+    # The unchanged loads and CBC chaining stores in rind's VAES routine.
+    "VerifiedGarbage.Proof.AesCbc.X86_64.VaesDecrypt",
+    # AES-CTR's 128-bit counter contract and the x86_64 function as emitted.
+    "VerifiedGarbage.Spec.Ctr.Contract",
+    "VerifiedGarbage.Impl.AesCtr.X86_64.Fn",
+    "VerifiedGarbage.Proof.AesCtr.Inc",
     # aarch64 AES-GCM's seal and open with powers and its PMULL store of the
     # powers: the functions as emitted with their cleanup, from VG's `Impl/`,
     # which proofs/Rind/Aarch64/VgAesGcmCt.lean states `ConstantTime` of

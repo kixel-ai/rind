@@ -20,8 +20,7 @@
     # instructions under the Valgrind its own nixpkgs pins, and times the
     # native rows and the benchmark report's hosts. Bumping the rev can move
     # every count, and a new Valgrind starts new series: keep its nixpkgs, not
-    # ours. rind-bench/Cargo.toml pins its `swole` harness: move both together,
-    # and check admin/bench-report's SWOLE_BENCH_FLAGS still match its bench.rs.
+    # ours. rind-bench/Cargo.toml pins its `swole` harness: move both together.
     swole.url = "github:kixel-ai/swole/80e06eb967c0a7833a9a289ebac687eb301f1b91";
   };
 
@@ -605,6 +604,8 @@
             pkgs.mkShell (
               args
               // {
+                # `nix develop` sets $out inside the checkout, where these shells install nothing.
+                NIX_NO_SELF_RPATH = "1";
                 shellHook = dev-cargo-path + (args.shellHook or "");
               }
             );
@@ -682,9 +683,6 @@
                   # sh/alert.sh reads the workflows.
                   yq-go
                   nixfmt
-                  # admin/bench-report-test runs the script that holds a
-                  # leased host.
-                  flock
                   cargo-modules
                   rustfmt-unstable
                   quest-cli

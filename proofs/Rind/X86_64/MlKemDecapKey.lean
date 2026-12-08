@@ -20,6 +20,18 @@ and its encapsulation key's decoded form, so `decaps_mitigated` on it is
 Algorithm 21's `ML-KEM.Decaps` (`decaps_parsed_fips`). Both sample the matrix
 before they check the hash, so each assumes `SampleNTT` finishes on the
 matrix's inputs (`Halts`), as every theorem that samples it does.
+
+`DecapKey::decode` also serves key generation and decapsulation where
+pyca/verified-garbage's run, which is for ML-KEM-768 on x86_64 with AVX-512:
+`keygen_mitigated_fips` is `ML-KEM.KeyGen_internal`, through VG's key
+generation, whose `dk` `decode … false` splits into fields with no decoded
+form, and `decaps_undecoded_fips` is `ML-KEM.Decaps_internal` for such a key,
+through VG's decapsulation on its encoding, each composing VG's contract
+(`Rind.X86_64.VgMlKem`) with the bridge to SymCrypt's FIPS 203
+(`Rind.VgMlKemSpec`), and each falling back to rind's arithmetic where VG's
+`SampleNTT` reaches its bound or VG does not run. `decaps_parsed_fips` covers
+both kinds of key; decapsulation samples a matrix only for a key with no
+decoded form.
 -/
 
 namespace rind.x86_64
@@ -155,11 +167,12 @@ theorem reduced_spec (hv : Simd) (ps : ParameterSet) {X : Type} (P : Params ps X
 /-! ## `DecapKey::decode` -/
 
 /-- `key` holds the fields of the decapsulation key that `D` encodes, and its
-encapsulation key holds the `ek` that `D` holds, with that key's hash and
-decoded form. -/
+encapsulation key holds the `ek` that `D` holds (`EkHas`): with that key's
+decoded form where rind's key generation or parsing made the key, and without
+it where pyca/verified-garbage's key generation did. -/
 structure DkHolds (ps : ParameterSet) {X : Type} (key : DecapKey ps X) (D : 𝔹 (768 * k ps + 96)) : Prop where
   bytes : dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z = D
-  ek : EkHolds ps key.ek_pke (dkEk ps D)
+  ek : EkHas ps key.ek_pke (dkEk ps D)
 
 theorem sub_sub (l : List U8) (a b c d : ℕ) (h : c + d ≤ b) : sub (sub l a b) c d = sub l (a + c) d := by
   simp only [sub, List.drop_take, List.drop_drop, List.take_take]
@@ -187,22 +200,24 @@ theorem flat_sub (n : ℕ) (l : List (Std.Array U8 384#usize)) (hl : l.length = 
     (ht : t.length = 384 * n) (h : ∀ j < n, (l[j]!).val = sub t (384 * j) 384) : l.flatMap (·.val) = t := by
   rw [flatMap_eq_range, hl, flatMap_range_congr n _ _ h, flatMap_sub, sub_all t _ ht]
 
-/-- `DecapKey::decode` with its decoded form splits `dk` into its fields,
-and decodes its encapsulation key, given that `SampleNTT` finishes on each of
-the matrix's inputs. -/
-theorem decode_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
-    (P : Params ps X) (hP : IsSet ps P) (dk : DkBytes ps)
-    (hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+/-- `DecapKey::decode` splits `dk` into its fields, trusting the hash it
+holds, and, if `decode`, decodes its encapsulation key, given that
+`SampleNTT` finishes on each of the matrix's inputs; otherwise the key holds
+no decoded form. -/
+theorem decode_any_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+    (P : Params ps X) (hP : IsSet ps P) (dk : DkBytes ps) (decode : Bool)
+    (hH : decode = true → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts (slice (dkEk ps (toVec _ dk.val (dk_length ps dk))) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖
         #v[(j : Byte)]).toList) :
-    mid.mlkem.DecapKey.decode P dk true ⦃ key =>
+    mid.mlkem.DecapKey.decode P dk decode ⦃ key =>
       dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z = toVec _ dk.val (dk_length ps dk) ∧
         toVec _ key.ek_pke.bytes.val (ek_length ps key.ek_pke.bytes) =
           dkEk ps (toVec _ dk.val (dk_length ps dk)) ∧
         toVec 32 key.ek_pke.h_ek.val key.ek_pke.h_ek.property =
           slice (toVec _ dk.val (dk_length ps dk)) (768 * k ps + 32) 32 ∧
         key.ek_pke.hashed = true ∧
-        ∃ D, key.ek_pke.decoded = some D ∧ EkDecoded ps D (dkEk ps (toVec _ dk.val (dk_length ps dk))) ⦄ := by
+        if decode then ∃ D, key.ek_pke.decoded = some D ∧ EkDecoded ps D (dkEk ps (toVec _ dk.val (dk_length ps dk)))
+        else key.ek_pke.decoded = none ⦄ := by
   have hdl := dk_length ps dk
   have hkU := kU_val ps
   have hk := k_bounds ps
@@ -234,18 +249,15 @@ theorem decode_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes
   have hzl : z.length = 32 := by rw [h6l, h4l, h2l, hi3v, hi1v, hsl']; omega
   obtain ⟨hl4, hc4⟩ := hfback s3 (by rw [hs3, hpl, hs1l, hkU]; exact Nat.mul_comm _ _)
   rw [hP.ek.from_slice ek hekl']
-  simp only [core.option.Option.unwrap, ofOption, bind_ok, ↓reduceIte]
+  simp only [core.option.Option.unwrap, ofOption, bind_ok]
   have hekv : ek.val = sub dk.val (384 * k ps) (384 * k ps + 32) := by
     rw [h3v, h2v, hs, hi3v, hi1v]
   have hE : toVec _ (Std.Array.from (n := ekU ps) ek.val hekl').val (ek_length ps _) =
       dkEk ps (toVec _ dk.val hdl) := by
     rw [dkEk, slice_toVec]
     exact toVec_congr _ _ _ _ _ (by rw [Std.Array.from_val, hekv])
-  step with decoded_new_spec hv h ps h8x P hP (Std.Array.from (n := ekU ps) ek.val hekl') (by rw [hE]; exact hH)
-    as ⟨D, hD⟩
   rw [try_copy_eq 32#usize _ h_ek h5l, try_copy_eq 32#usize _ z hzl]
   simp only [core.result.Result.unwrap, bind_ok]
-  apply (WP.spec_ok _).2
   have hhv : h_ek.val = sub dk.val (768 * k ps + 32) 32 := by
     rw [h5v, h4v, h2v, hs, hi3v, hi1v]
     simp only [sub, List.drop_drop]
@@ -262,16 +274,45 @@ theorem decode_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes
     intro j hj
     rw [hback _ (by rw [hl4, hs1l]), hc4 j (by rw [hs1l, hkU]; exact hj), hs3, h1v, hi1v, hs]
     simp [sub, List.drop_take, List.take_take]
-  refine ⟨?_, hE, ?_, rfl, D, rfl, hE ▸ hD⟩
-  · unfold dkBytes
+  have hB : dkBytes ps (back (fback s3)) (Std.Array.from (n := ekU ps) ek.val hekl')
+      (Std.Array.from (n := 32#usize) h_ek.val h5l) (Std.Array.from (n := 32#usize) z.val hzl) =
+      toVec _ dk.val hdl := by
+    unfold dkBytes
     apply toVec_congr
     simp only [Std.Array.from_val]
     rw [hpv, hekv, hhv, hzv, sub_append _ 0 (384 * k ps) (384 * k ps + 32) (384 * k ps) (768 * k ps + 32)
       (by omega) (by omega), sub_append _ 0 (768 * k ps + 32) 32 (768 * k ps + 32) (768 * k ps + 64)
       (by omega) (by omega), sub_append _ 0 (768 * k ps + 64) 32 (768 * k ps + 64) (768 * k ps + 96)
       (by omega) (by omega), sub_all _ _ hdl]
-  · rw [slice_toVec]
+  have hh : toVec 32 (Std.Array.from (n := 32#usize) h_ek.val h5l).val (Std.Array.property _) =
+      slice (toVec _ dk.val hdl) (768 * k ps + 32) 32 := by
+    rw [slice_toVec]
     exact toVec_congr _ _ _ _ _ (by rw [Std.Array.from_val, hhv])
+  cases decode
+  · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+    exact (WP.spec_ok _).2 ⟨hB, hE, hh, rfl, rfl⟩
+  · simp only [↓reduceIte]
+    step with decoded_new_spec hv h ps h8x P hP (Std.Array.from (n := ekU ps) ek.val hekl')
+      (by rw [hE]; exact hH rfl) as ⟨D, hD⟩
+    exact ⟨hB, hE, hh, D, rfl, hE ▸ hD⟩
+
+/-- `DecapKey::decode` with its decoded form splits `dk` into its fields,
+and decodes its encapsulation key, given that `SampleNTT` finishes on each of
+the matrix's inputs. -/
+theorem decode_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+    (P : Params ps X) (hP : IsSet ps P) (dk : DkBytes ps)
+    (hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+      Halts (slice (dkEk ps (toVec _ dk.val (dk_length ps dk))) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖
+        #v[(j : Byte)]).toList) :
+    mid.mlkem.DecapKey.decode P dk true ⦃ key =>
+      dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z = toVec _ dk.val (dk_length ps dk) ∧
+        toVec _ key.ek_pke.bytes.val (ek_length ps key.ek_pke.bytes) =
+          dkEk ps (toVec _ dk.val (dk_length ps dk)) ∧
+        toVec 32 key.ek_pke.h_ek.val key.ek_pke.h_ek.property =
+          slice (toVec _ dk.val (dk_length ps dk)) (768 * k ps + 32) 32 ∧
+        key.ek_pke.hashed = true ∧
+        ∃ D, key.ek_pke.decoded = some D ∧ EkDecoded ps D (dkEk ps (toVec _ dk.val (dk_length ps dk))) ⦄ :=
+  WP.spec_mono (decode_any_spec hv h ps h8x P hP dk true (fun _ => hH)) fun _ hk => hk
 
 /-! ## `DecapKey::from_bytes_mitigated` -/
 
@@ -286,7 +327,7 @@ theorem from_bytes_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
         #v[(j : Byte)]).toList) :
     mid.mlkem.DecapKey.from_bytes_mitigated P dk ⦃ r => match r with
       | some key => Decaps.KeyCheck ps (toVec _ dk.val (dk_length ps dk)) = true ∧
-          DkHolds ps key (toVec _ dk.val (dk_length ps dk))
+          DkHolds ps key (toVec _ dk.val (dk_length ps dk)) ∧ key.ek_pke.decoded.isSome
       | none => Decaps.KeyCheck ps (toVec _ dk.val (dk_length ps dk)) = false ⦄ := by
   unfold mid.mlkem.DecapKey.from_bytes_mitigated
   step with decode_spec hv h ps h8x P hP dk hH as ⟨key, hkb, hke, hkh, hks, D, hD, hDE⟩
@@ -309,9 +350,12 @@ theorem from_bytes_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
     · exact absurd (hb.mpr (hkc.mp hc')) (by simp)
   · simp only [↓reduceIte]
     have he := hb.mp rfl
-    refine ⟨hkc.mpr he, hkb, hke, ?_, hks, D, hD, hDE⟩
-    rw [← hHa]
-    exact toVec_congr _ _ _ _ _ he.symm
+    refine ⟨hkc.mpr he, ⟨hkb, hke, fun _ => ?_, fun D' hD' => ?_⟩, by rw [hD]; rfl⟩
+    · rw [← hHa]
+      exact toVec_congr _ _ _ _ _ he.symm
+    · rw [hD] at hD'
+      cases hD'
+      exact ⟨hDE, hks⟩
 
 /-! ## `DecapKey::parse_mitigated` -/
 
@@ -327,7 +371,8 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
       Halts (slice (dkEk ps (toVec _ dk.val (dk_length ps dk))) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖
         #v[(j : Byte)]).toList) :
     mid.mlkem.DecapKey.parse_mitigated P dk ⦃ r => match r with
-      | .Ok key => Accepted ps (toVec _ dk.val (dk_length ps dk)) ∧ DkHolds ps key (toVec _ dk.val (dk_length ps dk))
+      | .Ok key => Accepted ps (toVec _ dk.val (dk_length ps dk)) ∧
+          DkHolds ps key (toVec _ dk.val (dk_length ps dk)) ∧ key.ek_pke.decoded.isSome
       | .Err _ => ¬ Accepted ps (toVec _ dk.val (dk_length ps dk)) ⦄ := by
   have hdl := dk_length ps dk
   have hkU := kU_val ps
@@ -371,7 +416,7 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
         exact Bool.false_ne_true hk
       | some key =>
         simp only [WP.spec_ok] at ho ⊢
-        exact ⟨⟨ho.1, hb.mp hbt, hb1.mp hb1t⟩, ho.2⟩
+        exact ⟨⟨ho.1, hb.mp hbt, hb1.mp hb1t⟩, ho.2.1, ho.2.2⟩
     · rename_i hb1f
       unfold error.Error.Insts.CoreConvertFromKeyFormatError.from
       simp only [bind_ok, WP.spec_ok]
@@ -383,24 +428,169 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
     rintro ⟨-, he, -⟩
     exact hbf (hb.mpr he)
 
-/-! ## Decapsulating a parsed key -/
+/-! ## pyca/verified-garbage's key pair -/
 
-/-- `decaps_mitigated`, which `Params::decaps` runs, of a key that
-`DecapKey::parse` or `DecapKey::from_bytes` returned for `dk` is FIPS 203's
-`ML-KEM.Decaps` (Algorithm 21) on `dk`: the input check passed, so it is
-`Decaps_internal`. -/
-theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
-    (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (D : 𝔹 (768 * k ps + 96))
-    (hk : Decaps.KeyCheck ps D = true) (hkey : DkHolds ps key D) (c : CtBytes ps) :
-    mid.mlkem.DecapKey.decaps_mitigated P key c ⦃ k =>
-      some (toVec 32 k.val k.property) = Decaps ps D (toVec _ c.val (ct_length ps c)) ⦄ := by
-  obtain ⟨hb, hE, -, -, Dd, hD, hDE⟩ := hkey
-  apply WP.spec_mono (decaps_mitigated_fips hv h ps P hP key Dd hD (by rw [hE]; exact hDE) c)
-  intro k hk'
-  unfold Decaps
-  rw [hk]
-  simp only [↓reduceIte]
-  rw [hk', hb]
+/-- `vg_key_pair` gives a routine only for ML-KEM-768. -/
+theorem vg_key_pair_some {ps : ParameterSet} {X : Type} (P : Params ps X) (hP : IsSet ps P) {vg}
+    (h : mid.mlkem.vg_key_pair P = ok (some vg)) : ps = .ML_KEM_768 := by
+  unfold mid.mlkem.vg_key_pair at h
+  simp only [hP.K, bind_ok] at h
+  rcases ps
+  · have h' : (ok none : Result _) = ok (some vg) := h
+    exact absurd h' (by simp)
+  · rfl
+  · have h' : (ok none : Result _) = ok (some vg) := h
+    exact absurd h' (by simp)
+
+theorem slice_toList {n : ℕ} (v : 𝔹 n) (off len : ℕ) (h : off + len ≤ n) :
+    (slice v off len h).toList = (v.toList.drop off).take len := by
+  apply List.ext_getElem
+  · simp only [Vector.length_toList, List.length_take, List.length_drop]; omega
+  · intro i h1 h2
+    simp [slice, Vector.getElem_toList]
+
+/-- `KeyGen_internal`'s decapsulation key holds its encapsulation key, whose
+hash it holds too, so FIPS 203's input check passes on it. -/
+theorem keygen_dkEk (ps : ParameterSet) (d z : 𝔹 32) :
+    dkEk ps (KeyGen_internal ps d z).2 = (KeyGen_internal ps d z).1 ∧
+      Decaps.KeyCheck ps (KeyGen_internal ps d z).2 = true := by
+  have hsnd := keygen_internal_snd ps d z
+  have hfst : (KeyGen_internal ps d z).1 = (K_PKE.KeyGen ps d).1 := rfl
+  have hek : dkEk ps (KeyGen_internal ps d z).2 = (KeyGen_internal ps d z).1 := by
+    apply Vector.toList_inj.mp
+    rw [hfst, dkEk, slice_toList, hsnd]
+    simp only [List.append_assoc]
+    rw [List.drop_left' (by simp), List.take_left' (by simp)]
+  refine ⟨hek, ?_⟩
+  rw [decapsKeyCheck_iff, hek]
+  apply Vector.toList_inj.mp
+  rw [slice_toList, hsnd, hfst]
+  simp only [List.append_assoc]
+  rw [List.drop_append, List.drop_of_length_le (by simp; omega), List.drop_append,
+    List.drop_of_length_le (by simp; omega), List.nil_append, List.nil_append,
+    show 768 * k ps + 32 - (K_PKE.KeyGen ps d).2.toList.length - (K_PKE.KeyGen ps d).1.toList.length = 0 by
+      simp; omega]
+  simp
+
+/-! ## Key generation -/
+
+-- The closing `all_goals cases vg` is aarch64's, whose copy drops the x86_64
+-- block before it; on x86_64 it finds no goal.
+set_option linter.unusedTactic false in
+set_option linter.unreachableTactic false in
+/-- `keygen_mitigated`, which `Params::keygen` runs, is FIPS 203's
+`ML-KEM.KeyGen_internal` from the seed `d ‖ z`, on every CPU whose check for
+pyca/verified-garbage's key generation returns (`hvk`): the key's
+encapsulation key holds `ek` (`EkHas`) and its fields encode `dk`. Where VG's
+key generation runs, which is for ML-KEM-768 alone, its contract and the
+bridge to SymCrypt's spec give `dk`, which `decode … false` splits into the
+key's fields, with no decoded form. Otherwise, or where VG's `SampleNTT`
+reaches its bound, rind's arithmetic computes the key, with its decoded form,
+given that `SampleNTT` finishes on each of the matrix's inputs. -/
+theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+    (P : Params ps X) (hP : IsSet ps P)
+    (hvk : ∃ o, mid.mlkem.vg_key_pair P = ok o) (seed : Std.Array U8 64#usize)
+    (hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+      Halts ((kgG ps (seedD seed)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) :
+    mid.mlkem.DecapKey.keygen_mitigated P seed ⦃ key =>
+      toVec _ key.ek_pke.bytes.val (ek_length ps key.ek_pke.bytes) =
+          (KeyGen_internal ps (seedD seed) (seedZ seed)).1 ∧
+        dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z =
+          (KeyGen_internal ps (seedD seed) (seedZ seed)).2 ∧
+        EkHas ps key.ek_pke (toVec _ key.ek_pke.bytes.val (ek_length ps key.ek_pke.bytes)) ⦄ := by
+  have hsl : seed.val.length = 64 := seed.property
+  obtain ⟨o, hvg⟩ := hvk
+  unfold mid.mlkem.DecapKey.keygen_mitigated
+  simp only [hvg, bind_ok]
+  cases o with
+  | none =>
+    step as ⟨s, hs⟩
+    step as ⟨d1, z1, hdl, hzl, hdv, hzv⟩
+    have hzl' : z1.length = 32 := by
+      rw [hzl]; show s.val.length - 32 = 32; rw [hs, Std.Array.val_to_slice, hsl]
+    rw [try_copy_eq 32#usize _ d1 hdl, try_copy_eq 32#usize _ z1 hzl']
+    simp only [core.result.Result.unwrap, low.ct.into_secret, bind_ok]
+    have hd : toVec 32 (Std.Array.from (n := 32#usize) d1.val hdl).val (Std.Array.property _) = seedD seed := by
+      apply toVec_congr
+      rw [Std.Array.from_val, hdv, hs, Std.Array.val_to_slice]
+      simp [sub]
+    have hz : toVec 32 (Std.Array.from (n := 32#usize) z1.val hzl').val (Std.Array.property _) = seedZ seed := by
+      apply toVec_congr
+      rw [Std.Array.from_val, hzv, hs, Std.Array.val_to_slice]
+      simp [sub, List.take_of_length_le, hsl]
+    step with kpke_keygen_fips hv h _ h8x P hP _ (by rw [hd]; exact hH) as ⟨ek, dk, hek, hdk, hk⟩
+    rw [hd] at hek hdk
+    refine ⟨hek, ?_, EkHolds.has hk⟩
+    apply Vector.toList_inj.mp
+    unfold dkBytes
+    rw [toVec_toList, keygen_internal_snd, ← hdk, ← hek, ← hk.h_ek, ← hz]
+    unfold dkPke
+    simp only [bv, List.map_append, toVec_toList]
+  | some vg =>
+    obtain rfl := vg_key_pair_some P hP hvg
+    -- BEGIN x86_64
+    step with vg_mlkem768_keygen_spec vg seed as ⟨o1, ho1⟩
+    simp only [mid.mlkem.vg_ran, bind_ok]
+    cases o1 with
+    | none =>
+      step as ⟨s, hs⟩
+      step as ⟨d1, z1, hdl, hzl, hdv, hzv⟩
+      have hzl' : z1.length = 32 := by
+        rw [hzl]; show s.val.length - 32 = 32; rw [hs, Std.Array.val_to_slice, hsl]
+      rw [try_copy_eq 32#usize _ d1 hdl, try_copy_eq 32#usize _ z1 hzl']
+      simp only [core.result.Result.unwrap, low.ct.into_secret, bind_ok]
+      have hd : toVec 32 (Std.Array.from (n := 32#usize) d1.val hdl).val (Std.Array.property _) = seedD seed := by
+        apply toVec_congr
+        rw [Std.Array.from_val, hdv, hs, Std.Array.val_to_slice]
+        simp [sub]
+      have hz : toVec 32 (Std.Array.from (n := 32#usize) z1.val hzl').val (Std.Array.property _) = seedZ seed := by
+        apply toVec_congr
+        rw [Std.Array.from_val, hzv, hs, Std.Array.val_to_slice]
+        simp [sub, List.take_of_length_le, hsl]
+      step with kpke_keygen_fips hv h _ h8x P hP _ (by rw [hd]; exact hH) as ⟨ek, dk, hek, hdk, hk⟩
+      rw [hd] at hek hdk
+      refine ⟨hek, ?_, EkHolds.has hk⟩
+      apply Vector.toList_inj.mp
+      unfold dkBytes
+      rw [toVec_toList, keygen_internal_snd, ← hdk, ← hek, ← hk.h_ek, ← hz]
+      unfold dkPke
+      simp only [bv, List.map_append, toVec_toList]
+    | some dk =>
+      obtain ⟨iters, hi⟩ := ho1
+      obtain ⟨⟨ek', dk'⟩, hkg, hdk'⟩ := Option.map_eq_some_iff.mp hi
+      simp only at hdk'
+      have hsd : (vgBytes seed).take 32 = (seedD seed).toList := by
+        rw [toVec_toList]
+        simp [vgBytes, bv, sub, List.map_take]
+      have hsz : (vgBytes seed).drop 32 = (seedZ seed).toList := by
+        rw [toVec_toList]
+        simp [vgBytes, bv, sub, List.map_drop, List.take_of_length_le, hsl]
+      rw [hsd, hsz] at hkg
+      obtain ⟨-, hK2⟩ := rind.spec.vgMlKem.keyGenInternal_eq iters _ _ ek' dk' hkg
+      step as ⟨s, hs⟩
+      have hl : s.length = (dkU .ML_KEM_768).val := by
+        show s.val.length = _
+        rw [hs, Std.Array.val_to_slice, dk.property]; rfl
+      simp only [hP.dk.from_slice s hl, core.option.Option.unwrap, ofOption, bind_ok]
+      have hD : toVec _ (Std.Array.from (n := dkU .ML_KEM_768) s.val hl).val (dk_length _ _) =
+          (KeyGen_internal .ML_KEM_768 (seedD seed) (seedZ seed)).2 := by
+        apply Vector.toList_inj.mp
+        rw [hK2, hdk', toVec_toList, Std.Array.from_val, hs, Std.Array.val_to_slice]
+        rfl
+      step with decode_any_spec hv h _ h8x P hP _ false (by intro hf; cases hf) as ⟨key, hkb, hke, hkh, hks, hkd⟩
+      simp only [hP.ek.clone, low.ct.into_public, bind_ok, WP.spec_ok]
+      rw [hD] at hkb hke hkh
+      obtain ⟨hdkEk, hc⟩ := keygen_dkEk _ (seedD seed) (seedZ seed)
+      rw [hdkEk] at hke
+      refine ⟨hke, hkb, rfl, fun _ => ?_, fun D hD' => ?_⟩
+      · rw [hkh, hke, ← hdkEk]
+        exact ((decapsKeyCheck_iff _ _).mp hc).symm
+      · simp only [Bool.false_eq_true, ↓reduceIte] at hkd
+        rw [hkd] at hD'
+        cases hD'
+    -- END x86_64
+    -- aarch64's `KeyPair` is empty: VG's key generation never runs there.
+    all_goals cases vg
 
 /-! ## The accessors -/
 
@@ -454,6 +644,136 @@ theorem encode_spec (ps : ParameterSet) {X : Type} (P : Params ps X) (hP : IsSet
   refine toVec_congr _ _ _ _ _ ?_
   rw [hback _ (by rw [hl0, hsl]), hv0, hv1, hv2, hdkp1, hs2, hs1, hek1v, hhh1v, hz1v]
   simp only [List.append_assoc]
+
+/-! ## Decapsulation -/
+
+/-- `decaps_mitigated`'s fallback for a key without its decoded form: its
+encoding `dk`, decoded with its decoded form, then rind's decapsulation,
+given that `SampleNTT` finishes on each of the matrix's inputs. -/
+theorem decode_decaps_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+    (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (dk : DkBytes ps)
+    (hdk : toVec _ dk.val (dk_length ps dk) = dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)
+    (hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+      Halts (slice (dkEk ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)) (384 * k ps) 32 ‖
+        #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
+    (c : CtBytes ps) :
+    (do let key' ← mid.mlkem.DecapKey.decode P dk true; mid.mlkem.DecapKey.decaps_rind P key' c) ⦃ k =>
+      toVec 32 k.val k.property =
+        Decaps_internal ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)
+          (toVec _ c.val (ct_length ps c)) ⦄ := by
+  step with decode_spec hv h ps h8x P hP dk (by rw [hdk]; exact hH) as ⟨key', hkb, hke, _, _, D, hD, hDE⟩
+  rw [← hdk, ← hkb]
+  exact decaps_rind_fips hv h ps P hP key' D hD (by rw [hke]; exact hDE) c
+
+-- The closing `all_goals cases vg` is aarch64's, whose copy drops the x86_64
+-- block before it; on x86_64 it finds no goal.
+set_option linter.unusedTactic false in
+set_option linter.unreachableTactic false in
+/-- `decaps_mitigated`, which `Params::decaps` runs, is FIPS 203's
+`ML-KEM.Decaps_internal` for a key without its decoded form, as
+pyca/verified-garbage's key generation makes, on every CPU whose check for
+VG's decapsulation returns (`hvk`): through VG's routine on the key's
+encoding where it runs, which is for ML-KEM-768 alone, as its contract and the
+bridge to SymCrypt's spec give it, and otherwise, or where VG's `SampleNTT`
+reaches its bound, through the encoding decoded with its decoded form and
+rind's arithmetic, given that `SampleNTT` finishes on each of the matrix's
+inputs. -/
+theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+    (P : Params ps X) (hP : IsSet ps P) (hvk : ∃ o, mid.mlkem.vg_key_pair P = ok o) (key : DecapKey ps X)
+    (hd : key.ek_pke.decoded = none)
+    (hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+      Halts (slice (dkEk ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)) (384 * k ps) 32 ‖
+        #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
+    (c : CtBytes ps) :
+    mid.mlkem.DecapKey.decaps_mitigated P key c ⦃ k =>
+      toVec 32 k.val k.property =
+        Decaps_internal ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)
+          (toVec _ c.val (ct_length ps c)) ⦄ := by
+  obtain ⟨o, hvg⟩ := hvk
+  unfold mid.mlkem.DecapKey.decaps_mitigated
+  simp only [hd, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+  step with encode_spec ps P hP key as ⟨dk, hdk⟩
+  simp only [hvg, bind_ok]
+  cases o with
+  | none => exact decode_decaps_fips hv h ps h8x P hP key dk hdk hH c
+  | some vg =>
+    obtain rfl := vg_key_pair_some P hP hvg
+    -- BEGIN x86_64
+    simp only [hP.dk.as_ref, hP.ct.as_ref]
+    step as ⟨sl, hsv⟩
+    have hl : sl.length = (2400#usize).val := by
+      show sl.val.length = _
+      rw [hsv, dk_length]; rfl
+    simp only [vg_array_spec 2400#usize sl hl, bind_ok]
+    step as ⟨sl1, hsv1⟩
+    have hl1 : sl1.length = (1088#usize).val := by
+      show sl1.val.length = _
+      rw [hsv1, ct_length]; rfl
+    simp only [vg_array_spec 1088#usize sl1 hl1, bind_ok]
+    step with vg_mlkem768_decaps_spec vg _ _ as ⟨o1, ho1⟩
+    simp only [mid.mlkem.vg_ran, bind_ok]
+    cases o1 with
+    | none => exact decode_decaps_fips hv h _ h8x P hP key dk hdk hH c
+    | some kk =>
+      obtain ⟨iters, hi⟩ := ho1
+      have hdkv : vgBytes (Std.Array.from (n := 2400#usize) sl.val hl) =
+          (dkBytes _ key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z).toList := by
+        rw [← hdk, toVec_toList]
+        show (Std.Array.from (n := 2400#usize) sl.val hl).val.map (·.bv) = bv dk.val
+        rw [Std.Array.from_val, hsv]; rfl
+      have hcv : vgBytes (Std.Array.from (n := 1088#usize) sl1.val hl1) = (toVec _ c.val (ct_length _ c)).toList := by
+        rw [toVec_toList]
+        show (Std.Array.from (n := 1088#usize) sl1.val hl1).val.map (·.bv) = bv c.val
+        rw [Std.Array.from_val, hsv1]; rfl
+      rw [hdkv, hcv] at hi
+      have hK := rind.spec.vgMlKem.decapsInternal_eq iters _ _ _ hi
+      apply (WP.spec_ok _).2
+      apply Vector.toList_inj.mp
+      rw [hK, toVec_toList]
+      rfl
+    -- END x86_64
+    -- aarch64's `KeyPair` is empty: VG's decapsulation never runs there.
+    all_goals cases vg
+
+/-- `decaps_mitigated`, which `Params::decaps` runs, of a key holding the
+encoding `dk` (`DkHolds`) on which FIPS 203's input check passes, as one key
+generation, `DecapKey::parse`, or `DecapKey::from_bytes` returns, is FIPS 203's
+`ML-KEM.Decaps` (Algorithm 21) on `dk`: `Decaps_internal`, through rind's
+arithmetic for a key that holds its decoded form, and otherwise as
+`decaps_undecoded_fips` gives it, on a CPU whose check for VG's decapsulation
+returns (`hvk`), given that `SampleNTT` finishes on each of the matrix's
+inputs. A key `DecapKey::parse` or `from_bytes` returns holds its decoded form,
+so neither of those hypotheses applies to it. -/
+theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
+    (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X)
+    (hvk : key.ek_pke.decoded = none → ∃ o, mid.mlkem.vg_key_pair P = ok o)
+    -- BEGIN x86_64
+    (h8x : key.ek_pke.decoded = none → Probes8x (k ps))
+    -- END x86_64
+    (D : 𝔹 (768 * k ps + 96)) (hk : Decaps.KeyCheck ps D = true) (hkey : DkHolds ps key D)
+    (hH : key.ek_pke.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+      Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
+    (c : CtBytes ps) :
+    mid.mlkem.DecapKey.decaps_mitigated P key c ⦃ k =>
+      some (toVec 32 k.val k.property) = Decaps ps D (toVec _ c.val (ct_length ps c)) ⦄ := by
+  have hint : mid.mlkem.DecapKey.decaps_mitigated P key c ⦃ k =>
+      toVec 32 k.val k.property = Decaps_internal ps D (toVec _ c.val (ct_length ps c)) ⦄ := by
+    rw [← hkey.bytes]
+    cases hd : key.ek_pke.decoded with
+    | some Dd =>
+      obtain ⟨hDE, -⟩ := hkey.ek.decoded Dd hd
+      exact decaps_mitigated_fips hv h ps P hP key Dd hd (by rw [hkey.ek.bytes]; exact hDE) c
+    | none =>
+      -- BEGIN x86_64
+      have h8x := h8x hd
+      -- END x86_64
+      exact decaps_undecoded_fips hv h ps h8x P hP (hvk hd) key hd (by rw [hkey.bytes]; exact hH hd) c
+  apply WP.spec_mono hint
+  intro k hk'
+  unfold Decaps
+  rw [hk]
+  simp only [↓reduceIte]
+  rw [hk']
 
 end MlKemDecapKey
 
