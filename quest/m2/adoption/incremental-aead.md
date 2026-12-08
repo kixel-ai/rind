@@ -10,7 +10,7 @@ Non-goals: a segmented streaming format (libsodium secretstream, Tink, age STREA
 
 Decided with the maintainer on 2026-12-08 (`/quest-plan`), from user feedback:
 
-- ✅ An init/update/finish API over one AES-GCM or ChaCha20-Poly1305 message (rejected: asking the requester first, building libsodium's secretstream, dropping it).
+- ✅ An init/update/finish API over one AES-GCM or ChaCha20-Poly1305 message (rejected: asking the user what they meant first, building libsodium's secretstream, dropping it).
 - ✅ The opener lives in an `aead::danger` module, as rustls's `danger` modules do, so the import path is the opt-in (rejected: an `Unverified<'a>` newtype the caller's buffer outlives anyway, a newtype that wipes each chunk on drop, which breaks `AGENTS.md`'s rule against wiping plaintexts, and `unsafe fn`, which means memory unsafety in Rust, not cryptographic danger).
 
 Shape:
