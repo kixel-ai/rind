@@ -1,3 +1,6 @@
+-- Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+-- SPDX-License-Identifier: Apache-2.0
+
 module
 public import Rind.X86_64.Funs
 public import Rind.S2nSha512

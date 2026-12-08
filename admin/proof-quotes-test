@@ -116,18 +116,32 @@ class QuoteTests(unittest.TestCase):
         masked = ledger["strip"](distinct)
         self.assertIsNone(ledger["SORRY"].search(masked))
         self.assertIsNone(ledger["NATIVE"].search(masked))
-        self.assertEqual(ledger["axiom_names"](file, masked), {"axiom", "«sorry native_decide»"})
-        with self.assertRaisesRegex(SystemExit, "duplicate axiom name `«sorry native_decide»`"):
-            ledger["axiom_names"](file, ledger["strip"](distinct + duplicate))
+        self.assertEqual(ledger["axiom_names"](file, masked), ["axiom", "«sorry native_decide»"])
+        # Lean accepts the same short name in two namespaces.
+        self.assertEqual(
+            ledger["axiom_names"](file, ledger["strip"](distinct + duplicate)),
+            ["axiom", "«sorry native_decide»", "«sorry native_decide»"],
+        )
 
-    def test_ledger_rejects_duplicate_short_names(self):
+    def test_ledger_rejects_duplicate_quoted_names_only(self):
         ledger = runpy.run_path(str(ROOT / "admin/ledger"))
-        nsym = "proofs/Rind/Aarch64/AwsLc.lean"
-        original = "namespace rind.aarch64\naxiom compress_nohw_spec : True\nend rind.aarch64"
-        other = "\nnamespace Other\naxiom compress_nohw_spec : True\nend Other"
-        with self.assertRaisesRegex(SystemExit, r"duplicate axiom name `compress_nohw_spec` in proofs/Rind/Aarch64/AwsLc\.lean"):
-            ledger["axiom_names"](nsym, ledger["strip"](original + other))
+        files = ledger["lean_files"]()
+        render = ledger["render"]
+        other = "\nnamespace Other\naxiom {} : True\nend Other"
 
+        def with_extra(path, name, copies=1):
+            extra = ledger["strip"](other.format(name) * copies)
+            return [(f, t + extra if f == path else t) for f, t in files]
+
+        nsym = "proofs/Rind/Aarch64/AwsLc.lean"
+        with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(nsym, "compress_nohw_spec")}):
+            with self.assertRaisesRegex(SystemExit, r"names `Aarch64/AwsLc\.lean:compress_nohw_spec`, which more than one axiom"):
+                render()
+        # A file the ledger groups by path may repeat a short name.
+        grouped = "proofs/Rind/Aarch64/Sha256Hw.lean"
+        plain = render()
+        with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(grouped, "extra_spec", copies=2)}):
+            self.assertEqual(render(), plain)
 
 if __name__ == "__main__":
     unittest.main()

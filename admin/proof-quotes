@@ -193,10 +193,11 @@ def check_vale(symbols):
         # Main.ml is Vale's printer registration: both code and codegen
         # result select the exact procedure and algorithm.
         upstream_module = "GCMdecryptOpt" if "decrypt" in procedure else "GCMencryptOpt"
-        vale_path = f"Vale_AES_X64_{upstream_module}.va_"
+        # Escape each name, so a `.` in it matches only itself.
+        path, sym, proc, algo = (re.escape(x) for x in (f"Vale_AES_X64_{upstream_module}.va_", symbol, procedure, alg))
         binding = unique(
-            rf'^    \("{symbol}", +\(fun win -> {vale_path}code_{procedure} win{alg}, '
-            rf'{vale_path}codegen_success_{procedure} win{alg}\), {nargs}, false\);\n',
+            rf'^    \("{sym}", +\(fun win -> {path}code_{proc} win{algo}, '
+            rf'{path}codegen_success_{proc} win{algo}\), {nargs}, false\);\n',
             main, f"{name}'s Vale printer binding", re.M,
         )[0]
         statement = quote(VALE / f"{procedure}.vaf")

@@ -1,3 +1,7 @@
+-- Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation
+-- Copyright (c) 2022-2023 HACL* Contributors
+-- SPDX-License-Identifier: Apache-2.0
+
 module
 public import Rind.X86_64.Funs
 public import Rind.Vale
