@@ -26,5 +26,4 @@ What remains:
 
 ## Related
 
-- [P-521 is proven](/quest/m4/verified/p521.md) - proves the P-521 arithmetic beneath its PKCS#8 and SEC 1 loading, which `KeyLoad.lean`'s P-256 and P-384 theorems would then extend to
 - [RSA signing, decryption, and key generation are proven](/quest/m4/verified/rsa-sign.md) - proves the RSA arithmetic beneath PKCS#8 private keys
