@@ -248,8 +248,8 @@ restated as a work list:
    its SHA-256 (functional and constant-time proofs on every tier), its
    SHA-384/512 (functional proofs on every tier, and a constant-time proof of
    the integer routine), its AES and GHASH with the crypto extension (functional and
-   constant-time proofs, though no proof yet shows its decryption's AESD
-   and AESIMC rounds invert the cipher), and BoringSSL's NEON X25519; its copies of aws-lc's x86_64 AVX2 and SSE4.1
+   constant-time proofs, its decryption shown in Lean to be FIPS 197's
+   equivalent inverse cipher), and BoringSSL's NEON X25519; its copies of aws-lc's x86_64 AVX2 and SSE4.1
    seal and open, read through `admin/chacha20poly1305-x86/generate`; and its copies of
    BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, read through
    `admin/aes-gcm-x86/generate`. Lean proves the x86_64 copies constant-time
