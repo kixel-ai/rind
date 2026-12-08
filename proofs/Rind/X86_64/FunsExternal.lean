@@ -1061,19 +1061,19 @@ opaque low.x86_64.bignum_modinv.bignum_modinv
 opaque low.x86_64.ecp_nistz256.p256_point_add_affine
   : Array Std.U64 12#usize → Array Std.U64 8#usize → Result (Array Std.U64 12#usize)
 
-/-! The HMAC-DRBG an ECDSA signature draws its nonces from. -/
+/-! The RFC 6979 generator an ECDSA signature draws its nonces from. -/
 
-opaque high.hmac_drbg.HmacDrbg.new
+opaque high.hmac_drbg.Rfc6979.new
   {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
   (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
   Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (high.hmac_drbg.HmacDrbg H Clause0_Context Clause0_State)
+    Result (high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State)
 
-opaque high.hmac_drbg.HmacDrbg.Insts.RindMidRngRandomSource.fill
+opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
   {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
   (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  high.hmac_drbg.HmacDrbg H Clause0_Context Clause0_State → Slice Std.U8 →
-    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.HmacDrbg H
+  high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State → Slice Std.U8 →
+    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
     Clause0_Context Clause0_State) × (Slice Std.U8))
 
 /-! The verifying key's caches of P, ..., 15P and 17P, ..., 31P, and the

@@ -47,6 +47,7 @@ public import Rind.X86_64.VgAesCtrCt
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.P384Signature
 public import Rind.X86_64.KeyLoad
+public import Rind.X86_64.EcdsaPublicKey
 public import Rind.X86_64.PointSelect
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemGeneric
@@ -3913,6 +3914,7 @@ change to the trust base.
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
+ bignum_mux_spec,
  bignum_neg_p256_spec,
  bignum_tomont_p256_alt_spec,
  bignum_tomont_p256_spec,
@@ -3965,6 +3967,7 @@ change to the trust base.
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
+ bignum_mux_spec,
  bignum_neg_p256_spec,
  bignum_tomont_p256_alt_spec,
  bignum_tomont_p256_spec,
@@ -4162,6 +4165,7 @@ change to the trust base.
  bignum_montmul_spec,
  bignum_montsqr_p384_alt_spec,
  bignum_montsqr_p384_spec,
+ bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_alt_spec,
  bignum_tomont_p384_spec,
@@ -4193,6 +4197,7 @@ change to the trust base.
  bignum_montmul_spec,
  bignum_montsqr_p384_alt_spec,
  bignum_montsqr_p384_spec,
+ bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_alt_spec,
  bignum_tomont_p384_spec,
