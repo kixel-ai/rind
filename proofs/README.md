@@ -2107,7 +2107,9 @@ lane, and segment-index loops, that the memory's counters equal those
 prefixes before every compression, so every `Argon2Memory::compress`,
 `block`, and `push` the traversal makes meets its assertions: both inputs
 of each compression are set and neither is its destination.
-`traversal_spec` starts from every cost `Params::new` accepts, which
+`traversal_spec`, stated in `TraversalSpec.lean`'s `Legal` and `Holds`,
+which `admin/audit-scope` lists as trusted, starts from every cost
+`Params::new` accepts, which
 `params_new_legal` and `recommended_legal` show covers both recommended
 costs, and from the zero counters `Argon2Memory::new` returns, and ends with
 every block of every lane set.
@@ -3500,8 +3502,9 @@ beyond Lean's own.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the hand models of the memory wrapper, kernel, and
   seed hash in `{Types,Funs}External.lean`, the trusted RFC reference-area
-  spec in `Spec.lean`, and the initialized prefixes and their lemmas in
-  `Memory.lean`. `Indexing.lean` proves the extracted arithmetic,
+  spec in `Spec.lean`, the trusted `Holds` and `Legal` that `traversal_spec`
+  states its claim with, in `TraversalSpec.lean`, and the initialized prefixes and their
+  lemmas in `Memory.lean`. `Indexing.lean` proves the extracted arithmetic,
   `Caller.lean` connects selection to the compression preconditions,
   `Traversal.lean` runs the translated traversal against the memory model,
   and `Axioms.lean` checks their axiom dependencies.
