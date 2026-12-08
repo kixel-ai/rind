@@ -21,14 +21,15 @@
 #
 # Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean | spec-tests | session <arch> [<file>] | key <check>]
 #
-# An argument checks only those proofs, `bytes` only that the assembly rind
-# imports is the object code its upstream's proofs checked, declares
+# An argument checks only those proofs, `bytes` only that rind's build of imported
+# assembly matches the instructions covered by its proof, declares
 # each register they let it change, and that rind's Apple build holds the same
 # bytes as its Linux build for each proven routine, whatever its layout, or its
 # row says `os = "linux"`, which `admin/apple-bytes` describes, and that the
 # axioms `admin/hol-axioms` generates from HOL Light theorems' statements are
 # the committed ones, as `hol_axioms` below describes. `hol-light <arch>`
-# checks only that target's HOL Light proofs, so CI runs each target in its
+# checks only that target's HOL Light proofs, rind's own and the routine
+# proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job.
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
@@ -721,9 +722,58 @@ hol_light() {
         hol_light_inline "$dir" "$arch"
         result_key "hol-light-$arch" "$dir/$arch-inlined.ml" "$dir/$arch"
         [[ -z $key_only ]] || continue
+        # The fork's proofs first, since they take minutes and the suite
+        # hours.
+        hol_light_fork "$dir" "$arch"
         hol_light_compile "$dir" "$arch"
         (cd "$dir" && "./$arch.native")
     done
+}
+
+# Checks each of s2n-bignum's routine proofs that rind's fork changes, or
+# whose routine it changes, as its `RIND.md` lists them, since upstream's CI
+# checks only upstream's: builds and runs them as upstream's Makefile does, in
+# a copy of the fork under `dir` whose tools start with `env bash`, since
+# NixOS has no `/bin/bash`. A changed proof with no routine of its name, such
+# as the model's own files, runs nothing; a changed routine with no proof
+# fails.
+hol_light_fork() {
+    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src targets=()
+    case $arch in
+    x86_64) sub=x86 syntax='x86|x86_att' ;;
+    aarch64) sub=arm syntax=arm ;;
+    *) return 0 ;;
+    esac
+    while read -r file; do
+        if [[ $file =~ ^$sub/proofs/(.*)\.ml$ ]]; then
+            name=${BASH_REMATCH[1]}
+            for src in "$fork/$sub"/*/"$name.S"; do
+                [[ -f $src ]] && targets+=("${src#"$fork/$sub/"}")
+            done
+        elif [[ $file =~ ^($syntax)/(.+)/([^/]+)\.S$ ]]; then
+            name=${BASH_REMATCH[3]}
+            if [[ ! -f $fork/$sub/proofs/$name.ml ]]; then
+                echo "admin/prove: $fork/RIND.md lists $file, but $fork/$sub/proofs/$name.ml does not exist" >&2
+                return 1
+            fi
+            targets+=("${BASH_REMATCH[2]}/$name.S")
+        fi
+    done < <(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md")
+    mapfile -t targets < <(printf '%s\n' "${targets[@]}" | LC_ALL=C sort -u | sed '/^$/d')
+    ((${#targets[@]})) || return 0
+    copy=$dir/s2n-bignum-$arch
+    rm -rf "$copy"
+    cp -R "$fork" "$copy"
+    # Outputs of an in-tree make, which would let make skip a proof.
+    find "$copy" -type f \( -name '*.correct' -o -name '*.native' -o -name '*.o' -o -name '*.obj' \) -delete
+    for file in "$copy"/tools/*.sh; do
+        if [[ $(head -n 1 "$file") == '#!/bin/bash' ]]; then
+            { echo '#!/usr/bin/env bash' && tail -n +2 "$file"; } >"$file.new"
+            chmod +x "$file.new"
+            mv "$file.new" "$file"
+        fi
+    done
+    make -C "$copy/$sub" HOLLIGHT="$HOLLIGHT_DIR/hol.sh" "${targets[@]/%.S/.correct}"
 }
 
 # Writes to `dir` the object code each of `arch`'s proofs reads, the bytes
@@ -1775,6 +1825,8 @@ aes_gcm_items() {
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
 }
 check_quote X86_64/AesGcmModel aes_gcm_items
+check_quote X86_64/AesModesCpu items rind/src/low/x86_64/cpu.rs \
+    'impl HaveVaesForVgAesCtr {' 'impl HaveVaesForAesCbc {'
 xwing_items() {
     items rind/src/mid/xwing.rs 'pub(crate) const SEED_LEN:' 'pub(crate) const ENCAP_KEY_LEN:' \
         'pub(crate) const CIPHERTEXT_LEN:' 'const ESEED_LEN:' 'const MLKEM_KEY_LEN:' \
@@ -1845,6 +1897,9 @@ aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
 }
 check_quote Aarch64/AesGcmModel aarch64_aes_gcm_items
+check_quote Aarch64/VgAesGcm items rind/src/low/aarch64/aes_gcm_vg.rs '#[derive(Clone)]' \
+    '    fn new(key: &AesKey192' 'fn words_of(' '    pub(crate) fn new(token: HaveCryptoExt)'
+check_quote Aarch64/AesGcmAead items rind/src/low/aarch64/aes_gcm_vg.rs 'impl Clone for LazyVgKey {'
 select_items() {
     items rind/src/low/x86_64/bignum_point_select.rs 'pub(crate) fn bignum_aff_point_select_p384(' \
         'pub(crate) fn bignum_aff_point_select_p256(' 'pub(crate) fn bignum_aff_point_select_p521(' \
@@ -1882,11 +1937,13 @@ def dep(of, name):
 dalek = dep(next(i for i, p in packages.items() if p["name"] == "rind"), "curve25519_dalek")
 for pkg in (dep(dalek, "subtle"), dalek):
     print(packages[pkg]["manifest_path"].rsplit("/", 1)[0])')
-armv7_getters() {
+armv7_funs_external_items() {
     items "$subtle_src/src/lib.rs" '    pub fn unwrap_u8(&self)' '    pub fn is_some(&self)'
     items "$dalek_src/src/scalar.rs" '    pub const fn as_bytes(&self)'
+    items rind/src/low/arm/aesv8_armx.rs '    pub(crate) fn cbc_encrypt(' \
+        '    pub(crate) fn cbc_decrypt(' 'unsafe fn cbc('
 }
-check_quote Armv7/FunsExternal armv7_getters
+check_quote Armv7/FunsExternal armv7_funs_external_items
 check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_select.rs \
     'pub(crate) fn bignum_aff_point_select_p384(' 'fn select<' '#[target_feature(enable = "neon")]'
 check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
@@ -2390,12 +2447,15 @@ to_lean() {
     cp "$out/lean/Rind/$dir/Funs.lean" "proofs/Rind/$dir/"
 }
 
-# armv7's translation reaches the header-protection API, the ChaCha20 stream
+# armv7's translation reaches the header-protection API, AES block
+# encryption, the backend's AES-CTR and AES-CBC dispatch, the ChaCha20 stream
 # cipher down to its integer and NEON assembly wrappers, and the AES-GCM API, from
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
 # aws-lc's crypto-extension AES and GHASH routines, which
-# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and ChaCha20-Poly1305,
+# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and NEON's
+# `NeonKey::ctr32`, down to the wrappers around aws-lc's bsaes and vpaes
+# CTR routines, which `Rind/Armv7/AesNeon.lean` states, and ChaCha20-Poly1305,
 # from its cipher impl, and XChaCha20-Poly1305, from `mid::xchacha20poly1305`
 # and HACL*'s HChaCha20, through `low::generic::chacha20poly1305` to the same
 # ChaCha20 wrappers, the NEON Poly1305 wrappers around the assembly calls
@@ -2411,9 +2471,10 @@ to_lean() {
 # functions. Of dalek's and subtle's code, the translation reads `Scalar`,
 # `CtOption`, and the trivial functions Ed25519 calls, which need no theorem,
 # but not the bodies of three getters, which `FunsExternal` models and quotes.
-# The SHA-256 digest API starts at its `Variant` and `Hash` impls, below the
-# function-pointer dispatch. It reaches its streaming context, padding, and
-# dispatch down to the wrappers `Rind/Armv7/Sha256Entry.lean` gives contracts.
+# The SHA-1 and SHA-256 digest APIs start at their `Variant` and `Hash` impls,
+# below the function-pointer dispatch. They reach their streaming contexts,
+# padding, and dispatch down to the wrappers `Rind/Armv7/Sha1Entry.lean` and
+# `Sha256Entry.lean` give contracts.
 # Operations such as the NIST curves use assembly or Rust that this
 # translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
@@ -2431,6 +2492,12 @@ extract_armv7() {
         --start-from crate::aead::quic::AlgorithmId \
         --start-from crate::mid::chacha20::ChaCha20::new \
         --start-from crate::mid::aes::Aes::new \
+        --start-from crate::mid::aes::Aes::encrypt_block \
+        --start-from crate::low::arm::aes::AesDecKey::new \
+        --start-from crate::low::arm::aes::AesDecKey::decrypt_block \
+        --start-from crate::low::arm::aes_ctr::apply \
+        --start-from crate::low::arm::aes_cbc::encrypt \
+        --start-from crate::low::arm::aes_cbc::decrypt \
         --start-from crate::error::Error \
         --start-from crate::mid::aes_gcm::AesGcm::new \
         --start-from crate::mid::aes_gcm::AesGcm::encrypt \
@@ -2459,9 +2526,12 @@ extract_armv7() {
         --start-from crate::high::digest::Context \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha256Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha256}' \
+        --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha1Context}' \
+        --start-from '{impl crate::high::hash::Hash for crate::high::hash::LegacySha1}' \
         --opaque crate::high::digest::Ops \
         --opaque crate::high::digest::Algorithm \
         --opaque crate::high::digest::Digest \
+        --opaque crate::high::digest::SHA1 \
         --opaque crate::high::digest::SHA256 \
         --opaque 'crate::high::digest::_::zeroed' \
         --opaque 'crate::high::digest::_::as_mut' \
@@ -2487,6 +2557,7 @@ extract_armv7() {
         --include crate::mid::p521::SharedSecret \
         --opaque crate::aead::quic::Masker \
         --opaque crate::mid::aes \
+        --include 'crate::mid::aes::_' \
         --include crate::mid::aes::check_gcm_lengths \
         --include crate::mid::aes::check_gcm_iv \
         --include crate::mid::aes::check_counter \
@@ -2495,6 +2566,12 @@ extract_armv7() {
         --include crate::low::generic::chacha20 \
         --include crate::low::generic::ct_equal \
         --include crate::low::generic::blockwise \
+        --include crate::low::generic::ctr \
+        --include crate::low::arm::aes \
+        --include crate::low::arm::aes_ctr \
+        --include crate::low::arm::aes_cbc \
+        --include crate::low::arm::sha_armv4::sha1_compress_blocks \
+        --include crate::low::arm::sha_armv4::sha1_compress_padded \
         --include crate::low::arm::sha_armv4::sha256_compress_blocks \
         --include crate::low::arm::sha_armv4::sha256_compress_padded \
         --include crate::low::arm::sha_armv4::sha256_finish \
@@ -2506,10 +2583,14 @@ extract_armv7() {
         --include subtle::CtOption \
         --include '{impl core::convert::From<subtle::CtOption<_>> for core::option::Option<_>}' \
         --include crate::low::portable::aes \
+        --opaque 'crate::low::portable::aes::_::decrypt_block' \
         --include crate::low::portable::aes_nohw \
         --include crate::low::portable::ghash_nohw \
         --include crate::low::arm::curve25519 \
         --opaque crate::low::arm::curve25519::ladder_neon \
+        --include 'crate::low::arm::vpaes_armv7::_::ctr32' \
+        --include crate::low::arm::vpaes_armv7::bsaes_blocks \
+        --include crate::low::arm::vpaes_armv7::add32 \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::new \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::finish \
@@ -2825,7 +2906,7 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::generic::ctr \
     --include crate::low::x86_64::aes_ctr \
     --opaque crate::low::x86_64::aes_ctr::hw_ctr32 \
-    --opaque crate::low::x86_64::aes_ctr::vg_ctr32 \
+    --opaque crate::low::x86_64::aes_ctr::vg_ctr128 \
     --opaque crate::low::x86_64::aes::HwKey::vg_schedule \
     --opaque crate::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks \
     --include crate::low::x86_64::aes_cbc \
@@ -3309,10 +3390,10 @@ for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
-# armv7 translates the SHA-256 Hash impl and its context.
-sed '/^-- BEGIN sha1$/,/^-- END sha1$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+# armv7 translates the SHA-1 and SHA-256 Hash impls and their contexts.
+sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/Sha.lean >proofs/Rind/Armv7/Sha.lean
-# Keep the shared digest dispatch model's SHA-256 paths and fail outside them.
+# Keep the shared digest dispatch model's SHA-1 and SHA-256 paths and fail outside them.
 sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519

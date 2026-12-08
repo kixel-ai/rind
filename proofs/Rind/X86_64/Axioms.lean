@@ -43,6 +43,7 @@ public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.Sha3
 public import Rind.X86_64.AesKw
 public import Rind.X86_64.AesModesApi
+public import Rind.X86_64.VgAesCtrCt
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.P384Signature
 public import Rind.X86_64.KeyLoad
@@ -315,7 +316,7 @@ change to the trust base.
  bignum_demont_p256_alt_spec,
  bignum_demont_p256_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
  bignum_mux_spec,
@@ -346,7 +347,7 @@ change to the trust base.
  bignum_inv_p256_spec,
  bignum_mod_n256_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
  bignum_mux_spec,
@@ -364,7 +365,7 @@ change to the trust base.
  bignum_demont_p256_alt_spec,
  bignum_demont_p256_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
  bignum_mux_spec,
@@ -386,7 +387,7 @@ change to the trust base.
  bignum_mod_n256_spec,
  bignum_modadd_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -414,7 +415,7 @@ change to the trust base.
  bignum_mod_n256_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
  bignum_mux_spec,
@@ -1287,7 +1288,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1324,7 +1325,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1361,7 +1362,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1398,7 +1399,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1435,7 +1436,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1472,7 +1473,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1509,7 +1510,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1546,7 +1547,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1583,7 +1584,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1620,7 +1621,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1657,7 +1658,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1694,7 +1695,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1731,7 +1732,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1766,7 +1767,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1801,7 +1802,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1836,7 +1837,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1873,7 +1874,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1908,7 +1909,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1943,7 +1944,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -1978,7 +1979,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -2013,7 +2014,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -2048,7 +2049,7 @@ change to the trust base.
  bignum_modinv_spec,
  bignum_modsub_spec,
  bignum_montmul_p256_alt_spec,
- bignum_montmul_p256_spec,
+ bignum_montmul_p256_spec_generated,
  bignum_montmul_spec,
  bignum_montsqr_p256_alt_spec,
  bignum_montsqr_p256_spec,
@@ -2068,6 +2069,76 @@ change to the trust base.
  sha256_compress_blocks_shaext_spec] -/
 #guard_msgs in
 #print axioms FrostP256.from_scalar
+
+/-- info: 'rind.x86_64.FrostP256.commitments_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_alt_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_alt_spec,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_alt_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_alt_spec,
+ bignum_tomont_p256_spec,
+ finish_padded_spec,
+ p256_montjadd_alt_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_alt_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_alt_spec,
+ p256_montjmixadd_spec,
+ p256_point_add_affine_spec,
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec] -/
+#guard_msgs in
+#print axioms FrostP256.commitments_new
+
+/-- info: 'rind.x86_64.FrostP256.share_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_alt_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_alt_spec,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_alt_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_alt_spec,
+ bignum_tomont_p256_spec,
+ finish_padded_spec,
+ p256_montjadd_alt_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_alt_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_alt_spec,
+ p256_montjmixadd_spec,
+ p256_point_add_affine_spec,
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec] -/
+#guard_msgs in
+#print axioms FrostP256.share_new
 
 /-- info: 'rind.x86_64.FrostRistretto.deal_with' depends on axioms: [propext,
  Classical.choice,
@@ -2401,6 +2472,72 @@ change to the trust base.
 #guard_msgs in
 #print axioms FrostRistretto.from_scalar
 
+/-- info: 'rind.x86_64.FrostRistretto.commitments_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_alt_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_avx_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.commitments_new
+
+/-- info: 'rind.x86_64.FrostRistretto.share_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_alt_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_avx_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.share_new
+
 /-- info: 'rind.x86_64.FrostEd25519.deal_with' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -2705,6 +2842,68 @@ change to the trust base.
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.from_scalar
+
+/-- info: 'rind.x86_64.FrostEd25519.commitments_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.commitments_new
+
+/-- info: 'rind.x86_64.FrostEd25519.share_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.share_new
 
 /-- info: 'rind.x86_64.sha256x8.compress_spec' depends on axioms: [propext,
  Classical.choice,
@@ -4241,7 +4440,11 @@ change to the trust base.
 #guard_msgs in
 #print axioms dec_key_new_mode_spec
 
-/-- info: 'rind.x86_64.aes_ctr_apply_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_ctr32_spec] -/
+/-- info: 'rind.x86_64.aes_ctr_apply_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ hw_ctr32_spec,
+ vg_aes_ctr_vaes_spec] -/
 #guard_msgs in
 #print axioms aes_ctr_apply_spec
 
@@ -4249,7 +4452,11 @@ change to the trust base.
 #guard_msgs in
 #print axioms aes_cbc_encrypt_spec
 
-/-- info: 'rind.x86_64.aes_cbc_decrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_cbc_decrypt_spec] -/
+/-- info: 'rind.x86_64.aes_cbc_decrypt_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ hw_cbc_decrypt_spec,
+ vaes_cbc_decrypt_ffi] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypt_spec
 
@@ -4257,9 +4464,17 @@ change to the trust base.
 #guard_msgs in
 #print axioms aes_ctr_new_spec
 
-/-- info: 'rind.x86_64.aes_ctr_apply_keystream_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_ctr32_spec] -/
+/-- info: 'rind.x86_64.aes_ctr_apply_keystream_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ hw_ctr32_spec,
+ vg_aes_ctr_vaes_spec] -/
 #guard_msgs in
 #print axioms aes_ctr_apply_keystream_spec
+
+/-- info: 'rind.x86_64.vg_aes_ctr_vaes_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_aes_ctr_vaes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_ctr_vaes_ct
 
 /-- info: 'rind.x86_64.aes_cbc_encrypting_key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4279,7 +4494,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.aes_cbc_decrypt_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- hw_cbc_decrypt_spec] -/
+ hw_cbc_decrypt_spec,
+ vaes_cbc_decrypt_ffi] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypt_blocks_spec
 
@@ -4290,7 +4506,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.aes_cbc_decrypting_key_decrypt_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- hw_cbc_decrypt_spec] -/
+ hw_cbc_decrypt_spec,
+ vaes_cbc_decrypt_ffi] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypting_key_decrypt_spec
 
