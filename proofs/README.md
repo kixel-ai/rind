@@ -44,7 +44,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m4/verified/README.md#composition-rule) bounds what it says, and for VG's, `admin/vg-binding`; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
-| HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
+| HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
 | Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` and `admin/prove vg` run each on the CPU, under Intel SDE, or under qemu |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
@@ -1508,7 +1508,9 @@ and `Scalar`'s `from_bytes_mod_order`, `from_bytes_mod_order_wide`,
 definitions the theorems state it in, the point it represents and its
 coordinates' invariant, so rind's proofs only pass points between dalek's
 functions. `curve25519-dalek/` holds the spec modules those statements name,
-`ForHumans/Specs/X25519.lean`, `ForHumans/Specs/Edwards.lean`, and the
+`ForHumans/Specs/X25519.lean`, `ForHumans/Specs/Edwards.lean`,
+`Proofs/Curve25519/X25519.lean`, whose ladder `Rind/Spec.lean`'s
+`rfcx25519`, the X25519 spec on every target, is defined from, and the
 modules of BAIF's they import, which `admin/import-dalek` copies byte for
 byte at the commit it pins, with the fork's license; `lakefile.toml`
 requires BAIF's elliptic-curve library at the revision that commit pins, from
