@@ -2,7 +2,7 @@
 
 ## Goal
 
-`.github/workflows/prove.yml`'s hosted `lean` job completes reliably and quickly within `ubuntu-24.04`'s 90-minute and 16 GiB RAM limits on `main` pushes and scheduled runs by adding a `--fast` proof-driver mode to `admin/prove`, eliminating duplicate Charon/Aeneas translation on push misses, and caching Lake `.olean`s and translations on hosted runners, while keeping full strict verification (fresh-kernel replay and future external Rust kernels) mandatory on nightly runs, `workflow_dispatch`, and release gates.
+`.github/workflows/prove.yml`'s hosted `lean` job completes reliably and quickly within `ubuntu-24.04`'s 90-minute and 16 GiB RAM limits on `main` pushes and scheduled runs by adding a `--fast` proof-driver mode to `admin/prove`, eliminating duplicate Charon/Aeneas translation on push misses, and caching Lake `.olean`s and translations on hosted runners, while keeping strict verification (fresh-kernel replay and future external Rust kernels) mandatory on release gates, `workflow_dispatch`, and weekly `mode: full` runs (plus pre-`one-nightly` `schedule` runs).
 
 Non-goals: weakening release-gate soundness, moving async `main` runs off hosted `ubuntu-24.04` onto self-hosted runners, or duplicating open PRs ([kixel-ai/rind#1172](https://github.com/kixel-ai/rind/pull/1172) for scoped `admin/prove lean <Module>` and [kixel-ai/rind#1182](https://github.com/kixel-ai/rind/pull/1182) for split Aeneas extractions).
 
@@ -28,12 +28,13 @@ Approach:
 2. **Eliminate duplicate translation + add hosted `actions/cache`:**
    - Stop `prove.yml`'s `lean` job from running Charon/Aeneas and `rind_isa` twice on push cache misses (compute the key once, or pass the prepared translations/key directly into the prove step when the key misses).
    - Cache `~/.cache/rind/translations` (Aeneas + `dalek`) and Lake's `.olean` artifact cache (`~/.cache/lake` / `proofs/.lake/build`) via `actions/cache` on hosted runners (using restore-keys so incremental pushes re-elaborate only changed Lean modules instead of all ~300 `Rind.*` modules).
-   - On strict runs (`schedule`, `workflow_dispatch`, and `release-checks.yml`), cap `kernel_replay`'s `LEAN_NUM_THREADS` on 16 GiB hosted runners based on measured peak RSS so strict runs never OOM or time out either (measuring before/after wall time and peak RSS on `ubuntu-24.04`).
-3. **Keep release gates strictly verified:**
-   - Separate `--fast` pass keys (`lean-fast-<hash>`) from strict pass keys (`lean-<hash>`): a `push` skips if either `lean-<hash>` or `lean-fast-<hash>` hit, runs `--fast` on a miss, and saves `lean-fast-<hash>`. Nightly (`schedule`) and `workflow_dispatch` (which `just release-check` runs) run strict mode, read no cache, and save `lean-<hash>` on `main`.
+   - On strict runs, cap `kernel_replay`'s `LEAN_NUM_THREADS` on 16 GiB hosted runners based on measured peak RSS so strict runs never OOM or time out either (measuring before/after wall time and peak RSS on `ubuntu-24.04`).
+3. **Key strict vs fast on workflow mode and keep release gates strictly verified:**
+   - Select fast vs strict by mode rather than hardcoding the `schedule` event: before [one-nightly](/quest/m0/nightly-green/one-nightly.md) lands, `push` runs `--fast` while `schedule` and `workflow_dispatch` (including `just release-check`) run strict uncached; once `one-nightly` lands, scheduled 6-hour batches invoke `prove.yml` with `mode: push` (`--fast`), weekly runs invoke `mode: full` (strict uncached, reading no verdict cache), and `release-checks.yml` requires strict verdicts (`lean-<hash>`, reusing matching strict cache hits per [speed](/quest/m0/release-checks/speed.md) and running strict verification on any miss).
+   - Separate `--fast` pass keys (`lean-fast-<hash>`) from strict pass keys (`lean-<hash>`): a `--fast` run skips if either `lean-<hash>` or `lean-fast-<hash>` hit, runs `--fast` on a miss, and saves `lean-fast-<hash>`. A strict release-gate run skips ONLY on `lean-<hash>` (never `lean-fast-<hash>`), runs strict mode on a miss, and saves `lean-<hash>`. Weekly `mode: full` runs read no verdict cache and save fresh `lean-<hash>` on `main`.
    - Update `sh/release-proved.sh` (until [release-gate](/quest/m0/release-checks/release-gate.md) deletes it) so a release never publishes on a `--fast` push pass alone without strict `kernel-replay` verification (requiring a strict `prove.yml` run on `main`, or accepting a passing `release-check` strict dispatch / running `kernel-replay` before publish).
 4. **Validation:**
-   - Measure before/after wall time and peak RSS on dispatched hosted `ubuntu-24.04` runs for both `--fast` (warm incremental and cold) and strict (`schedule`/`workflow_dispatch`) modes, and verify `sh/release-proved.sh` rejects a `--fast`-only pass.
+   - Measure before/after wall time and peak RSS on dispatched hosted `ubuntu-24.04` runs for both `--fast` (warm incremental and cold) and strict (`mode: full` / `workflow_dispatch`) modes, and verify `sh/release-proved.sh` rejects a `--fast`-only pass.
 
 ## Closes
 

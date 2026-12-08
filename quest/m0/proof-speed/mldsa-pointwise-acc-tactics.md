@@ -12,7 +12,7 @@ Decided 2026-12-07 (maintainer, `/quest-plan`):
 
 - ✅ Place in `m0` alongside [hol-light-parallel](/quest/m0/proof-speed/hol-light-parallel.md) so full strict `prove.yml` and release-gate runs are fast even on cache misses (rejected: leaving the 60 to 76 minute single-proof floor untouched and relying only on per-proof caching).
 
-Baseline (hosted `ubuntu-24.04`, [run 47957956966](https://github.com/kixel-ai/rind/actions/runs/47957956966), 2026-12-08):
+Baseline (hosted `ubuntu-24.04`, [run 47957956966](https://github.com/kixel-ai/rind/actions/runs/47957956966), 2026-12-07 / `2026-12-08T00:54Z`):
 
 - `x86_64/mldsa_pointwise_acc_l7`: 4,564 s (76 min); `l5`: 1,933 s (32 min); `l4`: 1,127 s (19 min). Together they are 64% of all x86_64 HOL Light CPU time, and `l7` alone sets the parallel floor.
 - `aarch64/mldsa_pointwise_acc_l7`: 3,629 s (60 min); `l4`: 2,158 s (36 min); `l5`: 1,769 s (29 min). Together they are 83% of all aarch64 HOL Light CPU time.

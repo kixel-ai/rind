@@ -29,9 +29,9 @@ Still red, on causes this epic's quests and requirements own:
 ## Required
 
 - [coverage-gate-baseline](/quest/m0/coverage-gate-baseline.md) - the coverage gate's baseline failure
-- [hol-light-parallel](/quest/m0/proof-speed/hol-light-parallel.md) - fixes `hol-light-armv7`'s 75-minute time-limit failure ([kixel-ai/rind#1630](https://github.com/kixel-ai/rind/issues/1630)) by parallelizing HOL Light across cores
 
 ## Related
 
+- [hol-light-parallel](/quest/m0/proof-speed/hol-light-parallel.md) - fixes `hol-light-armv7`'s 75-minute time-limit failure ([kixel-ai/rind#1630](https://github.com/kixel-ai/rind/issues/1630)) by parallelizing HOL Light across cores
 - [release-checks](/quest/m0/release-checks/README.md) - what gates releases now
 - [merge-gate-batching](/quest/m0/ci-speed/merge-gate-batching.md) - moves checks off the merge queue into the batched runs this epic keeps green
