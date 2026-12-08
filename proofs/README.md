@@ -113,8 +113,9 @@ pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64/MlKem`'s
-`AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a literal
-for Lean to elaborate; the `Cached` and `Held` hypotheses on atomics and
+`AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
+`AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
+literal for Lean to elaborate; the `Cached` and `Held` hypotheses on atomics and
 `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
 iterator adapters and `FrostSort` on the standard library's sort, and

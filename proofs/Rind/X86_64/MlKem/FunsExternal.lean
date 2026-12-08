@@ -7,9 +7,11 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The functions the x86_64 ML-KEM translation leaves opaque, which it
-reaches as the target's translation and `Rind.X86_64.FunsExternal` define them,
-in the namespace above its own: SHA-3, the constant-time markers, compare, and
-wipes, the polynomial routines, and pyca/verified-garbage's ML-KEM-768. Here is
+reaches as the target's translation, `Rind.X86_64.FunsExternal`, and
+`Rind.X86_64.MlKem.AssemblyExternal` define them, in the namespace above its
+own: SHA-3, the constant-time markers, compare, and wipes, the polynomial
+routines and the rejection sampler's table, and pyca/verified-garbage's
+ML-KEM-768. Here is
 only the SHAKE padding byte, a constant the target reads as a value and this
 translation, which leaves it opaque, as a computation. -/
 
