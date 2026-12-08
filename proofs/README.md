@@ -1625,7 +1625,7 @@ which rind proves in HOL Light:
   refused unless `Rind/Der/Keys.lean`'s `decodeSec1Pkcs8` or `decodeSec1`
   decodes it, below, and then unless the private key it holds, read
   big-endian at any length, is in [1, n) and the public key it may hold is
-  the scalar's, X9.62 uncompressed or compressed (`ecLoadDer`, in
+  the scalar's, X9.62 uncompressed, compressed, or hybrid (`ecLoadDer`, in
   `Rind/X86_64/KeyLoad.lean`); otherwise the key's scalar is that private
   key, and it holds its public key;
 - `p256_public_key`: the public key a key holds is the X9.62 uncompressed
@@ -1670,7 +1670,7 @@ with the generator multiplication's Jacobian result, without encoding it:
   draws fail;
 - `p256_ecdsa_from_scalar_and_public_key`: a scalar that is not 32 bytes
   is refused, so is one outside [1, n), and so is a public key that is neither
-  X9.62 encoding, uncompressed or compressed, of the scalar times G, and
+  X9.62 encoding, uncompressed, compressed, or hybrid, of the scalar times G, and
   otherwise the key pair's scalar is the scalar, and it holds the public key
   below;
 - `p256_ecdsa_from_pkcs8`, `p256_ecdsa_from_sec1`: a key pair loaded from
@@ -1683,16 +1683,19 @@ with the generator multiplication's Jacobian result, without encoding it:
   nonce's random input cannot be drawn;
 - `p256_ecdsa_key_pair_public_key`: the public key's bytes are the X9.62
   uncompressed encoding of the scalar times G;
-- `p256_ecdsa_public_key_new`: a public key is refused unless it is a 65-byte
-  uncompressed point whose coordinates are below p and on the curve, and
-  otherwise its `verify` accepts exactly the signatures ECDSA verifies with
-  that point: 64 bytes, r and s in [1, n), and the x-coordinate of
+- `p256_ecdsa_public_key_new` (in `Rind/X86_64/EcdsaPublicKey.lean`): a
+  public key is refused unless it is a 65-byte uncompressed point whose
+  coordinates are below p and on the curve, a compressed point SEC 1's
+  decompression takes (`OprfP256.decompress`), or a hybrid point whose prefix
+  agrees with its y's parity and whose uncompressed form is such a point
+  (`P256.sec1Outcome`), and otherwise its `verify` accepts exactly the
+  signatures ECDSA verifies with that point: 64 bytes, r and s in [1, n), and the x-coordinate of
   e/s·G + r/s·Q, a finite point, equal to r mod n;
 - `p256_ecdsa_key_pair_verify`: a key pair's public key verifies the same
   way, with its point the scalar times G;
-- `p256_ecdsa_public_key_new_asn1`: a public key for `P256_SHA256_ASN1` is
-  refused the same way, and otherwise its `verify` accepts exactly DER's
-  `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
+- `p256_ecdsa_public_key_new_asn1` (in `Rind/X86_64/EcdsaPublicKey.lean`): a
+  public key for `P256_SHA256_ASN1` is refused the same way, and otherwise
+  its `verify` accepts exactly DER's `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
   INTEGER in its fewest bytes (`derSig`).
 
 DER signatures' decoding, `high::ecdsa::der_to_fixed` and the `high::asn1`
@@ -1797,8 +1800,10 @@ points, 96-byte signatures, and the message's SHA-384 (`sha384E`), through
 the SHA-384 proof below, so signing and verification take its `RunsSha512`:
 `p384_ecdsa_generate`, `p384_ecdsa_from_scalar_and_public_key`,
 `p384_ecdsa_from_pkcs8`, `p384_ecdsa_from_sec1`, `p384_ecdsa_sign`, `p384_ecdsa_key_pair_public_key`,
-`p384_ecdsa_public_key_new`, `p384_ecdsa_key_pair_verify`, and
-`p384_ecdsa_public_key_new_asn1`.
+`p384_ecdsa_from_uncompressed`, `p384_ecdsa_key_pair_verify`, and
+`p384_ecdsa_from_uncompressed_asn1`, which
+`Rind/X86_64/EcdsaPublicKey.lean`'s `p384_ecdsa_public_key_new` and
+`p384_ecdsa_public_key_new_asn1` extend to every point form, as P-256's do.
 `ecdsaP384Sign` and `ecdsaP384Verifies` in `Rind/Nist.lean` are
 `Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-384's p, n, and G. Verification's
 twin multiplication reads a 385-digit width-5 NAF of e/s, whose multiples of G
@@ -2271,7 +2276,12 @@ whose proof is rind's HOL Light proof above,
 which `Rind/X86_64/AwsLc.lean` restates as the axiom
 `sha512_block_data_order_avx2_spec`; on aarch64 only that rind's checks pass,
 as both routines there have proofs: aws-lc-verification's of aws-lc's
-scalar routine, and pyca/verified-garbage's Lean proof of its routine for
+scalar routine, which assumes 8-byte-aligned input, so rind copies input
+that is not, a block at a time, to an aligned block on the stack, and
+`Rind/Aarch64/AwsLc.lean` restates the proof as the axiom
+`compress_aligned_spec`, about a wrapper only aligned input reaches, and
+proves both paths over a hand model of the address check, which Aeneas
+cannot translate, that covers either answer; and pyca/verified-garbage's Lean proof of its routine for
 the SHA-512 instructions, which `Rind/Aarch64/VgSha512.lean` restates as the
 axiom `vg_sha512_compress_sha512_spec`. For the HOL Light proof,
 `Rind/S2nSha512.lean` proves s2n-bignum's spec `Rind/Sha2.lean`'s, and for
@@ -2410,11 +2420,6 @@ models only `batch`'s copying path, since its in-place path writes the same
 digests to the same outputs. The random draws are
 hypotheses, outside the functional spec. A message is within the SHA-2
 proofs' `maxInput`, less the bytes `H_msg`, HMAC, and the API's prefix add.
-On aarch64 without the SHA-512 instructions, the SHA2 sets of security
-categories 3 and 5, which hash with SHA-512, rest on `compress_nohw_spec`,
-which leaves out its NSym proof's premise that the input is 8-byte aligned,
-and no proof shows rind's calls meet it
-([kixel-ai/rind#1559](https://github.com/kixel-ai/rind/issues/1559)).
 
 The portable backend's Keccak-f, which its SHA-3, ML-KEM, and ML-DSA run, in
 `Rind/Portable/Keccak.lean`, over a translation of `low/portable/keccak.rs`
@@ -3834,6 +3839,9 @@ beyond Lean's own.
 - `Rind/X86_64/KeyLoad.lean`, on both targets: P-256 and P-384 PKCS#8 and
   SEC 1 key loading for the agreement and signature APIs, over
   `Rind/Der/Keys.lean`'s decoders.
+- `Rind/X86_64/EcdsaPublicKey.lean`, on both targets: the signature API's
+  P-256 and P-384 `ecdsa::PublicKey::new` of every SEC 1 point form, over
+  `sec1::hybrid` and each curve's `PublicKey::decompress`.
 
 ## Trust base
 

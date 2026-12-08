@@ -132,11 +132,7 @@
 # CPUs without AVX-512 IFMA or on Zen 4 below those lengths, under glue
 # `proofs/` proves.
 #
-# On aarch64 without the SHA-512 instructions, rind's SHA-512 family, and the
-# Ed25519, ECVRF, OPRF, and VOPRF over it, take a ? until
-# /quest/m4/verified/aarch64-sha512-nohw-alignment.md discharges the 8-byte
-# alignment NSym's proof of aws-lc's scalar routine requires
-# (https://github.com/kixel-ai/rind/issues/1559). Every ML-KEM and ML-DSA
+# Every ML-KEM and ML-DSA
 # entry takes a ?, as its proof assumes FIPS 203's SampleNTT, or FIPS 204's
 # sampling and rejection loops, finish on its inputs, and ML-DSA's
 # verification that its key's expansion cache returns what it built.
@@ -231,9 +227,7 @@ operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hk
 arch = "aarch64"
 cpu = ["!sha3"]
 os = "linux"
-status = "assumed"
-note = "NSym's proof of sha512_block_data_order_nohw requires its input 8-byte aligned, and rind passes it any byte slice, so no proof discharges that precondition at every call (https://github.com/kixel-ai/rind/issues/1559)"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-384 and SHA-512, padding included, down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions, composed with aws-lc-verification's NSym proof of it, with its ArmSpecGap caveat, of aws-lc c21d40da, whose SHA-512 code rind's copy from d313cb9c keeps"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-384 and SHA-512, padding included, down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions on 8-byte-aligned input, copying input that is not to the stack a block at a time, composed with aws-lc-verification's NSym proof of it, with its ArmSpecGap caveat, of aws-lc c21d40da, whose SHA-512 code rind's copy from d313cb9c keeps"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
 
 [[verified]]
@@ -288,9 +282,7 @@ operations = ["ed25519-sign", "ed25519-verify"]
 arch = "aarch64"
 cpu = ["!sha3"]
 os = "linux"
-status = "assumed"
-note = "NSym's proof of sha512_block_data_order_nohw requires its input 8-byte aligned, and rind passes it any byte slice, so no proof discharges that precondition at every call (https://github.com/kixel-ai/rind/issues/1559)"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines and its SHA-512 down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions, composed with s2n-bignum's HOL Light proofs of edwards25519_decode_alt, edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_mod_n25519, bignum_neg_p25519, and bignum_lt, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proof of bignum_eq, of the object code rind's build emits, and aws-lc-verification's NSym proof of that SHA-512 routine, with its ArmSpecGap caveat"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines and its SHA-512 down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions on 8-byte-aligned input, copying input that is not to the stack a block at a time, composed with s2n-bignum's HOL Light proofs of edwards25519_decode_alt, edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_mod_n25519, bignum_neg_p25519, and bignum_lt, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proof of bignum_eq, of the object code rind's build emits, and aws-lc-verification's NSym proof of that SHA-512 routine, with its ArmSpecGap caveat"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean"
 
 [[verified]]
@@ -681,9 +673,7 @@ operations = ["vrf-edwards25519-prove", "vrf-edwards25519-verify"]
 arch = "aarch64"
 cpu = ["!sha3"]
 os = "linux"
-status = "assumed"
-note = "NSym's proof of sha512_block_data_order_nohw requires its input 8-byte aligned, and rind passes it any byte slice, so no proof discharges that precondition at every call (https://github.com/kixel-ai/rind/issues/1559)"
-proof = "rind's Lean proof, through Aeneas and hand models of the row merge in its multiplication's table select and of the loop over a sum's passes, which Aeneas cannot translate, of its VRF API's ECVRF-EDWARDS25519-SHA512-TAI proving and verification against RFC 9381, try-and-increment encoding to the curve included, down to s2n-bignum's routines and its SHA-512 down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions, composed with s2n-bignum's HOL Light proofs of edwards25519_decode_alt, edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_sqr_p25519_alt, bignum_mod_n25519, bignum_neg_p25519, bignum_lt, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, and aws-lc-verification's NSym proof of that SHA-512 routine, with its ArmSpecGap caveat"
+proof = "rind's Lean proof, through Aeneas and hand models of the row merge in its multiplication's table select and of the loop over a sum's passes, which Aeneas cannot translate, of its VRF API's ECVRF-EDWARDS25519-SHA512-TAI proving and verification against RFC 9381, try-and-increment encoding to the curve included, down to s2n-bignum's routines and its SHA-512 down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions on 8-byte-aligned input, copying input that is not to the stack a block at a time, composed with s2n-bignum's HOL Light proofs of edwards25519_decode_alt, edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_sqr_p25519_alt, bignum_mod_n25519, bignum_neg_p25519, bignum_lt, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, and aws-lc-verification's NSym proof of that SHA-512 routine, with its ArmSpecGap caveat"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean"
 
 # ECVRF-P256 earns the ✓ where SHA-256 does, on x86_64 only on Linux, as
@@ -748,9 +738,7 @@ operations = ["oprf-ristretto255-blind", "oprf-ristretto255-evaluate", "oprf-ris
 arch = "aarch64"
 cpu = ["!sha3"]
 os = "linux"
-status = "assumed"
-note = "NSym's proof of sha512_block_data_order_nohw requires its input 8-byte aligned, and rind passes it any byte slice, so no proof discharges that precondition at every call (https://github.com/kixel-ai/rind/issues/1559)"
-proof = "rind's Lean proof, through Aeneas and a hand model of the row merge in its multiplication's table select, which Aeneas cannot translate, of its OPRF API's ristretto255-SHA512 blinding, of the 64 bytes the system random source draws, blind evaluation, and finalization against RFC 9497, ristretto255's encoding and hash to the group included, down to s2n-bignum's routines and its SHA-512 down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions, composed with s2n-bignum's HOL Light proofs of edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_sqr_p25519_alt, bignum_invsqrt_p25519_alt, bignum_add_p25519, bignum_sub_p25519, bignum_neg_p25519, bignum_mod_n25519, bignum_modinv, bignum_modsub, bignum_lt, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proofs of ct_compare_16, ct_compare_bytes, and bignum_eq, of the object code rind's build emits, and aws-lc-verification's NSym proof of that SHA-512 routine, with its ArmSpecGap caveat"
+proof = "rind's Lean proof, through Aeneas and a hand model of the row merge in its multiplication's table select, which Aeneas cannot translate, of its OPRF API's ristretto255-SHA512 blinding, of the 64 bytes the system random source draws, blind evaluation, and finalization against RFC 9497, ristretto255's encoding and hash to the group included, down to s2n-bignum's routines and its SHA-512 down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions on 8-byte-aligned input, copying input that is not to the stack a block at a time, composed with s2n-bignum's HOL Light proofs of edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_sqr_p25519_alt, bignum_invsqrt_p25519_alt, bignum_add_p25519, bignum_sub_p25519, bignum_neg_p25519, bignum_mod_n25519, bignum_modinv, bignum_modsub, bignum_lt, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proofs of ct_compare_16, ct_compare_bytes, and bignum_eq, of the object code rind's build emits, and aws-lc-verification's NSym proof of that SHA-512 routine, with its ArmSpecGap caveat"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfRistretto.lean"
 
 [[verified]]
@@ -786,9 +774,7 @@ operations = ["voprf-p384-blind", "voprf-p384-evaluate", "voprf-p384-finalize"]
 arch = "aarch64"
 cpu = ["!sha3"]
 os = "linux"
-status = "assumed"
-note = "NSym's proof of sha512_block_data_order_nohw requires its input 8-byte aligned, and rind passes it any byte slice, so no proof discharges that precondition at every call (https://github.com/kixel-ai/rind/issues/1559)"
-proof = "rind's Lean proof, through Aeneas and hand models of the generator comb's row select, over its models of the NEON intrinsics, which rind tests against the CPU, and of the loop over a sum's passes, which Aeneas cannot translate, of its VOPRF API's P384-SHA384 blinding and blind evaluation, of the bytes the system random source draws, and finalization against RFC 9497, the DLEQ proof's generation and verification, SEC 1 compression, and P384_XMD:SHA-384_SSWU_RO_ included, down to s2n-bignum's routines, its own comb for k·G and its tables and its sums of multiples included, and its SHA-512 down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul_alt, p384_montjadd_alt, p384_montjdouble_alt, p384_montjmixadd_alt, bignum_tomont_p384, bignum_demont_p384, bignum_montmul_p384_alt, bignum_montsqr_p384_alt, bignum_add_p384, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_modadd, bignum_modsub, bignum_montmul, bignum_demont, bignum_modinv, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proof of bignum_eq, of the object code rind's build emits, with the generator's order n proven by Pratt certificates, and aws-lc-verification's NSym proof of that SHA-512 routine, with its ArmSpecGap caveat"
+proof = "rind's Lean proof, through Aeneas and hand models of the generator comb's row select, over its models of the NEON intrinsics, which rind tests against the CPU, and of the loop over a sum's passes, which Aeneas cannot translate, of its VOPRF API's P384-SHA384 blinding and blind evaluation, of the bytes the system random source draws, and finalization against RFC 9497, the DLEQ proof's generation and verification, SEC 1 compression, and P384_XMD:SHA-384_SSWU_RO_ included, down to s2n-bignum's routines, its own comb for k·G and its tables and its sums of multiples included, and its SHA-512 down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions on 8-byte-aligned input, copying input that is not to the stack a block at a time, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul_alt, p384_montjadd_alt, p384_montjdouble_alt, p384_montjmixadd_alt, bignum_tomont_p384, bignum_demont_p384, bignum_montmul_p384_alt, bignum_montsqr_p384_alt, bignum_add_p384, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_modadd, bignum_modsub, bignum_montmul, bignum_demont, bignum_modinv, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proof of bignum_eq, of the object code rind's build emits, with the generator's order n proven by Pratt certificates, and aws-lc-verification's NSym proof of that SHA-512 routine, with its ArmSpecGap caveat"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfP384.lean"
 
 [[verified]]
