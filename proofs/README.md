@@ -1754,7 +1754,7 @@ signing and verification take its `Sha256Blocks` and messages of at most
 nonzero, with no bound, so `p256_ecdsa_sign` says what a returned signature
 is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
 with 16 bytes from the system source. Randomness is outside the functional
-spec, so the `HmacDrbg` wrapper is opaque, and the theorems assume `Drbg`: it
+spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
 They also assume `Fills`, that the system source returns, `Held`, that the
 entry guard holds, and `Cached`: a verifying key's lock-free caches of P to
@@ -2178,8 +2178,10 @@ does, a `U` or `V` at infinity included, which section 5.5's
 `point_to_string` hashes as SEC 1's one-byte 0x00 rather than the suite's 33
 bytes). The nonce
 is RFC 6979's: `Rind/Rfc6979.lean` states SP 800-90A's HMAC_DRBG over any PRF
-and RFC 6979 section 3.2's candidates, and `hmac_drbg::State`, the key and
-value behind the opaque `HmacDrbg` wrapper ECDSA draws through, computes them.
+and RFC 6979 section 3.2's candidates. `hmac_drbg::State` holds the key and
+value. ECVRF's `State::generate` computes the candidates; ECDSA's opaque
+`Rfc6979` wrapper reorders that loop, deferring the closing update to the next
+draw.
 `prove` and the nonce are proven correct whenever they return, as RFC 6979's
 retry has no bound.
 [RFC 9381 §5](https://www.rfc-editor.org/rfc/rfc9381#section-5)
