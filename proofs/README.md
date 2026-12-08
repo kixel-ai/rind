@@ -2553,8 +2553,8 @@ for each parameter set on both targets, where rind's arithmetic runs:
 compare's axioms in `Rind/<Arch>/CtEqual.lean` and `ct_copy_spec`; and the
 entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
 for a key that holds its decoded form, as every key rind's arithmetic makes
-does, and, on every CPU, `encaps_mitigated_fips`
-and `MlKemKem.parse_mitigated_fips`, which accepts a key exactly when FIPS
+does, and, on every CPU whose VG check returns (`VgEncapsChecks`), with AVX2
+on x86_64 (`Simd`), `encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`, which accepts a key exactly when FIPS
 203's encapsulation key check (`Encaps.KeyCheck`, section 7.2) does. Where
 VG's encapsulation runs, for ML-KEM-768 on every x86_64 CPU and on aarch64
 CPUs with the SHA-3 instructions, the two compose VG's contracts in

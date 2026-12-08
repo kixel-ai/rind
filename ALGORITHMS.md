@@ -844,7 +844,8 @@ and ML-KEM-1024. The surrounding FIPS-203 construction (key generation,
 encapsulation and decapsulation) is written in Rust, generic over the
 parameter set, and [`proofs/`](proofs/README.md) proves it for ML-KEM-512,
 ML-KEM-768, and ML-KEM-1024 against FIPS 203 in Lean, from the API down to
-those routines, on the paths rind's arithmetic runs: every operation of
+those routines, on the paths rind's arithmetic runs, and around
+verified-garbage's routines where they run: every operation of
 ML-KEM-512 and ML-KEM-1024 on aarch64 and on x86_64 with AVX2, ML-KEM-1024's
 eight-way AVX-512 matrix sampling included, and every operation of
 ML-KEM-768 on aarch64 and on x86_64 with AVX2, where they run
