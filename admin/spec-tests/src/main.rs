@@ -273,7 +273,8 @@ impl Server {
 pub enum From {
     /// A fixed case, with its published answer or the Rust oracle's answer.
     Vector,
-    /// A random input, with the Rust oracle's answer.
+    /// A random input, with rind's answer, or the Rust oracle's for the core
+    /// models.
     Rind,
 }
 

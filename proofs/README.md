@@ -114,8 +114,9 @@ for Lean to elaborate; the `Cached` and `Held` hypotheses on atomics and
 `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
 iterator adapters and `FrostSort` on the standard library's sort, and
-`Rind/Core.lean` on the other standard-library items, which Aeneas's library
-has no model of. The ECDSA theorems' `Drbg` hypothesis is opaque by
+`Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
+ones) on the other standard-library items, which Aeneas's library has no
+model of. The ECDSA theorems' `Drbg` hypothesis is opaque by
 `admin/prove`'s choice, not a limitation, and so are `X86_64`'s
 `FunsExternal`'s models of `mlkem_keygen_interleaves`, since the translation
 leaves `crate::low` opaque, and of each `Curve::oid`, which it takes from DER's
