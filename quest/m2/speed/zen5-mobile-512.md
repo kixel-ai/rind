@@ -22,9 +22,9 @@ The host is a contributor's laptop with an AMD Ryzen AI 9 HX 470 (Strix/Gorgon P
 What to time. List every place `rind/src/low/x86_64` picks a 512-bit kernel on this CPU, and add any found beyond these:
 
 - AES-GCM: three tiers at each size. (1) As shipped: the Zen 5 tuning, meaning the 512-bit VAES short-record dispatch and VG's AVX-512 kernel from 9 KB. (2) Plain AVX-512 without the Zen 5 tuning (`RIND_CPU_DISABLE_family1ah`), which keeps BoringSSL's 512-bit kernel as on other AVX-512 CPUs. (3) The VAES AVX2 tier (`RIND_CPU_DISABLE_avx512f`). Time seal and open at 32 B, 128 B, 256 B, 512 B, 1200 B, 1350 B, 8 KB, 9 KB, and 16 KB. Label each row with the kernel it actually reaches (`ghash.rs`, `aes_gcm.rs`), since the shortest sizes may reach no VAES kernel.
-- ChaCha20-Poly1305: VG's AVX-512 IFMA seal/open, against the AVX2 tier, at the same sizes.
+- ChaCha20-Poly1305: VG's AVX-512 IFMA seal/open, against the AVX2 tier, at the same sizes. Time whatever dispatch ships at the time of the run, since [IFMA ChaCha20-Poly1305 dispatch](/quest/m2/speed/ifma-chacha20-poly1305-dispatch.md) may move Zen 5's short lengths to `seal_avx2`/`open_avx2`.
 - ML-KEM, as separate rows: ML-KEM-1024 key generation and encapsulation with public-key parsing on the 8-way AVX-512 sampler (`mlkem_sample_poly_ntt_8x.rs`), the only parameter set that runs it (decapsulation reuses the matrix cached at key load, so it times no sampler), against the 4-way AVX2 sampler; and ML-KEM-768 on VG's AVX-512 encaps/decaps, against the AVX2 tier. ML-KEM-512 reaches neither kernel and is left out.
-- Keccak: 8-way AVX-512 Keccak-f (`sha3_keccak8_f1600.rs`, used by SLH-DSA's SHAKE sets and ML-KEM), against the 4-way AVX2 one (`sha3_keccak4x_avx2.rs`), through SLH-DSA sign and verify.
+- Keccak: 8-way AVX-512 Keccak-f (`sha3_keccak8_f1600.rs`, used by SLH-DSA's SHAKE sets and ML-KEM), against the 4-way AVX2 one (`sha3_keccak4x_avx2.rs`), through SLH-DSA sign and verify, with RustCrypto's `slh-dsa` rows (`rind-bench/benches/slhdsa.rs`) as the control, since aws-lc-rs has no SLH-DSA.
 - RSA: VG's and aws-lc's AVX-512 IFMA routines (`rsa_ifma.rs`, `rsaz_avx512.rs`), against the ADX/BMI2 tier, for 2048/3072/4096 signing and public operations.
 - X25519 and Ed25519: VG's AVX-512 IFMA routines, against the ADX tier.
 - Argon2id: `argon2_avx512.rs` against the AVX2 tier, with RustCrypto's `argon2` (`rind-bench/benches/argon2.rs`) as the control, since aws-lc-rs has no Argon2id.
@@ -32,14 +32,14 @@ What to time. List every place `rind/src/low/x86_64` picks a 512-bit kernel on t
 
 How to time:
 
-- Use `rind-bench` with each 256-bit tier forced by `RIND_CPU_DISABLE_*`, as the CPU tier table forces its "denied" tiers (TESTING.md).
-- Interleave A/B pairs and add an aws-lc-rs control (RustCrypto's for Argon2id), following the method of [benchmarks/arrow-lake-rsa2048-ifma.md](/benchmarks/arrow-lake-rsa2048-ifma.md).
+- Use `rind-bench` with each 256-bit tier forced by `RIND_CPU_DISABLE_*`, as the CPU tier table forces its "denied" tiers (TESTING.md). Build every tier, the shipped one included, with `RUSTFLAGS='--cfg rind_cpu_disable'`, as `sh/cpu-tiers.sh` does: a release build without it ignores `RIND_CPU_DISABLE_*` (`cpu_denied` in `rind/src/low/mod.rs`), so every "tier" would time the shipped kernel.
+- Interleave A/B pairs and add an aws-lc-rs control (RustCrypto's `argon2` for Argon2id and `slh-dsa` for SLH-DSA, which aws-lc-rs lacks), following the method of [benchmarks/arrow-lake-rsa2048-ifma.md](/benchmarks/arrow-lake-rsa2048-ifma.md).
 - Reserve cores following the hybrid-host decision in the [bench epic](/quest/m2/bench/README.md) (decided 2026-11-29, [kixel-ai/rind#1234](https://github.com/kixel-ai/rind/pull/1234)), which `desktop` uses. Take two whole Zen 5 cores and two whole Zen 5c cores, for example CPUs 2-3/14-15 and 10-11/22-23, and time the same rows on each. Reserve them locally with the same cgroup method `collect` uses ([kixel-ai/rind#1103](https://github.com/kixel-ai/rind/pull/1103)), run by the laptop's owner, which keeps the agents and runners off those cores for the timing.
 - Record `scaling_cur_freq` and the platform profile with each run, since a laptop's power limits move with load and temperature.
 
 Decision rule, per row:
 
-- Change dispatch for a row only if another tier takes ≤ 0.95 of the shipped tier's time at a caller-visible size on both core types; for AES-GCM, pick the fastest of the three tiers. Gate it on a mobile Zen 5 check: AMD's CPUID Fn8000_001A performance-optimization bits if they tell the datapath width apart (check on this host and on `fedora`), otherwise family 1Ah model numbers. Keep `fedora`'s dispatch unchanged.
+- Change dispatch for a row only if another tier takes ≤ 0.95 of the shipped tier's time at a caller-visible size on both core types. For AES-GCM, apply the same rule, comparing each of the other two tiers against the shipped one. Gate it on a mobile Zen 5 check: AMD's CPUID Fn8000_001A performance-optimization bits if they tell the datapath width apart (check on this host and on `fedora`), otherwise family 1Ah model numbers. Keep `fedora`'s dispatch unchanged.
 - If the core types disagree, keep the shipped dispatch and record the numbers for both, as the Arrow Lake RSA note did for P- and E-cores. A thread can run on either core type.
 - Otherwise record the refusal.
 - Any dispatch change carries its proof obligations with it, like the threshold move in #1429. Keep the theorems stated over the table's choice, and leave the kernels' own proofs with [VAES AES-GCM](/quest/m4/verified/aes-gcm-x86-vaes.md).
@@ -53,4 +53,5 @@ Considered and left out (contributor steelhead99x, /quest-plan, 2026-12-05, a pr
 - [Speed regressions fail the weekly bench by its second run after they land](/quest/m2/bench/README.md) - its 2026-11-29 hybrid-host decision sets how the two core types are timed
 - [Benchmarks say what load they ran under](/quest/m2/bench/load-aware-benchmarking.md) - measures load effects on this same laptop
 - [x86_64 VAES AES-CTR and AES-CBC](/quest/m2/speed/vaes-aes-ctr-cbc.md) - adds 512-bit VAES kernels this should cover if it lands first
+- [x86_64 IFMA ChaCha20-Poly1305 dispatches short messages to AVX2 where it beats VG](/quest/m2/speed/ifma-chacha20-poly1305-dispatch.md) - may change the ChaCha20-Poly1305 dispatch this times; names this plan as the mobile Zen 5 tracker
 - [Constant-time holds on real Zen 5 and Zen 5c silicon](/quest/m2/confidence/ct-timing-zen5.md) - uses the same host and core reservation

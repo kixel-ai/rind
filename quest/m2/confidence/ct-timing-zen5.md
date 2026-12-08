@@ -2,7 +2,7 @@
 
 ## Goal
 
-Once, on real hardware, a statistical timing test measures rind's AVX-512, VAES, and IFMA constant-time paths and their portable counterparts on a mobile Zen 5 CPU. It runs on a full Zen 5 core and on a Zen 5c core, with A/A controls that show its false-positive rate. A leak that reproduces is reported as a finding and fixed or filed. This is not a CI job. The SDE, QEMU, valgrind, and BINSEC trace checks stay as they are.
+Once, on real hardware, a statistical timing test measures rind's AVX-512, VAES, and IFMA constant-time paths and their portable counterparts on a mobile Zen 5 CPU. It runs on a full Zen 5 core and on a Zen 5c core, with A/A controls that show its false-positive rate. A leak that reproduces is reported privately, as [SECURITY.md](/SECURITY.md) says, and fixed through that advisory. This is not a CI job. The SDE, QEMU, valgrind, and BINSEC trace checks stay as they are.
 
 ## Plan
 
@@ -31,7 +31,7 @@ Method: dudect's fixed-vs-random Welch t-test, using the harness from git histor
 
 Primitives. Only operations whose secret the API lets the test set, as before #915. Key generation and encapsulation are out.
 
-- AVX-512/VAES: AES-GCM seal and open on the 512-bit VAES short-record kernel and on VG's ≥ 9 KB kernel (the key is the secret class; the nonce, AAD, and length stay fixed, since they are public).
+- AVX-512/VAES: AES-GCM seal and open on the 512-bit VAES short-record kernel and on VG's ≥ 9 KB kernel (the key is the secret class; the nonce, AAD, and length stay fixed, since they are public). The old harness's AES-GCM cases use 1347 B, below `VG_FROM` (9216 B, `rind/src/low/x86_64/aes_gcm.rs`), so also run them at 9216 B or more to reach VG's kernel.
 - AVX-512 IFMA: ChaCha20-Poly1305 open (VG's IFMA path); X25519 shared secret and Ed25519 signing; RSA-2048 signing (VG's IFMA CRT). RSA-OAEP decryption stays Marvin's (`admin/timing marvin`), run once on each core type as part of this quest.
 - ML-KEM-768 decapsulation on VG's AVX-512 path, in two cases: the ciphertext varied (valid against invalid, for the implicit-rejection branch); and the rejection secret `z` fixed against random, with `d` and so the public key held fixed (`DecapsulationKey::from_seed` takes `d || z`) and an invalid ciphertext held fixed.
 - Portable: the same operations in a separate build with `--cfg rind_portable` (TESTING.md's portable row), so the portable backend is measured on the same silicon. `RIND_CPU_DISABLE_*` alone would leave the x86_64 backend's assembly in place, such as RSA's Montgomery multiplication.
@@ -41,7 +41,7 @@ Deliverable, one PR:
 - the results (|t| per case per core type, with A/A controls) in a short section of AUDIT.md's timing-tests paragraph, plus TESTING.md's matching text;
 - if the maintainer picks it, the restored harness as an ad hoc `admin/timing dudect` subcommand with no workflow job.
 
-If a leak reproduces, fix it in this PR if it is small. Otherwise follow the quest guide: an `m0` quest in its own `quest-plan/<slug>` PR for a release blocker, or an issue for anything else. A clean result is recorded as a clean result on this one CPU, not as a general guarantee.
+If a leak reproduces, report it privately through the repository's Security tab, as [SECURITY.md](/SECURITY.md) says, before anything public. Keep its details out of AUDIT.md, TESTING.md, quests, issues, and pull requests until the advisory is coordinated, and fix it through that advisory. A clean result is recorded as a clean result on this one CPU, not as a general guarantee.
 
 Recurrence: none. A rerun on another microarchitecture is a new quest, planned only if this run finds something or the maintainer asks for one.
 
