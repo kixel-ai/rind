@@ -1943,12 +1943,16 @@ fn x25519_edges(run: &mut Run, base: &[u8; 32]) {
     // with bit 255 both clear and set. Residues 0 and 1 have small order.
     let k = [0xff; 32];
     let key = key(&k);
-    // rind runs on the same non-canonical bytes the spec does.
+    // rind runs on the same non-canonical bytes the spec does, and both must
+    // also give rind's answer for the canonical residue.
     let agree = |u: &[u8; 32]| match key.agree(u) {
         Ok(shared) => hex(shared.as_ref()),
         Err(_) => hex(&[0; 32]),
     };
     for residue in 0..19 {
+        let mut canonical = [0; 32];
+        canonical[0] = residue;
+        let reduced = agree(&canonical);
         for high_bit in [0, 128] {
             let mut u = [0xff; 32];
             u[0] = 0xed + residue;
@@ -1956,6 +1960,7 @@ fn x25519_edges(run: &mut Run, base: &[u8; 32]) {
             let label = format!("u = p + {residue}, high bit {}", high_bit != 0);
             let request = ["x25519", &hex(&k), &hex(&u)];
             run.check(Rind, &label, &request, &agree(&u));
+            run.check(Rind, &format!("{label}, canonical"), &request, &reduced);
             if residue <= 1 {
                 run.check(Vector, &label, &request, &hex(&[0; 32]));
             }
