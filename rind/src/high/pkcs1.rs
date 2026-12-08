@@ -96,7 +96,11 @@ pub(crate) static DIGESTINFO_SHA512: &[u8] = &[
 /// A salt too long for `emLen` is refused as the key's size.
 ///
 /// The checked ranges use `get_mut` with explicit matches, as UPSTREAM.md's
-/// "Aeneas crashes on a checked mutable split" describes.
+/// "Aeneas crashes on a checked mutable split" describes. `rng` is generic
+/// rather than `&mut dyn RandomSource` because Aeneas cannot translate calls
+/// through `&dyn` ([AeneasVerif/aeneas#1500]).
+///
+/// [AeneasVerif/aeneas#1500]: https://github.com/AeneasVerif/aeneas/issues/1500
 pub(crate) fn encode_pss_sig<H: Hash>(
     out: &mut [u8],
     em_bits: usize,

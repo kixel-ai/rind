@@ -604,16 +604,6 @@ theorem setSlice!_take_prefix {α : Type _} (r s : List α) (i : Nat) (hi : i �
   simp only [List.setSlice!]
   rw [List.append_assoc, List.take_append_of_le_length (by simp; omega), List.take_take, min_self]
 
-theorem setSlice!_length' {α : Type _} (r s : List α) (i : Nat) : (r.setSlice! i s).length = r.length := by
-  simp only [List.setSlice!, List.length_append, List.length_take, List.length_drop]
-  omega
-
-/-- A list's first `j` elements, split at `i`. -/
-theorem take_eq_take_slice {α : Type _} (l : List α) (i j : Nat) (hij : i ≤ j) :
-    l.take j = l.take i ++ l.slice i j := by
-  rw [List.slice]
-  conv_lhs => rw [show j = i + (j - i) by omega, List.take_add]
-
 /-- What `encode_pss_sig` writes after masking, from the encoded message's
 parts: `maskedDB`, then `H`, then `0xbc`. -/
 theorem pss_encoded (Z s8 h : List U8) (dbLen emLen : Nat) (m : U8) (hZ : Z.length = emLen)
@@ -822,7 +812,7 @@ theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
               have hDB : db.val = List.replicate ps_len.val 0#u8 ++ [1#u8] ++ drawn.val := by
                 have htake : db.val = Z.val.take db_len.val := hdbv'
                 have hslice : drawn.val = Z.val.slice salt_start.val db_len.val := hdrawnv
-                rw [htake, take_eq_take_slice _ salt_start.val _ (by omega), hZpre, hslice]
+                rw [htake, take_eq_take_append_slice _ salt_start.val _ (by omega), hZpre, hslice]
               have hmaskedVLen : masked.val.length = db_len.val := hmaskedL
               have hWv : W.val = masked.val ++ Z.val.drop db_len.val := by
                 have hfit : masked.val.length ≤ Z.val.length := by change masked.length ≤ Z.length; omega

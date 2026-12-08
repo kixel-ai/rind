@@ -796,7 +796,7 @@ theorem key_pair_sign_of (h : Runs) (kp : high.signature.rsa.KeyPair) (hinv : Pu
     rw [hb]
     have hd : sig'.length = k.val := hl'
     simp only [hd, ↓reduceDIte]
-    rw [Array.from_slice_val _ _ (by simp only [Slice.from_val]; rw [setSlice!_length', hZL]; rfl),
+    rw [Array.from_slice_val _ _ (by simp only [Slice.from_val]; rw [List.length_setSlice!, hZL]; rfl),
       Slice.from_val]
     have h1 := take_setSlice! Z.val sig'.val 0 (by omega)
     simp only [Nat.zero_add, List.take_zero, List.nil_append] at h1
