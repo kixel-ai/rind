@@ -222,7 +222,7 @@ little-endian value of 16 bytes (`bytes128`), 16 bytes apart. -/
 opaque vpaesKeys : NeonKey → Nat × List (BitVec 128)
 
 /-- A key's bsaes `AES_KEY` as the routines read it: its round count `n + 1`,
-the 32-bit word at byte 240, and the `n + 2` round keys after it, each
+the 32-bit word at byte 240, and the `n + 2` round keys from byte 0, each
 `bytes128` 16 bytes apart; `n` here is the count of middle rounds. -/
 opaque bsaesKeys : NeonKey → Nat × List (BitVec 128)
 

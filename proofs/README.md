@@ -1915,9 +1915,10 @@ encrypt and decrypt share, for any `Parts` whose table hashes, whose
 `encrypt_block` is AES, and whose `ctr` is GCTR (`PartsFor`, `tagged_spec`),
 `portable_partsFor` that `Portable` is one, and `arm_partsFor` that any
 `Arm` is whose block key encrypts and counts as AES and whose table hashes,
-and `hw_partsFor` and `neon_partsFor` that the crypto extension's and NEON's
-are, over `Rind/Armv7/AesNeon.lean`'s restatements of the vpaes and bsaes
-proofs. Under `RunsAesGcm`, that the entry guard passes and the CPU checks
+`hw_partsFor` that the crypto extension's is, over `Rind/Armv7/AesHw.lean`'s
+and `Rind/Armv7/GhashV8.lean`'s restatements of its AES and GHASH proofs, and
+`neon_partsFor` that NEON's is, over `Rind/Armv7/AesNeon.lean`'s of the vpaes
+and bsaes proofs and `Rind/Armv7/GhashNeon.lean`'s of NEON GHASH's. Under `RunsAesGcm`, that the entry guard passes and the CPU checks
 return, `aes_gcm_new_spec` keys the crypto extension's `Arm`, NEON's, or
 `Portable`, whichever they pick, with the key's words. On any
 `GcmReady` key, one whose tier's `Parts` are `PartsFor`,
