@@ -31,6 +31,7 @@ public import Rind.Aarch64.Sha3
 public import Rind.Aarch64.P256Signature
 public import Rind.Aarch64.P384Signature
 public import Rind.Aarch64.KeyLoad
+public import Rind.Aarch64.EcdsaPublicKey
 public import Rind.Aarch64.AesModesLow
 public import Rind.Aarch64.AesKw
 public import Rind.Aarch64.AesModesApi
@@ -2826,6 +2827,7 @@ A change here is a change to the trust base.
  bignum_montmul_p256_spec,
  bignum_montmul_spec,
  bignum_montsqr_p256_spec,
+ bignum_mux_spec,
  bignum_neg_p256_spec,
  bignum_tomont_p256_spec,
  p256_montjadd_spec,
@@ -2869,6 +2871,7 @@ A change here is a change to the trust base.
  bignum_montmul_p256_spec,
  bignum_montmul_spec,
  bignum_montsqr_p256_spec,
+ bignum_mux_spec,
  bignum_neg_p256_spec,
  bignum_tomont_p256_spec,
  p256_montjadd_spec,
@@ -3020,6 +3023,7 @@ A change here is a change to the trust base.
  bignum_montmul_p384_spec,
  bignum_montmul_spec,
  bignum_montsqr_p384_spec,
+ bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
  compress_nohw_spec,
@@ -3044,6 +3048,7 @@ A change here is a change to the trust base.
  bignum_montmul_p384_spec,
  bignum_montmul_spec,
  bignum_montsqr_p384_spec,
+ bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
  compress_nohw_spec,
