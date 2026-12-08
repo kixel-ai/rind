@@ -1022,7 +1022,9 @@ VG's), which `vg-print` and `admin/vg-bytes --progs` bind to VG's assembly
 text; no theorem about rind's wrappers uses it. It stands for the routine's
 leakage where `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh` checks the
 Rust around it under BINSEC, the routine stubbed by its contract, in place of
-an SDE trace.
+an SDE trace. Since `Rind.X86_64.Axioms` imports it, and so reaches the
+ignored tables, a direct Lake build or an editor session needs
+`admin/import-vg-models --tables` run first, as `admin/prove` does.
 
 `Rind/VgPbkdf2.lean` proves VG's SHA-1, SHA-256, SHA-384, SHA-512, HMAC,
 and PBKDF2 specs, which `VerifiedGarbage.Spec.Pbkdf2.Generic` imports, are

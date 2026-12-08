@@ -459,6 +459,7 @@ def main():
         [
             "lake", "build", "vg-print",
             "+VerifiedGarbage.Spec.ChaCha20Poly1305.Contract",
+            "+VerifiedGarbage.Spec.Ecdh.P256",
             "+VerifiedGarbage.Spec.Gcm.Powers8",
             "+VerifiedGarbage.Spec.MlKem.Contract",
             "+VerifiedGarbage.Spec.MlKem.EncapsH",
