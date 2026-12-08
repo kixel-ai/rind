@@ -44,7 +44,7 @@ are written.
 </picture>
 
 Each row is an operation and each column a library, with one square per
-machine, from Haswell to Zen 5 and Arrow Lake, and Apple M4 and M5 Pro.
+machine, from Zen 3 to Zen 5 and Arrow Lake, and Apple M4 and M5 Pro.
 Green is the fastest library on that machine or within 10% of it, red is
 over 8× slower, and a shield marks a formal proof: with a check where it
 covers all the code (✓), a question mark where it rests on an assumption (?),
