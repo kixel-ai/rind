@@ -30,7 +30,10 @@
 # clamping, byte conversion, and point encoding. Randomness and the message
 # hash a signature takes (its own row) are left out; a hash inside the scheme,
 # as in Ed25519, is not, nor is parsing a DER key container (SPKI, PKCS#8,
-# PKCS#1, SEC 1) or decoding the DER signature a `-der` row verifies. A proof of memory safety, panic freedom, or secret
+# PKCS#1, SEC 1) or decoding the DER signature a `-der` row verifies, except
+# that a ✓ may rest on an opaque DER key parser that runs only in the untimed
+# key setup, until a proof of that parser lands, when the entry's proof says
+# so (PR owner's decision on kixel-ai/rind#1185, 2026-12-08). A proof of memory safety, panic freedom, or secret
 # independence alone earns no ✓, nor one covering only some of the code, such
 # as field operations under unverified point formulas, or a verified routine
 # under unverified glue (a ◐ above). s2n-bignum's proofs check its own object code and
