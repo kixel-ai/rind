@@ -1718,6 +1718,12 @@ bytes() {
     admin/apple-bytes check
     release scratch
 }
+# `vg` and the Lean proofs import VG's generated P-256 tables. `key lean`
+# needs them too, so its proof input hash includes the same files as the build.
+case $only in
+    '' | lean | vg) admin/import-vg-models --tables ;;
+esac
+
 # Before the first check, so a missing token fails a run at once, but only
 # for the checks that translate, and `bytes`, whose generated axioms' HOL
 # Light statements are cached alike.
