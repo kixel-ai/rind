@@ -54,7 +54,7 @@ Headings and notes only; the maintainer writes the prose.
   - Headline: ML-DSA-87 signing about 2-3× aws-lc-rs, ML-KEM-1024 decapsulation about 2-3×.
 - **What's not proven yet**
   - Cold tiers: x86_64 without AVX2, armv7, the portable backend.
-  - Trust base: Aeneas's translation, the hand models of the Params impls and of `ReuseCache`, the AVX-512 intrinsic models, upstream HOL Light theorems taken as axioms. Where a sampling loop never finishes, rind runs forever, as FIPS 203's and FIPS 204's own loops do.
+  - Trust base: Aeneas's translation, the hand models of the Params impls and of `ReuseCache`, the AVX-512 intrinsic models, upstream HOL Light theorems taken as axioms. Where a sampling loop never finishes, rind runs forever, as FIPS 203's and FIPS 204's own loops do. The exception is ML-DSA verification, which refuses a signature with an out-of-range `z` before sampling.
 - **Try it**
   - rind-rustls: `kx_group::MLKEM1024`.
   - `rind::ml_dsa::KeyPair<MlDsa87>` for signing; rind-signature for the RustCrypto traits.
