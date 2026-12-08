@@ -1811,7 +1811,20 @@ check_quote X86_64/DigestAlgorithm items rind/src/high/digest.rs 'pub struct Alg
     'pub static MD5:' 'pub static SHA1:' 'pub static SHA256:' 'pub static SHA384:' 'pub static SHA512:' \
     'pub static SHA512_256:' 'pub static SHA3_256:' 'pub static SHA3_384:' 'pub static SHA3_512:' \
     'pub struct Digest {' 'impl Digest {' 'impl AsRef<[u8]> for Digest {'
+vaes_key_items() {
+    items rind/src/low/x86_64/aes_gcm_vaes.rs '/// Which kernel runs,' '#[repr(C, align(64))]' '/// A BoringSSL AES-GCM kernel,' \
+        '    pub(crate) fn avx2(' '    pub(crate) fn avx512(' '    fn new(h: u128, width: Width)' \
+        '    pub(crate) fn powers(&self)'
+}
+check_quote X86_64/VaesKeyModel vaes_key_items
+vg_aes_gcm_items() {
+    items rind/src/low/x86_64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {' '    pub(crate) fn with(' \
+        '    pub(crate) fn get(' '    fn init(' 'pub(crate) struct VgKey {' '    fn new(' '    pub(crate) fn seal(' \
+        '    pub(crate) fn open('
+}
+check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
 aes_gcm_items() {
+    items rind/src/low/x86_64/ghash.rs '    pub(crate) fn from_powers(' '    fn with_powers('
     items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
         '    fn add(&self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    fn add_tail(' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
@@ -1824,6 +1837,8 @@ aes_gcm_items() {
     items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys_512(&self)' 'impl RoundKeys512 {'
     items rind/src/low/x86_64/aes_gcm.rs 'fn _cipher_avx512<' 'impl Counter512 {' 'const COUNTER_512_4:' \
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
+    items rind/src/low/x86_64/aes_gcm_vaes.rs '    pub(crate) fn cipher<const ENC' 'struct State(' 'fn add_to_counter('
+    items rind/src/low/x86_64/ghash.rs '    pub(crate) fn xi(' '    pub(crate) fn set_xi('
 }
 check_quote X86_64/AesGcmModel aes_gcm_items
 check_quote X86_64/AesModesCpu items rind/src/low/x86_64/cpu.rs \
