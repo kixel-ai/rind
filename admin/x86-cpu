@@ -110,8 +110,7 @@ MODELS = [
     ("Skylake server", "skx", _AVX2 + ["BMI2_ADX", "MCDT"]),
     # Cannon Lake adds SHA and AVX-512 IFMA, but lacks VAES and AVX-512 VBMI2,
     # so it runs Skylake server's paths with SHA-1 and SHA-256 on the SHA
-    # extensions, and RSA on pyca/verified-garbage's IFMA routines, but
-    # 3072-bit signing on aws-lc's dual AVX-512 RSAZ.
+    # extensions, and RSA on pyca/verified-garbage's IFMA routines.
     ("Cannon Lake", "cnl", _AVX2 + ["BMI2_ADX", "SHA", "AVX512_RSA", "MCDT"]),
     # Alder Lake adds VAES without AVX-512, so AES-GCM runs on 256-bit
     # vectors. Meteor and Raptor Lake select the same paths.
