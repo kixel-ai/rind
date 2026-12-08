@@ -361,6 +361,7 @@ let LOADED_BYTES64 = prove
    `aligned_bytes_loaded s (word pc) mc ==>
     read (memory :> bytesn (word (pc + off))) s = word v`. *)
 let CODE_READ_WIDTH_RULE n mc off =
+  if n <> 4 && n <> 8 then failwith "CODE_READ_WIDTH_RULE: width not 4 or 8" else
   let th = SPECL [`s:aarch32state`; `word pc:int32`; lhs(concl mc);
                   mk_small_numeral off; mk_small_numeral n]
              aligned_bytes_loaded_sub_list in
@@ -401,6 +402,14 @@ let MEMACCESS_INBOUNDS_NIL = prove
  (`!rr wr. memaccess_inbounds ([]:((A)address_uarch_event)list) rr wr`,
   REWRITE_TAC[memaccess_inbounds_def; ALL]);;
 
+(* Each access of a list of concrete events inside its region, by the
+   assumptions. A skipped conditional access has length zero. *)
+let AARCH32_CONCRETE_MEMACCESS_TAC : tactic =
+  DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC THEN
+  REWRITE_TAC[CONTAINED_MODULO_TRIVIAL] THEN
+  REPEAT (DISJ1_TAC THEN CONTAINED_ASM_TAC ORELSE DISJ2_TAC ORELSE
+          CONTAINED_ASM_TAC) THEN NO_TAC;;
+
 (* A trace of concrete events and others' traces, such as a loop
    iteration's new events before ENUMERATEL i of them: each concrete access
    inside its region by the assumptions, then each other trace by an
@@ -409,10 +418,7 @@ let AARCH32_LOOP_MEMACCESS_TAC : tactic =
   REPEAT (MATCH_ACCEPT_TAC MEMACCESS_INBOUNDS_NIL ORELSE
     (GEN_REWRITE_TAC I [MEMACCESS_INBOUNDS_APPEND] THEN CONJ_TAC) ORELSE
     (GEN_REWRITE_TAC I [MEMACCESS_INBOUNDS_CONS] THEN CONJ_TAC THENL
-     [DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC THEN
-      REPEAT (DISJ1_TAC THEN CONTAINED_ASM_TAC ORELSE DISJ2_TAC ORELSE
-              CONTAINED_ASM_TAC) THEN NO_TAC;
-      ALL_TAC])) THEN
+     [AARCH32_CONCRETE_MEMACCESS_TAC; ALL_TAC])) THEN
   DISCHARGE_MEMACCESS_INBOUNDS_USING_ASM_TAC;;
 
 (* Proves tm, memaccess_inbounds e rr' wr', from the assumption
