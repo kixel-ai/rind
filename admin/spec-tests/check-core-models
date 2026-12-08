@@ -77,7 +77,7 @@ def coverage():
     for path in filter(None, paths):
         code = lean_code(ROOT / path)
         local = [
-            name for name in DECL.findall(code)
+            name for name in (n.removeprefix("_root_.") for n in DECL.findall(code))
             if (name.startswith(("core.", "alloc.")) or CORE_IMPL.match(name))
             and not name.startswith("core.core_arch.")
         ]
