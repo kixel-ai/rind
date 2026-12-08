@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.P521KeyCheck
+public import Rind.X86_64.P521KeyLoad
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.Sha512
 @[expose] public section
@@ -105,88 +106,6 @@ theorem signing_generate_spec (h : Runs) (hc : P521.Cached) (hfill : Fills) :
   · simpa [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
       using herr e rfl
-
-end P521
-
-/-- X9.62's compressed encoding of the P-521 point whose uncompressed
-encoding is `b`: 2 or 3 by the parity of y's last byte, then x. -/
-def x962Compress521 (b : List U8) : List U8 :=
-  (2#u8 ||| (b.getLastD 0#u8 &&& 1#u8)) :: b.slice 1 67
-
-namespace P521
-
-/-- `sec1::is_public_key` against an uncompressed P-521 point `s`. -/
-theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 4#u8 :: xy)
-    (hxyl : xy.length = 132) :
-    high.sec1.is_public_key s enc ⦃ b =>
-      b ↔ enc.val = 4#u8 :: xy ∨ enc.val = x962Compress521 (4#u8 :: xy) ⦄ := by
-  unfold high.sec1.is_public_key
-  step with P256.split_first_spec s as ⟨o, ho⟩
-  rw [hs] at ho
-  obtain ⟨t, rfl, ht⟩ := ho
-  simp only
-  step*
-  have hi1 : i1.val = 66 := by
-    rw [i1_post]; simp only [Slice.len_val]; rw [Slice.length, ht, hxyl]
-  rw [hi1, ht] at x_post2 x_post3
-  have hyne : (xy.drop 66) ≠ [] := by simp [hxyl]
-  have hlast : (4#u8 :: xy).getLastD 0#u8 = (xy.drop 66).getLast hyne := by
-    have hxne : xy ≠ [] := by intro h; simp [h] at hxyl
-    rw [List.getLastD_eq_getLast?, List.getLast?_cons, List.getLast_drop, List.getLast?_eq_some_getLast hxne]
-    rfl
-  have hcomp : x962Compress521 (4#u8 :: xy) = (2#u8 ||| ((xy.drop 66).getLast hyne &&& 1#u8)) :: x.val := by
-    rw [x962Compress521, hlast, x_post2]; simp [List.slice]
-  rw [hcomp]
-  step with P256.split_first_spec enc as ⟨o1, ho1⟩
-  rcases he : enc.val with _ | ⟨tag, rest⟩
-  · rw [he] at ho1
-    subst ho1
-    simp only
-    step with slice_eq_spec enc s as ⟨b, hb⟩
-    rw [hb, he, hs]; simp
-  · rw [he] at ho1
-    obtain ⟨cs, rfl, hcs⟩ := ho1
-    simp only
-    have hy : y.val.getLast? = some ((xy.drop 66).getLast hyne) := by
-      rw [x_post3, List.getLast?_eq_some_getLast hyne]
-    have h4ne2 : (4#u8 : U8) ≠ 2#u8 := by decide
-    have h4ne3 : (4#u8 : U8) ≠ 3#u8 := by decide
-    generalize (4#u8 : U8) = four at hs h4ne2 h4ne3 ⊢
-    generalize hc : (2#u8 ||| (List.drop 66 xy).getLast hyne &&& 1#u8) = c
-    have hcase : ∀ t : U8, t ≠ four →
-        (do
-          let b ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 cs x
-          if b = true then do
-              let o2 ← core.slice.Slice.last y
-              core.option.Option.is_some_and
-                high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool
-                o2 t
-            else ok false) ⦃ b => b = true ↔ t :: rest = four :: xy ∨ t :: rest = c :: x.val ⦄ := by
-      intro t ht
-      step with slice_eq_spec cs x as ⟨b, hb⟩
-      rw [hcs] at hb
-      split
-      · have hr : rest = x.val := hb.mp ‹_›
-        simp only [core.slice.Slice.last, bind_ok, hy, core.option.Option.is_some_and,
-          high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool.call_once,
-          Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, WP.spec_ok, hc]
-        simp [hr, ht]
-      · have hr : rest ≠ x.val := fun h => ‹¬b = true› (hb.mpr h)
-        simp [hr, ht]
-    have hc23 : c = 2#u8 ∨ c = 3#u8 := hc ▸ compress_tag _
-    conv => lhs; whnf
-    split
-    · exact hcase _ (fun h => h4ne2 (h ▸ UScalar.eq_of_val_eq rfl))
-    · exact hcase _ (fun h => h4ne3 (h ▸ UScalar.eq_of_val_eq rfl))
-    · rename_i hn2 hn3
-      step with slice_eq_spec enc s as ⟨b, hb⟩
-      rw [hb, he, hs]
-      have hnc : tag ≠ c := by
-        rintro rfl
-        rcases hc23 with h | h
-        · exact hn2 (h.trans (UScalar.eq_of_val_eq rfl))
-        · exact hn3 (h.trans (UScalar.eq_of_val_eq rfl))
-      simp [hnc]
 
 theorem is_public_key_spec (h : Runs) (hc : P521.Cached) (key : P521SigningKey) (d : Nat)
     (hs : SigningKeyOf521 key d) (enc : Slice U8) :
