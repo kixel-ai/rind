@@ -36,6 +36,15 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Offered:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
 - **Goes when:** upstream builds on the Mathlib Aeneas pins.
 
+### nanoda
+
+- **Breaks:** `leanprover/lean4:v4.36.0`, which `proofs/lean-toolchain` pins, ships `nanoda_bin` 0.4.17 (`4c544ed4099c8227f07d5de77ad1e69fb0740a27`). Each checking worker gets Rust's default stack, about 2 MiB, and the configuration has no stack setting, so several groups of rind's declarations overflow it. It also unfolds a proof after the two sides' types already differ, which is the behavior [ammkrn/nanoda_lib#44](https://github.com/ammkrn/nanoda_lib/issues/44) reports, and `rind.aarch64.chacha20poly1305asm.sflags_flagsAdd` (`proofs/Rind/Aarch64/ChaCha20Poly1305Hash.lean`) then exceeds the 8 GB cap on one step.
+- **Fork:** `thirdparty/nanoda`, upstream's whole tree at the base its `RIND.md` names. The `prove` dev shell builds it, and `admin/external-kernels` runs that binary on every group. Found while checking [external-lean-kernels](/quest/m2/confidence/external-lean-kernels.md).
+- **Changes:** listed in [its `RIND.md`](/thirdparty/nanoda/RIND.md). None against that base. The base is upstream's 0.4.33 (`7aa17cf6d5aca6a298db935f5a317076db2d1e25`), which stops when two proofs have different types and takes `stack_size_bytes`. `admin/external-kernels` passes 64 MiB, twice the fork's own default, so a worker is not left on Rust's 2 MiB stack.
+- **Reported:** [ammkrn/nanoda_lib#44](https://github.com/ammkrn/nanoda_lib/issues/44), which upstream closed in this revision. The stack setting is upstream's too. Nothing further to file.
+- **Offered:** no. Both fixes are already on upstream's master.
+- **Goes when:** the Lean toolchain rind pins bundles a `nanoda_bin` that checks every group inside the cap, and `admin/external-kernels` calls that binary.
+
 ## Compilers and linkers
 
 ### rust-lld cannot link ELFv1

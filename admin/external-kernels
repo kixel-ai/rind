@@ -5,10 +5,12 @@
 #   admin/external-kernels [--con-ron-custom-axioms] <dir>
 #
 # Re-checks the declarations `admin/kernel-replay.lean --roots=<dir>` wrote
-# for each group of modules it replays through the two external kernels the
-# Lean toolchain bundles, `nanoda_bin`, an independent kernel in Rust, and
-# `con-ron`, a kernel in Rust verified with Aeneas, as the quest
-# `quest/m2/confidence/external-lean-kernels.md` describes. For each group it
+# for each group of modules it replays through two external kernels, as the
+# quest `quest/m2/confidence/external-lean-kernels.md` describes.
+# `nanoda_bin` is rind's fork in `thirdparty/nanoda` (0.4.33), not the
+# toolchain's 0.4.17: that one gives each worker Rust's 2 MiB stack and
+# unfolds proofs of different propositions. `con-ron` is the toolchain's, a
+# kernel in Rust verified with Aeneas. For each group it
 # exports the group's roots with `leanexport`, which writes them and every
 # declaration they reach, in Mathlib and Aeneas too, then fails unless:
 # - the export holds every declaration the group names;
@@ -17,7 +19,7 @@
 #   in `Rind/` or `verified-garbage/` names, a `#print axioms` under
 #   `#guard_msgs` or armv7's `#bv_axioms`, so no declaration rests on
 #   `sorryAx` or an axiom no pin names;
-# - `nanoda_bin` accepts it, allowing only the axioms it holds;
+# - `nanoda_bin` from the fork accepts it, allowing only the axioms it holds;
 # - `con-ron --verified` accepts it, where it holds no axiom beyond Lean's
 #   own or `--con-ron-custom-axioms` says this `con-ron` checks those.
 # It checks every group and runs the kernels even on an export that fails
@@ -41,11 +43,23 @@
 # Each step runs under a memory cap, `RIND_PROVE_EXTERNAL_KERNELS_MEMORY`
 # (default 8G), in its own systemd scope, or under `prlimit --as` where no
 # systemd user manager runs; a step that reaches it, or overflows a stack,
-# fails its group as a resource limit. Each step prints its wall time and
-# peak resident set on stderr. Exits 0 when every check passes and 1 when
-# one fails.
+# fails its group as a resource limit. Each `nanoda_bin` worker gets
+# `RIND_PROVE_EXTERNAL_KERNELS_STACK` bytes of stack (default 64M), twice
+# the fork's own 32 MiB default, instead of the 2 MiB Rust gives a thread
+# when nothing asks. Untouched stack pages are not resident, so the
+# reservation itself does not fill the cap. Each step prints its wall
+# time and peak resident set on stderr. Exits 0 when every check passes and
+# 1 when one fails.
+#
+# `RIND_NANODA_BIN` names the fork's binary. The `prove` dev shell sets it.
+# Without it, this builds `thirdparty/nanoda` with `cargo +1.98.1`. The
+# toolchain's `nanoda_bin` is never used: after `lean --print-prefix` this
+# prepends that toolchain's `bin` to `PATH`, which would shadow a fork left
+# on `PATH`.
 
 import json, os, pathlib, re, subprocess, sys, tempfile, time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 STANDARD = {("propext",), ("Classical", "choice"), ("Quot", "sound")}
 
@@ -131,13 +145,23 @@ def is_allowed(axiom, allowed):
     return axiom in allowed or len(render(axiom).split(BV_DECIDE)) == 2
 
 
+def parse_size(text, what):
+    m = re.fullmatch(r"([0-9]+)([KMGT]?)", text)
+    if not m:
+        raise SystemExit(f"external-kernels: {what}={text} is not a size such as 8G")
+    return int(m.group(1)) << (10 * " KMGT".index(m.group(2) or " "))
+
+
 def memory_cap():
     """The cap on each step, as systemd writes it, and in bytes."""
     text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_MEMORY") or "8G"
-    m = re.fullmatch(r"([0-9]+)([KMGT]?)", text)
-    if not m:
-        raise SystemExit(f"external-kernels: RIND_PROVE_EXTERNAL_KERNELS_MEMORY={text} is not a size such as 8G")
-    return text, int(m.group(1)) << (10 * " KMGT".index(m.group(2) or " "))
+    return text, parse_size(text, "RIND_PROVE_EXTERNAL_KERNELS_MEMORY")
+
+
+def stack_size():
+    """Bytes of stack for each nanoda checking worker."""
+    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_STACK") or "64M"
+    return parse_size(text, "RIND_PROVE_EXTERNAL_KERNELS_STACK")
 
 
 def capper():
@@ -236,6 +260,49 @@ def jobs():
     return os.environ.get("RIND_PROVE_BUILD_THREADS") or os.environ.get("LEAN_NUM_THREADS") or "4"
 
 
+def fork_version():
+    text = (ROOT / "thirdparty" / "nanoda" / "Cargo.toml").read_text()
+    m = re.search(r'(?m)^version = "([^"]+)"', text)
+    if not m:
+        raise SystemExit("external-kernels: thirdparty/nanoda/Cargo.toml has no version")
+    return m.group(1)
+
+
+def require_nanoda(path):
+    """`path` is the fork's `nanoda_bin`, which prints its version first."""
+    proc = subprocess.run([path, "-h"], capture_output=True, text=True)
+    version = fork_version()
+    first = proc.stdout.splitlines()[:1]
+    if proc.returncode != 0 or not first or first[0] != f"nanoda_bin {version}":
+        got = first[0] if first else (proc.stderr.strip() or f"exit {proc.returncode}")
+        raise SystemExit(f"external-kernels: {path} is {got}, not nanoda_bin {version} from thirdparty/nanoda")
+    return path
+
+
+def nanoda_binary():
+    """The fork's binary. `RIND_NANODA_BIN` is the `prove` shell's; otherwise
+    build the vendored tree. Resolved before the toolchain's `bin` is put on
+    `PATH`, so the toolchain's 0.4.17 cannot be the one that runs."""
+    env = os.environ.get("RIND_NANODA_BIN")
+    if env:
+        return require_nanoda(env)
+    dest = ROOT / ".tmp" / "nanoda"
+    binary = dest / "release" / "nanoda_bin"
+    if not binary.is_file():
+        log("building thirdparty/nanoda")
+        cmd = [
+            "cargo", "+1.98.1", "build", "--release", "--locked", "--bin", "nanoda_bin",
+            "--manifest-path", str(ROOT / "thirdparty" / "nanoda" / "Cargo.toml"),
+            "--target-dir", str(dest),
+        ]
+        if subprocess.run(cmd).returncode != 0:
+            raise SystemExit("external-kernels: cargo build of thirdparty/nanoda failed")
+    return require_nanoda(str(binary))
+
+
+NANODA_BIN = None
+
+
 def nanoda(path, permitted, label):
     config = path.with_suffix(".nanoda.json")
     config.write_text(json.dumps({
@@ -245,17 +312,24 @@ def nanoda(path, permitted, label):
         "permitted_axioms": sorted(render(a) for a in permitted),
         "unpermitted_axiom_hard_error": True,
         "num_threads": int(jobs()),
+        "stack_size_bytes": stack_size(),
         "print_success_message": True,
+        "print_axioms": False,
     }))
     with open(path) as f:
-        return run(f"nanoda_bin {label}", ["nanoda_bin", str(config)], stdin=f)
+        return run(f"nanoda_bin {label}", [NANODA_BIN, str(config)], stdin=f)
 
 
 def con_ron(path, label):
     return run(f"con-ron {label}", ["con-ron", "--verified", f"--jobs={jobs()}", str(path)])
 
 
-NANODA_OK = re.compile(r"Checked [1-9][0-9]* declarations with no typechecker errors")
+# 0.4.33 prints this only when checking and pretty-printing both succeeded
+# and no axiom was skipped. "with no typechecker errors" is the line it
+# prints when pretty-printing failed, and "with no errors, skipping" is the
+# one it prints when an axiom was left out. Neither is a pass. The
+# toolchain's 0.4.17 does not print this line.
+NANODA_OK = re.compile(r"^Checked [1-9][0-9]* declarations with no errors$", re.M)
 CON_RON_OK = re.compile(r"^con-ron: accepted [1-9][0-9]* declarations \(--verified\)$", re.M)
 CON_RON_DECLINED = re.compile(r"^con-ron: declined: .*$", re.M)
 CON_RON_REJECTED = re.compile(r"^con-ron: rejected: .*\[at \w+ (\S+),", re.M)
@@ -432,6 +506,8 @@ def fixtures(dir):
 
 
 def main():
+    global NANODA_BIN
+    NANODA_BIN = nanoda_binary()
     toolchain = subprocess.run(["lean", "--print-prefix"], check=True, capture_output=True, text=True).stdout.strip()
     # `leanexport` runs the `lean` on PATH, which must be this toolchain's.
     os.environ["PATH"] = f"{toolchain}/bin:{os.environ['PATH']}"
