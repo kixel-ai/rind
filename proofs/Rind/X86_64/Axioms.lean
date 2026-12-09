@@ -40,6 +40,7 @@ public import Rind.X86_64.FrostRistretto
 public import Rind.X86_64.RsaDispatch
 public import Rind.X86_64.RsaPrivate
 public import Rind.X86_64.RsaPrivKey
+public import Rind.X86_64.RsaLoad
 public import Rind.X86_64.Sha3
 public import Rind.X86_64.AesKw
 public import Rind.X86_64.AesModesApi
@@ -3983,6 +3984,14 @@ change to the trust base.
 #guard_msgs in
 #print axioms rind.der.pkcs1Components_der
 
+/-- info: 'rind.der.privateComponents_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.privateComponents_der
+
+/-- info: 'rind.der.pkcs8PrivateComponents_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.pkcs8PrivateComponents_der
+
 /-- info: 'rind.der.readSpki_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.der.readSpki_der
@@ -4265,6 +4274,22 @@ change to the trust base.
 #guard_msgs in
 #print axioms rsa_signature_from_spki_spec
 
+/-- info: 'rind.x86_64.rsa_signature_new_load_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_spec,
+ rsa_vg_precompute_spec] -/
+#guard_msgs in
+#print axioms rsa_signature_new_load_spec
+
+/-- info: 'rind.x86_64.rsa_signature_from_spki_load_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_spec,
+ rsa_vg_precompute_spec] -/
+#guard_msgs in
+#print axioms rsa_signature_from_spki_load_spec
+
 /-- info: 'rind.x86_64.rsa_signature_from_components_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -4368,6 +4393,32 @@ change to the trust base.
  word_recip_spec] -/
 #guard_msgs in
 #print axioms rsa_private_key_new_spec
+
+/-- info: 'rind.x86_64.rsa_key_pair_from_pkcs8_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec,
+ bignum_cmp_lt_spec,
+ bignum_emontredc_8n_spec,
+ bignum_eq_spec,
+ bignum_kmul_16_32_spec,
+ bignum_kmul_32_64_spec,
+ bignum_ksqr_16_32_spec,
+ bignum_ksqr_32_64_spec,
+ bignum_montifier_spec,
+ bignum_montredc_spec,
+ bignum_mul_spec,
+ bignum_negmodinv_spec,
+ bignum_optsub_spec,
+ mul4x_spec_generated,
+ mulx4x_spec_generated,
+ nohw_spec,
+ rsa_vg_precompute_spec,
+ sqr8x_spec_generated,
+ sqrx8x_spec_generated,
+ word_recip_spec] -/
+#guard_msgs in
+#print axioms rsa_key_pair_from_pkcs8_spec
 
 /-- info: 'rind.x86_64.sha3_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
 #guard_msgs in

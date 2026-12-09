@@ -162,6 +162,8 @@ mod generic {
     ))]
     pub(crate) mod poly1305;
     pub(super) mod reuse_cache;
+    #[cfg(rind_lazy_der)]
+    pub(super) mod wait_once;
     // The portable backend's SHA-1 and SHA-256 (but ESP-IDF Xtensa's
     // SHA-256, in `portable::sha`), and both in armv7 and x86_64 tests to
     // check the assembly against.
@@ -311,6 +313,8 @@ pub(crate) use generic::naf::public_naf;
 #[cfg(any(rind_backend = "x86_64", all(rind_backend = "aarch64", test)))]
 pub(crate) use generic::poly1305;
 pub(crate) use generic::reuse_cache::ReuseCache;
+#[cfg(rind_lazy_der)]
+pub(crate) use generic::wait_once::WaitOnce;
 pub(crate) use generic::zeroise::{Zeroable, ZeroableBox, ZeroableRef, zeroise, zeroise_value};
 pub(crate) use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]

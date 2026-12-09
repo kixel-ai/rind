@@ -104,6 +104,11 @@ them. Builds for `x86_64` macOS are untested.
   [proofs/README.md](proofs/README.md)), which hold for a caller in either
   instruction set, cover every target.
 
+- An RSA public key encodes its PKCS#1 DER on first use, into a `WaitOnce`,
+  on Unix and Windows targets with `std` and compare-and-swap: a use racing
+  another thread's encoding spins until it is done, rind's one wait outside
+  the FIPS module's DRBG lock. On bare-metal targets, ESP-IDF, QNX and the
+  other real-time OSes, and in the FIPS module, it encodes it at load.
 - Builds with `-Z cf-protection=branch` or `-Z branch-protection=bti`, both
   unstable, are unsupported: rind calls aws-lc's x86_64 and aarch64 routines
   through function pointers, and their text, as rind imports it, holds no
