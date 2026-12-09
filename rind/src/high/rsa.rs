@@ -94,62 +94,6 @@ fn pkcs1_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
     ))
 }
 
-/// The big-endian integers of PKCS#1 `RSAPrivateKey` DER, refusing a
-/// multi-prime key and any negative integer.
-///
-/// The private integers are secret: only whether one is negative, as aws-lc
-/// refuses, is revealed.
-fn pkcs1_private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
-    let decoded: pkix::RSAPrivateKey<'_> = asn1::decode_key(bytes)?;
-
-    if !matches!(decoded.version, pkix::Version::two_prime) {
-        return Err(KeyFormatError::MultiPrimeRsa.into());
-    }
-
-    if decoded.modulus.is_negative() {
-        return Err(KeyFormatError::RsaModulus.into());
-    }
-    if decoded.publicExponent.is_negative() {
-        return Err(KeyFormatError::RsaExponent.into());
-    }
-    // Their sign bits are read without `Integer::is_negative`, whose
-    // `Option<bool>` branches on the bit.
-    let sign = |x: &asn1::Integer<'_>| x.as_bytes().first().map_or(0, |b| b >> 7);
-    if ct::into_public(sign(&decoded.prime1) | sign(&decoded.prime2)) != 0 {
-        return Err(KeyFormatError::RsaPrimes.into());
-    }
-    // One that is negative cannot agree with the others.
-    let others = sign(&decoded.privateExponent)
-        | sign(&decoded.exponent1)
-        | sign(&decoded.exponent2)
-        | sign(&decoded.coefficient);
-    if ct::into_public(others) != 0 {
-        return Err(KeyFormatError::MismatchedRsaComponents.into());
-    }
-    Ok(Components {
-        n: decoded.modulus.as_bytes(),
-        e: decoded.publicExponent.as_bytes(),
-        d: decoded.privateExponent.as_bytes(),
-        p: decoded.prime1.as_bytes(),
-        q: decoded.prime2.as_bytes(),
-        dp: decoded.exponent1.as_bytes(),
-        dq: decoded.exponent2.as_bytes(),
-        qi: decoded.coefficient.as_bytes(),
-    })
-}
-
-/// The PKCS#1 `RSAPrivateKey` DER inside PKCS#8 v1 DER, whose
-/// `privateKeyAlgorithm` must be one of [`key_algorithms!`] with `NULL`
-/// parameters, as aws-lc requires.
-///
-/// This format is defined in
-/// [RFC5208](https://datatracker.ietf.org/doc/html/rfc5208#section-5)
-/// (and earlier standards, including the original PKCS#8 standard).
-fn pkcs8_private_key(bytes: &[u8]) -> Result<&[u8], Error> {
-    pkcs8::Key::decode(bytes, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))?
-        .v1_private_key()
-}
-
 /// How long an RSASSA-PSS salt is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PssSalt {
@@ -674,6 +618,66 @@ pub(crate) struct Components<'a> {
     pub(crate) qi: &'a [u8],
 }
 
+/// The sign bit of a private key's INTEGER, read without branching on it:
+/// whether there is a first byte depends only on the public length.
+fn sign_bit(x: &asn1::Integer<'_>) -> u8 {
+    match x.as_bytes().first() {
+        Some(&b) => b >> 7,
+        None => 0,
+    }
+}
+
+/// The big-endian components of PKCS#1 `RSAPrivateKey` DER, refused unless
+/// it is a two-prime key whose integers are all nonnegative.
+///
+/// This format is defined in
+/// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.2).
+fn private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
+    let decoded: pkix::RSAPrivateKey<'_> = asn1::decode_key(bytes)?;
+
+    if !matches!(decoded.version, pkix::Version::two_prime) {
+        return Err(KeyFormatError::MultiPrimeRsa.into());
+    }
+
+    if decoded.modulus.is_negative() {
+        return Err(KeyFormatError::RsaModulus.into());
+    }
+    if decoded.publicExponent.is_negative() {
+        return Err(KeyFormatError::RsaExponent.into());
+    }
+    // The private integers are secret: only whether one is negative, as
+    // aws-lc refuses, is revealed.
+    if ct::into_public(sign_bit(&decoded.prime1) | sign_bit(&decoded.prime2) != 0) {
+        return Err(KeyFormatError::RsaPrimes.into());
+    }
+    // One that is negative cannot agree with the others.
+    let others = sign_bit(&decoded.privateExponent)
+        | sign_bit(&decoded.exponent1)
+        | sign_bit(&decoded.exponent2)
+        | sign_bit(&decoded.coefficient);
+    if ct::into_public(others != 0) {
+        return Err(KeyFormatError::MismatchedRsaComponents.into());
+    }
+    Ok(Components {
+        n: decoded.modulus.as_bytes(),
+        e: decoded.publicExponent.as_bytes(),
+        d: decoded.privateExponent.as_bytes(),
+        p: decoded.prime1.as_bytes(),
+        q: decoded.prime2.as_bytes(),
+        dp: decoded.exponent1.as_bytes(),
+        dq: decoded.exponent2.as_bytes(),
+        qi: decoded.coefficient.as_bytes(),
+    })
+}
+
+/// [`private_components`] of the `RSAPrivateKey` in PKCS#8 DER, whose
+/// algorithm must be one of [`key_algorithms!`] with `NULL` parameters, as
+/// aws-lc requires, and which holds no public key.
+fn pkcs8_private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
+    let key = pkcs8::Key::decode(bytes, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))?;
+    private_components(key.v1_private_key()?)
+}
+
 /// An RSA signing private key.
 ///
 /// Keys supported by this library have public moduli between
@@ -718,7 +722,7 @@ impl SigningKey {
     /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.2).
     pub(crate) fn from_pkcs1_der(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
-        Self::from_unsigned(&pkcs1_private_components(bytes)?)
+        Self::from_unsigned(&private_components(bytes)?)
     }
 
     /// Loads an RSA signing key from its big-endian components.
@@ -735,8 +739,13 @@ impl SigningKey {
     }
 
     /// Loads an RSA signing key from its big-endian components.
+    // `match`es rather than `map_err` closures, which `proofs/` cannot
+    // translate. The compiled code is the same.
     fn from_unsigned(c: &Components<'_>) -> Result<Self, Error> {
-        let n = PosInt::from_bytes(c.n).map_err(|_| KeyFormatError::RsaModulus)?;
+        let n = match PosInt::from_bytes(c.n) {
+            Ok(n) => n,
+            Err(_) => return Err(KeyFormatError::RsaModulus.into()),
+        };
         let e = public_exponent(c.e)?;
 
         // The private integers are secret: only whether one is too wide for
@@ -745,7 +754,10 @@ impl SigningKey {
             x: &[u8],
             err: KeyFormatError,
         ) -> Result<PosInt<N>, KeyFormatError> {
-            PosInt::from_secret_bytes(x).map_err(|_| err)
+            match PosInt::from_secret_bytes(x) {
+                Ok(x) => Ok(x),
+                Err(_) => Err(err),
+            }
         }
         let p = secret(c.p, KeyFormatError::RsaPrimes)?;
         let q = secret(c.q, KeyFormatError::RsaPrimes)?;
@@ -823,7 +835,7 @@ impl SigningKey {
     /// [`key_algorithms!`] with `NULL` parameters, as aws-lc requires.
     pub(crate) fn from_pkcs8_der(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
-        Self::from_pkcs1_der(pkcs8_private_key(bytes)?)
+        Self::from_unsigned(&pkcs8_private_components(bytes)?)
     }
 
     /// Returns the matching public key.

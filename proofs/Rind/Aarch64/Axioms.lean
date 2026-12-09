@@ -11,6 +11,9 @@ public import Rind.Aarch64.Ristretto255
 public import Rind.Ristretto255
 public import Rind.Aarch64.P384
 public import Rind.Aarch64.P384Keygen
+public import Rind.Aarch64.P521
+public import Rind.Aarch64.P521Keygen
+public import Rind.Aarch64.P521KeyLoad
 public import Rind.Aarch64.Sha512
 public import Rind.Aarch64.Pbkdf2
 public import Rind.Aarch64.Pbkdf2Vg
@@ -30,6 +33,7 @@ public import Rind.Aarch64.FrostRistretto
 public import Rind.Aarch64.Sha3
 public import Rind.Aarch64.P256Signature
 public import Rind.Aarch64.P384Signature
+public import Rind.Aarch64.P521Signature
 public import Rind.Aarch64.KeyLoad
 public import Rind.Aarch64.EcdsaPublicKey
 public import Rind.Aarch64.AesModesLow
@@ -63,6 +67,7 @@ public import Rind.Aarch64.VgChaCha20Poly1305Ct
 public import Rind.Aarch64.VgAesGcmCt
 public import Rind.Aarch64.VgAesGcm
 public import Rind.Aarch64.XWing
+public import Rind.Aarch64.XWingNoSha3
 public import Rind.Aarch64.Sha256x4
 public import Rind.Aarch64.SlhDsaSign
 @[expose] public section
@@ -132,7 +137,8 @@ So are the three that VG's AES-GCM routines for AES-192 are, in
 `Rind.Aarch64.VgAesGcmCt`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
-contracts, hypotheses no axiom states.
+contracts, hypotheses no axiom states. The concrete no-SHA3 API proofs
+discharge them with the ML-KEM contracts above.
 ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
 routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
 `IsSet`; its key pair API also on the entry guard and `ReuseCache::new`
@@ -2839,6 +2845,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms rind.der.pkcs1Components_der
 
+/-- info: 'rind.der.privateComponents_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.privateComponents_der
+
+/-- info: 'rind.der.pkcs8PrivateComponents_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.pkcs8PrivateComponents_der
+
 /-- info: 'rind.der.readSpki_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.der.readSpki_der
@@ -3044,6 +3058,128 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
+
+/-- info: 'rind.aarch64.p521_ecdsa_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_generate
+
+/-- info: 'rind.aarch64.p521_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_from_scalar_and_public_key
+
+/-- info: 'rind.aarch64.p521_ecdsa_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_montmul_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ compress_aligned_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_sign
+
+/-- info: 'rind.aarch64.p521_ecdsa_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms p521_ecdsa_key_pair_public_key
+
+/-- info: 'rind.aarch64.p521_ecdsa_key_pair_verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_modinv_spec,
+ bignum_montmul_spec,
+ bignum_mul_p521_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ compress_aligned_spec,
+ p521_jadd_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_key_pair_verify
+
+/-- info: 'rind.aarch64.p521_ecdsa_public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_modinv_spec,
+ bignum_montmul_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ compress_aligned_spec,
+ p521_jadd_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_public_key_new
+
+/-- info: 'rind.aarch64.p521_ecdsa_public_key_new_asn1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_modinv_spec,
+ bignum_montmul_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ compress_aligned_spec,
+ p521_jadd_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_public_key_new_asn1
 
 /-- info: 'rind.aarch64.sha3_family_digest' depends on axioms: [propext,
  Classical.choice,
@@ -4198,6 +4334,99 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms P521.Swu.hash_to_key
+
+/-- info: 'rind.aarch64.P521.Swu.as_affine_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_inv_p521_spec,
+ bignum_mul_p521_spec,
+ bignum_sqr_p521_spec] -/
+#guard_msgs in
+#print axioms P521.Swu.as_affine_spec
+
+/-- info: 'rind.aarch64.p521_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mul_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jscalarmul_spec] -/
+#guard_msgs in
+#print axioms p521_agree
+
+/-- info: 'rind.aarch64.p521_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms p521_shared_secret
+
+/-- info: 'rind.aarch64.p521_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_generate
+
+/-- info: 'rind.aarch64.p521_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_from_scalar
+
+/-- info: 'rind.aarch64.p521_from_pkcs8' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_from_pkcs8
+
+/-- info: 'rind.aarch64.p521_from_sec1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_from_sec1
+
+/-- info: 'rind.aarch64.p521_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms p521_public_key
 
 /-- info: 'rind.aarch64.ristretto255_from_bytes' depends on axioms: [propext,
  Classical.choice,
@@ -5500,3 +5729,77 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms SlhDsaSign.from_secret_key_spec
+
+/-- info: 'rind.aarch64.XWingNoSha3.keygen' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_tobytes_axiom,
+ MlKemRoutines.mlkem_tomont_axiom] -/
+#guard_msgs in
+#print axioms XWingNoSha3.keygen
+
+/-- info: 'rind.aarch64.XWingNoSha3.encapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519_spec,
+ curve25519_x25519base_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ vg_mlkem768_encaps_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
+ MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
+ MlKemRoutines.mlkem_intt_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_tobytes_axiom] -/
+#guard_msgs in
+#print axioms XWingNoSha3.encapsulate
+
+/-- info: 'rind.aarch64.XWingNoSha3.decapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ curve25519_x25519_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
+ MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
+ MlKemRoutines.mlkem_intt_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
+#guard_msgs in
+#print axioms XWingNoSha3.decapsulate

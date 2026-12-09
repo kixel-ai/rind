@@ -13,15 +13,16 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 `rsa::PublicKey::verify` reaches each algorithm's verification, and
 `rsa::KeyPair::sign` each algorithm's signing, through the function pointer
-its `VerificationAlgorithm` or `SigningAlgorithm` holds, and every loader
-builds the public key's encoding, and `sign` the signature, with
-`Buffer::write`, both of which Aeneas cannot translate, so the translation
-stops below them and this file models the Rust above them for
-RSASSA-PKCS1-v1_5 and RSASSA-PSS with SHA-256. The verification model covers
-`verify::PKCS1_SHA256` and `verify::PSS_SHA256`. The signing sections, where
-the extraction includes the private key, cover `sign::PKCS1_SHA256` and
-`sign::PSS_SHA256`. `admin/prove` checks this quote and
-`SignatureBuffer`'s quote of `Buffer` against the Rust source.
+its `VerificationAlgorithm` or `SigningAlgorithm` holds, `sign` writes the
+signature with `Buffer::write`, and a public key keeps its encoding in a
+`WaitOnce`, whose atomic state and `UnsafeCell` Aeneas cannot translate
+either, so the translation stops below them and this file models the Rust
+above them for RSASSA-PKCS1-v1_5 and RSASSA-PSS with SHA-256,
+`verify::PKCS1_SHA256`, `verify::PSS_SHA256`, `sign::PKCS1_SHA256`, and
+`sign::PSS_SHA256`, and for loading public keys and key pairs. The signing
+sections, where the extraction includes the private key, are x86_64's.
+`admin/prove` fails unless this quote, and `SignatureBuffer`'s of `Buffer`,
+are still that Rust, so a change to it is a change to this model:
 
 ```rust
 enum HashId {
@@ -208,7 +209,9 @@ pub struct PublicKey {
     encoding: RsaPublicKeyDer,
 }
 
-struct RsaPublicKeyDer(Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>, [u64; 0]);
+struct RsaPublicKeyDer(Pkcs1Der, [u64; 0]);
+
+type Pkcs1Der = low::WaitOnce<Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>>;
 
 impl PublicKey {
     /// Parses a PKCS#1 `RSAPublicKey`, refusing a malformed key before any
@@ -234,10 +237,26 @@ impl PublicKey {
     }
 
     fn from_key(key: rsa::VerifyingKey) -> Result<Self, Error> {
+        #[cfg(rind_lazy_der)]
+        let encoding = low::WaitOnce::new(Buffer::new());
+        #[cfg(not(rind_lazy_der))]
+        let encoding = Buffer::write(|output| key.to_pkcs1_der(output))?;
         Ok(Self {
-            encoding: RsaPublicKeyDer(Buffer::write(|output| key.to_pkcs1_der(output))?, []),
+            encoding: RsaPublicKeyDer(encoding, []),
             key,
         })
+    }
+
+    /// The PKCS#1 DER, encoded now if no use has yet.
+    fn pkcs1_der(&self) -> &Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }> {
+        #[cfg(rind_lazy_der)]
+        let der = self
+            .encoding
+            .0
+            .get_or_build(|| Buffer::encode(|output| self.key.to_pkcs1_der(output)));
+        #[cfg(not(rind_lazy_der))]
+        let der = &self.encoding.0;
+        der
     }
 
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming
@@ -386,15 +405,25 @@ The model departs from the Rust in these ways, and adds no axiom:
   `verification(PSS_SHA256_SCHEME, 2048)`: `min_bits` 2048, above PSS's
   8 · (32 + 32 + 1) + 2 = 522, `verify` `VerifyingKey::verify_pss_sha256`,
   and salt `Some(PssSalt::Hash)`.
-- A `PublicKey`'s `encoding` is its `RsaPublicKeyDer`'s `Buffer`, as the
-  empty array beside it holds nothing, of `MAX_PUBLIC_KEY_LEN`,
-  8192 / 8 + 64 = 1088 bytes.
+- On x86_64 Linux, which has `std` and compare-and-swap, build.rs sets
+  `rind_lazy_der` (not in the FIPS module, which this does not model), so
+  `Pkcs1Der` is the `WaitOnce` quoted: `from_key` makes it empty, writing
+  nothing, and the `Buffer::write` of `to_pkcs1_der` under the other `cfg`
+  is not compiled. A `PublicKey` is its `key`: its `encoding`, an empty
+  cell at load, which only `pkcs1_der`, and so `AsRef`, fills, holds no
+  value any theorem here reads, so it is not modelled.
 - `PublicKey::from_components` takes the components' `n` and `e` as
   slices, what their `as_ref` returns.
-- `Buffer::write` is `SignatureBuffer`'s. The encoding it writes,
-  `to_pkcs1_der`, is opaque: no theorem reads it. `pkcs1_components` and
-  `spki_components`, which `from_pkcs1_der` and `from_spki_der` read their
-  components with, are `Rind.Der`'s, which `Rind.Der.Keys` proves.
+- `pkcs1_components` and `spki_components`, which `from_pkcs1_der` and
+  `from_spki_der` read their components with, are `Rind.Der`'s, which
+  `Rind.Der.Keys` proves, as are `private_components` and
+  `pkcs8_private_components`, which `SigningKey::from_pkcs1_der` and
+  `from_pkcs8_der`, translated, read their components with.
+- A `KeyPair` is its `key` and its `public` key. `KeyPair::new` calls the
+  translated `SigningKey::public_key` and `PublicKey::from_key`.
+- `KeyPair::from_components` takes the components' integers as slices, what
+  their `as_ref` returns.
+- `Buffer::write` is `SignatureBuffer`'s.
 - A `SigningAlgorithm` is its `sign` with its `scheme.salt()` passed, as
   `(key, output, message)`: `signing` pairs the `scheme` with that scheme's
   own `signer()`, and builds both statics. `sign::PKCS1_SHA256` is
@@ -406,15 +435,10 @@ The model departs from the Rust in these ways, and adds no axiom:
 - `KeyPair::sign`'s `.get_mut(..).ok_or(Error::WrongLength)?` is a `match` on
   the `Option`, and `.map(Signature)` is the identity: the translation's
   `Signature` is its `Buffer`, of `MAX_PUBLIC_MODULUS_BYTES`, 1024 bytes.
-- `KeyPair::from_components` takes the components' integers as slices, what
-  their `as_ref` returns.
-- The DER `SigningKey::from_pkcs8_der` and `from_pkcs1_der` read is opaque,
-  `pkcs8_private_key` and `pkcs1_private_components`, which no proof covers
-  yet, so the ✓ waits on the DER key-loading quest.
 - `?` is a `match`, since each error it passes on is already an `Error`.
-- `to_spki`, `modulus_len`, `modulus_bits`, `PublicKey`'s `AsRef`,
-  `KeyPair::generate`, `prime_bits`, and `to_pkcs8`, which no theorem here is
-  about, are not modelled; `generate`'s key waits on
+- `to_spki`, `modulus_len`, `modulus_bits`, `pkcs1_der`, `PublicKey`'s
+  `AsRef`, `KeyPair::generate`, `prime_bits`, and `to_pkcs8`, which no
+  theorem here is about, are not modelled; `generate`'s key waits on
   [its quest](/quest/m4/verified/rsa-sign.md).
 
 Drops are not modelled, as everywhere in the translation.
@@ -430,18 +454,14 @@ structure high.signature.rsa.VerificationAlgorithm where
   verify : high.rsa.VerifyingKey → Slice Std.U8 → Slice Std.U8 →
     Result (core.result.Result Unit error.Error)
 
-/-- `PublicKey`, whose `encoding` is its `RsaPublicKeyDer`'s `Buffer`. -/
+/-- `PublicKey`, its `key`: its `encoding`, empty at load, is not modelled. -/
 structure high.signature.rsa.PublicKey where
   key : high.rsa.VerifyingKey
-  encoding : high.signature.Buffer 1088#usize
 
-/-- `PublicKey::from_key`. -/
+/-- `PublicKey::from_key`, which makes the encoding's cell empty. -/
 def high.signature.rsa.PublicKey.from_key (key : high.rsa.VerifyingKey) :
-    Result (core.result.Result high.signature.rsa.PublicKey error.Error) := do
-  let b ← high.signature.Buffer.write 1088#usize (high.rsa.VerifyingKey.to_pkcs1_der key)
-  match b with
-  | .Ok encoding => ok (.Ok { key, encoding })
-  | .Err e => ok (.Err e)
+    Result (core.result.Result high.signature.rsa.PublicKey error.Error) :=
+  ok (.Ok { key })
 
 /-- `PublicKey::new`. -/
 def high.signature.rsa.PublicKey.new (der : Slice Std.U8) :
@@ -466,6 +486,46 @@ def high.signature.rsa.PublicKey.from_components (n e : Slice Std.U8) :
   match r with
   | .Ok key => high.signature.rsa.PublicKey.from_key key
   | .Err e => ok (.Err e)
+
+-- BEGIN x86_64
+/-- `KeyPair`: the private key and its public key. -/
+structure high.signature.rsa.KeyPair where
+  key : high.rsa.SigningKey
+  «public» : high.signature.rsa.PublicKey
+
+/-- `KeyPair::new`. -/
+def high.signature.rsa.KeyPair.new (key : high.rsa.SigningKey) :
+    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
+  let vk ← high.rsa.SigningKey.public_key key
+  let r ← high.signature.rsa.PublicKey.from_key vk
+  match r with
+  | .Ok pk => ok (.Ok { key, «public» := pk })
+  | .Err e => ok (.Err e)
+
+/-- `KeyPair::from_pkcs8`. -/
+def high.signature.rsa.KeyPair.from_pkcs8 (der : Slice Std.U8) :
+    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
+  let r ← high.rsa.SigningKey.from_pkcs8_der der
+  match r with
+  | .Ok key => high.signature.rsa.KeyPair.new key
+  | .Err e => ok (.Err e)
+
+/-- `KeyPair::from_pkcs1`. -/
+def high.signature.rsa.KeyPair.from_pkcs1 (der : Slice Std.U8) :
+    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
+  let r ← high.rsa.SigningKey.from_pkcs1_der der
+  match r with
+  | .Ok key => high.signature.rsa.KeyPair.new key
+  | .Err e => ok (.Err e)
+
+/-- `KeyPair::from_components`, with the components' integers. -/
+def high.signature.rsa.KeyPair.from_components (n e d p q dp dq qi : Slice Std.U8) :
+    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
+  let r ← high.rsa.SigningKey.from_components { n, e, d, p, q, dp, dq, qi }
+  match r with
+  | .Ok key => high.signature.rsa.KeyPair.new key
+  | .Err e => ok (.Err e)
+-- END x86_64
 
 /-- `PublicKey::verify`. -/
 def high.signature.rsa.PublicKey.verify (self : high.signature.rsa.PublicKey)
@@ -515,15 +575,12 @@ theorem from_key_ok {key : high.rsa.VerifyingKey} {N E : Nat} (hk : KeyLoaded ke
     (hpk : high.signature.rsa.PublicKey.from_key key = ok (.Ok pk)) :
     KeyLoaded pk.key N E ∧ 1017 ≤ N.size ∧ N.size ≤ 8192 := by
   unfold high.signature.rsa.PublicKey.from_key at hpk
-  obtain ⟨b, -, hb⟩ := bind_eq_ok hpk
-  split at hb
-  · simp only [ok.injEq, core.result.Result.Ok.injEq] at hb
-    subst hb
-    have hmin := hk.1.2.2.2.2.2.2.2.1
-    have hmax := hk.1.2.2.2.2.2.2.2.2.1
-    rw [hk.2.1] at hmin hmax
-    exact ⟨hk, hmin, hmax⟩
-  · simp at hb
+  simp only [ok.injEq, core.result.Result.Ok.injEq] at hpk
+  subst hpk
+  have hmin := hk.1.2.2.2.2.2.2.2.1
+  have hmax := hk.1.2.2.2.2.2.2.2.2.1
+  rw [hk.2.1] at hmin hmax
+  exact ⟨hk, hmin, hmax⟩
 
 /-- `pkcs1_components` returns the modulus and exponent of the PKCS#1
 `RSAPublicKey` DER it decodes. -/
@@ -597,6 +654,76 @@ theorem rsa_signature_from_spki_spec (h : Runs) (hheld : low.entry.Entry.assert_
   · simp only [ok.injEq] at hr
     subst hr
     simp at hk
+
+/-- What `PublicKey::new` or `PublicKey::from_spki` returns for `der`, whose
+modulus and exponent `decode` reads: refused if it does not decode; otherwise
+refused only when the exponent takes more than eight bytes or the numbers
+fail `KeyOk`, and else the `(n, e)` key, of 1017 to 8192 bits, as
+`KeyLoad.lean`'s `ecLoadDer` states EC keys' loading. -/
+def rsaLoadDer (decode : List U8 → Option (List U8 × List U8)) (der : List U8)
+    (r : core.result.Result high.signature.rsa.PublicKey error.Error) : Prop :=
+  match decode der with
+  | none => ∃ e, r = .Err e
+  | some (n, e) =>
+    match r with
+    | .Ok pk => KeyLoaded pk.key (beNat n) (beNat e) ∧ 1017 ≤ (beNat n).size ∧ (beNat n).size ≤ 8192
+    | .Err _ => ¬ (e.length ≤ 8 ∧ KeyOk (beNat n) (beNat e))
+
+/-- The loaders' common tail: `from_unsigned` of a decoded pair, then
+`from_key`, which writes no encoding. -/
+theorem load_from_components (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (decode : List U8 → Option (List U8 × List U8)) (der : List U8) (n e : Slice U8)
+    (hd : decode der = some (n.val, e.val)) :
+    (do
+      let r ← high.rsa.VerifyingKey.from_unsigned n e
+      match r with
+      | .Ok key => high.signature.rsa.PublicKey.from_key key
+      | .Err err => ok (.Err err)) ⦃ r => rsaLoadDer decode der r ⦄ := by
+  step with from_unsigned_spec h hheld n e as ⟨r, hr⟩
+  rcases r with key | err
+  · simp only [high.signature.rsa.PublicKey.from_key, WP.spec_ok, rsaLoadDer, hd]
+    have hmin := hr.1.2.2.2.2.2.2.2.1
+    have hmax := hr.1.2.2.2.2.2.2.2.2.1
+    rw [hr.2.1] at hmin hmax
+    exact ⟨hr, hmin, hmax⟩
+  · simp only [WP.spec_ok, rsaLoadDer, hd]
+    exact hr
+
+/-- `PublicKey::from_spki`, in full: refused unless `der` is RSA
+`SubjectPublicKeyInfo` DER, which `spkiComponents` decodes, and otherwise
+the `(N, E)` key it holds, refused only when that fails `KeyOk` or `E`
+takes more than eight bytes. -/
+theorem rsa_signature_from_spki_load_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) :
+    high.signature.rsa.PublicKey.from_spki der ⦃ r => rsaLoadDer rind.der.spkiComponents der.val r ⦄ := by
+  unfold high.signature.rsa.PublicKey.from_spki high.rsa.VerifyingKey.from_spki_der
+  step with new_public_spec h
+  unfold high.rsa.spki_components
+  step with rind.der.spki_components_spec der as ⟨x, hx⟩
+  rcases x with ⟨n, e⟩ | err
+  · simp only [componentsOfDer]
+    exact load_from_components h hheld _ _ n e hx
+  · simp only [componentsOfDer, bind_ok, WP.spec_ok, rsaLoadDer, hx]
+    exact ⟨_, rfl⟩
+
+/-- `PublicKey::new`, in full: refused unless `der` is PKCS#1 `RSAPublicKey`
+DER, which `pkcs1Components` decodes, and otherwise the `(N, E)` key it
+holds, refused only when that fails `KeyOk` or `E` takes more than eight
+bytes. -/
+theorem rsa_signature_new_load_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) :
+    high.signature.rsa.PublicKey.new der ⦃ r => rsaLoadDer rind.der.pkcs1Components der.val r ⦄ := by
+  unfold high.signature.rsa.PublicKey.new high.rsa.VerifyingKey.from_pkcs1_der
+  step with new_public_spec h
+  unfold high.rsa.pkcs1_components
+  step with rind.der.pkcs1_components_spec der as ⟨x, hx⟩
+  rcases x with ⟨n, e⟩ | err
+  · simp only [componentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+    exact load_from_components h hheld _ _ n e hx
+  · simp only [componentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, bind_tc_ok,
+      WP.spec_ok, rsaLoadDer, hx]
+    exact ⟨_, rfl⟩
 
 /-- `PublicKey::from_components(&PublicKeyComponents { n, e })`: a key it
 returns has the modulus and exponent `n` and `e` encode, of 1017 to 8192
@@ -690,44 +817,6 @@ output, message)`. -/
 structure high.signature.rsa.SigningAlgorithm where
   sign : high.rsa.SigningKey → Slice Std.U8 → Slice Std.U8 →
     Result (core.result.Result (Slice Std.U8) error.Error × Slice Std.U8)
-
-/-- `KeyPair`. -/
-structure high.signature.rsa.KeyPair where
-  key : high.rsa.SigningKey
-  «public» : high.signature.rsa.PublicKey
-
-/-- `KeyPair::new`. -/
-def high.signature.rsa.KeyPair.new (key : high.rsa.SigningKey) :
-    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
-  let vk ← high.rsa.SigningKey.public_key key
-  let r ← high.signature.rsa.PublicKey.from_key vk
-  match r with
-  | .Ok «public» => ok (.Ok { key, «public» })
-  | .Err e => ok (.Err e)
-
-/-- `KeyPair::from_pkcs8`. -/
-def high.signature.rsa.KeyPair.from_pkcs8 (der : Slice Std.U8) :
-    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
-  let r ← high.rsa.SigningKey.from_pkcs8_der der
-  match r with
-  | .Ok key => high.signature.rsa.KeyPair.new key
-  | .Err e => ok (.Err e)
-
-/-- `KeyPair::from_pkcs1`. -/
-def high.signature.rsa.KeyPair.from_pkcs1 (der : Slice Std.U8) :
-    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
-  let r ← high.rsa.SigningKey.from_pkcs1_der der
-  match r with
-  | .Ok key => high.signature.rsa.KeyPair.new key
-  | .Err e => ok (.Err e)
-
-/-- `KeyPair::from_components`, with the components' integers. -/
-def high.signature.rsa.KeyPair.from_components (n e d p q dp dq qi : Slice Std.U8) :
-    Result (core.result.Result high.signature.rsa.KeyPair error.Error) := do
-  let r ← high.rsa.SigningKey.from_components { n, e, d, p, q, dp, dq, qi }
-  match r with
-  | .Ok key => high.signature.rsa.KeyPair.new key
-  | .Err e => ok (.Err e)
 
 /-- `KeyPair::sign`. -/
 def high.signature.rsa.KeyPair.sign (self : high.signature.rsa.KeyPair)
@@ -823,137 +912,6 @@ def RsaKeyPairOf (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat) 
     kp.key.p.used.val = keyWords P Q ∧
     CrtRelations N P Q D DP DQ QINV E
 
-/-- A key pair `KeyPair::new` makes of a key loaded from components holds
-that key and its public key. -/
-theorem key_pair_new_ok (h : Runs) {c : high.rsa.Components} {key : high.rsa.SigningKey} (hk : KeyFrom c key)
-    {kp : high.signature.rsa.KeyPair} (hkp : high.signature.rsa.KeyPair.new key = ok (.Ok kp)) :
-    RsaKeyPairOf kp (beNat c.n.val) (beNat c.e.val) (beNat c.d.val) (beNat c.p.val) (beNat c.q.val)
-      (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val) := by
-  obtain ⟨hinv, hn, he, hd, hp, hq, hdp, hdq, hqi, hpw, hcrt⟩ := hk
-  unfold high.signature.rsa.KeyPair.new at hkp
-  obtain ⟨vk, hvk, hkp⟩ := bind_eq_ok hkp
-  have hs := signing_public_key_spec h key
-  rw [hvk, WP.spec_ok] at hs
-  subst hs
-  obtain ⟨r, hr, hkp⟩ := bind_eq_ok hkp
-  rcases r with pk | e
-  · simp only [ok.injEq, core.result.Result.Ok.injEq] at hkp
-    subst hkp
-    have hkl := keyLoaded_of_inv key.public hinv.1
-    obtain ⟨hl, -⟩ := from_key_ok hkl hr
-    have hpk : pk.key = key.public := by
-      unfold high.signature.rsa.PublicKey.from_key at hr
-      obtain ⟨b, -, hb⟩ := bind_eq_ok hr
-      split at hb
-      · simp only [ok.injEq, core.result.Result.Ok.injEq] at hb; rw [← hb]
-      · simp at hb
-    refine ⟨hinv, hpk, ?_, hd, hp, hq, hdp, hdq, hqi, hpw, hcrt⟩
-    rw [← he, ← hn]
-    exact hl
-  · simp at hkp
-
-/-- `KeyPair::from_components(&KeyPairComponents { .. })`: a key pair it
-returns holds the two-prime RSA private key its big-endian integers are,
-which meet RFC 8017's relations but for the primes' primality, given
-Montgomery products at the wider prime's width. -/
-theorem rsa_key_pair_from_components_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns)
-    (n e d p q dp dq qi : Slice U8) (hP : MontProducts (keyWords (beNat p.val) (beNat q.val)))
-    (kp : high.signature.rsa.KeyPair)
-    (hkp : high.signature.rsa.KeyPair.from_components n e d p q dp dq qi = ok (.Ok kp)) :
-    RsaKeyPairOf kp (beNat n.val) (beNat e.val) (beNat d.val) (beNat p.val) (beNat q.val) (beNat dp.val)
-      (beNat dq.val) (beNat qi.val) := by
-  unfold high.signature.rsa.KeyPair.from_components at hkp
-  obtain ⟨r, hr, hkp⟩ := bind_eq_ok hkp
-  have hs := signing_from_components_spec h hheld hifma { n, e, d, p, q, dp, dq, qi } hP
-  rw [hr, WP.spec_ok] at hs
-  rcases r with key | err
-  · exact key_pair_new_ok h (hs key rfl) hkp
-  · simp at hkp
-
-/-- A key `SigningKey::from_pkcs1_der` returns is one `from_unsigned` loaded
-from some components. -/
-theorem signing_from_pkcs1_ok {der : Slice U8} {key : high.rsa.SigningKey}
-    (hk : high.rsa.SigningKey.from_pkcs1_der der = ok (.Ok key)) :
-    ∃ c, high.rsa.pkcs1_private_components der = ok (.Ok c) ∧
-      high.rsa.SigningKey.from_unsigned c = ok (.Ok key) := by
-  unfold high.rsa.SigningKey.from_pkcs1_der at hk
-  obtain ⟨_, -, hk⟩ := bind_eq_ok hk
-  obtain ⟨r, hparse, hk⟩ := bind_eq_ok hk
-  obtain ⟨cf, hcf, hk⟩ := bind_eq_ok hk
-  rcases r with c | err
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    exact ⟨c, hparse, hk⟩
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from] at hk
-
-/-- A key pair whose key `from_unsigned` loaded from `c` holds it, given
-Montgomery products at the wider prime's width. -/
-theorem key_pair_of_unsigned (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns)
-    {c : high.rsa.Components} {key : high.rsa.SigningKey} (hk : high.rsa.SigningKey.from_unsigned c = ok (.Ok key))
-    (hP : MontProducts (keyWords (beNat c.p.val) (beNat c.q.val)))
-    {kp : high.signature.rsa.KeyPair} (hkp : high.signature.rsa.KeyPair.new key = ok (.Ok kp)) :
-    RsaKeyPairOf kp (beNat c.n.val) (beNat c.e.val) (beNat c.d.val) (beNat c.p.val) (beNat c.q.val)
-      (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val) := by
-  have hs := from_unsigned_priv_spec h hheld hifma c hP
-  rw [hk, WP.spec_ok] at hs
-  exact key_pair_new_ok h (hs key rfl) hkp
-
-/-- `KeyPair::from_pkcs1`: a key pair it returns holds the two-prime RSA
-private key of the integers the opaque `pkcs1_private_components` returns
-for its PKCS#1 DER, whose decoding no proof covers yet, which meet RFC 8017's relations but for the primes' primality, given
-Montgomery products at the wider prime's width. -/
-theorem rsa_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns)
-    (der : Slice U8) (kp : high.signature.rsa.KeyPair)
-    (hkp : high.signature.rsa.KeyPair.from_pkcs1 der = ok (.Ok kp)) :
-    ∃ c : high.rsa.Components, high.rsa.pkcs1_private_components der = ok (.Ok c) ∧
-      (MontProducts (keyWords (beNat c.p.val) (beNat c.q.val)) →
-      RsaKeyPairOf kp (beNat c.n.val) (beNat c.e.val) (beNat c.d.val) (beNat c.p.val) (beNat c.q.val)
-        (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val)) := by
-  unfold high.signature.rsa.KeyPair.from_pkcs1 at hkp
-  obtain ⟨r, hr, hkp⟩ := bind_eq_ok hkp
-  rcases r with key | err
-  · obtain ⟨c, hcomponents, hc⟩ := signing_from_pkcs1_ok hr
-    exact ⟨c, hcomponents, fun hP => key_pair_of_unsigned h hheld hifma hc hP hkp⟩
-  · simp at hkp
-
-/-- `KeyPair::from_pkcs8`: a key pair it returns holds the two-prime RSA
-private key of the integers the opaque `pkcs8_private_key` and
-`pkcs1_private_components` return for its PKCS#8 DER, whose decoding no
-proof covers yet, which meet RFC 8017's relations but for the primes' primality, given
-Montgomery products at the wider prime's width. -/
-theorem rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns)
-    (der : Slice U8) (kp : high.signature.rsa.KeyPair)
-    (hkp : high.signature.rsa.KeyPair.from_pkcs8 der = ok (.Ok kp)) :
-    ∃ (inner : Slice U8) (c : high.rsa.Components),
-      high.rsa.pkcs8_private_key der = ok (.Ok inner) ∧
-      high.rsa.pkcs1_private_components inner = ok (.Ok c) ∧
-      (MontProducts (keyWords (beNat c.p.val) (beNat c.q.val)) →
-      RsaKeyPairOf kp (beNat c.n.val) (beNat c.e.val) (beNat c.d.val) (beNat c.p.val) (beNat c.q.val)
-        (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val)) := by
-  unfold high.signature.rsa.KeyPair.from_pkcs8 at hkp
-  obtain ⟨r, hr, hkp⟩ := bind_eq_ok hkp
-  rcases r with key | err
-  · unfold high.rsa.SigningKey.from_pkcs8_der at hr
-    obtain ⟨_, -, hr⟩ := bind_eq_ok hr
-    obtain ⟨r2, hinner, hr⟩ := bind_eq_ok hr
-    obtain ⟨cf, hcf, hr⟩ := bind_eq_ok hr
-    rcases r2 with inner | err
-    · simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-      subst hcf
-      obtain ⟨c, hcomponents, hc⟩ := signing_from_pkcs1_ok hr
-      exact ⟨inner, c, hinner, hcomponents, fun hP => key_pair_of_unsigned h hheld hifma hc hP hkp⟩
-    · simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-      subst hcf
-      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from] at hr
-  · simp at hkp
 /-- `KeyPair::sign(&sign::PKCS1_SHA256, ..)` with a key pair holding `(n, e,
 d, p, q, dP, dQ, qInv)`: RSASSA-PKCS1-V1_5-SIGN with SHA-256 and RSASP1 by
 the CRT, over Montgomery products at the modulus's width and, where rind's
@@ -1079,6 +1037,7 @@ theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
       refine Or.inr ⟨rfl, salt, hsl, bv EM, by rw [← hkN]; exact hEM, ?_⟩
       rw [os2ip_bv, ← hkey, ← hkN, ← hE]
       exact hne
+
 /-- A 2048-bit modulus fills 32 words, and primes of at most 1024 bits whose
 product it is fill 16: each has exactly 1024 bits. -/
 theorem rsa2048_widths (N P Q : Nat) (hn : N = P * Q) (hN : N.size = 2048) (hP : P.size ≤ 1024)
@@ -1137,25 +1096,6 @@ theorem rsa2048_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fil
     (by rw [h32]; exact karatsuba_products (some t) hadx rfl (Or.inr rfl))
     (fun _ => ⟨by rw [h16]; exact karatsuba_products (some t) hadx rfl (Or.inl rfl), Or.inl h16,
       Or.inl ⟨by omega, by omega, hifma⟩⟩) message hm
-/-- `KeyPair::from_pkcs1` for RSA-2048 on a CPU with BMI2 and ADX: a key pair
-it returns whose primes have 1024 bits holds the two-prime RSA private key
-of the integers the opaque `pkcs1_private_components` returns for its
-PKCS#1 DER, whose decoding no proof covers yet, as
-`rsa2048_pkcs1_sha256_sign_spec` and `rsa2048_pss_sha256_sign_spec` take it. -/
-theorem rsa2048_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
-    (hifma : IfmaCheckReturns)
-    (der : Slice U8) (kp : high.signature.rsa.KeyPair)
-    (hkp : high.signature.rsa.KeyPair.from_pkcs1 der = ok (.Ok kp)) :
-    ∃ c : high.rsa.Components, high.rsa.pkcs1_private_components der = ok (.Ok c) ∧
-      ((beNat c.p.val).size = 1024 → (beNat c.q.val).size = 1024 →
-      RsaKeyPairOf kp (beNat c.n.val) (beNat c.e.val) (beNat c.d.val) (beNat c.p.val) (beNat c.q.val)
-        (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val)) := by
-  obtain ⟨c, hcomponents, hc⟩ := rsa_key_pair_from_pkcs1_spec h hheld hifma der kp hkp
-  refine ⟨c, hcomponents, fun hp hq => hc ?_⟩
-  have : keyWords (beNat c.p.val) (beNat c.q.val) = 16 := by unfold keyWords; omega
-  rw [this]
-  exact karatsuba_products (some t) hadx rfl (Or.inl rfl)
 -- END x86_64
 
 end rind.x86_64

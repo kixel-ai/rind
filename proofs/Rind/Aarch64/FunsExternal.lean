@@ -257,6 +257,9 @@ opaque low.aarch64.p521_jadd.p521_jadd :
 opaque low.aarch64.p521_jdouble.p521_jdouble :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
 
+opaque low.aarch64.p521_jscalarmul.p521_jscalarmul :
+  Array Std.U64 27#usize → Array Std.U64 9#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
 opaque low.aarch64.bignum_eq.bignum_eq
   : Slice Std.U64 → Slice Std.U64 → Result Bool
 
@@ -640,6 +643,11 @@ opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
 
+/-- P-521's ECDSA key generation, which the signing theorems model. -/
+opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
+
 /-! Whether the CPU runs pyca/verified-garbage's P-256, which reads no input,
 and its routines behind their Rust wrappers, whose contracts
 `Rind.Aarch64.VgP256` states. -/
@@ -673,30 +681,6 @@ opaque mid.p384.PrivateKey.new_random
 `dyn RandomSource`, which its protocols' theorems take as an input. -/
 
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
-
-/-! P-521's scalar multiplications, which stay opaque until the P-521 proofs
-cover them: by the generator through its comb table, by a point through
-s2n-bignum's `p521_jscalarmul`, and the public twin multiplication. -/
-
-opaque mid.p521.JacobianPoint.base_multiply : mid.p521.Scalar → Result mid.p521.JacobianPoint
-
-opaque mid.p521.JacobianPoint.multiply
-  : mid.p521.Scalar → mid.p521.AffinePoint → Result mid.p521.JacobianPoint
-
-opaque mid.p521.JacobianPoint.public_twin_multiply
-  : mid.p521.Scalar → mid.p521.Scalar → Slice (Array mid.p521.AffinePoint 8#usize) →
-    Result mid.p521.JacobianPoint
-
-opaque mid.p521.PrivateKey.public_key_uncompressed
-  : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)
-
-opaque mid.p521.PrivateKey.diffie_hellman
-  :
-  mid.p521.PrivateKey → mid.p521.PublicKey → Result (core.result.Result
-    mid.p521.SharedSecret error.Error)
-
-opaque mid.p521.PublicKey.from_x962_uncompressed
-  : Slice Std.U8 → Result (core.result.Result mid.p521.PublicKey error.Error)
 
 /-! NEON's AES, which CPUs without the crypto extension run, and which no proof covers. -/
 
@@ -736,11 +720,17 @@ def low.aarch64.aes_cbc.aese_chained (y b : core.core_arch.arm_shared.neon.uint8
     Result core.core_arch.arm_shared.neon.uint8x16_t :=
   core.core_arch.arm_shared.neon.generated.vaeseq_u8 y b
 
-/-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
-whose contracts `Rind.Aarch64.VgMlKem` states, and the check for the SHA-3
-instructions encapsulation needs. -/
+/-! The constructor call in `Encaps::check`, a hand model of a closure call
+Aeneas leaves external, not a VG routine. -/
 
-opaque low.aarch64.mlkem768_vg.Encaps.check : Result (Option low.aarch64.mlkem768_vg.Encaps)
+/-- The tuple-struct constructor passed to `Option::map` by `Encaps::check`. -/
+def P.Insts.CoreOpsFunctionFnOnceTupleHaveSha3Encaps.call_once
+    (f : low.aarch64.cpu.HaveSha3 → Result low.aarch64.mlkem768_vg.Encaps)
+    (token : low.aarch64.cpu.HaveSha3) : Result low.aarch64.mlkem768_vg.Encaps :=
+  f token
+
+/-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
+whose contracts `Rind.Aarch64.VgMlKem` states. -/
 
 /-- VG's key generation and decapsulation, which never run on aarch64: the
 token proving they do is an empty enum, which `check` never returns. -/
@@ -872,10 +862,6 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
 opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
   : mid.p521.PrivateKey → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.load
-  : high.agreement.Algorithm → high.agreement.Source →
-    Result (core.result.Result (mid.p521.PrivateKey × high.agreement.PublicKey) error.Error)
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
 assembly `Rind.Aarch64.CtEqual` states HOL Light's theorems about. -/
@@ -1052,6 +1038,12 @@ def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
 def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
     Result high.asn1.ObjectId := do
   let o ← rind.der.high.asn1.oid.secp384r1
+  ok (oidOfDer o)
+
+/-- `P521::oid`, `Rind.Der`'s `secp521r1`; its clone is the identity. -/
+def high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.secp521r1
   ok (oidOfDer o)
 
 opaque low.aarch64.p521_jmixadd.p521_jmixadd :

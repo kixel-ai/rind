@@ -151,6 +151,12 @@ opaque low.x86_64.p521_jadd_alt.p521_jadd_alt :
 opaque low.x86_64.p521_jdouble.p521_jdouble :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
 
+opaque low.x86_64.p521_jscalarmul.p521_jscalarmul :
+  Array Std.U64 27#usize → Array Std.U64 9#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jscalarmul_alt.p521_jscalarmul_alt :
+  Array Std.U64 27#usize → Array Std.U64 9#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
 opaque low.x86_64.p521_jdouble_alt.p521_jdouble_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
 
@@ -590,7 +596,7 @@ opaque low.x86_64.bignum_mul_p25519_alt.bignum_mul_p25519_alt
 
 /-! s2n-bignum's Edwards point routines, which Ed25519 verification's
 multi-scalar multiplication runs, and that multiplication's AVX2 port, which
-no proof covers yet (`quest/m4/verified/ed25519-avx2-verify.md`). -/
+`Rind.X86_64.Ed25519Avx2Msm` proves. -/
 
 opaque low.x86_64.edwards25519_epadd.edwards25519_epadd
   :
@@ -626,12 +632,6 @@ opaque low.x86_64.edwards25519_pdouble_alt.edwards25519_pdouble_alt
 opaque low.x86_64.edwards25519_msm_avx2.edwards25519_mul :
   Array Std.U64 16#usize → Array Std.I8 64#usize → Array Std.U64 16#usize →
     low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 16#usize)
-
-opaque low.x86_64.edwards25519_msm_avx2.edwards25519_msm
-  :
-  Array Std.U64 12#usize → Array Std.U64 4#usize → Array (Array Std.U64
-    4#usize) 2#usize → Array (Array Std.U64 16#usize) 2#usize →
-    low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 12#usize)
 
 /-! The wipe, which writes zeros over a slice through raw pointers, which Aeneas
 cannot translate, so this models it: it returns, leaving the zeros `wiped`
@@ -950,6 +950,11 @@ opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
 
+/-- P-521's ECDSA key generation, which the signing theorems model. -/
+opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
+
 /-! P-256's s2n-bignum routines. -/
 
 opaque low.x86_64.bignum_tomont_p256.bignum_tomont_p256
@@ -1130,30 +1135,6 @@ opaque mid.p384.PrivateKey.new_random
 
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
 
-/-! P-521's scalar multiplications, which stay opaque until the P-521 proofs
-cover them: by the generator through its comb table, by a point through
-s2n-bignum's `p521_jscalarmul`, and the public twin multiplication. -/
-
-opaque mid.p521.JacobianPoint.base_multiply : mid.p521.Scalar → Result mid.p521.JacobianPoint
-
-opaque mid.p521.JacobianPoint.multiply
-  : mid.p521.Scalar → mid.p521.AffinePoint → Result mid.p521.JacobianPoint
-
-opaque mid.p521.JacobianPoint.public_twin_multiply
-  : mid.p521.Scalar → mid.p521.Scalar → Slice (Array mid.p521.AffinePoint 8#usize) →
-    Result mid.p521.JacobianPoint
-
-opaque mid.p521.PrivateKey.public_key_uncompressed
-  : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)
-
-opaque mid.p521.PrivateKey.diffie_hellman
-  :
-  mid.p521.PrivateKey → mid.p521.PublicKey → Result (core.result.Result
-    mid.p521.SharedSecret error.Error)
-
-opaque mid.p521.PublicKey.from_x962_uncompressed
-  : Slice Std.U8 → Result (core.result.Result mid.p521.PublicKey error.Error)
-
 
 /-! MD5, which no proof covers. -/
 
@@ -1208,10 +1189,6 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
 opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
   : mid.p521.PrivateKey → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.load
-  : high.agreement.Algorithm → high.agreement.Source →
-    Result (core.result.Result (mid.p521.PrivateKey × high.agreement.PublicKey) error.Error)
 
 /-! s2n-bignum's routines for RSA, transliterated to inline assembly. -/
 
@@ -1550,12 +1527,6 @@ opaque high.rsa.VerifyingKey.to_pkcs1_der
   high.rsa.VerifyingKey → Slice Std.U8 → Result ((core.result.Result (Slice
     Std.U8) error.Error) × (Slice Std.U8))
 
-opaque high.rsa.pkcs1_private_components
-  : Slice Std.U8 → Result (core.result.Result high.rsa.Components error.Error)
-
-opaque high.rsa.pkcs8_private_key
-  : Slice Std.U8 → Result (core.result.Result (Slice Std.U8) error.Error)
-
 /-- Whether the CPU runs pyca/verified-garbage's AVX-512 IFMA X25519 and
 Ed25519, and the wrappers of those routines, whose contracts
 `Rind.X86_64.VgCurve25519` restates. -/
@@ -1610,6 +1581,10 @@ which `Rind.Der.Oid` evaluates:
 
     fn oid() -> asn1::ObjectId {
         asn1::oid::secp384r1.clone()
+    }
+
+    fn oid() -> asn1::ObjectId {
+        asn1::oid::secp521r1.clone()
     }
 
 ```
@@ -1719,6 +1694,26 @@ def high.rsa.spki_components (der : Slice Std.U8) :
   let r ← rind.der.high.rsa.spki_components der
   ok (componentsOfDer r)
 
+/-- An RSA private key's components `Rind.Der` decoded, as this translation's
+result: the same slices. -/
+def privateComponentsOfDer :
+    core.result.Result rind.der.high.rsa.Components rind.der.error.Error →
+    core.result.Result high.rsa.Components error.Error
+  | .Ok c => .Ok ⟨c.n, c.e, c.d, c.p, c.q, c.dp, c.dq, c.qi⟩
+  | .Err e => .Err (errOfDer e)
+
+/-- `rsa::private_components`, `Rind.Der`'s. -/
+def high.rsa.private_components (der : Slice Std.U8) :
+    Result (core.result.Result high.rsa.Components error.Error) := do
+  let r ← rind.der.high.rsa.private_components der
+  ok (privateComponentsOfDer r)
+
+/-- `rsa::pkcs8_private_components`, `Rind.Der`'s. -/
+def high.rsa.pkcs8_private_components (der : Slice Std.U8) :
+    Result (core.result.Result high.rsa.Components error.Error) := do
+  let r ← rind.der.high.rsa.pkcs8_private_components der
+  ok (privateComponentsOfDer r)
+
 /-- `P256::oid`, `Rind.Der`'s `id_prime256v1`; its clone is the identity. -/
 def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
     Result high.asn1.ObjectId := do
@@ -1731,11 +1726,47 @@ def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
   let o ← rind.der.high.asn1.oid.secp384r1
   ok (oidOfDer o)
 
+/-- `P521::oid`, `Rind.Der`'s `secp521r1`; its clone is the identity. -/
+def high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.secp521r1
+  ok (oidOfDer o)
+
 opaque low.x86_64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
 
 opaque low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
+/-! Ed25519's AVX2 multiplication's reinterpretations of eight 32-bit lanes as
+a vector and back, `core::mem::transmute`s Aeneas cannot translate. `admin/prove`
+fails unless this quote is still that Rust:
+
+```rust
+const fn v(x: [u32; 8]) -> __m256i {
+    // SAFETY: both are 32 bytes, and every bit pattern is a valid __m256i
+    unsafe { core::mem::transmute(x) }
+}
+
+fn lanes(x: __m256i) -> [u32; 8] {
+    // SAFETY: both are 32 bytes, and every bit pattern is a valid [u32; 8]
+    unsafe { core::mem::transmute(x) }
+}
+
+```
+
+x86_64 is little-endian, so the array's first element is the vector's lowest
+lane. -/
+
+/-- `v`: the vector whose 32-bit lanes these are. -/
+def low.x86_64.edwards25519_msm_avx2.v (x : Array Std.U32 8#usize) :
+    Result core.core_arch.x86.__m256i :=
+  ok (rind.simd.ofLanes32x8 fun i => (x.val[i]!).bv)
+
+/-- `lanes`: the vector's 32-bit lanes. -/
+def low.x86_64.edwards25519_msm_avx2.lanes (x : core.core_arch.x86.__m256i) :
+    Result (Array Std.U32 8#usize) :=
+  ok (Array.make 8#usize ((List.range 8).map fun i => ⟨rind.simd.lane32x8 x i⟩) (by simp))
 
 /-! SLH-DSA's multi-lane hashing: the eight-way SHA-256 entry point and the
 multi-way SHAKE256 glue, whose lane borrows and function-pointer dispatch
