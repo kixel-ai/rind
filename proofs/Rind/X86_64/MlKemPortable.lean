@@ -1,9 +1,9 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.MlKem.Funs
 public import Rind.MlKem
 @[expose] public section
 
-open Aeneas Aeneas.Std Result Spec.MLKEM
+open Aeneas Aeneas.Std Result Spec.MLKEM rind.x86_64.mlkem
 
 /-!
 # Portable ML-KEM coefficient reduction and Montgomery conversion
@@ -15,7 +15,7 @@ rind's Rust and use FIPS 203's field `Zq` (§2.4.1).
 
 namespace rind.x86_64.MlKemPortable
 
-open low.generic.mlkem_poly
+open mlkem.low.generic.mlkem_poly
 
 theorem i16_bounds (a : I16) : -32768 ≤ a.val ∧ a.val < 32768 := by
   scalar_tac

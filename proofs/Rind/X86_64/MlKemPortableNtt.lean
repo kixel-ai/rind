@@ -4,7 +4,7 @@ public import Rind.X86_64.MlKemCoding
 public import Rind.MlKem
 @[expose] public section
 
-open Aeneas Aeneas.Std Result Spec.MLKEM Symcrust.Properties.MLKEM.Ntt rind.spec.mlkem
+open Aeneas Aeneas.Std Result Spec.MLKEM Symcrust.Properties.MLKEM.Ntt rind.spec.mlkem rind.x86_64.mlkem
 
 /-!
 # The portable NTT and inverse NTT
@@ -26,7 +26,7 @@ Each layer's result is `nttLayer`'s (or `invNttLayer`'s), whose closed forms
 
 namespace rind.x86_64.MlKemPortable
 
-open low.generic.mlkem_poly MlKemCoding
+open mlkem.low.generic.mlkem_poly MlKemCoding
 open low.generic.mlkem (MlkemPoly)
 
 /-! ## The table -/

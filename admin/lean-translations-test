@@ -52,6 +52,22 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.AesGcm") == ["Der", "Sha256x8Ops", "X86_64"]
     assert select("Rind.Aarch64.Spec", "Rind.Der.Spec") == ["Aarch64", "Der"]
 
+    # A target's ML-KEM family, walked from its hand-written assembly
+    # boundary, selects the family and the target's translation it imports.
+    # aarch64's family externals are copies, generated like translations.
+    write(rind / "X86_64/MlKem/TypesExternal.lean", "module\npublic import Rind.X86_64.Types\n")
+    write(rind / "X86_64/MlKem/AssemblyExternal.lean", "module\npublic import Rind.X86_64.Funs\npublic import Rind.X86_64.MlKem.Types\n")
+    write(rind / "X86_64/MlKemCoding.lean", "module\npublic import Rind.X86_64.MlKem.AssemblyExternal\n")
+    write(rind / "Aarch64/MlKem/AssemblyExternal.lean", "module\npublic import Rind.Aarch64.Funs\npublic import Rind.Aarch64.MlKem.Types\n")
+    write(rind / "Aarch64/MlKemCopy.lean", "module\npublic import Rind.Aarch64.MlKem.FunsExternal\n")
+    write(rind / "Aarch64/MlKemRoutines.lean", "module\npublic import Rind.Aarch64.MlKem.AssemblyExternal\n")
+    assert select("Rind.X86_64.MlKemCoding") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlKem"]
+    assert select("Rind.X86_64.MlKem.TypesExternal") == ["Der", "Sha256x8Ops", "X86_64"]
+    assert select("Rind.Aarch64.MlKemRoutines") == ["Aarch64", "Aarch64.MlKem", "Der"]
+    assert select("Rind.Aarch64.MlKemCopy") == ["Aarch64", "Aarch64.MlKem", "Der"]
+    write(rind / "X86_64/MlKem/Funs.lean", "module\n")
+    assert select("Rind.X86_64.MlKem.Funs") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlKem"]
+
     write(rind / "Typo.lean", "module\nimport Rind.Missing\n")
     typo = subprocess.run(["admin/lean-translations", "Rind.Typo"], cwd=root, capture_output=True, text=True)
     assert typo.returncode == 1 and "Rind.Missing is neither in proofs/ nor a translation" in typo.stderr, typo

@@ -4,7 +4,7 @@ public import Rind.S2nMlKem
 public import Rind.X86_64.MlKemRoutines
 @[expose] public section
 
-open Aeneas Aeneas.Std Result Spec.MLKEM rind.spec.mlkem rind.spec.s2n
+open Aeneas Aeneas.Std Result Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
 /-!
 # The portable mulcache and base multiplication
@@ -25,7 +25,7 @@ runs without AVX2, keep a polynomial in the NTT domain in FIPS 203's order.
 
 namespace rind.x86_64.MlKemPortable
 
-open low.generic.mlkem_poly MlKemCoding
+open mlkem.low.generic.mlkem_poly MlKemCoding
 open low.generic.mlkem (MlkemPoly MlkemMulCache)
 
 /-- `t` is `F`'s mulcache in FIPS 203's order: entry `i` is coefficient
