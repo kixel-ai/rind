@@ -36,7 +36,8 @@ namespace P521
 theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 4#u8 :: xy)
     (hxyl : xy.length = 132) :
     high.sec1.is_public_key s enc ⦃ b =>
-      b ↔ enc.val = 4#u8 :: xy ∨ enc.val = x962Compress521 (4#u8 :: xy) ⦄ := by
+      b ↔ enc.val = 4#u8 :: xy ∨ enc.val = x962Compress521 (4#u8 :: xy) ∨
+        enc.val = x962Hybrid (4#u8 :: xy) ⦄ := by
   unfold high.sec1.is_public_key
   step with P256.split_first_spec s as ⟨o, ho⟩
   rw [hs] at ho
@@ -53,7 +54,9 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
     rfl
   have hcomp : x962Compress521 (4#u8 :: xy) = (2#u8 ||| ((xy.drop 66).getLast hyne &&& 1#u8)) :: x.val := by
     rw [x962Compress521, hlast, x_post2]; simp [List.slice]
-  rw [hcomp]
+  have hhyb : x962Hybrid (4#u8 :: xy) = (6#u8 ||| ((xy.drop 66).getLast hyne &&& 1#u8)) :: xy := by
+    rw [x962Hybrid, hlast]; simp
+  rw [hcomp, hhyb]
   step with P256.split_first_spec enc as ⟨o1, ho1⟩
   rcases he : enc.val with _ | ⟨tag, rest⟩
   · rw [he] at ho1
@@ -68,18 +71,26 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
       rw [x_post3, List.getLast?_eq_some_getLast hyne]
     have h4ne2 : (4#u8 : U8) ≠ 2#u8 := by decide
     have h4ne3 : (4#u8 : U8) ≠ 3#u8 := by decide
-    generalize (4#u8 : U8) = four at hs h4ne2 h4ne3 ⊢
-    generalize hc : (2#u8 ||| (List.drop 66 xy).getLast hyne &&& 1#u8) = c
-    have hcase : ∀ t : U8, t ≠ four →
+    have h4ne6 : (4#u8 : U8) ≠ 6#u8 := by decide
+    have h4ne7 : (4#u8 : U8) ≠ 7#u8 := by decide
+    generalize (4#u8 : U8) = four at hs h4ne2 h4ne3 h4ne6 h4ne7 ⊢
+    have hc23 := compress_tag ((List.drop 66 xy).getLast hyne)
+    have hh67 := hybrid_tag ((List.drop 66 xy).getLast hyne)
+    generalize hc : (2#u8 ||| (List.drop 66 xy).getLast hyne &&& 1#u8) = c at hc23
+    generalize hh : (6#u8 ||| (List.drop 66 xy).getLast hyne &&& 1#u8) = h6 at hh67
+    have hch : c ≠ h6 := by
+      rcases hc23 with h | h <;> rcases hh67 with h' | h' <;> rw [h, h'] <;> decide
+    have hcase : ∀ u : U8, u ≠ four → u ≠ h6 →
         (do
           let b ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 cs x
           if b = true then do
               let o2 ← core.slice.Slice.last y
               core.option.Option.is_some_and
                 high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool
-                o2 t
-            else ok false) ⦃ b => b = true ↔ t :: rest = four :: xy ∨ t :: rest = c :: x.val ⦄ := by
-      intro t ht
+                o2 u
+            else ok false) ⦃ b => b = true ↔
+              u :: rest = four :: xy ∨ u :: rest = c :: x.val ∨ u :: rest = h6 :: xy ⦄ := by
+      intro u hu hu6
       step with slice_eq_spec cs x as ⟨b, hb⟩
       rw [hcs] at hb
       split
@@ -87,15 +98,41 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
         simp only [core.slice.Slice.last, bind_ok, hy, core.option.Option.is_some_and,
           high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool.call_once,
           Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, WP.spec_ok, hc]
-        simp [hr, ht]
+        simp [hr, hu, hu6]
       · have hr : rest ≠ x.val := fun h => ‹¬b = true› (hb.mpr h)
-        simp [hr, ht]
-    have hc23 : c = 2#u8 ∨ c = 3#u8 := hc ▸ compress_tag _
+        simp [hr, hu, hu6]
+    have hcaseH : ∀ u : U8, u ≠ four → u ≠ c →
+        (do
+          let b ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 cs t
+          if b = true then do
+              let o2 ← core.slice.Slice.last y
+              core.option.Option.is_some_and
+                high.sec1.is_public_key.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool
+                o2 u
+            else ok false) ⦃ b => b = true ↔
+              u :: rest = four :: xy ∨ u :: rest = c :: x.val ∨ u :: rest = h6 :: xy ⦄ := by
+      intro u hu huc
+      step with slice_eq_spec cs t as ⟨b, hb⟩
+      rw [hcs, ht] at hb
+      split
+      · have hr : rest = xy := hb.mp ‹_›
+        simp only [core.slice.Slice.last, bind_ok, hy, core.option.Option.is_some_and,
+          high.sec1.is_public_key.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool.call_once,
+          Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, WP.spec_ok, hh]
+        simp [hr, hu, huc]
+      · have hr : rest ≠ xy := fun h => ‹¬b = true› (hb.mpr h)
+        simp [hr, hu, huc]
     conv => lhs; whnf
     split
     · exact hcase _ (fun h => h4ne2 (h ▸ UScalar.eq_of_val_eq rfl))
+        (by rcases hh67 with h | h <;> rw [h] <;> decide)
     · exact hcase _ (fun h => h4ne3 (h ▸ UScalar.eq_of_val_eq rfl))
-    · rename_i hn2 hn3
+        (by rcases hh67 with h | h <;> rw [h] <;> decide)
+    · exact hcaseH _ (fun h => h4ne6 (h ▸ UScalar.eq_of_val_eq rfl))
+        (by rcases hc23 with h | h <;> rw [h] <;> decide)
+    · exact hcaseH _ (fun h => h4ne7 (h ▸ UScalar.eq_of_val_eq rfl))
+        (by rcases hc23 with h | h <;> rw [h] <;> decide)
+    · rename_i hn2 hn3 hn6 hn7
       step with slice_eq_spec enc s as ⟨b, hb⟩
       rw [hb, he, hs]
       have hnc : tag ≠ c := by
@@ -103,11 +140,17 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
         rcases hc23 with h | h
         · exact hn2 (h.trans (UScalar.eq_of_val_eq rfl))
         · exact hn3 (h.trans (UScalar.eq_of_val_eq rfl))
-      simp [hnc]
+      have hnh : tag ≠ h6 := by
+        rintro rfl
+        rcases hh67 with h | h
+        · exact hn6 (h.trans (UScalar.eq_of_val_eq rfl))
+        · exact hn7 (h.trans (UScalar.eq_of_val_eq rfl))
+      simp [hnc, hnh]
 
 /-- `sec1::is_public_key` of a key's own uncompressed public key. -/
 theorem is_own_public_key_spec (s enc : Slice U8) (d : Nat) (hs : p521PublicKey d s.val) :
-    high.sec1.is_public_key s enc ⦃ b => b ↔ enc.val = s.val ∨ enc.val = x962Compress521 s.val ⦄ := by
+    high.sec1.is_public_key s enc ⦃ b => b ↔ enc.val = s.val ∨ enc.val = x962Compress521 s.val ∨
+      enc.val = x962Hybrid s.val ⦄ := by
   obtain ⟨hl, h4, -⟩ := hs
   obtain ⟨xy, hxy⟩ : ∃ xy, s.val = 4#u8 :: xy := by
     revert h4; cases s.val with

@@ -984,6 +984,12 @@ theorem encode_public_key_spec (h : Runs) (k : mid.p521.PrivateKey) (algorithm :
 their specs. -/
 theorem p521Agree_random : high.agreement.p521Agree.random = mid.p521.PrivateKey.generate := rfl
 
+/-- The translated `Agree::random` calls `new_random`, which
+`Rind.X86_64.P521Dispatch` models as `generate`, so `p521Agree` replaces only that
+call: a change to the macro's `random` fails here. -/
+theorem p521Agree_translated_random :
+    high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.random = mid.p521.PrivateKey.new_random := rfl
+
 theorem p521Agree_load :
     high.agreement.p521Agree.load = high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.load := rfl
 

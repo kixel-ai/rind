@@ -110,7 +110,7 @@ theorem signing_generate_spec (h : Runs) (hc : P521.Cached) (hfill : Fills) :
 theorem is_public_key_spec (h : Runs) (hc : P521.Cached) (key : P521SigningKey) (d : Nat)
     (hs : SigningKeyOf521 key d) (enc : Slice U8) :
     high.ecdsa.SigningKey.is_public_key P521C key enc ⦃ b =>
-      ∃ B, p521PublicKey d B ∧ (b ↔ enc.val = B ∨ enc.val = x962Compress521 B) ⦄ := by
+      ∃ B, p521PublicKey d B ∧ (b ↔ enc.val = B ∨ enc.val = x962Compress521 B ∨ enc.val = x962Hybrid B) ⦄ := by
   obtain ⟨hsd, hd0, hd⟩ := hs
   apply is_public_key_of h hc key enc (hsd ▸ hd0) (hsd ▸ hd)
   swap
@@ -119,11 +119,14 @@ theorem is_public_key_spec (h : Runs) (hc : P521.Cached) (key : P521SigningKey) 
     cases m
     · refine ⟨_, hpk, ?_⟩
       simp only [Bool.false_eq_true, false_iff, not_or]
-      refine ⟨fun he => ?_, fun he => ?_⟩
+      refine ⟨fun he => ?_, fun he => ?_, fun he => ?_⟩
       · have := hm.mpr ⟨by rw [Slice.length, he]; exact hpk.1, by rw [hsd, he]; exact hpk.2.2⟩
         exact Bool.false_ne_true this
       · rw [he, x962Compress521, List.head?_cons, Option.some.injEq] at h4
         rcases compress_tag ((ep.bytes.val.take 133).getLastD 0#u8) with h | h <;> rw [h] at h4 <;>
+          exact absurd h4 (by decide)
+      · rw [he, x962Hybrid, List.head?_cons, Option.some.injEq] at h4
+        rcases hybrid_tag ((ep.bytes.val.take 133).getLastD 0#u8) with h | h <;> rw [h] at h4 <;>
           exact absurd h4 (by decide)
     · obtain ⟨hl133, hq⟩ := hm.mp rfl
       exact ⟨enc.val, ⟨hl133, h4, hsd ▸ hq⟩, by simp⟩
@@ -148,7 +151,7 @@ theorem from_scalar_spec (h : Runs) (hc : P521.Cached) (sk pk : Slice U8) :
       if sk.length ≠ 66 then r = .Err (.KeyRejected .WrongLength)
       else if 0 < beNat sk.val ∧ beNat sk.val < n521 then
         ∃ b, p521PublicKey (beNat sk.val) b ∧
-          if pk.val = b ∨ pk.val = x962Compress521 b then
+          if pk.val = b ∨ pk.val = x962Compress521 b ∨ pk.val = x962Hybrid b then
             ∃ key, r = .Ok key ∧ SigningKeyOf521 key (beNat sk.val)
           else r = .Err (.KeyRejected .MismatchedPublicKey)
       else r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
@@ -319,8 +322,8 @@ theorem p521_ecdsa_generate (h : Runs) (hheld : Held) (hc : P521.Cached) (hfill 
 open Classical in
 /-- A P-521 key pair loaded from a private scalar and the public key it
 claims: refused unless the scalar is 66 bytes, in [1, n), and the public key
-is its uncompressed or compressed encoding, and otherwise its private scalar
-is the scalar. -/
+is its uncompressed, compressed, or hybrid encoding, and otherwise its
+private scalar is the scalar. -/
 theorem p521_ecdsa_from_scalar_and_public_key (h : Runs) (hheld : Held) (hc : P521.Cached)
     (sk pk : Slice U8) :
     high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P521_SHA512_FIXED
@@ -328,7 +331,7 @@ theorem p521_ecdsa_from_scalar_and_public_key (h : Runs) (hheld : Held) (hc : P5
       if sk.length ≠ 66 then r = .Err (.KeyRejected .WrongLength)
       else if 0 < beNat sk.val ∧ beNat sk.val < n521 then
         ∃ b, p521PublicKey (beNat sk.val) b ∧
-          if pk.val = b ∨ pk.val = x962Compress521 b then
+          if pk.val = b ∨ pk.val = x962Compress521 b ∨ pk.val = x962Hybrid b then
             ∃ kp, r = .Ok kp ∧ EcdsaKeyPairOf521 kp (beNat sk.val)
           else r = .Err (.KeyRejected .MismatchedPublicKey)
       else r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
@@ -339,7 +342,7 @@ theorem p521_ecdsa_from_scalar_and_public_key (h : Runs) (hheld : Held) (hc : P5
   split_ifs at hr ⊢ with hl hin
   · subst hr; simp
   · obtain ⟨b, hb, hr⟩ := hr
-    by_cases hm : pk.val = b ∨ pk.val = x962Compress521 b
+    by_cases hm : pk.val = b ∨ pk.val = x962Compress521 b ∨ pk.val = x962Hybrid b
     · rw [ite_eq_left hm] at hr
       obtain ⟨key, rfl, hkey⟩ := hr
       simp only
@@ -439,16 +442,17 @@ theorem p521_ecdsa_key_pair_verify (h : Runs) (hc : P521.Cached)
     hhash hdg')
     fun r hr => P521.verdict_of_outcome hr
 
-/-- A P-521 public key parsed from its encoding: refused unless it is an
-X9.62 uncompressed point on the curve, and otherwise its verification is
-ECDSA's of a message's SHA-512 under that point. -/
-theorem p521_ecdsa_public_key_new (h : Runs) (hheld : Held) (hc : P521.Cached)
+/-- A P-521 public key parsed from what `sec1::uncompressed` gave:
+refused unless it is an X9.62 uncompressed point on the curve, and
+otherwise its verification is ECDSA's of a message's SHA-512 under that
+point. -/
+theorem p521_ecdsa_from_uncompressed (h : Runs) (hheld : Held) (hc : P521.Cached)
     (hsha : RunsSha512) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P521_SHA512_FIXED bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.verify.P521_SHA512_FIXED bytes ⦃ r =>
       P521.x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict521 (some (p521Coords bytes.val)) (sha512E msg.val) sig.val v ⦄) r ⦄ := by
-  unfold high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P521_SHA512_FIXED
+  unfold high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.verify.P521_SHA512_FIXED
     high.signature.ecdsa.parse_ecdsa_p521_sha512_fixed high.signature.ecdsa.EcdsaVerifier.parse_p521_sha512_fixed
   simp only
   step with ecdsa_vk_from_x962_spec h hheld hc bytes as ⟨r, hr⟩
@@ -523,17 +527,17 @@ theorem ecdsa_verify_asn1_spec (h : Runs) (hc : Cached) {H Ctx St : Type}
 
 end P521
 
-/-- A P-521 public key for DER signatures parsed from its encoding: refused
-unless it is an X9.62 uncompressed point on the curve, and otherwise its
-verification is ECDSA's of a message's SHA-512 under that point, of the r and
-s a DER signature encodes. -/
-theorem p521_ecdsa_public_key_new_asn1 (h : Runs) (hheld : Held) (hc : P521.Cached)
+/-- A P-521 public key for DER signatures parsed from what
+`sec1::uncompressed` gave: refused unless it is an X9.62 uncompressed point
+on the curve, and otherwise its verification is ECDSA's of a message's
+SHA-512 under that point, of the r and s a DER signature encodes. -/
+theorem p521_ecdsa_from_uncompressed_asn1 (h : Runs) (hheld : Held) (hc : P521.Cached)
     (hsha : RunsSha512) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P521_SHA512_ASN1 bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.verify.P521_SHA512_ASN1 bytes ⦃ r =>
       P521.x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict521 (some (p521Coords bytes.val)) (sha512E msg.val) sig.val v ⦄) r ⦄ := by
-  unfold high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P521_SHA512_ASN1
+  unfold high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.verify.P521_SHA512_ASN1
     high.signature.ecdsa.parse_ecdsa_p521_sha512_asn1 high.signature.ecdsa.EcdsaVerifier.parse_p521_sha512_asn1
   simp only
   step with P521.ecdsa_vk_from_x962_spec h hheld hc bytes as ⟨r, hr⟩

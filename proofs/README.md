@@ -1857,8 +1857,13 @@ P-521 has no uncompressed fast path either. The theorems are P-384's, with
 SHA-512 (`sha512E`), whose 64 bytes ECDSA reads whole:
 `p521_ecdsa_generate`, `p521_ecdsa_from_scalar_and_public_key`,
 `p521_ecdsa_sign`, `p521_ecdsa_key_pair_public_key`,
-`p521_ecdsa_public_key_new`, `p521_ecdsa_key_pair_verify`, and
-`p521_ecdsa_public_key_new_asn1`. `ecdsaP521Sign` and `ecdsaP521Verifies` in
+`p521_ecdsa_from_uncompressed`, `p521_ecdsa_key_pair_verify`, and
+`p521_ecdsa_from_uncompressed_asn1`, which
+`Rind/X86_64/EcdsaPublicKey.lean`'s `p521_ecdsa_public_key_new` and
+`p521_ecdsa_public_key_new_asn1` extend to every point form over
+`P521.decompress`, SEC 1's decompression, whose root is the right side to
+the 2^519 that `FieldElement::sqrt_candidate`'s 519 squarings compute.
+`ecdsaP521Sign` and `ecdsaP521Verifies` in
 `Rind/Nist.lean` are `Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-521's p, n, and
 G. Verification's twin multiplication, `JacobianPoint::public_twin_multiply`,
 reads a 522-digit width-5 NAF of e/s, whose multiples of G come from the
@@ -4132,7 +4137,7 @@ beyond Lean's own.
   SEC 1 key loading for the agreement and signature APIs, over
   `Rind/Der/Keys.lean`'s decoders.
 - `Rind/X86_64/EcdsaPublicKey.lean`, on both targets: the signature API's
-  P-256 and P-384 `ecdsa::PublicKey::new` of every SEC 1 point form, over
+  P-256, P-384, and P-521 `ecdsa::PublicKey::new` of every SEC 1 point form, over
   `sec1::hybrid` and each curve's `PublicKey::decompress`.
 
 ## Trust base
