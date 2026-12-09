@@ -1087,9 +1087,9 @@ impl SigningKey {
         c: &PosInt<N>,
         signature: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
-        let signature = signature
-            .get_mut(..self.0.modulus_len_bytes())
-            .ok_or(Error::WrongLength)?;
+        let Some(signature) = signature.get_mut(..self.0.modulus_len_bytes()) else {
+            return Err(Error::WrongLength);
+        };
         i2osp(c, signature)?;
         Ok(signature)
     }
