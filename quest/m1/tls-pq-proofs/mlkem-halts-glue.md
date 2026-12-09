@@ -2,7 +2,7 @@
 
 ## Goal
 
-The ML-KEM-768 theorems that [kixel-ai/rind#1558](https://github.com/kixel-ai/rind/pull/1558) added for verified-garbage's routines hold without `Halts`, in [the form rind's own samplers take](/quest/m1/tls-pq-proofs/mlkem-halts.md). ML-KEM-768's entries on the tiers that run verified-garbage's routines then earn the strict ✓: encapsulation on x86_64 with AVX2 and on aarch64 with the SHA-3 instructions, and key generation and decapsulation with AVX-512. Those include the server side of `X25519MLKEM768`.
+The ML-KEM-768 theorems that [kixel-ai/rind#1558](https://github.com/kixel-ai/rind/pull/1558) added for verified-garbage's routines hold without `Halts`, in [the form rind's own samplers take](/quest/m1/tls-pq-proofs/mlkem-halts.md). ML-KEM-768's entries on the tiers that run verified-garbage's routines then earn the strict ✓: encapsulation on x86_64 (with and without AVX2) and on aarch64 with the SHA-3 instructions, and key generation and decapsulation with AVX-512. Those include the server side of `X25519MLKEM768`.
 
 Non-goals: changing any Rust.
 
