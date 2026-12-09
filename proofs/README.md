@@ -118,8 +118,9 @@ slice of borrowed slices
 ([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
 issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
-`FunsExternal`'s Keccak and ML-KEM sampler loads and stores and `zeroise` on raw
-pointers, whose model is merged only into a side branch
+`FunsExternal`'s Keccak and ML-KEM sampler loads and stores, `zeroise`, and
+Ed25519's AVX2 `v` and `lanes` on raw pointers, whose model is merged only
+into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64/MlKem`'s
@@ -2267,7 +2268,7 @@ try-and-increment, `prove` (its proof is `ECVRF_prove`'s, and its output
 operations they call, and `Rind/Iter.lean` the iterator adapters the Rust uses
 (`find_map` over a counter, and an array's `into_iter`). On x86_64, `prove`
 takes `MulAvx2`, the AVX2 multiplication's contract that `RistrettoMul` also
-takes, and `verify` takes Ed25519 verification's `MsmS2n`.
+takes, and `verify` takes Ed25519 verification's `MsmRuns`.
 
 ECVRF-P256-SHA256-TAI is proven end to end on both targets.
 `Rind/X86_64/VrfP256.lean`, which `admin/prove` also writes for aarch64, states
@@ -2312,7 +2313,7 @@ assuming its `getrandom::fill` returns, and state `Sampled`, which
 range. The translation's system source gives the same draw from every state,
 so those theorems cannot show a refused draw followed by one in range;
 `random_from`'s theorem covers that for any source. On x86_64, ristretto255's suite
-takes `MulAvx2` and `MsmS2n`. P521-SHA512 waits on
+takes `MulAvx2` and `MsmRuns`. P521-SHA512 waits on
 [P-521 is proven](/quest/m4/verified/p521.md).
 [RFC 9497](https://www.rfc-editor.org/rfc/rfc9497)
 
@@ -2339,7 +2340,7 @@ into the `ComRep` and `SigShareRep` forms that `SigningPackage::new`,
 the randomness they draw. Ed25519-SHA512's `PublicKey::verify` is RFC 8032's
 verification, by which section 6.1 has this suite's signatures verified, on
 CPUs without AVX-512 IFMA or AVX-IFMA (`NoCurveIfma`, `NoAvxIfma`). On x86_64,
-the ristretto255 suite takes `MsmS2n`, and the Ed25519 suite also `MulAvx2`.
+the ristretto255 suite takes `MsmRuns`, and the Ed25519 suite also `MulAvx2`.
 [RFC 9591](https://www.rfc-editor.org/rfc/rfc9591)
 
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
@@ -2919,11 +2920,31 @@ The spec, in `Rind/Ed25519.lean`, is RFC 8032 over HOL Light's
 addition and multiples of the twisted Edwards group in `Rind/Edwards.lean`,
 with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
-2^64 - 64 bytes. On x86_64 the two that verify also assume `MsmS2n`, that the
-CPU runs the multi-scalar multiplication over s2n-bignum's point routines
-(`HaveAvx2::check_ed25519_verify` finds none). The AVX2 port is the one
-`quest/m4/verified/ed25519-avx2-verify.md` plans to prove. aarch64 runs the
-multiplication over s2n-bignum's routines on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
+2^64 - 64 bytes. On x86_64 the two that verify also assume `MsmRuns`, that
+`HaveAvx2::check_ed25519_verify` answers and `Mcdt::enter` returns, both
+opaque: `Rind/X86_64/Ed25519MsmDispatch.lean` proves the multi-scalar
+multiplication on both of the dispatch's paths, curve25519-dalek's AVX2 port
+where the check finds it and s2n-bignum's point routines otherwise, for
+scalars below 2^255, which the half-size split's are. `admin/prove`
+translates the AVX2 port, and of it `Rind/Ed25519Points.lean` proves its point formulas
+over the field and `Rind/X86_64/Ed25519Avx2Table.lean` its static tables;
+`Rind/Ed25519Avx2Arith.lean`, `Rind/X86_64/Ed25519Avx2Vec.lean`, and
+`Rind/X86_64/Ed25519Avx2Field.lean` model its field arithmetic over the lanes
+as the intrinsics it calls and prove each operation's limbs, and
+`Rind/X86_64/Ed25519Avx2Points.lean` its point operations over those models,
+keeping their limbs' bounds and giving the double, sum, cached point, and
+negation, with `FunsExternal.lean` modelling its `transmute`s `v` and `lanes`
+by hand; `Rind/X86_64/Ed25519Avx2Lanes.lean` proves every translated field
+and point operation computes its model, so the translated doubling, addition,
+`Cached::from`, and `Cached::neg` keep their bounds and compute the double,
+sum, cached point, and negation; and `Rind/X86_64/Ed25519Avx2Loop.lean` its
+table reads, digit additions, odd-multiple tables, and loop, so `msm` returns
+the sum's projective coordinates given `Fe4::new`'s and `Fe4::split`'s limb
+specs, which `Rind/X86_64/Ed25519Avx2Words.lean` proves, and
+`Rind/X86_64/Ed25519Avx2Msm.lean` the wrapper `edwards25519_msm`, given its
+scalars' top bits clear and `Mcdt::enter` returning. aarch64 runs the
+multiplication over s2n-bignum's routines on every CPU, so its copy drops the
+hypothesis and the scalars' bound. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
 `edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble`,
@@ -3906,8 +3927,8 @@ beyond Lean's own.
   The AWS and Vale docstrings quote [pinned upstream excerpts](upstream-statements/README.md).
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
   AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select,
-  two-block ChaCha20 kernel, multi-way Keccak kernels, and eight-way ML-KEM
-  sampler call;
+  two-block ChaCha20 kernel, multi-way Keccak kernels, eight-way ML-KEM
+  sampler, and Ed25519 AVX2 multiplication call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
@@ -4118,7 +4139,22 @@ beyond Lean's own.
   are that group's addition and multiples, that `L` is prime, by a Pratt
   certificate, the group's orders, and `half_size_iff`, the half-size check's
   argument;
-  `Rind/X86_64/HalfSize.lean`, on both targets: `mid::half_size::split`.
+  `Rind/X86_64/HalfSize.lean`, on both targets: `mid::half_size::split`;
+  `Rind/Ed25519Points.lean` and `Rind/Ed25519Limbs.lean`: extended and cached
+  coordinates with curve25519-dalek's doubling and addition, and the limbs of
+  its AVX2 backend's field elements; `Rind/X86_64/Ed25519Avx2Table.lean`: the
+  AVX2 port's tables of `B`'s and `[2^128]B`'s odd multiples;
+  `Rind/Ed25519Avx2Arith.lean`, `Rind/X86_64/Ed25519Avx2Vec.lean`,
+  `Rind/X86_64/Ed25519Avx2Field.lean`, `Rind/X86_64/Ed25519Avx2Points.lean`,
+  and `Rind/X86_64/Ed25519Avx2Lanes.lean`: the AVX2 port's intrinsics lane by
+  lane, models of its field operations and their limbs, models of its point
+  operations with their bounds and results, and the translated field and
+  point operations, which compute their models; `Rind/X86_64/Ed25519Avx2Loop.lean`:
+  its table reads, digit additions, odd-multiple tables, loop, and `msm`;
+  `Rind/X86_64/Ed25519Avx2Words.lean`: `Fe4::new`'s and `Fe4::split`'s
+  limbs and words; `Rind/X86_64/Ed25519Avx2Msm.lean`: the wrapper
+  `edwards25519_msm`; `Rind/X86_64/Ed25519MsmDispatch.lean`: x86_64's
+  dispatch between it and `Rind/X86_64/Ed25519Msm.lean`'s loop.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
   writes a scalar's width-2, width-5, width-6, or width-8 non-adjacent form,
   for any number of words, which P-256's and P-384's ECDSA verification, the
@@ -4129,8 +4165,9 @@ beyond Lean's own.
 - `Rind/X86_64/Ed25519Sum.lean`, on both targets: that Edwards25519's and
   ristretto255's `public_mul_sum` return each point times its scalar, summed,
   in extended coordinates, over the terms of any iterator that yields them and
-  then `None` without changing state (`Yields`), through `sum_passes`'s
-  passes of `public_msm` and `edwards25519_sum`.
+  then `None` without changing state (`Yields`), on x86_64 for scalars below
+  2^255, as every `Scalar` is, through `sum_passes`'s passes of `public_msm`
+  and `edwards25519_sum`.
 - `Rind/X86_64/P256Sum.lean`, `Rind/X86_64/P384Sum.lean`, which `admin/prove`
   writes from it, and `Rind/X86_64/P521Msm.lean`, on both targets: that each
   NIST curve's `public_sum` returns each point times its scalar, summed, in

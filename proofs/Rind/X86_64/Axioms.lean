@@ -124,13 +124,15 @@ its multiply-accumulates rind's HOL Light proofs, in `Rind.X86_64.MlDsaRoutines`
 Eight-way SHA-256 compression uses the `bv_decide` compiled-checker axioms
 pinned below.
 Ed25519 verification and ECVRF-EDWARDS25519 verification take the hypothesis
-`MsmS2n`, that the CPU runs its multi-scalar multiplication over s2n-bignum's
-point routines rather than the AVX2 port, and ECVRF-EDWARDS25519 proving takes
+`MsmRuns`, that `HaveAvx2::check_ed25519_verify` answers and `Mcdt::enter`
+returns, which no axiom states: its multi-scalar multiplication is proven on
+curve25519-dalek's AVX2 port and on s2n-bignum's point routines alike, in
+`Rind.X86_64.Ed25519MsmDispatch`. ECVRF-EDWARDS25519 proving takes
 `MulAvx2`, that the AVX2 multiplication by a scalar multiplies every point.
 ristretto255-SHA512's OPRF and VOPRF take both, since its group contract
 bundles every group operation, and so does FROST(Ed25519, SHA-512), whose
 element decoding multiplies by a scalar to check the subgroup;
-FROST(ristretto255, SHA-512) takes `MsmS2n`.
+FROST(ristretto255, SHA-512) takes `MsmRuns`.
 ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
 seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
 takes them on CPUs without IFMA, and on Zen 4 for short messages, and the AEAD API above it takes the one pass
