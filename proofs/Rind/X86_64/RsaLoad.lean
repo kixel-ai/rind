@@ -252,14 +252,14 @@ theorem residual_err {T : Type} (e : error.Error) (P : core.result.Result T erro
 /-- `SigningKey::from_unsigned` returns, and a key it loads is the one its
 big-endian components are. -/
 theorem signing_key_from_unsigned_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns) (hlinux : LinuxBuild)
     (c : high.rsa.Components) :
     high.rsa.SigningKey.from_unsigned c ⦃ r => match r with
       | .Ok key => PrivKeyIs key (privV c)
       | .Err _ => True ⦄ := by
   have hP : ∀ k, MontProducts k := by
     obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
-    exact fun _ => mont_products t ht
+    exact fun _ => mont_products t ht hlinux
   unfold high.rsa.SigningKey.from_unsigned
   step with posint_from_bytes_any_spec c.n as ⟨r, hr⟩
   rcases r with n | _
@@ -316,7 +316,7 @@ theorem signing_key_from_unsigned_spec (h : Runs) (hheld : low.entry.Entry.asser
     exact residual_kfe _ _ (fun _ => trivial)
   obtain ⟨hiu, hic, hiv⟩ := hr7
   simp only [bind_ok]
-  step with rsa_private_key_new_spec h hheld hifma hfp16 p q dp dq iqmp d n e hpu hqu hdpu hdqu hiu hdu hnu
+  step with rsa_private_key_new_spec h hheld hifma p q dp dq iqmp d n e hpu hqu hdpu hdqu hiu hdu hnu
     hpc hqc hdpc hdqc hic (hP _) as ⟨r8, hr8⟩
   rcases r8 with key | _
   swap
@@ -333,7 +333,7 @@ theorem signing_key_from_unsigned_spec (h : Runs) (hheld : low.entry.Entry.asser
 `pkcs8PrivateComponents` states, and otherwise, if it loads, the key the
 decoded integers are. -/
 theorem signing_key_from_pkcs8_der_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns) (hlinux : LinuxBuild)
     (der : Slice U8) :
     high.rsa.SigningKey.from_pkcs8_der der ⦃ r => match rind.der.pkcs8PrivateComponents der.val with
       | none => ∃ e, r = .Err e
@@ -344,7 +344,7 @@ theorem signing_key_from_pkcs8_der_spec (h : Runs) (hheld : low.entry.Entry.asse
   step with rind.der.pkcs8_private_components_spec der as ⟨x, hx⟩
   rcases x with c | err
   · simp only [privateComponentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, hx]
-    apply WP.spec_mono (signing_key_from_unsigned_spec h hheld hifma hfp16 _)
+    apply WP.spec_mono (signing_key_from_unsigned_spec h hheld hifma hlinux _)
     rintro r hr key rfl
     exact hr
   · simp only [privateComponentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, hx]
@@ -380,14 +380,14 @@ private key, as `pkcs8PrivateComponents` decodes it, and otherwise, if it
 loads, the private key its integers are, with its public key the `(n, e)` it
 holds. Loading writes no encoding of the public key. -/
 theorem rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
+    (hifma : IfmaCheckReturns) (hlinux : LinuxBuild)
     (der : Slice U8) :
     high.signature.rsa.KeyPair.from_pkcs8 der ⦃ r => match rind.der.pkcs8PrivateComponents der.val with
       | none => ∃ e, r = .Err e
       | some k => ∀ kp, r = .Ok kp →
           PrivKeyIs kp.key k ∧ KeyLoaded kp.«public».key (beNat k.n) (beNat k.e) ⦄ := by
   unfold high.signature.rsa.KeyPair.from_pkcs8
-  step with signing_key_from_pkcs8_der_spec h hheld hifma hfp16 der as ⟨r, hr⟩
+  step with signing_key_from_pkcs8_der_spec h hheld hifma hlinux der as ⟨r, hr⟩
   rcases hdec : rind.der.pkcs8PrivateComponents der.val with _ | k <;> simp only [hdec] at hr ⊢
   · obtain ⟨e, rfl⟩ := hr
     simp [WP.spec_ok]
