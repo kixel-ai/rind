@@ -559,6 +559,14 @@ impl<'t, 'p: 't> TcCtx<'t, 'p> {
         }
     }
 
+    /// rind: `a` when `e` is the application `Nat.succ a`, not a literal.
+    pub(crate) fn pred_of_nat_succ_app(&mut self, e: ExprPtr<'t>) -> Option<ExprPtr<'t>> {
+        match self.read_expr(e) {
+            App { fun, arg, .. } if self.c_nat_succ() == Some(fun) => Some(arg),
+            _ => None,
+        }
+    }
+
     pub(crate) fn pred_of_nat_succ(&mut self, e: ExprPtr<'t>) -> Option<ExprPtr<'t>> {
         match self.read_expr(e) {
             App { fun, arg, .. } if self.c_nat_succ() == Some(fun) => Some(arg),

@@ -181,11 +181,35 @@ def capper():
 
 
 CAP = None
+# Runs its arguments and writes their peak resident set in KiB to the file
+# descriptor `EXTERNAL_KERNELS_RSS_FD`, then exits as they did. A process
+# carries the resident set it forked from into its own peak, so the step is
+# forked from this small interpreter, not from the script, whose audit holds
+# hundreds of megabytes.
+PEAK = """
+import os, signal, sys
+pid = os.fork()
+if pid == 0:
+    os.execvp(sys.argv[1], sys.argv[1:])
+_, status, usage = os.wait4(pid, 0)
+os.write(int(os.environ["EXTERNAL_KERNELS_RSS_FD"]), str(usage.ru_maxrss).encode())
+if os.WIFSIGNALED(status):
+    sig = os.WTERMSIG(status)
+    if sig not in (signal.SIGKILL, signal.SIGSTOP):
+        signal.signal(sig, signal.SIG_DFL)
+    os.kill(os.getpid(), sig)
+sys.exit(os.waitstatus_to_exitcode(status))
+"""
 RESOURCE = re.compile(r"has overflowed its stack|memory allocation of [0-9]+ bytes failed|out of memory", re.I)
 
 
 class ResourceLimit(Exception):
-    pass
+    """A step stopped at its cap. `kernels` names the kernels that did, so
+    a split reruns only those."""
+
+    def __init__(self, msg, kernels=()):
+        super().__init__(msg)
+        self.kernels = frozenset(kernels)
 
 
 def run(label, argv, stdin=None, stdout=None):
@@ -197,18 +221,23 @@ def run(label, argv, stdin=None, stdout=None):
     if CAP is None:
         CAP = capper()
     start = time.monotonic()
-    with tempfile.TemporaryFile() as out:
-        proc = subprocess.Popen([*CAP, *argv], stdin=stdin, stdout=stdout or out, stderr=out)
-        _, status, usage = os.wait4(proc.pid, 0)
-        proc.returncode = os.waitstatus_to_exitcode(status)
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as rss:
+        proc = subprocess.Popen(
+            [sys.executable, "-I", "-c", PEAK, *CAP, *argv],
+            stdin=stdin, stdout=stdout or out, stderr=out, pass_fds=(rss.fileno(),),
+            env={**os.environ, "EXTERNAL_KERNELS_RSS_FD": str(rss.fileno())},
+        )
+        returncode = proc.wait()
         out.seek(0)
         text = out.read().decode(errors="replace")
-    log(f"{label}: exit {proc.returncode}, {time.monotonic() - start:.1f} s, {usage.ru_maxrss} KiB peak RSS")
+        rss.seek(0)
+        peak = rss.read().decode().strip() or "?"
+    log(f"{label}: exit {returncode}, {time.monotonic() - start:.1f} s, {peak} KiB peak RSS")
     # A cgroup at its cap kills with SIGKILL, which nothing else here sends.
-    if proc.returncode == -9 or (proc.returncode != 0 and RESOURCE.search(text)):
+    if returncode == -9 or (returncode != 0 and RESOURCE.search(text)):
         what = "a stack overflow" if "overflowed its stack" in text else f"the {memory_cap()[0]} memory cap"
         raise ResourceLimit(f"{label} stopped at {what}")
-    return proc.returncode, text
+    return returncode, text
 
 
 def export(modules, roots, path):
@@ -363,6 +392,9 @@ CON_RON_DECLINED = re.compile(r"^con-ron: declined: .*$", re.M)
 CON_RON_REJECTED = re.compile(r"^con-ron: rejected: .*\[at \w+ (\S+),", re.M)
 
 
+KERNELS = frozenset({"nanoda_bin", "con-ron"})
+
+
 def batch_size():
     text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_BATCH") or "2000"
     if not text.isdigit() or int(text) < 1:
@@ -381,51 +413,67 @@ class Group:
     def check(self, modules, roots, label):
         """Exports `roots` in batches of at most the batch size and checks
         each through both kernels, splitting a batch in two whenever a kernel
-        reaches a resource limit on it, down to a single root."""
+        reaches a resource limit on it, down to a single root. The other
+        kernel still checks that batch whole, and the halves rerun only the
+        kernel that stopped."""
         size = batch_size()
         for k in range(0, len(roots), size):
-            self.batch(modules, roots[k : k + size], f"{label}.{k // size}" if len(roots) > size else label)
+            self.batch(modules, roots[k : k + size], f"{label}.{k // size}" if len(roots) > size else label, KERNELS)
 
-    def batch(self, modules, roots, label):
+    def batch(self, modules, roots, label, which):
         self.exports += 1
         try:
             files = export(modules, roots, self.group.with_suffix(f".{label}.ndjson"))
         except ResourceLimit as e:
-            return self.limit(modules, roots, label, e)
+            return self.limit(modules, roots, label, e, which)
         try:
             for path in files:
                 declared, axioms = audit(path)
                 self.declared |= declared
                 self.axioms |= axioms
                 try:
-                    self.kernels(path, axioms)
+                    self.kernels(path, axioms, which)
                 except ResourceLimit as e:
-                    return self.limit(modules, roots, label, e)
+                    return self.limit(modules, roots, label, e, e.kernels)
         finally:
             for path in files:
                 path.unlink(missing_ok=True)
 
-    def limit(self, modules, roots, label, e):
+    def limit(self, modules, roots, label, e, which):
         if len(roots) == 1:
             self.failures.append(f"group {self.group.stem}: resource limit: {e}, on the single root {roots[0]}")
             return
         log(f"group {self.group.stem}: {e}; splitting its {len(roots)} roots in two")
         half = len(roots) // 2
-        self.batch(modules, roots[:half], f"{label}a")
-        self.batch(modules, roots[half:], f"{label}b")
+        self.batch(modules, roots[:half], f"{label}a", which)
+        self.batch(modules, roots[half:], f"{label}b", which)
 
-    def kernels(self, path, axioms):
-        status, text = nanoda(path, axioms, path.name)
-        if status != 0 or not NANODA_OK.search(text):
-            sys.stderr.write(text[-4000:])
-            self.failures.append(f"nanoda_bin did not accept {path.name}")
-        if axioms - STANDARD and not self.con_ron_custom:
-            log(f"group {self.group.stem}: con-ron skipped {path.name}, which needs axioms beyond Lean's own that it declines")
-            return
-        status, text = con_ron(path, path.name)
-        if status != 0 or not CON_RON_OK.search(text):
-            sys.stderr.write(text[-4000:])
-            self.failures.append(f"con-ron did not accept {path.name}")
+    def kernels(self, path, axioms, which):
+        """Runs each kernel in `which` on the export `path`, both even when
+        the first stops at a resource limit, then raises one `ResourceLimit`
+        naming every kernel that stopped."""
+        stopped = []
+        if "nanoda_bin" in which:
+            try:
+                status, text = nanoda(path, axioms, path.name)
+                if status != 0 or not NANODA_OK.search(text):
+                    sys.stderr.write(text[-4000:])
+                    self.failures.append(f"nanoda_bin did not accept {path.name}")
+            except ResourceLimit as e:
+                stopped.append(("nanoda_bin", e))
+        if "con-ron" in which:
+            if axioms - STANDARD and not self.con_ron_custom:
+                log(f"group {self.group.stem}: con-ron skipped {path.name}, which needs axioms beyond Lean's own that it declines")
+            else:
+                try:
+                    status, text = con_ron(path, path.name)
+                    if status != 0 or not CON_RON_OK.search(text):
+                        sys.stderr.write(text[-4000:])
+                        self.failures.append(f"con-ron did not accept {path.name}")
+                except ResourceLimit as e:
+                    stopped.append(("con-ron", e))
+        if stopped:
+            raise ResourceLimit("; ".join(str(e) for _, e in stopped), [k for k, _ in stopped])
 
 
 def check_group(group, allowed, con_ron_custom):

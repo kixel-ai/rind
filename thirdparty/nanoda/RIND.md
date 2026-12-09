@@ -19,8 +19,9 @@ and passes a 64 MiB stack. `con-ron` comes from rind's fork in `thirdparty/con-r
 
 Base: `7aa17cf6d5aca6a298db935f5a317076db2d1e25`
 
-Every file here is upstream's at that commit, unchanged, except this one.
-`admin/prove lean` checks that, through `admin/upstream nanoda`.
+Every file here is upstream's at that commit, unchanged, except this one and
+the files below. `admin/prove lean` checks that, through
+`admin/upstream nanoda`.
 
 ## Moving the base
 
@@ -34,5 +35,21 @@ cap, delete the fork and call the toolchain's binary.
 
 ## Changed files
 
-Each bullet names one file. There are none: the patch over the toolchain's
-0.4.17 is upstream's, carried by this base.
+Each bullet names one file. The stack setting and the stop on proofs of
+different types are upstream's, carried by this base; the change below is
+rind's.
+
+- `src/tc.rs` - `def_eq_succ_closed`, which `delta_try_nat` tries first on
+  two closed terms when exactly one is `Nat.succ a`: it takes the other to
+  weak head normal form, answers false when that is zero, and compares `a`
+  with `k` when it is the literal `k + 1`. Upstream instead reduces
+  `Nat.succ a` to a numeral, and on
+  `rind.x86_64.mulx4x.sub_ok` (`proofs/Rind/X86_64/Mulx4xTail.lean`) `a` is
+  `Nat.add` unfolded to `Nat.rec` over a literal near 2^63, which it peels
+  one successor at a time: it overflows a 64 MiB stack in 13 s, and a
+  1 GiB one reaches the 8 GB cap. Patched, that declaration's export checks
+  in 7 s and 0.2 GB. Both answers are the kernel's own, since zero is never a
+  successor and `Nat.succ` is injective.
+- `src/expr.rs` - `pred_of_nat_succ_app`, the `Nat.succ` application case of
+  `pred_of_nat_succ` without its literal case, which `def_eq_succ_closed`
+  uses to tell a successor from a literal.

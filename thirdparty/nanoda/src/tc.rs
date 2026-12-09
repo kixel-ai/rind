@@ -1307,11 +1307,39 @@ impl<'x, 't: 'x, 'p: 't> TypeChecker<'x, 't, 'p> {
         None
     }
 
+    /// rind: when one side is `Nat.succ a` and the other is not, compare
+    /// the other's weak head normal form first. Zero is never a successor,
+    /// and a literal `k + 1` is `Nat.succ` of `k`, so `a` is compared with
+    /// `k` instead of being reduced: reducing `Nat.succ a` first takes `a`
+    /// to a numeral, which for `a` an unfolded `Nat.add` on a large literal
+    /// (`Nat.rec` peeling one successor at a time) never finishes.
+    fn def_eq_succ_closed(&mut self, x: ExprPtr<'t>, y: ExprPtr<'t>) -> Option<bool> {
+        let (succ, other) = match (self.ctx.pred_of_nat_succ_app(x), self.ctx.pred_of_nat_succ_app(y)) {
+            (Some(_), Some(_)) | (None, None) => return None,
+            (Some(a), None) => (a, y),
+            (None, Some(a)) => (a, x),
+        };
+        let other = self.whnf(other);
+        if self.ctx.is_nat_zero(other) {
+            return Some(false)
+        }
+        match self.ctx.read_expr(other) {
+            NatLit { .. } => {
+                let k = self.ctx.pred_of_nat_succ(other)?;
+                Some(self.def_eq(succ, k))
+            }
+            _ => None,
+        }
+    }
+
     fn delta_try_nat(&mut self, x: ExprPtr<'t>, y: ExprPtr<'t>) -> Option<DeltaResult<'t>> {
         if let Some(short) = self.def_eq_nat(x, y) {
             return Some(DeltaResult::FoundEqResult(short))
         }
         if (!self.ctx.has_fvars(x) && !self.ctx.has_fvars(y)) || self.ctx.eager_mode {
+            if let Some(short) = self.def_eq_succ_closed(x, y) {
+                return Some(DeltaResult::FoundEqResult(short))
+            }
             if let Some(xprime) = self.try_reduce_nat(x) {
                 return Some(DeltaResult::FoundEqResult(self.def_eq(xprime, y)))
             } else if let Some(yprime) = self.try_reduce_nat(y) {
