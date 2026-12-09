@@ -196,7 +196,15 @@ copyright = [
   "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation",
   "Copyright (c) 2022-2023 HACL* Contributors",
 ]
-files = ["proofs/Rind/Vale.lean"]
+# proofs/Rind/X86_64/ValeAesGcm.lean quotes Vale's AES-GCM procedures.
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean"]
+
+[[source]]
+# The SAW and NSym SHA-512 excerpts the docstrings quote from
+# aws-lc-verification, whose NOTICE gives this line.
+license = "Apache-2.0"
+copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
+files = ["proofs/Rind/X86_64/AwsLc.lean", "proofs/Rind/Aarch64/AwsLc.lean"]
 
 [[source]]
 license = "ISC"
@@ -519,6 +527,7 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2020-2022 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/verified-garbage/RindIsa/AArch64/AesGcm8x192.lean",
   "rind/src/low/aarch64/aws_lc/aesv8_gcm_8x_dec_192.*.s",
   "rind/src/low/aarch64/aws_lc/aesv8_gcm_8x_enc_192.*.s",
 ]
