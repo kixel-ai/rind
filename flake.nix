@@ -671,6 +671,36 @@
                 license = pkgs.lib.licenses.asl20;
               };
             };
+
+          # con-ron, vendored in `thirdparty/con-ron` at upstream's master.
+          # The Lean toolchain's bundled `con-ron` predates upstream's 2^62
+          # loop fuel and exhausts its fuel on a rind declaration. See
+          # UPSTREAM.md, "con-ron". Built like `nanoda`, with its default
+          # allocator; only the `con-ron` crate's binaries, and no tests,
+          # which upstream's CI runs and whose harness reads the Aeneas
+          # submodule the fork leaves out.
+          con-ron =
+            let
+              rustPlatform = pkgs.makeRustPlatform {
+                cargo = rust-stable.minimal;
+                rustc = rust-stable.minimal;
+              };
+            in
+            rustPlatform.buildRustPackage {
+              pname = "con-ron";
+              version = "0.1.0";
+              src = ./thirdparty/con-ron;
+              cargoLock.lockFile = ./thirdparty/con-ron/Cargo.lock;
+              cargoBuildFlags = [
+                "-p"
+                "con-ron"
+              ];
+              doCheck = false;
+              meta = {
+                description = "Lean 4 checker in Rust verified against con-leche, rind's fork of con-ron";
+                license = pkgs.lib.licenses.asl20;
+              };
+            };
         in
         {
           devShells = {
@@ -893,6 +923,8 @@
             # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
             # `RIND_NANODA_BIN` is this fork's `nanoda_bin`: the toolchain's
             # copy is 0.4.17, and `admin/external-kernels` refuses it.
+            # `RIND_CON_RON_BIN` is the `con-ron` fork's binary, which
+            # `admin/external-kernels` runs in place of the toolchain's.
             # On macOS it translates and builds the Lean proofs but runs no
             # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
             # tools there, since it uses their `sed -i`, `realpath -e`, and
@@ -902,6 +934,7 @@
               packages = [
                 aeneas
                 nanoda
+                con-ron
                 pkgs.elan
                 pkgs.git
                 pkgs.curl
@@ -917,6 +950,7 @@
               ];
               DALEK_AENEAS = "${aeneas-dalek}/bin";
               RIND_NANODA_BIN = "${nanoda}/bin/nanoda_bin";
+              RIND_CON_RON_BIN = "${con-ron}/bin/con-ron";
             };
 
             # `just ci` runs `admin/ct-vartime` in it: llvm-objdump, and the

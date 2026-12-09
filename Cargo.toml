@@ -30,9 +30,10 @@ members = [
   "admin/wasm-fixture"
 ]
 # Vendored upstream forks. Members take blind-rsa-signatures as a path
-# dependency. nanoda is the Lean kernel admin/external-kernels builds, not a
-# member, and its lockfile is not this workspace's. See UPSTREAM.md, "nanoda".
-exclude = ["thirdparty/blind-rsa-signatures", "thirdparty/nanoda"]
+# dependency. nanoda and con-ron are the Lean kernels admin/external-kernels
+# builds, not members, and their lockfiles are not this workspace's. See
+# UPSTREAM.md, "nanoda" and "con-ron".
+exclude = ["thirdparty/blind-rsa-signatures", "thirdparty/nanoda", "thirdparty/con-ron"]
 
 [workspace.package]
 rust-version = "1.90"

@@ -9,8 +9,10 @@
 # quest `quest/m2/confidence/external-lean-kernels.md` describes.
 # `nanoda_bin` is rind's fork in `thirdparty/nanoda` (0.4.33), not the
 # toolchain's 0.4.17: that one gives each worker Rust's 2 MiB stack and
-# unfolds proofs of different propositions. `con-ron` is the toolchain's, a
-# kernel in Rust verified with Aeneas. For each group it
+# unfolds proofs of different propositions. `con-ron`, a kernel in Rust
+# verified with Aeneas, is rind's fork in `thirdparty/con-ron` (upstream's
+# master), not the toolchain's: that one predates upstream's 2^62 loop fuel
+# and exhausts its fuel on a rind declaration. For each group it
 # exports the group's roots with `leanexport`, which writes them and every
 # declaration they reach, in Mathlib and Aeneas too, then fails unless:
 # - the export holds every declaration the group names;
@@ -33,7 +35,7 @@
 # same export without the rejected declaration passes, since `nanoda_bin`
 # panics without naming it. It then prints `con-ron-custom-axioms: checked`
 # if `con-ron` accepts the proof from the axiom and rejects the ill-typed
-# theorem, or `declined` if it declines both, as the bundled one does.
+# theorem, or `declined` if it declines both, as upstream's still does.
 #
 # Each group's roots export in batches of at most
 # `RIND_PROVE_EXTERNAL_KERNELS_BATCH` (default 2000), and a batch on which a
@@ -51,11 +53,12 @@
 # time and peak resident set on stderr. Exits 0 when every check passes and
 # 1 when one fails.
 #
-# `RIND_NANODA_BIN` names the fork's binary. The `prove` dev shell sets it.
-# Without it, this builds `thirdparty/nanoda` with `cargo +1.98.1`. The
-# toolchain's `nanoda_bin` is never used: after `lean --print-prefix` this
-# prepends that toolchain's `bin` to `PATH`, which would shadow a fork left
-# on `PATH`.
+# `RIND_NANODA_BIN` and `RIND_CON_RON_BIN` name the forks' binaries. The
+# `prove` dev shell sets them. Without one, this builds its fork, in
+# `thirdparty/nanoda` or `thirdparty/con-ron`, with `cargo +1.98.1`. The
+# toolchain's `nanoda_bin` and `con-ron` are never used: after
+# `lean --print-prefix` this prepends that toolchain's `bin` to `PATH`,
+# which would shadow a fork left on `PATH`.
 
 import json, os, pathlib, re, subprocess, sys, tempfile, time
 
@@ -279,28 +282,53 @@ def require_nanoda(path):
     return path
 
 
+def build_fork(fork, binary, package):
+    """Builds `binary` of the vendored `thirdparty/<fork>` into `.tmp/<fork>`
+    unless it is there, and returns its path."""
+    dest = ROOT / ".tmp" / fork
+    path = dest / "release" / binary
+    if not path.is_file():
+        log(f"building thirdparty/{fork}")
+        cmd = [
+            "cargo", "+1.98.1", "build", "--release", "--locked", "-p", package, "--bin", binary,
+            "--manifest-path", str(ROOT / "thirdparty" / fork / "Cargo.toml"),
+            "--target-dir", str(dest),
+        ]
+        if subprocess.run(cmd).returncode != 0:
+            raise SystemExit(f"external-kernels: cargo build of thirdparty/{fork} failed")
+    return str(path)
+
+
 def nanoda_binary():
     """The fork's binary. `RIND_NANODA_BIN` is the `prove` shell's; otherwise
     build the vendored tree. Resolved before the toolchain's `bin` is put on
     `PATH`, so the toolchain's 0.4.17 cannot be the one that runs."""
-    env = os.environ.get("RIND_NANODA_BIN")
-    if env:
-        return require_nanoda(env)
-    dest = ROOT / ".tmp" / "nanoda"
-    binary = dest / "release" / "nanoda_bin"
-    if not binary.is_file():
-        log("building thirdparty/nanoda")
-        cmd = [
-            "cargo", "+1.98.1", "build", "--release", "--locked", "--bin", "nanoda_bin",
-            "--manifest-path", str(ROOT / "thirdparty" / "nanoda" / "Cargo.toml"),
-            "--target-dir", str(dest),
-        ]
-        if subprocess.run(cmd).returncode != 0:
-            raise SystemExit("external-kernels: cargo build of thirdparty/nanoda failed")
-    return require_nanoda(str(binary))
+    return require_nanoda(os.environ.get("RIND_NANODA_BIN") or build_fork("nanoda", "nanoda_bin", "nanoda_lib"))
+
+
+def require_con_ron(path):
+    """`path` is upstream's newer `con-ron`, whose help names `.olean`
+    input; the toolchain's opens with its usage line instead."""
+    proc = subprocess.run([path, "--help"], capture_output=True, text=True)
+    first = proc.stdout.splitlines()[:1]
+    if proc.returncode != 0 or first != [CON_RON_HELP]:
+        got = first[0] if first else (proc.stderr.strip() or f"exit {proc.returncode}")
+        raise SystemExit(f"external-kernels: {path} begins its help with {got!r}, not con-ron's from thirdparty/con-ron")
+    return path
+
+
+CON_RON_HELP = "Check Lean declarations from a lean4export file or from .olean modules."
+
+
+def con_ron_binary():
+    """The fork's `con-ron`: `RIND_CON_RON_BIN`, the `prove` shell's, or a
+    build of the vendored tree, resolved before the toolchain's `bin` is put
+    on `PATH`."""
+    return require_con_ron(os.environ.get("RIND_CON_RON_BIN") or build_fork("con-ron", "con-ron", "con-ron"))
 
 
 NANODA_BIN = None
+CON_RON_BIN = None
 
 
 def nanoda(path, permitted, label):
@@ -321,7 +349,7 @@ def nanoda(path, permitted, label):
 
 
 def con_ron(path, label):
-    return run(f"con-ron {label}", ["con-ron", "--verified", f"--jobs={jobs()}", str(path)])
+    return run(f"con-ron {label}", [CON_RON_BIN, "--verified", f"--jobs={jobs()}", str(path)])
 
 
 # 0.4.33 prints this only when checking and pretty-printing both succeeded
@@ -506,8 +534,9 @@ def fixtures(dir):
 
 
 def main():
-    global NANODA_BIN
+    global NANODA_BIN, CON_RON_BIN
     NANODA_BIN = nanoda_binary()
+    CON_RON_BIN = con_ron_binary()
     toolchain = subprocess.run(["lean", "--print-prefix"], check=True, capture_output=True, text=True).stdout.strip()
     # `leanexport` runs the `lean` on PATH, which must be this toolchain's.
     os.environ["PATH"] = f"{toolchain}/bin:{os.environ['PATH']}"

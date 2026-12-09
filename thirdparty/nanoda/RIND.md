@@ -15,7 +15,7 @@ instead of unfolding them.
 
 The `prove` dev shell builds this tree. `admin/external-kernels` calls that
 binary, not the one on `PATH` after the toolchain's directory is prepended,
-and passes a 64 MiB stack. `con-ron` stays the toolchain's.
+and passes a 64 MiB stack. `con-ron` comes from rind's fork in `thirdparty/con-ron`.
 
 Base: `7aa17cf6d5aca6a298db935f5a317076db2d1e25`
 

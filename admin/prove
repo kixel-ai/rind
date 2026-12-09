@@ -1321,13 +1321,13 @@ PY
 }
 
 # Re-checks the declarations the replay wrote for each of its groups through
-# `nanoda_bin` from the fork in `thirdparty/nanoda` and the toolchain's
-# `con-ron`, with an audit of the axioms they rest on, as
+# `nanoda_bin` from the fork in `thirdparty/nanoda` and `con-ron` from the
+# fork in `thirdparty/con-ron`, with an audit of the axioms they rest on, as
 # `admin/external-kernels` describes, each step under its memory cap. First
 # its fixtures check that both kernels reject
 # `proofs/KernelReplayFixture.lean`'s theorem, that `nanoda_bin` checks
-# proofs from an allowed axiom, and whether `con-ron` does too: the bundled
-# one declines any axiom beyond Lean's own, so it checks only the groups
+# proofs from an allowed axiom, and whether `con-ron` does too: upstream's
+# still declines any axiom beyond Lean's own, so it checks only the groups
 # that need none. `nanoda_bin` checks every group. From `proofs/`, after
 # `kernel_replay` wrote the groups.
 external_kernels() {
@@ -4016,24 +4016,26 @@ rind_isa
 # asks of it, and `dalek` checks below. So `lean`'s key hashes those, that pin
 # and those features, `dalek`'s scripts, this whole script, whose top-level
 # code runs the check, its vector programs, the kernel replay and external
-# kernels, and the nanoda fork they call, with the `prove` dev shell,
-# which holds the Lean toolchain's installer, Aeneas, and that fork's
-# `nanoda_bin`; `proofs/` pins the toolchain and Mathlib.
+# kernels, and the nanoda and con-ron forks they call, with the `prove` dev
+# shell, which holds the Lean toolchain's installer, Aeneas, and those
+# forks' binaries; `proofs/` pins the toolchain and Mathlib.
 {
     sed -n '/^name = "curve25519-dalek"$/,/^$/p' Cargo.lock
     grep '^curve25519-dalek = ' rind/Cargo.toml
 } >"$out/dalek.lock"
 # A host that skipped the vectors has no key to save.
 if [[ ${#skipped[@]} -eq 0 ]]; then
-    result_shell=prove result_key lean admin/prove admin/lean-modules admin/spec-tests/check-core-models admin/kernel-replay.lean admin/external-kernels thirdparty/nanoda admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/lean-modules admin/spec-tests/check-core-models admin/kernel-replay.lean admin/external-kernels thirdparty/nanoda thirdparty/con-ron admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
 
-# `kernel_replay` re-checks every group with the nanoda fork. Fail before the
-# build if that tree is not the base its RIND.md names.
+# `kernel_replay` re-checks every group with the nanoda and con-ron forks.
+# Fail before the build if either tree is not the base its RIND.md names,
+# with the changes it lists.
 fork_unchanged thirdparty/nanoda nanoda
+fork_unchanged thirdparty/con-ron con-ron
 dalek
 hold lake
 cd proofs
