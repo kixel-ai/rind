@@ -27,9 +27,9 @@ DECL = re.compile(rf"(?<![\w.])(?:def|abbrev)\s+({IDENT})")
 # as U8.Insts, Shared0Slice.Insts, or Mut1A.Insts. A rind type's receiver keeps
 # its crate path, such as high.<...>.Insts, so any unqualified receiver of a
 # core trait implementation is a standard-library model. The exception is a
-# function item passed as a value, whose FnOnce impl Aeneas names after a type
-# parameter P; rind applies such items directly instead (UPSTREAM.md, "Aeneas
-# names a function item's impl after a type parameter").
+# rind function item passed as a value, whose FnOnce impl Aeneas names after a
+# type parameter P (UPSTREAM.md, "Aeneas names a function item's impl after a
+# type parameter"); a hand model of one is refused with that advice.
 CORE_IMPL = re.compile(r"^(?:[\w']+|«[^»]+»)\.Insts\.Core")
 FN_ITEM = re.compile(r"^P\.Insts\.CoreOpsFunction")
 # Suppress strings and both kinds of comments, including nested doc comments,
@@ -87,8 +87,8 @@ def coverage():
         ]
         if fn_items := [name for name in local if FN_ITEM.match(name)]:
             raise SystemExit(
-                f"{path}: apply these function items directly, not as values, so Aeneas "
-                f"translates the call (UPSTREAM.md): {fn_items}"
+                f"{path}: apply these function items directly instead of modelling their "
+                f"FnOnce impls (UPSTREAM.md): {fn_items}"
             )
         if local or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
             raise SystemExit(f"{path}: place the standard-library models in Rind.Core: {local}")
