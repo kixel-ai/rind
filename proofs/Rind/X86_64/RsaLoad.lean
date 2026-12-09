@@ -14,8 +14,8 @@ DER decodes, as `Rind.Der.Keys`'s `pkcs8PrivateComponents` states, which
 accepts only DER's encoding of a two-prime `RSAPrivateKey` of nonnegative
 integers in a PKCS#8 container, v1 (RFC 5208's) or v2 (RFC 5958's
 `OneAsymmetricKey`) without its public-key field, naming `rsaEncryption`,
-`id-RSAES-OAEP`, or `id-ea-rsa` with `NULL` parameters, and
-otherwise, if it loads, the key those integers are, read big-endian at any
+`id-RSAES-OAEP`, or `id-ea-rsa` with `NULL` parameters, its `attributes`
+opaque octets under their tag and length, and otherwise, if it loads, the key those integers are, read big-endian at any
 length: a private key `RsaPrivateKey::new` loaded from them, which
 `rsa_private_key_new_spec` states, with them meeting RFC 8017's relations,
 and its public key the `(n, e)` it holds. Loading builds no encoding of the

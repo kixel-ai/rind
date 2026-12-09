@@ -3614,7 +3614,8 @@ translating extract_armv7
 # build with, here on x86_64: the hashes, down to the SHA-2 block functions in
 # `low::generic`, the Keccak-f, and RSA verification, down to
 # `low::generic`'s word routines and Montgomery products, with the signature
-# API's `Buffer`, which the parked RSA proofs' `SignatureBuffer.lean` models. `proofs/Rind/Portable/Compare.lean`
+# API's `Buffer`, which the portable copy of `SignatureBuffer.lean` models.
+# `proofs/Rind/Portable/Compare.lean`
 # models its constant-time compares, which read through raw pointers and
 # `black_box`. The error type and `into_public`, which the other targets reach
 # through their curves, are start points of their own here.

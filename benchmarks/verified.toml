@@ -890,7 +890,7 @@ operations = ["rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-verify"]
 arch = "x86_64"
 cpu = ["bmi2", "adx"]
 status = "partial"
-note = "the timed PublicKey::new also writes the key's PKCS#1 encoding through to_pkcs1_der, which no proof covers yet"
+note = "results so far were timed while PublicKey::new also wrote the key's PKCS#1 encoding through to_pkcs1_der, which no proof covers; it now encodes on first use, and an entry for results measured since then replaces this one"
 proof = "rind's Lean proof, through Aeneas, of its RSA-2048 PKCS#1 v1.5 and PSS verification against RFC 8017, the key's PKCS#1 decoding and its Montgomery arithmetic included"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaVerify.lean"
 
