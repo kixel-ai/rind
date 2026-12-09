@@ -21,7 +21,8 @@ opaque octets under their tag and length. Otherwise each, if it loads, holds
 the key pair those integers are, read big-endian at any length
 (`RsaKeyPairOf`): a private key `RsaPrivateKey::new` loaded from them, which
 `rsa_private_key_new_spec` states, with them meeting RFC 8017's relations,
-and its own public key, the `(n, e)` it holds. Loading builds no encoding of
+and its own public key, the `(n, e)` it holds, which meets `KeyOk` with `e`
+in at most eight bytes. Loading builds no encoding of
 the public key: `PublicKey::from_key` leaves its PKCS#1 encoding to its first
 use. The key pairs are those `RsaDispatch.lean`'s signing theorems take.
 
@@ -168,7 +169,8 @@ def privV (c : high.rsa.Components) : rind.der.RsaPrivV :=
 
 /-- `key` is the private key whose big-endian integers `k` holds: it meets
 `PrivKeyInv`, which the private operation takes, holds them, works at the
-wider prime's width, and they meet RFC 8017's relations, `CrtRelations`. -/
+wider prime's width, they meet RFC 8017's relations, `CrtRelations`, and
+the public key `(n, e)` meets `KeyOk` with `e` in at most eight bytes. -/
 def PrivKeyIs (key : mid.rsa_priv.RsaPrivateKey) (k : rind.der.RsaPrivV) : Prop :=
   PrivKeyInv key ∧ wordsNat (lowWords key.public.nInt key.public.nInt.used) = beNat k.n ∧
     key.public.e.val = beNat k.e ∧
@@ -179,7 +181,23 @@ def PrivKeyIs (key : mid.rsa_priv.RsaPrivateKey) (k : rind.der.RsaPrivV) : Prop 
     wordsNat (lowWords key.iqmp key.p.used) = beNat k.qi ∧
     key.p.used.val = keyWords (beNat k.p) (beNat k.q) ∧
     CrtRelations (beNat k.n) (beNat k.p) (beNat k.q) (beNat k.d) (beNat k.dp) (beNat k.dq) (beNat k.qi)
-      (beNat k.e)
+      (beNat k.e) ∧
+    k.e.length ≤ 8 ∧ KeyOk (beNat k.n) (beNat k.e)
+
+/-- A private key meeting `PrivKeyInv` whose modulus and exponent are `N`
+and `E` has the public key `(N, E)`. -/
+theorem public_loaded {key : mid.rsa_priv.RsaPrivateKey} {N E : Nat} (hinv : PrivKeyInv key)
+    (hn : wordsNat (lowWords key.public.nInt key.public.nInt.used) = N) (he : key.public.e.val = E) :
+    KeyLoaded key.public N E := by
+  have hpub := hinv.1
+  refine ⟨hpub, hn, he, ?_⟩
+  obtain ⟨h2, hk128, hodd, -, -, -, -, -, -, htight, -⟩ := hpub
+  rw [← hn]
+  apply used_of_tight
+  · omega
+  · have := wordsNat_lt' (lowWords key.public.nInt key.public.nInt.used)
+    rwa [lowWords_length _ (by simpa using hk128)] at this
+  · exact Or.inr htight
 
 theorem eight_mul_64 : 8 * (64#usize : Usize).val ≤ Usize.max := by
   scalar_tac
@@ -278,12 +296,14 @@ theorem signing_key_from_unsigned_spec (h : Runs) (hheld : low.entry.Entry.asser
   · simp only [bind_ok]
     exact residual_err _ _ (fun _ => trivial)
   simp only [bind_ok, WP.spec_ok]
-  obtain ⟨hinv, hn, he', hpw, hp, hq, hd, hdp, hdq, hi, hcrt⟩ := hr8
+  obtain ⟨hinv, hn, he', hpw, hp, hq, hd, hdp, hdq, hi, hcrt, he33⟩ := hr8
+  have hpub : KeyLoaded key.public (beNat c.n.val) (beNat c.e.val) :=
+    public_loaded hinv (hn.trans hnv) (by rw [he', hev])
   simp only [privV]
   rw [hpv, hqv, hdv, hdpv, hdqv, hiv, hnv, hev] at hcrt
   rw [hpv, hqv] at hpw
   refine ⟨hinv, hn.trans hnv, by rw [he', hev], hp.trans hpv, hq.trans hqv, hd.trans hdv, hdp.trans hdpv,
-    hdq.trans hdqv, hi.trans hiv, hpw, hcrt⟩
+    hdq.trans hdqv, hi.trans hiv, hpw, hcrt, he, hpub.keyOk (by rw [← hev]; exact he33)⟩
 
 /-- `SigningKey::from_components`: refused if `n` or `e` has a leading zero
 byte, and otherwise, if it loads, the key its big-endian components are,
@@ -398,28 +418,16 @@ theorem rsa_public_key_clone_spec (k : mid.rsa_pub.RsaPublicKey) :
   cases k
   simp_all [lift, core.clone.impls.CloneUsize.clone, core.clone.impls.CloneU64.clone, WP.spec_ok]
 
-/-- The public key of a key that `PrivKeyIs` the integers `k` is `(n, e)`. -/
-theorem public_of_priv {key : mid.rsa_priv.RsaPrivateKey} {k : rind.der.RsaPrivV} (hk : PrivKeyIs key k) :
-    KeyLoaded key.public (beNat k.n) (beNat k.e) := by
-  obtain ⟨hinv, hn, he, -⟩ := hk
-  have hpub := hinv.1
-  refine ⟨hpub, hn, he, ?_⟩
-  obtain ⟨h2, hk128, hodd, -, -, -, -, -, -, htight, -⟩ := hpub
-  rw [← hn]
-  apply used_of_tight
-  · omega
-  · have := wordsNat_lt' (lowWords key.public.nInt key.public.nInt.used)
-    rwa [lowWords_length _ (by simpa using hk128)] at this
-  · exact Or.inr htight
-
-/-- The integers of `k`, as `RsaKeyPairOf` takes them. -/
+/-- `kp` is the key pair of the integers of `k`, as `RsaKeyPairOf` takes
+them, whose public key `(n, e)` meets `KeyOk` with `e` in at most eight
+bytes. -/
 abbrev RsaKeyPairOfV (kp : high.signature.rsa.KeyPair) (k : rind.der.RsaPrivV) : Prop :=
   RsaKeyPairOf kp (beNat k.n) (beNat k.e) (beNat k.d) (beNat k.p) (beNat k.q) (beNat k.dp) (beNat k.dq)
-    (beNat k.qi)
+    (beNat k.qi) ∧ k.e.length ≤ 8 ∧ KeyOk (beNat k.n) (beNat k.e)
 
 /-- `KeyPair::new` of a key that `PrivKeyIs` the integers `k` returns the key
-pair of them, with its own public key. It writes no encoding of the public
-key. -/
+pair of them, with its own public key, which meets `KeyOk`. It writes no
+encoding of the public key. -/
 theorem rsa_key_pair_new_spec (h : Runs) (key : high.rsa.SigningKey) (k : rind.der.RsaPrivV)
     (hk : PrivKeyIs key k) :
     high.signature.rsa.KeyPair.new key ⦃ r => ∀ kp, r = .Ok kp → RsaKeyPairOfV kp k ⦄ := by
@@ -431,13 +439,13 @@ theorem rsa_key_pair_new_spec (h : Runs) (key : high.rsa.SigningKey) (k : rind.d
   rintro kp hkp
   simp only [core.result.Result.Ok.injEq] at hkp
   subst hkp hpk
-  have hpub := public_of_priv hk
-  obtain ⟨hinv, -, -, hp, hq, hd, hdp, hdq, hi, hpw, hcrt⟩ := hk
-  exact ⟨hinv, rfl, hpub, hd, hp, hq, hdp, hdq, hi, hpw, hcrt⟩
+  obtain ⟨hinv, hn, he, hp, hq, hd, hdp, hdq, hi, hpw, hcrt, hl, hok⟩ := hk
+  exact ⟨⟨hinv, rfl, public_loaded hinv hn he, hd, hp, hq, hdp, hdq, hi, hpw, hcrt⟩, hl, hok⟩
 
 /-- What a key-pair loader returns for `der`, whose integers `decode` reads:
 refused if it does not decode, and otherwise, if it loads, the key pair of
-those integers (`RsaKeyPairOf`), with its own public key. -/
+those integers (`RsaKeyPairOf`), with its own public key `(n, e)`, which
+meets `KeyOk` with `e` in at most eight bytes. -/
 def KeyPairLoad (decode : List U8 → Option rind.der.RsaPrivV) (der : List U8)
     (r : core.result.Result high.signature.rsa.KeyPair error.Error) : Prop :=
   match decode der with
@@ -491,14 +499,15 @@ theorem rsa_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_
 
 /-- `KeyPair::from_components(&KeyPairComponents { .. })`: a key pair it
 returns holds the two-prime RSA private key its big-endian integers are,
-which meet RFC 8017's relations but for the primes' primality, given
+which meet RFC 8017's relations but for the primes' primality, and its
+public key `(n, e)` meets `KeyOk` with `e` in at most eight bytes, given
 Montgomery products at the wider prime's width. -/
 theorem rsa_key_pair_from_components_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hifma : IfmaCheckReturns)
     (n e d p q dp dq qi : Slice U8) (hP : MontProducts (keyWords (beNat p.val) (beNat q.val))) :
     high.signature.rsa.KeyPair.from_components n e d p q dp dq qi ⦃ r => ∀ kp, r = .Ok kp →
       RsaKeyPairOf kp (beNat n.val) (beNat e.val) (beNat d.val) (beNat p.val) (beNat q.val) (beNat dp.val)
-        (beNat dq.val) (beNat qi.val) ⦄ := by
+        (beNat dq.val) (beNat qi.val) ∧ e.length ≤ 8 ∧ KeyOk (beNat n.val) (beNat e.val) ⦄ := by
   unfold high.signature.rsa.KeyPair.from_components
   step with signing_key_from_components_spec h hheld hifma { n, e, d, p, q, dp, dq, qi } hP as ⟨r, hr⟩
   rcases r with key | err

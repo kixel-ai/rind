@@ -3816,7 +3816,8 @@ or `privateComponents` does not decode, and otherwise, if they load, hold
 the key pair the decoded integers are (`KeyPairLoad`, `RsaKeyPairOf`: a
 private key meeting `PrivKeyInv` that holds the integers read big-endian at
 the wider prime's width, which meet `CrtRelations`, and its own public key
-(N, E), `KeyLoaded`). `rsa_key_pair_from_components_spec` proves the same
+(N, E), `KeyLoaded`, which meets `KeyOk` with E in at most eight bytes).
+`rsa_key_pair_from_components_spec` proves the same
 of `KeyPair::from_components` for the integers it is given. None states
 which decoded keys load: neither the integer reads' refusals in
 `SigningKey::from_unsigned` (a modulus of `2^8192` or more, an exponent
