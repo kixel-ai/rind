@@ -88,12 +88,14 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `SlhDsaGlue`, `TypesExternal`, `VgAesGcm`
+- `Aarch64/MlKem`: `AssemblyExternal`
 - `Argon2`: `FunsExternal`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -113,18 +115,20 @@ issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
 pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
-([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64`'s
-`FunsExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a literal
-for Lean to elaborate; the `Cached` and `Held` hypotheses on atomics and
+([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64/MlKem`'s
+`AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
+`AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
+literal for Lean to elaborate; the `Cached` and `Held` hypotheses on atomics and
 `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
 iterator adapters and `FrostSort` on the standard library's sort, and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
 ones) on the other standard-library items, which Aeneas's library has no
 model of. The ECDSA theorems' `Drbg` hypothesis is opaque by
-`admin/prove`'s choice, not a limitation, and so are `X86_64`'s
-`FunsExternal`'s models of `mlkem_keygen_interleaves`, since the translation
-leaves `crate::low` opaque, and of each `Curve::oid`, which it takes from DER's
+`admin/prove`'s choice, not a limitation, and so are `X86_64/MlKem`'s
+`AssemblyExternal`'s model of `mlkem_keygen_interleaves`, since the translation
+leaves `crate::low` opaque, and `X86_64`'s `FunsExternal`'s of each
+`Curve::oid`, which it takes from DER's
 own translation.
 
 ## HOL Light proofs
@@ -2482,6 +2486,19 @@ ML-KEM-1024's eight-way matrix sampling on x86_64 with AVX-512 VBMI and VBMI2:
   `pmulaccred0K3_eq` and its siblings: the same for the x86_64 routines, which
   keep FIPS 203's coefficients in the AVX2 order.
 
+`admin/prove` translates ML-KEM in a pass of its own on each target, into
+`Rind/<Arch>/MlKem/{Types,Funs}.lean`, in the namespace `rind.<arch>.mlkem`
+under the target's, so an edit to it rebuilds only the proofs below, which
+`open` that namespace, and not every proof of the target. That pass leaves
+the rest of rind opaque, and reaches the target's translation for it, as the
+HKDF and PBKDF2 pass does. It translates the error types, whose constructors it
+builds, too. `admin/prove` drops the shared declarations after checking
+that they match without doc comments and the proved slice inequality default.
+`Rind/X86_64/MlKem/FunsExternal.lean` gives SHAKE's padding byte, which the
+target reads as a value, as the computation this pass calls.
+`MlKem/AssemblyExternal.lean` keeps each target's opaque polynomial routines
+beside the translated family types they use, in the original target namespace.
+
 ML-KEM's decompression, message coding, and CBD sampling, on x86_64 and
 aarch64, in `Rind/X86_64/MlKemCoding.lean`, which `admin/prove` also writes
 for aarch64. They are the same Rust for ML-KEM-512, 768, and 1024, and rest
@@ -3775,7 +3792,8 @@ beyond Lean's own.
 - `curve25519-dalek/`: BAIF's curve25519-dalek specs, copied, which
   [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes.
 - `Rind/<Arch>/{Types,Funs}.lean`: Aeneas's translation, which `admin/prove`
-  writes and git ignores.
+  writes and git ignores, and `Rind/<Arch>/{Kdf,MlKem}/{Types,Funs}.lean`, the
+  passes it translates on their own.
 - `Rind/<Arch>/{Types,Funs}External.lean`, `Rind/Core.lean`, and
   `Rind/CoreLittleEndian.lean`: what the translation leaves opaque and the
   models of standard-library items Aeneas's library lacks.
@@ -3840,7 +3858,10 @@ beyond Lean's own.
   modules' `Buffer::write`, and of `aead::gcm::Key` over the AEAD model; `Rind/X86_64/HkdfExpand.lean` and
   `Rind/X86_64/Kdf/{TypesExternal,FunsExternal}.lean`, of what the HKDF and
   PBKDF2 pass leaves opaque, and `Rind/Aarch64/Kdf/VgExternal.lean`, of what
-  aarch64's alone does.
+  aarch64's alone does; `Rind/X86_64/MlKem/{TypesExternal,FunsExternal}.lean`,
+  of what the ML-KEM pass leaves opaque, which `admin/prove` also writes for
+  aarch64, and `Rind/<Arch>/MlKem/AssemblyExternal.lean`, each target's
+  ML-KEM polynomial routines, which stay opaque, and the wrappers it models.
 - `Rind/Armv7/Curve25519.lean`: armv7's X25519 dispatch, with
   `ladder_neon_spec`, the axiom restating `armv7/x25519_neon.ml`'s theorem,
   over `Rind/Armv7/Dalek.lean`, the axioms restating BAIF's theorems, and

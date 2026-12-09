@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.MlKemPortableMul
 @[expose] public section
 
-open Aeneas Aeneas.Std Result rind.spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
+open Aeneas Aeneas.Std Result rind.spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
 /-!
 # The portable 12-bit packing and rejection sampling
@@ -17,7 +17,7 @@ which x86_64 runs without AVX2.
 
 namespace rind.x86_64.MlKemPortable
 
-open low.generic.mlkem_poly MlKemCoding
+open mlkem.low.generic.mlkem_poly MlKemCoding
 open low.generic.mlkem (MlkemPoly)
 
 /-- Two 12-bit words' bits are three bytes' bits, as `mlkem_tobytes` packs them. -/
