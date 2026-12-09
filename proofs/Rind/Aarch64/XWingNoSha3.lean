@@ -2,7 +2,7 @@ module
 public import Rind.Aarch64.XWing
 public import Rind.Aarch64.MlKemApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.xwing
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.xwing rind.aarch64.mlkem
 open scoped Spec.Notations
 
 /-!
