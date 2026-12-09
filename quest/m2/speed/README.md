@@ -4,7 +4,7 @@
 
 On the tiers rind already runs assembly for, each speedup the 2026-11-12 audit found that the fastest library does not have, or that rind's own structure hides, is taken or measured and refused: Ed25519 verification does about half the doublings, and an ML-DSA key expands once instead of on every call.
 
-Also measure the cost of existing private-key operations and the rind calls that MoQ pays for end to end. Ship improvements that hold up at the caller or record the measured reason to stop.
+The [private-key operation measurements](/benchmarks/private-key-operations.md) cover RSA key generation and SLH-DSA signing. The [end-to-end MoQ profile](https://github.com/kixel-ai/rind/pull/1244) measured packet protection and connection authorization. Ship improvements that hold up at the caller or record the measured reason to stop.
 
 ## Plan
 
@@ -14,7 +14,7 @@ Decided 2026-11-28 (maintainer, /quest-plan): ✅ pair the remaining hot-tier al
 
 Decided 2026-11-12 (maintainer, /quest-audit). None of the three shows as a gap in BENCHMARKS.md: no report host has the cores the first is about, the second is past what aws-lc-rs does, and the report times ML-DSA on no host. The cold tiers' speed was m3's, and has landed; measuring is [the bench epic's](/quest/m2/bench/README.md).
 
-- ✅ Measure before keeping 512-bit kernels off Intel cores that downclock for them (decided 2026-11-15, closing [kixel-ai/rind#788](https://github.com/kixel-ai/rind/pull/788#issuecomment-6886973266), replacing this list's adopt-it-unmeasured decision). No host here has such a core, so rind runs its 512-bit kernels there unmeasured, as [PLATFORMS.md](/PLATFORMS.md) says; no quest.
+- ✅ Measure before keeping 512-bit kernels off Intel cores that downclock for them (decided 2026-11-15, closing [kixel-ai/rind#788](https://github.com/kixel-ai/rind/pull/788#issuecomment-6886973266), replacing this list's adopt-it-unmeasured decision). No host here has such a core, so rind runs its 512-bit kernels there unmeasured, as [PLATFORMS.md](/PLATFORMS.md) says; no quest. AMD's mobile Zen 5, which runs them on a halved datapath, has a host: [Mobile Zen 5 measures its 512-bit kernels](/quest/m2/speed/zen5-mobile-512.md).
 - ✅ Ed25519 verification with half-size scalars, for single signatures only (rejected: a batch verification API too; neither). Nothing rind serves verifies in batches, and a batch API accepts a different set of signatures unless it is built with care.
 - ML-DSA keys expand once, which needed no decision: it is the same API doing less work.
 

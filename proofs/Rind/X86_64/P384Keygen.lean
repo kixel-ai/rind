@@ -1,9 +1,11 @@
-import Rind.X86_64.P384
-import Rind.X86_64.Naf
-import Rind.P384Comb
-import Rind.X86_64.P384Table
-import Rind.X86_64.P384Select
-import Rind.X86_64.VgP384
+module
+public import Rind.X86_64.P384
+public import Rind.X86_64.Naf
+public import Rind.P384Comb
+public import Rind.X86_64.P384Table
+public import Rind.X86_64.P384Select
+public import Rind.X86_64.VgP384
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.comb384
 
 /-!
@@ -1025,6 +1027,12 @@ theorem encode_public_key_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.Private
 /-- `p384Agree`'s fields, which the theorems below rewrite to, so `step` finds
 their specs. -/
 theorem p384Agree_random : high.agreement.p384Agree.random = mid.p384.PrivateKey.generate := rfl
+
+/-- The translated `Agree::random` calls `new_random`, which
+`Rind.X86_64.P384Dispatch` models as `generate`, so `p384Agree` replaces only that
+call: a change to the macro's `random` fails here. -/
+theorem p384Agree_translated_random :
+    high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.random = mid.p384.PrivateKey.new_random := rfl
 
 theorem p384Agree_load :
     high.agreement.p384Agree.load = high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.load := rfl

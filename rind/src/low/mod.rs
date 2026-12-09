@@ -181,6 +181,8 @@ mod generic {
     // One SplitMix64, for the tests that need a reproducible stream.
     #[cfg(test)]
     pub(crate) mod splitmix;
+    #[cfg(rind_lazy_der)]
+    pub(super) mod wait_once;
     // The portable backend's SHA-1 and SHA-256 (but ESP-IDF Xtensa's
     // SHA-256, in `portable::sha`), and both in armv7 and x86_64 tests to
     // check the assembly against.
@@ -330,7 +332,9 @@ pub(crate) use generic::naf::public_naf;
 #[cfg(any(rind_backend = "x86_64", all(rind_backend = "aarch64", test)))]
 pub(crate) use generic::poly1305;
 pub(crate) use generic::reuse_cache::ReuseCache;
-pub(crate) use generic::zeroise::{Zeroable, ZeroableRef, zeroise, zeroise_value};
+#[cfg(rind_lazy_der)]
+pub(crate) use generic::wait_once::WaitOnce;
+pub(crate) use generic::zeroise::{Zeroable, ZeroableBox, ZeroableRef, zeroise, zeroise_value};
 pub(crate) use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]
 pub(crate) use portable::poly1305;
@@ -450,9 +454,8 @@ cfg_if::cfg_if! {
         #[cfg(test)]
         pub(crate) use x86_64::ct_sde;
         #[cfg(test)]
-        pub(crate) use x86_64::cpu::force_avx512_for_vg_mlkem;
-        #[cfg(test)]
-        #[cfg(feature = "ml-dsa")]
+        pub(crate) use x86_64::cpu::force_vg_contracts;
+        #[cfg(all(test, feature = "ml-dsa"))]
         pub(crate) use x86_64::cpu::HaveAvx512Vl;
         pub(crate) use x86_64::bignum_add::bignum_add;
         pub(crate) use x86_64::bignum_add_p25519::bignum_add_p25519;

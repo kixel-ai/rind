@@ -1,5 +1,7 @@
-import Rind.X86_64.MlKemSample
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
+module
+public import Rind.X86_64.MlKemSample
+@[expose] public section
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
 /-!
 # x86_64's interleaved ML-KEM-768 key generation: the rows

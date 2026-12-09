@@ -1,10 +1,14 @@
-import Rind.X86_64.Funs
-import Rind.X86_64.VgCurve25519
-import Rind.Spec
-import Rind.Ed25519
-import Mathlib.Data.Nat.Size
-import Rind.Keccak
-import Rind.Nist
+module
+public import Rind.X86_64.Funs
+public import Rind.X86_64.Generated.S2nBignum
+public import Rind.X86_64.VgCurve25519
+public import Rind.Spec
+public import Rind.Ed25519
+public import Mathlib.Data.Nat.Size
+public import Rind.Keccak
+public import Rind.Nist
+public import Rind.X86_64.AvxIfmaCurve25519
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -12,7 +16,10 @@ open Aeneas Aeneas.Std Result rind.spec
 
 Each axiom restates one of s2n-bignum's HOL Light theorems, at the revision
 rind transliterates (ff331f43), about the opaque Rust wrapper
-`admin/parse-asm` generates around that routine. The theorem's preconditions
+`admin/parse-asm` generates around that routine. Where `admin/hol-axioms`
+generates that axiom from the theorem's statement instead, in
+`Rind.X86_64.Generated.S2nBignum`, the statement here is a theorem proven
+from it under the same name. The theorem's preconditions
 hold for every call from safe Rust: the `&mut` result cannot overlap an input
 or the routine's code, and the routine's stack lies below the caller's
 frame. Its total correctness (`ensures`) gives the `ok`.
@@ -28,33 +35,37 @@ with the wrapper passing the arguments the theorem names, are trusted.
 
 namespace rind.x86_64
 
-/-- `CURVE25519_X25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml#L8305 -/
+/-- `CURVE25519_X25519_SUBROUTINE_CORRECT`, from `curve25519_x25519_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom curve25519_x25519_spec (res scalar point : Std.Array U64 4#usize) :
+theorem curve25519_x25519_spec (res scalar point : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519.curve25519_x25519 res scalar point ⦃ r =>
-      wordsNat r.val = rfcx25519 (wordsNat scalar.val) (wordsNat point.val) ⦄
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) (wordsNat point.val) ⦄ :=
+  curve25519_x25519_spec_generated res scalar point
 
-/-- `CURVE25519_X25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519_alt.ml#L8524 -/
+/-- `CURVE25519_X25519_ALT_SUBROUTINE_CORRECT`, from `curve25519_x25519_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom curve25519_x25519_alt_spec (res scalar point : Std.Array U64 4#usize) :
+theorem curve25519_x25519_alt_spec (res scalar point : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519_alt.curve25519_x25519_alt res scalar point ⦃ r =>
-      wordsNat r.val = rfcx25519 (wordsNat scalar.val) (wordsNat point.val) ⦄
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) (wordsNat point.val) ⦄ :=
+  curve25519_x25519_alt_spec_generated res scalar point
 
-/-- `CURVE25519_X25519BASE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519base.ml#L5099 -/
+/-- `CURVE25519_X25519BASE_SUBROUTINE_CORRECT`, from `curve25519_x25519base_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom curve25519_x25519base_spec (res scalar : Std.Array U64 4#usize) :
+theorem curve25519_x25519base_spec (res scalar : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519base.curve25519_x25519base res scalar ⦃ r =>
-      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄ :=
+  curve25519_x25519base_spec_generated res scalar
 
-/-- `CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519base_alt.ml#L5197 -/
+/-- `CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT`, from `curve25519_x25519base_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom curve25519_x25519base_alt_spec (res scalar : Std.Array U64 4#usize) :
+theorem curve25519_x25519base_alt_spec (res scalar : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519base_alt.curve25519_x25519base_alt res scalar ⦃ r =>
-      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄ :=
+  curve25519_x25519base_alt_spec_generated res scalar
 
 /-- `BIGNUM_EQ_SUBROUTINE_CORRECT`, whose 1 or 0 the wrapper returns as
 `true` or `false`,
@@ -250,6 +261,24 @@ axiom p521_jdouble_alt_spec (z x : Std.Array U64 27#usize) :
     low.x86_64.p521_jdouble_alt.p521_jdouble_alt z x ⦃ r =>
       ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄
 
+/-- `P521_JSCALARMUL_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jscalarmul.ml#L7657 -/
+@[step]
+axiom p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
+    (point : Std.Array U64 27#usize) :
+    low.x86_64.p521_jscalarmul.p521_jscalarmul res scalar point ⦃ r =>
+      ∀ P, p521OnCurve P → p521Represents P point.val →
+        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄
+
+/-- `P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jscalarmul_alt.ml#L7574 -/
+@[step]
+axiom p521_jscalarmul_alt_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
+    (point : Std.Array U64 27#usize) :
+    low.x86_64.p521_jscalarmul_alt.p521_jscalarmul_alt res scalar point ⦃ r =>
+      ∀ P, p521OnCurve P → p521Represents P point.val →
+        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄
+
 /-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_neg_p25519.ml#L120 -/
 @[step]
@@ -382,13 +411,14 @@ axiom bignum_add_p256_spec (z x y : Std.Array U64 4#usize) :
       wordsNat x.val < p256 → wordsNat y.val < p256 →
         wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p256 ⦄
 
-/-- `BIGNUM_MONTMUL_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montmul_p256.ml#L344 -/
+/-- `BIGNUM_MONTMUL_P256_SUBROUTINE_CORRECT`, from `bignum_montmul_p256_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_montmul_p256_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_montmul_p256_spec (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_montmul_p256.bignum_montmul_p256 z x y ⦃ r =>
       wordsNat x.val * wordsNat y.val ≤ 2 ^ 256 * p256 →
-        wordsNat r.val = p256RInv * wordsNat x.val * wordsNat y.val % p256 ⦄
+        wordsNat r.val = p256RInv * wordsNat x.val * wordsNat y.val % p256 ⦄ := by
+  simpa only [Nat.mul_assoc] using bignum_montmul_p256_spec_generated z x y
 
 /-- `BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montmul_p256_alt.ml#L336 -/
@@ -933,47 +963,52 @@ def Runs : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ (∃ e, low.entry.Entry.new_public = ok e) ∧
     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok t) ∧ ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t
 
-/-- The CPU does not run the AVX-IFMA re-encoding of pyca/verified-garbage's
-X25519 and Ed25519 verification, `low::x86_64::curve25519_avx_ifma`, which no
-proof covers yet (`quest/m4/verified/avx-ifma-curve25519.md`). The check reads
-no input. -/
-def NoAvxIfma : Prop :=
-  low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok none
+/-- The AVX-IFMA check returned `a`: a token on CPUs with AVX-IFMA, where
+X25519's variable-point ladder, without AVX-512 IFMA, and Ed25519
+verification of a key loaded from its bytes run rind's AVX-IFMA re-encoding of
+pyca/verified-garbage's routines, which `Rind.X86_64.AvxIfmaCurve25519`
+restates, and `none` where they run s2n-bignum's and rind's glue. The check
+reads no input. -/
+def AvxIfma (a : Option low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma) : Prop :=
+  low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok a
+
+/-- The AVX-IFMA check returned none, so a key loaded from its bytes, where
+the AVX-512 IFMA check returns none too, verifies on rind's own arithmetic;
+`Rind.X86_64.Ed25519AvxIfma` proves the other case. -/
+def NoAvxIfma : Prop := AvxIfma none
 
 /-- The CPU check for pyca/verified-garbage's AVX-512 IFMA X25519 and Ed25519
 returned `o`: a token where X25519 and Ed25519 run VG's routines,
 `Rind.X86_64.VgCurve25519` restates, and `none` where they run s2n-bignum's
 and rind's glue, as X25519's public key always does then, and its agreement
-where `CurveIfmaLadder none` also holds. The check reads no input. -/
+does where the AVX-IFMA check returns none too. The check reads no input. -/
 def CurveIfma (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Prop :=
   low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok o
 
-/-- `CurveIfma o`, and where `o` is `none`, `NoAvxIfma`: X25519's
-variable-point ladder runs VG's routine or s2n-bignum's, not the AVX-IFMA
-tier, which its dispatch checks only where the AVX-512 IFMA check returns
-none. The base-point routines, which never take that tier, need only
-`CurveIfma o`. The checks read no input. -/
+/-- `CurveIfma o`, and where `o` is `none`, that the AVX-IFMA check, which
+X25519's variable-point ladder then reads, returns. The base-point routines
+need only `CurveIfma o`. The checks read no input. -/
 def CurveIfmaLadder (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Prop :=
-  CurveIfma o ∧ (o = none → NoAvxIfma)
+  CurveIfma o ∧ (o = none → ∃ a, AvxIfma a)
 
 /-- The CPU lacks AVX-512 IFMA, so Ed25519 signing runs s2n-bignum's routines
 and rind's glue, as verification does where `NoAvxIfma` holds too. Ed25519's
-proofs on VG's routines are in `Rind.X86_64.Ed25519Ifma`. -/
+proofs on VG's routines are in `Rind.X86_64.Ed25519Ifma`, and on rind's
+AVX-IFMA re-encoding of its verification in `Rind.X86_64.Ed25519AvxIfma`. -/
 def NoCurveIfma : Prop := low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok none
 
-/-- RFC 7748's X25519, as the dispatch computes it where `CurveIfma o`:
-VG's spec, `vgX25519`, on the CPUs that run VG's routines, and HOL Light's
-`rfcx25519` on the rest. -/
-def cpuX25519 : Option low.x86_64.curve25519_ifma.Curve25519Ifma → Nat → Nat → Nat
-  | none => rfcx25519
-  | some _ => vgX25519
+/-- RFC 7748's X25519, common to every proven path of the variable-point
+ladder's dispatch: s2n-bignum's, VG's, and rind's AVX-IFMA re-encoding of
+VG's. -/
+def cpuX25519 (_ : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Nat → Nat → Nat :=
+  rfcx25519
 
 /-- X25519 of a scalar and the base point, 9, as the dispatch computes it
-where `CurveIfma o`: the same routines' `cpuX25519 o`. armv7, whose proofs
+where `CurveIfma o`: `rfcx25519` at 9 on every path. armv7, whose proofs
 are this target's renamed, runs its public key on other code than its shared
 secret, so the shared proofs name this apart. -/
-def cpuX25519Base (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma) (k : Nat) : Nat :=
-  cpuX25519 o k 9
+def cpuX25519Base (_ : Option low.x86_64.curve25519_ifma.Curve25519Ifma) (k : Nat) : Nat :=
+  rfcx25519 k 9
 
 /-- The 32 bytes of four words' number, read back, are the number. -/
 theorem decodeLE_encodeLE_words (w : Std.Array U64 4#usize) :
@@ -994,9 +1029,8 @@ theorem new_public_spec (h : Runs) : low.entry.Entry.new_public ⦃ _ => True �
   obtain ⟨-, ⟨e, he⟩, -⟩ := h
   simp [he]
 
-/-- The dispatch runs VG's routine or one of s2n-bignum's twins, whose
-contracts agree, and not the AVX-IFMA tier, which `CurveIfmaLadder none` rules
-out. -/
+/-- The dispatch runs VG's routine, rind's AVX-IFMA re-encoding of it, or one
+of s2n-bignum's twins, whose contracts agree. -/
 @[step]
 theorem curve25519_x25519_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hi : CurveIfmaLadder o) (res scalar point : Std.Array U64 4#usize) :
     low.x86_64.adx_mux.curve25519_x25519 res scalar point ⦃ r =>
@@ -1006,12 +1040,17 @@ theorem curve25519_x25519_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve2
   unfold low.x86_64.adx_mux.curve25519_x25519
   rw [hi]
   rcases o with _ | ifma
-  · rw [ha rfl, ht]
+  · obtain ⟨a, ha⟩ := ha rfl
+    rw [ha, ht]
     simp only [cpuX25519]
-    cases t <;> step*
+    rcases a with _ | avx
+    · cases t <;> step*
+    · step as ⟨r, hr⟩
+      rw [← decodeLE_encodeLE_words r, hr]
+      exact vgX25519_eq_rfcx25519 _ _
   · step as ⟨r, hr⟩
     rw [← decodeLE_encodeLE_words r, hr]
-    rfl
+    exact vgX25519_eq_rfcx25519 _ _
 
 @[step]
 theorem curve25519_x25519base_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hi : CurveIfma o) (res scalar : Std.Array U64 4#usize) :
@@ -1021,11 +1060,11 @@ theorem curve25519_x25519base_mux_spec {o : Option low.x86_64.curve25519_ifma.Cu
   unfold low.x86_64.adx_mux.curve25519_x25519base
   rw [hi, ht]
   rcases o with _ | ifma
-  · simp only [cpuX25519Base, cpuX25519]
+  · simp only [cpuX25519Base]
     cases t <;> step*
   · step as ⟨r, hr⟩
     rw [← decodeLE_encodeLE_words r, hr, ← encodeLE_nine]
-    rfl
+    exact vgX25519_eq_rfcx25519 _ _
 
 @[step]
 theorem edwards25519_decode_mux_spec (h : Runs) (z : Std.Array U64 8#usize)
@@ -1101,6 +1140,17 @@ theorem p521_jdouble_mux_spec (h : Runs) (z x : Std.Array U64 27#usize) :
       ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄ := by
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.p521_jdouble
+  rw [ht]
+  cases t <;> step*
+
+@[step]
+theorem p521_jscalarmul_mux_spec (h : Runs) (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
+    (point : Std.Array U64 27#usize) :
+    low.x86_64.adx_mux.p521_jscalarmul res scalar point ⦃ r =>
+      ∀ P, p521OnCurve P → p521Represents P point.val →
+        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄ := by
+  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
+  unfold low.x86_64.adx_mux.p521_jscalarmul
   rw [ht]
   cases t <;> step*
 

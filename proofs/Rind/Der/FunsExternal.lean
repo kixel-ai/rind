@@ -7,8 +7,7 @@ set_option linter.dupNamespace false
 
 /-! The functions the DER translation, `Rind.Der.Funs`, leaves opaque: the
 encoding methods and encoded lengths of the `Type` impls it reaches, over the
-opaque encoder, and their `Debug` impls, which no decoding calls; and `Any`'s
-derived `PartialEq`, which decoding does call, modelled here. `Rind.Core`
+opaque encoder, and their `Debug` impls, which no decoding calls. `Rind.Core`
 models the standard library the decoding calls. -/
 
 namespace rind.der
@@ -311,62 +310,42 @@ opaque high.asn1.pkix.SubjectPublicKeyInfo.Insts.CoreFmtDebug.fmt
   high.asn1.pkix.SubjectPublicKeyInfo → core.fmt.Formatter → Result
     ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
+/-- `RSAPrivateKey`'s `Type::encoded_len`. -/
+opaque high.asn1.pkix.RSAPrivateKey.Insts.RindHighAsn1Type.encoded_len
+  : high.asn1.pkix.RSAPrivateKey → Result Std.Usize
+
+/-- `RSAPrivateKey`'s `Type::encode_with_tag`. -/
+opaque high.asn1.pkix.RSAPrivateKey.Insts.RindHighAsn1Type.encode_with_tag
+  :
+  high.asn1.pkix.RSAPrivateKey → high.asn1.Encoder → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
+    × (high.asn1.Encoder → high.asn1.Encoder))
+
+/-- `RSAPrivateKey`'s derived `Debug`. -/
+opaque high.asn1.pkix.RSAPrivateKey.Insts.CoreFmtDebug.fmt
+  :
+  high.asn1.pkix.RSAPrivateKey → core.fmt.Formatter → Result
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+/-- `Version`'s `Type::encoded_len`. -/
+opaque high.asn1.pkix.Version.Insts.RindHighAsn1Type.encoded_len
+  : high.asn1.pkix.Version → Result Std.Usize
+
+/-- `Version`'s `Type::encode_with_tag`. -/
+opaque high.asn1.pkix.Version.Insts.RindHighAsn1Type.encode_with_tag
+  :
+  high.asn1.pkix.Version → high.asn1.Encoder → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
+    × (high.asn1.Encoder → high.asn1.Encoder))
+
+/-- `Version`'s derived `Debug`. -/
+opaque high.asn1.pkix.Version.Insts.CoreFmtDebug.fmt
+  :
+  high.asn1.pkix.Version → core.fmt.Formatter → Result
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
 /-- `EcdsaSigValue`'s `Type::encoded_len`. -/
 opaque high.asn1.pkix.EcdsaSigValue.Insts.RindHighAsn1Type.encoded_len
   : high.asn1.pkix.EcdsaSigValue → Result Std.Usize
-
-/-! `asn1::Any` and the types it holds, whose derived `PartialEq`s the model
-below follows, field by field. `admin/prove` checks this quote against
-`rind/src/high/asn1.rs`, so a new variant or field fails the proofs' check.
-
-```rust
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Any<'a> {
-    Null(Null),
-    Integer(Integer<'a>),
-    OctetString(OctetString<'a>),
-    BitString(BitString<'a>),
-    ObjectId(ObjectId),
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Null;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct ObjectId {
-    buf: [u8; Self::MAX_LEN],
-    used: usize,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Integer<'a> {
-    twos_complement: &'a [u8],
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct OctetString<'a> {
-    octets: &'a [u8],
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct BitString<'a> {
-    octets: &'a [u8],
-}
-
-```
--/
-
-/-- `Any`'s derived `PartialEq`, which Aeneas cannot translate: equal
-variants holding equal values, `Integer`s, `OctetString`s, and `BitString`s
-comparing the bytes they borrow, as their derived `PartialEq`s do, and
-`ObjectId`s their buffers and lengths. -/
-def high.asn1.Any.Insts.CoreCmpPartialEqAny.eq (a b : high.asn1.Any) : Result Bool :=
-  match a, b with
-  | .Null _, .Null _ => ok true
-  | .Integer x, .Integer y => ok (x.twos_complement.val = y.twos_complement.val)
-  | .OctetString x, .OctetString y => ok (x.octets.val = y.octets.val)
-  | .BitString x, .BitString y => ok (x.octets.val = y.octets.val)
-  | .ObjectId x, .ObjectId y => ok (x.buf.val = y.buf.val ∧ x.used = y.used)
-  | _, _ => ok false
 
 end rind.der

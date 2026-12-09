@@ -1,17 +1,21 @@
-import RindIsa.AArch64.ChaCha20Poly1305
-import RindIsa.AArch64.GhashNeon
-import RindIsa.AArch64.Sha256Hw
-import RindIsa.X86_64.AesGcmAvx2
-import RindIsa.X86_64.AesGcmAvx512
-import RindIsa.X86_64.ChaCha20Poly1305
-import RindIsa.X86_64.Mul4x
-import RindIsa.X86_64.GcmInitAvx2
-import RindIsa.X86_64.GcmInitAvx512
-import RindIsa.X86_64.Mulx4x
-import RindIsa.X86_64.Sqrx8x
-import RindIsa.X86_64.Sqrx8xMont
-import RindIsa.X86_64.Sqr8x
-import RindIsa.X86_64.Sqr8xMont
+module
+public import RindIsa.AArch64.AesGcm8x192
+public import RindIsa.AArch64.ChaCha20Poly1305
+public import RindIsa.AArch64.GhashNeon
+public import RindIsa.AArch64.Sha256Hw
+public import RindIsa.X86_64.AesCbcVaes
+public import RindIsa.X86_64.AesGcmAvx2
+public import RindIsa.X86_64.AesGcmAvx512
+public import RindIsa.X86_64.ChaCha20Poly1305
+public import RindIsa.X86_64.Mul4x
+public import RindIsa.X86_64.GcmInitAvx2
+public import RindIsa.X86_64.GcmInitAvx512
+public import RindIsa.X86_64.Mulx4x
+public import RindIsa.X86_64.Sqrx8x
+public import RindIsa.X86_64.Sqrx8xMont
+public import RindIsa.X86_64.Sqr8x
+public import RindIsa.X86_64.Sqr8xMont
+@[expose] public section
 
 /-! The functions rind proves in its models of AArch64 and x86_64, which
 `rind-asm` prints and `vg-cosim --rind` cosimulates. -/
@@ -40,6 +44,14 @@ def proven : List Proven :=
      statics := [(ChaCha20Poly1305.constsName, "rind::low::aarch64::chacha20poly1305::CHACHA20_CONSTS",
        ChaCha20Poly1305.consts)] }]
 
+/-- Loops rind proves ahead of their functions, paired with the function's
+Rust path. `rind-asm` prints each body and back branch for `admin/prove lean`
+to match in the build. `vg-cosim --rind` checks their instructions and
+branch conditions. -/
+def provenLoops : List (String × VG.Prog isa) :=
+  [("rind::low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192", AesGcm8x192.encMainLoop),
+   ("rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", AesGcm8x192.decMainLoop)]
+
 end Rind.AArch64
 
 namespace Rind.X86_64
@@ -56,6 +68,8 @@ structure Proven where
 def proven : List Proven :=
   [{ path := "rind::low::x86_64::mont::bn_mul4x_mont", prog := Mul4x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_mulx4x_mont", prog := Mulx4x.prog, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes", prog := AesCbcVaes.prog,
+     ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx2", prog := GcmInitAvx2.prog,
      ret := plainRet,
      statics := [(GcmInitAvx2.carryName, "rind::low::x86_64::aes_gcm_vaes::AVX2_GFPOLY_AND_INTERNAL_CARRYBIT",

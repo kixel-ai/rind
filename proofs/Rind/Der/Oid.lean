@@ -1,4 +1,6 @@
-import Rind.Der.EcdsaSig
+module
+public import Rind.Der.EcdsaSig
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -316,6 +318,13 @@ def secp384r1Oid : high.asn1.ObjectId := mkOid [0x2b#u8, 0x81#u8, 0x04#u8, 0x00#
 
 theorem secp384r1_spec : high.asn1.oid.secp384r1 ⦃ o => o = secp384r1Oid ⦄ := by
   unfold high.asn1.oid.secp384r1
+  exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
+
+/-- `1.3.132.0.35`, RFC 5480's P-521. -/
+def secp521r1Oid : high.asn1.ObjectId := mkOid [0x2b#u8, 0x81#u8, 0x04#u8, 0x00#u8, 0x23#u8]
+
+theorem secp521r1_spec : high.asn1.oid.secp521r1 ⦃ o => o = secp521r1Oid ⦄ := by
+  unfold high.asn1.oid.secp521r1
   exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
 
 /-- `1.2.840.113549.1.1.1`, RFC 8017's RSA key. -/

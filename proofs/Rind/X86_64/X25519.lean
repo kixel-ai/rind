@@ -1,27 +1,19 @@
-import Rind.X86_64.S2nBignum
-import Rind.X86_64.Dispatch
-import Rind.X86_64.X25519Bytes
+module
+public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.Dispatch
+public import Rind.X86_64.X25519Bytes
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
 # X25519, proven from rind's agreement API to its routines' contracts
 
-The `x25519_*` theorems state what the agreement API returns for X25519,
-through the dispatch `Rind.X86_64.Dispatch` models, in terms of `cpuX25519 o`,
-RFC 7748's X25519 as the routines the CPU runs state it, for the result `o`
-of the IFMA check, `CurveIfma o`: HOL Light's `rfcx25519` for s2n-bignum's,
-and on x86_64 CPUs with AVX-512 IFMA, VG's spec, `vgX25519`, for
-pyca/verified-garbage's. The public key is `cpuX25519Base o`, the same
-routines' X25519 of the base point. Agreement, whose ladder x86_64 CPUs with
-AVX-IFMA alone run unproven, assumes `CurveIfmaLadder o`, which rules them
-out; key generation and loading, whose base-point routines they run proven,
-do not. `admin/prove` writes the aarch64 proof from this file by renaming the
-target, and the armv7 one, whose hypothesis on the CPU is
-`Rind.Armv7.Curve25519`'s, that `o` is the NEON check's result: there the
-shared secret's `cpuX25519 o` is curve25519-dalek's X25519 as Beneficial AI
-Foundation's spec states it on a CPU without NEON, and on one with NEON
-`rfcx25519`, which the theorem of BoringSSL's NEON ladder states, and the
-public key's `cpuX25519Base o` is dalek's on every CPU.
+The `x25519_*` theorems state what the agreement API returns for X25519
+through the dispatch `Rind.X86_64.Dispatch` models. Every proven path computes
+`rind.spec.rfcx25519`, with `cpuX25519Base o` fixing the peer coordinate to 9.
+The CPU-check hypotheses identify the supported dispatch paths.
+`admin/prove` adapts these theorems for aarch64 and armv7, using
+`Rind.Armv7.Curve25519`'s NEON dispatch proof on armv7.
 -/
 
 namespace rind.x86_64
@@ -174,7 +166,7 @@ theorem random_spec (h : Runs) (r : core.result.Result Unit getrandom.error.Erro
     (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.random ⦃ key =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ k, key = core.result.Result.Ok k ∧ wordsNat k.val = leNat out.val
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.random mid.x25519.PrivateKey.new_random
@@ -237,7 +229,7 @@ theorem x25519_generate (h : Runs) (hi : CurveIfma o) (r : core.result.Result Un
     (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.agreement.PrivateKey.generate high.agreement.X25519 ⦃ key =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ key', key = core.result.Result.Ok key' ∧ x25519Key o (leNat out.val) key'
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.agreement.PrivateKey.generate high.agreement.X25519 high.agreement.Algorithm.generate

@@ -65,6 +65,11 @@
 //! `std`, the only places rind may use `std`: every target but those for
 //! bare metal (`target_os = "none"`), UEFI, and Linux without a libc, such
 //! as `x86_64-unknown-linux-none`, all of which run `no_std` code.
+//!
+//! And it sets `rind_lazy_der` where an RSA public key encodes its PKCS#1
+//! DER on first use, in a `low::WaitOnce`: Unix and Windows targets with
+//! `std` and compare-and-swap, but not ESP-IDF or another real-time OS, and
+//! not the FIPS module. Everywhere else the key encodes it at load.
 
 use std::env;
 
@@ -76,6 +81,7 @@ fn main() {
 
     println!(r#"cargo::rustc-check-cfg=cfg(rind_limb, values("32", "64"))"#);
     println!("cargo::rustc-check-cfg=cfg(rind_std)");
+    println!("cargo::rustc-check-cfg=cfg(rind_lazy_der)");
     println!("cargo::rustc-check-cfg=cfg(rind_sha256_iram)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_32)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16)");
@@ -84,8 +90,26 @@ fn main() {
 
     let os = env::var("CARGO_CFG_TARGET_OS").expect("cargo sets the target os");
     let libc = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| !e.is_empty());
-    if !(os == "none" || os == "uefi" || (os == "linux" && !libc)) {
+    let has_std = !(os == "none" || os == "uefi" || (os == "linux" && !libc));
+    if has_std {
         println!("cargo::rustc-cfg=rind_std");
+    }
+
+    // A use that finds another building the RSA public key's encoding waits
+    // for it, which is safe only where the builder always runs again: a
+    // general-purpose OS's threads. Bare metal, whose interrupt handler
+    // would wait on the code it interrupted, ESP-IDF, QNX and the other real-time
+    // OSes, whose higher-priority task would wait on a lower one forever, and
+    // the FIPS module, whose child after `fork` inherits no lock a missing
+    // thread would release, encode at load instead.
+    let family = env::var("CARGO_CFG_TARGET_FAMILY").unwrap_or_default();
+    let general_os = family.split(',').any(|f| f == "unix" || f == "windows")
+        && !matches!(
+            os.as_str(),
+            "espidf" | "nuttx" | "nto" | "vxworks" | "rtems" | "horizon" | "vita"
+        );
+    if has_std && general_os && target_has_cas() && env::var_os("CARGO_CFG_RIND_FIPS").is_none() {
+        println!("cargo::rustc-cfg=rind_lazy_der");
     }
 
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("cargo sets the target arch");
@@ -214,4 +238,9 @@ fn armv7_or_later() -> bool {
         .unwrap_or_default();
     let digits = version.bytes().take_while(u8::is_ascii_digit).count();
     version[..digits].parse::<u32>().is_ok_and(|v| v >= 7)
+}
+
+/// Whether the target has compare-and-swap on a byte, which `WaitOnce` needs.
+fn target_has_cas() -> bool {
+    env::var("CARGO_CFG_TARGET_HAS_ATOMIC").is_ok_and(|widths| widths.split(',').any(|w| w == "8"))
 }

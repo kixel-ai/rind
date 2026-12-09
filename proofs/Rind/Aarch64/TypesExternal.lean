@@ -55,9 +55,9 @@ opaque low.aarch64.cpu.HaveCryptoExt : Type
 translate. -/
 opaque low.generic.reuse_cache.ReuseCache (T : Type) : Type
 
-/-- The HMAC-DRBG an ECDSA signature draws its nonces from, whose output the
+/-- The RFC 6979 generator an ECDSA signature draws its nonces from, whose output the
 functional spec leaves out. -/
-opaque high.hmac_drbg.HmacDrbg (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
+opaque high.hmac_drbg.Rfc6979 (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
 
 /-- The NEON AES keys aarch64 CPUs without the crypto extension run. -/
 opaque low.aarch64.vpaes_armv8.VpaesKey : Type
@@ -70,10 +70,6 @@ opaque low.aarch64.aes_gcm_vg.VgKey : Type
 /-- aws-lc's NEON GHASH table, which aarch64 CPUs without the crypto extension run. -/
 opaque low.aarch64.ghash_neon_armv8.NeonTable : Type
 opaque low.aarch64.vpaes_armv8.VpaesDecKey : Type
-
-/-- The token proving pyca/verified-garbage's ML-KEM-768 encapsulation runs
-here: the CPU has the SHA-3 instructions. -/
-opaque low.aarch64.mlkem768_vg.Encaps : Type
 
 /-- The token proving pyca/verified-garbage's ML-KEM-768 key generation and
 decapsulation run here, which they never do on aarch64: an empty enum. -/

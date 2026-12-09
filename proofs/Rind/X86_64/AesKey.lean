@@ -1,6 +1,8 @@
-import Rind.X86_64.Ghash
-import Rind.X86_64.ValeAesGcm
-import Rind.Aes
+module
+public import Rind.X86_64.Ghash
+public import Rind.X86_64.ValeAesGcm
+public import Rind.Aes
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.x86_64
@@ -758,6 +760,12 @@ theorem expand_key192_spec (h : RunsAesHw) (key : Slice U8) (hk : key.length = 2
   rw [WP.spec_ok]
   refine ⟨_, rfl, ?_⟩
   rw [hrk, Std.Array.from_val, copy_key1_post]
+
+/-- The first bytes of the AES-NI key are the round keys, in forward order. -/
+def hwRoundKeys : low.x86_64.aes.HwKey → List Quad32
+  | .Aes128 k => k.round_keys.val
+  | .Aes192 k => k.round_keys.val
+  | .Aes256 k => k.round_keys.val
 
 /-- The AES-NI key holds Vale's round keys of the AES key `kw` for `alg`. -/
 def HwKeyIs (alg : Algorithm) (kw : List (BitVec 32)) : low.x86_64.aes.HwKey → Prop

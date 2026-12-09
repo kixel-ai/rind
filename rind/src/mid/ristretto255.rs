@@ -48,6 +48,29 @@ const D_MINUS_ONE_SQ: Fe = Fe([
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Element(Point);
 
+impl crate::mid::SumPass for Element {
+    type Point = Self;
+    type Scalar = Scalar;
+    type Term = <Point as crate::mid::SumPass>::Term;
+    type Sum = Self;
+
+    fn term(element: &Self, scalar: &Scalar) -> Self::Term {
+        <Point as crate::mid::SumPass>::term(&element.0, scalar)
+    }
+
+    fn carry(sum: &Self) -> Option<Self::Term> {
+        <Point as crate::mid::SumPass>::carry(&sum.0)
+    }
+
+    fn few(terms: &[Self::Term]) -> Self {
+        Self(<Point as crate::mid::SumPass>::few(terms))
+    }
+
+    fn pass(terms: &[Self::Term]) -> Self {
+        Self(<Point as crate::mid::SumPass>::pass(terms))
+    }
+}
+
 impl Element {
     /// Variable-time generator-plus-point sum for public inputs.
     pub(crate) fn public_mul_base_add(&self, g: &Scalar, p: &Scalar) -> Self {
@@ -58,9 +81,7 @@ impl Element {
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Self {
-        Self(Point::public_mul_sum(
-            terms.into_iter().map(|(p, s)| (&p.0, s)),
-        ))
+        crate::mid::sum_passes::<Self>(terms.into_iter())
     }
 
     /// `[scalar]G`, for the generator `G`.
@@ -97,6 +118,14 @@ impl Element {
             & (1 ^ y.ct_eq(&Fe::ZERO));
         (low::ct::into_public(valid) == 1)
             .then(|| Self(Point::from_coordinates(&x, &y, &Fe::ONE, &t)))
+    }
+
+    /// 1 if `self` is the identity, else 0, in constant time: RFC 9496
+    /// 4.3.3's equality against `(0, 1, 1, 0)` is `X = 0` or `Y = 0`.
+    pub(crate) fn is_identity(&self) -> u64 {
+        low::Entry::assert_held();
+        let [x, y, _, _] = self.0.coordinates();
+        x.ct_eq(&Fe::ZERO) | y.ct_eq(&Fe::ZERO)
     }
 
     /// RFC 9496 4.3.2's encoding.

@@ -1,7 +1,8 @@
 name: prove
 
-# Checks that the assembly rind imports is the object code its upstream's
-# proofs check, and rind's HOL Light proofs in `proofs/hol-light/`,
+# Checks that the assembly rind imports is the object code its proofs check,
+# rind's HOL Light proofs in `proofs/hol-light/`, and the routine proofs
+# rind's fork of s2n-bignum changes,
 # cosimulates rind's additions to s2n-bignum's x86 model against the runner's
 # CPU, cosimulates pyca/verified-garbage's models against the code rind takes
 # from it, checks that the NEON vectors the Lean proofs test their aarch64
@@ -44,10 +45,23 @@ on:
       - Cargo.lock
       - .cargo/config.toml
       - proofs/**
+      - admin/ledger
       - admin/prove
+      - admin/proof-quotes
+      - admin/proof-quotes-test
+      - admin/import-proof-quotes
+      - admin/import-hacl
+      - 'admin/*-axioms.lean'
+      - admin/assembly-wrapper-bindings
+      - admin/lean-modules
       - admin/kernel-replay.lean
       - admin/prove-bytes
       - admin/apple-bytes
+      - admin/hol-axioms
+      - admin/hol-axioms.ml
+      - admin/hol-axioms.toml
+      - admin/test-hol-axioms
+      - admin/test-hol-axioms.lean
       - benchmarks/verified.toml
       - admin/simd-vectors.rs
       - admin/neon-vectors.rs
@@ -108,12 +122,32 @@ jobs:
           JOBS: ${{ inputs.jobs }}
 
   # Checks the bytes, which nothing caches, on every run: a release relies on
-  # them as on the proofs (sh/release-proved.sh). On a push to main it also
-  # computes the key of each cached HOL Light check, looking each up without
-  # downloading anything. The jobs below skip a check whose key main saved.
-  # The Lean proofs and the cosimulation compute their own key in their job:
-  # the cosimulation's depends on the runner's CPU, which checks the SHA
-  # extensions and, with AVX-512, the whole ZMM and opmask registers.
+  # them as on the proofs (sh/release-proved.sh). That includes regenerating
+  # the HOL Light-generated Lean axioms, whose statement program a hosted
+  # runner, having no artifact cache, compiles and runs cold each time: the
+  # whole step takes about 28 minutes on ubuntu-24.04. No job needs this one,
+  # so that time delays none of the proofs.
+  bytes:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Bytes
+        run: nix develop .#hol-light --command admin/prove bytes
+
+  # On a push to main, computes the key of each cached HOL Light check,
+  # looking each up without downloading anything. The jobs below skip a check
+  # whose key main saved. The Lean proofs and the cosimulation compute their
+  # own key in their job: the cosimulation's depends on the runner's CPU,
+  # which checks the SHA extensions and, with AVX-512, the whole ZMM and
+  # opmask registers.
   keys:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
@@ -132,9 +166,6 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/nix
-
-      - name: Bytes
-        run: nix develop .#hol-light --command admin/prove bytes
 
       - name: Keys
         id: keys
@@ -181,7 +212,7 @@ jobs:
   # it sits well above the target's measured time, with room for the proofs
   # queued next, and `admin/prove` prints each proof's time to show where it
   # goes. Each cached job runs unless `keys` found its key, even when `keys`
-  # failed, so the nightly checks the proofs whether or not the bytes match.
+  # failed.
   # No job shares a concurrency group with another run's, so no run on main is
   # ever cancelled and its conclusion is its proofs' result, which
   # sh/release-proved.sh reads. Two pushes that overlap and both lack a key
@@ -214,7 +245,8 @@ jobs:
   # rest took 2540 s there and 3363 s and 4541 s on GitHub's runners. The
   # ML-DSA pointwise product, added since, took 392 s alone on that machine,
   # so at up to 1.8 times as long the job can run about 230 minutes with the
-  # build.
+  # build. The fork's changed `mlkem_reduce` proof, which `admin/prove` runs
+  # before them, took 262 s on an AMD Ryzen 9 5900XT.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
@@ -341,6 +373,11 @@ jobs:
       # Three Lake workers saved 1.7 GiB at the peak of the module build.
       # Kernel replay fits admin/prove's four-worker default.
       RIND_PROVE_BUILD_THREADS: "3"
+      # Two translations at once, not admin/prove's three on 16 GB: four
+      # Charon and Aeneas runs peaked at 7.8 GB together on a 24-thread host,
+      # so two stay well under the runner's memory with Charon's builds beside
+      # them. Lake starts only after every translation finishes.
+      RIND_PROVE_TRANSLATIONS: "2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -350,6 +387,9 @@ jobs:
 
       - name: Test the dalek proof checks
         run: nix develop .#prove --command python3 admin/dalek-test
+
+      - name: Test the upstream quote checks
+        run: nix develop .#prove --command python3 admin/proof-quotes-test
 
       - name: Key
         id: key
@@ -363,38 +403,16 @@ jobs:
           check: lean
           key: ${{ steps.key.outputs.key }}
 
-  # The spec tests, on every vector the driver's filters admit and on random
-  # inputs from the run's own seed. Linking `spec-server` compiles every
-  # Mathlib module it imports to C, about 15 minutes that Mathlib's cache does
-  # not save, so this job keeps that out of the lean job's time.
-  #
-  # The tests took 11,600 s of one core's time, 3,570 s of it in one ML-KEM-1024
-  # section, which with the 18-minute build took 77 to 79 minutes of the 90
-  # and twice ran past them. Each row runs one group of the driver's sections
-  # (`GROUPS` in `admin/spec-tests/src/main.rs`) on its own runner, the
-  # sections split so that none takes over about 15 minutes, so a row takes
-  # the 17 to 27-minute build plus the group's sections over four cores, 10 to
-  # 22 minutes on the runners measured, and each group checks its family's
-  # specs. ML-KEM's sections filled one runner's four cores for 28 minutes, so
-  # three groups share them. ML-DSA's are two groups, `mldsa.a`, ML-DSA-87's
-  # four sections, and `mldsa.b`, ML-DSA-65's three and ML-DSA-44's two, whose
-  # rows took 37 and 32 minutes on the runners (2026-12-02): the build, then
-  # about 7 minutes of sections, each at most 7.3. SLH-DSA's sets are two
-  # groups of three `f` and three `s` sets, whose rows took 35 and 40 minutes
-  # on the runners (2026-12-01): the build, then 16 to 17 minutes of sections,
-  # the slowest SHAKE-256f's at 15. The slowest row took 50 minutes of the 90,
-  # which the runners' speed, up to 1.6 times as much between runs, makes room
-  # for. The driver prints each section's time.
-  spec-tests:
+  # Links `spec-server` once for the spec tests' rows below, which each take
+  # it as an artifact. Linking compiles every Mathlib module it imports to C,
+  # which Mathlib's cache does not save. The measured link took 17 to 27
+  # minutes. The 60-minute builder budget covers the Mathlib fetch and runners
+  # up to 1.6 times slower. A dispatch naming `spec-tests` needs this job too.
+  spec-server-build:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [mlkem.a, mlkem.b, mlkem.c, mldsa.a, mldsa.b, slhdsa.a, slhdsa.b, digests, rest]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -402,9 +420,60 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      - name: Link spec-server
+        run: nix develop .#prove --command admin/prove spec-server
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spec-server
+          path: proofs/.lake/build/bin/spec-server
+          if-no-files-found: error
+          overwrite: true
+
+  # The spec tests, on every vector the driver's filters admit and on random
+  # inputs from the run's own seed, against `spec-server-build`'s binary.
+  #
+  # The tests took 11,600 s of one core's time, 3,570 s of it in one ML-KEM-1024
+  # section. Each row runs one group of the driver's sections (`GROUPS` in
+  # `admin/spec-tests/src/main.rs`) on its own runner, the sections split so
+  # that none takes over about 15 minutes, so a row takes the group's sections
+  # over four cores, 10 to 22 minutes on the runners measured, and each group
+  # checks its family's specs. ML-KEM's sections filled one runner's four
+  # cores for 28 minutes, so three groups share them. ML-DSA has two groups,
+  # `mldsa.a` for ML-DSA-87 and `mldsa.b` for ML-DSA-65 and ML-DSA-44, with
+  # about 7 minutes of tests per group. SLH-DSA has two groups of three `f`
+  # and three `s` sets, with 16 to 17 minutes of tests per group. The slowest
+  # old row took 50 minutes with its own link. The 60-minute row limit now
+  # covers artifact setup and tests. The driver prints each section's time.
+  spec-tests:
+    needs: [select, spec-server-build]
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' && needs.spec-server-build.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [mlkem.a, mlkem.b, mlkem.c, mldsa.a, mldsa.b, slhdsa.a, slhdsa.b, digests, rest]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spec-server
+          path: ${{ runner.temp }}/spec-server
+
+      # An artifact keeps no file mode.
       - name: Test the specs
-        run: nix develop .#prove --command admin/prove spec-tests
+        run: |
+          chmod +x "$SPEC_TESTS_SERVER"
+          nix develop .#prove --command admin/prove spec-tests
         env:
+          SPEC_TESTS_SERVER: ${{ runner.temp }}/spec-server/spec-server
           SPEC_TESTS_FULL: 1
           SPEC_TESTS_GROUP: ${{ matrix.group }}
           SPEC_TESTS_SEED: ${{ github.run_id }}

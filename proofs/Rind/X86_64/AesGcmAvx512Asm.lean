@@ -1,5 +1,7 @@
-import Rind.X86_64.Taint
-import RindIsa.X86_64.AesGcmAvx512
+module
+public import Rind.X86_64.Taint
+public import RindIsa.X86_64.AesGcmAvx512
+@[expose] public section
 
 open VG VG.X86_64 Rind.X86_64.AesGcmAvx512 rind.x86_64.taint
 
@@ -25,8 +27,7 @@ every run, and the mask is the data's length's low bits (`bzhi`), which
 `check` (`Rind/X86_64/Taint.lean`) follows into `k1` and `k2` through `kmovq`; it
 shows all of it in a computation the kernel checks.
 
-That the kernels compute GCM's update is not yet proven: the quest
-`quest/m4/verified/aes-gcm-x86-vaes.md` owns that.
+`Rind/X86_64/AesGcmAvx512Update.lean` proves that the kernels compute GCM's update.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm

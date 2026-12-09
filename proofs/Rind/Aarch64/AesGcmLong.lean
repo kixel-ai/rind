@@ -1,6 +1,8 @@
-import Rind.Aarch64.AesGcmComposed
-import Rind.Aarch64.S2nBignum
-import Rind.Aarch64.AesModesLow
+module
+public import Rind.Aarch64.AesGcmComposed
+public import Rind.Aarch64.S2nBignum
+public import Rind.Aarch64.AesModesLow
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
 /-!
@@ -19,7 +21,8 @@ and `tagged` with a 96-bit nonce is `gcm_encrypt_LE` and `gcm_decrypt_LE`.
 On the cores with SHA3, `stitched` runs the `_alt` kernels only when the
 blocks' address plus their length is below 2^63, as their theorems require,
 and the four-way kernels otherwise; there each theorem also takes a key other
-than AES-192, whose eight-way kernels, aws-lc's, no proof covers.
+than AES-192, whose eight-way kernels, aws-lc's, are proven only in their
+main loops.
 -/
 
 local notation "P" => Polynomial (ZMod 2)
