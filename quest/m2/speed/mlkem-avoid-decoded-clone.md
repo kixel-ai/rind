@@ -16,7 +16,6 @@ Decided 2026-12-07 (maintainer, `/quest-import`): ✅ fix the duplicate `Box<Dec
 ## Related
 
 - [ML-KEM-768 keygen closes the non-AVX-512 and Apple M4 gap without regressing decaps](/quest/m2/speed/mlkem768-keygen-lazy-decode.md) - owns ML-KEM-768's own `DecapKey` decoded cache
-- [ML-KEM-768 earns the ✓ from pyca/verified-garbage's proof](/quest/m4/verified/mlkem-vg.md) - translates `rind/src/mid/mlkem.rs` with Aeneas
 
 ## Closes
 

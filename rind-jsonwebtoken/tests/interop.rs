@@ -179,6 +179,79 @@ fn rsa_spki_verifies_on_both_providers() {
     }
 }
 
+/// rind reads an EC `SubjectPublicKeyInfo` strictly, refusing bytes after
+/// it and a curve written out as domain parameters, both of which
+/// jsonwebtoken's aws-lc-rs provider takes, as the README says.
+#[test]
+fn ec_spki_is_strict_where_aws_lc_is_not() {
+    // A P-256 PKCS#8 key whose curve is written out: its
+    // `AlgorithmIdentifier` is the one its public key's SPKI carries.
+    let pkcs8 = include_bytes!("../../rind-rcgen/tests/data/p256-explicit.pkcs8.der");
+    let (_, body, _) = tlv(pkcs8);
+    let (_, _, after_version) = tlv(body);
+    let (_, identifier, after) = tlv(after_version);
+    let algorithm_identifier = &after_version[..after_version.len() - after.len()];
+    // `id-ecPublicKey`, then the curve's parameters rather than its name.
+    assert_eq!(
+        identifier[..9],
+        [0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01]
+    );
+    assert_eq!(identifier[9], 0x30);
+
+    let signer = EncodingKey::from_ec_der(pkcs8);
+    let signature = (AWS_LC.signer_factory)(&Algorithm::ES256, &signer)
+        .unwrap()
+        .try_sign(MESSAGE)
+        .unwrap();
+    let point = (AWS_LC.key_utils.ec_pub_components_from_private_key)(pkcs8, Algorithm::ES256)
+        .map(|(_, x, y)| [&[0x04][..], &x, &y].concat())
+        .unwrap();
+    let named = rind::ecdsa::PublicKey::new(&rind::ecdsa::verify::P256_SHA256_FIXED, &point)
+        .unwrap()
+        .to_spki();
+    let bit_string = [&[0x03, point.len() as u8 + 1, 0x00][..], &point].concat();
+    let explicit_spki = der(0x30, &[algorithm_identifier, &bit_string].concat());
+    let trailing = [named.as_ref(), &[0x00]].concat();
+
+    // Both providers verify under the named curve's SPKI, and only
+    // aws-lc-rs's under the others.
+    for (spki, rind_takes) in [
+        (named.as_ref(), true),
+        (&explicit_spki[..], false),
+        (&trailing[..], false),
+    ] {
+        let key = DecodingKey::from_ec_der(spki);
+        let theirs = (AWS_LC.verifier_factory)(&Algorithm::ES256, &key).unwrap();
+        assert!(theirs.verify(MESSAGE, &signature).is_ok());
+        let ours = (rind().verifier_factory)(&Algorithm::ES256, &key);
+        assert_eq!(
+            ours.is_ok_and(|v| v.verify(MESSAGE, &signature).is_ok()),
+            rind_takes
+        );
+    }
+}
+
+/// The first DER element of `der`: its tag, its body, and what follows it.
+fn tlv(der: &[u8]) -> (u8, &[u8], &[u8]) {
+    let (len, at) = match der[1] {
+        0x81 => (der[2] as usize, 3),
+        0x82 => ((der[2] as usize) << 8 | der[3] as usize, 4),
+        len => (len as usize, 2),
+    };
+    (der[0], &der[at..at + len], &der[at + len..])
+}
+
+/// A DER element of `tag` holding `body`, under 65536 bytes.
+fn der(tag: u8, body: &[u8]) -> Vec<u8> {
+    let len = body.len();
+    let length = match len {
+        0..0x80 => vec![len as u8],
+        0x80..0x100 => vec![0x81, len as u8],
+        _ => vec![0x82, (len >> 8) as u8, len as u8],
+    };
+    [&[tag][..], &length, body].concat()
+}
+
 fn common_point(algorithm: Algorithm) -> DecodingKey {
     common::all()
         .into_iter()

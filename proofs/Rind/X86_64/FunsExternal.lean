@@ -1,10 +1,12 @@
 module
 public import Rind.RistrettoSelect
 public import Aeneas
+public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
 public import Rind.FrostSort
 public import Rind.X86_64.Types
+public import Rind.X86_64.AesModesCpu
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.PointSelectModel
 public import Rind.X86_64.GatherModel
@@ -19,24 +21,19 @@ The rind functions the x86_64 translation leaves opaque, beside those
 `Rind.X86_64.GatherModel` and `Rind.X86_64.Sha256x8Model` model, and the
 eight-way Keccak-f's `set_row`, SLH-DSA's four-way SHAKE256's pointer
 operations, and the eight-way ML-KEM sampler's `load`, `store`, and
-`store_low`, which this file models by hand, quoting their Rust. No proof
+`store_low`, and the RSA wrappers `mont.mul4x` and `mont.sqr8x` around the
+opaque assembly calls, which this file models by hand, quoting their Rust. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 `Rind.X86_64.VgRsa`, `Rind.X86_64.VgChaCha20`, and `Rind.X86_64.RsaMont`'s
 `nohw_spec` state for s2n-bignum's, aws-lc's, Vale's, and
-pyca/verified-garbage's routines, what
+pyca/verified-garbage's routines, what the axioms in `Rind.X86_64.Generated`
+state for the RSA calls, what
 `Rind.X86_64.CtEqual` states for the constant-time compares, and what each theorem
 takes as a hypothesis.
 -/
 
 namespace rind.x86_64
-
--- Aeneas supplies the conversion functions but omits these two trait records.
-def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
-  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩
-
-def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
-  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU8Bool.from b)⟩
 
 abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
 
@@ -275,16 +272,12 @@ opaque low.x86_64.aes_ctr.hw_ctr32
   : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
-/-- pyca/verified-garbage's VAES CTR routine on whole blocks, run between the
-32-bit counter's wraps, which no proof covers yet: `Rind.X86_64.AesModesLow`
-proves CTR where the CPU check below finds no VAES. -/
-opaque low.x86_64.aes_ctr.vg_ctr32
+/-- One call to pyca/verified-garbage's VAES CTR routine on whole blocks. -/
+opaque low.x86_64.aes_ctr.vg_ctr128
   : low.x86_64.aes.HwKey → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
     Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
 
-/-- rind's VAES CBC decryption, which `Rind.X86_64.AesCbcVaesAsm` proves runs in
-constant time and no proof yet shows computes CBC: `Rind.X86_64.AesModesLow`
-proves CBC decryption where the CPU check below finds no VAES. -/
+/-- One call to rind's VAES CBC decryption program on whole blocks. -/
 opaque low.x86_64.aes_cbc.vaes_decrypt
   : low.x86_64.aes.HwDecKey → low.x86_64.cpu.HaveVaesForAesCbc → Std.Array Std.U8 16#usize →
     Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
@@ -313,18 +306,6 @@ opaque low.x86_64.ghash_nohw.NohwTable.new
 opaque low.x86_64.ghash_nohw.NohwTable.Insts.CoreCloneClone.clone
   : low.x86_64.ghash_nohw.NohwTable → Result low.x86_64.ghash_nohw.NohwTable
 
-opaque low.x86_64.ghash.ClmulTable.from_powers
-  : Slice core.core_arch.x86.__m128i → low.x86_64.cpu.HaveAesHardware → Result low.x86_64.ghash.ClmulTable
-
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx512
-  : Std.U128 → low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.aes_gcm_vaes.VaesKernel
-
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx2
-  : Std.U128 → low.x86_64.cpu.HaveVaesAvx2ForAesGcm → Result low.x86_64.aes_gcm_vaes.VaesKernel
-
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.Insts.CoreCloneClone.clone
-  : low.x86_64.aes_gcm_vaes.VaesKernel → Result low.x86_64.aes_gcm_vaes.VaesKernel
-
 /-- The empty cell for VG's AES-GCM context. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
   : low.x86_64.cpu.HaveAvx512ForVgAesGcm → Result low.x86_64.aes_gcm_vg.LazyVgKey
@@ -337,6 +318,9 @@ opaque low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.wipe
   : low.x86_64.aes_gcm_vg.LazyVgKey → Result low.x86_64.aes_gcm_vg.LazyVgKey
 
+/-- The context the cell holds, or the one it makes and stores for the key:
+`Rind.X86_64.VgAesGcm`'s prepare axiom states which, for a cell
+`VgCellFor` the key. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.get
   : low.x86_64.aes_gcm_vg.LazyVgKey → low.x86_64.aes.HwKey → Result low.x86_64.aes_gcm_vg.VgKey
 
@@ -734,6 +718,8 @@ opaque low.x86_64.rsa_ifma.IfmaCrt.crt
 
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
 
+opaque low.x86_64.cpu.HaveSha256.check : Result (Option low.x86_64.cpu.HaveSha256)
+
 opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cpu.HaveAvx2)
 
 opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.cpu.HaveAvx2)
@@ -790,12 +776,6 @@ opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
 
 opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe
   : low.x86_64.cpu.HaveVaesAvx2ForAesGcm → Result low.x86_64.cpu.HaveAvxMovbeForAesGcm
-
-opaque low.x86_64.cpu.HaveVaesForVgAesCtr.check
-  : Result (Option low.x86_64.cpu.HaveVaesForVgAesCtr)
-
-opaque low.x86_64.cpu.HaveVaesForAesCbc.check
-  : Result (Option low.x86_64.cpu.HaveVaesForAesCbc)
 
 opaque low.x86_64.cpu.HaveSsse3.check : Result (Option low.x86_64.cpu.HaveSsse3)
 
@@ -1081,19 +1061,19 @@ opaque low.x86_64.bignum_modinv.bignum_modinv
 opaque low.x86_64.ecp_nistz256.p256_point_add_affine
   : Array Std.U64 12#usize → Array Std.U64 8#usize → Result (Array Std.U64 12#usize)
 
-/-! The HMAC-DRBG an ECDSA signature draws its nonces from. -/
+/-! The RFC 6979 generator an ECDSA signature draws its nonces from. -/
 
-opaque high.hmac_drbg.HmacDrbg.new
+opaque high.hmac_drbg.Rfc6979.new
   {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
   (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
   Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (high.hmac_drbg.HmacDrbg H Clause0_Context Clause0_State)
+    Result (high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State)
 
-opaque high.hmac_drbg.HmacDrbg.Insts.RindMidRngRandomSource.fill
+opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
   {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
   (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  high.hmac_drbg.HmacDrbg H Clause0_Context Clause0_State → Slice Std.U8 →
-    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.HmacDrbg H
+  high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State → Slice Std.U8 →
+    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
     Clause0_Context Clause0_State) × (Slice Std.U8))
 
 /-! The verifying key's caches of P, ..., 15P and 17P, ..., 31P, and the
@@ -1283,25 +1263,81 @@ opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which
-`Rind.X86_64.RsaMont` states: `nohw_spec` restates rind's HOL Light proof of
-`bn_mul_mont_nohw`, `mul4x_spec` and `mulx4x_spec` its Lean proofs of
-`bn_mul4x_mont` and `bn_mulx4x_mont`, and `sqrx8x_spec` and `sqr8x_spec`
-its Lean proofs of `bn_sqrx8x_mont` and `bn_sqr8x_mont`. -/
+`Rind.X86_64.RsaMont` proves on `LinuxBuild`. `nohw_spec` restates rind's
+HOL Light proof of `bn_mul_mont_nohw`. The other four calls use wrapper
+axioms generated from rind's Lean proofs. -/
 
 opaque low.x86_64.mont.nohw
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.mont.mul4x
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
-    Std.U64 → Option low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+opaque low.x86_64.mont.mul4x_call (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont.mulx4x_call (z x y m : Slice Std.U64) (n0 : Std.U64)
+    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
+opaque low.x86_64.mont.sqr8x_call (z x m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont.sqrx8x_call (z x m : Slice Std.U64) (n0 : Std.U64)
+    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
 
-opaque low.x86_64.mont.sqr8x
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Option
-    low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+/-!
+The Rust wrappers check slice lengths and select the assembly by CPU token.
+The definitions below model those checks and that dispatch. The four
+assembly calls are opaque, with arguments checked by
+`admin/assembly-wrapper-bindings`.
+
+```rust
+fn mul4x(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
+    let k = m.len();
+    assert!(k >= 8 && k.is_multiple_of(4) && z.len() == k && x.len() == k && y.len() == k);
+    let (z, x, y, m) = (z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr());
+    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as each routine
+    // reads and writes for such a `k`, and each reads `n0` as one word. The
+    // token proves the CPU has the BMI2 and ADX `bn_mulx4x_mont` runs.
+    unsafe {
+        match adx {
+            Some(_) => asm_call!(unsafe extern "sysv64" bn_mulx4x_mont(z, x, y, m, &n0, k)),
+            None => asm_call!(unsafe extern "sysv64" bn_mul4x_mont(z, x, y, m, &n0, k)),
+        }
+    };
+}
+
+fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
+    let k = m.len();
+    assert!(k >= 8 && k.is_multiple_of(8) && z.len() == k && x.len() == k);
+    match adx {
+        // SAFETY: `z`, `x`, and `m` are each `k` words, as
+        // `bn_sqrx8x_mont` reads and writes for such a `k`, and it reads
+        // `n0` as one word. It runs `mulx`, `adcx`, and `adox`, which the
+        // token proves the CPU has.
+        Some(_) => unsafe {
+            asm_call!(unsafe extern "sysv64" bn_sqrx8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
+        },
+        // SAFETY: as above, for `bn_sqr8x_mont`, which runs no `mulx`,
+        // `adcx`, or `adox`.
+        None => unsafe {
+            asm_call!(unsafe extern "sysv64" bn_sqr8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
+        },
+    };
+}
+
+```
+-/
+
+def low.x86_64.mont.mul4x (z x y m : Slice Std.U64) (n0 : Std.U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
+  if 8 ≤ m.length ∧ m.length % 4 = 0 ∧ z.length = m.length ∧ x.length = m.length ∧ y.length = m.length then
+    match adx with
+    | none => low.x86_64.mont.mul4x_call z x y m n0
+    | some t => low.x86_64.mont.mulx4x_call z x y m n0 t
+  else fail .panic
+
+def low.x86_64.mont.sqr8x (z x m : Slice Std.U64) (n0 : Std.U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
+  if 8 ≤ m.length ∧ m.length % 8 = 0 ∧ z.length = m.length ∧ x.length = m.length then
+    match adx with
+    | none => low.x86_64.mont.sqr8x_call z x m n0
+    | some t => low.x86_64.mont.sqrx8x_call z x m n0 t
+  else fail .panic
 
 /-! aws-lc's `bn_power5` and `bn_powerx5`, which `mont_exp`'s Rust runs at each
 width that is a multiple of eight words, but for 16 and 32 with BMI2 and ADX,
@@ -1324,133 +1360,6 @@ opaque low.posint.PosInt.mod_exp_rsaz {N : Std.Usize}
 opaque low.posint.PosInt.mod_exp_pair_rsaz {N : Std.Usize}
   : low.x86_64.rsaz_avx512.RsazAvx512 → low.posint.ModExp N → low.posint.ModExp N →
     Result ((low.posint.PosInt N) × (low.posint.PosInt N))
-
-/-! ML-KEM's polynomial routines, which the translated wrappers in
-`low::x86_64::mlkem` call after checking the CPU: with AVX2, s2n-bignum's
-routines, whose contracts `Rind.X86_64.MlKemRoutines` states, the NTTs and
-mulcache taking the wrappers' `Q_DATA`, and mlkem-native's AVX2 compression,
-behind wrappers that pass their tables themselves; without it,
-`low::generic::mlkem_poly`, a port of mlkem-native's portable C, and for
-12-bit unpacking and compression `low::generic::mlkem`'s Rust, whose
-unpacking `Rind/Aarch64/MlKemGeneric.lean` proves on aarch64; its
-reordering is a no-op in natural order. `Rind.X86_64.MlKemPortable` proves
-the x86_64 fallback's reduction and Montgomery conversion wrappers. -/
-
-opaque low.x86_64.mlkem_ntt.mlkem_ntt
-  : low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_intt.mlkem_intt
-  : low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_mulcache_compute.mlkem_mulcache_compute
-  : low.generic.mlkem.MlkemMulCache → low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData →
-    Result low.generic.mlkem.MlkemMulCache
-
-opaque low.x86_64.mlkem_basemul_k2.mlkem_basemul_k2
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 2#usize →
-    Array low.generic.mlkem.MlkemPoly 2#usize → Array low.generic.mlkem.MlkemMulCache 2#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_basemul_k3.mlkem_basemul_k3
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 3#usize →
-    Array low.generic.mlkem.MlkemPoly 3#usize → Array low.generic.mlkem.MlkemMulCache 3#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_basemul_k4.mlkem_basemul_k4
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 4#usize →
-    Array low.generic.mlkem.MlkemPoly 4#usize → Array low.generic.mlkem.MlkemMulCache 4#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_reduce.mlkem_reduce
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_tomont.mlkem_tomont
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_frombytes.mlkem_frombytes
-  : low.generic.mlkem.MlkemPoly → Array Std.U8 384#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_tobytes.mlkem_tobytes
-  : Array Std.U8 384#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 384#usize)
-
-opaque low.x86_64.mlkem_unpack.mlkem_unpack
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_compress.mlkem_compress_d4
-  : Array Std.U8 128#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 128#usize)
-
-opaque low.x86_64.mlkem_compress.mlkem_compress_d5
-  : Array Std.U8 160#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 160#usize)
-
-opaque low.x86_64.mlkem_compress.mlkem_compress_d10
-  : Array Std.U8 320#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 320#usize)
-
-opaque low.x86_64.mlkem_compress.mlkem_compress_d11
-  : Array Std.U8 352#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 352#usize)
-
-opaque low.generic.mlkem_poly.mlkem_ntt
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_intt
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_mulcache_compute
-  : low.generic.mlkem.MlkemMulCache → low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemMulCache
-
-opaque low.generic.mlkem_poly.mlkem_basemul_k2
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 2#usize →
-    Array low.generic.mlkem.MlkemPoly 2#usize → Array low.generic.mlkem.MlkemMulCache 2#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_basemul_k3
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 3#usize →
-    Array low.generic.mlkem.MlkemPoly 3#usize → Array low.generic.mlkem.MlkemMulCache 3#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_basemul_k4
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 4#usize →
-    Array low.generic.mlkem.MlkemPoly 4#usize → Array low.generic.mlkem.MlkemMulCache 4#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_tobytes
-  : Array Std.U8 384#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 384#usize)
-
-/-- The rejection sampler's wrapper, whose 4096-byte table is too long a
-literal for Lean to elaborate, so the translation leaves it opaque.
-`admin/prove` checks the table is s2n-bignum's, and that the wrapper is this
-one, which passes it with AVX2:
-
-```rust
-pub(crate) fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
-    match HaveAvx2::check() {
-        Some(_) => super::mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime(
-            r,
-            input,
-            &MLKEM_REJ_UNIFORM_TABLE,
-        ),
-        None => portable::mlkem_rej_uniform_vartime(r, input),
-    }
-}
-
-```
--/
-opaque low.x86_64.mlkem.mlkem_rej_uniform_vartime
-  : low.generic.mlkem.MlkemPoly → Slice Std.U8 → Result (Std.U64 × low.generic.mlkem.MlkemPoly)
-
-/-- Whether ML-KEM-768's key generation interleaves its matrix sampling with
-its noise and public-key hash, a check of the CPU that reads no input,
-modelled by hand, since the translation leaves `crate::low` opaque.
-`admin/prove` fails unless this quote is still that Rust:
-
-```rust
-pub(crate) fn mlkem_keygen_interleaves() -> bool {
-    use x86_64::cpu::{HaveAvx2, HaveAvx512Vl};
-
-    HaveAvx2::check().is_some() && HaveAvx512Vl::check().is_none()
-}
-
-```
--/
-def low.mlkem_keygen_interleaves : Result Bool := do
-  let a ← low.x86_64.cpu.HaveAvx2.check
-  if a.isSome then
-    let b ← low.x86_64.cpu.HaveAvx512Vl.check
-    ok b.isNone
-  else ok false
 
 /-! s2n-bignum's ML-DSA routines, transliterated to inline assembly, which
 `Rind.X86_64.MlDsaRoutines` states. -/
@@ -1527,12 +1436,6 @@ opaque low.generic.mldsa_poly.mldsa_pointwise : Array I32 256#usize → Array I3
 opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
   Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
     Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
-
-/-- `u8::try_from(usize)`, which ML-DSA's context length takes, modelled as
-Aeneas's library models `u32::try_from(usize)`. -/
-def U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from (i : Usize) :
-    Result (core.result.Result U8 core.num.error.TryFromIntError) :=
-  core.num.tryFromUScalar .U8 i
 
 /-- Which of ML-DSA's `Params` bounds on its three arrays is the one on `T`. -/
 class mid.mldsa.Params.ByteArrayOf (Self PK SK Sig T : Type _) where
@@ -1817,11 +1720,29 @@ opaque low.x86_64.p521_jmixadd.p521_jmixadd :
 opaque low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
 
-/-! SLH-DSA's multi-lane hashing: which kernel runs, the eight-way SHA-256
-entry point, and the multi-way SHAKE256 glue, whose function-pointer
-dispatch Aeneas cannot translate. No proof assumes anything about them yet. -/
+/-! SLH-DSA's multi-lane hashing: the eight-way SHA-256 entry point and the
+multi-way SHAKE256 glue, whose lane borrows and function-pointer dispatch
+Aeneas cannot translate. `Rind.X86_64.SlhDsaGlue` models both, quoting their
+Rust, and its theorems take them to be those models (`SlhDsaGlue.Glue`). -/
 
-opaque low.generic.keccak4x.sha3_keccak8x_available : Result Bool
+/-- Whether SLH-DSA's SHAKE256 hashes eight lanes at once, a check of the
+CPU that reads no input, modelled by hand, since the translation leaves
+`crate::low` opaque. `admin/prove` fails unless this quote is still that
+Rust:
+
+```rust
+pub(crate) fn sha3_keccak8x_available() -> bool {
+    #[cfg(rind_backend = "x86_64")]
+    return super::super::x86_64::cpu::HaveAvx512Vl::check().is_some();
+    #[cfg(not(rind_backend = "x86_64"))]
+    false
+}
+
+```
+-/
+def low.generic.keccak4x.sha3_keccak8x_available : Result Bool := do
+  let vl ← low.x86_64.cpu.HaveAvx512Vl.check
+  ok vl.isSome
 
 opaque low.x86_64.sha256x8.sha256_finish_x8 :
   Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →
