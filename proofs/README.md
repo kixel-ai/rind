@@ -154,7 +154,12 @@ build's are the same. An axiom in
 `Rind/<Arch>/` that restates one of these theorems names the file, whose
 revision is rind's commit. `nix develop .#hol-light --command admin/prove
 hol-light` checks them, and the s2n-bignum proofs the fork's `RIND.md` lists
-as changed, in nixpkgs' HOL Light.
+as changed, in nixpkgs' HOL Light, each target's base loaded once and its
+proofs in parallel, one per CPU. Each proof runs in a directory holding only
+the files `objects.txt` says it reads. `admin/prove hol-light <arch>
+<proof>...`, such as `admin/prove hol-light x86_64 ct_compare_16`, checks only
+those proofs, and `admin/prove --fast hol-light <arch>` skips each proof that
+passed under its current key before.
 
 To develop one, `nix develop .#hol-light --command admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof

@@ -21,8 +21,11 @@ name: prove
 # or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
 # the flake that pins their tools runs only the cached checks, looking each
 # key up and checking and saving the ones main lacks, so a failure shows on
-# the commit that caused it. A release publishes only once such a run on its
-# inputs passed (sh/release-proved.sh).
+# the commit that caused it. Beneath a HOL Light target's key, its entry
+# holds a verdict for each proof that passed, so a push that misses the key
+# restores main's last entry for the target and checks only the proofs whose
+# own key changed (`admin/prove --fast`). A release publishes only once such a
+# run on its inputs passed (sh/release-proved.sh).
 on:
   schedule:
     - cron: "0 18 * * *"
