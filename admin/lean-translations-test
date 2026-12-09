@@ -65,6 +65,11 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.MlKem.TypesExternal") == ["Der", "Sha256x8Ops", "X86_64"]
     assert select("Rind.Aarch64.MlKemRoutines") == ["Aarch64", "Aarch64.MlKem", "Der"]
     assert select("Rind.Aarch64.MlKemCopy") == ["Aarch64", "Aarch64.MlKem", "Der"]
+    # aarch64's copy of an x86_64 proof imports what its source does,
+    # renamed, so it reaches aarch64's ML-KEM family through that source.
+    write(rind / "X86_64/KemModel.lean", "module\npublic import Rind.X86_64.MlKem.AssemblyExternal\n")
+    write(rind / "Aarch64/KemCheck.lean", "module\npublic import Rind.Aarch64.KemModel\n")
+    assert select("Rind.Aarch64.KemCheck") == ["Aarch64", "Aarch64.MlKem", "Der"]
     write(rind / "X86_64/MlKem/Funs.lean", "module\n")
     assert select("Rind.X86_64.MlKem.Funs") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlKem"]
 
