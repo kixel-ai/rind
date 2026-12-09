@@ -17,14 +17,21 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 # The script has no .py name to cache bytecode under.
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-loader = importlib.machinery.SourceFileLoader("bench_report", os.path.join(HERE, "bench-report"))
-spec = importlib.util.spec_from_loader("bench_report", loader)
-br = importlib.util.module_from_spec(spec)
-loader.exec_module(br)
+
+
+def load():
+    loader = importlib.machinery.SourceFileLoader("bench_report", os.path.join(HERE, "bench-report"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("bench_report", loader))
+    loader.exec_module(module)
+    return module
+
+
+br = load()
 
 ZEN3 = {"intel": 0, "adx": 1, "aes": 1, "vaes": 1, "avx2": 1, "sha": 1}
 COFFEE_LAKE = {"intel": 1, "adx": 1, "aes": 1, "vaes": 0, "avx2": 1, "sha": 0}
@@ -377,6 +384,21 @@ class Render(unittest.TestCase):
                     ET.fromstring(content)
 
 
+class Cleanup(unittest.TestCase):
+    def check(self, name):
+        """`render --check` with no results, beside a file `name`."""
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, name), "w").close()
+            with mock.patch.multiple(br, REPORT_DIR=d, DATA_DIR=d, REPORT=os.path.join(d, "BENCHMARKS.md")):
+                br.render(mock.Mock(collection=None, check=True))
+
+    def test_claims_only_the_svgs_it_names(self):
+        with self.assertRaises(SystemExit):
+            self.check("old.svg")
+        # Windows matches a glob's pattern without case, and render deletes what it claims.
+        self.check("baseline.SVG")
+
+
 class Verified(unittest.TestCase):
     def load(self, text):
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
@@ -413,6 +435,7 @@ class Verified(unittest.TestCase):
         for fields in [
             {"library": '"rustls"'},
             {"operations": '["x25519"]'},
+            {"operations": '["X25519-ECDH"]'},
             {"operations": '["aes256-gcm/8B"]'},
             {"arch": '"riscv64"'},
             {"arch": '"armv7"', "cpu": '["neon"]'},
@@ -674,6 +697,7 @@ class Gaps(unittest.TestCase):
             br.load_gaps(br.load_hosts(br.DATA_DIR), json.load(f))
 
 
+@unittest.skipIf(sys.platform == "win32", "collection needs Unix")
 class HostScript(unittest.TestCase):
     def run_script(self, cmd):
         """The host script's exit status and output, run here."""
@@ -694,6 +718,34 @@ class HostScript(unittest.TestCase):
         os.makedirs(os.path.join(self.work, "target"))
         self.assertEqual(self.run_script("echo $(ls) > result.json"), (0, b"file\n"))
         self.assertEqual(os.listdir(self.work), ["target"])
+
+
+class Platform(unittest.TestCase):
+    def test_loads_without_the_unix_only_modules(self):
+        with mock.patch.dict(sys.modules, {"fcntl": None, "resource": None}):
+            load()
+
+    def test_refuses_to_collect_on_windows(self):
+        host_args = ["--host", "nixos", "--commit", "0", "--jobs", "1", "--target-dir", "t", "--out", "o"]
+        for command in [["collect", "--host", "nixos"], ["run", *host_args], ["demote"]]:
+            with (
+                self.subTest(command=command[0]),
+                # So that no test run ever collects.
+                mock.patch.multiple(br, collect=mock.DEFAULT, run=mock.DEFAULT, demote=mock.DEFAULT),
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch.object(sys, "argv", ["bench-report", *command]),
+                self.assertRaises(SystemExit) as refused,
+            ):
+                br.main()
+            self.assertEqual(
+                refused.exception.code,
+                f"bench-report: {command[0]} times the benchmarks, which needs Linux or macOS, not win32",
+            )
+
+    def test_names_a_file_alike_on_every_host(self):
+        self.assertEqual(br.shown_path(br.VERIFIED), "benchmarks/verified.toml")
+        outside = os.path.join(os.path.dirname(br.ROOT), "gaps.toml")
+        self.assertEqual(br.shown_path(outside), outside)
 
 
 class Reserve(unittest.TestCase):
@@ -724,6 +776,24 @@ class Reserve(unittest.TestCase):
     def test_refuses_too_few_cores(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             br.reserved_cpus([0, 1], self.smt(1))
+
+    @unittest.skipIf(sys.platform == "win32", "collection needs Unix")
+    def test_holds_the_lock_until_its_file_closes(self):
+        import fcntl
+
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, HOME=home):
+            lock = br.reserve_lock()
+            with open(os.path.join(home, br.REMOTE_DIR, "reserve.lock")) as other:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock.close()
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    @unittest.skipIf(sys.platform == "win32", "collection needs Unix")
+    def test_counts_its_childrens_cpu_time(self):
+        before = br.children_seconds()
+        subprocess.run([sys.executable, "-c", "pass"], check=True)
+        self.assertGreater(br.children_seconds(), before)
 
 
 class Demote(unittest.TestCase):
