@@ -2,7 +2,7 @@
 
 ## Goal
 
-RSA's private operation and everything around it, PKCS#1 v1.5 and PSS signing, OAEP encryption and decryption, key loading, and key generation, are proven from the API to the Montgomery products and table gathers, so RSA-2048 signing earns the ✓, once [the DER key-loading quest](/quest/m4/verified/der-keys-and-ecdsa-signatures.md) proves its private-key DER parser, on x86_64 with BMI2 and ADX, with AVX-512 IFMA too, and on every path whose products a later quest proves.
+RSA's private operation and everything around it, PKCS#1 v1.5 and PSS signing, OAEP encryption and decryption, key loading, and key generation, are proven from the API to the Montgomery products and table gathers, so RSA-2048 signing earns the ✓, once [the DER key-loading quest](/quest/m4/verified/der-keys-and-ecdsa-signatures.md) moves its entries to it for results measured since this proof landed, on x86_64 with BMI2 and ADX, with AVX-512 IFMA too, and on every path whose products a later quest proves.
 
 ## Plan
 
