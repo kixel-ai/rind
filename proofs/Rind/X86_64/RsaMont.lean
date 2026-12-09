@@ -22,7 +22,7 @@ and `bn_sqr8x_internal` otherwise. The specs of these four wrappers use
 axioms generated from rind's Lean proofs. Every other width runs aws-lc's
 `bn_mul_mont_nohw`, whose HOL Light proof `nohw_spec` restates.
 `mont_products` proves every width on every CPU for the byte-checked Linux
-build. `MontArgs` bounds every width below `2^29` words, the most
+build once `HaveBmi2Adx.check` returns. `MontArgs` bounds every width below `2^29` words, the most
 `bn_mulx4x_mont` takes.
 
 rind's HOL Light proof `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT`, in
