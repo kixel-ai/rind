@@ -337,10 +337,23 @@ pub struct PublicKey {
 // armv7, 4 on i686), so a key pair's padding falls inside this value, which
 // `KeyPair`'s drop wipes whole, rather than after it, where
 // `tests/zeroing.rs` finds stale bytes.
-#[derive(Clone, Copy)]
-struct RsaPublicKeyDer(Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>, [u64; 0]);
+#[derive(Clone)]
+struct RsaPublicKeyDer(Pkcs1Der, [u64; 0]);
 
-// Words, bytes, and lengths, all valid at zero.
+/// The PKCS#1 DER, encoded on its first use rather than at load, so loading
+/// a key runs no ASN.1 encoder. A use racing another thread's encoding waits
+/// for it: see `WaitOnce`. Only targets where that thread always runs again
+/// do this (`rind_lazy_der`, set by build.rs).
+#[cfg(rind_lazy_der)]
+type Pkcs1Der = low::WaitOnce<Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>>;
+/// The PKCS#1 DER, encoded at load: without compare-and-swap no use could
+/// be the one to encode it later, and on bare metal, a real-time OS, or in
+/// the FIPS module a use waiting for another's encoding could wait forever.
+#[cfg(not(rind_lazy_der))]
+type Pkcs1Der = Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>;
+
+// Words, bytes, lengths, and the encoding's state, all valid at zero: a wiped
+// encoding is one not yet made.
 impl Zeroable for PublicKey {}
 
 impl PublicKey {
@@ -367,10 +380,26 @@ impl PublicKey {
     }
 
     fn from_key(key: rsa::VerifyingKey) -> Result<Self, Error> {
+        #[cfg(rind_lazy_der)]
+        let encoding = low::WaitOnce::new(Buffer::new());
+        #[cfg(not(rind_lazy_der))]
+        let encoding = Buffer::write(|output| key.to_pkcs1_der(output))?;
         Ok(Self {
-            encoding: RsaPublicKeyDer(Buffer::write(|output| key.to_pkcs1_der(output))?, []),
+            encoding: RsaPublicKeyDer(encoding, []),
             key,
         })
+    }
+
+    /// The PKCS#1 DER, encoded now if no use has yet.
+    fn pkcs1_der(&self) -> &Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }> {
+        #[cfg(rind_lazy_der)]
+        let der = self
+            .encoding
+            .0
+            .get_or_build(|| Buffer::encode(|output| self.key.to_pkcs1_der(output)));
+        #[cfg(not(rind_lazy_der))]
+        let der = &self.encoding.0;
+        der
     }
 
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming
@@ -409,7 +438,7 @@ impl PublicKey {
 
 impl AsRef<[u8]> for PublicKey {
     fn as_ref(&self) -> &[u8] {
-        self.encoding.0.as_ref()
+        self.pkcs1_der().as_ref()
     }
 }
 
@@ -611,5 +640,97 @@ pub(crate) mod verify {
         /// RSASSA-PKCS1-v1_5 with SHA-384, for moduli of 3072 to 8192 bits.
         pub static PKCS1_3072_SHA384: VerificationAlgorithm =
             verification(PKCS1_SHA384_SCHEME, 3072);
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+
+    /// RsaDispatch.lean's hand model of `from_key` encodes nothing, which
+    /// holds only where build.rs sets `rind_lazy_der`, as it must for the
+    /// x86_64 Linux build `admin/prove` translates.
+    #[test]
+    #[cfg(all(
+        target_arch = "x86_64",
+        target_os = "linux",
+        target_env = "gnu",
+        not(rind_fips)
+    ))]
+    fn proven_build_encodes_lazily() {
+        const { assert!(cfg!(rind_lazy_der)) };
+    }
+
+    /// The PKCS#1 DER `rsa::VerifyingKey::to_pkcs1_der` writes.
+    fn encoder_output(key: &rsa::VerifyingKey) -> Vec<u8> {
+        let mut buffer = [0u8; rsa::MAX_PUBLIC_KEY_LEN];
+        key.to_pkcs1_der(&mut buffer).unwrap().to_vec()
+    }
+
+    const PKCS8: &[(&str, &[u8])] = &[
+        ("rsa2048", include_bytes!("../rsa/rsa2048.pkcs8.der")),
+        ("rsa3072", include_bytes!("../rsa/rsa3072.pkcs8.der")),
+        ("rsa4096", include_bytes!("../rsa/rsa4096.pkcs8.der")),
+        ("rsa8192", include_bytes!("../rsa/rsa8192.pkcs8.der")),
+    ];
+
+    /// aws-lc's PKCS#1 encoding of each key pair's public key, which rind's
+    /// adapters hand out as `public_key().as_ref()`.
+    #[test]
+    #[cfg(not(any(miri, target_family = "wasm")))]
+    fn lazy_encoding_matches_aws_lc() {
+        use aws_lc_rs::signature::KeyPair as _;
+        const PKCS1: &[(&str, &[u8])] = &[
+            ("rsa2048", include_bytes!("../rsa/rsa2048.der")),
+            ("rsa3072", include_bytes!("../rsa/rsa3072.der")),
+            ("rsa4096", include_bytes!("../rsa/rsa4096.der")),
+        ];
+        for (name, der) in PKCS8 {
+            let theirs = aws_lc_rs::rsa::KeyPair::from_pkcs8(der).unwrap();
+            let ours = KeyPair::from_pkcs8(der).unwrap();
+            // A clone taken before the first read encodes its own.
+            let unread = ours.public_key().clone();
+            assert_eq!(
+                ours.public_key().as_ref(),
+                theirs.public_key().as_ref(),
+                "{name}"
+            );
+            assert_eq!(unread.as_ref(), theirs.public_key().as_ref(), "{name}");
+        }
+        for (name, der) in PKCS1 {
+            let theirs = aws_lc_rs::rsa::KeyPair::from_der(der).unwrap();
+            let ours = KeyPair::from_pkcs1(der).unwrap();
+            assert_eq!(
+                ours.public_key().as_ref(),
+                theirs.public_key().as_ref(),
+                "{name}"
+            );
+        }
+    }
+
+    /// Many threads reading one fresh key's encoding all borrow the same
+    /// bytes, the encoder's.
+    #[test]
+    // wasm32-wasip2 cannot spawn threads.
+    #[cfg(not(target_family = "wasm"))]
+    fn lazy_encoding_is_shared_across_threads() {
+        let threads = if cfg!(miri) { 3 } else { 16 };
+        for (name, der) in &PKCS8[..1] {
+            let pair = KeyPair::from_pkcs8(der).unwrap();
+            let expected = encoder_output(&pair.key.public_key());
+            let barrier = std::sync::Barrier::new(threads);
+            std::thread::scope(|s| {
+                for _ in 0..threads {
+                    s.spawn(|| {
+                        barrier.wait();
+                        let first = pair.public_key().as_ref();
+                        assert_eq!(first, &expected[..], "{name}");
+                        assert_eq!(first.as_ptr(), pair.public_key().as_ref().as_ptr());
+                    });
+                }
+            });
+            assert_eq!(pair.public_key().as_ref(), &expected[..], "{name}");
+        }
     }
 }

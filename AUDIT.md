@@ -112,9 +112,10 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | Upstream | Pin | Pinned in | What rind takes at it |
 |---|---|---|---|
 | aws-lc | `d313cb9ce001` | `admin/import-aws-lc` | copied and ported code |
+| aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
 | BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
 | OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
-| HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM |
+| HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
 | pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | mlkem-native | `4d69d6b0358e` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
 | s2n-bignum | `ff331f43baab` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
@@ -134,7 +135,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
-| curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519, Ed25519, and ristretto255 on armv7 and the portable backend |
+| curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519, Ed25519, ristretto255, and ECVRF's and FROST's edwards25519 arithmetic on armv7 and the portable backend |
 | fiat-crypto | 0.3.0 | `Cargo.lock` | the NIST curves' field arithmetic on armv7 and the portable backend |
 | getrandom | 0.4.3 | `Cargo.lock` | the operating system's random source |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
@@ -327,19 +328,20 @@ Hand-written arithmetic no proof covers, by where it came from:
   portable arithmetic on edge-case limbs, as
   [TESTING.md](TESTING.md#vector-suites) describes.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
-  proofs; curve25519-dalek's AVX2 backend, for Ed25519 verification and
-  edwards25519's constant-time multiplication on x86_64 without ADX and on
-  Zen 3, and for Ed25519 verification on Coffee Lake U0; and aws-lc's
+  proofs; curve25519-dalek's AVX2 backend, for edwards25519's constant-time
+  multiplication on x86_64 without ADX and on Zen 3 (`proofs/` proves the
+  port's multi-scalar multiplication, which Ed25519 verification runs there
+  and on Coffee Lake U0); and aws-lc's
   constant-time SSE2 AES and integer GHASH.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
-- **curve25519-dalek's serial backend**, Ed25519 and ristretto255 on armv7
-  and the portable backend, and X25519 on the portable backend; armv7's
+- **curve25519-dalek's serial backend**, ristretto255 and ECVRF's and
+  FROST's edwards25519 arithmetic on armv7 and the portable backend, and
+  X25519 and Ed25519 on the portable backend; armv7's
   X25519, with BoringSSL's NEON ladder, which rind's HOL Light proof covers,
   earns its ✓. Beneficial AI Foundation's Lean proofs, which `proofs/`
   restates as axioms, cover the functions armv7's X25519 and Ed25519 call,
-  and Ed25519's proof covers every armv7 CPU, though it earns no ✓ until
-  `benchmarks/verified.toml` gives it armv7's rows. Nothing
+  and armv7's Ed25519, whose proof covers every armv7 CPU, earns its ✓. Nothing
   checks that the portable backend's 64-bit build is the code those proofs
   are about. On both, ristretto255's differential test compares dalek with
   itself, so beside RFC 9496's and RFC 9497's vectors only the textbook
@@ -398,7 +400,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
-| `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache` and the wipe |
+| `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
 | `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid` | a test's call into aws-lc | test code |

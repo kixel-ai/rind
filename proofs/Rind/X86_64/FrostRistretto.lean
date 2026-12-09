@@ -324,7 +324,7 @@ theorem mul_base (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (n : Na
   rw [hq, hs.1]
   exact ⟨even_nsmul even_basepoint n, n • basepoint, rel_refl _, decoded_rep _⟩
 
-theorem public_mul_base_add (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hmsm : Msm.MsmS2n)
+theorem public_mul_base_add (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hmsm : Msm.MsmRuns)
     (g : Nat) (X : Pt) (e : mid.ristretto255.Element) (p : Nat) (sg sp : mid.edwards25519.Scalar)
     (he : ERep X.val e) (hg : SRep g sg) (hp : SRep p sp) :
     FG.public_mul_base_add sg e sp ⦃ o =>
@@ -334,7 +334,11 @@ theorem public_mul_base_add (h : Runs) (held : low.entry.Entry.assert_held = ok 
   unfold high.frost.Ristretto255.Insts.RindHighFrostGroupScalarElementSha512Context.public_mul_base_add
     mid.ristretto255.Element.public_mul_base_add
   obtain ⟨hP, Q, hPQ, hQ⟩ := he
-  step with Edwards25519.public_mul_base_add_spec h hmsm e (toG Q) hQ sg sp as ⟨r, hr⟩
+  step with Edwards25519.public_mul_base_add_spec h hmsm e (toG Q) hQ sg sp
+    -- BEGIN mux
+    (by rw [hp.1]; exact lt_trans hp.2 (by decide))
+    -- END mux
+    as ⟨r, hr⟩
   rw [hg.1, hp.1, ← toG_basepoint, ← toG_nsmul, ← toG_nsmul, ← toG_add] at hr
   have he' : ERep (g • gen + p • X).val r :=
     ⟨even_val _, _, rel_add (rel_refl _) (rel_nsmul p hPQ), hr⟩
@@ -343,7 +347,7 @@ theorem public_mul_base_add (h : Runs) (held : low.entry.Entry.assert_held = ok 
   rw [rel_zero_iff_eq] at h1 h2
   exact ⟨h1, fun hn => ⟨r, h2 hn, he'⟩⟩
 
-theorem public_mul_sum (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hmsm : Msm.MsmS2n)
+theorem public_mul_sum (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hmsm : Msm.MsmRuns)
     {T I : Type} (ii : core.iter.traits.collect.IntoIterator T (mid.ristretto255.Element × mid.edwards25519.Scalar) I)
     (t : T) (it : I) (hit : ii.into_iter t = ok it) (xs : List (mid.ristretto255.Element × mid.edwards25519.Scalar))
     (hy : rind.publicSum.Yields ii.iteratorInst.next it xs) (terms : List (Pt × Nat))
@@ -360,6 +364,9 @@ theorem public_mul_sum (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (
     rw [List.forall₂_map_left_iff]; exact hF
   obtain ⟨Qs, hl, hreps, hev, hrel, hin⟩ := sum_reps _ xs hF'
   step with Ed25519Sum.ristretto_mul_sum_spec h hmsm ii t it hit xs hy (Qs.map toG) (by simp [hl]) hreps
+    -- BEGIN mux
+    (scalars_lt (fun pn es => ERep pn.1 es.1) _ xs hF')
+    -- END mux
     as ⟨r, hr⟩
   rw [hin] at hr
   have hval := val_foldl terms 0
@@ -509,7 +516,7 @@ theorem identifier_new (h : Runs) (b : Slice U8) :
     simp [hds, error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
 /-- `Ristretto255` meets `Lawful` against FROST(ristretto255, SHA-512). -/
-noncomputable def lawful (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) :
+noncomputable def lawful (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) :
     Frost.Lawful FG suite .Ristretto255Sha512 where
   Rep X e := ERep X.val e
   ScRep := SRep
@@ -578,7 +585,7 @@ open Frost (PkRep ComRep PackRep Sorted ShareRep NoncesRep SigShareRep VssRep Vs
 `ns`, none zero, the group's signing key first, which `deal` draws from the
 system source: the VSS commitment and the shares of identifiers 1 to
 `max_signers`. -/
-theorem deal_with (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (coeffs : Slice mid.edwards25519.Scalar) (ns : List Nat)
+theorem deal_with (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (coeffs : Slice mid.edwards25519.Scalar) (ns : List Nat)
     (hF : List.Forall₂ SRep ns coeffs.val) (hne : ∀ n ∈ ns, n ≠ 0) (h2 : 2 ≤ ns.length)
     (h16 : ns.length < 2 ^ 16) (maxS : U16) :
     high.frost.deal_with FG coeffs maxS ⦃ r =>
@@ -590,7 +597,7 @@ theorem deal_with (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (coeffs : Sl
 /-- Section 5.1's `commit` by participant `i` with share `sk` and the
 nonces' random bytes, which `SigningNonces::commit` draws from the system
 source: `none` when a nonce is zero. -/
-theorem commit_with (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n)
+theorem commit_with (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns)
     (i sk : Nat) (P : suite.E) (t : Nat) (share : high.frost.SigningShare) (hs : ShareRep suite .Ristretto255Sha512 i sk P t share)
     (random : Std.Array (Std.Array U8 32#usize) 2#usize) :
     high.frost.SigningNonces.commit_with FG share random ⦃ r =>
@@ -604,7 +611,7 @@ theorem commit_with (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n)
 /-- `SigningPackage::new`: the package of section 5.2's signers for the
 group key `P`, sorting their commitments `l` by identifier, the order of
 section 4.3's commitment list. -/
-theorem package_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n)
+theorem package_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns)
     (P : suite.E) (pk : high.frost.PublicKey) (hpk : PkRep suite .Ristretto255Sha512 P pk)
     (l : List (Nat × suite.E × suite.E)) (cs : Slice high.frost.Commitments)
     (hcs : List.Forall₂ (ComRep suite .Ristretto255Sha512) l cs.val) (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
@@ -623,7 +630,7 @@ theorem package_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n)
 /-- `SigningNonces::sign`: section 5.2's `sign` with participant `i`'s
 share `sk` and the nonces `d` and `e` it committed to, if the package has at
 least the threshold `t` of signers. -/
-theorem sign (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (held : low.entry.Entry.assert_held = ok ())
+theorem sign (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (held : low.entry.Entry.assert_held = ok ())
     (i sk : Nat) (P : suite.E) (t d e : Nat) (n : high.frost.SigningNonces) (hn : NoncesRep suite .Ristretto255Sha512 i sk P d e n)
     (share : high.frost.SigningShare) (hs : ShareRep suite .Ristretto255Sha512 i sk P t share)
     (l : List (Nat × suite.E × suite.E)) (msg : List U8) (p : high.frost.SigningPackage)
@@ -641,7 +648,7 @@ theorem sign (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (held : low.entry
 /-- `SigningPackage::verify_share`: section 5.4's `verify_signature_share`
 of participant `i`'s share `z`, whose public key share the VSS commitment
 `Cs` of the package's group key gives. -/
-theorem verify_share (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (P : suite.E) (l : List (Nat × suite.E × suite.E))
+theorem verify_share (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (P : suite.E) (l : List (Nat × suite.E × suite.E))
     (msg : List U8) (p : high.frost.SigningPackage) (hp : PackRep suite .Ristretto255Sha512 P l msg p) (hsort : Sorted suite l)
     (i z : Nat) (share : high.frost.SignatureShare) (hs : SigShareRep suite .Ristretto255Sha512 i z share)
     (Cs : List suite.E) (v : high.frost.VssCommitment) (hv : VssRep suite .Ristretto255Sha512 Cs v) :
@@ -658,7 +665,7 @@ theorem verify_share (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (P : suit
 
 /-- `SigningPackage::aggregate`: section 5.3's `aggregate` of the shares
 `zs`, `(identifier, z)` pairs, if they name the package's signers. -/
-theorem aggregate (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (P : suite.E) (l : List (Nat × suite.E × suite.E))
+theorem aggregate (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (P : suite.E) (l : List (Nat × suite.E × suite.E))
     (msg : List U8) (p : high.frost.SigningPackage) (hp : PackRep suite .Ristretto255Sha512 P l msg p) (hsort : Sorted suite l)
     (zs : List (Nat × Nat)) (shares : Slice high.frost.SignatureShare)
     (hsh : List.Forall₂ (fun iz s => SigShareRep suite .Ristretto255Sha512 iz.1 iz.2 s) zs shares.val) :
@@ -668,14 +675,14 @@ theorem aggregate (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (P : suite.E
 
 /-- `PublicKey::verify` on a prime-order suite: Appendix B's
 `prime_order_verify` of the signature's encoding. -/
-theorem verify (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (P : suite.E)
+theorem verify (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (P : suite.E)
     (pk : high.frost.PublicKey) (hpk : PkRep suite .Ristretto255Sha512 P pk) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
     high.frost.PublicKey.verify pk msg sig ⦃ r =>
       (SigOk suite msg.val sig.val P → r = .Ok ()) ∧ (¬ SigOk suite msg.val sig.val P → r = .Err .BadSignature) ⦄ := by
   apply Frost.verify_spec h (lawful h sha hmsm) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-- `PublicKey::new`: section 6's `DeserializeElement` of the bytes. -/
-theorem public_key_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (bytes : Slice U8) :
+theorem public_key_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (bytes : Slice U8) :
     high.frost.PublicKey.new { id := .Ristretto255Sha512 } bytes ⦃ r =>
       (∀ P, suite.deserialize bytes.val = some P → ∃ pk, r = .Ok pk ∧ PkRep suite .Ristretto255Sha512 P pk) ∧
       (suite.deserialize bytes.val = none → ∃ e, r = .Err e) ⦄ := by
@@ -683,7 +690,7 @@ theorem public_key_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (bytes 
 
 /-- `VssCommitment::new`: the VSS commitment the bytes encode, as Appendix
 C.2's `vss_verify` takes it. -/
-theorem vss_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (bytes : Slice U8) :
+theorem vss_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (bytes : Slice U8) :
     high.frost.VssCommitment.new { id := .Ristretto255Sha512 } bytes ⦃ r =>
       (VssOk suite bytes.val → ∃ v Cs, r = .Ok v ∧ VssRep suite .Ristretto255Sha512 Cs v ∧ v.bytes.val = bytes.val) ∧
       (¬ VssOk suite bytes.val → ∃ e, r = .Err e) ⦄ := by
@@ -691,7 +698,7 @@ theorem vss_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (bytes : Slice
 
 /-- `SigningShare::from_scalar`: participant `i`'s signing share, if the
 scalar passes Appendix C.2's `vss_verify` against the VSS commitment. -/
-theorem from_scalar (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (Cs : List suite.E) (v : high.frost.VssCommitment)
+theorem from_scalar (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (Cs : List suite.E) (v : high.frost.VssCommitment)
     (hv : VssRep suite .Ristretto255Sha512 Cs v) (i : Nat) (id : high.frost.Identifier) (hid : IdRep suite .Ristretto255Sha512 i id) (scalar : Slice U8) :
     high.frost.SigningShare.from_scalar id scalar v ⦃ r =>
       (∀ sk, suite.deserializeScalar scalar.val = some sk → sk ≠ 0 → suite.vssVerify i sk Cs →
@@ -701,7 +708,7 @@ theorem from_scalar (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (Cs : List
 
 /-- `Commitments::new`: participant `c.1`'s commitments `c`, if the bytes
 encode them, in the form `package_new` takes. -/
-theorem commitments_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (bytes : Slice U8) :
+theorem commitments_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (bytes : Slice U8) :
     high.frost.Commitments.new { id := .Ristretto255Sha512 } bytes ⦃ r =>
       (∀ c, bytes.val = Frost.comBytes suite c → 0 < c.1 → c.1 < suite.order → c.2.1 ≠ 0 → c.2.2 ≠ 0 →
         ∃ x, r = .Ok x ∧ ComRep suite .Ristretto255Sha512 c x) ∧
@@ -710,7 +717,7 @@ theorem commitments_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (bytes
 
 /-- `SignatureShare::new`: participant `i`'s share `z`, if the bytes encode
 it, in the form `verify_share` and `aggregate` take. -/
-theorem share_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (bytes : Slice U8) :
+theorem share_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (bytes : Slice U8) :
     high.frost.SignatureShare.new { id := .Ristretto255Sha512 } bytes ⦃ r =>
       (∀ i z, bytes.val = suite.serializeScalar i ++ suite.serializeScalar z → 0 < i → i < suite.order →
         z < suite.order → ∃ s, r = .Ok s ∧ SigShareRep suite .Ristretto255Sha512 i z s) ∧

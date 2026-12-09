@@ -440,6 +440,24 @@ theorem p521_jdouble_alt_spec (z x : Std.Array U64 27#usize) :
   WP.spec_mono (p521_jdouble_alt_spec_generated z x) fun _ h P h1 =>
     (p521Represents_xyz _ _).2 (h P ((p521Represents_xyz _ _).1 h1))
 
+/-- `P521_JSCALARMUL_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jscalarmul.ml#L7657 -/
+@[step]
+axiom p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
+    (point : Std.Array U64 27#usize) :
+    low.x86_64.p521_jscalarmul.p521_jscalarmul res scalar point ⦃ r =>
+      ∀ P, p521OnCurve P → p521Represents P point.val →
+        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄
+
+/-- `P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jscalarmul_alt.ml#L7574 -/
+@[step]
+axiom p521_jscalarmul_alt_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
+    (point : Std.Array U64 27#usize) :
+    low.x86_64.p521_jscalarmul_alt.p521_jscalarmul_alt res scalar point ⦃ r =>
+      ∀ P, p521OnCurve P → p521Represents P point.val →
+        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄
+
 /-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`, from `bignum_neg_p25519_spec_generated`,
 which `admin/hol-axioms` generates from its statement. -/
 @[step]
@@ -1401,6 +1419,17 @@ theorem p521_jdouble_mux_spec (h : Runs) (z x : Std.Array U64 27#usize) :
       ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄ := by
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.p521_jdouble
+  rw [ht]
+  cases t <;> step*
+
+@[step]
+theorem p521_jscalarmul_mux_spec (h : Runs) (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
+    (point : Std.Array U64 27#usize) :
+    low.x86_64.adx_mux.p521_jscalarmul res scalar point ⦃ r =>
+      ∀ P, p521OnCurve P → p521Represents P point.val →
+        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄ := by
+  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
+  unfold low.x86_64.adx_mux.p521_jscalarmul
   rw [ht]
   cases t <;> step*
 
