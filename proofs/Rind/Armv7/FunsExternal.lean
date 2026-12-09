@@ -271,24 +271,14 @@ opaque mid.p521.PublicKey.from_x962_uncompressed
 opaque mid.p521.PrivateKey.diffie_hellman
   : mid.p521.PrivateKey → mid.p521.PublicKey → Result (core.result.Result mid.p521.SharedSecret error.Error)
 
-/-- `u32::wrapping_div`, `u32::wrapping_rem`, and `u64::wrapping_rem`, which
-only HACL*'s Poly1305 calls: unsigned division cannot wrap, so they are `/`
-and `%`, which fail on a zero divisor, where Rust panics. -/
-def core.num.U32.wrapping_div (x y : Std.U32) : Result Std.U32 := x / y
-
-def core.num.U32.wrapping_rem (x y : Std.U32) : Result Std.U32 := x % y
-
-def core.num.U64.wrapping_rem (x y : Std.U64) : Result Std.U64 := x % y
-
 /-- `TryFromIntError`'s `Debug`, which only the message of a panic
 `Hacl::add_bytes` never takes reads. -/
 opaque core.num.error.TryFromIntError.Insts.CoreFmtDebug.fmt :
     core.num.error.TryFromIntError → core.fmt.Formatter →
       Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
-/-! The CPU feature checks. `Rind.Armv7.AesGcm`'s theorems take each one's
-answer as a hypothesis: the crypto extension, or no feature, on the CPUs
-they are about. -/
+/-! The CPU feature checks. `Rind.Armv7.AesGcm`'s theorems take as a
+hypothesis that each check `AesGcm::new` reaches returns. -/
 
 opaque low.arm.cpu.HaveCryptoExt.check : Result (Option low.arm.cpu.HaveCryptoExt)
 
@@ -304,7 +294,8 @@ opaque low.arm.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result S
 
 /-! aws-lc's AES and GHASH assembly for the crypto extension, whose HOL Light
 proofs `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate, and its AES for
-NEON, whose HOL Light proofs no Lean file restates yet. -/
+NEON, whose HOL Light proofs `Rind.Armv7.AesNeon` restates; `NeonKey::ctr32`,
+which splits the blocks between bsaes and vpaes, is translated. -/
 
 opaque low.arm.aesv8_armx.AesHwKey.Insts.CoreCloneClone.clone
   : low.arm.aesv8_armx.AesHwKey → Result low.arm.aesv8_armx.AesHwKey
@@ -389,7 +380,11 @@ opaque low.arm.vpaes_armv7.NeonKey.new
 opaque low.arm.vpaes_armv7.NeonKey.encrypt_block
   : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
 
-opaque low.arm.vpaes_armv7.NeonKey.ctr32
+opaque low.arm.vpaes_armv7.NeonKey.ctr32_bsaes
+  : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
+    Result (Slice (Array Std.U8 16#usize))
+
+opaque low.arm.vpaes_armv7.NeonKey.ctr32_vpaes
   : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Slice (Array Std.U8 16#usize))
 
