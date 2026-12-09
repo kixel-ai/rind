@@ -43,6 +43,7 @@ public import Rind.X86_64.FrostRistretto
 public import Rind.X86_64.RsaDispatch
 public import Rind.X86_64.RsaPrivate
 public import Rind.X86_64.RsaPrivKey
+public import Rind.X86_64.RsaLoad
 public import Rind.X86_64.Sha3
 public import Rind.X86_64.AesKw
 public import Rind.X86_64.AesModesApi
@@ -127,13 +128,15 @@ its multiply-accumulates rind's HOL Light proofs, in `Rind.X86_64.MlDsaRoutines`
 Eight-way SHA-256 compression uses the `bv_decide` compiled-checker axioms
 pinned below.
 Ed25519 verification and ECVRF-EDWARDS25519 verification take the hypothesis
-`MsmS2n`, that the CPU runs its multi-scalar multiplication over s2n-bignum's
-point routines rather than the AVX2 port, and ECVRF-EDWARDS25519 proving takes
+`MsmRuns`, that `HaveAvx2::check_ed25519_verify` answers and `Mcdt::enter`
+returns, which no axiom states: its multi-scalar multiplication is proven on
+curve25519-dalek's AVX2 port and on s2n-bignum's point routines alike, in
+`Rind.X86_64.Ed25519MsmDispatch`. ECVRF-EDWARDS25519 proving takes
 `MulAvx2`, that the AVX2 multiplication by a scalar multiplies every point.
 ristretto255-SHA512's OPRF and VOPRF take both, since its group contract
 bundles every group operation, and so does FROST(Ed25519, SHA-512), whose
 element decoding multiplies by a scalar to check the subgroup;
-FROST(ristretto255, SHA-512) takes `MsmS2n`.
+FROST(ristretto255, SHA-512) takes `MsmRuns`.
 ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
 seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
 takes them on CPUs without IFMA, and on Zen 4 for short messages, and the AEAD API above it takes the one pass
@@ -3987,6 +3990,14 @@ change to the trust base.
 #guard_msgs in
 #print axioms rind.der.pkcs1Components_der
 
+/-- info: 'rind.der.privateComponents_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.privateComponents_der
+
+/-- info: 'rind.der.pkcs8PrivateComponents_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.pkcs8PrivateComponents_der
+
 /-- info: 'rind.der.readSpki_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.der.readSpki_der
@@ -4424,6 +4435,22 @@ change to the trust base.
 #guard_msgs in
 #print axioms rsa_signature_from_spki_spec
 
+/-- info: 'rind.x86_64.rsa_signature_new_load_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_spec,
+ rsa_vg_precompute_spec] -/
+#guard_msgs in
+#print axioms rsa_signature_new_load_spec
+
+/-- info: 'rind.x86_64.rsa_signature_from_spki_load_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_spec,
+ rsa_vg_precompute_spec] -/
+#guard_msgs in
+#print axioms rsa_signature_from_spki_load_spec
+
 /-- info: 'rind.x86_64.rsa_signature_from_components_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -4527,6 +4554,32 @@ change to the trust base.
  word_recip_spec] -/
 #guard_msgs in
 #print axioms rsa_private_key_new_spec
+
+/-- info: 'rind.x86_64.rsa_key_pair_from_pkcs8_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec,
+ bignum_cmp_lt_spec,
+ bignum_emontredc_8n_spec,
+ bignum_eq_spec,
+ bignum_kmul_16_32_spec,
+ bignum_kmul_32_64_spec,
+ bignum_ksqr_16_32_spec,
+ bignum_ksqr_32_64_spec,
+ bignum_montifier_spec,
+ bignum_montredc_spec,
+ bignum_mul_spec,
+ bignum_negmodinv_spec,
+ bignum_optsub_spec,
+ mul4x_spec_generated,
+ mulx4x_spec_generated,
+ nohw_spec,
+ rsa_vg_precompute_spec,
+ sqr8x_spec_generated,
+ sqrx8x_spec_generated,
+ word_recip_spec] -/
+#guard_msgs in
+#print axioms rsa_key_pair_from_pkcs8_spec
 
 /-- info: 'rind.x86_64.sha3_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
 #guard_msgs in
