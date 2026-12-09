@@ -12,6 +12,9 @@ public import Rind.Aarch64.Ristretto255
 public import Rind.Ristretto255
 public import Rind.Aarch64.P384
 public import Rind.Aarch64.P384Keygen
+public import Rind.Aarch64.P521
+public import Rind.Aarch64.P521Keygen
+public import Rind.Aarch64.P521KeyLoad
 public import Rind.Aarch64.Sha512
 public import Rind.Aarch64.Pbkdf2
 public import Rind.Aarch64.Pbkdf2Vg
@@ -31,6 +34,7 @@ public import Rind.Aarch64.FrostRistretto
 public import Rind.Aarch64.Sha3
 public import Rind.Aarch64.P256Signature
 public import Rind.Aarch64.P384Signature
+public import Rind.Aarch64.P521Signature
 public import Rind.Aarch64.KeyLoad
 public import Rind.Aarch64.EcdsaPublicKey
 public import Rind.Aarch64.AesModesLow
@@ -64,6 +68,7 @@ public import Rind.Aarch64.VgChaCha20Poly1305Ct
 public import Rind.Aarch64.VgAesGcmCt
 public import Rind.Aarch64.VgAesGcm
 public import Rind.Aarch64.XWing
+public import Rind.Aarch64.XWingNoSha3
 public import Rind.Aarch64.Sha256x4
 public import Rind.Aarch64.SlhDsaSign
 @[expose] public section
@@ -79,12 +84,10 @@ unpacking, and uniform sampling; for the SHA-512 family, for HMAC,
 HKDF, and PBKDF2, which cover SHA-384 and SHA-512, and for Ed25519's hashes,
 aws-lc's scalar routine's in `Rind.Aarch64.AwsLc` and, on the SHA-512
 instructions, pyca/verified-garbage's Lean proof of its block function,
-which `Rind.Aarch64.VgSha512` restates; the restatement in
-`Rind.Aarch64.Sha256Hw` of rind's Lean proof of SHA-256's routine for the
-crypto extension, a trusted axiom: the kernel checks the proof,
-`sha256_block_data_order_hw_correct`, but not the restatement, since Aeneas
-cannot reach the routine through the opaque wrapper, for the theorems over
-every HMAC algorithm; rind's HOL Light proofs of its
+which `Rind.Aarch64.VgSha512` restates; the generated axiom in `Rind.Aarch64.Generated.Sha256Hw`
+for SHA-256 with the crypto extension, which `admin/prove lean` derives from
+`sha256_block_data_order_hw_correct`, for the theorems over every HMAC
+algorithm; rind's HOL Light proofs of its
 constant-time compares in `Rind.Aarch64.CtEqual` for HMAC's and PBKDF2's
 `verify`, key wrap's `unwrap` and `unwrap_padded`, AES-GCM's open, ML-KEM-768's
 decapsulation and decapsulation key parsing, and ML-DSA's verification; for P-256's public
@@ -135,7 +138,8 @@ So are the three that VG's AES-GCM routines for AES-192 are, in
 `Rind.Aarch64.VgAesGcmCt`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
-contracts, hypotheses no axiom states.
+contracts, hypotheses no axiom states. The concrete no-SHA3 API proofs
+discharge them with the ML-KEM contracts above.
 ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
 routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
 `IsSet`; its key pair API also on the entry guard and `ReuseCache::new`
@@ -294,14 +298,14 @@ A change here is a change to the trust base.
  bignum_mux_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms VrfP256.encode_to_curve_spec
 
 /-- info: 'rind.aarch64.VrfP256.proof_to_hash_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms VrfP256.proof_to_hash_spec
 
@@ -346,7 +350,7 @@ A change here is a change to the trust base.
  bignum_tomont_p256_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms VrfP256.prove_spec
 
@@ -368,7 +372,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms VrfP256.verify_spec
 
@@ -389,8 +393,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -416,8 +418,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -443,8 +443,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -470,8 +468,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -497,8 +493,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -524,8 +518,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -551,8 +543,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -578,8 +568,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -605,8 +593,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -632,8 +618,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -659,8 +643,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -686,8 +668,6 @@ A change here is a change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
@@ -1056,7 +1036,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.server_derive
 
@@ -1084,7 +1064,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.server_blind_evaluate
 
@@ -1112,7 +1092,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.server_evaluate
 
@@ -1140,7 +1120,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.blind_finalize
 
@@ -1168,7 +1148,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.blind_new
 
@@ -1196,7 +1176,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_server_derive
 
@@ -1224,7 +1204,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_server_blind_evaluate
 
@@ -1252,7 +1232,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_server_evaluate
 
@@ -1280,7 +1260,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.public_key_new
 
@@ -1308,7 +1288,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_blind_new
 
@@ -1336,7 +1316,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_blind_finalize_batch
 
@@ -1364,7 +1344,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmul_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_blind_finalize
 
@@ -1391,7 +1371,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.deal_with
 
@@ -1418,7 +1398,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.commit_with
 
@@ -1445,7 +1425,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.package_new
 
@@ -1474,7 +1454,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.sign
 
@@ -1501,7 +1481,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.verify_share
 
@@ -1528,7 +1508,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.aggregate
 
@@ -1555,7 +1535,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.verify
 
@@ -1582,7 +1562,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.public_key_new
 
@@ -1609,7 +1589,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.vss_new
 
@@ -1636,7 +1616,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.from_scalar
 
@@ -1663,7 +1643,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.commitments_new
 
@@ -1690,7 +1670,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.share_new
 
@@ -2510,7 +2490,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.expand_message_xmd_sha256' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha256
 
@@ -2534,7 +2514,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms key_new_spec
@@ -2543,7 +2523,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms sign_spec
@@ -2554,7 +2534,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms verify_spec
@@ -2563,7 +2543,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_with_key_spec
@@ -2572,7 +2552,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_update_spec'
@@ -2581,7 +2561,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_sign_spec
@@ -2590,7 +2570,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.salt_extract_spec
@@ -2599,7 +2579,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.prk_fill_spec
@@ -2608,7 +2588,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.hkdf_fill
@@ -2617,7 +2597,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.prk_new_fill
@@ -2626,7 +2606,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_spec
@@ -2635,7 +2615,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_chacha20_poly1305_spec
@@ -2644,7 +2624,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.derive_spec
@@ -2655,7 +2635,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
@@ -2664,7 +2644,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.secret_new_spec
@@ -2673,7 +2653,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_pbkdf2_hmac_sha1_sha2_spec,
  vg_pbkdf2_hmac_sha256_sha2_spec,
  vg_pbkdf2_hmac_sha384_sha512_spec,
@@ -2688,7 +2668,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_pbkdf2_hmac_sha1_sha2_spec,
  vg_pbkdf2_hmac_sha256_sha2_spec,
  vg_pbkdf2_hmac_sha384_sha512_spec,
@@ -2848,7 +2828,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_sign
@@ -2875,7 +2855,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_key_pair_verify
@@ -2900,7 +2880,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new
@@ -2920,6 +2900,14 @@ A change here is a change to the trust base.
 /-- info: 'rind.der.pkcs1Components_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.der.pkcs1Components_der
+
+/-- info: 'rind.der.privateComponents_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.privateComponents_der
+
+/-- info: 'rind.der.pkcs8PrivateComponents_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.pkcs8PrivateComponents_der
 
 /-- info: 'rind.der.readSpki_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -2945,7 +2933,7 @@ A change here is a change to the trust base.
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new_asn1
@@ -3135,6 +3123,160 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
+
+/-- info: 'rind.aarch64.p521_ecdsa_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_ecdsa_generate
+
+/-- info: 'rind.aarch64.p521_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_ecdsa_from_scalar_and_public_key
+
+/-- info: 'rind.aarch64.p521_ecdsa_from_pkcs8' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_ecdsa_from_pkcs8
+
+/-- info: 'rind.aarch64.p521_ecdsa_from_sec1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_ecdsa_from_sec1
+
+/-- info: 'rind.aarch64.p521_ecdsa_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_demont_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modadd_spec_generated,
+ bignum_modinv_spec_generated,
+ bignum_montmul_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_aligned_spec,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_sign
+
+/-- info: 'rind.aarch64.p521_ecdsa_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms p521_ecdsa_key_pair_public_key
+
+/-- info: 'rind.aarch64.p521_ecdsa_key_pair_verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_demont_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modinv_spec_generated,
+ bignum_montmul_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_aligned_spec,
+ p521_jadd_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_key_pair_verify
+
+/-- info: 'rind.aarch64.p521_ecdsa_public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_demont_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modinv_spec_generated,
+ bignum_montmul_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_aligned_spec,
+ p521_jadd_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_public_key_new
+
+/-- info: 'rind.aarch64.p521_ecdsa_public_key_new_asn1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_demont_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modinv_spec_generated,
+ bignum_montmul_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_aligned_spec,
+ p521_jadd_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_public_key_new_asn1
 
 /-- info: 'rind.aarch64.sha3_family_digest' depends on axioms: [propext,
  Classical.choice,
@@ -4250,7 +4392,7 @@ A change here is a change to the trust base.
  bignum_tomont_p256_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_spec_generated,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms P256.Swu.hash_to_key
 
@@ -4289,6 +4431,99 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms P521.Swu.hash_to_key
+
+/-- info: 'rind.aarch64.P521.Swu.as_affine_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_inv_p521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_sqr_p521_spec_generated] -/
+#guard_msgs in
+#print axioms P521.Swu.as_affine_spec
+
+/-- info: 'rind.aarch64.p521_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jscalarmul_spec] -/
+#guard_msgs in
+#print axioms p521_agree
+
+/-- info: 'rind.aarch64.p521_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms p521_shared_secret
+
+/-- info: 'rind.aarch64.p521_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_generate
+
+/-- info: 'rind.aarch64.p521_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_from_scalar
+
+/-- info: 'rind.aarch64.p521_from_pkcs8' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_from_pkcs8
+
+/-- info: 'rind.aarch64.p521_from_sec1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_from_sec1
+
+/-- info: 'rind.aarch64.p521_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms p521_public_key
 
 /-- info: 'rind.aarch64.ristretto255_from_bytes' depends on axioms: [propext,
  Classical.choice,
@@ -4356,15 +4591,12 @@ A change here is a change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_aligned_spec,
- ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
  edwards25519_epadd_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -4383,7 +4615,7 @@ A change here is a change to the trust base.
  bignum_tomont_p256_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_spec_generated,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms P256.Swu.hash_to_curve
 
@@ -4393,7 +4625,7 @@ A change here is a change to the trust base.
  bignum_mod_n256_spec_generated,
  bignum_modadd_spec_generated,
  bignum_montmul_spec_generated,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms P256.hash_to_scalar
 
@@ -5543,7 +5775,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  sha3_keccak2_f1600_spec,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak4_f1600_spec,
@@ -5557,7 +5789,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  sha3_keccak2_f1600_spec,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak4_f1600_spec,
@@ -5571,7 +5803,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  sha3_keccak2_f1600_spec,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak4_f1600_spec,
@@ -5585,7 +5817,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  sha3_keccak2_f1600_spec,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak4_f1600_spec,
@@ -5594,3 +5826,77 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms SlhDsaSign.from_secret_key_spec
+
+/-- info: 'rind.aarch64.XWingNoSha3.keygen' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_spec_generated,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_tobytes_axiom,
+ MlKemRoutines.mlkem_tomont_axiom] -/
+#guard_msgs in
+#print axioms XWingNoSha3.keygen
+
+/-- info: 'rind.aarch64.XWingNoSha3.encapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_spec_generated,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ vg_mlkem768_encaps_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
+ MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
+ MlKemRoutines.mlkem_intt_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_tobytes_axiom] -/
+#guard_msgs in
+#print axioms XWingNoSha3.encapsulate
+
+/-- info: 'rind.aarch64.XWingNoSha3.decapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ curve25519_x25519_spec_generated,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
+ MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
+ MlKemRoutines.mlkem_intt_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
+#guard_msgs in
+#print axioms XWingNoSha3.decapsulate
