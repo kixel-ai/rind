@@ -75,10 +75,10 @@ def core_definitions():
     return shared | endian
 
 
-def misplaced(path, code):
+def misplaced(path, code, closures=RIND_CLOSURES):
     """The standard-library models `code` defines outside Rind.Core, or None."""
     names = [n.removeprefix("_root_.") for n in DECL.findall(code)]
-    allowed = RIND_CLOSURES.get(path, set())
+    allowed = closures.get(path, set())
     if stale := allowed - set(names):
         raise SystemExit(f"{path}: stale rind closure exemption: {sorted(stale)}")
     local = [
@@ -92,28 +92,30 @@ def misplaced(path, code):
 
 
 def selftest():
-    aarch64 = "proofs/Rind/Aarch64/FunsExternal.lean"
-    closure = "P.Insts.CoreOpsFunctionFnOnceTupleHaveSha3Encaps.call_once"
+    # A synthetic exemption, so the live table can change without editing this.
+    path = "proofs/Rind/A/FunsExternal.lean"
+    closure = "P.Insts.CoreOpsFunctionFnOnceTupleTokenKey.call_once"
+    closures = {path: {closure}}
     cases = [
-        (aarch64, f"def {closure} := 0", None),
-        (aarch64, f"def {closure} := 0\ndef high.x.Insts.CoreCloneClone.clone := 0", None),
-        (aarch64, f"def {closure} := 0\ndef core.core_arch.x := 0", None),
+        (path, f"def {closure} := 0", None),
+        (path, f"def {closure} := 0\ndef high.x.Insts.CoreCloneClone.clone := 0", None),
+        (path, f"def {closure} := 0\ndef core.core_arch.x := 0", None),
         # A genuine core model is still refused beside the exempt closure.
-        (aarch64, f"def {closure} := 0\ndef U8.Insts.CoreCloneClone.clone := 0",
+        (path, f"def {closure} := 0\ndef U8.Insts.CoreCloneClone.clone := 0",
          ["U8.Insts.CoreCloneClone.clone"]),
-        (aarch64, f"def {closure} := 0\ndef P.Insts.CoreOpsFunctionFnOnceTupleU8U8.call_once := 0",
+        (path, f"def {closure} := 0\ndef P.Insts.CoreOpsFunctionFnOnceTupleU8U8.call_once := 0",
          ["P.Insts.CoreOpsFunctionFnOnceTupleU8U8.call_once"]),
-        (aarch64, f"def {closure} := 0\ndef core.num.U8.wrapping_add := 0",
+        (path, f"def {closure} := 0\ndef core.num.U8.wrapping_add := 0",
          ["core.num.U8.wrapping_add"]),
-        (aarch64, f"def {closure} := 0\nnamespace core.num\nend core.num", []),
+        (path, f"def {closure} := 0\nnamespace core.num\nend core.num", []),
         # The exemption names one file only.
-        ("proofs/Rind/X86_64/FunsExternal.lean", f"def {closure} := 0", [closure]),
+        ("proofs/Rind/B/FunsExternal.lean", f"def {closure} := 0", [closure]),
     ]
-    for path, code, want in cases:
-        if (got := misplaced(path, code)) != want:
-            raise SystemExit(f"check-core-models selftest: {path} {code!r} gave {got}, not {want}")
+    for file, code, want in cases:
+        if (got := misplaced(file, code, closures)) != want:
+            raise SystemExit(f"check-core-models selftest: {file} {code!r} gave {got}, not {want}")
     try:
-        misplaced(aarch64, "")
+        misplaced(path, "", closures)
     except SystemExit:
         pass
     else:
