@@ -457,26 +457,22 @@ class Verified(unittest.TestCase):
                 with self.subTest(sha3=sha3, row=row):
                     self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
-    def test_avx2_ed25519_verification_earns_the_tick(self):
+    def test_avx2_port_has_no_tick_until_measured_since_its_proof(self):
         avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1) | {"avx512ifma": 0, "avxifma": 0}
         table = br.load_verified()
-        for cpu in [{"adx": 1, "zen3": 0}, {"adx": 1, "zen3": 1}, {"adx": 0}, {"adx": 1, "intel": 1, "coffee_lake_u0": 1}]:
-            with self.subTest(cpu=cpu):
-                h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": avx2 | cpu}}
-                self.assertIsNotNone(br.proof_for(table, "rind", "ed25519-verify", h))
-                self.assertIsNotNone(br.proof_for(table, "rind", "vrf-edwards25519-verify", h))
-
-    def test_unproven_avx2_multiplication_has_no_tick(self):
-        adx = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "adx"], 1)
-        table = br.load_verified()
         for cpu, earns in [
-            ({"zen3": 0}, True),
-            ({"zen3": 1}, False),
-            ({"intel": 1, "coffee_lake_u0": 1}, True),
+            ({"adx": 1, "zen3": 0}, True),
+            ({"adx": 0}, False),
+            ({"adx": 1, "zen3": 1}, False),
+            ({"adx": 1, "intel": 1}, True),
+            ({"adx": 1, "intel": 1, "coffee_lake_u0": 0}, True),
+            ({"adx": 1, "intel": 1, "coffee_lake_u0": 1}, False),
         ]:
-            with self.subTest(cpu=cpu):
-                h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": adx | cpu}}
-                self.assertEqual(br.proof_for(table, "rind", "oprf-ristretto255-evaluate", h) is not None, earns)
+            h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": avx2 | cpu}}
+            for row in ["ed25519-verify", "vrf-edwards25519-verify", "oprf-ristretto255-evaluate"]:
+                with self.subTest(cpu=cpu, row=row):
+                    self.assertEqual(br.proof_for(table, "rind", row, h) is not None, earns)
+
 
 class Gaps(unittest.TestCase):
     def setUp(self):
