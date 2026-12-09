@@ -1806,8 +1806,8 @@ from PKCS#1 and `SubjectPublicKeyInfo`, each target's `FunsExternal.lean`
 linking them, with the curve OIDs `Rind/Der/Oid.lean` evaluates, and
 `rsa::private_components` and `pkcs8_private_components`, which read an RSA
 private key's integers from PKCS#1 and PKCS#8 for `SigningKey::from_pkcs1_der`
-and `from_pkcs8_der`, the second of which x86_64's translation reaches, its
-`FunsExternal.lean` linking `pkcs8_private_components`.
+and `from_pkcs8_der`, both of which x86_64's translation reaches, its
+`FunsExternal.lean` linking them.
 `Rind/Der/Keys.lean` states each as a pure reader over the input
 (`decodeSec1`, `decodeSec1Pkcs8`, `pkcs1Components`, `spkiComponents`,
 `privateComponents`, `pkcs8PrivateComponents`) with a total-correctness spec
