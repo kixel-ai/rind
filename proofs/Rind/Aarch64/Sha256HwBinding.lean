@@ -62,4 +62,11 @@ def binding (stateReg blocksReg countReg : Reg) (blockBytes : Nat)
     pub := [⟨_, s.vg.gpr stateReg⟩, ⟨_, s.vg.gpr blocksReg⟩, ⟨_, s.vg.gpr countReg⟩,
       ⟨_, s.vg.sp⟩, ⟨_, s.vg.syms Rind.AArch64.Sha256Hw.kName⟩] }
 
+/-- The entry condition's table is the one `admin/prove lean` byte-checks:
+the registry lists `K256` with all 64 constants. -/
+example : (Rind.AArch64.proven.filter
+      (·.path == "rind::low::aarch64::sha256::sha256_block_data_order_hw")).map (·.statics) =
+    [[(Rind.AArch64.Sha256Hw.kName, "rind::low::aarch64::sha256::K256", rind.spec.s2n.constants)]] := by
+  decide
+
 end rind.aarch64.sha256hw

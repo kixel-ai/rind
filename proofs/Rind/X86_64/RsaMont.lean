@@ -147,8 +147,10 @@ stack holds, as Aeneas's model takes every call's frame to; `x`, `y`, and
 `m` are shared slices outside that frame; and `n0` is read through a
 reference to the word `mul4x` passes, in its caller's frame above the
 stack pointer. `admin/prove lean` checks that the theorem's program is the
-Linux build's object. `LinuxBuild` names the build the axiom covers.
-The binding checks the arguments against the Rust call. -/
+Linux build's object. `LinuxBuild` names the build it covers. `admin/prove lean` checks the
+binding's operands against the Rust call; its entry assumptions (the frame
+below the stack pointer and the regions' separation) and the dispatch
+`FunsExternal` models are trusted. -/
 @[step]
 theorem mul4x_spec (z x y m : Slice U64) (n0 : U64) (hlinux : LinuxBuild) (hz : z.length = m.length)
     (hx : x.length = m.length) (hy : y.length = m.length) (h8 : 8 ≤ m.length) (h4 : m.length % 4 = 0)
@@ -171,8 +173,10 @@ theorem needs `k < 2^29`, which `MontArgs` bounds.
 Its hypotheses hold for every such call `mul4x` makes, as `mul4x_spec`'s
 do, but that the frame the routine owns is of up to `8k + 248` bytes below
 the stack pointer. `admin/prove lean` checks that the theorem's program is
-the Linux build's object. `LinuxBuild` names the build the axiom covers.
-The binding checks the arguments against the Rust call. -/
+the Linux build's object. `LinuxBuild` names the build it covers. `admin/prove lean` checks the
+binding's operands against the Rust call; its entry assumptions (the frame
+below the stack pointer and the regions' separation) and the dispatch
+`FunsExternal` models are trusted. -/
 @[step]
 theorem mulx4x_spec (z x y m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx)
     (hlinux : LinuxBuild) (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length) (h8 : 8 ≤ m.length)
@@ -210,8 +214,10 @@ Its hypotheses hold for every such call `sqr8x` makes, as `mulx4x_spec`'s
 do, but that the frame the routine owns is of up to `48k + 184` bytes below
 the stack pointer, and that the stack pointer is below `2^63`, as every
 user-space stack on x86_64 is. `admin/prove lean` checks that the theorems'
-programs are the Linux build's objects. `LinuxBuild` names the build the
-axiom covers. The binding checks the arguments against the Rust call. -/
+programs are the Linux build's objects. `LinuxBuild` names the build it covers. `admin/prove lean` checks the
+binding's operands against the Rust call; its entry assumptions (the frame
+below the stack pointer and the regions' separation) and the dispatch
+`FunsExternal` models are trusted. -/
 @[step]
 theorem sqrx8x_spec (z x m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx)
     (hlinux : LinuxBuild) (hz : z.length = m.length) (hx : x.length = m.length) (h8 : 8 ≤ m.length)
@@ -233,8 +239,10 @@ pyca/verified-garbage's x86_64 model, write to `z` the Montgomery square of
 bounds, and that `m` ends below the top of the address space, as no Rust
 slice's end is null.
 `admin/prove lean` checks that the theorems' programs are the Linux build's
-objects. `LinuxBuild` names the build the axiom covers.
-The binding checks the arguments against the Rust call. -/
+objects. `LinuxBuild` names the build it covers. `admin/prove lean` checks the
+binding's operands against the Rust call; its entry assumptions (the frame
+below the stack pointer and the regions' separation) and the dispatch
+`FunsExternal` models are trusted. -/
 @[step]
 theorem sqr8x_spec (z x m : Slice U64) (n0 : U64)
     (hlinux : LinuxBuild) (hz : z.length = m.length) (hx : x.length = m.length) (h8 : 8 ≤ m.length)
