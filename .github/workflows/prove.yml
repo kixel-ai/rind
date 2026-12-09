@@ -55,6 +55,8 @@ on:
       - admin/assembly-wrapper-bindings
       - admin/lean-modules
       - admin/kernel-replay.lean
+      - admin/prove-fork-dependents
+      - admin/prove-fork-dependents-test
       - admin/prove-bytes
       - admin/apple-bytes
       - admin/hol-axioms
@@ -390,6 +392,9 @@ jobs:
 
       - name: Test the upstream quote checks
         run: nix develop .#prove --command python3 admin/proof-quotes-test
+
+      - name: Test the fork proofs' dependents
+        run: nix develop .#prove --command python3 admin/prove-fork-dependents-test
 
       - name: Key
         id: key

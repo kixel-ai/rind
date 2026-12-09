@@ -719,10 +719,11 @@ aeneas_cached() {
 # (sh/release-proved.sh). So the hash covers everything the check's result can
 # depend on: `paths`, which hold the program it compiles, with every file that
 # program loads inlined, and each file it reads as it runs; every file of the
-# fork of s2n-bignum, which a program may read too; the functions, lists, and
-# shell options this script runs the check with; the dev shell `result_shell`
-# names, `hol-light` unless set, by its derivation, which names every package
-# in it; and the workflow and actions that run it. A key that misses an input
+# fork of s2n-bignum, which a program may read too, and the script that picks
+# the fork proofs to run; the functions, lists, and shell options this script
+# runs the check with; the dev shell `result_shell` names, `hol-light` unless
+# set, by its derivation, which names every package in it; and the workflow
+# and actions that run it. A key that misses an input
 # reports a pass for a result never rerun, so where in doubt, this hashes
 # more.
 result_key() {
@@ -736,7 +737,7 @@ result_key() {
         declare -f
         declare -p hol_light_proofs hol_light_data
         set +o
-        files_hash thirdparty/s2n-bignum .github/workflows/prove.yml .github/actions/nix .github/actions/prove
+        files_hash thirdparty/s2n-bignum admin/prove-fork-dependents .github/workflows/prove.yml .github/actions/nix .github/actions/prove
         rooted_hash "$@"
     } | sha256sum | sed "s/^\([0-9a-f]*\) .*/$name-\1/" >"$out/keys/$name"
     [[ -z $key_only ]] || cat "$out/keys/$name" >&3
@@ -793,13 +794,14 @@ hol_light() {
 
 # Checks each of s2n-bignum's routine proofs that rind's fork changes, or
 # whose routine it changes, as its `RIND.md` lists them, since upstream's CI
-# checks only upstream's: builds and runs them as upstream's Makefile does, in
-# a copy of the fork under `dir` whose tools start with `env bash`, since
-# NixOS has no `/bin/bash`. A changed proof with no routine of its name, such
-# as the model's own files, runs nothing; a changed routine with no proof
-# fails.
+# checks only upstream's, and the proofs that compose those routines'
+# theorems, as `admin/prove-fork-dependents` finds them: builds and runs them
+# as upstream's Makefile does, in a copy of the fork under `dir` whose tools
+# start with `env bash`, since NixOS has no `/bin/bash`. A changed proof with
+# no routine of its name, such as the model's own files, runs nothing; a
+# changed routine with no proof fails.
 hol_light_fork() {
-    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src targets=()
+    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src dependents targets=()
     case $arch in
     x86_64) sub=x86 syntax='x86|x86_att' ;;
     aarch64) sub=arm syntax=arm ;;
@@ -820,8 +822,10 @@ hol_light_fork() {
             targets+=("${BASH_REMATCH[2]}/$name.S")
         fi
     done < <(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md")
-    mapfile -t targets < <(printf '%s\n' "${targets[@]}" | LC_ALL=C sort -u | sed '/^$/d')
     ((${#targets[@]})) || return 0
+    # Each routine whose proof composes a changed one's theorem reruns too.
+    dependents=$(admin/prove-fork-dependents "$fork" "$sub" "${targets[@]}") || return 1
+    mapfile -t targets <<<"$dependents"
     copy=$dir/s2n-bignum-$arch
     rm -rf "$copy"
     cp -R "$fork" "$copy"
