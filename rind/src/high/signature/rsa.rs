@@ -659,7 +659,7 @@ mod tests {
         not(rind_fips)
     ))]
     fn proven_build_encodes_lazily() {
-        assert!(cfg!(rind_lazy_der));
+        const { assert!(cfg!(rind_lazy_der)) };
     }
 
     /// The PKCS#1 DER `rsa::VerifyingKey::to_pkcs1_der` writes.
