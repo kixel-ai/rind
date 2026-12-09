@@ -21,12 +21,14 @@ The rind functions the x86_64 translation leaves opaque, beside those
 `Rind.X86_64.GatherModel` and `Rind.X86_64.Sha256x8Model` model, and the
 eight-way Keccak-f's `set_row`, SLH-DSA's four-way SHAKE256's pointer
 operations, and the eight-way ML-KEM sampler's `load`, `store`, and
-`store_low`, which this file models by hand, quoting their Rust. No proof
+`store_low`, and the RSA wrappers `mont.mul4x` and `mont.sqr8x` around the
+opaque assembly calls, which this file models by hand, quoting their Rust. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 `Rind.X86_64.VgRsa`, `Rind.X86_64.VgChaCha20`, and `Rind.X86_64.RsaMont`'s
 `nohw_spec` state for s2n-bignum's, aws-lc's, Vale's, and
-pyca/verified-garbage's routines, what
+pyca/verified-garbage's routines, what the axioms in `Rind.X86_64.Generated`
+state for the RSA calls, what
 `Rind.X86_64.CtEqual` states for the constant-time compares, and what each theorem
 takes as a hypothesis.
 -/
@@ -588,7 +590,7 @@ opaque low.x86_64.bignum_mul_p25519_alt.bignum_mul_p25519_alt
 
 /-! s2n-bignum's Edwards point routines, which Ed25519 verification's
 multi-scalar multiplication runs, and that multiplication's AVX2 port, which
-no proof covers yet (`quest/m4/verified/ed25519-avx2-verify.md`). -/
+`Rind.X86_64.Ed25519Avx2Msm` proves. -/
 
 opaque low.x86_64.edwards25519_epadd.edwards25519_epadd
   :
@@ -624,12 +626,6 @@ opaque low.x86_64.edwards25519_pdouble_alt.edwards25519_pdouble_alt
 opaque low.x86_64.edwards25519_msm_avx2.edwards25519_mul :
   Array Std.U64 16#usize → Array Std.I8 64#usize → Array Std.U64 16#usize →
     low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 16#usize)
-
-opaque low.x86_64.edwards25519_msm_avx2.edwards25519_msm
-  :
-  Array Std.U64 12#usize → Array Std.U64 4#usize → Array (Array Std.U64
-    4#usize) 2#usize → Array (Array Std.U64 16#usize) 2#usize →
-    low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 12#usize)
 
 /-! The wipe, which writes zeros over a slice through raw pointers, which Aeneas
 cannot translate, so this models it: it returns, leaving the zeros `wiped`
@@ -1278,25 +1274,81 @@ opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which
-`Rind.X86_64.RsaMont` states: `nohw_spec` restates rind's HOL Light proof of
-`bn_mul_mont_nohw`, `mul4x_spec` and `mulx4x_spec` its Lean proofs of
-`bn_mul4x_mont` and `bn_mulx4x_mont`, and `sqrx8x_spec` and `sqr8x_spec`
-its Lean proofs of `bn_sqrx8x_mont` and `bn_sqr8x_mont`. -/
+`Rind.X86_64.RsaMont` proves on `LinuxBuild`. `nohw_spec` restates rind's
+HOL Light proof of `bn_mul_mont_nohw`. The other four calls use wrapper
+axioms generated from rind's Lean proofs. -/
 
 opaque low.x86_64.mont.nohw
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.mont.mul4x
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
-    Std.U64 → Option low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+opaque low.x86_64.mont.mul4x_call (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont.mulx4x_call (z x y m : Slice Std.U64) (n0 : Std.U64)
+    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
+opaque low.x86_64.mont.sqr8x_call (z x m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont.sqrx8x_call (z x m : Slice Std.U64) (n0 : Std.U64)
+    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
 
-opaque low.x86_64.mont.sqr8x
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Option
-    low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+/-!
+The Rust wrappers check slice lengths and select the assembly by CPU token.
+The definitions below model those checks and that dispatch. The four
+assembly calls are opaque, with arguments checked by
+`admin/assembly-wrapper-bindings`.
+
+```rust
+fn mul4x(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
+    let k = m.len();
+    assert!(k >= 8 && k.is_multiple_of(4) && z.len() == k && x.len() == k && y.len() == k);
+    let (z, x, y, m) = (z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr());
+    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as each routine
+    // reads and writes for such a `k`, and each reads `n0` as one word. The
+    // token proves the CPU has the BMI2 and ADX `bn_mulx4x_mont` runs.
+    unsafe {
+        match adx {
+            Some(_) => asm_call!(unsafe extern "sysv64" bn_mulx4x_mont(z, x, y, m, &n0, k)),
+            None => asm_call!(unsafe extern "sysv64" bn_mul4x_mont(z, x, y, m, &n0, k)),
+        }
+    };
+}
+
+fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
+    let k = m.len();
+    assert!(k >= 8 && k.is_multiple_of(8) && z.len() == k && x.len() == k);
+    match adx {
+        // SAFETY: `z`, `x`, and `m` are each `k` words, as
+        // `bn_sqrx8x_mont` reads and writes for such a `k`, and it reads
+        // `n0` as one word. It runs `mulx`, `adcx`, and `adox`, which the
+        // token proves the CPU has.
+        Some(_) => unsafe {
+            asm_call!(unsafe extern "sysv64" bn_sqrx8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
+        },
+        // SAFETY: as above, for `bn_sqr8x_mont`, which runs no `mulx`,
+        // `adcx`, or `adox`.
+        None => unsafe {
+            asm_call!(unsafe extern "sysv64" bn_sqr8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
+        },
+    };
+}
+
+```
+-/
+
+def low.x86_64.mont.mul4x (z x y m : Slice Std.U64) (n0 : Std.U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
+  if 8 ≤ m.length ∧ m.length % 4 = 0 ∧ z.length = m.length ∧ x.length = m.length ∧ y.length = m.length then
+    match adx with
+    | none => low.x86_64.mont.mul4x_call z x y m n0
+    | some t => low.x86_64.mont.mulx4x_call z x y m n0 t
+  else fail .panic
+
+def low.x86_64.mont.sqr8x (z x m : Slice Std.U64) (n0 : Std.U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
+  if 8 ≤ m.length ∧ m.length % 8 = 0 ∧ z.length = m.length ∧ x.length = m.length then
+    match adx with
+    | none => low.x86_64.mont.sqr8x_call z x m n0
+    | some t => low.x86_64.mont.sqrx8x_call z x m n0 t
+  else fail .panic
 
 /-! aws-lc's `bn_power5` and `bn_powerx5`, which `mont_exp`'s Rust runs at each
 width that is a multiple of eight words, but for 16 and 32 with BMI2 and ADX,
@@ -1655,6 +1707,20 @@ def high.rsa.spki_components (der : Slice Std.U8) :
   let r ← rind.der.high.rsa.spki_components der
   ok (componentsOfDer r)
 
+/-- An RSA private key's components `Rind.Der` decoded, as this translation's
+result: the same slices. -/
+def privateComponentsOfDer :
+    core.result.Result rind.der.high.rsa.Components rind.der.error.Error →
+    core.result.Result high.rsa.Components error.Error
+  | .Ok c => .Ok ⟨c.n, c.e, c.d, c.p, c.q, c.dp, c.dq, c.qi⟩
+  | .Err e => .Err (errOfDer e)
+
+/-- `rsa::pkcs8_private_components`, `Rind.Der`'s. -/
+def high.rsa.pkcs8_private_components (der : Slice Std.U8) :
+    Result (core.result.Result high.rsa.Components error.Error) := do
+  let r ← rind.der.high.rsa.pkcs8_private_components der
+  ok (privateComponentsOfDer r)
+
 /-- `P256::oid`, `Rind.Der`'s `id_prime256v1`; its clone is the identity. -/
 def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
     Result high.asn1.ObjectId := do
@@ -1672,6 +1738,36 @@ opaque low.x86_64.p521_jmixadd.p521_jmixadd :
 
 opaque low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
+/-! Ed25519's AVX2 multiplication's reinterpretations of eight 32-bit lanes as
+a vector and back, `core::mem::transmute`s Aeneas cannot translate. `admin/prove`
+fails unless this quote is still that Rust:
+
+```rust
+const fn v(x: [u32; 8]) -> __m256i {
+    // SAFETY: both are 32 bytes, and every bit pattern is a valid __m256i
+    unsafe { core::mem::transmute(x) }
+}
+
+fn lanes(x: __m256i) -> [u32; 8] {
+    // SAFETY: both are 32 bytes, and every bit pattern is a valid [u32; 8]
+    unsafe { core::mem::transmute(x) }
+}
+
+```
+
+x86_64 is little-endian, so the array's first element is the vector's lowest
+lane. -/
+
+/-- `v`: the vector whose 32-bit lanes these are. -/
+def low.x86_64.edwards25519_msm_avx2.v (x : Array Std.U32 8#usize) :
+    Result core.core_arch.x86.__m256i :=
+  ok (rind.simd.ofLanes32x8 fun i => (x.val[i]!).bv)
+
+/-- `lanes`: the vector's 32-bit lanes. -/
+def low.x86_64.edwards25519_msm_avx2.lanes (x : core.core_arch.x86.__m256i) :
+    Result (Array Std.U32 8#usize) :=
+  ok (Array.make 8#usize ((List.range 8).map fun i => ⟨rind.simd.lane32x8 x i⟩) (by simp))
 
 /-! SLH-DSA's multi-lane hashing: the eight-way SHA-256 entry point and the
 multi-way SHAKE256 glue, whose lane borrows and function-pointer dispatch

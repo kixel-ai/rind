@@ -224,8 +224,8 @@ pub struct DecapsulationKey<A: Algorithm> {
     seed: SeedSlot<A>,
 }
 
-/// The seed a key was generated or loaded from, if it was: all zero bytes
-/// is none.
+/// The seed a key was generated or loaded from, if it was: `held` says
+/// whether it was, so all zero bytes are still a seed.
 struct SeedSlot<A: Algorithm> {
     bytes: A::Seed,
     /// Whether `bytes` holds a seed: a `u64` rather than a `bool` or a

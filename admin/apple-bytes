@@ -21,7 +21,8 @@ Apple build too.
 
 The routines are `admin/prove-bytes list`'s, the `proof` lines of
 `proofs/hol-light/objects.txt`, those `proofs/verified-garbage/RindIsa/Proven.lean`
-proves, and every pyca/verified-garbage `vg_*` function rind defines, and the
+proves in `proven` (not the loops `provenLoops` proves ahead of their
+functions), and every pyca/verified-garbage `vg_*` function rind defines, and the
 statics their proofs read through a register; a row covers one whose upstream
 or Rust name its proof names. A routine is covered on macOS only if its bytes match and they would
 match in any layout: on Linux each naked function has a section of its own,

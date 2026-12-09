@@ -529,7 +529,8 @@ opaque low.aarch64.sha1.sha1_compress_blocks
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 
 /-! aws-lc's SHA-256 routines, behind their Rust wrappers. `Rind.Aarch64.Sha256Hw`
-states the first's contract, rind's HOL Light proof's theorem. -/
+proves the first's contract from the axiom `Rind.Aarch64.Generated.Sha256Hw`,
+which `admin/prove lean` generates from rind's Lean proof of the routine. -/
 
 opaque low.aarch64.sha256.compress_hw
   :
@@ -735,11 +736,17 @@ def low.aarch64.aes_cbc.aese_chained (y b : core.core_arch.arm_shared.neon.uint8
     Result core.core_arch.arm_shared.neon.uint8x16_t :=
   core.core_arch.arm_shared.neon.generated.vaeseq_u8 y b
 
-/-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
-whose contracts `Rind.Aarch64.VgMlKem` states, and the check for the SHA-3
-instructions encapsulation needs. -/
+/-! The constructor call in `Encaps::check`, a hand model of a closure call
+Aeneas leaves external, not a VG routine. -/
 
-opaque low.aarch64.mlkem768_vg.Encaps.check : Result (Option low.aarch64.mlkem768_vg.Encaps)
+/-- The tuple-struct constructor passed to `Option::map` by `Encaps::check`. -/
+def P.Insts.CoreOpsFunctionFnOnceTupleHaveSha3Encaps.call_once
+    (f : low.aarch64.cpu.HaveSha3 → Result low.aarch64.mlkem768_vg.Encaps)
+    (token : low.aarch64.cpu.HaveSha3) : Result low.aarch64.mlkem768_vg.Encaps :=
+  f token
+
+/-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
+whose contracts `Rind.Aarch64.VgMlKem` states. -/
 
 /-- VG's key generation and decapsulation, which never run on aarch64: the
 token proving they do is an empty enum, which `check` never returns. -/

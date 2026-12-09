@@ -187,7 +187,7 @@ backend's tests under [Miri], forced on x86_64, again as
 big-endian `s390x-unknown-linux-gnu`, and as `i686-unknown-linux-gnu`, whose
 32-bit limbs and pointers no other Miri run takes. Miri fails a test on undefined behavior,
 such as a key type's wipe leaving an invalid value for the drop that follows,
-a misaligned or out-of-bounds pointer, or a data race in `ReuseCache` or the
+a misaligned or out-of-bounds pointer, or a data race in `ReuseCache`, `WaitOnce`, or the
 FIPS DRBG's registry, in rind
 or in the libcrux, fiat-crypto, and curve25519-dalek code it calls; a
 byte-order assumption fails the test's own assertions on s390x. Miri runs no
@@ -486,6 +486,15 @@ dispatched `prove` run. It cannot run the intrinsic vectors, which need an
 x86_64 Linux CPU with AVX2, so it names them as not run and exits nonzero, and
 it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
+
+On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
+only those modules and what they import. It regenerates and checks the
+translations those imports reach, as `admin/lean-translations` selects them.
+A module whose imports reach only committed `Rind` modules, such as
+`Rind.X86_64.Simd` or the assembly proofs over `RindIsa`, selects none.
+Copy guards run only for selected architectures.
+Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
+and the rest of the proof suite.
 
 ## Scheduled workflows
 
