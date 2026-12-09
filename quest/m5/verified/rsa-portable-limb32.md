@@ -14,7 +14,7 @@ Found by [the portable backend's RSA verification](https://github.com/kixel-ai/r
 
 ## Required
 
-- [RSA SPKI and PKCS#8 key loading are proven](/quest/m4/verified/der-keys-and-ecdsa-signatures.md) - restores the portable RSA verify rows, which wait on its proof of `to_pkcs1_der`
+- [RSA SPKI and PKCS#8 key loading are proven](/quest/m4/verified/der-keys-and-ecdsa-signatures.md) - encodes a public key's PKCS#1 DER on first use on Unix and Windows, so the portable verify rows' timed `PublicKey::new` runs no encoder there
 
 ## Related
 
