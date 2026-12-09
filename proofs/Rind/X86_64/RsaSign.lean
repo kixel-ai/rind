@@ -501,8 +501,8 @@ theorem keyRsasp1_lt (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key) 
   rw [hn]
   exact rsasp1Crt_lt _ _ _ _ _ _ (by omega) (by omega)
 
-/-- `_sign_pkcs1` refuses a buffer shorter than the modulus, and otherwise
-signs the EMSA-PKCS1-v1_5 encoding of `M`, given its hash and `DigestInfo`. -/
+/-- `_sign_pkcs1`, given a buffer at least as long as the modulus, signs the
+EMSA-PKCS1-v1_5 encoding of `M`, given its hash and `DigestInfo`. -/
 theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
@@ -632,8 +632,8 @@ variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → L
 
 set_option maxHeartbeats 2000000 in
 /-- EMSA-PSS-ENCODE: `encode_pss_sig` refuses a salt too long for `out`, and
-otherwise writes RFC 8017's encoding of `M` with the salt `rng` drew, or
-fails as the draw does. -/
+otherwise writes RFC 8017's encoding of `M` with the salt it reads back from
+the buffer `rng` filled, or fails as the draw does. -/
 theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.new ⦃ c => CAbs [] c ⦄)
     (hL : 0 < L) (hmax : 2048 ≤ max) {T : Type} (rinst : mid.rng.RandomSource T) (hd : Draws rinst) (rng : T)
     (out : Slice U8) (em_bits : Usize) (hem : out.length = (em_bits.val + 7) / 8) (hem1024 : out.length ≤ 1024)
@@ -878,9 +878,10 @@ section
 variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → List Byte}
   {B L max : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
 
-/-- `_sign_pss` refuses a buffer shorter than the modulus, a salt too long
-for its encoded message, and a failed draw, and otherwise signs the
-EMSA-PSS encoding of `message` with the salt it drew. -/
+/-- `_sign_pss`, given a buffer at least as long as the modulus, refuses a
+salt too long for its encoded message and a failed draw, and otherwise signs
+the EMSA-PSS encoding of `message` with the salt it reads back from the
+buffer the draw filled. -/
 theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.new ⦃ c => CAbs [] c ⦄)
     (hL : 0 < L) (hmax : 2048 ≤ max) (hd : Draws mid.rng.SystemRandom.Insts.RindMidRngRandomSource)
     (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)

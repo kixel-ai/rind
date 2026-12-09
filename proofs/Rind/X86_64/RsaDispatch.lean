@@ -1092,7 +1092,9 @@ theorem rsa2048_widths (N P Q : Nat) (hn : N = P * Q) (hN : N.size = 2048) (hP :
 
 /-- `rsa_pkcs1_sha256_sign_spec` for RSA-2048 with primes of 1024 bits, on a
 CPU with BMI2 and ADX, by either CRT: the Montgomery products at both widths
-are s2n-bignum's, and the dual RSAZ never takes 16 words. -/
+are s2n-bignum's, and the dual RSAZ never takes 16 words. Like it, it takes
+`Sha256Blocks`, that the SHA-256 block function the CPU runs computes
+FIPS 180-4's. -/
 theorem rsa2048_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -1113,7 +1115,9 @@ theorem rsa2048_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
 
 /-- `rsa_pss_sha256_sign_spec` for RSA-2048 with primes of 1024 bits, on a
 CPU with BMI2 and ADX, by either CRT: the Montgomery products at both widths
-are s2n-bignum's, and the dual RSAZ never takes 16 words. -/
+are s2n-bignum's, and the dual RSAZ never takes 16 words. Like it, it takes
+`Sha256Blocks`, that the SHA-256 block function the CPU runs computes
+FIPS 180-4's. -/
 theorem rsa2048_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
