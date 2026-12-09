@@ -197,7 +197,6 @@ theorem from_scalar_spec (h : Runs) (hc : P521.Cached) (sk pk : Slice U8) :
       exact hl (by simpa [Slice.len, Slice.length] using congrArg UScalar.val h')
     simp [hne, hl, error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
-
 /-! ### Loading a signing key from SEC 1 and PKCS#8 -/
 
 /-- What `SigningKey::from_decoded` makes of a decoded SEC 1 key: the
