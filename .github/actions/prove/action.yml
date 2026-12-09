@@ -16,7 +16,7 @@ runs:
     # since `keys` looked; `lean` and `cosim` look their keys up only here.
     - name: Look up
       id: cache
-      if: github.event_name == 'push' && inputs.key != ''
+      if: (github.event_name == 'push' || github.ref == 'refs/heads/quest/m0/proof-speed/hol-light-parallel') && inputs.key != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .tmp/prove/keys
@@ -69,7 +69,7 @@ runs:
     # names the inputs that passed.
     - name: Passed
       id: passed
-      if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      if: steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/quest/m0/proof-speed/hol-light-parallel')
       shell: bash
       env:
         CHECK: ${{ inputs.check }}
