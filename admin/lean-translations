@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Prints, one per line, the translation families `admin/prove lean <Module>...`
+# runs for the given Lean modules, nothing when they need none.
+#
+# It walks each `Rind` module's imports and stops at each generated one: every
+# module `admin/prove` writes, a translation or a copy, is missing from a cold
+# checkout or ignored by git, while a new hand-written one is walked before
+# `git add`. A module whose imports reach only hand-written modules, such as
+# the SIMD and NEON models and the assembly proofs over `RindIsa`, needs no
+# translation. Each generated module reached selects its namespace's family
+# and the families that family's translation imports, which a cold checkout
+# has no generated sources to walk.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+declare -A generated=()
+while read -r path; do
+    generated[$path]=1
+done < <(git ls-files --others --ignored --exclude-standard -- 'proofs/Rind/*.lean')
+
+declare -A seen=()
+stack=("$@")
+while ((${#stack[@]} > 0)); do
+    module=${stack[-1]}
+    unset 'stack[-1]'
+    [[ $module == Rind.* && -z ${seen[$module]:-} ]] || continue
+    seen[$module]=1
+    path="proofs/${module//./\/}.lean"
+    if [[ -f $path && -z ${generated[$path]:-} ]]; then
+        imports=$(sed -nE 's/^(public +)?(meta +)?import +(all +)?([A-Za-z0-9_.]+).*/\4/p' "$path")
+        for dep in $imports; do
+            stack+=("$dep")
+        done
+        continue
+    fi
+    namespace=${module#Rind.}
+    # Add a family here when a namespace's translation gains an import of
+    # another's.
+    case "${namespace%%.*}" in
+        X86_64) echo Sha256x8Ops X86_64 Der ;;
+        Aarch64) echo Aarch64 Der ;;
+        Portable) echo Portable Der ;;
+        Armv7) echo Armv7 ;;
+        Mcu) echo Mcu ;;
+        Der) echo Der ;;
+        Argon2) echo Argon2 ;;
+        Sha256x8Ops) echo Sha256x8Ops ;;
+        *)
+            echo "admin/lean-translations: $module is neither in proofs/ nor a translation" >&2
+            exit 1
+            ;;
+    esac
+done | tr ' ' '\n' | sort -u

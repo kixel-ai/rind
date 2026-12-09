@@ -2929,36 +2929,10 @@ find "$PWD/target" -mindepth 1 -maxdepth 1 -name 'prove*' ! -name "prove-${toolc
     ! -name "prove-${toolchain:0:16}-mcu" -exec rm -rf {} +
 export CARGO_TARGET_DIR=$prove_target
 
-# The architecture namespaces select translation families, including their
-# cross-namespace dependencies even on a checkout without generated sources.
-# A module whose imports reach only hand-written `Rind` modules, such as the
-# SIMD and NEON models and the assembly proofs over `RindIsa`, uses no
-# translation: every module this script writes, a translation or a copy, is
-# missing from a cold checkout or ignored by git, while a new hand-written one
-# is walked before `git add`.
+# Every family in translation order; a scoped run keeps those
+# `admin/lean-translations` selects.
 translated=(Sha256x8Ops X86_64 Aarch64 Armv7 Portable Mcu Der Argon2)
-reaches_generated() {
-    local stack=("$1") module path dep
-    local -A seen=()
-    while ((${#stack[@]} > 0)); do
-        module=${stack[-1]}
-        unset 'stack[-1]'
-        [[ $module == Rind.* && -z ${seen[$module]:-} ]] || continue
-        seen[$module]=1
-        path="proofs/${module//./\/}.lean"
-        [[ -f $path && -z ${generated[$path]:-} ]] || return 0
-        while read -r dep; do
-            stack+=("$dep")
-        done < <(sed -nE 's/^(public +)?(meta +)?import +(all +)?([A-Za-z0-9_.]+).*/\4/p' "$path")
-    done
-    return 1
-}
 if [[ ${#modules[@]} -gt 0 ]]; then
-    declare -A generated=()
-    while read -r path; do
-        generated[$path]=1
-    done < <(git ls-files --others --ignored --exclude-standard -- 'proofs/Rind/*.lean')
-    wanted=()
     for module in "${modules[@]}"; do
         case "$module" in
             Rind.*)
@@ -2975,23 +2949,11 @@ if [[ ${#modules[@]} -gt 0 ]]; then
                 fi
                 ;;
         esac
-        [[ $module != Rind.* ]] || reaches_generated "$module" || continue
-        # Add a family here when a namespace gains an import of another's
-        # translation: a cold checkout has no generated imports to walk.
-        case "$module" in
-            Rind.X86_64.*) wanted+=(Sha256x8Ops X86_64 Der) ;;
-            Rind.Aarch64.*) wanted+=(Aarch64 Der) ;;
-            Rind.Portable.*) wanted+=(Portable Der) ;;
-            Rind.Armv7.*) wanted+=(Armv7) ;;
-            Rind.Mcu.*) wanted+=(Mcu) ;;
-            Rind.Der.*) wanted+=(Der) ;;
-            Rind.Argon2.*) wanted+=(Argon2) ;;
-            Rind.Sha256x8Ops.*) wanted+=(Sha256x8Ops) ;;
-        esac
     done
+    wanted=$(admin/lean-translations "${modules[@]}")
     selected=()
     for target in "${translated[@]}"; do
-        if [[ " ${wanted[*]} " == *" $target "* ]]; then
+        if grep -qx "$target" <<<"$wanted"; then
             selected+=("$target")
         fi
     done
