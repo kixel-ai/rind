@@ -1963,7 +1963,8 @@ xwing_items() {
         'pub(crate) const CIPHERTEXT_LEN:' 'const ESEED_LEN:' 'const MLKEM_KEY_LEN:' \
         'const MLKEM_CIPHERTEXT_LEN:' 'const X25519_LEN:'
     items rind/src/mid/xwing.rs 'pub struct DecapKey {' 'impl DecapKey {' 'pub struct EncapKey {' 'impl EncapKey {' \
-        'impl Ciphertext {'
+        'impl Ciphertext {' 'impl AsRef<[u8]> for Ciphertext {' \
+        'pub struct SharedSecret(' 'impl AsRef<[u8; 32]> for SharedSecret {'
     items rind/src/high/kem.rs 'impl Algorithm for XWing {'
 }
 check_quote X86_64/XWingModel xwing_items
@@ -3507,6 +3508,9 @@ translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}
     --opaque 'crate::mid::p256::_::generate' \
     --opaque 'crate::mid::p256::_::new_random' \
     --opaque crate::low::aarch64::p384_vg \
+    --include crate::low::aarch64::mlkem768_vg::Encaps \
+    --include 'crate::low::aarch64::mlkem768_vg::_::check' \
+    --start-from crate::low::aarch64::mlkem768_vg::Encaps::check \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps \
     --include crate::low::aarch64::sha1::sha1_compress_padded \
