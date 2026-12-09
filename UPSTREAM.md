@@ -62,6 +62,30 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** [rust-lang/rust#150246](https://github.com/rust-lang/rust/issues/150246), the tracking issue for the unstable ARM target features, `v7` among them.
 - **Goes when:** the `v7` target feature is stable.
 
+### Build scripts cannot see Zmmul or ARMv4T and ARMv5TE
+
+- **Breaks:** Rust 1.98.1 has no `zmmul` target feature, so `cfg(target_feature)` never names it, and `v5te` and `v4t` are unstable or absent, so a build script cannot tell a RISC-V core with a multiplier but no divider, or an ARMv4T or ARMv5TE core, by feature.
+- **Reproduce:** `rustc --print cfg --target riscv32i-unknown-none-elf -C target-feature=+zmmul` warns that `zmmul` is unknown and lists no target feature; `rustc --print cfg --target armv5te-unknown-linux-gnueabi` lists no `v5te`.
+- **Workaround:** `rind/build.rs` picks the 26-bit Poly1305's 16-bit halves from the triple, and counts a RISC-V target without `m` as having no multiplier, so Zmmul takes the shift-and-add: slower, never variable-time.
+- **Reported:** no.
+- **Goes when:** `zmmul` and the ARM architecture versions are stable `target_feature` cfgs.
+
+### The esp LLVM adds two `u64`s on Xtensa with a branch on the carry
+
+- **Breaks:** esp rustc 1.97.0.0 lowers a `u64` add on Xtensa to two `add`s and a `bltu` on the low half's carry, a branch on the operands, so a sum of secret products in `u64`s branches on the secret.
+- **Reproduce:** have `rind/src/low/generic/poly1305_32.rs`'s `reduce` take `reduce_wide` on Xtensa and run `admin/esp32s3-poly1305`: it reports a `bltu` on loaded values in `Poly1305::blocks` at opt-level 3, s, and z.
+- **Workaround:** `poly1305_32` sums in `u32` halves on Xtensa (`reduce_split`, `add_s_split`), and `admin/esp32s3-poly1305` checks there is no such branch.
+- **Reported:** no.
+- **Goes when:** Xtensa's LLVM backend adds with carry without a branch.
+
+### The esp LLVM cannot compile libcrux-hacl-rs at opt-level 3
+
+- **Breaks:** esp rustc 1.97.0.0 stops with `LLVM ERROR: Unable to properly handle scavenged register for indirect jump` compiling libcrux-hacl-rs 0.0.7 for Xtensa at opt-level 3.
+- **Reproduce:** `cargo build -p rind --lib --release --target xtensa-esp32s3-none-elf -Z build-std=core,alloc` with the esp toolchain and `RUSTFLAGS='--cfg getrandom_backend="custom"'`.
+- **Workaround:** `admin/esp32s3-poly1305` builds libcrux-hacl-rs at opt-level s.
+- **Reported:** no.
+- **Goes when:** the esp LLVM compiles it at opt-level 3.
+
 ### Rust 1.90's assembler cannot read verified-garbage's `.base64`
 
 - **Breaks:** pyca/verified-garbage prints its x86_64 machine code as `.base64` directives, which LLVM's assembler reads only from LLVM 22 (Rust 1.95); Rust 1.94 (LLVM 21.1) and rind's 1.90 MSRV stop at the first one.
