@@ -3091,6 +3091,38 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms p521_ecdsa_from_scalar_and_public_key
 
+/-- info: 'rind.aarch64.p521_ecdsa_from_pkcs8' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_from_pkcs8
+
+/-- info: 'rind.aarch64.p521_ecdsa_from_sec1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mod_n521_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ p521_jdouble_spec,
+ p521_jmixadd_spec] -/
+#guard_msgs in
+#print axioms p521_ecdsa_from_sec1
+
 /-- info: 'rind.aarch64.p521_ecdsa_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,

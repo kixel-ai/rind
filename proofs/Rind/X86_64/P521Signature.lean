@@ -16,7 +16,9 @@ through the dispatch `Rind.X86_64.EcdsaDispatch` models, with SHA-512 as
 `Rind.X86_64.Sha512` states it. A signing key checks its public key as
 `Rind.X86_64.P521KeyCheck` states. The proof is `Rind.X86_64.P384Signature`'s
 at P-521's lengths: 66-byte scalars, 133-byte points, and 132-byte
-signatures, whose SHA-512 digest of 64 bytes ECDSA reads whole. `admin/prove`
+signatures, whose SHA-512 digest of 64 bytes ECDSA reads whole. Its key
+pairs loaded from PKCS#8 and SEC 1 are `Rind.X86_64.KeyLoad`'s `ecLoadDer`,
+through `SigningKey::from_decoded`, as P-384's are. `admin/prove`
 writes the aarch64 proof from this file by renaming the target.
 -/
 
@@ -195,6 +197,87 @@ theorem from_scalar_spec (h : Runs) (hc : P521.Cached) (sk pk : Slice U8) :
       exact hl (by simpa [Slice.len, Slice.length] using congrArg UScalar.val h')
     simp [hne, hl, error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
+
+/-! ### Loading a signing key from SEC 1 and PKCS#8 -/
+
+/-- What `SigningKey::from_decoded` makes of a decoded SEC 1 key: the
+private key, read big-endian at any length by `from_bytes_spec`, refused
+outside [1, n), and checked against the public key it may hold. -/
+theorem from_decoded_spec (h : Runs) (hc : P521.Cached) (d : high.sec1.Decoded) :
+    high.ecdsa.SigningKey.from_decoded P521C d ⦃ r =>
+      ecLoad n521 p521PublicKey x962Compress521 SigningKeyOf521 d.private_key.val
+        (d.public_key.map (·.val)) r ⦄ := by
+  unfold high.ecdsa.SigningKey.from_decoded
+  simp only [mid.p521.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.from_bytes,
+    mid.p521.StaticPrivateKey.from_bytes]
+  step with new_secret_spec h
+  step with from_bytes_spec h d.private_key as ⟨r, hr⟩
+  unfold ecLoad
+  split_ifs at hr ⊢ with hin
+  · obtain ⟨k, rfl, hk⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    have hk' : scNat k.scalar = beNat d.private_key.val := hk
+    step with signing_new_spec hc k (hk' ▸ hin.1) (hk' ▸ hin.2) as ⟨key, hkey⟩
+    rw [hk'] at hkey
+    rcases hpub : d.public_key with _ | enc
+    · obtain ⟨ep, -, hpk⟩ := WP.spec_exists (public_key_bytes_spec h hc key _ hkey)
+      simp only [WP.spec_ok, Option.map_none]
+      refine ⟨_, hpk, ?_⟩
+      rw [ite_eq_left (by simp)]
+      exact ⟨_, rfl, hkey⟩
+    · simp only [Option.map_some]
+      step with is_public_key_spec h hc key _ hkey enc as ⟨b, B, hB, hb⟩
+      split
+      · rename_i hbt
+        simp only [WP.spec_ok]
+        refine ⟨B, hB, ?_⟩
+        rw [ite_eq_left (by simpa using hb.mp hbt)]
+        exact ⟨_, rfl, hkey⟩
+      · rename_i hbf
+        simp only [error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok, WP.spec_ok]
+        refine ⟨B, hB, ?_⟩
+        rw [ite_eq_right (by simpa using fun h => hbf (hb.mpr h))]
+        trivial
+  · subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+
+theorem from_pkcs8_der_spec (h : Runs) (hc : P521.Cached) (der : Slice U8) :
+    high.ecdsa.SigningKey.from_pkcs8_der P521C der ⦃ r =>
+      ecLoadDer n521 p521PublicKey x962Compress521 SigningKeyOf521
+        (rind.der.decodeSec1Pkcs8 rind.der.secp521r1Oid) der.val r ⦄ := by
+  unfold high.ecdsa.SigningKey.from_pkcs8_der
+  step with new_secret_spec h
+  step with p521_oid_spec as ⟨oi, hoi⟩
+  step with sec1_decode_pkcs8_spec der oi as ⟨r, hr⟩
+  rw [hoi] at hr
+  unfold ecLoadDer
+  rcases r with d | e
+  · rw [hr]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    exact from_decoded_spec h hc d
+  · rw [hr]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+theorem from_sec1_der_spec (h : Runs) (hc : P521.Cached) (der : Slice U8) :
+    high.ecdsa.SigningKey.from_sec1_der P521C der ⦃ r =>
+      ecLoadDer n521 p521PublicKey x962Compress521 SigningKeyOf521
+        (rind.der.decodeSec1 rind.der.secp521r1Oid) der.val r ⦄ := by
+  unfold high.ecdsa.SigningKey.from_sec1_der
+  step with new_secret_spec h
+  step with p521_oid_spec as ⟨oi, hoi⟩
+  step with sec1_decode_spec der oi as ⟨r, hr⟩
+  rw [hoi] at hr
+  unfold ecLoadDer
+  rcases r with d | e
+  · rw [hr]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    exact from_decoded_spec h hc d
+  · rw [hr]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
 end P521
 
 /-- A public key for ECDSA on P-521 with SHA-512 and fixed-length signatures,
@@ -354,6 +437,55 @@ theorem p521_ecdsa_from_scalar_and_public_key (h : Runs) (hheld : Held) (hc : P5
       simp only [WP.spec_ok]
       exact ⟨b, hb, by simp [hm]⟩
   · subst hr; simp
+
+/-- An ECDSA P-521 key pair loaded from PKCS#8: refused unless its DER
+decodes, as `decodeSec1Pkcs8` states, to a key on P-521 whose private key,
+read big-endian, is in [1, n), with no public key or its own, uncompressed,
+compressed, or hybrid, and otherwise a key pair holding that scalar and its
+public key. -/
+theorem p521_ecdsa_from_pkcs8 (h : Runs) (hheld : Held) (hc : P521.Cached) (der : Slice U8) :
+    high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA512_FIXED der ⦃ r =>
+      ecLoadDer n521 p521PublicKey x962Compress521 EcdsaKeyPairOf521
+        (rind.der.decodeSec1Pkcs8 rind.der.secp521r1Oid) der.val r ⦄ := by
+  unfold high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA512_FIXED
+    high.signature.ecdsa.KeyPair.load_p521_sha512_fixed
+  simp only
+  step with P521.from_pkcs8_der_spec h hc der as ⟨r, hr⟩
+  rcases r with signing | e
+  · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
+    simp only
+    apply WP.spec_mono (P521.load_tail_spec h hheld hc signing d hd)
+    rintro r ⟨kp, rfl, hkp⟩
+    refine ecLoadDer_ok_map ?_ hr
+    intro d' hd'
+    have : d' = d := hd'.1.symm.trans hd.1
+    subst this
+    exact hkp
+  · simp only [WP.spec_ok]
+    exact ecLoadDer_err_map hr
+
+/-- An ECDSA P-521 key pair loaded from SEC 1: as `p521_ecdsa_from_pkcs8`,
+decoded as `decodeSec1` states. -/
+theorem p521_ecdsa_from_sec1 (h : Runs) (hheld : Held) (hc : P521.Cached) (der : Slice U8) :
+    high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P521_SHA512_FIXED der ⦃ r =>
+      ecLoadDer n521 p521PublicKey x962Compress521 EcdsaKeyPairOf521
+        (rind.der.decodeSec1 rind.der.secp521r1Oid) der.val r ⦄ := by
+  unfold high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P521_SHA512_FIXED
+    high.signature.ecdsa.KeyPair.load_p521_sha512_fixed
+  simp only
+  step with P521.from_sec1_der_spec h hc der as ⟨r, hr⟩
+  rcases r with signing | e
+  · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
+    simp only
+    apply WP.spec_mono (P521.load_tail_spec h hheld hc signing d hd)
+    rintro r ⟨kp, rfl, hkp⟩
+    refine ecLoadDer_ok_map ?_ hr
+    intro d' hd'
+    have : d' = d := hd'.1.symm.trans hd.1
+    subst this
+    exact hkp
+  · simp only [WP.spec_ok]
+    exact ecLoadDer_err_map hr
 
 /-- A P-521 signature's bytes, if signing returns: the big-endian r and s of
 the ECDSA signature of `msg`'s SHA-512 under the key pair's scalar, for some

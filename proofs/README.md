@@ -1914,7 +1914,8 @@ P-521 has no uncompressed fast path either. The theorems are P-384's, with
 66-byte scalars, 133-byte points, 132-byte signatures, and the message's
 SHA-512 (`sha512E`), whose 64 bytes ECDSA reads whole:
 `p521_ecdsa_generate`, `p521_ecdsa_from_scalar_and_public_key`,
-`p521_ecdsa_sign`, `p521_ecdsa_key_pair_public_key`,
+`p521_ecdsa_from_pkcs8`, `p521_ecdsa_from_sec1`, `p521_ecdsa_sign`,
+`p521_ecdsa_key_pair_public_key`,
 `p521_ecdsa_from_uncompressed`, `p521_ecdsa_key_pair_verify`, and
 `p521_ecdsa_from_uncompressed_asn1`, which
 `Rind/X86_64/EcdsaPublicKey.lean`'s `p521_ecdsa_public_key_new` and
