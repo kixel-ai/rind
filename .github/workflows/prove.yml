@@ -45,7 +45,12 @@ on:
       - Cargo.lock
       - .cargo/config.toml
       - proofs/**
+      - admin/ledger
       - admin/prove
+      - admin/proof-quotes
+      - admin/proof-quotes-test
+      - admin/import-proof-quotes
+      - admin/import-hacl
       - admin/lean-modules
       - admin/kernel-replay.lean
       - admin/prove-bytes
@@ -375,6 +380,9 @@ jobs:
 
       - name: Test the dalek proof checks
         run: nix develop .#prove --command python3 admin/dalek-test
+
+      - name: Test the upstream quote checks
+        run: nix develop .#prove --command python3 admin/proof-quotes-test
 
       - name: Key
         id: key
