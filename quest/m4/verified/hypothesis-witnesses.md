@@ -22,6 +22,13 @@ Why (maintainer, 2026-11-29, from ["Lies, damned lies, and proofs"](https://less
 - **ECDSA caches** (maintainer, 2026-12-04) ✅ Prove a source-checked cache model whose invariant ties each cached value to its owning key and builder, covering both a ready cache and a missing value on aarch64 P-384 (rejected: pinning cache contracts as witness axioms).
 - **System RNG** (maintainer, 2026-12-04) ✅ Assume only the draws the code makes: the zeroed 16-byte signing hedge and the indexed 32- and 48-byte key-generation draws, with returned bytes and the inner error arbitrary (rejected: keeping `Fills` by extending the checker).
 - **HMAC-DRBG** (maintainer, 2026-12-04) ✅ Model initialization and the counter transition, scope successful draws to reachable states below the `2^48` reseed limit, and require a retry bound before claiming panic-free signing (rejected: keeping the four signing pins excepted).
+- **RSA constructors** (maintainer, 2026-12-09) ✅ Model `to_pkcs1_der` and prove it returns `Ok` within 1,088 bytes for every key meeting `PubKeyInv`, only if [#1557](https://github.com/kixel-ai/rind/pull/1557) left it on `PublicKey::from_key`'s path (rejected: proving one concrete key; keeping the six exceptions). It did not: under `rind_lazy_der`, which x86_64 Linux and the portable translation build with, `from_key` leaves the encoding's cell empty, so the six pins need only witnesses.
+- **aarch64 AES-GCM** (maintainer, 2026-12-09) ✅ Model `LazyVgKey::new` as a quote-checked one-field structure holding its opaque `HaveCryptoExt` token, `LazyVgKey.new tok := ok ⟨tok⟩`, and drop `RunsAesGcm`'s `∀ tok, ∃ c, LazyVgKey.new tok = ok c` (rejected: a unit-structure token, which anything could fabricate; letting the checker accept token inputs; keeping the 22 exceptions).
+
+## Hosts
+
+- linux - `admin/prove lean` needs Nix's Charon, Aeneas, and Lean, which Windows lacks; x86_64 Linux also runs the SIMD vectors
+- macos - aarch64 macOS runs `admin/prove lean` without the x86_64 SIMD vectors
 
 ## Related
 
