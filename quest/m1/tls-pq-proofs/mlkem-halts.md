@@ -8,7 +8,7 @@ Every ML-KEM theorem in `proofs/` over rind's own arithmetic holds without the `
 - otherwise it returns FIPS 203's result exactly when FIPS 203's `SampleNTT` loop finishes on each matrix input;
 - it never fails or panics, and where `SampleNTT` does not finish, it runs forever.
 
-Every ML-KEM entry in `benchmarks/verified.toml` whose only shortfall is that assumption then earns the strict ✓. [The glue quest](/quest/m1/tls-pq-proofs/mlkem-halts-glue.md) covers the verified-garbage glue [kixel-ai/rind#1558](https://github.com/kixel-ai/rind/pull/1558) added, and [the portable quest](/quest/m4/verified/mlkem-portable-halts.md) the code [kixel-ai/rind#1575](https://github.com/kixel-ai/rind/pull/1575) adds.
+Every ML-KEM entry in `benchmarks/verified.toml` whose only shortfall is that assumption then earns the strict ✓, including the `!avx2` entries for ML-KEM-512, ML-KEM-1024, and ML-KEM-768 key generation and decapsulation. [The glue quest](/quest/m1/tls-pq-proofs/mlkem-halts-glue.md) covers the verified-garbage glue [kixel-ai/rind#1558](https://github.com/kixel-ai/rind/pull/1558) added (including the `!avx2` ML-KEM-768 encapsulation entry).
 
 Non-goals: changing any Rust beyond running those two checks before sampling, bounding the loop, or proving that `SampleNTT` finishes on every input, which would take all 2^272 inputs or a property of SHAKE128 that no one has proven.
 
@@ -24,7 +24,7 @@ Route (maintainer, 2026-12-07, `/quest-plan`): ✅ prove that rind computes the 
   - ML-KEM-768's AVX2 key generation rows (`Rind/X86_64/MlKemKeygenRow.lean`).
 - Carry the new form up through the theorems under the API (`MlKemKeygen.lean`, `MlKemKem.lean`, `MlKemDecapKey.lean`) to `Rind/X86_64/MlKemApi.lean`'s key generation, parsing, encapsulation, and decapsulation theorems, and to `XWing.lean`, which inherits them. Re-pin each in both targets' `Axioms.lean`.
 - Give each affected `benchmarks/verified.toml` entry the full status, drop its note, and say in its `proof` that rind returns exactly where `SampleNTT` finishes. Update the header comment that says every ML-KEM entry takes a `?`, plus `proofs/README.md` and `ALGORITHMS.md`. Then run `admin/bench-report render`.
-- Leave the verified-garbage fallback branches to [the glue quest](/quest/m1/tls-pq-proofs/mlkem-halts-glue.md), and #1575's portable sampler, if it has landed, to [the portable quest](/quest/m4/verified/mlkem-portable-halts.md).
+- Leave the verified-garbage fallback branches to [the glue quest](/quest/m1/tls-pq-proofs/mlkem-halts-glue.md). [kixel-ai/rind#1575](https://github.com/kixel-ai/rind/pull/1575)'s portable rejection sampler proves only the finite 504-byte step (no `Halts`) and `MlKemLayout.poly_rej_spec` already unifies AVX2 and `!avx2` under `Simd` feeding the shared `tail_case`, so restating `sample_from`/`tail_case` covers `!avx2` automatically; update the `!avx2` ML-KEM-512, ML-KEM-1024, and ML-KEM-768 keygen/decaps entries in `benchmarks/verified.toml` alongside the AVX2 and aarch64 entries (decided 2026-12-09, folding deleted `quest/m4/verified/mlkem-portable-halts.md`).
 
 ## Related
 
