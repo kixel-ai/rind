@@ -4402,12 +4402,12 @@ change to the trust base.
  bignum_mul_spec,
  bignum_negmodinv_spec,
  bignum_optsub_spec,
- mul4x_spec,
- mulx4x_spec,
+ mul4x_spec_generated,
+ mulx4x_spec_generated,
  nohw_spec,
  rsa_vg_precompute_spec,
- sqr8x_spec,
- sqrx8x_spec,
+ sqr8x_spec_generated,
+ sqrx8x_spec_generated,
  word_recip_spec] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs8_spec
