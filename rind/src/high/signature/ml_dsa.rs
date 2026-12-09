@@ -62,8 +62,8 @@ impl<P: ParameterSet> PublicKey<P> {
     /// Parses FIPS 204's encoding of a public key: any bytes of the
     /// parameter set's length are one.
     pub fn new(bytes: &[u8]) -> Result<Self, Error> {
-        // Not `.map(Self)`: see UPSTREAM.md, "Aeneas names a generic function
-        // item's impl after its type parameter".
+        // Not `.map(Self)`: see UPSTREAM.md, "Aeneas names a function item's
+        // impl after a type parameter".
         Ok(Self(mldsa::PublicKey::from_bytes(bytes)?))
     }
 

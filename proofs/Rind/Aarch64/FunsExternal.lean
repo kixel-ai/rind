@@ -720,15 +720,6 @@ def low.aarch64.aes_cbc.aese_chained (y b : core.core_arch.arm_shared.neon.uint8
     Result core.core_arch.arm_shared.neon.uint8x16_t :=
   core.core_arch.arm_shared.neon.generated.vaeseq_u8 y b
 
-/-! The constructor call in `Encaps::check`, a hand model of a closure call
-Aeneas leaves external, not a VG routine. -/
-
-/-- The tuple-struct constructor passed to `Option::map` by `Encaps::check`. -/
-def P.Insts.CoreOpsFunctionFnOnceTupleHaveSha3Encaps.call_once
-    (f : low.aarch64.cpu.HaveSha3 → Result low.aarch64.mlkem768_vg.Encaps)
-    (token : low.aarch64.cpu.HaveSha3) : Result low.aarch64.mlkem768_vg.Encaps :=
-  f token
-
 /-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
 whose contracts `Rind.Aarch64.VgMlKem` states. -/
 
