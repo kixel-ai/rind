@@ -3475,9 +3475,6 @@ def results(args):
 
 
 def main():
-    # Windows would otherwise encode redirected output in its ANSI code page.
-    for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8", errors=stream.errors, newline="\n")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -3538,4 +3535,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # Windows would otherwise encode redirected output in its ANSI code page.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors=stream.errors, newline="\n")
     main()
