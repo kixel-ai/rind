@@ -1296,8 +1296,9 @@ measuring 1.01-1.10x of before there; AES-128 and AES-256 keys never run
 them.
 `proofs/Rind/Aarch64/AesGcm8x192MainLoop.lean` proves the functional
 correctness of both eight-way main loops on rind's AArch64 model, and
-`AesGcm8x192Loop.lean` proves their constant time. The rest of each kernel
-still awaits proof. Valgrind hides SHA3 from
+`AesGcm8x192Loop.lean` proves their constant time, for the bytes rind's Linux
+build emits (`admin/apple-bytes` does not yet check Apple's). The rest of each
+kernel still awaits proof. Valgrind hides SHA3 from
 `admin/ctgrind`, so `admin/ct-qemu` checks them, and the eight-way kernels,
 under qemu-aarch64.
 AES-NI and ARMv8 expand an AES-192 key six words per vector step, with the

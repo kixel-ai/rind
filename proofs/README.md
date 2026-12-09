@@ -1144,7 +1144,8 @@ the `adrp` and `add` the linker fills and the final `ret`, as VG's are not.
 A loop rind proves ahead of its function is in `provenLoops` with that
 function's Rust path. `rind-asm` lays out its body and closing branch.
 `admin/prove lean` fails unless the function's `.text` holds those words in
-a row, and `admin/prove vg` cosimulates its instructions and branch condition.
+a row and has no relocations, since a relocated word's immediate is zero until
+link time, and `admin/prove vg` cosimulates its instructions and branch condition.
 
 `verified-garbage/RindIsa/X86_64.lean` extends VG's x86_64 model the same
 way: its state is VG's with `lo`, the lowest address the stack may reach, and
