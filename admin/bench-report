@@ -3271,7 +3271,8 @@ def render(args):
     if os.path.exists(SIZES):
         with open(SIZES, encoding="utf-8") as f:
             sizes = json.load(f)
-    generated = sorted(glob.glob(os.path.join(REPORT_DIR, "*.svg")))
+    # Windows also matches `*.SVG`, which render never writes, so must not delete.
+    generated = sorted(p for p in glob.glob(os.path.join(REPORT_DIR, "*.svg")) if p.endswith(".svg"))
     if os.path.exists(REPORT):
         generated.append(REPORT)
     if not hosts and tiers is None:

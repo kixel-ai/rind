@@ -385,6 +385,21 @@ class Render(unittest.TestCase):
                     ET.fromstring(content)
 
 
+class Cleanup(unittest.TestCase):
+    def check(self, name):
+        """`render --check` with no results, beside a file `name`."""
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, name), "w").close()
+            with mock.patch.multiple(br, REPORT_DIR=d, DATA_DIR=d, REPORT=os.path.join(d, "BENCHMARKS.md")):
+                br.render(mock.Mock(collection=None, check=True))
+
+    def test_claims_only_the_svgs_it_names(self):
+        with self.assertRaises(SystemExit):
+            self.check("old.svg")
+        # Windows matches a glob's pattern without case, and render deletes what it claims.
+        self.check("baseline.SVG")
+
+
 class Verified(unittest.TestCase):
     def load(self, text):
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
@@ -683,6 +698,7 @@ class Gaps(unittest.TestCase):
             br.load_gaps(br.load_hosts(br.DATA_DIR), json.load(f))
 
 
+@unittest.skipIf(sys.platform == "win32", "collection needs Unix")
 class HostScript(unittest.TestCase):
     def run_script(self, cmd):
         """The host script's exit status and output, run here."""
