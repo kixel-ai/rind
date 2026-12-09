@@ -28,6 +28,17 @@ DECL = re.compile(rf"(?<![\w.])(?:def|abbrev)\s+({IDENT})")
 # its crate path, such as high.<...>.Insts, so any unqualified receiver of a
 # core trait implementation is a standard-library model.
 CORE_IMPL = re.compile(r"^(?:[\w']+|«[^»]+»)\.Insts\.Core")
+# Charon names a rind tuple-struct constructor passed as a function after a
+# type parameter, such as P.Insts.CoreOpsFunctionFnOnce..., which the receiver
+# alone cannot tell from a standard-library model. Each such hand model is
+# allowed only in the file below, by its exact name.
+RIND_CLOSURES = {
+    # #1548: Encaps::check passes low::aarch64::mlkem768_vg::Encaps, a rind
+    # tuple struct, to Option::map as its constructor.
+    "proofs/Rind/Aarch64/FunsExternal.lean": {
+        "P.Insts.CoreOpsFunctionFnOnceTupleHaveSha3Encaps.call_once",
+    },
+}
 # Suppress strings and both kinds of comments, including nested doc comments,
 # before scanning declarations. A quoted Lean identifier remains a token.
 LEX = re.compile(r'«[^»]+»|--[^\n]*|/-|"(?:[^"\\]|\\.)*"')
@@ -64,7 +75,54 @@ def core_definitions():
     return shared | endian
 
 
+def misplaced(path, code):
+    """The standard-library models `code` defines outside Rind.Core, or None."""
+    names = [n.removeprefix("_root_.") for n in DECL.findall(code)]
+    allowed = RIND_CLOSURES.get(path, set())
+    if stale := allowed - set(names):
+        raise SystemExit(f"{path}: stale rind closure exemption: {sorted(stale)}")
+    local = [
+        name for name in names
+        if (name.startswith(("core.", "alloc.")) or CORE_IMPL.match(name))
+        and not name.startswith("core.core_arch.") and name not in allowed
+    ]
+    if local or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
+        return local
+    return None
+
+
+def selftest():
+    aarch64 = "proofs/Rind/Aarch64/FunsExternal.lean"
+    closure = "P.Insts.CoreOpsFunctionFnOnceTupleHaveSha3Encaps.call_once"
+    cases = [
+        (aarch64, f"def {closure} := 0", None),
+        (aarch64, f"def {closure} := 0\ndef high.x.Insts.CoreCloneClone.clone := 0", None),
+        (aarch64, f"def {closure} := 0\ndef core.core_arch.x := 0", None),
+        # A genuine core model is still refused beside the exempt closure.
+        (aarch64, f"def {closure} := 0\ndef U8.Insts.CoreCloneClone.clone := 0",
+         ["U8.Insts.CoreCloneClone.clone"]),
+        (aarch64, f"def {closure} := 0\ndef P.Insts.CoreOpsFunctionFnOnceTupleU8U8.call_once := 0",
+         ["P.Insts.CoreOpsFunctionFnOnceTupleU8U8.call_once"]),
+        (aarch64, f"def {closure} := 0\ndef core.num.U8.wrapping_add := 0",
+         ["core.num.U8.wrapping_add"]),
+        (aarch64, f"def {closure} := 0\nnamespace core.num\nend core.num", []),
+        # The exemption names one file only.
+        ("proofs/Rind/X86_64/FunsExternal.lean", f"def {closure} := 0", [closure]),
+    ]
+    for path, code, want in cases:
+        if (got := misplaced(path, code)) != want:
+            raise SystemExit(f"check-core-models selftest: {path} {code!r} gave {got}, not {want}")
+    try:
+        misplaced(aarch64, "")
+    except SystemExit:
+        pass
+    else:
+        raise SystemExit("check-core-models selftest: a stale rind closure exemption passed")
+    print("check-core-models: selftest ok")
+
+
 def coverage():
+    selftest()
     definitions = core_definitions()
     stale = NON_EXECUTABLE - definitions
     if stale:
@@ -74,14 +132,12 @@ def coverage():
     paths = subprocess.check_output(
         ["git", "ls-files", "-z", "--", "proofs/Rind/**/FunsExternal.lean"], cwd=ROOT
     ).decode().split("\0")
-    for path in filter(None, paths):
-        code = lean_code(ROOT / path)
-        local = [
-            name for name in (n.removeprefix("_root_.") for n in DECL.findall(code))
-            if (name.startswith(("core.", "alloc.")) or CORE_IMPL.match(name))
-            and not name.startswith("core.core_arch.")
-        ]
-        if local or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
+    paths = list(filter(None, paths))
+    stale = set(RIND_CLOSURES) - set(paths)
+    if stale:
+        raise SystemExit(f"stale rind closure exemption: {sorted(stale)}")
+    for path in paths:
+        if (local := misplaced(path, lean_code(ROOT / path))) is not None:
             raise SystemExit(f"{path}: place the standard-library models in Rind.Core: {local}")
     registered = Counter(sys.stdin.read().splitlines())
     missing = (definitions - NON_EXECUTABLE) - registered.keys()
@@ -118,6 +174,6 @@ def endianness():
         print(f"proof-core-models: checked imports of {len(names)} {target} modules")
 
 
-if len(sys.argv) != 2 or sys.argv[1] not in ("coverage", "endianness"):
-    raise SystemExit("usage: admin/spec-tests/check-core-models coverage|endianness")
-{"coverage": coverage, "endianness": endianness}[sys.argv[1]]()
+if len(sys.argv) != 2 or sys.argv[1] not in ("coverage", "endianness", "selftest"):
+    raise SystemExit("usage: admin/spec-tests/check-core-models coverage|endianness|selftest")
+{"coverage": coverage, "endianness": endianness, "selftest": selftest}[sys.argv[1]]()
