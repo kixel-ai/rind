@@ -14,7 +14,8 @@ With the crypto extension, rind keys AES on its instructions and GHASH on a
 PMULL table, and `tagged` is AES-GCM at every length, which
 `Rind.Aarch64.AesGcm` and `Rind.Aarch64.AesGcmLong` prove. This file states
 it for `AesGcm` and its AEAD API. One case stays outside: on cores with SHA3
-an AES-192 key runs aws-lc's unproven eight-way kernels, so `RunsAesGcm`
+an AES-192 key runs aws-lc's eight-way kernels, of which only the main loops
+are proven, so `RunsAesGcm`
 holds for AES-192 only on cores without SHA3. There, an AES-192 key's
 messages past the short path run pyca/verified-garbage's routines instead of
 `tagged`, whose theorems `Rind.Aarch64.VgAesGcm` restates as axioms.
@@ -26,7 +27,8 @@ open rind.aarch64.long
 
 /-- rind runs proven AES-GCM for `alg` on this CPU: its entry guard passes,
 its CPU-feature checks find the crypto extension, and, if they find SHA3, the
-key is not AES-192, whose eight-way kernels no proof covers, and making
+key is not AES-192, whose eight-way kernels are proven only in their main
+loops, and making
 pyca/verified-garbage's key cell succeeds and leaves it empty
 (`VgCellEmpty`). None reads an input. -/
 def RunsAesGcm (alg : Algorithm) : Prop :=
