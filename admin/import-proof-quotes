@@ -86,6 +86,13 @@ def from_upstream(name, pin, clone):
         aws_lc = subprocess.check_output([ROOT / "admin/prove-bytes", "aws-lc-revision"]).strip()
         if gitlink != [b"160000", b"commit", aws_lc]:
             raise ValueError(f"{pin}'s src submodule is not the revision admin/prove-bytes checks")
+        # admin/proof-quotes reads one binding of each flag that makes SAW
+        # prove the x86 routine rather than assume it; a rebinding elsewhere
+        # in the scripts could override it.
+        for flag in ("do_prove", "asm_switch"):
+            found = git(clone, "grep", "-c", "-E", rf"^\s*let {flag}\b", pin, "--", "SAW").decode().splitlines()
+            if sum(int(row.rsplit(":", 1)[1]) for row in found) != 1:
+                raise ValueError(f"{pin}'s SAW scripts do not bind {flag} exactly once")
     files = {}
     for file, path, *lines in EXCERPTS[name]:
         data = git(clone, "show", f"{pin}:{path}")
@@ -94,6 +101,10 @@ def from_upstream(name, pin, clone):
             source = data.splitlines(keepends=True)
             if len(source) < last:
                 raise ValueError(f"{pin}:{path} has no line {last}")
+            # A Vale excerpt is a procedure's whole signature: the next line
+            # opens its body, so a shifted range cannot drop a clause.
+            if file.endswith(".vaf") and source[last:last + 1] != [b"{\n"]:
+                raise ValueError(f"{pin}:{path}:{last + 1} does not open the procedure's body")
             data = b"".join(source[first - 1:last])
         files[file] = data
     return files

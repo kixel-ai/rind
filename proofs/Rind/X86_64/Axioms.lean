@@ -52,7 +52,9 @@ public import Rind.X86_64.PointSelect
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
+public import Rind.X86_64.MlKemPortableBytes
 public import Rind.X86_64.VgMlKem768Ct
+public import Rind.X86_64.VgP256Ct
 public import Rind.X86_64.MlKemCbd
 public import Rind.X86_64.MlKemRoutines
 public import Rind.X86_64.MlKemApi
@@ -111,9 +113,10 @@ which key generation and each ECDSA signature's nonce point take, and its
 ECDSA verification, in `Rind.X86_64.VgP384`, and for ChaCha20-Poly1305's
 and XChaCha20-Poly1305's one pass on AVX-512 IFMA in
 `Rind.X86_64.VgChaCha20Poly1305`, and, for the leakage of its ML-KEM-768
-routines (which no theorem about rind's wrappers uses), in
-`Rind.X86_64.VgMlKem768Ct`; for ML-KEM's AVX2 polynomial routines,
-s2n-bignum's and mlkem-native's contracts in `Rind.X86_64.MlKemRoutines`; for
+routines and its P-256 ECDH on AVX-512 IFMA (which no theorem about rind's
+wrappers uses), in `Rind.X86_64.VgMlKem768Ct` and `Rind.X86_64.VgP256Ct`; for
+ML-KEM's AVX2 polynomial routines, s2n-bignum's and mlkem-native's contracts
+in `Rind.X86_64.MlKemRoutines`; for
 ML-DSA's AVX2 NTTs, pointwise product, reduction, decomposition, hint use, norm
 check, `z` unpacking, and rejection sampling, s2n-bignum's contracts, and for
 its multiply-accumulates rind's HOL Light proofs, in `Rind.X86_64.MlDsaRoutines`.
@@ -477,8 +480,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -512,8 +513,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -547,8 +546,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -582,8 +579,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -617,8 +612,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -652,8 +645,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -687,8 +678,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -722,8 +711,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -757,8 +744,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -792,8 +777,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -827,8 +810,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -862,8 +843,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_alt_spec,
@@ -4624,6 +4603,10 @@ change to the trust base.
 #guard_msgs in
 #print axioms P256Base.base_multiply_spec
 
+/-- info: 'rind.x86_64.vg_ecdh_p256_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_ecdh_p256_ifma_ct] -/
+#guard_msgs in
+#print axioms vg_ecdh_p256_ifma_ct
+
 /-- info: 'rind.x86_64.MlKemCoding.decompress_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCoding.decompress_spec
@@ -4671,6 +4654,49 @@ change to the trust base.
 /-- info: 'rind.x86_64.MlKemPortable.mlkem_tomont_fallback_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemPortable.mlkem_tomont_fallback_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_ntt_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_ntt_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_intt_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_intt_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_mulcache_compute_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_mulcache_compute_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_basemul_k2_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_basemul_k2_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_basemul_k3_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_basemul_k3_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_basemul_k4_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_basemul_k4_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_tobytes_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_tobytes_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_rej_uniform_vartime_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_rej_uniform_vartime_spec
+
+/-- info: 'rind.x86_64.MlKemGeneric.mlkem_frombytes_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemGeneric.mlkem_frombytes_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_rej_uniform_vartime_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_rej_uniform_vartime_spec
 
 /-- info: 'rind.x86_64.vg_mlkem768_keygen_avx512_ct' depends on axioms: [propext,
  Classical.choice,
@@ -5439,8 +5465,6 @@ change to the trust base.
  bignum_add_p25519_spec,
  bignum_cmp_lt_spec,
  bignum_eq_spec,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
  bignum_mul_p25519_alt_spec,
  bignum_mul_p25519_spec,
  bignum_mux_spec,
@@ -5449,8 +5473,6 @@ change to the trust base.
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
  edwards25519_epadd_alt_spec,
  edwards25519_epadd_spec,
  sha512_block_data_order_avx2_spec] -/

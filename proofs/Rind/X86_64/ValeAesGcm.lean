@@ -41,7 +41,7 @@ abbrev bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)
 /-- Vale's `Compute_iv_stdcall`, with a 12-byte nonce and no whole blocks.
 The counter block it writes is the `quad32` in the postcondition.
 
-[Vale procedure](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMencryptOpt.vaf#L1850). The printer binding below selects the procedure and its arguments.
+[Vale procedure](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMencryptOpt.vaf#L1850). The printer binding below selects the procedure and its algorithm.
 
 ```vale
 procedure Compute_iv_stdcall(
@@ -190,7 +190,7 @@ def messageBytes (b : low.x86_64.aes_gcm_avx.Buffers) (len : Nat) : List (BitVec
 /-- Vale's `Gcm_blocks_stdcall` for `AES_128`.
 The postcondition gives the ciphertext and tag.
 
-[Vale procedure](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMencryptOpt.vaf#L1562). The printer binding below selects the procedure and its arguments.
+[Vale procedure](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMencryptOpt.vaf#L1562). The printer binding below selects the procedure and its algorithm.
 
 ```vale
 procedure Gcm_blocks_stdcall(
@@ -441,7 +441,7 @@ axiom gcm128_encrypt_opt_spec (k : low.x86_64.aes.AesKey128) (kw : List (BitVec 
 /-- Vale's `Gcm_blocks_stdcall` for `AES_256`.
 The postcondition gives the ciphertext and tag.
 
-[Vale procedure](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMencryptOpt.vaf#L1562). The printer binding below selects the procedure and its arguments.
+[Vale procedure](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMencryptOpt.vaf#L1562). The printer binding below selects the procedure and its algorithm.
 
 ```vale
 procedure Gcm_blocks_stdcall(
@@ -690,9 +690,9 @@ axiom gcm256_encrypt_opt_spec (k : low.x86_64.aes.AesKey256) (kw : List (BitVec 
         messageBytes r.2 b.len.val = out.1 ∧ bvs r.2.tag.val = out.2 ⦄
 
 /-- Vale's `Gcm_blocks_decrypt_stdcall` for `AES_128`.
-The postcondition gives the plaintext and a zero result when the tag matches.
+The postcondition gives the plaintext and a zero result exactly when the tag matches.
 
-[Vale procedure](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMdecryptOpt.vaf#L764). The printer binding below selects the procedure and its arguments.
+[Vale procedure](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMdecryptOpt.vaf#L764). The printer binding below selects the procedure and its algorithm.
 
 ```vale
 procedure Gcm_blocks_decrypt_stdcall(
@@ -941,9 +941,9 @@ axiom gcm128_decrypt_opt_spec (k : low.x86_64.aes.AesKey128) (kw : List (BitVec 
         messageBytes r.2 b.len.val = out.1 ∧ (r.1.val = 0 ↔ out.2 = true) ⦄
 
 /-- Vale's `Gcm_blocks_decrypt_stdcall` for `AES_256`.
-The postcondition gives the plaintext and a zero result when the tag matches.
+The postcondition gives the plaintext and a zero result exactly when the tag matches.
 
-[Vale procedure](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMdecryptOpt.vaf#L764). The printer binding below selects the procedure and its arguments.
+[Vale procedure](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/code/crypto/aes/x64/Vale.AES.X64.GCMdecryptOpt.vaf#L764). The printer binding below selects the procedure and its algorithm.
 
 ```vale
 procedure Gcm_blocks_decrypt_stdcall(

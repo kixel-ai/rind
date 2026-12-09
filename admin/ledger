@@ -18,6 +18,8 @@
 # - a `sorry`, or a `native_decide`, which no proof may hold;
 # - an axiom in a file no group below describes, so a new axiom says what it
 #   trusts, and a group that lists a file with none;
+# - a quoted axiom `admin/proof-quotes list` names that its file lacks or
+#   declares more than once, or a failing `admin/prove quotes`;
 # - AUDIT.md without a link to the ledger.
 #
 # This is a scan of the text, with comments and strings removed. The axioms a

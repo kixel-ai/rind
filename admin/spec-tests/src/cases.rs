@@ -61,6 +61,7 @@ pub const SECTIONS: &[Section] = &[
         mlkem::<rind::kem::MlKem512>(run, "512", 1, 2)
     }),
     ("xwing", "mlkem.c", xwing),
+    ("core", "rest", crate::core_models::run),
     ("mldsa87.0", "mldsa.a", |run| {
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 0, 4)
     }),
