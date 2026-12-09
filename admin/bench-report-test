@@ -12,19 +12,27 @@ import io
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 # The script has no .py name to cache bytecode under.
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-loader = importlib.machinery.SourceFileLoader("bench_report", os.path.join(HERE, "bench-report"))
-spec = importlib.util.spec_from_loader("bench_report", loader)
-br = importlib.util.module_from_spec(spec)
-loader.exec_module(br)
+
+
+def load():
+    loader = importlib.machinery.SourceFileLoader("bench_report", os.path.join(HERE, "bench-report"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("bench_report", loader))
+    loader.exec_module(module)
+    return module
+
+
+br = load()
 
 ZEN3 = {"intel": 0, "adx": 1, "aes": 1, "vaes": 1, "avx2": 1, "sha": 1}
 COFFEE_LAKE = {"intel": 1, "adx": 1, "aes": 1, "vaes": 0, "avx2": 1, "sha": 0}
@@ -413,6 +421,7 @@ class Verified(unittest.TestCase):
         for fields in [
             {"library": '"rustls"'},
             {"operations": '["x25519"]'},
+            {"operations": '["X25519-ECDH"]'},
             {"operations": '["aes256-gcm/8B"]'},
             {"arch": '"riscv64"'},
             {"arch": '"armv7"', "cpu": '["neon"]'},
@@ -696,6 +705,34 @@ class HostScript(unittest.TestCase):
         self.assertEqual(os.listdir(self.work), ["target"])
 
 
+class Platform(unittest.TestCase):
+    def test_loads_without_the_unix_only_modules(self):
+        with mock.patch.dict(sys.modules, {"fcntl": None, "resource": None}):
+            load()
+
+    def test_refuses_to_collect_on_windows(self):
+        host_args = ["--host", "nixos", "--commit", "0", "--jobs", "1", "--target-dir", "t", "--out", "o"]
+        for command in [["collect", "--host", "nixos"], ["run", *host_args], ["demote"]]:
+            with (
+                self.subTest(command=command[0]),
+                # So that no test run ever collects.
+                mock.patch.multiple(br, collect=mock.DEFAULT, run=mock.DEFAULT, demote=mock.DEFAULT),
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch.object(sys, "argv", ["bench-report", *command]),
+                self.assertRaises(SystemExit) as refused,
+            ):
+                br.main()
+            self.assertEqual(
+                refused.exception.code,
+                f"bench-report: {command[0]} times the benchmarks, which needs Linux or macOS, not win32",
+            )
+
+    def test_names_a_file_alike_on_every_host(self):
+        self.assertEqual(br.shown_path(br.VERIFIED), "benchmarks/verified.toml")
+        outside = os.path.join(tempfile.gettempdir(), "gaps.toml")
+        self.assertEqual(br.shown_path(outside), outside)
+
+
 class Reserve(unittest.TestCase):
     @staticmethod
     def smt(cores):
@@ -724,6 +761,51 @@ class Reserve(unittest.TestCase):
     def test_refuses_too_few_cores(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             br.reserved_cpus([0, 1], self.smt(1))
+
+    @unittest.skipIf(sys.platform == "win32", "collection needs Unix")
+    def test_holds_the_lock_until_its_file_closes(self):
+        import fcntl
+
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, HOME=home):
+            lock = br.reserve_lock()
+            with open(os.path.join(home, br.REMOTE_DIR, "reserve.lock")) as other:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock.close()
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    @unittest.skipIf(sys.platform == "win32", "collection needs Unix")
+    def test_counts_its_childrens_cpu_time(self):
+        before = br.children_seconds()
+        subprocess.run([sys.executable, "-c", "import time\nwhile time.process_time() < 0.1: pass"], check=True)
+        self.assertGreater(br.children_seconds() - before, 0.09)
+
+    @unittest.skipUnless(sys.platform == "linux", "reserving cores needs Linux's cgroups")
+    def test_a_signal_stops_the_benchmark_and_releases_the_cores(self):
+        for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            self.addCleanup(signal.signal, signum, signal.getsignal(signum))
+        calls = []
+        with (
+            mock.patch.object(br, "sudo", lambda *cmd, **kwargs: calls.append(" ".join(cmd))),
+            mock.patch.object(br, "cpu_count", lambda: 4),
+            mock.patch.object(os, "listdir", lambda path: ["user.slice", br.RESERVE_SLICE, "init.scope"]),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            with br.reservation([2, 3]):
+                self.assertEqual(calls[-1], "systemctl set-property --runtime user.slice AllowedCPUs=0,1")
+                calls.clear()
+                signal.raise_signal(signal.SIGTERM)
+        self.assertEqual(stopped.exception.code, 128 + signal.SIGTERM)
+        self.assertEqual(
+            calls,
+            [
+                f"systemctl stop --quiet {br.RESERVE_SLICE}",
+                "sh -c systemctl set-property --runtime user.slice AllowedCPUs=0-3",
+                f"systemctl stop --quiet {br.RESERVE_RELEASE_UNIT}.timer",
+            ],
+        )
+        self.assertEqual(signal.getsignal(signal.SIGTERM), signal.SIG_DFL)
 
 
 class Demote(unittest.TestCase):
