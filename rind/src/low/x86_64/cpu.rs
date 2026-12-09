@@ -172,9 +172,13 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvx512ForAesGcm(());
 
+/// What the AVX-512 AES-GCM kernels run: the base, AVX-512 F, BW, and VL,
+/// VPCLMULQDQ, VAES, and BMI2 for the structured update kernels' `bzhiq`.
+const AVX512_AES_GCM: u32 = AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES | BMI2;
+
 impl HaveAvx512ForAesGcm {
     pub(crate) fn check() -> Option<Self> {
-        match has(AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES) {
+        match has(AVX512_AES_GCM) {
             true => Some(Self(())),
             false => None,
         }
@@ -188,12 +192,7 @@ impl HaveAvx512ForAesGcm {
     /// pyca/verified-garbage's AVX-512 AES-GCM, which runs on every CPU this
     /// token is for, whether or not it is faster there.
     pub(crate) fn vg_anywhere(self) -> HaveAvx512ForVgAesGcm {
-        const {
-            assert!(
-                (AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES) & VG_AES_GCM
-                    == VG_AES_GCM
-            )
-        };
+        const { assert!(AVX512_AES_GCM & VG_AES_GCM == VG_AES_GCM) };
         HaveAvx512ForVgAesGcm(())
     }
 }
@@ -288,7 +287,7 @@ pub(crate) struct HaveAvx512ForVgMlKem(());
 impl HaveAvx512ForVgMlKem {
     pub(crate) fn check() -> Option<Self> {
         #[cfg(test)]
-        if FORCE_AVX512_FOR_VG_MLKEM.get() {
+        if FORCE_VG_CONTRACTS.get() {
             return Some(Self(()));
         }
         has(AVX | AVX2 | AVX512F | AVX512BW | AVX512VL).then_some(Self(()))
@@ -297,25 +296,28 @@ impl HaveAvx512ForVgMlKem {
 
 #[cfg(test)]
 std::thread_local! {
-    /// Whether [`HaveAvx512ForVgMlKem::check`] passes on this thread whatever
-    /// the CPU has: for `admin/ct-binsec`, which stubs VG's AVX-512 routines
-    /// by their contracts, natively too, so that BINSEC checks the Rust
-    /// around them on a CPU without AVX-512 and with AVX-512 denied. Set
-    /// only by [`force_avx512_for_vg_mlkem`].
-    static FORCE_AVX512_FOR_VG_MLKEM: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// Whether [`HaveAvx512ForVgMlKem::check`] and [`HaveIfmaForVgP256::check`]
+    /// pass on this thread whatever the CPU has: for `admin/ct-binsec`, which
+    /// stubs the VG routines they pick by their contracts (its `CONTRACTS`),
+    /// natively too, so that BINSEC checks the Rust around them on a CPU
+    /// without AVX-512 and with AVX-512 denied. Set only by
+    /// [`force_vg_contracts`].
+    static FORCE_VG_CONTRACTS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
-/// Makes [`HaveAvx512ForVgMlKem::check`] pass on this thread from now on,
-/// in a test `admin/ct-binsec` runs: it sets `RIND_CT_BINSEC` and stubs VG's
-/// AVX-512 routines, so none runs on a CPU without AVX-512 F, BW, and VL.
+/// Makes [`HaveAvx512ForVgMlKem::check`] and [`HaveIfmaForVgP256::check`]
+/// pass on this thread from now on, in a test `admin/ct-binsec` runs: it sets
+/// `RIND_CT_BINSEC` and stubs VG's ML-KEM-768 routines and its IFMA ECDH, so
+/// none runs on a CPU without their features. IFMA ECDSA verification is not
+/// stubbed, so a forcing test verifies nothing.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub(crate) fn force_avx512_for_vg_mlkem() {
+pub(crate) fn force_vg_contracts() {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),
         "only admin/ct-binsec, which stubs VG's AVX-512 routines, may force them"
     );
-    FORCE_AVX512_FOR_VG_MLKEM.set(true);
+    FORCE_VG_CONTRACTS.set(true);
 }
 
 /// Proof that the CPU has what RSA with AVX-512 IFMA runs: AVX-512 F, VL,
@@ -333,7 +335,7 @@ impl HaveAvx512ForRsa {
 
     /// Whether the CPU has AVX-512 FP16 too, as Intel's cores with two
     /// 512-bit multipliers do and AMD's Zen 4 and 5 do not: VG picks its
-    /// 512-bit CRT for 2048-bit keys by it.
+    /// CRT's form for two 512-bit multipliers by it, at every width.
     pub(crate) fn fp16(self) -> bool {
         has(AVX512FP16)
     }
@@ -592,6 +594,10 @@ pub(crate) struct HaveIfmaForVgP256(());
 
 impl HaveIfmaForVgP256 {
     pub(crate) fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
         has(BMI2 | ADX | AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
     }
 }
@@ -960,6 +966,15 @@ mod tests {
         let (a, b) = ([1u8; 37], [2u8; 37]);
         assert_ne!(call!(ct_compare_bytes, &a, &b), 0);
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
+    }
+
+    /// The AVX-512 AES-GCM kernels run `bzhiq`, so a CPU lacking BMI2, such
+    /// as a VM that hides it, is refused them, while pyca/verified-garbage's,
+    /// which never use BMI2, keep their own mask.
+    #[test]
+    fn avx512_aes_gcm_requires_bmi2() {
+        assert_eq!(AVX512_AES_GCM & BMI2, BMI2);
+        assert_eq!(VG_AES_GCM & BMI2, 0);
     }
 
     /// The registers decode as `std` reads them on this host.

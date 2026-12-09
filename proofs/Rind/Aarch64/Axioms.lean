@@ -31,6 +31,7 @@ public import Rind.Aarch64.Sha3
 public import Rind.Aarch64.P256Signature
 public import Rind.Aarch64.P384Signature
 public import Rind.Aarch64.KeyLoad
+public import Rind.Aarch64.EcdsaPublicKey
 public import Rind.Aarch64.AesModesLow
 public import Rind.Aarch64.AesKw
 public import Rind.Aarch64.AesModesApi
@@ -59,9 +60,11 @@ public import Rind.Aarch64.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20Neon
 public import Rind.Aarch64.RsaMont
 public import Rind.Aarch64.VgChaCha20Poly1305Ct
+public import Rind.Aarch64.VgAesGcmCt
 public import Rind.Aarch64.VgAesGcm
 public import Rind.Aarch64.XWing
 public import Rind.Aarch64.Sha256x4
+public import Rind.Aarch64.SlhDsaSign
 @[expose] public section
 open rind.aarch64
 
@@ -104,10 +107,13 @@ one, `KernelBuffersLow` in the hand model. AES-192 past the short path, proven
 only on cores without SHA3, runs pyca/verified-garbage's routines, whose
 three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open` proofs, and the
 AEAD API above them, rest on; `composed`, the AES-CTR and GHASH it replaced
-there, rests on no axiom. Those three axioms state VG's contracts in `Rind.Vale`'s
-`gcmEncrypt` and `gcmDecrypt`, so they trust, beyond VG's proofs, that VG's AES-GCM
-spec is the same NIST function, and that `LazyVgKey::get` builds the key context
-VG's `KeyRepr` and `Powers8Repr` describe: no Lean theorem here proves either.
+there, rests on no axiom. Those three axioms state VG's contracts over VG's own
+spec, which `Rind.VgGcm` proves is `Rind.Vale`'s `gcmEncrypt` and `gcmDecrypt`
+for AES-192. Beyond VG's proofs they trust a hand model of `VgKey::new`
+(`VgCtxOf`), from which the key context's `KeyRepr` is proven, and that
+`LazyVgKey::get` returns that context on a cell empty or holding that key's
+(`VgCellFor`), which `RunsAesGcm` and `aes_gcm_clone_spec` take as hypotheses
+of the opaque cell's `new` and `clone`.
 ML-KEM's decompression, message coding, CBD sampling, and 12-bit unpacking
 rest on no axiom; its noise sampling, `sample_poly_cbd`, rests on SHAKE256's.
 ChaCha20-Poly1305's one pass on pyca/verified-garbage's SVE2 and NEON
@@ -116,14 +122,16 @@ routines rests on the axioms restating its theorems for them in
 of its constant-time compares where aws-lc's runs; at the lengths rind's
 copy of aws-lc's routines runs, it rests on the restatement in
 `Rind.Aarch64.ChaCha20Poly1305` of rind's Lean proofs of that copy, a
-trusted axiom each for seal and open, which take `LinuxBuild` since the
-proofs are of the Linux build's bytes: the kernel checks the proofs,
+trusted axiom each for seal and open, whose bytes `admin/prove lean` checks
+in the Linux build and `admin/apple-bytes` in Apple's: the kernel checks the proofs,
 `seal_correct` and `open_correct`, but not the restatement, since Aeneas
 cannot reach the routines through their opaque wrappers. The AEAD API above
 it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.
 Its two axioms that VG's SVE2 routines are constant time under their contracts,
 in `Rind.Aarch64.VgChaCha20Poly1305Ct`, are used by no theorem about rind's
 wrappers.
+So are the three that VG's AES-GCM routines for AES-192 are, in
+`Rind.Aarch64.VgAesGcmCt`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states.
@@ -153,6 +161,16 @@ restates rind's HOL Light proof of aws-lc's `bn_mul_mont`. The axiom and the
 derived theorems take `LinuxBuild` as a hypothesis. The axiom is over slices
 and trusts that Linux user-space addresses leave room for the 4x path's
 `x + 32` and `m + 32` additions. The `rsa-aarch64-end-to-end` quest tracks macOS.
+SLH-DSA's key generation, signing, private key loading, and verification,
+for every parameter set, rest on SHA-256's, the SHA-512 family's, and SHA-3's
+axioms above. They take as hypotheses, which no axiom states, that each
+hash's dispatch runs those routines (`Sha256Blocks`, `RunsSha512`,
+`RunsSha3`), that the entry guard returns, what the parameter set's `Params`
+impl is (`Consts`, `IsBytes`), since Aeneas cannot translate it, and that the
+multilane hash glue, which Aeneas cannot translate either, is its models in
+`Rind.Aarch64.SlhDsaGlue` (`Glue`), which `admin/prove` quote-checks against
+the Rust. The random draws `KeyPair::generate` and `KeyPair::sign` take are
+hypotheses, outside the functional spec.
 A change here is a change to the trust base.
 -/
 
@@ -181,7 +199,7 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_mul_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -194,7 +212,7 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_mul_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
  vg_sha512_compress_sha512_spec] -/
@@ -207,7 +225,7 @@ A change here is a change to the trust base.
  bignum_mod_n25519_spec,
  bignum_mul_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
@@ -233,7 +251,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -250,7 +268,7 @@ A change here is a change to the trust base.
  bignum_mul_p25519_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -362,9 +380,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -389,9 +405,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -416,9 +430,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -443,9 +455,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -470,9 +480,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -497,9 +505,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -524,9 +530,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -551,9 +555,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -578,9 +580,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -605,9 +605,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -632,9 +630,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -659,9 +655,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -688,7 +682,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -715,7 +709,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -742,7 +736,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -769,7 +763,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -796,7 +790,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -823,7 +817,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -850,7 +844,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -877,7 +871,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -904,7 +898,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -931,7 +925,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -958,7 +952,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -985,7 +979,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -1580,6 +1574,58 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms FrostP256.from_scalar
 
+/-- info: 'rind.aarch64.FrostP256.commitments_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.commitments_new
+
+/-- info: 'rind.aarch64.FrostP256.share_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.share_new
+
 /-- info: 'rind.aarch64.FrostRistretto.deal_with' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1596,7 +1642,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -1621,7 +1667,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -1646,7 +1692,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -1671,7 +1717,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  ct_compare_16_spec,
  ct_compare_bytes_spec,
  edwards25519_epadd_spec,
@@ -1698,7 +1744,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -1723,7 +1769,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -1748,7 +1794,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -1773,7 +1819,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -1798,7 +1844,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -1823,7 +1869,7 @@ A change here is a change to the trust base.
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
  edwards25519_pdouble_spec,
@@ -1831,6 +1877,56 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.from_scalar
+
+/-- info: 'rind.aarch64.FrostRistretto.commitments_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_aligned_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.commitments_new
+
+/-- info: 'rind.aarch64.FrostRistretto.share_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_aligned_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostRistretto.share_new
 
 /-- info: 'rind.aarch64.FrostEd25519.deal_with' depends on axioms: [propext,
  Classical.choice,
@@ -1845,7 +1941,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -1868,7 +1964,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -1891,7 +1987,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -1914,7 +2010,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  ct_compare_16_spec,
  ct_compare_bytes_spec,
  edwards25519_decode_spec,
@@ -1939,7 +2035,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -1962,7 +2058,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -1981,7 +2077,7 @@ A change here is a change to the trust base.
  bignum_mod_n25519_spec,
  bignum_mul_p25519_spec,
  bignum_neg_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -2003,7 +2099,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -2026,7 +2122,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -2049,7 +2145,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -2058,6 +2154,52 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms FrostEd25519.from_scalar
+
+/-- info: 'rind.aarch64.FrostEd25519.commitments_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_aligned_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.commitments_new
+
+/-- info: 'rind.aarch64.FrostEd25519.share_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ compress_aligned_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.share_new
 
 /-- info: 'rind.aarch64.sha256x4.block_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -2274,7 +2416,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.sha512_family_digest' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms sha512_family_digest
@@ -2282,7 +2424,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.sha512_family_context' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms sha512_family_context
@@ -2297,7 +2439,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.expand_message_xmd_sha384' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha384
@@ -2305,7 +2447,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.expand_message_xmd_sha512' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha512
@@ -2313,7 +2455,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.key_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2322,7 +2464,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2331,7 +2473,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  ct_compare_16_spec,
  ct_compare_bytes_spec,
  sha256_block_data_order_hw_spec,
@@ -2342,7 +2484,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.context_with_key_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2351,7 +2493,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.context_update_spec'' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2360,7 +2502,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.context_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2369,7 +2511,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.salt_extract_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2378,7 +2520,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.prk_fill_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2387,7 +2529,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.hkdf_fill' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2396,7 +2538,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.prk_new_fill' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2405,7 +2547,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.aead_key_from_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2414,7 +2556,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.aead_key_from_chacha20_poly1305_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2423,7 +2565,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.derive_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2432,7 +2574,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  ct_compare_16_spec,
  ct_compare_bytes_spec,
  sha256_block_data_order_hw_spec,
@@ -2443,7 +2585,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.secret_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2452,7 +2594,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.secret_derive_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  sha256_block_data_order_hw_spec,
  vg_pbkdf2_hmac_sha1_sha2_spec,
  vg_pbkdf2_hmac_sha256_sha2_spec,
@@ -2465,7 +2607,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.kdf.secret_verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  ct_compare_16_spec,
  ct_compare_bytes_spec,
  sha256_block_data_order_hw_spec,
@@ -2488,7 +2630,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.ed25519_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2497,7 +2639,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.ed25519_from_seed_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2508,7 +2650,7 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_madd_n25519_spec,
  bignum_mod_n25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2526,7 +2668,7 @@ A change here is a change to the trust base.
  bignum_mod_n25519_spec,
  bignum_mul_p25519_spec,
  bignum_neg_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -2544,7 +2686,7 @@ A change here is a change to the trust base.
  bignum_mod_n25519_spec,
  bignum_mul_p25519_spec,
  bignum_neg_p25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  edwards25519_decode_spec,
  edwards25519_epadd_spec,
  edwards25519_epdouble_spec,
@@ -2672,6 +2814,7 @@ A change here is a change to the trust base.
  bignum_montmul_p256_spec,
  bignum_montmul_spec,
  bignum_montsqr_p256_spec,
+ bignum_mux_spec,
  bignum_neg_p256_spec,
  bignum_tomont_p256_spec,
  p256_montjadd_spec,
@@ -2715,6 +2858,7 @@ A change here is a change to the trust base.
  bignum_montmul_p256_spec,
  bignum_montmul_spec,
  bignum_montsqr_p256_spec,
+ bignum_mux_spec,
  bignum_neg_p256_spec,
  bignum_tomont_p256_spec,
  p256_montjadd_spec,
@@ -2818,7 +2962,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
  vg_p384_public_key_spec,
@@ -2844,7 +2988,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p384_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -2866,9 +3010,10 @@ A change here is a change to the trust base.
  bignum_montmul_p384_spec,
  bignum_montmul_spec,
  bignum_montsqr_p384_spec,
+ bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -2890,9 +3035,10 @@ A change here is a change to the trust base.
  bignum_montmul_p384_spec,
  bignum_montmul_spec,
  bignum_montsqr_p384_spec,
+ bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_spec,
@@ -3219,26 +3365,6 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlKemKem.decaps_rind_fips
 
-/-- info: 'rind.aarch64.MlKemKem.keygen_mitigated_fips' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha3_keccak2_f1600_spec,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak4_f1600_spec,
- sha3_keccak_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_basemul_k2_axiom,
- MlKemRoutines.mlkem_basemul_k3_axiom,
- MlKemRoutines.mlkem_basemul_k4_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_reduce_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
- MlKemRoutines.mlkem_tobytes_axiom,
- MlKemRoutines.mlkem_tomont_axiom] -/
-#guard_msgs in
-#print axioms MlKemKem.keygen_mitigated_fips
-
 /-- info: 'rind.aarch64.MlKemKem.decaps_mitigated_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -3271,6 +3397,7 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_encaps_spec,
  MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
  MlKemRoutines.mlkem_basemul_k4_axiom,
@@ -3294,6 +3421,7 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_check_ek_spec,
  MlKemRoutines.mlkem_reduce_axiom,
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
  MlKemRoutines.mlkem_tobytes_axiom] -/
@@ -3329,6 +3457,51 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlKemDecapKey.parse_mitigated_fips
 
+/-- info: 'rind.aarch64.MlKemDecapKey.keygen_mitigated_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_tobytes_axiom,
+ MlKemRoutines.mlkem_tomont_axiom] -/
+#guard_msgs in
+#print axioms MlKemDecapKey.keygen_mitigated_fips
+
+/-- info: 'rind.aarch64.MlKemDecapKey.decaps_undecoded_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
+ MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
+ MlKemRoutines.mlkem_intt_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
+#guard_msgs in
+#print axioms MlKemDecapKey.decaps_undecoded_fips
+
 /-- info: 'rind.aarch64.MlKemDecapKey.decaps_parsed_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -3349,7 +3522,8 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_reduce_axiom] -/
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.decaps_parsed_fips
 
@@ -3417,7 +3591,8 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_reduce_axiom] -/
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
 #guard_msgs in
 #print axioms MlKemApi.decapsulate_fips
 
@@ -3445,6 +3620,7 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_check_ek_spec,
  MlKemRoutines.mlkem_reduce_axiom,
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
  MlKemRoutines.mlkem_tobytes_axiom] -/
@@ -3459,6 +3635,7 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_encaps_spec,
  MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
  MlKemRoutines.mlkem_basemul_k4_axiom,
@@ -3482,6 +3659,7 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_encaps_spec,
  MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
  MlKemRoutines.mlkem_basemul_k4_axiom,
@@ -3841,34 +4019,6 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms opens
 
-/-- info: 'rind.aarch64.seals_sve2' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_seal_sve2_spec] -/
-#guard_msgs in
-#print axioms seals_sve2
-
-/-- info: 'rind.aarch64.opens_sve2' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_open_sve2_spec] -/
-#guard_msgs in
-#print axioms opens_sve2
-
-/-- info: 'rind.aarch64.seals_neon' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_seal_neon_spec] -/
-#guard_msgs in
-#print axioms seals_neon
-
-/-- info: 'rind.aarch64.opens_neon' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_open_neon_spec] -/
-#guard_msgs in
-#print axioms opens_neon
-
 /-- info: 'rind.aarch64.chacha20_poly1305_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_new
@@ -3929,6 +4079,27 @@ A change here is a change to the trust base.
  vg_chacha20_poly1305_open_sve2_ct] -/
 #guard_msgs in
 #print axioms vg_chacha20_poly1305_open_sve2_ct
+
+/-- info: 'rind.aarch64.vg_aes_gcm_seal_with_powers_aes_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_aes_gcm_seal_with_powers_aes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_seal_with_powers_aes_ct
+
+/-- info: 'rind.aarch64.vg_aes_gcm_open_with_powers_aes_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_aes_gcm_open_with_powers_aes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_open_with_powers_aes_ct
+
+/-- info: 'rind.aarch64.vg_aes_gcm_store_powers_aes_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_aes_gcm_store_powers_aes_ct] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_store_powers_aes_ct
 
 /-- info: 'rind.spec.ristretto255.decode_with_invsqrt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4006,7 +4177,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  vg_sha512_compress_sha512_spec] -/
@@ -4023,7 +4194,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p521_spec,
  bignum_sqr_p521_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p521_jadd_spec,
  p521_jdouble_spec,
  vg_sha512_compress_sha512_spec] -/
@@ -4085,7 +4256,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_mod_n25519_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms ristretto255_hash_to_scalar
@@ -4096,15 +4267,12 @@ A change here is a change to the trust base.
  bignum_add_p25519_spec,
  bignum_cmp_lt_spec,
  bignum_eq_spec,
- bignum_invsqrt_p25519_spec,
  bignum_mul_p25519_spec,
  bignum_mux_spec,
  bignum_neg_p25519_spec,
  bignum_sqr_p25519_spec,
  bignum_sub_p25519_spec,
- compress_nohw_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ compress_aligned_spec,
  edwards25519_epadd_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -4148,7 +4316,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p384_spec,
  bignum_tomont_p384_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p384_montjadd_spec,
  p384_montjdouble_spec,
  vg_sha512_compress_sha512_spec] -/
@@ -4161,7 +4329,7 @@ A change here is a change to the trust base.
  bignum_mod_n384_spec,
  bignum_modadd_spec,
  bignum_montmul_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms P384.hash_to_scalar
@@ -4175,7 +4343,7 @@ A change here is a change to the trust base.
  bignum_mux_spec,
  bignum_neg_p521_spec,
  bignum_sqr_p521_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  p521_jadd_spec,
  p521_jdouble_spec,
  vg_sha512_compress_sha512_spec] -/
@@ -4188,7 +4356,7 @@ A change here is a change to the trust base.
  bignum_mod_n521_spec,
  bignum_modadd_spec,
  bignum_montmul_spec,
- compress_nohw_spec,
+ compress_aligned_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms P521.hash_to_scalar
@@ -5278,3 +5446,59 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.mont_products' depends on axioms: [propext, Classical.choice, Quot.sound, mul_mont_spec] -/
 #guard_msgs in
 #print axioms mont_products
+
+/-- info: 'rind.aarch64.SlhDsaApi.api_verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms SlhDsaApi.api_verify_spec
+
+/-- info: 'rind.aarch64.SlhDsaSign.api_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms SlhDsaSign.api_sign_spec
+
+/-- info: 'rind.aarch64.SlhDsaSign.api_generate_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms SlhDsaSign.api_generate_spec
+
+/-- info: 'rind.aarch64.SlhDsaSign.from_secret_key_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms SlhDsaSign.from_secret_key_spec
