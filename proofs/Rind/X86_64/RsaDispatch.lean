@@ -610,11 +610,12 @@ theorem spki_components_ok {der n e : Slice U8} (h : high.rsa.spki_components de
 
 /-- `PublicKey::new`: a key it returns is the `(N, E)` key of 1017 to 8192
 bits whose modulus and exponent `der` holds as PKCS#1 DER, which
-`pkcs1Components` decodes. -/
+`pkcs1Components` decodes, and meets `KeyOk` with `E` in at most eight
+bytes. -/
 theorem rsa_signature_new_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ()) (der : Slice U8)
     (pk : high.signature.rsa.PublicKey) (hpk : high.signature.rsa.PublicKey.new der = ok (.Ok pk)) :
     ∃ n e, rind.der.pkcs1Components der.val = some (n, e) ∧ KeyLoaded pk.key (beNat n) (beNat e) ∧
-      1017 ≤ (beNat n).size ∧ (beNat n).size ≤ 8192 := by
+      1017 ≤ (beNat n).size ∧ (beNat n).size ≤ 8192 ∧ e.length ≤ 8 ∧ KeyOk (beNat n) (beNat e) := by
   unfold high.signature.rsa.PublicKey.new high.rsa.VerifyingKey.from_pkcs1_der at hpk
   obtain ⟨r, hr, hk⟩ := bind_eq_ok hpk
   obtain ⟨_, -, hr⟩ := bind_eq_ok hr
@@ -625,7 +626,9 @@ theorem rsa_signature_new_spec (h : Runs) (hheld : low.entry.Entry.assert_held =
     have hs := from_unsigned_spec h hheld n e
     rw [hr, WP.spec_ok] at hs
     cases r with
-    | Ok key => exact ⟨_, _, pkcs1_components_ok hx, from_key_ok hs hk⟩
+    | Ok key =>
+      obtain ⟨hl, hmin, hmax⟩ := from_key_ok hs.1 hk
+      exact ⟨_, _, pkcs1_components_ok hx, hl, hmin, hmax, hs.2⟩
     | Err _ => simp at hk
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at hr
@@ -635,11 +638,12 @@ theorem rsa_signature_new_spec (h : Runs) (hheld : low.entry.Entry.assert_held =
 
 /-- `PublicKey::from_spki`: a key it returns is the `(N, E)` key of 1017 to
 8192 bits whose modulus and exponent `der` holds as RSA
-`SubjectPublicKeyInfo` DER, which `spkiComponents` decodes. -/
+`SubjectPublicKeyInfo` DER, which `spkiComponents` decodes, and meets `KeyOk`
+with `E` in at most eight bytes. -/
 theorem rsa_signature_from_spki_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ()) (der : Slice U8)
     (pk : high.signature.rsa.PublicKey) (hpk : high.signature.rsa.PublicKey.from_spki der = ok (.Ok pk)) :
     ∃ n e, rind.der.spkiComponents der.val = some (n, e) ∧ KeyLoaded pk.key (beNat n) (beNat e) ∧
-      1017 ≤ (beNat n).size ∧ (beNat n).size ≤ 8192 := by
+      1017 ≤ (beNat n).size ∧ (beNat n).size ≤ 8192 ∧ e.length ≤ 8 ∧ KeyOk (beNat n) (beNat e) := by
   unfold high.signature.rsa.PublicKey.from_spki high.rsa.VerifyingKey.from_spki_der at hpk
   obtain ⟨r, hr, hk⟩ := bind_eq_ok hpk
   obtain ⟨_, -, hr⟩ := bind_eq_ok hr
@@ -649,7 +653,9 @@ theorem rsa_signature_from_spki_spec (h : Runs) (hheld : low.entry.Entry.assert_
     have hs := from_unsigned_spec h hheld n e
     rw [hr, WP.spec_ok] at hs
     cases r with
-    | Ok key => exact ⟨_, _, spki_components_ok hx, from_key_ok hs hk⟩
+    | Ok key =>
+      obtain ⟨hl, hmin, hmax⟩ := from_key_ok hs.1 hk
+      exact ⟨_, _, spki_components_ok hx, hl, hmin, hmax, hs.2⟩
     | Err _ => simp at hk
   · simp only [ok.injEq] at hr
     subst hr
@@ -658,7 +664,8 @@ theorem rsa_signature_from_spki_spec (h : Runs) (hheld : low.entry.Entry.assert_
 /-- What `PublicKey::new` or `PublicKey::from_spki` returns for `der`, whose
 modulus and exponent `decode` reads: refused if it does not decode; otherwise
 refused only when the exponent takes more than eight bytes or the numbers
-fail `KeyOk`, and else the `(n, e)` key, of 1017 to 8192 bits, as
+fail `KeyOk`, and else the `(n, e)` key, of 1017 to 8192 bits, whose
+numbers meet `KeyOk` with the exponent in at most eight bytes, as
 `KeyLoad.lean`'s `ecLoadDer` states EC keys' loading. -/
 def rsaLoadDer (decode : List U8 → Option (List U8 × List U8)) (der : List U8)
     (r : core.result.Result high.signature.rsa.PublicKey error.Error) : Prop :=
@@ -666,7 +673,8 @@ def rsaLoadDer (decode : List U8 → Option (List U8 × List U8)) (der : List U8
   | none => ∃ e, r = .Err e
   | some (n, e) =>
     match r with
-    | .Ok pk => KeyLoaded pk.key (beNat n) (beNat e) ∧ 1017 ≤ (beNat n).size ∧ (beNat n).size ≤ 8192
+    | .Ok pk => KeyLoaded pk.key (beNat n) (beNat e) ∧ 1017 ≤ (beNat n).size ∧ (beNat n).size ≤ 8192 ∧
+        e.length ≤ 8 ∧ KeyOk (beNat n) (beNat e)
     | .Err _ => ¬ (e.length ≤ 8 ∧ KeyOk (beNat n) (beNat e))
 
 /-- The loaders' common tail: `from_unsigned` of a decoded pair, then
@@ -681,11 +689,12 @@ theorem load_from_components (h : Runs) (hheld : low.entry.Entry.assert_held = o
       | .Err err => ok (.Err err)) ⦃ r => rsaLoadDer decode der r ⦄ := by
   step with from_unsigned_spec h hheld n e as ⟨r, hr⟩
   rcases r with key | err
-  · simp only [high.signature.rsa.PublicKey.from_key, WP.spec_ok, rsaLoadDer, hd]
-    have hmin := hr.1.2.2.2.2.2.2.2.1
-    have hmax := hr.1.2.2.2.2.2.2.2.2.1
-    rw [hr.2.1] at hmin hmax
-    exact ⟨hr, hmin, hmax⟩
+  · obtain ⟨hk, hok⟩ := hr
+    simp only [high.signature.rsa.PublicKey.from_key, WP.spec_ok, rsaLoadDer, hd]
+    have hmin := hk.1.2.2.2.2.2.2.2.1
+    have hmax := hk.1.2.2.2.2.2.2.2.2.1
+    rw [hk.2.1] at hmin hmax
+    exact ⟨hk, hmin, hmax, hok⟩
   · simp only [WP.spec_ok, rsaLoadDer, hd]
     exact hr
 
@@ -727,17 +736,20 @@ theorem rsa_signature_new_load_spec (h : Runs) (hheld : low.entry.Entry.assert_h
 
 /-- `PublicKey::from_components(&PublicKeyComponents { n, e })`: a key it
 returns has the modulus and exponent `n` and `e` encode, of 1017 to 8192
-bits. -/
+bits, which meet `KeyOk` with `e` at most eight bytes. -/
 theorem rsa_signature_from_components_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (n e : Slice U8) (pk : high.signature.rsa.PublicKey)
     (hpk : high.signature.rsa.PublicKey.from_components n e = ok (.Ok pk)) :
-    KeyLoaded pk.key (beNat n.val) (beNat e.val) ∧ 1017 ≤ (beNat n.val).size ∧ (beNat n.val).size ≤ 8192 := by
+    KeyLoaded pk.key (beNat n.val) (beNat e.val) ∧ 1017 ≤ (beNat n.val).size ∧ (beNat n.val).size ≤ 8192 ∧
+      e.length ≤ 8 ∧ KeyOk (beNat n.val) (beNat e.val) := by
   unfold high.signature.rsa.PublicKey.from_components at hpk
   obtain ⟨r, hr, hk⟩ := bind_eq_ok hpk
   have hs := from_components_spec h hheld n e
   rw [hr, WP.spec_ok] at hs
   cases r with
-  | Ok key => exact from_key_ok hs hk
+  | Ok key =>
+    obtain ⟨hl, hmin, hmax⟩ := from_key_ok hs.1 hk
+    exact ⟨hl, hmin, hmax, hs.2⟩
   | Err _ => simp at hk
 
 /-- `PublicKey::verify` with a loaded `(N, E)` key refuses it if its modulus

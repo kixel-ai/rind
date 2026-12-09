@@ -3714,7 +3714,8 @@ transliterates it:
   states: refused unless `pkcs1Components` or `spkiComponents` decodes the
   DER, then refused only if the modulus N and exponent E it holds fail
   `KeyOk` or E takes more than eight bytes, and otherwise the key (N, E), of
-  1017 to 8192 bits, as `ecLoadDer` states EC keys' loading above;
+  1017 to 8192 bits, which meets `KeyOk` with E in at most eight bytes, as
+  `ecLoadDer` states EC keys' loading above;
   `rsa_signature_new_spec` and `rsa_signature_from_spki_spec` state the key
   alone;
 - `rsa_signature_from_components_spec`: the same for a key
@@ -3733,9 +3734,10 @@ Below the API, `Rind/X86_64/RsaKey.lean` proves key loading
 (`from_components_spec`): components with no leading zero byte, an odd
 modulus of 1017 to 8192 bits, and an odd exponent from 3 to below 2^33 load,
 and a loaded key holds them, with an odd modulus of 1017 to 8192 bits, an
-odd exponent of at least 3, R^2 mod N, and s2n-bignum's `bignum_negmodinv`'s
--N^-1 mod 2^64. R^2 mod N is `pub_montifier`'s, or, for a modulus of a
-multiple of four words whose top bit is set on a CPU with BMI2 and ADX,
+odd exponent from 3 to below 2^33 in at most eight bytes, R^2 mod N, and
+s2n-bignum's `bignum_negmodinv`'s -N^-1 mod 2^64. R^2 mod N is
+`pub_montifier`'s, or, for a modulus of a multiple of four words whose top
+bit is set on a CPU with BMI2 and ADX,
 pyca/verified-garbage's `vg_rsa_public_precompute_adx`'s, through the axiom
 `Rind/X86_64/VgRsa.lean` restates from that project's Lean proof.
 `Rind/X86_64/RsaPublic.lean` proves the public operation's square-and-multiply,
@@ -3797,7 +3799,8 @@ picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
 `Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that a key
 `RsaPrivateKey::new` returns meets `PrivKeyInv`, holds the components it was
 given, and that those meet RFC 8017's relations (`CrtRelations`): everything
-aws-lc's `RSA_check_key` checks but the primes' primality. Where
+aws-lc's `RSA_check_key` checks but the primes' primality, with an exponent
+below 2^33 (`PrivKeyLoaded`). Where
 `IfmaCrt::new` sets VG's CRT up, its values are
 `VG.Spec.Rsa.privatePrecompute`'s (`IfmaCrtInv`). It holds given that
 `HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA
@@ -3812,10 +3815,12 @@ that `KeyPair::from_pkcs8` and `from_pkcs1`, as `RsaDispatch.lean` models
 them over the translated `SigningKey::from_pkcs8_der`, `from_pkcs1_der`, and
 `SigningKey::public_key`, return, refuse DER that `pkcs8PrivateComponents`
 or `privateComponents` does not decode, and otherwise, if they load, hold
-the key pair the decoded integers are (`KeyPairLoad`, `RsaKeyPairOf`: a
-private key meeting `PrivKeyInv` that holds the integers read big-endian at
-the wider prime's width, which meet `CrtRelations`, and its own public key
-(N, E), `KeyLoaded`). `rsa_key_pair_from_components_spec` proves the same
+the key pair the decoded integers are (`RsaKeyPairOf`: a private key
+meeting `PrivKeyInv` that holds the integers read big-endian at the wider
+prime's width, which meet `CrtRelations`, and its own public key (N, E),
+`KeyLoaded`), whose (N, E) meets `KeyOk` with E in at most eight bytes
+(`KeyPairLoad`, `RsaKeyPairOfV`).
+`rsa_key_pair_from_components_spec` proves the same
 of `KeyPair::from_components` for the integers it is given. None states
 which decoded keys load: neither the integer reads' refusals in
 `SigningKey::from_unsigned` (a modulus of `2^8192` or more, an exponent
