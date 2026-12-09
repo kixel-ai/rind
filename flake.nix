@@ -646,6 +646,31 @@
                 };
               }) versions
             );
+
+          # nanoda 0.4.33, vendored in `thirdparty/nanoda`. The Lean toolchain
+          # `proofs/lean-toolchain` names ships 0.4.17, whose checking
+          # workers use Rust's default stack and which unfolds proofs of
+          # different propositions. See UPSTREAM.md, "nanoda". Built with
+          # the same Rust as the prove shell, since a nixpkgs `cargo` can be
+          # older than the lockfile's crates. A `let` binding, so `prove`
+          # below can name it; an attribute of `devShells` would not be in scope.
+          nanoda =
+            let
+              rustPlatform = pkgs.makeRustPlatform {
+                cargo = rust-stable.minimal;
+                rustc = rust-stable.minimal;
+              };
+            in
+            rustPlatform.buildRustPackage {
+              pname = "nanoda";
+              version = "0.4.33";
+              src = ./thirdparty/nanoda;
+              cargoLock.lockFile = ./thirdparty/nanoda/Cargo.lock;
+              meta = {
+                description = "Independent Lean 4 type checker, rind's fork of nanoda";
+                license = pkgs.lib.licenses.asl20;
+              };
+            };
         in
         {
           devShells = {
@@ -861,30 +886,6 @@
               ];
               env.OPENSSL_EVP_TEST = openssl-evp-test;
             };
-
-            # nanoda 0.4.33, vendored in `thirdparty/nanoda`. The Lean toolchain
-            # `proofs/lean-toolchain` names ships 0.4.17, whose checking
-            # workers use Rust's default stack and which unfolds proofs of
-            # different propositions. See UPSTREAM.md, "nanoda". Built with
-            # the same Rust as this shell, since a nixpkgs `cargo` can be
-            # older than the lockfile's crates.
-            nanoda =
-              let
-                rustPlatform = pkgs.makeRustPlatform {
-                  cargo = rust-stable.minimal;
-                  rustc = rust-stable.minimal;
-                };
-              in
-              rustPlatform.buildRustPackage {
-                pname = "nanoda";
-                version = "0.4.33";
-                src = ./thirdparty/nanoda;
-                cargoLock.lockFile = ./thirdparty/nanoda/Cargo.lock;
-                meta = {
-                  description = "Independent Lean 4 type checker, rind's fork of nanoda";
-                  license = pkgs.lib.licenses.asl20;
-                };
-              };
 
             # `admin/prove` and the prove workflow run in it. Lake fetches the
             # Lean toolchain that `proofs/lean-toolchain` names, whose bundled
