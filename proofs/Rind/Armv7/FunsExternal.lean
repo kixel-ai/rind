@@ -263,6 +263,11 @@ opaque mid.p384.PrivateKey.diffie_hellman
 
 opaque mid.p521.PrivateKey.new_random : Result (core.result.Result mid.p521.PrivateKey error.Error)
 
+/-- `p521::PrivateKey::from_draw`, which the agreement dispatch's key
+generation model, `Rind.Armv7.P521Dispatch`, names. -/
+opaque mid.p521.PrivateKey.from_draw
+  : Std.Array Std.U8 66#usize → Result (core.result.Result mid.p521.PrivateKey error.Error)
+
 opaque mid.p521.PrivateKey.public_key_uncompressed : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)
 
 opaque mid.p521.PublicKey.from_x962_uncompressed
@@ -270,15 +275,6 @@ opaque mid.p521.PublicKey.from_x962_uncompressed
 
 opaque mid.p521.PrivateKey.diffie_hellman
   : mid.p521.PrivateKey → mid.p521.PublicKey → Result (core.result.Result mid.p521.SharedSecret error.Error)
-
-/-- `u32::wrapping_div`, `u32::wrapping_rem`, and `u64::wrapping_rem`, which
-only HACL*'s Poly1305 calls: unsigned division cannot wrap, so they are `/`
-and `%`, which fail on a zero divisor, where Rust panics. -/
-def core.num.U32.wrapping_div (x y : Std.U32) : Result Std.U32 := x / y
-
-def core.num.U32.wrapping_rem (x y : Std.U32) : Result Std.U32 := x % y
-
-def core.num.U64.wrapping_rem (x y : Std.U64) : Result Std.U64 := x % y
 
 /-- `TryFromIntError`'s `Debug`, which only the message of a panic
 `Hacl::add_bytes` never takes reads. -/

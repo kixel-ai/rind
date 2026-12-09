@@ -1,6 +1,7 @@
 module
 public import Rind.RistrettoSelect
 public import Aeneas
+public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
 public import Rind.FrostSort
@@ -20,24 +21,19 @@ The rind functions the x86_64 translation leaves opaque, beside those
 `Rind.X86_64.GatherModel` and `Rind.X86_64.Sha256x8Model` model, and the
 eight-way Keccak-f's `set_row`, SLH-DSA's four-way SHAKE256's pointer
 operations, and the eight-way ML-KEM sampler's `load`, `store`, and
-`store_low`, which this file models by hand, quoting their Rust. No proof
+`store_low`, and the RSA wrappers `mont.mul4x` and `mont.sqr8x` around the
+opaque assembly calls, which this file models by hand, quoting their Rust. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 `Rind.X86_64.VgRsa`, `Rind.X86_64.VgChaCha20`, and `Rind.X86_64.RsaMont`'s
 `nohw_spec` state for s2n-bignum's, aws-lc's, Vale's, and
-pyca/verified-garbage's routines, what
+pyca/verified-garbage's routines, what the axioms in `Rind.X86_64.Generated`
+state for the RSA calls, what
 `Rind.X86_64.CtEqual` states for the constant-time compares, and what each theorem
 takes as a hypothesis.
 -/
 
 namespace rind.x86_64
-
--- Aeneas supplies the conversion functions but omits these two trait records.
-def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
-  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩
-
-def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
-  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU8Bool.from b)⟩
 
 abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
 
@@ -154,6 +150,12 @@ opaque low.x86_64.p521_jadd_alt.p521_jadd_alt :
 
 opaque low.x86_64.p521_jdouble.p521_jdouble :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jscalarmul.p521_jscalarmul :
+  Array Std.U64 27#usize → Array Std.U64 9#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jscalarmul_alt.p521_jscalarmul_alt :
+  Array Std.U64 27#usize → Array Std.U64 9#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
 
 opaque low.x86_64.p521_jdouble_alt.p521_jdouble_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
@@ -594,7 +596,7 @@ opaque low.x86_64.bignum_mul_p25519_alt.bignum_mul_p25519_alt
 
 /-! s2n-bignum's Edwards point routines, which Ed25519 verification's
 multi-scalar multiplication runs, and that multiplication's AVX2 port, which
-no proof covers yet (`quest/m4/verified/ed25519-avx2-verify.md`). -/
+`Rind.X86_64.Ed25519Avx2Msm` proves. -/
 
 opaque low.x86_64.edwards25519_epadd.edwards25519_epadd
   :
@@ -630,12 +632,6 @@ opaque low.x86_64.edwards25519_pdouble_alt.edwards25519_pdouble_alt
 opaque low.x86_64.edwards25519_msm_avx2.edwards25519_mul :
   Array Std.U64 16#usize → Array Std.I8 64#usize → Array Std.U64 16#usize →
     low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 16#usize)
-
-opaque low.x86_64.edwards25519_msm_avx2.edwards25519_msm
-  :
-  Array Std.U64 12#usize → Array Std.U64 4#usize → Array (Array Std.U64
-    4#usize) 2#usize → Array (Array Std.U64 16#usize) 2#usize →
-    low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 12#usize)
 
 /-! The wipe, which writes zeros over a slice through raw pointers, which Aeneas
 cannot translate, so this models it: it returns, leaving the zeros `wiped`
@@ -954,6 +950,11 @@ opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
 
+/-- P-521's ECDSA key generation, which the signing theorems model. -/
+opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
+
 /-! P-256's s2n-bignum routines. -/
 
 opaque low.x86_64.bignum_tomont_p256.bignum_tomont_p256
@@ -1134,30 +1135,6 @@ opaque mid.p384.PrivateKey.new_random
 
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
 
-/-! P-521's scalar multiplications, which stay opaque until the P-521 proofs
-cover them: by the generator through its comb table, by a point through
-s2n-bignum's `p521_jscalarmul`, and the public twin multiplication. -/
-
-opaque mid.p521.JacobianPoint.base_multiply : mid.p521.Scalar → Result mid.p521.JacobianPoint
-
-opaque mid.p521.JacobianPoint.multiply
-  : mid.p521.Scalar → mid.p521.AffinePoint → Result mid.p521.JacobianPoint
-
-opaque mid.p521.JacobianPoint.public_twin_multiply
-  : mid.p521.Scalar → mid.p521.Scalar → Slice (Array mid.p521.AffinePoint 8#usize) →
-    Result mid.p521.JacobianPoint
-
-opaque mid.p521.PrivateKey.public_key_uncompressed
-  : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)
-
-opaque mid.p521.PrivateKey.diffie_hellman
-  :
-  mid.p521.PrivateKey → mid.p521.PublicKey → Result (core.result.Result
-    mid.p521.SharedSecret error.Error)
-
-opaque mid.p521.PublicKey.from_x962_uncompressed
-  : Slice Std.U8 → Result (core.result.Result mid.p521.PublicKey error.Error)
-
 
 /-! MD5, which no proof covers. -/
 
@@ -1212,10 +1189,6 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
 opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
   : mid.p521.PrivateKey → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.load
-  : high.agreement.Algorithm → high.agreement.Source →
-    Result (core.result.Result (mid.p521.PrivateKey × high.agreement.PublicKey) error.Error)
 
 /-! s2n-bignum's routines for RSA, transliterated to inline assembly. -/
 
@@ -1284,25 +1257,81 @@ opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which
-`Rind.X86_64.RsaMont` states: `nohw_spec` restates rind's HOL Light proof of
-`bn_mul_mont_nohw`, `mul4x_spec` and `mulx4x_spec` its Lean proofs of
-`bn_mul4x_mont` and `bn_mulx4x_mont`, and `sqrx8x_spec` and `sqr8x_spec`
-its Lean proofs of `bn_sqrx8x_mont` and `bn_sqr8x_mont`. -/
+`Rind.X86_64.RsaMont` proves on `LinuxBuild`. `nohw_spec` restates rind's
+HOL Light proof of `bn_mul_mont_nohw`. The other four calls use wrapper
+axioms generated from rind's Lean proofs. -/
 
 opaque low.x86_64.mont.nohw
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.mont.mul4x
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
-    Std.U64 → Option low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+opaque low.x86_64.mont.mul4x_call (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont.mulx4x_call (z x y m : Slice Std.U64) (n0 : Std.U64)
+    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
+opaque low.x86_64.mont.sqr8x_call (z x m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont.sqrx8x_call (z x m : Slice Std.U64) (n0 : Std.U64)
+    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
 
-opaque low.x86_64.mont.sqr8x
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Option
-    low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+/-!
+The Rust wrappers check slice lengths and select the assembly by CPU token.
+The definitions below model those checks and that dispatch. The four
+assembly calls are opaque, with arguments checked by
+`admin/assembly-wrapper-bindings`.
+
+```rust
+fn mul4x(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
+    let k = m.len();
+    assert!(k >= 8 && k.is_multiple_of(4) && z.len() == k && x.len() == k && y.len() == k);
+    let (z, x, y, m) = (z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr());
+    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as each routine
+    // reads and writes for such a `k`, and each reads `n0` as one word. The
+    // token proves the CPU has the BMI2 and ADX `bn_mulx4x_mont` runs.
+    unsafe {
+        match adx {
+            Some(_) => asm_call!(unsafe extern "sysv64" bn_mulx4x_mont(z, x, y, m, &n0, k)),
+            None => asm_call!(unsafe extern "sysv64" bn_mul4x_mont(z, x, y, m, &n0, k)),
+        }
+    };
+}
+
+fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
+    let k = m.len();
+    assert!(k >= 8 && k.is_multiple_of(8) && z.len() == k && x.len() == k);
+    match adx {
+        // SAFETY: `z`, `x`, and `m` are each `k` words, as
+        // `bn_sqrx8x_mont` reads and writes for such a `k`, and it reads
+        // `n0` as one word. It runs `mulx`, `adcx`, and `adox`, which the
+        // token proves the CPU has.
+        Some(_) => unsafe {
+            asm_call!(unsafe extern "sysv64" bn_sqrx8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
+        },
+        // SAFETY: as above, for `bn_sqr8x_mont`, which runs no `mulx`,
+        // `adcx`, or `adox`.
+        None => unsafe {
+            asm_call!(unsafe extern "sysv64" bn_sqr8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
+        },
+    };
+}
+
+```
+-/
+
+def low.x86_64.mont.mul4x (z x y m : Slice Std.U64) (n0 : Std.U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
+  if 8 ≤ m.length ∧ m.length % 4 = 0 ∧ z.length = m.length ∧ x.length = m.length ∧ y.length = m.length then
+    match adx with
+    | none => low.x86_64.mont.mul4x_call z x y m n0
+    | some t => low.x86_64.mont.mulx4x_call z x y m n0 t
+  else fail .panic
+
+def low.x86_64.mont.sqr8x (z x m : Slice Std.U64) (n0 : Std.U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
+  if 8 ≤ m.length ∧ m.length % 8 = 0 ∧ z.length = m.length ∧ x.length = m.length then
+    match adx with
+    | none => low.x86_64.mont.sqr8x_call z x m n0
+    | some t => low.x86_64.mont.sqrx8x_call z x m n0 t
+  else fail .panic
 
 /-! aws-lc's `bn_power5` and `bn_powerx5`, which `mont_exp`'s Rust runs at each
 width that is a multiple of eight words, but for 16 and 32 with BMI2 and ADX,
@@ -1325,93 +1354,6 @@ opaque low.posint.PosInt.mod_exp_rsaz {N : Std.Usize}
 opaque low.posint.PosInt.mod_exp_pair_rsaz {N : Std.Usize}
   : low.x86_64.rsaz_avx512.RsazAvx512 → low.posint.ModExp N → low.posint.ModExp N →
     Result ((low.posint.PosInt N) × (low.posint.PosInt N))
-
-/-! ML-KEM's polynomial routines, which the translated wrappers in
-`low::x86_64::mlkem` call after checking the CPU: with AVX2, s2n-bignum's
-routines, whose contracts `Rind.X86_64.MlKemRoutines` states, the NTTs and
-mulcache taking the wrappers' `Q_DATA` and the rejection sampler the opaque
-table below, and mlkem-native's AVX2 compression, behind wrappers that pass
-their tables themselves. Without AVX2 they call `low::generic::mlkem_poly` and
-`low::generic::mlkem`, which the translation holds and
-`Rind.X86_64.MlKemPortable` proves. -/
-
-opaque low.x86_64.mlkem_ntt.mlkem_ntt
-  : low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_intt.mlkem_intt
-  : low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_mulcache_compute.mlkem_mulcache_compute
-  : low.generic.mlkem.MlkemMulCache → low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData →
-    Result low.generic.mlkem.MlkemMulCache
-
-opaque low.x86_64.mlkem_basemul_k2.mlkem_basemul_k2
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 2#usize →
-    Array low.generic.mlkem.MlkemPoly 2#usize → Array low.generic.mlkem.MlkemMulCache 2#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_basemul_k3.mlkem_basemul_k3
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 3#usize →
-    Array low.generic.mlkem.MlkemPoly 3#usize → Array low.generic.mlkem.MlkemMulCache 3#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_basemul_k4.mlkem_basemul_k4
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 4#usize →
-    Array low.generic.mlkem.MlkemPoly 4#usize → Array low.generic.mlkem.MlkemMulCache 4#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_reduce.mlkem_reduce
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_tomont.mlkem_tomont
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_frombytes.mlkem_frombytes
-  : low.generic.mlkem.MlkemPoly → Array Std.U8 384#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_tobytes.mlkem_tobytes
-  : Array Std.U8 384#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 384#usize)
-
-opaque low.x86_64.mlkem_unpack.mlkem_unpack
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.x86_64.mlkem_compress.mlkem_compress_d4
-  : Array Std.U8 128#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 128#usize)
-
-opaque low.x86_64.mlkem_compress.mlkem_compress_d5
-  : Array Std.U8 160#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 160#usize)
-
-opaque low.x86_64.mlkem_compress.mlkem_compress_d10
-  : Array Std.U8 320#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 320#usize)
-
-opaque low.x86_64.mlkem_compress.mlkem_compress_d11
-  : Array Std.U8 352#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 352#usize)
-
-/-- ML-KEM's rejection sampler's table, too long a literal for Lean to
-elaborate: `admin/prove` checks its text is s2n-bignum's. -/
-opaque low.x86_64.mlkem.MLKEM_REJ_UNIFORM_TABLE : Result (Array I8 4096#usize)
-
-opaque low.x86_64.mlkem_rej_uniform_vartime.mlkem_rej_uniform_vartime
-  : low.generic.mlkem.MlkemPoly → Slice Std.U8 → Array I8 4096#usize →
-    Result (Std.U64 × low.generic.mlkem.MlkemPoly)
-
-/-- Whether ML-KEM-768's key generation interleaves its matrix sampling with
-its noise and public-key hash, a check of the CPU that reads no input,
-modelled by hand, since the translation leaves `crate::low` opaque.
-`admin/prove` fails unless this quote is still that Rust:
-
-```rust
-pub(crate) fn mlkem_keygen_interleaves() -> bool {
-    use x86_64::cpu::{HaveAvx2, HaveAvx512Vl};
-
-    HaveAvx2::check().is_some() && HaveAvx512Vl::check().is_none()
-}
-
-```
--/
-def low.mlkem_keygen_interleaves : Result Bool := do
-  let a ← low.x86_64.cpu.HaveAvx2.check
-  if a.isSome then
-    let b ← low.x86_64.cpu.HaveAvx512Vl.check
-    ok b.isNone
-  else ok false
 
 /-! s2n-bignum's ML-DSA routines, transliterated to inline assembly, which
 `Rind.X86_64.MlDsaRoutines` states. -/
@@ -1488,12 +1430,6 @@ opaque low.generic.mldsa_poly.mldsa_pointwise : Array I32 256#usize → Array I3
 opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
   Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
     Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
-
-/-- `u8::try_from(usize)`, which ML-DSA's context length takes, modelled as
-Aeneas's library models `u32::try_from(usize)`. -/
-def U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from (i : Usize) :
-    Result (core.result.Result U8 core.num.error.TryFromIntError) :=
-  core.num.tryFromUScalar .U8 i
 
 /-- Which of ML-DSA's `Params` bounds on its three arrays is the one on `T`. -/
 class mid.mldsa.Params.ByteArrayOf (Self PK SK Sig T : Type _) where
@@ -1647,6 +1583,10 @@ which `Rind.Der.Oid` evaluates:
         asn1::oid::secp384r1.clone()
     }
 
+    fn oid() -> asn1::ObjectId {
+        asn1::oid::secp521r1.clone()
+    }
+
 ```
 -/
 
@@ -1754,6 +1694,26 @@ def high.rsa.spki_components (der : Slice Std.U8) :
   let r ← rind.der.high.rsa.spki_components der
   ok (componentsOfDer r)
 
+/-- An RSA private key's components `Rind.Der` decoded, as this translation's
+result: the same slices. -/
+def privateComponentsOfDer :
+    core.result.Result rind.der.high.rsa.Components rind.der.error.Error →
+    core.result.Result high.rsa.Components error.Error
+  | .Ok c => .Ok ⟨c.n, c.e, c.d, c.p, c.q, c.dp, c.dq, c.qi⟩
+  | .Err e => .Err (errOfDer e)
+
+/-- `rsa::private_components`, `Rind.Der`'s. -/
+def high.rsa.private_components (der : Slice Std.U8) :
+    Result (core.result.Result high.rsa.Components error.Error) := do
+  let r ← rind.der.high.rsa.private_components der
+  ok (privateComponentsOfDer r)
+
+/-- `rsa::pkcs8_private_components`, `Rind.Der`'s. -/
+def high.rsa.pkcs8_private_components (der : Slice Std.U8) :
+    Result (core.result.Result high.rsa.Components error.Error) := do
+  let r ← rind.der.high.rsa.pkcs8_private_components der
+  ok (privateComponentsOfDer r)
+
 /-- `P256::oid`, `Rind.Der`'s `id_prime256v1`; its clone is the identity. -/
 def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
     Result high.asn1.ObjectId := do
@@ -1766,11 +1726,47 @@ def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
   let o ← rind.der.high.asn1.oid.secp384r1
   ok (oidOfDer o)
 
+/-- `P521::oid`, `Rind.Der`'s `secp521r1`; its clone is the identity. -/
+def high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.secp521r1
+  ok (oidOfDer o)
+
 opaque low.x86_64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
 
 opaque low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
+/-! Ed25519's AVX2 multiplication's reinterpretations of eight 32-bit lanes as
+a vector and back, `core::mem::transmute`s Aeneas cannot translate. `admin/prove`
+fails unless this quote is still that Rust:
+
+```rust
+const fn v(x: [u32; 8]) -> __m256i {
+    // SAFETY: both are 32 bytes, and every bit pattern is a valid __m256i
+    unsafe { core::mem::transmute(x) }
+}
+
+fn lanes(x: __m256i) -> [u32; 8] {
+    // SAFETY: both are 32 bytes, and every bit pattern is a valid [u32; 8]
+    unsafe { core::mem::transmute(x) }
+}
+
+```
+
+x86_64 is little-endian, so the array's first element is the vector's lowest
+lane. -/
+
+/-- `v`: the vector whose 32-bit lanes these are. -/
+def low.x86_64.edwards25519_msm_avx2.v (x : Array Std.U32 8#usize) :
+    Result core.core_arch.x86.__m256i :=
+  ok (rind.simd.ofLanes32x8 fun i => (x.val[i]!).bv)
+
+/-- `lanes`: the vector's 32-bit lanes. -/
+def low.x86_64.edwards25519_msm_avx2.lanes (x : core.core_arch.x86.__m256i) :
+    Result (Array Std.U32 8#usize) :=
+  ok (Array.make 8#usize ((List.range 8).map fun i => ⟨rind.simd.lane32x8 x i⟩) (by simp))
 
 /-! SLH-DSA's multi-lane hashing: the eight-way SHA-256 entry point and the
 multi-way SHAKE256 glue, whose lane borrows and function-pointer dispatch
