@@ -90,8 +90,9 @@ proofs of its copies of BoringSSL's update kernels in `Rind.X86_64.VaesUpdate`
 and, on Zen 5, pyca/verified-garbage's of its routines in
 `Rind.X86_64.VgAesGcm`, rind's HOL Light proof of aws-lc's
 `bn_mul_mont_nohw` in `Rind.X86_64.RsaMont` for RSA's Montgomery products at
-the widths aws-lc's 4x and 8x routines do not take, and its Lean proofs there
-of `bn_mul4x_mont` and `bn_mulx4x_mont` for the 4x products and of its
+the widths aws-lc's 4x and 8x routines do not take, and the generated
+axioms in `Rind.X86_64.Generated` from rind's Lean proofs of
+`bn_mul4x_mont` and `bn_mulx4x_mont` for the 4x products and of
 `bn_sqrx8x_mont` and `bn_sqr8x_mont` for the 8x squares, rind's HOL Light proofs
 of its constant-time compares in `Rind.X86_64.CtEqual` for HMAC's and PBKDF2's
 `verify`, AES-GCM's tag check, ChaCha20-Poly1305's one-pass tag check,
@@ -141,7 +142,9 @@ the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
 proof of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` build's object,
 not Apple's, and so, as `AesModesBuild`, do AES-CTR's and AES-CBC's
-theorems that run a mode; `Rind.X86_64.ChaCha20Avx2` proves rind's two-block kernel
+theorems that run a mode. RSA's `mont_products` also takes `LinuxBuild` for
+the Montgomery routines checked against that build.
+`Rind.X86_64.ChaCha20Avx2` proves rind's two-block kernel
 over `Rind.X86_64.Simd`'s models of the AVX2 intrinsics, and
 `Rind.X86_64.Keccak8Avx512` rind's eight-way Keccak-f, which SHA-3's and
 SHAKE's theorems take on AVX-512, over its models of the AVX-512 ones and
@@ -4319,11 +4322,11 @@ change to the trust base.
  bignum_ksqr_16_32_spec,
  bignum_ksqr_32_64_spec,
  bignum_optsub_spec,
- mul4x_spec,
- mulx4x_spec,
+ mul4x_spec_generated,
+ mulx4x_spec_generated,
  nohw_spec,
- sqr8x_spec,
- sqrx8x_spec] -/
+ sqr8x_spec_generated,
+ sqrx8x_spec_generated] -/
 #guard_msgs in
 #print axioms mont_products
 

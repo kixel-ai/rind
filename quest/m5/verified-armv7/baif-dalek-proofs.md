@@ -18,7 +18,6 @@ Decided 2026-12-04 (maintainer, `/quest-plan`): ✅ treat BAIF the same way as V
 ## Required
 
 - [Independent external Lean kernels re-check every proof](/quest/m2/confidence/external-lean-kernels.md) - replays the vendored dalek proofs through `nanoda_bin` and `con-ron`
-- [Axioms restating Lean theorems are generated from them](/quest/m4/verified/axiom-generation/lean-sources.md) - establishes the shared `Rind/<Arch>/Generated/` layout if the fallback bridge route is used
 
 ## Related
 

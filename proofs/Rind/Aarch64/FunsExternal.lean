@@ -529,7 +529,8 @@ opaque low.aarch64.sha1.sha1_compress_blocks
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 
 /-! aws-lc's SHA-256 routines, behind their Rust wrappers. `Rind.Aarch64.Sha256Hw`
-states the first's contract, rind's HOL Light proof's theorem. -/
+proves the first's contract from the axiom `Rind.Aarch64.Generated.Sha256Hw`,
+which `admin/prove lean` generates from rind's Lean proof of the routine. -/
 
 opaque low.aarch64.sha256.compress_hw
   :

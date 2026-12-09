@@ -14,6 +14,13 @@ WRAPPER = Path("rind/src/low/x86_64/aes_gcm_avx.rs")
 
 
 class QuoteTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Each scan reads a whole source tree, which no test changes.
+        cls.symbols = CHECK["proof_symbols"]()
+        cls.ledger = runpy.run_path(str(ROOT / "admin/ledger"))
+        cls.lean = cls.ledger["lean_files"]()
+
     def setUp(self):
         scratch = ROOT / ".tmp"
         scratch.mkdir(exist_ok=True)
@@ -24,7 +31,6 @@ class QuoteTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((ROOT / path).read_bytes())
         self.check = CHECK["check_vale"]
-        self.symbols = CHECK["proof_symbols"]()
         self.enterContext(patch.dict(self.check.__globals__, {"ROOT": self.root}))
 
     def replace(self, file, before, after):
@@ -92,8 +98,8 @@ class QuoteTests(unittest.TestCase):
                 check()
 
     def test_ledger_detects_unlisted_escaped_axiom(self):
-        ledger = runpy.run_path(str(ROOT / "admin/ledger"))
-        files = ledger["lean_files"]()
+        ledger = self.ledger
+        files = self.lean
         render = ledger["render"]
         for declaration in ("axiom «extra assumption» : True", "axiom«adjacent assumption» : True"):
             escaped = ledger["strip"](declaration)
@@ -103,13 +109,13 @@ class QuoteTests(unittest.TestCase):
                         render()
 
     def test_ledger_ignores_identifiers_containing_axiom(self):
-        ledger = runpy.run_path(str(ROOT / "admin/ledger"))
+        ledger = self.ledger
         for name in ("axiom?", "axiom!", "axiomₓ", "℘axiom"):
             with self.subTest(name=name):
                 self.assertIsNone(ledger["AXIOM"].search(f"def {name} : Bool := false"))
 
     def test_ledger_distinguishes_escaped_axiom_names(self):
-        ledger = runpy.run_path(str(ROOT / "admin/ledger"))
+        ledger = self.ledger
         file = "proofs/Rind/Aarch64/Sha256Hw.lean"
         distinct = "axiom «axiom» : True\naxiom «sorry native_decide» : True"
         duplicate = "\nnamespace Other\naxiom «sorry native_decide» : True\nend Other"
@@ -124,8 +130,8 @@ class QuoteTests(unittest.TestCase):
         )
 
     def test_ledger_rejects_duplicate_quoted_names_only(self):
-        ledger = runpy.run_path(str(ROOT / "admin/ledger"))
-        files = ledger["lean_files"]()
+        ledger = self.ledger
+        files = self.lean
         render = ledger["render"]
         other = "\nnamespace Other\naxiom {} : True\nend Other"
 
@@ -139,7 +145,8 @@ class QuoteTests(unittest.TestCase):
                 render()
         # A file the ledger groups by path may repeat a short name.
         grouped = "proofs/Rind/Armv7/Sha256Entry.lean"
-        plain = render()
+        with patch.dict(render.__globals__, {"lean_files": lambda: files}):
+            plain = render()
         with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(grouped, "extra_spec", copies=2)}):
             self.assertEqual(render(), plain)
 

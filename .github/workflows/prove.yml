@@ -51,6 +51,8 @@ on:
       - admin/proof-quotes-test
       - admin/import-proof-quotes
       - admin/import-hacl
+      - 'admin/*-axioms.lean'
+      - admin/assembly-wrapper-bindings
       - admin/lean-modules
       - admin/kernel-replay.lean
       - admin/prove-bytes
