@@ -21,8 +21,9 @@ opaque octets under their tag and length. Otherwise each, if it loads, holds
 the key pair those integers are, read big-endian at any length
 (`RsaKeyPairOf`): a private key `RsaPrivateKey::new` loaded from them, which
 `rsa_private_key_new_spec` states, with them meeting RFC 8017's relations,
-and its own public key, the `(n, e)` it holds, which meets `KeyOk` with `e`
-in at most eight bytes. Loading builds no encoding of
+and its own public key, the `(n, e)` it holds. That `(n, e)` also meets
+`KeyOk` with `e` in at most eight bytes (`RsaKeyPairOfV`), which
+`RsaKeyPairOf` does not state. Loading builds no encoding of
 the public key: `PublicKey::from_key` leaves its PKCS#1 encoding to its first
 use. The key pairs are those `RsaDispatch.lean`'s signing theorems take.
 
@@ -474,7 +475,8 @@ theorem rsa_key_pair_load (h : Runs) (decode : List U8 → Option rind.der.RsaPr
 /-- `KeyPair::from_pkcs8`: refused unless `der` is PKCS#8 DER of an RSA
 private key, as `pkcs8PrivateComponents` decodes it, and otherwise, if it
 loads, the key pair its integers are, with its public key the `(n, e)` it
-holds. Loading writes no encoding of the public key. -/
+holds, which meets `KeyOk` with `e` in at most eight bytes. Loading writes no
+encoding of the public key. -/
 theorem rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hifma : IfmaCheckReturns) (hlinux : LinuxBuild)
     (der : Slice U8) :
@@ -486,8 +488,9 @@ theorem rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_
 
 /-- `KeyPair::from_pkcs1`: refused unless `der` is PKCS#1 `RSAPrivateKey`
 DER, as `privateComponents` decodes it, and otherwise, if it loads, the key
-pair its integers are, with its public key the `(n, e)` it holds. Loading
-writes no encoding of the public key. -/
+pair its integers are, with its public key the `(n, e)` it holds, which
+meets `KeyOk` with `e` in at most eight bytes. Loading writes no encoding of
+the public key. -/
 theorem rsa_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hifma : IfmaCheckReturns) (hlinux : LinuxBuild)
     (der : Slice U8) :

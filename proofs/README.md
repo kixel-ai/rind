@@ -3798,7 +3798,8 @@ picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
 `Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that a key
 `RsaPrivateKey::new` returns meets `PrivKeyInv`, holds the components it was
 given, and that those meet RFC 8017's relations (`CrtRelations`): everything
-aws-lc's `RSA_check_key` checks but the primes' primality. Where
+aws-lc's `RSA_check_key` checks but the primes' primality, with an exponent
+below 2^33 (`PrivKeyLoaded`). Where
 `IfmaCrt::new` sets VG's CRT up, its values are
 `VG.Spec.Rsa.privatePrecompute`'s (`IfmaCrtInv`). It holds given that
 `HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA
@@ -3813,10 +3814,11 @@ that `KeyPair::from_pkcs8` and `from_pkcs1`, as `RsaDispatch.lean` models
 them over the translated `SigningKey::from_pkcs8_der`, `from_pkcs1_der`, and
 `SigningKey::public_key`, return, refuse DER that `pkcs8PrivateComponents`
 or `privateComponents` does not decode, and otherwise, if they load, hold
-the key pair the decoded integers are (`KeyPairLoad`, `RsaKeyPairOf`: a
-private key meeting `PrivKeyInv` that holds the integers read big-endian at
-the wider prime's width, which meet `CrtRelations`, and its own public key
-(N, E), `KeyLoaded`, which meets `KeyOk` with E in at most eight bytes).
+the key pair the decoded integers are (`RsaKeyPairOf`: a private key
+meeting `PrivKeyInv` that holds the integers read big-endian at the wider
+prime's width, which meet `CrtRelations`, and its own public key (N, E),
+`KeyLoaded`), whose (N, E) meets `KeyOk` with E in at most eight bytes
+(`KeyPairLoad`, `RsaKeyPairOfV`).
 `rsa_key_pair_from_components_spec` proves the same
 of `KeyPair::from_components` for the integers it is given. None states
 which decoded keys load: neither the integer reads' refusals in
