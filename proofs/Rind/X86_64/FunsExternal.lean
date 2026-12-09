@@ -1702,6 +1702,12 @@ def privateComponentsOfDer :
   | .Ok c => .Ok ⟨c.n, c.e, c.d, c.p, c.q, c.dp, c.dq, c.qi⟩
   | .Err e => .Err (errOfDer e)
 
+/-- `rsa::private_components`, `Rind.Der`'s. -/
+def high.rsa.private_components (der : Slice Std.U8) :
+    Result (core.result.Result high.rsa.Components error.Error) := do
+  let r ← rind.der.high.rsa.private_components der
+  ok (privateComponentsOfDer r)
+
 /-- `rsa::pkcs8_private_components`, `Rind.Der`'s. -/
 def high.rsa.pkcs8_private_components (der : Slice Std.U8) :
     Result (core.result.Result high.rsa.Components error.Error) := do
