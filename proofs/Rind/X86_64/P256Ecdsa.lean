@@ -1989,19 +1989,17 @@ theorem encode_spec (k : mid.p256.StaticPrivateKey) (out : Slice U8) (hl : 32 �
 
 end P256
 
-/-- The HMAC-DRBG an ECDSA signature draws its nonces from, whose wrapper the
+/-- The RFC 6979 generator an ECDSA signature draws its nonces from, which the
 translation leaves opaque, since the functional spec leaves randomness out:
-it is seeded, and draws, without panicking, and a draw never fails. A draw
-asserts that its reseed counter, one more than the draws it has made, is below
-2⁴⁸. -/
+it is seeded, and draws, without panicking, and a draw never fails. -/
 structure Drbg : Prop where
   seeds : ∀ {H C S : Type} (inst : high.hash.Hash H C S) (a b c : Slice U8),
-    ∃ g, high.hmac_drbg.HmacDrbg.new inst a b c = ok g
+    ∃ g, high.hmac_drbg.Rfc6979.new inst a b c = ok g
   draws : ∀ {H C S : Type} (inst : high.hash.Hash H C S) g (s : Slice U8),
-    ∃ g' s', high.hmac_drbg.HmacDrbg.Insts.RindMidRngRandomSource.fill inst g s = ok (.Ok (), g', s')
+    ∃ g' s', high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill inst g s = ok (.Ok (), g', s')
 
 theorem Drbg.draws_spec (hdrbg : Drbg) {H C S : Type} (inst : high.hash.Hash H C S) :
-    Draws (high.hmac_drbg.HmacDrbg.Insts.RindMidRngRandomSource inst) := by
+    Draws (high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource inst) := by
   intro g s
   obtain ⟨g', s', hf⟩ := hdrbg.draws inst g s
   simp [hf]
@@ -2124,6 +2122,15 @@ end P256
 /-- The system random source, `getrandom::fill`, returns without panicking;
 what it draws the functional spec leaves out. -/
 def Fills : Prop := ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r
+
+/-- The system source's draws: `getrandom::fill`'s failure is `RngFailed`. -/
+theorem system_draws (hfill : Fills) : Draws mid.rng.SystemRandom.Insts.RindMidRngRandomSource := by
+  intro rng s
+  obtain ⟨⟨fr, fs⟩, hf⟩ := hfill s
+  simp only [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill, hf, bind_ok]
+  rcases fr with _ | e <;>
+    simp [core.result.Result.map_err,
+      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
 
 namespace P256
 

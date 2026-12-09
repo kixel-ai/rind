@@ -172,6 +172,15 @@ axiom p521_jdouble_spec (z x : Std.Array U64 27#usize) :
     low.aarch64.p521_jdouble.p521_jdouble z x ⦃ r =>
       ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄
 
+/-- `P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jscalarmul_alt.ml#L5704 -/
+@[step]
+axiom p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
+    (point : Std.Array U64 27#usize) :
+    low.aarch64.p521_jscalarmul.p521_jscalarmul res scalar point ⦃ r =>
+      ∀ P, p521OnCurve P → p521Represents P point.val →
+        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄
+
 /-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p25519.ml#L90 -/
 @[step]
@@ -715,8 +724,8 @@ AVX-IFMA. -/
 def CurveIfmaLadder (o : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Prop :=
   CurveIfma o
 
-/-- RFC 7748's X25519 as x86_64's dispatch computes it where `CurveIfma o`,
-which on aarch64 is s2n-bignum's, HOL Light's `rfcx25519`, for any `o`. -/
+/-- RFC 7748's X25519 on every aarch64 CPU. The s2n-bignum contracts use
+the HOL Light definition equivalence in `proofs/README.md`'s trust base. -/
 def cpuX25519 (_ : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Nat → Nat → Nat := rfcx25519
 
 /-- X25519 of a scalar and the base point, 9: `cpuX25519 o` at 9, the spec
