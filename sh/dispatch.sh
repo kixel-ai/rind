@@ -894,12 +894,13 @@ step() {
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
             ;;
+        # Vendored forks keep their upstream's formatting.
         check:nix)
-            files '*.nix'
+            files '*.nix' ':!thirdparty/'
             run xargs -0 nixfmt --check <"$listed"
             ;;
         fix:nix)
-            files '*.nix'
+            files '*.nix' ':!thirdparty/'
             run xargs -0 nixfmt <"$listed"
             ;;
         *)
