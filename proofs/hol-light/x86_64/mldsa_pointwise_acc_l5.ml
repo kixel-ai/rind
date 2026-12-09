@@ -28,6 +28,7 @@
 
 needs "x86/proofs/base.ml";;
 needs "common/mlkem_mldsa.ml";;
+needs "common/mldsa_pointwise_acc.ml";;
 needs "x86_64/mldsa_pointwise_acc_qdata.ml";;
 
 (* admin/prove writes the block's bytes, as rind's release build emits them,
@@ -353,9 +354,10 @@ let MLDSA_POINTWISE_ACC_L5_CORRECT = prove
      CONV_TAC INT_REDUCE_CONV];
    ALL_TAC] THEN
 
-  MAP_EVERY (fun n -> X86_STEPS_TAC MLDSA_POINTWISE_ACC_L5_EXEC [n] THEN
-                      SIMD_SIMPLIFY_TAC[mldsa_pointwise_montred])
-        (1--1669) THEN
+  MLDSA_ACC_STEPS_TAC
+    (fun n -> X86_STEPS_TAC MLDSA_POINTWISE_ACC_L5_EXEC [n] THEN
+              SIMD_SIMPLIFY_TAC[mldsa_pointwise_montred])
+    4 104 [`a:int64`; `b:int64`] `c:int64` 1669 THEN
   ENSURES_FINAL_STATE_TAC THEN
   ASM_REWRITE_TAC[] THEN
 

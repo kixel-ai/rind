@@ -22,6 +22,7 @@
 
 needs "arm/proofs/base.ml";;
 needs "common/mlkem_mldsa.ml";;
+needs "common/mldsa_pointwise_acc.ml";;
 
 (* admin/prove writes the block's bytes, as rind's release build emits them,
    to aarch64/mldsa_pointwise_acc_l4.bin, and the definition fails unless
@@ -199,9 +200,10 @@ let MLDSA_POINTWISE_ACC_L4_CORRECT = prove
   DISCARD_MATCHING_ASSUMPTIONS [`read (memory :> bytes32 a) s = x`] THEN
 
   (* Simulate all 1447 instructions with SIMD simplification *)
-  MAP_EVERY (fun n -> ARM_STEPS_TAC MLDSA_POINTWISE_ACC_L4_EXEC [n] THEN
-                      SIMD_SIMPLIFY_TAC[arm_mldsa_pointwise_montred'])
-        (1--1447) THEN
+  MLDSA_ACC_STEPS_TAC
+    (fun n -> ARM_STEPS_TAC MLDSA_POINTWISE_ACC_L4_EXEC [n] THEN
+              SIMD_SIMPLIFY_TAC[arm_mldsa_pointwise_montred'])
+    7 90 [`a:int64`; `b:int64`] `r:int64` 1447 THEN
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
 
   (* Split bytes128 -> bytes32 for output memory *)
