@@ -1589,6 +1589,10 @@ which `Rind.Der.Oid` evaluates:
         asn1::oid::secp384r1.clone()
     }
 
+    fn oid() -> asn1::ObjectId {
+        asn1::oid::secp521r1.clone()
+    }
+
 ```
 -/
 
