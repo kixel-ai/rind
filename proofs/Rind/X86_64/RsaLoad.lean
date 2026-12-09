@@ -22,9 +22,12 @@ and its public key the `(n, e)` it holds. Loading builds no encoding of the
 public key: `PublicKey::from_key` leaves its PKCS#1 encoding to its first
 use.
 
-`RsaPrivateKey::new` refuses components it cannot use, which
-`rsa_private_key_new_spec` does not characterise, so neither does this:
-which decoded keys load is left to it.
+Which decoded keys load is not stated: `SigningKey::from_unsigned` refuses a
+modulus of `2^8192` or more, an exponent over eight bytes, and a `d` over 128
+words or another component over 64 that is not all zero above them, before
+`RsaPrivateKey::new`, which refuses components it cannot use, as
+`rsa_private_key_new_spec` does not characterise; the `Err` branches claim
+neither.
 -/
 
 namespace rind.x86_64

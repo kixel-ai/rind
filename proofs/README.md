@@ -3723,8 +3723,11 @@ and `SigningKey::public_key`, returns, refuses DER that
 `pkcs8PrivateComponents` does not decode, and otherwise, if it loads, holds
 the private key the decoded integers are (`PrivKeyIs`: `PrivKeyInv`, the
 integers read big-endian, and `CrtRelations`) and the public key (N, E) they
-hold (`KeyLoaded`). Which decoded keys load is `RsaPrivateKey::new`'s, which
-`rsa_private_key_new_spec` does not characterise, so neither does this.
+hold (`KeyLoaded`). It does not state which decoded keys load: neither the
+integer reads' refusals in `SigningKey::from_unsigned` (a modulus of `2^8192`
+or more, an exponent over eight bytes, a component wider than its words) nor
+`RsaPrivateKey::new`'s, which `rsa_private_key_new_spec` does not
+characterise.
 Below it, `signing_key_from_unsigned_spec` and
 `signing_key_from_pkcs8_der_spec` prove `SigningKey`'s loaders, over
 `from_secret_bytes_any_spec` and `posint_from_bytes_any_spec`, which read

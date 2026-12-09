@@ -1661,10 +1661,10 @@ theorem privateComponents_der {l : List U8} {k : RsaPrivV} (h : privateComponent
     ← derUInt_of_minimal hm7 hdq, ← derUInt_of_minimal hm8 hqi]
   simp
 
-/-- What `pkcs8_private_components` accepts is DER: a `OneAsymmetricKey` of
-`rsaEncryption`, `id-RSAES-OAEP`, or `id-ea-rsa` with NULL parameters and no
-public key, whose private key is the DER `RSAPrivateKey` of the integers it
-returns. -/
+/-- What `pkcs8_private_components` accepts is DER but for its `attributes`,
+whose contents are opaque octets: a `OneAsymmetricKey` of `rsaEncryption`,
+`id-RSAES-OAEP`, or `id-ea-rsa` with NULL parameters and no public key,
+whose private key is the DER `RSAPrivateKey` of the integers it returns. -/
 theorem pkcs8PrivateComponents_der {l : List U8} {k : RsaPrivV}
     (h : pkcs8PrivateComponents l = some k) :
     ∃ o, l = encOak o ∧ o.alg ∈ [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] ∧
