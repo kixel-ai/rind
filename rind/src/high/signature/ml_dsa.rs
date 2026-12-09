@@ -153,7 +153,7 @@ impl<P: ParameterSet> KeyPair<P> {
     /// Generates a key pair from the system random source.
     pub fn generate() -> Result<Self, Error> {
         // Not `.map(Self::from_parts)`: see UPSTREAM.md, "Aeneas names a
-        // generic function item's impl after its type parameter".
+        // function item's impl after a type parameter".
         let parts = mldsa::KeyPair::generate()?;
         Ok(Self::from_parts(parts))
     }
