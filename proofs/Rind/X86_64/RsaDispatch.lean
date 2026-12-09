@@ -408,9 +408,9 @@ The model departs from the Rust in these ways, and adds no axiom:
   `Signature` is its `Buffer`, of `MAX_PUBLIC_MODULUS_BYTES`, 1024 bytes.
 - `KeyPair::from_components` takes the components' integers as slices, what
   their `as_ref` returns.
-- The DER `SigningKey::from_pkcs8_der` and `from_pkcs1_der` read, which the
-  ✓ leaves out, is opaque: `pkcs8_private_key` and
-  `pkcs1_private_components`.
+- The DER `SigningKey::from_pkcs8_der` and `from_pkcs1_der` read is opaque,
+  `pkcs8_private_key` and `pkcs1_private_components`, which no proof covers
+  yet, so the ✓ waits on the DER key-loading quest.
 - `?` is a `match`, since each error it passes on is already an `Error`.
 - `to_spki`, `modulus_len`, `modulus_bits`, `PublicKey`'s `AsRef`,
   `KeyPair::generate`, `prime_bits`, and `to_pkcs8`, which no theorem here is
@@ -904,8 +904,8 @@ theorem key_pair_of_unsigned (h : Runs) (hheld : low.entry.Entry.assert_held = o
   exact key_pair_new_ok h (hs key rfl) hkp
 
 /-- `KeyPair::from_pkcs1`: a key pair it returns holds the two-prime RSA
-private key of the integers its PKCS#1 DER, which the ✓ leaves out, encodes,
-which meet RFC 8017's relations but for the primes' primality, given
+private key of the integers the opaque `pkcs1_private_components` returns
+for its PKCS#1 DER, whose decoding no proof covers yet, which meet RFC 8017's relations but for the primes' primality, given
 Montgomery products at the wider prime's width. -/
 theorem rsa_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hifma : IfmaCheckReturns)
@@ -923,8 +923,9 @@ theorem rsa_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_
   · simp at hkp
 
 /-- `KeyPair::from_pkcs8`: a key pair it returns holds the two-prime RSA
-private key of the integers its PKCS#8 DER, which the ✓ leaves out, encodes,
-which meet RFC 8017's relations but for the primes' primality, given
+private key of the integers the opaque `pkcs8_private_key` and
+`pkcs1_private_components` return for its PKCS#8 DER, whose decoding no
+proof covers yet, which meet RFC 8017's relations but for the primes' primality, given
 Montgomery products at the wider prime's width. -/
 theorem rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hifma : IfmaCheckReturns)
@@ -1134,7 +1135,8 @@ theorem rsa2048_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fil
       Or.inl ⟨by omega, by omega, hifma⟩⟩) message hm
 /-- `KeyPair::from_pkcs1` for RSA-2048 on a CPU with BMI2 and ADX: a key pair
 it returns whose primes have 1024 bits holds the two-prime RSA private key
-of the integers its PKCS#1 DER, which the ✓ leaves out, encodes, as
+of the integers the opaque `pkcs1_private_components` returns for its
+PKCS#1 DER, whose decoding no proof covers yet, as
 `rsa2048_pkcs1_sha256_sign_spec` and `rsa2048_pss_sha256_sign_spec` take it. -/
 theorem rsa2048_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))

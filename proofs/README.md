@@ -136,7 +136,9 @@ model of. The ECDSA theorems' `Drbg` hypothesis is opaque by
 `AssemblyExternal`'s model of `mlkem_keygen_interleaves`, since the translation
 leaves `crate::low` opaque, and `X86_64`'s `FunsExternal`'s of each
 `Curve::oid`, which it takes from DER's
-own translation.
+own translation, and of RSA's private-key DER parsers
+`pkcs1_private_components` and `pkcs8_private_key`, which the DER key-loading
+quest replaces with proven decoding.
 
 ## HOL Light proofs
 

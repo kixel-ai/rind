@@ -300,7 +300,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### Aeneas crashes on a checked mutable split
 
-- **Breaks:** the pinned Aeneas crashes translating `rsa::pkcs1::encode_pss_sig` for x86_64 when the encoder splits its output with `split_at_mut_checked`, as main's encoder did, so the RSA-PSS signing proof could not be written against it.
+- **Breaks:** the pinned Aeneas crashes translating `high::pkcs1::encode_pss_sig` for x86_64 when the encoder splits its output with `split_at_mut_checked`, as the encoder before kixel-ai/rind#1185 did, so the RSA-PSS signing proof could not be written against it.
 - **Reproduce:** write `encode_pss_sig`'s ranges back as `split_at_mut_checked` and run `admin/prove lean`: the x86_64 translation stops inside `encode_pss_sig`.
 - **Workaround:** `encode_pss_sig` takes each range with `get_mut` and `checked_sub`, matching on the result, which refuse exactly where the split did.
 - **Reported:** no.
