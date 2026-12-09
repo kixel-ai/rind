@@ -15,12 +15,12 @@ Decided 2026-12-09 (maintainer, `/quest-plan`):
 
 Why:
 - `rind/src/aead.rs` already pays an indirect function-pointer call through `Sealer::ops` on every `seal` and `open`, solely for dead-code elimination between `AesGcm` and `ChaCha20Poly1305`.
-- Inside `low::aes_gcm`, every call then re-branches on properties that never change after `Key::new`: `AesKey` variant (`Aes128`/`Aes192`/`Aes256`/`Vpaes`/`Nohw`), `GhashTable` tier (`Avx512` with/without `zen5`, `VaesAvx2`, `Avx`, `Clmul`, `Ssse3`, `Nohw`, or aarch64 `Pmull` 8-way/4-way/`Neon`), and AES-192 dispatch (`long_aes192`). On aarch64, even a single AES-192 check previously cost short AES-128/256 packets 2-3 ns.
+- Inside `low::aes_gcm`, every call then re-branches on properties that never change after `Key::new`: `AesKey` variant (`Aes128`/`Aes192`/`Aes256`/`Vpaes`/`Nohw`), `GhashTable` tier (`Avx512` with/without `zen5`, `VaesAvx2`, `Avx`, `Clmul`, `Ssse3`, `Nohw`, or aarch64 `Pmull` with/without SHA-3 capability vs `Neon`), and AES-192 dispatch (`long_aes192`). On aarch64, even a single AES-192 check previously cost short AES-128/256 packets 2-3 ns.
 
 Implementation:
 - Select a specialized static `Ops` entry in `Key::new` for each `(hot hardware tier, key size)` pair:
   - x86_64: `Avx512` (Zen 5 vs non-Zen 5), `VaesAvx2`, `Avx`, `Clmul`, each monomorphized by key size (128, 192, 256), with a shared fallback `Ops` for `Vpaes`/`Ssse3`/`Nohw`.
-  - aarch64: `Pmull` 8-way and 4-way, monomorphized by key size (128, 192, 256), with a shared fallback `Ops` for `Vpaes`/`Neon`.
+  - aarch64: `Pmull` with SHA-3 capability and `Pmull` without SHA-3, monomorphized by key size (128, 192, 256), with a shared fallback `Ops` for `Vpaes`/`Neon`. On the SHA-3-capable AES-128 and AES-256 entrypoints, explicitly retain the per-buffer `< 2^63` address guard (`inout.addr() < (1 << 63) - size_of_val(blocks)`) that falls back to the four-way s2n-bignum kernel for high-bit-tagged pointers (such as Android heap tags).
 - Split `AES_128_GCM`, `AES_192_GCM`, and `AES_256_GCM` `Algorithm::expand` hooks so binaries naming only one AES-GCM key size drop the other two sizes' specialized entrypoints.
 - Benchmark paired `swole bench` on `fedora` (Zen 5), `nixos` (Zen 3), `desktop` (Arrow Lake), and `kixtop`/`mini` (Apple silicon) across `32B`, `quic-32B`, `quic-64B`, `quic-128B`, `quic-256B`, `1350B`, and `16KB`, and measure `admin/binary-size` for both single-algorithm and all-algorithm builds.
 - Decision gate: land only if short packets show a consistent measurable speedup without material `admin/binary-size` regression; otherwise record the measured refusal in `ALGORITHMS.md` / `benchmarks/` and close.
