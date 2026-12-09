@@ -20,6 +20,10 @@ verified-garbage's FIPS 204 spec (`proofs/verified-garbage/VerifiedGarbage/Spec/
 - **Verification** (`MlDsaVerify.lean`, `MlDsaVerifyFips.lean`, `MlDsaApi.lean`) proves agreement for any bounds within which ExpandA and SampleInBall finish. Add the `⦃ ⦄div` half: rind never fails beyond its specified errors, and if it returns after sampling, some bounds make the spec finish with the same verdict. `expand_a_dspec` (`MlDsaExpand.lean`) and `sample_in_ball_dspec` (`MlDsaBall.lean`) already give the loop halves through `loop_dspec`. Prove separately the inputs rind refuses before sampling, such as a `z` out of range: the spec refuses each of them for every bounds within which it finishes, even though it samples first. Where no bounds suffice, the cache may never be built, so this half needs a `⦃ ⦄div` form of `Kept`, which [reuse-cache-model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) proves. Until that lands, take that form as a hypothesis, and keep the cache in the verify entries' note.
 - Re-pin both targets' `Axioms.lean`. Update the `verified.toml` header comment that says every ML-DSA entry takes a `?`, plus `proofs/README.md` and `ALGORITHMS.md`. Then run `admin/bench-report render`.
 
+## Hosts
+
+- linux - `admin/prove lean` needs Charon and Aeneas, whose releases ship only for Linux and macOS, and the intrinsic vectors need an x86_64 Linux CPU with AVX2 (TESTING.md)
+
 ## Related
 
 - [ReuseCache has a quote-checked hand model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) - the other half of ML-DSA verification's `?`
