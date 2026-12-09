@@ -3659,9 +3659,10 @@ hold (`KeyLoaded`). Which decoded keys load is `RsaPrivateKey::new`'s, which
 Below it, `signing_key_from_unsigned_spec` and
 `signing_key_from_pkcs8_der_spec` prove `SigningKey`'s loaders, over
 `from_secret_bytes_any_spec` and `posint_from_bytes_any_spec`, which read
-integers of any length. It assumes `Runs`, the entry guard, and that
-`HaveAvx512ForRsa`'s CPU checks return; `Runs` gives `MontProducts` at every
-width through `mont_products`.
+integers of any length. It assumes `Runs`, the entry guard,
+`IfmaCheckReturns`, and `LinuxBuild`, since the Montgomery routines' proofs
+are of the `x86_64-unknown-linux-gnu` build's object; `Runs` and `LinuxBuild`
+give `MontProducts` at every width through `mont_products`.
 
 `admin/prove` fails if a hand model's quote no longer matches the source, if
 the source names `Ops`, builds a `Masker`, or writes its `mask` outside the
