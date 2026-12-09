@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Print the routines whose proofs rerun when s2n-bignum routines change.
 
-usage: prove-fork-dependents FORK SUB ROUTINE...
+usage: prove-fork-dependents [--objects] FORK SUB ROUTINE...
 
 FORK is a copy of s2n-bignum, SUB its architecture directory (`x86` or `arm`),
 and each ROUTINE a changed one as `dir/name.S`, relative to `FORK/SUB`. Prints
 those and every routine whose proof composes theirs, directly or through
 others, one `dir/name.S` per line, sorted, and logs each one it adds to stderr.
+With `--objects`, prints instead those and each routine whose proof theirs load,
+for which the Makefile does not build the object code the loading proof reads.
 
 A proof composes another's theorem in either of two ways, and either suffices:
 the Makefile lists the other's `.native` among its prerequisites, or its
@@ -21,7 +23,7 @@ Loads from elsewhere are HOL Light's own library, which the fork cannot change.
 
 import re
 import sys
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 from pathlib import Path
 
 IMPORT = re.compile(r'\b(?:needs|loadt|loads)\s+"([^"]+)"')
@@ -32,8 +34,12 @@ class Error(Exception):
     pass
 
 
+# The routines whose proofs rerun, and those whose object code they read.
+Rerun = namedtuple("Rerun", "proofs objects")
+
+
 def dependents(fork, sub, changed):
-    """The routines of `changed` and all that compose them, as `dir/name`."""
+    """The `Rerun` of `changed`, `dir/name.S` routines, as sets of `dir/name`."""
     base = fork / sub
     routines = {
         f"{path.parent.name}/{path.stem}"
@@ -51,27 +57,35 @@ def dependents(fork, sub, changed):
             # has for two x25519 byte variants it never added, reruns nothing.
             needs[edge[1]].update(re.findall(r"(\S+)\.native\b", edge[2]))
 
-    reach_cache = {}
+    imports = {}
 
-    def reach(path):
-        # Every file a load of `path` runs, through any chain of loads.
-        if path in reach_cache:
-            return reach_cache[path]
-        reach_cache[path] = found = set()
-        for name in IMPORT.findall(path_text(fork / path)):
-            target = fork / name
-            if target.is_file():
-                found.add(name)
-                found |= reach(name)
-            elif name.split("/")[0] != name and (fork / name.split("/")[0]).is_dir():
-                raise Error(f"{path} loads {name}, which {fork.name} lacks")
+    def loads(path):
+        if path not in imports:
+            imports[path] = IMPORT.findall(path_text(fork / path))
+        return imports[path]
+
+    def reach(root):
+        # Every file a load of `root` runs, through any chain of loads.
+        found, pending = set(), [root]
+        while pending:
+            path = pending.pop()
+            for name in loads(path):
+                if (fork / name).is_file():
+                    if name not in found:
+                        found.add(name)
+                        pending.append(name)
+                elif "/" in name and (fork / name.split("/")[0]).is_dir():
+                    raise Error(f"{path} loads {name}, which {fork.name} lacks")
         return found
 
+    loaded = {}
     for routine in routines:
         name = routine.split("/")[1]
-        for loaded in reach(f"{sub}/proofs/{name}.ml"):
-            if m := re.fullmatch(rf"{re.escape(sub)}/proofs/([^/]+)\.ml", loaded):
-                needs[routine] |= by_name.get(m[1], set()) - {routine}
+        loaded[routine] = set()
+        for file in reach(f"{sub}/proofs/{name}.ml"):
+            if m := re.fullmatch(rf"{re.escape(sub)}/proofs/([^/]+)\.ml", file):
+                loaded[routine] |= by_name.get(m[1], set()) - {routine}
+        needs[routine] |= loaded[routine]
 
     users = defaultdict(set)
     for user, used in needs.items():
@@ -90,7 +104,10 @@ def dependents(fork, sub, changed):
         if routine not in closure:
             closure.add(routine)
             pending.extend(users[routine])
-    return closure
+    # A proof reads the object code of each routine proof it loads, which the
+    # Makefile builds only for the prerequisites it lists.
+    objects = closure.union(*(loaded[routine] for routine in closure))
+    return Rerun(closure, objects)
 
 
 def path_text(path):
@@ -103,19 +120,22 @@ def makefile_lines(path):
 
 
 def main(argv):
-    if len(argv) < 4:
+    if len(argv) < 4 or (argv[1] == "--objects" and len(argv) < 5):
         print(__doc__, file=sys.stderr)
         return 2
-    fork, sub, changed = Path(argv[1]), argv[2], argv[3:]
+    args = argv[1:]
+    objects = args[:1] == ["--objects"]
+    fork, sub, changed = Path(args[objects]), args[objects + 1], args[objects + 2 :]
     try:
-        closure = dependents(fork, sub, changed)
+        rerun = dependents(fork, sub, changed)
     except Error as error:
         print(f"admin/prove-fork-dependents: {error}", file=sys.stderr)
         return 1
     given = {routine[:-2] for routine in changed}
-    for routine in sorted(closure - given):
-        print(f"admin/prove-fork-dependents: {routine}.S also reruns: it composes a changed routine", file=sys.stderr)
-    for routine in sorted(closure):
+    if not objects:
+        for routine in sorted(rerun.proofs - given):
+            print(f"admin/prove-fork-dependents: {routine}.S also reruns: it composes a changed routine", file=sys.stderr)
+    for routine in sorted(rerun.objects if objects else rerun.proofs):
         print(f"{routine}.S")
     return 0
 

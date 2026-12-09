@@ -10,6 +10,10 @@ ROOT = Path(__file__).resolve().parent.parent
 DEPENDENTS = runpy.run_path(str(ROOT / "admin/prove-fork-dependents"))
 FORK = ROOT / "thirdparty/s2n-bignum"
 
+NEEDS_HELPER = 'needs "x86/proofs/helper.ml";;\n'
+NEEDS_ALONE = 'needs "x86/proofs/alone.ml";;\n'
+NEEDS_BASE = 'needs "x86/proofs/base.ml";;\n'
+
 MAKEFILE = """\
 %.correct: %.native ; run
 d/user.native: d/base.native
@@ -20,12 +24,18 @@ d/ghost.native: d/base.native
 
 
 def dependents(fork, sub, *changed):
-    return sorted(DEPENDENTS["dependents"](fork, sub, list(changed)))
+    return sorted(DEPENDENTS["dependents"](fork, sub, list(changed)).proofs)
+
+
+def objects(fork, sub, *changed):
+    return sorted(DEPENDENTS["dependents"](fork, sub, list(changed)).objects)
 
 
 class FixtureTests(unittest.TestCase):
     def setUp(self):
-        self.fork = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.fork = Path(work.name)
         self.write("x86/Makefile", MAKEFILE)
         for name in ("base", "other", "user", "wide", "top", "loader", "alone", "viahelper"):
             self.routine(name)
@@ -81,6 +91,19 @@ class FixtureTests(unittest.TestCase):
         with self.assertRaisesRegex(DEPENDENTS["Error"], "gone.ml"):
             dependents(self.fork, "x86", "d/alone.S")
 
+    def test_objects_include_loaded_proofs_the_makefile_does_not_build(self):
+        # `loader` loads `base` only by import, so its proof reads base's objects.
+        self.assertEqual(
+            objects(self.fork, "x86", "d/base.S"),
+            ["d/base", "d/loader", "d/top", "d/user", "d/wide"],
+        )
+        self.assertEqual(objects(self.fork, "x86", "d/loader.S"), ["d/base", "d/loader"])
+
+    def test_cycle_members_each_reach_the_whole_cycle(self):
+        self.write("x86/proofs/alone.ml", NEEDS_HELPER)
+        self.write("x86/proofs/helper.ml", NEEDS_ALONE + NEEDS_BASE)
+        self.assertIn("d/alone", dependents(self.fork, "x86", "d/base.S"))
+
     def test_import_cycle_terminates(self):
         self.write("x86/proofs/alone.ml", 'needs "x86/proofs/alone.ml";;\n')
         self.assertEqual(dependents(self.fork, "x86", "d/alone.S"), ["d/alone"])
@@ -103,6 +126,11 @@ class ForkTests(unittest.TestCase):
         self.assertIn(
             "p521/p521_jscalarmul_alt",
             dependents(FORK, "x86", "p521/bignum_mod_p521_9.S"),
+        )
+        # Its proof loads `bignum_mod_n521_9_alt`, which the Makefile never builds.
+        self.assertIn(
+            "p521/bignum_mod_n521_9_alt",
+            objects(FORK, "x86", "p521/bignum_mod_p521_9.S"),
         )
 
     def test_every_proof_resolves(self):

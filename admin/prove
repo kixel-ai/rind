@@ -801,7 +801,7 @@ hol_light() {
 # no routine of its name, such as the model's own files, runs nothing; a
 # changed routine with no proof fails.
 hol_light_fork() {
-    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src dependents targets=()
+    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src listed inputs objects built targets=()
     case $arch in
     x86_64) sub=x86 syntax='x86|x86_att' ;;
     aarch64) sub=arm syntax=arm ;;
@@ -824,8 +824,10 @@ hol_light_fork() {
     done < <(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md")
     ((${#targets[@]})) || return 0
     # Each routine whose proof composes a changed one's theorem reruns too.
-    dependents=$(admin/prove-fork-dependents "$fork" "$sub" "${targets[@]}") || return 1
-    mapfile -t targets <<<"$dependents"
+    listed=$(admin/prove-fork-dependents "$fork" "$sub" "${targets[@]}") || return 1
+    inputs=$(admin/prove-fork-dependents --objects "$fork" "$sub" "${targets[@]}") || return 1
+    mapfile -t targets <<<"$listed"
+    mapfile -t objects <<<"$inputs"
     copy=$dir/s2n-bignum-$arch
     rm -rf "$copy"
     cp -R "$fork" "$copy"
@@ -838,6 +840,14 @@ hol_light_fork() {
             mv "$file.new" "$file"
         fi
     done
+    # A proof reads the object code of each proof it loads, which its
+    # Makefile rule builds only for the prerequisites it lists. x86's proofs
+    # read each routine's Windows object too.
+    built=("${objects[@]/%.S/.o}")
+    if [[ $sub == x86 ]]; then
+        built+=("${objects[@]/%.S/.obj}")
+    fi
+    make -C "$copy/$sub" HOLLIGHT="$HOLLIGHT_DIR/hol.sh" "${built[@]}"
     make -C "$copy/$sub" HOLLIGHT="$HOLLIGHT_DIR/hol.sh" "${targets[@]/%.S/.correct}"
 }
 
