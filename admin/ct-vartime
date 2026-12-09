@@ -1380,25 +1380,6 @@ def secret_branches(insns):
     return found
 
 
-def fixture_insns(text):
-    insns = []
-    auto = 0
-    for line in text.strip().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if re.match(r"^[0-9a-fx]+:", line):
-            off, rest = line.split(":", 1)
-            off = int(off, 16)
-            rest = rest.strip()
-        else:
-            off, rest = auto, line
-            auto += 4
-        piece = rest.split(None, 1)
-        insns.append((off, piece[0], piece[1] if len(piece) > 1 else ""))
-    return insns
-
-
 def section_spans(objects, node):
     """Each function in section `node`, as (demangled name, instructions)."""
     labels = objects.labels.get(node, [])

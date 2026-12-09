@@ -158,7 +158,7 @@ for the 26-bit ones the ESP32-S3 runs, which they also check against HACL*'s whe
 builds; `low::generic::poly1305_32::finish_carries_far` takes every carry of the 26-bit limbs' final
 reduction, and `low::generic::poly1305_32::through_split` reruns those tests through Xtensa's sums in
 `u32` halves, which `split_matches_wide` and `add_s_split_matches_wide` compare with the `u64` ones. The
-AEAD vectors check the other Poly1305 implementations. `--cfg rind_limb="32"` selects the 26-bit one
+AEAD vectors check the other Poly1305 implementations. `--cfg rind_portable --cfg rind_limb="32"` selects the 26-bit one
 on x86_64: `just portable` runs the ChaCha20-Poly1305 and XChaCha20-Poly1305 Wycheproof and aws-lc-rs
 tests through it that way, and ctgrind's 32-bit limb run checks it, through HPKE's vectors among its
 library tests.

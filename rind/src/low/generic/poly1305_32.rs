@@ -17,7 +17,8 @@
 //! It adds, multiplies, shifts and masks, and branches on no secret: the final
 //! choice between `h` and `h - p` is a mask. Its time depends on no secret on
 //! a core whose 32x32->64-bit multiply takes the same time for every operand,
-//! as the ESP32-S3's does. Where that multiply ends early, is missing, or is
+//! which the ESP32-S3's is assumed to, since nobody documents its timing
+//! (PLATFORMS.md). Where that multiply ends early, is missing, or is
 //! a library call, `rind_mul16` (see build.rs) builds each limb product from
 //! 16-bit halves (`generic::mul16`): a 32-bit `mul` on the Cortex-M0, the same
 //! `mul` with bit 31 set on ARMv4T and ARMv5TE so the early-out takes its long
