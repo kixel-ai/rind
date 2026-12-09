@@ -468,7 +468,84 @@ private def rowFill (m : ℕ) (t : List ℕ) : List ℕ := ((List.range 8).foldl
 private def tableFill : List ℕ :=
   (List.range 256).foldl (fun t m => rowFill m t) (List.replicate 2048 0)
 
-private theorem tableFill_eq : tableFill = rejUniformTable := by decide +kernel
+/-- `rowStep` on the row alone, as its entries' own list. -/
+private def rowStepL (m : ℕ) (st : List ℕ × ℕ) (i : ℕ) : List ℕ × ℕ :=
+  if m.testBit i then (st.1.set st.2 i, st.2 + 1) else st
+
+/-- Mask `m`'s row on its own, starting from zeros. -/
+private def rowLocal (m : ℕ) : List ℕ := ((List.range 8).foldl (rowStepL m) (List.replicate 8 0, 0)).1
+
+/-- Each of `rowStepL`'s writes keeps the row's 8 entries, and the first `k`
+bits fill at most `k` of them. -/
+private theorem rowStepL_inv (m : ℕ) (B : List ℕ) (hB : B.length = 8) :
+    ∀ k, ((List.range k).foldl (rowStepL m) (B, 0)).1.length = 8 ∧
+      ((List.range k).foldl (rowStepL m) (B, 0)).2 ≤ k
+  | 0 => by simp [hB]
+  | k + 1 => by
+    obtain ⟨h1, h2⟩ := rowStepL_inv m B hB k
+    simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    generalize List.foldl (rowStepL m) (B, 0) (List.range k) = st at h1 h2 ⊢
+    obtain ⟨L, n⟩ := st
+    simp only at h1 h2
+    by_cases hb : m.testBit k
+    · simp only [rowStepL, hb, ite_true, List.length_set, h1]
+      exact ⟨trivial, by omega⟩
+    · simp only [rowStepL, hb, Bool.false_eq_true, ite_false, h1]
+      exact ⟨trivial, by omega⟩
+
+/-- Mask `m`'s inner loop over the table, with its row's entries `B` at `8 * m`,
+is `rowStepL` on `B` alone: each entry it writes lands in the row. -/
+private theorem rowStep_local (m : ℕ) (A B C : List ℕ) (hA : A.length = 8 * m) (hB : B.length = 8) :
+    ∀ k, k ≤ 8 → (List.range k).foldl (rowStep m) (A ++ B ++ C, 0) =
+        (A ++ ((List.range k).foldl (rowStepL m) (B, 0)).1 ++ C, ((List.range k).foldl (rowStepL m) (B, 0)).2)
+  | 0, _ => by simp
+  | k + 1, hk => by
+    have h3 := rowStep_local m A B C hA hB k (by omega)
+    obtain ⟨h1, h2⟩ := rowStepL_inv m B hB k
+    simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, h3]
+    generalize List.foldl (rowStepL m) (B, 0) (List.range k) = st at h1 h2 ⊢
+    obtain ⟨L, n⟩ := st
+    simp only at h1 h2
+    by_cases hb : m.testBit k
+    · simp only [rowStep, rowStepL, hb, ite_true]
+      rw [List.append_assoc, List.set_append_right _ _ (by omega), hA, Nat.add_sub_cancel_left,
+        List.set_append_left _ _ (by omega), List.append_assoc]
+    · simp only [rowStep, rowStepL, hb, Bool.false_eq_true, ite_false]
+
+private theorem rowLocal_length (m : ℕ) : (rowLocal m).length = 8 :=
+  (rowStepL_inv m (List.replicate 8 0) (by simp) 8).1
+
+private theorem rowFill_local (m : ℕ) (A C : List ℕ) (hA : A.length = 8 * m) :
+    rowFill m (A ++ List.replicate 8 0 ++ C) = A ++ rowLocal m ++ C := by
+  rw [rowFill, rowStep_local m A (List.replicate 8 0) C hA (by simp) 8 le_rfl]
+  rfl
+
+private theorem rows_length : ∀ k, ((List.range k).flatMap rowLocal).length = 8 * k
+  | 0 => by simp
+  | k + 1 => by
+    rw [List.range_succ, List.flatMap_append, List.length_append, rows_length k, List.flatMap_cons,
+      List.flatMap_nil, List.append_nil, rowLocal_length]
+    omega
+
+/-- The first `k` masks fill the table's first `k` rows and leave the rest zero. -/
+private theorem tableFill_rows : ∀ k, k ≤ 256 →
+    (List.range k).foldl (fun t m => rowFill m t) (List.replicate 2048 0) =
+      (List.range k).flatMap rowLocal ++ List.replicate (2048 - 8 * k) 0
+  | 0, _ => by simp only [List.range_zero, List.foldl_nil, List.flatMap_nil, List.nil_append, Nat.mul_zero,
+      Nat.sub_zero]
+  | k + 1, hk => by
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, tableFill_rows k (by omega),
+      show 2048 - 8 * k = 8 + (2048 - 8 * (k + 1)) by omega, List.replicate_add, ← List.append_assoc,
+      rowFill_local k _ _ (rows_length k), List.flatMap_append]
+    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc]
+
+/-- The rows, each built on its own, are s2n-bignum's table: a check on 256 rows
+of 8 entries rather than on 2048 writes into the whole table. -/
+private theorem tableRows_eq : (List.range 256).flatMap rowLocal = rejUniformTable := by decide +kernel
+
+private theorem tableFill_eq : tableFill = rejUniformTable := by
+  rw [tableFill, tableFill_rows 256 le_rfl, tableRows_eq, show 2048 - 8 * 256 = 0 from rfl,
+    List.replicate_zero, List.append_nil]
 
 /-- A row's first `k` bits fill at most `k` entries and keep the table's length. -/
 private theorem rowStep_le (m : ℕ) (L : List ℕ) : ∀ k, ((List.range k).foldl (rowStep m) (L, 0)).2 ≤ k ∧
