@@ -28,4 +28,5 @@ Decided with the maintainer on 2026-12-07 (`/quest-plan`): ✅ one hand model of
 
 ## Related
 
+- [A native Windows host runs the Lean proof chain](/quest/m0/windows-prove-lean.md) - when it lands, delete this quest's `## Hosts`, a stopgap
 - [ML-DSA's proofs hold without loop bounds](/quest/m1/tls-pq-proofs/mldsa-loops.md) - the other half of ML-DSA verification's `?`
