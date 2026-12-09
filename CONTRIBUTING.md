@@ -58,7 +58,8 @@ constant-time, structure, Python, Dart, OpenSSL, and patch modules among
 them. The full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one
 module over the diff. Each runs three modules at a time (`sh/dispatch.sh` lists
 the `CHECK_*` variables that change that); the
-scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools).
+scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
+including scoped Lean builds for proof development.
 
 Both build their tests under the `test-fast` profile in `Cargo.toml`, a lightly
 optimized dev build with assertions and overflow checks on, since the slowest

@@ -487,6 +487,15 @@ x86_64 Linux CPU with AVX2, so it names them as not run and exits nonzero, and
 it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
 
+On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
+only those modules and what they import. It regenerates and checks the
+translations those imports reach, as `admin/lean-translations` selects them.
+A module whose imports reach only committed `Rind` modules, such as
+`Rind.X86_64.Simd` or the assembly proofs over `RindIsa`, selects none.
+Copy guards run only for selected architectures.
+Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
+and the rest of the proof suite.
+
 ## Scheduled workflows
 
 The heavy suites run weekly on GitHub's hosted runners: `fuzz`, `ctgrind`,
