@@ -1,4 +1,4 @@
-# [S] `just check`'s ledger module passes on Windows
+# [S] Just check's ledger module passes on Windows
 
 ## Goal
 
