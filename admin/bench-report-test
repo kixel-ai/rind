@@ -474,6 +474,14 @@ class Verified(unittest.TestCase):
                     self.assertEqual(br.proof_for(table, "rind", row, h) is not None, earns)
 
 
+    def test_p521_has_no_tick_until_measured_since_its_proof(self):
+        table = br.load_verified()
+        for arch in ["x86_64", "aarch64"]:
+            h = {"cpu": {"arch": arch}, "os": "Linux", "rind_cpu": {"cpuid": {}}}
+            for row in ["p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]:
+                with self.subTest(arch=arch, row=row):
+                    self.assertIsNone(br.proof_for(table, "rind", row, h))
+
 class Gaps(unittest.TestCase):
     def setUp(self):
         # X25519 is 1.5x ring's on nixos, and SHA-256 at 64 B 1.25x ring's on

@@ -101,7 +101,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
@@ -1866,6 +1866,74 @@ writes for aarch64:
   that point, or a fault unless that is a finite point on the curve;
 - `p384_shared_secret`: the secret's bytes are those.
 
+P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
+s2n-bignum's routines, in `Rind/X86_64/P521.lean`, which `admin/prove` also
+writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
+`Rind/<Arch>/NistKeys.lean`'s conversion of its Jacobian result to affine
+coordinates:
+
+- `p521_agree`: a peer key is refused unless it is a 133-byte uncompressed
+  point whose coordinates are below p and on the curve, and otherwise the
+  secret is the 66 big-endian bytes of the x-coordinate of the scalar times
+  that point, or a fault unless that is a finite point on the curve;
+- `p521_shared_secret`: the secret's bytes are those.
+
+P-521's key generation on x86_64 and aarch64, in `Rind/X86_64/P521Keygen.lean`
+and, from PKCS#8 and SEC 1, `Rind/X86_64/P521KeyLoad.lean`, which
+`admin/prove` also writes for aarch64:
+
+- `p521_generate`: the key's scalar is the leftmost 521 bits of the first of
+  up to 64 66-byte draws from the system source that, so read, are in [1, n),
+  as RFC 6979's `bits2int` reads them, and generation is refused if a draw
+  fails first or none is;
+- `p521_from_scalar`: a scalar that is not 66 bytes is refused, so is one
+  outside [1, n), and otherwise the key's scalar is the scalar;
+- `p521_from_pkcs8`, `p521_from_sec1`: P-256's, at P-521;
+- `p521_public_key`: a key's public key is the X9.62 uncompressed encoding of
+  its scalar times G.
+
+rind computes P-521's k·G with its own comb in Rust, P-384's layout: 105
+Booth-recoded 5-bit windows added from 27 tables of 1 to 16 times 2^(20j)·G,
+with five doublings between the four teeth, by s2n-bignum's `p521_jmixadd`
+and `p521_jdouble` on reduced Jacobian coordinates. `Rind/P521Comb.lean`
+proves the windows' digits sum to the scalar and that no mixed addition meets
+the equal points `p521_jmixadd` excludes, for a scalar below n: the top
+window's digit is at most 2, so an equal accumulator would need a scalar of
+2^522 - n. `Rind/X86_64/P521Table.lean` has the kernel check the translated
+tables against G. The draws are modelled in `Rind/X86_64/P521Dispatch.lean`,
+above the translated `PrivateKey::from_draw`, which keeps a draw's leftmost
+521 bits, and the table lookup is rind's AVX2, SSE2, or NEON select, which
+each target's `Rind/<Arch>/P521Select.lean` states under `Runs`.
+
+P-521 ECDSA with SHA-512 and fixed-length signatures on x86_64 and aarch64,
+from the signature API's `ecdsa::KeyPair` and `ecdsa::PublicKey` to
+s2n-bignum's routines, in `Rind/X86_64/P521Signature.lean` over
+`Rind/X86_64/P521Ecdsa.lean`, which `admin/prove` also writes for aarch64,
+over the comb above for k·G and each target's `Rind/<Arch>/P521KeyCheck.lean`:
+P-521 has no uncompressed fast path either. The theorems are P-384's, with
+66-byte scalars, 133-byte points, 132-byte signatures, and the message's
+SHA-512 (`sha512E`), whose 64 bytes ECDSA reads whole:
+`p521_ecdsa_generate`, `p521_ecdsa_from_scalar_and_public_key`,
+`p521_ecdsa_sign`, `p521_ecdsa_key_pair_public_key`,
+`p521_ecdsa_from_uncompressed`, `p521_ecdsa_key_pair_verify`, and
+`p521_ecdsa_from_uncompressed_asn1`, which
+`Rind/X86_64/EcdsaPublicKey.lean`'s `p521_ecdsa_public_key_new` and
+`p521_ecdsa_public_key_new_asn1` extend to every point form over
+`P521.decompress`, SEC 1's decompression, whose root is the right side to
+the 2^519 that `FieldElement::sqrt_candidate`'s 519 squarings compute.
+`ecdsaP521Sign` and `ecdsaP521Verifies` in
+`Rind/Nist.lean` are `Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-521's p, n, and
+G. Verification's twin multiplication, `JacobianPoint::public_twin_multiply`,
+reads a 522-digit width-5 NAF of e/s, whose multiples of G come from the
+comb's first table, and a width-5 or, once a key's cache of 17Q to 31Q is
+built, width-6 NAF of r/s over Q's odd multiples, which `p521_jadd` and
+`JacobianPoint::public_batch_as_affine` build; `Rind/P521Multiples.lean`
+proves every finite point on the curve has order n, so those multiples are
+distinct and finite. The proof works in Mathlib's group of points, where the
+sum is e/s·G + r/s·Q, and each term is added by `public_add_affine`, which
+`Rind/X86_64/P521Msm.lean` proves for any points. The theorems assume
+`Drbg`, `Fills`, `Held`, and P-521's `Cached`, its keys' caches.
+
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
 
@@ -2313,8 +2381,8 @@ assuming its `getrandom::fill` returns, and state `Sampled`, which
 range. The translation's system source gives the same draw from every state,
 so those theorems cannot show a refused draw followed by one in range;
 `random_from`'s theorem covers that for any source. On x86_64, ristretto255's suite
-takes `MulAvx2` and `MsmRuns`. P521-SHA512 waits on
-[P-521 is proven](/quest/m4/verified/p521.md).
+takes `MulAvx2` and `MsmRuns`. P521-SHA512 is
+[its own quest](/quest/m4/verified/oprf-p521.md).
 [RFC 9497](https://www.rfc-editor.org/rfc/rfc9497)
 
 FROST is proven over any group meeting `Rind/X86_64/FrostGroup.lean`'s `Lawful`
@@ -4176,6 +4244,9 @@ beyond Lean's own.
   through `sum_passes`'s
   passes, each returning the sum in affine coordinates or `None` at infinity.
   P-521's file also proves its point operations over s2n-bignum's routines.
+  `Rind/<Arch>/NistKeys.lean` proves that P-521's `JacobianPoint::as_affine`
+  returns the reduced affine coordinates of a finite point and `(0, 0)` at
+  infinity.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
   P-256 agreement and key generation proofs, on both targets.
@@ -4199,11 +4270,14 @@ beyond Lean's own.
 - `Rind/X86_64/P384Ecdsa.lean` and `Rind/X86_64/P384Signature.lean`, on both
   targets, over `Rind/<Arch>/P384KeyCheck.lean`, one per target: the same for
   P-384 with SHA-384.
+- `Rind/X86_64/P521Ecdsa.lean` and `Rind/X86_64/P521Signature.lean`, on both
+  targets, over `Rind/<Arch>/P521KeyCheck.lean`, one per target: the same for
+  P-521 with SHA-512.
 - `Rind/X86_64/KeyLoad.lean`, on both targets: P-256 and P-384 PKCS#8 and
   SEC 1 key loading for the agreement and signature APIs, over
   `Rind/Der/Keys.lean`'s decoders.
 - `Rind/X86_64/EcdsaPublicKey.lean`, on both targets: the signature API's
-  P-256 and P-384 `ecdsa::PublicKey::new` of every SEC 1 point form, over
+  P-256, P-384, and P-521 `ecdsa::PublicKey::new` of every SEC 1 point form, over
   `sec1::hybrid` and each curve's `PublicKey::decompress`.
 
 ## Trust base
