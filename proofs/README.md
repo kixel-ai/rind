@@ -87,7 +87,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
 | the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`; `admin/prove lean` checks that rind's Linux build emits the modeled bytes |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
-| rind's own HOL Light proofs of its assembly | `Armv7/AesHw`, `Armv7/AesNeon`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly | `Armv7/AesHw`, `Armv7/AesNeon`, `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
@@ -4498,9 +4498,11 @@ the Rust wrapper's C call to the modeled AAPCS argument registers and the
 entry of the routine whose bytes the proof asserts. It checks memory against
 the declared argument and callee stack regions and checks the register frame
 against the AAPCS. When a wrapper narrows the return word, the theorem must
-bound the word before the narrowing. The prefix comparison retains a
-32-bit bound on the length passed to the routine because Lean can model
-slices with a wider host `usize`.
+bound the word before the narrowing. The prefix comparison's axiom keeps
+the theorem's premise that the length fits the 32-bit argument register,
+since Lean's `usize` is 64 bits wide; `Rind/Armv7/CtEqual.lean` states it
+as a hypothesis of `ct_compare_bytes_spec` and `ct_equal_spec`, which each
+caller discharges from its tag's length of at most 16 bytes.
 
 The upstream s2n-bignum rules rely on the following.
 

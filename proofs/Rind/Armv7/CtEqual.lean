@@ -36,12 +36,18 @@ theorem ct_compare_16_spec (a b : Std.Array U8 16#usize) :
   intro r hr
   rwa [leNat_eq (by simp)] at hr
 
-/-- The prefix contract still trusts that the length fits in the AArch32
-argument register. The generated contract makes that bound explicit. -/
+/-- The prefix comparison returns zero precisely when the slices agree up to
+the shorter one's length. That length must fit the AArch32 argument register:
+every armv7 slice's does, but Lean's `usize` is 64 bits wide, so callers
+discharge the bound. -/
 @[step]
-axiom ct_compare_bytes_spec (a b : Slice U8) :
+theorem ct_compare_bytes_spec (a b : Slice U8) (hn : min a.length b.length < 2 ^ 32) :
     low.arm.cpu.ct_compare_bytes a b ⦃ r =>
-      (r.val = 0 ↔ a.val.take (min a.length b.length) = b.val.take (min a.length b.length)) ⦄
+      (r.val = 0 ↔ a.val.take (min a.length b.length) = b.val.take (min a.length b.length)) ⦄ := by
+  apply WP.spec_mono (ct_compare_bytes_spec_generated a b hn)
+  intro r hr
+  rwa [leNat_eq (a := a.val.take (min a.length b.length)) (b := b.val.take (min a.length b.length))
+    (by simp only [List.length_take, Slice.length]; omega)] at hr
 
 theorem ct_equal_diff (d : Usize) (p : Prop) [Decidable p] (hd : d.val = 0 ↔ p) :
     decide (d = 0#usize) = decide p := by
@@ -50,8 +56,10 @@ theorem ct_equal_diff (d : Usize) (p : Prop) [Decidable p] (hd : d.val = 0 ↔ p
   · intro h; rw [h]; rfl
   · intro h; scalar_tac
 
-/-- `ct_equal` returns whether its slices are equal. -/
-theorem ct_equal_spec (h : low.entry.Entry.assert_held = ok ()) (x y : Slice U8) :
+/-- `ct_equal` returns whether its slices are equal, for a length that fits
+the AArch32 argument register, as `ct_compare_bytes_spec` needs. -/
+theorem ct_equal_spec (h : low.entry.Entry.assert_held = ok ()) (x y : Slice U8)
+    (hn : x.length < 2 ^ 32) :
     low.generic.ct_equal.ct_equal x y ⦃ b => b = decide (x.val = y.val) ⦄ := by
   unfold low.generic.ct_equal.ct_equal
   rw [h, bind_ok]
@@ -66,6 +74,7 @@ theorem ct_equal_spec (h : low.entry.Entry.assert_held = ok ()) (x y : Slice U8)
       intro r hr
       rw [hr, ← hl, Nat.min_self, List.take_of_length_le (by simp [Slice.length]),
         List.take_of_length_le (by simp [Slice.length, hl])]
+    have hmin : min x.length y.length < 2 ^ 32 := by rw [← hl, Nat.min_self]; exact hn
     step as ⟨r⟩
     step as ⟨r1⟩
     split
@@ -77,11 +86,11 @@ theorem ct_equal_spec (h : low.entry.Entry.assert_held = ok ()) (x y : Slice U8)
         obtain ⟨hb, -⟩ := hb1
         apply ct_equal_diff
         rw [hd, ha, hb]
-      · step as ⟨c, hc⟩
+      · step with ct_compare_bytes_spec x y hmin as ⟨c, hc⟩
         apply ct_equal_diff
         rw [← hbytes c hc]
         rw [core.convert.num.FromUsizeU8.from_val_eq]
-    · step as ⟨c, hc⟩
+    · step with ct_compare_bytes_spec x y hmin as ⟨c, hc⟩
       apply ct_equal_diff
       rw [← hbytes c hc]
       rw [core.convert.num.FromUsizeU8.from_val_eq]
