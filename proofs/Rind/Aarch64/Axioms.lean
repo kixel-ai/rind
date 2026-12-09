@@ -136,7 +136,7 @@ So are the three that VG's AES-GCM routines for AES-192 are, in
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states. The concrete no-SHA3 API proofs
-discharge them with the ML-KEM arithmetic contracts above.
+discharge them with the ML-KEM contracts above.
 ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
 routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
 `IsSet`; its key pair API also on the entry guard and `ReuseCache::new`
@@ -5536,6 +5536,7 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_encaps_spec,
  MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
  MlKemRoutines.mlkem_basemul_k4_axiom,
@@ -5573,6 +5574,7 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_reduce_axiom] -/
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
 #guard_msgs in
 #print axioms XWingNoSha3.decapsulate

@@ -2793,8 +2793,12 @@ exports and reparses the public key, including the ML-KEM modulus check.
 Decapsulation exports and reparses the ciphertext and covers implicit
 rejection and small-order X25519 shares. Key generation and public-key
 parsing inherit the assumption that each of their nine FIPS 203 SampleNTT
-calls finishes. Encapsulation reuses the parsed matrix, and decapsulation
-reuses the loaded key's matrix. Seed import uses the same expansion as key
+calls finishes. The ML-KEM keys' invariants (`EkAs`, `DecapAs`) hold the
+encapsulation key's bytes and that assumption rather than its decoded form
+(`EkHas`), so the proofs cover a matrix reused or sampled again; the linked
+encapsulation theorem thereby states pyca/verified-garbage's encapsulation
+path too and carries `vg_mlkem768_encaps`'s axiom, which this tier never
+runs. Seed import uses the same expansion as key
 generation. Export reads a separate presence flag, so an all-zero seed is
 preserved too. TLS's `X25519MLKEM768` uses its own combiner.
 

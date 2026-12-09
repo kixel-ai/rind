@@ -19,11 +19,10 @@ namespace rind.aarch64.XWingNoSha3
 open XWing (arr arr_toList vec_eq KeyAs EncapsAs)
 open MlKemCoding (toVec)
 open MlKemSample (toVec_congr)
-open MlKemLayout (noVgKeyPair)
-open MlKemKem (seedD seedZ NoVgEncaps)
-open MlKemKeygen (EkHolds kgG)
-open MlKemDecapKey (DkHolds dkEk)
-open MlKemApi (alg params base base_set params_set)
+open MlKemKem (seedD seedZ NoVgEncaps EkHas)
+open MlKemKeygen (kgG)
+open MlKemDecapKey (DkHolds dkEk keygen_dkEk)
+open MlKemApi (alg params base base_set params_set VgKeyPairChecks)
 
 /-- This CPU's SHA-3 feature check returns no token. -/
 def NoSha3 : Prop := low.aarch64.cpu.HaveSha3.check = ok none
@@ -34,6 +33,12 @@ theorem noVgEncaps_of_noSha3 (h : NoSha3) : NoVgEncaps .ML_KEM_768 := by
   intro _
   have h' : low.aarch64.cpu.HaveSha3.check = ok none := h
   simp [low.aarch64.mlkem768_vg.Encaps.check, h', core.option.Option.map]
+
+/-- aarch64's check for VG's key generation returns, finding no token. -/
+theorem vgKeyPairChecks : VgKeyPairChecks .ML_KEM_768 := fun _ => by
+  unfold mid.mlkem.vg_key_pair
+  simp only [(base_set _).K, bind_ok]
+  exact ⟨none, rfl⟩
 
 /-- The ML-KEM-768 methods that `mid::xwing` calls. -/
 @[reducible] def mlkem : mid.xwing.MlKem768 where
@@ -51,13 +56,6 @@ theorem noVgEncaps_of_noSha3 (h : NoSha3) : NoVgEncaps .ML_KEM_768 := by
 
 abbrev xwing := high.kem.xwing mlkem
 
-/-- The generated ML-KEM key holds both halves of the FIPS 203 key pair. -/
-def DecapAs (key : mlkem.DecapKey) (E : 𝔹 1184) (D : 𝔹 2400) : Prop :=
-  DkHolds .ML_KEM_768 key D ∧ dkEk .ML_KEM_768 D = E
-
-/-- The ML-KEM-768 encapsulation key holds `E` with its decoded form. -/
-abbrev EkAs (ek : mlkem.EncapKey) (E : 𝔹 1184) : Prop := EkHolds .ML_KEM_768 ek E
-
 /-- Each of key generation's nine SampleNTT calls finishes. -/
 def KeygenHalts (d : 𝔹 32) : Prop :=
   ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
@@ -67,6 +65,38 @@ def KeygenHalts (d : 𝔹 32) : Prop :=
 def ParseHalts (E : 𝔹 1184) : Prop :=
   ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
     Halts (Vector.append (Vector.append (slice E 1152 32) #v[(i : Byte)]) #v[(j : Byte)]).toList
+
+/-- The ML-KEM key holds the FIPS 203 decapsulation key `D`, which passes
+FIPS 203's input check and holds the encapsulation key `E`, whose matrix
+`SampleNTT` finishes sampling, so decapsulation needs no decoded form. -/
+def DecapAs (key : mlkem.DecapKey) (E : 𝔹 1184) (D : 𝔹 2400) : Prop :=
+  DkHolds .ML_KEM_768 key D ∧ dkEk .ML_KEM_768 D = E ∧ Decaps.KeyCheck .ML_KEM_768 D = true ∧ ParseHalts E
+
+/-- The ML-KEM-768 encapsulation key holds `E`, whose matrix `SampleNTT`
+finishes sampling, so encapsulation needs no decoded form. -/
+def EkAs (ek : mlkem.EncapKey) (E : 𝔹 1184) : Prop := EkHas .ML_KEM_768 ek E ∧ ParseHalts E
+
+/-- Key generation's `ρ`, from which it samples the matrix, is its
+encapsulation key's last 32 bytes, so the matrix parsing that key samples is
+the one key generation sampled. -/
+private theorem keygen_parseHalts (d z : 𝔹 32) (hH : KeygenHalts d) :
+    ParseHalts (KeyGen_internal .ML_KEM_768 d z).1 := by
+  have hfst : (KeyGen_internal .ML_KEM_768 d z).1 = (K_PKE.KeyGen .ML_KEM_768 d).1 := rfl
+  have heq := (MlKemKeygen.keygen_eq .ML_KEM_768 d).1
+  set L := MlKemKeygen.enc12 (k .ML_KEM_768)
+    (MlKemKeygen.kgT .ML_KEM_768 (kgG .ML_KEM_768 d).1 (kgG .ML_KEM_768 d).2)
+  have hL : L.length = 1152 := by
+    have hlen := congrArg List.length heq
+    rw [List.length_append, Vector.length_toList, Vector.length_toList] at hlen
+    change 384 * 3 + 32 = L.length + 32 at hlen
+    omega
+  have hρ : slice (KeyGen_internal .ML_KEM_768 d z).1 1152 32 = (kgG .ML_KEM_768 d).1 := by
+    apply vec_eq
+    rw [XWing.slice_toList, hfst, heq, List.drop_append_of_le_length (by omega)]
+    simp [hL]
+  intro i hi j hj
+  rw [hρ]
+  exact hH j hj i hi
 
 private theorem seedD_eq (seed : Std.Array U8 64#usize) : seedD seed = slice (arr seed) 0 32 := by
   apply vec_eq
@@ -80,9 +110,10 @@ private theorem keygen_holds (h3 : RunsSha3) (seed : Std.Array U8 64#usize) (hH 
     XWing.KeygenHolds mlkem DecapAs seed := by
   unfold XWing.KeygenHolds
   rw [← seedD_eq, ← seedZ_eq]
-  apply WP.spec_mono (MlKemApi.keygen_internal_fips trivial h3 .ML_KEM_768 (fun _ => noVgKeyPair) seed hH)
+  apply WP.spec_mono (MlKemApi.keygen_internal_fips trivial h3 .ML_KEM_768 vgKeyPairChecks seed hH)
   intro key hk
-  exact ⟨hk, (MlKemApi.keygen_dkEk .ML_KEM_768 (seedD seed) (seedZ seed)).1⟩
+  obtain ⟨hek, hc⟩ := keygen_dkEk .ML_KEM_768 (seedD seed) (seedZ seed)
+  exact ⟨hk, hek, hc, keygen_parseHalts _ _ hH⟩
 
 private theorem expanded_keygen_holds (h3 : RunsSha3) (sk : 𝔹 32)
     (hH : KeygenHalts (slice (expanded sk) 0 32)) (seed : Std.Array U8 64#usize)
@@ -93,29 +124,16 @@ private theorem expanded_keygen_holds (h3 : RunsSha3) (sk : 𝔹 32)
   apply vec_eq
   simp [XWing.slice_toList, List.take_take]
 
-/-- Where VG does not encapsulate, `encapsulation_key` clones the key's
-encapsulation key with its decoded form. -/
-private theorem encapsulation_key_holds (h : Runs) (hvg : NoVgEncaps .ML_KEM_768)
-    (key : mlkem.DecapKey) (E : 𝔹 1184) (he : EkAs key.ek_pke E) :
-    mlkem.encapsulation_key key ⦃ ek => EkAs ek E ⦄ := by
-  obtain ⟨hb, hh, hs, D, hD, hDE⟩ := he
-  change mid.mlkem.DecapKey.encapsulation_key (params .ML_KEM_768) key ⦃ _ => _ ⦄
-  unfold mid.mlkem.DecapKey.encapsulation_key
-  step with new_public_spec h
-  simp only [MlKemKem.vg_encaps_none .ML_KEM_768 hvg _ (params_set .ML_KEM_768), bind_ok,
-    mid.mlkem.EncapKey.Insts.CoreCloneClone.clone, (params_set .ML_KEM_768).ek.clone, hD,
-    core.option.Option.Insts.CoreCloneClone.clone, alloc.boxed.CloneBox.clone,
-    MlKemKem.decoded_clone .ML_KEM_768 _ (params_set .ML_KEM_768)]
-  exact (WP.spec_ok _).2 ⟨hb, hh, hs, D, rfl, hDE⟩
-
 private theorem public_holds (h : Runs) (hvg : NoVgEncaps .ML_KEM_768) : XWing.PublicHolds mlkem DecapAs EkAs := by
   constructor
-  · intro dk E D hd
-    apply encapsulation_key_holds h hvg dk E
-    rw [← hd.2]
-    exact hd.1.ek
+  · intro dk E D ⟨hd, hE, _, hH⟩
+    rw [← hE] at hH ⊢
+    apply WP.spec_mono (MlKemApi.encapsulation_key_has h .ML_KEM_768 hvg.checks (params .ML_KEM_768)
+      (params_set .ML_KEM_768) dk _ hd.ek)
+    intro ek he
+    exact ⟨he, hH⟩
   · intro ek E he
-    exact (WP.spec_ok _).2 he.bytes
+    exact (WP.spec_ok _).2 he.1.bytes
 
 private theorem from_bytes_holds (h : Runs) (h3 : RunsSha3) (hvg : NoVgEncaps .ML_KEM_768)
     (bytes : Std.Array U8 1184#usize) (hH : ParseHalts (arr bytes)) :
@@ -124,19 +142,17 @@ private theorem from_bytes_holds (h : Runs) (h3 : RunsSha3) (hvg : NoVgEncaps .M
   change mid.mlkem.EncapKey.from_bytes (params .ML_KEM_768) bytes ⦃ _ => _ ⦄
   unfold mid.mlkem.EncapKey.from_bytes
   step with new_public_spec h
-  apply WP.spec_mono (MlKemKem.parse_mitigated_fips trivial h3 .ML_KEM_768 hvg _ (base_set .ML_KEM_768) bytes hH)
+  apply WP.spec_mono (MlKemKem.parse_rind_fips trivial h3 .ML_KEM_768 _ (base_set .ML_KEM_768)
+    (MlKemKem.vg_encaps_none .ML_KEM_768 hvg _ (base_set .ML_KEM_768)) bytes hH)
   intro r hr
-  cases r <;> exact hr
+  cases r with
+  | Ok ek => exact ⟨hr.1, MlKemKem.EkHolds.has hr.2, hH⟩
+  | Err e => exact hr
 
 private theorem encaps_holds (h3 : RunsSha3) (hvg : NoVgEncaps .ML_KEM_768) (E : 𝔹 1184) (m : mid.mlkem.Message) :
     XWing.EncapsHolds mlkem EkAs E m := by
-  intro ek he
-  have hdecoded : ek.decoded ≠ none := by
-    obtain ⟨_, _, _, D, hD, _⟩ := he
-    rw [hD]
-    exact Option.some_ne_none _
-  apply WP.spec_mono (MlKemApi.encaps_internal_fips trivial h3 .ML_KEM_768 hvg ek E
-    (MlKemApi.EkHolds.has he) (fun hn => (hdecoded hn).elim) m)
+  intro ek ⟨he, hH⟩
+  apply WP.spec_mono (MlKemApi.encaps_internal_fips trivial h3 .ML_KEM_768 hvg.checks ek E he (fun _ => hH) m)
   rintro ⟨ss, c⟩ ⟨hss, hc⟩
   refine ⟨hss, ?_⟩
   apply WP.spec_mono (MlKemApi.ciphertext_as_ref_spec .ML_KEM_768 c)
@@ -154,18 +170,19 @@ private theorem ciphertext_holds : XWing.CiphertextHolds mlkem (fun c C => arr c
 
 private theorem decaps_holds (h : Runs) (h3 : RunsSha3) :
     XWing.DecapsHolds mlkem DecapAs (fun c C => arr c = C) := by
-  intro dk E D c C hdk hc
-  obtain ⟨hd, hb, _, _, dec, hdec, hmat⟩ := hdk.1
+  intro dk E D c C ⟨hd, hE, hk, hH⟩ hc
   change mid.mlkem.DecapKey.decaps (params .ML_KEM_768) dk c ⦃ _ => _ ⦄
   unfold mid.mlkem.DecapKey.decaps
   step with new_secret_spec h
   rw [MlKemApi.params_decaps]
-  apply WP.spec_mono (MlKemKem.decaps_mitigated_fips trivial h3 .ML_KEM_768 _ (base_set .ML_KEM_768) dk dec hdec
-    (by rw [hb]; exact hmat) c)
+  rw [← hE] at hH
+  apply WP.spec_mono (MlKemDecapKey.decaps_parsed_fips trivial h3 .ML_KEM_768 _ (base_set .ML_KEM_768) dk
+    (fun _ => MlKemApi.vg_key_pair_checks .ML_KEM_768 vgKeyPairChecks) D hk hd (fun _ => hH) c)
   intro ss hss
   change toVec 1088 c.val c.property = C at hc
   subst hc
-  rw [hd] at hss
+  unfold Decaps at hss
+  simp only [hk, ite_true, Option.some.injEq] at hss
   exact hss
 
 variable {o : Option low.aarch64.curve25519_ifma.Curve25519Ifma}
@@ -199,8 +216,7 @@ theorem from_seed (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o) (hcpu : NoSha3)
   rw [hs]
   exact hH hl
 
-/-- Importing a public key checks length and the ML-KEM modulus, and keeps
-the decoded key for encapsulation. -/
+/-- Importing a public key checks length and the ML-KEM modulus. -/
 theorem parse_encapsulation_key (h : Runs) (h3 : RunsSha3) (hcpu : NoSha3) (input : Slice U8)
     (hH : ∀ hl : input.length = 1216, ParseHalts (slice (toVec 1216 input.val hl) 0 1184)) :
     high.kem.EncapsulationKey.new xwing input ⦃ r =>
