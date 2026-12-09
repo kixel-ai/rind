@@ -801,14 +801,17 @@ opaque low.aarch64.mlkem.mlkem_compress_d10
 opaque low.aarch64.mlkem.mlkem_compress_d11
   : Array Std.U8 352#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 352#usize)
 
-/-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
-whose contracts `Rind.Aarch64.VgMlKem` states. -/
+/-! The constructor call in `Encaps::check`, a hand model of a closure call
+Aeneas leaves external, not a VG routine. -/
 
 /-- The tuple-struct constructor passed to `Option::map` by `Encaps::check`. -/
 def P.Insts.CoreOpsFunctionFnOnceTupleHaveSha3Encaps.call_once
     (f : low.aarch64.cpu.HaveSha3 → Result low.aarch64.mlkem768_vg.Encaps)
     (token : low.aarch64.cpu.HaveSha3) : Result low.aarch64.mlkem768_vg.Encaps :=
   f token
+
+/-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
+whose contracts `Rind.Aarch64.VgMlKem` states. -/
 
 /-- VG's key generation and decapsulation, which never run on aarch64: the
 token proving they do is an empty enum, which `check` never returns. -/
