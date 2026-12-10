@@ -1544,25 +1544,13 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_spec_generated,
  bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_spec_generated,
- bignum_modinv_spec_generated,
- bignum_modsub_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p256_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_same_x_spec_generated,
- p256_montjmixadd_unequal_spec_generated,
- p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec_generated] -/
+ bignum_tomont_p256_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.public_key_new
 
@@ -1571,25 +1559,13 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_spec_generated,
  bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_spec_generated,
- bignum_modinv_spec_generated,
- bignum_modsub_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p256_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_same_x_spec_generated,
- p256_montjmixadd_unequal_spec_generated,
- p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec_generated] -/
+ bignum_tomont_p256_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.vss_new
 
@@ -1603,20 +1579,16 @@ A change here is a change to the trust base.
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
  bignum_modadd_spec_generated,
- bignum_modinv_spec_generated,
- bignum_modsub_spec_generated,
  bignum_montmul_p256_spec_generated,
  bignum_montmul_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_montjadd_spec_generated,
  p256_montjdouble_spec_generated,
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
- p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec_generated] -/
+ p256_scalarmulbase_spec] -/
 #guard_msgs in
 #print axioms FrostP256.from_scalar
 
@@ -1625,25 +1597,13 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_spec_generated,
  bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_spec_generated,
- bignum_modinv_spec_generated,
- bignum_modsub_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p256_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_same_x_spec_generated,
- p256_montjmixadd_unequal_spec_generated,
- p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec_generated] -/
+ bignum_tomont_p256_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.commitments_new
 
@@ -1652,25 +1612,13 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_spec_generated,
  bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_spec_generated,
- bignum_modinv_spec_generated,
- bignum_modsub_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p256_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_same_x_spec_generated,
- p256_montjmixadd_unequal_spec_generated,
- p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec_generated] -/
+ bignum_tomont_p256_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.share_new
 
@@ -1858,21 +1806,11 @@ A change here is a change to the trust base.
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
  bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_spec_generated,
- bignum_modsub_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_aligned_spec,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ bignum_sub_p25519_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.public_key_new
 
@@ -1883,21 +1821,11 @@ A change here is a change to the trust base.
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
  bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_spec_generated,
- bignum_modsub_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_aligned_spec,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ bignum_sub_p25519_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.vss_new
 
@@ -1909,20 +1837,15 @@ A change here is a change to the trust base.
  bignum_eq_spec_generated,
  bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_spec_generated,
- bignum_modsub_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
- compress_aligned_spec,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ edwards25519_scalarmulbase_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.from_scalar
 
@@ -1933,21 +1856,11 @@ A change here is a change to the trust base.
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
  bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_spec_generated,
- bignum_modsub_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_aligned_spec,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ bignum_sub_p25519_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.commitments_new
 
@@ -1958,21 +1871,11 @@ A change here is a change to the trust base.
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
  bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_spec_generated,
- bignum_modsub_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_aligned_spec,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ bignum_sub_p25519_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.share_new
 
@@ -2139,21 +2042,15 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_spec_generated,
  bignum_modsub_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
- compress_aligned_spec,
  edwards25519_decode_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ edwards25519_pdouble_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.public_key_new
 
@@ -2162,21 +2059,15 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_spec_generated,
  bignum_modsub_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
- compress_aligned_spec,
  edwards25519_decode_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ edwards25519_pdouble_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.vss_new
 
@@ -2186,20 +2077,16 @@ A change here is a change to the trust base.
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
  bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_spec_generated,
  bignum_modsub_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
- compress_aligned_spec,
  edwards25519_decode_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ edwards25519_scalarmulbase_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.from_scalar
 
@@ -2208,21 +2095,15 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_spec_generated,
  bignum_modsub_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
- compress_aligned_spec,
  edwards25519_decode_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ edwards25519_pdouble_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.commitments_new
 
@@ -2231,21 +2112,15 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_spec_generated,
  bignum_modsub_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_spec_generated,
  bignum_neg_p25519_spec_generated,
  bignum_sqr_p25519_spec_generated,
- compress_aligned_spec,
  edwards25519_decode_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ edwards25519_pdouble_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.share_new
 
