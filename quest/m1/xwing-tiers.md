@@ -2,7 +2,7 @@
 
 ## Goal
 
-The three X-Wing rows for key generation, encapsulation, and decapsulation earn their verification marks on m4's x86_64 tiers and on aarch64 cores with SHA3 instructions.
+The three X-Wing rows for key generation, encapsulation, and decapsulation earn their verification marks on x86_64 and on aarch64 cores with SHA3 instructions.
 
 ## Plan
 

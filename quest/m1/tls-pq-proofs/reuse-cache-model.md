@@ -21,12 +21,6 @@ Decided with the maintainer on 2026-12-07 (`/quest-plan`): ✅ one hand model of
 - `Kept` and `Cached` relate a cache to a key without saying the key owns it. So state an invariant tying each cache to its owning key, establish it where the key is built, and preserve it through `clone`. On x86_64, ECDSA's signing key also stores a caller-supplied encoding after checking it, so prove the invariant holds at that checked insertion too. Then prove `Kept`, its `⦃ ⦄div` form, and every field of each `Cached` (including `peek` and `clone`) for reachable keys. Check `mid/p521.rs`'s and `high/ecdsa.rs`'s uses, and cover any proof that carries a similar hypothesis.
 - Drop the hypotheses from every theorem that takes them, and re-pin both targets' `Axioms.lean`. Update the ML-DSA verify notes in `verified.toml` (fully ✓ once [mldsa-loops](/quest/m1/tls-pq-proofs/mldsa-loops.md) has also landed), `proofs/README.md`, and [aeneas-fn-pointers](/quest/m4/verified/aeneas-fn-pointers.md)'s list, which then names this model rather than the hypothesis. Delete the m4 epic's Settled-choices exception. Then run `admin/bench-report render`.
 
-## Hosts
-
-- linux - `admin/prove lean` translates the Rust with Charon and Aeneas from the `prove` nix dev shell, which Windows lacks, so the proofs cannot be built there
-- macos - aarch64 macOS translates and builds the Lean proofs (`proofs/README.md`), but its full `admin/prove lean` exits nonzero for the x86_64 intrinsic vectors it cannot run, so build the touched modules there and leave the full run to Linux
-
 ## Related
 
-- [A native Windows host runs the Lean proof chain](/quest/m0/windows-prove-lean.md) - when it lands, delete this quest's `## Hosts`, a stopgap
 - [ML-DSA's proofs hold without loop bounds](/quest/m1/tls-pq-proofs/mldsa-loops.md) - the other half of ML-DSA verification's `?`

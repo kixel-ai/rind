@@ -83,6 +83,35 @@ Otherwise review its code with `cargo vet diff` or `cargo vet inspect` and
 record the review with `cargo vet certify`. A new exemption needs the
 maintainer's approval.
 
+## Windows
+
+The Lean proofs' chain, `admin/prove lean`, runs on a native Windows x86_64
+host with AVX2, without nix or WSL, given:
+
+- [Git for Windows](https://gitforwindows.org/), whose bash runs rind's
+  scripts with its `perl`, `curl`, and GNU tools. `.gitattributes` checks
+  every file out with the `\n` line ends those scripts need, whatever
+  `core.autocrlf` says; a checkout made with `\r\n` before that rule keeps
+  them until checked out again, by committing any edits and running
+  `git rm -rq --cached . && git reset -q --hard`;
+- [rustup](https://rustup.rs/), with the `x86_64-pc-windows-msvc` host and
+  Visual Studio's C++ Build Tools, which link build scripts and the vector
+  programs;
+- [elan](https://github.com/leanprover/elan), which installs the Lean
+  `proofs/lean-toolchain` pins;
+- Python 3.11 or later as `python3` or `python` on `PATH`, such as
+  python.org's, rather than the Microsoft Store's stub.
+
+In Git for Windows' bash, `admin/prove lean` runs itself through
+`admin/windows-shell`, which on first use installs the rest, the toolchains
+through rustup and Charon and Aeneas under `~/.cache/rind/`, as
+[TESTING.md](TESTING.md#running-the-tools) describes.
+`admin/windows-shell <command>` runs any other command with the same tools,
+such as `cd proofs && ../admin/windows-shell lake build`, or, with
+[just](https://github.com/casey/just) installed,
+`ALLOW_HOST_TOOLCHAIN=1 admin/windows-shell just check`, whose Python needs
+its `python3`.
+
 # Commits
 
 PRs land on `main` as squash commits, so the PR title becomes the commit subject in `git log`; the body keeps the PR's commit messages and co-author trailers, not the PR description.
@@ -149,6 +178,7 @@ check those declarations.
 When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
+A tool rind runs rather than builds, such as Charon and Aeneas on Windows, is the exception: its fork lives in its own kixel-ai repository, which publishes release binaries that rind pins by hash.
 
 [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug or gap in a tool or dependency rind doesn't own.
 A PR that adds such a workaround adds its entry there and names the entry in the workaround's comment; a PR that drops one removes it from its entry, and deletes the entry once it lists no workaround.

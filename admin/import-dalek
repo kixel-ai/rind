@@ -53,8 +53,9 @@ OWN = ("ForHumans.", "Proofs.")
 IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([A-Za-z0-9_.]+)\b", re.M)
 
 
+# Paths here are git's, with `/` on every host, as `git show` names them.
 def path_of(module):
-    return os.path.join(*module.split(".")) + ".lean"
+    return "/".join(module.split(".")) + ".lean"
 
 
 def show(clone, path):
@@ -95,7 +96,7 @@ def main():
     stale = []
     for root, _, names in os.walk(DEST):
         for name in names:
-            path = os.path.relpath(os.path.join(root, name), DEST)
+            path = os.path.relpath(os.path.join(root, name), DEST).replace(os.sep, "/")
             if path not in files:
                 stale.append(path)
     changed = []

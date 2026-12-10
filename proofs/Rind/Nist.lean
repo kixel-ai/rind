@@ -135,12 +135,30 @@ noncomputable abbrev ecdsaP521Sign : Nat → Nat → Nat → Option (Nat × Nat)
 abbrev ecdsaP521Verifies : nist.Point → Nat → Nat → Nat → Prop := nist.ecdsaVerifies p521 n521 p521G
 
 /-- A finite point in the direct, reduced coordinates of `represents2_p521`. -/
+def p521Represents2 (P : nist.Point) (xy : Nat × Nat) : Prop :=
+  let (x, y) := xy
+  x < p521 ∧ y < p521 ∧ some (x, y) = P
+
+/-- HOL Light's `represents_p521` uses ordinary reduced Jacobian coordinates. -/
+def p521RepresentsCoords (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
+  let (x, y, z) := xyz
+  x < p521 ∧ y < p521 ∧ z < p521 ∧ nist.ofJacobian p521 x y z = P
+
+/-- The two coordinates at `xy` as HOL Light's `bignum_pair_from_memory (xy,9)` reads them. -/
+def pairNat9 (xy : List Aeneas.Std.U64) : Nat × Nat :=
+  (wordsNat (xy.take 9), wordsNat ((xy.drop 9).take 9))
+
+/-- The three coordinates at `xyz` as HOL Light's `bignum_triple_from_memory (xyz,9)` reads them. -/
+def tripleNat9 (xyz : List Aeneas.Std.U64) : Nat × Nat × Nat :=
+  (wordsNat (xyz.take 9), wordsNat ((xyz.drop 9).take 9), wordsNat ((xyz.drop 18).take 9))
+
+/-- A finite point represented by two nine-limb coordinates. -/
 def p521Affine (P : nist.Point) (xy : List Aeneas.Std.U64) : Prop :=
   let x := wordsNat (xy.take 9)
   let y := wordsNat ((xy.drop 9).take 9)
   x < p521 ∧ y < p521 ∧ some (x, y) = P
 
-/-- HOL Light's `represents_p521` uses ordinary reduced Jacobian coordinates. -/
+/-- A Jacobian point represented by three nine-limb coordinates. -/
 def p521Represents (P : nist.Point) (q : List Aeneas.Std.U64) : Prop :=
   let x := wordsNat (q.take 9)
   let y := wordsNat ((q.drop 9).take 9)

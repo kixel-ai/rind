@@ -9,7 +9,9 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.frost
 
 `high::frost`'s `Ed25519` group meets `Rind.X86_64.FrostGroup`'s `Lawful`
 contract against RFC 9591 section 6.1's ciphersuite, so the generic protocol
-theorems hold of it.
+theorems hold of it. The wire decoders (`public_key_new`, `vss_new`,
+`commitments_new`, `share_new`) are proven over `decodeLawful` and
+`from_scalar` over `vssLawful`, neither of which takes `RunsSha512`.
 
 The suite's group is edwards25519's subgroup of prime order `L`, within
 `Rind.Ed25519Group`'s group of the curve's points; an implementation point
@@ -486,29 +488,59 @@ theorem identifier_new (h : Runs) (b : Slice U8) :
       simp [Suite.deserializeScalar, show ¬b.val.length = 32 from hl]
     simp [hds, error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
-/-- `Ed25519` meets `Lawful` against FROST(Ed25519, SHA-512). -/
-noncomputable def lawful (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) :
-    Frost.Lawful FG suite .Ed25519Sha512 where
+/-- `Ed25519` meets `DecodeLawful` against its FROST suite, under none of
+the hashing or multi-scalar multiplication hypotheses `lawful` takes. Where
+the target has an AVX2 path it takes `MulAvx2`, since `element_from_bytes`
+checks a point's order by multiplying it by `L - 1`. -/
+noncomputable def decodeLawful (h : Runs) (hmul : Edwards25519.MulAvx2) :
+    Frost.DecodeLawful FG suite .Ed25519Sha512 where
   Rep X e := Rep (pt X) e.val
   ScRep := SRep
-  context := high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context.CONTEXT
-  context_ok := rfl
-  context_val := context_val
-  context_len := by simp [Slice.length, context_val, contextString]
   elementLen := 32#usize
   elementLen_ok := elementLen_ok
   elementLen_le := by decide
   elementLen_pos := by decide
-  little_ok := by with_unfolding_all rfl
   suite_ok := by with_unfolding_all rfl
   order_gt := by simp [suite, n25519]
   order_le := by simp [suite, n25519]
-  order_prime := n25519_prime
-  order_nsmul := order_nsmul
-  generator_ne := gen_ne
   serialize_len := serialize_len
   deserialize_serialize := deserialize_serialize
   deserialize_of_ne := deserialize_of_ne
+  scalar_from_bytes := fun b => by
+    apply WP.spec_mono (scalar_from_bytes b)
+    intro o
+    cases suite.deserializeScalar b.val <;> exact id
+  element_from_bytes := fun b hb => by
+    apply WP.spec_mono (element_from_bytes h hmul b (by simpa using hb))
+    intro o
+    cases suite.deserialize b.val <;> exact id
+  identifier_new := identifier_new h
+
+/-- `Ed25519` meets `VssLawful` against its FROST suite, under none of the
+hashing hypotheses `lawful` takes. -/
+noncomputable def vssLawful (h : Runs) (hmul : Edwards25519.MulAvx2) (hmsm : Msm.MsmRuns) :
+    Frost.VssLawful FG suite .Ed25519Sha512 where
+  toDecodeLawful := decodeLawful h hmul
+  little_ok := by with_unfolding_all rfl
+  order_prime := n25519_prime
+  order_nsmul := order_nsmul
+  generator_ne := gen_ne
+  scRep_lt := fun _ _ (hs : SRep _ _) => hs.2
+  is_zero := is_zero
+  mul_add := mul_add h
+  element_from_checked := element_from_checked h
+  element_to_bytes := element_to_bytes h
+  mul_base := fun n s hs _ => mul_base h n s hs
+  public_mul_sum := fun ii t it hit xs hy terms hF _ => public_mul_sum h hmsm ii t it hit xs hy terms hF
+
+/-- `Ed25519` meets `Lawful` against FROST(Ed25519, SHA-512). -/
+noncomputable def lawful (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) :
+    Frost.Lawful FG suite .Ed25519Sha512 where
+  toVssLawful := vssLawful h hmul hmsm
+  context := high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context.CONTEXT
+  context_ok := rfl
+  context_val := context_val
+  context_len := by simp [Slice.length, context_val, contextString]
   outputLen := 64#usize
   output_ok := by with_unfolding_all rfl
   output_le := by decide
@@ -527,26 +559,10 @@ noncomputable def lawful (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (hmu
   hash_to_scalar := fun tag msg htag hm =>
     hash_to_scalar sha tag (by rcases htag with ht | ht <;> simp [Slice.length, ht, rhoTag, nonceTag]) msg hm
   hash_challenge := fun msg hm => hash_challenge sha msg hm
-  scRep_lt := fun _ _ hs => hs.2
-  is_zero := is_zero
   invert := invert
   neg := neg
-  mul_add := mul_add h
-  scalar_from_bytes := fun b => by
-    apply WP.spec_mono (scalar_from_bytes b)
-    intro o
-    cases suite.deserializeScalar b.val <;> exact id
   scalar_to_bytes := scalar_to_bytes
-  element_from_bytes := fun b hb => by
-    apply WP.spec_mono (element_from_bytes h hmul b (by simpa using hb))
-    intro o
-    cases suite.deserialize b.val <;> exact id
-  element_from_checked := element_from_checked h
-  element_to_bytes := element_to_bytes h
-  mul_base := fun n s hs _ => mul_base h n s hs
   public_mul_base_add := fun g P e p sg sp he _ hg hp => public_mul_base_add h hmsm g P e p sg sp he hg hp
-  public_mul_sum := fun ii t it hit xs hy terms hF _ => public_mul_sum h hmsm ii t it hit xs hy terms hF
-  identifier_new := identifier_new h
 
 /-! ## The public API -/
 
@@ -645,29 +661,29 @@ theorem aggregate (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (hmul : Edw
   apply Frost.aggregate_spec h (lawful h sha hmsm hmul) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-- `PublicKey::new`: section 6's `DeserializeElement` of the bytes. -/
-theorem public_key_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) (bytes : Slice U8) :
+theorem public_key_new (h : Runs) (hmul : Edwards25519.MulAvx2) (bytes : Slice U8) :
     high.frost.PublicKey.new { id := .Ed25519Sha512 } bytes ⦃ r =>
       (∀ P, suite.deserialize bytes.val = some P → ∃ pk, r = .Ok pk ∧ PkRep suite .Ed25519Sha512 P pk) ∧
       (suite.deserialize bytes.val = none → ∃ e, r = .Err e) ⦄ := by
-  apply Frost.public_key_new_spec h (lawful h sha hmsm hmul) <;> first | rfl | decide | assumption | exact fun _ => rfl
+  apply Frost.public_key_new_spec h (decodeLawful h hmul) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-- `VssCommitment::new`: the VSS commitment the bytes encode, as Appendix
 C.2's `vss_verify` takes it. -/
-theorem vss_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) (bytes : Slice U8) :
+theorem vss_new (h : Runs) (hmul : Edwards25519.MulAvx2) (bytes : Slice U8) :
     high.frost.VssCommitment.new { id := .Ed25519Sha512 } bytes ⦃ r =>
       (VssOk suite bytes.val → ∃ v Cs, r = .Ok v ∧ VssRep suite .Ed25519Sha512 Cs v ∧ v.bytes.val = bytes.val) ∧
       (¬ VssOk suite bytes.val → ∃ e, r = .Err e) ⦄ := by
-  apply Frost.vss_new_spec h (lawful h sha hmsm hmul) <;> first | rfl | decide | assumption | exact fun _ => rfl
+  apply Frost.vss_new_spec h (decodeLawful h hmul) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-- `SigningShare::from_scalar`: participant `i`'s signing share, if the
 scalar passes Appendix C.2's `vss_verify` against the VSS commitment. -/
-theorem from_scalar (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) (Cs : List suite.E) (v : high.frost.VssCommitment)
+theorem from_scalar (h : Runs) (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) (Cs : List suite.E) (v : high.frost.VssCommitment)
     (hv : VssRep suite .Ed25519Sha512 Cs v) (i : Nat) (id : high.frost.Identifier) (hid : IdRep suite .Ed25519Sha512 i id) (scalar : Slice U8) :
     high.frost.SigningShare.from_scalar id scalar v ⦃ r =>
       (∀ sk, suite.deserializeScalar scalar.val = some sk → sk ≠ 0 → suite.vssVerify i sk Cs →
         ∃ share, r = .Ok share ∧ ShareRep suite .Ed25519Sha512 i sk (Cs.headD 0) Cs.length share) ∧
       ((¬ ∃ sk, suite.deserializeScalar scalar.val = some sk ∧ sk ≠ 0 ∧ suite.vssVerify i sk Cs) → ∃ e, r = .Err e) ⦄ := by
-  apply Frost.from_scalar_spec h (lawful h sha hmsm hmul) <;> first | rfl | decide | assumption | exact fun _ => rfl
+  apply Frost.from_scalar_spec h (vssLawful h hmul hmsm) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-! ## Verification -/
 
@@ -717,20 +733,20 @@ theorem verify (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (hi : NoCurveI
 
 /-- `Commitments::new`: participant `c.1`'s commitments `c`, if the bytes
 encode them, in the form `package_new` takes. -/
-theorem commitments_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) (bytes : Slice U8) :
+theorem commitments_new (h : Runs) (hmul : Edwards25519.MulAvx2) (bytes : Slice U8) :
     high.frost.Commitments.new { id := .Ed25519Sha512 } bytes ⦃ r =>
       (∀ c, bytes.val = Frost.comBytes suite c → 0 < c.1 → c.1 < suite.order → c.2.1 ≠ 0 → c.2.2 ≠ 0 →
         ∃ x, r = .Ok x ∧ ComRep suite .Ed25519Sha512 c x) ∧
       (¬ Frost.ComOk suite bytes.val → ∃ e, r = .Err e) ⦄ :=
-  Frost.commitments_new_spec h (lawful h sha hmsm hmul) bytes rfl
+  Frost.commitments_new_spec h (decodeLawful h hmul) bytes rfl
 
 /-- `SignatureShare::new`: participant `i`'s share `z`, if the bytes encode
 it, in the form `verify_share` and `aggregate` take. -/
-theorem share_new (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) (bytes : Slice U8) :
+theorem share_new (h : Runs) (hmul : Edwards25519.MulAvx2) (bytes : Slice U8) :
     high.frost.SignatureShare.new { id := .Ed25519Sha512 } bytes ⦃ r =>
       (∀ i z, bytes.val = suite.serializeScalar i ++ suite.serializeScalar z → 0 < i → i < suite.order →
         z < suite.order → ∃ s, r = .Ok s ∧ SigShareRep suite .Ed25519Sha512 i z s) ∧
       (¬ Frost.SigShareOk suite bytes.val → ∃ e, r = .Err e) ⦄ :=
-  Frost.share_new_spec h (lawful h sha hmsm hmul) bytes (Frost.scalar_from_bytes_isSome (lawful h sha hmsm hmul))
+  Frost.share_new_spec h (decodeLawful h hmul) bytes (Frost.scalar_from_bytes_isSome (decodeLawful h hmul))
 
 end rind.x86_64.FrostEd25519
