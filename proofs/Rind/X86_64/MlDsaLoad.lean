@@ -966,13 +966,14 @@ theorem secret_key_len_set {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Si
 /-- What `KeyPair::from_secret_key` returns of `sk`: `WrongLength` unless it is
 `m` bytes; then, if it passes the checks `V`, a key pair without a seed that
 holds `sk` and expanded polynomials satisfying `Q`, whose public key holds
-`pk` and the `tr` `sk` stores, and otherwise `MlDsaSecretKey`. -/
+`pk` and the `tr` `sk` stores, its expansion cache owning its build, and otherwise `MlDsaSecretKey`. -/
 def Loaded {X Sig : Type} {n m : Usize} (sk : Slice U8) (pkS : List Byte) (V : Prop) (Q : Slice Coeffs → Prop)
     (res : core.result.Result (mid.mldsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) Sig ×
       mid.mldsa.PublicKey X (Std.Array U8 n) (Std.Array U8 m) Sig) error.Error) : Prop :=
   (sk.length = m.val →
     (V → ∃ kp pub, res = .Ok (kp, pub) ∧ kp.seed = none ∧ bv kp.secret_key.val = bv sk.val ∧
       bv pub.bytes.val = pkS ∧ bv pub.key.tr.val = ((bv sk.val).drop 64).take 64 ∧
+      (∀ b, rind.reuseCache.Owns pub.key.expanded b) ∧
       ∃ s, kp.expanded = some s ∧ Q s) ∧
     (¬V → res = .Err (.KeyRejected .MlDsaSecretKey))) ∧
   (sk.length ≠ m.val → res = .Err (.KeyRejected .WrongLength))
@@ -990,7 +991,7 @@ theorem from_secret_key_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
         bv r.2.1.val = pkS ∧ r.2.1.length = pk.length ∧ (r.1 = true ↔ V) ∧ (r.1 = true → Q r.2.2) ⦄) :
     mid.mldsa.KeyPair.from_secret_key P sk ⦃ res => Loaded sk pkS V Q res ⦄ := by
   obtain ⟨e, he⟩ := hent
-  obtain ⟨c, hc, -⟩ := MlDsaVerify.expansion_cache_new
+  obtain ⟨c, hc, hco⟩ := MlDsaVerify.expansion_cache_new
   unfold mid.mldsa.KeyPair.from_secret_key
   simp only [he, hS, bind_ok]
   by_cases hl : sk.length = m.val
@@ -1024,7 +1025,7 @@ theorem from_secret_key_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     simp only [low.ct.into_public, mid.mldsa.PublicKey.with_tr, mid.mldsa.VerifyingKey.new, hc, bind_ok]
     by_cases hv : valid = true
     · rw [ite_eq_left hv, WP.spec_ok]
-      refine ⟨fun _ => ⟨fun _ => ⟨_, _, rfl, rfl, ?_, ?_, ?_, _, rfl, hr4 hv⟩, fun h' => absurd (hr3.1 hv) h'⟩,
+      refine ⟨fun _ => ⟨fun _ => ⟨_, _, rfl, rfl, ?_, ?_, ?_, hco, _, rfl, hr4 hv⟩, fun h' => absurd (hr3.1 hv) h'⟩,
         fun h' => absurd hl h'⟩
       · simp
       · rw [Std.Array.from_val, hr1]

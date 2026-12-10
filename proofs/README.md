@@ -929,8 +929,10 @@ and `verifyInternal` of the formatted message accepts. Aeneas cannot
 translate a parameter set's `Params` impl, so each theorem takes it as an
 argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
 macro and of the arrays' `ByteArray` impl, which the file quotes and
-`admin/prove` checks are unchanged; each also takes as hypotheses that
-`ReuseCache::new` and the entry guard return.
+`admin/prove` checks are unchanged; each also takes as a hypothesis that
+the entry guard returns. `verify_44`, `verify_65`, and `verify_87` take a
+key whose expansion cache owns its build (`Owned`), which `new_spec` and
+the key pair constructors conclude.
 
 `Rind/X86_64/MlDsaKeygen.lean` proves ML-DSA key generation:
 `keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes

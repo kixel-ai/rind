@@ -36,6 +36,15 @@ theorem x962_eq (a b : List U8) (ha : a.length = 65) (hb : b.length = 65) (h4a :
     rw [List.take_one, List.take_one, h4a, h4b]
   rw [split a ha, split b hb, h1, hx, hy]
 
+/-- A use that returns under a triple returns a value. -/
+private theorem eq_ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
+    ∃ v, m = ok v ∧ P v := by
+  revert h
+  refine Result.cases (motive := fun m => m ⦃ P ⦄ → ∃ v, m = ok v ∧ P v) m ?_ ?_ ?_
+  · exact fun r h => ⟨r, rfl, (WP.spec_ok r).1 h⟩
+  · exact fun i k h => ((WP.spec_vis i k).1 h).elim
+  · exact fun h => (WP.spec_div.1 h).elim
+
 /-- The encoding `is_public_key` stores, once it has checked it encodes the
 key's scalar times G, is what the key's own build returns. -/
 theorem key_check_build_eq (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d : Nat)
@@ -47,7 +56,7 @@ theorem key_check_build_eq (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d
       P256C key () = ok v := by
   have hc := key_check_build_spec enc hl
   rw [hv, WP.spec_ok] at hc
-  obtain ⟨ep, hep, hlen, hpk, hdrop⟩ := rind.reuseCache.eq_ok_of_spec (point_build_spec h hvg key d hs)
+  obtain ⟨ep, hep, hlen, hpk, hdrop⟩ := eq_ok_of_spec (point_build_spec h hvg key d hs)
   rw [hep]
   have hB := x962_eq _ _ hpk.1 hl hpk.2.1 h4 (Option.some.inj (hpk.2.2.symm.trans hq))
   have hbytes : ep.bytes = v.bytes := by

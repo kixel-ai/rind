@@ -16,14 +16,16 @@ use's writes are invisible to the next use of the same Lean value. A Lean
 cache therefore stands for the state some use loads, any state a run can
 reach, and `Owns` says which states those are: a cache is `ready` only with
 what its owner's build returns. A cache `new` makes owns every build
-(`new_owns`), a clone owns what its source does (`clone_owns`), and each use
+(`new_spec`), a clone owns what its source does (`clone_spec`), and each use
 leaves its cache owning what it did when its build returns what the owner's
-does (`get_or_build_next_owns`, `get_or_build_now_next_owns`), whatever
+does (`get_or_build_leaves_owns`, `get_or_build_now_leaves_owns`), whatever
 other threads run between its atomic steps, since every state between a
-use's exchange and its `READY` store is `building`. So a key that owns its
-caches when it is made owns them at every use, and `get_or_build_spec`,
-`get_or_build_dspec`, and `get_or_build_now_spec` give what a use returns
-from that alone. A theorem about a use takes `Owns` of its cache rather than
+use's exchange and its `READY` store is `building`. Every use in rind builds
+with its owner's build, so a key that owns its caches when it is made owns
+them at every use; the one store of a value built elsewhere, x86_64's checked
+P-256 encoding, has its own proof (`P256KeyKeep.key_check_keeps`).
+`get_or_build_spec`, `get_or_build_dspec`, and `get_or_build_now_spec` give
+what a use returns from that alone. A theorem about a use takes `Owns` of its cache rather than
 computing with one state, which covers every interleaving.
 
 ```rust
@@ -127,7 +129,7 @@ The model departs from the Rust in these ways, and adds no axiom:
 - A use reads one state: the one its cache stands for. `get_or_build`'s
   exchange that another thread's change makes fail returns `None`, which the
   model's `building` state returns, and `get_or_build_now`'s second load
-  decides only whether it stores, which the `_next` functions model.
+  decides only whether it stores, which `GetOrBuildNowLeaves` models.
 - `get_or_build` loads `READY` again after storing it, finding its own
   value, since nothing writes `value` once `state` is `READY`.
 - A build that panics, a failing `Result`, leaves the state `BUILDING` in
@@ -212,14 +214,6 @@ def GetOrBuildNowLeaves (B : core.ops.function.FnOnce T1 Unit T) (c : ReuseCache
 only once `b` has returned it. -/
 def Owns (c : ReuseCache T) (b : Result T) : Prop :=
   c.state = .ready → b = ok c.value
-
-/-- A use that returns under a triple returns a value. -/
-theorem eq_ok_of_spec {m : Result T} {P : T → Prop} (h : m ⦃ P ⦄) : ∃ v, m = ok v ∧ P v := by
-  revert h
-  refine Result.cases (motive := fun m => m ⦃ P ⦄ → ∃ v, m = ok v ∧ P v) m ?_ ?_ ?_
-  · exact fun r h => ⟨r, rfl, (WP.spec_ok r).1 h⟩
-  · exact fun i k h => ((WP.spec_vis i k).1 h).elim
-  · exact fun h => (WP.spec_div.1 h).elim
 
 /-- A cache not yet `READY` owns every build. -/
 theorem owns_of_ne {c : ReuseCache T} (h : c.state ≠ .ready) (b : Result T) : Owns c b :=
