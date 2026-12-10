@@ -479,6 +479,18 @@ def main():
     if (ha.immediate(imm("Imm8", 248)), ha.immediate(imm("Imm8", 8)), ha.immediate(imm("Imm32", 2**32 - 16))) != (-8, 8, -16):
         print("admin/test-hol-axioms: an immediate is read without its sign", file=sys.stderr)
         failed = True
+    # A premise keeps the parentheses that stop it reaching past its `→`.
+    for h, want in (
+        ("(∀ i, i < 256 → b i)", "(∀ i, i < 256 → b i)"),
+        ("(∃ i, b i)", "(∃ i, b i)"),
+        ("(a ↔ b)", "(a ↔ b)"),
+        ("(a → b)", "(a → b)"),
+        ("(a.val.length = 4)", "a.val.length = 4"),
+        ("((a → b) ∧ c)", "(a → b) ∧ c"),
+    ):
+        if ha.premise(h) != want:
+            print(f"admin/test-hol-axioms: premise {h} rendered as {ha.premise(h)}", file=sys.stderr)
+            failed = True
     # An edit to an axiom in a committed generated file fails the comparison
     # `check` makes, which reads the files back through `committed()`.
     files = ha.generate(stmts, base)

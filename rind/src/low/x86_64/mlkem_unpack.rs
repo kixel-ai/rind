@@ -168,7 +168,6 @@ pub(crate) fn mlkem_unpack(a: &mut crate::low::generic::mlkem::MlkemPoly) {
 
         Q!("    vzeroupper      " ),
         inout("rdi") a.0.as_mut_ptr() => _,
-        // s2n-bignum's frame lets the routine change RAX.
         out("rax") _,
         // clobbers
         out("zmm0") _,

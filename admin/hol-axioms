@@ -1184,7 +1184,7 @@ class Axiom:
         if free:
             binders = " ".join(f"({env['values'][v]} : {lean_type(v[2])})" for v in free)
             body = " ∧ ".join(quantified) or "True"
-            results.append(f"(∀ {binders}, " + "".join(f"{strip_parens(h)} → " for h in inner) + f"{body})")
+            results.append(f"(∀ {binders}, " + "".join(f"{premise(h)} → " for h in inner) + f"{body})")
         self.hyps = lean_hyps
         self.results = results or ["True"]
 
@@ -1476,7 +1476,7 @@ class Axiom:
             if self.fork else ""
         lines.append("/-- " + ", ".join(cites) + f".{fork}\nIts bytes are those of {builds}. -/")
         lines.append(f"axiom {self.name} " + " ".join(f"({' '.join(n)} : {ty})" for n, ty in binders) + " :")
-        lines += [f"    {strip_parens(h)} →" for h in self.hyps]
+        lines += [f"    {premise(h)} →" for h in self.hyps]
         lines.append(f"    {w.lean} {' '.join(w.order)} ⦃ {self.result} =>")
         if len(self.results) == 1:
             lines.append(f"      {strip_parens(self.results[0])} ⦄")
@@ -1545,6 +1545,22 @@ def strip_parens(s):
         if depth == 0 and i != len(s) - 1:
             return s
     return s[1:-1]
+
+
+def premise(h):
+    """`h` as the left of an `→`: stripped of its outer parentheses unless
+    what they hold would reach past the arrow, as a binder's body does, or
+    bind looser than it, as `↔` and another `→` do."""
+    s = strip_parens(h)
+    if s.startswith(("∀", "∃", "fun ", "λ", "if ", "let ", "match ")):
+        return h
+    depth = 0
+    for i, c in enumerate(s):
+        depth += c in "([{"
+        depth -= c in ")]}"
+        if depth == 0 and s.startswith(("→", "↔"), i):
+            return h
+    return s
 
 
 def symbol(routine):
