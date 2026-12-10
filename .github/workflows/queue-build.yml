@@ -62,15 +62,18 @@ jobs:
       # mbx keys every compilation on its compiler, target, and inputs, so the
       # runner's store serves every group without a cache key of ours, and its
       # managed target, outside the checkout, survives the checkout's clean.
-      # The host's ci-runners.nix supplies the store's bounds and job-boundary
-      # collection in the runner's global mbx config, not only its environment:
-      # Dart's build hooks drop MBX_* variables, so the Cargo that rind-dart's
-      # hook runs reads only that config, and finds the same store because the
-      # store is mbx's default ~/.cache/mbx.
-      - uses: jdx/mr-boxington-action@88acf2bb50552c7c508cbac13e5f8c576b95b1de # v1.7.3
+      # The host's runner slot (dotfiles' ci-slot/) supplies the store, the
+      # managed target root, their bounds, and job-boundary collection, in
+      # both the environment and mbx's global config: Dart's build hooks drop
+      # MBX_* variables, so the Cargo that rind-dart's hook runs reads only
+      # that config. 2.0.0 is the version those slots carry, and 1.31.0 the
+      # floor: older versions mishandle build-script outputs and nested target
+      # directories, such as target/fips-module (jdx/mr-boxington#896,
+      # jdx/mr-boxington#993).
+      - uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
         id: mbx
         with:
-          version: 1.30.0
+          version: 2.0.0
           backend: local
       # The runner keeps managed targets and learned incremental state across
       # jobs, and Cargo trusts whatever outputs it finds there. State another
