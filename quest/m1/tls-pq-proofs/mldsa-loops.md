@@ -28,3 +28,4 @@ verified-garbage's FIPS 204 spec (`proofs/verified-garbage/VerifiedGarbage/Spec/
 ## Related
 
 - [ReuseCache has a quote-checked hand model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) - the other half of ML-DSA verification's `?`
+- [A native Windows host runs the Lean proof chain](/quest/m0/windows-prove-lean.md) - when it lands, delete this quest's `## Hosts`, a stopgap
