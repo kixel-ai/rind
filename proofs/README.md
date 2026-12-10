@@ -4740,6 +4740,20 @@ whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` 
 `admin/spec-tests/src/main.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
+The `core` section, in the `rest` group, tests the standard-library models
+the translations call, `Rind/Core.lean`'s and `Rind/CoreLittleEndian.lean`'s,
+against a Rust oracle in `admin/spec-tests/src/core_models.rs`, which the
+release profile builds with `overflow-checks = true` so that a model's panic
+must match Rust's, on fixed and random inputs; it needs no Charon toolchain.
+`admin/spec-tests/check-core-models coverage` fails unless the oracle
+registers every executable model, and exempts by name those with no behaviour
+to compare (`NON_EXECUTABLE`), such as type aliases and the `Clone` of
+`NonZeroU32Inner`, an alias of `Std.U32`. On every push, `admin/prove lean`
+runs its `endianness` check, which keeps native-endian models (`_ne_bytes`,
+`to_be`, and the like) in `Rind.CoreLittleEndian`, out of the Portable and
+MCU targets' imports, and refuses a standard-library model defined in a
+target's `FunsExternal.lean`, outside `Rind.Core`.
+
 A spec Lean cannot run fast enough, or at all, runs through an executable
 twin in `Rind/SpecTest/`, proven equal to it on the inputs the proofs pass
 it:

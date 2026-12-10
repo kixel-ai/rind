@@ -6,7 +6,7 @@ Replace the regex lexer in `admin/spec-tests/check-core-models` with an inventor
 
 ## Plan
 
-Decided 2026-12-10 (maintainer, `/quest-run` import of [#1730](https://github.com/kixel-ai/rind/issues/1730)): ✅ plan as an `[S]` quest in `quest/m2/confidence/`, requiring [core-models-guard-hardening](/quest/m2/confidence/core-models-guard-hardening.md) ([#1729](https://github.com/kixel-ai/rind/pull/1729)); list declarations from Lean's elaborated `.olean` environment after `lake build` and delete the regex lexer outright, moving `coverage` to the `.olean` inventory too (rejected: keeping the regex lexer for `coverage`'s `Core.lean` listing; closing the issue).
+Decided 2026-12-10 (maintainer, `/quest-run` import of [#1730](https://github.com/kixel-ai/rind/issues/1730)): ✅ plan as an `[S]` quest in `quest/m2/confidence/`, requiring core-models-guard-hardening ([#1729](https://github.com/kixel-ai/rind/pull/1729)); list declarations from Lean's elaborated `.olean` environment after `lake build` and delete the regex lexer outright, moving `coverage` to the `.olean` inventory too (rejected: keeping the regex lexer for `coverage`'s `Core.lean` listing; closing the issue).
 
 - **Elaborated `.olean` inventory helper.** Add a small Lean script (e.g. `admin/spec-tests/list-core-models.lean`, run with `lake env lean --run` from `proofs/` and hashed into `lean`'s `result_key` in `admin/prove`) following `admin/kernel-replay.lean`'s `readModuleDataParts` pattern:
   - Read each module's `.olean`, `.olean.server`, and `.olean.private` parts independently without importing conflicting targets into one environment, failing if any expected module's `.olean` (or `.olean.private` for `isModule` files) is missing.
@@ -29,10 +29,6 @@ Decided 2026-12-10 (maintainer, `/quest-run` import of [#1730](https://github.co
   - Move the `cargo run --release --locked -q -p spec-tests -- --list-core-models | admin/spec-tests/check-core-models coverage` pipeline out of `spec_tests()` (where `.github/workflows/prove.yml`'s `spec-tests` job passes a prebuilt `SPEC_TESTS_SERVER` with no `.olean`s) into `spec_server_build()` right after `lake_build spec-server` (which already runs in `nix develop .#prove` with Cargo, builds `Rind.Core` and `Rind.CoreLittleEndian` `.olean`s once for `spec-server-build`, and is also called by local `admin/prove spec-tests` runs without `SPEC_TESTS_SERVER`).
   - Read `Rind.Core` and `Rind.CoreLittleEndian` definitions from the same `.olean` inventory (filtering to `defn` models, excluding `getrandom.*` opaques and `structure` types, so the executable set matches the registered differential models minus `NON_EXECUTABLE`) and keep the differential-test registration check separate from placement.
 - **Negative verification.** Before restoring scratch edits, verify the elaborated check catches each lexer bypass from [#1730](https://github.com/kixel-ai/rind/issues/1730) (`'"'` char literal before a misplaced `def`, `def Insts.CoreFooBar.baz` inside `namespace Shared0Slice`, `def «core».num.U8.extra`, an unlisted target-local `opaque` or `instance`, a `.Insts.Alloc*` decl, and a misplaced model in a non-`FunsExternal.lean` module), rejects a missing `.olean` module, and passes unmodified `admin/prove lean` and `admin/prove spec-server`.
-
-## Required
-
-- [check-core-models catches new native-endian models and shadowing on every push](/quest/m2/confidence/core-models-guard-hardening.md) - lands the native-endian name guard, per-push wiring, and niche-clone cleanup this builds on
 
 ## Closes
 

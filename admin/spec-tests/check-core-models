@@ -12,12 +12,19 @@ ROOT = Path(__file__).resolve().parents[2]
 PROOFS = ROOT / "proofs"
 ENDIAN = "Rind.CoreLittleEndian"
 ENDIAN_MODELS = {"core.num.U64.to_ne_bytes", "core.num.U64.from_ne_bytes", "core.num.U64.to_be"}
+# Any other native-endian model belongs there too. The anchor keeps the
+# explicit-endian operations, such as to_le_bytes or from_be_bytes, which
+# mean the same on every target, legal in Rind.Core.
+NATIVE_ENDIAN = re.compile(r"(?:_ne_bytes|\.(?:to|from)_(?:be|le))$")
 # The formatter is opaque in Aeneas, so this model only returns the same
-# unobservable token with success. The remaining items only alias types.
+# unobservable token with success. NonZeroU32Inner aliases Std.U32, so its
+# Clone is the identity, which only a nightly rustc could compare with Rust's,
+# the type being unstable. The remaining items only alias types.
 NON_EXECUTABLE = {
     "core.fmt.Formatter.debug_c_like_enum_write_str",
     "core.mem.manually_drop.ManuallyDrop",
     "core.num.niche_types.NonZeroU32Inner",
+    "core.num.niche_types.NonZeroU32Inner.Insts.CoreCloneClone.clone",
     "core.num.nonzero.NonZero",
 }
 
@@ -63,16 +70,21 @@ def lean_code(path):
 def core_definitions():
     shared = set(DECL.findall(lean_code(PROOFS / "Rind/Core.lean")))
     endian = set(DECL.findall(lean_code(PROOFS / "Rind/CoreLittleEndian.lean")))
-    if ENDIAN_MODELS - endian or ENDIAN_MODELS & shared:
-        raise SystemExit(f"native-endian definitions must live in {ENDIAN}: {sorted(ENDIAN_MODELS)}")
+    misplaced = {name for name in shared if NATIVE_ENDIAN.search(name)}
+    if ENDIAN_MODELS - endian or misplaced:
+        raise SystemExit(
+            f"native-endian definitions must live in {ENDIAN}, not Rind.Core: "
+            f"{sorted(ENDIAN_MODELS - endian | misplaced)}"
+        )
     return shared | endian
 
 
-def coverage():
-    definitions = core_definitions()
-    stale = NON_EXECUTABLE - definitions
-    if stale:
-        raise SystemExit(f"stale non-executable core model exemption: {sorted(stale)}")
+def shadowing():
+    """Refuse standard-library models in a target's FunsExternal.lean.
+
+    Needs only the tracked source, no Lake build, so admin/prove's lean step
+    runs it on every push through `endianness`.
+    """
     # Only tracked files are hand-written. admin/prove also makes target
     # copies from these files which can be stale in an existing checkout.
     paths = subprocess.check_output(
@@ -90,8 +102,22 @@ def coverage():
                 f"{path}: apply these function items directly instead of modelling their "
                 f"FnOnce impls (UPSTREAM.md): {fn_items}"
             )
-        if local or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
-            raise SystemExit(f"{path}: place the standard-library models in Rind.Core: {local}")
+        endian = [name for name in local if NATIVE_ENDIAN.search(name)]
+        other = [name for name in local if name not in endian]
+        if endian:
+            raise SystemExit(
+                f"{path}: place the native-endian models in {ENDIAN}, and any other "
+                f"standard-library models in Rind.Core: native-endian {endian}, other {other}"
+            )
+        if other or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
+            raise SystemExit(f"{path}: place the standard-library models in Rind.Core: {other}")
+
+
+def coverage():
+    definitions = core_definitions()
+    stale = NON_EXECUTABLE - definitions
+    if stale:
+        raise SystemExit(f"stale non-executable core model exemption: {sorted(stale)}")
     registered = Counter(sys.stdin.read().splitlines())
     missing = (definitions - NON_EXECUTABLE) - registered.keys()
     extra = registered.keys() - (definitions - NON_EXECUTABLE)
@@ -113,6 +139,7 @@ def query(*args):
 
 def endianness():
     core_definitions()
+    shadowing()
     modules = query("--text", "Rind:modules").splitlines()
     for target in ("Portable", "Mcu"):
         names = [m for m in modules if m.startswith(f"Rind.{target}.")]

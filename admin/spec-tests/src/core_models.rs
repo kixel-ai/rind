@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use std::ops::{BitAnd, DerefMut, Shr};
 
 use crate::From::{Rind, Vector};
-use crate::{Run, Server, hex};
+use crate::{Run, hex};
 
 struct Case {
     a: Vec<u8>,
@@ -538,10 +538,8 @@ const MODELS: &[Model] = &[
     }),
 ];
 
-const NICHE_CLONE: &str = "core.num.niche_types.NonZeroU32Inner.Insts.CoreCloneClone.clone";
-
 pub fn names() -> impl Iterator<Item = &'static str> {
-    MODELS.iter().map(|(name, _)| *name).chain([NICHE_CLONE])
+    MODELS.iter().map(|(name, _)| *name)
 }
 
 thread_local! {
@@ -577,9 +575,6 @@ pub fn run(run: &mut Run) {
         catch(|| black_box(usize::MAX) + black_box(1)).is_err(),
         "the core oracle must be compiled with overflow checks"
     );
-    let oracle = std::env::var_os("SPEC_TESTS_NICHE_CLONE")
-        .expect("run admin/prove spec-tests to compile the niche-type Rust oracle");
-    let mut niche = Server::start(oracle.as_ref()).expect("start the niche-type Rust oracle");
     let numbers = [
         (0, 0),
         (0, 1),
@@ -620,7 +615,6 @@ pub fn run(run: &mut Run) {
         for &(a, b) in slices {
             check(
                 run,
-                &mut niche,
                 Vector,
                 &Case {
                     a: a.to_vec(),
@@ -638,14 +632,11 @@ pub fn run(run: &mut Run) {
         let other_len = (y >> 60) as usize;
         let a = run.rng.bytes(len);
         let b = run.rng.bytes(other_len);
-        check(run, &mut niche, Rind, &Case { a, b, x, y });
-    }
-    if let Some(error) = niche.finish() {
-        run.fail(format!("niche-type Rust oracle: {error}"));
+        check(run, Rind, &Case { a, b, x, y });
     }
 }
 
-fn check(run: &mut Run, niche: &mut Server, from: crate::From, case: &Case) {
+fn check(run: &mut Run, from: crate::From, case: &Case) {
     let args = [hex(&case.a), hex(&case.b), number(case.x), number(case.y)];
     for &(model, oracle) in MODELS {
         let want = catch(|| oracle(case)).unwrap_or_else(|_| "panic".to_owned());
@@ -656,11 +647,4 @@ fn check(run: &mut Run, niche: &mut Server, from: crate::From, case: &Case) {
             &want,
         );
     }
-    let want = niche.ask(&[&number((case.x as u32).max(1))]);
-    run.check(
-        from,
-        "Rust niche-type oracle",
-        &[NICHE_CLONE, &args[0], &args[1], &args[2], &args[3]],
-        &want,
-    );
 }
