@@ -79,7 +79,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | rind's HOL Light proof of OpenSSL's AVX2 SHA-512 | `X86_64/AwsLc::sha512_block_data_order_avx2_spec` | `admin/prove hol-light` checks rind's proof against the object code. |
-| s2n-bignum's HOL Light theorems of its assembly, generated from their statements | `Aarch64/Generated/S2nBignum`, `X86_64/Generated/S2nBignum` | published proofs; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
+| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements | `Aarch64/Generated/S2nBignum`, `X86_64/Generated/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP256Ct`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
@@ -2819,7 +2819,9 @@ for each parameter set on both targets, where rind's arithmetic runs:
 `encaps_rind_fips` and `decaps_rind_fips` state `EncapKey::encaps_rind` as
 `ML-KEM.Encaps_internal` (Algorithm 17) and `DecapKey::decaps_rind` as
 `ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
-compare's axioms in `Rind/<Arch>/CtEqual.lean` and `ct_copy_spec`; and the
+compare's contracts (`Rind/X86_64/CtEqual.lean`'s axioms, and
+`Rind/Aarch64/CtEqualBindings.lean`'s theorems from generated axioms) and
+`ct_copy_spec`; and the
 entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
 for a key that holds its decoded form, as every key rind's arithmetic makes
 does, and, on every CPU whose VG check returns (`VgEncapsChecks`), where x86_64's
@@ -3187,8 +3189,9 @@ transliteration, whose `#guard`s check RFC 3394's and RFC 5649's vectors:
   `unwrap_key` run KW's for `Mode::Kw` and KWP's for `Mode::Kwp`, as the
   four above state, and `unwrap_key` returns the unwrapped key.
 
-The unwraps' integrity check rests on the constant-time compares'
-`Rind/<Arch>/CtEqual.lean` contracts; the rest rests on nothing.
+The unwraps' integrity check rests on the constant-time compares' contracts
+(`Rind/X86_64/CtEqual.lean` and `Rind/Aarch64/CtEqualBindings.lean`); the
+rest rests on nothing.
 
 AES-128-GCM, AES-192-GCM, and AES-256-GCM on x86_64 CPUs with AES-NI and
 PCLMULQDQ, from the AEAD API's `Key` down to HACL*'s Vale AES-GCM routines on
