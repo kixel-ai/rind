@@ -375,7 +375,8 @@ theorem new_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e
 /-- ML-DSA-87's `PublicKey::verify`, of a key `PublicKey::new` returned, is
 FIPS 204's `ML-DSA.Verify(pk, M, σ, ctx)` (Algorithm 3): it accepts exactly
 when the context has at most 255 bytes, the signature its length, and
-`ML-DSA.Verify_internal` of the formatted message accepts. -/
+`ML-DSA.Verify_internal` of the formatted message accepts. It refuses a
+signature failing `SigShapeOk` within no bounds. -/
 theorem verify_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) SK Sig)
@@ -385,7 +386,8 @@ theorem verify_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     (hkept : Kept P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
     (hv : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
-      verifyInternal mlDsa87 b (bv key.bytes.val) M' (bv sig.val) = some v) :
+      verifyInternal mlDsa87 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
+        (¬SigShapeOk mlDsa87 (bv sig.val) ∧ v = false)) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       r = if ctx.length ≤ 255 ∧ sig.length = 4627 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.verify
@@ -412,7 +414,8 @@ theorem verify_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     (hkept : Kept P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
     (hv : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
-      verifyInternal mlDsa65 b (bv key.bytes.val) M' (bv sig.val) = some v) :
+      verifyInternal mlDsa65 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
+        (¬SigShapeOk mlDsa65 (bv sig.val) ∧ v = false)) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       r = if ctx.length ≤ 255 ∧ sig.length = 3309 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.verify
@@ -439,7 +442,8 @@ theorem verify_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     (hkept : Kept P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
     (hv : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
-      verifyInternal mlDsa44 b (bv key.bytes.val) M' (bv sig.val) = some v) :
+      verifyInternal mlDsa44 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
+        (¬SigShapeOk mlDsa44 (bv sig.val) ∧ v = false)) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       r = if ctx.length ≤ 255 ∧ sig.length = 2420 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.verify
@@ -463,8 +467,8 @@ theorem verify_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
 whenever `PublicKey::verify` returns, it refused a context over 255 bytes, or
 returns `ML-DSA.Verify_internal`'s verdict on the formatted message within some
 bounds, or refused before sampling a signature of the wrong length or one
-`ML-DSA.Verify_internal` rejects within every bound it finishes in
-(`VerifyReturns`). -/
+failing `SigShapeOk`, which `ML-DSA.Verify_internal` rejects within every bound
+it finishes in (`VerifyReturns`). -/
 
 /-- `VerifyingKey::verify`, as `verifying_key_verify_spec`, whenever it
 returns: given that `verify_internal`'s result satisfies `R M′` for the
@@ -500,9 +504,10 @@ theorem verifying_key_verify_returns (h : RunsSha3) (hent : ∃ e, low.entry.Ent
 returned, returns, it refused a context over 255 bytes, or, for the formatted
 message `M′`, it returns FIPS 204's `ML-DSA.Verify_internal(pk, M′, σ)`
 (Algorithm 8) within some bounds, or refused before sampling a signature of
-the wrong length or one `ML-DSA.Verify_internal` rejects within every bound it
-finishes in (`VerifyReturns`). It never fails otherwise; when a sampler never
-finishes on a signature that passes those checks, it runs forever. -/
+the wrong length or one failing `SigShapeOk`, which `ML-DSA.Verify_internal`
+rejects within every bound it finishes in (`VerifyReturns`). It never fails
+otherwise; when a sampler never finishes on a signature that passes those
+checks, it runs forever. -/
 theorem verify_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) SK Sig)
@@ -512,7 +517,8 @@ theorem verify_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     (hkd : KeptDiv P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       (ctx.length ≤ 255 → ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧
-        VerifyReturns (fun b => verifyInternal mlDsa87 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 4627) r) ∧
+        VerifyReturns (fun b => verifyInternal mlDsa87 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 4627)
+          (SigShapeOk mlDsa87 (bv sig.val)) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
   unfold high.signature.ml_dsa.PublicKey.verify
   rw [public_key_verify_eq _ hI.pk]
@@ -534,7 +540,8 @@ theorem verify_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     (hkd : KeptDiv P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       (ctx.length ≤ 255 → ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧
-        VerifyReturns (fun b => verifyInternal mlDsa65 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 3309) r) ∧
+        VerifyReturns (fun b => verifyInternal mlDsa65 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 3309)
+          (SigShapeOk mlDsa65 (bv sig.val)) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
   unfold high.signature.ml_dsa.PublicKey.verify
   rw [public_key_verify_eq _ hI.pk]
@@ -556,7 +563,8 @@ theorem verify_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     (hkd : KeptDiv P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       (ctx.length ≤ 255 → ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧
-        VerifyReturns (fun b => verifyInternal mlDsa44 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 2420) r) ∧
+        VerifyReturns (fun b => verifyInternal mlDsa44 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 2420)
+          (SigShapeOk mlDsa44 (bv sig.val)) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
   unfold high.signature.ml_dsa.PublicKey.verify
   rw [public_key_verify_eq _ hI.pk]

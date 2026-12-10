@@ -29,7 +29,8 @@ are written.
   AES-GCM, ChaCha20-Poly1305, SHA-2, SHA-3, HMAC, HKDF, X25519, Ed25519,
   P-256, P-384, ML-KEM, and ML-DSA end to end on some or all x86_64 and
   aarch64 CPUs, and for ML-KEM some operations; ML-KEM's assume its
-  sampling loops finish. rind's [Lean proofs][proofs] compose its Rust with
+  sampling loops finish, and ML-DSA's key generation and verification that
+  its expansion cache behaves. rind's [Lean proofs][proofs] compose its Rust with
   s2n-bignum's and pyca/verified-garbage's proven assembly, as
   [Verified code][verified] lists.
 - 🦀 **No C toolchain.** rind's assembly lives in Rust source: no C

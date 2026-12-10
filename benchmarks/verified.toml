@@ -145,8 +145,10 @@
 # finishes on its inputs, and ML-DSA's key generation and verification take
 # one, as their proofs assume the key's expansion cache is created and returns
 # what it built. ML-DSA's proofs need no such assumption about FIPS 204's
-# loops: they show rind gives FIPS 204's result where FIPS 204 finishes and
-# runs forever where it does not.
+# loops: they show rind gives FIPS 204's result where FIPS 204 finishes, with
+# signing's loop at rind's limit of 65535/ℓ attempts, which FIPS 204 Appendix
+# C allows, refuses before sampling a signature that fails the checks needing
+# no sampling, and otherwise runs forever.
 #
 # rind's RSA-2048 PKCS#1 v1.5 and PSS verification earn a ◐, not a ✓, though
 # `proofs/` proves their arithmetic against RFC 8017 on x86_64 with BMI2 and

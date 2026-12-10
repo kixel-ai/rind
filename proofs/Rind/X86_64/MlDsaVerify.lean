@@ -743,6 +743,7 @@ theorem verify_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
     (p : Params) (b : Bounds) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (Ahat : List (List Poly))
     (c : IPoly)
     (hs : sig.length = CT.val + L.val * ZP.val + OM.val + K.val →
+      (∀ k < L.val, ∀ i < 256, |zInts sig.val CT.val ZP.val bits.val k i| < G.val - B.val) →
       HintsOk (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val K.val → expandA p b (bv (pk.val.take 32)) = some Ahat ∧
       sampleInBall TAU.val b.ball (bv (sig.val.take CT.val)) = some c) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r => Verdict
@@ -806,7 +807,7 @@ theorem verify_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
     refine ⟨fun hc => absurd (hb1.2 hc.2.2.2.1) (by simp [hbf]), fun _ => rfl⟩
   rename_i hbt1
   have hh := hb1.1 hbt1
-  obtain ⟨hA, hc⟩ := hs hsigl hh
+  obtain ⟨hA, hc⟩ := hs hsigl hzn hh
   obtain ⟨hAk, hAl⟩ := expandA_shape p b _ Ahat hA
   rw [hpk, hpl] at hAl
   have hKL : K.val * L.val ≤ 56 := Nat.mul_le_mul hKv hL7

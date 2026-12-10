@@ -901,19 +901,20 @@ key and signature have their encoded lengths and VG's `verifyMu` (Algorithm
 state the same against `verifyInternal`, for `μ` computed from the public
 key and the formatted message. Each holds for any bounds within which VG's
 `ExpandA` and `SampleInBall` finish, since rind's rejection loops read
-SHAKE's unbounded output, and takes as hypotheses that the CPU runs the
+SHAKE's unbounded output, and within no bounds for a signature that fails the
+checks needing no sampling (`SigShapeOk`: hints that decode and
+`‖z‖∞ < γ₁ - β`), which rind refuses before sampling. Each takes as hypotheses that the CPU runs the
 SHA-3 routines (`RunsSha3`), that `ReuseCache::get_or_build` returns nothing
 or what its builder returns (`Kept`), and that `Mcdt::enter`, which sets the
 MXCSR mitigation on x86_64 and does nothing on aarch64, returns.
 `verify_internal_44_returns` through `verify_internal_87_returns` assume no
 bounds, taking `KeptDiv`, `Kept`'s form for a builder that may not return:
 whenever `verify_internal` returns, some bounds make `verifyInternal` return
-its verdict, or it refused a signature of the wrong length or one that
-`verifyInternal` rejects within every bound that lets it finish
-(`VerifyReturns`). rind checks `z`'s norm and the hints before sampling, so it
-may refuse a signature on which FIPS 204's `SampleInBall` never finishes;
-otherwise it does not return when no bounds let `ExpandA` and `SampleInBall`
-finish. Beneath
+its verdict, or it refused, before sampling, a signature of the wrong length
+or one that fails `SigShapeOk`, which `verifyInternal` rejects within every
+bound that lets it finish (`VerifyReturns`). So rind refuses such a signature
+even where FIPS 204's `ExpandA` or `SampleInBall` never finishes, and
+otherwise does not return when no bounds let them finish. Beneath
 them, for any parameter set whose constants meet their hypotheses,
 `Rind/X86_64/MlDsaVerify.lean` proves
 `verify_internal`, `verify_expanded`, and `expand_public`;
@@ -974,11 +975,14 @@ given `μ` and `rnd`, succeeds and writes exactly the signature VG's `signMu`
 (Algorithm 7 from `μ` on) returns, for a private key whose expanded
 polynomials `keygen` stored (`Holds`: `Â`, and `ŝ₁`, `ŝ₂`, and `t̂₀` in the
 NTT routines' domain), for any bounds within which its `ExpandA`,
-`SampleInBall`, and signing loop finish, the last within `κ`'s 16 bits. As
-for key generation, this says nothing about termination.
+`SampleInBall`, and signing loop finish, the last within `κ`'s 16 bits; and
+returns `Fault` when, within bounds whose signing bound is rind's own limit,
+`signAttempts`, the `65535 / ℓ` attempts `κ`'s 16 bits allow, past FIPS 204
+Appendix C's minimum of 814 (`minBounds_le_signAttempts`), every attempt
+rejects (`SignMuOutcome`). As for key generation, these say nothing of inputs
+on which a loop never finishes.
 `sign_mu_44_returns` through `sign_mu_87_returns` assume bounds only for
-`ExpandA` and state the loop at rind's own limit, `signAttempts`, the
-`65535 / ℓ` attempts `κ`'s 16 bits allow (`SignsOrRejects`): whenever
+`ExpandA` and state the loop at `signAttempts` (`SignsOrRejects`): whenever
 `sign_internal` returns `Ok`, some `SampleInBall` bound makes `signMu`, with
 that many attempts, return its signature, and otherwise it returns `Fault`
 and some bound makes every one of those attempts reject (`signMuRejects`). An
@@ -997,7 +1001,8 @@ of a key pair holding what `sign_internal` reads of its private key (`Signs`),
 as `from_seed`, `generate`, and loading an expanded private key leave it, is
 FIPS 204's hedged `ML-DSA.Sign` (Algorithm 2). It refuses a context over 255
 bytes, then a failed draw of `rnd` from the system random source, and
-otherwise returns `signInternal` of the formatted message and `rnd`. The draw
+otherwise returns `signInternal` of the formatted message and `rnd`, or
+`Fault` where every attempt at rind's limit rejects. The draw
 is a hypothesis, and `IsSign` is the hand model of the `params!` macro's
 `sign`. `sign_44_returns`, `sign_65_returns`, and `sign_87_returns` show
 that whenever `KeyPair::sign` returns, it refused as above, returned a

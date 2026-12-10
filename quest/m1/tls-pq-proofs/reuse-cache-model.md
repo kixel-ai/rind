@@ -8,7 +8,7 @@
 - the `ReuseCache.new` hypotheses on ML-DSA key generation (`hrc`, `Rind/X86_64/MlDsaKeyPair.lean`);
 - P-256's, P-384's, and P-521's `Cached` structures (`Rind/X86_64/P256Ecdsa.lean`, `Rind/X86_64/P384Ecdsa.lean`, `Rind/X86_64/P521Ecdsa.lean`, and their aarch64 users, `Rind/Aarch64/P256KeyCheck.lean`, `P384KeyCheck.lean`, and `P521KeyCheck.lean`).
 
-ML-DSA's verify entries in `benchmarks/verified.toml` then lose the cache half of their note.
+ML-DSA's verify and key generation entries in `benchmarks/verified.toml` then lose their notes.
 
 Non-goals: Aeneas translating atomics ([aeneas-fn-pointers](/quest/m4/verified/aeneas-fn-pointers.md) retires this model once it can); the entry guard's `Held` hypothesis.
 
