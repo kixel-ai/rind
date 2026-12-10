@@ -21,8 +21,11 @@ name: prove
 # or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
 # the flake that pins their tools runs only the cached checks, looking each
 # key up and checking and saving the ones main lacks, so a failure shows on
-# the commit that caused it. A release publishes only once such a run on its
-# inputs passed (sh/release-proved.sh).
+# the commit that caused it. Beneath a HOL Light target's key, its entry
+# holds a verdict for each proof that passed, so a push that misses the key
+# restores main's last entry for the target and checks only the proofs whose
+# own key changed (`admin/prove --fast`). A release publishes only once such a
+# run on its inputs passed (sh/release-proved.sh).
 on:
   schedule:
     - cron: "0 18 * * *"
@@ -265,14 +268,18 @@ jobs:
   # sh/release-proved.sh reads. Two pushes that overlap and both lack a key
   # both check it, rare now that keys change only with the proven code.
   #
-  # aarch64's proofs took 4057 s and 5626 s on GitHub's runners in two runs,
-  # 2976 s and 4115 s of them in the three ML-DSA multiply-accumulate blocks,
-  # and with the build the job ran 78 and 108 minutes.
+  # `admin/prove` checks a target's proofs four at a time on the runner's
+  # four CPUs, slowest first, so a job takes its slowest proof plus the build.
+  #
+  # aarch64's proofs took 2044 s on GitHub's runner, nearly all of it the
+  # ML-DSA multiply-accumulate block for l = 7 (2009 s), so the job ran 38
+  # minutes with the build. The runners took up to 1.8 times as long as one
+  # another on x86_64's proofs, so a slow runner takes about 70.
   hol-light-aarch64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 165
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -285,15 +292,17 @@ jobs:
           check: hol-light aarch64
           key: ${{ needs.keys.outputs.hol-light-aarch64 }}
 
-  # x86_64's proofs took 5612 s and 6473 s on GitHub's runners in two runs,
-  # 2576 s and 3080 s of them in the three ML-DSA multiply-accumulate blocks,
-  # and with the build and the fork's changed `mlkem_reduce` proof, which
-  # `admin/prove` runs before them, the job ran 106 and 120 minutes.
+  # x86_64's proofs took 3397 s on GitHub's runner, 2776 s of it the ML-DSA
+  # multiply-accumulate block for l = 7 and the rest the proofs queued behind
+  # the others, after the fork's changed proofs, which `admin/prove` runs
+  # first, and the build, so the job ran 66 minutes. At up to 1.8 times as
+  # long, a slow runner takes about 120. Its largest proof held 13 GiB of the
+  # runner's 16.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 210
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -306,10 +315,10 @@ jobs:
           check: hol-light x86_64
           key: ${{ needs.keys.outputs.hol-light-x86_64 }}
 
-  # armv7's proofs took 1279 s on GitHub's runner, 629 s of them in the NEON
-  # X25519 and 255 s in the NEON SHA-512, after 12 minutes of build, so the
-  # job ran about 34 minutes. Its runs spread up to 1.65 times the median, so
-  # a slow runner takes about 56.
+  # armv7's proofs took 1216 s to 1851 s on GitHub's runners, bounded by the
+  # NEON X25519 (989 s to 1465 s) and the proofs queued behind it, so the job
+  # ran 27 to 41 minutes. Its runs spread up to 1.65 times the median, so a
+  # slow runner takes about 60.
   hol-light-armv7:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
