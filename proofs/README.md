@@ -158,8 +158,10 @@ as changed, in nixpkgs' HOL Light, each target's base loaded once and its
 proofs in parallel, one per CPU. Each proof runs in a directory holding only
 the files `objects.txt` says it reads. `admin/prove hol-light <arch>
 <proof>...`, such as `admin/prove hol-light x86_64 ct_compare_16`, checks only
-those proofs, and `admin/prove --fast hol-light <arch>` skips each proof that
-passed under its current key before.
+those proofs and the proofs that load them, and `admin/prove --fast hol-light
+<arch>` skips each proof that passed under its current key before. A session,
+below, holds every object file, so check a new read with `admin/prove
+hol-light` too.
 
 To develop one, `nix develop .#hol-light --command admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof

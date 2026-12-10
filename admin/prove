@@ -39,7 +39,7 @@
 # proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job, in parallel across this host's CPUs, as `hol_light` below
 # describes. Given proofs, such as `admin/prove hol-light x86_64
-# mldsa_pointwise`, it checks only those and the proofs they load. `--fast`,
+# mldsa_pointwise`, it checks only those and the proofs that load them. `--fast`,
 # which only `hol-light` takes, skips each proof that passed under its
 # current key before, which a push to main's prove run restores from main's
 # last pass.
@@ -877,7 +877,7 @@ hol_light() {
         status=0
         hol_light_batch run "$dir" "$arch" "${run[@]}" || status=$?
         for unit in "${run[@]}"; do
-            if [[ -f $dir/$arch-batch/logs/$unit.log ]]; then
+            if ((status != 3)) && [[ -f $dir/$arch-batch/logs/$unit.log ]]; then
                 hol_light_passed "$arch" "$unit"
             fi
         done
@@ -958,7 +958,8 @@ hol_light_sandbox() {
 # default one for each CPU. A unit whose child passed has its log at
 # `dir/<arch>-batch/logs/<unit>.log`. Two canaries run with them and must
 # fail, one reading an object file its directory lacks and one adding an
-# axiom, so a run passes only while the sandbox and the axiom check hold.
+# axiom, so a run passes only while the sandbox and the axiom check hold: if
+# either passes, it exits 3, and no unit's pass counts.
 hol_light_batch() {
     # `-B`, since bytecode beside the modules it imports from the fork would
     # name this checkout's mtimes, which every key hashes.
@@ -1101,7 +1102,7 @@ for name, (expected, _) in canaries.items():
     partial = logs / f"{name}.log.partial"
     if (logs / f"{name}.log").exists() or not partial.exists() or expected not in partial.read_text(errors="replace"):
         print(f"admin/prove: the canary {name} did not fail with {expected!r}, so the check cannot be trusted", file=sys.stderr)
-        ok = False
+        sys.exit(3)
     else:
         print(f"The canary {name} failed, as it must", flush=True)
 sys.exit(0 if ok else 1)
@@ -1829,7 +1830,9 @@ declare -A hol_light_base=([x86_64]=x86/proofs/base.ml [aarch64]=arm/proofs/base
 # `proofs/hol-light/<arch>/` loads as `admin/prove hol-light` compiles it: the
 # target's base file loaded, on `hol_light_inline`'s load path, in a
 # directory of its own holding the object code `hol_light_objects` writes for
-# the proofs to read. With `file`, it loads the file and exits, failing if any
+# the proofs to read, all of them, so unlike `admin/prove hol-light` it lets a
+# proof read a file `objects.txt` does not say it reads. With `file`, it loads
+# the file and exits, failing if any
 # of it fails; otherwise it reads OCaml from stdin. Loading the base file
 # takes minutes, so the session restores an image `session_image`
 # checkpointed after it, in under a second. It holds `scratch` only while it
