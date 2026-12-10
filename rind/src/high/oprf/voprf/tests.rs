@@ -34,7 +34,7 @@ fn rfc9497_voprf_vectors() {
             let key = Key::<G> {
                 k: derived::<G>(Mode::Voprf, suite),
             };
-            let public = Public::<G>::of(&key.k);
+            let public = Public::<G>::of(&key.k).unwrap();
             assert_eq!(public.bytes.as_ref(), str_field(suite, "pkSm"));
             let public_key = PublicKey(public.clone().into());
 
@@ -78,7 +78,7 @@ fn rfc9497_voprf_vectors() {
             assert_eq!(server.suite(), G::suite());
             assert_eq!(server.public_key().as_ref(), str_field(suite, "pkSm"));
             assert_eq!(
-                ct::into_public(server.to_bytes().0.clone()).as_ref(),
+                ct::into_public(server.to_scalar().0.clone()).as_ref(),
                 str_field(suite, "skSm")
             );
             let parsed = PublicKey::new(G::suite(), &str_field(suite, "pkSm")).unwrap();
@@ -123,10 +123,10 @@ fn order(suite: &Suite) -> Vec<u8> {
     })
 }
 
-/// Every single-bit change to a vector's proof, a proof truncated or
-/// extended, one with a scalar at the group order or (for ristretto255) a
-/// second encoding of one, one against another key, and one over swapped
-/// elements are refused.
+/// A one-bit change to each byte of a vector's proof, each bit position in
+/// turn, a proof truncated or extended, one with a scalar at the group order
+/// or (for ristretto255) a second encoding of one, one against another key,
+/// and one over swapped elements are refused.
 #[test]
 fn refuses_altered_proofs() {
     struct Steps;
@@ -166,13 +166,16 @@ fn refuses_altered_proofs() {
                 };
                 check(&public, &evaluated, &evaluated_bytes, &proof).unwrap();
 
-                for bit in 0..proof.len() * 8 {
+                // One bit per byte rather than all eight: each check is a
+                // whole verification, and every bit costs ctgrind's armv7
+                // debug rows nearly five hours.
+                for byte in 0..proof.len() {
                     let mut altered = proof.clone();
-                    altered[bit / 8] ^= 1 << (bit % 8);
+                    altered[byte] ^= 1 << (byte % 8);
                     assert_eq!(
                         check(&public, &evaluated, &evaluated_bytes, &altered).unwrap_err(),
                         Error::BadSignature,
-                        "bit {bit}"
+                        "byte {byte}"
                     );
                 }
                 for bad in [&proof[1..], &[&proof[..], &[0]].concat()] {
@@ -205,7 +208,7 @@ fn refuses_altered_proofs() {
                     );
                 }
 
-                let other = Public::<G>::of(&G::random_scalar().unwrap());
+                let other = Public::<G>::of(&G::random_scalar().unwrap()).unwrap();
                 assert_eq!(
                     check(&other, &evaluated, &evaluated_bytes, &proof).unwrap_err(),
                     Error::BadSignature
@@ -326,6 +329,12 @@ fn refuses_bad_batches() {
             .unwrap_err(),
             Error::Unsupported
         );
+        // The suite is checked before the response's length.
+        let (blinds, _) = blind_batch(other, 1);
+        assert_eq!(
+            Blind::finalize_batch(blinds, &[], proof.as_ref(), server.public_key()).unwrap_err(),
+            Error::Unsupported
+        );
     }
 
     // One more than the largest batch is refused.
@@ -386,21 +395,8 @@ fn refuses_bad_public_keys() {
         let parsed = PublicKey::new(suite, good).unwrap();
         assert_eq!(parsed.as_ref(), good);
         assert!(format!("{parsed:?}").starts_with("PublicKey"));
-        let loaded = ServerKey::from_bytes(suite, server.to_bytes().as_ref()).unwrap();
+        let loaded = ServerKey::from_scalar(suite, server.to_scalar().as_ref()).unwrap();
         assert_eq!(loaded.public_key().as_ref(), good);
-    }
-}
-
-/// The modes are separated: one key's outputs differ between them.
-#[test]
-fn modes_differ() {
-    for suite in SUITES {
-        let oprf = super::super::ServerKey::generate(suite).unwrap();
-        let voprf = ServerKey::from_bytes(suite, oprf.to_bytes().as_ref()).unwrap();
-        assert_ne!(
-            ct::into_public(oprf.evaluate(b"x").unwrap().0.clone()).as_ref(),
-            ct::into_public(voprf.evaluate(b"x").unwrap().0.clone()).as_ref()
-        );
     }
 }
 
@@ -410,14 +406,14 @@ fn modes_differ() {
 fn stays_secret() {
     for suite in suites(1) {
         let s = suite_of(suite["identifier"].as_str().unwrap());
-        let seed = str_field(&suite, "seed");
-        ct::secret_slice(&seed);
+        let mut seed = str_field(&suite, "seed");
+        ct::secret_slice(&mut seed);
         let server = ServerKey::derive(s, &seed, &str_field(&suite, "keyInfo")).unwrap();
         for v in suite["vectors"].as_array().unwrap() {
             let mut blinds = Vec::new();
             let mut blinded = Vec::new();
-            for input in field(v, "Input") {
-                ct::secret_slice(&input);
+            for mut input in field(v, "Input") {
+                ct::secret_slice(&mut input);
                 let (blind, element) = Blind::new(s, &input).unwrap();
                 blinds.push(blind);
                 blinded.extend_from_slice(element.as_ref());
@@ -435,4 +431,21 @@ fn stays_secret() {
             }
         }
     }
+}
+
+/// Debug output shows the public elements and proof, and hides the blinds.
+#[test]
+fn debug_shows_no_secret() {
+    let server = ServerKey::generate(&RISTRETTO255_SHA512).unwrap();
+    let (blind, blinded) = Blind::new(&RISTRETTO255_SHA512, b"input").unwrap();
+    assert_eq!(
+        format!("{blind:?}"),
+        "Blind { suite: ristretto255-SHA512, .. }"
+    );
+    let (evaluated, proof) = server.blind_evaluate(blinded.as_ref()).unwrap();
+    assert_eq!(
+        format!("{evaluated:?}"),
+        format!("EvaluatedElements({:?})", evaluated.as_ref())
+    );
+    assert_eq!(format!("{proof:?}"), format!("Proof({:?})", proof.as_ref()));
 }

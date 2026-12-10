@@ -1,29 +1,22 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+use alloc::boxed::Box;
 use core::mem::{size_of, size_of_val};
 
 use crate::low::zero_bytes;
 
-// Without the `wipe` feature these do nothing, so the `Drop` impls that call
-// them compile away; `cfg!` rather than `#[cfg]` keeps `zero_bytes` compiled,
-// and its test running, in every build.
-
-/// Writes zeroes over the whole of the `v` slice, under the `wipe` feature.
+/// Writes zeroes over the whole of the `v` slice.
 pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
-    if cfg!(feature = "wipe") {
-        // SAFETY: `v` is `size_of_val(v)` writable bytes, and `T: Zeroable`
-        // makes all-zero bytes a valid `T`.
-        unsafe { zero_bytes(v.as_mut_ptr().cast(), size_of_val(v)) };
-    }
+    // SAFETY: `v` is `size_of_val(v)` writable bytes, and `T: Zeroable`
+    // makes all-zero bytes a valid `T`.
+    unsafe { zero_bytes(v.as_mut_ptr().cast(), size_of_val(v)) };
 }
 
-/// Writes zeroes over the whole of the `v` value, under the `wipe` feature.
+/// Writes zeroes over the whole of the `v` value.
 pub(crate) fn zeroise_value<T: Zeroable>(v: &mut T) {
-    if cfg!(feature = "wipe") {
-        // SAFETY: as above, for the `size_of::<T>()` bytes of `v`.
-        unsafe { zero_bytes((v as *mut T).cast(), size_of::<T>()) };
-    }
+    // SAFETY: as above, for the `size_of::<T>()` bytes of `v`.
+    unsafe { zero_bytes((v as *mut T).cast(), size_of::<T>()) };
 }
 
 /// Marker trait for types who have valid all-bits-zero values.
@@ -53,6 +46,38 @@ impl<T> Clone for ZeroableRef<T> {
 impl<T> Copy for ZeroableRef<T> {}
 
 impl<T> Zeroable for ZeroableRef<T> {}
+
+/// A `Box<T>` that a wiped value may hold: all-bits-zero is `None`.
+///
+/// It is `Some` from construction until its holder's drop calls
+/// [`Self::free`], which drops `T`, whose own drop wipes it, before the holder
+/// wipes itself.
+pub(crate) struct ZeroableBox<T>(Option<Box<T>>);
+
+impl<T> ZeroableBox<T> {
+    pub(crate) fn new(value: T) -> Self {
+        Self(Some(Box::new(value)))
+    }
+
+    pub(crate) fn get(&self) -> &T {
+        self.0.as_deref().expect("freed only on drop")
+    }
+
+    /// Drops and frees the value.
+    pub(crate) fn free(&mut self) {
+        drop(self.0.take());
+    }
+}
+
+impl<T: Clone> Clone for ZeroableBox<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+// `Option<Box<T>>` is `None` at all-bits-zero, as the null pointer
+// optimization guarantees.
+impl<T> Zeroable for ZeroableBox<T> {}
 
 impl Zeroable for u8 {}
 impl Zeroable for i16 {}

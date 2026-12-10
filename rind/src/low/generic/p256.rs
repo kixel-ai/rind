@@ -76,11 +76,11 @@ pub(crate) fn p256_montjadd(p3: &mut [u64; 12], p1: &[u64; 12], p2: &[u64; 12]) 
 /// p3 := p1 + p2, for a Jacobian p1 and an affine p2 (whose z is
 /// implicitly one), over p_256 with Montgomery coordinates.
 ///
-/// A p1 with a zero z is the point at infinity; p2 cannot be.  The result
-/// is unspecified when p1 and p2 are the same point.
+/// A p1 with a zero z is the point at infinity; p2 cannot be.  When p1 and
+/// p2 are equal or opposite finite points, the result's z is zero, as
+/// `public_add_affine` relies on, and its x and y unspecified.
 pub(crate) fn p256_montjmixadd(p3: &mut [u64; 12], p1: &[u64; 12], p2: &[u64; 8]) {
-    let (xy2, _) = p2.as_chunks::<4>();
-    *p3 = point(&jmixadd(&coords(p1), &[fe(&xy2[0]), fe(&xy2[1])]));
+    *p3 = point(&jmixadd(&coords(p1), &fes(p2)));
 }
 
 /// p3 := 2 * p1, as a Jacobian point over p_256 with Montgomery coordinates.
@@ -90,6 +90,11 @@ pub(crate) fn p256_montjdouble(p3: &mut [u64; 12], p1: &[u64; 12]) {
 
 /// res := scalar * P, for the Jacobian point P = `point` with Montgomery
 /// coordinates.  A result at infinity has a zero z.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "1 <= i < 16 = table.len(), so i / 2 and i - 1 index the table"
+)]
 pub(crate) fn p256_montjscalarmul(res: &mut [u64; 12], scalar: &[u64; 4], point_in: &[u64; 12]) {
     let mut k = [0; 4];
     bignum_mod_n256(&mut k, scalar);
@@ -129,7 +134,7 @@ pub(crate) fn p256_montjscalarmul(res: &mut [u64; 12], scalar: &[u64; 4], point_
     };
 
     let mut windows = booth_w5(&k);
-    let (digit, _) = windows.next().unwrap();
+    let (digit, _) = windows.next().expect("booth_w5 yields 52 windows");
     let mut acc = lookup(digit, 0);
     for (digit, sign) in windows {
         for _ in 0..5 {
@@ -151,6 +156,11 @@ pub(crate) fn p256_montjscalarmul(res: &mut [u64; 12], scalar: &[u64; 4], point_
 /// negated above 32 with a carry into the next.  The accumulator then sums
 /// the windows below, a smaller integer than the entry in magnitude, so
 /// neither equals the other.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "i < 43 rows, so bit = 6 * i <= 252 and word <= 3, and word + 1 is read only below 3, with 0 < 64 - shift"
+)]
 pub(crate) fn p256_scalarmulbase(res: &mut [u64; 8], scalar: &[u64; 4], table: &[[u64; 256]; 43]) {
     let mut k = [0; 4];
     bignum_mod_n256(&mut k, scalar);
@@ -173,8 +183,7 @@ pub(crate) fn p256_scalarmulbase(res: &mut [u64; 8], scalar: &[u64; 4], table: &
 
         let mut entry = [0; 8];
         row_select(&mut entry, row, digit);
-        let (xy, _) = entry.as_chunks::<4>();
-        let (x, y) = (fe(&xy[0]), fe(&xy[1]));
+        let [x, y] = fes(&entry);
         let y = select(carry, &y, &fe_opp(&y));
 
         // The mixed addition cannot add infinity, so a zero digit keeps the
@@ -229,7 +238,10 @@ pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
 /// `_t` is s2n-bignum's scratch space, which this does not need.
 pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
     assert_eq!(b, N);
-    let a = reduce(split(a.try_into().unwrap()), &split(&N));
+    let a = reduce(
+        split(a.try_into().expect("`mid::p256` passes 4-word scalars")),
+        &split(&N),
+    );
     let mut a_mont = Fs([0; LIMBS]);
     fs::fiat_p256_scalar_to_montgomery(
         &mut a_mont,
@@ -241,7 +253,8 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64])
 
 /// z := 2^512 mod m, for m = n_256
 // Checks the constant against s2n-bignum, which armv7 lacks.
-#[cfg(all(test, any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+#[cfg(test)]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
     assert_eq!(m, N);
     // to_montgomery multiplies by 2^256, so this is 2^256 * (2^256 mod n).
@@ -351,6 +364,11 @@ fn jdouble(p1: &[Fe; 3]) -> [Fe; 3] {
 
 /// The 52 Booth-recoded 5-bit windows of `k`, highest first, each a digit
 /// and its sign, as `mid::p256`'s.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "1 <= w <= 51 there, so bit = 5 * w - 1 <= 254 and bit / 8 + 1 <= 32 < 33 bytes"
+)]
 fn booth_w5(k: &[u64; 4]) -> impl Iterator<Item = (u8, u8)> {
     let mut bytes = [0u8; 33];
     for (chunk, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(k) {
@@ -398,6 +416,11 @@ fn fe_invert(x: &Fe) -> Fe {
 /// `x^(n - 2)`, which is `x^-1` for a nonzero `x`, by 252 squarings and 51
 /// multiplications: runs of ones for the top half of `n - 2`, and a fixed
 /// 4-bit window, none of whose digits is zero, for the bottom half.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "1 <= i < 15 = table.len(), and every nibble of n - 2's bottom half is nonzero, so digit - 1 is in 0..15"
+)]
 fn fs_invert(x: &Fs) -> Fs {
     let sqr_n = |x: &Fs, n: usize| (0..n).fold(*x, |acc, _| fs_sqr(&acc));
 
@@ -417,8 +440,9 @@ fn fs_invert(x: &Fs) -> Fs {
     let r = fs_mul(&sqr_n(&x32, 64), &x32);
     let mut r = fs_mul(&sqr_n(&r, 32), &x32);
     for word in N_MINUS_2[..2].iter().rev() {
-        for shift in (0..64).step_by(4).rev() {
-            let digit = (word >> shift) & 0xf;
+        // A plain counter, as in `p384::fs_pow`.
+        for nibble in (0..16).rev() {
+            let digit = (word >> (4 * nibble)) & 0xf;
             r = fs_mul(&sqr_n(&r, 4), &table[digit as usize - 1]);
         }
     }
@@ -476,7 +500,9 @@ fn fe(x: &[u64; 4]) -> Fe {
 }
 
 fn fs(x: &[u64]) -> Fs {
-    Fs(split(x.try_into().unwrap()))
+    Fs(split(
+        x.try_into().expect("`mid::p256` passes 4-word scalars"),
+    ))
 }
 
 fn fe_add(x: &Fe, y: &Fe) -> Fe {
@@ -535,7 +561,13 @@ fn select(flag: u8, if_zero: &Fe, if_nonzero: &Fe) -> Fe {
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
 fn select_point(flag: u8, if_zero: &[Fe; 3], if_nonzero: &[Fe; 3]) -> [Fe; 3] {
-    [0, 1, 2].map(|i| select(flag, &if_zero[i], &if_nonzero[i]))
+    let [x0, y0, z0] = if_zero;
+    let [x1, y1, z1] = if_nonzero;
+    [
+        select(flag, x0, x1),
+        select(flag, y0, y1),
+        select(flag, z0, z1),
+    ]
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
@@ -551,8 +583,17 @@ pub(super) fn opaque<T>(x: T) -> T {
 }
 
 fn coords(p: &[u64; 12]) -> [Fe; 3] {
-    let (words, _) = p.as_chunks::<4>();
-    [fe(&words[0]), fe(&words[1]), fe(&words[2])]
+    fes(p)
+}
+
+/// The `M` field elements of `words`, four words each.
+fn fes<const M: usize, const W: usize>(words: &[u64; W]) -> [Fe; M] {
+    const { assert!(W == 4 * M) };
+    let mut r = [Fe([0; LIMBS]); M];
+    for (r, w) in r.iter_mut().zip(words.as_chunks::<4>().0) {
+        *r = fe(w);
+    }
+    r
 }
 
 fn point(p: &[Fe; 3]) -> [u64; 12] {
@@ -565,11 +606,21 @@ fn point(p: &[Fe; 3]) -> [u64; 12] {
 }
 
 /// `x`'s limbs, low first.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "LIMBS is 4 or 8 and i < LIMBS, so i * 4 / LIMBS < 4 and the shift is below 64"
+)]
 pub(super) fn split(x: &[u64; 4]) -> [Limb; LIMBS] {
     core::array::from_fn(|i| (x[i * 4 / LIMBS] >> (Limb::BITS as usize * i % 64)) as Limb)
 }
 
 /// The words of `x`'s limbs, low first.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "LIMBS is 4 or 8 and i < LIMBS, so i * 4 / LIMBS < 4 and the shift is below 64"
+)]
 fn join(x: &[Limb; LIMBS]) -> [u64; 4] {
     let mut r = [0u64; 4];
     for (i, limb) in x.iter().enumerate() {
@@ -614,7 +665,8 @@ const HALF_N: [u64; 4] = [
 ///
 /// Inputs that are secret in `mid::p256` are marked secret, so under
 /// `admin/ctgrind` these also check each routine is constant time in them.
-#[cfg(all(test, any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+#[cfg(test)]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
@@ -777,6 +829,11 @@ mod tests {
         table
     }
 
+    // The reference results are public but marked so anyway: memcheck can
+    // count the secret arithmetic's stale flags against a flag a reference
+    // routine sets itself, such as the `stc` before `bignum_add_p521`'s
+    // `adc` chain on x86_64. See UPSTREAM.md, "Memcheck blames a public
+    // flag on a secret carry".
     proptest! {
         #[test]
         fn field_ops(x in field(), y in field()) {
@@ -785,23 +842,23 @@ mod tests {
 
             bignum_montmul_p256(&mut ours, &sx, &sy);
             low::bignum_montmul_p256(&mut theirs, &x, &y);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_montsqr_p256(&mut ours, &sx);
             low::bignum_montsqr_p256(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_add_p256(&mut ours, &sx, &sy);
             low::bignum_add_p256(&mut theirs, &x, &y);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_neg_p256(&mut ours, &sx);
             low::bignum_neg_p256(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_demont_p256(&mut ours, &sx);
             low::bignum_demont_p256(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
         }
 
         #[test]
@@ -811,11 +868,11 @@ mod tests {
 
             bignum_tomont_p256(&mut ours, &sx);
             low::bignum_tomont_p256(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_inv_p256(&mut ours, &sx);
             low::bignum_inv_p256(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
         }
 
         #[test]
@@ -829,7 +886,7 @@ mod tests {
                 let (mut ours, mut theirs) = ([0; 12], [0; 12]);
                 p256_montjadd(&mut ours, &sp, &sq);
                 low::p256_montjadd(&mut theirs, &p, &q);
-                prop_assert_eq!(into_public(ours), theirs);
+                prop_assert_eq!(into_public(ours), into_public(theirs));
             }
         }
 
@@ -849,7 +906,7 @@ mod tests {
                 let (mut ours, mut theirs) = ([0; 12], [0; 12]);
                 p256_montjmixadd(&mut ours, &sp, &sq);
                 low::p256_montjmixadd(&mut theirs, &p, &q);
-                prop_assert_eq!(into_public(ours), theirs);
+                prop_assert_eq!(into_public(ours), into_public(theirs));
             }
         }
 
@@ -859,7 +916,7 @@ mod tests {
             let (mut ours, mut theirs) = ([0; 12], [0; 12]);
             p256_montjdouble(&mut ours, &sp);
             low::p256_montjdouble(&mut theirs, &p);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
         }
     }
 
@@ -872,7 +929,7 @@ mod tests {
             let mut ours = [0; 12];
             p256_montjscalarmul(&mut ours, &into_secret(k), &into_secret(p));
             let ours = into_public(ours);
-            prop_assert_eq!(plain_affine(&ours), s2n_multiply(&k, &p));
+            prop_assert_eq!(plain_affine(&ours), into_public(s2n_multiply(&k, &p)));
         }
 
         #[test]
@@ -882,25 +939,25 @@ mod tests {
 
             bignum_mod_n256(&mut ours, &sraw);
             low::bignum_mod_n256(&mut theirs, &raw);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_montmul(&mut ours, &sx, &sy, &N);
             low::bignum_montmul(&mut theirs, &x, &y, &N);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_demont(&mut ours, &sx, &N);
             low::bignum_demont(&mut theirs, &x, &N);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_modadd(&mut ours, &sx, &sy, &N);
             low::bignum_modadd(&mut theirs, &x, &y, &N);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             // s2n-bignum leaves the inverse of zero unspecified.
             if x != [0; 4] {
                 bignum_modinv(&mut ours, &sx, &N, &mut [0; 12]);
                 low::bignum_modinv(&mut theirs, &x, &N, &mut [0; 12]);
-                prop_assert_eq!(into_public(ours), theirs);
+                prop_assert_eq!(into_public(ours), into_public(theirs));
             }
         }
     }
@@ -945,7 +1002,11 @@ mod tests {
         for k in scalars {
             let mut ours = [0; 8];
             p256_scalarmulbase(&mut ours, &into_secret(k), &table);
-            assert_eq!(into_public(ours), s2n_multiply(&k, &GENERATOR), "{k:x?}");
+            assert_eq!(
+                into_public(ours),
+                into_public(s2n_multiply(&k, &GENERATOR)),
+                "{k:x?}"
+            );
         }
     }
 

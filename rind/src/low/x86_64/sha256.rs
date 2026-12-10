@@ -73,16 +73,40 @@ pub(in crate::low) fn sha256_finish_shaext(
     state: &[u32; 8],
     message: &[u8],
     length: [u8; 8],
+    token: super::cpu::HaveSha256,
+) -> [u8; 32] {
+    let (_, tail) = message.as_chunks::<64>();
+    // SAFETY: `padded` counts the whole lanes of `tail`, which follows
+    // `message`'s whole blocks within it, and gives 4 only for three.
+    unsafe { finish_padded(state, message, padded(tail, length), token) }
+}
+
+/// The digest of `state` followed by `message`'s whole blocks, then the
+/// block `padded` describes, and when its `lanes` is 4, a block of zeros
+/// closed by its `length`.
+///
+/// Apart from `sha256_finish_shaext`, so that the padding above it is plain
+/// Rust a proof can translate, and inline into it, so that the words reach
+/// the block in registers.
+///
+/// # Safety
+///
+/// `padded.lanes` must be at most 4, and `message` must hold that many whole
+/// 16-byte lanes after its whole blocks, or three when it is 4.
+#[inline(always)]
+unsafe fn finish_padded(
+    state: &[u32; 8],
+    message: &[u8],
+    padded: Padded,
     _token: super::cpu::HaveSha256,
 ) -> [u8; 32] {
-    let (blocks, tail) = message.as_chunks::<64>();
-    let padded = padded(tail, length);
     let (abcd, efgh): (__m128i, __m128i);
     // SAFETY: `_token` proves the caller checked the `sha`, `ssse3`, and
-    // `sse4.1` features. The block reads `state`, `blocks.len()` blocks of
-    // `message` and then `padded.lanes` lanes, or three when that is 4, all
-    // within `tail`, and `K`. It takes the System V ABI's argument registers where it
-    // can, and leaves rdi, so that few values move.
+    // `sse4.1` features. The block reads `state`, `message.len() / 64`
+    // blocks of `message` and then `padded.lanes` lanes, or three when that
+    // is 4, within `message` as the caller promises, and `K`. It takes the
+    // System V ABI's argument registers where it can, and leaves rdi, so
+    // that few values move.
     unsafe {
         asm!(
             "movdqu (%rsi), %xmm0",
@@ -160,8 +184,8 @@ pub(in crate::low) fn sha256_finish_shaext(
             "pshufb %xmm4, %xmm2",
             "pshufb %xmm4, %xmm1",
             in("rsi") state.as_ptr(),
-            inout("rdx") blocks.as_ptr() => _,
-            inout("rax") blocks.len() => _,
+            inout("rdx") message.as_ptr() => _,
+            inout("rax") message.len() / 64 => _,
             in("rcx") K.0.as_ptr(),
             in("r8") padded.length,
             inout("r9") padded.lanes => _,
@@ -209,13 +233,25 @@ struct Padded {
 /// made a one-block SHA-256 twice as slow on Arrow Lake.
 // Inline, so the words reach the block in registers: through memory, a
 // one-block SHA-256 measured 7.7% slower.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "16 * (len / 16) <= len, part holds at least 8 bytes where it is split, and tail is in memory, so len + 9 fits"
+)]
 #[inline(always)]
 fn padded(tail: &[u8], length: [u8; 8]) -> Padded {
     let lanes = tail.len() / 16;
     let part = &tail[16 * lanes..];
-    let mut end = match part.split_first_chunk::<8>() {
-        Some((first, rest)) => [u64::from_le_bytes(*first), ended(rest)],
-        None => [ended(part), 0],
+    // A length check, not `split_first_chunk`, whose match Aeneas cannot
+    // translate.
+    let mut end = if part.len() >= 8 {
+        [
+            u64::from_le_bytes(part[..8].try_into().unwrap()),
+            ended(&part[8..]),
+        ]
+    } else {
+        [ended(part), 0]
     };
     let length = u64::from_le_bytes(length);
     if tail.len() + 1 + 8 > 64 {
@@ -233,6 +269,10 @@ fn padded(tail: &[u8], length: [u8; 8]) -> Padded {
 
 /// `part`, under 8 bytes, then the 0x80 that ends a message, as a
 /// little-endian word.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "part is under 8 bytes, so every shift is under 64 and shift reaches at most 48"
+)]
 #[inline(always)]
 fn ended(part: &[u8]) -> u64 {
     let mut word = 0x80 << (8 * part.len());
@@ -611,6 +651,7 @@ unsafe extern "sysv64" fn sha256_block_data_order_nohw(
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::x86_64::cpu::{HaveAvx, HaveAvx2, HaveSha256, HaveSsse3};
@@ -630,10 +671,10 @@ mod tests {
     fn paths_match_generic() {
         let (ssse3, avx, avx2) = (HaveSsse3::check(), HaveAvx::check(), HaveAvx2::check());
         let sha = HaveSha256::check();
-        let blocks: Vec<u8> = (0..5 * 64u32)
+        let mut blocks: Vec<u8> = (0..5 * 64u32)
             .map(|i| (i.wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect();
-        ct::secret_slice(&blocks);
+        ct::secret_slice(&mut blocks);
         for n in 0..=5 {
             let mut wanted = START;
             let blocks = &blocks[..n * 64];

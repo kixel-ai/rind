@@ -11,7 +11,8 @@ use std::num::NonZeroU32;
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 use rind_aws_lc_rs::aead::{self, quic};
-use rind_aws_lc_rs::{cipher, hkdf, hmac, iv, key_wrap, pbkdf2};
+use rind_aws_lc_rs::kem;
+use rind_aws_lc_rs::{cipher, hkdf, hmac, iv, key_wrap, pbkdf2, tls_prf};
 
 /// Marks `value` secret: memcheck flags any branch or index that depends on it.
 fn secret<T: ?Sized>(value: &T) {
@@ -26,6 +27,27 @@ fn public<T: ?Sized>(value: &T) {
 fn mark<T: ?Sized>(value: &T, state: MemState) {
     if let RunningMode::Valgrind = valgrind::running_mode() {
         memcheck::mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
+    }
+}
+
+#[test]
+fn tls_prf() {
+    for algorithm in [&tls_prf::P_SHA256, &tls_prf::P_SHA384, &tls_prf::P_SHA512] {
+        // The premaster exceeds every HMAC block size, and the output spans multiple tags.
+        let premaster = [0x42; 200];
+        let derive = |premaster: &[u8]| {
+            tls_prf::Secret::new(algorithm, premaster)
+                .unwrap()
+                .derive(b"extended master secret", &[7; 32], 48)
+                .unwrap()
+                .derive_with_seed_concatination(b"key expansion", &[1; 32], &[2; 32], 200)
+                .unwrap()
+        };
+        let expected = derive(&premaster);
+        secret(&premaster);
+        let actual = derive(&premaster);
+        public(actual.as_ref());
+        assert_eq!(actual.as_ref(), expected.as_ref(), "{algorithm:?}");
     }
 }
 
@@ -91,6 +113,22 @@ fn hkdf() {
         key.less_safe_encrypt(&mut in_out, context).unwrap();
         public(&in_out);
     }
+}
+
+/// A decapsulation key loaded from secret bytes, and saved again.
+#[test]
+fn kem_key_bytes() {
+    let key = kem::DecapsulationKey::generate(&kem::ML_KEM_768).unwrap();
+    let saved = key.key_bytes().unwrap();
+    public(saved.as_ref());
+    let expected = saved.as_ref().to_vec();
+
+    let input = expected.clone();
+    secret(input.as_slice());
+    let loaded = kem::DecapsulationKey::new(&kem::ML_KEM_768, &input).unwrap();
+    let saved = loaded.key_bytes().unwrap();
+    public(saved.as_ref());
+    assert_eq!(saved.as_ref(), expected);
 }
 
 /// `open_within` moves the plaintext to the front of the buffer.
@@ -241,4 +279,41 @@ fn key_wrap() {
         .unwrap();
     public(unwrapped);
     assert_eq!(unwrapped, key);
+}
+
+/// An ML-DSA expanded key, which rind-aws-lc-rs wraps in PKCS#8 for rind to
+/// load, and the seed.
+#[test]
+fn ml_dsa() {
+    use aws_lc_rs::encoding::{AsRawBytes, PqdsaPrivateKeyRaw};
+    use rind_aws_lc_rs::signature::{self, KeyPair, ML_DSA_65_SIGNING, PqdsaKeyPair};
+
+    let seed = [0x33u8; 32];
+    let raw: PqdsaPrivateKeyRaw<'static> = aws_lc_rs::signature::PqdsaKeyPair::from_seed(
+        &aws_lc_rs::signature::ML_DSA_65_SIGNING,
+        &seed,
+    )
+    .unwrap()
+    .private_key()
+    .as_raw_bytes()
+    .unwrap();
+    let raw = raw.as_ref().to_vec();
+
+    secret(&seed);
+    // The expanded key's first 32 bytes are the public seed `rho`.
+    secret(&raw[32..]);
+    let msg = b"message";
+    for key in [
+        PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed).unwrap(),
+        PqdsaKeyPair::from_raw_private_key(&ML_DSA_65_SIGNING, &raw).unwrap(),
+    ] {
+        let public_key = key.public_key().as_ref().to_vec();
+        public(public_key.as_slice());
+        let mut sig = [0u8; 3309];
+        key.sign(msg, &mut sig).unwrap();
+        public(&sig);
+        signature::UnparsedPublicKey::new(&signature::ML_DSA_65, &public_key)
+            .verify(msg, &sig)
+            .unwrap();
+    }
 }

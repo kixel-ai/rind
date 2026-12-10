@@ -6,6 +6,9 @@
 //! defined before the test checks them. rind itself marks the private keys it
 //! generates or parses, and the ticket key it is given.
 
+// Its aws-lc-rs keys do not build for wasm, nor does valgrind run there.
+#![cfg(not(target_family = "wasm"))]
+
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 use rustls::crypto::aws_lc_rs;
@@ -89,23 +92,44 @@ fn tls13_key_schedule() {
             unreachable!()
         };
 
-        let shared_secret = [0x42; 32];
+        // TLS 1.3's salts and Finished keys are derived secrets too.
+        let (salt, shared_secret) = ([0x24; 32], [0x42; 32]);
+        let reference = reference.hkdf_provider;
+        let expected_early = reference
+            .extract_from_zero_ikm(Some(&salt))
+            .expand_block(&[b"info"]);
         let expected = reference
-            .hkdf_provider
-            .extract_from_secret(Some(b"salt"), &shared_secret)
+            .extract_from_secret(Some(&salt), &shared_secret)
             .expand_block(&[b"info"]);
+        let expected_tag = reference.hmac_sign(&expected, b"transcript");
+        let expected_traffic = reference
+            .expander_for_okm(&expected)
+            .expand_block(&[b"traffic"]);
 
+        secret(&salt);
         secret(&shared_secret);
-        let okm = suite
-            .hkdf_provider
-            .extract_from_secret(Some(b"salt"), &shared_secret)
+        let hkdf = suite.hkdf_provider;
+        let early = hkdf
+            .extract_from_zero_ikm(Some(&salt))
             .expand_block(&[b"info"]);
+        let okm = hkdf
+            .extract_from_secret(Some(&salt), &shared_secret)
+            .expand_block(&[b"info"]);
+        let tag = hkdf.hmac_sign(&okm, b"transcript");
+        let traffic = hkdf.expander_for_okm(&okm).expand_block(&[b"traffic"]);
 
+        public(early.as_ref());
         public(okm.as_ref());
+        public(tag.as_ref());
+        public(traffic.as_ref());
+        assert_eq!(early.as_ref(), expected_early.as_ref());
         assert_eq!(okm.as_ref(), expected.as_ref());
+        assert_eq!(tag.as_ref(), expected_tag.as_ref());
+        assert_eq!(traffic.as_ref(), expected_traffic.as_ref());
     }
 }
 
+#[cfg(feature = "tls12")]
 #[test]
 fn tls12_prf() {
     for (suite, reference) in [
@@ -249,6 +273,23 @@ fn quic_protection() {
         public(opened);
         assert_eq!(opened, b"payload", "{label:?}");
 
+        // Multipath QUIC's per-path nonce, on a path other than 0.
+        let mut packet = *b"payload";
+        let tag = send
+            .packet
+            .encrypt_in_place_for_path(3, 7, header, &mut packet)
+            .unwrap();
+        public(&packet);
+        public(tag.as_ref());
+
+        let mut sealed = [&packet[..], tag.as_ref()].concat();
+        let opened = recv
+            .packet
+            .decrypt_in_place_for_path(3, 7, header, &mut sealed)
+            .unwrap();
+        public(opened);
+        assert_eq!(opened, b"payload", "{label:?}");
+
         let sample = [0x11; 16];
         let (mut first, mut packet_number) = (0xc3, [1, 2, 3, 4]);
         send.header
@@ -278,6 +319,9 @@ fn signing() {
         "ecdsa-p384",
         "ecdsa-p521",
         "ed25519",
+        "ml-dsa-44",
+        "ml-dsa-65",
+        "ml-dsa-87",
     ] {
         let path = format!("{}/tests/keys/{slug}/end.key", env!("CARGO_MANIFEST_DIR"));
         let key = PrivateKeyDer::from_pem_file(path).unwrap();
@@ -322,6 +366,7 @@ fn subject_public_key(spki: &[u8]) -> &[u8] {
     &bits[1..]
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn tickets() {
     let ticketer = rind_rustls::Ticketer::new().unwrap();

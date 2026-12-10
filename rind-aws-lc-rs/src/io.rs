@@ -1,5 +1,8 @@
-//! The one serialization type aws-lc-rs's API returns: a positive integer,
-//! as an RSA public key's modulus and exponent are given.
+//! aws-lc-rs's DER reader and the positive integer it reads, as an RSA
+//! public key's modulus and exponent are given too.
+
+#[doc(hidden)]
+pub mod der;
 
 /// A big-endian positive integer, without leading zero bytes.
 #[derive(Copy, Clone)]
@@ -20,6 +23,7 @@ impl<'a> Positive<'a> {
     /// The integer's first byte.
     #[must_use]
     pub fn first_byte(&self) -> u8 {
-        self.0[0]
+        // Nonempty, as every `Positive` is, so the zero is never read.
+        self.0.first().copied().unwrap_or(0)
     }
 }

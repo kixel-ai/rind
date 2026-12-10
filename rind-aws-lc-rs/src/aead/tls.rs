@@ -4,19 +4,8 @@
 use core::fmt;
 use core::ops::RangeFrom;
 
-use super::{Aad, Algorithm, LessSafeKey, NONCE_LEN, Nonce, Tag, UnboundKey};
+use super::{Aad, Algorithm, LessSafeKey, NONCE_LEN, Nonce, Tag, TlsProtocolId, UnboundKey};
 use crate::error::Unspecified;
-
-/// The TLS version whose nonce construction a key checks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum TlsProtocolId {
-    /// TLS 1.2 (RFC 5288), whose explicit nonce must increase.
-    TLS12,
-    /// TLS 1.3 (RFC 8446), whose sequence number, the nonce XOR the first
-    /// nonce, must increase.
-    TLS13,
-}
 
 /// A TLS record sealing key, for AES-128-GCM or AES-256-GCM.
 pub struct TlsRecordSealingKey {
@@ -52,11 +41,13 @@ impl TlsRecordSealingKey {
             TlsProtocolId::TLS12 => given,
             TlsProtocolId::TLS13 => given ^ *self.mask.get_or_insert(given),
         };
-        if given == u64::MAX || given < self.min_next {
-            return Err(Unspecified);
+        match given.checked_add(1) {
+            Some(next) if given >= self.min_next => {
+                self.min_next = next;
+                Ok(())
+            }
+            _ => Err(Unspecified),
         }
-        self.min_next = given + 1;
-        Ok(())
     }
 
     /// Seals `in_out` in place and appends the tag to it.
@@ -70,13 +61,15 @@ impl TlsRecordSealingKey {
         A: AsRef<[u8]>,
         InOut: AsMut<[u8]> + for<'in_out> Extend<&'in_out u8>,
     {
+        // Bad buffers leave the nonce unused, as in aws-lc-rs.
+        let (plaintext, tag_out) = super::append_tag_room(in_out)?;
         if let Err(refused) = self.check(&nonce) {
-            // aws-lc-rs appends room for the tag before AWS-LC refuses.
-            in_out.extend(&[0; super::TAG_LEN]);
-            in_out.as_mut().fill(0);
+            plaintext.fill(0);
             return Err(refused);
         }
-        self.key.seal_in_place_append_tag(nonce, aad, in_out)
+        let tag = self.key.seal_in_place_separate_tag(nonce, aad, plaintext)?;
+        tag_out.copy_from_slice(tag.as_ref());
+        Ok(())
     }
 
     /// Seals `in_out` in place and returns the tag.
@@ -140,7 +133,7 @@ impl TlsRecordSealingKey {
 impl fmt::Debug for TlsRecordSealingKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TlsRecordSealingKey")
-            .field("key", &self.key)
+            .field("key", &AsUnbound(&self.key))
             .field("protocol", &self.protocol)
             .finish()
     }
@@ -206,9 +199,19 @@ impl TlsRecordOpeningKey {
 impl fmt::Debug for TlsRecordOpeningKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TlsRecordOpeningKey")
-            .field("key", &self.key)
+            .field("key", &AsUnbound(&self.key))
             .field("protocol", &self.protocol)
             .finish()
+    }
+}
+
+/// Shows a TLS key as aws-lc-rs's `Debug` does, which names the key it
+/// holds `UnboundKey`.
+struct AsUnbound<'a>(&'a LessSafeKey);
+
+impl fmt::Debug for AsUnbound<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt_debug("UnboundKey", f)
     }
 }
 

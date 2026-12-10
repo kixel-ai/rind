@@ -2,7 +2,7 @@
 
 The [`cryptography`](https://pub.dev/packages/cryptography) package's
 `Cryptography` on [rind](https://pub.dev/packages/rind), for what
-[rind](https://github.com/kixel-ai/rind), a pure-Rust library, covers. One
+[rind](https://github.com/kixel-ai/rind), a formally verified library, covers. One
 line moves an app's existing code onto rind's assembly.
 
 Its Dart layer costs part of rind's lead, most on small messages, since each
@@ -55,7 +55,8 @@ Future<void> main() async {
 | `Sha1`, `Sha256`, `Sha384`, `Sha512` | all of it |
 | `Hmac` | over SHA-1, SHA-256, SHA-384, SHA-512 |
 | `Hkdf`, `Pbkdf2` | with those HMACs |
-| `AesGcm` | 128, 192, and 256-bit keys, 12-byte nonces |
+| `Argon2id` | salts of 8 bytes or more, without a secret or associated data |
+| `AesGcm` | 128, 192, and 256-bit keys, nonces of any length but zero |
 | `Chacha20.poly1305Aead`, `Xchacha20.poly1305Aead` | all of it, but XChaCha20-Poly1305 picks its own nonces |
 | `AesCbc`, `AesCtr` | 128, 192, and 256-bit keys, with any MAC and padding |
 | `Chacha20` | with any MAC that uses none of its keystream, such as `Hmac` |
@@ -66,14 +67,13 @@ Future<void> main() async {
 
 Everything else throws `UnsupportedError` where it is constructed, never
 falling back to the package's Dart implementation: XChaCha20 without
-Poly1305, Poly1305 and HChaCha20 alone, BLAKE2, Argon2id, and SHA-224, as does an unsupported pairing such as
+Poly1305, Poly1305 and HChaCha20 alone, BLAKE2, and SHA-224, as does an unsupported pairing such as
 `Ecdsa.p256(Sha512())`. `toSync()` still returns the package's Dart
 implementation, as it does under every backend.
 
 Within what works, it differs from the Dart implementation and WebCrypto in
 these ways:
 
-- `AesGcm` takes only 12-byte nonces.
 - `AesCtr` counts over the whole 16-byte counter block, as the Dart
   implementation does, while WebCrypto counts over only its last
   `counterBits` bits. They differ only once those bits wrap.
@@ -81,15 +81,17 @@ these ways:
   throws `UnsupportedError` when given one, as does `encryptStream`, which
   always passes one. It decrypts under any nonce.
 - `Ecdh` and `Ecdsa` generate key pairs but make none from seeds.
-- `RsaPss` signs only with a salt as long as the hash, so its default 16-byte
-  salt signs nothing; with another salt length, it verifies any salt.
-  `RsaSsaPkcs1v15` verifies SHA-1 signatures but makes none.
+- `RsaSsaPkcs1v15` verifies SHA-1 signatures but makes none.
 - RSA keys under 2048 bits, private keys without `dp`, `dq`, and `qi`, and
   key pairs whose parts disagree throw `ArgumentError`, as do public keys
   rind refuses, such as an X25519 key of small order or a point off its
   curve.
 - Each operation is one native call, which never yields to the event loop:
-  seal large messages off the UI isolate, as with `Isolate.run`.
+  seal large messages off the UI isolate, as with `Isolate.run`. `Argon2id`
+  alone derives on an isolate of its own, since it is built to take long.
+- `Argon2id` throws `ArgumentError` for a salt under 8 bytes, the reference
+  implementation's minimum, and `UnsupportedError` for an `optionalSecret`
+  or `associatedData`.
 
 `AesCbc`, `AesCtr`, and `Chacha20` pass the ciphertext and nonce to their
 MAC, as the package does, keyed with the cipher's own secret key. `Hmac`

@@ -1,15 +1,19 @@
+use alloc::boxed::Box;
+
 use rind::aead;
 use rustls::crypto::cipher::{
-    AeadKey, InboundOpaqueMessage, InboundPlainMessage, Iv, KeyBlockShape, MessageDecrypter,
-    MessageEncrypter, NONCE_LEN, Nonce, OutboundOpaqueMessage, OutboundPlainMessage,
-    PrefixedPayload, Tls12AeadAlgorithm, Tls13AeadAlgorithm, UnsupportedOperationError,
-    make_tls12_aad, make_tls13_aad,
+    AeadKey, InboundOpaqueMessage, InboundPlainMessage, Iv, MessageDecrypter, MessageEncrypter,
+    Nonce, OutboundOpaqueMessage, OutboundPlainMessage, PrefixedPayload, Tls13AeadAlgorithm,
+    UnsupportedOperationError, make_tls13_aad,
 };
+#[cfg(feature = "tls12")]
+use rustls::crypto::cipher::{KeyBlockShape, NONCE_LEN, Tls12AeadAlgorithm, make_tls12_aad};
 use rustls::{ConnectionTrafficSecrets, ContentType, ProtocolVersion};
 
 /// rustls derives `key` at the algorithm's key length.
 fn aead_key(algorithm: &'static aead::Algorithm, key: &AeadKey) -> aead::Key {
-    aead::Key::new(algorithm, key.as_ref()).unwrap()
+    aead::Key::new(algorithm, key.as_ref())
+        .expect("rustls derives the key at the algorithm's key length")
 }
 
 /// The record nonce for `seq`, which never repeats under one key.
@@ -41,6 +45,7 @@ impl Tls13AeadAlgorithm for Chacha20Poly1305 {
     }
 }
 
+#[cfg(feature = "tls12")]
 impl Tls12AeadAlgorithm for Chacha20Poly1305 {
     fn encrypter(&self, key: AeadKey, iv: &[u8], _: &[u8]) -> Box<dyn MessageEncrypter> {
         Box::new(ChaChaTls12Cipher(
@@ -74,7 +79,7 @@ impl Tls12AeadAlgorithm for Chacha20Poly1305 {
         debug_assert_eq!(NONCE_LEN, iv.len());
         Ok(ConnectionTrafficSecrets::Chacha20Poly1305 {
             key,
-            iv: Iv::new(iv[..].try_into().unwrap()),
+            iv: Iv::new(iv.try_into().map_err(|_| UnsupportedOperationError)?),
         })
     }
 }
@@ -108,6 +113,10 @@ impl MessageEncrypter for Tls13Cipher {
         ))
     }
 
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "rustls passes a record's payload length, at most 2^14 bytes, so the overhead fits"
+    )]
     fn encrypted_payload_len(&self, payload_len: usize) -> usize {
         payload_len + 1 + TAG_LEN
     }
@@ -132,8 +141,10 @@ impl MessageDecrypter for Tls13Cipher {
     }
 }
 
+#[cfg(feature = "tls12")]
 struct ChaChaTls12Cipher(aead::Key, Iv);
 
+#[cfg(feature = "tls12")]
 impl MessageEncrypter for ChaChaTls12Cipher {
     fn encrypt(
         &mut self,
@@ -155,11 +166,16 @@ impl MessageEncrypter for ChaChaTls12Cipher {
         Ok(OutboundOpaqueMessage::new(m.typ, m.version, payload))
     }
 
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "rustls passes a record's payload length, at most 2^14 bytes, so the overhead fits"
+    )]
     fn encrypted_payload_len(&self, payload_len: usize) -> usize {
         payload_len + TAG_LEN
     }
 }
 
+#[cfg(feature = "tls12")]
 impl MessageDecrypter for ChaChaTls12Cipher {
     fn decrypt<'a>(
         &mut self,
@@ -224,6 +240,7 @@ impl Tls13AeadAlgorithm for TlsAesGcm {
     }
 }
 
+#[cfg(feature = "tls12")]
 impl Tls12AeadAlgorithm for TlsAesGcm {
     fn encrypter(
         &self,
@@ -238,7 +255,8 @@ impl Tls12AeadAlgorithm for TlsAesGcm {
     fn decrypter(&self, key: AeadKey, iv: &[u8]) -> Box<dyn MessageDecrypter> {
         Box::new(GcmTls12MessageDecrypter(
             aead_key(self.algorithm, &key),
-            iv.try_into().unwrap(),
+            iv.try_into()
+                .expect("rustls passes the key block shape's 4-byte fixed_iv_len"),
         ))
     }
 
@@ -260,8 +278,10 @@ impl Tls12AeadAlgorithm for TlsAesGcm {
     }
 }
 
+#[cfg(feature = "tls12")]
 struct GcmTls12MessageDecrypter(aead::Key, [u8; 4]);
 
+#[cfg(feature = "tls12")]
 impl MessageDecrypter for GcmTls12MessageDecrypter {
     fn decrypt<'a>(
         &mut self,
@@ -269,19 +289,22 @@ impl MessageDecrypter for GcmTls12MessageDecrypter {
         seq: u64,
     ) -> Result<InboundPlainMessage<'a>, rustls::Error> {
         let payload = &msg.payload;
-        if payload.len() < AESGCM_OVERHEAD {
+        let Some((explicit, sealed)) = payload.split_first_chunk::<AESGCM_EXPLICIT_NONCE_LEN>()
+        else {
             return Err(rustls::Error::DecryptError);
-        }
+        };
+        let Some(plain_len) = sealed.len().checked_sub(TAG_LEN) else {
+            return Err(rustls::Error::DecryptError);
+        };
 
         let nonce = {
             let mut nonce = [0u8; 12];
             nonce[..4].copy_from_slice(&self.1);
-            nonce[4..].copy_from_slice(&payload[..8]);
+            nonce[4..].copy_from_slice(explicit);
             // The peer picks the explicit part; opening needs no uniqueness.
             aead::Nonce::assume_unique_for_key(nonce)
         };
 
-        let plain_len = payload.len() - AESGCM_OVERHEAD;
         let aad = make_tls12_aad(seq, msg.typ, msg.version, plain_len);
 
         let payload = &mut msg.payload;
@@ -294,14 +317,19 @@ impl MessageDecrypter for GcmTls12MessageDecrypter {
             return Err(rustls::Error::PeerSentOversizedRecord);
         }
 
-        Ok(msg.into_plain_message_range(
-            AESGCM_EXPLICIT_NONCE_LEN..AESGCM_EXPLICIT_NONCE_LEN + plain_len,
-        ))
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "plain_len is the payload's length less its explicit nonce and tag"
+        )]
+        let plain = AESGCM_EXPLICIT_NONCE_LEN..AESGCM_EXPLICIT_NONCE_LEN + plain_len;
+        Ok(msg.into_plain_message_range(plain))
     }
 }
 
+#[cfg(feature = "tls12")]
 struct GcmTls12MessageEncrypter(aead::Key, Iv);
 
+#[cfg(feature = "tls12")]
 impl MessageEncrypter for GcmTls12MessageEncrypter {
     fn encrypt(
         &mut self,
@@ -321,7 +349,10 @@ impl MessageEncrypter for GcmTls12MessageEncrypter {
             .seal_in_place_separate_tag(
                 aead::Nonce::assume_unique_for_key(nonce.0),
                 &aad,
-                &mut payload.as_mut()[AESGCM_EXPLICIT_NONCE_LEN..],
+                payload
+                    .as_mut()
+                    .get_mut(AESGCM_EXPLICIT_NONCE_LEN..)
+                    .ok_or(rustls::Error::EncryptError)?,
             )
             .map_err(|_| rustls::Error::EncryptError)?;
         payload.extend_from_slice(tag.as_ref());
@@ -329,11 +360,16 @@ impl MessageEncrypter for GcmTls12MessageEncrypter {
         Ok(OutboundOpaqueMessage::new(msg.typ, msg.version, payload))
     }
 
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "rustls passes a record's payload length, at most 2^14 bytes, so the overhead fits"
+    )]
     fn encrypted_payload_len(&self, payload_len: usize) -> usize {
         payload_len + AESGCM_EXPLICIT_NONCE_LEN + TAG_LEN
     }
 }
 
+#[cfg(feature = "tls12")]
 fn gcm_iv(write_iv: &[u8], explicit: &[u8]) -> Iv {
     debug_assert_eq!(write_iv.len(), 4);
     debug_assert_eq!(explicit.len(), 8);
@@ -354,15 +390,18 @@ fn gcm_iv(write_iv: &[u8], explicit: &[u8]) -> Iv {
 
 const TAG_LEN: usize = 16;
 
+#[cfg(feature = "tls12")]
 const MAX_FRAGMENT_LEN: usize = 16384;
 
+#[cfg(feature = "tls12")]
 // TLS1.2-specific
 const AESGCM_EXPLICIT_NONCE_LEN: usize = 8;
-const AESGCM_OVERHEAD: usize = AESGCM_EXPLICIT_NONCE_LEN + TAG_LEN;
 
 #[cfg(test)]
 mod tests {
     use rustls::Error;
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
 
@@ -393,6 +432,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "tls12")]
     #[test]
     fn test_chacha20_poly1305_tls12() {
         let cipher = Chacha20Poly1305;
@@ -456,6 +496,7 @@ mod tests {
         test_aes_gcm_tls13(256);
     }
 
+    #[cfg(feature = "tls12")]
     #[test]
     fn test_aes_gcm_tls12() {
         fn test_aes_gcm_tls12(key_bits: usize) {
@@ -500,6 +541,7 @@ mod tests {
 
     /// rustls bounds TLS 1.2 plaintext only through the decrypter, so each
     /// must refuse a record over 2^14 bytes that its encrypter would seal.
+    #[cfg(feature = "tls12")]
     #[test]
     fn tls12_refuses_oversized_records() {
         // rustls only builds a 32-byte `AeadKey`; AES-128-GCM shares the GCM decrypter.
@@ -517,7 +559,7 @@ mod tests {
                 .into_iter()
                 .enumerate()
             {
-                let plain = vec![0x42; len];
+                let plain = std::vec![0x42; len];
                 let sealed = encrypter
                     .encrypt(
                         OutboundPlainMessage {

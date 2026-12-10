@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -29,13 +34,14 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_polyz_unpack_19.S.
 /// Unpack polynomial z with 20-bit packed coefficients (GAMMA1 = 2^19)
 ///
-///
 /// Reads 640 bytes of packed input (256 coefficients, 20 bits each) and writes
 /// 256 signed 32-bit output coefficients.  Each packed field x in [0, 2^20-1]
 /// is mapped to the signed value GAMMA1 - x in [-(2^19-1), 2^19].
 #[inline(never)]
-pub(crate) fn mldsa_polyz_unpack_19(r: &mut [i32; 256], b: &[u8; 640]) {
-    assert!((r.as_mut_ptr() as usize).is_multiple_of(32));
+pub(crate) fn mldsa_polyz_unpack_19(
+    r: &mut crate::low::generic::mldsa_poly::MldsaPoly,
+    b: &[u8; 640],
+) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -327,7 +333,7 @@ pub(crate) fn mldsa_polyz_unpack_19(r: &mut [i32; 256], b: &[u8; 640]) {
         Q!("    vmovdqa         " "[rdi + 992], ymm0"),
 
         Q!("    vzeroupper      " ),
-        inout("rdi") r.as_mut_ptr() => _,
+        inout("rdi") r.0.as_mut_ptr() => _,
         inout("rsi") b.as_ptr() => _,
         // clobbers
         out("rax") _,
@@ -360,7 +366,7 @@ fn abi() {
     }
     crate::low::abi::call!(
         mldsa_polyz_unpack_19,
-        &mut crate::low::abi::Aligned([0; 256]).0,
+        &mut crate::low::generic::mldsa_poly::MldsaPoly([0; 256]),
         &crate::low::abi::Aligned([0; 640]).0
     );
 }

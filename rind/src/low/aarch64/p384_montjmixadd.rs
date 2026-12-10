@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -840,7 +845,6 @@ macro_rules! sub_p384 {
 
 // Transliterated from s2n-bignum's arm/p384/p384_montjmixadd_alt.S.
 /// Point mixed addition on NIST curve P-384 in Montgomery-Jacobian coordinates
-///
 ///
 /// Does p3 := p1 + p2 where all points are regarded as Jacobian triples with
 /// each coordinate in the Montgomery domain, i.e. x' = (2^384 * x) mod p_384.

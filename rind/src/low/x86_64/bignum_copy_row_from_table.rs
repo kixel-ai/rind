@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -58,7 +63,6 @@ macro_rules! j {
 
 // Transliterated from s2n-bignum's x86/generic/bignum_copy_row_from_table.S.
 /// Given table: uint64_t[height*width], copy table[idx*width...(idx+1)*width-1]
-///
 /// into z[0..width-1].
 #[inline(never)]
 pub(crate) fn bignum_copy_row_from_table(

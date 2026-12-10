@@ -2,48 +2,74 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 // ----------------------------------------------------------------------------
-// AES-128-GCM bulk encryption: counter-mode encryption of whole blocks with the GHASH tag update
-// Encrypts the input in CTR mode while accumulating the GHASH of the output.
+// AES-128-GCM bulk encryption: counter-mode encryption of whole blocks with
+// the GHASH tag update
+// Inputs in[len_bits/8], len_bits, tag[2], ivec[16], key[176], htable[12];
+// outputs out[len_bits/8], tag[2], ivec[16], returns len_bits/8
 //
-//    extern uint64_t aes128_gcm_enc(const uint8_t *in, uint64_t len_bits, uint8_t *out,
-//                              uint64_t *tag, uint8_t *ivec,
-//                              const s2n_bignum_AES_KEY *key, const uint64_t *htable);
+//    extern uint64_t aes128_gcm_enc(const uint8_t *in, uint64_t len_bits,
+//                                   uint8_t *out, uint64_t *tag,
+//                                   uint8_t *ivec,
+//                                   const s2n_bignum_AES_KEY *key,
+//                                   const uint64_t *htable);
 //
-// Processes the input "in" of "len_bits" bits (a whole number of 16-byte
-// blocks) under AES-128 in GCM mode: each block is encrypted in counter mode
-// using the counter block "ivec" and the AES round keys "key", the result is
-// written to "out", and the running GHASH authenticator "tag" is updated using
-// the precomputed table of H-powers "htable". On return the updated counter is
-// written back to "ivec", the updated authenticator to "tag", and the number
-// of bytes processed is returned.
+// Processes the input "in" of "len_bits" bits under AES-128 in GCM mode: each
+// 16-byte block is encrypted in counter mode using the counter block "ivec"
+// and the AES round keys "key", the result is written to "out", and the
+// running GHASH authenticator "tag" is updated over the OUTPUT (ciphertext)
+// using the precomputed table of H-powers "htable". On return the updated
+// counter is written back to "ivec", the updated authenticator to "tag", and
+// len_bits/8 is returned. "tag" and "ivec" are the Xi and Yi blocks of
+// AWS-LC's GCM context.
 //
 // The kernel is intended for a whole number of 16-byte blocks, i.e. len_bits a
 // multiple of 128; a partial final block is the caller's responsibility, as in
 // AWS-LC's GCM layer. For any other length only the floor(len_bits/128)
 // complete blocks are processed, while the return value is still len_bits/8.
 //
-// The table "htable" is the GHASH key schedule used by the PMULL-based GCM
-// code in OpenSSL, BoringSSL and AWS-LC: the first 96 bytes of the Htable that
-// gcm_init_v8 derives from the subkey H = AES_K(0^128). Its six 16-byte entries
-// hold, in order, H, m(H,H^2), H^2, H^3, m(H^3,H^4), H^4, where the powers are
-// in the bit-reflected ("twisted") representation that gcm_init_v8 uses and
-// m(A,B) packs the Karatsuba middle terms A.lo ^ A.hi (low 64 bits) and
-// B.lo ^ B.hi (high 64 bits) of the two neighbouring powers into one entry;
-// four powers suffice because GHASH is folded four blocks at a time, and
-// nothing beyond the first 96 bytes is read. The reference implementation in
+// The table "htable" is the first 96 bytes of the Htable that AWS-LC's
+// gcm_init_v8 (crypto/fipsmodule/modes/asm/ghashv8-armx.pl) derives from the
+// subkey H = AES_K(0^128). Its six 16-byte entries hold, in order, H,
+// m(H,H^2), H^2, H^3, m(H^3,H^4), H^4, where the powers are in the
+// bit-reflected ("twisted") representation that gcm_init_v8 uses and m(A,B)
+// packs the Karatsuba middle terms A.lo ^ A.hi (low 64 bits) and B.lo ^ B.hi
+// (high 64 bits) of the two neighbouring powers into one entry; four powers
+// suffice because GHASH is folded four blocks at a time. Since AWS-LC commit
+// 90315e2a ("AES-GCM AArch64: Store swapped Htable values") gcm_init_v8 stores
+// each power with its two 64-bit halves swapped, so tables built by OpenSSL's
+// or BoringSSL's gcm_init_v8, or by earlier versions of AWS-LC, give wrong
+// tags. The exact contents required are htable_mem_4 in
+// arm/proofs/utils/aes_gcm_spec.ml. The reference implementation in
 // tests/ref_aes_gcm.c (ref_gcm_init_htable) constructs the full table
 // independently.
+// Of "key" only the 11 round keys (176 bytes) are read, not key->rounds, and
+// of "htable" only these 96 bytes.
+//
+// The buffers written ("out", "tag" and "ivec") must not overlap each other,
+// "key" or "htable", and "tag" and "ivec" must not overlap "in". The output
+// may be the input itself (in-place operation, out == in); otherwise "out"
+// must not overlap "in".
+//
+// This routine does not enforce the NIST GCM message limit. Callers must
+// ensure the cumulative message length does not exceed 2^36 - 32 bytes
+// (2^39 - 256 bits).
 //
 // Standard ARM ABI: X0 = in, X1 = len_bits, X2 = out, X3 = tag, X4 = ivec,
 //                   X5 = key, X6 = htable, returns X0
 // ----------------------------------------------------------------------------
 
 // Origin: derived from the 'clean' (readability-oriented) AArch64 AES-GCM
-// implementation by Hanno Becker, itself derived from the assembly generated by
-// aesv8-gcm-armv8.pl (Fangming Fang, OpenSSL) and ultimately from ARM's
-// AArch64cryptolib (Samuel Lee).  The main four-block loop is software-pipelined
-// and the whole kernel rescheduled with the SLOTHY superoptimizer; the
-// surrounding assembler boilerplate follows the s2n-bignum house style.
+// implementation by Hanno Becker, itself derived from the assembly
+// generated by aesv8-gcm-armv8.pl (Fangming Fang, OpenSSL) and ultimately
+// from ARM's AArch64cryptolib (Samuel Lee). The main four-block loop is
+// software-pipelined and the whole kernel rescheduled with the SLOTHY
+// superoptimizer; the surrounding assembler boilerplate follows the
+// s2n-bignum house style.
+// Proofs: arm/proofs/aes128_gcm_enc.ml.
+
+// This leaf routine leaves the frame pointer x29 and return address x30
+// untouched. After loading the round keys, x5 is free for scratch;
+// the otherwise unused x9 replaces x29 scratch. The IV pointer stays in x4.
 
 #include "_internal_s2n_bignum_arm.h"
 
@@ -171,7 +197,7 @@
 #define prepare_loop_counts \
         /* Number of AES Blocks (16b each) */ \
         lsr  full_blocks, byte_len, #4 __LF \
-        /* Number of iterations of the unrolled loop (UNROLL=4, so divide by 4) */ \
+        /* Number of iterations of the unrolled loop (full_blocks / 4) */ \
         lsr  count, full_blocks, #2 __LF \
         /* Number of iterations for the tail loop (full_blocks mod 4) */ \
         and  remainder, full_blocks, #3
@@ -184,7 +210,8 @@
         ldp        ivec_0_63, ivec_64_96, [ivec] __LF \
         lsr        ctr_x, ivec_64_96, #32 __LF \
         rev        ctr, ctr __LF \
-        orr        ivec_64_96_w, ivec_64_96_w, ivec_64_96_w  /* clear top 32 bit */
+        /* clear the top 32 bits (the counter) */ \
+        orr        ivec_64_96_w, ivec_64_96_w, ivec_64_96_w
 
 #define next_ctr_init_aes(aes_st, loc) \
         add        ctr_tmp_w, ctr, #(loc) __LF \
@@ -324,7 +351,7 @@
         load_h78(Ht78, Ht78q)
 
 /********************************************************************/
-/*                    Macros for GHASH udpate                       */
+/*                    Macros for GHASH update                       */
 /********************************************************************/
 
 #define ghash_init_0(input, Hk, Hk_mid) \
@@ -469,8 +496,9 @@
 //   AES-CTR keystream for the 4 counter blocks, XOR with the input, store the
 //   4 ciphertext blocks, and accumulate the 4 Karatsuba lane products
 //   cb_j * H^(4-j) in {ghash_lo, ghash_hi, ghash_mid}. The block-0 product
-//   folds in the running tag (ghash_acc_with_tag_1) -- this is the load-bearing
-//   B_{i-1} -> A_i dependency (block-0 product = (tag XOR cb_0) * H^4).
+//   folds in the running tag (ghash_acc_with_tag_1) -- this is the
+//   load-bearing B_{i-1} -> A_i dependency (block-0 product =
+//   (tag XOR cb_0) * H^4).
 #define produce_group \
         ldp plain_lo, plain_hi, [input, #(3*16)] __LF \
         aes_full_block(aes_st, plain, res, 3) __LF \
@@ -515,7 +543,6 @@ Laes128_gcm_enc_preamble_start:
         CFI_STACKSAVE2X(x23,x24,32,40)
         CFI_STACKSAVE2X(x25,x26,48,56)
         CFI_STACKSAVE2X(x27,x28,64,72)
-        CFI_STACKSAVE2X(x29,x30,80,88)
         CFI_STACKSAVE2X(d8,d9,96,104)
         CFI_STACKSAVE2X(d10,d11,112,120)
         CFI_STACKSAVE2X(d12,d13,128,136)
@@ -538,18 +565,18 @@ Laes128_gcm_enc_preamble_end:
                 add w14, w13, #3
                 add w19, w13, #0
                 add w24, w13, #2
-                add w30, w13, #1
+                add w5, w13, #1
                 add w13, w13, #UNROLL
                 rev w22, w24
-                rev w30, w30
+                rev w5, w5
                 orr x26, x12, x22, lsl   #32
-                orr x25, x12, x30, lsl   #32
+                orr x25, x12, x5, lsl   #32
                 stp x11, x26, [sp, #(STACK_BASE_AES_ST+32)]
                 stp x11, x25, [sp, #(STACK_BASE_AES_ST+16)]
-                rev w29, w19
+                rev w9, w19
                 ldr q9, [sp, #(STACK_BASE_AES_ST+32)]
                 ldp x10, x22, [x0, #16]
-                orr x17, x12, x29, lsl   #32
+                orr x17, x12, x9, lsl   #32
                 rev w27, w14
                 orr x8, x12, x27, lsl   #32
                 stp x11, x17, [sp, #STACK_BASE_AES_ST]
@@ -557,14 +584,14 @@ Laes128_gcm_enc_preamble_end:
                 ldp x28, x22, [x0, #32]
                 aesr(v9.16b, v18.16b)
                 stp x11, x8, [sp, #(STACK_BASE_AES_ST+48)]
-                ldp x29, x24, [x0, #48]
+                ldp x9, x24, [x0, #48]
                 aesr(v9.16b, v19.16b)
                 eor x26, x22, x21
                 eor x14, x28, x20
                 eor x28, x10, x20
                 stp x14, x26, [sp, #(STACK_BASE_AES_ST+32)]
                 eor x8, x24, x21
-                eor x7, x29, x20
+                eor x7, x9, x20
                 aesr(v9.16b, v20.16b)
                 ldr q28, [sp, #(STACK_BASE_AES_ST+48)]
                 stp x7, x8, [sp, #(STACK_BASE_AES_ST+48)]
@@ -600,7 +627,7 @@ Laes128_gcm_enc_preamble_end:
         sub count, count, #1
         cbz count, Laes128_gcm_enc_loop_unrolled_reduce_last
 Laes128_gcm_enc_loop_unrolled_start:
-        // S: interleaved SWP steady body {B_i; A_{i+1}} (matched multiset of the B;A body)
+        // S: interleaved SWP steady body {B_i; A_{i+1}}
         ldr q0, [sp, #STACK_BASE_AES_ST]
         aesr(v9.16b, v25.16b)
         add w14, w13, #3
@@ -611,7 +638,7 @@ Laes128_gcm_enc_loop_unrolled_start:
         stp x28, x23, [sp, #(STACK_BASE_AES_ST+16)]
         aesr(v9.16b, v26.16b)
         ldr q11, [x6, #80]
-        add w30, w13, #1
+        add w5, w13, #1
         add w13, w13, #UNROLL
         rev64 v16.16B, v15.16B
         aese v12.16b, v27.16b
@@ -619,16 +646,16 @@ Laes128_gcm_enc_loop_unrolled_start:
         ldp x17, x7, [x0], #(4*16)
         ldr q13, [sp, #(STACK_BASE_AES_ST+16)]
         aese v9.16b, v27.16b
-        rev w30, w30
+        rev w5, w5
         orr x26, x12, x22, lsl   #32
         mov d1, v16.d[1]
         aesr(v0.16b, v18.16b)
-        orr x25, x12, x30, lsl   #32
+        orr x25, x12, x5, lsl   #32
         stp x11, x26, [sp, #(STACK_BASE_AES_ST+32)]
         pmull v14.1q, v16.1d, v5.1d
         eor v28.16B, v10.16B, v9.16B
         stp x11, x25, [sp, #(STACK_BASE_AES_ST+16)]
-        rev w29, w19
+        rev w9, w19
         ldr q9, [sp, #(STACK_BASE_AES_ST+32)]
         aesr(v0.16b, v19.16b)
         eor x7, x7, x21
@@ -639,7 +666,7 @@ Laes128_gcm_enc_loop_unrolled_start:
         stp x8, x7, [sp, #STACK_BASE_AES_ST]
         aesr(v0.16b, v20.16b)
         eor v4.8B, v1.8B, v16.8B
-        orr x17, x12, x29, lsl   #32
+        orr x17, x12, x9, lsl   #32
         rev w27, w14
         pmull v1.1q, v8.1d, v17.1d
         ldr q16, [sp, #STACK_BASE_AES_ST]
@@ -658,7 +685,7 @@ Laes128_gcm_enc_loop_unrolled_start:
         stp x11, x8, [sp, #(STACK_BASE_AES_ST+48)]
         aesr(v0.16b, v22.16b)
         rev64 v2.16B, v13.16B
-        ldp x29, x24, [x0, #48]
+        ldp x9, x24, [x0, #48]
         aesr(v9.16b, v19.16b)
         eor x26, x22, x21
         eor x14, x28, x20
@@ -673,7 +700,7 @@ Laes128_gcm_enc_loop_unrolled_start:
         eor x8, x24, x21
         pmull2 v13.1q, v2.2d, v1.2d
         eor v17.16B, v17.16B, v29.16B
-        eor x7, x29, x20
+        eor x7, x9, x20
         eor v2.8B, v28.8B, v2.8B
         aesr(v0.16b, v25.16b)
         ext v10.16B, v8.16B, v8.16B, #8
@@ -830,7 +857,7 @@ Laes128_gcm_enc_loop_unrolled_end:
 Laes128_gcm_enc_loop_1x_start:
 
         ldp plain_lo, plain_hi, [input], #16
-        /* aes_full_block aes_st, plain, res, 0 (inlined) */
+        // Encrypt one block in counter mode
         next_ctr_init_aes(aes_st, 0)
         aesr_0_8(aes_st, rk)
         aesr_final(aes_st, plain, res, 0)
@@ -851,10 +878,15 @@ Laes128_gcm_enc_loop_1x_end:
         str tag_q, [tag_ptr]
 
         // Store updated counter
-        // rev32 rtmp_ctr.16b, rtmp_ctr.16b
-        // str rtmp_ctr_q, [ivec]
         rev ctr_tmp_w, ctr
         str ctr_tmp_w, [ivec, #12]
+
+        // Clear the counter-block slots, which also held plaintext XOR
+        // the last round key.
+        stp xzr, xzr, [sp, #STACK_BASE_AES_ST]
+        stp xzr, xzr, [sp, #(STACK_BASE_AES_ST+16)]
+        stp xzr, xzr, [sp, #(STACK_BASE_AES_ST+32)]
+        stp xzr, xzr, [sp, #(STACK_BASE_AES_ST+48)]
 
         CFI_STACKLOAD2(d8,d9,96)
         CFI_STACKLOAD2(d10,d11,112)
@@ -865,7 +897,6 @@ Laes128_gcm_enc_loop_1x_end:
         CFI_STACKLOAD2(x23,x24,32)
         CFI_STACKLOAD2(x25,x26,48)
         CFI_STACKLOAD2(x27,x28,64)
-        CFI_STACKLOAD2(x29,x30,80)
 
 Laes128_gcm_enc_postamble_end:
         CFI_INC_SP(STACK_SIZE)

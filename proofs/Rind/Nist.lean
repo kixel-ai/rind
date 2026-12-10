@@ -1,11 +1,14 @@
-import Rind.Spec
+module
+public import Rind.Spec
+@[expose] public section
 
 /-!
-# P-384
+# NIST curves
 
-P-384's parameters on `Rind.Spec`'s group law of the NIST curves, from HOL
-Light's `EC/nistp384.ml` at
+P-384's and P-521's parameters on `Rind.Spec`'s group law of the NIST curves,
+from HOL Light's `EC/nistp384.ml` at
 https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/nistp384.ml
+and `EC/nistp521.ml` beside it.
 -/
 
 namespace rind.spec
@@ -41,6 +44,13 @@ noncomputable abbrev p384Pow : nist.Point → Nat → nist.Point := nist.pow p38
 /-- `group_inv p384_group`, by `P384_GROUP`. -/
 abbrev p384Neg : nist.Point → nist.Point := nist.neg p384
 
+/-- FIPS 186-5 section 6.4.1's P-384 ECDSA signature. -/
+noncomputable abbrev ecdsaP384Sign : Nat → Nat → Nat → Option (Nat × Nat) := nist.ecdsaSign p384 n384 p384G
+
+/-- FIPS 186-5 section 6.4.2's P-384 ECDSA verification under the public key
+`Q`. -/
+abbrev ecdsaP384Verifies : nist.Point → Nat → Nat → Nat → Prop := nist.ecdsaVerifies p384 n384 p384G
+
 /-! ### s2n-bignum's representations of P-384's points -/
 
 /-- HOL Light's `inverse_mod p_384 (2 EXP 384)`: the number below `p384`
@@ -73,16 +83,123 @@ def nist.ofJacobian (p x y z : Nat) : nist.Point :=
 
 /-- `represents2_p384 P (x, y)`: `P` is the finite point whose coordinates
 in Montgomery form (`montgomery_decode`) are `x` and `y`, each below `p384`,
-https://github.com/awslabs/s2n-bignum/blob/b4f17ee743ebc9b53a26c3cd1908f50f0658314f/arm/proofs/p384_montjmixadd_alt.ml#L3736 -/
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjmixadd_alt.ml#L3740 -/
 def p384Represents2 (P : nist.Point) (xy : Nat × Nat) : Prop :=
   xy.1 < p384 ∧ xy.2 < p384 ∧ some (p384RInv * xy.1 % p384, p384RInv * xy.2 % p384) = P
 
 /-- `represents_p384 P (x, y, z)`: each coordinate is below p, and the
 Jacobian point their Montgomery forms decode to (`montgomery_decode`) is `P`,
-https://github.com/awslabs/s2n-bignum/blob/b4f17ee743ebc9b53a26c3cd1908f50f0658314f/arm/proofs/p384_montjadd_alt.ml#L5051 -/
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjadd_alt.ml#L5051 -/
 def p384Represents (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
   xyz.1 < p384 ∧ xyz.2.1 < p384 ∧ xyz.2.2 < p384 ∧
     nist.ofJacobian p384 (p384RInv * xyz.1 % p384) (p384RInv * xyz.2.1 % p384)
       (p384RInv * xyz.2.2 % p384) = P
+
+/-! ## P-521 -/
+
+/-- The prime of the P-521 field, 2⁵²¹ - 1, as a literal, which `ZMod p521`'s
+instances reduce without evaluating a power. -/
+def p521 : Nat :=
+  6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296311391480858037121987999716643812574028291115057151
+
+/-- P-521's subgroup order. -/
+def n521 : Nat :=
+  0x1fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409
+
+/-- The constant coefficient of P-521. -/
+def b521 : Nat :=
+  0x51953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00
+
+/-- `G_521`, the generator. -/
+def p521G : nist.Point :=
+  some (0x00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66,
+    0x011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650)
+
+/-- Whether a point is in `group_carrier p521_group`, by `P521_GROUP`. -/
+abbrev p521OnCurve : nist.Point → Prop := nist.OnCurve p521 b521
+
+/-- `group_mul p521_group`, by `P521_GROUP`. -/
+noncomputable abbrev p521Add : nist.Point → nist.Point → nist.Point := nist.add p521
+
+/-- `group_pow p521_group`. -/
+noncomputable abbrev p521Pow : nist.Point → Nat → nist.Point := nist.pow p521
+
+/-- `group_inv p521_group`, by `P521_GROUP`. -/
+abbrev p521Neg : nist.Point → nist.Point := nist.neg p521
+
+/-- FIPS 186-5 section 6.4.1's P-521 ECDSA signature. -/
+noncomputable abbrev ecdsaP521Sign : Nat → Nat → Nat → Option (Nat × Nat) := nist.ecdsaSign p521 n521 p521G
+
+/-- FIPS 186-5 section 6.4.2's P-521 ECDSA verification under the public key
+`Q`. -/
+abbrev ecdsaP521Verifies : nist.Point → Nat → Nat → Nat → Prop := nist.ecdsaVerifies p521 n521 p521G
+
+/-- A finite point in the direct, reduced coordinates of `represents2_p521`. -/
+def p521Represents2 (P : nist.Point) (xy : Nat × Nat) : Prop :=
+  let (x, y) := xy
+  x < p521 ∧ y < p521 ∧ some (x, y) = P
+
+/-- HOL Light's `represents_p521` uses ordinary reduced Jacobian coordinates. -/
+def p521RepresentsCoords (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
+  let (x, y, z) := xyz
+  x < p521 ∧ y < p521 ∧ z < p521 ∧ nist.ofJacobian p521 x y z = P
+
+/-- The two coordinates at `xy` as HOL Light's `bignum_pair_from_memory (xy,9)` reads them. -/
+def pairNat9 (xy : List Aeneas.Std.U64) : Nat × Nat :=
+  (wordsNat (xy.take 9), wordsNat ((xy.drop 9).take 9))
+
+/-- The three coordinates at `xyz` as HOL Light's `bignum_triple_from_memory (xyz,9)` reads them. -/
+def tripleNat9 (xyz : List Aeneas.Std.U64) : Nat × Nat × Nat :=
+  (wordsNat (xyz.take 9), wordsNat ((xyz.drop 9).take 9), wordsNat ((xyz.drop 18).take 9))
+
+/-- A finite point represented by two nine-limb coordinates. -/
+def p521Affine (P : nist.Point) (xy : List Aeneas.Std.U64) : Prop :=
+  let x := wordsNat (xy.take 9)
+  let y := wordsNat ((xy.drop 9).take 9)
+  x < p521 ∧ y < p521 ∧ some (x, y) = P
+
+/-- A Jacobian point represented by three nine-limb coordinates. -/
+def p521Represents (P : nist.Point) (q : List Aeneas.Std.U64) : Prop :=
+  let x := wordsNat (q.take 9)
+  let y := wordsNat ((q.drop 9).take 9)
+  let z := wordsNat ((q.drop 18).take 9)
+  x < p521 ∧ y < p521 ∧ z < p521 ∧ nist.ofJacobian p521 x y z = P
+
+/-- `represents_p521 P (x, y, z)`: each coordinate is below p, and the
+Jacobian point they decode to (`modular_decode`, which reduces each mod p) is
+`P`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jadd.ml#L10154 -/
+def p521RepresentsXyz (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
+  xyz.1 < p521 ∧ xyz.2.1 < p521 ∧ xyz.2.2 < p521 ∧
+    nist.ofJacobian p521 (xyz.1 % p521) (xyz.2.1 % p521) (xyz.2.2 % p521) = P
+
+/-- `represents2_p521 P (x, y)`: `P` is the finite point whose coordinates,
+each below p, are `x` and `y` reduced mod p (`modular_decode`),
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jmixadd.ml#L7285 -/
+def p521Represents2Xy (P : nist.Point) (xy : Nat × Nat) : Prop :=
+  xy.1 < p521 ∧ xy.2 < p521 ∧ some (xy.1 % p521, xy.2 % p521) = P
+
+theorem p521Represents_xyz (P : nist.Point) (q : List Aeneas.Std.U64) :
+    p521Represents P q ↔
+      p521RepresentsXyz P (wordsNat (q.take 9), wordsNat ((q.drop 9).take 9), wordsNat ((q.drop 18).take 9)) := by
+  unfold p521Represents p521RepresentsXyz
+  constructor
+  · rintro ⟨hx, hy, hz, h⟩
+    simp only [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy, Nat.mod_eq_of_lt hz]
+    exact ⟨hx, hy, hz, h⟩
+  · rintro ⟨hx, hy, hz, h⟩
+    simp only [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy, Nat.mod_eq_of_lt hz] at h
+    exact ⟨hx, hy, hz, h⟩
+
+theorem p521Affine_xy (P : nist.Point) (q : List Aeneas.Std.U64) :
+    p521Affine P q ↔ p521Represents2Xy P (wordsNat (q.take 9), wordsNat ((q.drop 9).take 9)) := by
+  unfold p521Affine p521Represents2Xy
+  constructor
+  · rintro ⟨hx, hy, h⟩
+    simp only [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy]
+    exact ⟨hx, hy, h⟩
+  · rintro ⟨hx, hy, h⟩
+    simp only [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy] at h
+    exact ⟨hx, hy, h⟩
 
 end rind.spec

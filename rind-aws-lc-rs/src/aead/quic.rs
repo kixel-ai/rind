@@ -14,7 +14,10 @@ pub struct Algorithm {
     id: AlgorithmId,
 }
 
-#[allow(non_camel_case_types)]
+#[allow(
+    non_camel_case_types,
+    reason = "named as aws-lc-rs names its algorithms"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AlgorithmId {
     AES_128,
@@ -78,7 +81,7 @@ pub const CHACHA20: Algorithm = Algorithm {
     id: AlgorithmId::CHACHA20,
 };
 
-/// A header-protection key; wiped on drop under the `wipe` feature.
+/// A header-protection key; wiped on drop.
 pub struct HeaderProtectionKey {
     key: rind::aead::quic::HeaderProtectionKey,
     algorithm: &'static Algorithm,
@@ -99,7 +102,8 @@ impl HeaderProtectionKey {
 
     /// Returns the five-byte mask for `sample`, failing unless it is a sample's length.
     pub fn new_mask(&self, sample: &[u8]) -> Result<[u8; 5], error::Unspecified> {
-        Ok(self.key.mask(sample.try_into()?))
+        let sample = sample.try_into()?;
+        Ok(self.key.mask(sample))
     }
 
     /// The algorithm this key was made for.
@@ -112,7 +116,9 @@ impl From<hkdf::Okm<'_, &'static Algorithm>> for HeaderProtectionKey {
     fn from(okm: hkdf::Okm<'_, &'static Algorithm>) -> Self {
         let algorithm = *okm.len();
         let mut key = [0u8; 32];
-        let key = &mut key[..algorithm.key_len()];
+        let key = key
+            .get_mut(..algorithm.key_len())
+            .expect("every key_len is at most 32");
         okm.fill_exact(key);
         Self::new(algorithm, key).expect("key_len bytes are a valid key")
     }

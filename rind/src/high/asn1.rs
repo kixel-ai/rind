@@ -4,7 +4,8 @@
 use core::fmt::Debug;
 use core::marker::PhantomData;
 use core::mem;
-use core::mem::size_of;
+
+use crate::low::ct;
 
 macro_rules! _asn1_struct_ty(
     ([$context:literal] EXPLICIT $($itty:ident)+) => { $crate::high::asn1::Context<'a, $context, true, $crate::high::asn1::_asn1_struct_ty!($($itty)+)> };
@@ -34,18 +35,20 @@ pub(crate) use _asn1_struct_parse_ty;
 
 macro_rules! asn1_struct {
     ($name:ident ::= SEQUENCE { $($itname:ident $([$context:literal])? $($itty:ident)+ ),+ }) => {
-        #[allow(non_snake_case)]
+        #[allow(non_snake_case, reason = "fields keep their names from the ASN.1 module")]
         #[derive(Clone, Debug)]
         pub(crate) struct $name<'a> {
             $( pub(crate) $itname: $crate::high::asn1::_asn1_struct_ty!($([$context])? $($itty)+), )+
         }
 
         impl<'a> $name<'a> {
-            #[allow(dead_code)]
+            #[allow(dead_code, reason = "a SEQUENCE rind only parses never asks its length")]
             pub(crate) fn body_len(&self) -> usize {
                 use $crate::high::asn1::Type;
-                let mut result = 0;
-                $( result += self.$itname.encoded_len(); )+
+                // Saturates, as `encoded_length_for` does: no output fits
+                // usize::MAX bytes, so encoding fails rather than wraps.
+                let mut result: usize = 0;
+                $( result = result.saturating_add(self.$itname.encoded_len()); )+
                 result
             }
         }
@@ -83,7 +86,7 @@ macro_rules! asn1_struct {
 
 macro_rules! asn1_enum {
     ($name:ident ::= INTEGER { $( $vname:ident($num:expr) ),+ }) => {
-        #[allow(non_camel_case_types)]
+        #[allow(non_camel_case_types, reason = "names are kept from the ASN.1 module")]
         #[derive(Copy, Clone, Debug, PartialEq)]
         pub(crate) enum $name {
             $( $vname = $num, )+
@@ -91,7 +94,9 @@ macro_rules! asn1_enum {
 
         impl $crate::high::asn1::Type<'_> for $name {
             fn parse_with_tag(p: &mut $crate::high::asn1::Parser<'_>, tag: $crate::high::asn1::Tag) -> Result<Self, $crate::high::asn1::Error> {
-                match $crate::high::asn1::Integer::parse_with_tag(p, tag).and_then(|i| i.as_usize())? {
+                // `?` twice rather than through a closure, which Aeneas
+                // cannot translate, so `proofs/` can prove key loading.
+                match $crate::high::asn1::Integer::parse_with_tag(p, tag)?.into_usize()? {
                     $( $num => Ok(Self::$vname), )+
                     _ => Err($crate::high::asn1::Error::UnhandledEnumValue),
                 }
@@ -151,6 +156,17 @@ pub(crate) trait Type<'a>: Debug + Sized {
     const TAG: Tag;
 }
 
+/// Decodes the whole of `der`, a key, as `T`, refusing the key on any error.
+///
+/// A `match` rather than `map_err` through `KeyFormatError::Asn1`, a function
+/// value, which Aeneas cannot translate, so `proofs/` can prove key loading.
+pub(crate) fn decode_key<'a, T: Type<'a>>(der: &'a [u8]) -> Result<T, crate::error::Error> {
+    match T::from_bytes(der) {
+        Ok(t) => Ok(t),
+        Err(e) => Err(crate::error::KeyFormatError::Asn1(e).into()),
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Any<'a> {
     Null(Null),
@@ -158,6 +174,54 @@ pub(crate) enum Any<'a> {
     OctetString(OctetString<'a>),
     BitString(BitString<'a>),
     ObjectId(ObjectId),
+}
+
+/// `found`, and whether it equals `expected` as `==` says. Both are taken by
+/// value, and `found` handed back, since Aeneas cannot translate `Any`'s
+/// derived `PartialEq`, which reads the slices both sides borrow through a
+/// borrow of each (UPSTREAM.md, "Aeneas cannot translate several kinds of
+/// Rust"); the decoders compare parameters through this, which `proofs/`
+/// proves key loading over. The match on `found` lists every variant, so a
+/// new one fails to compile here until it is compared.
+pub(crate) fn same_any<'a>(
+    found: Option<Any<'a>>,
+    expected: Option<Any<'_>>,
+) -> (Option<Any<'a>>, bool) {
+    match found {
+        None => match expected {
+            None => (None, true),
+            Some(_) => (None, false),
+        },
+        Some(Any::Null(a)) => (Some(Any::Null(a)), matches!(expected, Some(Any::Null(_)))),
+        Some(Any::Integer(a)) => {
+            let same = match expected {
+                Some(Any::Integer(b)) => *a.twos_complement == *b.twos_complement,
+                _ => false,
+            };
+            (Some(Any::Integer(a)), same)
+        }
+        Some(Any::OctetString(a)) => {
+            let same = match expected {
+                Some(Any::OctetString(b)) => *a.octets == *b.octets,
+                _ => false,
+            };
+            (Some(Any::OctetString(a)), same)
+        }
+        Some(Any::BitString(a)) => {
+            let same = match expected {
+                Some(Any::BitString(b)) => *a.octets == *b.octets,
+                _ => false,
+            };
+            (Some(Any::BitString(a)), same)
+        }
+        Some(Any::ObjectId(a)) => {
+            let same = match expected {
+                Some(Any::ObjectId(b)) => a == b,
+                _ => false,
+            };
+            (Some(Any::ObjectId(a)), same)
+        }
+    }
 }
 
 impl<'a> Type<'a> for Any<'a> {
@@ -198,7 +262,9 @@ impl<'a> Type<'a> for Any<'a> {
 impl<'a, T: Type<'a>> Type<'a> for Option<T> {
     fn parse_with_tag(p: &mut Parser<'a>, tag: Tag) -> Result<Self, Error> {
         if p.left() > 0 {
-            T::parse_with_tag(p, tag).map(Some)
+            // `?` rather than `map` through `Some`, a function value, which
+            // Aeneas cannot translate, so `proofs/` can prove key loading.
+            Ok(Some(T::parse_with_tag(p, tag)?))
         } else {
             Ok(None)
         }
@@ -222,18 +288,16 @@ impl<'a, T: Type<'a>> Type<'a> for Option<T> {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+// Its value is read as a field rather than through a method, whose `ID` and
+// `EXPLICIT` Aeneas's translation of a call leaves Lean unable to infer.
 pub(crate) struct Context<'a, const ID: u8, const EXPLICIT: bool, T: Type<'a>>(
-    Option<T>,
+    pub(crate) Option<T>,
     PhantomData<&'a ()>,
 );
 
 impl<'a, const ID: u8, const EXPLICIT: bool, T: Type<'a>> Context<'a, ID, EXPLICIT, T> {
     pub(crate) fn absent() -> Self {
         Self(None, PhantomData)
-    }
-
-    pub(crate) fn inner(&self) -> &Option<T> {
-        &self.0
     }
 }
 
@@ -330,6 +394,11 @@ pub(crate) struct ObjectId {
 }
 
 impl ObjectId {
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "evaluated only at compile time, for the OIDs in oid.rs, where a panic fails the build"
+    )]
     const fn from_path(path: &[usize]) -> Self {
         let mut r = Self {
             buf: [0u8; Self::MAX_LEN],
@@ -377,17 +446,30 @@ impl ObjectId {
     }
 
     const MAX_LEN: usize = 16;
+
+    /// Whether this is one of `oids`.
+    ///
+    /// By recursion rather than `contains`, whose comparison of references
+    /// Aeneas cannot translate, or a loop, which it cannot carry over a slice
+    /// of references, so `proofs/` can prove key loading.
+    pub(crate) fn is_one_of(&self, oids: &[&Self]) -> bool {
+        match oids.split_first() {
+            Some((first, rest)) => **first == *self || self.is_one_of(rest),
+            None => false,
+        }
+    }
 }
 
 impl Type<'_> for ObjectId {
     fn parse_with_tag(p: &mut Parser<'_>, tag: Tag) -> Result<Self, Error> {
         let (_, body) = p.take(tag)?;
-        if body.len() > Self::MAX_LEN {
-            return Err(Error::UnsupportedLargeObjectId);
-        }
-
         let mut buf = [0u8; Self::MAX_LEN];
-        buf[..body.len()].copy_from_slice(body);
+        // A `match` rather than `ok_or` and `?`, through which Aeneas cannot
+        // carry the mutable borrow, so `proofs/` can prove key loading.
+        match buf.get_mut(..body.len()) {
+            Some(prefix) => prefix.copy_from_slice(body),
+            None => return Err(Error::UnsupportedLargeObjectId),
+        }
         Ok(Self {
             buf,
             used: body.len(),
@@ -408,6 +490,10 @@ impl Type<'_> for ObjectId {
 }
 
 impl AsRef<[u8]> for ObjectId {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "parse_with_tag and from_path set used <= MAX_LEN = buf.len()"
+    )]
     fn as_ref(&self) -> &[u8] {
         &self.buf[..self.used]
     }
@@ -439,16 +525,14 @@ impl<'a> Integer<'a> {
             };
         }
 
-        let negative = bytes[0] & 0x80 == 0x80;
-
-        if negative {
-            while bytes.len() > 1 && bytes[0] == 0xff && bytes[1] & 0x80 == 0x80 {
-                bytes = &bytes[1..];
-            }
-        } else {
-            while bytes.len() > 1 && bytes[0] == 0x00 && bytes[1] & 0x80 == 0x00 {
-                bytes = &bytes[1..];
-            }
+        // A first byte that only extends the sign of the next is excess:
+        // 0xff before a set top bit, or 0x00 before a clear one.
+        while let [first, rest @ ..] = bytes
+            && let Some(second) = rest.first()
+            && ((*first == 0xff && second & 0x80 == 0x80)
+                || (*first == 0x00 && second & 0x80 == 0x00))
+        {
+            bytes = rest;
         }
 
         Integer {
@@ -468,10 +552,15 @@ impl<'a> Integer<'a> {
     /// The number of leading zeros is deemed a public property.
     ///
     /// `buffer` must be at least 1 octet larger than `magnitude`.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "callers pass a buffer at least one byte longer than value, which value.len() + 1 fits"
+    )]
     pub(crate) fn new_positive(buffer: &'a mut [u8], mut value: &'_ [u8]) -> Self {
         // strip leading zero bytes
-        while !value.is_empty() && value[0] == 0x00 {
-            value = &value[1..];
+        while let [0x00, rest @ ..] = value {
+            value = rest;
         }
 
         let buf_len = if !value.is_empty() && value[0] & 0x80 == 0x80 {
@@ -492,10 +581,10 @@ impl<'a> Integer<'a> {
     }
 
     pub(crate) fn is_negative(&self) -> bool {
-        self.twos_complement
-            .first()
-            .map(|b| b & 0x80 == 0x80)
-            .unwrap_or_default()
+        // Not through an `Option<bool>`, whose `None` a debug build tests
+        // with a compare on the secret bit: here the `Option` holds the byte
+        // and only the public length decides it.
+        self.twos_complement.first().copied().unwrap_or(0) & 0x80 == 0x80
     }
 
     /// The two's complement bytes, borrowed for as long as what was parsed,
@@ -504,15 +593,28 @@ impl<'a> Integer<'a> {
         self.twos_complement
     }
 
-    pub(crate) fn as_usize(&self) -> Result<usize, Error> {
-        if self.is_negative() || self.twos_complement.len() > size_of::<usize>() {
+    /// By index rather than zipping reversed iterators, and by value, as
+    /// Aeneas can translate neither the iterators nor a loop under a borrowed
+    /// `self` that itself borrows, so `proofs/` can prove key loading.
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "Aeneas cannot translate the iterator it suggests"
+    )]
+    #[expect(clippy::indexing_slicing, reason = "i < len from the range")]
+    pub(crate) fn into_usize(self) -> Result<usize, Error> {
+        let len = self.twos_complement.len();
+        // `usize::BITS` rather than `size_of`, which Aeneas's library lacks.
+        if self.is_negative() || len > (usize::BITS / 8) as usize {
             return Err(Error::IntegerOutOfRange);
         }
 
-        let mut bytes = [0u8; size_of::<usize>()];
-        bytes[size_of::<usize>() - self.twos_complement.len()..]
-            .copy_from_slice(self.twos_complement);
-        Ok(usize::from_be_bytes(bytes))
+        // At most `usize::BITS / 8` bytes, as checked above, so no shift
+        // pushes a set bit out.
+        let mut value = 0usize;
+        for i in 0..len {
+            value = (value << 8) | usize::from(self.twos_complement[i]);
+        }
+        Ok(value)
     }
 
     fn minimum_magnitude_check(twos_complement: &'a [u8]) -> Result<Self, Error> {
@@ -527,12 +629,14 @@ impl<'a> Integer<'a> {
         // the first octet and bit 8 of the second octet
         // a) shall not be ones; and
         // b) shall not be zero"
-        if let Some(first_two) = twos_complement.get(..2) {
-            if first_two[0] == 0xff && first_two[1] & 0x80 == 0x80 {
-                return Err(Error::IntegerOutOfRange);
-            }
-
-            if first_two[0] == 0x00 && first_two[1] & 0x80 == 0x00 {
+        // That is, the first octet is not bit 8 of the second, extended. A
+        // private key's integers are secret, so only the verdict is
+        // revealed.
+        if let Some((&first, rest)) = twos_complement.split_first()
+            && let Some(&second) = rest.first()
+        {
+            let extended = 0u8.wrapping_sub(second >> 7);
+            if ct::into_public(first == extended) {
                 return Err(Error::IntegerOutOfRange);
             }
         }
@@ -629,14 +733,14 @@ impl<'a> Type<'a> for BitString<'a> {
     }
 
     fn encode_with_tag(&self, encoder: &mut Encoder<'_>, tag: Tag) -> Result<usize, Error> {
-        let mut body = encoder.begin(tag, self.octets.len() + 1)?;
+        let mut body = encoder.begin(tag, self.octets.len().saturating_add(1))?;
         body.push(0)?;
         body.append_slice(self.octets)?;
         Ok(body.finish())
     }
 
     fn encoded_len(&self) -> usize {
-        encoded_length_for(self.octets.len() + 1)
+        encoded_length_for(self.octets.len().saturating_add(1))
     }
 
     const TAG: Tag = Tag(Tag::BIT_STRING);
@@ -702,16 +806,6 @@ impl<'a> Type<'a> for Sequence<'a> {
     const TAG: Tag = Tag(Tag::SEQUENCE);
 }
 
-/// Whether `bytes` opens with a `SEQUENCE` whose first element is also a
-/// `SEQUENCE`, as a `SubjectPublicKeyInfo` does and an `RSAPublicKey`, which
-/// opens with an `INTEGER`, does not.
-pub(crate) fn opens_nested_sequence(bytes: &[u8]) -> bool {
-    Parser::new(bytes)
-        .descend(Tag(Tag::SEQUENCE))
-        .and_then(|(_, mut body)| body.peek_tag())
-        .is_ok_and(|tag| tag.0 == Tag::SEQUENCE)
-}
-
 pub(crate) struct Parser<'a> {
     input: &'a [u8],
 }
@@ -739,12 +833,13 @@ impl<'a, 's> Parser<'a> {
         Ok((tag, Parser::new(body)))
     }
 
+    // A `match` rather than `map` through `Tag`, a function value, which
+    // Aeneas cannot translate, so `proofs/` can prove key loading.
     fn peek_tag(&'s mut self) -> Result<Tag, Error> {
-        self.input
-            .first()
-            .cloned()
-            .map(Tag)
-            .ok_or(Error::UnexpectedEof)
+        match self.input.first() {
+            Some(&tag) => Ok(Tag(tag)),
+            None => Err(Error::UnexpectedEof),
+        }
     }
 
     fn left(&self) -> usize {
@@ -800,39 +895,50 @@ impl<'a, 's> Encoder<'a> {
         Encoder { out, written: 0 }
     }
 
+    // An encoder that runs out of room is left empty: nothing encodes with
+    // it after an error.
     fn push(&'s mut self, byte: u8) -> Result<(), Error> {
-        if self.out.is_empty() {
-            return Err(Error::UnexpectedEof);
-        }
-        let out = mem::take(&mut self.out);
-        out[0] = byte;
-        self.out = &mut out[1..];
-        self.written += 1;
+        let (first, rest) = mem::take(&mut self.out)
+            .split_first_mut()
+            .ok_or(Error::UnexpectedEof)?;
+        *first = byte;
+        self.out = rest;
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "written counts bytes of the buffer the outermost Encoder began with"
+        )]
+        let written = self.written + 1;
+        self.written = written;
         Ok(())
     }
 
     fn append_slice(&'s mut self, bytes: &[u8]) -> Result<(), Error> {
-        if self.out.len() < bytes.len() {
-            return Err(Error::UnexpectedEof);
-        }
-
-        let out = mem::take(&mut self.out);
-        out[..bytes.len()].copy_from_slice(bytes);
-        self.out = &mut out[bytes.len()..];
-        self.written += bytes.len();
+        let (head, rest) = mem::take(&mut self.out)
+            .split_at_mut_checked(bytes.len())
+            .ok_or(Error::UnexpectedEof)?;
+        head.copy_from_slice(bytes);
+        self.out = rest;
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "written counts bytes of the buffer the outermost Encoder began with"
+        )]
+        let written = self.written + bytes.len();
+        self.written = written;
         Ok(())
     }
 
     fn split(&'s mut self, len: usize) -> Result<Self, Error> {
-        if self.out.len() < len {
-            return Err(Error::UnexpectedEof);
-        }
-
-        let buffer = mem::take(&mut self.out);
-        let (split, rest) = buffer.split_at_mut(len);
+        let (split, rest) = mem::take(&mut self.out)
+            .split_at_mut_checked(len)
+            .ok_or(Error::UnexpectedEof)?;
         self.out = rest;
         let before = self.written;
-        self.written += len;
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "written counts bytes of the buffer the outermost Encoder began with"
+        )]
+        let written = before + len;
+        self.written = written;
         Ok(Encoder {
             out: split,
             written: before,
@@ -845,12 +951,15 @@ impl<'a, 's> Encoder<'a> {
         match body_len {
             0..=0x7f => self.push(body_len as u8)?,
             _ => {
-                let bytes = (body_len.ilog2() + 1).div_ceil(8) as usize;
-                self.push(0x80 + bytes as u8)?;
+                // The length's big-endian bytes from its first nonzero one,
+                // after a byte counting them: 1 to size_of::<usize>().
                 let len_encoded = body_len.to_be_bytes();
-                for i in 0..bytes {
-                    self.push(len_encoded[len_encoded.len() - bytes + i])?;
+                let mut significant = len_encoded.as_slice();
+                while let [0, rest @ ..] = significant {
+                    significant = rest;
                 }
+                self.push(0x80 | significant.len() as u8)?;
+                self.append_slice(significant)?;
             }
         }
 
@@ -862,16 +971,19 @@ impl<'a, 's> Encoder<'a> {
     }
 }
 
+// Saturates: a length rind never encodes, 4 GiB or more, or one past
+// usize::MAX, fits no output, so encoding it fails.
 fn encoded_length_for(len: usize) -> usize {
-    const TAG: usize = 1;
-    match len {
-        0..=0x7f => TAG + 1 + len,
-        0x80..=0xff => TAG + 1 + 1 + len,
-        0x01_00..=0xff_ff => TAG + 1 + 2 + len,
-        0x01_00_00..=0xff_ff_ff => TAG + 1 + 3 + len,
-        0x01_00_00_00..=0xff_ff_ff_ff => TAG + 1 + 4 + len,
-        _ => unimplemented!("extremely long asn1 object"),
-    }
+    // The tag, the length's first byte, and its further bytes.
+    let header = match len {
+        0..=0x7f => 2,
+        0x80..=0xff => 3,
+        0x01_00..=0xff_ff => 4,
+        0x01_00_00..=0xff_ff_ff => 5,
+        0x01_00_00_00..=0xff_ff_ff_ff => 6,
+        _ => return usize::MAX,
+    };
+    len.saturating_add(header)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -905,8 +1017,6 @@ impl core::fmt::Display for Error {
     }
 }
 
-impl core::error::Error for Error {}
-
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Tag(u8);
 
@@ -915,6 +1025,7 @@ impl Tag {
         self.0 == offered
     }
 
+    #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
     const fn constructed(&self) -> bool {
         matches!(self.0, Self::SEQUENCE) || self.0 & Self::CONSTRUCTED == Self::CONSTRUCTED
     }
@@ -953,6 +1064,31 @@ pub(crate) mod pkix;
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_any_is_derived_eq() {
+        let values = [
+            None,
+            Some(Any::Null(Null)),
+            Some(Any::Integer(Integer {
+                twos_complement: &[1],
+            })),
+            Some(Any::Integer(Integer {
+                twos_complement: &[2],
+            })),
+            Some(Any::OctetString(OctetString { octets: &[1] })),
+            Some(Any::OctetString(OctetString { octets: &[2] })),
+            Some(Any::BitString(BitString { octets: &[1] })),
+            Some(Any::BitString(BitString { octets: &[2] })),
+            Some(Any::ObjectId(oid::id_sha256.clone())),
+            Some(Any::ObjectId(oid::id_prime256v1.clone())),
+        ];
+        for a in &values {
+            for b in &values {
+                assert_eq!(same_any(a.clone(), b.clone()), (a.clone(), a == b));
+            }
+        }
+    }
 
     #[test]
     fn test_integer_encoding() {
@@ -1028,21 +1164,23 @@ mod tests {
     }
 
     #[test]
-    fn test_integer_as_usize() {
+    fn test_integer_into_usize() {
         assert_eq!(
-            Integer::new(&usize::MIN.to_be_bytes()).as_usize().unwrap(),
+            Integer::new(&usize::MIN.to_be_bytes())
+                .into_usize()
+                .unwrap(),
             usize::MIN,
         );
         const W: usize = size_of::<usize>();
         assert_eq!(
             Integer::new_positive(&mut [0x00; W], &[0xff; W - 1])
-                .as_usize()
+                .into_usize()
                 .unwrap(),
             usize::MAX >> 8
         );
         assert_eq!(
             Integer::new_positive(&mut [0x00; W + 1], &[0xff; W])
-                .as_usize()
+                .into_usize()
                 .unwrap_err(),
             Error::IntegerOutOfRange
         );
@@ -1176,7 +1314,10 @@ mod tests {
         test_round_trip(&[], None::<ObjectId>);
     }
 
-    #[allow(clippy::enum_clike_unportable_variant)]
+    #[allow(
+        clippy::enum_clike_unportable_variant,
+        reason = "the test enum takes a 64-bit value, and runs only where usize is 64 bits"
+    )]
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn test_enum() {
@@ -1252,12 +1393,6 @@ mod tests {
     }
 
     #[test]
-    fn test_context_tag() {
-        assert_eq!(Tag::context(1, true).0, 0xa1);
-        assert_eq!(Tag::context(1, false).0, 0x81);
-    }
-
-    #[test]
     fn test_encode_len() {
         assert_eq!(encoded_length_for(0), 2);
         assert_eq!(encoded_length_for(1), 2 + 1);
@@ -1271,15 +1406,13 @@ mod tests {
         assert_eq!(encoded_length_for(65536), 5 + 65536);
         assert_eq!(encoded_length_for(16777215), 5 + 16777215);
         assert_eq!(encoded_length_for(16777216), 6 + 16777216);
-        #[cfg(target_pointer_width = "64")]
-        assert_eq!(encoded_length_for(4294967295), 6 + 4294967295);
     }
 
     #[test]
-    #[should_panic]
     #[cfg(target_pointer_width = "64")]
     fn test_encode_len_limit() {
-        let _ = encoded_length_for(4294967296);
+        assert_eq!(encoded_length_for(4294967295), 4294967301);
+        assert_eq!(encoded_length_for(4294967296), usize::MAX);
     }
 
     #[test]

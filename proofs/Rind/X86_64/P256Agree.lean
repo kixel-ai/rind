@@ -1,7 +1,10 @@
-import Rind.X86_64.S2nBignum
-import Rind.X86_64.Dispatch
-import Rind.Bytes
-import Mathlib.Tactic.LinearCombination
+module
+public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.VgP256
+public import Rind.X86_64.Dispatch
+public import Rind.Bytes
+public import Mathlib.Tactic.LinearCombination
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -13,13 +16,20 @@ of `p256Pow`, HOL Light's `group_pow p256_group`, through the dispatch
 `mont_on_curve` relates to the curve equation, and s2n-bignum's
 `p256_scalarmul` takes and returns plain coordinates. `admin/prove` writes the
 aarch64 proof from this file by renaming the target. Key generation, which
-multiplies the generator, is `Rind.Aarch64.P256`'s, aarch64's alone: x86_64
-runs aws-lc's generator multiplication, which no proof covers yet.
+multiplies the generator, is `Rind.X86_64.P256`'s.
 -/
 
 namespace rind.x86_64
 
 /-! ## What the theorems state -/
+
+/-- pyca/verified-garbage's P-256 checks return, reading no input: `check`,
+for ECDH and verification, and `check_public_key`, for the public key's
+derivation. Where one passes, P-256 runs VG's routine, whose contract
+`Rind.X86_64.VgP256` states, and otherwise rind's own; the theorems cover
+both. -/
+def RunsP256 : Prop :=
+  (∃ t, low.x86_64.p256_vg.P256.check = ok t) ∧ ∃ t, low.x86_64.p256_vg.P256.check_public_key = ok t
 
 /-- The coordinates an encoded point names, read big-endian after its tag byte. -/
 def x962Coords (bytes : List U8) : Nat × Nat :=
@@ -194,6 +204,98 @@ theorem be_any_size_32_spec (s : Slice U8) (h : s.length = 32) :
   simp only [core.array.TryFromSharedArraySlice.try_from, hl, ↓reduceDIte]
   step as ⟨w, hw⟩
   simp [hw]
+
+theorem add_leading_zeroes_4_spec (s : Slice U8) (h : s.length < 32) :
+    mid.util.big_endian_slice_any_size_to_u64x4.add_leading_zeroes s ⦃ w =>
+      wordsNat w.val = beNat s.val ⦄ := by
+  unfold mid.util.big_endian_slice_any_size_to_u64x4.add_leading_zeroes
+  have hsl : s.len.val = s.length := rfl
+  step as ⟨i, hi⟩
+  step as ⟨i2, hi2⟩
+  step with index_mut_from_spec (Array.repeat 32#usize 0#u8) i2 (by scalar_tac) as ⟨d, back, hdl, hback⟩
+  step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 d s
+      (by simp only [Slice.length] at hdl hsl h ⊢; omega)
+    as ⟨d1, hd1⟩
+  step as ⟨w, hw⟩
+  rw [hw, hback d1 (by subst hd1; simp only [Slice.length] at hdl hsl h ⊢; omega), hd1, Array.repeat_val,
+    List.take_replicate]
+  exact beNat_zeros _ _
+
+theorem remove_leading_zeroes_4_spec (s : Slice U8) (h : 32 < s.length) :
+    mid.util.big_endian_slice_any_size_to_u64x4.remove_leading_zeroes_loop s ⦃ o =>
+      if beNat s.val < 2 ^ 256 then ∃ w, o = some w ∧ wordsNat w.val = beNat s.val
+      else o = none ⦄ := by
+  unfold mid.util.big_endian_slice_any_size_to_u64x4.remove_leading_zeroes_loop
+  apply loop.spec_decr_nat (fun x : Slice U8 => x.length)
+    (fun x => 32 < x.length ∧ beNat x.val = beNat s.val)
+  · rintro x ⟨hx, hv⟩
+    unfold mid.util.big_endian_slice_any_size_to_u64x4.remove_leading_zeroes_loop.body
+    rcases hxv : x.val with _ | ⟨b, t⟩
+    · simp [Slice.length, hxv] at hx
+    obtain ⟨r, hr, hrv⟩ : ∃ r : Slice U8,
+        core.slice.Slice.split_first x = ok (some (b, r)) ∧ r.val = t := by
+      unfold core.slice.Slice.split_first; split <;> rename_i h' <;> simp_all
+    have hxl : x.length = t.length + 1 := by simp [Slice.length, hxv]
+    have hrl : r.length = t.length := by simp [Slice.length, hrv]
+    rw [hr]
+    simp only [bind_ok]
+    show (if b = 0#u8 then _ else _) ⦃ _ ⦄
+    by_cases hb : b = 0#u8
+    · have hrz : beNat r.val = beNat s.val := by
+        rw [← hv, hxv, hrv, hb]; exact (beNat_zeros 1 t).symm
+      simp only [hb, ↓reduceIte]
+      by_cases hr32 : r.length = 32
+      · have hl : r.len = 32#usize :=
+          UScalar.eq_of_val_eq (by simpa [Slice.len, Slice.length] using hr32)
+        have hlt : beNat s.val < 2 ^ 256 := by
+          rw [← hrz]; have := beNat_lt r.val; rwa [show r.val.length = 32 from hr32] at this
+        simp only [core.array.TryFromSharedArraySlice.try_from, hl, ↓reduceDIte, bind_ok]
+        step as ⟨w, hw⟩
+        simp only [hlt, ↓reduceIte]
+        exact ⟨w, rfl, by rw [hw, ← hrz]; simp⟩
+      · have hl : ¬ r.len = 32#usize := by
+          intro h'; apply hr32; simpa [Slice.len, Slice.length] using congrArg UScalar.val h'
+        simp only [core.array.TryFromSharedArraySlice.try_from, hl, ↓reduceDIte, bind_ok,
+          WP.spec_ok]
+        exact ⟨⟨by omega, hrz⟩, by omega⟩
+    · simp only [hb, ↓reduceIte, WP.spec_ok]
+      have hge : 2 ^ 256 ≤ beNat s.val := by
+        rw [← hv, hxv]
+        calc 2 ^ 256 = 256 ^ 32 := by norm_num
+          _ ≤ 256 ^ t.length := Nat.pow_le_pow_right (by norm_num) (by omega)
+          _ ≤ beNat (b :: t) := beNat_ge_of_head hb
+      simp only [show ¬ beNat s.val < 2 ^ 256 by omega, ↓reduceIte]
+  · exact ⟨h, rfl⟩
+
+/-- `big_endian_slice_any_size_to_u64x4` of bytes of any length: their
+big-endian value, if it fits 256 bits. -/
+theorem be_any_size_4_spec (s : Slice U8) :
+    mid.util.big_endian_slice_any_size_to_u64x4 s ⦃ o =>
+      if beNat s.val < 2 ^ 256 then ∃ w, o = some w ∧ wordsNat w.val = beNat s.val
+      else o = none ⦄ := by
+  by_cases h32 : s.length = 32
+  · have hlt : beNat s.val < 2 ^ 256 := by
+      have := beNat_lt s.val; rwa [show s.val.length = 32 from h32] at this
+    simp only [hlt, ↓reduceIte]
+    exact be_any_size_32_spec s h32
+  unfold mid.util.big_endian_slice_any_size_to_u64x4
+  have hl : ¬ s.len = 32#usize := by
+    intro h; apply h32; simpa [Slice.len, Slice.length] using congrArg UScalar.val h
+  have hsl : s.len.val = s.length := rfl
+  simp only [core.array.TryFromSharedArraySlice.try_from, hl, ↓reduceDIte, bind_ok]
+  step as ⟨i1, hi1⟩
+  split
+  · rename_i hlt
+    have hs : s.length < 32 := by scalar_tac
+    step with add_leading_zeroes_4_spec s hs as ⟨w, hw⟩
+    have hb : beNat s.val < 2 ^ 256 :=
+      lt_of_lt_of_le (beNat_lt s.val)
+        (by rw [show (2 : Nat) ^ 256 = 256 ^ 32 by norm_num]
+            exact Nat.pow_le_pow_right (by norm_num) (by simp [Slice.length] at hs; omega))
+    simp only [hb, ↓reduceIte]
+    exact ⟨w, rfl, hw⟩
+  · rename_i hge
+    exact remove_leading_zeroes_4_spec s (by scalar_tac)
 
 /-! ## Field elements and points, `mid::p256` -/
 
@@ -613,12 +715,82 @@ theorem multiply_spec (_h : Runs) (pt : mid.p256.AffineMontPoint) (k : mid.p256.
     · rw [q_post, pairNat_append _ _ fe4.property fe5.property, ← hxa, ← hya]
       exact Prod.ext fe4_post fe5_post
 
+theorem as_bytes_uncompressed_spec (_hr : Runs) (pt : mid.p256.AffineMontPoint) (hx : (pairNat pt.xy.val).1 < p256)
+    (hy : (pairNat pt.xy.val).2 < p256) :
+    mid.p256.AffineMontPoint.as_bytes_uncompressed pt ⦃ b =>
+      b.val.head? = some 4#u8 ∧
+        x962Coords b.val = (p256RInv * (pairNat pt.xy.val).1 % p256, p256RInv * (pairNat pt.xy.val).2 % p256) ⦄ := by
+  have hl : (pt.xy.val).length = 8 := pt.xy.property
+  unfold mid.p256.AffineMontPoint.as_bytes_uncompressed
+  simp only [mid.p256.FieldElement.BYTES]
+  have h65 : (Array.repeat 65#usize 0#u8).val.length = 65 := by simp [Array.repeat]
+  step*
+  · have hsl : s.length = 65 := by simp [Slice.length, s_post, Array.repeat]
+    rw [indicator_post1, hsl]; simp
+  · simpa [feNat, fe_post, pairNat] using hx
+  · simp [x_post, s1_post]
+  · simpa [feNat, fe2_post, pairNat_drop _ hl] using hy
+  · have hsl : s.length = 65 := by simp [Slice.length, s_post, Array.repeat]
+    simp [x_post1, indicator_post1, hsl, s2_post]
+  · have hsl : s.length = 65 := by simp [Slice.length, s_post, Array.repeat]
+    have hxyl : xy.length = 64 := by rw [indicator_post1, hsl]
+    have ha32 : (a.val).length = 32 := a.property
+    have ha132 : (a1.val).length = 32 := a1.property
+    obtain ⟨hxy, hxyl'⟩ := x_post4 x1 y1 (by simp [x1_post, s1_post])
+      (by simp [y1_post, s2_post, hxyl])
+    obtain ⟨hall, hall'⟩ := indicator_post4 indicator1 (split_at_mut_back1 (x1, y1))
+      (by simp [indicator1_post, indicator_post]) (by rw [hxyl', hxyl, hsl])
+    have hind : indicator1.val = [4#u8] := by
+      rw [indicator1_post, Slice.set_val_eq, indicator_post2, s_post]
+      simp [Array.repeat]
+    rw [to_slice_mut_back_post, Array.from_slice_val _ _ (by rw [← Slice.length, hall', hsl]; rfl), hall, hind,
+      hxy, x1_post, y1_post, s1_post, s2_post, Array.val_to_slice, Array.val_to_slice]
+    refine ⟨rfl, ?_⟩
+    simp only [x962Coords]
+    have h1 : ([4#u8] ++ (a.val ++ a1.val)).slice 1 33 = a.val := by
+      simp [List.slice, List.take_left' ha32]
+    have h2 : ([4#u8] ++ (a.val ++ a1.val)).slice 33 65 = a1.val := by
+      simp [List.slice, List.drop_left' ha32, List.take_of_length_le, ha132]
+    rw [h1, h2, a_post, a1_post]
+    simp only [feNat] at fe1_post fe3_post
+    rw [fe1_post, fe3_post, fe_post, fe2_post, pairNat_drop _ hl]
+    rfl
+
+/-- `PrivateKey::vg_diffie_hellman`: pyca/verified-garbage's ECDH of a scalar
+below n with a point on the curve. -/
+theorem vg_diffie_hellman_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
+    (peer : mid.p256.PublicKey) (P : P256Point) (hk : wordsNat k.scalar.val < n256)
+    (hP : p256OnCurve P) (hrep : p256Represents2 P (pairNat peer.point.xy.val)) :
+    mid.p256.PrivateKey.vg_diffie_hellman k vg peer ⦃ r =>
+      match p256Pow P (wordsNat k.scalar.val) with
+      | some (x, _) => ∃ s, r = .Ok s ∧ beNat s.val = x
+      | none => r = .Err .Fault ⦄ := by
+  unfold mid.p256.PrivateKey.vg_diffie_hellman mid.p256.Scalar.as_bytes
+  obtain ⟨hx, hy, hPe⟩ := hrep
+  step with u64x4_to_be_spec k.scalar as ⟨a, ha⟩
+  step with as_bytes_uncompressed_spec h peer.point hx hy as ⟨b, hb4, hbc⟩
+  have hcb : some (vgNist.coords vgP256.C b.val) = P := by
+    rw [← hPe]; exact congrArg some hbc
+  step with vg_p256_ecdh_spec vg a b as ⟨o, ho⟩
+  simp only [vgBytes, vgNist.ofBytes_bv, ha] at ho
+  rw [vgP256.exchange_eq _ hk b.val b.property hb4 (hcb ▸ hP), hcb] at ho
+  rcases hq : p256Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> rw [hq] at ho <;> simp only at ho
+  · subst ho; simp
+  · obtain ⟨out, rfl, hout⟩ := ho
+    simp only [WP.spec_ok]
+    refine ⟨out, rfl, ?_⟩
+    have hon : p256OnCurve (p256Pow P (wordsNat k.scalar.val)) := vgNist.pow_onCurve vgP256.curve_matches P hP _
+    rw [hq] at hon
+    show beNat out.val = x
+    rw [← vgNist.ofBytes_bv, hout,
+      vgNist.ofBytes_toBytes_lt _ _ (lt_trans hon.1 (by simp [p256]))]
+
 theorem not_onCurve_zero : ¬ p256OnCurve (some (0, 0)) := by
   simp [p256OnCurve, nist.OnCurve, p256, b256]
 
 @[step]
-theorem diffie_hellman_spec (h : Runs) (k : mid.p256.PrivateKey) (peer : mid.p256.PublicKey) (P : P256Point)
-    (hP : p256OnCurve P) (hrep : p256Represents2 P (pairNat peer.point.xy.val)) :
+theorem diffie_hellman_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (peer : mid.p256.PublicKey) (P : P256Point)
+    (hk : wordsNat k.scalar.val < n256) (hP : p256OnCurve P) (hrep : p256Represents2 P (pairNat peer.point.xy.val)) :
     mid.p256.PrivateKey.diffie_hellman k peer ⦃ r =>
       match p256Pow P (wordsNat k.scalar.val) with
       | some (x, y) =>
@@ -626,6 +798,19 @@ theorem diffie_hellman_spec (h : Runs) (k : mid.p256.PrivateKey) (peer : mid.p25
       | none => r = .Err .Fault ⦄ := by
   unfold mid.p256.PrivateKey.diffie_hellman low.ct.into_public
   step
+  obtain ⟨⟨t, ht⟩, -⟩ := hvg
+  simp only [ht, bind_ok]
+  rcases t with _ | vg
+  swap
+  · apply WP.spec_mono (vg_diffie_hellman_spec h vg k peer P hk hP hrep)
+    intro r hr
+    rcases hq : p256Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> simp only [hq] at hr ⊢
+    · exact hr
+    · have hon : p256OnCurve (p256Pow P (wordsNat k.scalar.val)) := vgNist.pow_onCurve vgP256.curve_matches P hP _
+      rw [hq] at hon
+      simp only [hon, ↓reduceIte]
+      exact hr
+  simp only
   step with multiply_spec h _ _ P hP hrep as ⟨q, rx, ry, hz, hq⟩
   have hl : (q.xy.val).length = 8 := q.xy.property
   step as ⟨b, hb⟩
@@ -684,7 +869,8 @@ theorem public_from_x962_spec (h : Runs) (bytes : Slice U8) :
       · subst hr; simp
     · subst hr; simp
 
-theorem agree_spec (h : Runs) (k : mid.p256.PrivateKey) (peer : Slice U8) :
+theorem agree_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
+    (peer : Slice U8) :
     high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
       p256Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
   unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree p256Agreement
@@ -701,7 +887,7 @@ theorem agree_spec (h : Runs) (k : mid.p256.PrivateKey) (peer : Slice U8) :
       · by_cases hon : p256OnCurve (some (x962Coords peer.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
         · obtain ⟨pk, rfl, hpk⟩ := hr
           simp only
-          step with diffie_hellman_spec h k pk _ hon hpk as ⟨r1, hr1⟩
+          step with diffie_hellman_spec h hvg k pk _ hk hon hpk as ⟨r1, hr1⟩
           rcases hq : p256Pow (some (x962Coords peer.val)) (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;>
             simp only [hq] at hr1 ⊢
           · subst hr1; simp
@@ -720,18 +906,21 @@ open P256
 /-! ## The agreement API, `high::agreement`, through the modelled dispatch -/
 
 /-- A P-256 agreement with the peer's encoded public key: `p256Agreement` of
-this key's scalar. Its fault case never happens for a scalar in [1, n) if
-every finite point has order n, which follows from the curve's group having
-n points, a count that needs more than Mathlib proves (Hasse's bound at
-least). G's order, which the kernel checks, says nothing about the peer's
-point. -/
-theorem p256_agree (h : Runs) (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k) (peer : Slice U8) :
+this key's scalar, which `hd` holds below n, as `drawKeygen_ok` proves of a
+generated key and `from_bytes_spec` of one loaded from big-endian bytes of
+any length, as a PKCS#8 or SEC 1 load is (`p256_from_pkcs8`,
+`p256_from_sec1`). Its fault case never happens for a scalar in [1, n) if
+every finite point has order n, which `rind.spec.p256_order` proves for every
+finite on-curve point, though this theorem does not yet use it to rule the
+fault out. -/
+theorem p256_agree (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
+    (hd : wordsNat k.key.scalar.val < n256) (peer : Slice U8) :
     high.agreement.PrivateKey.agree key peer ⦃ r =>
       p256Agreement (wordsNat k.key.scalar.val) peer.val r ⦄ := by
   unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
   rw [hk]
-  step with agree_spec h k.key peer as ⟨r, hr⟩
+  step with agree_spec h hvg k.key hd peer as ⟨r, hr⟩
   rcases r with s | e <;> simpa using hr
 
 /-- The shared secret's bytes are the ones `p256_agree` states. -/

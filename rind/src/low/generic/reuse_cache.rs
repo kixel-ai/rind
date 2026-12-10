@@ -14,7 +14,8 @@ const READY: u8 = 3;
 /// A public value its owner builds once and keeps: on the first use that
 /// needs it, or on the second use, so an owner used once never pays for it.
 ///
-/// No use waits: one built on another thread is not there yet.
+/// No use waits: one built on another thread is not there yet. A value every
+/// use must borrow is kept in `WaitOnce` instead, which waits.
 pub(crate) struct ReuseCache<T> {
     state: AtomicU8,
     value: UnsafeCell<T>,
@@ -28,7 +29,7 @@ unsafe impl<T: Send + Sync> Sync for ReuseCache<T> {}
 // A panicking `build` leaves `state` at `BUILDING`, so `value` is never read.
 impl<T: RefUnwindSafe + UnwindSafe> RefUnwindSafe for ReuseCache<T> {}
 
-impl<T: Copy + Default> ReuseCache<T> {
+impl<T: Default> ReuseCache<T> {
     pub(crate) fn new() -> Self {
         Self {
             state: AtomicU8::new(UNUSED),
@@ -59,6 +60,16 @@ impl<T: Copy + Default> ReuseCache<T> {
         }
     }
 
+    fn get(&self) -> Option<&T> {
+        match self.state.load(Ordering::Acquire) {
+            // SAFETY: nothing writes `value` once `state` is `READY`.
+            READY => Some(unsafe { &*self.value.get() }),
+            _ => None,
+        }
+    }
+}
+
+impl<T: Copy + Default> ReuseCache<T> {
     /// The value, built with `build` if no use has kept it yet; one racing
     /// another thread's build builds its own copy.
     pub(crate) fn get_or_build_now(&self, build: impl FnOnce() -> T) -> T {
@@ -79,14 +90,6 @@ impl<T: Copy + Default> ReuseCache<T> {
             self.state.store(READY, Ordering::Release);
         }
         value
-    }
-
-    fn get(&self) -> Option<&T> {
-        match self.state.load(Ordering::Acquire) {
-            // SAFETY: nothing writes `value` once `state` is `READY`.
-            READY => Some(unsafe { &*self.value.get() }),
-            _ => None,
-        }
     }
 }
 
@@ -109,6 +112,7 @@ impl<T: Copy + Default + fmt::Debug> fmt::Debug for ReuseCache<T> {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

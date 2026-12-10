@@ -4,12 +4,20 @@
 //! ML-KEM's polynomial arithmetic in natural coefficient order, for armv7 and
 //! x86_64 CPUs without AVX2: a Rust port of mlkem-native's portable C
 //! (`poly.c`, `poly_k.c`, `compress.c`, and `sampling.c`, as aws-lc
-//! 91c93a8eb860e51482a871a8772cb9b1b310baea vendors it), whose contracts
+//! 5ed12cce0fd4453f2f63300d44325ed14f845d6f vendors it), whose contracts
 //! s2n-bignum's routines share. mlkem-native's CBMC proofs of its C do not
-//! cover this port; rind's tests check it against s2n-bignum's AVX2 routines.
+//! cover this port; `proofs/Rind/X86_64/MlKemPortable*.lean` prove it against
+//! FIPS 203 over Aeneas's translation, and rind's tests check it against
+//! s2n-bignum's AVX2 routines.
 //!
 //! Coefficient arithmetic wraps: the bounds rule out overflow, and a debug
-//! build's overflow check would branch on secret values.
+//! build's overflow check would branch on secret values. Loops are counted,
+//! not zipped or chunked: the proof is about Aeneas's translation, which takes
+//! no iterator adapter. The counted NTT and inverse NTT cost about 6% in
+//! decapsulation; `quest/m4/verified/mlkem-portable-ntt-speed.md` wins it back.
+
+use super::mlkem::{MlkemMulCache, MlkemPoly};
+
 const Q: i16 = 3329;
 
 /// mlkem-native's `mlk_zetas`: powers of 17, bit-reversed, in Montgomery form.
@@ -47,19 +55,25 @@ fn barrett_reduce(a: i16) -> i16 {
 }
 
 /// Forward number-theoretic transform from ML-KEM, in natural order.
-pub(crate) fn mlkem_ntt(r: &mut [i16; 256]) {
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "len is a power of two at most 128 and start a multiple of 2 * len below 256, so j + len < start + 2 * len <= 256, and k counts the 127 blocks of all levels from 1, ending at 127 < ZETAS.len()"
+)]
+pub(crate) fn mlkem_ntt(r: &mut MlkemPoly) {
     let mut k = 1;
     let mut len = 128;
     while len >= 2 {
-        for block in r.chunks_exact_mut(2 * len) {
+        let mut start = 0;
+        while start < 256 {
             let zeta = ZETAS[k];
             k += 1;
-            let (lo, hi) = block.split_at_mut(len);
-            for (lo, hi) in lo.iter_mut().zip(hi.iter_mut()) {
-                let t = fqmul(*hi, zeta);
-                *hi = lo.wrapping_sub(t);
-                *lo = lo.wrapping_add(t);
+            for j in start..start + len {
+                let t = fqmul(r.0[j + len], zeta);
+                r.0[j + len] = r.0[j].wrapping_sub(t);
+                r.0[j] = r.0[j].wrapping_add(t);
             }
+            start += 2 * len;
         }
         len >>= 1;
     }
@@ -67,89 +81,140 @@ pub(crate) fn mlkem_ntt(r: &mut [i16; 256]) {
 
 /// Inverse number-theoretic transform from ML-KEM, in natural order, mapping
 /// the result into the Montgomery domain.
-pub(crate) fn mlkem_intt(r: &mut [i16; 256]) {
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "len is a power of two at most 128 and start a multiple of 2 * len below 256, so j + len < start + 2 * len <= 256, and k counts the 127 blocks of all levels down from 127, ending at 1"
+)]
+pub(crate) fn mlkem_intt(r: &mut MlkemPoly) {
     const F: i16 = 1441; // 2^32 / 128 mod q
-    for x in r.iter_mut() {
+    for x in r.0.iter_mut() {
         *x = fqmul(*x, F);
     }
     let mut k = 127;
     let mut len = 2;
     while len <= 128 {
-        for block in r.chunks_exact_mut(2 * len) {
+        let mut start = 0;
+        while start < 256 {
             let zeta = ZETAS[k];
             k -= 1;
-            let (lo, hi) = block.split_at_mut(len);
-            for (lo, hi) in lo.iter_mut().zip(hi.iter_mut()) {
-                let t = *lo;
-                *lo = barrett_reduce(t.wrapping_add(*hi));
-                *hi = fqmul(hi.wrapping_sub(t), zeta);
+            for j in start..start + len {
+                let t = r.0[j];
+                r.0[j] = barrett_reduce(t.wrapping_add(r.0[j + len]));
+                r.0[j + len] = fqmul(r.0[j + len].wrapping_sub(t), zeta);
             }
+            start += 2 * len;
         }
         len <<= 1;
     }
 }
 
 /// Precompute the mulcache data for a polynomial in the NTT domain.
-pub(crate) fn mlkem_mulcache_compute(x: &mut [i16; 128], a: &[i16; 256]) {
-    let (x, _) = x.as_chunks_mut::<2>();
-    let (a, _) = a.as_chunks::<4>();
-    for ((x, a), zeta) in x.iter_mut().zip(a).zip(&ZETAS[64..]) {
-        x[0] = fqmul(a[1], *zeta);
-        x[1] = fqmul(a[3], -*zeta);
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "i < 64, so 64 + i < 128 = ZETAS.len(), 2 * i + 1 < 128, and 4 * i + 3 < 256"
+)]
+pub(crate) fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
+    for i in 0..64 {
+        let zeta = ZETAS[64 + i];
+        x.0[2 * i] = fqmul(a.0[4 * i + 1], zeta);
+        x.0[2 * i + 1] = fqmul(a.0[4 * i + 3], zeta.wrapping_neg());
     }
+}
+
+/// Scalar product of 2-element polynomial vectors in the NTT domain, with
+/// the mulcache `bt` of `b`.
+pub(crate) fn mlkem_basemul_k2(
+    r: &mut MlkemPoly,
+    a: &[MlkemPoly; 2],
+    b: &[MlkemPoly; 2],
+    bt: &[MlkemMulCache; 2],
+) {
+    basemul(r, a, b, bt);
 }
 
 /// Scalar product of 3-element polynomial vectors in the NTT domain, with
 /// the mulcache `bt` of `b`.
 pub(crate) fn mlkem_basemul_k3(
-    r: &mut [i16; 256],
-    a: &[i16; 768],
-    b: &[i16; 768],
-    bt: &[i16; 384],
+    r: &mut MlkemPoly,
+    a: &[MlkemPoly; 3],
+    b: &[MlkemPoly; 3],
+    bt: &[MlkemMulCache; 3],
+) {
+    basemul(r, a, b, bt);
+}
+
+/// Scalar product of 4-element polynomial vectors in the NTT domain, with
+/// the mulcache `bt` of `b`.
+pub(crate) fn mlkem_basemul_k4(
+    r: &mut MlkemPoly,
+    a: &[MlkemPoly; 4],
+    b: &[MlkemPoly; 4],
+    bt: &[MlkemMulCache; 4],
+) {
+    basemul(r, a, b, bt);
+}
+
+/// Scalar product of `K`-element polynomial vectors: mlkem-native's
+/// `polyvec_basemul_acc_montgomery_cached`.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "i < 128, so 2 * i + 1 < 256, a polynomial's length, and i < 128, a mulcache's, and k < K"
+)]
+fn basemul<const K: usize>(
+    r: &mut MlkemPoly,
+    a: &[MlkemPoly; K],
+    b: &[MlkemPoly; K],
+    bt: &[MlkemMulCache; K],
 ) {
     for i in 0..128 {
         let mut t0 = 0i32;
         let mut t1 = 0i32;
-        for k in 0..3 {
-            let (a0, a1) = (a[256 * k + 2 * i] as i32, a[256 * k + 2 * i + 1] as i32);
-            let (b0, b1) = (b[256 * k + 2 * i] as i32, b[256 * k + 2 * i + 1] as i32);
+        for k in 0..K {
+            let (a0, a1) = (a[k].0[2 * i] as i32, a[k].0[2 * i + 1] as i32);
+            let (b0, b1) = (b[k].0[2 * i] as i32, b[k].0[2 * i + 1] as i32);
             t0 = t0
-                .wrapping_add(a1.wrapping_mul(bt[128 * k + i] as i32))
+                .wrapping_add(a1.wrapping_mul(bt[k].0[i] as i32))
                 .wrapping_add(a0.wrapping_mul(b0));
             t1 = t1
                 .wrapping_add(a0.wrapping_mul(b1))
                 .wrapping_add(a1.wrapping_mul(b0));
         }
-        r[2 * i] = montgomery_reduce(t0);
-        r[2 * i + 1] = montgomery_reduce(t1);
+        r.0[2 * i] = montgomery_reduce(t0);
+        r.0[2 * i + 1] = montgomery_reduce(t1);
     }
 }
 
 /// Canonical reduction of polynomial coefficients for ML-KEM, to `0..q`.
-pub(crate) fn mlkem_reduce(r: &mut [i16; 256]) {
-    for x in r.iter_mut() {
+pub(crate) fn mlkem_reduce(r: &mut MlkemPoly) {
+    for x in r.0.iter_mut() {
         let t = barrett_reduce(*x);
         *x = t.wrapping_add((t >> 15) & Q);
     }
 }
 
 /// Conversion of ML-KEM polynomial coefficients to Montgomery form.
-pub(crate) fn mlkem_tomont(r: &mut [i16; 256]) {
+pub(crate) fn mlkem_tomont(r: &mut MlkemPoly) {
     const F: i16 = 1353; // 2^32 mod q
-    for x in r.iter_mut() {
+    for x in r.0.iter_mut() {
         *x = fqmul(*x, F);
     }
 }
 
 /// Pack ML-KEM polynomial coefficients as 12-bit numbers.
-pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &[i16; 256]) {
-    let (r, _) = r.as_chunks_mut::<3>();
-    let (a, _) = a.as_chunks::<2>();
-    for (r, a) in r.iter_mut().zip(a) {
-        let (t0, t1) = (a[0] as u16, a[1] as u16);
-        r[0] = t0 as u8;
-        r[1] = ((t0 >> 8) | (t1 << 4)) as u8;
-        r[2] = (t1 >> 4) as u8;
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "i < 128, so 3 * i + 2 < 384 and 2 * i + 1 < 256"
+)]
+pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &MlkemPoly) {
+    for i in 0..128 {
+        let (t0, t1) = (a.0[2 * i] as u16, a.0[2 * i + 1] as u16);
+        r[3 * i] = t0 as u8;
+        r[3 * i + 1] = ((t0 >> 8) | (t1 << 4)) as u8;
+        r[3 * i + 2] = (t1 >> 4) as u8;
     }
 }
 
@@ -157,23 +222,27 @@ pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &[i16; 256]) {
 /// returning how many of `r` were written. Its time depends on which
 /// candidates are rejected, which is public: the bytes expand the public
 /// seed `rho`.
-pub(crate) fn mlkem_rej_uniform_vartime(r: &mut [i16; 256], input: &[u8]) -> u64 {
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "the loop runs while ctr < 256 = r.len() and pos + 3 <= input.len(), and the second write checks ctr first, so each index is in bounds"
+)]
+pub(crate) fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
     let mut ctr = 0;
-    let (chunks, _) = input.as_chunks::<3>();
-    for b in chunks {
-        if ctr == r.len() {
-            break;
-        }
-        let v0 = (b[0] as i16 | ((b[1] as i16) << 8)) & 0xfff;
-        let v1 = ((b[1] >> 4) as i16 | ((b[2] as i16) << 4)) & 0xfff;
+    let mut pos = 0;
+    while ctr < 256 && pos + 3 <= input.len() {
+        let (b0, b1, b2) = (input[pos], input[pos + 1], input[pos + 2]);
+        let v0 = (b0 as i16 | ((b1 as i16) << 8)) & 0xfff;
+        let v1 = ((b1 >> 4) as i16 | ((b2 as i16) << 4)) & 0xfff;
         if v0 < Q {
-            r[ctr] = v0;
+            r.0[ctr] = v0;
             ctr += 1;
         }
-        if ctr < r.len() && v1 < Q {
-            r[ctr] = v1;
+        if ctr < 256 && v1 < Q {
+            r.0[ctr] = v1;
             ctr += 1;
         }
+        pos += 3;
     }
     ctr as u64
 }

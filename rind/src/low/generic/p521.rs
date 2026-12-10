@@ -2,7 +2,8 @@
 
 //! The s2n-bignum routines `mid::p521` uses, with their contracts, over
 //! fiat-crypto's P-521 field arithmetic on the parent module's limbs, and
-//! rind's arithmetic mod the group order.
+//! rind's arithmetic mod the group order, plus the public twin
+//! multiplication that `mid::p521` composes from them on other backends.
 //!
 //! fiat-crypto proves each field operation correct, and emits it as
 //! straight-line code with no secret-dependent branch or index.  Mod n,
@@ -73,6 +74,10 @@ pub(crate) fn bignum_mod_n521(z: &mut [u64; 9], x: &[u64; 9]) {
     let c: [Limb; (320 / Limb::BITS) as usize] = split(&C);
     // high * C, a limb of high at a time, each a product that a limb and
     // carry cannot overflow.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "shift < 64 / Limb::BITS, so Limb::BITS * shift < 64, and skip(shift) leaves i >= shift"
+    )]
     for shift in 0..(64 / Limb::BITS) as usize {
         let part = (high >> (Limb::BITS as usize * shift)) as Limb;
         let mut carry = 0;
@@ -117,6 +122,7 @@ pub(crate) fn p521_jadd(p3: &mut [u64; 27], p1: &[u64; 27], p2: &[u64; 27]) {
 ///
 /// p1's z must be nonzero, and p1 and p2 neither the same point nor
 /// opposites.
+#[expect(clippy::indexing_slicing, reason = "p2 is 18 words, two chunks of 9")]
 pub(crate) fn p521_jmixadd(p3: &mut [u64; 27], p1: &[u64; 27], p2: &[u64; 18]) {
     let (xy2, _) = p2.as_chunks::<9>();
     *p3 = point(&jmixadd(&coords(p1), &fe(&xy2[0]), &fe(&xy2[1])));
@@ -152,6 +158,11 @@ pub(crate) fn p521_jscalarmul(res: &mut [u64; 27], scalar: &[u64; 9], point_in: 
     p[1] = select(above_half, &p[1], &fe_opp(&p[1]));
 
     let mut table = [p; 16];
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "1 <= i < 16 = table.len(), so i / 2 and i - 1 index it too"
+    )]
     for i in 1..table.len() {
         table[i] = match i % 2 {
             1 => jdouble(&table[i / 2]),
@@ -171,7 +182,7 @@ pub(crate) fn p521_jscalarmul(res: &mut [u64; 27], scalar: &[u64; 9], point_in: 
     };
 
     let mut windows = booth_w5(&k);
-    let (digit, _) = windows.next().unwrap();
+    let (digit, _) = windows.next().expect("booth_w5 yields 105 windows");
     let mut acc = lookup(digit, 0);
     for (digit, sign) in windows {
         // Doubling keeps a zero z zero.
@@ -191,6 +202,11 @@ pub(crate) fn p521_jscalarmul(res: &mut [u64; 27], scalar: &[u64; 9], point_in: 
 
 /// The 105 Booth-recoded 5-bit windows of `k`, highest first, each a digit
 /// and its sign, as `mid::p521`'s.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "1 <= w <= 104 where bit = 5 * w - 1, so bit <= 519 and bit / 8 + 1 <= 65 < 73 = bytes.len()"
+)]
 fn booth_w5(k: &[u64; 9]) -> impl Iterator<Item = (u8, u8)> {
     let mut bytes = [0u8; 73];
     for (chunk, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(k) {
@@ -236,23 +252,117 @@ fn jadd([x1, y1, z1]: &[Fe; 3], [x2, y2, z2]: &[Fe; 3]) -> [Fe; 3] {
 }
 
 /// The point formulas of s2n-bignum's `p521_jmixadd`.
-fn jmixadd([x1, y1, z1]: &[Fe; 3], x2: &Fe, y2: &Fe) -> [Fe; 3] {
+fn jmixadd(p1: &[Fe; 3], x2: &Fe, y2: &Fe) -> [Fe; 3] {
+    jmixadd_finish(p1, &jmixadd_start(p1, x2, y2))
+}
+
+/// The first steps of [`jmixadd`]: p2's x scaled to p1's z, and the
+/// differences of the points' x's and y's there, both zero when the points
+/// are equal and the x's alone when they are opposite.
+struct MixAddStart {
+    x2a: Fe,
+    xd: Fe,
+    yd: Fe,
+}
+
+fn jmixadd_start([x1, y1, z1]: &[Fe; 3], x2: &Fe, y2: &Fe) -> MixAddStart {
     let z1sq = fe_sqr(z1);
     let y2a = fe_mul(&z1sq, &fe_mul(z1, y2));
     let x2a = fe_mul(&z1sq, x2);
+    MixAddStart {
+        xd: fe_sub(&x2a, x1),
+        yd: fe_sub(&y2a, y1),
+        x2a,
+    }
+}
 
-    let xd = fe_sub(&x2a, x1);
-    let yd = fe_sub(&y2a, y1);
-    let zz = fe_sqr(&xd);
-    let ww = fe_sqr(&yd);
+fn jmixadd_finish([x1, y1, z1]: &[Fe; 3], MixAddStart { x2a, xd, yd }: &MixAddStart) -> [Fe; 3] {
+    let zz = fe_sqr(xd);
+    let ww = fe_sqr(yd);
     let zzx1 = fe_mul(&zz, x1);
-    let zzx2 = fe_mul(&zz, &x2a);
+    let zzx2 = fe_mul(&zz, x2a);
 
     let x3 = fe_sub(&fe_sub(&ww, &zzx1), &zzx2);
     let t1 = fe_mul(&fe_sub(&zzx2, &zzx1), y1);
-    let y3 = fe_sub(&fe_mul(&yd, &fe_sub(&zzx1, &x3)), &t1);
-    let z3 = fe_mul(&xd, z1);
+    let y3 = fe_sub(&fe_mul(yd, &fe_sub(&zzx1, &x3)), &t1);
+    let z3 = fe_mul(xd, z1);
     [x3, y3, z3]
+}
+
+/// A public scalar's NAF digits, low first, and the odd multiples of its
+/// point they pick: digit d picks `odd_multiples[|d| / 2]`, negated when d
+/// is negative.
+pub(crate) struct Naf<'a> {
+    pub(crate) digits: &'a [i8; 522],
+    /// Affine points, x then y, at most 16.
+    pub(crate) odd_multiples: &'a [[u64; 18]],
+}
+
+/// res := g * G + p * P, for public scalars g and p given as NAFs over
+/// odd multiples of G and P, as `mid::p521` composes it from s2n-bignum's
+/// point routines on the other backends.
+///
+/// This keeps the coordinates in fiat-crypto's limbs throughout, sparing
+/// a conversion of each at every doubling and addition.  Any sum is
+/// handled: the accumulator at infinity, equal to the point added, which
+/// doubles, or opposite it, which gives infinity, with a zero z.
+pub(crate) fn p521_public_twin_multiply(res: &mut [u64; 27], g: &Naf<'_>, p: &Naf<'_>) {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "each odd multiple is 18 words, two chunks of 9"
+    )]
+    let table = |naf: &Naf<'_>| {
+        let mut table = [[Fe([0; FE_LIMBS]); 2]; 16];
+        for (entry, point) in table.iter_mut().zip(naf.odd_multiples) {
+            let (xy, _) = point.as_chunks::<9>();
+            *entry = [fe(&xy[0]), fe(&xy[1])];
+        }
+        table
+    };
+    let (g_table, p_table) = (table(g), table(p));
+    let one = fe(&ONE);
+
+    // `None` at infinity.
+    let mut acc: Option<[Fe; 3]> = None;
+    for i in (0..522).rev() {
+        acc = acc.map(|acc| jdouble(&acc));
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "i < 522 = digits.len(), and a NAF digit is odd and below 32 in magnitude, so its half indexes the 16 multiples"
+        )]
+        for (digit, table) in [(p.digits[i], &p_table), (g.digits[i], &g_table)] {
+            if digit == 0 {
+                continue;
+            }
+            let [x, mut y] = table[usize::from(digit.unsigned_abs() / 2)];
+            if digit < 0 {
+                y = fe_opp(&y);
+            }
+            acc = match acc {
+                None => Some([x, y, one]),
+                Some(acc) => {
+                    let start = jmixadd_start(&acc, &x, &y);
+                    if !public_is_zero(&start.xd) {
+                        Some(jmixadd_finish(&acc, &start))
+                    } else if public_is_zero(&start.yd) {
+                        Some(jdouble(&acc))
+                    } else {
+                        None
+                    }
+                }
+            };
+        }
+    }
+
+    *res = match acc {
+        Some(acc) => point(&acc),
+        None => [0; 27],
+    };
+}
+
+/// Whether `x` is zero mod p, for a public `x`.
+fn public_is_zero(x: &Fe) -> bool {
+    words(x) == [0; 9]
 }
 
 /// The point formulas of s2n-bignum's `p521_jdouble`.
@@ -317,7 +427,8 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64])
 
 /// z := 2^1152 mod m, for m = n_521
 // Checks the constant against s2n-bignum, which armv7 lacks.
-#[cfg(all(test, any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+#[cfg(test)]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
     assert_eq!(m, N);
     z.copy_from_slice(&MM);
@@ -350,6 +461,11 @@ fn fe_invert(x: &Fe) -> Fe {
 /// by a fixed 4-bit window starting at `e`'s top window.
 ///
 /// The exponent picks the table entries, so it must not be secret.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "1 <= i < 16 = table.len(); bit < 576, so bit / 64 < 9 = e.len(); a window is 4 bits, so below 16"
+)]
 fn mont_pow(x: &[Limb; LIMBS], e: &[u64; 9]) -> [Limb; LIMBS] {
     let one = mont_mul(&split(&ONE), &split(&MM));
     let mut table = [one; 16];
@@ -378,6 +494,11 @@ fn mont_pow(x: &[Limb; LIMBS], e: &[u64; 9]) -> [Limb; LIMBS] {
 /// Each step adds `x * y[i]`, then the multiple of n that zeroes the low
 /// limb, and drops it.  The running value stays below 2n, so the limbs and
 /// the two above them hold it, and one subtraction of n reduces it.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "t is LIMBS + 2 limbs and n LIMBS, and 1 <= j < LIMBS"
+)]
 fn mont_mul(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> [Limb; LIMBS] {
     let n: [Limb; LIMBS] = split(&N);
     let mut t = [0; LIMBS + 2];
@@ -405,7 +526,7 @@ fn mont_mul(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> [Limb; LIMBS] {
         t[LIMBS + 1] = 0;
     }
     // Below 2n < 2^576, so t[LIMBS] is zero.
-    subtract_n_if_above(&t[..LIMBS].try_into().unwrap())
+    subtract_n_if_above(&t[..LIMBS].try_into().expect("t[..LIMBS] is LIMBS limbs"))
 }
 
 /// `x - n` if `x` is at least n, else `x`, for `x` below 2n.
@@ -422,6 +543,10 @@ fn mul_add(a: Limb, b: Limb, c: Limb, carry: Wide) -> Wide {
 }
 
 /// `x + y`, and the carry out.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "from_fn gives i < LIMBS = x.len() = y.len()"
+)]
 fn add(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], Limb) {
     let mut carry = 0;
     let r = core::array::from_fn(|i| {
@@ -435,6 +560,10 @@ fn add(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], Limb) {
 }
 
 /// `x - y`, and 1 if it borrowed.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "from_fn gives i < LIMBS = x.len() = y.len()"
+)]
 fn sub(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], Limb) {
     let mut borrow = 0;
     let r = core::array::from_fn(|i| {
@@ -448,16 +577,26 @@ fn sub(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], Limb) {
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "from_fn gives i < LIMBS = if_zero.len() = if_nonzero.len()"
+)]
 fn select_words(flag: u8, if_zero: &[Limb; LIMBS], if_nonzero: &[Limb; LIMBS]) -> [Limb; LIMBS] {
     let mask = Limb::from(flag).wrapping_neg();
     core::array::from_fn(|i| (if_nonzero[i] & mask) | (if_zero[i] & !mask))
 }
 
 fn scalar(x: &[u64]) -> [u64; 9] {
-    x.try_into().unwrap()
+    x.try_into().expect(
+        "s2n-bignum's contract gives x the modulus's length, asserted to be n_521's 9 words",
+    )
 }
 
 /// The limbs of `x`, low first.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "per_word = 64 / Limb::BITS is 1 or 2, so Limb::BITS * (i % per_word) < 64"
+)]
 fn split<const N: usize, const W: usize>(x: &[u64; N]) -> [Limb; W] {
     let per_word = (64 / Limb::BITS) as usize;
     core::array::from_fn(|i| {
@@ -467,6 +606,11 @@ fn split<const N: usize, const W: usize>(x: &[u64; N]) -> [Limb; W] {
 }
 
 /// The 64-bit words of a value mod n's limbs, low first.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < LIMBS, so i * 9 / LIMBS < 9 = r.len() and Limb::BITS * i % 64 < 64"
+)]
 fn join(x: &[Limb; LIMBS]) -> [u64; 9] {
     let mut r = [0u64; 9];
     for (i, limb) in x.iter().enumerate() {
@@ -475,23 +619,81 @@ fn join(x: &[Limb; LIMBS]) -> [u64; 9] {
     r
 }
 
-/// The words of a fully reduced field element.
+/// The bit at which fiat-crypto's limb `i` starts: limbs split 521 bits
+/// as evenly as they can, the wider first, as its `eval` lists them.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "i <= FE_LIMBS, so 521 * i fits usize, and FE_LIMBS is 9 or 19, not 0"
+)]
+const fn offset(i: usize) -> usize {
+    (521 * i).div_ceil(FE_LIMBS)
+}
+
+/// The field element of `x`, a value below 2^521, by cutting its words at
+/// the limbs' offsets: every limb is then within its width, so within
+/// fiat-crypto's tight bounds.
+///
+/// This and [`words`] convert by shifts rather than through
+/// fiat-crypto's byte encoding, which costs a third of a field
+/// multiplication a round trip, and every routine here converts each
+/// operand and result.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < FE_LIMBS, so limb i spans bits offset(i) < offset(i + 1) <= 521: its words start / 64 and, where it crosses one, the next are below 9, and 1 <= width < 64, shift < 64"
+)]
 fn fe(x: &[u64; 9]) -> Fe {
-    let mut bytes = [0u8; 72];
-    for (chunk, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(x) {
-        *chunk = word.to_le_bytes();
-    }
-    let mut r = Fe([0; FE_LIMBS]);
-    fp::fiat_p521_from_bytes(&mut r, bytes[..66].try_into().unwrap());
-    r
+    Fe(core::array::from_fn(|i| {
+        let (start, width) = (offset(i), offset(i + 1) - offset(i));
+        let (word, shift) = (start / 64, start % 64);
+        let mut v = x[word] >> shift;
+        if shift + width > 64 {
+            v |= x[word + 1] << (64 - shift);
+        }
+        (v & ((1 << width) - 1)) as Limb
+    }))
 }
 
 /// The words of `x`, fully reduced.
+///
+/// A tight limb reaches one past its width, so the value can reach p and
+/// above.  As `fiat_p521_to_bytes` does, this subtracts p, limb by limb
+/// with the borrow carried, then adds p back if that borrowed out, which
+/// leaves each limb within its width; then it packs the limbs into words.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < FE_LIMBS, so limb i spans bits offset(i) < offset(i + 1) <= 521: its words offset(i) / 64 and, where it crosses one, the next are below 9, and 1 <= width < 64, shift < 64"
+)]
 fn words(x: &Fe) -> [u64; 9] {
-    let mut bytes = [0u8; 72];
-    fp::fiat_p521_to_bytes((&mut bytes[..66]).try_into().unwrap(), x);
-    let (chunks, _) = bytes.as_chunks::<8>();
-    core::array::from_fn(|i| u64::from_le_bytes(chunks[i]))
+    // Each limb of p is all ones across its width.
+    let mask = |i: usize| -> Limb { (1 << (offset(i + 1) - offset(i))) - 1 };
+    let mut borrow: Wide = 0;
+    let mut r: [Limb; FE_LIMBS] = core::array::from_fn(|i| {
+        let d = Wide::from(x.0[i])
+            .wrapping_sub(Wide::from(mask(i)))
+            .wrapping_sub(borrow);
+        borrow = d >> (Wide::BITS - 1);
+        d as Limb & mask(i)
+    });
+    let add_back = Limb::from(opaque(borrow as u8)).wrapping_neg();
+    let mut carry: Limb = 0;
+    for (i, r) in r.iter_mut().enumerate() {
+        let s = r.wrapping_add(mask(i) & add_back).wrapping_add(carry);
+        carry = s >> (offset(i + 1) - offset(i));
+        *r = s & mask(i);
+    }
+
+    let mut z = [0u64; 9];
+    for (i, limb) in r.iter().enumerate() {
+        let (word, shift) = (offset(i) / 64, offset(i) % 64);
+        let v = u64::from(*limb);
+        z[word] |= v << shift;
+        if shift + (offset(i + 1) - offset(i)) > 64 {
+            z[word + 1] |= v >> (64 - shift);
+        }
+    }
+    z
 }
 
 fn relax(x: &Fe) -> Loose {
@@ -559,6 +761,10 @@ fn select(flag: u8, if_zero: &Fe, if_nonzero: &Fe) -> Fe {
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "from_fn gives i < 3 = if_zero.len() = if_nonzero.len()"
+)]
 fn select_point(flag: u8, if_zero: &[Fe; 3], if_nonzero: &[Fe; 3]) -> [Fe; 3] {
     core::array::from_fn(|i| select(flag, &if_zero[i], &if_nonzero[i]))
 }
@@ -574,6 +780,7 @@ fn opaque<T>(x: T) -> T {
     core::hint::black_box(x)
 }
 
+#[expect(clippy::indexing_slicing, reason = "p is 27 words, three chunks of 9")]
 fn coords(p: &[u64; 27]) -> [Fe; 3] {
     let (words, _) = p.as_chunks::<9>();
     [fe(&words[0]), fe(&words[1]), fe(&words[2])]
@@ -669,7 +876,9 @@ const C: [u64; 5] = [
 ///
 /// Inputs that are secret in `mid::p521` are marked secret, so under
 /// `admin/ctgrind` these also check each routine is constant time in them.
-#[cfg(all(test, any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+// `test` alone, so Clippy sees a test module and lets it panic.
+#[cfg(test)]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
@@ -793,6 +1002,11 @@ mod tests {
         affine(a) == affine(b)
     }
 
+    // The reference results are public but marked so anyway: memcheck can
+    // count the secret arithmetic's stale flags against a flag a reference
+    // routine sets itself, such as the `stc` before `bignum_add_p521`'s
+    // `adc` chain on x86_64. See UPSTREAM.md, "Memcheck blames a public
+    // flag on a secret carry".
     proptest! {
         #[test]
         fn field_ops(x in field(), y in field()) {
@@ -801,19 +1015,19 @@ mod tests {
 
             bignum_mul_p521(&mut ours, &sx, &sy);
             low::bignum_mul_p521(&mut theirs, &x, &y);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_sqr_p521(&mut ours, &sx);
             low::bignum_sqr_p521(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_add_p521(&mut ours, &sx, &sy);
             low::bignum_add_p521(&mut theirs, &x, &y);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_neg_p521(&mut ours, &sx);
             low::bignum_neg_p521(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
         }
 
         #[test]
@@ -826,7 +1040,7 @@ mod tests {
             let (mut ours, mut theirs) = ([0; 9], [0; 9]);
             bignum_inv_p521(&mut ours, &into_secret(x));
             low::bignum_inv_p521(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
         }
 
         #[test]
@@ -839,7 +1053,7 @@ mod tests {
             let (mut ours, mut theirs) = ([0; 27], [0; 27]);
             p521_jadd(&mut ours, &sp, &sq);
             low::p521_jadd(&mut theirs, &p, &q);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
         }
 
         #[test]
@@ -855,7 +1069,7 @@ mod tests {
             let (mut ours, mut theirs) = ([0; 27], [0; 27]);
             p521_jmixadd(&mut ours, &sp, &sq);
             low::p521_jmixadd(&mut theirs, &p, &q);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
         }
 
         #[test]
@@ -864,7 +1078,7 @@ mod tests {
             let (mut ours, mut theirs) = ([0; 27], [0; 27]);
             p521_jdouble(&mut ours, &sp);
             low::p521_jdouble(&mut theirs, &p);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
         }
 
         #[test]
@@ -873,7 +1087,7 @@ mod tests {
             let (mut ours, mut theirs) = ([0; 18], [0; 18]);
             bignum_aff_point_select_p521(&mut ours, &table, into_secret(index));
             low::bignum_aff_point_select_p521(&mut theirs, &table, index);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
         }
     }
 
@@ -887,7 +1101,12 @@ mod tests {
             p521_jscalarmul(&mut ours, &into_secret(k), &into_secret(p));
             low::p521_jscalarmul(&mut theirs, &k, &p);
             let ours = into_public(ours);
-            prop_assert!(same_point(&ours, &theirs));
+            prop_assert!(same_point(&ours, &into_public(theirs)));
+        }
+
+        #[test]
+        fn twin_multiply(g in scalar(), p in scalar(), c in 1..40u64, wide: bool) {
+            check_twin_multiply(&g, &p, c, wide);
         }
 
         #[test]
@@ -897,25 +1116,25 @@ mod tests {
 
             bignum_mod_n521(&mut ours, &sraw);
             low::bignum_mod_n521(&mut theirs, &raw);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_montmul(&mut ours, &sx, &sy, &N);
             low::bignum_montmul(&mut theirs, &x, &y, &N);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_demont(&mut ours, &sx, &N);
             low::bignum_demont(&mut theirs, &x, &N);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             bignum_modadd(&mut ours, &sx, &sy, &N);
             low::bignum_modadd(&mut theirs, &x, &y, &N);
-            prop_assert_eq!(into_public(ours), theirs);
+            prop_assert_eq!(into_public(ours), into_public(theirs));
 
             // s2n-bignum leaves the inverse of zero unspecified.
             if x != [0; 9] {
                 bignum_modinv(&mut ours, &sx, &N, &mut [0; 27]);
                 low::bignum_modinv(&mut theirs, &x, &N, &mut [0; 27]);
-                prop_assert_eq!(into_public(ours), theirs);
+                prop_assert_eq!(into_public(ours), into_public(theirs));
             }
         }
     }
@@ -935,6 +1154,103 @@ mod tests {
             p521_jscalarmul(&mut ours, &k, &GENERATOR);
             low::p521_jscalarmul(&mut theirs, &k, &GENERATOR);
             assert!(same_point(&ours, &theirs), "{k:x?}");
+        }
+    }
+
+    /// The width-`w` NAF of `k`, low first.
+    fn naf(k: &[u64; 9], w: u32) -> [i8; 522] {
+        let mut k = *k;
+        let mut digits = [0; 522];
+        for digit in &mut digits {
+            if k[0] & 1 == 1 {
+                let low = (k[0] & ((1 << w) - 1)) as i64;
+                let d = if low >= 1 << (w - 1) {
+                    low - (1 << w)
+                } else {
+                    low
+                };
+                // k - d, which clears the low bits or carries out of them.
+                let mut carry = d.unsigned_abs();
+                for word in &mut k {
+                    let (sum, c) = match d < 0 {
+                        true => word.overflowing_add(carry),
+                        false => word.overflowing_sub(carry),
+                    };
+                    (*word, carry) = (sum, u64::from(c));
+                }
+                *digit = d as i8;
+            }
+            for i in 0..9 {
+                k[i] = (k[i] >> 1) | (k.get(i + 1).map_or(0, |w| w << 63));
+            }
+        }
+        assert_eq!(k, [0; 9]);
+        digits
+    }
+
+    /// Checks `p521_public_twin_multiply` for g * G + p * P, with P = c * G,
+    /// against s2n-bignum's scalar multiplication by g + c * p.
+    fn check_twin_multiply(g: &[u64; 9], p: &[u64; 9], c: u64, wide: bool) {
+        let multiple = |k: u64, point: &[u64; 27]| {
+            let mut r = [0; 27];
+            low::p521_jscalarmul(&mut r, &[k, 0, 0, 0, 0, 0, 0, 0, 0], point);
+            affine(&r).unwrap()
+        };
+        let mut point = [0; 27];
+        point[..18].copy_from_slice(&multiple(c, &GENERATOR));
+        point[18] = 1;
+        let rows = if wide { 16 } else { 8 };
+        let g_multiples: Vec<_> = (0..8).map(|i| multiple(2 * i + 1, &GENERATOR)).collect();
+        let p_multiples: Vec<_> = (0..rows).map(|i| multiple(2 * i + 1, &point)).collect();
+        let (g_digits, p_digits) = (naf(g, 5), naf(p, if wide { 6 } else { 5 }));
+
+        let mut ours = [0; 27];
+        p521_public_twin_multiply(
+            &mut ours,
+            &Naf {
+                digits: &g_digits,
+                odd_multiples: &g_multiples,
+            },
+            &Naf {
+                digits: &p_digits,
+                odd_multiples: &p_multiples,
+            },
+        );
+
+        let (mut cp, mut k) = ([0; 9], [0; 9]);
+        low::bignum_montmul(&mut cp, &[c, 0, 0, 0, 0, 0, 0, 0, 0], p, &N);
+        let cp_mont = cp;
+        low::bignum_montmul(&mut cp, &cp_mont, &MM, &N);
+        low::bignum_modadd(&mut k, g, &cp, &N);
+        let mut theirs = [0; 27];
+        low::p521_jscalarmul(&mut theirs, &k, &GENERATOR);
+        assert!(same_point(&ours, &theirs), "{g:x?} {p:x?} {c}");
+    }
+
+    #[test]
+    fn twin_multiply_exceptional() {
+        // With P = G or 2G, the accumulator meets the point it adds: equal,
+        // which must double, or opposite, which must give infinity.
+        let small = |k: u64| [k, 0, 0, 0, 0, 0, 0, 0, 0];
+        let n_minus = |k: i64| add_small(N, -k);
+        for c in [1, 2] {
+            for (g, p) in [
+                (small(0), small(0)),
+                (small(1), small(0)),
+                (small(0), small(1)),
+                (small(1), small(1)),
+                (small(3), small(3)),
+                (small(2), small(1)),
+                (small(6), small(3)),
+                (small(1), n_minus(1)),
+                (n_minus(5), small(5)),
+                (n_minus(2), small(1)),
+                (n_minus(1), n_minus(1)),
+            ] {
+                for wide in [false, true] {
+                    check_twin_multiply(&g, &p, c, wide);
+                }
+            }
         }
     }
 

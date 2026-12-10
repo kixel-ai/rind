@@ -1,8 +1,8 @@
 name: rind_cryptography
 description: >-
-  The cryptography package's Cryptography on rind, a pure-Rust library, for
+  The cryptography package's Cryptography on rind, a formally verified library, for
   what rind covers: one line moves an app's existing code onto rind.
-version: 0.1.0
+version: 0.1.2
 repository: https://github.com/kixel-ai/rind/tree/main/rind-dart/cryptography
 issue_tracker: https://github.com/kixel-ai/rind/issues
 topics:
@@ -11,7 +11,8 @@ topics:
   - ffi
   - encryption
 
-# No web: rind has no wasm build.
+# No web: rind's package calls rind through `dart:ffi`, which Dart's web
+# compilers lack.
 platforms:
   android:
   ios:
@@ -24,7 +25,7 @@ environment:
 
 dependencies:
   cryptography: ^2.9.0
-  rind: ^0.1.0
+  rind: ^0.3.0
 
 dev_dependencies:
   lints: ^6.0.0

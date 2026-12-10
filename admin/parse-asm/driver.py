@@ -570,11 +570,11 @@ class RustDriver:
         return_map=[],
         return_value=None,
         assertions=[],
-        allow_inline=False,
         func_attrs="",
         hoist=None,
         several_exits=False,
         abi_args=None,
+        extra_clobbers=(),
     ):
         self.macro_pass.emit_rust_function(name, rust_decl)
         self.formatter.emit_rust_function(
@@ -584,11 +584,11 @@ class RustDriver:
             return_map=return_map,
             return_value=return_value,
             assertions=assertions,
-            allow_inline=allow_inline,
             func_attrs=func_attrs,
             hoist=hoist,
             several_exits=several_exits,
             abi_args=abi_args,
+            extra_clobbers=extra_clobbers,
         )
 
     def add_const_symbol(self, sym, shared=False, same_as=None):
@@ -673,11 +673,11 @@ class RustFormatter(Dispatcher):
         return_map=[],
         return_value=None,
         assertions=[],
-        allow_inline=False,
         func_attrs="",
         hoist=None,
         several_exits=False,
         abi_args=None,
+        extra_clobbers=(),
     ):
         # A function with several exits runs to the end of its input: each
         # `ret` branches to one label there, where rustc's epilogue follows.
@@ -688,11 +688,11 @@ class RustFormatter(Dispatcher):
             return_map,
             rust_decl,
             return_value,
-            allow_inline,
             hoist,
             assertions,
             func_attrs,
             several_exits,
+            extra_clobbers,
         )
 
     def set_att_syntax(self, att_syntax):
@@ -706,6 +706,7 @@ class RustFormatter(Dispatcher):
     non_upper_case_globals,
     unused_macros,
     unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
 )]
 use crate::low::macros::*;
 
@@ -877,7 +878,14 @@ use crate::low::macros::*;
                 else:
                     head_comment.append(line)
             head_comment.append("")
-        head_comment.insert(1, "")
+        if not head_comment:
+            return []
+        # The title may wrap: a line starting in lowercase continues it.
+        title_end = 1
+        while head_comment[title_end][:1].islower():
+            title_end += 1
+        if head_comment[title_end]:
+            head_comment.insert(title_end, "")
         return head_comment[:-1]
 
     def on_source(self, name):
@@ -903,12 +911,13 @@ use crate::low::macros::*;
                     return_map,
                     rust_decl,
                     return_value,
-                    allow_inline,
                     hoist,
                     assertions,
                     func_attrs,
                     several_exits,
+                    extra_clobbers,
                 ) = defn
+                self.function_state.clobbers.update(extra_clobbers)
                 self.function_state.parameter_map = parameter_map
                 self.function_state.return_map = return_map
                 self.function_state.rust_decl = rust_decl
@@ -938,10 +947,14 @@ use crate::low::macros::*;
 
                 # LLVM costs inline assembly as free, so it would copy a
                 # routine of thousands of instructions into every caller.
-                # `allow_inline` is for a routine called in a hot loop whose
-                # call costs more than its copies.
-                if not allow_inline:
-                    print("#[inline(never)]", file=self.output)
+                print("#[inline(never)]", file=self.output)
+
+                # A precondition that adds or multiplies slice lengths.
+                if any(re.search(r" [-+*] ", a) for a in assertions):
+                    print(
+                        '#[expect(clippy::arithmetic_side_effects, reason = "a u64 slice is at most isize::MAX / 8 words long, so sums and small multiples of lengths fit in usize")]',
+                        file=self.output,
+                    )
 
                 print(
                     """%spub(crate) %s {
@@ -1333,11 +1346,6 @@ ABI_ARGS = {
     "bignum_mux": ["1", "&mut [0; 4]", "&[1; 4]", "&[2; 4]"],
     "bignum_negmodinv": ["&mut [0; 4]", "&[u64::MAX; 4]"],
     "bignum_optsub": ["&mut [0; 4]", "&[1; 4]", "&[2; 4]", "1"],
-    "mlkem_rej_uniform_vartime": [
-        None,
-        "&[0x55; 168]",
-        "&super::mlkem::MLKEM_REJ_UNIFORM_TABLE",
-    ],
     "mldsa_rej_uniform_vartime": [
         None,
         "&[0x55; 840]",

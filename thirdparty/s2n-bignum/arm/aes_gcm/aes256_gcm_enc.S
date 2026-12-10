@@ -2,48 +2,74 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 // ----------------------------------------------------------------------------
-// AES-256-GCM bulk encryption: counter-mode encryption of whole blocks with the GHASH tag update
-// Encrypts the input in CTR mode while accumulating the GHASH of the output.
+// AES-256-GCM bulk encryption: counter-mode encryption of whole blocks with
+// the GHASH tag update
+// Inputs in[len_bits/8], len_bits, tag[2], ivec[16], key[240], htable[12];
+// outputs out[len_bits/8], tag[2], ivec[16], returns len_bits/8
 //
-//    extern uint64_t aes256_gcm_enc(const uint8_t *in, uint64_t len_bits, uint8_t *out,
-//                              uint64_t *tag, uint8_t *ivec,
-//                              const s2n_bignum_AES_KEY *key, const uint64_t *htable);
+//    extern uint64_t aes256_gcm_enc(const uint8_t *in, uint64_t len_bits,
+//                                   uint8_t *out, uint64_t *tag,
+//                                   uint8_t *ivec,
+//                                   const s2n_bignum_AES_KEY *key,
+//                                   const uint64_t *htable);
 //
-// Processes the input "in" of "len_bits" bits (a whole number of 16-byte
-// blocks) under AES-256 in GCM mode: each block is encrypted in counter mode
-// using the counter block "ivec" and the AES round keys "key", the result is
-// written to "out", and the running GHASH authenticator "tag" is updated using
-// the precomputed table of H-powers "htable". On return the updated counter is
-// written back to "ivec", the updated authenticator to "tag", and the number
-// of bytes processed is returned.
+// Processes the input "in" of "len_bits" bits under AES-256 in GCM mode: each
+// 16-byte block is encrypted in counter mode using the counter block "ivec"
+// and the AES round keys "key", the result is written to "out", and the
+// running GHASH authenticator "tag" is updated over the OUTPUT (ciphertext)
+// using the precomputed table of H-powers "htable". On return the updated
+// counter is written back to "ivec", the updated authenticator to "tag", and
+// len_bits/8 is returned. "tag" and "ivec" are the Xi and Yi blocks of
+// AWS-LC's GCM context.
 //
 // The kernel is intended for a whole number of 16-byte blocks, i.e. len_bits a
 // multiple of 128; a partial final block is the caller's responsibility, as in
 // AWS-LC's GCM layer. For any other length only the floor(len_bits/128)
 // complete blocks are processed, while the return value is still len_bits/8.
 //
-// The table "htable" is the GHASH key schedule used by the PMULL-based GCM
-// code in OpenSSL, BoringSSL and AWS-LC: the first 96 bytes of the Htable that
-// gcm_init_v8 derives from the subkey H = AES_K(0^128). Its six 16-byte entries
-// hold, in order, H, m(H,H^2), H^2, H^3, m(H^3,H^4), H^4, where the powers are
-// in the bit-reflected ("twisted") representation that gcm_init_v8 uses and
-// m(A,B) packs the Karatsuba middle terms A.lo ^ A.hi (low 64 bits) and
-// B.lo ^ B.hi (high 64 bits) of the two neighbouring powers into one entry;
-// four powers suffice because GHASH is folded four blocks at a time, and
-// nothing beyond the first 96 bytes is read. The reference implementation in
+// The table "htable" is the first 96 bytes of the Htable that AWS-LC's
+// gcm_init_v8 (crypto/fipsmodule/modes/asm/ghashv8-armx.pl) derives from the
+// subkey H = AES_K(0^128). Its six 16-byte entries hold, in order, H,
+// m(H,H^2), H^2, H^3, m(H^3,H^4), H^4, where the powers are in the
+// bit-reflected ("twisted") representation that gcm_init_v8 uses and m(A,B)
+// packs the Karatsuba middle terms A.lo ^ A.hi (low 64 bits) and B.lo ^ B.hi
+// (high 64 bits) of the two neighbouring powers into one entry; four powers
+// suffice because GHASH is folded four blocks at a time. Since AWS-LC commit
+// 90315e2a ("AES-GCM AArch64: Store swapped Htable values") gcm_init_v8 stores
+// each power with its two 64-bit halves swapped, so tables built by OpenSSL's
+// or BoringSSL's gcm_init_v8, or by earlier versions of AWS-LC, give wrong
+// tags. The exact contents required are htable_mem_4 in
+// arm/proofs/utils/aes_gcm_spec.ml. The reference implementation in
 // tests/ref_aes_gcm.c (ref_gcm_init_htable) constructs the full table
 // independently.
+// Of "key" only the 15 round keys (240 bytes) are read, not key->rounds, and
+// of "htable" only these 96 bytes.
+//
+// The buffers written ("out", "tag" and "ivec") must not overlap each other,
+// "key" or "htable", and "tag" and "ivec" must not overlap "in". The output
+// may be the input itself (in-place operation, out == in); otherwise "out"
+// must not overlap "in".
+//
+// This routine does not enforce the NIST GCM message limit. Callers must
+// ensure the cumulative message length does not exceed 2^36 - 32 bytes
+// (2^39 - 256 bits).
 //
 // Standard ARM ABI: X0 = in, X1 = len_bits, X2 = out, X3 = tag, X4 = ivec,
 //                   X5 = key, X6 = htable, returns X0
 // ----------------------------------------------------------------------------
 
 // Origin: derived from the 'clean' (readability-oriented) AArch64 AES-GCM
-// implementation by Hanno Becker, itself derived from the assembly generated by
-// aesv8-gcm-armv8.pl (Fangming Fang, OpenSSL) and ultimately from ARM's
-// AArch64cryptolib (Samuel Lee).  The main four-block loop is software-pipelined
-// and the whole kernel rescheduled with the SLOTHY superoptimizer; the
-// surrounding assembler boilerplate follows the s2n-bignum house style.
+// implementation by Hanno Becker, itself derived from the assembly
+// generated by aesv8-gcm-armv8.pl (Fangming Fang, OpenSSL) and ultimately
+// from ARM's AArch64cryptolib (Samuel Lee). The main four-block loop is
+// software-pipelined and the whole kernel rescheduled with the SLOTHY
+// superoptimizer; the surrounding assembler boilerplate follows the
+// s2n-bignum house style.
+// Proofs: arm/proofs/aes256_gcm_enc.ml.
+
+// This leaf routine leaves the frame pointer x29 and return address x30
+// untouched. After loading the round keys, x5 is free for scratch;
+// the otherwise unused x9 replaces x29 scratch. The IV pointer stays in x4.
 
 #include "_internal_s2n_bignum_arm.h"
 
@@ -179,7 +205,7 @@
 #define prepare_loop_counts \
         /* Number of AES Blocks (16b each) */ \
         lsr  full_blocks, byte_len, #4 __LF \
-        /* Number of iterations of the unrolled loop (UNROLL=4, so divide by 4) */ \
+        /* Number of iterations of the unrolled loop (full_blocks / 4) */ \
         lsr  count, full_blocks, #2 __LF \
         /* Number of iterations for the tail loop (full_blocks mod 4) */ \
         and  remainder, full_blocks, #3
@@ -192,7 +218,8 @@
         ldp        ivec_0_63, ivec_64_96, [ivec] __LF \
         lsr        ctr_x, ivec_64_96, #32 __LF \
         rev        ctr, ctr __LF \
-        orr        ivec_64_96_w, ivec_64_96_w, ivec_64_96_w  /* clear top 32 bit */
+        /* clear the top 32 bits (the counter) */ \
+        orr        ivec_64_96_w, ivec_64_96_w, ivec_64_96_w
 
 #define next_ctr_init_aes(aes_st, loc) \
         add        ctr_tmp_w, ctr, #(loc) __LF \
@@ -336,7 +363,7 @@
         load_h78(Ht78, Ht78q)
 
 /* ****************************************************************** */
-/* Macros for GHASH udpate */
+/* Macros for GHASH update */
 /* ****************************************************************** */
 
 #define ghash_init_0(input, Hk, Hk_mid) \
@@ -483,7 +510,6 @@ Laes256_gcm_enc_preamble_start:
         CFI_STACKSAVE2X(x23,x24,32,40)
         CFI_STACKSAVE2X(x25,x26,48,56)
         CFI_STACKSAVE2X(x27,x28,64,72)
-        CFI_STACKSAVE2X(x29,x30,80,88)
         CFI_STACKSAVE2X(d8,d9,96,104)
         CFI_STACKSAVE2X(d10,d11,112,120)
         CFI_STACKSAVE2X(d12,d13,128,136)
@@ -510,28 +536,28 @@ Laes256_gcm_enc_preamble_end:
         ldp x8, x19, [x0, #32]
         add w28, w13, #1
         eor x7, x23, x20
-        ldp x27, x30, [x0, #48]
-        add w29, w13, #0
+        ldp x27, x5, [x0, #48]
+        add w9, w13, #0
         eor x10, x8, x20
-        rev w24, w29
+        rev w24, w9
         eor x14, x19, x21
         add w8, w13, #2
         orr x22, x12, x24, lsl   #32
         stp x11, x22, [sp, #STACK_BASE_AES_ST]
-        eor x26, x30, x21
-        rev w29, w8
+        eor x26, x5, x21
+        rev w9, w8
         add w8, w13, #3
         add w13, w13, #UNROLL
         eor x24, x27, x20
         rev w25, w8
-        orr x30, x12, x29, lsl   #32
-        rev w29, w28
+        orr x5, x12, x9, lsl   #32
+        rev w9, w28
         orr x8, x12, x25, lsl   #32
-        orr x29, x12, x29, lsl   #32
+        orr x9, x12, x9, lsl   #32
         ldr q3, [sp, #STACK_BASE_AES_ST]
-        stp x11, x30, [sp, #(STACK_BASE_AES_ST+32)]
+        stp x11, x5, [sp, #(STACK_BASE_AES_ST+32)]
         stp x11, x8, [sp, #(STACK_BASE_AES_ST+48)]
-        stp x11, x29, [sp, #(STACK_BASE_AES_ST+16)]
+        stp x11, x9, [sp, #(STACK_BASE_AES_ST+16)]
         aesr(v3.16b, v18.16b)
         ldr q4, [sp, #(STACK_BASE_AES_ST+32)]
         stp x10, x14, [sp, #(STACK_BASE_AES_ST+32)]
@@ -546,17 +572,17 @@ Laes256_gcm_enc_preamble_end:
         aesr(v4.16b, v21.16b)
         aesr(v3.16b, v22.16b)
         aesr(v31.16b, v18.16b)
-        eor x29, x10, x21
+        eor x9, x10, x21
         ldr q8, [sp, #(STACK_BASE_AES_ST+16)]
         eor x10, x25, x20
         aesr(v3.16b, v23.16b)
         aesr(v31.16b, v19.16b)
         aesr(v4.16b, v22.16b)
-        stp x10, x29, [sp, #STACK_BASE_AES_ST]
-        eor x29, x17, x21
+        stp x10, x9, [sp, #STACK_BASE_AES_ST]
+        eor x9, x17, x21
         aesr(v8.16b, v18.16b)
         aesr(v4.16b, v23.16b)
-        stp x7, x29, [sp, #(STACK_BASE_AES_ST+16)]
+        stp x7, x9, [sp, #(STACK_BASE_AES_ST+16)]
         aesr(v3.16b, v24.16b)
         aesr(v4.16b, v24.16b)
         ldr q2, [x6, #80]
@@ -590,13 +616,13 @@ Laes256_gcm_enc_preamble_end:
         eor x7, x23, x20
         aesr(v4.16b, v28.16b)
         rev64 v11.16B, v1.16B
-        ldp x27, x30, [x0, #48]
-        add w29, w13, #0
+        ldp x27, x5, [x0, #48]
+        add w9, w13, #0
         aesr(v8.16b, v20.16b)
         eor x10, x8, x20
         aesr(v31.16b, v26.16b)
         eor v9.16B, v11.16B, v30.16B
-        rev w24, w29
+        rev w24, w9
         eor x14, x19, x21
         ldr q30, [x6, #32]
         aesr(v8.16b, v21.16b)
@@ -609,10 +635,10 @@ Laes256_gcm_enc_preamble_end:
         aesr(v31.16b, v27.16b)
         ldr q0, [sp, #(STACK_BASE_AES_ST+16)]
         aesr(v4.16b, v15.16b)
-        eor x26, x30, x21
+        eor x26, x5, x21
         aesr(v31.16b, v28.16b)
         aesr(v4.16b, v16.16b)
-        rev w29, w8
+        rev w9, w8
         aesr(v8.16b, v23.16b)
         add w8, w13, #3
         add w13, w13, #UNROLL
@@ -622,21 +648,21 @@ Laes256_gcm_enc_preamble_end:
         rev w25, w8
         aesr(v31.16b, v15.16b)
         eor v10.16B, v10.16B, v4.16B
-        orr x30, x12, x29, lsl   #32
-        rev w29, w28
+        orr x5, x12, x9, lsl   #32
+        rev w9, w28
         ldr q4, [sp, #(STACK_BASE_AES_ST+48)]
         aesr(v8.16b, v25.16b)
         orr x8, x12, x25, lsl   #32
         aesr(v31.16b, v16.16b)
         eor v5.16B, v5.16B, v9.16B
-        orr x29, x12, x29, lsl   #32
+        orr x9, x12, x9, lsl   #32
         str q10, [x2, #32]
         aesr(v8.16b, v26.16b)
         aese v31.16b, v17.16b
         ldr q3, [sp, #STACK_BASE_AES_ST]
         pmull v29.1q, v9.1d, v2.1d
         rev64 v2.16B, v10.16B
-        stp x11, x30, [sp, #(STACK_BASE_AES_ST+32)]
+        stp x11, x5, [sp, #(STACK_BASE_AES_ST+32)]
         eor v4.16B, v4.16B, v31.16B
         aesr(v8.16b, v27.16b)
         pmull v10.1q, v2.1d, v30.1d
@@ -650,7 +676,7 @@ Laes256_gcm_enc_preamble_end:
         aesr(v8.16b, v15.16b)
         mov d4, v9.d[1]
         pmull2 v14.1q, v14.2d, v12.2d
-        stp x11, x29, [sp, #(STACK_BASE_AES_ST+16)]
+        stp x11, x9, [sp, #(STACK_BASE_AES_ST+16)]
         aesr(v8.16b, v16.16b)
         eor v30.8B, v4.8B, v9.8B
         aesr(v3.16b, v18.16b)
@@ -687,7 +713,7 @@ Laes256_gcm_enc_preamble_end:
         aesr(v31.16b, v18.16b)
         eor v10.16B, v8.16B, v29.16B
         pmull2 v1.1q, v5.2d, v6.2d
-        eor x29, x10, x21
+        eor x9, x10, x21
         pmull v13.1q, v12.1d, v6.1d
         ldr q8, [sp, #(STACK_BASE_AES_ST+16)]
         eor x10, x25, x20
@@ -698,13 +724,13 @@ Laes256_gcm_enc_preamble_end:
         pmull v0.1q, v12.1d, v7.1d
         eor v2.16B, v30.16B, v13.16B
         aesr(v4.16b, v22.16b)
-        stp x10, x29, [sp, #STACK_BASE_AES_ST]
-        eor x29, x17, x21
+        stp x10, x9, [sp, #STACK_BASE_AES_ST]
+        eor x9, x17, x21
         ext v11.16B, v12.16B, v12.16B, #8
         aesr(v8.16b, v18.16b)
         eor v14.16B, v2.16B, v1.16B
         aesr(v4.16b, v23.16b)
-        stp x7, x29, [sp, #(STACK_BASE_AES_ST+16)]
+        stp x7, x9, [sp, #(STACK_BASE_AES_ST+16)]
         eor v0.16B, v11.16B, v0.16B
         aesr(v3.16b, v24.16b)
         eor v5.16B, v14.16B, v5.16B
@@ -762,13 +788,13 @@ Laes256_gcm_enc_loop_unrolled_start:
         eor x7, x23, x20                                   // ........e.............................................................
         aesr(v4.16b, v28.16b)  /* .........*............................................................ */
         rev64 v11.16B, v1.16B                              // .........*............................................................
-        ldp x27, x30, [x0, #48]                            // .........e............................................................
-        add w29, w13, #0                                   // .........e............................................................
+        ldp x27, x5, [x0, #48]                            // .........e............................................................
+        add w9, w13, #0                                   // .........e............................................................
         aesr(v8.16b, v20.16b)  /* ..........*........................................................... */
         eor x10, x8, x20                                   // ..........e...........................................................
         aesr(v31.16b, v26.16b)  /* ...........*.......................................................... */
         eor v9.16B, v11.16B, v30.16B                       // ...........*..........................................................
-        rev w24, w29                                       // ...........e..........................................................
+        rev w24, w9                                       // ...........e..........................................................
         eor x14, x19, x21                                  // ...........e..........................................................
         ldr q30, [x6, #32]                                 // ............*.........................................................
         aesr(v8.16b, v21.16b)  /* ............*......................................................... */
@@ -781,10 +807,10 @@ Laes256_gcm_enc_loop_unrolled_start:
         aesr(v31.16b, v27.16b)  /* ...............*...................................................... */
         ldr q0, [sp, #(STACK_BASE_AES_ST+16)]              // ...............*......................................................
         aesr(v4.16b, v15.16b)  /* ................*..................................................... */
-        eor x26, x30, x21                                  // ................e.....................................................
+        eor x26, x5, x21                                  // ................e.....................................................
         aesr(v31.16b, v28.16b)  /* .................*.................................................... */
         aesr(v4.16b, v16.16b)  /* ..................*................................................... */
-        rev w29, w8                                        // ..................e...................................................
+        rev w9, w8                                        // ..................e...................................................
         aesr(v8.16b, v23.16b)  /* ...................*.................................................. */
         add w8, w13, #3                                    // ...................e..................................................
         add w13, w13, #UNROLL                              // ...................e..................................................
@@ -794,21 +820,21 @@ Laes256_gcm_enc_loop_unrolled_start:
         rev w25, w8                                        // .....................e................................................
         aesr(v31.16b, v15.16b)  /* ......................*............................................... */
         eor v10.16B, v10.16B, v4.16B                       // ......................*...............................................
-        orr x30, x12, x29, lsl   #32                       // ......................e...............................................
-        rev w29, w28                                       // ......................e...............................................
+        orr x5, x12, x9, lsl   #32                       // ......................e...............................................
+        rev w9, w28                                       // ......................e...............................................
         ldr q4, [sp, #(STACK_BASE_AES_ST+48)]              // .......................*..............................................
         aesr(v8.16b, v25.16b)  /* .......................*.............................................. */
         orr x8, x12, x25, lsl   #32                        // .......................e..............................................
         aesr(v31.16b, v16.16b)  /* ........................*............................................. */
         eor v5.16B, v5.16B, v9.16B                         // ........................*.............................................
-        orr x29, x12, x29, lsl   #32                       // ........................e.............................................
+        orr x9, x12, x9, lsl   #32                       // ........................e.............................................
         str q10, [x2, #32]                                 // .........................*............................................
         aesr(v8.16b, v26.16b)  /* .........................*............................................ */
         aese v31.16b, v17.16b                              // ..........................*...........................................
         ldr q3, [sp, #STACK_BASE_AES_ST]                   // ..........................e...........................................
         pmull v29.1q, v9.1d, v2.1d                         // ...........................*..........................................
         rev64 v2.16B, v10.16B                              // ...........................*..........................................
-        stp x11, x30, [sp, #(STACK_BASE_AES_ST+32)]        // ...........................e..........................................
+        stp x11, x5, [sp, #(STACK_BASE_AES_ST+32)]        // ...........................e..........................................
         eor v4.16B, v4.16B, v31.16B                        // ............................*.........................................
         aesr(v8.16b, v27.16b)  /* ............................*......................................... */
         pmull v10.1q, v2.1d, v30.1d                        // .............................*........................................
@@ -822,7 +848,7 @@ Laes256_gcm_enc_loop_unrolled_start:
         aesr(v8.16b, v15.16b)  /* ................................*..................................... */
         mov d4, v9.d[1]                                    // .................................*....................................
         pmull2 v14.1q, v14.2d, v12.2d                      // .................................*....................................
-        stp x11, x29, [sp, #(STACK_BASE_AES_ST+16)]        // .................................e....................................
+        stp x11, x9, [sp, #(STACK_BASE_AES_ST+16)]        // .................................e....................................
         aesr(v8.16b, v16.16b)  /* ..................................*................................... */
         eor v30.8B, v4.8B, v9.8B                           // ...................................*..................................
         aesr(v3.16b, v18.16b)  /* ...................................e.................................. */
@@ -859,7 +885,7 @@ Laes256_gcm_enc_loop_unrolled_start:
         aesr(v31.16b, v18.16b)  /* ..................................................e................... */
         eor v10.16B, v8.16B, v29.16B                       // ...................................................*..................
         pmull2 v1.1q, v5.2d, v6.2d                         // ...................................................*..................
-        eor x29, x10, x21                                  // ...................................................e..................
+        eor x9, x10, x21                                  // ...................................................e..................
         pmull v13.1q, v12.1d, v6.1d                        // ....................................................*.................
         ldr q8, [sp, #(STACK_BASE_AES_ST+16)]              // ....................................................e.................
         eor x10, x25, x20                                  // ....................................................e.................
@@ -870,13 +896,13 @@ Laes256_gcm_enc_loop_unrolled_start:
         pmull v0.1q, v12.1d, v7.1d                         // .......................................................*..............
         eor v2.16B, v30.16B, v13.16B                       // ........................................................*.............
         aesr(v4.16b, v22.16b)  /* ........................................................e............. */
-        stp x10, x29, [sp, #STACK_BASE_AES_ST]             // ........................................................e.............
-        eor x29, x17, x21                                  // ........................................................e.............
+        stp x10, x9, [sp, #STACK_BASE_AES_ST]             // ........................................................e.............
+        eor x9, x17, x21                                  // ........................................................e.............
         ext v11.16B, v12.16B, v12.16B, #8                  // .........................................................*............
         aesr(v8.16b, v18.16b)  /* .........................................................e............ */
         eor v14.16B, v2.16B, v1.16B                        // ..........................................................*...........
         aesr(v4.16b, v23.16b)  /* ..........................................................e........... */
-        stp x7, x29, [sp, #(STACK_BASE_AES_ST+16)]         // ..........................................................e...........
+        stp x7, x9, [sp, #(STACK_BASE_AES_ST+16)]         // ..........................................................e...........
         eor v0.16B, v11.16B, v0.16B                        // ...........................................................*..........
         aesr(v3.16b, v24.16b)  /* ...........................................................e.......... */
         eor v5.16B, v14.16B, v5.16B                        // ............................................................*.........
@@ -1182,21 +1208,21 @@ Laes256_gcm_enc_loop_unrolled_start_iter_1:
         stp x11, x19, [sp, #(STACK_BASE_AES_ST+32)]        // ...*.........................................................................................
         stp x11, x10, [sp, #(STACK_BASE_AES_ST+48)]        // ...*.........................................................................................
         rev w25, w28                                       // ...*.........................................................................................
-        add w30, w13, #1                                   // ....*........................................................................................
+        add w5, w13, #1                                   // ....*........................................................................................
         add w13, w13, #UNROLL                              // ....*........................................................................................
         orr x19, x12, x25, lsl   #32                       // ....*........................................................................................
         ldr q31, [sp, #(STACK_BASE_AES_ST+48)]             // .....*.......................................................................................
-        rev w10, w30                                       // .....*.......................................................................................
+        rev w10, w5                                       // .....*.......................................................................................
         eor x23, x27, x20                                  // .....*.......................................................................................
         stp x11, x19, [sp, #STACK_BASE_AES_ST]             // .....*.......................................................................................
         ldr q3, [sp, #(STACK_BASE_AES_ST+32)]              // ......*......................................................................................
         eor x26, x17, x21                                  // ......*......................................................................................
-        eor x29, x7, x20                                   // ......*......................................................................................
+        eor x9, x7, x20                                   // ......*......................................................................................
         ldr q8, [sp, #STACK_BASE_AES_ST]                   // .......*.....................................................................................
         ldp x17, x8, [x0, #16]                             // .......*.....................................................................................
         orr x19, x12, x10, lsl   #32                       // .......*.....................................................................................
         eor x24, x22, x21                                  // .......*.....................................................................................
-        stp x29, x24, [sp, #(STACK_BASE_AES_ST+32)]        // ........*....................................................................................
+        stp x9, x24, [sp, #(STACK_BASE_AES_ST+32)]        // ........*....................................................................................
         aesr(v31.16b, v18.16b)  /* .........*................................................................................... */
         ldp x10, x25, [x0], #(4*16)                        // .........*...................................................................................
         ldr q6, [sp, #(STACK_BASE_AES_ST+32)]              // ..........*..................................................................................
@@ -1204,9 +1230,9 @@ Laes256_gcm_enc_loop_unrolled_start_iter_1:
         ldr q14, [x6, #32]                                 // ...........*.................................................................................
         aesr(v8.16b, v18.16b)  /* ...........*................................................................................. */
         eor x17, x17, x20                                  // ...........*.................................................................................
-        eor x29, x8, x21                                   // ...........*.................................................................................
+        eor x9, x8, x21                                   // ...........*.................................................................................
         aesr(v31.16b, v19.16b)  /* ............*................................................................................ */
-        stp x17, x29, [sp, #(STACK_BASE_AES_ST+16)]        // ............*................................................................................
+        stp x17, x9, [sp, #(STACK_BASE_AES_ST+16)]        // ............*................................................................................
         aesr(v8.16b, v19.16b)  /* .............*............................................................................... */
         eor x22, x25, x21                                  // .............*...............................................................................
         eor x10, x10, x20                                  // .............*...............................................................................
@@ -1506,8 +1532,8 @@ Laes256_gcm_enc_loop_1x_start:
                                                       // -------------------- cycle (expected) --------------------->
                                                       // 0                        25                       50
                                                       // |------------------------|------------------------|---------
-        add w30, w13, #0                              // *...........................................................
-        rev w28, w30                                  // .*..........................................................
+        add w5, w13, #0                              // *...........................................................
+        rev w28, w5                                  // .*..........................................................
         orr x26, x12, x28, lsl   #32                  // ..*.........................................................
         add w13, w13, #1                              // ...*........................................................
         stp x11, x26, [sp, #STACK_BASE_AES_ST]        // ...*........................................................
@@ -1612,10 +1638,15 @@ Laes256_gcm_enc_loop_1x_end:
         str tag_q, [tag_ptr]
 
         // Store updated counter
-        // rev32 rtmp_ctr.16b, rtmp_ctr.16b
-        // str rtmp_ctr_q, [ivec]
         rev ctr_tmp_w, ctr
         str ctr_tmp_w, [ivec, #12]
+
+        // Clear the counter-block slots, which also held plaintext XOR
+        // the last round key.
+        stp xzr, xzr, [sp, #STACK_BASE_AES_ST]
+        stp xzr, xzr, [sp, #(STACK_BASE_AES_ST+16)]
+        stp xzr, xzr, [sp, #(STACK_BASE_AES_ST+32)]
+        stp xzr, xzr, [sp, #(STACK_BASE_AES_ST+48)]
 
         CFI_STACKLOAD2(d8,d9,96)
         CFI_STACKLOAD2(d10,d11,112)
@@ -1626,7 +1657,6 @@ Laes256_gcm_enc_loop_1x_end:
         CFI_STACKLOAD2(x23,x24,32)
         CFI_STACKLOAD2(x25,x26,48)
         CFI_STACKLOAD2(x27,x28,64)
-        CFI_STACKLOAD2(x29,x30,80)
 
 Laes256_gcm_enc_postamble_end:
         CFI_INC_SP(STACK_SIZE)
