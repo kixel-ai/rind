@@ -82,7 +82,7 @@
 # proofs check the ELF object, not the Mach-O one, as do those of x86_64's
 # AVX2 SHA-256 and AVX and AVX2 SHA-512 routines, under SHA-512 and Ed25519,
 # and of AES-GCM's routines with AVX and MOVBE), P-384 ECDH and ECDSA,
-# SHA-1, SHA-256, and Ed25519 on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256
+# SHA-1, SHA-256, HMAC over them, and Ed25519 on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256
 # on aarch64 with the crypto extension and on x86_64 with the SHA extensions or
 # AVX2, SHA3-256
 # and SHA3-512, whose Rust sponge `proofs/` proves against SymCrypt's Lean
@@ -443,6 +443,13 @@ operations = ["sha1/*"]
 arch = "armv7"
 proof = "rind's Lean proof of the public SHA-1 digest context against FIPS 180-4, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for any partition into updates, with padding and context reset, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-1 routines in the object code rind's build emits, against rind's FIPS 180-4 spec, which rind's Lean proof shows is its own. Separate HOL Light proofs establish those routines' secret-independent traces"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean"
+
+[[verified]]
+library = "rind"
+operations = ["hmac-sha1/*", "hmac-sha256/*"]
+arch = "armv7"
+proof = "rind's Lean proof of the public HMAC API's SHA-1 and SHA-256 against RFC 2104, as HACL*'s Spec.Agile.HMAC states it, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for keys of any length, longer ones hashed, one-shot signing and verification, and streaming contexts with any partition into updates, cloning, and the restart signing leaves, over its proofs of the SHA-1 and SHA-256 Hash impls against FIPS 180-4, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-1 and SHA-256 routines in the object code rind's build emits, SHA-1's against rind's FIPS 180-4 spec, which rind's Lean proof shows is its own, and, for verification, of its constant-time compares. Separate HOL Light proofs establish those routines' secret-independent traces"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HmacApi.lean"
 
 [[verified]]
 library = "rind"
