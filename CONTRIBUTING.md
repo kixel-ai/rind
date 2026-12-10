@@ -89,7 +89,11 @@ The Lean proofs' chain, `admin/prove lean`, runs on a native Windows x86_64
 host with AVX2, without nix or WSL, given:
 
 - [Git for Windows](https://gitforwindows.org/), whose bash runs rind's
-  scripts with its `perl`, `curl`, and GNU tools;
+  scripts with its `perl`, `curl`, and GNU tools. `.gitattributes` checks
+  every file out with the `\n` line ends those scripts need, whatever
+  `core.autocrlf` says; a checkout made with `\r\n` before that rule keeps
+  them until checked out again, by committing any edits and running
+  `git rm -rq --cached . && git reset -q --hard`;
 - [rustup](https://rustup.rs/), with the `x86_64-pc-windows-msvc` host and
   Visual Studio's C++ Build Tools, which link build scripts and the vector
   programs;
@@ -103,7 +107,7 @@ In Git for Windows' bash, `admin/prove lean` runs itself through
 through rustup and Charon and Aeneas under `~/.cache/rind/`, as
 [TESTING.md](TESTING.md#running-the-tools) describes.
 `admin/windows-shell <command>` runs any other command with the same tools,
-such as `admin/windows-shell lake build`, or, with
+such as `cd proofs && ../admin/windows-shell lake build`, or, with
 [just](https://github.com/casey/just) installed,
 `ALLOW_HOST_TOOLCHAIN=1 admin/windows-shell just check`, whose Python needs
 its `python3`.
