@@ -4008,8 +4008,8 @@ beyond Lean's own.
 ## Layout
 
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
-  rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs that
-  supplement the fork's `common/` live in `hol-light/common/`.
+  rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
+  tactics that supplement the fork's `common/` live in `hol-light/common/`.
 - `verified-garbage/VerifiedGarbage/`: VG's ISA models, the `Spec` modules
   its theorems state, and the memory lemmas (`Proof/Framework/`) rind's
   proofs of BoringSSL's AES-GCM update kernels use, copied;

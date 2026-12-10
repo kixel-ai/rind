@@ -265,16 +265,14 @@ jobs:
   # sh/release-proved.sh reads. Two pushes that overlap and both lack a key
   # both check it, rare now that keys change only with the proven code.
   #
-  # aarch64's proofs took 4505 s on an AMD Ryzen 9 9950X shared with other
-  # work, 3559 s of them in the three ML-DSA multiply-accumulate blocks. The
-  # rest took 946 s there and 1078 s on GitHub's runner. The runners took up
-  # to 1.8 times as long as that machine on x86_64's proofs, so the job can
-  # run about 150 minutes with the build.
+  # aarch64's proofs took 4057 s and 5626 s on GitHub's runners in two runs,
+  # 2976 s and 4115 s of them in the three ML-DSA multiply-accumulate blocks,
+  # and with the build the job ran 78 and 108 minutes.
   hol-light-aarch64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 210
+    timeout-minutes: 165
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -287,18 +285,15 @@ jobs:
           check: hol-light aarch64
           key: ${{ needs.keys.outputs.hol-light-aarch64 }}
 
-  # x86_64's proofs took 6652 s on an AMD Ryzen 9 9950X shared with other
-  # work, 4112 s of them in the three ML-DSA multiply-accumulate blocks. The
-  # rest took 2540 s there and 3363 s and 4541 s on GitHub's runners. The
-  # ML-DSA pointwise product, added since, took 392 s alone on that machine,
-  # so at up to 1.8 times as long the job can run about 230 minutes with the
-  # build. The fork's changed `mlkem_reduce` proof, which `admin/prove` runs
-  # before them, took 262 s on an AMD Ryzen 9 5900XT.
+  # x86_64's proofs took 5612 s and 6473 s on GitHub's runners in two runs,
+  # 2576 s and 3080 s of them in the three ML-DSA multiply-accumulate blocks,
+  # and with the build and the fork's changed `mlkem_reduce` proof, which
+  # `admin/prove` runs before them, the job ran 106 and 120 minutes.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
