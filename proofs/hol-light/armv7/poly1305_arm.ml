@@ -1,4 +1,3 @@
-(* Edited to check that a push reruns only this proof. *)
 (*
  * Copyright (c) 2014, Google Inc.
  * SPDX-License-Identifier: ISC
