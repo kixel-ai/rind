@@ -1381,25 +1381,16 @@ PY
 # fork in `thirdparty/con-ron`, with an audit of the axioms they rest on, as
 # `admin/external-kernels` describes, each step under its memory cap. First
 # its fixtures check that both kernels reject
-# `proofs/KernelReplayFixture.lean`'s theorem, that `nanoda_bin` checks
-# proofs from an allowed axiom, and whether `con-ron` does too: upstream's
-# still declines any axiom beyond Lean's own, so it checks only the groups
-# that need none. `nanoda_bin` checks every group. From `proofs/`, after
-# `kernel_replay` wrote the groups.
+# `proofs/KernelReplayFixture.lean`'s theorem, refuse an axiom they were not
+# allowed, accept a proof from an allowed one and reject an ill-typed theorem
+# over it. Both kernels then check every group, each allowed exactly the
+# pinned axioms the export holds. From `proofs/`, after `kernel_replay` wrote
+# the groups.
 external_kernels() {
-    local dir=$1 custom flag=()
+    local dir=$1
     lake env lean -o "$dir/ExternalKernelFixture.olean" ExternalKernelFixture.lean
-    custom=$(LEAN_PATH=$dir lake env ../admin/external-kernels --fixtures)
-    case $custom in
-        "con-ron-custom-axioms: checked") flag=(--con-ron-custom-axioms) ;;
-        "con-ron-custom-axioms: declined") ;;
-        *)
-            echo "admin/prove: admin/external-kernels --fixtures printed '$custom'" >&2
-            return 1
-            ;;
-    esac
-    echo "admin/prove: $custom" >&2
-    lake env ../admin/external-kernels "${flag[@]}" "$dir/export"
+    LEAN_PATH=$dir lake env ../admin/external-kernels --fixtures
+    lake env ../admin/external-kernels "$dir/export"
 }
 
 # Takes Lake's lock so the caller can use the executable until it releases it.

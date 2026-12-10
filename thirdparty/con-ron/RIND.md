@@ -11,6 +11,19 @@ group 1 it stops with exit 3 and `fuel exhausted: whnfCore` at
 master of 2026-12-08, which accepts that export (70,615 declarations in
 9.5 s and 0.5 GB).
 
+Upstream's checker declines every axiom beyond Lean's own (`propext`,
+`Classical.choice`, `Quot.sound`, the compiler-trust family), with exit 2,
+so it could not check any export that rests on rind's pinned upstream axioms
+(s2n-bignum's HOL Light theorems, Vale, aws-lc, `bv_decide`'s certificates).
+Its `--compare` justifies an axiom only with a proof from a solution file,
+which those pins lack. rind's one change adds `--permitted-axioms=FILE`,
+the counterpart of `nanoda_bin`'s `permitted_axioms`: `admin/external-kernels`
+passes each export's pinned axioms, the list it gives `nanoda_bin`, and
+con-ron installs each after checking its type as it checks any axiom's. An
+axiom the file does not name still declines. A run with the flag is outside
+upstream's soundness theorem, which admits no such axiom; every other check
+it makes is upstream's `--verified`.
+
 The `prove` dev shell builds this tree's `con-ron` crate.
 `admin/external-kernels` calls that binary, not the one on `PATH` after the
 toolchain's directory is prepended.
@@ -33,8 +46,22 @@ fork and call the toolchain's binary.
 
 ## Changed files
 
-Each bullet names one file.
+Each bullet names one file. The two code changes are rind's.
 
 - `vendor/aeneas` - left out. Upstream's Aeneas submodule, which only
   upstream's proof build reads; a submodule inside rind's tree would need its
   own checkout, and building the checker does not.
+- `crates/con-ron-core/src/arena/check_decl.rs` - `PERMITTED_AXIOMS`, a set
+  of names the binary fills once before checking, and `permitted_axiom`. In
+  `check_axiom_decl_rest`, the last arm, which upstream makes a decline for
+  any other axiom, installs the axiom instead when the set names it (its
+  components joined by `.`). By then `check_axiom_decl_std` has checked the
+  axiom's name, universe parameters and type, as for every axiom, and a
+  standard axiom's name with another type still declines first. Unset, the
+  set is empty and the checker is upstream's.
+- `crates/con-ron/src/bin/con-ron.rs` - `take_permitted_axioms`, which takes
+  `--permitted-axioms=FILE` (one name a line) out of the arguments before
+  upstream's verified driver parses them, fills `PERMITTED_AXIOMS`, and
+  prints how many axioms it permits, outside the soundness theorem. It
+  refuses a second file and `--schedule`, whose workers are other
+  processes the list would not reach. The help lists the flag.

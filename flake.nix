@@ -672,10 +672,10 @@
               };
             };
 
-          # con-ron, vendored in `thirdparty/con-ron` at upstream's master.
-          # The Lean toolchain's bundled `con-ron` predates upstream's 2^62
-          # loop fuel and exhausts its fuel on a rind declaration. See
-          # UPSTREAM.md, "con-ron". Built like `nanoda`, with its default
+          # con-ron, vendored in `thirdparty/con-ron` at upstream's master
+          # plus rind's `--permitted-axioms`. The Lean toolchain's bundled
+          # `con-ron` predates upstream's 2^62 loop fuel and exhausts its
+          # fuel on a rind declaration. See UPSTREAM.md, "con-ron". Built like `nanoda`, with its default
           # allocator; only the `con-ron` crate's binaries, and no tests,
           # which upstream's CI runs and whose harness reads the Aeneas
           # submodule the fork leaves out.

@@ -2,7 +2,7 @@
 
 # Usage, from `proofs/` under `lake env`, after the build:
 #   admin/external-kernels --fixtures
-#   admin/external-kernels [--con-ron-custom-axioms] <dir>
+#   admin/external-kernels <dir>
 #
 # Re-checks the declarations `admin/kernel-replay.lean --roots=<dir>` wrote
 # for each group of modules it replays through two external kernels, as the
@@ -12,8 +12,10 @@
 # unfolds proofs of different propositions. `con-ron`, a kernel in Rust
 # verified with Aeneas, is rind's fork in `thirdparty/con-ron` (upstream's
 # master), not the toolchain's: that one predates upstream's 2^62 loop fuel
-# and exhausts its fuel on a rind declaration. For each group it
-# exports the group's roots with `leanexport`, which writes them and every
+# and exhausts its fuel on a rind declaration. rind's one change to it adds
+# `--permitted-axioms=FILE`, which installs the axioms FILE names after
+# checking their types, where upstream's declines every axiom beyond Lean's
+# own. For each group it exports the group's roots with `leanexport`, which writes them and every
 # declaration they reach, in Mathlib and Aeneas too, then fails unless:
 # - the export holds every declaration the group names;
 # - every axiom in it is Lean's own (`propext`, `Classical.choice`,
@@ -22,20 +24,17 @@
 #   `#guard_msgs` or armv7's `#bv_axioms`, so no declaration rests on
 #   `sorryAx` or an axiom no pin names;
 # - `nanoda_bin` from the fork accepts it, allowing only the axioms it holds;
-# - `con-ron --verified` accepts it, where it holds no axiom beyond Lean's
-#   own or `--con-ron-custom-axioms` says this `con-ron` checks those.
+# - `con-ron --verified` from the fork accepts it, permitting the same axioms.
 # It checks every group and runs the kernels even on an export that fails
 # the audit, so one run names every failure.
 #
 # `--fixtures`, with `KernelReplayFixture` and `ExternalKernelFixture` on
 # `LEAN_PATH`, fails unless both kernels reject the former's theorem no
-# kernel checked and accept the latter's clean theorem, and `nanoda_bin`
+# kernel checked and accept the latter's clean theorem, and each kernel
 # refuses an axiom it was not allowed, accepts a proof from an allowed one,
 # and rejects an ill-typed theorem over it. A rejection counts only when the
 # same export without the rejected declaration passes, since `nanoda_bin`
-# panics without naming it. It then prints `con-ron-custom-axioms: checked`
-# if `con-ron` accepts the proof from the axiom and rejects the ill-typed
-# theorem, or `declined` if it declines both, as upstream's still does.
+# panics without naming it.
 #
 # Each group's roots export in batches of at most
 # `RIND_PROVE_EXTERNAL_KERNELS_BATCH` (default 2000), and a batch on which a
@@ -377,8 +376,16 @@ def nanoda(path, permitted, label):
         return run(f"nanoda_bin {label}", [NANODA_BIN, str(config)], stdin=f)
 
 
-def con_ron(path, label):
-    return run(f"con-ron {label}", [CON_RON_BIN, "--verified", f"--jobs={jobs()}", str(path)])
+def con_ron(path, permitted, label):
+    """`con-ron --verified` on the export `path`, installing the axioms in
+    `permitted` beyond Lean's own through the fork's `--permitted-axioms`."""
+    custom = sorted(render(a) for a in permitted - STANDARD)
+    flag = []
+    if custom:
+        axioms = path.with_suffix(".con-ron-axioms")
+        axioms.write_text("".join(f"{a}\n" for a in custom))
+        flag = [f"--permitted-axioms={axioms}"]
+    return run(f"con-ron {label}", [CON_RON_BIN, "--verified", f"--jobs={jobs()}", *flag, str(path)])
 
 
 # 0.4.33 prints this only when checking and pretty-printing both succeeded
@@ -388,7 +395,6 @@ def con_ron(path, label):
 # toolchain's 0.4.17 does not print this line.
 NANODA_OK = re.compile(r"^Checked [1-9][0-9]* declarations with no errors$", re.M)
 CON_RON_OK = re.compile(r"^con-ron: accepted [1-9][0-9]* declarations \(--verified\)$", re.M)
-CON_RON_DECLINED = re.compile(r"^con-ron: declined: .*$", re.M)
 CON_RON_REJECTED = re.compile(r"^con-ron: rejected: .*\[at \w+ (\S+),", re.M)
 
 
@@ -406,8 +412,8 @@ class Group:
     """One group's check: what its exports declare and rest on, and its
     failures."""
 
-    def __init__(self, group, con_ron_custom):
-        self.group, self.con_ron_custom = group, con_ron_custom
+    def __init__(self, group):
+        self.group = group
         self.declared, self.axioms, self.failures, self.exports = set(), set(), [], 0
 
     def check(self, modules, roots, label):
@@ -462,21 +468,18 @@ class Group:
             except ResourceLimit as e:
                 stopped.append(("nanoda_bin", e))
         if "con-ron" in which:
-            if axioms - STANDARD and not self.con_ron_custom:
-                log(f"group {self.group.stem}: con-ron skipped {path.name}, which needs axioms beyond Lean's own that it declines")
-            else:
-                try:
-                    status, text = con_ron(path, path.name)
-                    if status != 0 or not CON_RON_OK.search(text):
-                        sys.stderr.write(text[-4000:])
-                        self.failures.append(f"con-ron did not accept {path.name}")
-                except ResourceLimit as e:
-                    stopped.append(("con-ron", e))
+            try:
+                status, text = con_ron(path, axioms, path.name)
+                if status != 0 or not CON_RON_OK.search(text):
+                    sys.stderr.write(text[-4000:])
+                    self.failures.append(f"con-ron did not accept {path.name}")
+            except ResourceLimit as e:
+                stopped.append(("con-ron", e))
         if stopped:
             raise ResourceLimit("; ".join(str(e) for _, e in stopped), [k for k, _ in stopped])
 
 
-def check_group(group, allowed, con_ron_custom):
+def check_group(group, allowed):
     """Checks one group, returning "accepted" or the failures, after running
     both kernels even on an export that fails the audit, so one run reports
     every failure."""
@@ -485,7 +488,7 @@ def check_group(group, allowed, con_ron_custom):
     if not want:
         return "accepted"
     log(f"group {group.stem}: {len(want)} declarations, {len(spec['roots'])} roots, from {' '.join(spec['modules'])}")
-    g = Group(group, con_ron_custom)
+    g = Group(group)
     g.check(spec["modules"], spec["roots"], "0")
     missing = want - g.declared
     if missing:
@@ -546,39 +549,44 @@ def nanoda_rejects(path, decl, permitted):
     expect(status == 0 and NANODA_OK.search(text) is not None, f"nanoda_bin accepts the export of {decl} without it", text)
 
 
-def con_ron_rejects(path, decl):
-    status, text = con_ron(path, f"{path.stem} (expecting a rejection)")
+def con_ron_rejects(path, decl, permitted):
+    """`con-ron` rejects `decl` of the export `path`, naming it, and accepts
+    the same export without it."""
+    status, text = con_ron(path, permitted, f"{path.stem} (expecting a rejection)")
     m = CON_RON_REJECTED.search(text)
-    return status == 1 and m is not None and m.group(1) == decl, status, text
+    expect(status == 1 and m is not None and m.group(1) == decl, f"con-ron rejects {decl}", text)
+    status, text = con_ron(without(path, parse_name(decl)), permitted, f"{path.stem} without it")
+    expect(status == 0 and CON_RON_OK.search(text) is not None, f"con-ron accepts the export of {decl} without it", text)
 
 
 def fixtures(dir):
-    """The negative and capability tests `--fixtures` describes; returns
-    whether `con-ron` checks custom axioms."""
+    """The negative tests `--fixtures` describes."""
     pin = STANDARD | {("pinnedAssumption",)}
     unchecked = fixture(dir, "KernelReplayFixture", "unchecked")
     nanoda_rejects(unchecked, "unchecked", STANDARD)
-    ok, status, text = con_ron_rejects(unchecked, "unchecked")
-    expect(ok, "con-ron rejects unchecked", text)
+    con_ron_rejects(unchecked, "unchecked", STANDARD)
     clean = fixture(dir, "ExternalKernelFixture", "_private.ExternalKernelFixture.0.clean")
     status, text = nanoda(clean, STANDARD, "clean")
     expect(status == 0 and NANODA_OK.search(text) is not None, "nanoda_bin accepts the clean theorem", text)
-    status, text = con_ron(clean, "clean")
+    status, text = con_ron(clean, STANDARD, "clean")
     expect(status == 0 and CON_RON_OK.search(text) is not None, "con-ron accepts the clean theorem", text)
     uses = fixture(dir, "ExternalKernelFixture", "usesPin")
     status, text = nanoda(uses, STANDARD, "usesPin without the axiom allowed")
     expect(status != 0 and 'unpermitted axiom "pinnedAssumption"' in text, "nanoda_bin refuses the axiom it was not allowed", text)
     status, text = nanoda(uses, pin, "usesPin")
     expect(status == 0 and NANODA_OK.search(text) is not None, "nanoda_bin accepts the proof from the allowed axiom", text)
+    # Permitting another axiom must not admit this one.
+    status, text = con_ron(uses, STANDARD | {("otherAssumption",)}, "usesPin without the axiom allowed")
+    expect(
+        status == 2 and re.search(r"^con-ron: declined: .*non-standard axiom \(pinnedAssumption\)", text, re.M) is not None,
+        "con-ron refuses the axiom it was not allowed",
+        text,
+    )
+    status, text = con_ron(uses, pin, "usesPin")
+    expect(status == 0 and CON_RON_OK.search(text) is not None, "con-ron accepts the proof from the allowed axiom", text)
     bad = fixture(dir, "ExternalKernelFixture", "badPin")
     nanoda_rejects(bad, "badPin", pin)
-    good_status, good_text = con_ron(uses, "usesPin")
-    rejected, bad_status, bad_text = con_ron_rejects(bad, "badPin")
-    if good_status == 0 and CON_RON_OK.search(good_text) and rejected:
-        return True
-    declined = good_status == bad_status == 2 and CON_RON_DECLINED.search(good_text) and CON_RON_DECLINED.search(bad_text)
-    expect(declined, "con-ron checks the axiom fixtures (accepting usesPin, rejecting badPin) or declines both", good_text + bad_text)
-    return False
+    con_ron_rejects(bad, "badPin", pin)
 
 
 def main():
@@ -594,15 +602,12 @@ def main():
     if args == ["--fixtures"]:
         with tempfile.TemporaryDirectory() as dir:
             try:
-                checked = fixtures(dir)
+                fixtures(dir)
             except ResourceLimit as e:
                 raise SystemExit(f"external-kernels: resource limit: {e}")
-        print(f"con-ron-custom-axioms: {'checked' if checked else 'declined'}")
         return 0
-    con_ron_custom = args[:1] == ["--con-ron-custom-axioms"]
-    args = args[1:] if con_ron_custom else args
     if len(args) != 1:
-        raise SystemExit("usage: admin/external-kernels --fixtures | [--con-ron-custom-axioms] <dir>")
+        raise SystemExit("usage: admin/external-kernels --fixtures | <dir>")
     groups = sorted(pathlib.Path(args[0]).glob("*.json"), key=lambda p: int(p.stem))
     if not groups:
         raise SystemExit(f"external-kernels: {args[0]} names no group")
@@ -610,7 +615,7 @@ def main():
     failures = []
     for g in groups:
         try:
-            verdict = check_group(g, allowed, con_ron_custom)
+            verdict = check_group(g, allowed)
         except ResourceLimit as e:
             verdict = [f"group {g.stem}: resource limit: {e}"]
         except SystemExit as e:
@@ -622,7 +627,7 @@ def main():
         for f in failures:
             log(f"  {f}")
         return 1
-    log(f"both kernels accepted all {len(groups)} groups" + ("" if con_ron_custom else ", con-ron where no custom axiom is needed"))
+    log(f"both kernels accepted all {len(groups)} groups")
     return 0
 
 

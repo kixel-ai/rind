@@ -3,9 +3,9 @@ import Lean
 /-! `admin/external-kernels --fixtures`'s inputs, beside
 `KernelReplayFixture`: a clean private theorem both external kernels must
 accept, an axiom standing in for one of rind's pins with a proof from it,
-which `nanoda_bin` must accept once allowed the axiom, and a theorem of
-`False` over it the kernel never saw, which every kernel allowed the axiom
-must reject. No library builds it, and no proof can import it, so its axiom
+which both kernels must refuse unless allowed the axiom and accept once
+allowed it, and a theorem of `False` over it the kernel never saw, which
+every kernel allowed the axiom must reject. No library builds it, and no proof can import it, so its axiom
 is no part of the trust base `admin/ledger` lists; `admin/prove` compiles it
 alone. -/
 

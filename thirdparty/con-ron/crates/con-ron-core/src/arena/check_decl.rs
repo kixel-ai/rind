@@ -45,6 +45,8 @@ use crate::arena::trust_axioms::{
 use crate::kernel::core_types::{code_points, CheckError};
 use crate::kernel::env::{CheckMode, QuotKind, ReducibilityHint};
 use crate::kernel::trust_axioms as ctrust;
+use crate::kernel::name;
+use crate::kernel::name::Name;
 use crate::ron::hashmap::Eq2;
 
 // ---------------------------------------------------------------------------
@@ -550,6 +552,32 @@ pub fn check_axiom_decl_of_reduce(
     }
 }
 
+/// rind: none — rind's fork (`thirdparty/con-ron/RIND.md`).  The axioms
+/// beyond the standard ones that this run installs, each as its components
+/// joined by `.`, which the binary's `--permitted-axioms=FILE` sets once
+/// before checking.  Unset, or empty, every such axiom declines as upstream's.
+/// A permitted axiom's type is checked like any other axiom's; the run is
+/// outside the soundness theorem, which admits no axiom beyond Lean's own.
+pub static PERMITTED_AXIOMS: std::sync::OnceLock<std::collections::HashSet<String>> =
+    std::sync::OnceLock::new();
+
+/// rind: none — whether `PERMITTED_AXIOMS` names `n`.
+pub fn permitted_axiom(n: &Name) -> bool {
+    match PERMITTED_AXIOMS.get() {
+        None => false,
+        Some(set) => {
+            let mut parts: Vec<String> = Vec::new();
+            for c in name::component_list(n, Vec::new()).iter().rev() {
+                parts.push(match c {
+                    name::NameComponent::Str(s) => s.iter().filter_map(|c| char::from_u32(*c)).collect(),
+                    name::NameComponent::Num(m) => m.to_string(),
+                });
+            }
+            !parts.is_empty() && set.contains(&parts.join("."))
+        }
+    }
+}
+
 /// con-leche: ConLeche/Kernel/CheckDecl.lean:28-170 checkDeclKind
 /// con-leche: ConLeche/Cached/ParsedC.lean:249-320 checkDeclKindC
 /// Lean twin: `proof/ConRon/Arena/CheckDecl.lean:74-158 checkDeclKind` — the last
@@ -581,6 +609,11 @@ pub fn check_axiom_decl_rest(
                             } else {
                                 match read_name_m(pers, st, &cv.name) {
                                     Err(e) => Err(e),
+                                    // rind: an axiom `--permitted-axioms` names is
+                                    // installed, its type already checked above.
+                                    Ok(n) if permitted_axiom(&n) => Ok(ifenv_push(pers, fe,
+                                        IConstantInfo::AxiomInfo(cv),
+                                    )),
                                     Ok(n) => fail(CheckError::NotImplemented(
                                         ctrust::non_std_axiom_msg(&n),
                                     )),

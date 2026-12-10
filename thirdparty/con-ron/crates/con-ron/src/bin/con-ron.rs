@@ -80,6 +80,9 @@ Options:
   --progress[=PACE]   Progress on stderr; PACE is N declarations, P% or Ss
   --compare           Check SOLUTION, then CHALLENGE with its axioms and
                       sorry-holes justified by SOLUTION
+  --permitted-axioms=FILE
+                      Admit the axioms FILE names, one a line, after checking
+                      their types (rind's fork; outside the theorem)
   --help              Print this help and exit
   --                  End of options
 
@@ -157,6 +160,7 @@ fn main() -> ! {
             }
         }
     }
+    let argv = take_permitted_axioms(argv);
     let h = std::thread::Builder::new()
         .stack_size(driver::stack_bytes())
         .spawn(move || -> u8 {
@@ -183,6 +187,55 @@ fn main() -> ! {
             }
         },
     }
+}
+
+/// rind: none — rind's fork (`thirdparty/con-ron/RIND.md`).  Takes
+/// `--permitted-axioms=FILE` out of the arguments before the verified driver
+/// reads them: FILE names one axiom a line, its components joined by `.`,
+/// and the run installs each after checking its type, where upstream's
+/// declines every axiom beyond Lean's own
+/// (`con_ron_core::arena::check_decl::PERMITTED_AXIOMS`).  Such a run is
+/// outside the soundness theorem.  `--schedule`'s workers are other
+/// processes, which would not get the list, so the two do not combine.
+fn take_permitted_axioms(argv: Vec<String>) -> Vec<String> {
+    const FLAG: &str = "--permitted-axioms=";
+    let mut rest: Vec<String> = Vec::new();
+    let mut files: Vec<String> = Vec::new();
+    let mut options = true;
+    for a in argv {
+        if options && a == "--" {
+            options = false;
+        }
+        match a.strip_prefix(FLAG) {
+            Some(f) if options => files.push(f.to_string()),
+            _ => rest.push(a),
+        }
+    }
+    if files.is_empty() {
+        return rest;
+    }
+    if files.len() > 1 || files[0].is_empty() {
+        exit_after_verdict(usage_error("--permitted-axioms takes one FILE: --permitted-axioms=FILE"))
+    }
+    if rest.iter().any(|a| a.starts_with("--schedule") || a.starts_with("--worker-stack-size")) {
+        exit_after_verdict(usage_error("--permitted-axioms takes no --schedule"))
+    }
+    let text = match std::fs::read_to_string(&files[0]) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("con-ron: cannot read {}: {}", files[0], e);
+            exit_after_verdict(3)
+        }
+    };
+    let set: std::collections::HashSet<String> =
+        text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+    eprintln!(
+        "con-ron: permitting {} axioms from {} (outside the soundness theorem)",
+        set.len(),
+        files[0]
+    );
+    let _ = con_ron_core::arena::check_decl::PERMITTED_AXIOMS.set(set);
+    rest
 }
 
 /// con-leche: ConLeche/Driver/Cli.lean:317-546 runArgs

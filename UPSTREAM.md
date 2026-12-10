@@ -48,11 +48,11 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### con-ron
 
 - **Breaks:** the `con-ron` that `leanprover/lean4:v4.36.0` bundles, which `proofs/lean-toolchain` pins, was built from a September 2026 revision of upstream, before its checker's loops got 2^62 fuel. On the first batch of the kernel replay's group 1 it exits 3 with `fuel exhausted: whnfCore [at thm curve25519.Ristretto.mapRepField_equation, fold position 47141] (--verified)`, and it has no fuel setting.
-- **Fork:** `thirdparty/con-ron`, upstream's whole tree at the base its `RIND.md` names, but for its Aeneas submodule, which only upstream's proof build reads. The `prove` dev shell builds its `con-ron`, and `admin/external-kernels` runs that binary on every group whose closure needs no axiom beyond Lean's own. Found while checking [external-lean-kernels](/quest/m2/confidence/external-lean-kernels.md).
-- **Changes:** listed in [its `RIND.md`](/thirdparty/con-ron/RIND.md). Nothing in the checker differs from that base, upstream's master of 2026-12-08 (`27711c4d1d27fbde2db91f499705f6bb8f504dde`), which accepts that batch in 9.5 s and 0.5 GB.
-- **Reported:** no. Upstream's master no longer exhausts its fuel there, so there is nothing to file.
-- **Offered:** no. The fix is already upstream's.
-- **Goes when:** the Lean toolchain rind pins bundles a `con-ron` that checks every group, and `admin/external-kernels` calls that binary.
+- **Fork:** `thirdparty/con-ron`, upstream's whole tree at the base its `RIND.md` names, but for its Aeneas submodule, which only upstream's proof build reads. The `prove` dev shell builds its `con-ron`, and `admin/external-kernels` runs that binary on every group, with rind's `--permitted-axioms`. Found while checking [external-lean-kernels](/quest/m2/confidence/external-lean-kernels.md).
+- **Changes:** listed in [its `RIND.md`](/thirdparty/con-ron/RIND.md). The base is upstream's master of 2026-12-08 (`27711c4d1d27fbde2db91f499705f6bb8f504dde`), which accepts that batch in 9.5 s and 0.5 GB. Upstream declines every axiom beyond Lean's own, so it could not check an export resting on rind's pinned upstream axioms. rind's one change adds `--permitted-axioms=FILE`, which installs the axioms the file names after checking their types, as `nanoda_bin`'s `permitted_axioms` does; any other axiom still declines.
+- **Reported:** no. Upstream's master no longer exhausts its fuel there. A request for a permitted-axioms mode is not filed; it needs the maintainer's approval to post, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
+- **Offered:** no. The fuel fix is already upstream's; offering `--permitted-axioms` needs the maintainer's approval.
+- **Goes when:** the Lean toolchain rind pins bundles a `con-ron` that checks every group, its pinned axioms included, and `admin/external-kernels` calls that binary.
 
 ## Compilers and linkers
 
