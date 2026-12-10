@@ -80,8 +80,16 @@
 # `lean`'s runs in the `prove` dev shell, the others' in `hol-light`. `lean`
 # also runs on aarch64 macOS, in the same shell, where it names the intrinsic
 # vector checks the host cannot run and exits nonzero after everything else
-# passes.
+# passes. On a native Windows x86_64 host, in Git for Windows' bash, it runs
+# itself through `admin/windows-shell`, which provides what the `prove` shell
+# does, and runs `lean`, `key lean`, `dalek`, `quotes`, `spec-tests`, and
+# `spec-server`, but not HOL Light, `cosim`, `vg`, or `bytes`.
 set -euo pipefail
+case $(uname -s) in
+MINGW* | MSYS*)
+    [[ -n ${RIND_WINDOWS_SHELL:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/windows-shell" "${BASH_SOURCE[0]}" "$@"
+    ;;
+esac
 
 usage="usage: admin/prove [bytes | hol-light [x86_64 | aarch64 | armv7] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
 key_only=
@@ -144,6 +152,10 @@ session)
     exit 2
     ;;
 esac
+if [[ -n ${RIND_WINDOWS_SHELL:-} && ! $only =~ ^(lean|dalek|quotes|spec-tests|spec-server)$ ]]; then
+    echo "admin/prove: ${only:-a run of everything} needs Linux or macOS; Windows runs lean, dalek, quotes, spec-tests, and spec-server" >&2
+    exit 2
+fi
 # A binary linked elsewhere, which only `spec-tests` takes, so a full run
 # always tests the specs it builds. Resolved before the `cd` below, since the
 # path is the caller's.
@@ -174,12 +186,14 @@ if [[ -z $only || $only == lean ]]; then
     python3 admin/lean-modules
 fi
 # What this host cannot run of `lean`'s checks, which the run names at its end
-# and fails for, so a partial run never passes as the whole one. On macOS that
-# is the intrinsic vectors, which run x86_64's instructions on this CPU. Decided
-# before any translation, so a key this host cannot compute fails at once.
+# and fails for, so a partial run never passes as the whole one. On aarch64
+# macOS that is the intrinsic vectors, which run x86_64's instructions on this
+# CPU; an x86_64 CPU without one of the features they need fails at
+# `admin/simd-vectors.rs`, which detects them. Decided before any translation,
+# so a key this host cannot compute fails at once.
 skipped=()
-if [[ $(uname -sm) != "Linux x86_64" ]] || ! grep -qw avx2 /proc/cpuinfo; then
-    skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 Linux CPU with AVX2)")
+if [[ $(uname -m) != x86_64 ]]; then
+    skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 CPU with AVX2)")
 fi
 if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
     echo "admin/prove: no key for a host that cannot run ${skipped[*]}" >&2
@@ -187,7 +201,8 @@ if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
 fi
 out=.tmp/prove
 mkdir -p "$out"
-tools=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
+# Through `cd`, so Windows' sysroot, `C:\...`, is a path bash runs from too.
+tools=$(cd "$(rustc --print sysroot)" && pwd)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
 
 # Prints the target triple of `arch` Linux: armv7's names its hard-float ABI.
 # A whole triple, such as `armv7a-none-eabi`, is itself.
@@ -723,14 +738,20 @@ aeneas_cached() {
 # the fork proofs to run; the functions, lists, and shell options this script
 # runs the check with; the dev shell `result_shell` names, `hol-light` unless
 # set, by its derivation, which names every package in it; and the workflow
-# and actions that run it. A key that misses an input
-# reports a pass for a result never rerun, so where in doubt, this hashes
-# more.
+# and actions that run it. On Windows, which has no nix, `admin/windows-shell`
+# hashes in RIND_WINDOWS_SHELL the pins and versions of what it provides,
+# under `windows`, so a Windows key is never a Linux one. A key that misses an
+# input reports a pass for a result never rerun, so where in doubt, this
+# hashes more.
 result_key() {
     local name=$1 system shell
     shift
-    system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    shell=$(nix eval --raw ".#devShells.$system.${result_shell:-hol-light}.drvPath")
+    if [[ -n ${RIND_WINDOWS_SHELL:-} ]]; then
+        shell=windows-$RIND_WINDOWS_SHELL
+    else
+        system=$(nix eval --impure --raw --expr builtins.currentSystem)
+        shell=$(nix eval --raw ".#devShells.$system.${result_shell:-hol-light}.drvPath")
+    fi
     mkdir -p "$out/keys"
     {
         echo "$shell"
@@ -4189,25 +4210,22 @@ fi
 if [[ ${#skipped[@]} -eq 0 ]]; then
     rustc --edition 2024 -O -o "$out/simd-vectors" admin/simd-vectors.rs
     "$out/simd-vectors" >"$out/SimdVectors.lean"
-    has_cpu() {
-        local feature
-        for feature; do
-            grep -qw "$feature" /proc/cpuinfo || return 1
-        done
-    }
-    if has_cpu avx512f avx512bw avx512vl vaes vpclmulqdq; then
-        rustc --edition 2024 -O -o "$out/avx512-vectors" admin/avx512-vectors.rs
-        "$out/avx512-vectors" >"$out/Avx512Vectors.lean"
-        if has_cpu avx512vbmi avx512_vbmi2; then
-            diff -u --label avx512-vectors "$out/Avx512Vectors.lean" proofs/Rind/X86_64/Avx512Vectors.lean
-        else
-            echo "admin/prove: this CPU lacks AVX-512 VBMI or VBMI2, so the eight-way ML-KEM sampler's vectors are checked against the models but not rerun" >&2
-            awk -v marker="-- The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2" \
-                '{ print } $0 == marker { exit }' proofs/Rind/X86_64/Avx512Vectors.lean |
-                diff -u --label avx512-vectors "$out/Avx512Vectors.lean" -
-        fi
-    else
+    # It detects the CPU's features itself: it exits 2 without AVX-512, and
+    # prints nothing after the sampler's marker without VBMI and VBMI2.
+    rustc --edition 2024 -O -o "$out/avx512-vectors" admin/avx512-vectors.rs
+    marker="-- The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2"
+    status=0
+    "$out/avx512-vectors" >"$out/Avx512Vectors.lean" || status=$?
+    if ((status == 2)); then
         echo "admin/prove: this CPU lacks AVX-512, so proofs/Rind/X86_64/Avx512Vectors.lean is checked against the models but not rerun" >&2
+    elif ((status != 0)); then
+        exit "$status"
+    elif [[ $(tail -n 1 "$out/Avx512Vectors.lean") == "$marker" ]]; then
+        echo "admin/prove: this CPU lacks AVX-512 VBMI or VBMI2, so the eight-way ML-KEM sampler's vectors are checked against the models but not rerun" >&2
+        awk -v marker="$marker" '{ print } $0 == marker { exit }' proofs/Rind/X86_64/Avx512Vectors.lean |
+            diff -u --label avx512-vectors "$out/Avx512Vectors.lean" -
+    else
+        diff -u --label avx512-vectors "$out/Avx512Vectors.lean" proofs/Rind/X86_64/Avx512Vectors.lean
     fi
     untested=$(grep -rhoE '^def core\.core_arch\.[^ ]+' proofs/Rind | sed 's/^def //' | grep -vE '\.__m|_t\.Insts\.' | sort -u |
         while read -r model; do
