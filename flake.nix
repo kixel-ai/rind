@@ -609,6 +609,29 @@
             unset cargo_bin
           '';
 
+          # Puts mbx's Cargo shim ahead of the shell's toolchain on any host
+          # that set one up, so Cargo builds through mbx's shared compile
+          # cache and managed target, the merge queue's included. A nested
+          # `nix develop .#<shell>` prepends its own toolchain, so the shim's
+          # directory moves back to the front rather than staying where an
+          # outer shell put it. `setup --status` names the shim on its first
+          # line even when it is missing, and its exit code also fails over
+          # unrelated setup, so only the shim existing decides.
+          mbx-shim = ''
+            if command -v mbx >/dev/null; then
+              shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
+              if [ -x "$shim" ]; then
+                shim_dir=''${shim%/*}
+                PATH=":$PATH:"
+                PATH=''${PATH//":$shim_dir:"/:}
+                PATH=''${PATH#:}
+                export PATH="$shim_dir:''${PATH%:}"
+                unset shim_dir
+              fi
+              unset shim
+            fi
+          '';
+
           mkDevShell =
             args:
             pkgs.mkShell (
@@ -616,7 +639,8 @@
               // {
                 # `nix develop` sets $out inside the checkout, where these shells install nothing.
                 NIX_NO_SELF_RPATH = "1";
-                shellHook = dev-cargo-path + (args.shellHook or "");
+                # The shim last, so nothing a shell's own hook adds goes ahead of it.
+                shellHook = dev-cargo-path + (args.shellHook or "") + mbx-shim;
               }
             );
 
