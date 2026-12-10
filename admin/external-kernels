@@ -12,7 +12,7 @@
 # unfolds proofs of different propositions. `con-ron`, a kernel in Rust
 # verified with Aeneas, is rind's fork in `thirdparty/con-ron` (upstream's
 # master), not the toolchain's: that one predates upstream's 2^62 loop fuel
-# and exhausts its fuel on a rind declaration. rind's one change to it adds
+# and exhausts its fuel on a rind declaration. rind's fork adds
 # `--permitted-axioms=FILE`, which installs the axioms FILE names after
 # checking their types, where upstream's declines every axiom beyond Lean's
 # own. For each group it exports the group's roots with `leanexport`, which writes them and every

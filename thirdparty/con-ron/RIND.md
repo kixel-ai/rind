@@ -16,13 +16,20 @@ Upstream's checker declines every axiom beyond Lean's own (`propext`,
 so it could not check any export that rests on rind's pinned upstream axioms
 (s2n-bignum's HOL Light theorems, Vale, aws-lc, `bv_decide`'s certificates).
 Its `--compare` justifies an axiom only with a proof from a solution file,
-which those pins lack. rind's one change adds `--permitted-axioms=FILE`,
+which those pins lack. rind's first change adds `--permitted-axioms=FILE`,
 the counterpart of `nanoda_bin`'s `permitted_axioms`: `admin/external-kernels`
 passes each export's pinned axioms, the list it gives `nanoda_bin`, and
 con-ron installs each after checking its type as it checks any axiom's. An
 axiom the file does not name still declines. A run with the flag is outside
 upstream's soundness theorem, which admits no such axiom; every other check
 it makes is upstream's `--verified`.
+
+The second change lets con-ron read those exports at all. `bv_decide`'s
+axioms carry their LRAT certificate as a string literal of millions of
+characters, which upstream's reader copies one stack frame per character:
+on `rind.armv7.gcm_mul32_nohw_spec.mvcgen_spec` it overflowed the 1 GiB
+checking stack in 5 s, and needed a 16 GiB stack and 13 GB resident to
+finish. With a loop, that export checks in 4.8 s and 1.9 GB.
 
 The `prove` dev shell builds this tree's `con-ron` crate.
 `admin/external-kernels` calls that binary, not the one on `PATH` after the
@@ -46,7 +53,7 @@ fork and call the toolchain's binary.
 
 ## Changed files
 
-Each bullet names one file. The two code changes are rind's.
+Each bullet names one file. The three code changes are rind's.
 
 - `vendor/aeneas` - left out. Upstream's Aeneas submodule, which only
   upstream's proof build reads; a submodule inside rind's tree would need its
@@ -65,3 +72,6 @@ Each bullet names one file. The two code changes are rind's.
   prints how many axioms it permits, outside the soundness theorem. It
   refuses a second file and `--schedule`, whose workers are other
   processes the list would not reach. The help lists the flag.
+- `crates/con-ron-core/src/kernel/core_types.rs` - `code_points_from`, a
+  loop where upstream's recursion took a frame per code point. It pushes the
+  same code points in the same order, so `code_points` returns what it did.

@@ -109,14 +109,17 @@ pub fn code_points(codes: &[u32]) -> Vec<u32> {
 /// con-leche: none — the index recursion behind `code_points`
 /// The accumulator is passed by value and returned (§3.4 reserves `&mut` for
 /// the state parameter; task #6's rule).
+///
+/// rind: a loop in place of upstream's recursion, which pushes the same
+/// elements in the same order but took a stack frame per element: on a
+/// `bv_decide` certificate's string literal of millions of characters it
+/// overflowed a 1 GiB stack (`thirdparty/con-ron/RIND.md`).
 pub fn code_points_from(codes: &[u32], i: usize, out: Vec<u32>) -> Vec<u32> {
-    if i >= codes.len() {
-        out
-    } else {
-        let mut out = out;
-        out.push(codes[i]);
-        code_points_from(codes, i + 1, out)
+    let mut out = out;
+    if i < codes.len() {
+        out.extend_from_slice(&codes[i..]);
     }
+    out
 }
 
 /// con-leche: ConLeche/Kernel/Error.lean:30-34 CheckError
