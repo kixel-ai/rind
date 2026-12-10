@@ -24,7 +24,7 @@ Decided with the maintainer on 2026-12-07 (`/quest-plan`): ✅ one hand model of
 ## Hosts
 
 - linux - `admin/prove lean` translates the Rust with Charon and Aeneas from the `prove` nix dev shell, which Windows lacks, so the proofs cannot be built there
-- macos - aarch64 macOS also runs `admin/prove lean`, per `proofs/README.md`
+- macos - aarch64 macOS translates and builds the Lean proofs (`proofs/README.md`), but its full `admin/prove lean` exits nonzero for the x86_64 intrinsic vectors it cannot run, so build the touched modules there and leave the full run to Linux
 
 ## Related
 
