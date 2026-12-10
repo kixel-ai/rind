@@ -31,7 +31,9 @@ through VG's decapsulation on its encoding, each composing VG's contract
 (`Rind.VgMlKemSpec`), and each falling back to rind's arithmetic where VG's
 `SampleNTT` reaches its bound or VG does not run. `decaps_parsed_fips` covers
 both kinds of key; decapsulation samples a matrix only for a key with no
-decoded form.
+decoded form. `decaps_split_fips` covers a key whose decoded form
+`split_encapsulation_key` moved to the encapsulation key decapsulation is
+given alongside it.
 -/
 
 namespace rind.x86_64
@@ -648,8 +650,8 @@ theorem encode_spec (ps : ParameterSet) {X : Type} (P : Params ps X) (hP : IsSet
 /-! ## Decapsulation -/
 
 /-- `decaps_mitigated`'s fallback for a key without its decoded form: its
-encoding `dk`, decoded with its decoded form, then rind's decapsulation,
-given that `SampleNTT` finishes on each of the matrix's inputs. -/
+encoding `dk`, decoded with its decoded form, which rind's decapsulation then
+reads, given that `SampleNTT` finishes on each of the matrix's inputs. -/
 theorem decode_decaps_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (dk : DkBytes ps)
     (hdk : toVec _ dk.val (dk_length ps dk) = dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)
@@ -657,13 +659,16 @@ theorem decode_decaps_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x :
       Halts (slice (dkEk ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)) (384 * k ps) 32 ‖
         #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
     (c : CtBytes ps) :
-    (do let key' ← mid.mlkem.DecapKey.decode P dk true; mid.mlkem.DecapKey.decaps_rind P key' c) ⦃ k =>
-      toVec 32 k.val k.property =
-        Decaps_internal ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)
-          (toVec _ c.val (ct_length ps c)) ⦄ := by
-  step with decode_spec hv h ps h8x P hP dk (by rw [hdk]; exact hH) as ⟨key', hkb, hke, _, _, D, hD, hDE⟩
+    mid.mlkem.DecapKey.decode P dk true ⦃ key' => ∃ D, key'.ek_pke.decoded = some D ∧
+      mid.mlkem.DecapKey.decaps_rind P key' D c ⦃ k =>
+        toVec 32 k.val k.property =
+          Decaps_internal ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)
+            (toVec _ c.val (ct_length ps c)) ⦄ ⦄ := by
+  apply WP.spec_mono (decode_spec hv h ps h8x P hP dk (by rw [hdk]; exact hH))
+  rintro key' ⟨hkb, hke, _, _, D, hD, hDE⟩
+  refine ⟨D, hD, ?_⟩
   rw [← hdk, ← hkb]
-  exact decaps_rind_fips hv h ps P hP key' D hD (by rw [hke]; exact hDE) c
+  exact decaps_rind_fips hv h ps P hP key' D (by rw [hke]; exact hDE) c
 
 -- The closing `all_goals cases vg` is aarch64's, whose copy drops the x86_64
 -- block before it; on x86_64 it finds no goal.
@@ -671,7 +676,8 @@ set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
 /-- `decaps_mitigated`, which `Params::decaps` runs, is FIPS 203's
 `ML-KEM.Decaps_internal` for a key without its decoded form, as
-pyca/verified-garbage's key generation makes, on every CPU whose check for
+pyca/verified-garbage's key generation makes, given an encapsulation key `ek`
+without one either, on every CPU whose check for
 VG's decapsulation returns (`hvk`): through VG's routine on the key's
 encoding where it runs, which is for ML-KEM-768 alone, as its contract and the
 bridge to SymCrypt's spec give it, and otherwise, or where VG's `SampleNTT`
@@ -680,22 +686,26 @@ rind's arithmetic, given that `SampleNTT` finishes on each of the matrix's
 inputs. -/
 theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (hvk : ∃ o, mid.mlkem.vg_key_pair P = ok o) (key : DecapKey ps X)
-    (hd : key.ek_pke.decoded = none)
+    (ek : EncapKey ps X) (hd : key.ek_pke.decoded = none) (hde : ek.decoded = none)
     (hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts (slice (dkEk ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)) (384 * k ps) 32 ‖
         #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
     (c : CtBytes ps) :
-    mid.mlkem.DecapKey.decaps_mitigated P key c ⦃ k =>
+    mid.mlkem.DecapKey.decaps_mitigated P key ek c ⦃ k =>
       toVec 32 k.val k.property =
         Decaps_internal ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)
           (toVec _ c.val (ct_length ps c)) ⦄ := by
   obtain ⟨o, hvg⟩ := hvk
   unfold mid.mlkem.DecapKey.decaps_mitigated
-  simp only [hd, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+  simp only [hd, hde]
   step with encode_spec ps P hP key as ⟨dk, hdk⟩
   simp only [hvg, bind_ok]
   cases o with
-  | none => exact decode_decaps_fips hv h ps h8x P hP key dk hdk hH c
+  | none =>
+    try dsimp only
+    step with decode_decaps_fips hv h ps h8x P hP key dk hdk hH c as ⟨key', D, hD, hk⟩
+    simp only [hD]
+    exact hk
   | some vg =>
     obtain rfl := vg_key_pair_some P hP hvg
     -- BEGIN x86_64
@@ -713,7 +723,11 @@ theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
     step with vg_mlkem768_decaps_spec vg _ _ as ⟨o1, ho1⟩
     simp only [mid.mlkem.vg_ran, bind_ok]
     cases o1 with
-    | none => exact decode_decaps_fips hv h _ h8x P hP key dk hdk hH c
+    | none =>
+      try dsimp only
+      step with decode_decaps_fips hv h _ h8x P hP key dk hdk hH c as ⟨key', D, hD, hk⟩
+      simp only [hD]
+      exact hk
     | some kk =>
       obtain ⟨iters, hi⟩ := ho1
       have hdkv : vgBytes (Std.Array.from (n := 2400#usize) sl.val hl) =
@@ -737,13 +751,56 @@ theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
 
 /-- `decaps_mitigated`, which `Params::decaps` runs, of a key holding the
 encoding `dk` (`DkHolds`) on which FIPS 203's input check passes, as one key
-generation, `DecapKey::parse`, or `DecapKey::from_bytes` returns, is FIPS 203's
-`ML-KEM.Decaps` (Algorithm 21) on `dk`: `Decaps_internal`, through rind's
-arithmetic for a key that holds its decoded form, and otherwise as
-`decaps_undecoded_fips` gives it, on a CPU whose check for VG's decapsulation
-returns (`hvk`), given that `SampleNTT` finishes on each of the matrix's
-inputs. A key `DecapKey::parse` or `from_bytes` returns holds its decoded form,
-so neither of those hypotheses applies to it. -/
+generation, `DecapKey::parse`, or `DecapKey::from_bytes` returns, and `ek`, an
+encapsulation key holding `dk`'s, such as the one `split_encapsulation_key`
+returns, is FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`:
+`Decaps_internal`, through rind's arithmetic where the key or `ek` holds its
+decoded form, and otherwise as `decaps_undecoded_fips` gives it, on a CPU
+whose check for VG's decapsulation returns (`hvk`), given that `SampleNTT`
+finishes on each of the matrix's inputs. -/
+theorem decaps_split_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
+    (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (ek : EncapKey ps X)
+    (hvk : key.ek_pke.decoded = none → ek.decoded = none → ∃ o, mid.mlkem.vg_key_pair P = ok o)
+    -- BEGIN x86_64
+    (h8x : key.ek_pke.decoded = none → ek.decoded = none → Probes8x (k ps))
+    -- END x86_64
+    (D : 𝔹 (768 * k ps + 96)) (hk : Decaps.KeyCheck ps D = true) (hkey : DkHolds ps key D)
+    (hek : EkHas ps ek (dkEk ps D))
+    (hH : key.ek_pke.decoded = none → ek.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+      Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
+    (c : CtBytes ps) :
+    mid.mlkem.DecapKey.decaps_mitigated P key ek c ⦃ k =>
+      some (toVec 32 k.val k.property) = Decaps ps D (toVec _ c.val (ct_length ps c)) ⦄ := by
+  have hint : mid.mlkem.DecapKey.decaps_mitigated P key ek c ⦃ k =>
+      toVec 32 k.val k.property = Decaps_internal ps D (toVec _ c.val (ct_length ps c)) ⦄ := by
+    rw [← hkey.bytes]
+    cases hd : key.ek_pke.decoded with
+    | some Dd =>
+      obtain ⟨hDE, -⟩ := hkey.ek.decoded Dd hd
+      exact decaps_mitigated_fips hv h ps P hP key ek Dd (.inl hd) (by rw [hkey.ek.bytes]; exact hDE) c
+    | none =>
+      cases hde : ek.decoded with
+      | some Dd =>
+        obtain ⟨hDE, -⟩ := hek.decoded Dd hde
+        exact decaps_mitigated_fips hv h ps P hP key ek Dd (.inr ⟨hd, hde⟩) (by rw [hkey.ek.bytes]; exact hDE) c
+      | none =>
+        -- BEGIN x86_64
+        have h8x := h8x hd hde
+        -- END x86_64
+        exact decaps_undecoded_fips hv h ps h8x P hP (hvk hd hde) key ek hd hde
+          (by rw [hkey.bytes]; exact hH hd hde) c
+  apply WP.spec_mono hint
+  intro k hk'
+  unfold Decaps
+  rw [hk]
+  simp only [↓reduceIte]
+  rw [hk']
+
+/-- `decaps_split_fips` for a key with its own encapsulation key, as
+`DecapKey::decaps` passes: FIPS 203's `ML-KEM.Decaps` on `dk`, through rind's
+arithmetic for a key that holds its decoded form. A key `DecapKey::parse` or
+`from_bytes` returns holds its decoded form, so neither of the other
+hypotheses applies to it. -/
 theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X)
     (hvk : key.ek_pke.decoded = none → ∃ o, mid.mlkem.vg_key_pair P = ok o)
@@ -754,26 +811,13 @@ theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : T
     (hH : key.ek_pke.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
     (c : CtBytes ps) :
-    mid.mlkem.DecapKey.decaps_mitigated P key c ⦃ k =>
-      some (toVec 32 k.val k.property) = Decaps ps D (toVec _ c.val (ct_length ps c)) ⦄ := by
-  have hint : mid.mlkem.DecapKey.decaps_mitigated P key c ⦃ k =>
-      toVec 32 k.val k.property = Decaps_internal ps D (toVec _ c.val (ct_length ps c)) ⦄ := by
-    rw [← hkey.bytes]
-    cases hd : key.ek_pke.decoded with
-    | some Dd =>
-      obtain ⟨hDE, -⟩ := hkey.ek.decoded Dd hd
-      exact decaps_mitigated_fips hv h ps P hP key Dd hd (by rw [hkey.ek.bytes]; exact hDE) c
-    | none =>
-      -- BEGIN x86_64
-      have h8x := h8x hd
-      -- END x86_64
-      exact decaps_undecoded_fips hv h ps h8x P hP (hvk hd) key hd (by rw [hkey.bytes]; exact hH hd) c
-  apply WP.spec_mono hint
-  intro k hk'
-  unfold Decaps
-  rw [hk]
-  simp only [↓reduceIte]
-  rw [hk']
+    mid.mlkem.DecapKey.decaps_mitigated P key key.ek_pke c ⦃ k =>
+      some (toVec 32 k.val k.property) = Decaps ps D (toVec _ c.val (ct_length ps c)) ⦄ :=
+  decaps_split_fips hv h ps P hP key key.ek_pke (fun hd _ => hvk hd)
+    -- BEGIN x86_64
+    (fun hd _ => h8x hd)
+    -- END x86_64
+    D hk hkey hkey.ek (fun hd _ => hH hd) c
 
 end MlKemDecapKey
 

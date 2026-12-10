@@ -6,8 +6,13 @@
 //! on any disagreement. `admin/prove spec-tests` runs it.
 //!
 //! Usage: `spec-tests <spec-server> <vectors dir> <seed> <random cases per test> [full]`
-//! Use `admin/prove spec-tests` to build the niche Rust oracle for the core
-//! section, or set `SPEC_TESTS_NICHE_CLONE` to the compiled oracle for standalone runs.
+//!
+//! The `core` section, in the `rest` group, compares the standard-library
+//! models of `proofs/Rind/Core.lean` and `Rind/CoreLittleEndian.lean` with a
+//! Rust oracle in `core_models`, which this crate builds with
+//! `overflow-checks = true`, so a model's panic matches Rust's. It needs no
+//! Charon toolchain; `check-core-models` lists the models it skips, which
+//! have no behaviour to compare, as `NON_EXECUTABLE`.
 //!
 //! `SPEC_TESTS_GROUP=<group>` runs only the sections of one of `GROUPS`, which
 //! `prove.yml` runs as the rows of its `spec-tests` job, each on its own
@@ -273,7 +278,8 @@ impl Server {
 /// Where a case comes from.
 #[derive(Clone, Copy)]
 pub enum From {
-    /// A fixed case, with its published answer or the Rust oracle's answer.
+    /// A fixed case, with its published answer, rind's where it carries
+    /// none, or the Rust oracle's for the core models.
     Vector,
     /// A random input, with rind's answer, or the Rust oracle's for the core
     /// models.
@@ -466,9 +472,6 @@ fn main() -> ExitCode {
     if !(5..=6).contains(&args.len()) || (args.len() == 6 && args[5] != "full") {
         eprintln!(
             "usage: spec-tests <spec-server> <vectors dir> <seed> <random cases per test> [full]"
-        );
-        eprintln!(
-            "the core section requires SPEC_TESTS_NICHE_CLONE; admin/prove spec-tests sets it"
         );
         return ExitCode::from(2);
     }

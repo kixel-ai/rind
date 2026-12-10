@@ -10,12 +10,8 @@ Planned with the maintainer on 2026-11-27 (`/quest-run`), who asked for less com
 
 - ✅ Keep one PR per merge group and keep `Build aarch64 Linux` gating merges (maintainer, 2026-11-29, [kixel-ai/rind#1167](https://github.com/kixel-ai/rind/pull/1167#issuecomment-7255554503); rejected: batching several PRs per group; non-gating aarch64). GitHub builds one merge group per queued PR whatever the merge limits, so groups would save no build.
 - ✅ A check that moves off the gate runs as a `batch` suite of [one-nightly](/quest/m0/nightly-green/one-nightly.md)'s `nightly.yml`, not on each push to `main` (2026-12-02, [kixel-ai/rind#1377](https://github.com/kixel-ai/rind/pull/1377); rejected: [kixel-ai/rind#1167](https://github.com/kixel-ai/rind/pull/1167)'s first approach, a coalesced `push` run of `check.yml`). Until it lands, `check.yml`'s daily run is that batch.
-- Measure with the Actions REST API: every `merge_group` run's `Queue build` jobs, normalized by the PRs merged in the same window (`gh pr list --state merged`). Name any group whose build ran a FIPS crate's checks, which the queue still runs when those crates change.
+- Measure with the Actions REST API: every `merge_group` run's `Queue build` jobs, normalized by the PRs merged in the same window (`gh pr list --state merged`). Name any group whose build ran a FIPS crate's checks, which the queue still runs when those crates change. [kixel-ai/rind#1746](https://github.com/kixel-ai/rind/pull/1746) switches `Build` to warm mbx builds, so split the x86_64 window at its landing and credit #1167 only with the part before it.
 
 ## Scheduled
 
 - 2026-12-21 - 14 days of merge groups after the thinner gate lands; move it later if it lands after 2026-12-07
-
-## Related
-
-- [The merge queue builds through mbx, warm across groups](/quest/m0/queue-warm-target.md) - removes the cold test build, the rest of the queue's time

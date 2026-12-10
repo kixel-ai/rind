@@ -477,10 +477,12 @@ Intel's mitigation, or has left it.
 Its `+mul16`, `+soft`, and `+branch` rows scan the 26-bit Poly1305
 (`--cfg rind_poly1305_32`) where build.rs builds its products from 16-bit
 halves, on armv7, ARMv5TE, and 32-bit RISC-V, for a long multiply, a
-multiply routine, a `mul` without bit 31 set on ARMv5TE, and a branch on a
-masked bit on RISC-V. Those cores run HACL*'s Poly1305 until a board times
-this one; ctgrind runs `poly1305_32`'s tests on the widening multiply and
-does not pass `rind_mul16`, so these rows are the scan of that path.
+multiply routine, a `mul` without bit 31 set on ARMv5TE, and on RISC-V a
+branch in `Poly1305::blocks` or `poly1305_32::tag` on a value loaded from
+memory other than the stack, or computed from one. Those cores run HACL*'s
+Poly1305 until a board times this one; ctgrind runs `poly1305_32`'s tests
+on the widening multiply and does not pass `rind_mul16`, so these rows are
+the scan of that path.
 `admin/esp32s3-poly1305` is the ESP32-S3's row, which runs the 26-bit
 Poly1305, since rustc's LLVM cannot disassemble Xtensa: with the esp
 toolchain it builds rind at opt-level 3, s, and z, and fails on a division,
@@ -505,9 +507,19 @@ checks the proofs in [`proofs/`](proofs/README.md).
 On aarch64 macOS, `nix develop .#prove --command admin/prove lean` translates
 every target and builds the Lean proofs, so a proof iterates without a
 dispatched `prove` run. It cannot run the intrinsic vectors, which need an
-x86_64 Linux CPU with AVX2, so it names them as not run and exits nonzero, and
+x86_64 CPU with AVX2, so it names them as not run and exits nonzero, and
 it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
+On a native Windows x86_64 host, in Git for Windows' bash with
+[CONTRIBUTING.md](CONTRIBUTING.md#windows)'s setup, `admin/prove lean` runs
+without nix or WSL: it runs itself through `admin/windows-shell`, which
+provides what the `prove` dev shell does, Charon and Aeneas from
+kixel-ai/aeneas's Windows builds of the pinned releases
+([UPSTREAM.md](UPSTREAM.md#charon-and-aeneas)). It writes the same
+translations as Linux and runs the intrinsic vectors, so it runs every Lean
+check, `dalek` too. Like macOS, it computes no cache key, which only the
+`prove` workflow on Linux reads. The HOL Light proofs, `vg`, the
+cosimulation, and `bytes` are not run on Windows.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
 only those modules and what they import. It regenerates and checks the
