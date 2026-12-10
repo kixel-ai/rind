@@ -79,8 +79,9 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | rind's HOL Light proof of OpenSSL's AVX2 SHA-512 | `X86_64/AwsLc::sha512_block_data_order_avx2_spec` | `admin/prove hol-light` checks rind's proof against the object code. |
+| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements | `Aarch64/Generated/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, whose committed statements `admin/prove hol-light` checks against the proven theorems; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its assembly, generated from their statements | `X86_64/Generated/S2nBignum` | published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
-| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
+| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP256Ct`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
@@ -2826,7 +2827,9 @@ for each parameter set on both targets, where rind's arithmetic runs:
 `encaps_rind_fips` and `decaps_rind_fips` state `EncapKey::encaps_rind` as
 `ML-KEM.Encaps_internal` (Algorithm 17) and `DecapKey::decaps_rind` as
 `ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
-compare's axioms in `Rind/<Arch>/CtEqual.lean` and `ct_copy_spec`; and the
+compare's contracts (`Rind/X86_64/CtEqual.lean`'s axioms, and
+`Rind/Aarch64/CtEqualBindings.lean`'s theorems from generated axioms) and
+`ct_copy_spec`; and the
 entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
 for a key that holds its decoded form, as every key rind's arithmetic makes
 does, and, on every CPU whose VG check returns (`VgEncapsChecks`), where x86_64's
@@ -3194,8 +3197,9 @@ transliteration, whose `#guard`s check RFC 3394's and RFC 5649's vectors:
   `unwrap_key` run KW's for `Mode::Kw` and KWP's for `Mode::Kwp`, as the
   four above state, and `unwrap_key` returns the unwrapped key.
 
-The unwraps' integrity check rests on the constant-time compares'
-`Rind/<Arch>/CtEqual.lean` contracts; the rest rests on nothing.
+The unwraps' integrity check rests on the constant-time compares' contracts
+(`Rind/X86_64/CtEqual.lean` and `Rind/Aarch64/CtEqualBindings.lean`); the
+rest rests on nothing.
 
 AES-128-GCM, AES-192-GCM, and AES-256-GCM on x86_64 CPUs with AES-NI and
 PCLMULQDQ, from the AEAD API's `Key` down to HACL*'s Vale AES-GCM routines on
@@ -4487,7 +4491,7 @@ Beyond Lean's kernel:
 
 ### Generated axioms
 
-`admin/hol-axioms` generates the axioms `admin/hol-axioms.toml` lists from
+`admin/hol-axioms` generates the axioms its TOML manifests list from
 the statements of the HOL Light theorems they cite, so a restatement cannot
 say more than its theorem. `admin/prove bytes` runs it, in the `hol-light`
 dev shell, and fails if a committed file under `Rind/<Arch>/Generated/` with
@@ -4519,6 +4523,13 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   decoding of each prologue and epilogue instruction are trusted as theirs. The statements are cached under a key that hashes
   the printing program with every file it loads, the fork, and the dev shell;
   the comparison runs on a cache hit too.
+  For rind's own proofs, each HOL Light worker prints the cited statements
+  after proving them. `admin/prove hol-light` compares successful workers'
+  statements with the committed `proofs/hol-light/<arch>/statements.json`,
+  which `admin/prove bytes` reads. Each cited unit's cache key includes that
+  snapshot. To refresh it, run `admin/prove hol-light aarch64`, or scope the run
+  to all five cited proofs, then copy
+  `.tmp/prove/hol-light/aarch64-statements.json` to the committed path.
 - **Dropped machine conjuncts.** `DROPPED` in `admin/hol-axioms` lists each
   with its reason: the entry and return address, the stack pointer, the
   return address's slot, `C_ARGUMENTS`, the routine's bytes and its constant
@@ -4547,6 +4558,25 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `nonoverlapping (p,n) (q,m)`, reads alike, with the code's address `pc`,
   a number there, standing for `word pc`. `p = q \/ nonoverlapping ...`, in
   the subroutine theorem or its core, drops where its second disjunct would.
+- **AArch64 inline blocks.** `aligned_bytes_loaded` requires the bytes
+  checked by the Linux and Apple builds and the instruction alignment
+  AArch64 guarantees. The generator binds `PC` to the block entry and
+  `C_ARGUMENTS` to the wrapper's operands in `X0` through `X7`. The direct
+  theorem must end at the routine's return instruction, which the byte
+  check matches to the block exit. For a block that calls local subroutines,
+  this is the first return instruction. A subroutine theorem gets its arbitrary
+  return address from `X30` and its stack from `SP`, aligned to 16 bytes by
+  the Rust inline assembly contract and AAPCS64. Its core frame can
+  exclude caller-saved registers if the instructions outside its range
+  are matched stack saves and restores, and every core precondition holds
+  at that entry. Those are pushes of callee-saved pairs and frame
+  allocations, undone in reverse, then stores of callee-saved pairs into
+  the allocated frame, loaded back in any order before it is freed. A core
+  whose local subroutines push below its entry names that stack's base, a
+  multiple of 16 bytes further down, which the block's stack then includes.
+  The stack ranges the generator drops must fit in the space those
+  instructions allocate. Any slice bounds needed by the core frame also
+  become hypotheses.
 - **Values and results.** `bignum_from_memory (p,k) s = v` binds `v` to the
   `k` words at its offset in the argument `p` names, which they must lie
   inside; in the postcondition, of the result for the `&mut` argument.
@@ -4577,7 +4607,9 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   result quantifies it over the hypotheses and conjuncts that mention it,
   which then state nothing of a run for an `l` no run has. Every
   other antecedent and precondition conjunct becomes a hypothesis, and every
-  other postcondition conjunct the result. A quantifier inside one becomes
+  other postcondition conjunct the result. AArch64 signed word results
+  (`ival`) use `BitVec.toInt`, and a `u8` result equals the low byte of
+  an existentially quantified return word. A quantifier inside one becomes
   Lean's, its variable renamed away from every other name the axiom uses,
   and a `let` its body with the bound term in place of its variable. The postcondition must set RIP to
   the return address and pop it, or leave RSP unstated for a block whose
@@ -4589,7 +4621,10 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `if p_256 divides n then 0 else inverse_mod p_256 n` takes `n`. A
   constant defined as a numeral, such as `p_256`, is checked equal in Lean,
   and `inverse_mod p_256 (2 EXP 256)` is checked to be the inverse of
-  `2 ^ 256` below `p256`. An unlisted constant or term shape fails the run.
+  `2 ^ 256` below `p256`. A shape's `?n` holes match any term, the same
+  one at each use, so a term whose meaning depends on its context, such as
+  `ed25519_decode n` under `ed25519_validencode n`, translates only in that
+  context. An unlisted constant or term shape fails the run.
 - **Binding.** The generator reads the wrapper from the Rust: an
   `#[inline(never)]` function whose body is one `asm!` block, and for a
   result, `let ret: u64;` before it and one of `RESULTS` after it, passing
@@ -4601,6 +4636,13 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   it, whose alignment drops an `aligned n p` antecedent where `n` divides
   it and `p`'s offset. Each argument goes in its System V register, every
   output operand's destination `_` but the result's `ret`.
+  AArch64 uses the AAPCS64 registers and reads the output from the register
+  assigned to the result. It recognizes conversions to `u8` or `usize`
+  and comparisons of the word to zero. It also recognizes the compare
+  wrappers' minimum length and the two little-endian limbs of a
+  `u128::from_ne_bytes` operand. Leading assertions about slice lengths
+  become hypotheses of the opaque AArch64 wrapper until the checking
+  wrappers are translated.
   A variable bound in two roles (entry, stack pointer, return address,
   argument, table, or value) fails, as does a second read of RIP or RSP, and
   anything else.

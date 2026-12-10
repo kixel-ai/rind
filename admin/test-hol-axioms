@@ -298,16 +298,104 @@ def entry(m, name):
     return next(e for e in m["axiom"] if e["name"] == name)
 
 
-def frees_register():
-    """A block that no longer declares RCX, which the routine writes."""
+def frees_register(path, reg):
+    """A block that no longer declares a register the theorem may change."""
     init = ha.Wrapper.__init__
 
     def patched(self, *args):
         init(self, *args)
-        self.written.discard("RCX")
+        if self.path == path:
+            self.written.discard(reg)
 
     ha.Wrapper.__init__ = patched
     return init
+
+
+def arm_exits_late(stmts):
+    key = ha.statement_key("aarch64", "theorem", "BIGNUM_ADD_P25519_CORRECT")
+    th = stmts[key]
+    post = ha.ensures(th, "arm")[3]
+    exit_pc = find(post, lambda t: ha.read_of(t, "PC", post[1]) is not None)
+    stmts[key] = replace(th, exit_pc, replace(exit_pc, ("N", 0x4c), ("N", 0x50)))
+
+def arm_exits_at_helper(stmts, manifest):
+    """Make the shifted exit a local helper's actual ret."""
+    arm_exits_late(stmts)
+    load = ha.load
+
+    def patched(path, name):
+        module = load(path, name)
+        if name == "prove_bytes":
+            proven = module.proven
+
+            def with_helper(arch, source):
+                insns = proven(arch, source)
+                if arch == "aarch64" and source == "arm/curve25519/bignum_add_p25519":
+                    # BL from the first instruction to the ret after the entry routine.
+                    call = 0x94000000 | len(insns)
+                    insns[0] = module.Insn(list(call.to_bytes(4, "little")))
+                    insns.append(module.Insn(list(module.ARM_RET)))
+                return insns
+
+            module.proven = with_helper
+        return module
+
+    ha.load = patched
+    try:
+        return expect_failure("a direct AArch64 theorem ending at a local ret", stmts, manifest,
+                              "is not a single exit condition at the stripped ret")
+    finally:
+        ha.load = load
+
+
+def arm_core_starts_early(stmts):
+    key = ha.statement_key("aarch64", "theorem", "BIGNUM_MONTMUL_P384_ALT_CORRECT")
+    th = stmts[key]
+    pre = ha.ensures(th, "arm")[2]
+    entry_pc = find(pre, lambda t: ha.read_of(t, "PC", pre[1]) is not None)
+    stmts[key] = replace(th, entry_pc, replace(entry_pc, ("N", 8), ("N", 4)))
+
+
+def arm_core_writes_saved_register(stmts):
+    key = ha.statement_key("aarch64", "theorem", "BIGNUM_MUL_P521_ALT_CORRECT")
+    th = stmts[key]
+    frame = ha.ensures(th, "arm")[4]
+    stack = range_of(frame, "stackpointer")
+    # The core has 64 bytes of scratch below the register saves. Extend its
+    # writable range another eight bytes into the lowest saved register.
+    stmts[key] = replace(th, frame, replace(frame, stack, ("A", stack[1], ("N", 72))))
+
+
+def arm_indeterminate_definition(stmts):
+    key = ha.statement_key("aarch64", "definition", "n_25519")
+    definition = stmts[key]
+    _, value = ha.app(definition, "=", 2)
+    if value[0] == "N":
+        stmts[key] = replace(definition, value, ("V", "unbound", ("T", "num", ())))
+        return
+    _, _, body = ha.app(value[1], "@", 1)[0]
+    _, equation = ha.strip_forall(body)
+    lhs, rhs = ha.app(equation, "=", 2)
+    # A choice witnessed by every function no longer fixes the numeral.
+    stmts[key] = replace(definition, equation, replace(equation, rhs, lhs))
+
+
+def arm_unguarded_decode(stmts):
+    key = ha.statement_key("aarch64", "theorem", "EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    guarded = find(th, lambda t: (i := ha.app(t, "==>", 2)) is not None and ha.app(i[0], "ed25519_validencode", 1) is not None)
+    # Without its validity hypothesis, HOL Light's and Lean's choices of a
+    # decoded point may differ.
+    stmts[key] = replace(th, guarded, ha.app(guarded, "==>", 2)[1])
+
+
+def arm_core_misaligned_stack(stmts):
+    key = ha.statement_key("aarch64", "theorem", "P256_SCALARMUL_ALT_CORRECT")
+    th = stmts[key]
+    pre = ha.ensures(th, "arm")[2]
+    sp = find(pre, lambda t: ha.read_of(t, "SP", pre[1]) is not None)
+    # A local subroutines' stack base 8 bytes off 16-byte alignment.
+    stmts[key] = replace(th, sp, replace(sp, ("N", 224), ("N", 232)))
 
 
 CASES = [
@@ -422,6 +510,36 @@ CASES = [
         "which is not a `&mut` argument's",
     ),
     (
+        "an AArch64 block whose theorem stops after the stripped ret",
+        lambda s, m: arm_exits_late(s),
+        "is not a single exit condition at the stripped ret",
+    ),
+    (
+        "an AArch64 core theorem that starts in the stack saves",
+        lambda s, m: arm_core_starts_early(s),
+        "leaves unequal prologue and epilogue instruction counts",
+    ),
+    (
+        "an AArch64 core frame that writes a saved register's stack slot",
+        lambda s, m: arm_core_writes_saved_register(s),
+        "the core frame may write a register's saved stack slot",
+    ),
+    (
+        "a decoded Ed25519 point without its encoding's validity",
+        lambda s, m: arm_unguarded_decode(s),
+        "the constant ed25519_decode : num->int#int is not in",
+    ),
+    (
+        "an AArch64 core whose local subroutines' stack is misaligned",
+        lambda s, m: arm_core_misaligned_stack(s),
+        "the precondition must bind SP to one variable",
+    ),
+    (
+        "a HOL Light definition whose choice does not fix its value",
+        lambda s, m: arm_indeterminate_definition(s),
+        "n_25519 has no definition as a numeral",
+    ),
+    (
         "one theorem variable for two slices' lengths",
         lambda s, m: one_length(s),
         "is both y's length and another argument",
@@ -479,16 +597,22 @@ def main():
         s, m = copy.deepcopy(stmts), copy.deepcopy(base)
         mutate(s, m)
         failed |= expect_failure(what, s, m, want)
-    init = frees_register()
-    try:
-        failed |= expect_failure("a block that does not declare a register its routine writes", stmts, base, "may change RCX")
-    finally:
-        ha.Wrapper.__init__ = init
+    failed |= arm_exits_at_helper(copy.deepcopy(stmts), base)
+    for path, reg in (
+        ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
+        ("rind::low::aarch64::bignum_add_p25519::bignum_add_p25519", "X3"),
+    ):
+        init = frees_register(path, reg)
+        try:
+            failed |= expect_failure(f"a block omitting its {reg} clobber", stmts, base, f"may change {reg}")
+        finally:
+            ha.Wrapper.__init__ = init
     for body, ret, want in WRAPPERS:
         failed |= wrapper_fails(body, ret, want)
     # A struct's array passes as its field `.0`, and a bare array never does.
     w = object.__new__(ha.Wrapper)
     w.path, w.structs = "fake", {"a"}
+    w.prepared = {}
     w.args = {"a": ("mut", "i16", 256), "b": ("mut", "i16", 256)}
     w.inputs = {"RDI": "a.as_mut_ptr()", "RSI": "b.0.as_mut_ptr()", "RDX": "a.0.as_mut_ptr()"}
     for reg in ("RDI", "RSI"):
@@ -539,7 +663,7 @@ def main():
     files = ha.generate(stmts, base)
     root = ha.ROOT
     for rel, text in files.items():
-        edited = text.replace("p256RInv * ", "p256 * ", 1)
+        edited = text.replace("\naxiom ", "\naxiom edited_", 1)
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "proofs", "Rind", rel)
             os.makedirs(os.path.dirname(path))
