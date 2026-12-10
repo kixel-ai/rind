@@ -2727,10 +2727,10 @@ times 2^-16), `mlkem_mulcache_compute_spec`, `mlkem_basemul_k2_spec`,
 most eight products stay below 2^30), `mlkem_tobytes_spec` (`ByteEncode_12`),
 and `mlkem_rej_uniform_vartime_spec`, which keeps the candidates s2n-bignum's
 routine keeps (`rejOut`). The loops are counted rather than zipped or
-chunked, which Aeneas's translation takes; the counted NTT and inverse NTT
-cost about 6% in decapsulation, which
-[mlkem-portable-ntt-speed](/quest/m4/verified/mlkem-portable-ntt-speed.md)
-wins back.
+chunked, which Aeneas's translation takes. Each NTT layer runs its blocks a
+chunk at a time and each block's butterflies a tile at a time, so LLVM
+vectorizes it within blocks, which makes decapsulation faster than the zipped
+loops did; the layer proofs hold for any chunk and tile that divide evenly.
 
 `Rind/<Arch>/MlKemLayout.lean` gives both targets' routines one set of names:
 `Simd`, what the CPU needs (on x86_64 that the AVX2 check returns, with AVX2
