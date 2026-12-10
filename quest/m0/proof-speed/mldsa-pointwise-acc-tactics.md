@@ -1,4 +1,4 @@
-# [M] Speed up ML-DSA pointwise accumulate HOL Light proofs
+# [L] Prove the ML-DSA pointwise accumulate loops by invariant
 
 ## Goal
 
@@ -12,20 +12,20 @@ Decided 2026-12-07 (maintainer, `/quest-plan`):
 
 - ✅ Place in `m0` alongside hol-light-parallel so full strict `prove.yml` and release-gate runs are fast even on cache misses (rejected: leaving the 60 to 76 minute single-proof floor untouched and relying only on per-proof caching).
 
-Baseline (hosted `ubuntu-24.04`, [run 47957956966](https://github.com/kixel-ai/rind/actions/runs/47957956966), 2026-12-07 / `2026-12-08T00:54Z`):
+Decided 2026-12-09 (maintainer, [kixel-ai/rind#1713](https://github.com/kixel-ai/rind/pull/1713#issuecomment-7573619378)):
 
-- `x86_64/mldsa_pointwise_acc_l7`: 4,564 s (76 min); `l5`: 1,933 s (32 min); `l4`: 1,127 s (19 min). Together they are 64% of all x86_64 HOL Light CPU time, and `l7` alone sets the parallel floor.
-- `aarch64/mldsa_pointwise_acc_l7`: 3,629 s (60 min); `l4`: 2,158 s (36 min); `l5`: 1,769 s (29 min). Together they are 83% of all aarch64 HOL Light CPU time.
+- ✅ Land #1713's tactic-only speedup on its own and do the loop-invariant rewrite of the six proofs here (rejected: keeping #1713 open for the rewrite, which would hold a verified speedup behind many blind 2-hour hosted runs).
 
-Approach:
+Where it stands after [kixel-ai/rind#1713](https://github.com/kixel-ai/rind/pull/1713), which drops each input block's assumption once the loop has read it and abbreviates stored output blocks while stepping (`proofs/hol-light/common/mldsa_pointwise_acc.ml`), measured on hosted `ubuntu-24.04` in [run 48445378113](https://github.com/kixel-ai/rind/actions/runs/48445378113), whose logs print each phase:
 
-1. **Profile `mldsa_pointwise_acc_l7.ml` on both `x86_64` and `aarch64`:**
-   - Instrument the major phases with `Unix.gettimeofday ()` timestamps: (a) symbolic stepping (`X86_STEPS_TAC` / `ARM_STEPS_TAC` + `SIMD_SIMPLIFY_TAC` over 2,181 x86_64 instructions / the aarch64 loop body), (b) `READ_MEMORY_SPLIT_CONV` / `EXPAND_CASES_CONV` / `WORD_SIMPLE_SUBWORD_CONV` post-step rewriting, (c) precomputing the `ival_mul_thms` array (`1792` entries on `l7`), and (d) the 256 `prove_pair` calls (`ASM_CONGBOUND_RULE`, `INT_REM_DOWN_CONV`, `INT_ARITH_TAC`).
-2. **Optimize the measured hot phase(s) across `l4`, `l5`, and `l7` (both architectures):**
-   - Look first at structural wins matched to the profile: e.g. proving a loop invariant for the repeated 16-coefficient / 32-coefficient SIMD loop iterations instead of unrolling all 2,181 symbolic steps (the assembly loops 16 or 64 times with identical register structure), replacing repeated `DEPTH_CONV NUM_ADD_CONV` / `INT_ARITH_TAC` / `ARITH_RULE` inside `ival_mul_thms` and `prove_pair` with direct linear/modular rules or precomputed congruence lemmas, and avoiding quadratic assumption list scans (`tryfind` over `asl` inside `ival_mul_thms` and `ASM_CONGBOUND_RULE`).
-   - Keep `proofs/hol-light/{x86_64,aarch64}/mldsa_pointwise_acc_l{4,5,7}.ml` producing the exact same theorem statements and passing `Hol_lib.check_axioms ()`.
-3. **Validation:**
-   - Record before/after per-proof wall times on both a local machine and dispatched hosted `ubuntu-24.04` `hol-light-x86_64` and `hol-light-aarch64` runs, and update `.github/workflows/prove.yml`'s timing comments and timeouts.
+- `x86_64/mldsa_pointwise_acc_l7`: 1,434 s (was 4,564 s): 884 s stepping, 13 s of tactics after it, about 490 s replaying the justifications. `l5` 684 s, `l4` 458 s. The next-slowest x86_64 proof takes 641 s.
+- `aarch64/mldsa_pointwise_acc_l7`: 1,662 s (was 3,629 s): 821 s stepping, 19 s of tactics after it, about 815 s replaying justifications. `l5` 790 s, `l4` 524 s. The next-slowest aarch64 proof takes 387 s.
+
+Both remaining costs scale with the unrolled steps (1,413 to 2,215) times the state assumptions each step re-derives, so what is left is structural: symbolically execute one loop iteration instead of 16.
+
+1. Prove each routine with `ENSURES_WHILE_UP_TAC` over its 16 iterations (x86_64: `eax` counts 0 to 16; aarch64: `x3` counts 64 down by 4), with an invariant stating the pointers advanced by `64 * i`, the constant registers, and that the first `16 * i` output coefficients meet the postcondition's congruence and bound, generalizing the per-coefficient `prove_pair` reasoning over `i`.
+2. Keep the theorem statements byte-for-byte and `Hol_lib.check_axioms ()` passing; keep the no-disjointness guarantee (the inputs are only read).
+3. Validate with dispatched hosted `hol-light-x86_64` and `hol-light-aarch64` runs, recording before/after per-proof times, and update `.github/workflows/prove.yml`'s timing comments and timeouts.
 
 ## Related
 

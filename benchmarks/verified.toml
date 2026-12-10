@@ -64,8 +64,12 @@
 # An arch of portable names rind's portable backend, the report's portable
 # tier: it takes no cpu, and no host's row shows it.
 #
-# ring, RustCrypto + dalek, and OpenSSL have none: at most their field
-# arithmetic is verified, under unverified point formulas or ladders.
+# ring, RustCrypto + dalek, and OpenSSL have none: for ring and OpenSSL at most
+# their field arithmetic is verified, under unverified point formulas or
+# ladders; Beneficial AI Foundation proves curve25519-dalek's serial 32-bit
+# point formulas and ladders (which rind's armv7 X25519 and Ed25519 ✓s rest
+# on), but the separately benchmarked RustCrypto + dalek rows are not proven
+# end to end on the builds and backends they run.
 #
 # graviola has no ✓. Its X25519 and Ed25519 run only s2n-bignum's verified
 # routines, but convert between bytes and limbs in unverified Rust, a ◐.
