@@ -172,7 +172,7 @@ jobs:
 
       - name: Keys
         id: keys
-        if: ${{ !cancelled() && (github.event_name == 'push' || github.ref == 'refs/heads/quest/m0/proof-speed/hol-light-parallel') }}
+        if: ${{ !cancelled() && github.event_name == 'push' }}
         run: |
           nix develop .#hol-light --command bash -euo pipefail -c '
             admin/prove key hol-light aarch64
