@@ -15,7 +15,7 @@ Every `UPSTREAM.md` entry, in its order.
 | s2n-bignum (fork offer) | draft ready | #415, #420, #450 still open on `main` 67f472f3 (2026-11-30); #439 (merged 2026-11-17, in the fork's base `ff331f43`) added VEX VPSHUFD, PSLLDQ and PSRLDQ, which the offer drops; upstream's draft #515 (2026-11-24) overlaps POR, PSLLD, PSRLD, PUNPCKLDQ and PUNPCKHDQ; no aarch32 or ChaCha20 work upstream; the offer's fifth item, `mlkem_reduce`'s VEX loads from kixel-ai/rind#1436, has no upstream counterpart | 2 |
 | blind-rsa-signatures (fork's bug fix) | posted | [jedisct1/rust-blind-rsa-signatures#19](https://github.com/jedisct1/rust-blind-rsa-signatures/issues/19) (2026-12-09) | - |
 | elliptic-curve (fork offer) | not drafted | added by kixel-ai/rind#1298: the `coeff` calls in `Weierstrass/Generic.lean` and `Weierstrass/Iso.lean` that Mathlib v4.36 broke; recheck upstream's newest revision on Mathlib v4.36 before drafting | 2 |
-| Charon and Aeneas (fork's bug fixes) | draft ready | found on 2026-12-09 building both natively on Windows for kixel-ai/rind#1725, at the pins `flake.nix` names; with the fixes, a Windows host's `.llbc` and Lean are byte for byte a Linux host's; each tracker searched for Windows, path separators, and line endings, with no match | 1 |
+| Charon and Aeneas (fork's bug fixes) | posted | [AeneasVerif/charon#1720](https://github.com/AeneasVerif/charon/issues/1720) and [AeneasVerif/aeneas#1644](https://github.com/AeneasVerif/aeneas/issues/1644) (2026-12-10) | - |
 | rust-lld cannot link ELFv1 | not posted | Rust's LLM policy bans LLM-written issues; reproduces on Rust 1.100.1 and the 2026-12-09 nightly. Since 1.92 (rust-lang/rust#147626) every `*-linux-gnu` cross target links with rust-lld | - |
 | lld links BSS-PLT objects into a crashing ppc32 binary | not posted | reproduced on LLD 23.1.7 (2026-12-09); LLVM's AI policy needs the poster's own words, and the maintainer declined | - |
 | Build scripts cannot see ARM's v7 target feature | existing report | rust-lang/rust#150246, the tracking issue for `arm_target_feature` (open); now linked from the entry | - |
@@ -63,12 +63,11 @@ Tiers are triage, not posting order: 1 has a clean reproduction or source readin
 
 ## 2. Recommendation by tier
 
-**Tier 1: post after approval.** The others posted, turned out to be duplicates or not bugs, or are barred by their upstream's AI policy, as the triage table says. The strongest reason against each left:
+**Tier 1: post after approval.** The others posted, turned out to be duplicates or not bugs, or are barred by their upstream's AI policy, as the triage table says. The strongest reason against the one left:
 
 | Draft | Strongest reason it might be wrong or unwelcome |
 | --- | --- |
 | Valgrind: `AT_HWCAP2` on 32-bit ARM | Valgrind's tracker is slow (the ADX bug 494162 has sat UNCONFIRMED since 2024) and 32-bit ARM on an AArch64 host is a niche setup; a maintainer may want each `HWCAP2` bit tested before it is passed. Not rerun on an ARM host: the claim rests on the source. |
-| Charon: `\` in file names; Aeneas: `\r\n` line ends | Upstream ships no Windows release, so its maintainers may not want to carry Windows fixes; both fixes leave Linux and macOS unchanged. |
 
 **Tier 2: post each once it has been rechecked and approved.** Drafts below for Valgrind `stc` and the EXIDX comment on KDE 489143. The rest need a recheck before drafting. The fork offers, s2n-bignum's, elliptic-curve's and blind-rsa-signatures' patch, wait for [upstream-reports](/quest/m5/upstream-reports.md).
 
@@ -107,38 +106,6 @@ Natively it should print at least `HWCAP2_AES | HWCAP2_PMULL | HWCAP2_SHA1 | HWC
 Our workaround is to compare qemu traces of those code paths instead of running them under Memcheck.
 
 (Written by claude-sonnet-5-5)
-
-#### Charon and Aeneas
-
-Both trackers welcome agent-written reports: each repository has an `AGENTS.md` or `CLAUDE.md` for agents.
-
-AeneasVerif/charon. Title: File names in the llbc use `\` separators on Windows
-
-On a Windows host (`x86_64-pc-windows-msvc`), Charon writes each file name with `\` separators: the llbc's `files` names `rind\src\lib.rs` and `/rustc\library\core\src\array\mod.rs` where a Linux host writes `rind/src/lib.rs` and `/rustc/library/core/src/array/mod.rs`. Aeneas copies the names into each translation's `Source:` comments, so the same crate translates to different text on Windows.
-
-`translate_filename` in `charon-driver/translate/translate_meta.rs` already splits each component on `\` for cross-compiling to Windows, but rejoins the segments with `PathBuf::push`, which on Windows joins them with `\` again, as does extending the `/rustc`, `/toolchain`, and `/cargo` prefixes.
-
-The same split drops an absolute Windows path's root: `components()` yields the root `\` as a component of its own, whose split pushes two empty names, so `D:\cargo\registry\...` comes back as the drive-relative `D:cargo\registry\...`. Neither `CARGO_HOME` nor the current directory then strips from it, and the llbc names each registry crate's files by the host's drive where a Linux host writes `/cargo/registry/...`.
-
-To reproduce, on Windows with the pinned nightly, run `charon cargo --preset=aeneas` on any crate with a crates.io dependency and read `translated.files[].name` in the llbc.
-
-Fixes we use: split only `Component::Normal` names on `\`, pushing a prefix or root whole, which changes nothing on Unix, where neither holds a `\`; and spell the final name with `/` on Windows only, since a Unix file name may hold `\`, as `PathBuf::from(path.to_string_lossy().replace('\\', "/"))` on each `FileName::Local` and `FileName::Virtual`. With both, our crate's llbc on Windows is byte for byte a Linux host's. We would be glad to send them as a pull request.
-
-(Written by Claude Opus 5.5 with xhigh)
-
-AeneasVerif/aeneas. Title: Aeneas writes `\r\n` line ends on Windows, and its build runs sh through `cmd.exe`
-
-Built natively on Windows (OCaml 5.5.2 for mingw-w64, through opam), Aeneas writes each file it generates with `\r\n` line ends, and `aeneas -version` prints `\r\n`, since OCaml's `open_out` and stdout use text mode on Windows. Its translation then differs from a Linux host's in every line end.
-
-A fix we use: `open_out_bin` for the outputs (`Translate.ml`'s `extract_file`, the library entry point and `lakefile.lean`, and `EmitJson.write`), `open_in_bin` and `open_out_bin` for the copied primitives file, and `set_binary_mode_out stdout true` at the start of `Main.ml`. None of these changes anything on Linux or macOS.
-
-The build fails on Windows too: `src/dune`'s `git-sha` and `GitVersion.ml` rules run sh syntax through `(system ...)`, which dune runs with `cmd.exe` there; `(bash ...)` runs them on every host.
-
-With both fixes, our crate's translation on Windows is byte for byte a Linux host's. We would be glad to send them as a pull request.
-
-Separately, on Windows the default parallel mode is far slower than `-sequential`, for the same output: on a 20-thread host, one of our llbc files takes 507 seconds by default and 1.7 with `-sequential` (a Linux runner with 4 cores takes 1.1 by default), and the default keeps about 9 cores busy throughout. We have not found whether Domainslib's pool or OCaml 5's runtime on Windows spends the time; until then, defaulting to sequential on Windows would avoid it.
-
-(Written by Claude Opus 5.5 with xhigh)
 
 ### 4.2 Tier 2
 

@@ -87,8 +87,9 @@
 # vector checks the host cannot run and exits nonzero after everything else
 # passes. On a native Windows x86_64 host, in Git for Windows' bash, it runs
 # itself through `admin/windows-shell`, which provides what the `prove` shell
-# does, and runs `lean`, `key lean`, `dalek`, `quotes`, `spec-tests`, and
-# `spec-server`, but not HOL Light, `cosim`, `vg`, or `bytes`.
+# does, and runs `lean`, `dalek`, `quotes`, `spec-tests`, and `spec-server`,
+# but not HOL Light, `cosim`, `vg`, or `bytes`. Like aarch64 macOS, it
+# computes no result key, which only the prove workflow on Linux reads.
 set -euo pipefail
 case $(uname -s) in
 MINGW* | MSYS*)
@@ -174,6 +175,10 @@ esac
 if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
     echo "admin/prove: --fast applies only to hol-light" >&2
     exit 2
+fi
+if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
+    echo "admin/prove: Windows computes no result key, which only the prove workflow on Linux reads" >&2
+    exit 1
 fi
 if [[ -n ${RIND_WINDOWS_SHELL:-} && ! $only =~ ^(lean|dalek|quotes|spec-tests|spec-server)$ ]]; then
     echo "admin/prove: ${only:-a run of everything} needs Linux or macOS; Windows runs lean, dalek, quotes, spec-tests, and spec-server" >&2
@@ -773,11 +778,8 @@ result_key() {
 # functions, lists, and shell options this script
 # runs the check with; the dev shell `result_shell` names, `hol-light` unless
 # set, by its derivation, which names every package in it; and the workflow
-# and actions that run it. On Windows, which has no nix, `admin/windows-shell`
-# hashes in RIND_WINDOWS_SHELL the pins and versions of what it provides,
-# under `windows`, so a Windows key is never a Linux one. A key that misses an
-# input reports a pass for a result never rerun, so where in doubt, this
-# hashes more.
+# and actions that run it. A key that misses an input reports a pass for a
+# result never rerun, so where in doubt, this hashes more.
 # Each shell's derivation and the hash of those files, which a run reads
 # once, since a HOL Light run hashes a key for each proof.
 declare -A result_shells
@@ -785,9 +787,7 @@ result_files=
 result_hash() {
     local dest=$1 name=$2 shell=${result_shell:-hol-light} system
     shift 2
-    if [[ -n ${RIND_WINDOWS_SHELL:-} ]]; then
-        result_shells[$shell]=windows-$RIND_WINDOWS_SHELL
-    elif [[ -z ${result_shells[$shell]:-} ]]; then
+    if [[ -z ${result_shells[$shell]:-} ]]; then
         system=$(nix eval --impure --raw --expr builtins.currentSystem)
         result_shells[$shell]=$(nix eval --raw ".#devShells.$system.$shell.drvPath")
     fi
@@ -4577,8 +4577,8 @@ rind_isa
     sed -n '/^name = "curve25519-dalek"$/,/^$/p' Cargo.lock
     grep '^curve25519-dalek = ' rind/Cargo.toml
 } >"$out/dalek.lock"
-# A host that skipped the vectors has no key to save.
-if [[ ${#skipped[@]} -eq 0 ]]; then
+# A host that skipped the vectors, or Windows, has no key to save.
+if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/spec-tests/check-core-models admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"

@@ -515,9 +515,9 @@ provides what the `prove` dev shell does, Charon and Aeneas from
 kixel-ai/aeneas's Windows builds of the pinned releases
 ([UPSTREAM.md](UPSTREAM.md#charon-and-aeneas)). It writes the same
 translations as Linux and runs the intrinsic vectors, so it runs every Lean
-check, `dalek` too; its cache key hashes what `admin/windows-shell` provided,
-so it is never a Linux key. The HOL Light proofs, `vg`, the cosimulation, and
-`bytes` are not run on Windows.
+check, `dalek` too. Like macOS, it computes no cache key, which only the
+`prove` workflow on Linux reads. The HOL Light proofs, `vg`, the
+cosimulation, and `bytes` are not run on Windows.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
 only those modules and what they import. It regenerates and checks the

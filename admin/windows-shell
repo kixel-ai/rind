@@ -22,9 +22,8 @@
 # `admin/windows/` holds the rest: a `python3` for the Microsoft Store stub
 # Windows names so, a `flock`, which Git for Windows lacks, a `sha256sum`
 # that prints Linux's lines, and a `sitecustomize` that makes Python write
-# `\n` where Windows' writes `\r\n`.
-# RIND_WINDOWS_SHELL names what it provided, for `admin/prove`'s
-# `result_key` to hash in place of the dev shell's derivation.
+# `\n` where Windows' writes `\r\n`. RIND_WINDOWS_SHELL tells `admin/prove`
+# that it runs here.
 set -euo pipefail
 # So a failure inside `$(...)`, such as an install's, stops this too.
 shopt -s inherit_errexit
@@ -53,9 +52,12 @@ export PYTHONPATH PYTHONUTF8=1
 
 # The Python rind's scripts run with: the first of `python3` and `python`
 # that is Python 3.11 or later, which tomllib needs, rather than the
-# Microsoft Store's stub, which fails.
+# Microsoft Store's stub, which fails. Run inside another `admin/windows-shell`,
+# it first tries the Python that one chose, since the `python3` found on PATH
+# may be that one's shim, which runs RIND_PYTHON, cleared here.
+inherited=${RIND_PYTHON:-}
 RIND_PYTHON=
-for python in python3 python; do
+for python in ${inherited:+"$inherited"} python3 python; do
     if candidate=$(PATH=${PATH#"$root/admin/windows:"} command -v "$python") &&
         "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
         RIND_PYTHON=$candidate
@@ -199,18 +201,5 @@ dalek_channel=$(channel "$dalek_dir")
 wrap "$dalek_dir" "$(nightly "$dalek_channel")" RUSTUP_TOOLCHAIN="$dalek_channel"
 flock -u "$lock"
 # Rust run outside Charon is flake.nix's `rust-stable`, as in its dev shells.
-export PATH=$main_dir/bin:$PATH DALEK_AENEAS=$dalek_dir/bin RUSTUP_TOOLCHAIN=$stable
-RIND_WINDOWS_SHELL=$({
-    echo windows
-    # This script and its shims, by content, so the same in every checkout.
-    find "$root/admin/windows-shell" "$root/admin/windows" -maxdepth 1 -type f -print0 |
-        LC_ALL=C sort -z | xargs -0 cat
-    printf '%s\n' "$main" "$main_hash" "$main_channel" "$dalek" "$dalek_hash" "$dalek_channel"
-    rustc -vV
-    "$RIND_PYTHON" --version
-    elan --version
-    echo "$BASH_VERSION"
-    git --version
-} | sha256sum | cut -c1-64)
-export RIND_WINDOWS_SHELL
+export PATH=$main_dir/bin:$PATH DALEK_AENEAS=$dalek_dir/bin RUSTUP_TOOLCHAIN=$stable RIND_WINDOWS_SHELL=1
 exec "$@"
