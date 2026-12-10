@@ -89,7 +89,7 @@ def asm_call(wrapper):
 
 def proof_symbols():
     """Use the symbols checked against the object code by admin/prove bytes."""
-    rows = subprocess.check_output([ROOT / "admin/prove-bytes", "list"], text=True)
+    rows = subprocess.check_output([sys.executable, ROOT / "admin/prove-bytes", "list"], text=True)
     symbols = {}
     for row in rows.splitlines():
         fields = row.split()

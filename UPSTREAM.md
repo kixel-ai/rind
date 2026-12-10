@@ -36,6 +36,15 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Offered:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
 - **Goes when:** upstream builds on the Mathlib Aeneas pins.
 
+### Charon and Aeneas
+
+- **Breaks:** Aeneas releases the pair `admin/prove` translates with only for Linux and macOS, and a Windows build of upstream's source translates differently from those: Charon rejoins each file name's components with Windows' `\`, so its `.llbc` names `rind\src\lib.rs` and `/rustc\library\core\...`, which reach every translation's `Source:` comments, and drops an absolute path's root, so it names a registry crate's file `D:cargo\registry\...` where Linux's names it `/cargo/registry/...`; Aeneas writes each Lean file and its `-version` with `\r\n` line ends, OCaml's text mode on Windows. Aeneas's build also runs its version rules' sh through dune's `system`, which on Windows is `cmd.exe`. Its default parallel mode, a pool of OCaml domains, translates hundreds of times slower on Windows than `-sequential` does, for the same output, so `admin/windows-shell`'s `aeneas` passes `-sequential`.
+- **Fork:** [kixel-ai/charon](https://github.com/kixel-ai/charon) and [kixel-ai/aeneas](https://github.com/kixel-ai/aeneas), not vendored, since rind runs the pair as tools it never builds. For each tag `flake.nix`'s `aeneas-release` and `aeneas-dalek-release` name, Aeneas's branch `rind/windows-<revision>` holds rind's changes over upstream's revision, its `charon-pin` names Charon's branch `rind/windows-<revision>` over upstream's pin, and its `rind-windows` workflow, run by the tag `rind-<tag>`, publishes that release's `aeneas-windows-x86_64.tar.gz`, whose hash `flake.nix` pins and which `admin/windows-shell` installs. To bump, branch both from upstream's new revisions, cherry-pick the old branches' commits, point `charon-pin` at the new Charon branch, push the tag, and pin the release's hash. Found in [kixel-ai/rind#1725](https://github.com/kixel-ai/rind/pull/1725).
+- **Changes:** Charon keeps a Windows path's prefix and root and spells file names with `/` on Windows; Aeneas opens its outputs and stdout in binary mode and runs its version rules through `bash`; Aeneas's `charon-pin` and the workflow. Each is a commit on its branch, and none changes what Linux or macOS write.
+- **Reported:** [AeneasVerif/charon#1720](https://github.com/AeneasVerif/charon/issues/1720) and [AeneasVerif/aeneas#1644](https://github.com/AeneasVerif/aeneas/issues/1644).
+- **Offered:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
+- **Goes when:** Aeneas's releases include a Windows build that translates as Linux's does.
+
 ## Compilers and linkers
 
 ### rust-lld cannot link ELFv1
@@ -477,7 +486,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### release-plz does not report the uploaded crate digest
 
 - **Breaks:** `release-plz release --output json` reports versions and tags, including git-only releases, with no archive digest or results from a failed partial release.
-- **Workaround:** `sh/cargo-publish.sh` uses release-plz's `CARGO` setting to hash the public `cargo package` artifact, then checks both the crates.io index and canonical archive against that digest after publishing.
+- **Workaround:** `sh/cargo-publish.sh`, installed as release-plz's `CARGO` and first on its `PATH`, hashes the public `cargo package` artifact, then checks both the crates.io index and canonical archive against that digest after publishing. `sh/release.sh` then checks each crates.io package the JSON report names against those staged archives, and leaves a missing-attestation marker for one without, for a missing or unparseable report, or for a failed run, whose report never comes.
 - **Reported:** no; a feature request, which rind does not file (AGENTS.md).
 - **Goes when:** release-plz exposes the accepted archive and its digest at each successful publish.
 

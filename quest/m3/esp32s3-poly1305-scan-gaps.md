@@ -13,7 +13,3 @@ Found by the round-1 `quest review` of [kixel-ai/rind#1572](https://github.com/k
 - Calls: resolve `l32r` + `callx8` targets through the `.literal.*` relocations, or refuse every call in `finish` except `blocks`, `tag`, and memcpy.
 - Pick the rind rlib from cargo's `compiler-artifact` JSON rather than requiring one `librind-*.rlib` in a reused target directory.
 - Run the real scan on PRs that touch `poly1305_32.rs` or the script. Today `check:vartime` runs only `--self-test` there (`sh/dispatch.sh`), and the full scan runs weekly in `esp32s3-sha256-layout.yml`.
-
-## Related
-
-- [Replace ct-vartime's RISC-V bit-op heuristic with load-based taint analysis](/quest/m3/ct-vartime-riscv-taint.md) - the same taint model on RISC-V
