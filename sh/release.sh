@@ -48,54 +48,60 @@ unaccounted() {
 # Git-only releases too, so only the commit's crates.io packages count.
 # Registry presence is never taken as provenance; only a staged archive is.
 reconcile() {
-    local commit=$1 status=$2 report=$3 publishable releases name version
-    # As sh/cargo-publish.sh selects them, less the packages .release-plz.toml
-    # keeps off the registry.
-    if ! publishable=$("$CARGO_PUBLISH_BIN" metadata --format-version 1 --no-deps --locked |
-        jq -ec --argjson config "$(yq -o=json . .release-plz.toml 2>/dev/null || echo '{}')" '
-            def setting($name; $key; $default):
-                ([$config.package[]? | select(.name == $name and has($key)) | .[$key]] +
-                    [$config.workspace // {} | select(has($key)) | .[$key]] + [$default])[0];
-            [.packages[] |
-                select((.publish == null or .publish == ["crates-io"]) and
-                    setting(.name; "git_only"; false) != true and
-                    setting(.name; "publish"; true) != false) |
-                {key: .name, value: .version}] | from_entries'); then
+    local commit=$1 status=$2 report=$3 releases='' config packages name version kind unstaged=''
+    if ((status == 0)); then
+        # Exactly one JSON report: missing or malformed output is not an empty
+        # release.
+        if ! releases=$(jq -rs '
+            if length == 1 and (.[0].releases | type) == "array" and
+                all(.[0].releases[]; (.package_name | type) == "string" and (.version | type) == "string")
+            then [.[0].releases[] | [.package_name, .version]] | unique | .[] | @tsv else error end' \
+            <"$report" 2>/dev/null); then
+            unaccounted "release-plz release at $commit gave no parseable --output json report, so its uploads cannot be reconciled"
+            return
+        fi
+        [[ -n "$releases" ]] || return 0
+    fi
+    # Each package of the commit, as crates-io where sh/cargo-publish.sh would
+    # publish it and .release-plz.toml does not keep it Git-only, else git.
+    if ! config=$(yq -o=json . .release-plz.toml) ||
+        ! packages=$("$CARGO_PUBLISH_BIN" metadata --format-version 1 --no-deps --locked |
+            jq -r --argjson config "$config" '
+                def git_only($name):
+                    ([$config.package[]? | select(.name == $name and has("git_only")) | .git_only] +
+                        [$config.workspace // {} | select(has("git_only")) | .git_only] + [false])[0];
+                .packages[] |
+                    [.name, .version,
+                        if (.publish == null or .publish == ["crates-io"]) and git_only(.name) != true
+                        then "crates-io" else "git" end] | @tsv'); then
         unaccounted "could not list the crates.io packages of $commit to reconcile release-plz's report"
         return
     fi
+    local -A kinds=()
+    while IFS=$'\t' read -r name version kind; do
+        kinds[$name]=$kind
+        if [[ "$kind" == crates-io && ! -f "$CRATE_SUBJECTS/$name-$version.crate" ]]; then
+            unstaged+="  $name@$version"$'\n'
+        fi
+    done <<<"$packages"
     if ((status != 0)); then
         # release-plz reports nothing after a failure, so a crate it uploaded
         # before failing could have bypassed the wrapper unseen.
         unaccounted "release-plz release failed at $commit before reporting what it published," \
             "so a crate it uploaded outside sh/cargo-publish.sh cannot be ruled out." \
             "Check these crates.io packages and attest any published with .github/workflows/crate-attest.yml:" \
-            "$(jq -r 'to_entries[] | "  \(.key)@\(.value)"' <<<"$publishable")"
-        return
-    fi
-    # Exactly one JSON report: missing or malformed output is not an empty
-    # release.
-    if ! releases=$(jq -cs '
-        if length == 1 and (.[0].releases | type) == "array" and
-            all(.[0].releases[]; (.package_name | type) == "string" and (.version | type) == "string")
-        then [.[0].releases[] | [.package_name, .version]] | unique | .[] else error end' \
-        <"$report" 2>/dev/null); then
-        unaccounted "release-plz release at $commit gave no parseable --output json report, so its uploads cannot be reconciled"
+            "${unstaged%$'\n'}"
         return
     fi
     while IFS=$'\t' read -r name version; do
-        [[ -n "$name" ]] || continue
-        if ! jq -e --arg name "$name" 'has($name)' <<<"$publishable" >/dev/null; then
-            # Not a crates.io package here, so a Git-only release, unless it
-            # names no package of the workspace at all.
-            if ! "$CARGO_PUBLISH_BIN" metadata --format-version 1 --no-deps --locked |
-                jq -e --arg name "$name" 'any(.packages[]; .name == $name)' >/dev/null; then
-                unaccounted "release-plz reported releasing $name@$version at $commit, which is no package of that commit"
-            fi
-        elif [[ ! -f "$CRATE_SUBJECTS/$name-$version.crate" ]]; then
-            unaccounted "release-plz reported publishing $name@$version at $commit, but sh/cargo-publish.sh staged no verified archive for it"
-        fi
-    done < <(jq -r '@tsv' <<<"$releases")
+        case "${kinds[$name]:-}" in
+        "") unaccounted "release-plz reported releasing $name@$version at $commit, which is no package of that commit" ;;
+        crates-io)
+            [[ -f "$CRATE_SUBJECTS/$name-$version.crate" ]] ||
+                unaccounted "release-plz reported publishing $name@$version at $commit, but sh/cargo-publish.sh staged no verified archive for it"
+            ;;
+        esac
+    done <<<"$releases"
 }
 
 range=(--max-count=1 HEAD)
@@ -106,10 +112,13 @@ commits=$(git rev-list --first-parent --reverse "${range[@]}")
 
 start=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
 report=$(mktemp)
+status=0
 restore_checkout() {
     if [[ -n "$publish_dir" ]]; then rm -rf -- "$publish_dir"; fi
     rm -f -- "$report"
     git checkout --quiet "$start"
+    # A reconcile error under set -e must not mask release-plz's own failure.
+    if ((status != 0)); then exit "$status"; fi
 }
 trap restore_checkout EXIT
 for commit in $commits; do

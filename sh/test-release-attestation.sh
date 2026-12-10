@@ -295,6 +295,8 @@ grep -Fq 'registry rejected a later publish' partial.log
 [[ "$(cat missing-status)" == 1 ]]
 grep -Fq "release-plz release failed at $RELEASE_COMMIT" fail-step.log
 grep -Fxq '  later-failure@1.0.0' fail-step.log
+# clean's archive is staged and attested, so it is not listed to check.
+if grep -Fxq '  clean@1.0.0' fail-step.log; then exit 1; fi
 [[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
 [[ "$(cat cargo-success)" == clean ]]
 if grep -qx completed=true "$GITHUB_OUTPUT"; then exit 1; fi
@@ -376,6 +378,17 @@ for attempt in path git-only bypass no-report bad-report stranger; do
         stranger) grep -Fq 'reported releasing stranger@1.0.0' fail-step.log ;;
     esac
 done
+
+# A .release-plz.toml that does not parse leaves the Git-only set unknown,
+# so the release cannot be reconciled rather than reading as no overrides.
+rm -r -- "$RUNNER_TEMP"
+rm -f -- signer-input
+echo 'not toml [' >.release-plz.toml
+status=0
+ATTEMPT=clean simulate_release 2>bad-config.log || status=$?
+git checkout --quiet -- .release-plz.toml
+[[ "$status" == 1 && "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+grep -Fq "could not list the crates.io packages of $RELEASE_COMMIT" fail-step.log
 
 # Cargo can exit 0 before the index shows the upload. The publisher polls
 # the index for a bounded time instead of leaving the crate unattested.
