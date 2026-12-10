@@ -15,7 +15,3 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 - Settled rules (do not reopen): each host on its native path; libraries rind, aws-lc-rs, ring, RustCrypto with dalek, graviola, libcrux, OpenSSL, and pyca/verified-garbage; a ✓ only where a published proof covers the whole computation run on that host; speed bar of the fastest permissively licensed source usable from Rust at symmetric sizes 32 B, 128 B, 256 B, 512 B, 1200 B, 1350 B, and 16 KB (plus 64 B and 8 KB for hashes); 1.10x threshold for `gaps.toml` triage.
 - Recheck `README.md`'s opening performance claims against the new results.
 - Recurrence: when this PR finishes, rewrite this file for the next minor release at this same path (`quest/m2/bench/report-refresh.md`), carrying forward this Plan, recurring before every minor release while `rind` ships minor versions.
-
-## Parked
-
-- until the `rind` 0.6.0 release PR opens - the refresh should measure what that release ships

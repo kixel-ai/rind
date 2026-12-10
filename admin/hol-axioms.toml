@@ -1070,12 +1070,14 @@ why = "P-521's group order, checked equal to HOL Light's definition"
 
 [[vocab]]
 shape = "(COND (num_divides p_256 ?0) 0 (inverse_mod p_256 ?0))"
+arch = "x86_64"
 type = "num"
 lean = "(if rind.spec.p256 ∣ {0} then 0 else rind.spec.nist.inv rind.spec.p256 ({0} % rind.spec.p256))"
 why = "`p_256` is prime, so for `n` it does not divide, `inverse_mod p_256 n` is the one number below it whose product with `n` is 1 mod it, as HOL Light's `INVERSE_MOD_UNIQUE` says, and `nist.inv` picks the one number below it whose product with `n % p_256` is 1 mod it"
 
 [[vocab]]
 shape = "(COND (num_divides p_384 ?0) 0 (inverse_mod p_384 ?0))"
+arch = "x86_64"
 type = "num"
 lean = "(if rind.spec.p384 ∣ {0} then 0 else rind.spec.nist.inv rind.spec.p384 ({0} % rind.spec.p384))"
 import = "Rind.Nist"
@@ -1083,6 +1085,7 @@ why = "`p_384` is prime, so for `n` it does not divide, `inverse_mod p_384 n` is
 
 [[vocab]]
 shape = "(COND (num_divides p_521 ?0) 0 (inverse_mod p_521 ?0))"
+arch = "x86_64"
 type = "num"
 lean = "(if rind.spec.p521 ∣ {0} then 0 else rind.spec.nist.inv rind.spec.p521 ({0} % rind.spec.p521))"
 import = "Rind.Nist"

@@ -530,6 +530,13 @@ def compare(arch, proof, rind, data, naked=False):
             diffs.add("vzeroupper")
     if len(rind) != exit + ("vzeroupper" in diffs):
         raise Check(f"{len(rind)} instructions in rind's code to {len(proof)} in the proven code")
+    if arch == "aarch64" and not naked and any(kind == "bl" for kind, _ in ptargets.values()):
+        # An inlined routine with local calls hoists its entry wrapper's
+        # return to the block exit. The local routines still return to BL.
+        returns = [i for i, insn in enumerate(proof) if bytes(insn.data) == ret]
+        if (not returns or rtargets.get(returns[0]) != ("b", exit)
+                or any(i >= len(rind) or bytes(rind[i].data) != ret for i in returns[1:])):
+            raise Check("an AArch64 block with local calls must redirect only its entry routine's ret")
     for i in range(exit):
         p, r = proof[i], rind[i]
         if i in ptargets or i in rtargets:
@@ -635,11 +642,6 @@ OPERAND = re.compile(r'\b(?:out|inout|lateout|inlateout)\("(\w+)"\)')
 # its block need not declare them. `clobbers` fails once one is declared or
 # named in the block, so that this list stays exact.
 LOOSE = {
-    ("aarch64", "bignum_demont", "X12"),
-    ("aarch64", "bignum_demont", "X13"),
-    ("aarch64", "bignum_demont_p384", "X11"),
-    ("aarch64", "bignum_demont_p384", "X12"),
-    ("aarch64", "bignum_madd_n25519", "X17"),
 }
 
 

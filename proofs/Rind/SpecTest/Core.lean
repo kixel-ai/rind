@@ -266,9 +266,6 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun arr => bytes arr.val) (core.array.from_fn width (mapState (fun (u : Usize) => u.val) 2) y8)
   | "core.num.U32.swap_bytes" => encode (fun u => number u.val) (core.num.U32.swap_bytes x32)
   | "core.num.U32.count_ones" => encode (fun u => number u.val) (core.num.U32.count_ones x32)
-  | "core.num.niche_types.NonZeroU32Inner.Insts.CoreCloneClone.clone" =>
-    encode (fun u => number u.val) (core.num.niche_types.NonZeroU32Inner.Insts.CoreCloneClone.clone
-      (if x32 == 0#u32 then 1#u32 else x32))
   | "core.num.nonzero.NonZero.get" =>
     encode (fun u => number u.val) (core.num.nonzero.NonZero.get
       () (if x32 == 0#u32 then 1#u32 else x32))

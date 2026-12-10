@@ -237,13 +237,14 @@ impl Algorithm for XWing {
         xwing::DecapKey::from_seed(seed)
     }
 
-    fn public_key(_: Internal, key: &Self::DecapKey) -> Self::EncapKey {
+    fn public_key(_: Internal, key: &mut Self::DecapKey) -> Self::EncapKey {
         key.encapsulation_key()
     }
 
     fn decapsulate(
         _: Internal,
         key: &Self::DecapKey,
+        _: &Self::EncapKey,
         ciphertext: &Self::Ciphertext,
     ) -> Self::SharedSecret {
         key.decaps(ciphertext)
@@ -497,8 +498,10 @@ def high.kem.XWing.parse_ciphertext (bytes : Slice U8) : Result (Option mid.xwin
   shared_secret_as_ref s := ok s
   generate := high.kem.XWing.generate M
   from_seed := high.kem.XWing.from_seed M
-  public_key := high.kem.XWing.public_key M
-  decapsulate := high.kem.XWing.decapsulate M
+  public_key key := do
+    let ek ← high.kem.XWing.public_key M key
+    ok (ek, key)
+  decapsulate key _ := high.kem.XWing.decapsulate M key
   parse_encapsulation_key := high.kem.XWing.parse_encapsulation_key M
   encapsulation_key_bytes := high.kem.XWing.encapsulation_key_bytes M
   encapsulate := high.kem.XWing.encapsulate M

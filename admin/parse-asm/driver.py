@@ -574,6 +574,7 @@ class RustDriver:
         hoist=None,
         several_exits=False,
         abi_args=None,
+        extra_clobbers=(),
     ):
         self.macro_pass.emit_rust_function(name, rust_decl)
         self.formatter.emit_rust_function(
@@ -587,6 +588,7 @@ class RustDriver:
             hoist=hoist,
             several_exits=several_exits,
             abi_args=abi_args,
+            extra_clobbers=extra_clobbers,
         )
 
     def add_const_symbol(self, sym, shared=False, same_as=None):
@@ -675,6 +677,7 @@ class RustFormatter(Dispatcher):
         hoist=None,
         several_exits=False,
         abi_args=None,
+        extra_clobbers=(),
     ):
         # A function with several exits runs to the end of its input: each
         # `ret` branches to one label there, where rustc's epilogue follows.
@@ -689,6 +692,7 @@ class RustFormatter(Dispatcher):
             assertions,
             func_attrs,
             several_exits,
+            extra_clobbers,
         )
 
     def set_att_syntax(self, att_syntax):
@@ -911,7 +915,9 @@ use crate::low::macros::*;
                     assertions,
                     func_attrs,
                     several_exits,
+                    extra_clobbers,
                 ) = defn
+                self.function_state.clobbers.update(extra_clobbers)
                 self.function_state.parameter_map = parameter_map
                 self.function_state.return_map = return_map
                 self.function_state.rust_decl = rust_decl
