@@ -30,7 +30,7 @@ Four children joined on 2026-11-18, with the maintainer (/quest-plan), after a s
 - tests of the Lean specs against vectors and against rind;
 - the removal of dudect, which adds noise and no signal.
 
-[A one-off timing test on real Zen 5 and Zen 5c silicon](/quest/m2/confidence/ct-timing-zen5.md) joined on 2026-12-05 (contributor, /quest-plan), with a maintainer decision pending on whether it reopens that removal.
+[A one-off timing test on real Zen 5 and Zen 5c silicon](/quest/m2/confidence/ct-timing-zen5.md) joined on 2026-12-05 (contributor, /quest-plan); the maintainer confirmed it on 2026-12-09: one run by hand plus an ad hoc `admin/timing dudect` harness, with no workflow job.
 
 Three proof-trust children joined on 2026-12-04 (maintainer, `/quest-plan`), ahead of the correctness blog post:
 - independent external Lean kernel checking (`nanoda_bin` and `con-ron`, bundled in Lean 4.36.0) beside `admin/kernel-replay.lean`;

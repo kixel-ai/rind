@@ -10,7 +10,7 @@ Non-goals: weakening release-gate soundness, moving async `main` runs off hosted
 
 Decided 2026-12-07 (maintainer, `/quest-plan`):
 
-- ✅ Update this quest (in `m0`, closing [kixel-ai/rind#1595](https://github.com/kixel-ai/rind/issues/1595)) to own the `--fast` Lean driver, Charon/Aeneas deduplication, and hosted `.olean`/translation caching, with `bytes`/`hol_axioms` caching in a separate quest ([bytes-hol-axioms-cache](/quest/m0/proof-speed/bytes-hol-axioms-cache.md)) (rejected: keeping `prove-lean-time-limit.md` untouched and adding a separate Lean caching quest; folding `bytes` caching into this quest).
+- ✅ Update this quest (in `m0`, closing [kixel-ai/rind#1595](https://github.com/kixel-ai/rind/issues/1595)) to own the `--fast` Lean driver, Charon/Aeneas deduplication, and hosted `.olean`/translation caching, with `bytes`/`hol_axioms` caching in a separate quest (bytes-hol-axioms-cache) (rejected: keeping `prove-lean-time-limit.md` untouched and adding a separate Lean caching quest; folding `bytes` caching into this quest).
 - ✅ Keep bare `admin/prove` strict by default (running `admin/kernel-replay.lean`, future external Rust kernels `nanoda_bin`/`con-ron`, and full checks) and add `--fast` for `prove.yml`'s `push` (and future 6-hour batch) mode and local developer iteration, skipping `kernel-replay` and external Rust kernels while reusing cached `.olean`s and `~/.cache/rind/translations` (Aeneas and `dalek`) (rejected: making bare `admin/prove` fast by default with `--strict`; keeping `kernel-replay` in the fast driver).
 - ✅ Keep async `main` pushes and scheduled runs on hosted `ubuntu-24.04`, while `release-checks.yml` runs on self-hosted `public` runners per [speed](/quest/m0/release-checks/speed.md) (rejected: moving async `prove.yml` pushes onto self-hosted agent/queue hosts).
 
@@ -43,7 +43,6 @@ Approach:
 ## Related
 
 - [proof-speed](/quest/m0/proof-speed/README.md) - overarching proof speedup epic
-- [bytes-hol-axioms-cache](/quest/m0/proof-speed/bytes-hol-axioms-cache.md) - hosted caching for `bytes` / `hol_axioms`
 - [external-lean-kernels](/quest/m2/confidence/external-lean-kernels.md) - runs `nanoda_bin` and `con-ron` alongside `kernel-replay` in strict mode only
 - [release-checks](/quest/m0/release-checks/README.md) - self-hosted release verification suite
 - [one-nightly](/quest/m0/nightly-green/one-nightly.md) - folds `prove` into the unified scheduled batch

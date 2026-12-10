@@ -280,6 +280,8 @@ elif mode == "markdown-table":
         js = json.load(open(f))
         data.append(js)
 
+    # Windows would otherwise end each line with CRLF.
+    sys.stdout.reconfigure(newline="\n")
     print("# x86-64 CPU compatibility")
     print()
     print(

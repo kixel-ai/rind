@@ -26,3 +26,4 @@ Every axiom in `proofs/Rind/Aarch64/` that cites a HOL Light theorem is generate
 ## Required
 
 - [x86_64's HOL Light axioms are generated](/quest/m4/verified/axiom-generation/x86_64.md) - its `admin/hol-axioms` readers for `wordlist_from_memory`, slices, and nested arrays
+- [Split asserting slice wrappers into unchecked routines for axiom generation](/quest/m4/verified/axiom-generation/asserting-slice-wrappers.md) - splits asserting slice wrappers across architectures and adds cross-slice length hypotheses before this quest generates aarch64's blocked slice axioms

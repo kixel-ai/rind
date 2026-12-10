@@ -20,6 +20,12 @@ verified-garbage's FIPS 204 spec (`proofs/verified-garbage/VerifiedGarbage/Spec/
 - **Verification** (`MlDsaVerify.lean`, `MlDsaVerifyFips.lean`, `MlDsaApi.lean`) proves agreement for any bounds within which ExpandA and SampleInBall finish. Add the `⦃ ⦄div` half: rind never fails beyond its specified errors, and if it returns after sampling, some bounds make the spec finish with the same verdict. `expand_a_dspec` (`MlDsaExpand.lean`) and `sample_in_ball_dspec` (`MlDsaBall.lean`) already give the loop halves through `loop_dspec`. Prove separately the inputs rind refuses before sampling, such as a `z` out of range: the spec refuses each of them for every bounds within which it finishes, even though it samples first. Where no bounds suffice, the cache may never be built, so this half needs a `⦃ ⦄div` form of `Kept`, which [reuse-cache-model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) proves. Until that lands, take that form as a hypothesis, and keep the cache in the verify entries' note.
 - Re-pin both targets' `Axioms.lean`. Update the `verified.toml` header comment that says every ML-DSA entry takes a `?`, plus `proofs/README.md` and `ALGORITHMS.md`. Then run `admin/bench-report render`.
 
+## Hosts
+
+- linux - `admin/prove lean` translates the Rust with Charon and Aeneas from the `prove` nix dev shell, which Windows lacks, so the proofs cannot be built there
+- macos - aarch64 macOS translates and builds the Lean proofs (`proofs/README.md`), but its full `admin/prove lean` exits nonzero for the x86_64 intrinsic vectors it cannot run, so build the touched modules there and leave the full run to Linux
+
 ## Related
 
 - [ReuseCache has a quote-checked hand model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) - the other half of ML-DSA verification's `?`
+- [A native Windows host runs the Lean proof chain](/quest/m0/windows-prove-lean.md) - when it lands, delete this quest's `## Hosts`, a stopgap

@@ -6,9 +6,9 @@ Once, on real hardware, a statistical timing test measures rind's AVX-512, VAES,
 
 ## Plan
 
-Decided 2026-12-05 (contributor steelhead99x, /quest-plan; no maintainer has confirmed it yet, so treat it as a proposal until this plan merges): ✅ plan it in m2/confidence (rejected: m2/verified-garbage, whose [leakage contracts](/quest/m2/verified-garbage/leakage-contracts.md) replace trace harnesses with proofs instead of measuring hardware; drop).
+Decided 2026-12-05 (contributor steelhead99x, /quest-plan; the maintainer confirmed it on 2026-12-09, below): ✅ plan it in m2/confidence (rejected: m2/verified-garbage, whose [leakage contracts](/quest/m2/verified-garbage/leakage-contracts.md) replace trace harnesses with proofs instead of measuring hardware; drop).
 
-This reopens a maintainer decision, so it waits for one. On 2026-11-18 the maintainer removed dudect ([kixel-ai/rind#915](https://github.com/kixel-ai/rind/pull/915), "dudect is removed; Marvin stays"; this epic's README calls it "noise and no signal"). The reasons given:
+This reopens a maintainer decision, which the 2026-12-09 decision below settles. On 2026-11-18 the maintainer removed dudect ([kixel-ai/rind#915](https://github.com/kixel-ai/rind/pull/915), "dudect is removed; Marvin stays"; this epic's README calls it "noise and no signal"). The reasons given:
 
 - it was statistical on shared GitHub runners, and no commit showed it finding anything;
 - ctgrind, BINSEC, `admin/ct-sde`, `admin/ct-qemu`, and `admin/ct-vartime` already check deterministically for the leaks rind's constant-time rule names.
@@ -39,18 +39,13 @@ Primitives. Only operations whose secret the API lets the test set, as before #9
 Deliverable, one PR:
 
 - the results (|t| per case per core type, with A/A controls) in a short section of AUDIT.md's timing-tests paragraph, plus TESTING.md's matching text;
-- if the maintainer picks it, the restored harness as an ad hoc `admin/timing dudect` subcommand with no workflow job.
+- the restored harness (from `227f8119d^`) as an ad hoc `admin/timing dudect` subcommand with no workflow job, so anyone can rerun it on a new CPU.
+
+Decided 2026-12-09 (maintainer, /quest-run): run once and keep the ad hoc harness (rejected: commit only the results; drop the quest). With no scheduled run, the noise that ended dudect in [kixel-ai/rind#915](https://github.com/kixel-ai/rind/pull/915) costs nothing.
 
 If a leak reproduces, report it privately through the repository's Security tab, as [SECURITY.md](/SECURITY.md) says, before anything public. Keep its details out of AUDIT.md, TESTING.md, quests, issues, and pull requests until the advisory is coordinated, and fix it through that advisory. A clean result is recorded as a clean result on this one CPU, not as a general guarantee.
 
 Recurrence: none. A rerun on another microarchitecture is a new quest, planned only if this run finds something or the maintainer asks for one.
-
-## Waiting
-
-- Maintainer: this quest reopens the 2026-11-18 decision to remove dudect ([kixel-ai/rind#915](https://github.com/kixel-ai/rind/pull/915)). That decision said what the removal gave up: "a measurement on real hardware, which could catch a timing effect outside those models". This quest runs dudect's t-test once, by hand, on dedicated Zen 5 and Zen 5c cores of a mobile Zen 5 laptop, with A/A controls. It never runs on shared runners. How far should it go?
-  - Run once and keep an ad hoc harness (Recommended) - restore the harness from `227f8119d^` as an `admin/timing dudect` subcommand with no workflow job, and record the results in AUDIT.md and TESTING.md. Anyone can rerun it on a new CPU. Without a scheduled run, the noise that ended dudect costs nothing.
-  - Run once and commit only the results - the harness stays in a branch or PR, and AUDIT.md records the run. This keeps #915's code removal intact, at the cost of a harder rerun.
-  - Drop the quest - #915's decision stands, and the trace checks remain rind's only constant-time evidence on x86_64.
 
 ## Related
 
