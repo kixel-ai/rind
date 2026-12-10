@@ -2,7 +2,7 @@
 
 ## Goal
 
-On the tiers rind already runs assembly for, each speedup the 2026-11-12 audit found that the fastest library does not have, or that rind's own structure hides, is taken or measured and refused: Ed25519 verification does about half the doublings, and an ML-DSA key expands once instead of on every call.
+On the tiers rind already runs assembly for, close the remaining measured gaps and hot-tier speedups (short-message AES-GCM, key setup, `aead::Key` dispatch, ML-KEM-768 keygen, 4-slice reused-key ECDSA, P-521 `shrd`-free folds, Argon2id prefetching, and Zen 5 / Apple silicon regressions), shipping improvements that hold up at the caller or recording the measured reason to stop. (Earlier 2026-11-12 and 2026-11-28 items such as Ed25519 half-size scalars, ML-DSA expand-once, and VAES CTR/CBC have already landed.)
 
 The [private-key operation measurements](/benchmarks/private-key-operations.md) cover RSA key generation and SLH-DSA signing. The [end-to-end MoQ profile](https://github.com/kixel-ai/rind/pull/1244) measured packet protection and connection authorization. Ship improvements that hold up at the caller or record the measured reason to stop.
 

@@ -4,7 +4,7 @@
 
 Nothing rind publishes ships until `release-checks.yml` passes on the exact commit that ships: `main -> stable` promotions and backports on `stable`'s merge queue, stock `release-plz` releases on `stable` (taking the bump-only fast path once `stable` is verified), and direct cuts on the commit they publish. The release checks are rind's nightly suites less interop and the weekly and signal-only ones, run on our runners and on native hardware instead of emulation, and aimed at about 20 minutes.
 
-Once every child lands, this epic closes immediately (so `quest/m0/` does not block the first live promotions into `stable`) and files a post-cutover follow-up issue (tracked outside `m0`) to measure the release checks' wall time across the first three live release candidates against the 20-minute aim with each leg's time.
+Once every child lands, this epic closes immediately (so `quest/m0/` does not block the first live promotions into `stable`) and adds a post-cutover follow-up quest (outside `m0`) to measure the release checks' wall time across the first three live release candidates against the 20-minute aim with each leg's time.
 
 Non-goals: a hard time limit on the release checks; gating anything on the scheduled batches, which stay signal ([nightly-green](/quest/m0/nightly-green/README.md)); holding `quest/m0/` open for post-cutover release measurements.
 
@@ -20,4 +20,5 @@ Decided 2026-12-01 and 2026-12-02 by the maintainer (cross-repo release model in
 ## Related
 
 - [nightly-green](/quest/m0/nightly-green/README.md) - the scheduled batches, signal only, plus `main -> stable` Promotion PR refresh
-- [merge-gate-batching](/quest/m0/ci-speed/merge-gate-batching.md) - the `main` queue's own fast gate
+- [ci-speed](/quest/m1/ci-speed.md) - measures the `main` queue's fast gate
+- [release-checks-speed](/quest/m1/release-checks-speed.md) - self-hosted runner sharding and ~20-minute aim (moved to m1 while waiting on dotfiles Windows runner)
