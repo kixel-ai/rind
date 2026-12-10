@@ -2857,10 +2857,12 @@ but Wycheproof holds such a key to (`Accepted`); `from_bytes_mitigated_fips`,
 that `DecapKey::from_bytes_mitigated`, the input check alone that the FIPS
 module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does; and
 `decaps_parsed_fips`, that `decaps_mitigated` of the key either returns is
-FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions check
+FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. `from_bytes_mitigated` checks
 `H(ek)` before sampling the matrix, returning `None` on a bad hash
-unconditionally, returning the decoded key when `SampleNTT` finishes on every
-matrix input, and diverging without failing or panicking otherwise.
+unconditionally; `parse_mitigated` runs its two modulus checks first and then
+calls `from_bytes_mitigated`, returning `Err(MismatchedPublicKey)` on a bad
+hash before sampling. Both return the decoded key when `SampleNTT` finishes on
+every matrix input, and diverge without failing or panicking otherwise.
 `encode_spec` states that `DecapKey::encode`, which `as_bytes` runs, writes
 `dkPKE ‖ ek ‖ H(ek) ‖ z`. Key generation and decapsulation, which
 `DecapKey::decode` serves, are here too, on every CPU whose check for VG's
@@ -2961,8 +2963,8 @@ without the SHA-3 instructions. The translated VG selector returns no
 encapsulation token when `HaveSha3::check` finds none, so both key parsing
 and encapsulation use the rind arithmetic proved in `MlKemKem.lean`, as
 do key generation and decapsulation, with `MlKemApi.lean`'s key accessors.
-The three axiom-pinned theorems cover the public paths timed by X-Wing's
-benchmarks. Key generation also builds the cached public key. Encapsulation
+The five axiom-pinned theorems cover key generation, seed import, public-key
+parsing, encapsulation, and decapsulation. Key generation also builds the cached public key. Encapsulation
 exports and reparses the public key, including the ML-KEM modulus check.
 Decapsulation exports and reparses the ciphertext and covers implicit
 rejection and small-order X25519 shares. Key generation, seed import, and

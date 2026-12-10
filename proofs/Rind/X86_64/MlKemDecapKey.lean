@@ -675,9 +675,7 @@ reaches its bound, rind's arithmetic computes the key, with its decoded form,
 given that `SampleNTT` finishes on each of the matrix's inputs. -/
 theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
     (P : Params ps X) (hP : IsSet ps P)
-    (hvk : ∃ o, mid.mlkem.vg_key_pair P = ok o) (seed : Std.Array U8 64#usize)
-    (hHvg : ∀ vg, mid.mlkem.vg_key_pair P = ok (some vg) → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-      Halts ((kgG ps (seedD seed)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) :
+    (hvk : ∃ o, mid.mlkem.vg_key_pair P = ok o) (seed : Std.Array U8 64#usize) :
     ((∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts ((kgG ps (seedD seed)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
       mid.mlkem.DecapKey.keygen_mitigated P seed ⦃ key =>
@@ -741,7 +739,7 @@ theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
           apply toVec_congr
           rw [Std.Array.from_val, hzv, hs, Std.Array.val_to_slice]
           simp [sub, List.take_of_length_le, hsl]
-        step with (kpke_keygen_fips hv h _ h8x P hP _).1 (by rw [hd]; exact hHvg vg hvg) as ⟨ek, dk, hek, hdk, hk⟩
+        step with (kpke_keygen_fips hv h _ h8x P hP _).1 (by rw [hd]; exact hH) as ⟨ek, dk, hek, hdk, hk⟩
         rw [hd] at hek hdk
         refine ⟨hek, ?_, EkHolds.has hk⟩
         apply Vector.toList_inj.mp
@@ -897,11 +895,7 @@ exactly when `SampleNTT` finishes on each matrix input and diverging otherwise
 without failing or panicking. -/
 theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (hvk : ∃ o, mid.mlkem.vg_key_pair P = ok o) (key : DecapKey ps X)
-    (hd : key.ek_pke.decoded = none)
-    (hHvg : ∀ vg, mid.mlkem.vg_key_pair P = ok (some vg) → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-      Halts (slice (dkEk ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)) (384 * k ps) 32 ‖
-        #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
-    (c : CtBytes ps) :
+    (hd : key.ek_pke.decoded = none) (c : CtBytes ps) :
     ((∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice (dkEk ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)) (384 * k ps) 32 ‖
           #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
@@ -940,7 +934,7 @@ theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
       step with vg_mlkem768_decaps_spec vg _ _ as ⟨o1, ho1⟩
       simp only [mid.mlkem.vg_ran, bind_ok]
       cases o1 with
-      | none => exact (decode_decaps_fips hv h _ h8x P hP key dk hdk c).1 (hHvg vg hvg)
+      | none => exact (decode_decaps_fips hv h _ h8x P hP key dk hdk c).1 hH
       | some kk =>
         obtain ⟨iters, hi⟩ := ho1
         have hdkv : vgBytes (Std.Array.from (n := 2400#usize) sl.val hl) =
@@ -981,11 +975,7 @@ theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : T
     -- BEGIN x86_64
     (h8x : key.ek_pke.decoded = none → Probes8x (k ps))
     -- END x86_64
-    (D : 𝔹 (768 * k ps + 96)) (hk : Decaps.KeyCheck ps D = true) (hkey : DkHolds ps key D)
-    (hHvg : key.ek_pke.decoded = none → ∀ vg, mid.mlkem.vg_key_pair P = ok (some vg) →
-      ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
-    (c : CtBytes ps) :
+    (D : 𝔹 (768 * k ps + 96)) (hk : Decaps.KeyCheck ps D = true) (hkey : DkHolds ps key D) (c : CtBytes ps) :
     ((key.ek_pke.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
       mid.mlkem.DecapKey.decaps_mitigated P key c ⦃ k =>
@@ -1007,8 +997,7 @@ theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : T
         -- BEGIN x86_64
         have h8x := h8x hd
         -- END x86_64
-        exact (decaps_undecoded_fips hv h ps h8x P hP (hvk hd) key hd
-          (fun vg hvg => by rw [hkey.bytes]; exact hHvg hd vg hvg) c).1 (by rw [hkey.bytes]; exact hH hd)
+        exact (decaps_undecoded_fips hv h ps h8x P hP (hvk hd) key hd c).1 (by rw [hkey.bytes]; exact hH hd)
     apply WP.spec_mono hint
     intro k hk'
     unfold Decaps
@@ -1019,8 +1008,7 @@ theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : T
     -- BEGIN x86_64
     have h8x := h8x hd
     -- END x86_64
-    exact (decaps_undecoded_fips hv h ps h8x P hP (hvk hd) key hd
-      (fun vg hvg' => by rw [hkey.bytes]; exact hHvg hd vg hvg') c).2 hvg (by rw [hkey.bytes]; exact hn)
+    exact (decaps_undecoded_fips hv h ps h8x P hP (hvk hd) key hd c).2 hvg (by rw [hkey.bytes]; exact hn)
 
 end MlKemDecapKey
 

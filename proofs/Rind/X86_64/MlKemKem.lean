@@ -611,11 +611,7 @@ exactly when `SampleNTT` finishes on each matrix input and diverging otherwise
 without failing or panicking. -/
 theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
     (hvc : VgEncapsChecks ps) {X : Type} (P : Params ps X) (hP : IsSet ps P) (ek : EncapKey ps X)
-    (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek E)
-    (hHvg : ek.decoded = none → ∀ vg, mid.mlkem.vg_encaps P = ok (some vg) →
-      ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (slice E (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
-    (m : mid.mlkem.Message) :
+    (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek E) (m : mid.mlkem.Message) :
     ((ek.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice E (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
       mid.mlkem.EncapKey.encaps_mitigated P ek m ⦃ r =>
@@ -671,7 +667,7 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
         | none =>
           simp only [hP.ek.clone, bind_ok]
           subst hE
-          step with (decoded_new_spec hv h _ h8x P hP ek.bytes).1 (hHvg hd vg hvg) as ⟨D, hD⟩
+          step with (decoded_new_spec hv h _ h8x P hP ek.bytes).1 (hH hd) as ⟨D, hD⟩
           simp only [decoded_clone _ P hP, bind_ok]
           step with encap_key_new_spec h _ P hP ek.bytes _ as ⟨ek', hb', hh', hs', hd'⟩
           exact encaps_rind_fips hv h _ P hP ek' _ (h_eq _ _ _ (by rw [toVec_toList]; exact hh')) _ hD m

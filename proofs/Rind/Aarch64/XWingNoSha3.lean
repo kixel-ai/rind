@@ -114,16 +114,14 @@ private theorem keygen_holds (h3 : RunsSha3) (seed : Std.Array U8 64#usize) (hH 
     XWing.KeygenHolds mlkem DecapAs seed := by
   unfold XWing.KeygenHolds
   rw [← seedD_eq, ← seedZ_eq]
-  apply WP.spec_mono ((MlKemApi.keygen_internal_fips trivial h3 .ML_KEM_768 vgKeyPairChecks seed
-    (fun _ _ => hH)).1 hH)
+  apply WP.spec_mono ((MlKemApi.keygen_internal_fips trivial h3 .ML_KEM_768 vgKeyPairChecks seed).1 hH)
   intro key hk
   obtain ⟨hek, hc⟩ := keygen_dkEk .ML_KEM_768 (seedD seed) (seedZ seed)
   exact ⟨hk, hek, hc, keygen_parseHalts _ _ hH⟩
 
 private theorem keygen_div (h3 : RunsSha3) (seed : Std.Array U8 64#usize) (hH : ¬ KeygenHalts (seedD seed)) :
     mlkem.keygen_internal seed ⦃ _ => False ⦄div :=
-  (MlKemApi.keygen_internal_fips trivial h3 .ML_KEM_768 vgKeyPairChecks seed
-    (fun vg => by cases vg)).2 vgKeyPairNone hH
+  (MlKemApi.keygen_internal_fips trivial h3 .ML_KEM_768 vgKeyPairChecks seed).2 vgKeyPairNone hH
 
 private theorem expanded_keygen_holds (h3 : RunsSha3) (sk : 𝔹 32)
     (hH : KeygenHalts (slice (expanded sk) 0 32)) (seed : Std.Array U8 64#usize)
@@ -183,8 +181,7 @@ private theorem from_bytes_div (h : Runs) (h3 : RunsSha3) (hvg : NoVgEncaps .ML_
 private theorem encaps_holds (h3 : RunsSha3) (hvg : NoVgEncaps .ML_KEM_768) (E : 𝔹 1184) (m : mid.mlkem.Message) :
     XWing.EncapsHolds mlkem EkAs E m := by
   intro ek ⟨he, hH⟩
-  apply WP.spec_mono ((MlKemApi.encaps_internal_fips trivial h3 .ML_KEM_768 hvg.checks ek E he
-    (fun _ _ _ => hH) m).1 (fun _ => hH))
+  apply WP.spec_mono ((MlKemApi.encaps_internal_fips trivial h3 .ML_KEM_768 hvg.checks ek E he m).1 (fun _ => hH))
   rintro ⟨ss, c⟩ ⟨hss, hc⟩
   refine ⟨hss, ?_⟩
   apply WP.spec_mono (MlKemApi.ciphertext_as_ref_spec .ML_KEM_768 c)
@@ -209,8 +206,7 @@ private theorem decaps_holds (h : Runs) (h3 : RunsSha3) :
   rw [MlKemApi.params_decaps]
   rw [← hE] at hH
   apply WP.spec_mono ((MlKemDecapKey.decaps_parsed_fips trivial h3 .ML_KEM_768 _ (base_set .ML_KEM_768) dk
-    (fun _ => MlKemApi.vg_key_pair_checks .ML_KEM_768 vgKeyPairChecks) D hk hd
-    (fun _ _ _ => hH) c).1 (fun _ => hH))
+    (fun _ => MlKemApi.vg_key_pair_checks .ML_KEM_768 vgKeyPairChecks) D hk hd c).1 (fun _ => hH))
   intro ss hss
   change toVec 1088 c.val c.property = C at hc
   subst hc
