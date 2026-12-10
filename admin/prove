@@ -1726,8 +1726,9 @@ routine_layout() {
 # to save the entry on hosted runners, which have no artifact cache.
 hol_axioms() {
     local dir=$out/hol-axioms root=$PWD system key
-    # The generator cites upstream's proof files, so the fork may change only
-    # those its RIND.md lists, which the generator refuses to cite.
+    # The generator cites upstream's proof files, and the fork's where its
+    # RIND.md lists them, which `hol_light_fork` checks, so the fork may
+    # change only those.
     fork_unchanged thirdparty/s2n-bignum s2n-bignum || return
     rm -rf "$dir"
     mkdir -p "$dir/generated"

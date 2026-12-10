@@ -169,4 +169,29 @@ def ExProjective (P : EdPoint) (q : List U64) : Prop :=
     (wordsNat ((q.drop 12).take 4) * wordsNat ((q.drop 8).take 4) : Int) ≡
       wordsNat (q.take 4) * wordsNat ((q.drop 4).take 4) [ZMOD p25519]
 
+/-- HOL Light's `projective (integer_mod_ring p_25519) P (&X, &Y, &Z)`, which
+s2n-bignum's `edwards25519_projective P (X, Y, Z)` is: `P`'s coordinates and
+`X`, `Y`, `Z` are in [0, p), `Z` is not zero, and `X / Z` and `Y / Z` are
+`P`'s x and y in the integers mod p, whose `ring_div` by a nonzero element
+below the prime p is the product with `ZMod`'s inverse,
+https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/exprojective.ml#L40
+and
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epdouble.ml#L1340 -/
+def edProjectiveXyz (P : EdPoint) (q : Nat × Nat × Nat) : Prop :=
+  0 ≤ P.1 ∧ P.1 < p25519 ∧ 0 ≤ P.2 ∧ P.2 < p25519 ∧
+    q.1 < p25519 ∧ q.2.1 < p25519 ∧ q.2.2 < p25519 ∧ q.2.2 ≠ 0 ∧
+    (((q.1 : ZMod p25519) * (q.2.2 : ZMod p25519)⁻¹).val : Int) = P.1 ∧
+    (((q.2.1 : ZMod p25519) * (q.2.2 : ZMod p25519)⁻¹).val : Int) = P.2
+
+/-- HOL Light's `exprojective (integer_mod_ring p_25519) P (&X, &Y, &Z, &W)`,
+which s2n-bignum's `edwards25519_exprojective P (X, Y, Z, W)` is:
+`edProjectiveXyz` of `(X, Y, Z)`, with `W` in [0, p) and `W / Z` the product
+of `P`'s coordinates in the integers mod p,
+https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/exprojective.ml#L16
+and
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epadd.ml#L1664 -/
+def edExprojectiveXyzw (P : EdPoint) (q : Nat × Nat × Nat × Nat) : Prop :=
+  edProjectiveXyz P (q.1, q.2.1, q.2.2.1) ∧ q.2.2.2 < p25519 ∧
+    (((q.2.2.2 : ZMod p25519) * (q.2.2.1 : ZMod p25519)⁻¹).val : Int) = (((P.1 * P.2 : Int) : ZMod p25519).val : Int)
+
 end rind.spec
