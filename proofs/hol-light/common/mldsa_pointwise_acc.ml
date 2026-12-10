@@ -18,6 +18,19 @@
    stored output block's value to a variable, which it substitutes back after
    the last step, so the rest of the proof sees the terms upstream's does. *)
 
+(* Prints the seconds since the last lap, so the log shows which phase of a
+   proof its time goes to; what a proof's total adds beyond its laps is the
+   replay of its tactics' justifications. *)
+let mldsa_acc_clock = ref 0.0;;
+
+let mldsa_acc_lap phase =
+  let now = Unix.gettimeofday () in
+  if phase <> "" then Printf.printf "  %s: %.0f s
+%!" phase (now -. !mldsa_acc_clock);
+  mldsa_acc_clock := now;;
+
+let MLDSA_ACC_TIME_TAC phase : tactic = fun g -> mldsa_acc_lap phase; ALL_TAC g;;
+
 (* `read (memory :> bytesN addr) s = v` to (addr, v); fails on any other. *)
 let mldsa_acc_memory_read tm =
   let l,v = dest_eq tm in
@@ -72,6 +85,7 @@ let MLDSA_ACC_EXPAND_STORES_TAC =
    steps each starting after `prologue` steps, `inputs` the pointers to the
    blocks the loop reads and `output` the one to those it writes. *)
 let MLDSA_ACC_STEPS_TAC step prologue body inputs output steps =
+  MLDSA_ACC_TIME_TAC "" THEN
   MAP_EVERY (fun n ->
     step n THEN
     (if n > prologue && (n - prologue) mod body = 0 then
@@ -80,4 +94,5 @@ let MLDSA_ACC_STEPS_TAC step prologue body inputs output steps =
        MLDSA_ACC_ABBREV_STORES_TAC output
      else ALL_TAC))
     (1--steps) THEN
-  MLDSA_ACC_EXPAND_STORES_TAC;;
+  MLDSA_ACC_EXPAND_STORES_TAC THEN
+  MLDSA_ACC_TIME_TAC "stepping";;

@@ -337,6 +337,7 @@ let MLDSA_POINTWISE_ACC_L4_CORRECT = prove
   REPEAT(FIRST_X_ASSUM(STRIP_ASSUME_TAC o
     CONV_RULE(READ_MEMORY_SPLIT_CONV 3) o
     check (can (term_match [] `read qqq s1413:int256 = xxx`) o concl))) THEN
+  MLDSA_ACC_TIME_TAC "split" THEN
 
   CONV_TAC(TOP_DEPTH_CONV EXPAND_CASES_CONV) THEN
   CONV_TAC(DEPTH_CONV NUM_MULT_CONV THENC DEPTH_CONV NUM_ADD_CONV) THEN
@@ -347,6 +348,8 @@ let MLDSA_POINTWISE_ACC_L4_CORRECT = prove
   REWRITE_TAC[USHR32_SUBWORD; DUP32_SUBWORD] THEN
   REWRITE_TAC[Q_MUL_COMM; GSYM mldsa_pointwise_montred] THEN
   REWRITE_TAC[WORD_JOIN_SUBWORD] THEN
+
+  MLDSA_ACC_TIME_TAC "simplified" THEN
 
   W(fun (asl,w) ->
     let lfn = PROCESS_BOUND_ASSUMPTIONS
@@ -368,6 +371,7 @@ let MLDSA_POINTWISE_ACC_L4_CORRECT = prove
               if aconv (concl a'') bt then a'' else failwith ""
           with Failure _ -> failwith "") asl in
       MP th (CONJ (prove_bound ante_x) (prove_bound ante_y))) in
+    mldsa_acc_lap "ival_mul_thms";
     (* Extract 256 coefficient pairs from the goal conjunction *)
     let rec pair_up = function
       | a :: b :: rest -> mk_conj(a,b) :: pair_up rest
@@ -398,4 +402,5 @@ let MLDSA_POINTWISE_ACC_L4_CORRECT = prove
       if sgs <> [] then failwith ("prove_pair " ^ string_of_int idx)
       else just null_inst [] in
     let all_thms = map2 prove_pair (0--255) pairs in
+    mldsa_acc_lap "prove_pair";
     ACCEPT_TAC(end_itlist CONJ all_thms)));;
