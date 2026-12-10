@@ -41,8 +41,8 @@ out = [
 ]
 
 # Each table is its own constant, which Aeneas translates to its own Lean
-# definition: the whole comb as one literal exceeds the recursion depth
-# `admin/prove` gives Aeneas's Lean.
+# definition: the whole comb as one literal exceeded Aeneas's default
+# recursion depth.
 # See UPSTREAM.md, "Lean cannot compile P-384's comb as one literal".
 base = (GX, GY)
 for j in range(TABLES):

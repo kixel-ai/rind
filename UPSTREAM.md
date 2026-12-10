@@ -356,7 +356,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### Lean cannot compile P-384's comb as one literal
 
-- **Breaks:** the Aeneas translation of P-384's precomputed comb as one array literal exceeds the recursion depth `admin/prove` gives it.
+- **Breaks:** the Aeneas translation of P-384's precomputed comb as one array literal exceeded Aeneas's default recursion depth of 2048 when the split was made; it has not been tried at the 8192 `admin/prove` now passes.
 - **Workaround:** `admin/p384-precomp` emits each table as its own constant, which Aeneas translates to its own Lean definition.
 - **Reported:** no; not a bug: Aeneas's `-max-recdepth` raises the limit, which [p384-comb-recdepth](/quest/m2/p384-comb-recdepth.md) tries.
 - **Goes when:** a limit that does not slow the build compiles the comb as one literal, or rind keeps the split as a deliberate choice.
@@ -391,7 +391,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Breaks:** run natively in cross's `i686-linux-android` container, rind's test binaries die of `SIGSYS` before the first test: cross's seccomp profile for 32-bit Android names no architectures, so it admits only the host's x86_64 system calls.
 - **Workaround:** `Cross.toml` leaves that target on cross's qemu runner, whose Atom N270 model serves the portable backend.
 - **Reported:** [cross-rs/cross#1826](https://github.com/cross-rs/cross/issues/1826).
-- **Goes when:** the image runs i686 binaries natively, as its x86_64 one does. Pre-seeding cross's profile with the 32-bit architectures already does, which [android-i686-native](/quest/m0/android-i686-native.md) takes, as [speed](/quest/m0/release-checks/speed.md)'s native i686 leg.
+- **Goes when:** the image runs i686 binaries natively, as its x86_64 one does. Pre-seeding cross's profile with the 32-bit architectures already does, which [android-i686-native](/quest/m2/android-i686-native.md) takes, as [speed](/quest/m0/release-checks/speed.md)'s native i686 leg.
 
 ### Flutter's iOS simulator test run hangs when its log stream attaches late
 
