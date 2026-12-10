@@ -5,7 +5,7 @@ Each entry says what breaks, how to see it, the workaround and where it lives, w
 Each workaround's comment names its entry by heading, as [CONTRIBUTING.md](CONTRIBUTING.md#upstream) asks.
 
 rind's own bugs, deliberate choices, and plain version pins are not listed.
-"Reported" names an upstream issue rind filed or found; "no" means none is linked yet.
+"Reported" names an upstream issue rind filed or found; "no" means rind filed none, and says why when it was decided not to.
 
 ## Forks
 
@@ -125,7 +125,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Breaks:** valgrind's x86_64 guest keeps only MXCSR's rounding mode, so `stmxcsr` reads `0x1F80` after `ldmxcsr 0x1FBF`, and the `low::mcdt` tests that read back Intel's MXCSR mitigation fail. The guard itself still loads and restores MXCSR there.
 - **Reproduce:** `admin/ctgrind unit low::mcdt` fails `holds_and_restores` with `left: 8064, right: 8127`.
 - **Workaround:** `rind/src/low/mcdt.rs` ignores those two tests in `__ctgrind` builds; plain `cargo test` and x86-cpu.yml's SDE rows still run them.
-- **Reported:** no; valgrind's manual documents it as a limitation. The closest report is [KDE bug 491940](https://bugs.kde.org/show_bug.cgi?id=491940).
+- **Reported:** no; valgrind's manual lists "no exceptions" among its SSE2 limitations and says it ignores MXCSR modes it does not model. The closest report is [KDE bug 491940](https://bugs.kde.org/show_bug.cgi?id=491940).
 - **Goes when:** valgrind keeps MXCSR's other bits.
 
 ### Valgrind cannot run x86_64's newest extensions
@@ -356,10 +356,10 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### Lean cannot compile P-384's comb as one literal
 
-- **Breaks:** the Aeneas translation of P-384's precomputed comb as one array literal exceeds Lean's default `maxRecDepth`.
+- **Breaks:** the Aeneas translation of P-384's precomputed comb as one array literal exceeds the recursion depth `admin/prove` gives it.
 - **Workaround:** `admin/p384-precomp` emits each table as its own constant, which Aeneas translates to its own Lean definition.
-- **Reported:** no; not a bug: Aeneas's `-max-recdepth` raises the limit.
-- **Goes when:** [p384-comb-recdepth](/quest/m2/p384-comb-recdepth.md) raises the limit and emits the comb as one literal.
+- **Reported:** no; not a bug: Aeneas's `-max-recdepth` raises the limit, which [p384-comb-recdepth](/quest/m2/p384-comb-recdepth.md) tries.
+- **Goes when:** a limit that does not slow the build compiles the comb as one literal, or rind keeps the split as a deliberate choice.
 
 ### dmtcp_command fails a checkpoint that succeeds
 
@@ -391,7 +391,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Breaks:** run natively in cross's `i686-linux-android` container, rind's test binaries die of `SIGSYS` before the first test: cross's seccomp profile for 32-bit Android names no architectures, so it admits only the host's x86_64 system calls.
 - **Workaround:** `Cross.toml` leaves that target on cross's qemu runner, whose Atom N270 model serves the portable backend.
 - **Reported:** [cross-rs/cross#1826](https://github.com/cross-rs/cross/issues/1826).
-- **Goes when:** the image runs i686 binaries natively, as its x86_64 one does. Pre-seeding cross's profile with the 32-bit architectures already does, which [android-i686-native](/quest/m0/android-i686-native.md) takes.
+- **Goes when:** the image runs i686 binaries natively, as its x86_64 one does. Pre-seeding cross's profile with the 32-bit architectures already does, which [android-i686-native](/quest/m0/android-i686-native.md) takes, as [speed](/quest/m0/release-checks/speed.md)'s native i686 leg.
 
 ### Flutter's iOS simulator test run hangs when its log stream attaches late
 
@@ -479,7 +479,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reproduce:** run an unpatched `acvptool -json` on `thirdparty/acvp/ML-DSA-sigGen-FIPS204.json` through `rind-acvp`: the external groups' signatures differ from the expected ones.
 - **Workaround:** `flake.nix`'s `acvptool` forwards `externalMu` only for `signatureInterface: internal`, the convention aws-lc's module wrapper states. Found in [kixel-ai/rind#789](https://github.com/kixel-ai/rind/pull/789).
 - **Reported:** no; not aws-lc's bug, since NIST's prompt files leave the flag off external groups.
-- **Goes when:** [acvp-external-mu](/quest/m2/acvp-external-mu.md) strips the flag from external groups in `admin/sync-acvp`, so the flake builds `acvptool` unpatched.
+- **Goes when:** [acvp-external-mu](/quest/m2/acvp-external-mu.md) strips the flag from external groups' prompts, so the flake builds `acvptool` unpatched.
 
 ### Dependabot's Cargo lockfile updates skip its cooldown
 

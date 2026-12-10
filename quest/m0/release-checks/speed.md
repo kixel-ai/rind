@@ -66,7 +66,7 @@ Today the release checks' critical path is `i686-windows` at about two hours. Af
 
 - Every leg in the release checks takes a runner-class input (`runs-on`), so the same reusable suite runs on our classes from `release-checks.yml` and on GitHub-hosted runners from the scheduled batches, which public async work stays on (kixel-ai/dotfiles' runner-class epic).
 - Caching: build through `mbx` everywhere, as [queue-warm-target](/quest/m0/queue-warm-target.md) plans for the queue, with the remote cache the self-hosted classes share. Record each suite's task-cache key inputs in `quest.toml` so a candidate skips a leg whose inputs a batch already passed. A key covers more than files: the target, the test configuration (profile, features, `RIND_CPU_DISABLE_*` tier), and the runner capabilities the leg exercises, such as native versus emulated execution and the CPU features `admin/prove`'s `cosim` key already records (SHA extensions, AVX-512). So a hosted qemu pass never stands in for a native Pi leg, and an AVX-512 runner's pass never stands in for one without it. Pull Nix closures from the binary cache instead of building dev shells per job.
-- Android's x86_64 and i686 test binaries run under `cross`'s images today. Run them natively on the x86_64 `public` class against a bionic userspace (the NDK ships no runnable linker), as [aarch32-pi](/quest/m0/release-checks/aarch32-pi.md) plans for the arm ones, or move them to signal if that doesn't work.
+- Android's x86_64 and i686 test binaries run under `cross`'s images today. Run them natively on the x86_64 `public` class against a bionic userspace (the NDK ships no runnable linker), as [aarch32-pi](/quest/m0/release-checks/aarch32-pi.md) plans for the arm ones, or move them to signal if that doesn't work. x86_64's already run natively inside `cross`'s image, whose bionic userspace serves; [android-i686-native](/quest/m0/android-i686-native.md) does the same for i686.
 - `qemu (i686)` runs natively on the x86_64 runner, as `build.yml`'s comment says. It stays, renamed out of the `qemu` matrix if the emulated legs leave it.
 - `cosim` runs s2n-bignum's x86 simulator to check rind's additions against the real CPU. That is the check itself, not emulating a missing CPU, so it stays a keyed `prove` check behind the task cache.
 - Measure the release checks on a dispatch after each move and record the table's after column in the PR.
@@ -81,6 +81,7 @@ Today the release checks' critical path is `i686-windows` at about two hours. Af
 
 ## Related
 
+- [android-i686-native](/quest/m0/android-i686-native.md) - runs the i686 Android leg natively inside cross's image
 - [aarch32-pi](/quest/m0/release-checks/aarch32-pi.md) - the armv6, armv7 and Android ARM legs' native runner
 - [s390x-ibm](/quest/m0/release-checks/s390x-ibm.md) - the big-endian leg's native runner
 - [queue-warm-target](/quest/m0/queue-warm-target.md) - `mbx` in the queue's builds
