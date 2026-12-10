@@ -44,9 +44,9 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
     # GitHub's limit for a hosted job: prove's run may take 30 minutes for its
-    # keys and up to 180 for HOL Light x86_64, prove.yml's limits, after
+    # keys and up to 150 for HOL Light x86_64, prove.yml's limits, after
     # queueing for runners.
-    timeout-minutes: 240
+    timeout-minutes: 210
     permissions:
       contents: read
       # To read prove's runs.

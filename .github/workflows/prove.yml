@@ -271,16 +271,15 @@ jobs:
   # `admin/prove` checks a target's proofs four at a time on the runner's
   # four CPUs, slowest first, so a job takes its slowest proof plus the build.
   #
-  # aarch64's proofs took 3029 s and 3151 s on GitHub's runners, nearly all
-  # of it the ML-DSA multiply-accumulate block for l = 7 (2995 s and 3117 s),
-  # and its job 55 and 57 minutes with the build. The runners took up to 1.8
-  # times as long as one another on x86_64's proofs, so a slow runner takes
-  # about 100.
+  # aarch64's proofs took 2044 s on GitHub's runner, nearly all of it the
+  # ML-DSA multiply-accumulate block for l = 7 (2009 s), so the job ran 38
+  # minutes with the build. The runners took up to 1.8 times as long as one
+  # another on x86_64's proofs, so a slow runner takes about 70.
   hol-light-aarch64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -293,17 +292,17 @@ jobs:
           check: hol-light aarch64
           key: ${{ needs.keys.outputs.hol-light-aarch64 }}
 
-  # x86_64's proofs took 4100 s and 4487 s on GitHub's runners, nearly all of
-  # it the ML-DSA multiply-accumulate block for l = 7 (4052 s and 4436 s),
-  # after the fork's changed `mlkem_reduce` proof, which `admin/prove` runs
-  # first, and the build, so the job ran 77 and 83 minutes. At up to 1.8
-  # times as long, a slow runner takes about 150. Its largest proof held 13
-  # GiB of the runner's 16.
+  # x86_64's proofs took 3397 s on GitHub's runner, 2776 s of it the ML-DSA
+  # multiply-accumulate block for l = 7 and the rest the proofs queued behind
+  # the others, after the fork's changed proofs, which `admin/prove` runs
+  # first, and the build, so the job ran 66 minutes. At up to 1.8 times as
+  # long, a slow runner takes about 120. Its largest proof held 13 GiB of the
+  # runner's 16.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -316,10 +315,10 @@ jobs:
           check: hol-light x86_64
           key: ${{ needs.keys.outputs.hol-light-x86_64 }}
 
-  # armv7's proofs took 1338 s and 1851 s on GitHub's runners, bounded by
-  # the NEON X25519 (1089 s and 1465 s) and the proofs queued behind it, so
-  # the job ran 29 and 41 minutes. Its runs spread up to 1.65 times the
-  # median, so a slow runner takes about 60.
+  # armv7's proofs took 1216 s to 1851 s on GitHub's runners, bounded by the
+  # NEON X25519 (989 s to 1465 s) and the proofs queued behind it, so the job
+  # ran 27 to 41 minutes. Its runs spread up to 1.65 times the median, so a
+  # slow runner takes about 60.
   hol-light-armv7:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
