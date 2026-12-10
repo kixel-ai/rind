@@ -39,4 +39,3 @@ Approach:
 
 - [mldsa-pointwise-acc-tactics](/quest/m0/proof-speed/mldsa-pointwise-acc-tactics.md) - cuts the 60 to 76 minute single-proof floor left after parallelization
 - [prove-lean-time-limit](/quest/m0/nightly-green/prove-lean-time-limit.md) - adds `--fast` for Lean proofs and hosted caching
-- [hol-light-fork-dependents](/quest/m2/confidence/hol-light-fork-dependents.md) - rerunning fork-dependent s2n-bignum proofs
