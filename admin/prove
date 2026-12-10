@@ -2559,6 +2559,9 @@ check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
     'pub(crate) fn expand_message_xmd'
+check_quote ReuseCache items rind/src/low/generic/reuse_cache.rs 'const UNUSED' 'const USED_ONCE' \
+    'const BUILDING' 'const READY' 'pub(crate) struct ReuseCache<T> {' 'impl<T: Default> ReuseCache<T> {' \
+    'impl<T: Copy + Default> ReuseCache<T> {' 'impl<T: Copy + Default> Clone for ReuseCache<T> {'
 check_quote SumPasses items rind/src/mid/mod.rs 'pub(crate) const SUM_PASS' 'pub(crate) trait SumPass' \
     'pub(crate) fn sum_passes'
 check_quote FrostSort items rind/src/high/frost.rs 'enum SuiteId {' 'fn compare<G: Group>(' \

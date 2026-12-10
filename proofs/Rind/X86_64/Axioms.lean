@@ -178,13 +178,14 @@ ML-DSA's key generation, signing, expanded private key loading, and
 verification take the hypothesis `HasAvx2`, that the CPU has AVX2, so that
 each wrapper runs s2n-bignum's routine. Key generation rests on SHA-3's
 axioms and those routines' in `Rind.X86_64.MlDsaRoutines`, `Mcdt::enter`
-returning, and `IsSet`; its key pair API also on the entry guard and
-`ReuseCache::new` returning, and the `Params` impl's `keygen` (`IsKeygen`),
-which the macro `Rind.X86_64.MlDsaApi` quotes writes. The random draw
-`KeyPair::generate` expands is a hypothesis, outside the functional spec.
-Verification rests also on SHA-3's axioms, and takes as hypotheses, which no
-axiom states, that `ReuseCache::get_or_build` returns nothing or what its
-builder returns (`Kept`), that `ReuseCache::new`, the entry guard, and
+returning, and `IsSet`; its key pair API also on the entry guard returning,
+and the `Params` impl's `keygen` (`IsKeygen`), which the macro
+`Rind.X86_64.MlDsaApi` quotes writes. The random draw `KeyPair::generate`
+expands is a hypothesis, outside the functional spec. Verification rests
+also on SHA-3's axioms and on `Rind.ReuseCache`'s hand model of the key's
+expansion cache, takes a key whose cache owns its build (`Owned`), which
+loading the key establishes, and takes as hypotheses, which no axiom states,
+that the entry guard and
 `Mcdt::enter`, which sets the MXCSR mitigation, return, and what the
 parameter set's `Params` impl is (`IsSet`, `IsImpl`), a hand model of the
 macro `Rind.X86_64.MlDsaApi` quotes, which `admin/prove` fails on when the

@@ -8,7 +8,7 @@ Non-goals: `admin/prove hol-light`, `cosim`, `vg`, and `bytes` on Windows (HOL L
 
 ## Plan
 
-Why (maintainer, 2026-12-09, on [kixel-ai/rind#1722](https://github.com/kixel-ai/rind/pull/1722#issuecomment-7569770333)): a Windows session claimed [reuse-cache-model](/quest/m1/tls-pq-proofs/reuse-cache-model.md), could not build its Lean refactor, and released it. The Windows rule forbids routing such checks over SSH, so the checks get fixed to run here. That quest's `## Hosts` restriction is a stopgap until this lands and so is the one [kixel-ai/rind#1448](https://github.com/kixel-ai/rind/pull/1448) adds to [hypothesis-witnesses](/quest/m4/verified/hypothesis-witnesses.md) for the same reason: delete both when this lands. [mldsa-loops](/quest/m1/tls-pq-proofs/mldsa-loops.md)'s, which [kixel-ai/rind#1723](https://github.com/kixel-ai/rind/pull/1723) added after a Windows session released it too, is the same stopgap: delete it too.
+Why (maintainer, 2026-12-09, on [kixel-ai/rind#1722](https://github.com/kixel-ai/rind/pull/1722#issuecomment-7569770333)): a Windows session claimed the `ReuseCache` model quest, could not build its Lean refactor, and released it. The Windows rule forbids routing such checks over SSH, so the checks get fixed to run here. The `## Hosts` restriction [kixel-ai/rind#1448](https://github.com/kixel-ai/rind/pull/1448) adds to [hypothesis-witnesses](/quest/m4/verified/hypothesis-witnesses.md) for the same reason is a stopgap until this lands: delete it when this lands. [mldsa-loops](/quest/m1/tls-pq-proofs/mldsa-loops.md)'s, which [kixel-ai/rind#1723](https://github.com/kixel-ai/rind/pull/1723) added after a Windows session released it too, is the same stopgap: delete it too.
 
 What Windows lacks today (the `prove` shell in `flake.nix` supplies each on Linux and macOS):
 
@@ -30,7 +30,6 @@ Order: the Charon and Aeneas builds, including `dalek`'s, with the byte comparis
 
 ## Related
 
-- [ReuseCache has a quote-checked hand model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) - its `## Hosts` (linux, macos) comes off when this lands
 - [No pinned theorem rests on hypotheses that cannot hold together](/quest/m4/verified/hypothesis-witnesses.md) - [kixel-ai/rind#1448](https://github.com/kixel-ai/rind/pull/1448) adds the same restriction, which comes off when this lands
 - [ML-DSA's proofs hold without loop bounds](/quest/m1/tls-pq-proofs/mldsa-loops.md) - its `## Hosts` (linux, macos) comes off when this lands
 - [Add --fast Lean proof driver](/quest/m0/nightly-green/prove-lean-time-limit.md) - the Lean driver and translation caches this port reuses

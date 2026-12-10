@@ -84,8 +84,6 @@ theorem key_pair_tr {X Sig : Type} {n m : Usize}
 and its public key holds the public key `keygen` writes, with the `tr` it
 reads back from the private key. -/
 theorem from_seed_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type} {n m : Usize} (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) Sig)
     (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hm : 128 ≤ m.val)
     (E : Usize) (hE : mid.mldsa.secret_expansion_len P = ok E)
@@ -98,7 +96,7 @@ theorem from_seed_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
       bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = (skS.drop 64).take 64 ∧
       ∃ s, r.1.expanded = some s ∧ Q s ⦄ := by
   obtain ⟨e, he⟩ := hent
-  obtain ⟨c, hc⟩ := hrc
+  obtain ⟨c, hc, -⟩ := MlDsaVerify.expansion_cache_new
   unfold mid.mldsa.KeyPair.from_seed
   simp only [he, low.ct.into_secret, utilByteArrayInst_secretKey, utilByteArrayInst_publicKey,
     hI.sk.zeroed, hpk.zeroed, hE, bind_ok]
@@ -156,8 +154,6 @@ theorem stored_tr (p : Params) (b : Bounds) (ξ pkS skS : List Byte)
 `ML-DSA.KeyGen_internal` (Algorithm 6). -/
 theorem pair_from_seed_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) Sig)
     (hP : Is87 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P)
     (seed : Std.Array U8 32#usize) (b : Bounds) (pkS skS : List Byte)
@@ -167,14 +163,12 @@ theorem pair_from_seed_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
       ∃ s, r.1.expanded = some s ∧ Holds mlDsa87 b skS s ⦄ := by
   obtain ⟨E, hE, hEv⟩ := eq_ok_of_spec (secret_expansion_len_set P _ _ hP.K hP.L (by decide) (by decide))
   rw [← stored_tr _ _ _ _ _ hgen]
-  exact from_seed_spec hent hrc P hpk hI (by decide) E hE seed pkS skS _
+  exact from_seed_spec hent P hpk hI (by decide) E hE seed pkS skS _
     fun pk sk ex hpl hsl hel => keygen_87 havx h hmcdt P hP seed pk sk ex hpl hsl (by rw [hel, hEv]; rfl) b pkS skS hgen
 
 /-- ML-DSA-65's, as `pair_from_seed_87`. -/
 theorem pair_from_seed_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) Sig)
     (hP : Is65 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P)
     (seed : Std.Array U8 32#usize) (b : Bounds) (pkS skS : List Byte)
@@ -184,14 +178,12 @@ theorem pair_from_seed_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
       ∃ s, r.1.expanded = some s ∧ Holds mlDsa65 b skS s ⦄ := by
   obtain ⟨E, hE, hEv⟩ := eq_ok_of_spec (secret_expansion_len_set P _ _ hP.K hP.L (by decide) (by decide))
   rw [← stored_tr _ _ _ _ _ hgen]
-  exact from_seed_spec hent hrc P hpk hI (by decide) E hE seed pkS skS _
+  exact from_seed_spec hent P hpk hI (by decide) E hE seed pkS skS _
     fun pk sk ex hpl hsl hel => keygen_65 havx h hmcdt P hP seed pk sk ex hpl hsl (by rw [hel, hEv]; rfl) b pkS skS hgen
 
 /-- ML-DSA-44's, as `pair_from_seed_87`. -/
 theorem pair_from_seed_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) Sig)
     (hP : Is44 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P)
     (seed : Std.Array U8 32#usize) (b : Bounds) (pkS skS : List Byte)
@@ -201,7 +193,7 @@ theorem pair_from_seed_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
       ∃ s, r.1.expanded = some s ∧ Holds mlDsa44 b skS s ⦄ := by
   obtain ⟨E, hE, hEv⟩ := eq_ok_of_spec (secret_expansion_len_set P _ _ hP.K hP.L (by decide) (by decide))
   rw [← stored_tr _ _ _ _ _ hgen]
-  exact from_seed_spec hent hrc P hpk hI (by decide) E hE seed pkS skS _
+  exact from_seed_spec hent P hpk hI (by decide) E hE seed pkS skS _
     fun pk sk ex hpl hsl hel => keygen_44 havx h hmcdt P hP seed pk sk ex hpl hsl (by rw [hel, hEv]; rfl) b pkS skS hgen
 
 /-- What a key pair expanded from seed `ξ` holds: `ξ`, the private key `sk`,
@@ -301,8 +293,6 @@ theorem api_generate_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X S
 and `ExpandS` finish, and refuses a seed of another length. -/
 theorem from_seed_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) Sig)
     (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -312,7 +302,7 @@ theorem from_seed_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ 
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS (Holds mlDsa87 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ :=
   api_from_seed_spec P seed pkS skS _ fun a ha =>
-    pair_from_seed_87 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
+    pair_from_seed_87 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-- ML-DSA-87's `KeyPair::generate` is FIPS 204's `ML-DSA.KeyGen` (Algorithm 1):
 `ML-DSA.KeyGen_internal` of the 32 bytes the system random source draws, for
@@ -320,8 +310,6 @@ any bounds within which its `ExpandA` and `ExpandS` finish. A failed draw is
 refused. -/
 theorem generate_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) Sig)
     (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -334,13 +322,11 @@ theorem generate_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g
       | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS (Holds mlDsa87 b skS)
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ :=
   api_generate_spec hent P r out hout hfill pkS skS _ fun a ha =>
-    pair_from_seed_87 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
+    pair_from_seed_87 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-- ML-DSA-65's, as `from_seed_87`. -/
 theorem from_seed_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) Sig)
     (hP : Is65 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -350,13 +336,11 @@ theorem from_seed_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ 
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS (Holds mlDsa65 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ :=
   api_from_seed_spec P seed pkS skS _ fun a ha =>
-    pair_from_seed_65 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
+    pair_from_seed_65 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-- ML-DSA-65's, as `generate_87`. -/
 theorem generate_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) Sig)
     (hP : Is65 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -369,13 +353,11 @@ theorem generate_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g
       | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS (Holds mlDsa65 b skS)
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ :=
   api_generate_spec hent P r out hout hfill pkS skS _ fun a ha =>
-    pair_from_seed_65 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
+    pair_from_seed_65 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-- ML-DSA-44's, as `from_seed_87`. -/
 theorem from_seed_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) Sig)
     (hP : Is44 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -385,13 +367,11 @@ theorem from_seed_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ 
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS (Holds mlDsa44 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ :=
   api_from_seed_spec P seed pkS skS _ fun a ha =>
-    pair_from_seed_44 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
+    pair_from_seed_44 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-- ML-DSA-44's, as `generate_87`. -/
 theorem generate_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) Sig)
     (hP : Is44 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -404,7 +384,7 @@ theorem generate_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g
       | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS (Holds mlDsa44 b skS)
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ :=
   api_generate_spec hent P r out hout hfill pkS skS _ fun a ha =>
-    pair_from_seed_44 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
+    pair_from_seed_44 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-! ## What a returned key pair holds, without termination
 
@@ -558,8 +538,6 @@ theorem pair_from_seed_44_diverges (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
 refuses a seed of another length. -/
 theorem from_seed_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) Sig)
     (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -570,7 +548,7 @@ theorem from_seed_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div :=
   api_from_seed_returns P seed mlDsa87 (Holds mlDsa87)
     (fun b pkS skS hgen a ha =>
-      pair_from_seed_87 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
+      pair_from_seed_87 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
     fun hno a ha => pair_from_seed_87_diverges havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a
       fun b pkS skS hg => hno b pkS skS (by rw [← ha]; exact hg)
 
@@ -579,8 +557,6 @@ succeeded and FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6) of the drawn
 bytes returns its keys within some bounds. A failed draw is refused. -/
 theorem generate_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) Sig)
     (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -594,7 +570,7 @@ theorem generate_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄div :=
   api_generate_returns hent P r out hout hfill mlDsa87 (Holds mlDsa87)
     (fun b pkS skS hgen a ha =>
-      pair_from_seed_87 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
+      pair_from_seed_87 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
     fun hno a ha => pair_from_seed_87_diverges havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a
       fun b pkS skS hg => hno b pkS skS (by rw [← ha]; exact hg)
 
@@ -603,8 +579,6 @@ theorem generate_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt
 refuses a seed of another length. -/
 theorem from_seed_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) Sig)
     (hP : Is65 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -615,7 +589,7 @@ theorem from_seed_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div :=
   api_from_seed_returns P seed mlDsa65 (Holds mlDsa65)
     (fun b pkS skS hgen a ha =>
-      pair_from_seed_65 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
+      pair_from_seed_65 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
     fun hno a ha => pair_from_seed_65_diverges havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a
       fun b pkS skS hg => hno b pkS skS (by rw [← ha]; exact hg)
 
@@ -624,8 +598,6 @@ succeeded and FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6) of the drawn
 bytes returns its keys within some bounds. A failed draw is refused. -/
 theorem generate_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) Sig)
     (hP : Is65 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -639,7 +611,7 @@ theorem generate_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄div :=
   api_generate_returns hent P r out hout hfill mlDsa65 (Holds mlDsa65)
     (fun b pkS skS hgen a ha =>
-      pair_from_seed_65 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
+      pair_from_seed_65 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
     fun hno a ha => pair_from_seed_65_diverges havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a
       fun b pkS skS hg => hno b pkS skS (by rw [← ha]; exact hg)
 
@@ -648,8 +620,6 @@ theorem generate_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt
 refuses a seed of another length. -/
 theorem from_seed_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) Sig)
     (hP : Is44 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -660,7 +630,7 @@ theorem from_seed_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div :=
   api_from_seed_returns P seed mlDsa44 (Holds mlDsa44)
     (fun b pkS skS hgen a ha =>
-      pair_from_seed_44 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
+      pair_from_seed_44 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
     fun hno a ha => pair_from_seed_44_diverges havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a
       fun b pkS skS hg => hno b pkS skS (by rw [← ha]; exact hg)
 
@@ -669,8 +639,6 @@ succeeded and FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6) of the drawn
 bytes returns its keys within some bounds. A failed draw is refused. -/
 theorem generate_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X Sig : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) Sig)
     (hP : Is44 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
@@ -684,7 +652,7 @@ theorem generate_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄div :=
   api_generate_returns hent P r out hout hfill mlDsa44 (Holds mlDsa44)
     (fun b pkS skS hgen a ha =>
-      pair_from_seed_44 havx h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
+      pair_from_seed_44 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
     fun hno a ha => pair_from_seed_44_diverges havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a
       fun b pkS skS hg => hno b pkS skS (by rw [← ha]; exact hg)
 

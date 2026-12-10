@@ -101,7 +101,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
-- `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
+- `Rind`: `FrostSort`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
@@ -127,8 +127,8 @@ into a side branch
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
-literal for Lean to elaborate; the `Cached` and `Held` hypotheses on atomics and
-`Cell`, which Aeneas models as pure
+literal for Lean to elaborate; `ReuseCache` on atomics and `UnsafeCell`, and
+the `Held` hypothesis on `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
 iterator adapters and `FrostSort` on the standard library's sort, and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
@@ -902,9 +902,13 @@ state the same against `verifyInternal`, for `μ` computed from the public
 key and the formatted message. Each holds for any bounds within which VG's
 `ExpandA` and `SampleInBall` finish, since rind's rejection loops read
 SHAKE's unbounded output, and takes as hypotheses that the CPU runs the
-SHA-3 routines (`RunsSha3`), that `ReuseCache::get_or_build` returns nothing
-or what its builder returns (`Kept`), and that `Mcdt::enter`, which sets the
-MXCSR mitigation on x86_64 and does nothing on aarch64, returns. Beneath
+SHA-3 routines (`RunsSha3`) and that `Mcdt::enter`, which sets the
+MXCSR mitigation on x86_64 and does nothing on aarch64, returns. They take a
+key whose expansion cache owns what its build returns (`Owned`), which
+`MlDsaApi.new_spec` gives the key it loads: `Rind/ReuseCache.lean`'s hand
+model of `ReuseCache` proves from that that `get_or_build` returns nothing or
+what that build returns (`kept_of_owned`, and `kept_div_of_owned` for a build
+that may diverge). Beneath
 them, for any parameter set whose constants meet their hypotheses,
 `Rind/X86_64/MlDsaVerify.lean` proves
 `verify_internal`, `verify_expanded`, and `expand_public`;
@@ -1857,12 +1861,16 @@ is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
 with 16 bytes from the system source. Randomness is outside the functional
 spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
-They also assume `Fills`, that the system source returns, `Held`, that the
-entry guard holds, and `Cached`: a verifying key's lock-free caches of P to
-15P and 17P to 31P, and a signing key's of its encoded public key, whose
-atomics Aeneas cannot translate, are built from the key's own point or
-scalar, and a signing key's returns whenever its build does, as x86_64's
-key check stores the encoding it checked.
+They also assume `Fills`, that the system source returns, and `Held`, that
+the entry guard holds. A verifying key's lock-free caches of P to 15P and 17P
+to 31P, and a signing key's of its encoded public key, are
+`Rind/ReuseCache.lean`'s hand model, and the theorems over a key take that
+its caches own what the key's own builds return (`Caches`, in `VKey`, and
+`SigningKeyOf`), which each loader proves of the key it makes and a clone
+keeps (`vk_clone_spec`). x86_64's key check stores the encoding it checked
+through another build, and `Rind/X86_64/P256KeyKeep.lean` proves that
+encoding is the one the key's own build returns, so the store keeps the
+invariant (`key_check_keeps`).
 
 P-384 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P384.lean`, which `admin/prove` also
@@ -1941,7 +1949,8 @@ proves every finite point on the curve has order n, so those multiples are
 distinct and finite. The proof works in Mathlib's group of points, where the
 sum is e/s·G + r/s·Q, and each term is added by `public_add_affine`, which
 `Rind/X86_64/P521Msm.lean` proves for any points. The theorems assume
-`Drbg`, `Fills`, `Held`, and P-521's `Cached`, its keys' caches.
+`Drbg`, `Fills`, and `Held`, and keys whose caches own their builds, as at
+P-256.
 
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
@@ -1980,8 +1989,8 @@ e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
 rind's HOL Light lemma above proves equal or opposite points leave, and the
-theorems assume `Drbg`, `Fills`, `Held`, and P-384's `Cached`, its keys'
-caches.
+theorems assume `Drbg`, `Fills`, and `Held`, and keys whose caches own their
+builds, as at P-256.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
