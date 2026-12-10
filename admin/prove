@@ -1089,9 +1089,6 @@ worker = build_worker(build, holdir)
 empty = dir / f"{arch}-worker"
 empty.mkdir()
 os.chdir(empty)
-# A 32 MiB minor heap (s=4M words), from OCaml's 2 MiB default, since HOL
-# Light allocates short-lived terms at a high rate.
-os.environ["OCAMLRUNPARAM"] = os.environ.get("OCAMLRUNPARAM") or "s=4M"
 start = time.monotonic()
 built = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
 run_batch(worker, tasks, jobs, logs / "base.log")
