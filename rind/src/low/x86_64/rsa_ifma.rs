@@ -284,8 +284,9 @@ impl IfmaCrt {
 
     /// Whether [`IfmaCrt::crt`] takes VG's form for two 512-bit multipliers,
     /// where it measured faster: with AVX-512 FP16, at every width, and on
-    /// Zen 5 at 2048 bits, where Zen 4 runs it slower and 3072 and 4096 bits
-    /// run both forms alike (kixel-ai/rind#1675).
+    /// Zen 5 at 2048 bits, as a desktop Ryzen 9 9950X ran it, where Zen 4
+    /// runs it slower and 3072 and 4096 bits run both forms alike
+    /// (kixel-ai/rind#1675).
     fn takes_512(&self, token: HaveAvx512ForRsa) -> bool {
         token.fp16() || (self.w == 16 && token.is_zen5())
     }

@@ -341,10 +341,9 @@ impl HaveAvx512ForRsa {
         has(AVX512FP16)
     }
 
-    /// AMD's family 1Ah (Zen 5), which, lacking AVX-512 FP16, has a 512-bit
-    /// multiplier that runs VG's CRT form for two of them faster at 2048
-    /// bits. A CPU or VM that reports no family 1Ah gets `false`, so the
-    /// other form.
+    /// AMD's family 1Ah (Zen 5), which lacks AVX-512 FP16 but, on a desktop
+    /// Ryzen 9 9950X, ran VG's CRT form for two 512-bit multipliers faster
+    /// at 2048 bits. A CPU or VM that reports no family 1Ah gets `false`.
     pub(crate) fn is_zen5(self) -> bool {
         #[cfg(test)]
         if FORCE_RSA_ZEN5.get() {
