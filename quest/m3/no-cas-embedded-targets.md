@@ -17,7 +17,3 @@ Implements the maintainer's 2026-12-05 decision on [kixel-ai/rind#1572](https://
 ## Closes
 
 - [#1578](https://github.com/kixel-ai/rind/issues/1578)
-
-## Related
-
-- [Replace ct-vartime's RISC-V bit-op heuristic with load-based taint analysis](/quest/m3/ct-vartime-riscv-taint.md) - sibling post-[kixel-ai/rind#1572](https://github.com/kixel-ai/rind/pull/1572) embedded follow-up
