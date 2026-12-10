@@ -10,6 +10,8 @@ Non-goals: the HOL Light proofs, `vg`, the cosimulation, and the intrinsic vecto
 
 Found in [kixel-ai/rind#1721](https://github.com/kixel-ai/rind/pull/1721), whose claim of [mldsa-loops](/quest/m1/tls-pq-proofs/mldsa-loops.md) was released because the Windows host it was routed to had no way to build the Lean proofs.
 
+Whatever the route, `just check`'s `ledger` module, which a Lean change selects, must also pass there: `admin/ledger check` reads with the locale's encoding and fails on Windows's cp1252 (`.lean` files hold UTF-8 such as `⁻`). Exporting `PYTHONUTF8=1` once in `sh/dispatch.sh` fixes it for every Python check, in place of the per-call `encoding=` edits [kixel-ai/rind#1707](https://github.com/kixel-ai/rind/pull/1707) made.
+
 ## Waiting
 
 - Maintainer: how should a Windows host get the Aeneas translations `admin/prove lean` builds on?
