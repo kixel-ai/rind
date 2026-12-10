@@ -4390,8 +4390,8 @@ change to the trust base.
  bignum_sqr_p521_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec] -/
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_generate
 
@@ -4411,8 +4411,8 @@ change to the trust base.
  bignum_sqr_p521_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec] -/
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_from_scalar_and_public_key
 
@@ -4432,8 +4432,8 @@ change to the trust base.
  bignum_sqr_p521_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec] -/
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_from_pkcs8
 
@@ -4453,8 +4453,8 @@ change to the trust base.
  bignum_sqr_p521_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec] -/
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_from_sec1
 
@@ -4479,8 +4479,8 @@ change to the trust base.
  compress_avx_spec,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
 #print axioms p521_ecdsa_sign
@@ -4509,8 +4509,8 @@ change to the trust base.
  p521_jadd_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
 #print axioms p521_ecdsa_key_pair_verify
@@ -4537,8 +4537,8 @@ change to the trust base.
  p521_jadd_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new
@@ -4565,8 +4565,8 @@ change to the trust base.
  p521_jadd_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new_asn1
@@ -5953,8 +5953,8 @@ change to the trust base.
  bignum_sqr_p521_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec] -/
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms p521_generate
 
@@ -5974,8 +5974,8 @@ change to the trust base.
  bignum_sqr_p521_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec] -/
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms p521_from_scalar
 
@@ -5995,8 +5995,8 @@ change to the trust base.
  bignum_sqr_p521_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec] -/
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms p521_from_pkcs8
 
@@ -6016,8 +6016,8 @@ change to the trust base.
  bignum_sqr_p521_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- p521_jmixadd_alt_spec,
- p521_jmixadd_spec] -/
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms p521_from_sec1
 

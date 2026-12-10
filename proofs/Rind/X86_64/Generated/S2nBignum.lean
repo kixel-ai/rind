@@ -11,6 +11,7 @@ public import Rind.Nist
 public import Rind.S2nMlDsa
 public import Rind.S2nMlKem
 public import Rind.Spec
+public import Rind.X86_64.MlKem.AssemblyExternal
 @[expose] public section
 open Aeneas Aeneas.Std
 

@@ -40,6 +40,7 @@ vocabulary lacks, a binding form, or a frame the wrapper does not declare.
   register, read from the Rust; one variable for two arguments fails.
 """
 
+import glob
 import importlib.machinery
 import importlib.util
 import json
@@ -1612,6 +1613,13 @@ def generate(stmts, m=None):
     files = {}
     for arch, (lean_dir, _) in ARCH.items():
         axioms, checks, imports = [], [], set()
+        # A family the target translates on its own declares its wrappers in
+        # its own module, which `Funs` does not import.
+        family = {}
+        for path in sorted(glob.glob(os.path.join(ROOT, "proofs", "Rind", lean_dir, "*", "*External.lean"))):
+            module = "Rind." + os.path.relpath(path, os.path.join(ROOT, "proofs", "Rind"))[: -len(".lean")].replace(os.sep, ".")
+            for name in re.findall(r"^opaque (\S+)", open(path).read(), re.M):
+                family[name] = module
         for entry in m["axiom"]:
             try:
                 ax = Axiom(entry, stmts, m["vocab"], arch, unchecked, changed, base, prove_bytes)
@@ -1621,6 +1629,8 @@ def generate(stmts, m=None):
             axioms.append(ax)
             checks += [v for v in ax.checks if v not in checks]
             imports |= ax.imports
+            if ax.wrapper.lean in family:
+                imports.add(family[ax.wrapper.lean])
         out = [
             "module",
             HEADER,
