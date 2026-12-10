@@ -429,10 +429,19 @@ axiom bignum_mod_n384_spec (z x : Std.Array U64 6#usize) :
 /-- `BIGNUM_MUX_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mux.ml#L104 -/
 @[step]
-axiom bignum_mux_spec (p : U64) (z x y : Slice U64) (hx : x.length = z.length)
+axiom bignum_mux_unchecked_spec (p : U64) (z x y : Slice U64) (hx : x.length = z.length)
+    (hy : y.length = z.length) :
+    low.aarch64.bignum_mux.bignum_mux_unchecked p z x y ⦃ r =>
+      r.length = z.length ∧ wordsNat r.val = if p.val ≠ 0 then wordsNat x.val else wordsNat y.val ⦄
+
+/-- `bignum_mux_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
+@[step]
+theorem bignum_mux_spec (p : U64) (z x y : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) :
     low.aarch64.bignum_mux.bignum_mux p z x y ⦃ r =>
-      r.length = z.length ∧ wordsNat r.val = if p.val ≠ 0 then wordsNat x.val else wordsNat y.val ⦄
+      r.length = z.length ∧ wordsNat r.val = if p.val ≠ 0 then wordsNat x.val else wordsNat y.val ⦄ := by
+  unfold low.aarch64.bignum_mux.bignum_mux
+  step*
 
 /-! ### Generic modular arithmetic
 
@@ -445,56 +454,125 @@ assumes the inputs have it, and its `&mut` result keeps it, as Rust's do.
 below `m` the theorem's callers establish,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modadd.ml#L319 -/
 @[step]
-axiom bignum_modadd_spec (z x y m : Slice U64) (hx : x.length = z.length)
+axiom bignum_modadd_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
+    (hy : y.length = z.length) (hm : m.length = z.length)
+    (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
+    low.aarch64.bignum_modadd.bignum_modadd_unchecked z x y m ⦃ r =>
+      r.length = z.length ∧ wordsNat r.val = (wordsNat x.val + wordsNat y.val) % wordsNat m.val ⦄
+
+/-- `bignum_modadd_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
+@[step]
+theorem bignum_modadd_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length)
     (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
     low.aarch64.bignum_modadd.bignum_modadd z x y m ⦃ r =>
-      r.length = z.length ∧ wordsNat r.val = (wordsNat x.val + wordsNat y.val) % wordsNat m.val ⦄
+      r.length = z.length ∧ wordsNat r.val = (wordsNat x.val + wordsNat y.val) % wordsNat m.val ⦄ := by
+  unfold low.aarch64.bignum_modadd.bignum_modadd
+  step*
+
+/-- The control for `bignum_modadd_spec`: the translation keeps the wrapper's
+first assertion, so an `x` shorter than `z` fails before the routine runs,
+where the axiom's length hypothesis would not hold. -/
+theorem bignum_modadd_short (z x y m : Slice U64) (hx : x.length < z.length) :
+    low.aarch64.bignum_modadd.bignum_modadd z x y m = fail .assertionFailure := by
+  have h : Slice.len z ≠ Slice.len x := fun h => by
+    have := congrArg UScalar.val h
+    simp only [Slice.len_val] at this
+    omega
+  unfold low.aarch64.bignum_modadd.bignum_modadd
+  simp [massert, h]
 
 /-- `BIGNUM_MONTMUL_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montmul.ml#L844 -/
 @[step]
-axiom bignum_montmul_spec (z x y m : Slice U64) (hx : x.length = z.length)
+axiom bignum_montmul_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length) :
-    low.aarch64.bignum_montmul.bignum_montmul z x y m ⦃ r =>
+    low.aarch64.bignum_montmul.bignum_montmul_unchecked z x y m ⦃ r =>
       r.length = z.length ∧
         (wordsNat m.val % 2 = 1 → wordsNat x.val * wordsNat y.val ≤ 2 ^ (64 * z.length) * wordsNat m.val →
           ∀ i, 2 ^ (64 * z.length) * i % wordsNat m.val = 1 % wordsNat m.val →
             wordsNat r.val = i * wordsNat x.val * wordsNat y.val % wordsNat m.val) ⦄
 
+/-- `bignum_montmul_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
+@[step]
+theorem bignum_montmul_spec (z x y m : Slice U64) (hx : x.length = z.length)
+    (hy : y.length = z.length) (hm : m.length = z.length) :
+    low.aarch64.bignum_montmul.bignum_montmul z x y m ⦃ r =>
+      r.length = z.length ∧
+        (wordsNat m.val % 2 = 1 → wordsNat x.val * wordsNat y.val ≤ 2 ^ (64 * z.length) * wordsNat m.val →
+          ∀ i, 2 ^ (64 * z.length) * i % wordsNat m.val = 1 % wordsNat m.val →
+            wordsNat r.val = i * wordsNat x.val * wordsNat y.val % wordsNat m.val) ⦄ := by
+  unfold low.aarch64.bignum_montmul.bignum_montmul
+  step*
+
 /-- `BIGNUM_DEMONT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_demont.ml#L672 -/
 @[step]
-axiom bignum_demont_spec (z x m : Slice U64) (hx : x.length = z.length)
+axiom bignum_demont_unchecked_spec (z x m : Slice U64) (hx : x.length = z.length)
     (hm : m.length = z.length) :
-    low.aarch64.bignum_demont.bignum_demont z x m ⦃ r =>
+    low.aarch64.bignum_demont.bignum_demont_unchecked z x m ⦃ r =>
       r.length = z.length ∧
         (wordsNat m.val % 2 = 1 →
           ∀ i, 2 ^ (64 * z.length) * i % wordsNat m.val = 1 % wordsNat m.val →
             wordsNat r.val = i * wordsNat x.val % wordsNat m.val) ⦄
 
+/-- `bignum_demont_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
+@[step]
+theorem bignum_demont_spec (z x m : Slice U64) (hx : x.length = z.length)
+    (hm : m.length = z.length) :
+    low.aarch64.bignum_demont.bignum_demont z x m ⦃ r =>
+      r.length = z.length ∧
+        (wordsNat m.val % 2 = 1 →
+          ∀ i, 2 ^ (64 * z.length) * i % wordsNat m.val = 1 % wordsNat m.val →
+            wordsNat r.val = i * wordsNat x.val % wordsNat m.val) ⦄ := by
+  unfold low.aarch64.bignum_demont.bignum_demont
+  step*
+
 /-- `BIGNUM_MODINV_SUBROUTINE_CORRECT`, with its temporary buffer `w` of at
 least 3k words,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modinv.ml#L4890 -/
 @[step]
-axiom bignum_modinv_spec (z a b w : Slice U64) (ha : a.length = z.length)
+axiom bignum_modinv_unchecked_spec (z a b w : Slice U64) (ha : a.length = z.length)
+    (hb : b.length = z.length) (hw : 3 * z.length ≤ w.length)
+    (hk : z.length < 2 ^ 57) :
+    low.aarch64.bignum_modinv.bignum_modinv_unchecked z a b w ⦃ r =>
+      r.1.length = z.length ∧
+        (Nat.Coprime (wordsNat a.val) (wordsNat b.val) → wordsNat b.val % 2 = 1 → wordsNat b.val ≠ 1 →
+          wordsNat r.1.val < wordsNat b.val ∧ wordsNat a.val * wordsNat r.1.val % wordsNat b.val = 1) ⦄
+
+/-- `bignum_modinv_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
+@[step]
+theorem bignum_modinv_spec (z a b w : Slice U64) (ha : a.length = z.length)
     (hb : b.length = z.length) (hw : 3 * z.length ≤ w.length)
     (hk : z.length < 2 ^ 57) :
     low.aarch64.bignum_modinv.bignum_modinv z a b w ⦃ r =>
       r.1.length = z.length ∧
         (Nat.Coprime (wordsNat a.val) (wordsNat b.val) → wordsNat b.val % 2 = 1 → wordsNat b.val ≠ 1 →
-          wordsNat r.1.val < wordsNat b.val ∧ wordsNat a.val * wordsNat r.1.val % wordsNat b.val = 1) ⦄
+          wordsNat r.1.val < wordsNat b.val ∧ wordsNat a.val * wordsNat r.1.val % wordsNat b.val = 1) ⦄ := by
+  unfold low.aarch64.bignum_modinv.bignum_modinv
+  step*
 
 /-- `BIGNUM_MODSUB_SUBROUTINE_CORRECT`, whose `rem` is Euclidean, as Lean's
 `Int` `%` is,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modsub.ml#L261 -/
 @[step]
-axiom bignum_modsub_spec (z x y m : Slice U64) (hx : x.length = z.length)
+axiom bignum_modsub_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
+    (hy : y.length = z.length) (hm : m.length = z.length)
+    (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
+    low.aarch64.bignum_modsub.bignum_modsub_unchecked z x y m ⦃ r =>
+      r.length = z.length ∧
+        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄
+
+/-- `bignum_modsub_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
+@[step]
+theorem bignum_modsub_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length)
     (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
     low.aarch64.bignum_modsub.bignum_modsub z x y m ⦃ r =>
       r.length = z.length ∧
-        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄
+        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄ := by
+  unfold low.aarch64.bignum_modsub.bignum_modsub
+  step*
 
 /-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1248 bytes,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459 -/

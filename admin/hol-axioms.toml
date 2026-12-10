@@ -5,7 +5,10 @@
 # Each `[[axiom]]` is one generated axiom about one opaque Rust wrapper:
 # - `name`: the axiom's name, in the target's namespace. The hand-written
 #   statement it replaces stays a theorem under the old name, proven from it.
-# - `wrapper`: the Rust function, whose `asm!` block the theorem is about.
+# - `wrapper`: the Rust function, whose `asm!` block the theorem is about: for
+#   a routine whose slices' lengths are related, the `<name>_unchecked` routine
+#   its checking wrapper calls, whose read of one slice at another's length
+#   becomes a hypothesis relating the two that the wrapper's assertions pass.
 # - `file`: the proof file under `thirdparty/s2n-bignum`, which must be
 #   `admin/prove-bytes`' proof of the routine the wrapper transliterates.
 # - `theorem`: the theorem the axiom restates.
@@ -683,6 +686,13 @@ file = "x86/proofs/word_recip.ml"
 theorem = "WORD_RECIP_SUBROUTINE_CORRECT"
 core = "WORD_RECIP_CORRECT"
 
+[[axiom]]
+name = "bignum_mux_unchecked_spec_generated"
+wrapper = "rind::low::x86_64::bignum_mux::bignum_mux_unchecked"
+file = "x86/proofs/bignum_mux.ml"
+theorem = "BIGNUM_MUX_SUBROUTINE_CORRECT"
+core = "BIGNUM_MUX_CORRECT"
+
 [[vocab]]
 hol = "/\\"
 type = "bool->bool->bool"
@@ -788,6 +798,12 @@ hol = ">="
 type = "num->num->bool"
 lean = "({0} ≥ {1})"
 why = "order"
+
+[[vocab]]
+hol = "COND"
+type = "bool->num->num->num"
+lean = "(if {0} then {1} else {2})"
+why = "`if b then x else y`, whose condition Lean must decide, or the axiom does not elaborate"
 
 # Integers. HOL Light's `int` is Lean's `Int`.
 
@@ -1165,6 +1181,18 @@ hol = "="
 type = "((16)word)list->((16)word)list->bool"
 lean = "({0} = {1})"
 why = "equality of lists of 16-bit words"
+
+[[vocab]]
+hol = "="
+type = "(64)word->(64)word->bool"
+lean = "({0} = {1})"
+why = "equality of 64-bit words"
+
+[[vocab]]
+hol = "word"
+type = "num->(64)word"
+lean = "(BitVec.ofNat 64 {0})"
+why = "`word n` is `n` mod 2^64 as a 64-bit word, as `BitVec.ofNat` reads it"
 
 [[vocab]]
 hol = "int_pow"

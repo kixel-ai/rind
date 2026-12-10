@@ -22,8 +22,5 @@ Every axiom in `proofs/Rind/Aarch64/` that cites a HOL Light theorem is generate
   - **inline blocks without a core theorem**, whose preserved registers need evidence other than `admin/prove-bytes`' `LOOSE` scan;
   - **several theorems per wrapper**, for `p256_montjmixadd` and `p384_montjmixadd`;
   - **ABI alignment**, for the AAPCS64's 16-byte stack pointer alignment.
+  - **asserting slice routines**, whose axioms [kixel-ai/rind#1732](https://github.com/kixel-ai/rind/pull/1732) moved to their checking wrappers' `<name>_unchecked` routines (`bignum_modadd`, `_modsub`, `_montmul`, `_demont`, `_modinv`, `_mux`, and ML-DSA's `rej_uniform_vartime`); generate them through the cross-slice length rule x86_64's `bignum_mux_unchecked` exercises, porting it to the aarch64 reader.
 - **Soundness bugs.** A hand restatement found stronger than its generated axiom is a soundness bug, handled as [x86_64's quest](/quest/m4/verified/axiom-generation/x86_64.md) says.
-
-## Required
-
-- [Split asserting slice wrappers into unchecked routines for axiom generation](/quest/m4/verified/axiom-generation/asserting-slice-wrappers.md) - splits asserting slice wrappers across architectures and adds cross-slice length hypotheses before this quest generates aarch64's blocked slice axioms

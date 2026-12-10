@@ -29,6 +29,14 @@ vocabulary lacks, a binding form, or a frame the wrapper does not declare.
 - `bignum_from_memory (p,k) s = v` in the precondition binds `v` to the words
   it reads of the argument `p` resolves to, which must lie inside it; in the
   postcondition it reads the result for a `&mut` argument.
+- A read of one slice at another slice's length, `k` the length of `q` in
+  `bignum_from_memory (p,val k)`, reads all of `p` under the hypothesis
+  `p.val.length = q.val.length`, and a range `(p,c * val k)` lies inside `p`
+  under `c * q.val.length ≤ p.val.length`, only when the block sits in a
+  checking wrapper's `unsafe fn <name>_unchecked`, whose wrapper asserts
+  those lengths, so a proof about the wrapper discharges them. They come first
+  among the axiom's hypotheses, each once, a `≤` that an equality implies
+  dropped.
 - Every other conjunct of the precondition becomes a hypothesis, and of the
   postcondition the result.
 - The frame drops only once checked: each memory range it lets change is a
@@ -287,9 +295,12 @@ class Wrapper:
         self.lean = ".".join(module + [name])
         self.file = os.path.join(ROOT, "rind", "src", *module) + ".rs"
         text = open(self.file).read()
-        m = re.search(r"^((?:#\[[^\n]*\]\n)*)pub\(crate\) fn %s\(([^)]*)\)(?: -> (\w+))? \{\n" % re.escape(name), text, re.M)
+        # A checking wrapper's routine, `<name>_unchecked`, is private and
+        # `unsafe`: its caller's assertions are its contract.
+        decl = r"unsafe fn" if name.endswith("_unchecked") else r"pub\(crate\) fn"
+        m = re.search(r"^((?:#\[[^\n]*\]\n)*)%s %s\(([^)]*)\)(?: -> (\w+))? \{\n" % (decl, re.escape(name)), text, re.M)
         if not m:
-            raise Untranslatable(f"no `pub(crate) fn {name}(...)` in {self.file}")
+            raise Untranslatable(f"no `{decl.replace(chr(92), '')} {name}(...)` in {self.file}")
         if "#[inline(never)]" not in m.group(1).split("\n"):
             raise Untranslatable(f"{path} is not #[inline(never)], which the stripped `ret` rule needs")
         self.args = {}
@@ -592,6 +603,9 @@ class Axiom:
             self.result += "'"
         self.checks = []
         self.imports = set()
+        # Hypotheses relating one slice argument's length to another's,
+        # which a read or range of one at the other's length needs.
+        self.cross = []
         self.routine = self.source()
         self.symbol = symbol(self.routine)
         file = entry["file"]
@@ -636,12 +650,12 @@ class Axiom:
             m = re.match(r"^// Transliterated from s2n-bignum's ((x86|arm)/[\w/]+)\.S\.$", line)
             if m:
                 prev = m.group(1)
-            elif re.match(r"^pub\(crate\) (?:unsafe )?fn %s\b" % re.escape(self.wrapper.name), line):
+            elif re.match(r"^(?:pub\(crate\) )?(?:unsafe )?fn %s\b" % re.escape(self.wrapper.name), line):
                 if prev:
                     self.asm = prev + ".S"
                     return os.path.basename(prev)
                 break
-            elif re.match(r"^pub\(crate\) (?:unsafe )?fn ", line):
+            elif re.match(r"^(?:pub\(crate\) )?(?:unsafe )?fn ", line):
                 prev = None
         raise Untranslatable(f"{self.wrapper.path} names no s2n-bignum source")
 
@@ -693,15 +707,43 @@ class Axiom:
 
     def whole(self, t, alloc, env):
         """Whether `t` is the byte length of the whole slice `alloc`: `val m`
-        for a `u8` slice, `8 * val m` for a `u64` one, `m` its length."""
+        for a `u8` slice, `8 * val m` for a `u64` one, `m` its length. Or,
+        for `m` another slice's length, `c` times it in elements, a prefix
+        of `alloc` under the hypothesis that `alloc` is at least that long,
+        which a checking wrapper's assertion discharges."""
         if self.wrapper.args.get(alloc, (0, 0, 0))[2] is not None:
             return False
-        if (size := ELEMENTS[self.wrapper.args[alloc][1]]) > 1:
-            a = app(t, "*", 2)
-            if not a or numeral(a[0]) != size:
+        size = ELEMENTS[self.wrapper.args[alloc][1]]
+        const, terms = self.linear(t)
+        if const or len(terms) != 1 or terms[0][0] % size:
+            return False
+        c, other = terms[0][0] // size, self.length(terms[0][1], env)
+        if other is None or (c, other) != (1, alloc) and not self.related(alloc, other, c):
+            return False
+        return True
+
+    def related(self, alloc, other, c=None):
+        """Records the hypothesis that the slice `alloc` holds `c` times as
+        many elements as the slice `other` or more, or for `c` None exactly
+        as many, and returns whether it could: both are slices of the same
+        integers, distinct for an exact one, of a checking wrapper's
+        `<name>_unchecked` routine, whose wrapper asserts the lengths it
+        reads at. Any other wrapper reads each slice at its own length."""
+        if c == 1 and other == alloc:
+            return True
+        if not self.wrapper.name.endswith("_unchecked"):
+            return False
+        if other not in self.wrapper.args or self.wrapper.args[other][0] == "word" or self.wrapper.args[other][2] is not None:
+            return False
+        if c is None:
+            if other == alloc or self.wrapper.args[other][1] != self.wrapper.args[alloc][1]:
                 return False
-            t = a[1]
-        return self.length(t, env) == alloc
+            h = f"({alloc}.val.length = {other}.val.length)"
+        else:
+            h = f"({'' if c == 1 else f'{c} * '}{other}.val.length ≤ {alloc}.val.length)"
+        if h not in self.cross:
+            self.cross.append(h)
+        return True
 
     def range(self, t, env):
         """`(p,n)` as an allocation, offset, and length, checked to lie inside
@@ -842,7 +884,10 @@ class Axiom:
             number = f"(rind.spec.s2n.numOfWords {8 * size} ({{}}.map (·.bv.toNat)))"
             self.imports.add("Rind.MlKemPacking")
         if alloc in self.wrapper.args and self.wrapper.args[alloc][2] is None and off == 0 and parts == 1 and \
-                self.length(r[1], env) == alloc and self.wrapper.args[alloc][1] == elem:
+                self.wrapper.args[alloc][1] == elem and (other := self.length(r[1], env)) is not None and \
+                (other == alloc or self.related(alloc, other)):
+            # The whole slice, or one read at another slice's length, whose
+            # hypothesis states the two are as long.
             name = self.mut_result() if result and self.wrapper.args[alloc][0] == "mut" else alloc
             return number.format(f"{name}.val")
         if alloc not in self.wrapper.args or k is None:
@@ -1203,7 +1248,13 @@ class Axiom:
             binders = " ".join(f"({env['values'][v]} : {lean_type(v[2])})" for v in free)
             body = " ∧ ".join(quantified) or "True"
             results.append(f"(∀ {binders}, " + "".join(f"{premise(h)} → " for h in inner) + f"{body})")
-        self.hyps = lean_hyps
+        # A length one range or read relates to another's, before the
+        # theorem's own hypotheses, which may read at it.
+        exact = [h for h in self.cross if " = " in h]
+        self.cross = exact + [h for h in self.cross if " = " not in h and
+                              h.replace(" ≤ ", " = ") not in exact and
+                              "(" + " = ".join(reversed(h[1:-1].split(" ≤ "))) + ")" not in exact]
+        self.hyps = self.cross + lean_hyps
         self.results = results or ["True"]
 
     def reads_return(self, t, state):

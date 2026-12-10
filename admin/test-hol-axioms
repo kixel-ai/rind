@@ -294,6 +294,58 @@ def past_the_array(stmts):
     stmts[REDUCE] = replace(th, old, ("A", old[1], ("N", 257)))
 
 
+MUX = ("theorem", "BIGNUM_MUX_SUBROUTINE_CORRECT")
+
+
+def writes_shared_at_length(stmts):
+    """`BIGNUM_MUX`'s frame letting it write `x`, a `&` input, at `z`'s
+    length: a range at another slice's length is still `x`'s."""
+    th = stmts[MUX]
+    big = find(th, lambda t: (a := ha.app(t, "bignum", 1)) is not None and (p := ha.app(a[0], ",", 2)) is not None and
+               p[0][0] == "V" and p[0][1] == "z")
+    z = ha.app(ha.app(big, "bignum", 1)[0], ",", 2)[0]
+    stmts[MUX] = replace(th, big, replace(big, z, ("V", "x", z[2])))
+
+
+def bytes_at_length():
+    """`bignum_mux_unchecked`'s `x_if_p` as a slice of bytes, which its read
+    of `k` words, `z`'s length, does not cover all of."""
+    init = ha.Wrapper.__init__
+
+    def patched(self, *args):
+        init(self, *args)
+        if self.name == "bignum_mux_unchecked":
+            self.args["x_if_p"] = ("ref", "u8", None)
+
+    ha.Wrapper.__init__ = patched
+    return init
+
+
+def unchecked_fails(decl, want):
+    """Whether a `<name>_unchecked` routine declared `decl` fails to parse
+    with `want`: only a private `unsafe fn` is a checking wrapper's routine."""
+    text = ("// Transliterated from s2n-bignum's x86/generic/bignum_eq.S.\n#[inline(never)]\n"
+            f"{decl} fake_unchecked(x: &[u64]) {{\n"
+            '    unsafe { core::arch::asm!("nop", inout("rdi") x.len() => _) }\n}\n')
+    root = ha.ROOT
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "rind", "src", "low", "x86_64"))
+        with open(os.path.join(tmp, "rind", "src", "low", "x86_64", "fake.rs"), "w") as f:
+            f.write(text)
+        ha.ROOT = tmp
+        try:
+            ha.Wrapper("x86_64", "rind::low::x86_64::fake::fake_unchecked")
+        except ha.Untranslatable as e:
+            if want in str(e):
+                return False
+            print(f"admin/test-hol-axioms: `{decl} fake_unchecked` failed, but with: {e}", file=sys.stderr)
+            return True
+        finally:
+            ha.ROOT = root
+    print(f"admin/test-hol-axioms: `{decl} fake_unchecked` passed", file=sys.stderr)
+    return True
+
+
 def entry(m, name):
     return next(e for e in m["axiom"] if e["name"] == name)
 
@@ -456,6 +508,19 @@ CASES = [
         lambda s, m: drops_result(s),
         "returns a result the postcondition does not state",
     ),
+    (
+        "a frame writing a `&` slice at another slice's length",
+        lambda s, m: writes_shared_at_length(s),
+        "which is not a `&mut` argument's",
+    ),
+]
+
+# The exact hypotheses `bignum_mux_unchecked`'s axiom takes: each slice it
+# reads at `z`'s length, `k`, as long as `z`, as its checking wrapper
+# asserts.
+MUX_HYPOTHESES = [
+    "x_if_p.val.length = z.val.length →",
+    "y_if_not_p.val.length = z.val.length →",
 ]
 
 # Wrappers whose result the generator must not read: through an expression
@@ -484,8 +549,15 @@ def main():
         failed |= expect_failure("a block that does not declare a register its routine writes", stmts, base, "may change RCX")
     finally:
         ha.Wrapper.__init__ = init
+    init = bytes_at_length()
+    try:
+        failed |= expect_failure("a read of a byte slice at a word slice's length", stmts, base, "cannot read")
+    finally:
+        ha.Wrapper.__init__ = init
     for body, ret, want in WRAPPERS:
         failed |= wrapper_fails(body, ret, want)
+    for decl in ("fn", "pub(crate) unsafe fn"):
+        failed |= unchecked_fails(decl, "no `unsafe fn fake_unchecked(...)`")
     # A struct's array passes as its field `.0`, and a bare array never does.
     w = object.__new__(ha.Wrapper)
     w.path, w.structs = "fake", {"a"}
@@ -537,6 +609,13 @@ def main():
     # An edit to an axiom in a committed generated file fails the comparison
     # `check` makes, which reads the files back through `committed()`.
     files = ha.generate(stmts, base)
+    text = files[os.path.join("X86_64", "Generated", "S2nBignum.lean")]
+    block = text[text.index("axiom bignum_mux_unchecked_spec_generated"):]
+    block = block[: block.index("\n\n")]
+    hyps = [line.strip() for line in block.split("\n") if line.strip().endswith("→")]
+    if hyps != MUX_HYPOTHESES:
+        print(f"admin/test-hol-axioms: bignum_mux_unchecked's axiom takes {hyps}, not the cross-slice lengths", file=sys.stderr)
+        failed = True
     root = ha.ROOT
     for rel, text in files.items():
         edited = text.replace("p256RInv * ", "p256 * ", 1)
