@@ -468,7 +468,7 @@ theorem open_spec (hheld : low.entry.Entry.assert_held = ok ()) (key : Std.Array
   refine WP.spec_bind (Pₘ := fun s => s = tag.to_slice) ((WP.spec_ok _).mpr rfl) ?_
   rintro _ rfl
   refine WP.spec_bind (ct_equal_spec hheld _ _ ?_) ?_
-  · simp [Array.length_to_slice]
+  · simp
   rintro b rfl
   refine (WP.spec_ok _).mpr ⟨hl, ?_, hpt⟩
   rw [ite_eq_right Bool.false_ne_true] at htag

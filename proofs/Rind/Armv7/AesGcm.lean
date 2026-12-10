@@ -1171,7 +1171,7 @@ theorem aes_gcm_decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     simp only [Bool.false_eq_true, ite_false, Array.val_to_slice] at hl hout htag
     step*
     refine WP.spec_bind (ct_equal_spec hheld _ _ ?_) ?_
-    · simp [Array.length_to_slice]
+    · simp
     rintro b rfl
     simp only [Array.val_to_slice]
     have hb : (gcmDecrypt alg (seqNat32ToSeqNat8LE kw) (nonce.val.map (·.bv)) (inout.val.map (·.bv))
