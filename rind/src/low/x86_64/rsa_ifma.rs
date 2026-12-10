@@ -284,11 +284,11 @@ impl IfmaCrt {
 
     /// Whether [`IfmaCrt::crt`] takes VG's form for two 512-bit multipliers,
     /// where it measured faster: with AVX-512 FP16, at every width, and on
-    /// Zen 5 at 2048 bits, as a desktop Ryzen 9 9950X ran it, where Zen 4
-    /// runs it slower and 3072 and 4096 bits run both forms alike
-    /// (kixel-ai/rind#1675).
+    /// desktop Zen 5 at 2048 bits, as a Ryzen 9 9950X ran it. Zen 4 and mobile
+    /// Zen 5 run it slower there, and 3072 and 4096 bits run both forms alike
+    /// (kixel-ai/rind#1675, kixel-ai/rind#1727).
     fn takes_512(&self, token: HaveAvx512ForRsa) -> bool {
-        token.fp16() || (self.w == 16 && token.is_zen5())
+        token.fp16() || (self.w == 16 && token.is_desktop_zen5())
     }
 
     /// Whether VG's CRT runs for this key on this CPU.
@@ -482,13 +482,13 @@ mod tests {
         trace_crt(16, true, true);
     }
 
-    /// The form for two 512-bit multipliers without AVX-512 FP16, as Zen 5
-    /// takes it at 2048 bits: Ice Lake has neither, so this forces Zen 5's
-    /// dispatch.
+    /// The form for two 512-bit multipliers without AVX-512 FP16, as desktop
+    /// Zen 5 takes it at 2048 bits: Ice Lake is neither, so this forces
+    /// desktop Zen 5's dispatch.
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_crt_ifma512_nofp16_2048() {
-        super::super::cpu::force_rsa_zen5();
+        super::super::cpu::force_rsa_desktop_zen5();
         trace_crt(16, false, true);
     }
 
