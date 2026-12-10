@@ -26,7 +26,7 @@
 # theorem rests on, through every definition it uses, are
 # `Rind/<Arch>/Axioms.lean`'s, which Lean checks when `admin/prove` builds.
 
-import collections, pathlib, re, subprocess, sys
+import collections, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "proofs" / "README.md"
@@ -260,7 +260,7 @@ def render():
             sys.exit(f"error: the ledger names `{file}:{name}`, which more than one axiom in it declares")
         return axioms.pop((file, name), 0) == 1
     rows = []
-    quoted = subprocess.check_output([ROOT / "admin/proof-quotes", "list"], text=True)
+    quoted = subprocess.check_output([sys.executable, ROOT / "admin/proof-quotes", "list"], text=True)
     by_source = {key: [] for key in QUOTED}
     for row in quoted.splitlines():
         source, file, name = row.split()
@@ -329,7 +329,9 @@ def main():
                 sys.exit("error: proofs/README.md's TCB & Axiom Ledger is stale; run `admin/ledger fix`")
             if f"]({LINK})" not in AUDIT.read_text():
                 sys.exit(f"error: AUDIT.md does not link {LINK}")
-            subprocess.run([ROOT / "admin/prove", "quotes"], check=True)
+            # Through bash, which Windows' Python cannot find from the shebang, and
+            # by its PATH, which Windows otherwise searches after System32.
+            subprocess.run([shutil.which("bash"), ROOT / "admin/prove", "quotes"], check=True)
         case ["fix"]:
             PAGE.write_text(replace(PAGE.read_text(), render()))
         case _:
