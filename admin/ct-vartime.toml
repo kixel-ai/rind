@@ -107,17 +107,3 @@ function = "<u64>::_fmt_inner"
 why = "Formats a number for Debug or Display output, which never holds a secret. Only 32-bit PowerPC reaches it, through the `.got2` table of addresses its position-independent code loads from, which the scan follows whole."
 [public.holds]
 "powerpc-unknown-linux-gnu" = "calls __udivdi3"
-
-# The loads `admin/ct-vartime`'s RISC-V secret-branch proof may take as
-# public, though they read memory other than the stack, as "mnemonic offset"
-# in one function, with why, and exactly the branches on each, in order, on
-# each target where it finds them, so a new one fails. An entry that does not
-# match what is found fails the scan.
-
-[[public_load]]
-function = "<rind::low::generic::poly1305_32::Poly1305>::finish"
-load = "lw 0x38"
-why = "Reads `Blockwise::used`, the count of bytes buffered for the last block: the message length modulo 16, which is public. `finish` tests it for a short block and checks its bounds."
-[public_load.holds]
-"riscv32imac-unknown-none-elf+soft" = "beqz, bgeu, beq"
-"riscv32imac-unknown-none-elf+branch" = "beqz, bgeu, beq"

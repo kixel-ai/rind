@@ -488,7 +488,7 @@ fn mulhi(a: u32, b: u32) -> u32 {
 
 /// The sum of the 64-bit products of `a`'s and `b`'s limbs, pairwise, each
 /// one [`mul`]. Written out, not a loop: with `rind_mul16_soft` LLVM keeps a
-/// loop, and its branch.
+/// loop over the limbs, paying a counter and a branch for each product.
 #[cfg(any(not(target_arch = "xtensa"), test))]
 #[inline(always)]
 fn dot(a: [u32; 5], b: [u32; 5]) -> u64 {

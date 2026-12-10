@@ -175,10 +175,8 @@ class Mul16(unittest.TestCase):
             """The instructions, and a `ret` after them to branch to."""
             return fixture_insns(text if re.search(r"^\s*0x", text, re.M) else text + "\nret")
 
-        def branches(text, public=(), entry_secret=False):
-            got = cv.secret_branches(fx(text), public, entry_secret)
-            assert got is not None, text
-            return got
+        def branches(text, entry_secret=False):
+            return cv.secret_branches(fx(text), entry_secret)
 
         load = "lw a1, 0(a0)\n"
         # The two shapes the bit-op heuristic missed (#1591): the mask
@@ -217,15 +215,8 @@ class Mul16(unittest.TestCase):
             0x2c: sw t0, 0x10(a0)
             0x30: ret
         """) == []
-        # A load `public` names is exempt, and only that one.
-        bound = "lw s2, 0x38(a1)\nli a0, 0x11\nbgeu s2, a0, 0xc"
-        assert branches(bound) == ["bgeu s2, a0, 0xc"]
-        assert branches(bound, public={"lw 0x38"}) == []
-        assert branches("lw s2, 0x3c(a1)\nli a0, 0x11\nbgeu s2, a0, 0xc", public={"lw 0x38"}) == [
-            "bgeu s2, a0, 0xc"
-        ]
-        found = cv.branch_taint(fx("lw s2, 0x38(a1)\nlw s3, 0(a1)\nadd s2, s2, s3\nbnez s2, 0x10"), {"lw 0x38"})
-        assert found == [("bnez s2, 0x10", frozenset({cv.SECRET, "lw 0x38"}))], found
+        # Every load through a pointer is secret, a length or count too.
+        assert branches("lw s2, 0x38(a1)\nli a0, 0x11\nbgeu s2, a0, 0xc") == ["bgeu s2, a0, 0xc"]
         # A callee may be handed secrets in its arguments and on the stack.
         assert branches("andi a2, a0, 1\nbeqz a2, 0x8", entry_secret=True) == ["beqz a2, 0x8"]
         assert branches("lw a2, 0x10(sp)\nbeqz a2, 0x8", entry_secret=True) == ["beqz a2, 0x8"]
@@ -263,12 +254,74 @@ class Mul16(unittest.TestCase):
             "sw zero, 8(sp)\naddi a0, sp, 8\njalr ra\nlw a3, 8(sp)\nbnez a3, 0x14"
         ) == ["bnez a3, 0x14"]
         # An instruction the proof does not model fails it, as does an
-        # indirect jump or a branch out of the function.
-        for text in ("csrr a0, mcycle\nbnez a0, 0x8", "fence\nbnez a0, 0x8", "sub sp, sp, a0\nret"):
-            with self.assertRaises(cv.Unmodeled):
-                cv.branch_taint(fx(text))
-        assert cv.secret_branches(fixture_insns("jr a5")) is None
-        assert cv.secret_branches(fixture_insns("bnez a0, 0x100\nret")) is None
+        # indirect jump, a branch out of the function, or a taint that does
+        # not settle, each saying which.
+        for text, why in (
+            ("csrr a0, mcycle\nbnez a0, 0x8", "holds `csrr a0, mcycle`, which the branch proof does not model"),
+            ("fence\nbnez a0, 0x8", "holds `fence`, which the branch proof does not model"),
+            ("sub sp, sp, a0", "holds `sub sp, sp, a0`, which the branch proof does not model"),
+            ("jr a5", "jumps indirectly at `jr a5`"),
+            ("bnez a0, 0x100", "jumps out of the function at `bnez a0, 0x100`"),
+        ):
+            with self.assertRaisesRegex(cv.Unproven, "^" + re.escape(why) + "$"):
+                branches(text)
+
+    def test_secret_branch_budget(self):
+        """A taint still moving when the step budget runs out fails the proof
+        as unsettled. Each pass of this loop moves the secret one slot down
+        a chain of `n`, so a long chain outlasts the budget."""
+        def chain(n):
+            moves = "".join("lw t1, {}(sp)\nsw t1, {}(sp)\n".format(4 * k, 4 * (k - 1)) for k in range(1, n + 1))
+            loop = "lw t0, 0(a0)\n" + moves + "sw t0, {}(sp)\n".format(4 * n)
+            end = 4 * (2 * n + 4)
+            return fixture_insns(loop + "bnez a1, {:#x}\nj 0x0\nret".format(end))
+        assert cv.secret_branches(chain(8)) == []
+        with self.assertRaisesRegex(cv.Unproven, "^did not settle in "):
+            cv.secret_branches(chain(80))
+
+    def test_secret_branch_roots(self):
+        """The RISC-V driver checks `blocks` and `tag` with every Poly1305 or
+        mul16 function they call, each copy of one by its own section, and
+        rejects a branch on a secret in any."""
+        blocks, tag = cv.BRANCH_ROOTS
+        helper = "rind::low::generic::mul16::mul16"
+        planted = "lw a1, 0(a0)\nandi a1, a1, 1\naddi a1, a1, -1\nbnez a1, 0x14\nmv a1, a2\nret"
+
+        class Stub:
+            """`Objects` with one function per section, each named as its
+            section, calling the sections listed with it."""
+            def __init__(self, funcs):
+                self.labels = {node: [(0, name)] for node, (name, _, _) in funcs.items()}
+                self.insns = {node: fixture_insns(text) for node, (_, text, _) in funcs.items()}
+                self.relocs = {node: [(0, to) for to in calls] for node, (_, _, calls) in funcs.items()}
+
+            def name(self, label):
+                return label
+
+            def section_name(self, node):
+                return self.labels[node][0][1]
+
+            def resolve(self, _member, target):
+                return target
+
+        def check(tag_body, second_copy):
+            a, b = ("a.o", ".text.helper"), ("b.o", ".text.helper")
+            return cv.check_secret_branches(Stub({
+                ("a.o", ".text.blocks"): (blocks, "bnez a2, 0x4\nret", [a]),
+                ("b.o", ".text.tag"): (tag, tag_body, [b]),
+                a: (helper, "ret", []),
+                b: (helper, second_copy, []),
+                ("c.o", ".text.planted"): (cv.SECRET_BRANCH, planted, []),
+            }))
+
+        lines, failed = check("ret", "ret")
+        assert not failed, lines
+        # `tag` is handed secrets, so a branch on its arguments is one.
+        lines, failed = check("bnez a0, 0x4\nret", "ret")
+        assert failed and "{}: bnez a0, 0x4".format(tag) in "\n".join(lines), lines
+        # A second copy of a helper, named as the first, is checked too.
+        lines, failed = check("ret", "bnez a0, 0x4\nret")
+        assert failed and "{}: bnez a0, 0x4".format(helper) in "\n".join(lines), lines
 
     def test_arm_parts(self):
         """A mnemonic ending in what reads as a condition keeps its name."""
