@@ -960,9 +960,11 @@ hol_light_sandbox() {
 # fail, one reading an object file its directory lacks and one adding an
 # axiom, so a run passes only while the sandbox and the axiom check hold.
 hol_light_batch() {
+    # `-B`, since bytecode beside the modules it imports from the fork would
+    # name this checkout's mtimes, which every key hashes.
     HOLLIGHT_LOAD_PATH="$PWD/proofs/hol-light:$PWD/$2/generated:$PWD/thirdparty/s2n-bignum" \
         RIND_PROVE_HOL_BASE="$PWD/thirdparty/s2n-bignum/${hol_light_base[$3]}" \
-        python3 - "$@" "${RIND_PROVE_HOL_JOBS:-$(nproc)}" <<'PY'
+        python3 -B - "$@" "${RIND_PROVE_HOL_JOBS:-$(nproc)}" <<'PY'
 import os
 import resource
 import shlex
