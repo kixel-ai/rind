@@ -505,7 +505,7 @@ checks the proofs in [`proofs/`](proofs/README.md).
 On aarch64 macOS, `nix develop .#prove --command admin/prove lean` translates
 every target and builds the Lean proofs, so a proof iterates without a
 dispatched `prove` run. It cannot run the intrinsic vectors, which need an
-x86_64 Linux CPU with AVX2, so it names them as not run and exits nonzero, and
+x86_64 CPU with AVX2, so it names them as not run and exits nonzero, and
 it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
 On a native Windows x86_64 host, in Git for Windows' bash with

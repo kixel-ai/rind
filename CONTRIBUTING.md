@@ -103,7 +103,9 @@ In Git for Windows' bash, `admin/prove lean` runs itself through
 through rustup and Charon and Aeneas under `~/.cache/rind/`, as
 [TESTING.md](TESTING.md#running-the-tools) describes.
 `admin/windows-shell <command>` runs any other command with the same tools,
-such as `lake`, or `ALLOW_HOST_TOOLCHAIN=1 just check`, whose Python needs
+such as `admin/windows-shell lake build`, or, with
+[just](https://github.com/casey/just) installed,
+`ALLOW_HOST_TOOLCHAIN=1 admin/windows-shell just check`, whose Python needs
 its `python3`.
 
 # Commits
@@ -172,6 +174,7 @@ check those declarations.
 When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
+A tool rind runs rather than builds, such as Charon and Aeneas on Windows, is the exception: its fork lives in its own kixel-ai repository, which publishes release binaries that rind pins by hash.
 
 [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug or gap in a tool or dependency rind doesn't own.
 A PR that adds such a workaround adds its entry there and names the entry in the workaround's comment; a PR that drops one removes it from its entry, and deletes the entry once it lists no workaround.

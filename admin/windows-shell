@@ -12,7 +12,7 @@
 # write the same translation as on Linux, which UPSTREAM.md's "Charon and
 # Aeneas" lists. It checks each against the hash flake.nix's
 # `aeneas-windows-hash` and `aeneas-dalek-windows-hash` pin, installs it in
-# `~/.cache/rind/aeneas/<tag>/` with a `charon` that sets what flake.nix's
+# `~/.cache/rind/aeneas/<tag>-<hash>/` with a `charon` that sets what flake.nix's
 # wrapper does, and installs with rustup the nightly its `rust-toolchain`
 # names and the stable Rust flake.nix's `rust-stable` does. The standard
 # library with full MIR that Charon reads, which flake.nix's
@@ -26,6 +26,8 @@
 # RIND_WINDOWS_SHELL names what it provided, for `admin/prove`'s
 # `result_key` to hash in place of the dev shell's derivation.
 set -euo pipefail
+# So a failure inside `$(...)`, such as an install's, stops this too.
+shopt -s inherit_errexit
 
 if [[ $# -eq 0 ]]; then
     echo "usage: admin/windows-shell <command> [<arg>...]" >&2
@@ -105,9 +107,13 @@ nightly() {
 }
 
 # Installs kixel-ai/aeneas's release `rind-<$1>`, whose SRI hash is `$2`, in
-# `$cache/aeneas/$1`, and prints that directory.
+# a directory of `$cache/aeneas` named for both, so a release rebuilt under its
+# tag and pinned anew installs afresh, and prints that directory. The
+# directory appears only once the release is verified and unpacked.
 release() {
-    local dir=$cache/aeneas/$1 tmp=$cache/aeneas/$1.$$
+    local hex dir tmp=$cache/aeneas/$1.$$
+    hex=$(base64 -d <<<"${2#sha256-}" | xxd -p -c 32)
+    dir=$cache/aeneas/$1-${hex:0:16}
     if [[ ! -d $dir ]]; then
         rm -rf "$tmp"
         mkdir -p "$tmp"
@@ -134,18 +140,31 @@ release() {
 # same output. The flag is the wrapper's, so `aeneas_cached`'s key, which
 # hashes the options `admin/prove` passes, stays the one Linux computes.
 wrap() {
-    local dir=$1 bin=$2
+    local dir=$1 bin=$2 charon
     shift 2
     mkdir -p "$dir/bin"
-    {
+    charon=$(
         echo '#!/usr/bin/env bash'
         # shellcheck disable=SC2016 # `$PATH` is the wrapper's, as it runs.
         printf 'export CHARON_TOOLCHAIN_IS_IN_PATH=1 PATH=%q:"$PATH"' "$bin"
         printf ' %q' "$@"
         echo
-        printf 'exec %q "$@"\n' "$dir/charon.exe"
-    } >"$dir/bin/charon"
-    printf '#!/usr/bin/env bash\nexec %q -sequential "$@"\n' "$dir/aeneas.exe" >"$dir/bin/aeneas"
+        printf 'exec %q "$@"' "$dir/charon.exe"
+    )
+    put "$dir/bin/charon" "$charon"
+    put "$dir/bin/aeneas" "$(printf '#!/usr/bin/env bash\nexec %q -sequential "$@"' "$dir/aeneas.exe")"
+}
+
+# Makes `$1` hold `$2` and a final `\n`, unless it already does, through a
+# rename, so a run in another worktree executing `$1` never reads it half
+# written.
+put() {
+    printf '%s\n' "$2" >"$1.$$"
+    if cmp -s "$1.$$" "$1"; then
+        rm "$1.$$"
+    else
+        mv -f "$1.$$" "$1"
+    fi
 }
 
 # The nightly `$1/rust-toolchain` names, which the release's Charon links.
@@ -190,7 +209,7 @@ RIND_WINDOWS_SHELL=$({
     rustc -vV
     "$RIND_PYTHON" --version
     elan --version
-    bash --version | head -1
+    echo "$BASH_VERSION"
     git --version
 } | sha256sum | cut -c1-64)
 export RIND_WINDOWS_SHELL

@@ -517,7 +517,9 @@
           # `admin/import-dalek`'s REV, with the nightly its Charon's
           # `rust-toolchain` names. `admin/prove dalek` runs them, from
           # `$DALEK_AENEAS`, to check that the dalek rind builds translates
-          # to the code those proofs are about.
+          # to the code those proofs are about. Bump it with
+          # `aeneas-dalek-windows-hash`, from kixel-ai/aeneas's Windows release
+          # of the new tag.
           aeneas-dalek-release = "nightly-2026.11.10-0d21a9e";
           # Windows' build of it, as `aeneas-windows-hash` describes.
           aeneas-dalek-windows-hash = "sha256-bXBc3k0ncmUqzKWhLdVN51s0zXyMClP1Ix57H3SLn4U=";
