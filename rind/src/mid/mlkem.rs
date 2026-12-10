@@ -82,7 +82,12 @@ pub trait Params:
     #[doc(hidden)]
     fn keygen(_: Internal, seed: &[u8; 64]) -> DecapKey<Self>;
     #[doc(hidden)]
-    fn decaps(_: Internal, key: &DecapKey<Self>, c: &Ciphertext<Self>) -> SharedSecret;
+    fn decaps(
+        _: Internal,
+        key: &DecapKey<Self>,
+        ek: &EncapKey<Self>,
+        c: &Ciphertext<Self>,
+    ) -> SharedSecret;
     #[doc(hidden)]
     fn parse(_: Internal, input: &Self::EncapKeyBytes) -> Result<EncapKey<Self>, Error>;
     #[doc(hidden)]
@@ -108,9 +113,14 @@ macro_rules! algorithms {
         }
 
         #[inline(never)]
-        fn decaps(_: Internal, key: &DecapKey<Self>, c: &Ciphertext<Self>) -> SharedSecret {
+        fn decaps(
+            _: Internal,
+            key: &DecapKey<Self>,
+            ek: &EncapKey<Self>,
+            c: &Ciphertext<Self>,
+        ) -> SharedSecret {
             let _mcdt = low::Mcdt::enter();
-            key.decaps_mitigated(c)
+            key.decaps_mitigated(ek, c)
         }
 
         #[inline(never)]
@@ -287,9 +297,10 @@ fn vg_ran<T>(result: Option<T>) -> Option<T> {
 /// `dkPKE || ek || H(ek) || z`.
 ///
 /// One from rind's key generation decapsulates with rind's arithmetic, and
-/// its encapsulation key holds its decoded form. One from VG's, where it
-/// runs, decapsulates with VG's routine, and its encapsulation key holds
-/// none.
+/// its encapsulation key holds its decoded form, until
+/// [`Self::split_encapsulation_key`] moves it to the key it returns. One
+/// from VG's, where it runs, decapsulates with VG's routine, and its
+/// encapsulation key holds none.
 #[doc(hidden)]
 pub struct DecapKey<P: Params> {
     ek_pke: EncapKey<P>,
@@ -318,7 +329,14 @@ impl<P: Params> DecapKey<P> {
     /// Decapsulate ciphertext `c`, yielding a [`SharedSecret`].
     pub(crate) fn decaps(&self, c: &Ciphertext<P>) -> SharedSecret {
         let _entry = low::Entry::new_secret();
-        P::decaps(Internal(()), self, c)
+        P::decaps(Internal(()), self, &self.ek_pke, c)
+    }
+
+    /// [`Self::decaps`] of a key that [`Self::split_encapsulation_key`]
+    /// gave `ek`, which holds the decoded form it moved out of this key.
+    pub(crate) fn decaps_with(&self, ek: &EncapKey<P>, c: &Ciphertext<P>) -> SharedSecret {
+        let _entry = low::Entry::new_secret();
+        P::decaps(Internal(()), self, ek, c)
     }
 
     /// Wipes and frees the encapsulation key's decoded form, so that a
@@ -339,6 +357,24 @@ impl<P: Params> DecapKey<P> {
                 decoded: None,
             },
             None => self.ek_pke.clone(),
+        }
+    }
+
+    /// [`Self::encapsulation_key`], but moving the decoded form, where the
+    /// returned key holds one, out of this key rather than copying it, so
+    /// that a key pair holds it once. Decapsulate with
+    /// [`Self::decaps_with`] and the returned key.
+    pub(crate) fn split_encapsulation_key(&mut self) -> EncapKey<P> {
+        let _entry = low::Entry::new_public();
+        let decoded = match vg_encaps::<P>() {
+            Some(_) => None,
+            None => self.ek_pke.decoded.take(),
+        };
+        EncapKey {
+            bytes: self.ek_pke.bytes.clone(),
+            h_ek: self.ek_pke.h_ek,
+            hashed: self.ek_pke.hashed,
+            decoded,
         }
     }
 
@@ -516,10 +552,15 @@ impl<P: Params> DecapKey<P> {
         }
     }
 
-    /// [`Self::decaps`], under the caller's MXCSR mitigation.
-    fn decaps_mitigated(&self, c: &Ciphertext<P>) -> SharedSecret {
-        if self.ek_pke.decoded.is_some() {
-            return self.decaps_rind(c);
+    /// [`Self::decaps`], under the caller's MXCSR mitigation, with `ek`,
+    /// this key's encapsulation key, whose decoded form serves where this
+    /// key's own has moved to it.
+    fn decaps_mitigated(&self, ek: &EncapKey<P>, c: &Ciphertext<P>) -> SharedSecret {
+        if let Some(decoded) = &self.ek_pke.decoded {
+            return self.decaps_rind(decoded, c);
+        }
+        if let Some(decoded) = &ek.decoded {
+            return self.decaps_rind(decoded, c);
         }
         // A key VG generated, which VG's routine decapsulates where it runs.
         let dk = self.encode();
@@ -531,16 +572,20 @@ impl<P: Params> DecapKey<P> {
                 return SharedSecret(k);
             }
         }
-        Self::decode(&dk, true).decaps_rind(c)
+        let key = Self::decode(&dk, true);
+        let Some(decoded) = &key.ek_pke.decoded else {
+            unreachable!("decoding with its decoded form holds it")
+        };
+        key.decaps_rind(decoded, c)
     }
 
-    /// FIPS 203's `ML-KEM.Decaps_internal`, on rind's arithmetic: the
-    /// encapsulation key holds its decoded form.
+    /// FIPS 203's `ML-KEM.Decaps_internal`, on rind's arithmetic over
+    /// `decoded`, this key's encapsulation key's decoded form.
     #[expect(
         clippy::unwrap_used,
         reason = "G's 64-byte output splits at 32 into two 32-byte halves"
     )]
-    fn decaps_rind(&self, c: &Ciphertext<P>) -> SharedSecret {
+    fn decaps_rind(&self, decoded: &Decoded<P>, c: &Ciphertext<P>) -> SharedSecret {
         // Steps 1. - 4. are not relevant for us.
         // 5. m' <- K-PKE.Decrypt(dkPKE, c)
         let m_prime = self.kpke_decrypt(c);
@@ -562,9 +607,6 @@ impl<P: Params> DecapKey<P> {
         j.finish().squeeze(&mut k_bar.0);
 
         // 8. c' <- K-PKE.Encrypt(ekPKE, m', r')
-        let Some(decoded) = &self.ek_pke.decoded else {
-            unreachable!("rind decapsulates only a decoded key")
-        };
         let c_prime = decoded.kpke_encrypt(m_prime, r_prime);
 
         // 9. - 11. if c != c' then K' <- K‾
@@ -819,8 +861,9 @@ pub struct EncapKey<P: Params> {
     /// all-zero value a wipe leaves is a valid one.
     hashed: bool,
     /// What rind's encryption multiplies by: `None` where VG encapsulates,
-    /// and once a key pair holding it is wiped. Boxed, as ML-KEM-1024's is
-    /// 10 KiB, so moving a key copies little.
+    /// in a decapsulation key that moved it to its split-off encapsulation
+    /// key, and once a key pair holding it is wiped. Boxed, as
+    /// ML-KEM-1024's is 10 KiB, so moving a key copies little.
     decoded: Option<Box<Decoded<P>>>,
 }
 
@@ -1765,6 +1808,38 @@ mod tests {
     std::thread_local! {
         /// Whether [`vg_ran`] discards this thread's VG results.
         pub(super) static FORCE_FALLBACK: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    }
+
+    // Splitting a key pair moves its decoded form to the encapsulation key,
+    // where VG does not encapsulate, so the pair holds it once; both halves
+    // still encapsulate and decapsulate as the whole key does.
+    #[test]
+    fn split_moves_decoded() {
+        fn check<P: Params>() {
+            let seed = core::array::from_fn(|i| i as u8);
+            let secret = |k: SharedSecret| low::ct::into_public(*k.as_ref());
+            let whole = DecapKey::<P>::keygen_internal(&seed);
+            let mut dk = DecapKey::<P>::keygen_internal(&seed);
+            let rind_keygen = dk.ek_pke.decoded.is_some();
+            let ek = dk.split_encapsulation_key();
+            assert_eq!(ek.as_bytes().as_ref(), whole.ek_pke.as_bytes().as_ref());
+            if vg_encaps::<P>().is_none() {
+                assert!(dk.ek_pke.decoded.is_none());
+                assert_eq!(ek.decoded.is_some(), rind_keygen);
+            } else {
+                assert!(ek.decoded.is_none());
+                assert_eq!(dk.ek_pke.decoded.is_some(), rind_keygen);
+            }
+            for i in 0..3u8 {
+                let (k, c) = ek.encaps_internal(Message([i; 32]));
+                let k = secret(k);
+                assert_eq!(secret(dk.decaps_with(&ek, &c)), k);
+                assert_eq!(secret(whole.decaps(&c)), k);
+            }
+        }
+        check::<MlKem512>();
+        check::<MlKem768>();
+        check::<MlKem1024>();
     }
 
     // Where a VG routine reaches its `SampleNTT` bound, rind's arithmetic

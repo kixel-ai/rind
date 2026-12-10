@@ -7,8 +7,8 @@ computation is proven. [Charon](https://github.com/AeneasVerif/charon) and
 the theorems are about that translation.
 
 `nix develop .#prove --command admin/prove`, which needs x86_64 Linux with
-AVX2 (aarch64 macOS runs `admin/prove lean`, as [TESTING.md](../TESTING.md)
-describes), translates the Rust and checks
+AVX2 (aarch64 macOS and native x86_64 Windows run `admin/prove lean`, as
+[TESTING.md](../TESTING.md) describes), translates the Rust and checks
 every proof against the translation, after the HOL Light proofs below and
 `admin/prove bytes`, which checks that each imported routine those proofs
 build on, from s2n-bignum, Vale, and aws-lc, is in rind's build the object
@@ -2116,9 +2116,13 @@ model. The tag check rests on
 `Rind/Armv7/CtEqual.lean`, which `admin/prove` writes from x86_64's, and its
 restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, NEON's,
-and `bv_decide`'s. Adding armv7's entry to `benchmarks/verified.toml`, under
-its functional-correctness rubric, is
-[its own quest](/quest/m5/verified-armv7/aes-gcm-verified-toml.md).
+and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ✓ in
+`benchmarks/verified.toml`, whose rubric asks for functional correctness. The
+crypto extension's and NEON's AES and GHASH routines also have HOL Light
+proofs of secret-independent traces, but the Rust ports of aws-lc's
+constant-time AES and integer GHASH that CPUs without NEON run have no
+constant-time proof: `admin/ctgrind`'s no-NEON armv7 run checks them, and
+`admin/ct-vartime` scans the armv7 release build.
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
@@ -2426,7 +2430,19 @@ into the `ComRep` and `SigShareRep` forms that `SigningPackage::new`,
 the randomness they draw. Ed25519-SHA512's `PublicKey::verify` is RFC 8032's
 verification, by which section 6.1 has this suite's signatures verified, on
 CPUs without AVX-512 IFMA or AVX-IFMA (`NoCurveIfma`, `NoAvxIfma`). On x86_64,
-the ristretto255 suite takes `MsmRuns`, and the Ed25519 suite also `MulAvx2`.
+the ristretto255 suite's signing and verification proofs take `MsmRuns`, and
+the Ed25519 suite's also `MulAvx2`.
+The wire decoders, `PublicKey::new`, `VssCommitment::new`,
+`Commitments::new`, and `SignatureShare::new`, are proven over
+`FrostGroup.lean`'s `DecodeLawful`, the part of `Lawful` that decoding needs,
+and `SigningShare::from_scalar` over `VssLawful`, which adds what Appendix
+C.2's `vss_verify` needs, so none of them takes a hashing hypothesis
+(`Sha256Blocks`, `RunsSha512`). The decoders take `Runs`, ristretto255's also
+that the entry is held, and on x86_64 Ed25519's also `MulAvx2`, since its
+decoder checks a point's order by multiplying it; on x86_64 `from_scalar`
+also takes `MsmRuns` for ristretto255 and Ed25519, whose VSS check sums the
+commitment's terms. Dropping a premise is a statement about the proof, not a
+run on a CPU without those extensions.
 [RFC 9591](https://www.rfc-editor.org/rfc/rfc9591)
 
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
