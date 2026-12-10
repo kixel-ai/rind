@@ -23,7 +23,8 @@ Decided with the maintainer on 2026-12-07 (`/quest-plan`): ✅ one hand model of
 
 ## Hosts
 
-- linux - `admin/prove lean` needs Charon and Aeneas, whose releases ship only for Linux and macOS, and the intrinsic vectors need an x86_64 Linux CPU with AVX2 (TESTING.md)
+- linux - `admin/prove lean` needs Charon and Aeneas, whose releases ship only for Linux and macOS
+- macos - as for linux
 
 ## Related
 
