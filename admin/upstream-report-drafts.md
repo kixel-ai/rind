@@ -136,6 +136,8 @@ The build fails on Windows too: `src/dune`'s `git-sha` and `GitVersion.ml` rules
 
 With both fixes, our crate's translation on Windows is byte for byte a Linux host's. We would be glad to send them as a pull request.
 
+Separately, on Windows the default parallel mode is far slower than `-sequential`, for the same output: on a 20-thread host, one of our llbc files takes 507 seconds by default and 1.7 with `-sequential` (a Linux runner with 4 cores takes 1.1 by default), and the default keeps about 9 cores busy throughout. We have not found whether Domainslib's pool or OCaml 5's runtime on Windows spends the time; until then, defaulting to sequential on Windows would avoid it.
+
 (Written by Claude Opus 5.5 with xhigh)
 
 ### 4.2 Tier 2

@@ -20,8 +20,9 @@
 # `~/.cache/rind/charon-sysroots/<nightly>/`.
 #
 # `admin/windows/` holds the rest: a `python3` for the Microsoft Store stub
-# Windows names so, a `flock`, which Git for Windows lacks, and a
-# `sitecustomize` that makes Python write `\n` where Windows' writes `\r\n`.
+# Windows names so, a `flock`, which Git for Windows lacks, a `sha256sum`
+# that prints Linux's lines, and a `sitecustomize` that makes Python write
+# `\n` where Windows' writes `\r\n`.
 # RIND_WINDOWS_SHELL names what it provided, for `admin/prove`'s
 # `result_key` to hash in place of the dev shell's derivation.
 set -euo pipefail
@@ -128,6 +129,10 @@ release() {
 # wrapper does, and `$1/bin/aeneas`, so `$1/bin` holds the pair as a nix
 # package's `bin` does. The wrappers live apart from the `.exe`s since
 # Git for Windows' bash, asked to write `charon`, writes over `charon.exe`.
+# `aeneas` runs `-sequential`: on Windows its default pool of OCaml domains
+# runs a translation hundreds of times slower than one domain does, for the
+# same output. The flag is the wrapper's, so `aeneas_cached`'s key, which
+# hashes the options `admin/prove` passes, stays the one Linux computes.
 wrap() {
     local dir=$1 bin=$2
     shift 2
@@ -140,7 +145,7 @@ wrap() {
         echo
         printf 'exec %q "$@"\n' "$dir/charon.exe"
     } >"$dir/bin/charon"
-    printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$dir/aeneas.exe" >"$dir/bin/aeneas"
+    printf '#!/usr/bin/env bash\nexec %q -sequential "$@"\n' "$dir/aeneas.exe" >"$dir/bin/aeneas"
 }
 
 # The nightly `$1/rust-toolchain` names, which the release's Charon links.
@@ -178,6 +183,9 @@ flock -u "$lock"
 export PATH=$main_dir/bin:$PATH DALEK_AENEAS=$dalek_dir/bin RUSTUP_TOOLCHAIN=$stable
 RIND_WINDOWS_SHELL=$({
     echo windows
+    # This script and its shims, by content, so the same in every checkout.
+    find "$root/admin/windows-shell" "$root/admin/windows" -maxdepth 1 -type f -print0 |
+        LC_ALL=C sort -z | xargs -0 cat
     printf '%s\n' "$main" "$main_hash" "$main_channel" "$dalek" "$dalek_hash" "$dalek_channel"
     rustc -vV
     "$RIND_PYTHON" --version
