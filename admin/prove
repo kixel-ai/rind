@@ -1231,7 +1231,7 @@ dalek() {
     # The release rind depends on for armv7, and the features rind asks of it.
     read -r src features < <(cargo metadata --locked --format-version 1 \
         --filter-platform armv7-unknown-linux-gnueabihf | python3 -c '
-import json, sys
+import json, os, sys
 m = json.load(sys.stdin)
 rind = next(p for p in m["packages"] if p["name"] == "rind")
 asked = next(d for d in rind["dependencies"] if d["name"] == "curve25519-dalek" and d["kind"] is None)
@@ -1239,7 +1239,7 @@ node = next(n for n in m["resolve"]["nodes"] if n["id"] == rind["id"])
 dep = next(d["pkg"] for d in node["deps"] if d["name"] == "curve25519_dalek")
 pkg = next(p for p in m["packages"] if p["id"] == dep)
 features = sorted(asked["features"]) + (["default"] if asked["uses_default_features"] else [])
-print(pkg["manifest_path"].rsplit("/", 1)[0], ",".join(features))')
+print(os.path.dirname(pkg["manifest_path"]), ",".join(features))')
     if [[ $features != alloc,precomputed-tables,zeroize ]]; then
         echo "admin/prove: rind builds curve25519-dalek with $features, not the alloc, precomputed-tables, and zeroize BAIF's proofs build it with" >&2
         return 1
@@ -2151,7 +2151,7 @@ check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
 # older dalek for tests.
 if [[ ${#modules[@]} -eq 0 ]]; then
 { read -r subtle_src; read -r dalek_src; } < <(cargo metadata --locked --format-version 1 \
-    --filter-platform armv7-unknown-linux-gnueabihf | python3 -c 'import json, sys
+    --filter-platform armv7-unknown-linux-gnueabihf | python3 -c 'import json, os, sys
 m = json.load(sys.stdin)
 packages = {p["id"]: p for p in m["packages"]}
 nodes = {n["id"]: n for n in m["resolve"]["nodes"]}
@@ -2159,7 +2159,7 @@ def dep(of, name):
     return next(d["pkg"] for d in nodes[of]["deps"] if d["name"] == name)
 dalek = dep(next(i for i, p in packages.items() if p["name"] == "rind"), "curve25519_dalek")
 for pkg in (dep(dalek, "subtle"), dalek):
-    print(packages[pkg]["manifest_path"].rsplit("/", 1)[0])')
+    print(os.path.dirname(packages[pkg]["manifest_path"]))')
 fi
 armv7_funs_external_items() {
     items "$subtle_src/src/lib.rs" '    pub fn unwrap_u8(&self)' '    pub fn is_some(&self)'
