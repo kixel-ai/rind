@@ -70,7 +70,7 @@ def lean_code(path):
 def core_definitions():
     shared = set(DECL.findall(lean_code(PROOFS / "Rind/Core.lean")))
     endian = set(DECL.findall(lean_code(PROOFS / "Rind/CoreLittleEndian.lean")))
-    misplaced = ENDIAN_MODELS & shared | {name for name in shared if NATIVE_ENDIAN.search(name)}
+    misplaced = {name for name in shared if NATIVE_ENDIAN.search(name)}
     if ENDIAN_MODELS - endian or misplaced:
         raise SystemExit(
             f"native-endian definitions must live in {ENDIAN}, not Rind.Core: "
@@ -102,13 +102,15 @@ def shadowing():
                 f"{path}: apply these function items directly instead of modelling their "
                 f"FnOnce impls (UPSTREAM.md): {fn_items}"
             )
-        if local or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
-            endian = [name for name in local if NATIVE_ENDIAN.search(name)]
+        endian = [name for name in local if NATIVE_ENDIAN.search(name)]
+        other = [name for name in local if name not in endian]
+        if endian:
             raise SystemExit(
-                f"{path}: place the standard-library models in Rind.Core, and native-endian "
-                f"ones in {ENDIAN}: {local}" if endian else
-                f"{path}: place the standard-library models in Rind.Core: {local}"
+                f"{path}: place the native-endian models in {ENDIAN}, and any other "
+                f"standard-library models in Rind.Core: native-endian {endian}, other {other}"
             )
+        if other or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
+            raise SystemExit(f"{path}: place the standard-library models in Rind.Core: {other}")
 
 
 def coverage():
