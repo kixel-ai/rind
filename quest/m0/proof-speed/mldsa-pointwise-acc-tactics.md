@@ -12,6 +12,10 @@ Decided 2026-12-07 (maintainer, `/quest-plan`):
 
 - ✅ Place in `m0` alongside [hol-light-parallel](/quest/m0/proof-speed/hol-light-parallel.md) so full strict `prove.yml` and release-gate runs are fast even on cache misses (rejected: leaving the 60 to 76 minute single-proof floor untouched and relying only on per-proof caching).
 
+Decided 2026-12-09 (maintainer, [kixel-ai/rind#1713](https://github.com/kixel-ai/rind/pull/1713#issuecomment-7573619378)):
+
+- ✅ Land #1713's tactic-only speedup on its own and do the loop-invariant rewrite of the six proofs here (rejected: keeping #1713 open for the rewrite, which would hold a verified speedup behind many blind 2-hour hosted runs).
+
 Where it stands after [kixel-ai/rind#1713](https://github.com/kixel-ai/rind/pull/1713), which drops each input block's assumption once the loop has read it and abbreviates stored output blocks while stepping (`proofs/hol-light/common/mldsa_pointwise_acc.ml`), measured on hosted `ubuntu-24.04` in [run 48445378113](https://github.com/kixel-ai/rind/actions/runs/48445378113), whose logs print each phase:
 
 - `x86_64/mldsa_pointwise_acc_l7`: 1,434 s (was 4,564 s): 884 s stepping, 13 s of tactics after it, about 490 s replaying the justifications. `l5` 684 s, `l4` 458 s. The next-slowest x86_64 proof takes 641 s.
