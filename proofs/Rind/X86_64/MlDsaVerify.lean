@@ -911,4 +911,219 @@ theorem verify_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
     intro r hr
     exact verdict_if r hpkl hsigl hzn hh hr
 
+/-! ## `verify_internal`, without termination
+
+The theorems above assume bounds within which `ExpandA` and `SampleInBall`
+finish. Those below assume none: when no bounds let them finish, `verify_internal`
+refuses the signature before sampling, or does not return. -/
+
+/-- `Kept` for a build that may not return: `get_or_build` returns nothing, or,
+if it returns, what its one build returned, so whatever every such build's
+value satisfies whenever the build returns, its value does. -/
+def KeptDiv {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs))) (pk : Slice U8) : Prop :=
+  ∀ Q : Option (Slice Coeffs) → Prop,
+    mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
+      P pk () ⦃ Q ⦄div →
+    low.generic.reuse_cache.ReuseCache.get_or_build
+      (core.option.Option.Insts.CoreDefaultDefault (Slice Coeffs))
+      (mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly P)
+      expanded pk ⦃ r => r = none ∨ ∃ m, r = some m ∧ Q m ⦄div
+
+/-- `verify_expanded` does not return when `SampleInBall(c̃)` finishes within
+no bound. -/
+theorem verify_expanded_diverges (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L ZP CT OM TAU : Usize)
+    (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
+    (hT : P.TAU = ok TAU) (hTv : TAU.val ≤ 256)
+    (pk : Slice U8) (a : Slice Coeffs) (kept : Option (Slice Coeffs)) (mu : Std.Array U8 64#usize)
+    (sig : Slice U8) (hsig : sig.length = CT.val + L.val * ZP.val + OM.val + K.val)
+    (z : Std.Array Coeffs 7#usize)
+    (hno : ∀ bound c, sampleInBall TAU.val bound (bv (sig.val.take CT.val)) ≠ some c) :
+    mid.mldsa.verify_expanded P pk a kept mu sig z ⦃ _ => False ⦄div := by
+  unfold mid.mldsa.verify_expanded
+  simp only [hK, hL, hZ, hCT, bind_ok]
+  have hLZ : L.val * ZP.val ≤ sig.length := by omega
+  step*
+  have hsv : s.val = sig.val.take CT.val := by rw [s_post, List.slice, List.drop_zero, Nat.sub_zero]
+  refine WP.dspec_bind (sample_in_ball_dspec h P TAU hT hTv s) fun cr hcr => ?_
+  obtain ⟨bound, c, hc, -⟩ := hcr
+  rw [hsv] at hc
+  exact (hno bound c hc).elim
+
+/-- If `expand_public` returns, `ExpandA` finishes on `pk`'s `ρ` within some
+bounds, and its expansion has `A`'s and `t̂₁`'s polynomials. -/
+theorem expand_public_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type}
+    (P : mid.mldsa.Params X PK SK Sig)
+    (K L : Usize) (hK : P.K = ok K) (hL : P.L = ok L) (hKv : K.val ≤ 8) (hLv : 0 < L.val ∧ L.val ≤ 8)
+    (pk : Slice U8) (hpk : 32 + 320 * K.val ≤ pk.length)
+    (p : Params) (hpk' : p.k = K.val) (hpl : p.ℓ = L.val) :
+    mid.mldsa.expand_public P pk ⦃ s => s.length = K.val * L.val + K.val ∧
+      ∃ b Ahat, expandA p b (bv (pk.val.take 32)) = some Ahat ⦄div := by
+  by_cases hex : ∃ b Ahat, expandA p b (bv (pk.val.take 32)) = some Ahat
+  · obtain ⟨b, Ahat, hA⟩ := hex
+    exact WP.spec_dspec _ _ _ (WP.spec_mono (expand_public_spec havx h P K L hK hL hKv hLv pk hpk p b hpk' hpl
+      Ahat hA) fun _ hs => ⟨hs.1, b, Ahat, hA⟩)
+  unfold mid.mldsa.expand_public mid.mldsa.public_expansion_len
+  simp only [hK, hL, bind_ok]
+  have hclone : low.generic.mldsa_poly.MldsaPoly.Insts.CoreCloneClone.clone
+      low.generic.mldsa_poly.MldsaPoly.ZERO = ok low.generic.mldsa_poly.MldsaPoly.ZERO := rfl
+  have hKL : K.val * L.val ≤ 64 := Nat.mul_le_mul hKv hLv.2
+  step*
+  simp only [alloc.vec.Vec.into_boxed_slice, lift, bind_ok, mid.mldsa.SEED_LEN, Std.Array.to_slice_mut]
+  step as ⟨s1, hs1, hs1l⟩
+  step as ⟨s2, hs2⟩
+  have hvd : v.deref.val = v.val := by simp [alloc.vec.Vec.deref]
+  have hvl : v.deref.length = K.val * L.val + K.val := by
+    rw [show v.deref.length = v.deref.val.length from rfl, hvd, v_post, List.length_replicate, i3_post, x_post]
+  step as ⟨s3, back, hs3, hs3l, hback⟩
+  have hrho : bv ((Array.repeat 32#usize 0#u8).from_slice s2).val = bv (pk.val.take 32) := by
+    rw [Std.Array.from_slice_val _ _ (by rw [hs2]; exact hs1l), hs2, hs1, List.slice, List.drop_zero,
+      Nat.sub_zero]
+  refine WP.dspec_bind (expand_a_dspec havx h P K L hK hL hKv hLv _ s3 (by rw [hs3l, i2_post])) fun r hr => ?_
+  obtain ⟨-, B, hB⟩ := hr
+  exact (hex ⟨_, expandA_of_full p { minBounds with rejNTT := B } _ (by omega) fun idx hidx => by
+    rw [hpl, ← hrho]; exact hB idx (by rwa [hpk', hpl] at hidx)⟩).elim
+
+/-- `verify_internal`'s expansion of `Â` when it keeps none, as `fresh_spec`,
+whenever it returns: `ExpandA` finishes on `pk`'s `ρ` within some bounds. -/
+theorem fresh_diverges (havx : MlDsaRoutines.HasAvx2) {β : Type} (h : RunsSha3) {X PK SK Sig : Type}
+    (P : mid.mldsa.Params X PK SK Sig)
+    (K L : Usize) (hK : P.K = ok K) (hL : P.L = ok L) (hKv : K.val ≤ 8) (hLv : 0 < L.val ∧ L.val ≤ 8)
+    (pk : Slice U8) (hpk : 32 ≤ pk.length)
+    (p : Params) (hpk' : p.k = K.val) (hpl : p.ℓ = L.val) (i10 : Usize) (hi10 : i10.val = K.val * L.val)
+    (cont : Slice Coeffs → Result β)
+    (hcont : ∀ a : Slice Coeffs, (∃ b Ahat, expandA p b (bv (pk.val.take 32)) = some Ahat) → cont a ⦃ _ => False ⦄div) :
+    (do
+      let (s3, to_slice_mut_back) ← lift (Array.repeat 32#usize 0#u8).to_slice_mut
+      let s4 ← core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 32#usize } pk
+      let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+      let a ← alloc.vec.from_elem_global low.generic.mldsa_poly.MldsaPoly.Insts.CoreCloneClone
+        low.generic.mldsa_poly.MldsaPoly.ZERO i10
+      let (s6, deref_mut_back) ← lift a.deref_mut
+      let s7 ← mid.mldsa.expand_a P (to_slice_mut_back s5) s6
+      cont (deref_mut_back s7).deref) ⦃ _ => False ⦄div := by
+  simp only [lift, bind_ok, Std.Array.to_slice_mut]
+  have hclone : low.generic.mldsa_poly.MldsaPoly.Insts.CoreCloneClone.clone
+      low.generic.mldsa_poly.MldsaPoly.ZERO = ok low.generic.mldsa_poly.MldsaPoly.ZERO := rfl
+  step as ⟨s4, hs4, hs4l⟩
+  step as ⟨s5, hs5⟩
+  step as ⟨v, hv, hvl⟩
+  simp only [alloc.vec.Vec.deref_mut]
+  have hrho : bv ((Array.repeat 32#usize 0#u8).from_slice s5).val = bv (pk.val.take 32) := by
+    rw [Std.Array.from_slice_val _ _ (by rw [hs5]; exact hs4l), hs5, hs4, List.slice, List.drop_zero,
+      Nat.sub_zero]
+  refine WP.dspec_bind (expand_a_dspec havx h P K L hK hL hKv hLv _ v.slice (by rw [← hi10, ← hvl]; rfl))
+    fun s7 hs7 => ?_
+  obtain ⟨-, B, hB⟩ := hs7
+  exact hcont _ ⟨_, expandA_of_full p { minBounds with rejNTT := B } _ (by omega) fun idx hidx => by
+    rw [hpl, ← hrho]; exact hB idx (by rwa [hpk', hpl] at hidx)⟩
+
+/-- `verify_internal`, when no bounds let both `ExpandA` on `pk`'s `ρ` and
+`SampleInBall(c̃)` finish for a signature of the right length whose hints
+decode: it refuses the signature, by its or the key's length, its `z`'s norm,
+or its hints, before sampling, or does not return. -/
+theorem verify_internal_refuses (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L ZP CT OM TAU : Usize) (G B : I32) (bits : U32)
+    (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
+    (hO : P.OMEGA = ok OM) (hT : P.TAU = ok TAU)
+    (hG : P.GAMMA1 = ok G) (hB : P.BETA = ok B) (hbits : P.GAMMA1_BITS = ok bits)
+    (hbv : bits.val = 17 ∨ bits.val = 19) (hZP : ZP.val = 32 * (bits.val + 1))
+    (hGv : G.val = 2 ^ bits.val) (hBv : 0 ≤ B.val ∧ B.val < G.val)
+    (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hKv : K.val ≤ 8) (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 256)
+    (hOv : OM.val ≤ 100)
+    (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
+    (hkept : KeptDiv P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8)
+    (p : Params) (hpk : p.k = K.val) (hpl : p.ℓ = L.val)
+    (hno : sig.length = CT.val + L.val * ZP.val + OM.val + K.val →
+      HintsOk (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val K.val →
+      ∀ b Ahat bound c, expandA p b (bv (pk.val.take 32)) = some Ahat →
+        sampleInBall TAU.val bound (bv (sig.val.take CT.val)) = some c → False) :
+    mid.mldsa.verify_internal P pk expanded mu sig ⦃ r => r = .Err .BadSignature ∧
+      (pk.length ≠ 32 + 320 * K.val ∨ sig.length ≠ CT.val + L.val * ZP.val + OM.val + K.val ∨
+        ¬(∀ k < L.val, ∀ i < 256, |zInts sig.val CT.val ZP.val bits.val k i| < G.val - B.val) ∨
+        ¬HintsOk (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val K.val) ⦄div := by
+  unfold mid.mldsa.verify_internal
+  obtain ⟨g, hg⟩ := hmcdt
+  simp only [hg, bind_ok, mid.mldsa.public_key_len, mid.mldsa.signature_len, hK, hL, hZ, hCT, hO,
+    mid.mldsa.T1_PACKED, mid.mldsa.SEED_LEN]
+  have hZPv : ZP.val ≤ 640 := by omega
+  have hL7 : L.val ≤ 7 := by omega
+  have hLZ : L.val * ZP.val ≤ 4480 := Nat.mul_le_mul hL7 hZPv
+  step as ⟨x1, hx1⟩
+  step as ⟨i1, hi1⟩
+  split
+  · rename_i hne
+    rw [len_bne] at hne
+    exact (WP.dspec_ok _).mpr ⟨rfl, Or.inl (by omega)⟩
+  rename_i hne
+  rw [len_bne, not_not] at hne
+  step as ⟨x2, hx2⟩
+  step as ⟨x3, hx3⟩
+  step as ⟨x4, hx4⟩
+  step as ⟨i3, hi3⟩
+  split
+  · rename_i hne2
+    rw [len_bne] at hne2
+    exact (WP.dspec_ok _).mpr ⟨rfl, Or.inr (Or.inl (by omega))⟩
+  rename_i hne2
+  rw [len_bne, not_not] at hne2
+  have hsigl : sig.length = CT.val + L.val * ZP.val + OM.val + K.val := by omega
+  step as ⟨s, zback, hsz, hsl, hzback⟩
+  step with unpack_signature_z_spec havx P L ZP CT G B bits hL hZ hCT hG hB hbits hbv hZP hGv hBv sig
+    (by omega) s hsl as ⟨bz, s1, hbz, hz1⟩
+  split
+  swap
+  · rename_i hbf
+    exact (WP.dspec_ok _).mpr ⟨rfl, Or.inr (Or.inr (Or.inl fun hz => absurd (hbz.2 hz) (by simp [hbf])))⟩
+  rename_i hbt
+  step as ⟨i6, hi6⟩
+  step as ⟨i8, hi8⟩
+  step as ⟨s2, hs2, hs2l⟩
+  have hs2v : s2.val = sig.val.drop (CT.val + L.val * ZP.val) := by rw [hs2, hi8, hi6]
+  step with hints_valid_spec P K OM hK hO s2 (by rw [hs2l, hi8, hi6]; omega) as ⟨b1, hb1⟩
+  rw [hs2v] at hb1
+  split
+  swap
+  · rename_i hbf
+    exact (WP.dspec_ok _).mpr ⟨rfl, Or.inr (Or.inr (Or.inr fun hh => absurd (hb1.2 hh) (by simp [hbf])))⟩
+  rename_i hbt1
+  have hno' := hno hsigl (hb1.1 hbt1)
+  have hKL : K.val * L.val ≤ 56 := Nat.mul_le_mul hKv hL7
+  step as ⟨i10, hi10⟩
+  have hcl : mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
+      P pk () ⦃ fun m => ∀ e, m = some e → e.length = K.val * L.val + K.val ∧
+        ∃ b Ahat, expandA p b (bv (pk.val.take 32)) = some Ahat ⦄div := by
+    unfold mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
+    step with expand_public_returns havx h P K L hK hL hKv ⟨by omega, by omega⟩ pk (by omega) p hpk hpl
+      as ⟨e, he1, b, Ahat, hA⟩
+    exact (WP.dspec_ok _).mpr fun e' he' => by cases he'; exact ⟨he1, b, Ahat, hA⟩
+  step with hkept _ hcl as ⟨o, ho⟩
+  have hfresh : (do
+      let (s3, to_slice_mut_back) ← lift (Array.repeat 32#usize 0#u8).to_slice_mut
+      let s4 ← core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 32#usize } pk
+      let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+      let a ← alloc.vec.from_elem_global low.generic.mldsa_poly.MldsaPoly.Insts.CoreCloneClone
+        low.generic.mldsa_poly.MldsaPoly.ZERO i10
+      let (s6, deref_mut_back) ← lift a.deref_mut
+      let s7 ← mid.mldsa.expand_a P (to_slice_mut_back s5) s6
+      mid.mldsa.verify_expanded P pk (deref_mut_back s7).deref none mu sig (zback s1)) ⦃ _ => False ⦄div :=
+    fresh_diverges havx h P K L hK hL hKv ⟨by omega, by omega⟩ pk (by omega) p hpk hpl i10 hi10
+      (fun a => mid.mldsa.verify_expanded P pk a none mu sig (zback s1)) fun a ⟨b, Ahat, hA⟩ =>
+        verify_expanded_diverges h P K L ZP CT OM TAU hK hL hZ hCT hT hTv pk a none mu sig hsigl (zback s1)
+          fun bound c hc => hno' b Ahat bound c hA hc
+  rcases ho with rfl | ⟨m, rfl, hm⟩
+  · exact WP.dspec_mono hfresh fun _ h => h.elim
+  cases m with
+  | none => exact WP.dspec_mono hfresh fun _ h => h.elim
+  | some kept =>
+    obtain ⟨hkl, b, Ahat, hA⟩ := hm kept rfl
+    simp only
+    step as ⟨s3, hs3, hs3l⟩
+    step as ⟨s4, hs4, hs4l⟩
+    exact WP.dspec_mono (verify_expanded_diverges h P K L ZP CT OM TAU hK hL hZ hCT hT hTv pk s3 (some s4) mu sig
+      hsigl (zback s1) fun bound c hc => hno' b Ahat bound c hA hc) fun _ h => h.elim
+
 end MlDsaVerify
