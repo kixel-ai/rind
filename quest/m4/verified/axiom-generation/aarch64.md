@@ -23,3 +23,7 @@ Every axiom in `proofs/Rind/Aarch64/` that cites a HOL Light theorem is generate
   - **several theorems per wrapper**, for `p256_montjmixadd` and `p384_montjmixadd`;
   - **ABI alignment**, for the AAPCS64's 16-byte stack pointer alignment.
 - **Soundness bugs.** A hand restatement found stronger than its generated axiom is a soundness bug, handled as [x86_64's quest](/quest/m4/verified/axiom-generation/x86_64.md) says.
+
+## Required
+
+- [Split asserting slice wrappers into unchecked routines for axiom generation](/quest/m4/verified/axiom-generation/asserting-slice-wrappers.md) - splits asserting slice wrappers across architectures and adds cross-slice length hypotheses before this quest generates aarch64's blocked slice axioms
