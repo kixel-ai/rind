@@ -436,6 +436,184 @@ theorem verify_internal_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
   rw [← hmu] at hv
   exact verify_mu_44 havx h hmcdt P hP b pk expanded hkept mu sig v hv
 
+/-! ## Without termination
+
+`verify_mu_fips` assumes bounds within which `ExpandA` and `SampleInBall`
+finish. `verify_mu_returns` assumes none: either some bounds let
+`ML-DSA.Verify_internal` finish, and rind's verdict is its, or rind refuses the
+signature before sampling, by a length or `z`'s norm, which FIPS 204 refuses in
+any bounds it finishes in (`verifyMu_z`), or rind does not return. -/
+
+/-- `ML-DSA.Verify_internal` refuses a signature whose `‖z‖∞` reaches
+`γ₁ - β` within any bounds it finishes in, though it samples before its
+check. -/
+theorem verifyMu_z (p : Params) (b : Bounds) (pk μ σ : List Byte) (v : Bool)
+    (hz : p.γ₁ - p.β ≤ normR (sigDecode p σ).2.1) (hv : verifyMu p b pk μ σ = some v) : v = false := by
+  unfold verifyMu at hv
+  generalize sigDecode p σ = d at hz hv
+  generalize pkDecode p pk = e at hv
+  obtain ⟨ct, z, hh⟩ := d
+  obtain ⟨ρ, t1⟩ := e
+  dsimp only at hz hv
+  cases hh with
+  | none => simpa using hv.symm
+  | some hvec =>
+    cases hA : expandA p b ρ <;> cases hc : sampleInBall p.τ b.ball ct <;>
+      simp [hA, hc, not_lt.mpr hz] at hv
+    exact hv
+
+/-- `ML-DSA.Verify_internal` refuses a signature whose hints do not decode
+in any bounds, without sampling. -/
+theorem verifyMu_hints (p : Params) (b : Bounds) (pk μ σ : List Byte) (hh : (sigDecode p σ).2.2 = none) :
+    verifyMu p b pk μ σ = some false := by
+  unfold verifyMu
+  generalize sigDecode p σ = d at hh
+  obtain ⟨ct, z, hh'⟩ := d
+  dsimp only at hh
+  subst hh
+  rfl
+
+/-- `ML-DSA.Verify_internal` finishes within bounds its `ExpandA` and
+`SampleInBall` finish in. -/
+theorem verifyMu_some (p : Params) (b : Bounds) (pk μ σ : List Byte) (Ahat : List (List Poly)) (c : IPoly)
+    (hA : expandA p b (pkDecode p pk).1 = some Ahat) (hc : sampleInBall p.τ b.ball (sigDecode p σ).1 = some c) :
+    ∃ v, verifyMu p b pk μ σ = some v := by
+  unfold verifyMu
+  generalize sigDecode p σ = d at hc
+  generalize pkDecode p pk = e at hA
+  obtain ⟨ct, z, hh⟩ := d
+  obtain ⟨ρ, t1⟩ := e
+  dsimp only at hA hc
+  cases hh with
+  | none => exact ⟨false, rfl⟩
+  | some hvec => simp [hA, hc]
+
+/-- `verify_internal`, whether or not FIPS 204's samplers finish: either some
+bounds make `ML-DSA.Verify_internal` from `μ` on finish, and rind's verdict is
+`verify_mu_fips`'s, or rind refuses the signature by the key's or its length,
+or by `z`'s norm, which `ML-DSA.Verify_internal` refuses in any bounds
+(`verifyMu_z`). If it returns, it returns one of these. -/
+theorem verify_mu_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32)
+    (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
+    (hO : P.OMEGA = ok OM) (hW1P : P.W1_PACKED = ok W1P) (hG2 : P.GAMMA2 = ok G2) (hT : P.TAU = ok TAU)
+    (hG : P.GAMMA1 = ok G) (hB : P.BETA = ok B) (hbits : P.GAMMA1_BITS = ok bits)
+    (p : Params) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (hpτ : p.τ = TAU.val) (hpω : p.ω = OM.val)
+    (hpct : p.ctildeLen = CT.val) (hpγ1 : p.γ₁ = 2 ^ bits.val) (hpγ2 : (p.γ₂ : ℤ) = G2.val)
+    (hpβ : (p.β : ℤ) = B.val)
+    (hbv : bits.val = 17 ∨ bits.val = 19) (hZP : ZP.val = 32 * (bits.val + 1))
+    (hGv : G.val = 2 ^ bits.val) (hBv : 0 ≤ B.val ∧ B.val < G.val)
+    (hγv : (p.γ₂ = 95232 ∧ W1P.val = 192) ∨ (p.γ₂ = 261888 ∧ W1P.val = 128))
+    (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hKv : K.val ≤ 8) (hKW : K.val * W1P.val ≤ 1024)
+    (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 256) (hOv : OM.val ≤ 100)
+    (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
+    (hkept : Kept P expanded pk) (hkeptd : KeptDiv P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) :
+    mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
+      (∃ b v, verifyMu p b (bv pk.val) (bv mu.val) (bv sig.val) = some v ∧
+        r = if pk.length = p.pkLen ∧ sig.length = p.sigLen ∧ v = true then .Ok () else .Err .BadSignature) ∨
+      (r = .Err .BadSignature ∧ (pk.length ≠ p.pkLen ∨ sig.length ≠ p.sigLen ∨
+        p.γ₁ - p.β ≤ normR (sigDecode p (bv sig.val)).2.1)) ⦄div := by
+  by_cases hH : ∃ b v, verifyMu p b (bv pk.val) (bv mu.val) (bv sig.val) = some v
+  · obtain ⟨b, v, hv⟩ := hH
+    exact WP.spec_dspec _ _ _ (WP.spec_mono (verify_mu_fips havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hK hL
+      hZ hCT hO hW1P hG2 hT hG hB hbits p hpk hpl hpτ hpω hpct hpγ1 hpγ2 hpβ hbv hZP hGv hBv hγv hLv hKv hKW hCTv
+      hTv hOv b pk expanded hkept mu sig v hv) fun r hr => Or.inl ⟨b, v, hv, hr⟩)
+  have hb : bitlen (2 ^ bits.val - 1 + 2 ^ bits.val) = bits.val + 1 := by
+    rcases hbv with e | e <;> rw [e] <;> decide
+  have hlenZ : 32 * (1 + bitlen (2 ^ bits.val - 1)) = ZP.val := by
+    rcases hbv with e | e <;> rw [hZP, e] <;> decide
+  have hpkLen : p.pkLen = 32 + 320 * K.val := by
+    unfold Params.pkLen
+    rw [hpk, show bitlen (q - 1) - d = 10 by decide]
+    ring
+  have hsigLen : p.sigLen = CT.val + L.val * ZP.val + OM.val + K.val := by
+    unfold Params.sigLen
+    rw [hpct, hpl, hpγ1, hpω, hpk, ← hlenZ]
+    ring
+  have hβlt : p.β < 2 ^ bits.val := by
+    have : (p.β : ℤ) < 2 ^ bits.val := by rw [hpβ, ← hGv]; exact hBv.2
+    exact_mod_cast this
+  have hN : (((2 ^ bits.val - p.β : ℕ)) : ℤ) = G.val - B.val := by
+    rw [Nat.cast_sub hβlt.le, hpβ, hGv]
+    push_cast
+    rfl
+  have hbt : ∀ (l : List U8) (n : ℕ), List.take n (bv l) = bv (l.take n) := fun l n => by
+    simp [bv, List.map_take]
+  have hpd : (pkDecode p (bv pk.val)).1 = bv (pk.val.take 32) := by
+    simp only [pkDecode, hbt]
+  have hsd1 : (sigDecode p (bv sig.val)).1 = bv (sig.val.take CT.val) := by
+    simp only [sigDecode, hpct, hbt]
+  have hsd2 : (sigDecode p (bv sig.val)).2.1 =
+      (pieces (bv sig.val) CT.val ZP.val L.val).map (bitUnpack · (2 ^ bits.val - 1) (2 ^ bits.val)) := by
+    simp only [sigDecode, hpct, hpγ1, hlenZ, hpl]
+  have hsd3 : sig.length = CT.val + L.val * ZP.val + OM.val + K.val → (sigDecode p (bv sig.val)).2.2 =
+      hintBitUnpack OM.val K.val (bv (sig.val.drop (CT.val + L.val * ZP.val))) := fun hl => by
+    simp only [sigDecode, hpct, hpγ1, hlenZ, hpl, hpω, hpk]
+    rw [mul_comm ZP.val, List.take_of_length_le (by simp [bv]; rw [show sig.val.length = sig.length from rfl]; omega)]
+    simp [bv, List.map_drop]
+  refine WP.dspec_mono (verify_internal_refuses havx h hmcdt P K L ZP CT OM TAU G B bits hK hL hZ hCT hO hT hG hB
+    hbits hbv hZP hGv hBv hLv hKv hCTv hTv hOv pk expanded hkeptd mu sig p hpk hpl ?_) fun r hr => Or.inr ⟨hr.1, ?_⟩
+  · intro _ _ b Ahat bound c hA hc
+    obtain ⟨v, hv⟩ := verifyMu_some p { b with ball := bound } (bv pk.val) (bv mu.val) (bv sig.val) Ahat c
+      (by rw [hpd]; exact hA) (by rw [hsd1, hpτ]; exact hc)
+    exact hH ⟨_, v, hv⟩
+  rcases hr.2 with hpl' | hsl' | hz | ⟨hsl', hh⟩
+  · exact Or.inl (by rw [hpkLen]; exact hpl')
+  · exact Or.inr (Or.inl (by rw [hsigLen]; exact hsl'))
+  · refine Or.inr (Or.inr ?_)
+    rw [hsd2, hpγ1]
+    refine not_lt.mp fun hlt => hz ?_
+    have := (zNorm_iff sig.val CT.val ZP.val bits.val L.val _ (by omega) hb).1 hlt
+    rwa [hN] at this
+  · exfalso
+    cases hhint : hintBitUnpack OM.val K.val (bv (sig.val.drop (CT.val + L.val * ZP.val))) with
+    | some hvec => exact hh (hint_some _ _ _ _ hhint).1
+    | none => exact hH ⟨minBounds, false, verifyMu_hints p _ _ _ _ (by rw [hsd3 hsl', hhint])⟩
+
+/-- `verify_mu_returns` from a parameter set's constants. -/
+theorem verify_set_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L TAU OM CT : Usize) (ETA G2 G : I32) (bits : U32) (hP : IsSet P K L TAU OM CT ETA G2 bits)
+    (hGd : mid.mldsa.Params.GAMMA1.default P = ok G) (hGv : G.val = 2 ^ bits.val)
+    (p : Params) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (hpτ : p.τ = TAU.val) (hpω : p.ω = OM.val)
+    (hpct : p.ctildeLen = CT.val) (hpγ1 : p.γ₁ = 2 ^ bits.val) (hpγ2 : (p.γ₂ : ℤ) = G2.val)
+    (hpη : (p.η : ℤ) = ETA.val)
+    (hbv : bits.val = 17 ∨ bits.val = 19) (hG2v : G2.val = 95232 ∨ G2.val = 261888)
+    (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hKv : K.val ≤ 8)
+    (hKW : K.val * (if G2.val = 95232 then 192 else 128) ≤ 1024) (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 64)
+    (hOv : OM.val ≤ 100) (hE : 0 ≤ ETA.val ∧ ETA.val ≤ 4) (hβ : (TAU.val : ℤ) * ETA.val < 2 ^ bits.val)
+    (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
+    (hkept : Kept P expanded pk) (hkeptd : KeptDiv P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) :
+    mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
+      (∃ b v, verifyMu p b (bv pk.val) (bv mu.val) (bv sig.val) = some v ∧
+        r = if pk.length = p.pkLen ∧ sig.length = p.sigLen ∧ v = true then .Ok () else .Err .BadSignature) ∨
+      (r = .Err .BadSignature ∧ (pk.length ≠ p.pkLen ∨ sig.length ≠ p.sigLen ∨
+        p.γ₁ - p.β ≤ normR (sigDecode p (bv sig.val)).2.1)) ⦄div := by
+  obtain ⟨ZP, hZd, hZv⟩ := eq_ok_of_spec (z_packed_default P bits hP.GAMMA1_BITS hbv)
+  obtain ⟨W1P, hWd, hWv⟩ := eq_ok_of_spec (w1_packed_default P G2 hP.GAMMA2 hG2v)
+  obtain ⟨B, hBd, hBv⟩ := eq_ok_of_spec (beta_default P TAU ETA hP.TAU hP.ETA hTv hE)
+  have hpβ : (p.β : ℤ) = B.val := by
+    rw [hBv]
+    unfold Params.β
+    push_cast
+    rw [hpτ, hpη]
+  have hγv : (p.γ₂ = 95232 ∧ W1P.val = 192) ∨ (p.γ₂ = 261888 ∧ W1P.val = 128) := by
+    rcases hWv with ⟨e1, e2⟩ | ⟨e1, e2⟩
+    · exact Or.inl ⟨by omega, e2⟩
+    · exact Or.inr ⟨by omega, e2⟩
+  have hKW' : K.val * W1P.val ≤ 1024 := by
+    rcases hWv with ⟨e1, e2⟩ | ⟨e1, e2⟩
+    · rw [e2]; rw [ite_eq_left e1] at hKW; exact hKW
+    · rw [e2]; rw [ite_eq_right (by omega)] at hKW; exact hKW
+  have hB0 : 0 ≤ B.val ∧ B.val < G.val := by
+    rw [hBv, hGv]
+    exact ⟨mul_nonneg (by positivity) hE.1, hβ⟩
+  exact verify_mu_returns havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
+    hP.CTILDE_LEN hP.OMEGA (hP.W1_PACKED.trans hWd) hP.GAMMA2 hP.TAU (hP.GAMMA1.trans hGd)
+    (hP.BETA.trans hBd) hP.GAMMA1_BITS p hpk hpl hpτ hpω hpct hpγ1 hpγ2 hpβ hbv hZv hGv hB0 hγv hLv hKv
+    hKW' hCTv (by omega) hOv pk expanded hkept hkeptd mu sig
+
 end MlDsaVerifyFips
 
 end rind.x86_64

@@ -1044,7 +1044,8 @@ theorem verify_internal_refuses (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r => r = .Err .BadSignature ∧
       (pk.length ≠ 32 + 320 * K.val ∨ sig.length ≠ CT.val + L.val * ZP.val + OM.val + K.val ∨
         ¬(∀ k < L.val, ∀ i < 256, |zInts sig.val CT.val ZP.val bits.val k i| < G.val - B.val) ∨
-        ¬HintsOk (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val K.val) ⦄div := by
+        sig.length = CT.val + L.val * ZP.val + OM.val + K.val ∧
+          ¬HintsOk (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val K.val) ⦄div := by
   unfold mid.mldsa.verify_internal
   obtain ⟨g, hg⟩ := hmcdt
   simp only [hg, bind_ok, mid.mldsa.public_key_len, mid.mldsa.signature_len, hK, hL, hZ, hCT, hO,
@@ -1088,7 +1089,7 @@ theorem verify_internal_refuses (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
   split
   swap
   · rename_i hbf
-    exact (WP.dspec_ok _).mpr ⟨rfl, Or.inr (Or.inr (Or.inr fun hh => absurd (hb1.2 hh) (by simp [hbf])))⟩
+    exact (WP.dspec_ok _).mpr ⟨rfl, Or.inr (Or.inr (Or.inr ⟨hsigl, fun hh => absurd (hb1.2 hh) (by simp [hbf])⟩))⟩
   rename_i hbt1
   have hno' := hno hsigl (hb1.1 hbt1)
   have hKL : K.val * L.val ≤ 56 := Nat.mul_le_mul hKv hL7
