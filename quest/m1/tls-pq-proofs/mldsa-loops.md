@@ -22,8 +22,8 @@ verified-garbage's FIPS 204 spec (`proofs/verified-garbage/VerifiedGarbage/Spec/
 
 ## Hosts
 
-- linux - `admin/prove lean` needs Charon and Aeneas, whose releases ship only for Linux and macOS
-- macos - as for linux
+- linux - `admin/prove lean` translates the Rust with Charon and Aeneas from the `prove` nix dev shell, which Windows lacks, so the proofs cannot be built there
+- macos - aarch64 macOS translates and builds the Lean proofs (`proofs/README.md`), but its full `admin/prove lean` exits nonzero for the x86_64 intrinsic vectors it cannot run, so build the touched modules there and leave the full run to Linux
 
 ## Related
 
