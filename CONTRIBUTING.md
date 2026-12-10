@@ -83,6 +83,28 @@ Otherwise review its code with `cargo vet diff` or `cargo vet inspect` and
 record the review with `cargo vet certify`. A new exemption needs the
 maintainer's approval.
 
+## Windows
+
+The Lean proofs' chain, `admin/prove lean`, runs on a native Windows x86_64
+host with AVX2, without nix or WSL, given:
+
+- [Git for Windows](https://gitforwindows.org/), whose bash runs rind's
+  scripts with its `perl`, `curl`, and GNU tools;
+- [rustup](https://rustup.rs/), with the `x86_64-pc-windows-msvc` host and
+  Visual Studio's C++ Build Tools, which link build scripts and the vector
+  programs;
+- [elan](https://github.com/leanprover/elan), which installs the Lean
+  `proofs/lean-toolchain` pins;
+- Python 3.11 or later as `python3` or `python` on `PATH`, such as
+  python.org's, rather than the Microsoft Store's stub.
+
+In Git for Windows' bash, `admin/prove lean` runs itself through
+`admin/windows-shell`, which on first use installs the rest, the toolchains
+through rustup and Charon and Aeneas under `~/.cache/rind/`, as
+[TESTING.md](TESTING.md#running-the-tools) describes.
+`admin/windows-shell <command>` runs any other command, such as `lake`, with
+the same tools.
+
 # Commits
 
 PRs land on `main` as squash commits, so the PR title becomes the commit subject in `git log`; the body keeps the PR's commit messages and co-author trailers, not the PR description.

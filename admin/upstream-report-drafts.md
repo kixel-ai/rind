@@ -118,9 +118,11 @@ On a Windows host (`x86_64-pc-windows-msvc`), Charon writes each file name with 
 
 `translate_filename` in `charon-driver/translate/translate_meta.rs` already splits each component on `\` for cross-compiling to Windows, but rejoins the segments with `PathBuf::push`, which on Windows joins them with `\` again, as does extending the `/rustc`, `/toolchain`, and `/cargo` prefixes.
 
-To reproduce, on Windows with the pinned nightly, run `charon cargo --preset=aeneas` on any crate and read `translated.files[].name` in the llbc.
+The same split drops an absolute Windows path's root: `components()` yields the root `\` as a component of its own, whose split pushes two empty names, so `D:\cargo\registry\...` comes back as the drive-relative `D:cargo\registry\...`. Neither `CARGO_HOME` nor the current directory then strips from it, and the llbc names each registry crate's files by the host's drive where a Linux host writes `/cargo/registry/...`.
 
-A fix we use: spell the final name with `/` on Windows only, since a Unix file name may hold `\`, as `PathBuf::from(path.to_string_lossy().replace('\\', "/"))` on each `FileName::Local` and `FileName::Virtual`. With it, our crate's llbc on Windows is byte for byte a Linux host's. We would be glad to send it as a pull request.
+To reproduce, on Windows with the pinned nightly, run `charon cargo --preset=aeneas` on any crate with a crates.io dependency and read `translated.files[].name` in the llbc.
+
+Fixes we use: split only `Component::Normal` names on `\`, pushing a prefix or root whole, which changes nothing on Unix, where neither holds a `\`; and spell the final name with `/` on Windows only, since a Unix file name may hold `\`, as `PathBuf::from(path.to_string_lossy().replace('\\', "/"))` on each `FileName::Local` and `FileName::Virtual`. With both, our crate's llbc on Windows is byte for byte a Linux host's. We would be glad to send them as a pull request.
 
 (Written by Claude Opus 5.5 with xhigh)
 

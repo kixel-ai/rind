@@ -45,7 +45,8 @@ cache=${XDG_CACHE_HOME:-$HOME/.cache}/rind
 mkdir -p "$cache/aeneas" "$cache/charon-sysroots"
 export PATH=$root/admin/windows:${ELAN_HOME:-$HOME/.elan}/bin:$PATH
 # Windows paths, which native Python reads, `;` between them.
-export PYTHONPATH=$(cygpath -w "$root/admin/windows")${PYTHONPATH:+;$PYTHONPATH} PYTHONUTF8=1
+PYTHONPATH=$(cygpath -w "$root/admin/windows")${PYTHONPATH:+;$PYTHONPATH}
+export PYTHONPATH PYTHONUTF8=1
 
 # The Python rind's scripts run with: the first of `python3` and `python`
 # that is Python 3.11 or later, which tomllib needs, rather than the
@@ -133,6 +134,7 @@ wrap() {
     mkdir -p "$dir/bin"
     {
         echo '#!/usr/bin/env bash'
+        # shellcheck disable=SC2016 # `$PATH` is the wrapper's, as it runs.
         printf 'export CHARON_TOOLCHAIN_IS_IN_PATH=1 PATH=%q:"$PATH"' "$bin"
         printf ' %q' "$@"
         echo

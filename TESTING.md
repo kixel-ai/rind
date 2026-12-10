@@ -508,6 +508,16 @@ dispatched `prove` run. It cannot run the intrinsic vectors, which need an
 x86_64 Linux CPU with AVX2, so it names them as not run and exits nonzero, and
 it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
+On a native Windows x86_64 host, in Git for Windows' bash with
+[CONTRIBUTING.md](CONTRIBUTING.md#windows)'s setup, `admin/prove lean` runs
+without nix or WSL: it runs itself through `admin/windows-shell`, which
+provides what the `prove` dev shell does, Charon and Aeneas from
+kixel-ai/aeneas's Windows builds of the pinned releases
+([UPSTREAM.md](UPSTREAM.md#charon-and-aeneas)). It writes the same
+translations as Linux and runs the intrinsic vectors, so it runs every Lean
+check, `dalek` too; its cache key hashes what `admin/windows-shell` provided,
+so it is never a Linux key. The HOL Light proofs, `vg`, the cosimulation, and
+`bytes` are not run on Windows.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
 only those modules and what they import. It regenerates and checks the
