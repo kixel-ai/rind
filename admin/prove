@@ -720,10 +720,11 @@ aeneas_cached() {
 # (sh/release-proved.sh). So the hash covers everything the check's result can
 # depend on: `paths`, which hold the program it compiles, with every file that
 # program loads inlined, and each file it reads as it runs; every file of the
-# fork of s2n-bignum, which a program may read too; the functions, lists, and
-# shell options this script runs the check with; the dev shell `result_shell`
-# names, `hol-light` unless set, by its derivation, which names every package
-# in it; and the workflow and actions that run it. A key that misses an input
+# fork of s2n-bignum, which a program may read too, and the script that picks
+# the fork proofs to run; the functions, lists, and shell options this script
+# runs the check with; the dev shell `result_shell` names, `hol-light` unless
+# set, by its derivation, which names every package in it; and the workflow
+# and actions that run it. A key that misses an input
 # reports a pass for a result never rerun, so where in doubt, this hashes
 # more.
 result_key() {
@@ -737,7 +738,7 @@ result_key() {
         declare -f
         declare -p hol_light_proofs hol_light_data
         set +o
-        files_hash thirdparty/s2n-bignum .github/workflows/prove.yml .github/actions/nix .github/actions/prove
+        files_hash thirdparty/s2n-bignum admin/prove-fork-dependents .github/workflows/prove.yml .github/actions/nix .github/actions/prove
         rooted_hash "$@"
     } | sha256sum | sed "s/^\([0-9a-f]*\) .*/$name-\1/" >"$out/keys/$name"
     [[ -z $key_only ]] || cat "$out/keys/$name" >&3
@@ -794,13 +795,14 @@ hol_light() {
 
 # Checks each of s2n-bignum's routine proofs that rind's fork changes, or
 # whose routine it changes, as its `RIND.md` lists them, since upstream's CI
-# checks only upstream's: builds and runs them as upstream's Makefile does, in
-# a copy of the fork under `dir` whose tools start with `env bash`, since
-# NixOS has no `/bin/bash`. A changed proof with no routine of its name, such
-# as the model's own files, runs nothing; a changed routine with no proof
-# fails.
+# checks only upstream's, and the proofs that compose those routines'
+# theorems, as `admin/prove-fork-dependents` finds them: builds and runs them
+# as upstream's Makefile does, in a copy of the fork under `dir` whose tools
+# start with `env bash`, since NixOS has no `/bin/bash`. A changed proof with
+# no routine of its name, such as the model's own files, runs nothing; a
+# changed routine with no proof fails.
 hol_light_fork() {
-    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src targets=()
+    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src listed inputs objects built targets=()
     case $arch in
     x86_64) sub=x86 syntax='x86|x86_att' ;;
     aarch64) sub=arm syntax=arm ;;
@@ -821,8 +823,12 @@ hol_light_fork() {
             targets+=("${BASH_REMATCH[2]}/$name.S")
         fi
     done < <(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md")
-    mapfile -t targets < <(printf '%s\n' "${targets[@]}" | LC_ALL=C sort -u | sed '/^$/d')
     ((${#targets[@]})) || return 0
+    # Each routine whose proof composes a changed one's theorem reruns too.
+    listed=$(admin/prove-fork-dependents "$fork" "$sub" "${targets[@]}") || return 1
+    inputs=$(admin/prove-fork-dependents --objects "$fork" "$sub" "${targets[@]}") || return 1
+    mapfile -t targets <<<"$listed"
+    mapfile -t objects <<<"$inputs"
     copy=$dir/s2n-bignum-$arch
     rm -rf "$copy"
     cp -R "$fork" "$copy"
@@ -835,6 +841,14 @@ hol_light_fork() {
             mv "$file.new" "$file"
         fi
     done
+    # A proof reads the object code of each proof it loads, which its
+    # Makefile rule builds only for the prerequisites it lists. x86's proofs
+    # read each routine's Windows object too.
+    built=("${objects[@]/%.S/.o}")
+    if [[ $sub == x86 ]]; then
+        built+=("${objects[@]/%.S/.obj}")
+    fi
+    make -C "$copy/$sub" HOLLIGHT="$HOLLIGHT_DIR/hol.sh" "${built[@]}"
     make -C "$copy/$sub" HOLLIGHT="$HOLLIGHT_DIR/hol.sh" "${targets[@]/%.S/.correct}"
 }
 
@@ -1739,7 +1753,9 @@ routine_layout() {
 # printing program with every file it loads inlined, rind's fork of
 # s2n-bignum, whose sources the objects it reads assemble from, and the dev
 # shell, which holds HOL Light and the assembler; the comparison runs on a
-# cache hit too, so an edit to a generated file alone still fails.
+# cache hit too, so an edit to a generated file alone still fails. The key
+# goes to `$out/keys/hol-axioms`, which the prove workflow's `bytes` job reads
+# to save the entry on hosted runners, which have no artifact cache.
 hol_axioms() {
     local dir=$out/hol-axioms root=$PWD system key
     # The generator cites upstream's proof files, so the fork may change only
@@ -1758,6 +1774,8 @@ hol_axioms() {
         files_hash thirdparty/s2n-bignum
         rooted_hash "$dir/axioms-inlined.ml"
     } | sha256sum | cut -d' ' -f1)
+    mkdir -p "$out/keys"
+    echo "$key" >"$out/keys/hol-axioms"
     cached "$key" "$dir/statements" hol_axioms_print "$dir" || return
     admin/hol-axioms check "$dir/statements/statements.json" "$dir/lean"
     admin/test-hol-axioms "$dir/statements/statements.json"
@@ -1779,6 +1797,8 @@ hol_axioms_print() {
     hol_light_compile "$dir" axioms || return
     (cd "$dir" && ./axioms.native >axioms.log 2>&1) || { tail -40 "$dir/axioms.log" >&2; return 1; }
     mv "$dir/statements.json" "$dir/statements/"
+    # Tells the prove workflow this run printed them, so it saves them.
+    touch "$dir/printed"
 }
 
 # Each routine rind imports with a published proof, against the object code
@@ -1929,6 +1949,11 @@ p384_items() {
     items rind/src/mid/rng.rs 'impl RandomSource for SystemRandom {'
 }
 check_quote X86_64/P384Dispatch p384_items
+p521_items() {
+    items rind/src/mid/p521.rs '    pub(crate) fn new_random(' '    fn generate(rng: &mut dyn'
+    items rind/src/mid/rng.rs 'impl RandomSource for SystemRandom {'
+}
+check_quote X86_64/P521Dispatch p521_items
 ecdsa_items() {
     items rind/src/high/curve.rs 'impl Curve for P256 {'
     items rind/src/mid/p256.rs '    pub(crate) fn generate(rng: &mut dyn'
@@ -1936,11 +1961,14 @@ ecdsa_items() {
     items rind/src/high/curve.rs 'impl Curve for P384 {'
     items rind/src/mid/p384.rs '    fn generate(rng: &mut dyn'
     items <(sed -n '/^impl StaticPrivateKey {/,/^}/p' rind/src/mid/p384.rs) '    pub(crate) fn generate('
+    items rind/src/high/curve.rs 'impl Curve for P521 {'
+    items rind/src/mid/p521.rs '    fn generate(rng: &mut dyn'
+    items <(sed -n '/^impl StaticPrivateKey {/,/^}/p' rind/src/mid/p521.rs) '    pub(crate) fn generate('
     items rind/src/high/signature.rs 'macro_rules! with_hash {' 'type Verify<K> =' 'type Sign<K> =' \
         'type Write<K> ='
     items rind/src/high/signature/ecdsa.rs 'struct Ecdsa {' 'macro_rules! with_ecdsa {' \
         'macro_rules! with_curve {' 'trait Encoding {' 'impl Encoding for Asn1 {' 'impl Encoding for Fixed {' 'trait EcdsaCurve:' \
-        'macro_rules! ecdsa_curve {' 'ecdsa_curve!(P256);' 'ecdsa_curve!(P384);' 'enum Key {' 'impl Clone for Key {' \
+        'macro_rules! ecdsa_curve {' 'ecdsa_curve!(P256);' 'ecdsa_curve!(P384);' 'ecdsa_curve!(P521);' 'enum Key {' 'impl Clone for Key {' \
         'struct EcdsaVerifier<' 'impl<C: EcdsaCurve> Clone for EcdsaVerifier<C> {' 'struct VerifyOps<' \
         'impl<C: EcdsaCurve> EcdsaVerifier<C> {' 'macro_rules! on_key {' 'fn parse_ecdsa<' \
         'pub struct VerificationAlgorithm {' 'const fn ecdsa_verification(' 'pub struct PublicKey {' \
@@ -1948,9 +1976,11 @@ ecdsa_items() {
         'const SIGNATURE_MAX_LEN:' 'const fn ecdsa_signing(' 'pub struct SigningAlgorithm {' \
         'enum EcdsaSource<' 'pub struct KeyPair {' 'enum EcdsaKey {' 'struct EcdsaPair<' 'struct EcdsaOps<' \
         'macro_rules! on_ecdsa {' 'impl KeyPair {' '    pub static P256_SHA256_FIXED: SigningAlgorithm' \
-        '    pub static P384_SHA384_FIXED: SigningAlgorithm' '    pub static P256_SHA256_ASN1: VerificationAlgorithm' \
-        '    pub static P384_SHA384_ASN1: VerificationAlgorithm' '    pub static P256_SHA256_FIXED: VerificationAlgorithm' \
-        '    pub static P384_SHA384_FIXED: VerificationAlgorithm'
+        '    pub static P384_SHA384_FIXED: SigningAlgorithm' '    pub static P521_SHA512_FIXED: SigningAlgorithm' \
+        '    pub static P256_SHA256_ASN1: VerificationAlgorithm' \
+        '    pub static P384_SHA384_ASN1: VerificationAlgorithm' '    pub static P521_SHA512_ASN1: VerificationAlgorithm' \
+        '    pub static P256_SHA256_FIXED: VerificationAlgorithm' \
+        '    pub static P384_SHA384_FIXED: VerificationAlgorithm' '    pub static P521_SHA512_FIXED: VerificationAlgorithm'
     items rind/src/high/sec1.rs 'pub(crate) type Decompress =' 'pub(crate) fn uncompressed<'
 }
 check_quote X86_64/EcdsaDispatch ecdsa_items
@@ -2117,6 +2147,7 @@ funs_external_items() {
     items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x('
     items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
+    items <(sed -n '/^impl Curve for P521 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items rind/src/low/x86_64/edwards25519_msm_avx2.rs 'const fn v(' 'fn lanes('
     items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 }
@@ -2149,7 +2180,7 @@ armv7_funs_external_items() {
 }
 check_quote Armv7/FunsExternal armv7_funs_external_items
 check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_select.rs \
-    'pub(crate) fn bignum_aff_point_select_p384(' 'fn select<' '#[target_feature(enable = "neon")]'
+    'pub(crate) fn bignum_aff_point_select_p384(' 'pub(crate) fn bignum_aff_point_select_p521(' 'fn select<' '#[target_feature(enable = "neon")]'
 check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
     'pub static AES_128_GCM:' 'pub static AES_192_GCM:' 'pub static AES_256_GCM:' 'pub static CHACHA20_POLY1305:' 'impl Key {' \
     'struct Sealer<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher> Sealer<C> {' \
@@ -2203,9 +2234,12 @@ rsa_items() {
     items rind/src/high/signature/rsa.rs 'enum RsaPadding {' 'struct RsaScheme {' 'type RsaSign =' \
         'type RsaVerify =' 'impl RsaScheme {' 'enum RsaVerification {' 'impl RsaVerification {' \
         'pub struct VerificationAlgorithm {' 'const fn verification(' 'const fn algorithm(' \
+        'pub struct SigningAlgorithm {' 'const fn signing(' \
         'const PKCS1_SHA256_SCHEME:' 'const PSS_SHA256_SCHEME:' 'pub(crate) const MIN_BITS:' \
+        'pub struct KeyPairComponents<B> {' \
         'pub struct PublicKey {' 'struct RsaPublicKeyDer(' 'type Pkcs1Der = low::WaitOnce' 'impl PublicKey {' \
-        'pub struct KeyPair {' 'impl KeyPair {' \
+        'pub struct Signature(' 'impl AsRef<[u8]> for Signature {' 'pub struct KeyPair {' 'impl KeyPair {' \
+        '    pub static PKCS1_SHA256: SigningAlgorithm' '    pub static PSS_SHA256: SigningAlgorithm' \
         '    pub static PKCS1_SHA256: VerificationAlgorithm' '    pub static PSS_SHA256: VerificationAlgorithm'
 }
 check_quote X86_64/RsaDispatch rsa_items
@@ -2219,7 +2253,7 @@ check_quote X86_64/RsaDispatch rsa_items
 # holds while the quotes have each mention of `Key::` and `EcdsaKey::`, each
 # `Key` a clone builds, each `VerifyOps`, `EcdsaOps`, and `EcdsaPair` built,
 # which `parse` and `load` alone build, and each read of their `ops`. RSA's
-# two statics are built wholly by quoted code, so its model needs no such
+# four statics are built wholly by quoted code, so its model needs no such
 # check.
 # An AEAD `Sealer<C>` is its key, since the quoted `Sealer::expand` builds
 # every `Ops`, of `C`'s own functions, while the quote has each mention of
@@ -2309,13 +2343,17 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # P-384's key generation draws through a `dyn RandomSource` too, so it is
 # opaque, and `proofs/Rind/X86_64/P384Dispatch.lean` models it on both
 # targets; its comb tables are translated, which `P384Table.lean` checks.
+# P-521's is opaque too, and `proofs/Rind/X86_64/P521Dispatch.lean` models
+# it above the translated `PrivateKey::from_draw`; `P521Table.lean` checks
+# its comb tables.
 # HMAC's keyed states are translated over any hash, and its
 # `Key` and `Context`, which hold function pointers, are not.
 # On x86_64, RSA verification is translated from `high::rsa::VerifyingKey`,
-# and the private key's loading and operation from `RsaPrivateKey::new` and
-# `RsaPrivateKey::private_op`, with `SigningKey::from_pkcs8_der` above them,
-# whose `pkcs8_private_components` is opaque here and `Rind.Der`'s through
-# `FunsExternal.lean`, and `SigningKey::public_key`, down to
+# the private key's loading and operation from `RsaPrivateKey::new` and
+# `RsaPrivateKey::private_op`, and SHA-256 signing and key loading from
+# `high::rsa::SigningKey`, whose `private_components` and
+# `pkcs8_private_components` are opaque here and `Rind.Der`'s through
+# `FunsExternal.lean`, down to
 # `low::posint`, `low::x86_64::mont_exp`, and the Montgomery products'
 # dispatch in `low::x86_64::mont`, whose s2n-bignum and aws-lc routines are
 # opaque, and to `RsaIfma::check`, `rsa_vg::Precompute::check`, and the RSAZ
@@ -2326,7 +2364,7 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
 # `VgRsa.lean`'s axioms state. Its DER encoding is opaque too, its DER
 # decoding is `Rind.Der`'s, and `RsaDispatch.lean` models
-# `signature::rsa::PublicKey` above it.
+# `signature::rsa::PublicKey` and `KeyPair` above it.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
 # On x86_64, the portable ML-DSA routines a CPU without AVX2 runs are opaque:
@@ -2440,8 +2478,11 @@ assembly=(
     --start-from crate::high::vrf::PublicKey::new
     --start-from crate::high::vrf::PublicKey::verify
     # OPRF and VOPRF in every suite, from their keys and blinds. P-521's
-    # scalar draw, through a `dyn RandomSource`, stays opaque, and so do its
-    # scalar multiplications, which the P-521 proofs cover.
+    # scalar draw, through a `dyn RandomSource`, stays opaque. Its
+    # multiplication of a point runs s2n-bignum's `p521_jscalarmul`, which
+    # `Rind/<Arch>/P521.lean` proves, its comb for k·G is translated, which
+    # `Rind/<Arch>/P521Keygen.lean` proves, and so is its public twin
+    # multiplication, which `Rind/<Arch>/P521Ecdsa.lean` proves.
     --start-from crate::high::oprf::ServerKey::generate
     --start-from crate::high::oprf::ServerKey::derive
     --start-from crate::high::oprf::ServerKey::from_scalar
@@ -2460,9 +2501,6 @@ assembly=(
     --start-from crate::high::oprf::voprf::Blind::finalize
     --start-from crate::high::oprf::voprf::Blind::finalize_batch
     --opaque 'crate::mid::p521::_::random'
-    --opaque 'crate::mid::p521::_::public_twin_multiply'
-    --opaque 'crate::mid::p521::_::base_multiply'
-    --opaque 'crate::mid::p521::_::multiply'
     # FROST in every suite, from the dealer, keys, nonces, and packages. The
     # standard library's sort stays opaque; `Rind/FrostSort.lean` models it.
     --start-from crate::high::frost::deal
@@ -2542,14 +2580,11 @@ assembly=(
     --opaque crate::high::sec1::encode_pkcs8
     --opaque 'crate::high::agreement::_::encode_pkcs8'
     --opaque 'crate::high::agreement::_::encode_scalar'
-    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P521}::load'
     --opaque 'crate::mid::p384::_::generate'
     --opaque 'crate::high::curve::_::oid'
     --opaque 'crate::mid::p384::_::new_random'
     --opaque 'crate::mid::p521::_::new_random'
-    --opaque 'crate::mid::p521::_::public_key_uncompressed'
-    --opaque 'crate::mid::p521::_::diffie_hellman'
-    --opaque 'crate::mid::p521::_::from_x962_uncompressed'
+    --start-from crate::mid::p521::PrivateKey::from_draw
     --start-from crate::low::generic::edwards25519_msm::edwards25519_sum
     --start-from crate::mid::p256::JacobianMontPoint::public_sum_pass
     --start-from crate::mid::p384::JacobianMontPoint::public_sum_pass
@@ -3112,6 +3147,7 @@ extract_der() {
         --start-from crate::high::rsa::pkcs8_private_components \
         --start-from crate::high::asn1::oid::id_prime256v1 \
         --start-from crate::high::asn1::oid::secp384r1 \
+        --start-from crate::high::asn1::oid::secp521r1 \
         --opaque crate::low \
         --opaque crate::high::asn1::Integer::new \
         --opaque crate::high::asn1::Encoder \
@@ -3297,6 +3333,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed \
     --start-from crate::mid::p256::PublicKey::decompress \
     --start-from crate::mid::p384::PublicKey::decompress \
+    --start-from crate::mid::p521::PublicKey::decompress \
     --start-from crate::high::sec1::hybrid \
     --start-from crate::high::ecdsa::VerifyingKey::verify \
     --start-from crate::high::ecdsa::VerifyingKey::verify_asn1 \
@@ -3328,6 +3365,13 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from '{impl crate::high::curve::PublicKey for crate::mid::p384::VerifyingKey}' \
     --start-from '{impl crate::high::curve::Scalar for crate::mid::p384::Scalar}' \
     --start-from crate::mid::p384::StaticPrivateKey::from_bytes \
+    --start-from '{impl core::clone::Clone for crate::mid::p521::VerifyingKey}' \
+    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha512}' \
+    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P521}' \
+    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p521::StaticPrivateKey}' \
+    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p521::VerifyingKey}' \
+    --start-from '{impl crate::high::curve::Scalar for crate::mid::p521::Scalar}' \
+    --start-from crate::mid::p521::StaticPrivateKey::from_bytes \
     --opaque 'crate::high::curve::_::generate_random_key' \
     --opaque 'crate::mid::p256::_::generate' \
     --opaque 'crate::mid::p256::_::new_random' \
@@ -3351,6 +3395,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::adx_mux::p384_montjdouble \
     --include crate::low::x86_64::adx_mux::p384_montjmixadd \
     --include crate::low::x86_64::adx_mux::p384_montjscalarmul \
+    --include crate::low::x86_64::adx_mux::p521_jscalarmul \
     --opaque crate::low::x86_64::p384_vg \
     --include crate::low::x86_64::adx_mux::curve25519_x25519 \
     --include crate::low::x86_64::adx_mux::curve25519_x25519base \
@@ -3477,8 +3522,15 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::mont::redc_8n \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::new \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::private_op \
+    --start-from crate::high::rsa::SigningKey::from_components \
+    --start-from crate::high::rsa::SigningKey::from_pkcs1_der \
     --start-from crate::high::rsa::SigningKey::from_pkcs8_der \
     --start-from crate::high::rsa::SigningKey::public_key \
+    --start-from crate::high::rsa::SigningKey::modulus_len_bytes \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha256 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha256 \
+    --start-from '{impl core::convert::AsRef for crate::high::signature::rsa::Signature}' \
+    --opaque crate::high::rsa::private_components \
     --opaque crate::high::rsa::pkcs8_private_components \
     --include crate::low::x86_64::mont_exp \
     --opaque crate::low::x86_64::mont_exp::power5 \
@@ -3525,6 +3577,7 @@ translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}
     --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed \
     --start-from crate::mid::p256::PublicKey::decompress \
     --start-from crate::mid::p384::PublicKey::decompress \
+    --start-from crate::mid::p521::PublicKey::decompress \
     --start-from crate::high::sec1::hybrid \
     --start-from crate::high::ecdsa::VerifyingKey::verify \
     --start-from crate::high::ecdsa::VerifyingKey::verify_asn1 \
@@ -3556,6 +3609,13 @@ translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}
     --start-from '{impl crate::high::curve::PublicKey for crate::mid::p384::VerifyingKey}' \
     --start-from '{impl crate::high::curve::Scalar for crate::mid::p384::Scalar}' \
     --start-from crate::mid::p384::StaticPrivateKey::from_bytes \
+    --start-from '{impl core::clone::Clone for crate::mid::p521::VerifyingKey}' \
+    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha512}' \
+    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P521}' \
+    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p521::StaticPrivateKey}' \
+    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p521::VerifyingKey}' \
+    --start-from '{impl crate::high::curve::Scalar for crate::mid::p521::Scalar}' \
+    --start-from crate::mid::p521::StaticPrivateKey::from_bytes \
     --opaque 'crate::high::curve::_::generate_random_key' \
     --opaque 'crate::mid::p256::_::generate' \
     --opaque 'crate::mid::p256::_::new_random' \
@@ -3736,7 +3796,8 @@ mkdir -p proofs/Rind/Aarch64/Kdf proofs/Rind/Aarch64/MlKem
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
-# Each target's `P384KeyCheck` reads its own translation of the key check.
+# Each target's `P384KeyCheck` and `P521KeyCheck` reads its own translation of
+# the key check.
 # HMAC-SHA-384's and HMAC-SHA-512's key setup runs pyca/verified-garbage's
 # routines only on x86_64 (`Rind/X86_64/VgHmac.lean`), so every other target
 # gets no joint pad states from `low::generic::hmac_vg` and proves
@@ -3787,11 +3848,12 @@ sed 's/P-256/P-384/g; s/P256/P384/g; s/p256/p384/g; s/257/385/g; s/ 256 / 384 /
     s/^`admin\/prove` writes P-384.s proof, `Rind.X86_64.P384Sum`, from this file by$/`admin\/prove` writes this file from `Rind.X86_64.P256Sum` by renaming the/
     s/^renaming the curve, and each aarch64 copy by renaming the target\.$/curve, and its aarch64 copy by renaming the target./' \
     proofs/Rind/X86_64/P256Sum.lean >proofs/Rind/X86_64/P384Sum.lean
-for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Bytes X25519 P384 P384Table P384Keygen DigestAlgorithm \
+for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispatch X25519Bytes X25519 P384 P384Table P384Keygen \
+    P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P256Sum P384Ecdsa P384Signature P384Sum KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/TypesExternal MlKem/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
+    P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/TypesExternal MlKem/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # aarch64 calls the s2n-bignum multiplier directly.
@@ -3942,7 +4004,7 @@ done
 # NEON's. armv7's compares live in `low::arm::cpu`. SHA-512's context is over
 # `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
 # backend's is.
-for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise DigestAlgorithm \
+for file in QuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise DigestAlgorithm \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"

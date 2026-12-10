@@ -22,7 +22,7 @@ Non-goals: weakening release-gate soundness, moving async `main` batches off hos
 
 ## Related
 
-- [prove-lean-time-limit](/quest/m0/nightly-green/prove-lean-time-limit.md) - owns the `--fast` Lean driver, translation deduplication, and hosted `.olean`/translation caching (kept in `Related` rather than `Required` because an epic's `Required` blocks its own children, and `hol-light-parallel`, `mldsa-pointwise-acc-tactics`, and `bytes-hol-axioms-cache` are independent of Lean)
+- [prove-lean-time-limit](/quest/m0/nightly-green/prove-lean-time-limit.md) - owns the `--fast` Lean driver, translation deduplication, and hosted `.olean`/translation caching (kept in `Related` rather than `Required` because an epic's `Required` blocks its own children, and `hol-light-parallel` and `mldsa-pointwise-acc-tactics` are independent of Lean)
 - [split-aeneas-extractions](/quest/m2/split-aeneas-extractions.md) - splits monolithic `Funs.lean` extractions per algorithm family
 - [external-lean-kernels](/quest/m2/confidence/external-lean-kernels.md) - runs `nanoda_bin` and `con-ron` alongside `kernel-replay` in strict mode
 - [release-checks speed](/quest/m0/release-checks/speed.md) - self-hosted release-gate runner policy and warm task cache

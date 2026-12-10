@@ -32,7 +32,8 @@ encapsulation check finds no token, so rind's arithmetic encapsulates. -/
 theorem noVgEncaps_of_noSha3 (h : NoSha3) : NoVgEncaps .ML_KEM_768 := by
   intro _
   have h' : low.aarch64.cpu.HaveSha3.check = ok none := h
-  simp [low.aarch64.mlkem768_vg.Encaps.check, h', core.option.Option.map]
+  simp [low.aarch64.mlkem768_vg.Encaps.check, h', core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
 
 /-- aarch64's check for VG's key generation returns, finding no token. -/
 theorem vgKeyPairChecks : VgKeyPairChecks .ML_KEM_768 := fun _ => by

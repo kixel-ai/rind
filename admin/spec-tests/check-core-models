@@ -26,8 +26,12 @@ DECL = re.compile(rf"(?<![\w.])(?:def|abbrev)\s+({IDENT})")
 # Charon also names implementations of core traits after the receiver, such
 # as U8.Insts, Shared0Slice.Insts, or Mut1A.Insts. A rind type's receiver keeps
 # its crate path, such as high.<...>.Insts, so any unqualified receiver of a
-# core trait implementation is a standard-library model.
+# core trait implementation is a standard-library model. The exception is a
+# rind function item passed as a value, whose FnOnce impl Aeneas names after a
+# type parameter P (UPSTREAM.md, "Aeneas names a function item's impl after a
+# type parameter"); a hand model of one is refused with that advice.
 CORE_IMPL = re.compile(r"^(?:[\w']+|«[^»]+»)\.Insts\.Core")
+FN_ITEM = re.compile(r"^P\.Insts\.CoreOpsFunction")
 # Suppress strings and both kinds of comments, including nested doc comments,
 # before scanning declarations. A quoted Lean identifier remains a token.
 LEX = re.compile(r'«[^»]+»|--[^\n]*|/-|"(?:[^"\\]|\\.)*"')
@@ -81,6 +85,11 @@ def coverage():
             if (name.startswith(("core.", "alloc.")) or CORE_IMPL.match(name))
             and not name.startswith("core.core_arch.")
         ]
+        if fn_items := [name for name in local if FN_ITEM.match(name)]:
+            raise SystemExit(
+                f"{path}: apply these function items directly instead of modelling their "
+                f"FnOnce impls (UPSTREAM.md): {fn_items}"
+            )
         if local or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
             raise SystemExit(f"{path}: place the standard-library models in Rind.Core: {local}")
     registered = Counter(sys.stdin.read().splitlines())

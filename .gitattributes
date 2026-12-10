@@ -1,2 +1,2 @@
-quest/** merge=quest
+quest/**/*.md merge=quest
 benchmarks/report.json linguist-generated

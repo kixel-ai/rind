@@ -127,6 +127,11 @@ slow=(
     high::spake2plus::tests::zero_residue_fails_closed
     high::vrf::tests::refuses_altered_proofs
     low::generic::ct_equal::tests::matches_eq
+    low::generic::mul16::tests::matches_the_wide_product
+    low::generic::poly1305_32::tests::add_s_split_matches_wide
+    low::generic::poly1305_32::tests::matches_hacl_and_generic
+    low::generic::poly1305_32::tests::split_matches_wide
+    low::generic::poly1305_32::tests::through_split
     low::generic::mldsa_poly::tests::backend_matches_port
     low::posint::tests::aws_lc_mod_exp
     low::posint::tests::aws_lc_mod_mul

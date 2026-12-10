@@ -143,7 +143,7 @@ module msrv '^(rind[^/]*/(src/|build\.rs$|Cargo\.toml$)|rind[^/]*/([^/]+/)+(src/
 # Variable-time instructions in rind's release builds, which a change to its
 # code, dependencies, toolchain, or the scan itself can bring. A change under
 # one backend's low/ directory scans only that backend's targets.
-module vartime '^(rind/(src/|Cargo\.toml$|build\.rs$)|Cargo\.(toml|lock)$|flake\.(nix|lock)$|admin/ct-vartime)' \
+module vartime '^(rind/(src/|Cargo\.toml$|build\.rs$)|Cargo\.(toml|lock)$|flake\.(nix|lock)$|admin/(ct-vartime|esp32s3-poly1305))' \
     tools='nix'
 # rind-dart's Dart package, whose build hook compiles the crate into a target
 # directory of its own.
@@ -182,7 +182,7 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' \
     tools='cargo-vet' check
 # Check the axiom ledger and each quoted upstream statement and wrapper binding.
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger|lean-(modules|translations)(-test)?|prove(-bytes)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|rind/src/low/(aarch64|x86_64)/)' \
+module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger|lean-(modules|translations)(-test)?|prove(-bytes|-fork-dependents(-test)?)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
     tools='python3 git' check fix
 # An adapter's manifest holds both its version and its upstream requirement.
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
@@ -813,9 +813,14 @@ step() {
                     i686-unknown-linux-gnu arm-unknown-linux-gnueabihf loongarch64-unknown-linux-gnu
                     powerpc-unknown-linux-gnu powerpc64-unknown-linux-gnu powerpc64le-unknown-linux-gnu
                     riscv64gc-unknown-linux-gnu s390x-unknown-linux-gnu
+                    armv7-unknown-linux-gnueabihf+mul16 armv5te-unknown-linux-gnueabi+mul16
+                    riscv32imac-unknown-none-elf+soft riscv32imac-unknown-none-elf+branch
                 )
             fi
             run nix develop .#ct-vartime --command admin/ct-vartime-test
+            # The ESP32-S3's scan needs the esp toolchain, which its weekly
+            # workflow installs; its branch proof needs only Python.
+            run nix develop .#ct-vartime --command admin/esp32s3-poly1305 --self-test
             run nix develop .#ct-vartime --command admin/ct-vartime "${targets[@]}"
             ;;
         check:structure) run admin/structure ;;
@@ -853,6 +858,7 @@ step() {
             run python3 admin/lean-translations-test
             run python3 admin/ledger check
             run python3 admin/proof-quotes-test
+            run python3 admin/prove-fork-dependents-test
             ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:compat)

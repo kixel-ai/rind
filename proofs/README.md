@@ -101,7 +101,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
@@ -1806,8 +1806,8 @@ from PKCS#1 and `SubjectPublicKeyInfo`, each target's `FunsExternal.lean`
 linking them, with the curve OIDs `Rind/Der/Oid.lean` evaluates, and
 `rsa::private_components` and `pkcs8_private_components`, which read an RSA
 private key's integers from PKCS#1 and PKCS#8 for `SigningKey::from_pkcs1_der`
-and `from_pkcs8_der`, the second of which x86_64's translation reaches, its
-`FunsExternal.lean` linking `pkcs8_private_components`.
+and `from_pkcs8_der`, both of which x86_64's translation reaches, its
+`FunsExternal.lean` linking them.
 `Rind/Der/Keys.lean` states each as a pure reader over the input
 (`decodeSec1`, `decodeSec1Pkcs8`, `pkcs1Components`, `spkiComponents`,
 `privateComponents`, `pkcs8PrivateComponents`) with a total-correctness spec
@@ -1865,6 +1865,75 @@ writes for aarch64:
   secret is the 48 big-endian bytes of the x-coordinate of the scalar times
   that point, or a fault unless that is a finite point on the curve;
 - `p384_shared_secret`: the secret's bytes are those.
+
+P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
+s2n-bignum's routines, in `Rind/X86_64/P521.lean`, which `admin/prove` also
+writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
+`Rind/<Arch>/NistKeys.lean`'s conversion of its Jacobian result to affine
+coordinates:
+
+- `p521_agree`: a peer key is refused unless it is a 133-byte uncompressed
+  point whose coordinates are below p and on the curve, and otherwise the
+  secret is the 66 big-endian bytes of the x-coordinate of the scalar times
+  that point, or a fault unless that is a finite point on the curve;
+- `p521_shared_secret`: the secret's bytes are those.
+
+P-521's key generation on x86_64 and aarch64, in `Rind/X86_64/P521Keygen.lean`
+and, from PKCS#8 and SEC 1, `Rind/X86_64/P521KeyLoad.lean`, which
+`admin/prove` also writes for aarch64:
+
+- `p521_generate`: the key's scalar is the leftmost 521 bits of the first of
+  up to 64 66-byte draws from the system source that, so read, are in [1, n),
+  as RFC 6979's `bits2int` reads them, and generation is refused if a draw
+  fails first or none is;
+- `p521_from_scalar`: a scalar that is not 66 bytes is refused, so is one
+  outside [1, n), and otherwise the key's scalar is the scalar;
+- `p521_from_pkcs8`, `p521_from_sec1`: P-256's, at P-521;
+- `p521_public_key`: a key's public key is the X9.62 uncompressed encoding of
+  its scalar times G.
+
+rind computes P-521's k·G with its own comb in Rust, P-384's layout: 105
+Booth-recoded 5-bit windows added from 27 tables of 1 to 16 times 2^(20j)·G,
+with five doublings between the four teeth, by s2n-bignum's `p521_jmixadd`
+and `p521_jdouble` on reduced Jacobian coordinates. `Rind/P521Comb.lean`
+proves the windows' digits sum to the scalar and that no mixed addition meets
+the equal points `p521_jmixadd` excludes, for a scalar below n: the top
+window's digit is at most 2, so an equal accumulator would need a scalar of
+2^522 - n. `Rind/X86_64/P521Table.lean` has the kernel check the translated
+tables against G. The draws are modelled in `Rind/X86_64/P521Dispatch.lean`,
+above the translated `PrivateKey::from_draw`, which keeps a draw's leftmost
+521 bits, and the table lookup is rind's AVX2, SSE2, or NEON select, which
+each target's `Rind/<Arch>/P521Select.lean` states under `Runs`.
+
+P-521 ECDSA with SHA-512 and fixed-length signatures on x86_64 and aarch64,
+from the signature API's `ecdsa::KeyPair` and `ecdsa::PublicKey` to
+s2n-bignum's routines, in `Rind/X86_64/P521Signature.lean` over
+`Rind/X86_64/P521Ecdsa.lean`, which `admin/prove` also writes for aarch64,
+over the comb above for k·G and each target's `Rind/<Arch>/P521KeyCheck.lean`:
+P-521 has no uncompressed fast path either. The theorems are P-384's, with
+66-byte scalars, 133-byte points, 132-byte signatures, and the message's
+SHA-512 (`sha512E`), whose 64 bytes ECDSA reads whole:
+`p521_ecdsa_generate`, `p521_ecdsa_from_scalar_and_public_key`,
+`p521_ecdsa_from_pkcs8`, `p521_ecdsa_from_sec1`, `p521_ecdsa_sign`,
+`p521_ecdsa_key_pair_public_key`,
+`p521_ecdsa_from_uncompressed`, `p521_ecdsa_key_pair_verify`, and
+`p521_ecdsa_from_uncompressed_asn1`, which
+`Rind/X86_64/EcdsaPublicKey.lean`'s `p521_ecdsa_public_key_new` and
+`p521_ecdsa_public_key_new_asn1` extend to every point form over
+`P521.decompress`, SEC 1's decompression, whose root is the right side to
+the 2^519 that `FieldElement::sqrt_candidate`'s 519 squarings compute.
+`ecdsaP521Sign` and `ecdsaP521Verifies` in
+`Rind/Nist.lean` are `Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-521's p, n, and
+G. Verification's twin multiplication, `JacobianPoint::public_twin_multiply`,
+reads a 522-digit width-5 NAF of e/s, whose multiples of G come from the
+comb's first table, and a width-5 or, once a key's cache of 17Q to 31Q is
+built, width-6 NAF of r/s over Q's odd multiples, which `p521_jadd` and
+`JacobianPoint::public_batch_as_affine` build; `Rind/P521Multiples.lean`
+proves every finite point on the curve has order n, so those multiples are
+distinct and finite. The proof works in Mathlib's group of points, where the
+sum is e/s·G + r/s·Q, and each term is added by `public_add_affine`, which
+`Rind/X86_64/P521Msm.lean` proves for any points. The theorems assume
+`Drbg`, `Fills`, `Held`, and P-521's `Cached`, its keys' caches.
 
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
@@ -2313,8 +2382,8 @@ assuming its `getrandom::fill` returns, and state `Sampled`, which
 range. The translation's system source gives the same draw from every state,
 so those theorems cannot show a refused draw followed by one in range;
 `random_from`'s theorem covers that for any source. On x86_64, ristretto255's suite
-takes `MulAvx2` and `MsmRuns`. P521-SHA512 waits on
-[P-521 is proven](/quest/m4/verified/p521.md).
+takes `MulAvx2` and `MsmRuns`. P521-SHA512 is
+[its own quest](/quest/m4/verified/oprf-p521.md).
 [RFC 9497](https://www.rfc-editor.org/rfc/rfc9497)
 
 FROST is proven over any group meeting `Rind/X86_64/FrostGroup.lean`'s `Lawful`
@@ -3645,7 +3714,8 @@ transliterates it:
   states: refused unless `pkcs1Components` or `spkiComponents` decodes the
   DER, then refused only if the modulus N and exponent E it holds fail
   `KeyOk` or E takes more than eight bytes, and otherwise the key (N, E), of
-  1017 to 8192 bits, as `ecLoadDer` states EC keys' loading above;
+  1017 to 8192 bits, which meets `KeyOk` with E in at most eight bytes, as
+  `ecLoadDer` states EC keys' loading above;
   `rsa_signature_new_spec` and `rsa_signature_from_spki_spec` state the key
   alone;
 - `rsa_signature_from_components_spec`: the same for a key
@@ -3664,9 +3734,10 @@ Below the API, `Rind/X86_64/RsaKey.lean` proves key loading
 (`from_components_spec`): components with no leading zero byte, an odd
 modulus of 1017 to 8192 bits, and an odd exponent from 3 to below 2^33 load,
 and a loaded key holds them, with an odd modulus of 1017 to 8192 bits, an
-odd exponent of at least 3, R^2 mod N, and s2n-bignum's `bignum_negmodinv`'s
--N^-1 mod 2^64. R^2 mod N is `pub_montifier`'s, or, for a modulus of a
-multiple of four words whose top bit is set on a CPU with BMI2 and ADX,
+odd exponent from 3 to below 2^33 in at most eight bytes, R^2 mod N, and
+s2n-bignum's `bignum_negmodinv`'s -N^-1 mod 2^64. R^2 mod N is
+`pub_montifier`'s, or, for a modulus of a multiple of four words whose top
+bit is set on a CPU with BMI2 and ADX,
 pyca/verified-garbage's `vg_rsa_public_precompute_adx`'s, through the axiom
 `Rind/X86_64/VgRsa.lean` restates from that project's Lean proof.
 `Rind/X86_64/RsaPublic.lean` proves the public operation's square-and-multiply,
@@ -3728,7 +3799,8 @@ picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
 `Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that a key
 `RsaPrivateKey::new` returns meets `PrivKeyInv`, holds the components it was
 given, and that those meet RFC 8017's relations (`CrtRelations`): everything
-aws-lc's `RSA_check_key` checks but the primes' primality. Where
+aws-lc's `RSA_check_key` checks but the primes' primality, with an exponent
+below 2^33 (`PrivKeyLoaded`). Where
 `IfmaCrt::new` sets VG's CRT up, its values are
 `VG.Spec.Rsa.privatePrecompute`'s (`IfmaCrtInv`). It holds given that
 `HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA
@@ -3737,25 +3809,68 @@ width. Below it, the file proves
 `exponents_agree` and the `PosInt` routines key loading runs, among them
 `fit` and `reduce_even`.
 
-RSA key pairs loaded from PKCS#8 on x86_64, in `Rind/X86_64/RsaLoad.lean`:
-`rsa_key_pair_from_pkcs8_spec` proves that `KeyPair::from_pkcs8`, as
-`RsaDispatch.lean` models it over the translated `SigningKey::from_pkcs8_der`
-and `SigningKey::public_key`, returns, refuses DER that
-`pkcs8PrivateComponents` does not decode, and otherwise, if it loads, holds
-the private key the decoded integers are (`PrivKeyIs`: `PrivKeyInv`, the
-integers read big-endian, and `CrtRelations`) and the public key (N, E) they
-hold (`KeyLoaded`). It does not state which decoded keys load: neither the
-integer reads' refusals in `SigningKey::from_unsigned` (a modulus of `2^8192`
-or more, an exponent over eight bytes, a component wider than its words) nor
+RSA key pairs loaded on x86_64, in `Rind/X86_64/RsaLoad.lean`:
+`rsa_key_pair_from_pkcs8_spec` and `rsa_key_pair_from_pkcs1_spec` prove
+that `KeyPair::from_pkcs8` and `from_pkcs1`, as `RsaDispatch.lean` models
+them over the translated `SigningKey::from_pkcs8_der`, `from_pkcs1_der`, and
+`SigningKey::public_key`, return, refuse DER that `pkcs8PrivateComponents`
+or `privateComponents` does not decode, and otherwise, if they load, hold
+the key pair the decoded integers are (`RsaKeyPairOf`: a private key
+meeting `PrivKeyInv` that holds the integers read big-endian at the wider
+prime's width, which meet `CrtRelations`, and its own public key (N, E),
+`KeyLoaded`), whose (N, E) meets `KeyOk` with E in at most eight bytes
+(`KeyPairLoad`, `RsaKeyPairOfV`).
+`rsa_key_pair_from_components_spec` proves the same
+of `KeyPair::from_components` for the integers it is given. None states
+which decoded keys load: neither the integer reads' refusals in
+`SigningKey::from_unsigned` (a modulus of `2^8192` or more, an exponent
+over eight bytes, a component wider than its words) nor
 `RsaPrivateKey::new`'s, which `rsa_private_key_new_spec` does not
-characterise.
-Below it, `signing_key_from_unsigned_spec` and
-`signing_key_from_pkcs8_der_spec` prove `SigningKey`'s loaders, over
+characterise. Below them, `signing_key_from_unsigned_spec`,
+`signing_key_from_components_spec`, `signing_key_from_pkcs8_der_spec`, and
+`signing_key_from_pkcs1_der_spec` prove `SigningKey`'s loaders, over
 `from_secret_bytes_any_spec` and `posint_from_bytes_any_spec`, which read
-integers of any length. It assumes `Runs`, the entry guard,
-`IfmaCheckReturns`, and `LinuxBuild`, since the Montgomery routines' proofs
-are of the `x86_64-unknown-linux-gnu` build's object; `Runs` and `LinuxBuild`
-give `MontProducts` at every width through `mont_products`.
+integers of any length, given `MontProducts` at the wider prime's width.
+They assume `Runs`, the entry guard, and `IfmaCheckReturns`; the DER key
+pairs' theorems also assume `LinuxBuild`, since the Montgomery routines'
+proofs are of the `x86_64-unknown-linux-gnu` build's object, and `Runs` and
+`LinuxBuild` give `MontProducts` at every width through `mont_products`.
+`rsa2048_key_pair_from_pkcs1_spec` drops `LinuxBuild` for DER whose decoded
+primes have 1024 bits, on a CPU with BMI2 and ADX, whose products at their
+16 words are s2n-bignum's Karatsuba routines.
+
+RSASSA-PKCS1-v1_5 and RSASSA-PSS signing with SHA-256 on x86_64, from the
+signature API's `rsa::KeyPair` to the private operation, in
+`Rind/X86_64/RsaDispatch.lean` over `Rind/X86_64/RsaSign.lean`, against RFC
+8017 as `Rind/Rsa.lean` transliterates it:
+
+- `rsa_pkcs1_sha256_sign_spec`, `rsa_pss_sha256_sign_spec`: a key pair
+  meeting `RsaKeyPairOf`, as the loaders above return, `sign`s with
+  `sign::PKCS1_SHA256` to RSASSA-PKCS1-V1_5-SIGN with SHA-256's
+  `DigestInfo`, and with `sign::PSS_SHA256` to RSASSA-PSS-SIGN with
+  MGF1-SHA-256 and a 32-byte salt the system random source drew, both with
+  RSASP1 by the CRT, whose result raised to `e` modulo `n` the private
+  operation's fault check found to be the encoded message's representative,
+  or refuses with `Fault` where that check fails, which two primes rule out,
+  or, for PSS, with `RngFailed` where the draw fails;
+- `rsa2048_pkcs1_sha256_sign_spec`, `rsa2048_pss_sha256_sign_spec`: the same
+  for RSA-2048 with primes of 1024 bits on a CPU with BMI2 and ADX, its
+  products s2n-bignum's Karatsuba routines at 16 and 32 words.
+
+`PubKeyInv` equates the reconstructed modulus's bit length with the stored
+bit length that determines the PSS encoding width. Signing uses the PKCS#1
+v1.5 encoding proof shared with verification and proves EMSA-PSS-ENCODE
+(`encode_pss_sig_spec`), over any hash meeting `HashSpec` and any random
+source whose draws return, with the salt it drew, which the functional spec
+leaves out. The signing theorems assume `Runs`, `Sha256Blocks`, messages of
+at most `maxInput` bytes, and `IfmaCheckReturns`, and, as `private_op_spec`
+does, `MontProducts` at the modulus's width and, where rind's CRT runs, at
+the primes' with `NoRsazPair`; PSS's also `Fills`, that the system random
+source returns. A key pair `KeyPair::generate` returns is not covered yet:
+key generation's proof is [its quest's](/quest/m4/verified/rsa-sign.md) last
+item. `KeyPair::sign` reaches each algorithm through a function pointer and
+writes the signature with `Buffer::write`, which
+`Rind/X86_64/RsaDispatch.lean` models for these two algorithms.
 
 `admin/prove` fails if a hand model's quote no longer matches the source, if
 the source names `Ops`, builds a `Masker`, or writes its `mask` outside the
@@ -4037,12 +4152,13 @@ beyond Lean's own.
   VG's routines; `Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean`, the axioms
   restating what VG's ML-KEM-768 routines return; `Rind/VgMlKemSpec.lean`, the
   proof that VG's FIPS 203 spec is SymCrypt's at ML-KEM-768.
-- `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's verification,
-  transliterated, and its lemmas; `Rind/X86_64/{RsaBytes,RsaMont,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
+- `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's signing and
+  verification, transliterated, and its lemmas; `Rind/X86_64/{RsaBytes,RsaMont,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
   the RSA verification proof, on x86_64 alone,
   `Rind/X86_64/RsaDispatch.lean`, the hand model of the signature API's RSA
-  public keys and its theorems, and `Rind/X86_64/{RsaGather,RsaExp,RsaPrivate}.lean`:
-  the private operation's proof.
+  public keys and key pairs and its theorems, `Rind/X86_64/{RsaGather,RsaExp,RsaPrivate}.lean`:
+  the private operation's proof, and `Rind/X86_64/{RsaPrivKey,RsaLoad,RsaSign}.lean`:
+  private key loading's and signing's.
 - `Rind/Aarch64/RsaMont.lean`: the Montgomery product axiom and the Linux
   wrapper proofs derived from it.
 - `Rind/SymCrypt/{Defs,Sha3}.lean`: SymCrypt's Lean FIPS 202 spec, vendored;
@@ -4176,6 +4292,9 @@ beyond Lean's own.
   through `sum_passes`'s
   passes, each returning the sum in affine coordinates or `None` at infinity.
   P-521's file also proves its point operations over s2n-bignum's routines.
+  `Rind/<Arch>/NistKeys.lean` proves that P-521's `JacobianPoint::as_affine`
+  returns the reduced affine coordinates of a finite point and `(0, 0)` at
+  infinity.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
   P-256 agreement and key generation proofs, on both targets.
@@ -4199,11 +4318,14 @@ beyond Lean's own.
 - `Rind/X86_64/P384Ecdsa.lean` and `Rind/X86_64/P384Signature.lean`, on both
   targets, over `Rind/<Arch>/P384KeyCheck.lean`, one per target: the same for
   P-384 with SHA-384.
+- `Rind/X86_64/P521Ecdsa.lean` and `Rind/X86_64/P521Signature.lean`, on both
+  targets, over `Rind/<Arch>/P521KeyCheck.lean`, one per target: the same for
+  P-521 with SHA-512.
 - `Rind/X86_64/KeyLoad.lean`, on both targets: P-256 and P-384 PKCS#8 and
   SEC 1 key loading for the agreement and signature APIs, over
   `Rind/Der/Keys.lean`'s decoders.
 - `Rind/X86_64/EcdsaPublicKey.lean`, on both targets: the signature API's
-  P-256 and P-384 `ecdsa::PublicKey::new` of every SEC 1 point form, over
+  P-256, P-384, and P-521 `ecdsa::PublicKey::new` of every SEC 1 point form, over
   `sec1::hybrid` and each curve's `PublicKey::decompress`.
 
 ## Trust base
@@ -4278,7 +4400,7 @@ Beyond Lean's kernel:
   `Rind/HolSha1.lean` rind's HOL Light SHA-1 spec, `sha1_spec.ml`, and
   `Rind/S2nChaCha20Poly1305.lean` rind's HOL Light ChaCha20-Poly1305 spec.
 - That `Rind/Rsa.lean` transliterates RFC 8017's RSASSA-PKCS1-v1_5 and
-  RSASSA-PSS verification.
+  RSASSA-PSS signing and verification and RSASP1 by the CRT.
 - That `Rind/Spec.lean`'s ChaCha20, Poly1305, and ChaCha20-Poly1305
   transliterate RFC 8439 and RFC 9001, its HChaCha20 and XChaCha20-Poly1305
   draft-irtf-cfrg-xchacha-03, its ECDSA FIPS 186-5, and
@@ -4345,11 +4467,13 @@ Beyond Lean's kernel:
   own theorems, with the fork's additions to the x86 model, from
   awslabs/s2n-bignum#450 and rind's own, which
   `admin/prove cosim` checks against the CPU as s2n-bignum checks its own.
-- For armv7's X25519, BAIF's Lean proofs of curve25519-dalek and their three
-  axioms, the restatement of each theorem as an axiom, and the translation
-  `admin/prove dalek` compares, which shows the release rind builds is the
-  code BAIF's proofs are about; and for its NEON ladder, the fork's AArch32
-  model in `aarch32/`, which `admin/prove cosim` checks against qemu-arm.
+- For armv7's X25519 and Ed25519, BAIF's Lean proofs of curve25519-dalek and
+  their three axioms, the restatement of each theorem as an axiom in
+  `Rind/Armv7/Dalek.lean` (composed in `Rind/Armv7/Ed25519.lean` for Ed25519),
+  and the translation `admin/prove dalek` compares, which shows the release
+  rind builds is the code BAIF's proofs are about; and for X25519's NEON
+  ladder, the fork's AArch32 model in `aarch32/`, which `admin/prove cosim`
+  checks against qemu-arm.
 - The translation ignores drops, which here wipe keys and keyed state and
   restore CPU state, and computes nothing an output
   depends on.
@@ -4496,10 +4620,11 @@ it:
 - `edDecode`, a choice, through `decodeC`, RFC 8032's square root, which
   `decodeC_spec` proves picks the point a valid encoding names and refuses
   every encoding that names none (`Ed25519.lean`);
-- `rsavp1`, which raises before it reduces, by square-and-multiply mod `n`,
-  and RSASSA-PKCS1-v1_5's and RSASSA-PSS's verifications, propositions with
-  existential witnesses, decided, PSS's computing MGF1's mask once
-  (`Rsa.lean`);
+- `rsavp1` and `rsasp1Crt`, which raise before they reduce, by
+  square-and-multiply mod `n` and mod each prime, RSASSA-PKCS1-v1_5's and
+  RSASSA-PSS's verifications, propositions with existential witnesses,
+  decided, PSS's computing MGF1's mask once, and their signings over
+  `rsasp1Crt`'s twin (`Rsa.lean`);
 - Vale's `gf128MulLE`, a product of Mathlib polynomials, through
   `Rind/Gf128.lean`'s bitwise multiplication, and GHASH and AES-GCM over it
   (`Gcm.lean`);
@@ -4519,7 +4644,7 @@ it:
   keeps s2n-bignum's rounds (`S2nSha512.lean`);
 - SHA-256, SHA-384, and SHA-512 through compression on arrays of machine
   words. The spec server uses these twins for HMAC, HKDF, PBKDF2, and RSA
-  verification. The equalities hold for every message (`Sha2.lean`).
+  signing and verification. The equalities hold for every message (`Sha2.lean`).
 
 `rfcx25519` runs directly on the RFC 7748, Wycheproof, and ACVP
 Curve25519 vectors and against rind on random scalars and coordinates.

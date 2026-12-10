@@ -223,7 +223,16 @@ rind's secret-dependent code divides no secret and does no floating-point
 arithmetic on any architecture, as `admin/ct-vartime` checks, but it multiplies
 secrets, so it runs in constant time only where the integer multiplier does.
 rind has no masked multiply for the cores whose multiplier finishes early for
-some operands, so it is not constant-time on them:
+some operands, so it is not constant-time on them. The one exception built is
+the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`), which
+builds each product from 16-bit halves where build.rs sets `rind_mul16`:
+plain 32-bit `mul`s on `thumbv6m`, which has no `umull`, the same `mul`s with
+bit 31 set on ARMv4T and ARMv5TE (`rind_mul16_top`), which misses every
+early-out row of [XScale] Table 10-6 and the ARM7TDMI's, and shifts and adds
+on 32-bit RISC-V without a multiply instruction (`rind_mul16_soft`), in place
+of `__mulsi3`, whose iterations follow an operand's bits. `admin/ct-vartime`
+scans that code, but those cores run HACL*'s Poly1305 until a board times
+this one faster there, so the cores below keep their exposure:
 
 - `aarch64`: Arm's Cortex-A53 (Raspberry Pi 3 and Zero 2 W), whose 64-bit
   multiply takes a cycle longer when both operands exceed 32 bits, as measured
@@ -252,6 +261,12 @@ some operands, so it is not constant-time on them:
   SpacemiT's X60, guarantees its multiplies' timing ([Zkt]), and SiFive's U54
   and U74 and T-Head's C910 and C920 document a fixed latency.
 - `s390x`: IBM publishes no instruction timing for IBM Z, so rind cannot say.
+- Xtensa: Cadence and Espressif publish no instruction timing for the
+  ESP32-S3's LX7, so rind cannot say whether its `mull` and `muluh` take the
+  same time for every operand. The 26-bit Poly1305 runs there on them, and
+  `admin/esp32s3-poly1305` checks that it calls no multiply or division
+  routine and branches on no secret, as LLVM's add of two `u64`s there
+  would, on its carry.
 - 32-bit `arm` before ARMv7: Intel's XScale (ARMv5TE), whose `mul`, `umull`,
   and `smull` terminate early by the top bits of their second operand
   ([XScale] Table 10-6), and ARMv4T's ARM7TDMI and ARM9TDMI ([BearSSL ctmul]).
