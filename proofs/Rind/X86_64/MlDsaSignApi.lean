@@ -12,7 +12,9 @@ expanded private key (`MlDsaLoad`) leave it, is FIPS 204's hedged
 `ML-DSA.Sign(sk, M, ctx)` (Algorithm 2): a context of more than 255 bytes is
 refused, and otherwise the signature is `ML-DSA.Sign_internal(sk, M′, rnd)`
 (Algorithm 7) of the formatted message `M′` and the 32 bytes `rnd` the system
-random source draws, or a refusal if the draw fails. The draw is a hypothesis, as in `MlDsaKeyPair`'s `generate_*`.
+random source draws, or a refusal if the draw fails, or `Fault` when every
+attempt at rind's limit (`signAttempts`) rejects. The draw is a hypothesis, as
+in `MlDsaKeyPair`'s `generate_*`.
 
 The parameter sets' `Params` impls are the hand models `MlDsaApi` describes,
 whose quote check covers `sign` too: `IsSign` states it.
