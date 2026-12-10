@@ -855,7 +855,7 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
-assembly `Rind.Aarch64.CtEqual` states HOL Light's theorems about. -/
+assembly `Rind.Aarch64.CtEqualBindings` states HOL Light's theorems about. -/
 
 opaque low.aarch64.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize

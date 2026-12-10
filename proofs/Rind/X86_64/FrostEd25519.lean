@@ -488,12 +488,10 @@ theorem identifier_new (h : Runs) (b : Slice U8) :
       simp [Suite.deserializeScalar, show ¬b.val.length = 32 from hl]
     simp [hds, error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
--- BEGIN mux
--- `decodeLawful` still takes `MulAvx2`: `element_from_bytes` checks a point's
--- order by multiplying it by `L - 1`, on AVX2 where available.
--- END mux
 /-- `Ed25519` meets `DecodeLawful` against its FROST suite, under none of
-the hashing or multi-scalar multiplication hypotheses `lawful` takes. -/
+the hashing or multi-scalar multiplication hypotheses `lawful` takes. Where
+the target has an AVX2 path it takes `MulAvx2`, since `element_from_bytes`
+checks a point's order by multiplying it by `L - 1`. -/
 noncomputable def decodeLawful (h : Runs) (hmul : Edwards25519.MulAvx2) :
     Frost.DecodeLawful FG suite .Ed25519Sha512 where
   Rep X e := Rep (pt X) e.val

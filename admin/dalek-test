@@ -77,7 +77,7 @@ class DalekProof(unittest.TestCase):
         patches.mkdir(parents=True)
         (patches / "unreviewed.patch").write_bytes(b"unreviewed patch\n")
         result = subprocess.run(
-            ["bash", "admin/prove", "dalek"],
+            [shutil.which("bash"), "admin/prove", "dalek"],
             cwd=self.work, env={**os.environ, "DALEK_AENEAS": str(self.work / "unused")},
             capture_output=True, text=True, encoding="utf-8",
         )

@@ -43,7 +43,8 @@ def IdRep (S : Suite) (sid : high.frost.SuiteId) (i : Nat) (id : high.frost.Iden
 
 /-- What decoding FROST's wire values needs of the group implementation `inst`
 of the suite `sid` against the suite `S`: the element length, the order's
-bounds, and canonical decoding of elements, scalars, and identifiers. `PublicKey::new`, `VssCommitment::new`, `Commitments::new`, and
+bounds, and canonical decoding of elements, scalars, and identifiers.
+`PublicKey::new`, `VssCommitment::new`, `Commitments::new`, and
 `SignatureShare::new` are proven from it alone, so they carry no hypothesis
 that only hashing or multiplication uses. -/
 structure DecodeLawful {G Sc E H : Type} (inst : high.frost.Group G Sc E H) (S : Suite)

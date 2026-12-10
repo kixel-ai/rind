@@ -4250,9 +4250,9 @@ dependencies = [
 
 [[package]]
 name = "p521"
-version = "0.14.0"
+version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ad64cc32c2dc466317c12ee5853e61f159f9eab1fe7efade0395dc2e7b43449"
+checksum = "8e6634cd83c1e13e476d1ffefb06c9c070ec60c3f556cd6f5191fe495759dc08"
 dependencies = [
  "base16ct 1.0.0",
  "ecdsa 0.17.1",
@@ -5062,7 +5062,7 @@ dependencies = [
  "p384 0.13.1",
  "p384 0.14.0",
  "p521 0.13.3",
- "p521 0.14.0",
+ "p521 0.14.1",
  "pakery-crypto",
  "pakery-spake2plus",
  "pbkdf2",
@@ -5120,7 +5120,7 @@ dependencies = [
  "once_cell",
  "p256 0.14.0",
  "p384 0.14.0",
- "p521 0.14.0",
+ "p521 0.14.1",
  "proptest",
  "rind",
  "serde",
@@ -5171,7 +5171,7 @@ dependencies = [
  "openssl-sys",
  "p256 0.14.0",
  "p384 0.14.0",
- "p521 0.14.0",
+ "p521 0.14.1",
  "proptest",
  "rind",
  "rind-jsonwebtoken",
@@ -5297,7 +5297,7 @@ dependencies = [
  "p384 0.13.1",
  "p384 0.14.0",
  "p521 0.13.3",
- "p521 0.14.0",
+ "p521 0.14.1",
  "pakery-crypto",
  "pakery-spake2plus",
  "pbkdf2",
@@ -5474,7 +5474,7 @@ dependencies = [
  "ml-dsa",
  "p256 0.14.0",
  "p384 0.14.0",
- "p521 0.14.0",
+ "p521 0.14.1",
  "rind",
  "rind-digest",
  "rsa",
