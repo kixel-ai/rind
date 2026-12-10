@@ -69,11 +69,15 @@
 # operands from `orr #0x80000000`: a plain `mul` of a raw half, or a `mul` by
 # five, ends early on ARM7TDMI and XScale, and the planted copies of those
 # must be rejected. On RISC-V it rejects a conditional branch in those
-# functions whose condition is a masked bit, the shape a select on a secret
-# bit lowers to without a conditional move, and the planted branch must be
-# rejected. The `+branch` row runs only that branch proof, on `riscv32imac`,
-# whose 26-bit limbs multiply with `mul` and `mulhu` but whose `finish`
-# still selects between h and h - p with a mask. A `none` target gets
+# functions, and the Poly1305 functions they call, whose condition may depend
+# on a value loaded from memory other than the stack, through any arithmetic
+# and stack slot, the shape a select on a secret bit lowers to without a
+# conditional move (`branch_taint` says what it takes as secret). A load
+# `admin/ct-vartime.toml` lists as public is exempt, and an instruction it
+# does not model fails the proof. The planted branch, on the mask `bit - 1`
+# of a loaded bit, must be rejected. The `+branch` row runs only that branch
+# proof, on `riscv32imac`, whose 26-bit limbs multiply with `mul` and `mulhu`
+# but whose `finish` still selects between h and h - p with a mask. A `none` target gets
 # getrandom's custom backend, since a library build cannot name one.
 # `admin/ct-vartime-test` checks those two proofs on fixtures.
 #
@@ -852,16 +856,8 @@ ARM_REG = {
     **{f"r{n}": n for n in range(16)},
     "sb": 9, "sl": 10, "fp": 11, "ip": 12, "sp": 13, "lr": 14, "pc": 15,
 }
-# A conditional branch on a value produced by one of these is the select on a
-# secret bit that RV32I lowers to a branch. A length or a pointer is not.
-BIT_OP = {
-    "and", "andi", "or", "ori", "xor", "xori", "sll", "slli", "srl", "srli",
-    "sra", "srai", "slt", "slti", "sltu", "sltiu", "sub", "neg", "not", "xnor",
-    "andn", "orn", "c.and", "c.andi", "c.or", "c.xor", "c.sub", "c.slli",
-    "c.srli", "c.srai",
-}
-# A call clobbers the caller-saved registers. A bit left in one of them does
-# not survive into the value the callee returns.
+# The registers a call may write: the secret branch proof takes each to hold a
+# secret after one.
 RV_CLOBBER = {
     "ra", "t0", "t1", "t2", "t3", "t4", "t5", "t6",
     "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7",
@@ -1260,124 +1256,240 @@ def branch_condition(mnemonic, operands):
     return regs[:2]
 
 
-# RISC-V's stores and loads, by mnemonic. `secret_branches` follows a secret
-# bit through a stack slot as through a register.
-RV_STORE = {"sb", "sh", "sw", "sd", "fsw", "c.sw", "c.swsp"}
-RV_LOAD = {"lb", "lbu", "lh", "lhu", "lw", "c.lw", "c.lwsp"}
+# The RV32IMC instructions `branch_taint` models besides branches, jumps, and
+# calls, by what they write, with the bytes each load and store moves.
+# llvm-objdump prints a compressed instruction as its full form, so the `c.`
+# spellings are the fixtures'.
+RV_STORE = {"sb": 1, "sh": 2, "sw": 4, "c.sw": 4, "c.swsp": 4}
+RV_LOAD = {"lb": 1, "lbu": 1, "lh": 2, "lhu": 2, "lw": 4, "c.lw": 4, "c.lwsp": 4}
+# A constant, or an address relative to the instruction, which is public.
+RV_CONST = {"li", "lui", "auipc", "c.li", "c.lui"}
+# Each writes its first operand from the registers after it.
+RV_ALU = {
+    "mv", "add", "addi", "sub", "neg", "and", "andi", "or", "ori", "xor", "xori", "not",
+    "sll", "slli", "srl", "srli", "sra", "srai", "slt", "slti", "sltu", "sltiu",
+    "seqz", "snez", "sltz", "sgtz", "mul", "mulh", "mulhu", "mulhsu",
+    "div", "divu", "rem", "remu", "andn", "orn", "xnor",
+    "zext.b", "zext.h", "sext.b", "sext.h", "c.mv", "c.addi4spn",
+}
+# The compressed forms that also read the register they write.
+RV_ALU_C = {
+    "c.add", "c.addi", "c.addi16sp", "c.and", "c.andi", "c.or", "c.xor", "c.sub",
+    "c.slli", "c.srli", "c.srai",
+}
+RV_CALL = {"jal", "jalr", "c.jal", "c.jalr", "call"}
+RV_JUMP = {"j", "c.j"}
+RV_RET = {"ret", "jr", "c.jr"}
+RV_NOP = {"nop", "c.nop", "unimp", "c.unimp"}
+# The label of a value that may depend on a secret.
+SECRET = "secret"
 
 
-RV_WIDTH = {"sb": 1, "lb": 1, "lbu": 1, "sh": 2, "lh": 2, "lhu": 2, "sd": 8}
+class Unmodeled(Exception):
+    """An instruction `branch_taint` does not model, which it does not pass
+    over as public."""
 
 
-def rv_stack_bytes(mnem, ops):
+def rv_operands(operands):
+    return [op.strip() for op in operands.split(",")] if operands.strip() else []
+
+
+def rv_stack_bytes(width, ops):
     """The `sp` bytes the access `imm(sp)` covers, as keys no register name
     matches, or None for any other address."""
     m = re.fullmatch(r"(-?(?:0x)?[0-9a-f]+)\(sp\)", ops[1]) if len(ops) >= 2 else None
     if not m:
         return None
     offset = int(m[1], 0)
-    return {"sp+{}".format(offset + n) for n in range(RV_WIDTH.get(mnem, 4))}
+    return {"sp+{}".format(offset + n) for n in range(width)}
 
 
-def secret_branches(insns):
-    """Conditional branches whose condition is a masked or compared bit.
+def branch_taint(insns, public=(), entry_secret=False):
+    """Each conditional branch whose condition may depend on a secret, as
+    (text, labels): SECRET, or each load named in `public` (as "lw 0x38",
+    its mnemonic and offset) that it depends on.
 
-    Returns None when an unconditional jump leaves the instructions, so the
-    scan does not treat that jump as falling through.
+    A load is secret unless it reads a stack slot, which holds what was last
+    stored there byte by byte, or `public` names it. Every
+    instruction that computes a value carries the secret of each register it
+    reads into the register it writes; a constant is public. A store through
+    any base but `sp` changes no slot unless the frame's address may reach
+    it: when the base was computed from `sp`, or the frame's address has been
+    stored or handed to a call, a secret stored there makes every slot
+    secret. A call returns a secret in every register the callee may write,
+    and makes every slot secret when it may reach the frame's address. With
+    `entry_secret` the arguments, in a0 to a7 and on the stack, are secret;
+    otherwise they are public, as the pointers, lengths, and flags the proof's
+    roots take are.
+
+    Returns None when a jump leaves the instructions or the taint does not
+    settle, and raises Unmodeled on an instruction it does not model.
     """
     if not insns:
         return []
+    secret = frozenset([SECRET])
+    none = frozenset()
     index = {off: i for i, (off, _, _) in enumerate(insns)}
+
+    def target(operands):
+        for part in reversed(operands.replace(",", " ").split()):
+            if part.startswith("0x") or re.fullmatch(r"[0-9a-f]+", part):
+                try:
+                    return index.get(int(part, 16))
+                except ValueError:
+                    return None
+        return None
+
+    slots = set()
     succs = [[] for _ in insns]
     for i, (_off, mnemonic, operands) in enumerate(insns):
-        if RV_BRANCH.fullmatch(mnemonic) or mnemonic in {"j", "jal"}:
-            tok = ""
-            for part in reversed(operands.replace(",", " ").split()):
-                if part.startswith("0x") or re.fullmatch(r"[0-9a-f]+", part):
-                    tok = part
-                    break
-            try:
-                target = index.get(int(tok, 16)) if tok else None
-            except ValueError:
-                target = None
-            if mnemonic == "j":
-                if target is None:
-                    return None
-                succs[i].append(target)
-            else:
-                if i + 1 < len(insns):
-                    succs[i].append(i + 1)
-                if target is not None:
-                    succs[i].append(target)
-        elif mnemonic in {"ret", "jr"}:
-            pass
-        elif i + 1 < len(insns):
-            succs[i].append(i + 1)
+        ops = rv_operands(operands)
+        width = RV_LOAD.get(mnemonic) or RV_STORE.get(mnemonic)
+        if width:
+            slots |= rv_stack_bytes(width, ops) or set()
+        fall = [i + 1] if i + 1 < len(insns) else []
+        if RV_BRANCH.fullmatch(mnemonic) or mnemonic in RV_JUMP:
+            to = target(operands)
+            if to is None:
+                return None
+            succs[i] = [to] if mnemonic in RV_JUMP else fall + [to]
+        elif mnemonic in RV_RET or (mnemonic == "jalr" and ops[:1] == ["zero"]):
+            # A return, or an indirect jump, which leaves the proof.
+            if mnemonic != "ret" and ops not in (["ra"], ["zero", "0(ra)"]):
+                return None
+        elif mnemonic not in {"unimp", "c.unimp"}:
+            succs[i] = fall
     preds = [[] for _ in insns]
     for i, ss in enumerate(succs):
         for dest in ss:
             preds[dest].append(i)
 
-    def transfer(bits, text):
-        bits = set(bits)
-        piece = text.split(None, 1)
-        mnem = piece[0]
-        ops = [op.strip() for op in (piece[1].split(",") if len(piece) > 1 else [])]
-        if mnem in {"jal", "jalr", "c.jal", "c.jalr"}:
-            bits.difference_update(RV_CLOBBER)
-            return bits
-        if not ops or not RV_REG.fullmatch(ops[0]):
-            return bits
-        rd = ops[0]
-        if mnem in RV_STORE:
-            # A secret bit spilled to the stack stays secret in its slot, and
-            # a public value stored over it clears it. A store through any
-            # other base may alias a slot, so it clears nothing.
-            written = rv_stack_bytes(mnem, ops)
-            if written is not None:
-                if rd in bits:
-                    bits.update(written)
-                else:
-                    bits.difference_update(written)
-            return bits
-        if RV_BRANCH.fullmatch(mnem) or mnem in {"j", "jr", "ret"}:
-            return bits
-        bits.discard(rd)
-        if mnem in RV_LOAD and not bits.isdisjoint(rv_stack_bytes(mnem, ops) or ()):
-            bits.add(rd)
-        elif mnem in {"mv", "c.mv"} and len(ops) >= 2 and ops[1] in bits:
-            bits.add(rd)
-        elif mnem == "addi" and len(ops) >= 3 and ops[2] in {"0", "0x0"} and ops[1] in bits:
-            bits.add(rd)
-        elif mnem in BIT_OP:
-            bits.add(rd)
-        return bits
+    def transfer(state, mnemonic, operands):
+        """The state after one instruction: each register or slot that may
+        hold a secret, by its labels, and as "&reg" each register that may
+        hold the frame's address, and "&escaped" once it may be in memory."""
+        state = dict(state)
+        ops = rv_operands(operands)
 
-    out = [set() for _ in insns]
-    for _ in range(64):
-        changed = False
-        for i, (_off, mnemonic, operands) in enumerate(insns):
-            incoming = set()
-            for pred in preds[i]:
-                incoming |= out[pred]
-            new = transfer(incoming, "{} {}".format(mnemonic, operands).rstrip())
-            if new != out[i]:
-                out[i] = new
-                changed = True
-        if not changed:
-            break
-    else:
-        return None
+        def frame(reg):
+            return reg == "sp" or "&" + reg in state
+
+        def taint_slots(labels):
+            for byte in slots:
+                state[byte] = state.get(byte, none) | labels
+
+        if RV_BRANCH.fullmatch(mnemonic) or mnemonic in RV_JUMP | RV_RET | RV_NOP:
+            return state
+        if mnemonic in RV_CALL:
+            if "&escaped" in state or any(frame("a{}".format(n)) for n in range(8)):
+                state["&escaped"] = none
+                taint_slots(secret)
+            for reg in RV_CLOBBER:
+                state[reg] = secret
+                state.pop("&" + reg, None)
+            return state
+        if mnemonic in RV_STORE:
+            if len(ops) != 2:
+                raise Unmodeled("{} {}".format(mnemonic, operands))
+            labels = state.get(ops[0], none)
+            if frame(ops[0]):
+                state["&escaped"] = none
+            written = rv_stack_bytes(RV_STORE[mnemonic], ops)
+            if written is not None:
+                for byte in written:
+                    state.pop(byte, None)
+                    if labels:
+                        state[byte] = labels
+            else:
+                base = re.fullmatch(r"-?(?:0x)?[0-9a-f]*\((\w+)\)", ops[1])
+                if labels and (base is None or "&escaped" in state or frame(base[1])):
+                    taint_slots(labels)
+            return state
+        rd = ops[0] if ops else ""
+        if not (RV_REG.fullmatch(rd) or rd in {"sp", "zero"}):
+            raise Unmodeled("{} {}".format(mnemonic, operands).rstrip())
+        points = False
+        if mnemonic in RV_LOAD:
+            read = rv_stack_bytes(RV_LOAD[mnemonic], ops)
+            if read is None:
+                load = "{} {}".format(mnemonic, ops[1].partition("(")[0]) if len(ops) == 2 else ""
+                labels = frozenset([load]) if load in public else secret
+            else:
+                labels = none.union(*(state.get(byte, none) for byte in read))
+        elif mnemonic in RV_CONST:
+            labels = none
+        elif mnemonic in RV_ALU or mnemonic in RV_ALU_C:
+            sources = [op for op in ops[1:] if RV_REG.fullmatch(op) or op == "sp"]
+            if mnemonic in RV_ALU_C:
+                sources.append(rd)
+            labels = none.union(*(state.get(src, none) for src in sources))
+            points = any(frame(src) for src in sources)
+        else:
+            raise Unmodeled("{} {}".format(mnemonic, operands).rstrip())
+        if rd == "sp":
+            # The frame's own adjustment keeps each slot's offset from the
+            # entry's. Any other write to `sp` would move them.
+            if mnemonic == "c.addi16sp" or (mnemonic == "addi" and ops[1:2] == ["sp"]):
+                return state
+            raise Unmodeled("{} {}".format(mnemonic, operands).rstrip())
+        if rd == "zero":
+            return state
+        state.pop(rd, None)
+        state.pop("&" + rd, None)
+        if labels:
+            state[rd] = labels
+        if points:
+            state["&" + rd] = none
+        return state
+
+    entry = {}
+    if entry_secret:
+        entry = {"a{}".format(n): secret for n in range(8)}
+        entry.update((byte, secret) for byte in slots)
+
+    def incoming(i):
+        merged = dict(entry) if i == 0 else {}
+        for pred in preds[i]:
+            for key, labels in out[pred].items():
+                merged[key] = merged.get(key, none) | labels
+        return merged
+
+    out = [{} for _ in insns]
+    work = collections.deque(range(len(insns)))
+    queued = set(work)
+    budget = 64 * len(insns)
+    while work:
+        budget -= 1
+        if budget < 0:
+            return None
+        i = work.popleft()
+        queued.discard(i)
+        _off, mnemonic, operands = insns[i]
+        new = transfer(incoming(i), mnemonic, operands)
+        if new != out[i]:
+            out[i] = new
+            for dest in succs[i]:
+                if dest not in queued:
+                    work.append(dest)
+                    queued.add(dest)
     found = []
     for i, (_off, mnemonic, operands) in enumerate(insns):
         if not RV_BRANCH.fullmatch(mnemonic):
             continue
-        incoming = set()
-        for pred in preds[i]:
-            incoming |= out[pred]
-        if any(reg in incoming for reg in branch_condition(mnemonic, operands)):
-            found.append("{} {}".format(mnemonic, operands).rstrip())
+        state = incoming(i)
+        labels = none.union(*(state.get(reg, none) for reg in branch_condition(mnemonic, operands)))
+        if labels:
+            found.append(("{} {}".format(mnemonic, operands).rstrip(), labels))
     return found
+
+
+def secret_branches(insns, public=(), entry_secret=False):
+    """The text of each conditional branch `branch_taint` finds depending on
+    a secret, or None where it returns None."""
+    found = branch_taint(insns, public, entry_secret)
+    if found is None:
+        return None
+    return [text for text, labels in found if SECRET in labels]
 
 
 def section_spans(objects, node):
@@ -1428,11 +1540,16 @@ def find_bodies(objects, function):
     return bodies
 
 
-def check_secret_branches(objects):
-    """The RV32I secret-branch proof over `blocks` and `finish`, and its
-    planted branch: its report's lines, and whether it failed."""
+def check_secret_branches(objects, target, public_loads):
+    """The RV32I secret-branch proof over `blocks` and `finish` and the
+    Poly1305 functions they call, and its planted branch: its report's
+    lines, and whether it failed. `public_loads` are ct-vartime.toml's
+    `public_load` entries."""
     lines = []
     failed = False
+    listed = [e for e in public_loads if target in e["holds"]]
+    found_public = collections.defaultdict(list)
+    seen = set()
     for function, planted in MUL16.items():
         if planted:
             continue
@@ -1444,22 +1561,50 @@ def check_secret_branches(objects):
         bad = []
         broke = False
         for name, body in bodies:
-            found = secret_branches(body)
+            if name in seen:
+                continue
+            seen.add(name)
+            public = {e["load"] for e in listed if e["function"] == name}
+            # The roots take pointers, lengths, and flags. A callee may be
+            # handed limbs.
+            try:
+                found = branch_taint(body, public, entry_secret=name not in MUL16)
+            except Unmodeled as e:
+                lines.append("FAIL {}: {} holds `{}`, which the branch proof does not model".format(function, name, e))
+                failed = True
+                broke = True
+                continue
             if found is None:
                 lines.append("FAIL {}: a jump in {} left the branch proof".format(function, name))
                 failed = True
                 broke = True
-            else:
-                bad.extend("{}: {}".format(name, text) for text in found)
+                continue
+            for text, labels in found:
+                if SECRET in labels:
+                    bad.append("{}: {}".format(name, text))
+                else:
+                    for load in labels:
+                        found_public[(name, load)].append(text.split()[0])
         if bad:
-            lines.append("FAIL {}: conditional branch on a secret bit".format(function))
+            lines.append("FAIL {}: conditional branch on a secret".format(function))
             for item in bad[:12]:
                 lines.append("       " + item)
             failed = True
         elif not broke:
-            lines.append("ok   {}: no conditional branch on a secret bit".format(function))
+            lines.append("ok   {}: no conditional branch on a secret".format(function))
+    for e in listed:
+        holds = ", ".join(found_public.get((e["function"], e["load"]), []))
+        if holds == e["holds"][target]:
+            lines.append("ok   public {} `{}`: {}".format(e["function"], e["load"], holds))
+        else:
+            lines.append("FAIL {}: branches on `{}` are {}, but listed public holding {}".format(
+                e["function"], e["load"], holds or "none", e["holds"][target]))
+            failed = True
     bodies = find_bodies(objects, SECRET_BRANCH)
-    found = secret_branches(bodies[0]) if len(bodies) == 1 else None
+    try:
+        found = secret_branches(bodies[0]) if len(bodies) == 1 else None
+    except Unmodeled:
+        found = None
     if not found:
         lines.append("FAIL {}: planted secret branch was not rejected".format(SECRET_BRANCH))
         failed = True
@@ -1468,7 +1613,7 @@ def check_secret_branches(objects):
     return lines, failed
 
 
-def check_early_operands(objects, target):
+def check_early_operands(objects, target, public_loads):
     """The ARMv5TE bit-31 proof and the RV32I secret-branch proof."""
     lines = []
     failed = False
@@ -1517,12 +1662,12 @@ def check_early_operands(objects, target):
             else:
                 lines.append("ok   planted {}: mul without bit 31".format(function))
     if target.split("-")[0].startswith("riscv"):
-        more, more_failed = check_secret_branches(objects)
+        more, more_failed = check_secret_branches(objects, target, public_loads)
         lines += more
         failed |= more_failed
     return lines, failed
 
-def check_mul16(objects, target):
+def check_mul16(objects, target, public_loads):
     """Scans the `+mul16` target's MUL16 functions for long multiplies: its
     report's lines, and whether it failed. RISC-V also refuses a multiply
     instruction, which a core without the M extension must not emit."""
@@ -1560,22 +1705,22 @@ def check_mul16(objects, target):
             failed = True
         else:
             lines.append("ok   {}: no {} in {} sections".format(function, kind, reached))
-    extra, extra_failed = check_early_operands(objects, target)
+    extra, extra_failed = check_early_operands(objects, target, public_loads)
     return (
         ["{}: checked {} functions for {}".format(target, len(MUL16), kinds)] + lines + extra,
         failed or extra_failed,
     )
 
 
-def check(tool, target, rind, others, public):
+def check(tool, target, rind, others, public, public_loads):
     """Scans one target: its report's lines, and whether it failed."""
     arch = target.split("-")[0]
     arch = ARCH.get(arch, arch)
     objects = Objects(tool, arch, rind + others)
     if target.endswith(("+mul16", "+soft")):
-        return check_mul16(objects, target)
+        return check_mul16(objects, target, public_loads)
     if target.endswith("+branch"):
-        lines, failed = check_secret_branches(objects)
+        lines, failed = check_secret_branches(objects, target, public_loads)
         return ["{}: checked {} functions for secret branches".format(target, len(MUL16) - 1)] + lines, failed
     roots = {m for m, _ in objects.insns if m.startswith(os.path.basename(rind[0]) + "(")}
     starts = [
@@ -1635,13 +1780,17 @@ def main():
     if set(targets) - set(TARGETS):
         sys.exit("ct-vartime: scans only {}".format(", ".join(TARGETS)))
     with open("admin/ct-vartime.toml", "rb") as f:
-        public = tomllib.load(f)["public"]
-    for entry in public:
+        config = tomllib.load(f)
+    public, public_loads = config["public"], config.get("public_load", [])
+    for entry in public + public_loads:
         holds = entry.get("holds")
         if not entry.get("function") or not entry.get("why") or not isinstance(holds, dict):
             sys.exit("ct-vartime: bad entry for {}".format(entry.get("function")))
         if not holds or set(holds) - set(TARGETS):
             sys.exit("ct-vartime: bad entry for {}".format(entry["function"]))
+    for entry in public_loads:
+        if not re.fullmatch(r"\S+ -?(?:0x)?[0-9a-f]+", entry.get("load", "")):
+            sys.exit("ct-vartime: bad load for {}".format(entry["function"]))
 
     for arch, (refused, allowed) in SAMPLES.items():
         for mnemonic in refused.split():
@@ -1664,7 +1813,7 @@ def main():
     context = multiprocessing.get_context("fork")
     workers = min(len(targets), getattr(os, "process_cpu_count", os.cpu_count)() or 1)
     with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
-        jobs = [pool.submit(check, tool, target, *libs[target], public) for target in targets]
+        jobs = [pool.submit(check, tool, target, *libs[target], public, public_loads) for target in targets]
         failed = False
         for job in jobs:
             lines, fail = job.result()

@@ -117,9 +117,9 @@ impl Poly1305 {
     ///
     /// On Xtensa, which has no misaligned load, blocks that start on a word
     /// load as words; others, and every block elsewhere, byte by byte. Where
-    /// they start is public. Only Xtensa tests it, since RISC-V's secret-branch
-    /// proof in `admin/ct-vartime` rejects a branch on a masked bit, public or
-    /// not; host tests run both loads.
+    /// they start is public. Only Xtensa tests it: RISC-V keeps the byte
+    /// loads its secret-branch proof in `admin/ct-vartime` checks; host tests
+    /// run both loads.
     ///
     /// Never inlined, so `admin/ct-vartime` finds it by name, as it finds
     /// `finish`, and checks that with `rind_mul16` it holds no variable-time
@@ -488,7 +488,7 @@ fn mulhi(a: u32, b: u32) -> u32 {
 
 /// The sum of the 64-bit products of `a`'s and `b`'s limbs, pairwise, each
 /// one [`mul`]. Written out, not a loop: with `rind_mul16_soft` LLVM keeps a
-/// loop, and its branch, which RISC-V's secret-branch proof rejects.
+/// loop, and its branch.
 #[cfg(any(not(target_arch = "xtensa"), test))]
 #[inline(always)]
 fn dot(a: [u32; 5], b: [u32; 5]) -> u64 {

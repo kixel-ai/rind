@@ -477,8 +477,9 @@ Intel's mitigation, or has left it.
 Its `+mul16`, `+soft`, and `+branch` rows scan the 26-bit Poly1305
 (`--cfg rind_poly1305_32`) where build.rs builds its products from 16-bit
 halves, on armv7, ARMv5TE, and 32-bit RISC-V, for a long multiply, a
-multiply routine, a `mul` without bit 31 set on ARMv5TE, and a branch on a
-masked bit on RISC-V. Those cores run HACL*'s Poly1305 until a board times
+multiply routine, a `mul` without bit 31 set on ARMv5TE, and on RISC-V a
+branch on a value loaded from memory other than the stack, or computed from
+one, unless `admin/ct-vartime.toml` lists the load as public. Those cores run HACL*'s Poly1305 until a board times
 this one; ctgrind runs `poly1305_32`'s tests on the widening multiply and
 does not pass `rind_mul16`, so these rows are the scan of that path.
 `admin/esp32s3-poly1305` is the ESP32-S3's row, which runs the 26-bit
