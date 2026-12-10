@@ -2,10 +2,9 @@ mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_aead;
 
-use common::{AEAD_ROWS, Aead, Buf, Dit};
+use common::{AEAD_ROWS, Aead, Buf, Dit, NONCE, Open, restore, restore_dit};
 
 const KEY: [u8; 32] = [0; 32];
-const NONCE: [u8; 12] = [0; 12];
 
 fn test_ring_chacha(key: &ring::aead::LessSafeKey, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
     let _tag = key
@@ -62,65 +61,6 @@ impl<K> Seal<K> {
             buf: row.size.zeros(),
         }
     }
-}
-
-/// A key, with the tag it opens under, and a ciphertext rind sealed. As in
-/// `aes_gcm`, [`restore`], each row's `before` step, copies the ciphertext
-/// back, untimed and uncounted, into a buffer a whole number of 4 KiB pages
-/// after it, so the copies do not share a page offset.
-struct Open<K> {
-    key: K,
-    aad: &'static [u8],
-    buf: Buf,
-    stride: usize,
-}
-
-impl<K> Open<K> {
-    /// Seals `row` with rind, then makes the row's key from the tag.
-    fn new(row: Aead, make: impl FnOnce([u8; 16]) -> K) -> Self {
-        let stride = row.len().next_multiple_of(4096);
-        let mut buf = Buf::zeros(stride + row.len());
-        let tag = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &KEY)
-            .unwrap()
-            .seal_in_place_separate_tag(
-                rind::aead::Nonce::assume_unique_for_key(NONCE),
-                row.aad,
-                &mut buf[..row.len()],
-            )
-            .unwrap();
-        Self {
-            key: make(tag.as_ref().try_into().unwrap()),
-            aad: row.aad,
-            buf,
-            stride,
-        }
-    }
-
-    /// The key, the ciphertext, and the buffer it is opened in.
-    fn parts(&mut self) -> (&mut K, &[u8], &mut [u8]) {
-        let (ct, pt) = self.buf.split_at_mut(self.stride);
-        (&mut self.key, &ct[..pt.len()], pt)
-    }
-}
-
-/// Copies the ciphertext over the buffer the last call opened it in, as
-/// swole's `before` step for every opening row. swole runs it before every
-/// call, timed or counted, batched or not, outside the count and the clock.
-/// Each row unwraps its open, so a call that found the last one's plaintext,
-/// which fails authentication, fails the run.
-///
-/// libcrux opens out of place and needs no copy, but takes this step too:
-/// swole's sampler times a row with a step one call at a time, and one
-/// without a step a whole sample at once, so every row of a table gets the
-/// same clock window, and the same buffers in cache when its call starts.
-fn restore<K>(open: &mut Open<K>) {
-    let (_, ct, pt) = open.parts();
-    pt.copy_from_slice(ct);
-}
-
-/// [`restore`], for rind's row, which holds its input under a DIT guard.
-fn restore_dit<K>(open: &mut Dit<Open<K>>) {
-    restore::<K>(open);
 }
 
 mod chacha20poly1305 {
@@ -244,7 +184,7 @@ mod chacha20poly1305_open {
     use super::*;
 
     fn ring_open(row: Aead) -> Open<(ring::aead::LessSafeKey, ring::aead::Tag)> {
-        Open::new(row, |tag| {
+        Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| {
             let key = ring::aead::UnboundKey::new(&ring::aead::CHACHA20_POLY1305, &KEY).unwrap();
             let tag = ring::aead::Tag::try_from(&tag[..]).unwrap();
             (ring::aead::LessSafeKey::new(key), tag)
@@ -266,7 +206,7 @@ mod chacha20poly1305_open {
     }
 
     fn aws_open(row: Aead) -> Open<(aws_lc_rs::aead::LessSafeKey, [u8; 16])> {
-        Open::new(row, |tag| {
+        Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| {
             let key = aws_lc_rs::aead::UnboundKey::new(&aws_lc_rs::aead::CHACHA20_POLY1305, &KEY)
                 .unwrap();
             (aws_lc_rs::aead::LessSafeKey::new(key), tag)
@@ -293,7 +233,7 @@ mod chacha20poly1305_open {
 
     fn rustcrypto_open(row: Aead) -> Open<RustCrypto> {
         use ::chacha20poly1305::KeyInit;
-        Open::new(row, |tag| {
+        Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| {
             let key = ::chacha20poly1305::ChaCha20Poly1305::new_from_slice(&KEY).unwrap();
             (key, tag.into())
         })
@@ -309,10 +249,15 @@ mod chacha20poly1305_open {
     }
 
     fn rind_open(row: Aead) -> Dit<Open<(rind::aead::Key, rind::aead::Tag)>> {
-        Dit::hold(Open::new(row, |tag| {
-            let key = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &KEY).unwrap();
-            (key, rind::aead::Tag::try_from(&tag[..]).unwrap())
-        }))
+        Dit::hold(Open::new(
+            row,
+            &rind::aead::CHACHA20_POLY1305,
+            &KEY,
+            |tag| {
+                let key = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &KEY).unwrap();
+                (key, rind::aead::Tag::try_from(&tag[..]).unwrap())
+            },
+        ))
     }
 
     #[bench(args = AEAD_ROWS, setup = rind_open, before = restore_dit)]
@@ -332,7 +277,9 @@ mod chacha20poly1305_open {
 
     /// verified-garbage's key, after checking it opens what rind sealed.
     fn vg_open(row: Aead) -> Open<(Vg, [u8; 16])> {
-        let mut open = Open::new(row, |tag| (Vg::new(&KEY), tag));
+        let mut open = Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| {
+            (Vg::new(&KEY), tag)
+        });
         restore(&mut open);
         let ((key, tag), _, pt) = open.parts();
         key.decrypt_in_place(&NONCE, row.aad, pt, tag).unwrap();
@@ -349,7 +296,9 @@ mod chacha20poly1305_open {
 
     #[cfg(graviola)]
     fn graviola_open(row: Aead) -> Open<(graviola::aead::ChaCha20Poly1305, [u8; 16])> {
-        Open::new(row, |tag| (graviola::aead::ChaCha20Poly1305::new(KEY), tag))
+        Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| {
+            (graviola::aead::ChaCha20Poly1305::new(KEY), tag)
+        })
     }
 
     #[cfg(graviola)]
@@ -361,7 +310,7 @@ mod chacha20poly1305_open {
     }
 
     fn libcrux_open(row: Aead) -> Open<[u8; 16]> {
-        Open::new(row, |tag| tag)
+        Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| tag)
     }
 
     /// libcrux opens out of place, so it needs no copy, but takes
@@ -375,7 +324,7 @@ mod chacha20poly1305_open {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_open(row: Aead) -> Open<(ossl_aead::Opener, [u8; 16])> {
-        Open::new(row, |tag| {
+        Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| {
             let cipher = openssl::cipher::Cipher::chacha20_poly1305();
             (ossl_aead::Opener::new(cipher, &KEY), tag)
         })
