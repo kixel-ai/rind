@@ -15,7 +15,3 @@ Planned with the maintainer on 2026-11-27 (`/quest-run`), who asked for less com
 ## Scheduled
 
 - 2026-12-21 - 14 days of merge groups after the thinner gate lands; move it later if it lands after 2026-12-07
-
-## Related
-
-- [The merge queue builds through mbx, warm across groups](/quest/m0/queue-warm-target.md) - removes the cold test build, the rest of the queue's time
