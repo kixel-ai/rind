@@ -42,7 +42,9 @@
 # mldsa_pointwise`, it checks only those and the proofs that load them. `--fast`,
 # which only `hol-light` takes, skips each proof that passed under its
 # current key before, which a push to main's prove run restores from main's
-# last pass.
+# last pass. A run that proves every cited rind theorem also writes its
+# statement snapshot under .tmp/prove/hol-light/, for updating the committed
+# snapshot that the proofs check and bytes reads.
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
 # qemu-arm and the instructions rind adds to s2n-bignum's x86 model against
@@ -838,16 +840,25 @@ done <proofs/hol-light/objects.txt
 # are one more unit, `s2n-bignum`. Given proofs, it checks only the units
 # holding them and writes no target key.
 hol_light() {
-    local dir=$out/hol-light arches arch stems unit name members units run status
+    local dir=$out/hol-light arches arch stems unit name members units run passed status snapshot inputs
+    local -A snapshot_units
     hold hol-light
     hold scratch
     rm -rf "$dir"
+    mkdir -p "$dir/generated"
+    cp admin/hol-axioms.ml "$dir/generated/"
     arches=${hol_light_arch:-$(printf '%s\n' "${hol_light_proofs[@]}" | cut -d' ' -f1 | sort -u)}
     for arch in $arches; do
+        admin/hol-axioms rind-program "$dir/generated" "$arch"
         hol_light_objects "$arch" "$dir/$arch"
     done
     release scratch
     for arch in $arches; do
+        snapshot=()
+        snapshot_units=()
+        if [[ -f proofs/hol-light/$arch/statements.json ]]; then
+            snapshot=(proofs/hol-light/"$arch"/statements.json admin/hol-axioms)
+        fi
         mapfile -t stems < <(hol_light_stems "$arch")
         hol_light_batch plan "$dir" "$arch" "${stems[@]}"
         mkdir -p "$dir/$arch-keys"
@@ -855,7 +866,15 @@ hol_light() {
         while read -r -a members; do
             unit=${members[0]}
             hol_light_sandbox "$dir/$arch-run/$unit" "$arch" "${members[@]}"
-            result_hash "$dir/$arch-keys/$unit" "hol-light-$arch-$unit" "$dir/$arch-units/$unit.ml" "$dir/$arch-run/$unit"
+            inputs=()
+            for name in "${members[@]}"; do
+                if [[ -f $dir/generated/$arch/$name.ml ]]; then
+                    inputs=("${snapshot[@]}")
+                    snapshot_units[$unit]=1
+                    break
+                fi
+            done
+            result_hash "$dir/$arch-keys/$unit" "hol-light-$arch-$unit" "$dir/$arch-units/$unit.ml" "$dir/$arch-run/$unit" "${inputs[@]}"
             if ((${#hol_light_only[@]} == 0)); then
                 units+=("$unit")
             else
@@ -875,7 +894,7 @@ hol_light() {
         done
         result_hash "$dir/$arch-keys/s2n-bignum" "hol-light-$arch-s2n-bignum"
         if ((${#hol_light_only[@]} == 0)); then
-            result_key "hol-light-$arch" "$dir/$arch-units" "$dir/$arch"
+            result_key "hol-light-$arch" "$dir/$arch-units" "$dir/$arch" "${snapshot[@]}"
         fi
         [[ -z $key_only ]] || continue
         mkdir -p "$out/keys/hol-light-$arch.d"
@@ -896,18 +915,33 @@ hol_light() {
                 run+=("$unit")
             fi
         done
-        ((${#run[@]})) || continue
+        if ((${#run[@]} == 0)); then
+            admin/hol-axioms rind-snapshot "$dir" "$arch"
+            continue
+        fi
         status=0
         hol_light_batch run "$dir" "$arch" "${run[@]}" || status=$?
+        ((status != 3)) || return "$status"
+        passed=()
         for unit in "${run[@]}"; do
-            if ((status != 3)) && [[ -f $dir/$arch-batch/logs/$unit.log ]]; then
-                hol_light_passed "$arch" "$unit"
+            if [[ -f $dir/$arch-batch/logs/$unit.log ]]; then
+                if [[ ${snapshot_units[$unit]:-} ]]; then
+                    passed+=("$unit")
+                else
+                    hol_light_passed "$arch" "$unit"
+                fi
             fi
+        done
+        # Only units that emit statements depend on the snapshot comparison.
+        admin/hol-axioms rind-snapshot "$dir" "$arch" "${passed[@]}" || return
+        for unit in "${passed[@]}"; do
+            hol_light_passed "$arch" "$unit"
         done
         if ((status)); then
             return "$status"
         fi
     done
+    release hol-light
 }
 
 # Succeeds unless `--fast` and `arch`'s `unit` passed under its current key,
@@ -986,7 +1020,7 @@ hol_light_sandbox() {
 hol_light_batch() {
     # `-B`, since bytecode beside the modules it imports from the fork would
     # name this checkout's mtimes, which every key hashes.
-    HOLLIGHT_LOAD_PATH="$PWD/proofs/hol-light:$PWD/$2/generated:$PWD/thirdparty/s2n-bignum" \
+    HOLLIGHT_LOAD_PATH="$PWD/$2/generated:$PWD/proofs/hol-light:$PWD/thirdparty/s2n-bignum" \
         RIND_PROVE_HOL_BASE="$PWD/thirdparty/s2n-bignum/${hol_light_base[$3]}" \
         python3 -B - "$@" "${RIND_PROVE_HOL_JOBS:-$(nproc)}" <<'PY'
 import os
@@ -1022,8 +1056,10 @@ if mode == "plan":
     inlined = dir / f"{arch}-inlined"
     inlined.mkdir()
     # The path `needs` finds each at, on the load path's first directory.
-    root = os.environ["HOLLIGHT_LOAD_PATH"].split(":")[0]
-    proofs = {stem: f"{root}/{arch}/{stem}.ml" for stem in names}
+    generated, root, _ = os.environ["HOLLIGHT_LOAD_PATH"].split(":")
+    proofs = {stem: str(Path(generated) / arch / f"{stem}.ml")
+              if (Path(generated) / arch / f"{stem}.ml").is_file()
+              else f"{root}/{arch}/{stem}.ml" for stem in names}
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         base = pool.submit(inline, Path(os.environ["RIND_PROVE_HOL_BASE"]), base_ml)
         texts = dict(zip(names, pool.map(lambda stem: inline(Path(proofs[stem]), inlined / f"{stem}.ml"), names)))
@@ -1245,7 +1281,7 @@ hol_light_inline() {
 hol_light_compile() {
     local dir=$1 name=$2
     OCAMLRUNPARAM=l=2000000000 ocamlopt.byte -pp "$("$HOLLIGHT_DIR/hol.sh" -pp)" \
-        -I "$HOLLIGHT_DIR" -I +unix -c hol_lib.cmxa "$dir/$name-inlined.ml" -o "$dir/$name.cmx" -w -a
+        -I "$HOLLIGHT_DIR" -I +unix -c hol_lib.cmxa "$dir/$name-inlined.ml" -o "$dir/$name.cmx" -w -a || return
     ocamlfind ocamlopt -package zarith,unix -linkpkg hol_lib.cmxa -I "$HOLLIGHT_DIR" \
         "$dir/$name.cmx" -o "$dir/$name.native"
 }
@@ -2065,51 +2101,66 @@ routine_layout() {
 # printing program with every file it loads inlined, rind's fork of
 # s2n-bignum, whose sources the objects it reads assemble from, and the dev
 # shell, which holds HOL Light and the assembler; the comparison runs on a
-# cache hit too, so an edit to a generated file alone still fails. The key
-# goes to `$out/keys/hol-axioms`, which the prove workflow's `bytes` job reads
-# to save the entry on hosted runners, which have no artifact cache.
+# cache hit too, so an edit to a generated file alone still fails. Each
+# printing program's key goes on its own line of `$out/keys/hol-axioms`, which
+# the prove workflow's `bytes` job reads to save the entries on hosted
+# runners, which have no artifact cache.
 hol_axioms() {
-    local dir=$out/hol-axioms root=$PWD system key
+    local dir=$out/hol-axioms root=$PWD system key source name stmt
     # The generator cites upstream's proof files, and the fork's where its
     # RIND.md lists them, which `hol_light_fork` checks, so the fork may
     # change only those.
     fork_unchanged thirdparty/s2n-bignum s2n-bignum || return
     rm -rf "$dir"
     mkdir -p "$dir/generated"
-    cp admin/hol-axioms.ml "$dir/generated/"
+    cp admin/hol-axioms{,-x86}.ml "$dir/generated/"
     admin/hol-axioms program "$dir"
-    (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum" \
-        ocaml "$HOLLIGHT_DIR/inline_load.ml" axioms.ml axioms-inlined.ml >&2)
+    : >"$dir/all-statements.json"
+    for stmt in proofs/hol-light/*/statements.json; do
+        [[ ! -f $stmt ]] || cat "$stmt" >>"$dir/all-statements.json"
+    done
     system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    key=hol-axioms-$({
-        nix eval --raw ".#devShells.$system.hol-light.drvPath"
-        declare -f hol_axioms_print hol_light_compile
-        files_hash thirdparty/s2n-bignum
-        rooted_hash "$dir/axioms-inlined.ml"
-    } | sha256sum | cut -d' ' -f1)
     mkdir -p "$out/keys"
-    echo "$key" >"$out/keys/hol-axioms"
-    cached "$key" "$dir/statements" hol_axioms_print "$dir" || return
-    admin/hol-axioms check "$dir/statements/statements.json" "$dir/lean"
-    admin/test-hol-axioms "$dir/statements/statements.json"
+    : >"$out/keys/hol-axioms"
+    for source in "$dir"/axioms*.ml; do
+        name=${source##*/}
+        name=${name%.ml}
+        (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum"             ocaml "$HOLLIGHT_DIR/inline_load.ml" "$name.ml" "$name-inlined.ml" >&2)
+        key=hol-axioms-$({
+            nix eval --raw ".#devShells.$system.hol-light.drvPath"
+            declare -f hol_axioms_print hol_light_compile
+            files_hash thirdparty/s2n-bignum
+            rooted_hash "$dir/$name-inlined.ml"
+        } | sha256sum | cut -d' ' -f1)
+        cached "$key" "$dir/$name-statements" hol_axioms_print "$dir" "$name" || return
+        echo "$key" >>"$out/keys/hol-axioms"
+        cat "$dir/$name-statements/statements.json" >>"$dir/all-statements.json"
+    done
+    admin/hol-axioms check "$dir/all-statements.json" "$dir/lean"
+    admin/test-hol-axioms "$dir/all-statements.json"
 }
 
 # Assembles each s2n-bignum object `$1/axioms-inlined.ml` reads from its
 # source, as s2n-bignum's Makefile does, `.obj` with Windows's ABI, so
 # `define_assert_from_elf` checks the bytes its proof lists, then compiles and
-# runs the program, which writes `statements.json` into `$1/statements`.
+# runs the program and puts its `statements.json` in its cache directory.
 hol_axioms_print() {
-    local dir=$1 obj abi
-    for obj in $(grep -oE '"x86/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/axioms-inlined.ml" | tr -d '"' | sort -u); do
+    local dir=$1 name=$2 obj abi
+    for obj in $(grep -oE '"(x86|arm)/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
         mkdir -p "$dir/$(dirname "$obj")"
-        abi=0
-        [[ $obj != *.obj ]] || abi=1
-        x86_64-linux-gnu-cpp -I thirdparty/s2n-bignum/include -DWINDOWS_ABI=$abi "thirdparty/s2n-bignum/${obj%.*}.S" |
-            x86_64-linux-gnu-as -o "$dir/$obj" || return
+        if [[ $obj == arm/* ]]; then
+            aarch64-linux-gnu-cpp -I thirdparty/s2n-bignum/include "thirdparty/s2n-bignum/${obj%.*}.S" |
+                aarch64-linux-gnu-as -march=armv8.2-a+sha3 -o "$dir/$obj" || return
+        else
+            abi=0
+            [[ $obj != *.obj ]] || abi=1
+            x86_64-linux-gnu-cpp -I thirdparty/s2n-bignum/include -DWINDOWS_ABI=$abi "thirdparty/s2n-bignum/${obj%.*}.S" |
+                x86_64-linux-gnu-as -o "$dir/$obj" || return
+        fi
     done
-    hol_light_compile "$dir" axioms || return
-    (cd "$dir" && ./axioms.native >axioms.log 2>&1) || { tail -40 "$dir/axioms.log" >&2; return 1; }
-    mv "$dir/statements.json" "$dir/statements/"
+    hol_light_compile "$dir" "$name" || return
+    (cd "$dir" && "./$name.native" >"$name.log" 2>&1) || { tail -40 "$dir/$name.log" >&2; return 1; }
+    mv "$dir/statements.json" "$dir/$name-statements/"
     # Tells the prove workflow this run printed them, so it saves them.
     touch "$dir/printed"
 }
@@ -2168,9 +2219,11 @@ bytes() {
         relocation_data "${found%% *}" "$dir/$arch/$name.bin.relocs" "$dir/$arch/$name.bin.data" "$arch"
     done <"$dir/routines"
     admin/prove-bytes check "$dir"
-    hol_axioms
     admin/apple-bytes check
     release scratch
+    hold hol-axioms
+    hol_axioms
+    release hol-axioms
 }
 # `vg` and the Lean proofs import VG's generated P-256 tables. `key lean`
 # needs them too, so its proof input hash includes the same files as the build.
@@ -4165,10 +4218,21 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispat
     P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
-    CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
+    HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/TypesExternal MlKem/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# AArch64 derives the assembly contracts from its own theorems and shares
+# the proof of `ct_equal` that applies them.
+{
+    printf '%s\n' 'module' 'public import Rind.Aarch64.CtEqualBindings' \
+        '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.aarch64' ''
+    sed -n '/^theorem ct_equal_diff/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
+} >proofs/Rind/Aarch64/CtEqual.lean
+if ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
+    echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
+    exit 1
+fi
 # aarch64 calls the s2n-bignum multiplier directly.
 sed -i '/-- BEGIN mux/,/-- END mux/d' proofs/Rind/Aarch64/RistrettoMul.lean
 # The aarch64 field routines have no x86_64 ADX dispatch.
