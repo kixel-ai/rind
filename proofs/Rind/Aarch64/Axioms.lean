@@ -1586,7 +1586,8 @@ A change here is a change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_spec,
+ p256_montjmixadd_same_x_spec_generated,
+ p256_montjmixadd_unequal_spec_generated,
  p256_scalarmulbase_spec] -/
 #guard_msgs in
 #print axioms FrostP256.from_scalar
