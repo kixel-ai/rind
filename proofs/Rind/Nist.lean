@@ -165,4 +165,41 @@ def p521Represents (P : nist.Point) (q : List Aeneas.Std.U64) : Prop :=
   let z := wordsNat ((q.drop 18).take 9)
   x < p521 ∧ y < p521 ∧ z < p521 ∧ nist.ofJacobian p521 x y z = P
 
+/-- `represents_p521 P (x, y, z)`: each coordinate is below p, and the
+Jacobian point they decode to (`modular_decode`, which reduces each mod p) is
+`P`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jadd.ml#L10154 -/
+def p521RepresentsXyz (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
+  xyz.1 < p521 ∧ xyz.2.1 < p521 ∧ xyz.2.2 < p521 ∧
+    nist.ofJacobian p521 (xyz.1 % p521) (xyz.2.1 % p521) (xyz.2.2 % p521) = P
+
+/-- `represents2_p521 P (x, y)`: `P` is the finite point whose coordinates,
+each below p, are `x` and `y` reduced mod p (`modular_decode`),
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jmixadd.ml#L7285 -/
+def p521Represents2Xy (P : nist.Point) (xy : Nat × Nat) : Prop :=
+  xy.1 < p521 ∧ xy.2 < p521 ∧ some (xy.1 % p521, xy.2 % p521) = P
+
+theorem p521Represents_xyz (P : nist.Point) (q : List Aeneas.Std.U64) :
+    p521Represents P q ↔
+      p521RepresentsXyz P (wordsNat (q.take 9), wordsNat ((q.drop 9).take 9), wordsNat ((q.drop 18).take 9)) := by
+  unfold p521Represents p521RepresentsXyz
+  constructor
+  · rintro ⟨hx, hy, hz, h⟩
+    simp only [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy, Nat.mod_eq_of_lt hz]
+    exact ⟨hx, hy, hz, h⟩
+  · rintro ⟨hx, hy, hz, h⟩
+    simp only [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy, Nat.mod_eq_of_lt hz] at h
+    exact ⟨hx, hy, hz, h⟩
+
+theorem p521Affine_xy (P : nist.Point) (q : List Aeneas.Std.U64) :
+    p521Affine P q ↔ p521Represents2Xy P (wordsNat (q.take 9), wordsNat ((q.drop 9).take 9)) := by
+  unfold p521Affine p521Represents2Xy
+  constructor
+  · rintro ⟨hx, hy, h⟩
+    simp only [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy]
+    exact ⟨hx, hy, h⟩
+  · rintro ⟨hx, hy, h⟩
+    simp only [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy] at h
+    exact ⟨hx, hy, h⟩
+
 end rind.spec

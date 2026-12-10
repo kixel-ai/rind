@@ -192,7 +192,7 @@ core = "P384_MONTJSCALARMUL_ALT_CORRECT"
 hol = "p_25519"
 type = "num"
 lean = "rind.spec.p25519"
-import = "Ed25519"
+import = "Rind.Ed25519"
 numeral = true
 why = "Ed25519's field prime, checked equal to HOL Light's definition"
 
@@ -200,7 +200,7 @@ why = "Ed25519's field prime, checked equal to HOL Light's definition"
 hol = "p_384"
 type = "num"
 lean = "rind.spec.p384"
-import = "Nist"
+import = "Rind.Nist"
 numeral = true
 why = "P-384's field prime, checked equal to HOL Light's definition"
 
@@ -208,7 +208,7 @@ why = "P-384's field prime, checked equal to HOL Light's definition"
 hol = "p_521"
 type = "num"
 lean = "rind.spec.p521"
-import = "Nist"
+import = "Rind.Nist"
 numeral = true
 why = "P-521's field prime, checked equal to HOL Light's definition"
 
@@ -223,7 +223,7 @@ why = "P-256's group order, checked equal to HOL Light's definition"
 hol = "n_384"
 type = "num"
 lean = "rind.spec.n384"
-import = "Nist"
+import = "Rind.Nist"
 numeral = true
 why = "P-384's group order, checked equal to HOL Light's definition"
 
@@ -231,7 +231,7 @@ why = "P-384's group order, checked equal to HOL Light's definition"
 hol = "n_521"
 type = "num"
 lean = "rind.spec.n521"
-import = "Nist"
+import = "Rind.Nist"
 numeral = true
 why = "P-521's group order, checked equal to HOL Light's definition"
 
@@ -239,7 +239,7 @@ why = "P-521's group order, checked equal to HOL Light's definition"
 shape = "(inverse_mod p_384 (EXP 2 384))"
 type = "num"
 lean = "rind.spec.p384RInv"
-import = "Nist"
+import = "Rind.Nist"
 checks = "rind.spec.p384RInv < rind.spec.p384 ∧ 2 ^ 384 * rind.spec.p384RInv % rind.spec.p384 = 1"
 check = "rind.spec.p384RInv_spec"
 why = "HOL Light's inverse_mod is the unique inverse below P-384's odd field prime"
@@ -272,7 +272,7 @@ why = "equality of integers"
 hol = "n_25519"
 type = "num"
 lean = "rind.spec.n25519"
-import = "Ed25519"
+import = "Rind.Ed25519"
 numeral = true
 why = "Ed25519's group order, checked equal to HOL Light's definition"
 
@@ -341,6 +341,7 @@ why = "64-bit words are equal exactly when their unsigned values agree"
 [[vocab]]
 hol = "num_coprime"
 type = "num#num->bool"
+curry = true
 lean = "(Nat.Coprime {0} {1})"
 why = "both definitions express that the gcd is one"
 
@@ -378,7 +379,7 @@ theorem = "BIGNUM_DEMONT_CORRECT"
 hol = "inverse_mod"
 type = "num->num->num"
 lean = "(rind.spec.holInverseMod {0} {1})"
-import = "HolInverseMod"
+import = "Rind.HolInverseMod"
 why = "the same conditional and Hilbert choice among numbers whose product is congruent to the gcd"
 
 [[vocab]]
@@ -430,36 +431,32 @@ theorem = "P256_MONTJMIXADD_ALT_SUBROUTINE_CORRECT"
 core = "P256_MONTJMIXADD_ALT_CORRECT"
 
 [[vocab]]
-shape = "(group_mul p256_group)"
-type = "(int#int)option->(int#int)option->(int#int)option"
+shape = "(group_mul p256_group ?0 ?1)"
+type = "(int#int)option"
 lean = "(rind.spec.p256Add {0} {1})"
 why = "HOL Light EC/nistp256.ml defines the group on the curve, whose operations Rind.Spec restates"
-import = "Spec"
-apply = 2
+import = "Rind.Spec"
 
 [[vocab]]
-shape = "(group_inv p256_group)"
-type = "(int#int)option->(int#int)option"
+shape = "(group_inv p256_group ?0)"
+type = "(int#int)option"
 lean = "(rind.spec.p256Neg {0})"
 why = "HOL Light EC/nistp256.ml defines the group on the curve, whose operations Rind.Spec restates"
-import = "Spec"
-apply = 1
+import = "Rind.Spec"
 
 [[vocab]]
 hol = "represents_p256"
 type = "(int#int)option->num#num#num->bool"
 lean = "(rind.spec.p256Represents {0} {1})"
 why = "the reduced coordinates and curve point, in the representation the proof uses"
-import = "Spec"
-split_pair = false
+import = "Rind.Spec"
 
 [[vocab]]
 hol = "represents2_p256"
 type = "(int#int)option->num#num->bool"
 lean = "(rind.spec.p256Represents2 {0} {1})"
 why = "the reduced coordinates and curve point, in the representation the proof uses"
-import = "Spec"
-split_pair = false
+import = "Rind.Spec"
 
 [[axiom]]
 name = "p384_montjdouble_spec_generated"
@@ -483,36 +480,32 @@ theorem = "P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT"
 core = "P384_MONTJMIXADD_ALT_CORRECT"
 
 [[vocab]]
-shape = "(group_mul p384_group)"
-type = "(int#int)option->(int#int)option->(int#int)option"
+shape = "(group_mul p384_group ?0 ?1)"
+type = "(int#int)option"
 lean = "(rind.spec.p384Add {0} {1})"
 why = "HOL Light EC/nistp384.ml defines the group on the curve, whose operations Rind.Nist restates"
-import = "Nist"
-apply = 2
+import = "Rind.Nist"
 
 [[vocab]]
-shape = "(group_inv p384_group)"
-type = "(int#int)option->(int#int)option"
+shape = "(group_inv p384_group ?0)"
+type = "(int#int)option"
 lean = "(rind.spec.p384Neg {0})"
 why = "HOL Light EC/nistp384.ml defines the group on the curve, whose operations Rind.Nist restates"
-import = "Nist"
-apply = 1
+import = "Rind.Nist"
 
 [[vocab]]
 hol = "represents_p384"
 type = "(int#int)option->num#num#num->bool"
 lean = "(rind.spec.p384Represents {0} {1})"
 why = "the reduced coordinates and curve point, in the representation the proof uses"
-import = "Nist"
-split_pair = false
+import = "Rind.Nist"
 
 [[vocab]]
 hol = "represents2_p384"
 type = "(int#int)option->num#num->bool"
 lean = "(rind.spec.p384Represents2 {0} {1})"
 why = "the reduced coordinates and curve point, in the representation the proof uses"
-import = "Nist"
-split_pair = false
+import = "Rind.Nist"
 
 [[axiom]]
 name = "p521_jdouble_spec_generated"
@@ -536,28 +529,25 @@ theorem = "P521_JMIXADD_ALT_SUBROUTINE_CORRECT"
 core = "P521_JMIXADD_ALT_CORRECT"
 
 [[vocab]]
-shape = "(group_mul p521_group)"
-type = "(int#int)option->(int#int)option->(int#int)option"
+shape = "(group_mul p521_group ?0 ?1)"
+type = "(int#int)option"
 lean = "(rind.spec.p521Add {0} {1})"
 why = "HOL Light EC/nistp521.ml defines the group on the curve, whose operations Rind.Nist restates"
-import = "Nist"
-apply = 2
+import = "Rind.Nist"
 
 [[vocab]]
 hol = "represents_p521"
 type = "(int#int)option->num#num#num->bool"
 lean = "(rind.spec.p521RepresentsCoords {0} {1})"
 why = "the reduced coordinates and curve point, in the representation the proof uses"
-import = "Nist"
-split_pair = false
+import = "Rind.Nist"
 
 [[vocab]]
 hol = "represents2_p521"
 type = "(int#int)option->num#num->bool"
 lean = "(rind.spec.p521Represents2 {0} {1})"
 why = "the reduced coordinates and curve point, in the representation the proof uses"
-import = "Nist"
-split_pair = false
+import = "Rind.Nist"
 
 [[vocab]]
 hol = "="
@@ -658,82 +648,75 @@ why = "the numeric value of a Boolean is 1 for true and 0 for false"
 hol = "ed25519_validencode"
 type = "num->bool"
 lean = "(rind.spec.edValidEncode {0})"
-import = "Ed25519"
+import = "Rind.Ed25519"
 why = "`edValidEncode` in `Rind/Ed25519.lean` transliterates s2n-bignum's definition: some point of `group_carrier edwards25519_group` (`edOnCurve`) whose `ed25519_encode` (`edEncode`) is the number"
 
 [[vocab]]
 shape = "(==> (ed25519_validencode ?0) (= ?1 (paired (modular_encode (, 256 p_25519)) (ed25519_decode ?0))))"
 type = "bool"
 lean = "(rind.spec.edValidEncode {0} → {1} = rind.spec.edModEncodePair (rind.spec.edDecode {0}))"
-import = "Ed25519"
+import = "Rind.Ed25519"
 why = "for a valid encoding `n`, one point of the group encodes as it, since s2n-bignum's `ED25519_ENCODE_INJECTIVE` shows `ed25519_encode` is one-to-one on the group, so HOL Light's `@` in `ed25519_decode n` and Lean's `Classical.epsilon` in `edDecode n` pick that one point; `paired (modular_encode (256, p_25519))` maps each coordinate to its remainder mod p_25519, as `edModEncodePair` does"
 
 [[vocab]]
-shape = "(paired (modular_encode (, 256 p_25519)))"
-type = "int#int->num#num"
-apply = 1
+shape = "(paired (modular_encode (, 256 p_25519)) ?0)"
+type = "num#num"
 lean = "(rind.spec.edModEncodePair {0})"
-import = "Ed25519"
+import = "Rind.Ed25519"
 why = "`modular_encode (256, p_25519) x` is `num_of_int (x rem &p_25519)`, whose remainder is in [0, p) and so below 2^256; `edModEncodePair` in `Rind/Ed25519.lean` takes it of each coordinate with Lean's nonnegative `%`"
 
 [[vocab]]
 hol = "="
 type = "num#num->num#num->bool"
 lean = "({0} = {1})"
-split_pair = false
 why = "equality of both natural-number coordinates in order"
 
 [[vocab]]
-shape = "(group_pow edwards25519_group)"
-type = "int#int->num->int#int"
-apply = 2
+shape = "(group_pow edwards25519_group ?0 ?1)"
+type = "int#int"
 lean = "(rind.spec.edPow {0} {1})"
-import = "Ed25519"
+import = "Rind.Ed25519"
 why = "`edPow` in `Rind/Ed25519.lean` transliterates `group_pow`: the identity `(0, 1)` at 0, and `group_mul edwards25519_group`, which `EDWARDS25519_GROUP` shows is `edwards_add` (`edMul`), of the point and the previous power"
 
 [[vocab]]
 hol = "E_25519"
 type = "int#int"
 lean = "rind.spec.edB"
-import = "Ed25519"
+import = "Rind.Ed25519"
 why = "`edB` in `Rind/Ed25519.lean` is the numerals of `E_25519`'s definition in s2n-bignum's `EC/edwards25519.ml`"
 
 [[vocab]]
 shape = "(group_carrier edwards25519_group)"
 type = "int#int->bool"
 lean = "rind.spec.edOnCurve"
-import = "Ed25519"
+import = "Rind.Ed25519"
 why = "`EDWARDS25519_GROUP` shows the carrier is `edwards_curve (integer_mod_ring p_25519, &e_25519, &d_25519)`: the points with coordinates in [0, p) satisfying the curve equation mod p, which `edOnCurve` in `Rind/Ed25519.lean` transliterates"
 
 [[vocab]]
 hol = "IN"
 type = "int#int->(int#int->bool)->bool"
 lean = "({1} {0})"
-split_pair = false
 why = "membership in a set defined by its characteristic predicate"
 
 [[vocab]]
-shape = "(edwards_add edwards25519)"
-type = "int#int->int#int->int#int"
-apply = 2
+shape = "(edwards_add edwards25519 ?0 ?1)"
+type = "int#int"
 lean = "(rind.spec.edMul {0} {1})"
-import = "Ed25519"
+import = "Rind.Ed25519"
 why = "`edwards25519` is `(integer_mod_ring p_25519, &e_25519, &d_25519)`, and `edMul` in `Rind/Ed25519.lean` transliterates `edwards_add` of it"
 
 [[vocab]]
 hol = "edwards25519_projective"
 type = "int#int->num#num#num->bool"
 lean = "(rind.spec.edProjectiveXyz {0} {1})"
-import = "Ed25519"
-split_pair = false
+import = "Rind.Ed25519"
 why = "`edProjectiveXyz` in `Rind/Ed25519.lean` transliterates s2n-bignum's definition, `projective (integer_mod_ring p_25519) P (&X,&Y,&Z)`, with `ring_div` as the product with `ZMod`'s inverse"
 
 [[vocab]]
 hol = "edwards25519_exprojective"
 type = "int#int->num#num#num#num->bool"
 lean = "(rind.spec.edExprojectiveXyzw {0} {1})"
-import = "Ed25519"
-split_pair = false
+import = "Rind.Ed25519"
 why = "`edExprojectiveXyzw` in `Rind/Ed25519.lean` transliterates s2n-bignum's definition, `exprojective (integer_mod_ring p_25519) P (&X,&Y,&Z,&W)`, with `ring_div` as the product with `ZMod`'s inverse"
 
 [[vocab]]
@@ -753,7 +736,6 @@ why = "both say the number is twice another"
 hol = "IN"
 type = "(int#int)option->((int#int)option->bool)->bool"
 lean = "({1} {0})"
-split_pair = false
 why = "membership in a set defined by its characteristic predicate"
 
 [[vocab]]
@@ -766,34 +748,30 @@ why = "`P256_GROUP` shows the carrier is `weierstrass_curve` over `integer_mod_r
 shape = "(group_carrier p384_group)"
 type = "(int#int)option->bool"
 lean = "rind.spec.p384OnCurve"
-import = "Nist"
+import = "Rind.Nist"
 why = "`P384_GROUP` shows the carrier is `weierstrass_curve` over `integer_mod_ring p_384` with P-384's coefficients, the point at infinity and the reduced points on the curve, which `nist.OnCurve` in `Rind/Spec.lean` transliterates"
 
 [[vocab]]
-shape = "(group_pow p256_group)"
-type = "(int#int)option->num->(int#int)option"
-apply = 2
+shape = "(group_pow p256_group ?0 ?1)"
+type = "(int#int)option"
 lean = "(rind.spec.p256Pow {0} {1})"
 why = "`nist.pow` in `Rind/Spec.lean` transliterates `group_pow`: the identity, the point at infinity, at 0, and `group_mul p256_group`, which `P256_GROUP` shows is `weierstrass_add` (`nist.add`), of the point and the previous power"
 
 [[vocab]]
-shape = "(group_pow p384_group)"
-type = "(int#int)option->num->(int#int)option"
-apply = 2
+shape = "(group_pow p384_group ?0 ?1)"
+type = "(int#int)option"
 lean = "(rind.spec.p384Pow {0} {1})"
-import = "Nist"
+import = "Rind.Nist"
 why = "`nist.pow` in `Rind/Spec.lean` transliterates `group_pow`: the identity, the point at infinity, at 0, and `group_mul p384_group`, which `P384_GROUP` shows is `weierstrass_add` (`nist.add`), of the point and the previous power"
 
 [[vocab]]
 hol = "affinepoint_p256"
 type = "num#num->(int#int)option->bool"
 lean = "(rind.spec.p256Affine {0} {1})"
-split_pair = false
 why = "`p256Affine` in `Rind/Spec.lean` transliterates p256_scalarmul_alt.ml's definition: the point is `SOME` of the coordinates reduced mod p_256 (`modular_decode`)"
 
 [[vocab]]
 hol = "affinepointz_p256"
 type = "num#num->(int#int)option->bool"
 lean = "(rind.spec.p256AffineZ {0} {1})"
-split_pair = false
 why = "`p256AffineZ` in `Rind/Spec.lean` transliterates p256_scalarmul_alt.ml's definition: (0, 0) is the point at infinity, and otherwise as `affinepoint_p256`"

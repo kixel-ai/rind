@@ -3,11 +3,11 @@ module
 -- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.
 
 public import Rind.Aarch64.Funs
-public import Rind.Spec
+public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 public import Rind.Ed25519
 public import Rind.HolInverseMod
-public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 public import Rind.Nist
+public import Rind.Spec
 @[expose] public section
 open Aeneas Aeneas.Std
 
@@ -254,7 +254,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p256_scalarmul_spec_generated (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize) (point : Std.Array U64 8#usize) :
     low.aarch64.p256_scalarmul.p256_scalarmul res scalar point ⦃ r =>
-      ∀ hol_2 : rind.spec.nist.Point, (((rind.spec.p256OnCurve hol_2) ∧ (rind.spec.p256Affine (rind.spec.pairNat point.val) hol_2)) → (rind.spec.p256AffineZ (rind.spec.pairNat r.val) (rind.spec.p256Pow hol_2 (rind.spec.wordsNat scalar.val)))) ⦄
+      ∀ P : rind.spec.nist.Point, (((rind.spec.p256OnCurve P) ∧ (rind.spec.p256Affine (rind.spec.pairNat point.val) P)) → (rind.spec.p256AffineZ (rind.spec.pairNat r.val) (rind.spec.p256Pow P (rind.spec.wordsNat scalar.val)))) ⦄
 
 /-- `P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjscalarmul_alt.ml#L8917, whose registers `P384_MONTJSCALARMUL_ALT_CORRECT` bounds,
@@ -262,8 +262,9 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p384_montjscalarmul_spec_generated (res : Std.Array U64 18#usize) (scalar : Std.Array U64 6#usize) (point : Std.Array U64 18#usize) :
     low.aarch64.p384_montjscalarmul.p384_montjscalarmul res scalar point ⦃ r =>
-      ∀ hol_2 : rind.spec.nist.Point, (((rind.spec.p384OnCurve hol_2) ∧ (rind.spec.p384Represents hol_2 (rind.spec.tripleNat6 point.val))) → (rind.spec.p384Represents (rind.spec.p384Pow hol_2 (rind.spec.wordsNat scalar.val)) (rind.spec.tripleNat6 r.val))) ⦄
+      ∀ P : rind.spec.nist.Point, (((rind.spec.p384OnCurve P) ∧ (rind.spec.p384Represents P (rind.spec.tripleNat6 point.val))) → (rind.spec.p384Represents (rind.spec.p384Pow P (rind.spec.wordsNat scalar.val)) (rind.spec.tripleNat6 r.val))) ⦄
 
+open Classical in
 /-- `BIGNUM_EQ_CORRECT`,
 proofs/hol-light/aarch64/bignum_eq.ml#L53.
 Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
@@ -279,6 +280,7 @@ axiom curve25519_x25519base_spec_generated (res scalar : Std.Array U64 4#usize) 
     low.aarch64.curve25519_x25519base.curve25519_x25519base res scalar ⦃ r =>
       (rind.spec.wordsNat r.val) = (rind.spec.rfcx25519 (rind.spec.wordsNat scalar.val) 9) ⦄
 
+open Classical in
 /-- `BIGNUM_LT_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_lt.ml#L59.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -286,6 +288,7 @@ axiom bignum_cmp_lt_spec_generated (x y : Slice U64) :
     low.aarch64.bignum_cmp_lt.bignum_cmp_lt x y ⦃ r =>
       r.val = (if ((rind.spec.wordsNat x.val) < (rind.spec.wordsNat y.val)) then 1 else 0) ⦄
 
+open Classical in
 /-- `BIGNUM_MUX_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mux.ml#L35.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -363,6 +366,7 @@ axiom bignum_demont_spec_generated (z x m : Slice U64) :
       r.length = z.length ∧
       (((rind.spec.wordsNat m.val) % 2 = 1) → ((rind.spec.wordsNat r.val) = (((rind.spec.holInverseMod (rind.spec.wordsNat m.val) (2 ^ (64 * m.length))) * (rind.spec.wordsNat x.val)) % (rind.spec.wordsNat m.val)))) ⦄
 
+open Classical in
 /-- `BIGNUM_INV_P256_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p256.ml#L3120, whose registers `BIGNUM_INV_P256_CORRECT` bounds,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p256.ml#L3083.
@@ -371,6 +375,7 @@ axiom bignum_inv_p256_spec_generated (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_inv_p256.bignum_inv_p256 z x ⦃ r =>
       (rind.spec.wordsNat r.val) = (if (rind.spec.p256 ∣ (rind.spec.wordsNat x.val)) then 0 else (rind.spec.holInverseMod rind.spec.p256 (rind.spec.wordsNat x.val))) ⦄
 
+open Classical in
 /-- `BIGNUM_INV_P384_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p384.ml#L3433, whose registers `BIGNUM_INV_P384_CORRECT` bounds,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p384.ml#L3396.
@@ -379,6 +384,7 @@ axiom bignum_inv_p384_spec_generated (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_inv_p384.bignum_inv_p384 z x ⦃ r =>
       (rind.spec.wordsNat r.val) = (if (rind.spec.p384 ∣ (rind.spec.wordsNat x.val)) then 0 else (rind.spec.holInverseMod rind.spec.p384 (rind.spec.wordsNat x.val))) ⦄
 
+open Classical in
 /-- `BIGNUM_INV_P521_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p521.ml#L3530, whose registers `BIGNUM_INV_P521_CORRECT` bounds,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p521.ml#L3493.
@@ -393,7 +399,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p256_montjdouble_spec_generated (p3 p1 : Std.Array U64 12#usize) :
     low.aarch64.p256_montjdouble.p256_montjdouble p3 p1 ⦃ r =>
-      ∀ hol_1 : rind.spec.nist.Point, ((rind.spec.p256Represents hol_1 (rind.spec.tripleNat p1.val)) → (rind.spec.p256Represents (rind.spec.p256Add hol_1 hol_1) (rind.spec.tripleNat r.val))) ⦄
+      ∀ P : rind.spec.nist.Point, ((rind.spec.p256Represents P (rind.spec.tripleNat p1.val)) → (rind.spec.p256Represents (rind.spec.p256Add P P) (rind.spec.tripleNat r.val))) ⦄
 
 /-- `P256_MONTJADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjadd_alt.ml#L2677, whose registers `P256_MONTJADD_ALT_CORRECT` bounds,
@@ -401,7 +407,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p256_montjadd_spec_generated (p3 p1 p2 : Std.Array U64 12#usize) :
     low.aarch64.p256_montjadd.p256_montjadd p3 p1 p2 ⦃ r =>
-      ∀ hol_2 : rind.spec.nist.Point, (∀ hol_3 : rind.spec.nist.Point, (((rind.spec.p256Represents hol_2 (rind.spec.tripleNat p1.val)) ∧ ((rind.spec.p256Represents hol_3 (rind.spec.tripleNat p2.val)) ∧ ((hol_2 = hol_3) → (hol_3 = none)))) → (rind.spec.p256Represents (rind.spec.p256Add hol_2 hol_3) (rind.spec.tripleNat r.val)))) ⦄
+      ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p256Represents P1 (rind.spec.tripleNat p1.val)) ∧ ((rind.spec.p256Represents P2 (rind.spec.tripleNat p2.val)) ∧ ((P1 = P2) → (P2 = none)))) → (rind.spec.p256Represents (rind.spec.p256Add P1 P2) (rind.spec.tripleNat r.val)))) ⦄
 
 /-- `P256_MONTJMIXADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjmixadd_alt.ml#L2108, whose registers `P256_MONTJMIXADD_ALT_CORRECT` bounds,
@@ -409,7 +415,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p256_montjmixadd_unequal_spec_generated (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.aarch64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r =>
-      ∀ hol_2 : rind.spec.nist.Point, (∀ hol_3 : rind.spec.nist.Point, (((rind.spec.p256Represents hol_2 (rind.spec.tripleNat p1.val)) ∧ ((rind.spec.p256Represents2 hol_3 (rind.spec.pairNat p2.val)) ∧ (¬(hol_2 = hol_3)))) → (rind.spec.p256Represents (rind.spec.p256Add hol_2 hol_3) (rind.spec.tripleNat r.val)))) ⦄
+      ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p256Represents P1 (rind.spec.tripleNat p1.val)) ∧ ((rind.spec.p256Represents2 P2 (rind.spec.pairNat p2.val)) ∧ (¬(P1 = P2)))) → (rind.spec.p256Represents (rind.spec.p256Add P1 P2) (rind.spec.tripleNat r.val)))) ⦄
 
 /-- `P384_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjdouble_alt.ml#L3633, whose registers `P384_MONTJDOUBLE_ALT_CORRECT` bounds,
@@ -417,7 +423,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p384_montjdouble_spec_generated (p3 p1 : Std.Array U64 18#usize) :
     low.aarch64.p384_montjdouble.p384_montjdouble p3 p1 ⦃ r =>
-      ∀ hol_1 : rind.spec.nist.Point, ((rind.spec.p384Represents hol_1 (rind.spec.tripleNat6 p1.val)) → (rind.spec.p384Represents (rind.spec.p384Add hol_1 hol_1) (rind.spec.tripleNat6 r.val))) ⦄
+      ∀ P : rind.spec.nist.Point, ((rind.spec.p384Represents P (rind.spec.tripleNat6 p1.val)) → (rind.spec.p384Represents (rind.spec.p384Add P P) (rind.spec.tripleNat6 r.val))) ⦄
 
 /-- `P384_MONTJADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjadd_alt.ml#L5225, whose registers `P384_MONTJADD_ALT_CORRECT` bounds,
@@ -425,7 +431,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p384_montjadd_spec_generated (p3 p1 p2 : Std.Array U64 18#usize) :
     low.aarch64.p384_montjadd.p384_montjadd p3 p1 p2 ⦃ r =>
-      ∀ hol_2 : rind.spec.nist.Point, (∀ hol_3 : rind.spec.nist.Point, (((rind.spec.p384Represents hol_2 (rind.spec.tripleNat6 p1.val)) ∧ ((rind.spec.p384Represents hol_3 (rind.spec.tripleNat6 p2.val)) ∧ ((hol_2 = hol_3) → (hol_3 = none)))) → (rind.spec.p384Represents (rind.spec.p384Add hol_2 hol_3) (rind.spec.tripleNat6 r.val)))) ⦄
+      ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p384Represents P1 (rind.spec.tripleNat6 p1.val)) ∧ ((rind.spec.p384Represents P2 (rind.spec.tripleNat6 p2.val)) ∧ ((P1 = P2) → (P2 = none)))) → (rind.spec.p384Represents (rind.spec.p384Add P1 P2) (rind.spec.tripleNat6 r.val)))) ⦄
 
 /-- `P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjmixadd_alt.ml#L3895, whose registers `P384_MONTJMIXADD_ALT_CORRECT` bounds,
@@ -433,7 +439,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p384_montjmixadd_unequal_spec_generated (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.aarch64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r =>
-      ∀ hol_2 : rind.spec.nist.Point, (∀ hol_3 : rind.spec.nist.Point, (((rind.spec.p384Represents hol_2 (rind.spec.tripleNat6 p1.val)) ∧ ((rind.spec.p384Represents2 hol_3 (rind.spec.pairNat6 p2.val)) ∧ (¬(hol_2 = hol_3)))) → (rind.spec.p384Represents (rind.spec.p384Add hol_2 hol_3) (rind.spec.tripleNat6 r.val)))) ⦄
+      ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p384Represents P1 (rind.spec.tripleNat6 p1.val)) ∧ ((rind.spec.p384Represents2 P2 (rind.spec.pairNat6 p2.val)) ∧ (¬(P1 = P2)))) → (rind.spec.p384Represents (rind.spec.p384Add P1 P2) (rind.spec.tripleNat6 r.val)))) ⦄
 
 /-- `P521_JDOUBLE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jdouble_alt.ml#L4616, whose registers `P521_JDOUBLE_ALT_CORRECT` bounds,
@@ -441,7 +447,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p521_jdouble_spec_generated (p3 p1 : Std.Array U64 27#usize) :
     low.aarch64.p521_jdouble.p521_jdouble p3 p1 ⦃ r =>
-      ∀ hol_1 : rind.spec.nist.Point, ((rind.spec.p521RepresentsCoords hol_1 (rind.spec.tripleNat9 p1.val)) → (rind.spec.p521RepresentsCoords (rind.spec.p521Add hol_1 hol_1) (rind.spec.tripleNat9 r.val))) ⦄
+      ∀ P : rind.spec.nist.Point, ((rind.spec.p521RepresentsCoords P (rind.spec.tripleNat9 p1.val)) → (rind.spec.p521RepresentsCoords (rind.spec.p521Add P P) (rind.spec.tripleNat9 r.val))) ⦄
 
 /-- `P521_JADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jadd_alt.ml#L6643, whose registers `P521_JADD_ALT_CORRECT` bounds,
@@ -449,7 +455,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p521_jadd_spec_generated (p3 p1 p2 : Std.Array U64 27#usize) :
     low.aarch64.p521_jadd.p521_jadd p3 p1 p2 ⦃ r =>
-      ∀ hol_2 : rind.spec.nist.Point, (∀ hol_3 : rind.spec.nist.Point, (((rind.spec.p521RepresentsCoords hol_2 (rind.spec.tripleNat9 p1.val)) ∧ ((rind.spec.p521RepresentsCoords hol_3 (rind.spec.tripleNat9 p2.val)) ∧ ((hol_2 = hol_3) → (hol_3 = none)))) → (rind.spec.p521RepresentsCoords (rind.spec.p521Add hol_2 hol_3) (rind.spec.tripleNat9 r.val)))) ⦄
+      ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p521RepresentsCoords P1 (rind.spec.tripleNat9 p1.val)) ∧ ((rind.spec.p521RepresentsCoords P2 (rind.spec.tripleNat9 p2.val)) ∧ ((P1 = P2) → (P2 = none)))) → (rind.spec.p521RepresentsCoords (rind.spec.p521Add P1 P2) (rind.spec.tripleNat9 r.val)))) ⦄
 
 /-- `P521_JMIXADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jmixadd_alt.ml#L4838, whose registers `P521_JMIXADD_ALT_CORRECT` bounds,
@@ -457,7 +463,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom p521_jmixadd_spec_generated (p3 p1 : Std.Array U64 27#usize) (p2 : Std.Array U64 18#usize) :
     low.aarch64.p521_jmixadd.p521_jmixadd p3 p1 p2 ⦃ r =>
-      ∀ hol_2 : rind.spec.nist.Point, (∀ hol_3 : rind.spec.nist.Point, (((rind.spec.p521RepresentsCoords hol_2 (rind.spec.tripleNat9 p1.val)) ∧ ((rind.spec.p521Represents2 hol_3 (rind.spec.pairNat9 p2.val)) ∧ (¬(hol_2 = hol_3)))) → (rind.spec.p521RepresentsCoords (rind.spec.p521Add hol_2 hol_3) (rind.spec.tripleNat9 r.val)))) ⦄
+      ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p521RepresentsCoords P1 (rind.spec.tripleNat9 p1.val)) ∧ ((rind.spec.p521Represents2 P2 (rind.spec.pairNat9 p2.val)) ∧ (¬(P1 = P2)))) → (rind.spec.p521RepresentsCoords (rind.spec.p521Add P1 P2) (rind.spec.tripleNat9 r.val)))) ⦄
 
 /-- `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`,
 proofs/hol-light/aarch64/p256_montjmixadd.ml#L2170, whose registers `P256_MONTJMIXADD_ALT_SAME_X_CORRECT` bounds,
@@ -465,7 +471,7 @@ proofs/hol-light/aarch64/p256_montjmixadd.ml#L2047.
 Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom p256_montjmixadd_same_x_spec_generated (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.aarch64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r =>
-      ∀ hol_2 : rind.spec.nist.Point, (∀ hol_3 : rind.spec.nist.Point, (((rind.spec.p256Represents hol_2 (rind.spec.tripleNat p1.val)) ∧ ((rind.spec.p256Represents2 hol_3 (rind.spec.pairNat p2.val)) ∧ ((hol_2 = hol_3) ∨ (hol_2 = (rind.spec.p256Neg hol_3))))) → ((rind.spec.wordsNat ((r.val.drop 8).take 4)) = 0))) ⦄
+      ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p256Represents P1 (rind.spec.tripleNat p1.val)) ∧ ((rind.spec.p256Represents2 P2 (rind.spec.pairNat p2.val)) ∧ ((P1 = P2) ∨ (P1 = (rind.spec.p256Neg P2))))) → ((rind.spec.wordsNat ((r.val.drop 8).take 4)) = 0))) ⦄
 
 /-- `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`,
 proofs/hol-light/aarch64/p384_montjmixadd.ml#L3955, whose registers `P384_MONTJMIXADD_ALT_SAME_X_CORRECT` bounds,
@@ -473,7 +479,7 @@ proofs/hol-light/aarch64/p384_montjmixadd.ml#L3832.
 Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom p384_montjmixadd_same_x_spec_generated (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.aarch64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r =>
-      ∀ hol_2 : rind.spec.nist.Point, (∀ hol_3 : rind.spec.nist.Point, (((rind.spec.p384Represents hol_2 (rind.spec.tripleNat6 p1.val)) ∧ ((rind.spec.p384Represents2 hol_3 (rind.spec.pairNat6 p2.val)) ∧ ((hol_2 = hol_3) ∨ (hol_2 = (rind.spec.p384Neg hol_3))))) → ((rind.spec.wordsNat ((r.val.drop 12).take 6)) = 0))) ⦄
+      ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p384Represents P1 (rind.spec.tripleNat6 p1.val)) ∧ ((rind.spec.p384Represents2 P2 (rind.spec.pairNat6 p2.val)) ∧ ((P1 = P2) ∨ (P1 = (rind.spec.p384Neg P2))))) → ((rind.spec.wordsNat ((r.val.drop 12).take 6)) = 0))) ⦄
 
 /-- `CT_COMPARE_BYTES_CORRECT`,
 proofs/hol-light/aarch64/ct_compare_bytes.ml#L73.
@@ -489,6 +495,7 @@ axiom ct_compare_16_spec_generated (a b : Std.Array U8 16#usize) :
     low.aarch64.cpu.ct_compare_16 a b ⦃ r =>
       (r.val = (0 % (2 ^ 64))) ↔ (((rind.spec.leNat (a.val.take 8)) = (rind.spec.leNat (b.val.take 8))) ∧ ((rind.spec.leNat (a.val.drop 8)) = (rind.spec.leNat (b.val.drop 8)))) ⦄
 
+open Classical in
 /-- `EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_decode_alt.ml#L1703, whose registers `EDWARDS25519_DECODE_ALT_CORRECT` bounds,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_decode_alt.ml#L1123.
@@ -512,7 +519,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_epadd_spec_generated (p3 p1 p2 : Std.Array U64 16#usize) :
     low.aarch64.edwards25519_epadd.edwards25519_epadd p3 p1 p2 ⦃ r =>
-      ∀ hol_2 : rind.spec.EdPoint, (∀ hol_3 : rind.spec.EdPoint, (((rind.spec.edOnCurve hol_2) ∧ ((rind.spec.edOnCurve hol_3) ∧ ((rind.spec.edExprojectiveXyzw hol_2 (rind.spec.quadrupleNat p1.val)) ∧ (rind.spec.edExprojectiveXyzw hol_3 (rind.spec.quadrupleNat p2.val))))) → (rind.spec.edExprojectiveXyzw (rind.spec.edMul hol_2 hol_3) (rind.spec.quadrupleNat r.val)))) ⦄
+      ∀ P1 : rind.spec.EdPoint, (∀ P2 : rind.spec.EdPoint, (((rind.spec.edOnCurve P1) ∧ ((rind.spec.edOnCurve P2) ∧ ((rind.spec.edExprojectiveXyzw P1 (rind.spec.quadrupleNat p1.val)) ∧ (rind.spec.edExprojectiveXyzw P2 (rind.spec.quadrupleNat p2.val))))) → (rind.spec.edExprojectiveXyzw (rind.spec.edMul P1 P2) (rind.spec.quadrupleNat r.val)))) ⦄
 
 /-- `EDWARDS25519_EPDOUBLE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_epdouble_alt.ml#L1561, whose registers `EDWARDS25519_EPDOUBLE_ALT_CORRECT` bounds,
@@ -520,7 +527,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_epdouble_spec_generated (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
     low.aarch64.edwards25519_epdouble.edwards25519_epdouble p3 p1 ⦃ r =>
-      ∀ hol_1 : rind.spec.EdPoint, (((rind.spec.edOnCurve hol_1) ∧ (rind.spec.edProjectiveXyz hol_1 (rind.spec.tripleNat p1.val))) → (rind.spec.edExprojectiveXyzw (rind.spec.edMul hol_1 hol_1) (rind.spec.quadrupleNat r.val))) ⦄
+      ∀ P1 : rind.spec.EdPoint, (((rind.spec.edOnCurve P1) ∧ (rind.spec.edProjectiveXyz P1 (rind.spec.tripleNat p1.val))) → (rind.spec.edExprojectiveXyzw (rind.spec.edMul P1 P1) (rind.spec.quadrupleNat r.val))) ⦄
 
 /-- `EDWARDS25519_PDOUBLE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_pdouble_alt.ml#L1458, whose registers `EDWARDS25519_PDOUBLE_ALT_CORRECT` bounds,
@@ -528,6 +535,6 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_pdouble_spec_generated (p3 p1 : Std.Array U64 12#usize) :
     low.aarch64.edwards25519_pdouble.edwards25519_pdouble p3 p1 ⦃ r =>
-      ∀ hol_1 : rind.spec.EdPoint, (((rind.spec.edOnCurve hol_1) ∧ (rind.spec.edProjectiveXyz hol_1 (rind.spec.tripleNat p1.val))) → (rind.spec.edProjectiveXyz (rind.spec.edMul hol_1 hol_1) (rind.spec.tripleNat r.val))) ⦄
+      ∀ P1 : rind.spec.EdPoint, (((rind.spec.edOnCurve P1) ∧ (rind.spec.edProjectiveXyz P1 (rind.spec.tripleNat p1.val))) → (rind.spec.edProjectiveXyz (rind.spec.edMul P1 P1) (rind.spec.tripleNat r.val))) ⦄
 
 end rind.aarch64

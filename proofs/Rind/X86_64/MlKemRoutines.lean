@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Generated.S2nBignum
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemTables
 public import Rind.S2nMlKem
@@ -82,16 +83,6 @@ def words (a : List I16) : List ℕ := a.map (·.bv.toNat)
 s2n-bignum's or mlkem-native's routine. -/
 def HasAvx2 : Prop := ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)
 
-/-- `avx_order`, from `x86/proofs/mlkem_tobytes.ml`. -/
-def avxOrder (i : ℕ) : ℕ := i / 128 * 128 + 16 * (i % 128 % 8) + i % 128 / 8
-
-/-- `avx_unorder`, from `x86/proofs/mlkem_frombytes.ml` and `mlkem_unpack.ml`. -/
-def avxUnorder (i : ℕ) : ℕ := i / 128 * 128 + 8 * (i % 128 % 16) + i % 128 / 16
-
-/-- `permute_list`: entry `i` is `l`'s at `avx_order i`. -/
-def permuteList {α : Type} [Inhabited α] (l : List α) : List α :=
-  (List.range 256).map fun i => l[avxOrder i]!
-
 /-- The coefficients rejection sampling keeps from `bytes`: the first 256 of
 its 12-bit words, least significant first, that are below `q`. -/
 def rejOut (bytes : List U8) : List ℕ :=
@@ -147,7 +138,7 @@ mulcaches as `bt`'s are. Its `a k i j`, `b k i j`, `c k i j`, `d k i j`, and
 `32 * j + 16 + i` of the first and second factors and its mulcache's at
 `16 * j + i`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_basemul_k3.ml#L1548 -/
-axiom mlkem_basemul_k3_axiom (r : MlkemPoly)
+theorem mlkem_basemul_k3_axiom (r : MlkemPoly)
     (a b : Std.Array MlkemPoly 3#usize) (bt : Std.Array MlkemMulCache 3#usize)
     (ha : ∀ k < 3, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096) :
     low.x86_64.mlkem_basemul_k3.mlkem_basemul_k3 r a b bt ⦃ r' => ∀ j < 8, ∀ i < 16,
@@ -158,7 +149,24 @@ axiom mlkem_basemul_k3_axiom (r : MlkemPoly)
       (r'.val[32 * j + 16 + i]!).val ≡ basemulHi
         (coeff (a.val[0]!).val) (coeff (b.val[0]!).val) (coeff (bt.val[0]!).val)
         (coeff (a.val[1]!).val) (coeff (b.val[1]!).val) (coeff (bt.val[1]!).val)
-        (coeff (a.val[2]!).val) (coeff (b.val[2]!).val) (coeff (bt.val[2]!).val) j i [ZMOD 3329] ⦄
+        (coeff (a.val[2]!).val) (coeff (b.val[2]!).val) (coeff (bt.val[2]!).val) j i [ZMOD 3329] ⦄ :=
+  WP.spec_mono (mlkem_basemul_k3_generated r a b bt) fun r' ⟨h0, h1, h2⟩ j hj i hi => by
+    have hb : ∀ k < 3, ∀ n < 256, |((a.val[k]!).val[n]!).bv.toInt| ≤ ((2 : ℕ) : ℤ) ^ 12 :=
+      fun k hk n hn => le_of_le_of_eq (ha k hk n hn) (by norm_num)
+    refine ⟨?_, ?_⟩
+    · obtain ⟨t, rfl | rfl⟩ := Nat.even_or_odd' j
+      · have := h0 i hi t (by omega) (by and_intros <;> exact hb _ (by omega) _ (by omega))
+        rw [show 32 * (2 * t) + i + 16 = 32 * (2 * t) + 16 + i by omega] at this
+        simp only [basemulLo, coeff, if_pos (show 2 * t % 2 = 0 by omega)]
+        exact_mod_cast this
+      · have := h1 i hi t (by omega) (by and_intros <;> exact hb _ (by omega) _ (by omega))
+        rw [show 32 * (2 * t + 1) + i + 16 = 32 * (2 * t + 1) + 16 + i by omega] at this
+        simp only [basemulLo, coeff, if_neg (show ¬(2 * t + 1) % 2 = 0 by omega)]
+        exact_mod_cast this
+    · have := h2 i hi j hj (by and_intros <;> exact hb _ (by omega) _ (by omega))
+      rw [show 32 * j + i + 16 = 32 * j + 16 + i by omega] at this
+      simp only [basemulHi, coeff]
+      exact_mod_cast this
 
 /-- What `mlkem_basemul_k2` writes at position `32 * j + i` of block `j`:
 `pmulaccred0` in an even block and `pmulaccred0_odd` in an odd one, as
@@ -178,7 +186,7 @@ def basemulHi2 (x0 y0 t0 x1 y1 t1 : ℕ → ℤ) (j i : ℕ) : ℤ :=
 coefficients at most `2^12` in magnitude, for two polynomials laid out as
 `mlkem_basemul_k3_axiom`'s three are,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_basemul_k2.ml#L1078 -/
-axiom mlkem_basemul_k2_axiom (r : MlkemPoly)
+theorem mlkem_basemul_k2_axiom (r : MlkemPoly)
     (a b : Std.Array MlkemPoly 2#usize) (bt : Std.Array MlkemMulCache 2#usize)
     (ha : ∀ k < 2, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096) :
     low.x86_64.mlkem_basemul_k2.mlkem_basemul_k2 r a b bt ⦃ r' => ∀ j < 8, ∀ i < 16,
@@ -187,7 +195,24 @@ axiom mlkem_basemul_k2_axiom (r : MlkemPoly)
         (coeff (a.val[1]!).val) (coeff (b.val[1]!).val) (coeff (bt.val[1]!).val) j i [ZMOD 3329] ∧
       (r'.val[32 * j + 16 + i]!).val ≡ basemulHi2
         (coeff (a.val[0]!).val) (coeff (b.val[0]!).val) (coeff (bt.val[0]!).val)
-        (coeff (a.val[1]!).val) (coeff (b.val[1]!).val) (coeff (bt.val[1]!).val) j i [ZMOD 3329] ⦄
+        (coeff (a.val[1]!).val) (coeff (b.val[1]!).val) (coeff (bt.val[1]!).val) j i [ZMOD 3329] ⦄ :=
+  WP.spec_mono (mlkem_basemul_k2_generated r a b bt) fun r' ⟨h0, h1, h2⟩ j hj i hi => by
+    have hb : ∀ k < 2, ∀ n < 256, |((a.val[k]!).val[n]!).bv.toInt| ≤ ((2 : ℕ) : ℤ) ^ 12 :=
+      fun k hk n hn => le_of_le_of_eq (ha k hk n hn) (by norm_num)
+    refine ⟨?_, ?_⟩
+    · obtain ⟨t, rfl | rfl⟩ := Nat.even_or_odd' j
+      · have := h0 i hi t (by omega) (by and_intros <;> exact hb _ (by omega) _ (by omega))
+        rw [show 32 * (2 * t) + i + 16 = 32 * (2 * t) + 16 + i by omega] at this
+        simp only [basemulLo2, coeff, if_pos (show 2 * t % 2 = 0 by omega)]
+        exact_mod_cast this
+      · have := h1 i hi t (by omega) (by and_intros <;> exact hb _ (by omega) _ (by omega))
+        rw [show 32 * (2 * t + 1) + i + 16 = 32 * (2 * t + 1) + 16 + i by omega] at this
+        simp only [basemulLo2, coeff, if_neg (show ¬(2 * t + 1) % 2 = 0 by omega)]
+        exact_mod_cast this
+    · have := h2 i hi j hj (by and_intros <;> exact hb _ (by omega) _ (by omega))
+      rw [show 32 * j + i + 16 = 32 * j + 16 + i by omega] at this
+      simp only [basemulHi2, coeff]
+      exact_mod_cast this
 
 /-- What `mlkem_basemul_k4` writes at position `32 * j + i` of block `j`:
 `pmulaccred0_k4` in an even block and `pmulaccred0_odd_k4` in an odd one. -/
@@ -210,7 +235,7 @@ def basemulHi4 (x0 y0 t0 x1 y1 t1 x2 y2 t2 x3 y3 t3 : ℕ → ℤ) (j i : ℕ) :
 coefficients at most `2^12` in magnitude, for four polynomials laid out as
 `mlkem_basemul_k3_axiom`'s three are,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_basemul_k4.ml#L2025 -/
-axiom mlkem_basemul_k4_axiom (r : MlkemPoly)
+theorem mlkem_basemul_k4_axiom (r : MlkemPoly)
     (a b : Std.Array MlkemPoly 4#usize) (bt : Std.Array MlkemMulCache 4#usize)
     (ha : ∀ k < 4, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096) :
     low.x86_64.mlkem_basemul_k4.mlkem_basemul_k4 r a b bt ⦃ r' => ∀ j < 8, ∀ i < 16,
@@ -223,27 +248,68 @@ axiom mlkem_basemul_k4_axiom (r : MlkemPoly)
         (coeff (a.val[0]!).val) (coeff (b.val[0]!).val) (coeff (bt.val[0]!).val)
         (coeff (a.val[1]!).val) (coeff (b.val[1]!).val) (coeff (bt.val[1]!).val)
         (coeff (a.val[2]!).val) (coeff (b.val[2]!).val) (coeff (bt.val[2]!).val)
-        (coeff (a.val[3]!).val) (coeff (b.val[3]!).val) (coeff (bt.val[3]!).val) j i [ZMOD 3329] ⦄
+        (coeff (a.val[3]!).val) (coeff (b.val[3]!).val) (coeff (bt.val[3]!).val) j i [ZMOD 3329] ⦄ :=
+  WP.spec_mono (mlkem_basemul_k4_generated r a b bt) fun r' ⟨h0, h1, h2⟩ j hj i hi => by
+    have hb : ∀ k < 4, ∀ n < 256, |((a.val[k]!).val[n]!).bv.toInt| ≤ ((2 : ℕ) : ℤ) ^ 12 :=
+      fun k hk n hn => le_of_le_of_eq (ha k hk n hn) (by norm_num)
+    refine ⟨?_, ?_⟩
+    · obtain ⟨t, rfl | rfl⟩ := Nat.even_or_odd' j
+      · have := h0 i hi t (by omega) (by and_intros <;> exact hb _ (by omega) _ (by omega))
+        rw [show 32 * (2 * t) + i + 16 = 32 * (2 * t) + 16 + i by omega] at this
+        simp only [basemulLo4, coeff, if_pos (show 2 * t % 2 = 0 by omega)]
+        exact_mod_cast this
+      · have := h1 i hi t (by omega) (by and_intros <;> exact hb _ (by omega) _ (by omega))
+        rw [show 32 * (2 * t + 1) + i + 16 = 32 * (2 * t + 1) + 16 + i by omega] at this
+        simp only [basemulLo4, coeff, if_neg (show ¬(2 * t + 1) % 2 = 0 by omega)]
+        exact_mod_cast this
+    · have := h2 i hi j hj (by and_intros <;> exact hb _ (by omega) _ (by omega))
+      rw [show 32 * j + i + 16 = 32 * j + 16 + i by omega] at this
+      simp only [basemulHi4, coeff]
+      exact_mod_cast this
 
 /-- `MLKEM_REDUCE_SUBROUTINE_CORRECT`, whose `rem` is the remainder in
 `[0, 3329)`, as Lean's `%` on integers is, in rind's fork of s2n-bignum,
-whose VEX constant loads `thirdparty/s2n-bignum/RIND.md` lists as changed:
-`thirdparty/s2n-bignum/x86/proofs/mlkem_reduce.ml` -/
-axiom mlkem_reduce_axiom (a : MlkemPoly) :
-    low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 3329 ⦄
+whose VEX constant loads `thirdparty/s2n-bignum/RIND.md` lists as changed,
+from `mlkem_reduce_generated`, which `admin/hol-axioms` generates from its
+statement. -/
+theorem mlkem_reduce_axiom (a : MlkemPoly) :
+    low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 3329 ⦄ :=
+  WP.spec_mono (mlkem_reduce_generated a) fun _ h i hi => h i hi
 
-/-- `MLKEM_TOMONT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_tomont.ml#L310 -/
-axiom mlkem_tomont_axiom (a : MlkemPoly) :
+/-- `MLKEM_TOMONT_SUBROUTINE_CORRECT`, from `mlkem_tomont_generated`, which
+`admin/hol-axioms` generates from its statement. -/
+theorem mlkem_tomont_axiom (a : MlkemPoly) :
     low.x86_64.mlkem_tomont.mlkem_tomont a ⦃ r => ∀ i < 256,
-      (r.val[i]!).val ≡ tomont3329 (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 3328 ⦄
+      (r.val[i]!).val ≡ tomont3329 (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 3328 ⦄ :=
+  WP.spec_mono (mlkem_tomont_generated a) fun _ h i hi => h i hi
+
+/-- A 16-bit word below `2 ^ 15` is its own signed value. -/
+theorem toInt_of_lt {x : I16} (h : x.bv.toNat < 2 ^ 15) : x.val = (x.bv.toNat : ℤ) := by
+  show x.bv.toInt = _
+  rw [BitVec.toInt_eq_toNat_cond]
+  split_ifs with h' <;> [rfl; omega]
 
 /-- `MLKEM_FROMBYTES_SUBROUTINE_CORRECT`: the 384 bytes' 12-bit words, each
-widened, in `unpermute_list`'s order,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_frombytes.ml#L443 -/
-axiom mlkem_frombytes_axiom (r : MlkemPoly) (a : Std.Array U8 384#usize) :
+widened, in `unpermute_list`'s order, from `mlkem_frombytes_generated`, which
+`admin/hol-axioms` generates from its statement, for the words the bytes encode. -/
+theorem mlkem_frombytes_axiom (r : MlkemPoly) (a : Std.Array U8 384#usize) :
     low.x86_64.mlkem_frombytes.mlkem_frombytes r a ⦃ r' => ∀ i < 256,
-      (r'.val[i]!).val = (((wordsOfNum 12 256 (leNat a.val))[avxUnorder i]! : ℕ) : ℤ) ⦄
+      (r'.val[i]!).val = (((wordsOfNum 12 256 (leNat a.val))[avxUnorder i]! : ℕ) : ℤ) ⦄ :=
+  WP.spec_mono (mlkem_frombytes_generated r a) fun r' h i hi => by
+    have hu : avxUnorder i < 256 := by unfold avxUnorder; omega
+    have hw := h ((wordsOfNum 12 256 (leNat a.val)).map (BitVec.ofNat 12))
+      (by rw [map_toNat_ofNat_wordsOfNum]; exact leNat_eq_numOfWords _ 12 256 (by norm_num) (by simp))
+      (by simp [wordsOfNum])
+    have hd := numOfWords_eq_digit hw i
+    rw [getElem!_map_of_lt _ _ (by simp; omega), getElem!_map_of_lt _ _ (by simp [unpermuteList_length]; omega),
+      getElem!_map_of_lt _ _ (by simp [unpermuteList_length]; omega), unpermuteList_getElem! _ hi,
+      getElem!_map_of_lt _ _ (by simp [wordsOfNum]; omega), wordsOfNum_getElem! _ _ _ hu] at hd
+    rw [wordsOfNum_getElem! _ _ _ hu]
+    have hb := (r'.val[i]!).bv.isLt
+    have h12 : leNat a.val / 2 ^ (12 * avxUnorder i) % 2 ^ 12 < 2 ^ 12 := Nat.mod_lt _ (by norm_num)
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat] at hd
+    rw [toInt_of_lt (by omega)]
+    omega
 
 /-- `MLKEM_TOBYTES_SUBROUTINE_CORRECT`, which assumes coefficients in `[0, q)`:
 their 12-bit words, packed in `permute_list`'s order,
@@ -253,10 +319,22 @@ axiom mlkem_tobytes_axiom (r : Std.Array U8 384#usize) (a : MlkemPoly)
     low.x86_64.mlkem_tobytes.mlkem_tobytes r a ⦃ r' => leNat r'.val = numOfWords 12 (words (permuteList a.val)) ⦄
 
 /-- `MLKEM_UNPACK_SUBROUTINE_CORRECT`: the coefficients in `unpermute_list`'s
-order,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_unpack.ml#L383 -/
-axiom mlkem_unpack_axiom (a : MlkemPoly) :
-    low.x86_64.mlkem_unpack.mlkem_unpack a ⦃ r => ∀ i < 256, r.val[i]! = a.val[avxUnorder i]! ⦄
+order, from `mlkem_unpack_generated`, which `admin/hol-axioms` generates from
+its statement, for the input's own words. -/
+theorem mlkem_unpack_axiom (a : MlkemPoly) :
+    low.x86_64.mlkem_unpack.mlkem_unpack a ⦃ r => ∀ i < 256, r.val[i]! = a.val[avxUnorder i]! ⦄ :=
+  WP.spec_mono (mlkem_unpack_generated a) fun r h i hi => by
+    have hu : avxUnorder i < 256 := by unfold avxUnorder; omega
+    have hw := h (a.val.map (·.bv)) (by simp [List.map_map, Function.comp_def]) (by simp)
+    have hd := numOfWords_eq_digit hw i
+    rw [getElem!_map_of_lt _ _ (by simp; omega), getElem!_map_of_lt _ _ (by rw [unpermuteList_length]; omega),
+      unpermuteList_getElem! _ hi, getElem!_map_of_lt _ _ (by simp; omega),
+      Nat.mod_eq_of_lt (r.val[i]!).bv.isLt, Nat.mod_eq_of_lt (a.val[avxUnorder i]!).bv.isLt] at hd
+    have hb := BitVec.eq_of_toNat_eq hd
+    revert hb
+    generalize r.val[i]! = x
+    generalize a.val[avxUnorder i]! = y
+    cases x; cases y; simp_all
 
 /-- `MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT`, for an input a whole number of
 12-byte blocks, as it requires, about the routine called with its table,

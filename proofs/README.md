@@ -79,9 +79,10 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | rind's HOL Light proof of OpenSSL's AVX2 SHA-512 | `X86_64/AwsLc::sha512_block_data_order_avx2_spec` | `admin/prove hol-light` checks rind's proof against the object code. |
-| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements | `Aarch64/Generated/S2nBignum`, `X86_64/Generated/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
+| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements | `Aarch64/Generated/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, whose committed statements `admin/prove hol-light` checks against the proven theorems; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
+| s2n-bignum's HOL Light theorems of its assembly, generated from their statements | `X86_64/Generated/S2nBignum` | published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
-| s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
+| s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP256Ct`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
 | the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`; `admin/prove lean` checks that rind's Linux build emits the modeled bytes |
@@ -154,7 +155,14 @@ build's are the same. An axiom in
 `Rind/<Arch>/` that restates one of these theorems names the file, whose
 revision is rind's commit. `nix develop .#hol-light --command admin/prove
 hol-light` checks them, and the s2n-bignum proofs the fork's `RIND.md` lists
-as changed, in nixpkgs' HOL Light.
+as changed, in nixpkgs' HOL Light, each target's base loaded once and its
+proofs in parallel, one per CPU. Each proof runs in a directory holding only
+the files `objects.txt` says it reads. `admin/prove hol-light <arch>
+<proof>...`, such as `admin/prove hol-light x86_64 ct_compare_16`, checks only
+those proofs and the proofs that load them, and `admin/prove --fast hol-light
+<arch>` skips each proof that passed under its current key before. A session,
+below, holds every object file, so check a new read with `admin/prove
+hol-light` too.
 
 To develop one, `nix develop .#hol-light --command admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
@@ -4011,8 +4019,8 @@ beyond Lean's own.
 ## Layout
 
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
-  rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs that
-  supplement the fork's `common/` live in `hol-light/common/`.
+  rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
+  tactics that supplement the fork's `common/` live in `hol-light/common/`.
 - `verified-garbage/VerifiedGarbage/`: VG's ISA models, the `Spec` modules
   its theorems state, and the memory lemmas (`Proof/Framework/`) rind's
   proofs of BoringSSL's AES-GCM update kernels use, copied;
@@ -4503,16 +4511,25 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   checks the bytes as in s2n-bignum's own build. A cited file must be the one
   `admin/prove-bytes` checks the wrapper's block against, unchanged from
   upstream at the fork's base, as `admin/prove bytes` checks of the whole
-  fork before it runs, comparing it with upstream's tree; a cited proof file
-  or routine source the fork changes fails the run, and so does a
-  `RIND.md` bullet that names no file in backticks on its first line, which is
-  all `fork_unchanged` reads of it. The definitions and
+  fork before it runs, comparing it with upstream's tree, or one the fork's
+  `RIND.md` lists as changed, with its routine source or not. The axiom then
+  cites the fork's file, whose proof `admin/prove hol-light` checks, since
+  upstream's CI checks only upstream's. A `RIND.md` bullet that names no file
+  in backticks on its first line fails the run, since that is all
+  `fork_unchanged` reads of it. The definitions and
   decoder the statements load are the fork's: its `x86/proofs/x86.ml`,
   `decode.ml`, and `instruction.ml`, which `RIND.md` lists as changed only
   to add instructions, so the ABI frame lists the frame check expands and the
   decoding of each prologue and epilogue instruction are trusted as theirs. The statements are cached under a key that hashes
   the printing program with every file it loads, the fork, and the dev shell;
   the comparison runs on a cache hit too.
+  For rind's own proofs, each HOL Light worker prints the cited statements
+  after proving them. `admin/prove hol-light` compares successful workers'
+  statements with the committed `proofs/hol-light/<arch>/statements.json`,
+  which `admin/prove bytes` reads. Each cited unit's cache key includes that
+  snapshot. To refresh it, run `admin/prove hol-light aarch64`, or scope the run
+  to all five cited proofs, then copy
+  `.tmp/prove/hol-light/aarch64-statements.json` to the committed path.
 - **Dropped machine conjuncts.** `DROPPED` in `admin/hol-axioms` lists each
   with its reason: the entry and return address, the stack pointer, the
   return address's slot, `C_ARGUMENTS`, the routine's bytes and its constant
@@ -4537,12 +4554,17 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   routine's code, or its stack, or the constant table against anything but a
   `&` argument, or between disjoint parts of one allocation. Two `&`
   arguments may alias, and Lean has no hypothesis for it, so the run fails.
+  `nonoverlapping_modulo (2 EXP 64) (val p,n) (val q,m)`, which defines
+  `nonoverlapping (p,n) (q,m)`, reads alike, with the code's address `pc`,
+  a number there, standing for `word pc`. `p = q \/ nonoverlapping ...`, in
+  the subroutine theorem or its core, drops where its second disjunct would.
 - **AArch64 inline blocks.** `aligned_bytes_loaded` requires the bytes
   checked by the Linux and Apple builds and the instruction alignment
   AArch64 guarantees. The generator binds `PC` to the block entry and
   `C_ARGUMENTS` to the wrapper's operands in `X0` through `X7`. The direct
   theorem must end at the routine's return instruction, which the byte
-  check matches to the block exit. A subroutine theorem gets its arbitrary
+  check matches to the block exit. For a block that calls local subroutines,
+  this is the first return instruction. A subroutine theorem gets its arbitrary
   return address from `X30` and its stack from `SP`, aligned to 16 bytes by
   the Rust inline assembly contract and AAPCS64. Its core frame can
   exclude caller-saved registers if the instructions outside its range
@@ -4553,16 +4575,50 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   whose local subroutines push below its entry names that stack's base, a
   multiple of 16 bytes further down, which the block's stack then includes.
   The stack ranges the generator drops must fit in the space those
-  instructions allocate.
+  instructions allocate. Any slice bounds needed by the core frame also
+  become hypotheses.
 - **Values and results.** `bignum_from_memory (p,k) s = v` binds `v` to the
   `k` words at its offset in the argument `p` names, which they must lie
-  inside; in the postcondition, of the result for the `&mut` argument. Every
+  inside; in the postcondition, of the result for the `&mut` argument.
+  `bignum_pair_from_memory`, `bignum_triple_from_memory`, and
+  `bignum_quadruple_from_memory` read two, three, or four such numbers one
+  after another, as a tuple; `wordlist_from_memory` reads words as a list,
+  of `u8`, `i16`, `i32`, or `u64` as its words are 8, 16, 32, or 64 bits
+  wide, and `read (memory :> bytes (p,k))` the number `k` bytes of a `u8`
+  array encode, or of a wider array its words, least significant first. A read of a slice must be of all of it, its length the variable
+  the block passes the slice's `len()` in. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
+  wrapper's result, which must return the block's `rax` output `ret`
+  through one of `RESULTS`' expressions (`ret`, `ret as usize`, `ret == 0`,
+  `ret > 0`): `w` is `word n`, `word (bitval b)`, or a `COND` of them, and
+  the axiom states the result as that value, opening `Classical` for an
+  `if` on a proposition. A `&mut` slice's result keeps its length, which no
+  code can change. `read (memory :> bytesN p) s` reads one element of an
+  argument's array, its integers `N` bits wide, at a constant offset or at
+  `p` plus a constant and multiples of `N/8` times terms, such as `N/8 *
+  (32 * j + i)`, every value of each of which a quantifier `!i. i < k ==>
+  ...` keeps inside the array, or inside one row of an array of rows. A
+  word, read or passed by value, is its `BitVec`. `!i. i < k ==> !j. j < l
+  ==> read ... = f i j` binds `f` to the function reading those elements,
+  anywhere it is used, applied or not: the theorem holds of every `f` its
+  antecedent allows, and that function, whatever it reads past the bounds,
+  is one. A row of an array of arrays reads as that row. A theorem
+  variable bound in no role, such as `l` in `read (memory :> bytes (a,384))
+  s = num_of_wordlist l ==> LENGTH l = 256 ==> ...`, stays a variable: the
+  result quantifies it over the hypotheses and conjuncts that mention it,
+  which then state nothing of a run for an `l` no run has. Every
   other antecedent and precondition conjunct becomes a hypothesis, and every
-  other postcondition conjunct the result. The postcondition must set RIP to
-  the return address and pop it. An AArch64 `u64` result read by `ival` is its
-  two's complement value, `BitVec.toInt`.
+  other postcondition conjunct the result. AArch64 signed word results
+  (`ival`) use `BitVec.toInt`, and a `u8` result equals the low byte of
+  an existentially quantified return word. A quantifier inside one becomes
+  Lean's, its variable renamed away from every other name the axiom uses,
+  and a `let` its body with the bound term in place of its variable. The postcondition must set RIP to
+  the return address and pop it, or leave RSP unstated for a block whose
+  core theorem's frame keeps RSP and which runs nothing outside its range
+  but the stripped `ret`, so returns with RSP where it found it.
 - **Vocabulary.** `admin/hol-axioms.toml` maps each HOL Light constant, at its
-  type, or closed term to Lean, each with why the two mean the same. A
+  type, or term shape to Lean, each with why the two mean the same; a shape
+  may take subterms, which it translates in turn, as
+  `if p_256 divides n then 0 else inverse_mod p_256 n` takes `n`. A
   constant defined as a numeral, such as `p_256`, is checked equal in Lean,
   and `inverse_mod p_256 (2 EXP 256)` is checked to be the inverse of
   `2 ^ 256` below `p256`. A shape's `?n` holes match any term, the same
@@ -4570,9 +4626,16 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `ed25519_decode n` under `ed25519_validencode n`, translates only in that
   context. An unlisted constant or term shape fails the run.
 - **Binding.** The generator reads the wrapper from the Rust: an
-  `#[inline(never)]` function whose body is one `asm!` block without a `ret`,
-  passing each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr`
-  in its System V register, with every output operand's destination `_`.
+  `#[inline(never)]` function whose body is one `asm!` block, and for a
+  result, `let ret: u64;` before it and one of `RESULTS` after it, passing
+  each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr` of an
+  array or slice, or of the field `.0` of a struct around an array, a
+  slice's `len()`, or a `u64` by value. An array holds
+  `u8`, `i16`, `i32`, or `u64`, directly, in rows (an array of arrays, or of
+  structs Rust does not pad), or in a `#[repr(C, align(a))]` struct around
+  it, whose alignment drops an `aligned n p` antecedent where `n` divides
+  it and `p`'s offset. Each argument goes in its System V register, every
+  output operand's destination `_` but the result's `ret`.
   A variable bound in two roles (entry, stack pointer, return address,
   argument, table, or value) fails, as does a second read of RIP or RSP, and
   anything else.
@@ -4582,17 +4645,31 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   output, or one the block is shown to keep: `RSP`, which the stripped
   `ret`'s pop would have moved back, flags unless the block says it preserves
   them, and any register neither the core theorem's frame nor the prologue
-  and epilogue around its range write. HOL Light decodes those, and each
-  must be a `push` of a register, a `pop` in the epilogue, `sub` or `add` of
-  a constant to `rsp`, or the final `ret` the block strips, so the core
-  starts with the arguments the block passed. The core theorem's own
+  and epilogues around its range write. HOL Light decodes those, and each
+  must be a `push` of a register, a `pop` in an epilogue, `sub` or `add` of
+  a constant to `rsp`, or the `ret` ending each epilogue, which the block
+  strips or `admin/prove bytes` checks branches to the block's end, so the
+  core starts with the arguments the block passed. A core theorem that
+  exits at several offsets, `read RIP s = word (pc + n1) \/ ...`, has an
+  epilogue at each, the code after a `ret` before the last one being its
+  own. Local subroutines may follow the last `ret`, where `admin/prove
+  bytes` checks the block branches past them instead of returning, for a
+  block holding their `ret`s and a core theorem: none of those forms
+  branches, so only a call inside the core range, whose frame covers what
+  they write, reaches them. A core theorem may set RSP to
+  `word_add sp (word k)`, placing `sp` `k` bytes lower. The core theorem's own
   antecedents must hold of every run, as above, its stack range lying inside
   the block's own, placed by the prologue's depth, whose `sub` and `add`
   immediates are signed, and its precondition may only bind its variables,
-  each in one role, and name its arguments, stack pointer, entry, and bytes,
-  reading RSP at most once and loading its `_tmc` exactly once. Its entry and exit must be
-  `word pc` or `word (pc + n)` of the code's address, at the offsets HOL
-  Light split the prologue and epilogue at. A subroutine theorem's frame lets every vector register
+  each in one role (an array's elements under a bounding quantifier, as
+  above, or a list of words whose `num_of_wordlist` is a read of bytes,
+  which every number is, of any width), and name its arguments, stack pointer, entry, and bytes,
+  reading RSP at most once and loading its `_tmc` exactly once. An
+  antecedent `LENGTH l = n` of such a list holds of a list whose `n` words
+  hold as many bits as the read, so of one in every run. Its entry and exits must be
+  `word pc` or `word (pc + n)` of the code's address, `n` a number or the
+  length of its `_tmc`, or of all of it but its final `ret`, at the offsets
+  HOL Light split the prologue and epilogues at. A subroutine theorem's frame lets every vector register
   change, which only this evidence excludes for a block declaring none.
 
 `admin/test-hol-axioms` checks the generator fails on a theorem citing the
@@ -4600,7 +4677,14 @@ wrong routine, a constant missing from the vocabulary, a `nonoverlapping`
 between two `&` inputs, a frame writing an input or a register the block does
 not declare, one variable for two arguments or for the return address and
 the result pointer, a core theorem whose precondition fixes its code's address or whose range is not where the
-prologue and epilogue were split, and a hand-edited generated file.
+prologue and epilogues were split, an exit whose epilogue ends in no `ret`, a postcondition leaving RSP
+unstated whose core theorem may move it, a list length whose words hold
+fewer bits than the read binding the list, one variable for two slices' lengths, a
+slice read for another's length, a postcondition dropping the wrapper's
+result, code after the epilogue's `ret` without local subroutines, local
+subroutines without a core theorem, a result through an expression outside
+`RESULTS`, another register, or another type, and a hand-edited generated
+file.
 
 ### The spec tests
 

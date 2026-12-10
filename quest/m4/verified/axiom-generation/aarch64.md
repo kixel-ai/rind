@@ -11,7 +11,7 @@ Every axiom in `proofs/Rind/Aarch64/` that cites a HOL Light theorem is generate
 
 ## Plan
 
-- **Readers.** These read memory as `wordlist_from_memory`, through slices, and as nested arrays. [x86_64's quest](/quest/m4/verified/axiom-generation/x86_64.md) adds those readers to `admin/hol-axioms`; use them rather than build a second set.
+- **Readers.** Use the `wordlist_from_memory`, slice, and nested array readers that [kixel-ai/rind#1663](https://github.com/kixel-ai/rind/pull/1663) added to `admin/hol-axioms`.
 - Decided 2026-12-07 (maintainer, [kixel-ai/rind#1664](https://github.com/kixel-ai/rind/pull/1664#issuecomment-7493841974)): ✅ land kixel-ai/rind#1664 at its 60 contracts and finish the rest here once x86_64's PR ([kixel-ai/rind#1663](https://github.com/kixel-ai/rind/pull/1663)) lands its readers (rejected: porting the readers into kixel-ai/rind#1664; holding kixel-ai/rind#1664 until x86_64 lands).
 - **ML-KEM and ML-DSA wrappers.** Their routines are `asm!` wrappers no binding form reads yet, and mlkem-native's are naked functions called through `asm_call!`, which bind through their `extern` signatures. Loading `mldsa_rej_uniform_VARIABLE_TIME.ml` after `mlkem_rej_uniform_VARIABLE_TIME.ml` in one HOL Light session fails to typecheck, so the generator loads them in separate sessions.
 - **mlkem-native.** Its d4 and d10 compression theorems load from mlkem-native's pinned tree, with its revision checked as s2n-bignum's is.
@@ -24,5 +24,4 @@ Every axiom in `proofs/Rind/Aarch64/` that cites a HOL Light theorem is generate
 
 ## Required
 
-- [x86_64's HOL Light axioms are generated](/quest/m4/verified/axiom-generation/x86_64.md) - its `admin/hol-axioms` readers for `wordlist_from_memory`, slices, and nested arrays
 - [Split asserting slice wrappers into unchecked routines for axiom generation](/quest/m4/verified/axiom-generation/asserting-slice-wrappers.md) - splits asserting slice wrappers across architectures and adds cross-slice length hypotheses before this quest generates aarch64's blocked slice axioms

@@ -22,7 +22,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -37,7 +37,14 @@
 # that the Rust wrappers call the routines they bind. `hol-light <arch>`
 # checks only that target's HOL Light proofs, rind's own and the routine
 # proofs rind's fork of s2n-bignum changes, so CI runs each target in its
-# own job.
+# own job, in parallel across this host's CPUs, as `hol_light` below
+# describes. Given proofs, such as `admin/prove hol-light x86_64
+# mldsa_pointwise`, it checks only those and the proofs that load them. `--fast`,
+# which only `hol-light` takes, skips each proof that passed under its
+# current key before, which a push to main's prove run restores from main's
+# last pass. A run that proves every cited rind theorem also writes its
+# statement snapshot under .tmp/prove/hol-light/, for updating the committed
+# snapshot that the proofs check and bytes reads.
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
 # qemu-arm and the instructions rind adds to s2n-bignum's x86 model against
@@ -83,7 +90,12 @@
 # passes.
 set -euo pipefail
 
-usage="usage: admin/prove [bytes | hol-light [x86_64 | aarch64 | armv7] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
+usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
+fast=
+if [[ ${1:-} == --fast ]]; then
+    fast=1
+    shift
+fi
 key_only=
 if [[ ${1:-} == key ]]; then
     if [[ ! (($# -eq 3 && $2 == hol-light && $3 != '') || ($# -eq 2 && ($2 == cosim || $2 == lean))) ]]; then
@@ -96,8 +108,9 @@ if [[ ${1:-} == key ]]; then
     # goes to stderr.
     exec 3>&1 1>&2
 fi
-# The modules a scoped `lean` builds, empty for the whole check.
-modules=()
+# The modules a scoped `lean` builds, empty for the whole check, and the
+# proofs a scoped `hol-light` checks, empty for every one.
+modules=() hol_light_only=()
 case "${1:-}" in
 '' | bytes | cosim | vg | dalek | quotes) only=${1:-} ;;
 lean)
@@ -124,11 +137,18 @@ spec-tests | spec-server)
     only=$1
     ;;
 hol-light)
-    if [[ $# -gt 2 || ($# -eq 2 && $2 != x86_64 && $2 != aarch64 && $2 != armv7) ]]; then
+    if [[ $# -ge 2 && $2 != x86_64 && $2 != aarch64 && $2 != armv7 ]]; then
         echo "$usage" >&2
         exit 2
     fi
     only=hol-light hol_light_arch=${2:-}
+    hol_light_only=("${@:3}")
+    for proof in "${hol_light_only[@]}"; do
+        if [[ ! $proof =~ ^[A-Za-z0-9_]+$ ]]; then
+            echo "admin/prove: $proof is not a proof's name, such as ct_compare_16" >&2
+            exit 2
+        fi
+    done
     ;;
 session)
     if [[ $# -lt 2 || $# -gt 3 || ($2 != x86_64 && $2 != aarch64 && $2 != armv7) ]]; then
@@ -144,6 +164,11 @@ session)
     exit 2
     ;;
 esac
+# For now only the HOL Light proofs have verdicts for `--fast` to reuse.
+if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
+    echo "admin/prove: --fast applies only to hol-light" >&2
+    exit 2
+fi
 # A binary linked elsewhere, which only `spec-tests` takes, so a full run
 # always tests the specs it builds. Resolved before the `cd` below, since the
 # path is the caller's.
@@ -712,58 +737,88 @@ aeneas_cached() {
 }
 
 # Writes to `$out/keys/<name>`, and with `key` prints, the key the prove
-# workflow caches the result of the check `name` under, `<name>-<hash>`. The
-# workflow saves it once the check passes on main; main's nightly and
-# dispatched runs read no cached result. A push to main skips a check whose
-# key main saved, and a release publishes only once that push's run passed
-# (sh/release-proved.sh). So the hash covers everything the check's result can
-# depend on: `paths`, which hold the program it compiles, with every file that
-# program loads inlined, and each file it reads as it runs; every file of the
-# fork of s2n-bignum, which a program may read too, and the script that picks
-# the fork proofs to run; the functions, lists, and shell options this script
+# workflow caches the result of the check `name` under, `<name>-<hash>`, as
+# `result_hash` computes it. The workflow saves it once the check passes on
+# main; main's nightly and dispatched runs read no cached result. A push to
+# main skips a check whose key main saved, and a release publishes only once
+# that push's run passed (sh/release-proved.sh).
+result_key() {
+    local name=$1
+    shift
+    mkdir -p "$out/keys"
+    result_hash "$out/keys/$name" "$name" "$@"
+    [[ -z $key_only ]] || cat "$out/keys/$name" >&3
+}
+
+# Writes to `dest` the key `<name>-<hash>` of a check's result, whose hash
+# covers everything that result can depend on: `paths`, which hold the
+# program it compiles, with every file that program loads inlined, and each
+# file it reads as it runs; every file of the fork of s2n-bignum, which a
+# program may read too, and the script that picks the fork proofs to run; the
+# functions, lists, and shell options this script
 # runs the check with; the dev shell `result_shell` names, `hol-light` unless
 # set, by its derivation, which names every package in it; and the workflow
-# and actions that run it. A key that misses an input
-# reports a pass for a result never rerun, so where in doubt, this hashes
-# more.
-result_key() {
-    local name=$1 system shell
-    shift
-    system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    shell=$(nix eval --raw ".#devShells.$system.${result_shell:-hol-light}.drvPath")
-    mkdir -p "$out/keys"
+# and actions that run it. A key that misses an input reports a pass for a
+# result never rerun, so where in doubt, this hashes more.
+# Each shell's derivation and the hash of those files, which a run reads
+# once, since a HOL Light run hashes a key for each proof.
+declare -A result_shells
+result_files=
+result_hash() {
+    local dest=$1 name=$2 shell=${result_shell:-hol-light} system
+    shift 2
+    if [[ -z ${result_shells[$shell]:-} ]]; then
+        system=$(nix eval --impure --raw --expr builtins.currentSystem)
+        result_shells[$shell]=$(nix eval --raw ".#devShells.$system.$shell.drvPath")
+    fi
+    if [[ -z $result_files ]]; then
+        result_files=$(files_hash thirdparty/s2n-bignum admin/prove-fork-dependents .github/workflows/prove.yml .github/actions/nix .github/actions/prove)
+    fi
     {
-        echo "$shell"
+        echo "${result_shells[$shell]}"
         declare -f
-        declare -p hol_light_proofs hol_light_data
+        declare -p hol_light_proofs hol_light_data hol_light_reads
         set +o
-        files_hash thirdparty/s2n-bignum admin/prove-fork-dependents .github/workflows/prove.yml .github/actions/nix .github/actions/prove
-        rooted_hash "$@"
-    } | sha256sum | sed "s/^\([0-9a-f]*\) .*/$name-\1/" >"$out/keys/$name"
-    [[ -z $key_only ]] || cat "$out/keys/$name" >&3
+        echo "$result_files"
+        if (($#)); then
+            rooted_hash "$@"
+        fi
+    } | sha256sum | sed "s/^\([0-9a-f]*\) .*/$name-\1/" >"$dest"
 }
 
 # rind's own HOL Light proofs, on the model, tactics, and specs of rind's
 # fork of s2n-bignum in `thirdparty/s2n-bignum`, which `RIND.md` there
 # describes, and the statics they read, as `proofs/hol-light/objects.txt`
-# lists them. A target's proofs compile into one program, as s2n-bignum's
-# `tools/build-proof.sh` compiles each of its own, which fails on an error or
-# an axiom beyond HOL Light's. Each array holds its lines without the leading
-# kind.
-hol_light_proofs=() hol_light_data=()
+# lists them. Each array holds its lines without the leading kind.
+hol_light_proofs=() hol_light_data=() hol_light_reads=()
 while IFS= read -r line || [[ -n $line ]]; do
     if [[ $line =~ ^proof\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.((bin|o)\ [A-Za-z0-9_:.-]+|ml))$ ]]; then
         hol_light_proofs+=("${BASH_REMATCH[1]}")
     elif [[ $line =~ ^data\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.bin\ [A-Za-z0-9_:.-]+(\ [1-9][0-9]*)?)$ ]]; then
         hol_light_data+=("${BASH_REMATCH[1]}")
+    elif [[ $line =~ ^reads\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.ml(\ [A-Za-z0-9_]+\.(bin|o|offset|symbols))+)$ ]]; then
+        hol_light_reads+=("${BASH_REMATCH[1]}")
     elif [[ -n $line && $line != '#'* ]]; then
         echo "admin/prove: proofs/hol-light/objects.txt: cannot parse: $line" >&2
         exit 1
     fi
 done <proofs/hol-light/objects.txt
+
+# Checks each target's proofs, as s2n-bignum's `tools/proof_batch` checks its
+# own: a unit, a proof file no other proof file loads, with every proof file
+# it loads, compiles into a plugin on top of the target's base file, which
+# loads once in a worker that forks a child for each unit, which fails on an
+# error or an axiom beyond HOL Light's. The child runs in a directory holding
+# only the files its proofs declare they read, as `hol_light_sandbox`
+# describes, so the unit's key, which hashes them, is complete. Units start
+# in `objects.txt`'s order, which lists the slowest first. For each unit that
+# passes, the run writes its key to `$out/keys/hol-light-<arch>.d/<unit>`,
+# and `--fast` skips a unit whose file there holds its current key, as the
+# prove workflow restores them from main's last pass. The fork's own proofs
+# are one more unit, `s2n-bignum`. Given proofs, it checks only the units
+# holding them and writes no target key.
 hol_light() {
-    local dir=${1:-$out/hol-light} statements_only=${1:-} arches arch file proof key dest
-    local active=()
+    local dir=$out/hol-light arches arch stems unit name members units run passed status snapshot inputs
     hold hol-light
     hold scratch
     rm -rf "$dir"
@@ -771,59 +826,316 @@ hol_light() {
     cp admin/hol-axioms.ml "$dir/generated/"
     arches=${hol_light_arch:-$(printf '%s\n' "${hol_light_proofs[@]}" | cut -d' ' -f1 | sort -u)}
     for arch in $arches; do
-        mkdir -p "$dir/$arch-statements"
-        admin/hol-axioms rind-program "$dir/$arch-statements" "$arch"
-        if [[ -n $statements_only && ! -f $dir/$arch-statements/init.ml ]]; then
-            continue
-        fi
-        active+=("$arch")
+        admin/hol-axioms rind-program "$dir/generated" "$arch"
         hol_light_objects "$arch" "$dir/$arch"
-        echo 'let prove_start = Unix.time ();;' >"$dir/$arch.ml"
-        if [[ -f $dir/$arch-statements/init.ml ]]; then
-            cat "$dir/$arch-statements/init.ml" >>"$dir/$arch.ml"
-        fi
     done
     release scratch
-    for proof in "${hol_light_proofs[@]}"; do
-        read -r arch file _ <<<"$proof"
-        [[ -f $dir/$arch.ml ]] || continue
-        if [[ -n $statements_only && ! -f $dir/$arch-statements/${file%.*}.ml ]]; then
+    for arch in $arches; do
+        snapshot=()
+        if [[ -f proofs/hol-light/$arch/statements.json ]]; then
+            snapshot=(proofs/hol-light/"$arch"/statements.json admin/hol-axioms)
+        fi
+        mapfile -t stems < <(hol_light_stems "$arch")
+        hol_light_batch plan "$dir" "$arch" "${stems[@]}"
+        mkdir -p "$dir/$arch-keys"
+        units=()
+        while read -r -a members; do
+            unit=${members[0]}
+            hol_light_sandbox "$dir/$arch-run/$unit" "$arch" "${members[@]}"
+            inputs=()
+            for name in "${members[@]}"; do
+                if [[ -f $dir/generated/$arch/$name.ml ]]; then
+                    inputs=("${snapshot[@]}")
+                    break
+                fi
+            done
+            result_hash "$dir/$arch-keys/$unit" "hol-light-$arch-$unit" "$dir/$arch-units/$unit.ml" "$dir/$arch-run/$unit" "${inputs[@]}"
+            if ((${#hol_light_only[@]} == 0)); then
+                units+=("$unit")
+            else
+                for name in "${hol_light_only[@]}"; do
+                    if [[ " ${members[*]} " == *" $name "* ]]; then
+                        units+=("$unit")
+                        break
+                    fi
+                done
+            fi
+        done <"$dir/$arch-units.txt"
+        for name in "${hol_light_only[@]}"; do
+            if ! grep -qw -- "$name" "$dir/$arch-units.txt"; then
+                echo "admin/prove: objects.txt lists no $arch proof $name" >&2
+                return 2
+            fi
+        done
+        result_hash "$dir/$arch-keys/s2n-bignum" "hol-light-$arch-s2n-bignum"
+        if ((${#hol_light_only[@]} == 0)); then
+            result_key "hol-light-$arch" "$dir/$arch-units" "$dir/$arch" "${snapshot[@]}"
+        fi
+        [[ -z $key_only ]] || continue
+        mkdir -p "$out/keys/hol-light-$arch.d"
+        for name in "$out/keys/hol-light-$arch.d"/*; do
+            if [[ -e $name && ! -e $dir/$arch-keys/${name##*/} ]]; then
+                rm "$name"
+            fi
+        done
+        # The fork's proofs first, since they take minutes and the suite
+        # hours.
+        if ((${#hol_light_only[@]} == 0)) && hol_light_due "$arch" s2n-bignum; then
+            hol_light_fork "$dir" "$arch"
+            hol_light_passed "$arch" s2n-bignum
+        fi
+        run=()
+        for unit in "${units[@]}"; do
+            if hol_light_due "$arch" "$unit"; then
+                run+=("$unit")
+            fi
+        done
+        if ((${#run[@]} == 0)); then
+            admin/hol-axioms rind-snapshot "$dir" "$arch"
             continue
         fi
-        # Each proof's time, so the log shows where a job's limit goes.
-        printf 'let proof_start = Unix.time ();;\nloadt "%s";;\nPrintf.printf "%s: %%.0f s\\n%%!" (Unix.time () -. proof_start);;\n' \
-            "$arch/${file%.*}.ml" "$arch/${file%.*}" >>"$dir/$arch.ml"
-        if [[ -f $dir/$arch-statements/${file%.*}.ml ]]; then
-            cat "$dir/$arch-statements/${file%.*}.ml" >>"$dir/$arch.ml"
-        fi
-    done
-    for arch in "${active[@]}"; do
-        printf 'check_axioms ();; Printf.printf "%s: %%.0f s\\n" (Unix.time () -. prove_start);;\n' "$arch" >>"$dir/$arch.ml"
-        hol_light_inline "$dir" "$arch"
-        key=hol-light-$arch${statements_only:+-statements}
-        result_key "$key" "$dir/$arch-inlined.ml" "$dir/$arch"
-        [[ -z $key_only ]] || continue
-        dest=$dir/$arch-statements/output
-        if [[ -n $statements_only ]]; then
-            cached "$(<"$out/keys/$key")" "$dest" hol_light_run "$dir" "$arch" "$dest" || return
-        else
-            # The fork's proofs first, since they take minutes and the suite
-            # hours.
-            hol_light_fork "$dir" "$arch"
-            mkdir -p "$dest"
-            hol_light_run "$dir" "$arch" "$dest"
+        status=0
+        hol_light_batch run "$dir" "$arch" "${run[@]}" || status=$?
+        ((status != 3)) || return "$status"
+        passed=()
+        for unit in "${run[@]}"; do
+            if [[ -f $dir/$arch-batch/logs/$unit.log ]]; then
+                passed+=("$unit")
+            fi
+        done
+        admin/hol-axioms rind-snapshot "$dir" "$arch" "${passed[@]}" || return
+        for unit in "${passed[@]}"; do
+            hol_light_passed "$arch" "$unit"
+        done
+        if ((status)); then
+            return "$status"
         fi
     done
     release hol-light
 }
 
-hol_light_run() {
-    local dir=$1 arch=$2 dest=$3
-    hol_light_compile "$dir" "$arch" || return
-    (cd "$dir" && "./$arch.native") || return
-    if [[ -f $dir/$arch-statements/init.ml ]]; then
-        mv "$dir/statements.json" "$dest/statements.json" || return
+# Succeeds unless `--fast` and `arch`'s `unit` passed under its current key,
+# which `hol_light_passed` wrote, dropping any other verdict for it.
+hol_light_due() {
+    local verdict=$out/keys/hol-light-$1.d/$2 key=$out/hol-light/$1-keys/$2
+    if [[ -n $fast && -f $verdict && $(<"$verdict") == "$(<"$key")" ]]; then
+        echo "admin/prove: $1's $2 passed under its key before, so this run skips it" >&2
+        return 1
     fi
+    rm -f "$verdict"
+}
+
+# Records that `arch`'s `unit` passed under its current key.
+hol_light_passed() {
+    cp "$out/hol-light/$1-keys/$2" "$out/keys/hol-light-$1.d/$2"
+}
+
+# Prints the name of each of `arch`'s proof files in `objects.txt`, in its
+# order.
+hol_light_stems() {
+    local arch=$1 entry parch file
+    for entry in "${hol_light_proofs[@]}"; do
+        read -r parch file _ <<<"$entry"
+        if [[ $parch == "$arch" ]]; then
+            echo "${file%.*}"
+        fi
+    done
+}
+
+# Makes `dir/<arch>` hold the files `hol_light_objects` wrote that the proofs
+# `stems` of `arch` read, and nothing else, for a unit's child to run in: a
+# `proof` line's file, with the `.offset` and `.symbols` beside a
+# `first..last` range, and each file a `reads` line for the proof names. A
+# proof that reads a file it does not declare fails, so a unit's key, which
+# hashes this directory, holds everything its result depends on.
+hol_light_sandbox() {
+    local dest=$1 arch=$2 stem entry parch file path
+    shift 2
+    mkdir -p "$dest/$arch"
+    for stem in "$@"; do
+        for entry in "${hol_light_proofs[@]}"; do
+            read -r parch file path <<<"$entry"
+            [[ $parch == "$arch" && ${file%.*} == "$stem" && $file != *.ml ]] || continue
+            cp "$out/hol-light/$arch/$file" "$dest/$arch/"
+            if [[ $path == *..* ]]; then
+                cp "$out/hol-light/$arch/$stem".{offset,symbols} "$dest/$arch/"
+            fi
+        done
+        for entry in "${hol_light_reads[@]}"; do
+            read -r parch file path <<<"$entry"
+            [[ $parch == "$arch" && $file == "$stem.ml" ]] || continue
+            for file in $path; do
+                cp "$out/hol-light/$arch/$file" "$dest/$arch/"
+            done
+        done
+    done
+}
+
+# `plan dir arch stem...` inlines `arch`'s base file into `dir/<arch>-base.ml`
+# and each proof file `stem` alone, as `hol_light_inline` does, and writes
+# each unit, a proof file no other one loads, to `dir/<arch>-units/<unit>.ml`
+# and a line of `dir/<arch>-units.txt`, its name then the proof files it
+# loads, itself among them, units in the order of `stems`.
+#
+# `run dir arch unit...` checks those units with s2n-bignum's
+# `tools/proof_batch`: it compiles the base into the worker, and each unit
+# past the base into a plugin that changes to the unit's directory under
+# `dir/<arch>-run`, runs, and checks its axioms, which the worker runs in a
+# child of its own, in that order, up to `RIND_PROVE_HOL_JOBS` at once, by
+# default one for each CPU. A unit whose child passed has its log at
+# `dir/<arch>-batch/logs/<unit>.log`. Two canaries run with them and must
+# fail, one reading an object file its directory lacks and one adding an
+# axiom, so a run passes only while the sandbox and the axiom check hold: if
+# either passes, it exits 3, and no unit's pass counts.
+hol_light_batch() {
+    # `-B`, since bytecode beside the modules it imports from the fork would
+    # name this checkout's mtimes, which every key hashes.
+    HOLLIGHT_LOAD_PATH="$PWD/$2/generated:$PWD/proofs/hol-light:$PWD/thirdparty/s2n-bignum" \
+        RIND_PROVE_HOL_BASE="$PWD/thirdparty/s2n-bignum/${hol_light_base[$3]}" \
+        python3 -B - "$@" "${RIND_PROVE_HOL_JOBS:-$(nproc)}" <<'PY'
+import os
+import resource
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, "thirdparty/s2n-bignum/tools/proof_batch")
+from compiler import PRELUDE, build_exporter, run, split_prefix
+from runner import build_worker, run_batch
+
+mode, dir, arch, *rest = sys.argv[1:]
+*names, jobs = rest
+jobs = int(jobs)
+dir = Path(dir).resolve()
+holdir = Path(os.environ["HOLLIGHT_DIR"]).resolve()
+base_ml = dir / f"{arch}-base.ml"
+units = dir / f"{arch}-units"
+
+
+def inline(source, dest):
+    # In `dir`, as `hol_light_inline` runs, since the load path starts at `.`.
+    run(str(source), ["ocaml", holdir / "inline_load.ml", source, dest], cwd=dir)
+    return dest.read_text(errors="surrogateescape")
+
+
+if mode == "plan":
+    inlined = dir / f"{arch}-inlined"
+    inlined.mkdir()
+    # The path `needs` finds each at, on the load path's first directory.
+    generated, root, _ = os.environ["HOLLIGHT_LOAD_PATH"].split(":")
+    proofs = {stem: str(Path(generated) / arch / f"{stem}.ml")
+              if (Path(generated) / arch / f"{stem}.ml").is_file()
+              else f"{root}/{arch}/{stem}.ml" for stem in names}
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        base = pool.submit(inline, Path(os.environ["RIND_PROVE_HOL_BASE"]), base_ml)
+        texts = dict(zip(names, pool.map(lambda stem: inline(Path(proofs[stem]), inlined / f"{stem}.ml"), names)))
+        base.result()
+    # `inline_load.ml` marks each file it inlines with a comment of its path.
+    loads = {stem: {other for other in names if f"(* {proofs[other]} *)\n" in text} for stem, text in texts.items()}
+    for stem in names:
+        if stem not in loads[stem]:
+            sys.exit(f"admin/prove: {inlined / stem}.ml lacks inline_load.ml's mark of {proofs[stem]}")
+        loads[stem].remove(stem)
+    loaded = set().union(*loads.values())
+    units.mkdir()
+    with open(dir / f"{arch}-units.txt", "w") as listing:
+        for stem in names:
+            if stem not in loaded:
+                shutil.copy(inlined / f"{stem}.ml", units / f"{stem}.ml")
+                print(stem, *sorted(loads[stem]), file=listing)
+    sys.exit(0)
+
+build = dir / f"{arch}-batch"
+build.mkdir()
+logs = build / "logs"
+env = dict(os.environ, HOLLIGHT_DIR=str(holdir))
+pp = subprocess.check_output([holdir / "hol.sh", "-pp"], text=True, env=env).strip()
+compiler = ["ocamlopt.opt", "-linscan", "-w", "-a", "-pp", pp, "-I", holdir, "-I", "+unix", "-I", build, "-c"]
+base = base_ml.read_bytes()
+shutil.copy(base_ml, build / "proof_base.ml")
+
+
+def ocaml_string(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def write_plugin(name, sandbox, body):
+    """The plugin's source: the unit past the base, run in `sandbox`, then
+    the footer `tools/build-proof.sh` ends each of s2n-bignum's proofs with,
+    which `runner.py` checks."""
+    # Prefixed, so no unit's module shares a name with one of HOL Light's.
+    source = build / f"rind_{name}.ml"
+    source.write_bytes(PRELUDE + b"open Proof_base;;\n"
+                       + f"Sys.chdir {ocaml_string(str(sandbox))};;\n".encode()
+                       + b"let rind_proof_start = Unix.gettimeofday ();;\n" + body + b"\n"
+                       + b"Hol_lib.check_axioms ();;\n"
+                       + b"let rind_proof_end = Unix.gettimeofday ();;\n"
+                       + b'Printf.printf "Running time: %f sec, Start unixtime: %f, End unixtime: %f\\n" '
+                       + b"(rind_proof_end -. rind_proof_start) rind_proof_start rind_proof_end;;\n")
+    return source
+
+
+sources = []
+for name in names:
+    suffix = split_prefix((units / f"{name}.ml").read_bytes(), base, pp)
+    if suffix is None:
+        sys.exit(f"admin/prove: {arch}'s unit {name} runs code before {os.environ['RIND_PROVE_HOL_BASE']}, so it cannot share its base")
+    sources.append((name, write_plugin(name, dir / f"{arch}-run" / name, suffix)))
+# An object file that exists, which the canary's empty directory lacks.
+canary_dir = dir / f"{arch}-run" / "canary"
+(canary_dir / arch).mkdir(parents=True)
+undeclared = sorted(p.name for p in (dir / arch).iterdir())[0]
+canaries = {
+    "canary_read": ("No such file or directory", f"let _ = open_in_bin {ocaml_string(f'{arch}/{undeclared}')};;".encode()),
+    "canary_axiom": ("check_axioms: [", b"let _ = new_axiom `F`;;"),
+}
+for name, (_, body) in canaries.items():
+    sources.append((name, write_plugin(name, canary_dir, body)))
+
+start = time.monotonic()
+mapper = build_exporter(build)
+run("base", [*compiler, "-ppx", shlex.quote(str(mapper)), build / "proof_base.ml"], env=env)
+print(f"Compiled {arch}'s base ({time.monotonic() - start:.0f} s)", flush=True)
+
+
+def compile_plugin(item):
+    name, source = item
+    start = time.monotonic()
+    run(name, [*compiler, source], env=env)
+    plugin = source.with_suffix(".cmxs")
+    run(name, ["ocamlopt", "-shared", "-I", holdir, "-I", build, source.with_suffix(".cmx"), "-o", plugin])
+    print(f"Compiled {name} ({time.monotonic() - start:.0f} s)", flush=True)
+    return plugin, logs / f"{name}.log"
+
+
+with ThreadPoolExecutor(max_workers=jobs) as pool:
+    tasks = list(pool.map(compile_plugin, sources))
+worker = build_worker(build, holdir)
+# The worker's own directory is empty, so a unit reads only its own.
+empty = dir / f"{arch}-worker"
+empty.mkdir()
+os.chdir(empty)
+start = time.monotonic()
+built = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+run_batch(worker, tasks, jobs, logs / "base.log")
+# The largest resident set of any one process, the compilers' included.
+peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+print(f"Ran {arch}'s units in {time.monotonic() - start:.0f} s; peak RSS of one process: "
+      + (f"{peak // 1024} MiB" if peak > built else f"at most {built // 1024} MiB, a compiler's"), flush=True)
+ok = all((logs / f"{name}.log").exists() for name in names)
+for name, (expected, _) in canaries.items():
+    partial = logs / f"{name}.log.partial"
+    if (logs / f"{name}.log").exists() or not partial.exists() or expected not in partial.read_text(errors="replace"):
+        print(f"admin/prove: the canary {name} did not fail with {expected!r}, so the check cannot be trusted", file=sys.stderr)
+        sys.exit(3)
+    else:
+        print(f"The canary {name} failed, as it must", flush=True)
+sys.exit(0 if ok else 1)
+PY
 }
 
 # Checks each of s2n-bignum's routine proofs that rind's fork changes, or
@@ -1560,7 +1872,9 @@ declare -A hol_light_base=([x86_64]=x86/proofs/base.ml [aarch64]=arm/proofs/base
 # `proofs/hol-light/<arch>/` loads as `admin/prove hol-light` compiles it: the
 # target's base file loaded, on `hol_light_inline`'s load path, in a
 # directory of its own holding the object code `hol_light_objects` writes for
-# the proofs to read. With `file`, it loads the file and exits, failing if any
+# the proofs to read, all of them, so unlike `admin/prove hol-light` it lets a
+# proof read a file `objects.txt` does not say it reads. With `file`, it loads
+# the file and exits, failing if any
 # of it fails; otherwise it reads OCaml from stdin. Loading the base file
 # takes minutes, so the session restores an image `session_image`
 # checkpointed after it, in under a second. It holds `scratch` only while it
@@ -1761,16 +2075,16 @@ routine_layout() {
 # runners, which have no artifact cache.
 hol_axioms() {
     local dir=$out/hol-axioms root=$PWD system key source name stmt
-    # The generator cites upstream's proof files, so the fork may change only
-    # those its RIND.md lists, which the generator refuses to cite.
+    # The generator cites upstream's proof files, and the fork's where its
+    # RIND.md lists them, which `hol_light_fork` checks, so the fork may
+    # change only those.
     fork_unchanged thirdparty/s2n-bignum s2n-bignum || return
     rm -rf "$dir"
     mkdir -p "$dir/generated"
     cp admin/hol-axioms{,-x86}.ml "$dir/generated/"
     admin/hol-axioms program "$dir"
-    hol_light "$dir/rind"
     : >"$dir/all-statements.json"
-    for stmt in "$dir"/rind/*-statements/output/statements.json; do
+    for stmt in proofs/hol-light/*/statements.json; do
         [[ ! -f $stmt ]] || cat "$stmt" >>"$dir/all-statements.json"
     done
     system=$(nix eval --impure --raw --expr builtins.currentSystem)
