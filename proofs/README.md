@@ -904,7 +904,16 @@ key and the formatted message. Each holds for any bounds within which VG's
 SHAKE's unbounded output, and takes as hypotheses that the CPU runs the
 SHA-3 routines (`RunsSha3`), that `ReuseCache::get_or_build` returns nothing
 or what its builder returns (`Kept`), and that `Mcdt::enter`, which sets the
-MXCSR mitigation on x86_64 and does nothing on aarch64, returns. Beneath
+MXCSR mitigation on x86_64 and does nothing on aarch64, returns.
+`verify_internal_44_returns` through `verify_internal_87_returns` assume no
+bounds, taking `KeptDiv`, `Kept`'s form for a builder that may not return:
+whenever `verify_internal` returns, some bounds make `verifyInternal` return
+its verdict, or it refused a signature of the wrong length or one that
+`verifyInternal` rejects within every bound that lets it finish
+(`VerifyReturns`). rind checks `z`'s norm and the hints before sampling, so it
+may refuse a signature on which FIPS 204's `SampleInBall` never finishes;
+otherwise it does not return when no bounds let `ExpandA` and `SampleInBall`
+finish. Beneath
 them, for any parameter set whose constants meet their hypotheses,
 `Rind/X86_64/MlDsaVerify.lean` proves
 `verify_internal`, `verify_expanded`, and `expand_public`;
@@ -926,7 +935,9 @@ translate a parameter set's `Params` impl, so each theorem takes it as an
 argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
 macro and of the arrays' `ByteArray` impl, which the file quotes and
 `admin/prove` checks are unchanged; each also takes as hypotheses that
-`ReuseCache::new` and the entry guard return.
+`ReuseCache::new` and the entry guard return. `verify_44_returns`,
+`verify_65_returns`, and `verify_87_returns` state the same with no bounds, as
+`verify_internal_*_returns` do, taking `KeptDiv` of the key's cache.
 
 `Rind/X86_64/MlDsaKeygen.lean` proves ML-DSA key generation:
 `keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes
@@ -966,11 +977,14 @@ NTT routines' domain), for any bounds within which its `ExpandA`,
 `SampleInBall`, and signing loop finish, the last within `κ`'s 16 bits. As
 for key generation, this says nothing about termination.
 `sign_mu_44_returns` through `sign_mu_87_returns` assume bounds only for
-`ExpandA`: whenever `sign_internal` returns `Ok`, some bounds with the same
-`ExpandA` bound make `signMu` return its signature. An attempt whose
-`SampleInBall` finishes within no bound does not return (`attempt_diverges`),
-and `SampleInBall` returns the same within any larger bound, so one bound
-serves every attempt the loop ran. Beneath them,
+`ExpandA` and state the loop at rind's own limit, `signAttempts`, the
+`65535 / ℓ` attempts `κ`'s 16 bits allow (`SignsOrRejects`): whenever
+`sign_internal` returns `Ok`, some `SampleInBall` bound makes `signMu`, with
+that many attempts, return its signature, and otherwise it returns `Fault`
+and some bound makes every one of those attempts reject (`signMuRejects`). An
+attempt whose `SampleInBall` finishes within no bound does not return
+(`attempt_diverges`), and `SampleInBall` returns the same within any larger
+bound, so one bound serves every attempt the loop ran. Beneath them,
 `MlDsaSign.lean` proves one iteration of the signing loop: `w` row by row,
 `Decompose`, `w1Encode`, and `c̃`; `z = y + c s₁` and its norm check;
 `w₀ - c s₂` and its check, which `Rind/MlDsaSigning.lean` shows are
@@ -985,10 +999,11 @@ FIPS 204's hedged `ML-DSA.Sign` (Algorithm 2). It refuses a context over 255
 bytes, then a failed draw of `rnd` from the system random source, and
 otherwise returns `signInternal` of the formatted message and `rnd`. The draw
 is a hypothesis, and `IsSign` is the hand model of the `params!` macro's
-`sign`. `sign_44_returns`, `sign_65_returns`, and `sign_87_returns` show that
-whenever `KeyPair::sign` returns a signature, the draw succeeded, the context
-formats to `M′`, and some bounds make `signInternal` of `M′` and `rnd` return
-it, for a key pair whose `ExpandA` finishes within the bounds it holds `Signs`
+`sign`. `sign_44_returns`, `sign_65_returns`, and `sign_87_returns` show
+that whenever `KeyPair::sign` returns, it refused as above, returned a
+signature that `signInternal` of the formatted message `M′` and `rnd` returns
+at rind's attempt limit within some `SampleInBall` bound, or returned `Fault`
+where every attempt rejects within one (`SignReturns`), for a key pair whose `ExpandA` finishes within the bounds it holds `Signs`
 for, as one from `from_seed` or `generate` does (`keyGen_expandA`), and one
 `from_secret_key` loads (`from_secret_key_*_returns`).
 
