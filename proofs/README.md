@@ -2417,6 +2417,17 @@ the randomness they draw. Ed25519-SHA512's `PublicKey::verify` is RFC 8032's
 verification, by which section 6.1 has this suite's signatures verified, on
 CPUs without AVX-512 IFMA or AVX-IFMA (`NoCurveIfma`, `NoAvxIfma`). On x86_64,
 the ristretto255 suite takes `MsmRuns`, and the Ed25519 suite also `MulAvx2`.
+The wire decoders, `PublicKey::new`, `VssCommitment::new`,
+`Commitments::new`, and `SignatureShare::new`, are proven over
+`FrostGroup.lean`'s `DecodeLawful`, the part of `Lawful` that decoding needs,
+and `SigningShare::from_scalar` over `VssLawful`, which adds what Appendix
+C.2's `vss_verify` needs, so none of them takes a hashing hypothesis
+(`Sha256Blocks`, `RunsSha512`). The decoders take `Runs`, ristretto255's also
+that the entry is held, and on x86_64 Ed25519's also `MulAvx2`, since its
+decoder checks a point's order by multiplying it; on x86_64 `from_scalar`
+also takes `MsmRuns` for ristretto255 and Ed25519, whose VSS check sums the
+commitment's terms. Dropping a premise is a statement about the proof, not a
+run on a CPU without those extensions.
 [RFC 9591](https://www.rfc-editor.org/rfc/rfc9591)
 
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
