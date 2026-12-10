@@ -123,12 +123,18 @@ jobs:
         env:
           JOBS: ${{ inputs.jobs }}
 
-  # Checks the bytes, which nothing caches, on every run: a release relies on
-  # them as on the proofs (sh/release-proved.sh). That includes regenerating
-  # the HOL Light-generated Lean axioms, whose statement program a hosted
-  # runner, having no artifact cache, compiles and runs cold each time: the
-  # whole step takes about 28 minutes on ubuntu-24.04. No job needs this one,
-  # so that time delays none of the proofs.
+  # Checks the bytes on every run: a release relies on them as on the proofs
+  # (sh/release-proved.sh). That includes comparing the committed Lean axioms
+  # with those generated from HOL Light theorems' statements, whose printing
+  # program took 28 to 48 minutes to compile and run on ubuntu-24.04. A push
+  # to main restores main's newest statements entry, which `admin/prove`
+  # uses only if its content key matches; every comparison runs either way.
+  # The nightly and dispatched runs restore nothing, so they print the
+  # statements afresh, and on main save them, as does a push that missed.
+  # Each save takes a key of its own, the content key and the run's ID, so
+  # while the nightly passes the newest entry is at most a day old, well
+  # within `admin/prove`'s 14-day eviction of the files it restores. No job
+  # needs this one, so it delays none of the proofs.
   bytes:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
@@ -141,8 +147,47 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      # Never an exact hit, so the newest entry with the prefix comes back.
+      - name: Restore the HOL Light statements
+        id: restore
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/rind/translations/hol-axioms-*.tar.gz
+          key: hol-axioms-restore-${{ github.run_id }}
+          restore-keys: hol-axioms-
+
       - name: Bytes
         run: nix develop .#hol-light --command admin/prove bytes
+
+      # Keeps only this run's entry, so a save never carries a stale one, and
+      # names a key only on main, for a run that printed the statements: one
+      # that missed, or whose restored entry `admin/prove` evicted as stale.
+      # A run whose later comparison failed still saves what it printed,
+      # since the entry depends only on its content key.
+      - name: Statements key
+        id: statements
+        if: ${{ success() || (failure() && hashFiles('.tmp/prove/hol-axioms/printed') != '') }}
+        env:
+          MAIN: ${{ github.ref == 'refs/heads/main' }}
+        run: |
+          key=$(<.tmp/prove/keys/hol-axioms)
+          entry=~/.cache/rind/translations/$key.tar.gz
+          if [[ ! -f $entry ]]; then
+            echo "::error::admin/prove wrote no $entry"
+            exit 1
+          fi
+          find ~/.cache/rind/translations -name 'hol-axioms-*.tar.gz' ! -path "$entry" -delete
+          if [[ $MAIN == true && -f .tmp/prove/hol-axioms/printed ]]; then
+            echo "key=$key-$GITHUB_RUN_ID" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Save the HOL Light statements
+        if: ${{ !cancelled() && steps.statements.outputs.key != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/rind/translations/hol-axioms-*.tar.gz
+          key: ${{ steps.statements.outputs.key }}
 
   # On a push to main, computes the key of each cached HOL Light check,
   # looking each up without downloading anything. The jobs below skip a check

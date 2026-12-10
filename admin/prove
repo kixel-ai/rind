@@ -1721,7 +1721,9 @@ routine_layout() {
 # printing program with every file it loads inlined, rind's fork of
 # s2n-bignum, whose sources the objects it reads assemble from, and the dev
 # shell, which holds HOL Light and the assembler; the comparison runs on a
-# cache hit too, so an edit to a generated file alone still fails.
+# cache hit too, so an edit to a generated file alone still fails. The key
+# goes to `$out/keys/hol-axioms`, which the prove workflow's `bytes` job reads
+# to save the entry on hosted runners, which have no artifact cache.
 hol_axioms() {
     local dir=$out/hol-axioms root=$PWD system key
     # The generator cites upstream's proof files, so the fork may change only
@@ -1740,6 +1742,8 @@ hol_axioms() {
         files_hash thirdparty/s2n-bignum
         rooted_hash "$dir/axioms-inlined.ml"
     } | sha256sum | cut -d' ' -f1)
+    mkdir -p "$out/keys"
+    echo "$key" >"$out/keys/hol-axioms"
     cached "$key" "$dir/statements" hol_axioms_print "$dir" || return
     admin/hol-axioms check "$dir/statements/statements.json" "$dir/lean"
     admin/test-hol-axioms "$dir/statements/statements.json"
@@ -1761,6 +1765,8 @@ hol_axioms_print() {
     hol_light_compile "$dir" axioms || return
     (cd "$dir" && ./axioms.native >axioms.log 2>&1) || { tail -40 "$dir/axioms.log" >&2; return 1; }
     mv "$dir/statements.json" "$dir/statements/"
+    # Tells the prove workflow this run printed them, so it saves them.
+    touch "$dir/printed"
 }
 
 # Each routine rind imports with a published proof, against the object code
