@@ -178,6 +178,7 @@ jobs:
             admin/prove key hol-light aarch64
             admin/prove key hol-light x86_64
             admin/prove key hol-light armv7'
+          find .tmp/prove/hol-light -maxdepth 2 -type f -path '*-units/*' -o -maxdepth 2 -type f -path '*/armv7/*' | LC_ALL=C sort | xargs sha256sum
           for check in hol-light-aarch64 hol-light-x86_64 hol-light-armv7; do
             key=$(<".tmp/prove/keys/$check")
             echo "$check=$key" >>"$GITHUB_OUTPUT"

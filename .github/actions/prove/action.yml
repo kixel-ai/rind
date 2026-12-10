@@ -65,6 +65,11 @@ runs:
           exit 1
         fi
 
+    - name: Debug key inputs
+      if: always() && startsWith(inputs.check, 'hol-light ')
+      shell: bash
+      run: find .tmp/prove/hol-light -maxdepth 2 -type f -path '*-units/*' -o -maxdepth 2 -type f -path '*/armv7/*' -o -maxdepth 2 -type f -path '*/x86_64/*' -o -maxdepth 2 -type f -path '*/aarch64/*' | LC_ALL=C sort | xargs sha256sum
+
     # The key of what this job checked, rather than the input, so an entry
     # names the inputs that passed.
     - name: Passed
