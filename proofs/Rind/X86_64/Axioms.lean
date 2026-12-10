@@ -7111,6 +7111,31 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_44
 
+/-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_44_returns
+
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -7135,6 +7160,31 @@ change to the trust base.
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_65
+
+/-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_65_returns
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_87' depends on axioms: [propext,
  Classical.choice,
@@ -7161,6 +7211,31 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_87
 
+/-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_87_returns
+
 /-- info: 'rind.x86_64.MlDsaApi.verify_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -7185,6 +7260,31 @@ change to the trust base.
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_44
+
+/-- info: 'rind.x86_64.MlDsaApi.verify_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_44_returns
 
 /-- info: 'rind.x86_64.MlDsaApi.verify_65' depends on axioms: [propext,
  Classical.choice,
@@ -7211,6 +7311,31 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlDsaApi.verify_65
 
+/-- info: 'rind.x86_64.MlDsaApi.verify_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_65_returns
+
 /-- info: 'rind.x86_64.MlDsaApi.verify_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -7235,6 +7360,31 @@ change to the trust base.
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_87
+
+/-- info: 'rind.x86_64.MlDsaApi.verify_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_87_returns
 
 /-- info: 'rind.x86_64.MlDsaApi.new_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
 #guard_msgs in
