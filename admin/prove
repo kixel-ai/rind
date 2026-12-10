@@ -1751,6 +1751,8 @@ hol_axioms_print() {
     hol_light_compile "$dir" axioms || return
     (cd "$dir" && ./axioms.native >axioms.log 2>&1) || { tail -40 "$dir/axioms.log" >&2; return 1; }
     mv "$dir/statements.json" "$dir/statements/"
+    # Tells the prove workflow this run printed them, so it saves them.
+    touch "$dir/printed"
 }
 
 # Each routine rind imports with a published proof, against the object code

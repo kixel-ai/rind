@@ -159,12 +159,15 @@ jobs:
         run: nix develop .#hol-light --command admin/prove bytes
 
       # Keeps only this run's entry, so a save never carries a stale one, and
-      # names a key only on main, for a run that printed the statements.
+      # names a key only on main, for a run that printed the statements: one
+      # that missed, or whose restored entry `admin/prove` evicted as stale.
+      # A run whose later comparison failed still saves what it printed,
+      # since the entry depends only on its content key.
       - name: Statements key
         id: statements
+        if: ${{ success() || (failure() && hashFiles('.tmp/prove/hol-axioms/printed') != '') }}
         env:
           MAIN: ${{ github.ref == 'refs/heads/main' }}
-          RESTORED: ${{ steps.restore.outputs.cache-matched-key }}
         run: |
           key=$(<.tmp/prove/keys/hol-axioms)
           entry=~/.cache/rind/translations/$key.tar.gz
@@ -173,12 +176,12 @@ jobs:
             exit 1
           fi
           find ~/.cache/rind/translations -name 'hol-axioms-*.tar.gz' ! -path "$entry" -delete
-          if [[ $MAIN == true && $RESTORED != "$key-"* ]]; then
+          if [[ $MAIN == true && -f .tmp/prove/hol-axioms/printed ]]; then
             echo "key=$key-$GITHUB_RUN_ID" >>"$GITHUB_OUTPUT"
           fi
 
       - name: Save the HOL Light statements
-        if: steps.statements.outputs.key != ''
+        if: ${{ !cancelled() && steps.statements.outputs.key != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/rind/translations/hol-axioms-*.tar.gz
