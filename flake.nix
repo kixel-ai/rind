@@ -378,7 +378,7 @@
           # tag with rind's Windows patches, built by that fork's `rind-windows`
           # workflow, as UPSTREAM.md's "Charon and Aeneas" describes. This is its
           # `aeneas-windows-x86_64.tar.gz`'s hash.
-          aeneas-windows-hash = "sha256-/Br1bkx4xbyf6aNkT3bYSPZbUus+7L8o9YT2XHI3GG4=";
+          aeneas-windows-hash = "sha256-IGXpf/A/CErFTVMkibvo13hcUa5YvRSy31eYLqsW490=";
           # `target` is the release asset's `aeneas-<target>.tar.gz`.
           aeneas-tarball = {
             x86_64-linux = {
@@ -520,7 +520,7 @@
           # to the code those proofs are about.
           aeneas-dalek-release = "nightly-2026.11.10-0d21a9e";
           # Windows' build of it, as `aeneas-windows-hash` describes.
-          aeneas-dalek-windows-hash = "sha256-60DX8r0iRwNqgHVNH7aRjmlb3lZaNhhqgHH62kiMBRk=";
+          aeneas-dalek-windows-hash = "sha256-bXBc3k0ncmUqzKWhLdVN51s0zXyMClP1Ix57H3SLn4U=";
           rust-charon-dalek = mk-rust-charon "2026-09-17";
           aeneas-dalek = aeneas.overrideAttrs (old: {
             version = aeneas-dalek-release;
