@@ -24,6 +24,9 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
 
 PRs target `main`.
 
+- **Upstreams**: `kixel-ai/swole` (benchmarks) and `kixel-ai/quest`.
+- **Downstreams**: `moq-dev/moq`, `moq-dev/web-transport`, `moq-dev/kodecs`, and `kixel-ai/kixel.ai` (private) — and transitively `moq-dev/moq.pro` (private).
+
 Agents may post in the kixel-ai, kixelated, and moq-dev orgs; anywhere else, ask the maintainer first, with no standing approval.
 
 Fork or patch upstreams instead of waiting on them ([CONTRIBUTING.md](CONTRIBUTING.md#upstream)); only adapters wait. Report generic bugs upstream, but never file feature requests or pull requests to unblock rind.
