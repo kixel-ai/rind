@@ -282,6 +282,14 @@ impl IfmaCrt {
         Some(ifma)
     }
 
+    /// Whether [`IfmaCrt::crt`] takes VG's form for two 512-bit multipliers,
+    /// where it measured faster: with AVX-512 FP16, at every width, and on
+    /// Zen 5 at 2048 bits, where Zen 4 runs it slower and 3072 and 4096 bits
+    /// run both forms alike (kixel-ai/rind#1675).
+    fn takes_512(&self, token: HaveAvx512ForRsa) -> bool {
+        token.fp16() || (self.w == 16 && token.is_zen5())
+    }
+
     /// Whether VG's CRT runs for this key on this CPU.
     pub(crate) fn runs(&self) -> bool {
         self.w != 0
@@ -326,7 +334,7 @@ impl IfmaCrt {
         // private key.
         let mut lines = alloc::vec![Line([0; 8]); (16 * k + 32).div_ceil(8)];
         let scratch = &mut Line::words(&mut lines)[..16 * k + 32];
-        let f = match token.fp16() {
+        let f = match self.takes_512(token) {
             true => crt_vg512,
             false => crt_vg,
         };
@@ -445,50 +453,62 @@ mod tests {
         out
     }
 
-    // `admin/ct-sde` runs the `_ifma_` tests on Ice Lake, which lacks
-    // AVX512_FP16, and the others on Sapphire Rapids, which has it.
+    // `admin/ct-sde` runs the `_ifma_` and `_nofp16_` tests on Ice Lake,
+    // which lacks AVX512_FP16, and the others on Sapphire Rapids, which has
+    // it.
 
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_crt_ifma_2048() {
-        trace_crt(16, false);
+        trace_crt(16, false, false);
     }
 
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_crt_ifma_3072() {
-        trace_crt(24, false);
+        trace_crt(24, false, false);
     }
 
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_crt_ifma_4096() {
-        trace_crt(32, false);
+        trace_crt(32, false, false);
     }
 
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_crt_ifma512_2048() {
-        trace_crt(16, true);
+        trace_crt(16, true, true);
+    }
+
+    /// The form for two 512-bit multipliers without AVX-512 FP16, as Zen 5
+    /// takes it at 2048 bits: Ice Lake has neither, so this forces Zen 5's
+    /// dispatch.
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_crt_ifma512_nofp16_2048() {
+        super::super::cpu::force_rsa_zen5();
+        trace_crt(16, false, true);
     }
 
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_crt_ifma512_3072() {
-        trace_crt(24, true);
+        trace_crt(24, true, true);
     }
 
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_crt_ifma512_4096() {
-        trace_crt(32, true);
+        trace_crt(32, true, true);
     }
 
     /// The CRT of a key of odd `w`-word `p` and `q` with their top bits set,
     /// and `dp`, `dq`, `qinv`, and `x` below `p`, `q`, `p`, and `n`, all
     /// from the seed. The exponentiations need no primes to take their
-    /// path.
-    fn trace_crt(w: usize, fp16: bool) {
+    /// path. The SDE model has AVX-512 FP16 if `fp16`, and the CRT takes the
+    /// form for two 512-bit multipliers if `form512`.
+    fn trace_crt(w: usize, fp16: bool, form512: bool) {
         let mut rng = Rng(ct_sde::seed());
         let bits = 64 * w as u32;
         let mut prime = || {
@@ -505,6 +525,11 @@ mod tests {
         assert!(ifma.runs(), "AVX-512 IFMA");
         let token = HaveAvx512ForRsa::check().unwrap();
         assert_eq!(token.fp16(), fp16, "the SDE model takes the other routine");
+        assert_eq!(
+            ifma.takes_512(token),
+            form512,
+            "the test takes the other routine"
+        );
         let mut below_top = |bits| {
             let mut v: [u64; 2 * MAX_PRIME_WORDS] = rng.words(bits);
             // Two top bits clear, so `x < 2^(2 bits - 2) <= n`, as VG's CRT

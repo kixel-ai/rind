@@ -335,10 +335,41 @@ impl HaveAvx512ForRsa {
 
     /// Whether the CPU has AVX-512 FP16 too, as Intel's cores with two
     /// 512-bit multipliers do and AMD's Zen 4 and 5 do not: VG picks its
-    /// CRT's form for two 512-bit multipliers by it, at every width.
+    /// CRT's form for two 512-bit multipliers by it, at every width, and by
+    /// [`HaveAvx512ForRsa::is_zen5`] at 2048 bits.
     pub(crate) fn fp16(self) -> bool {
         has(AVX512FP16)
     }
+
+    /// AMD's family 1Ah (Zen 5), which, lacking AVX-512 FP16, has a 512-bit
+    /// multiplier that runs VG's CRT form for two of them faster at 2048
+    /// bits. A CPU or VM that reports no family 1Ah gets `false`, so the
+    /// other form.
+    pub(crate) fn is_zen5(self) -> bool {
+        #[cfg(test)]
+        if FORCE_RSA_ZEN5.get() {
+            return true;
+        }
+        has(FAMILY_1AH)
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// Whether [`HaveAvx512ForRsa::is_zen5`] holds on this thread whatever
+    /// the CPU's family: for `admin/ct-sde`, as no Intel SDE model reports
+    /// AMD's family 1Ah. Set only by [`force_rsa_zen5`].
+    static FORCE_RSA_ZEN5: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Makes [`HaveAvx512ForRsa::is_zen5`] hold on this thread from now on, so
+/// that a test takes Zen 5's dispatch on a CPU with AVX-512 IFMA but without
+/// family 1Ah. Which routine runs changes, but not what the CPU must have,
+/// as each runs on every CPU [`HaveAvx512ForRsa`] is for.
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+pub(crate) fn force_rsa_zen5() {
+    FORCE_RSA_ZEN5.set(true);
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's X25519 and Ed25519
