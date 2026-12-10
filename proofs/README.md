@@ -2111,7 +2111,8 @@ and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ✓ in
 crypto extension's and NEON's AES and GHASH routines also have HOL Light
 proofs of secret-independent traces, but the Rust ports of aws-lc's
 constant-time AES and integer GHASH that CPUs without NEON run have no
-constant-time proof: only `admin/ctgrind`'s no-NEON armv7 run checks them.
+constant-time proof: `admin/ctgrind`'s no-NEON armv7 run checks them, and
+`admin/ct-vartime` scans the armv7 release build.
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
