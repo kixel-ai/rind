@@ -109,7 +109,7 @@ pub(crate) fn mlkem_ntt(r: &mut MlkemPoly) {
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "as ntt_layer, and k counts the 128 / len blocks down from k, so k >= 128 / len - 1 ends at least at 0"
+    reason = "as ntt_layer, and k counts the 128 / len blocks down from k, so k >= 128 / len, and it ends at least at 0"
 )]
 fn intt_layer(r: &mut MlkemPoly, k: usize, len: usize, chunk: usize, tile: usize) {
     let mut k = k;
