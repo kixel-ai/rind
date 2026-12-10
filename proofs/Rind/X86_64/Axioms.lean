@@ -179,7 +179,7 @@ verification take the hypothesis `HasAvx2`, that the CPU has AVX2, so that
 each wrapper runs s2n-bignum's routine. Key generation rests on SHA-3's
 axioms and those routines' in `Rind.X86_64.MlDsaRoutines`, `Mcdt::enter`
 returning, and `IsSet`; its key pair API also on the entry guard returning,
-and the `Params` impl's `keygen` (`IsKeygen`), which the macro
+on `Rind.ReuseCache`'s hand model of the expansion cache, and the `Params` impl's `keygen` (`IsKeygen`), which the macro
 `Rind.X86_64.MlDsaApi` quotes writes. The random draw `KeyPair::generate`
 expands is a hypothesis, outside the functional spec. Verification rests
 also on SHA-3's axioms and on `Rind.ReuseCache`'s hand model of the key's

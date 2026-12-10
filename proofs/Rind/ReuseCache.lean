@@ -21,9 +21,11 @@ leaves its cache owning what it did when its build returns what the owner's
 does (`get_or_build_leaves_owns`, `get_or_build_now_leaves_owns`), whatever
 other threads run between its atomic steps, since every state between a
 use's exchange and its `READY` store is `building`. Every use in rind builds
-with its owner's build, so a key that owns its caches when it is made owns
-them at every use; the one store of a value built elsewhere, x86_64's checked
-P-256 encoding, has its own proof (`P256KeyKeep.key_check_keeps`).
+with its owner's build, given the key's other caches' invariant where a build
+reads one (the verifying keys' 17P..31P from their 1P..15P), so a key that
+owns its caches when it is made owns them at every use. This step is argued
+here, not proven per use; the one store of a value built elsewhere, x86_64's
+checked P-256 encoding, has its own proof (`P256KeyKeep.key_check_keeps`).
 `get_or_build_spec`, `get_or_build_dspec`, and `get_or_build_now_spec` give
 what a use returns from that alone. A theorem about a use takes `Owns` of its cache rather than
 computing with one state, which covers every interleaving.

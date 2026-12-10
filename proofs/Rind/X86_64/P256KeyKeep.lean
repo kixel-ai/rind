@@ -69,7 +69,7 @@ theorem key_check_build_eq (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d
 
 /-- Every state `is_public_key`'s store of a checked encoding leaves its key's
 cache in still owns the key's own build. -/
-theorem key_check_keeps (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d : Nat)
+theorem key_check_owns (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d : Nat)
     (hs : SigningKeyOf key d) (enc : Slice U8) (hl : enc.length = 65) (h4 : enc.val.head? = some 4#u8)
     (hq : p256Pow p256G d = some (x962Coords enc.val)) (c' : low.generic.reuse_cache.ReuseCache high.ecdsa.EncodedPoint)
     (hc' : rind.reuseCache.GetOrBuildNowLeaves
@@ -80,6 +80,17 @@ theorem key_check_keeps (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d : 
         P256C key ()) :=
   rind.reuseCache.get_or_build_now_leaves_owns _ _ _ _ _ hs.2.2.2
     (fun v hv => key_check_build_eq h hvg key d hs enc hl h4 hq v hv) hc'
+
+/-- The key `is_public_key`'s store leaves is still `SigningKeyOf` its scalar:
+the key's build reads only its private key. -/
+theorem key_check_keeps (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d : Nat)
+    (hs : SigningKeyOf key d) (enc : Slice U8) (hl : enc.length = 65) (h4 : enc.val.head? = some 4#u8)
+    (hq : p256Pow p256G d = some (x962Coords enc.val)) (c' : low.generic.reuse_cache.ReuseCache high.ecdsa.EncodedPoint)
+    (hc' : rind.reuseCache.GetOrBuildNowLeaves
+      (high.ecdsa.SigningKey.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P256C)
+      key.public_key enc c') :
+    SigningKeyOf { key with public_key := c' } d :=
+  ⟨hs.1, hs.2.1, hs.2.2.1, key_check_owns h hvg key d hs enc hl h4 hq c' hc'⟩
 
 end P256
 

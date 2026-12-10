@@ -142,7 +142,8 @@ contracts, hypotheses no axiom states. The concrete no-SHA3 API proofs
 discharge them with the ML-KEM contracts above.
 ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
 routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
-`IsSet`; its key pair API also on the entry guard returning, and the
+`IsSet`; its key pair API also on the entry guard returning, on
+`Rind.ReuseCache`'s hand model of the expansion cache, and the
 `Params` impl's `keygen` (`IsKeygen`), which the macro `Rind.Aarch64.MlDsaApi`
 quotes writes. The random draw `KeyPair::generate` expands is a hypothesis,
 outside the functional spec.

@@ -905,9 +905,10 @@ SHAKE's unbounded output, and takes as hypotheses that the CPU runs the
 SHA-3 routines (`RunsSha3`) and that `Mcdt::enter`, which sets the
 MXCSR mitigation on x86_64 and does nothing on aarch64, returns. They take a
 key whose expansion cache owns what its build returns (`Owned`), which
-`MlDsaApi.new_spec` gives the key it loads: `Rind/ReuseCache.lean`'s hand
-model of `ReuseCache` proves from that that `get_or_build` returns nothing or
-what that build returns (`kept_of_owned`, and `kept_div_of_owned` for a build
+`MlDsaApi.new_spec` and the key pair constructors give the key they make:
+from `Rind/ReuseCache.lean`'s hand model of `ReuseCache`, `MlDsaVerify.lean`
+proves that `get_or_build` returns nothing or what that build returns
+(`kept_of_owned`, and `kept_div_of_owned` for a build
 that may diverge). Beneath
 them, for any parameter set whose constants meet their hypotheses,
 `Rind/X86_64/MlDsaVerify.lean` proves
