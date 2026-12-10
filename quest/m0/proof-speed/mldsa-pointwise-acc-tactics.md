@@ -10,7 +10,7 @@ Non-goals: weakening the proven specifications (including keeping the no-disjoin
 
 Decided 2026-12-07 (maintainer, `/quest-plan`):
 
-- ✅ Place in `m0` alongside [hol-light-parallel](/quest/m0/proof-speed/hol-light-parallel.md) so full strict `prove.yml` and release-gate runs are fast even on cache misses (rejected: leaving the 60 to 76 minute single-proof floor untouched and relying only on per-proof caching).
+- ✅ Place in `m0` alongside hol-light-parallel so full strict `prove.yml` and release-gate runs are fast even on cache misses (rejected: leaving the 60 to 76 minute single-proof floor untouched and relying only on per-proof caching).
 
 Baseline (hosted `ubuntu-24.04`, [run 47957956966](https://github.com/kixel-ai/rind/actions/runs/47957956966), 2026-12-07 / `2026-12-08T00:54Z`):
 
@@ -29,5 +29,4 @@ Approach:
 
 ## Related
 
-- [hol-light-parallel](/quest/m0/proof-speed/hol-light-parallel.md) - parallelizes the proofs across cores so `l7` is the sole long pole
 - [hol-light-to-lean](/quest/m5/verified/hol-light-to-lean.md) - longer-term migration of HOL Light proofs to Lean
