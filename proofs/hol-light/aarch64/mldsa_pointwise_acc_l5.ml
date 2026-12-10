@@ -22,6 +22,7 @@
 
 needs "arm/proofs/base.ml";;
 needs "common/mlkem_mldsa.ml";;
+needs "common/mldsa_pointwise_acc.ml";;
 
 (* admin/prove writes the block's bytes, as rind's release build emits them,
    to aarch64/mldsa_pointwise_acc_l5.bin, and the definition fails unless
@@ -215,9 +216,10 @@ let MLDSA_POINTWISE_ACC_L5_CORRECT = prove
   DISCARD_MATCHING_ASSUMPTIONS [`read (memory :> bytes32 a) s = x`] THEN
 
   (* Simulate all 1703 instructions with SIMD simplification *)
-  MAP_EVERY (fun n -> ARM_STEPS_TAC MLDSA_POINTWISE_ACC_L5_EXEC [n] THEN
-                      SIMD_SIMPLIFY_TAC[arm_mldsa_pointwise_montred'])
-        (1--1703) THEN
+  MLDSA_ACC_STEPS_TAC
+    (fun n -> ARM_STEPS_TAC MLDSA_POINTWISE_ACC_L5_EXEC [n] THEN
+              SIMD_SIMPLIFY_TAC[arm_mldsa_pointwise_montred'])
+    7 106 [`a:int64`; `b:int64`] `r:int64` 1703 THEN
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
 
   (* Discard unused input memory (a, b) bytes128 reads *)
@@ -235,6 +237,7 @@ let MLDSA_POINTWISE_ACC_L5_CORRECT = prove
     CONV_RULE (SIMD_SIMPLIFY_CONV []) o
     CONV_RULE(READ_MEMORY_SPLIT_CONV 2) o
     check (can (term_match [] `read qqq s:int128 = xxx`) o concl))) THEN
+  MLDSA_ACC_TIME_TAC "split" THEN
 
   (* Expand output cases, substitute, simplify subwords *)
   CONV_TAC(TOP_DEPTH_CONV EXPAND_CASES_CONV) THEN
@@ -264,6 +267,8 @@ let MLDSA_POINTWISE_ACC_L5_CORRECT = prove
    ALL_TAC] THEN
 
   (* Prove postcondition - congruence + bounds for each coefficient *)
+  MLDSA_ACC_TIME_TAC "simplified" THEN
+
   W(fun (asl,w) ->
     let lfn = PROCESS_BOUND_ASSUMPTIONS
       (CONJUNCTS(tryfind (CONV_RULE EXPAND_CASES_CONV o snd) asl))
@@ -284,6 +289,7 @@ let MLDSA_POINTWISE_ACC_L5_CORRECT = prove
               if aconv (concl a'') bt then a'' else failwith ""
           with Failure _ -> failwith "") asl in
       MP th (CONJ (prove_bound ante_x) (prove_bound ante_y))) in
+    mldsa_acc_lap "ival_mul_thms";
     (* Extract 256 coefficient pairs from the goal conjunction *)
     let rec pair_up = function
       | a :: b :: rest -> mk_conj(a,b) :: pair_up rest
@@ -316,4 +322,5 @@ let MLDSA_POINTWISE_ACC_L5_CORRECT = prove
       if sgs <> [] then failwith ("prove_pair " ^ string_of_int idx)
       else just null_inst [] in
     let all_thms = List.map2 prove_pair (0--255) pairs in
+    mldsa_acc_lap "prove_pair";
     ACCEPT_TAC(end_itlist CONJ all_thms)));;

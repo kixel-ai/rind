@@ -154,6 +154,150 @@ def moved_split(stmts):
     stmts[("outside", "bignum_montmul_p256")]["start"] += 1
 
 
+def one_length(stmts):
+    """`m`, `x`'s length, for `n`, `y`'s, throughout `BIGNUM_EQ`, so
+    `C_ARGUMENTS [m; a; m; b]` needs the slices to be of one length."""
+    key = ("theorem", "BIGNUM_EQ_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    regs = ha.hol_list(ha.app(find(th, lambda t: ha.app(t, "C_ARGUMENTS", 2) is not None), "C_ARGUMENTS", 2)[0])
+    stmts[key] = replace(th, regs[2], regs[0])
+
+
+def short_read(stmts):
+    """`BIGNUM_EQ` reading `y` for `x`'s length, which may not be its own."""
+    key = ("theorem", "BIGNUM_EQ_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    regs = ha.hol_list(ha.app(find(th, lambda t: ha.app(t, "C_ARGUMENTS", 2) is not None), "C_ARGUMENTS", 2)[0])
+    read = find(th, lambda t: (a := ha.app(t, "bignum_from_memory", 2)) is not None and ha.app(a[0], ",", 2)[0] == regs[3])
+    stmts[key] = replace(th, read, replace(read, regs[2], regs[0]))
+
+
+def two_lengths(key):
+    """`key`'s theorem's `LENGTH l = 256` beside a `LENGTH l = 257`, which
+    no list meets."""
+
+    def mutate(stmts):
+        th = stmts[key]
+        c = find(th, lambda t: ha.length_of(t) is not None)
+        conj = find(th, lambda t: ha.is_const(t, "/\\"))
+        stmts[key] = replace(th, c, ("A", ("A", conj, c), replace(c, ("N", 256), ("N", 257))))
+
+    return mutate
+
+
+def exit_of_written_state(stmts):
+    """A core theorem whose exit reads RIP of a state it writes that RIP to,
+    which holds of every state, so it shows nowhere the block stops."""
+    key = ("theorem", "BIGNUM_MONTMUL_P256_CORRECT")
+    th = stmts[key]
+    reads = []
+    find(th, lambda t: ha.read_of(t, "RIP") is not None and reads.append(t))
+    # The postcondition's, after the precondition's entry.
+    stop = reads[-1]
+    (lhs, x) = ha.app(stop, "=", 2)
+    read, state = lhs[1], lhs[2]
+    write = ("A", ("A", ("A", ("C", "write", None), read[2]), x), state)
+    stmts[key] = replace(th, stop, ("A", ("A", stop[1][1], ("A", read, write)), x))
+
+
+def drops_result(stmts):
+    """`BIGNUM_EQ`'s postcondition without its `C_RETURN`, so it says nothing
+    of the result the wrapper returns."""
+    key = ("theorem", "BIGNUM_EQ_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    ret = find(th, lambda t: (a := ha.app(t, "=", 2)) is not None and ha.app(a[0], "C_RETURN", 1) is not None)
+    rip = find(th, lambda t: ha.read_of(t, "RIP") is not None and ha.read_of(t, "RIP")[1] == "returnaddress")
+    stmts[key] = replace(th, ret, rip)
+
+
+def wrapper_fails(body, ret, want):
+    """Whether a wrapper of `body`, returning `ret`, fails to parse with
+    `want`, from a stand-in module under a temporary root."""
+    text = ("// Transliterated from s2n-bignum's x86/generic/bignum_eq.S.\n#[inline(never)]\n"
+            f"pub(crate) fn fake(x: &[u64]) -> {ret} {{\n{body}\n}}\n")
+    root = ha.ROOT
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "rind", "src", "low", "x86_64"))
+        with open(os.path.join(tmp, "rind", "src", "low", "x86_64", "fake.rs"), "w") as f:
+            f.write(text)
+        ha.ROOT = tmp
+        try:
+            ha.Wrapper("x86_64", "rind::low::x86_64::fake::fake")
+        except ha.Untranslatable as e:
+            if want in str(e):
+                return False
+            print(f"admin/test-hol-axioms: the wrapper `{body}` failed, but with: {e}", file=sys.stderr)
+            return True
+        finally:
+            ha.ROOT = root
+    print(f"admin/test-hol-axioms: the wrapper `{body}` passed", file=sys.stderr)
+    return True
+
+
+def code_after_ret(stmts):
+    """Instructions after `bignum_montmul_p256`'s `ret`, whose block holds
+    no local subroutine to reach them."""
+    out = stmts[("outside", "bignum_montmul_p256")]
+    off, n, _ = out["epilogues"][-1][-1]
+    out["epilogues"][-1].append([off + n, *out["epilogues"][-1][0][1:]])
+
+
+def moved_exit(stmts):
+    """`bignum_add`'s instructions outside its core theorem split a byte
+    after one of its three exits."""
+    stmts[("outside", "bignum_add")]["stops"][1] += 1
+
+
+def exit_without_ret(stmts):
+    """`bignum_add`'s first exit's instructions up to the code's end without
+    its `ret`, as an exit that falls through into the code after it would be."""
+    out = stmts[("outside", "bignum_add")]
+    out["epilogues"][0] = [i for i in out["epilogues"][0] if ha.strip_comb(ha.term(i[2]))[0][1] != "RET"]
+
+
+def moves_rsp(stmts):
+    """`WORD_RECIP`'s core theorem's frame with RSP, so nothing shows the
+    block keeps the RSP its postcondition leaves unstated."""
+    key = ("theorem", "WORD_RECIP_CORRECT")
+    th = stmts[key]
+    mc = find(th, lambda t: (a := ha.app(t, "MAYCHANGE", 1)) is not None and ha.app(a[0], "CONS", 2) is not None)
+    regs = ha.app(mc, "MAYCHANGE", 1)[0]
+    reg = ha.app(regs, "CONS", 2)[0]
+    stmts[key] = replace(th, regs, ("A", ("A", regs[1][1], ("C", "RSP", reg[2])), regs))
+
+
+def short_list(stmts):
+    """`MLDSA_POLYZ_UNPACK_17`'s 576 bytes as 255 18-bit words, which hold
+    fewer bits than it reads, so the list it binds may be of no such length."""
+    key = ("theorem", "MLDSA_POLYZ_UNPACK_17_CORRECT")
+    th = stmts[key]
+    old = find(th, lambda t: (a := ha.app(t, "=", 2)) is not None and ha.app(a[0], "LENGTH", 1) is not None)
+    stmts[key] = replace(th, old, replace(old, ha.app(old, "=", 2)[1], ("N", 255)))
+
+
+REDUCE = ("theorem", "MLKEM_REDUCE_SUBROUTINE_CORRECT")
+
+
+def overaligned(stmts):
+    """`aligned 64 a` for `MLKEM_REDUCE`'s `aligned 32 a`, which `MlkemPoly`'s
+    32-byte alignment does not give."""
+    th = stmts[REDUCE]
+    old = find(th, lambda t: ha.app(t, "aligned", 2) is not None)
+    stmts[REDUCE] = replace(th, old, ("A", ("A", ha.strip_comb(old)[0], ("N", 64)), ha.app(old, "aligned", 2)[1]))
+
+
+def past_the_array(stmts):
+    """`MLKEM_REDUCE`'s precondition binding `x` to 257 elements of a
+    256-element array."""
+    th = stmts[REDUCE]
+    old = find(th, lambda t: (a := ha.app(t, "<", 2)) is not None and a[1] == ("N", 256))
+    stmts[REDUCE] = replace(th, old, ("A", old[1], ("N", 257)))
+
+
+def entry(m, name):
+    return next(e for e in m["axiom"] if e["name"] == name)
+
+
 def frees_register():
     """A block that no longer declares RCX, which the routine writes."""
     init = ha.Wrapper.__init__
@@ -228,6 +372,21 @@ CASES = [
         "reads RIP twice",
     ),
     (
+        "a free list given two lengths",
+        lambda s, m: two_lengths(("theorem", "MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT"))(s),
+        "no `l` may meet its premises",
+    ),
+    (
+        "a core theorem giving a list two lengths",
+        lambda s, m: two_lengths(("theorem", "MLDSA_POLYZ_UNPACK_17_CORRECT"))(s),
+        "gives `l` two lengths",
+    ),
+    (
+        "a core theorem exit reading RIP of another state",
+        lambda s, m: exit_of_written_state(s),
+        "entry or exit sets no RIP",
+    ),
+    (
         "a core theorem loading its code twice",
         lambda s, m: read_twice(("theorem", "BIGNUM_MONTMUL_P256_CORRECT"), lambda t: ha.app(t, "bytes_loaded", 3) is not None)(s),
         "loads bignum_montmul_p256_tmc twice",
@@ -235,13 +394,78 @@ CASES = [
     (
         "a prologue split elsewhere than the core theorem's entry",
         lambda s, m: moved_split(s),
-        "split elsewhere than its entry and exit",
+        "split elsewhere than its entry and exits",
+    ),
+    (
+        "an exit split elsewhere than the core theorem's",
+        lambda s, m: moved_exit(s),
+        "split elsewhere than its entry and exits",
+    ),
+    (
+        "an exit whose epilogue does not end with a ret",
+        lambda s, m: exit_without_ret(s),
+        "does not end with a `ret`",
+    ),
+    (
+        "a postcondition leaving RSP unstated, whose core may move it",
+        lambda s, m: moves_rsp(s),
+        "no core theorem shows the block keeps RSP",
+    ),
+    (
+        "a list length whose words hold fewer bits than the read binding it",
+        lambda s, m: short_list(s),
+        "may not hold",
     ),
     (
         "a frame that writes an input",
         lambda s, m: writes_input(s),
         "which is not a `&mut` argument's",
     ),
+    (
+        "one theorem variable for two slices' lengths",
+        lambda s, m: one_length(s),
+        "is both y's length and another argument",
+    ),
+    (
+        "a slice read for another slice's length",
+        lambda s, m: short_read(s),
+        "cannot read",
+    ),
+    (
+        "code after the epilogue's ret without a local subroutine",
+        lambda s, m: code_after_ret(s),
+        "but the block holds no local subroutine's",
+    ),
+    (
+        "a block with local subroutines and no core theorem",
+        lambda s, m: entry(m, "edwards25519_decode_spec_generated").pop("core"),
+        "only a core theorem's range can show",
+    ),
+    (
+        "an alignment the Rust type does not give",
+        lambda s, m: overaligned(s),
+        "the constant aligned",
+    ),
+    (
+        "elements read past the array",
+        lambda s, m: past_the_array(s),
+        "may reach outside a",
+    ),
+    (
+        "a postcondition that drops the wrapper's result",
+        lambda s, m: drops_result(s),
+        "returns a result the postcondition does not state",
+    ),
+]
+
+# Wrappers whose result the generator must not read: through an expression
+# outside RESULTS, through another register than the result's, and of
+# another type than the expression's.
+BLOCK = 'let ret: u64;\n    unsafe {{ core::arch::asm!("nop", inout("rdi") x.len() => _, out("{reg}") ret) }};\n    {tail}'
+WRAPPERS = [
+    (BLOCK.format(reg="rax", tail="ret == 1"), "bool", "more than its `asm!` block"),
+    (BLOCK.format(reg="rdx", tail="ret"), "u64", "writes a register back into the Rust"),
+    (BLOCK.format(reg="rax", tail="ret"), "usize", "more than its `asm!` block"),
 ]
 
 
@@ -260,6 +484,23 @@ def main():
         failed |= expect_failure("a block that does not declare a register its routine writes", stmts, base, "may change RCX")
     finally:
         ha.Wrapper.__init__ = init
+    for body, ret, want in WRAPPERS:
+        failed |= wrapper_fails(body, ret, want)
+    # A struct's array passes as its field `.0`, and a bare array never does.
+    w = object.__new__(ha.Wrapper)
+    w.path, w.structs = "fake", {"a"}
+    w.args = {"a": ("mut", "i16", 256), "b": ("mut", "i16", 256)}
+    w.inputs = {"RDI": "a.as_mut_ptr()", "RSI": "b.0.as_mut_ptr()", "RDX": "a.0.as_mut_ptr()"}
+    for reg in ("RDI", "RSI"):
+        try:
+            w.argument(reg)
+            print(f"admin/test-hol-axioms: `{w.inputs[reg]}` passed as an argument", file=sys.stderr)
+            failed = True
+        except ha.Untranslatable:
+            pass
+    if w.argument("RDX") != "a":
+        print("admin/test-hol-axioms: a struct's field `.0` did not bind its argument", file=sys.stderr)
+        failed = True
     # A statement after the `asm!` block is not read as its operands.
     try:
         ha.split_top('"nop", in("rdi") z.as_mut_ptr()); z.fill(0')
@@ -281,6 +522,18 @@ def main():
     if (ha.immediate(imm("Imm8", 248)), ha.immediate(imm("Imm8", 8)), ha.immediate(imm("Imm32", 2**32 - 16))) != (-8, 8, -16):
         print("admin/test-hol-axioms: an immediate is read without its sign", file=sys.stderr)
         failed = True
+    # A premise keeps the parentheses that stop it reaching past its `→`.
+    for h, want in (
+        ("(∀ i, i < 256 → b i)", "(∀ i, i < 256 → b i)"),
+        ("(∃ i, b i)", "(∃ i, b i)"),
+        ("(a ↔ b)", "(a ↔ b)"),
+        ("(a → b)", "(a → b)"),
+        ("(a.val.length = 4)", "a.val.length = 4"),
+        ("((a → b) ∧ c)", "(a → b) ∧ c"),
+    ):
+        if ha.premise(h) != want:
+            print(f"admin/test-hol-axioms: premise {h} rendered as {ha.premise(h)}", file=sys.stderr)
+            failed = True
     # An edit to an axiom in a committed generated file fails the comparison
     # `check` makes, which reads the files back through `committed()`.
     files = ha.generate(stmts, base)

@@ -593,7 +593,6 @@ OPERAND = re.compile(r'\b(?:out|inout|lateout|inlateout)\("(\w+)"\)')
 # its block need not declare them. `clobbers` fails once one is declared or
 # named in the block, so that this list stays exact.
 LOOSE = {
-    ("x86_64", "mlkem_unpack", "RAX"),
     ("aarch64", "bignum_demont", "X12"),
     ("aarch64", "bignum_demont", "X13"),
     ("aarch64", "bignum_demont_p384", "X11"),

@@ -63,28 +63,49 @@ let rind_axiom_theorem name th =
   rind_axiom_emit "theorem" name
     ("\"concl\":" ^ rind_axiom_term (concl (rind_axiom_expand th)));;
 
+(* `the_definitions` holds the equations `new_definition` and `define` return,
+   which for `define` differ from the kernel's: there the constant is the
+   choice `new_specification` makes, whose equation `define` then proves.
+   Several may define one constant, which HOL Light accepts only where they
+   agree, so a numeral any of them gives is the constant's value. *)
 let rind_axiom_definition name =
   let is_def th =
     try let l = fst (dest_eq (snd (strip_forall (concl th)))) in
         fst (dest_const (repeat rator l)) = name
     with Failure _ -> false in
-  match filter is_def (definitions ()) with
-  | [th] -> rind_axiom_emit "definition" name ("\"concl\":" ^ rind_axiom_term (concl th))
-  | _ -> failwith ("no single definition of " ^ name);;
+  let cs = setify (map concl (filter is_def (!the_definitions))) in
+  let numerals = filter (fun c -> is_numeral (rhs c)) cs in
+  let values = setify (map (fun c -> string_of_num (dest_numeral (rhs c))) numerals) in
+  match cs, values with
+  | [c], _ | c :: _, [_] ->
+      let c = if values = [] then c else hd numerals in
+      rind_axiom_emit "definition" name ("\"concl\":" ^ rind_axiom_term c)
+  | _ -> failwith ("no single definition of " ^ name ^ ": " ^ String.concat "; " (map string_of_term cs));;
 
-(* The offset `n` in the conjunct `read RIP s = word (pc + n)`, or 0 for
-   `word pc`, of the precondition or postcondition `cond`. *)
-let rind_axiom_rip cond =
+(* The offsets `n` of the conjunct `read RIP s = word (pc + n)`, 0 for
+   `word pc`, or of each disjunct of a conjunct that is a disjunction of them,
+   of the precondition or postcondition `cond`, about the trimmed routine of
+   `len` bytes: `n` is a numeral, `LENGTH tmc`, or `LENGTH (BUTLAST tmc)`. *)
+let rind_axiom_rips len cond =
   let _, body = dest_abs cond in
-  let is_rip c =
+  let offset t =
+    if is_numeral t then Num.int_of_num (dest_numeral t) else
+    match t with
+    | Comb(Const("LENGTH", _), Comb(Const("BUTLAST", _), _)) -> len - 1
+    | Comb(Const("LENGTH", _), _) -> len
+    | _ -> failwith ("rind_axiom_rips: " ^ string_of_term t) in
+  let rip c =
     try (match lhs c with
-         | Comb(Comb(Const("read", _), Const("RIP", _)), _) -> true
-         | _ -> false)
-    with Failure _ -> false in
-  match filter is_rip (conjuncts body) with
-  | [c] -> let a = rand (rhs c) in
-           if is_var a then 0 else Num.int_of_num (dest_numeral (rand a))
-  | _ -> failwith "rind_axiom_rip";;
+         | Comb(Comb(Const("read", _), Const("RIP", _)), _) ->
+             let a = rand (rhs c) in Some (if is_var a then 0 else offset (rand a))
+         | _ -> None)
+    with Failure _ -> None in
+  let rips c =
+    let ds = map rip (disjuncts c) in
+    if exists (fun d -> d = None) ds then None else Some (map (function Some n -> n | None -> 0) ds) in
+  match mapfilter (fun c -> match rips c with Some ns -> ns | None -> failwith "") (conjuncts body) with
+  | [ns] -> ns
+  | _ -> failwith "rind_axiom_rips";;
 
 (* The byte list `tm` split after its first `n` bytes, the first part as a
    list of concrete bytes, which fails on a relocated field among them. *)
@@ -104,20 +125,25 @@ let rind_axiom_decode off bytes =
   go off (decode_all (mk_list (bytes, `:byte`)));;
 
 (* The instructions of the trimmed routine `tmc` (the theorem defining it)
-   before and after the range of its core theorem `core`. *)
+   before the range of its core theorem `core`, and after each of its exits:
+   `admin/hol-axioms` reads each exit's up to its first `ret`. *)
 let rind_axiom_outside name tmc core =
   let body = snd (strip_forall (concl core)) in
   let body = if is_imp body then snd (dest_imp body) else body in
   let ens = snd (strip_comb body) in
   let pre = el 1 ens and post = el 2 ens in
-  let start = rind_axiom_rip pre and stop = rind_axiom_rip post in
   let bytes = rhs (snd (strip_forall (concl tmc))) in
+  let len = length (dest_list bytes) in
+  let start = match rind_axiom_rips len pre with [n] -> n | _ -> failwith "rind_axiom_outside: two entries" in
+  let stops = rind_axiom_rips len post in
   let prologue, _ = rind_axiom_split start bytes in
-  let _, tail = rind_axiom_split stop bytes in
-  let epilogue = dest_list tail in
   let insn (off, len, inst) =
     "[" ^ string_of_int off ^ "," ^ string_of_int len ^ "," ^ rind_axiom_term inst ^ "]" in
+  let epilogue stop =
+    let _, tail = rind_axiom_split stop bytes in
+    "[" ^ String.concat "," (map insn (rind_axiom_decode stop (dest_list tail))) ^ "]" in
   rind_axiom_emit "outside" name
-    ("\"start\":" ^ string_of_int start ^ ",\"stop\":" ^ string_of_int stop ^
+    ("\"start\":" ^ string_of_int start ^
+     ",\"stops\":[" ^ String.concat "," (map string_of_int stops) ^ "]" ^
      ",\"prologue\":[" ^ String.concat "," (map insn (rind_axiom_decode 0 prologue)) ^
-     "],\"epilogue\":[" ^ String.concat "," (map insn (rind_axiom_decode stop epilogue)) ^ "]");;
+     "],\"epilogues\":[" ^ String.concat "," (map epilogue stops) ^ "]");;
