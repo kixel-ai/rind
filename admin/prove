@@ -1376,7 +1376,9 @@ PY
     lake query --text "${libs[@]/%/:modules}" >"$dir/repo"
     mapfile -t modules <"$dir/roots"
     modules=("${modules[@]/#/+}")
-    lake query --json "${modules[@]/%/:transImports}" >"$dir/imports"
+    # In batches, and the replay's modules through a file, since Windows caps a
+    # command line at 32,767 characters and the modules' names take more.
+    printf '%s\n' "${modules[@]/%/:transImports}" | xargs -n 256 lake query --json >"$dir/imports"
     python3 - "$dir" >"$dir/modules" <<'PY'
 import json, sys
 d = sys.argv[1]
@@ -1385,10 +1387,9 @@ repo = set(open(f"{d}/repo").read().split())
 imported = {m for line in open(f"{d}/imports") for m in json.loads(line)}
 print(*sorted(roots | (imported & repo)), sep="\n")
 PY
-    mapfile -t modules <"$dir/modules"
     # Each of the replay's parallel chunks holds its own kernel caches: four
     # peaked at 8.7 GB, and more would not fit beside other work on a host.
-    LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean "${modules[@]}"
+    LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean "@../$out/kernel-replay/modules"
 }
 
 # Takes Lake's lock so the caller can use the executable until it releases it.

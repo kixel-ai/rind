@@ -102,8 +102,9 @@ In Git for Windows' bash, `admin/prove lean` runs itself through
 `admin/windows-shell`, which on first use installs the rest, the toolchains
 through rustup and Charon and Aeneas under `~/.cache/rind/`, as
 [TESTING.md](TESTING.md#running-the-tools) describes.
-`admin/windows-shell <command>` runs any other command, such as `lake`, with
-the same tools.
+`admin/windows-shell <command>` runs any other command with the same tools,
+such as `lake`, or `ALLOW_HOST_TOOLCHAIN=1 just check`, whose Python needs
+its `python3`.
 
 # Commits
 
