@@ -2989,7 +2989,21 @@ to_lean() {
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/$subdir/Types.lean" >"$lean/Types.normalized.lean"
     install_lean "$lean/Types.normalized.lean" "proofs/$subdir/Types.lean"
-    install_lean "$lean/$subdir/Funs.lean" "proofs/$subdir/Funs.lean"
+    # armv7's translation alone carries `IterMut`'s `Iterator` impl, which
+    # Lean refuses: its `next` is Aeneas's model, which returns a back
+    # function the trait's `next` lacks. Nothing reads the impl, as
+    # `HmacKey::new`'s loops call that model directly, so drop it, and fail
+    # if anything still names it.
+    # See UPSTREAM.md, "Aeneas emits `IterMut`'s `Iterator` impl".
+    awk '/^\/-- Trait implementation: \[core::slice::iter::\{impl core::iter::traits::iterator::Iterator<&.a mut T> for core::slice::iter::IterMut<.a, T>\}\]$/ { skip = 1 }
+        skip == 2 { skip = 0; if (!NF) next }
+        !skip { print }
+        skip == 1 && /^}$/ { skip = 2 }' "$lean/$subdir/Funs.lean" >"$lean/Funs.normalized.lean"
+    if grep -q 'IterMut\.Insts\.CoreIterTraitsIteratorIterator' "$lean/Funs.normalized.lean"; then
+        echo "admin/prove: proofs/$subdir/Funs.lean still names IterMut's Iterator impl" >&2
+        return 1
+    fi
+    install_lean "$lean/Funs.normalized.lean" "proofs/$subdir/Funs.lean"
 }
 
 # Translates `$out/<name>.llbc` into `$out/lean-<name>/<subdir>/`, a
