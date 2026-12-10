@@ -129,14 +129,16 @@ jobs:
 
   # Checks the bytes on every run: a release relies on them as on the proofs
   # (sh/release-proved.sh). That includes comparing the committed Lean axioms
-  # with those generated from HOL Light theorems' statements, whose printing
-  # program took 28 to 48 minutes to compile and run on ubuntu-24.04. A push
-  # to main restores main's newest statements entry, which `admin/prove`
-  # uses only if its content key matches; every comparison runs either way.
+  # with those generated from HOL Light theorems' statements. The x86_64
+  # printer took 28 to 48 minutes to compile and run on ubuntu-24.04.
+  # AArch64's published statements have a separate printer. The statements
+  # rind proves itself come from the snapshot its HOL Light jobs check.
+  # A push to main restores the newest archives by prefix. Each printer
+  # reuses its archive only if the content key matches. All comparisons run.
   # The nightly and dispatched runs restore nothing, so they print the
   # statements afresh, and on main save them, as does a push that missed.
-  # Each save takes a key of its own, the content key and the run's ID, so
-  # while the nightly passes the newest entry is at most a day old, well
+  # Each save takes a key built from a hash of the archive keys and the run
+  # ID. While the nightly passes the newest entry is at most a day old, well
   # within `admin/prove`'s 14-day eviction of the files it restores. No job
   # needs this one, so it delays none of the proofs.
   bytes:
@@ -164,11 +166,11 @@ jobs:
       - name: Bytes
         run: nix develop .#hol-light --command admin/prove bytes
 
-      # Keeps only this run's entry, so a save never carries a stale one, and
+      # Keeps only this run's completed archives, and
       # names a key only on main, for a run that printed the statements: one
       # that missed, or whose restored entry `admin/prove` evicted as stale.
-      # A run whose later comparison failed still saves what it printed,
-      # since the entry depends only on its content key.
+      # A run whose later printer or comparison failed still saves what it
+      # printed, since each archive depends only on its content key.
       - name: Statements key
         id: statements
         if: ${{ success() || (failure() && hashFiles('.tmp/prove/hol-axioms/printed') != '') }}

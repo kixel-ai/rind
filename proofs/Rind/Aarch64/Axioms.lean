@@ -88,7 +88,7 @@ which `Rind.Aarch64.VgSha512` restates; the generated axiom in `Rind.Aarch64.Gen
 for SHA-256 with the crypto extension, which `admin/prove lean` derives from
 `sha256_block_data_order_hw_correct`, for the theorems over every HMAC
 algorithm; rind's HOL Light proofs of its
-constant-time compares in `Rind.Aarch64.CtEqual` for HMAC's and PBKDF2's
+constant-time compares in `Rind.Aarch64.CtEqualBindings` for HMAC's and PBKDF2's
 `verify`, key wrap's `unwrap` and `unwrap_padded`, AES-GCM's open, ML-KEM-768's
 decapsulation and decapsulation key parsing, and ML-DSA's verification; for P-256's public
 key, ECDH, and ECDSA verification, pyca/verified-garbage's Lean proofs of its

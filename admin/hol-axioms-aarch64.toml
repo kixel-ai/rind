@@ -245,30 +245,6 @@ check = "rind.spec.p384RInv_spec"
 why = "HOL Light's inverse_mod is the unique inverse below P-384's odd field prime"
 
 [[vocab]]
-hol = "int_of_num"
-type = "num->int"
-lean = "({0} : Int)"
-why = "the embedding of a natural number as an integer"
-
-[[vocab]]
-hol = "int_sub"
-type = "int->int->int"
-lean = "({0} - {1})"
-why = "integer subtraction"
-
-[[vocab]]
-hol = "rem"
-type = "int->int->int"
-lean = "({0} % {1})"
-why = "HOL Light's INT_DIVISION and Lean's Int.emod give the same Euclidean remainder and return the dividend at zero"
-
-[[vocab]]
-hol = "="
-type = "int->int->bool"
-lean = "({0} = {1})"
-why = "equality of integers"
-
-[[vocab]]
 hol = "n_25519"
 type = "num"
 lean = "rind.spec.n25519"
@@ -722,7 +698,7 @@ why = "`edExprojectiveXyzw` in `Rind/Ed25519.lean` transliterates s2n-bignum's d
 [[vocab]]
 shape = "(jacobi (, ?0 p_25519))"
 type = "int"
-lean = "(jacobiSym {0} rind.spec.p25519)"
+lean = "(jacobiSym (({0} : Nat) : Int) rind.spec.p25519)"
 import = "Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol"
 why = "HOL Light's `JACOBI_PRIME` gives `jacobi (a, p)` for a prime p as 0 when p divides a, 1 when a is a square mod p, and -1 otherwise, which is Mathlib's `legendreSym p a` and so its `jacobiSym a p` (`jacobiSym_eq_legendreSym`) for the prime p_25519 (`PRIME_P25519`)"
 

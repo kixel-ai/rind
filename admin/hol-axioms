@@ -1657,10 +1657,10 @@ class Axiom:
             # Rust slices have at most isize::MAX bytes, which bounds the
             # checked multiplication by at most 16 in a 64-bit usize.
             self.hyps.insert(0, f"{amount} {'=' if op == '==' else '≤'} {right}.length")
-        self.results = lengths + results or ["True"]
         if self.wrapper.return_type == "u8":
             predicates = " ∧ ".join(f"({result})" for result in results)
-            self.results = [f"∃ {self.raw} : Nat, {self.result}.val = {self.raw} % 256 ∧ {predicates}"]
+            results = [f"∃ {self.raw} : Nat, {self.arm_output_word()}.val = {self.raw} % 256 ∧ {predicates}"]
+        self.results = lengths + results or ["True"]
 
     def arm_core_frame(self, th, insns, main=False):
         """The core covers the instructions between matched stack saves and restores."""

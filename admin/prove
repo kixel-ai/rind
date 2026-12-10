@@ -819,6 +819,7 @@ done <proofs/hol-light/objects.txt
 # holding them and writes no target key.
 hol_light() {
     local dir=$out/hol-light arches arch stems unit name members units run passed status snapshot inputs
+    local -A snapshot_units
     hold hol-light
     hold scratch
     rm -rf "$dir"
@@ -832,6 +833,7 @@ hol_light() {
     release scratch
     for arch in $arches; do
         snapshot=()
+        snapshot_units=()
         if [[ -f proofs/hol-light/$arch/statements.json ]]; then
             snapshot=(proofs/hol-light/"$arch"/statements.json admin/hol-axioms)
         fi
@@ -846,6 +848,7 @@ hol_light() {
             for name in "${members[@]}"; do
                 if [[ -f $dir/generated/$arch/$name.ml ]]; then
                     inputs=("${snapshot[@]}")
+                    snapshot_units[$unit]=1
                     break
                 fi
             done
@@ -900,9 +903,14 @@ hol_light() {
         passed=()
         for unit in "${run[@]}"; do
             if [[ -f $dir/$arch-batch/logs/$unit.log ]]; then
-                passed+=("$unit")
+                if [[ ${snapshot_units[$unit]:-} ]]; then
+                    passed+=("$unit")
+                else
+                    hol_light_passed "$arch" "$unit"
+                fi
             fi
         done
+        # Only units that emit statements depend on the snapshot comparison.
         admin/hol-axioms rind-snapshot "$dir" "$arch" "${passed[@]}" || return
         for unit in "${passed[@]}"; do
             hol_light_passed "$arch" "$unit"
@@ -2100,8 +2108,8 @@ hol_axioms() {
             files_hash thirdparty/s2n-bignum
             rooted_hash "$dir/$name-inlined.ml"
         } | sha256sum | cut -d' ' -f1)
-        echo "$key" >>"$out/keys/hol-axioms"
         cached "$key" "$dir/$name-statements" hol_axioms_print "$dir" "$name" || return
+        echo "$key" >>"$out/keys/hol-axioms"
         cat "$dir/$name-statements/statements.json" >>"$dir/all-statements.json"
     done
     admin/hol-axioms check "$dir/all-statements.json" "$dir/lean"
@@ -2111,7 +2119,7 @@ hol_axioms() {
 # Assembles each s2n-bignum object `$1/axioms-inlined.ml` reads from its
 # source, as s2n-bignum's Makefile does, `.obj` with Windows's ABI, so
 # `define_assert_from_elf` checks the bytes its proof lists, then compiles and
-# runs the program, which writes `statements.json` into `$1/statements`.
+# runs the program and puts its `statements.json` in its cache directory.
 hol_axioms_print() {
     local dir=$1 name=$2 obj abi
     for obj in $(grep -oE '"(x86|arm)/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do

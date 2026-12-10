@@ -4636,6 +4636,13 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   it, whose alignment drops an `aligned n p` antecedent where `n` divides
   it and `p`'s offset. Each argument goes in its System V register, every
   output operand's destination `_` but the result's `ret`.
+  AArch64 uses the AAPCS64 registers and reads the output from the register
+  assigned to the result. It recognizes conversions to `u8` or `usize`
+  and comparisons of the word to zero. It also recognizes the compare
+  wrappers' minimum length and the two little-endian limbs of a
+  `u128::from_ne_bytes` operand. Leading assertions about slice lengths
+  become hypotheses of the opaque AArch64 wrapper until the checking
+  wrappers are translated.
   A variable bound in two roles (entry, stack pointer, return address,
   argument, table, or value) fails, as does a second read of RIP or RSP, and
   anything else.

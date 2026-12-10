@@ -90,7 +90,7 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_sub_p25519_spec_generated (z x y : Std.Array U64 4#usize) :
     low.aarch64.bignum_sub_p25519.bignum_sub_p25519 z x y ⦃ r =>
-      (((rind.spec.wordsNat x.val) < rind.spec.p25519) ∧ ((rind.spec.wordsNat y.val) < rind.spec.p25519)) → (((rind.spec.wordsNat r.val) : Int) = ((((rind.spec.wordsNat x.val) : Int) - ((rind.spec.wordsNat y.val) : Int)) % (rind.spec.p25519 : Int))) ⦄
+      (((rind.spec.wordsNat x.val) < rind.spec.p25519) ∧ ((rind.spec.wordsNat y.val) < rind.spec.p25519)) → ((((rind.spec.wordsNat r.val) : Nat) : Int) = (((((rind.spec.wordsNat x.val) : Nat) : Int) - (((rind.spec.wordsNat y.val) : Nat) : Int)) % ((rind.spec.p25519 : Nat) : Int))) ⦄
 
 /-- `BIGNUM_ADD_P521_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p521.ml#L65.
@@ -243,10 +243,10 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_invsqrt_p25519_spec_generated (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_invsqrt_p25519.bignum_invsqrt_p25519 z x ⦃ r =>
-      (r.1.bv.toInt = (jacobiSym (rind.spec.wordsNat x.val) rind.spec.p25519)) ∧
+      (r.1.bv.toInt = (jacobiSym (((rind.spec.wordsNat x.val) : Nat) : Int) rind.spec.p25519)) ∧
       ((rind.spec.wordsNat r.2.val) < rind.spec.p25519) ∧
       (Even (rind.spec.wordsNat r.2.val)) ∧
-      (((jacobiSym (rind.spec.wordsNat x.val) rind.spec.p25519) = (1 : Int)) → ((Nat.ModEq rind.spec.p25519) ((rind.spec.wordsNat x.val) * ((rind.spec.wordsNat r.2.val) ^ 2)) 1)) ⦄
+      (((jacobiSym (((rind.spec.wordsNat x.val) : Nat) : Int) rind.spec.p25519) = ((1 : Nat) : Int)) → ((Nat.ModEq rind.spec.p25519) ((rind.spec.wordsNat x.val) * ((rind.spec.wordsNat r.2.val) ^ 2)) 1)) ⦄
 
 /-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459, whose registers `P256_SCALARMUL_ALT_CORRECT` bounds,
@@ -325,7 +325,7 @@ axiom bignum_modsub_spec_generated (z x y m : Slice U64) :
     (rind.spec.wordsNat y.val) < (rind.spec.wordsNat m.val) →
     low.aarch64.bignum_modsub.bignum_modsub z x y m ⦃ r =>
       r.length = z.length ∧
-      (((rind.spec.wordsNat r.val) : Int) = ((((rind.spec.wordsNat x.val) : Int) - ((rind.spec.wordsNat y.val) : Int)) % ((rind.spec.wordsNat m.val) : Int))) ⦄
+      ((((rind.spec.wordsNat r.val) : Nat) : Int) = (((((rind.spec.wordsNat x.val) : Nat) : Int) - (((rind.spec.wordsNat y.val) : Nat) : Int)) % (((rind.spec.wordsNat m.val) : Nat) : Int))) ⦄
 
 /-- `BIGNUM_MODINV_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modinv.ml#L4834.
