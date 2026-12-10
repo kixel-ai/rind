@@ -12,7 +12,7 @@ open Aeneas Aeneas.Std Result rind.spec
 # HMAC's API, `high::hmac`, through the modelled dispatch
 
 `Key::new`, `sign`, `verify`, and `Context` compute RFC 2104's
-HMAC over SHA-1, SHA-256, SHA-384, and SHA-512, through the dispatch
+HMAC under each algorithm's hash (`hmacHash`), through the dispatch
 `Rind.X86_64.HmacDispatch` models, down to `Rind.X86_64.Hmac`'s proofs over
 any hash. `KeyOf` says which key a `Key` holds and `StreamOf` what a
 `Context` has been given. `admin/prove` writes the aarch64 proof from this
@@ -52,8 +52,7 @@ def hmacOf (a : high.hmac.Algorithm) (key text : List Byte) : List Byte :=
   hmac (hmacHash a) (hmacBlock a) key text
 
 /-- What HMAC under `a` needs: the entry guard passes, and the CPU runs the
-hash's routines (`Sha1Blocks` for SHA-1, `Sha256Blocks` for SHA-256, and
-`RunsSha512` for SHA-384 and SHA-512). -/
+routines of `a`'s hash. -/
 def RunsHmac (a : high.hmac.Algorithm) : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧
     match a with
