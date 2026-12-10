@@ -488,13 +488,14 @@ def ensures(th):
     return vs, ant, e[1], e[2], e[3]
 
 
-def read_of(c, component):
-    """The right side of `c` if it is `read <component> s = x`."""
+def read_of(c, component, state=None):
+    """The right side of `c` if it is `read <component> s = x`, of the state
+    `state` where given."""
     a = app(c, "=", 2)
     if a is None:
         return None
     r = app(a[0], "read", 2)
-    if r is None or not is_const(r[0], component):
+    if r is None or not is_const(r[0], component) or (state is not None and r[1] != state):
         return None
     return a[1]
 
@@ -1014,21 +1015,21 @@ class Axiom:
             x = self.to_lean(a[1], env, state, result)
             if not (x.startswith("(") and strip_parens(x) != x) and not re.fullmatch(r"[\w.']+", x):
                 x = f"({x})"
-            inner = dict(env, values={**env["values"], a[0][1]: x})
+            inner = dict(env, values={**env["values"], a[0][1]: x}, bounds=unbound(env, a[0][1]))
             # A bound on the bound term bounds its variable, for the reads indexed with it.
             if (b := self.bound(a[1], env)) is not None:
-                inner["bounds"] = {**env.get("bounds", {}), a[0][1]: b + 1}
+                inner["bounds"][a[0][1]] = b + 1
             return self.to_lean(body[0], inner, state, result)
         for q, lean in (("!", "∀"), ("?", "∃")):
             if (a := app(t, q, 1)) is not None and a[0][0] == "L":
                 v = a[0][1]
                 name = self.fresh(v[1], env)
-                inner = dict(env, values={**env["values"], v: name})
+                inner = dict(env, values={**env["values"], v: name}, bounds=unbound(env, v))
                 # `!i. i < k ==> ...` bounds `i`, for the reads its body indexes with it.
                 g = app(a[0][2], "==>", 2) if q == "!" else None
                 b = g and app(g[0], "<", 2)
                 if b and b[0] == v and numeral(b[1]) is not None:
-                    inner["bounds"] = {**env.get("bounds", {}), v: numeral(b[1])}
+                    inner["bounds"][v] = numeral(b[1])
                 return f"({lean} {name}, {self.to_lean(a[0][2], inner, state, result)})"
         for v in self.vocab:
             holes = {}
@@ -1081,14 +1082,14 @@ class Axiom:
         env = {"args": {}, "values": {}, "tables": set(), "code": ("_mc", self.mc)}
         rest = []
         for c in conjuncts(pre[2]):
-            if (x := read_of(c, "RIP")) is not None:
+            if (x := read_of(c, "RIP", pre[1])) is not None:
                 w = app(x, "word", 1)
                 if w is None or w[0][0] != "V":
                     self.fail(f"the entry `{show(c)}` is not `word pc`")
                 if "pc" in env:
                     self.fail(f"the precondition reads RIP twice: `{show(c)}`")
                 env["pc"] = w[0]
-            elif (x := read_of(c, "RSP")) is not None:
+            elif (x := read_of(c, "RSP", pre[1])) is not None:
                 if x[0] != "V":
                     self.fail(f"the stack pointer `{show(c)}` is not a variable")
                 if "stackpointer" in env:
@@ -1130,6 +1131,23 @@ class Axiom:
         bound = {env["pc"], env["stackpointer"], env["returnaddress"], *env["args"], *env.get("lens", {}),
                  *env["tables"], *env["values"], *env.get("funs", {})}
         free = [v for v in vs if v not in bound and any(occurs(v, c) for c in [*ant, *hyps, post[2]])]
+        # The theorem says nothing of a run, not even that it returns, unless
+        # some value of each meets its premises: at most one word-list read,
+        # and at most one `LENGTH` whose words hold the read's bits.
+        premises = [d for c in ant for d in expand_all(c)] + hyps
+        for v in free:
+            reads, lengths = [], []
+            for p in premises:
+                if not occurs(v, p):
+                    continue
+                if (wl := self.wordlist_read(p, vs, env, pre[1])) is not None and wl[0] == v:
+                    reads.append(wl[1])
+                elif (ln := length_of(p)) is not None and ln[0] == v:
+                    lengths.append(ln[1])
+                else:
+                    self.fail(f"`{show(p)}` may hold of no `{show(v)}`, which no argument binds")
+            if len(reads) > 1 or len(lengths) > 1 or (reads and lengths and (reads[0] is None or reads[0][0] > lengths[0] * reads[0][1])):
+                self.fail(f"no `{show(v)}` may meet its premises, and it is bound by no argument")
         for v in free:
             env["values"][v] = self.fresh(v[1], env)
         lean_hyps = ["rind.x86_64.LinuxBuild"] if self.linux else []
@@ -1148,11 +1166,11 @@ class Axiom:
             if any(occurs(v, c) for v in free):
                 quantified.append(self.to_lean(c, env, post[1], True))
                 continue
-            if (x := read_of(c, "RIP")) is not None:
+            if (x := read_of(c, "RIP", post[1])) is not None:
                 if x != env["returnaddress"]:
                     self.fail(f"`{show(c)}`: the routine ends elsewhere than its return address")
                 rip = True
-            elif (x := read_of(c, "RSP")) is not None:
+            elif (x := read_of(c, "RSP", post[1])) is not None:
                 a = app(x, "word_add", 2)
                 if not a or a[0] != env["stackpointer"] or app(a[1], "word", 1) != [("N", 8)]:
                     self.fail(f"`{show(c)}`: the routine leaves another stack pointer than its `ret` would")
@@ -1244,7 +1262,9 @@ class Axiom:
                 if v in env["args"] or env.setdefault("lens", {}).setdefault(v, name) != name:
                     self.fail(f"`{show(v)}` is both {name[1]}'s {what} and another argument, which the block need not make equal")
                 continue
-            if v in env.get("lens", {}) or env["args"].setdefault(v, name) != name:
+            if v in env.get("lens", {}):
+                self.fail(f"`{show(v)}` is both {env['lens'][v][1]}'s length or value and {name}, which the block need not make equal")
+            if env["args"].setdefault(v, name) != name:
                 self.fail(f"`{show(v)}` names both {env['args'][v]} and {name}, which the block need not make equal")
 
     # The frame.
@@ -1304,7 +1324,7 @@ class Axiom:
         for c in conjuncts(pre[2]):
             if (a := app(c, "C_ARGUMENTS", 2)) is not None:
                 self.arguments(a[0], cenv)
-            elif (x := read_of(c, "RSP")) is not None:
+            elif (x := read_of(c, "RSP", pre[1])) is not None:
                 # `word_add sp (word k)`: the variable `sp` is k bytes below the stack pointer.
                 below = 0
                 if (a := app(x, "word_add", 2)) is not None and (k := app(a[1], "word", 1)) and numeral(k[0]) is not None:
@@ -1316,26 +1336,17 @@ class Axiom:
                 bound.add(x)
                 cenv["stackpointer"] = x
                 cenv["depth"] -= below
-            elif read_of(c, "RIP") is not None:
+            elif read_of(c, "RIP", pre[1]) is not None:
                 pass
             elif (a := app(c, "=", 2)) is not None and a[1] in vs and a[1] not in bound and \
                     self.read(a[0], cenv, pre[1], False) is not None:
                 bound.add(a[1])
             elif (w := self.pointwise(c, vs, cenv, pre[1])) is not None and w[0] not in bound:
                 bound.add(w[0])
-            elif (a := app(c, "=", 2)) is not None and (n := app(a[1], "num_of_wordlist", 1)) is not None and \
-                    n[0] in vs and n[0] not in bound and self.read(a[0], cenv, pre[1], False) is not None:
-                # Every number is `num_of_wordlist` of some list of words, of
-                # any nonzero width, so this binds the list in every run, and
-                # of one of any length whose words hold as many bits as it reads.
-                bound.add(n[0])
-                r = app(a[0], "read", 2)
-                m = r and app(r[0], ":>", 2)
-                b = m and app(m[1], "bytes", 1)
-                k = b and app(b[0], ",", 2) and numeral(app(b[0], ",", 2)[1])
-                w = type_size(n[0][2][2][0][2][0]) if n[0][2][1] == "list" and n[0][2][2][0][1] == "word" else None
-                if k is not None and w:
-                    lists[n[0]] = (8 * k, w)
+            elif (wl := self.wordlist_read(c, vs, cenv, pre[1])) is not None and wl[0] not in bound:
+                bound.add(wl[0])
+                if wl[1] is not None:
+                    lists[wl[0]] = wl[1]
             elif (l := loaded(c)) is not None:
                 if l[1] == f"{self.symbol}_tmc":
                     if "pc" in cenv:
@@ -1354,12 +1365,13 @@ class Axiom:
         if (self.rips(pre, cenv), self.rips(post, cenv)) != ([outside["start"]], outside["stops"]):
             self.fail("the instructions outside the core theorem's range were split elsewhere than its entry and exits")
         self.code_args(code, cenv)
+        lengths = {}
         for c in ant:
             for d in expand_all(c):
-                # `LENGTH l = n` of a list a read binds, whose `n` words hold its bits.
-                e = app(d, "=", 2)
-                ln = e and app(e[0], "LENGTH", 1)
-                if ln and ln[0] in lists and (n := numeral(e[1])) is not None and lists[ln[0]][0] <= n * lists[ln[0]][1]:
+                # One `LENGTH l = n` of a list a read binds, whose `n` words hold its bits.
+                if (ln := length_of(d)) is not None and ln[0] in lists and lists[ln[0]][0] <= ln[1] * lists[ln[0]][1]:
+                    if lengths.setdefault(ln[0], ln[1]) != ln[1]:
+                        self.fail(f"the core theorem gives `{show(ln[0])}` two lengths, which no list has")
                     continue
                 if (not self.nonoverlapping(d, cenv, "the core theorem's ") and not self.riprel(d, cenv) and not self.aligned(d, cenv)
                         and not self.either(d, cenv)):
@@ -1367,6 +1379,24 @@ class Axiom:
         regs, _ = self.frame(frame)
         self.core_plain = "RSP" not in regs and not outside["prologue"] and all(len(e) == 1 for e in outside["epilogues"])
         return (regs - FLAGS - {"events"}) | outer
+
+    def wordlist_read(self, c, vs, env, state):
+        """`(l, (bits, width))` if `c` is `read (memory :> bytes(p,k)) s =
+        num_of_wordlist l` for a word list `l` the theorem binds: the bits
+        the read holds and the width of `l`'s words, or None for them where
+        `k` is no numeral. Every number is `num_of_wordlist` of some list of
+        words of any nonzero width, so this holds of some `l` in every run,
+        and of one of any length whose words hold as many bits as it reads."""
+        a = app(c, "=", 2)
+        n = a and app(a[1], "num_of_wordlist", 1)
+        if not n or n[0] not in vs or self.read(a[0], env, state, False) is None:
+            return None
+        r = app(a[0], "read", 2)
+        m = r and app(r[0], ":>", 2)
+        b = m and app(m[1], "bytes", 1)
+        k = b and app(b[0], ",", 2) and numeral(app(b[0], ",", 2)[1])
+        w = type_size(n[0][2][2][0][2][0]) if n[0][2][1] == "list" and n[0][2][2][0][1] == "word" else None
+        return n[0], ((8 * k, w) if k is not None and w else None)
 
     def rips(self, cond, env):
         """The offsets `n` of the core theorem's `cond`'s one conjunct `read
@@ -1377,7 +1407,7 @@ class Axiom:
         out = []
         for c in conjuncts(cond[2]):
             ds = disjuncts(c)
-            xs = [read_of(d, "RIP") for d in ds]
+            xs = [read_of(d, "RIP", cond[1]) for d in ds]
             if all(x is None for x in xs):
                 continue
             if out or any(x is None for x in xs):
@@ -1545,6 +1575,19 @@ def strip_parens(s):
         if depth == 0 and i != len(s) - 1:
             return s
     return s[1:-1]
+
+
+def length_of(c):
+    """`(l, n)` if `c` is `LENGTH l = n` for a numeral `n`."""
+    e = app(c, "=", 2)
+    ln = e and app(e[0], "LENGTH", 1)
+    n = ln and numeral(e[1])
+    return (ln[0], n) if n is not None else None
+
+
+def unbound(env, v):
+    """`env`'s index bounds less `v`'s, for a binder of `v` that shadows it."""
+    return {k: b for k, b in env.get("bounds", {}).items() if k != v}
 
 
 def premise(h):

@@ -172,6 +172,34 @@ def short_read(stmts):
     stmts[key] = replace(th, read, replace(read, regs[2], regs[0]))
 
 
+def two_lengths(key):
+    """`key`'s theorem's `LENGTH l = 256` beside a `LENGTH l = 257`, which
+    no list meets."""
+
+    def mutate(stmts):
+        th = stmts[key]
+        c = find(th, lambda t: ha.length_of(t) is not None)
+        conj = find(th, lambda t: ha.is_const(t, "/\\"))
+        stmts[key] = replace(th, c, ("A", ("A", conj, c), replace(c, ("N", 256), ("N", 257))))
+
+    return mutate
+
+
+def exit_of_written_state(stmts):
+    """A core theorem whose exit reads RIP of a state it writes that RIP to,
+    which holds of every state, so it shows nowhere the block stops."""
+    key = ("theorem", "BIGNUM_MONTMUL_P256_CORRECT")
+    th = stmts[key]
+    reads = []
+    find(th, lambda t: ha.read_of(t, "RIP") is not None and reads.append(t))
+    # The postcondition's, after the precondition's entry.
+    stop = reads[-1]
+    (lhs, x) = ha.app(stop, "=", 2)
+    read, state = lhs[1], lhs[2]
+    write = ("A", ("A", ("A", ("C", "write", None), read[2]), x), state)
+    stmts[key] = replace(th, stop, ("A", ("A", stop[1][1], ("A", read, write)), x))
+
+
 def drops_result(stmts):
     """`BIGNUM_EQ`'s postcondition without its `C_RETURN`, so it says nothing
     of the result the wrapper returns."""
@@ -342,6 +370,21 @@ CASES = [
         "a precondition reading RIP twice",
         lambda s, m: read_twice(("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT"), lambda t: ha.read_of(t, "RIP") is not None)(s),
         "reads RIP twice",
+    ),
+    (
+        "a free list given two lengths",
+        lambda s, m: two_lengths(("theorem", "MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT"))(s),
+        "no `l` may meet its premises",
+    ),
+    (
+        "a core theorem giving a list two lengths",
+        lambda s, m: two_lengths(("theorem", "MLDSA_POLYZ_UNPACK_17_CORRECT"))(s),
+        "gives `l` two lengths",
+    ),
+    (
+        "a core theorem exit reading RIP of another state",
+        lambda s, m: exit_of_written_state(s),
+        "entry or exit sets no RIP",
     ),
     (
         "a core theorem loading its code twice",

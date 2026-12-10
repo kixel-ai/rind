@@ -1360,7 +1360,7 @@ why = "`val w` is the 32-bit word `w` read as unsigned, as `BitVec.toNat` reads 
 hol = "EL"
 type = "num->((32)word)list->(32)word"
 lean = "({1}[{0}]!)"
-why = "`EL i l` is `l`'s element `i`, as `l[i]!` is where `i < LENGTH l`; beyond it HOL Light leaves `EL` unspecified (`HD []`), so no theorem depends on its value there, and the theorem holds of Lean's default"
+why = "`EL i l` is `l`'s element `i`, as `l[i]!` is where `i < LENGTH l`; beyond it `EL` is `HD` of an iterate of `TL []`, both of which HOL Light leaves unspecified, so a theorem holds whatever their values, including `TL [] = []` and `HD []` the zero word, where `EL` past the end is `l[i]!`'s default"
 
 [[vocab]]
 shape = "(MAP word_zx ?0)"
