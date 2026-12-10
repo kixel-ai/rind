@@ -8,7 +8,7 @@ Non-goals: changing any Rust; the streaming `Signer` and `Verifier`; x86_64 with
 
 ## Plan
 
-Route (maintainer, 2026-12-07, `/quest-plan`): ✅ prove that rind computes the same partial function as FIPS 204 (rejected: adding bounds to the Rust and failing past them), as [the ML-KEM quest](/quest/m1/tls-pq-proofs/mlkem-halts.md) does for `SampleNTT`.
+Route (maintainer, 2026-12-07, `/quest-plan`): ✅ prove that rind computes the same partial function as FIPS 204 (rejected: adding bounds to the Rust and failing past them), as [kixel-ai/rind#1740](https://github.com/kixel-ai/rind/pull/1740) does for `SampleNTT`.
 
 verified-garbage's FIPS 204 spec (`proofs/verified-garbage/VerifiedGarbage/Spec/MlDsa.lean`) takes `Bounds`, one per loop, and returns `none` when a loop exceeds its bound. FIPS 204's unbounded algorithm returns `x` when the bounded one returns `some x` for some bounds, and larger bounds give the same result.
 

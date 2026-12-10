@@ -417,11 +417,21 @@ impl<P: Params> DecapKey<P> {
     }
 
     /// [`Self::from_bytes`], under the caller's MXCSR mitigation.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "K is 2, 3 or 4, so 384 * K + 32 fits in usize"
+    )]
     fn from_bytes_mitigated(dk: &P::DecapKeyBytes) -> Option<Self> {
-        let key = Self::decode(dk, true);
+        let (_, rest) = dk.as_ref().split_at(P::K * 384);
+        let (ek, rest) = rest.split_at(P::K * 384 + 32);
+        let (h_ek, _) = rest.split_at(32);
         let mut h = sha3::Sha3_256Context::new();
-        h.update(key.ek_pke.bytes.as_ref());
-        (h.finish() == key.ek_pke.h_ek).then_some(key)
+        h.update(ek);
+        let expected: &[u8] = &h.finish();
+        if h_ek != expected {
+            return None;
+        }
+        Some(Self::decode(dk, true))
     }
 
     /// Parses FIPS 203's encoding `dk` of a key from outside rind: refused
@@ -842,6 +852,13 @@ impl<P: Params> Clone for Decoded<P> {
 }
 
 impl<P: Params> Decoded<P> {
+    /// `t_hat`'s `384 * K` bytes decoded, each coefficient reduced mod q.
+    fn decode_t_hat(t_hat: &[u8]) -> Coeffs<P::Vector, Ntt> {
+        let mut encoded = Encoded::<P>::filled([0; 384]);
+        encoded.as_mut().as_flattened_mut().copy_from_slice(t_hat);
+        Coeffs::<P::Vector, Ntt>::from_bytes(&encoded)
+    }
+
     /// `bytes` decoded, each coefficient reduced mod q, and its matrix
     /// sampled.
     #[expect(
@@ -854,10 +871,8 @@ impl<P: Params> Decoded<P> {
     )]
     fn new(bytes: &P::EncapKeyBytes) -> Self {
         let (t_hat, rho) = bytes.as_ref().split_at(P::K * 384);
-        let mut encoded = Encoded::<P>::filled([0; 384]);
-        encoded.as_mut().as_flattened_mut().copy_from_slice(t_hat);
         Self {
-            t_hat_coeffs: Coeffs::<P::Vector, Ntt>::from_bytes(&encoded),
+            t_hat_coeffs: Self::decode_t_hat(t_hat),
             transpose_a_hat: Coeffs::sample(rho.try_into().unwrap(), true),
         }
     }
@@ -982,7 +997,10 @@ impl<P: Params> EncapKey<P> {
         clippy::arithmetic_side_effects,
         reason = "K is 2, 3 or 4, so 384 * K fits in usize"
     )]
-    #[expect(clippy::indexing_slicing, reason = "input is 384 * K + 32 bytes")]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "input is 384 * K + 32 bytes, so rho is 32"
+    )]
     fn parse_mitigated(input: &P::EncapKeyBytes) -> Result<Self, Error> {
         // 2. (Modulus check) Perform the computation
         //
@@ -1001,12 +1019,16 @@ impl<P: Params> EncapKey<P> {
                 false => Err(KeyFormatError::MlKemModulus.into()),
             };
         }
-        let decoded = Decoded::new(input);
-        let t_hat = &input.as_ref()[..P::K * 384];
-        let encoded: Encoded<P> = decoded.t_hat_coeffs.to_bytes();
+        let (t_hat, rho) = input.as_ref().split_at(P::K * 384);
+        let t_hat_coeffs = Decoded::<P>::decode_t_hat(t_hat);
+        let encoded: Encoded<P> = t_hat_coeffs.to_bytes();
         if t_hat != encoded.as_ref().as_flattened() {
             return Err(KeyFormatError::MlKemModulus.into());
         }
+        let decoded = Decoded {
+            t_hat_coeffs,
+            transpose_a_hat: Coeffs::sample(rho.try_into().unwrap(), true),
+        };
         Ok(Self::new(input.clone(), decoded))
     }
 
