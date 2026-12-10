@@ -3072,12 +3072,16 @@ to_lean() {
     # Lean refuses: its `next` is Aeneas's model, which returns a back
     # function the trait's `next` lacks. Nothing reads the impl, as
     # `HmacKey::new`'s loops call that model directly, so drop it, and fail
-    # if anything still names it.
+    # if anything still names it, or if the filter drops more than the
+    # instance's dozen-odd lines, as when its closing brace moves.
     # See UPSTREAM.md, "Aeneas emits `IterMut`'s `Iterator` impl".
     awk '/^\/-- Trait implementation: \[core::slice::iter::\{impl core::iter::traits::iterator::Iterator<&.a mut T> for core::slice::iter::IterMut<.a, T>\}\]$/ { skip = 1 }
-        skip == 2 { skip = 0; if (!NF) next }
+        skip == 2 { skip = 0; if (!NF) { dropped++; next } }
         !skip { print }
-        skip == 1 && /^}$/ { skip = 2 }' "$lean/$subdir/Funs.lean" >"$lean/Funs.normalized.lean"
+        skip == 1 { dropped++ }
+        skip == 1 && /^}$/ { skip = 2 }
+        END { if (dropped > 20) { print "admin/prove: the IterMut filter dropped " dropped " lines" >"/dev/stderr"; exit 1 } }' \
+        "$lean/$subdir/Funs.lean" >"$lean/Funs.normalized.lean" || return 1
     if grep -q 'IterMut\.Insts\.CoreIterTraitsIteratorIterator' "$lean/Funs.normalized.lean"; then
         echo "admin/prove: proofs/$subdir/Funs.lean still names IterMut's Iterator impl" >&2
         return 1
