@@ -469,7 +469,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### release-plz does not report the uploaded crate digest
 
 - **Breaks:** `release-plz release --output json` reports versions and tags, including git-only releases, with no archive digest or results from a failed partial release.
-- **Workaround:** `sh/cargo-publish.sh` uses release-plz's `CARGO` setting to hash the public `cargo package` artifact, then checks both the crates.io index and canonical archive against that digest after publishing.
+- **Workaround:** `sh/cargo-publish.sh`, installed as release-plz's `CARGO` and first on its `PATH`, hashes the public `cargo package` artifact, then checks both the crates.io index and canonical archive against that digest after publishing. `sh/release.sh` then checks each crates.io package the JSON report names against those staged archives, and leaves a missing-attestation marker for one without, for a missing or unparseable report, or for a failed run, whose report never comes.
 - **Reported:** no; a feature request, which rind does not file (AGENTS.md).
 - **Goes when:** release-plz exposes the accepted archive and its digest at each successful publish.
 
