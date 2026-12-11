@@ -192,7 +192,7 @@ module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
     tools='cargo jq' check
 # A published crate's public API against the merge-base's: a break needs a `!`
 # mark, and an adapter's one that names it (sh/semver.sh).
-module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/semver\.sh$)' \
+module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/(adapter-versions|semver)\.sh$)' \
     tools='cargo cargo-semver-checks jq' pr
 # Each adapter's API against its upstream's, which reaches rind only through a
 # lockfile change, as read by the flake's rustdoc. rind-object-store and
@@ -246,7 +246,7 @@ module quest '^(quest/|flake\.lock$)' \
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
     tools='actionlint yq jq' check
 module shell '' \
-    tools='shellcheck' check
+    tools='shellcheck cargo jq' check
 module nix '' \
     tools='nixfmt' check fix
 
@@ -902,6 +902,7 @@ step() {
             files 'sh/*.sh'
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
+            run bash sh/test-semver.sh
             ;;
         check:nix)
             files '*.nix'

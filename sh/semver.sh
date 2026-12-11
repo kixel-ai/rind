@@ -13,6 +13,11 @@
 # to its upstream's next breaking release, which cargo-semver-checks reads
 # from the manifest, or in one marked with its name as the scope, such as
 # `fix(rind-ring)!: ...`, which restores parity the patch release owes.
+#
+# release-plz reads any `!` as breaking for every crate its commit touches, so a
+# marked branch also sets the next version of each adapter it changes by hand,
+# API break or not, or the next release PR would propose a breaking version that
+# sh/adapter-versions.sh refuses.
 set -euo pipefail
 
 usage="usage: sh/semver.sh [BASE]"
@@ -27,8 +32,9 @@ changed=$(sh/changed.sh "$base")
 
 # The crates that reach crates.io, which each sit in a directory of their name:
 # `publish = false` gives the others an empty `publish` list.
-published=$(cargo metadata --format-version 1 --no-deps --locked |
-    jq -r '.packages[] | select(.publish == null) | .name')
+metadata=$(cargo metadata --format-version 1 --no-deps --locked)
+published=$(jq -r '.packages[] | select(.publish == null) | .name' <<<"$metadata")
+adapters=$(sh/adapter-versions.sh --list)
 
 subjects=$(git log --format=%s "$base..HEAD"; printf '%s\n' "${PR_TITLE:-}")
 # A `!` whose scope names an adapter marks that adapter only.
@@ -43,6 +49,22 @@ marked() {
 }
 
 status=0
+# Unpublished adapters too: release-plz versions rind-openssl from its tags.
+if grep -qE '^[a-z]+(\([^)]*\))?!:' <<<"$subjects"; then
+    for adapter in $adapters; do
+        grep -q "^$adapter/" <<<"$changed" || continue
+        latest=$(git tag -l "$adapter-v*" --sort=-v:refname | head -n1)
+        # One never released has no version to move past.
+        [[ -n "$latest" ]] || continue
+        released=${latest#"$adapter-v"}
+        version=$(jq -r --arg p "$adapter" '.packages[] | select(.name == $p) | .version' <<<"$metadata")
+        if [[ "$released" == "$version" ||
+            "$(printf '%s\n%s\n' "$released" "$version" | sort -V | tail -n1)" != "$version" ]]; then
+            echo "semver: this branch is marked breaking and changes $adapter, but $version is not newer than its latest release $released; set its next patch version" >&2
+            status=1
+        fi
+    done
+fi
 for package in $published; do
     grep -q "^$package/" <<<"$changed" || continue
     # A crate new in this branch has no baseline to compare with.
@@ -51,21 +73,6 @@ for package in $published; do
         continue
     fi
     if marked "$package"; then
-        # release-plz proposes a breaking version for a break it finds at the
-        # released one, which sh/adapter-versions.sh refuses: a parity fix sets
-        # its patch version by hand.
-        if [[ "$package" != rind ]]; then
-            latest=$(git tag -l "$package-v*" --sort=-v:refname | head -n1)
-            version=$(cargo metadata --format-version 1 --no-deps --locked |
-                jq -r --arg p "$package" '.packages[] | select(.name == $p) | .version')
-            released=${latest#"$package-v"}
-            if [[ -n "$latest" && ("$released" == "$version" ||
-                "$(printf '%s\n%s\n' "$released" "$version" | sort -V | tail -n1)" != "$version") ]]; then
-                echo "semver: $package is marked breaking but $version is not newer than its latest release $released; set its next patch version" >&2
-                status=1
-                continue
-            fi
-        fi
         echo "semver: $package is marked breaking; skipping its check"
         continue
     fi
