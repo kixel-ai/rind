@@ -454,29 +454,27 @@ opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
     Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
     Clause0_Context Clause0_State) × (Slice Std.U8))
 
-/-! The verifying key's caches of P, ..., 15P and 17P, ..., 31P, which ECDSA
-verification's theorems take what they need of as a hypothesis. -/
+/-! `ReuseCache`, the verifying keys' caches of P, ..., 15P and 17P, ...,
+31P, the signing key's of its encoded public key, and ML-DSA's verifying
+key's of its expansion: `Rind.ReuseCache`'s quoted model. -/
 
-opaque low.generic.reuse_cache.ReuseCache.new
-  {T : Type _} (coredefaultDefaultInst : core.default.Default T) :
-  Result (low.generic.reuse_cache.ReuseCache T)
+abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
+    (coredefaultDefaultInst : core.default.Default T) :=
+  rind.reuseCache.new coredefaultDefaultInst
 
-opaque low.generic.reuse_cache.ReuseCache.get_or_build_now
-  {T : Type _} {T1 : Type _} (coremarkerCopyInst : core.marker.Copy T)
-  (coredefaultDefaultInst : core.default.Default T)
-  (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :
-  low.generic.reuse_cache.ReuseCache T → T1 → Result T
+abbrev low.generic.reuse_cache.ReuseCache.get_or_build_now {T T1 : Type}
+    (_coremarkerCopyInst : core.marker.Copy T) (_coredefaultDefaultInst : core.default.Default T)
+    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
+  rind.reuseCache.get_or_build_now coreopsfunctionFnOnceT1TupleTInst
 
-opaque low.generic.reuse_cache.ReuseCache.get_or_build
-  {T : Type _} {T1 : Type _} (coredefaultDefaultInst : core.default.Default T)
-  (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :
-  low.generic.reuse_cache.ReuseCache T → T1 → Result (Option T)
+abbrev low.generic.reuse_cache.ReuseCache.get_or_build {T T1 : Type}
+    (_coredefaultDefaultInst : core.default.Default T)
+    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
+  rind.reuseCache.get_or_build coreopsfunctionFnOnceT1TupleTInst
 
-opaque low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone
-  {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
-  (coredefaultDefaultInst : core.default.Default T) :
-  low.generic.reuse_cache.ReuseCache T → Result
-    (low.generic.reuse_cache.ReuseCache T)
+abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
+    (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
+  rind.reuseCache.clone coredefaultDefaultInst
 
 /-! The wipe a drop runs, which no theorem calls. -/
 
