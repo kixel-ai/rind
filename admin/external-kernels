@@ -99,6 +99,12 @@ def render(name):
     return ".".join(str(c) for c in name)
 
 
+def lean_name(name):
+    """The name as `leanexport` reads a root: each string component escaped,
+    so one holding a dot, as `«Dotted.T».f` does, stays one component."""
+    return ".".join(str(c) if isinstance(c, int) else f"«{c}»" for c in name)
+
+
 # A pin names an axiom as Lean prints it, relative to the file's namespaces
 # and opens, so each name it pins stands for itself under every prefix those
 # give, the root included.
@@ -413,7 +419,12 @@ class Group:
                 cur, length = [], 0
             cur.append(r)
             length += len(r) + 1
-        batches.append(cur)
+        # A group whose declarations all reach one another, such as an
+        # inductive with only its constructors and recursor, has no root,
+        # and an empty export would fail both kernels: the fallback exports
+        # those declarations by name.
+        if cur:
+            batches.append(cur)
         for k, batch in enumerate(batches):
             self.batch(modules, batch, f"{label}.{k}" if len(batches) > 1 else label, KERNELS)
 
@@ -484,7 +495,7 @@ def check_group(group, allowed, scratch):
         # Some lazily realized equation lemmas count as used by a declaration
         # the export does not hold, so no root reaches them: export those too.
         log(f"group {group.stem}: {len(missing)} declarations no root reached, such as {render(min(missing, key=str))}; exporting them as roots")
-        g.check(spec["modules"], sorted(render(m) for m in missing), "extra")
+        g.check(spec["modules"], sorted(lean_name(m) for m in missing), "extra")
         missing = want - g.declared
     # The audit reads each export before the kernels run, so a batch a
     # kernel stopped on still counts its declarations.

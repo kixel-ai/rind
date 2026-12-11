@@ -101,12 +101,25 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(checked["nanoda_bin"], [["a", "b"], ["c", "d"], ["e"]])
         self.assertEqual(sorted(checked["con-ron"]), [["a"], ["b"], ["c"], ["d"], ["e"]])
 
+    def test_no_roots_export_nothing(self):
+        g, checked = self.check([], {"nanoda_bin"})
+        self.assertEqual((g.exports, g.failures, checked), (0, [], {"nanoda_bin": [], "con-ron": []}))
+
     def test_a_single_root_at_the_limit_fails_the_group(self):
         g, checked = self.check(["a", "b"], {"nanoda_bin"}, least=1)
         self.assertEqual(checked["con-ron"], [["a", "b"]])
         self.assertEqual(checked["nanoda_bin"], [])
         self.assertEqual(len(g.failures), 2)
         self.assertTrue(all("on the single root" in f for f in g.failures))
+
+
+class NameTests(unittest.TestCase):
+    def test_a_fallback_root_reads_back_as_its_name(self):
+        # `leanexport` reads a root as a name literal, whose components
+        # `parse_name` splits the same way.
+        for name in [("Dotted.T", "f", "eq_1"), ("_private", "Rind", 0, "x"), ("a b", "match_1")]:
+            self.assertEqual(EK.parse_name(EK.lean_name(name)), name)
+        self.assertEqual(EK.lean_name(("Dotted.T", "f")), "«Dotted.T».«f»")
 
 
 if __name__ == "__main__":
