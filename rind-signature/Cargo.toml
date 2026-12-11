@@ -21,6 +21,9 @@ p384 = ["dep:p384", "dep:ecdsa"]
 p521 = ["dep:p521", "dep:ecdsa"]
 ml-dsa = ["dep:ml-dsa", "rind/ml-dsa"]
 rsa = ["dep:rsa", "dep:rind-digest", "dep:zeroize"]
+# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
+# with `rind/__ctgrind`; elsewhere its marks are no-ops.
+__ctgrind = []
 
 [dependencies]
 rind = { version = "0.5.0", path = "../rind", default-features = false }
@@ -57,33 +60,6 @@ crabgrind = { version = "0.4", default-features = false }
 
 # Tests that span the modules build only with all of them.
 [[test]]
-name = "surface"
-required-features = ["ed25519", "p256", "p384", "p521", "ml-dsa", "rsa"]
-
-[[test]]
-name = "upstream"
-required-features = ["ed25519", "p256", "p384", "p521", "ml-dsa", "rsa"]
-
-[[test]]
-name = "zeroing"
-required-features = ["ed25519", "p256", "p384", "p521", "ml-dsa", "rsa"]
-
-[[test]]
 name = "ctgrind"
-required-features = ["ed25519", "p256", "p384", "p521", "ml-dsa", "rsa"]
+required-features = ["__ctgrind", "ed25519", "p256", "p384", "p521", "ml-dsa", "rsa"]
 
-[[test]]
-name = "ed25519"
-required-features = ["ed25519"]
-
-[[test]]
-name = "ecdsa"
-required-features = ["p256", "p384", "p521"]
-
-[[test]]
-name = "ml_dsa"
-required-features = ["ml-dsa"]
-
-[[test]]
-name = "rsa"
-required-features = ["rsa"]

@@ -488,11 +488,11 @@ fn rsa_range_at_verify() {
         Some(std::fs::read(&path).unwrap_or_else(|err| panic!("{path}: {err}")))
     };
     let signers = [
-        &include_bytes!("aws-lc-rs/data/rsa_test_private_key_2048.p8")[..],
-        include_bytes!("aws-lc-rs/data/rsa_test_private_key_8192.p8"),
+        &include_bytes!("../aws-lc-rs/data/rsa_test_private_key_2048.p8")[..],
+        include_bytes!("../aws-lc-rs/data/rsa_test_private_key_8192.p8"),
     ]
     .map(|der| RsaKeyPair::from_pkcs8(der).unwrap());
-    let small = include_bytes!("aws-lc-rs/data/rsa_test_public_key_1024.x509");
+    let small = include_bytes!("../aws-lc-rs/data/rsa_test_public_key_1024.x509");
     let keys = [
         (theirs::rsa::PublicKey::from_der(small).unwrap(), None),
         (signers[0].public_key().clone(), Some(&signers[0])),

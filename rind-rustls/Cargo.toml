@@ -55,3 +55,10 @@ wasm-bindgen-test = "0.3"
 default = ["std", "tls12"]
 std = ["rustls/std"]
 tls12 = ["rustls/tls12"]
+# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
+# with `rind/__ctgrind`; elsewhere its marks are no-ops.
+__ctgrind = []
+
+[[test]]
+name = "ctgrind"
+required-features = ["__ctgrind"]

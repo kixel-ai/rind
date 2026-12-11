@@ -16,7 +16,7 @@ use rind::hmac;
 use rind::key_wrap::{AesKek, Mode};
 use rind::{ecdsa, ed25519, rsa};
 
-#[path = "../src/test/file_test.rs"]
+#[path = "../../src/test/file_test.rs"]
 mod file_test;
 
 use file_test::{Test, tests};

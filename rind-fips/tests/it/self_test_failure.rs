@@ -48,7 +48,9 @@ const SELF_TESTS: [&str; 26] = [
 /// returning how it exited and its standard error.
 fn run(trigger: &str, name: &str) -> (ExitStatus, String) {
     let output = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", trigger, "--test-threads=1", "--nocapture"])
+        .arg("--exact")
+        .arg(format!("self_test_failure::{trigger}"))
+        .args(["--test-threads=1", "--nocapture"])
         .env("RIND_FIPS_BREAK", name)
         .output()
         .unwrap();

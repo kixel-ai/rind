@@ -2,7 +2,7 @@
 
 //! Wycheproof's vectors for each algorithm rind-fips offers, through the
 //! module's C ABI and its own optimized build of rind, rather than the build
-//! `rind/tests/wycheproof.rs` checks. Each vector's expected result is
+//! `rind/tests/it/wycheproof.rs` checks. Each vector's expected result is
 //! checked directly. Where the module refuses what FIPS 140-3 does not
 //! approve, which rind takes, such as a PBKDF2 salt under 16 bytes or a
 //! 1536-bit RSA modulus, the refusal is checked instead.

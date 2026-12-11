@@ -87,6 +87,9 @@ ring-io = []
 ring-sig-verify = []
 test_logging = []
 unstable = []
+# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
+# with `rind/__ctgrind`; elsewhere its marks are no-ops.
+__ctgrind = []
 
 [dependencies]
 rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
@@ -118,3 +121,7 @@ unexpected_cfgs = { level = "warn", check-cfg = [
   # aws-lc-rs's own tests (tests/aws-lc-rs) skip their slow cases under it.
   "cfg(disable_slow_tests)",
 ] }
+
+[[test]]
+name = "ctgrind"
+required-features = ["__ctgrind"]

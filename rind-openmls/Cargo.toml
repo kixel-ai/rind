@@ -37,6 +37,9 @@ extensions-draft = [
   "openmls_memory_storage/extensions-draft",
 ]
 test-utils = ["openmls_memory_storage/test-utils"]
+# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
+# with `rind/__ctgrind`; elsewhere its marks are no-ops.
+__ctgrind = []
 
 [dependencies]
 openmls_memory_storage = "0.6"
@@ -51,3 +54,7 @@ crabgrind = { version = "0.4", default-features = false }
 openmls = { version = "0.9", features = ["test-utils"] }
 openmls_basic_credential = "0.6"
 openmls_rust_crypto = "0.6"
+
+[[test]]
+name = "ctgrind"
+required-features = ["__ctgrind"]

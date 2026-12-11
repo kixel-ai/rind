@@ -292,8 +292,8 @@ fn signing_keys_choose_aws_lc_schemes() {
 /// refuses it as rustls's provider does.
 #[test]
 fn signing_keys_refuse_a_2047_bit_rsa_modulus_as_aws_lc_does() {
-    let pkcs1 = include_bytes!("../../rind/src/high/rsa/rsa2047.der");
-    let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2047.pkcs8.der");
+    let pkcs1 = include_bytes!("../../../rind/src/high/rsa/rsa2047.der");
+    let pkcs8 = include_bytes!("../../../rind/src/high/rsa/rsa2047.pkcs8.der");
     assert!(rind::rsa::KeyPair::from_pkcs1(pkcs1).is_ok());
     assert!(rind::rsa::KeyPair::from_pkcs8(pkcs8).is_ok());
     for der in [

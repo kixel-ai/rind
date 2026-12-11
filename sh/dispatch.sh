@@ -197,7 +197,7 @@ module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/semver\.sh$)' \
 # Each adapter's API against its upstream's, which reaches rind only through a
 # lockfile change, as read by the flake's rustdoc. rind-object-store and
 # rind-rand-core have none to copy, and the RustCrypto trait adapters check
-# theirs in tests/upstream.rs (admin/adapter-api says why).
+# theirs in tests/it/upstream.rs (admin/adapter-api says why).
 module adapters '^(rind/(src/|Cargo\.toml$)|rind-(aws-lc-rs|ring|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls)/(src/|Cargo\.toml$|README\.md$)|Cargo\.lock$|flake\.(nix|lock)$|admin/adapter-api$)' \
     tools='cargo python3'
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
@@ -530,6 +530,18 @@ step() {
                 # examples, binaries that set `test = false`, such as the fuzz
                 # targets, and a library no test links.
                 run cargo build "${packages[@]}" --all-targets --locked --profile test-fast
+                # Each adapter's ctgrind test, which only its `__ctgrind`
+                # feature builds, so a change that breaks it fails here rather
+                # than in the weekly admin/ctgrind; natively its marks are
+                # no-ops. rind-fips's stays in the default build.
+                local ctgrind=() crate
+                for crate in $(cargo metadata --format-version 1 --no-deps --locked |
+                    jq -r '.packages[] | select((.features | has("__ctgrind")) and .name != "rind" and .name != "rind-fips") | .name'); do
+                    if names "$crate" "${packages[@]}"; then ctgrind+=(-p "$crate"); fi
+                done
+                if ((${#ctgrind[@]} > 0)); then
+                    run cargo nextest run "${ctgrind[@]}" --test ctgrind --features __ctgrind --locked --cargo-profile test-fast
+                fi
                 if names rind "${packages[@]}"; then
                     # rind's `zeroize` feature, whose impls the zeroing test
                     # holds to their claim: it requires `ZeroizeOnDrop` of
@@ -730,9 +742,10 @@ step() {
                 run cargo clippy -p rind --lib --locked --target wasm32-unknown-unknown \
                     --features getrandom/wasm_js -- --deny warnings
                 # The library clippy never builds rind's test binaries for
-                # wasm, whose `cctv` and `heap_scratch` carry wasm-only code
-                # in place of aws-lc; the nightly `just wasm` runs them.
-                run cargo clippy -p rind --test heap_scratch --test cctv --locked \
+                # wasm, whose `it` (its `cctv`) and `heap_scratch` carry
+                # wasm-only code in place of aws-lc; the nightly `just wasm`
+                # runs them.
+                run cargo clippy -p rind --test heap_scratch --test it --locked \
                     --target wasm32-wasip2 -- --deny warnings
             fi
             # A target with no `std` for each architecture rind has assembly

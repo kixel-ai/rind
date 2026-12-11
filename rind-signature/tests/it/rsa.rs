@@ -6,7 +6,7 @@
 use rsa::pkcs8::DecodePrivateKey;
 use signature::{MultipartSigner, MultipartVerifier, SignatureEncoding, Signer, Verifier};
 
-const KEY: &[u8] = include_bytes!("data/rsa2048.pkcs8.der");
+const KEY: &[u8] = include_bytes!("../data/rsa2048.pkcs8.der");
 
 struct Xorshift(u64);
 
@@ -284,7 +284,7 @@ fn a_key_without_precomputed_values_is_refused() {
 fn a_signing_key_under_2048_bits_is_refused() {
     use rind_signature::rsa::{pkcs1v15, pss};
     type Hash = rind_digest::sha2::Sha256;
-    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("data/rsa2047.pkcs8.der")).unwrap();
+    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("../data/rsa2047.pkcs8.der")).unwrap();
     assert!(pkcs1v15::SigningKey::<Hash>::try_new(key.clone()).is_err());
     assert!(pkcs1v15::SigningKey::<Hash>::try_from(key.clone()).is_err());
     assert!(pss::SigningKey::<Hash>::try_new(key.clone()).is_err());

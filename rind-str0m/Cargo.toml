@@ -15,6 +15,11 @@ readme = "README.md"
 crate = "str0m-aws-lc-rs"
 module = ""
 
+[features]
+# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
+# with `rind/__ctgrind`; elsewhere its marks are no-ops.
+__ctgrind = []
+
 [dependencies]
 dimpl = { version = "0.9", default-features = false }
 rcgen = { version = "0.14", default-features = false }
@@ -32,3 +37,7 @@ crabgrind = { version = "0.4", default-features = false }
 str0m-aws-lc-rs = "0.7"
 # Reads the generated certificate's serial and validity.
 x509-parser = { version = "0.18", default-features = false }
+
+[[test]]
+name = "ctgrind"
+required-features = ["__ctgrind"]

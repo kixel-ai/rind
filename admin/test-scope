@@ -81,8 +81,9 @@ def matches(entry, test):
 
 
 def binaries():
-    """The integration test targets, which Cargo finds as rind/tests/*.rs."""
-    return sorted(p.stem for p in (ROOT / "rind/tests").glob("*.rs"))
+    """The integration test targets, which Cargo finds as rind/tests/NAME.rs and rind/tests/NAME/main.rs."""
+    tests = ROOT / "rind/tests"
+    return sorted([p.stem for p in tests.glob("*.rs")] + [p.parent.name for p in tests.glob("*/main.rs")])
 
 
 def module_regex(families, names):
@@ -273,11 +274,11 @@ def check_command(packages):
 
     listed = {binary for binary, _ in every if binary != "rind"}
     for binary in sorted(set(binaries()) - set(tests)):
-        errors.append(f"rind/tests/{binary}.rs has no [tests.{binary}] table")
+        errors.append(f"rind/tests/ target {binary} has no [tests.{binary}] table")
     for binary in sorted(set(tests) - set(binaries())):
-        errors.append(f"[tests.{binary}] names no file rind/tests/{binary}.rs")
+        errors.append(f"[tests.{binary}] names no rind/tests/ target")
     if listed - set(binaries()):
-        errors.append(f"nextest lists test binaries with no rind/tests/NAME.rs: {sorted(listed - set(binaries()))}")
+        errors.append(f"nextest lists test binaries rind/tests/ has no file for: {sorted(listed - set(binaries()))}")
     for binary, name in sorted(every):
         if binary != "rind" and not any(matches(e, name) for e in tests.get(binary, {})):
             errors.append(f"{binary}::{name} is in no family and not shared; list it under [tests.{binary}]")
@@ -324,7 +325,7 @@ def check_command(packages):
             errors.append(f"{label}: the scoped run selects {binary}::{name}, which the map does not give it")
         print(f"test-scope: {label}: {len(got)} of {len(every)} tests", file=sys.stderr)
     for binary in sorted(missing):
-        errors.append(f"the shared test build omits scoped target rind/tests/{binary}.rs")
+        errors.append(f"the shared test build omits scoped rind/tests/ target {binary}")
     shared = sets.get(frozenset())
     if shared:
         print(f"test-scope: files in no family, such as {shared}, run every test", file=sys.stderr)

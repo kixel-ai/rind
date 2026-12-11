@@ -188,7 +188,7 @@ fn refusal_keeps_rinds_reason() {
 }
 
 fn rsa_pkcs8() -> PrivatePkcs8KeyDer<'static> {
-    PrivatePkcs8KeyDer::from(&include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der")[..])
+    PrivatePkcs8KeyDer::from(&include_bytes!("../../../rind/src/high/rsa/rsa2048.pkcs8.der")[..])
 }
 
 fn providers() -> [Arc<CryptoProvider>; 2] {
@@ -242,7 +242,7 @@ fn der_load_and_accessors() {
     }
 
     let pkcs1 = PrivateKeyDer::Pkcs1(rustls::pki_types::PrivatePkcs1KeyDer::from(
-        &include_bytes!("../../rind/src/high/rsa/rsa2048.der")[..],
+        &include_bytes!("../../../rind/src/high/rsa/rsa2048.der")[..],
     ));
     // As rcgen's `aws_lc_rs` backend, PKCS#1 loads, and serializes as given.
     let reference = rcgen::KeyPair::from_der_and_sign_algo(&pkcs1, &PKCS_RSA_SHA256).unwrap();

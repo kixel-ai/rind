@@ -327,9 +327,9 @@ impl KeyType {
         macro_rules! files {
             ($slug:literal) => {
                 [
-                    include_bytes!(concat!("keys/", $slug, "/ca.cert")),
-                    include_bytes!(concat!("keys/", $slug, "/end.fullchain")),
-                    include_bytes!(concat!("keys/", $slug, "/end.key")),
+                    include_bytes!(concat!("../keys/", $slug, "/ca.cert")),
+                    include_bytes!(concat!("../keys/", $slug, "/end.fullchain")),
+                    include_bytes!(concat!("../keys/", $slug, "/end.key")),
                 ]
             };
         }

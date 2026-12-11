@@ -102,7 +102,7 @@ fn rsa() {
     use rsa::pkcs8::DecodePrivateKey;
     type Hash = rind_digest::sha2::Sha256;
 
-    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("data/rsa2048.pkcs8.der")).unwrap();
+    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("../data/rsa2048.pkcs8.der")).unwrap();
     let signer = pkcs1v15::SigningKey::<Hash>::try_new(key.clone()).unwrap();
     let verifier = signer.verifying_key().clone();
     verifier.verify(b"clone", &signer.sign(b"clone")).unwrap();

@@ -258,15 +258,15 @@ fn refuses_what_rind_refuses() {
     for (what, der) in [
         (
             "SEC1 with the wrong public key",
-            &include_bytes!("../../rind/src/high/ecdsa/secp256r1.wrong-public-key.der")[..],
+            &include_bytes!("../../../rind/src/high/ecdsa/secp256r1.wrong-public-key.der")[..],
         ),
         (
             "SEC1 of the wrong version",
-            include_bytes!("../../rind/src/high/ecdsa/secp256r1.wrong-version.der"),
+            include_bytes!("../../../rind/src/high/ecdsa/secp256r1.wrong-version.der"),
         ),
         (
             "SEC1",
-            include_bytes!("../../rind/src/high/ecdsa/secp256r1.der"),
+            include_bytes!("../../../rind/src/high/ecdsa/secp256r1.der"),
         ),
     ] {
         same_result(

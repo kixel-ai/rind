@@ -32,7 +32,7 @@ fn run_with(dir: &Path) -> Output {
         None => dir.as_os_str().to_owned(),
     };
     Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "loads", "--test-threads=1"])
+        .args(["--exact", "integrity::loads", "--test-threads=1"])
         .env("LD_LIBRARY_PATH", path)
         .output()
         .unwrap()

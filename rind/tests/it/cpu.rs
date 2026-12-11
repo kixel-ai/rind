@@ -119,7 +119,7 @@ fn upper_vector_state_left_clean() {
         .clone();
     check("X25519 agree", || ours.agree(theirs.as_ref()).unwrap());
     let rsa =
-        rsa::KeyPair::from_pkcs8(include_bytes!("../src/high/rsa/rsa2048.pkcs8.der")).unwrap();
+        rsa::KeyPair::from_pkcs8(include_bytes!("../../src/high/rsa/rsa2048.pkcs8.der")).unwrap();
     check("RSA-2048 sign", || {
         rsa.sign(&rsa::sign::PKCS1_SHA256, b"message").unwrap()
     });

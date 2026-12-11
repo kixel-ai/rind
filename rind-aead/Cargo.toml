@@ -20,6 +20,9 @@ arrayvec = ["aead/arrayvec"]
 bytes = ["aead/bytes"]
 getrandom = ["aead/getrandom"]
 rand_core = ["aead/rand_core"]
+# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
+# with `rind/__ctgrind`; elsewhere its marks are no-ops.
+__ctgrind = []
 
 [dependencies]
 rind = { version = "0.5.0", path = "../rind", default-features = false }
@@ -31,3 +34,7 @@ chacha20poly1305 = "0.11"
 # Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
 # features, as `admin/ctgrind` does; otherwise they build as no-ops.
 crabgrind = { version = "0.4", default-features = false }
+
+[[test]]
+name = "ctgrind"
+required-features = ["__ctgrind"]

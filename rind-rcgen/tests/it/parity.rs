@@ -36,7 +36,7 @@ fn with_version(der: &[u8], version: u8) -> Vec<u8> {
 
 /// Every encoding of every key type a caller might hand either side.
 fn encodings() -> Vec<(&'static str, Vec<u8>)> {
-    let rsa_pkcs1 = include_bytes!("../../rind/src/high/rsa/rsa2048.der").to_vec();
+    let rsa_pkcs1 = include_bytes!("../../../rind/src/high/rsa/rsa2048.der").to_vec();
     let rsa = rind::rsa::KeyPair::from_pkcs1(&rsa_pkcs1)
         .unwrap()
         .to_pkcs8();
@@ -47,11 +47,11 @@ fn encodings() -> Vec<(&'static str, Vec<u8>)> {
         ("RSA PKCS#8 v2", with_version(rsa.as_ref(), 1)),
         (
             "RSA 2047-bit PKCS#1",
-            include_bytes!("../../rind/src/high/rsa/rsa2047.der").to_vec(),
+            include_bytes!("../../../rind/src/high/rsa/rsa2047.der").to_vec(),
         ),
         (
             "RSA 2047-bit PKCS#8",
-            include_bytes!("../../rind/src/high/rsa/rsa2047.pkcs8.der").to_vec(),
+            include_bytes!("../../../rind/src/high/rsa/rsa2047.pkcs8.der").to_vec(),
         ),
         ("Ed25519 PKCS#8 v2", ed25519.to_pkcs8().as_ref().to_vec()),
         ("Ed25519 PKCS#8 v1", ed25519.to_pkcs8v1().as_ref().to_vec()),
@@ -108,11 +108,11 @@ fn refused() -> Vec<(&'static str, Vec<u8>)> {
     vec![
         (
             "P-256 SEC1 with explicit parameters",
-            include_bytes!("data/p256-explicit.sec1.der").to_vec(),
+            include_bytes!("../data/p256-explicit.sec1.der").to_vec(),
         ),
         (
             "P-256 PKCS#8 with explicit parameters",
-            include_bytes!("data/p256-explicit.pkcs8.der").to_vec(),
+            include_bytes!("../data/p256-explicit.pkcs8.der").to_vec(),
         ),
     ]
 }
@@ -142,8 +142,8 @@ fn refuses_what_rcgen_loads() {
 /// key's own label names its encoding.
 #[test]
 fn refuses_a_2047_bit_rsa_key_as_rcgen_does() {
-    let pkcs1 = &include_bytes!("../../rind/src/high/rsa/rsa2047.der")[..];
-    let pkcs8 = &include_bytes!("../../rind/src/high/rsa/rsa2047.pkcs8.der")[..];
+    let pkcs1 = &include_bytes!("../../../rind/src/high/rsa/rsa2047.der")[..];
+    let pkcs8 = &include_bytes!("../../../rind/src/high/rsa/rsa2047.pkcs8.der")[..];
     assert!(rind::rsa::KeyPair::from_pkcs1(pkcs1).is_ok());
     assert!(rind::rsa::KeyPair::from_pkcs8(pkcs8).is_ok());
     for (der, own) in [(pkcs1, 2), (pkcs8, 0)] {

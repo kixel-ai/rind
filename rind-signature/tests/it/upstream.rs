@@ -89,7 +89,7 @@ fn rsa_signs_with_rind_digest() {
     use rsa::pkcs8::DecodePrivateKey;
     use rsa::signature::{SignatureEncoding, Signer};
 
-    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("data/rsa2048.pkcs8.der")).unwrap();
+    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("../data/rsa2048.pkcs8.der")).unwrap();
     let ours = rsa::pkcs1v15::SigningKey::<rind_digest::sha2::Sha256>::new(key.clone());
     let theirs = rsa::pkcs1v15::SigningKey::<sha2::Sha256>::new(key);
     assert_eq!(

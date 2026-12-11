@@ -521,7 +521,7 @@ fn explicit_parameters_match_aws_lc() {
 /// aws-lc reads it, for ECDH and ECDSA alike.
 #[test]
 fn openssl_explicit_p521() {
-    let der = include_bytes!("data/p521-explicit-spki.der");
+    let der = include_bytes!("../data/p521-explicit-spki.der");
     let curve = &curves()[2];
     // The key is the SPKI's BIT STRING: its last 133 bytes.
     let point = &der[der.len() - 133..];

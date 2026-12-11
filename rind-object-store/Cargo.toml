@@ -10,6 +10,11 @@ categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
 
+[features]
+# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
+# with `rind/__ctgrind`; elsewhere its marks are no-ops.
+__ctgrind = []
+
 [dependencies]
 # object_store exposes its CryptoProvider only with a cloud backend enabled;
 # gcp-base is the one that adds no dependencies beyond the shared cloud-base.
@@ -26,3 +31,7 @@ crabgrind = { version = "0.4", default-features = false }
 http = "1"
 object_store = { version = "0.14", default-features = false, features = ["aws-base", "azure-base", "gcp-base"] }
 tokio = { version = "1", features = ["macros", "rt"] }
+
+[[test]]
+name = "ctgrind"
+required-features = ["__ctgrind"]

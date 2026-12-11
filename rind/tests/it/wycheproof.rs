@@ -15,8 +15,7 @@ use rind::rsa::{self, DecryptingKey, OaepAlgorithm};
 use rind::{ecdsa, ed25519, hkdf, hmac, ml_dsa, pbkdf2};
 use serde::Deserialize;
 
-mod common;
-use common::der;
+use crate::common::der;
 
 /// The path of the Wycheproof vector file `name`, from any directory, as the
 /// iOS simulator runs the tests.

@@ -12,16 +12,16 @@ use rind_fips::{Error, digest, ecdsa, ed25519, ml_dsa, rsa};
 
 const MESSAGE: &[u8] = b"rind-fips differential test";
 
-const P256: &[u8] = include_bytes!("../../rind/src/high/ecdsa/secp256r1.pkcs8.der");
-const P384: &[u8] = include_bytes!("../../rind/src/high/ecdsa/secp384r1.pkcs8.der");
-const P521: &[u8] = include_bytes!("../../rind/src/high/ecdsa/secp521r1.pkcs8.der");
-const RSA2048: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
-const RSA2048_PKCS1: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2048.der");
-const RSA2049: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2049.pkcs8.der");
-const RSA2050: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2050.pkcs8.der");
-const RSA2047: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2047.pkcs8.der");
-const RSA2047_PUBLIC: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2047.pub.der");
-const RSA3072: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa3072.pkcs8.der");
+const P256: &[u8] = include_bytes!("../../../rind/src/high/ecdsa/secp256r1.pkcs8.der");
+const P384: &[u8] = include_bytes!("../../../rind/src/high/ecdsa/secp384r1.pkcs8.der");
+const P521: &[u8] = include_bytes!("../../../rind/src/high/ecdsa/secp521r1.pkcs8.der");
+const RSA2048: &[u8] = include_bytes!("../../../rind/src/high/rsa/rsa2048.pkcs8.der");
+const RSA2048_PKCS1: &[u8] = include_bytes!("../../../rind/src/high/rsa/rsa2048.der");
+const RSA2049: &[u8] = include_bytes!("../../../rind/src/high/rsa/rsa2049.pkcs8.der");
+const RSA2050: &[u8] = include_bytes!("../../../rind/src/high/rsa/rsa2050.pkcs8.der");
+const RSA2047: &[u8] = include_bytes!("../../../rind/src/high/rsa/rsa2047.pkcs8.der");
+const RSA2047_PUBLIC: &[u8] = include_bytes!("../../../rind/src/high/rsa/rsa2047.pub.der");
+const RSA3072: &[u8] = include_bytes!("../../../rind/src/high/rsa/rsa3072.pkcs8.der");
 
 /// Both calls failed alike, or both succeeded.
 #[track_caller]
@@ -680,9 +680,9 @@ fn rsa_key_pairs_match_rind() {
 #[test]
 fn large_rsa_keys_match_rind() {
     let keys: [&[u8]; 3] = [
-        include_bytes!("../../rind/src/high/rsa/rsa4096.pkcs8.der"),
-        include_bytes!("../../rind/src/high/rsa/rsa6144.pkcs8.der"),
-        include_bytes!("../../rind/src/high/rsa/rsa8192.pkcs8.der"),
+        include_bytes!("../../../rind/src/high/rsa/rsa4096.pkcs8.der"),
+        include_bytes!("../../../rind/src/high/rsa/rsa6144.pkcs8.der"),
+        include_bytes!("../../../rind/src/high/rsa/rsa8192.pkcs8.der"),
     ];
     for pkcs8 in keys {
         let reference = rind::rsa::KeyPair::from_pkcs8(pkcs8).unwrap();

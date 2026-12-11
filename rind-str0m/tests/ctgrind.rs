@@ -7,7 +7,7 @@
 //! certificate key on `rind-rcgen`, whose own ctgrind tests cover them.
 //!
 //! Expected outputs are fixed: aws-lc-rs computes some of them wrongly under
-//! valgrind on armv7. `tests/differential.rs` compares against it natively.
+//! valgrind on armv7. `tests/it/differential.rs` compares against it natively.
 
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};

@@ -240,7 +240,7 @@ fn rsa_public_keys_match_aws_lc_rs() {
     use ours::signature::KeyPair as _;
     use theirs::signature::KeyPair as _;
 
-    let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
+    let pkcs8 = include_bytes!("../../../rind/src/high/rsa/rsa2048.pkcs8.der");
     let key = ours::signature::RsaKeyPair::from_pkcs8(pkcs8).unwrap();
     let reference = theirs::signature::RsaKeyPair::from_pkcs8(pkcs8).unwrap();
     let (public, theirs_public) = (key.public_key(), reference.public_key());

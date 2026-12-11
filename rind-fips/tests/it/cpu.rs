@@ -26,7 +26,7 @@ fn refuses_a_cpu_without_aes() {
 
     const SIGABRT: i32 = 6;
     let output = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "refuses_a_cpu_without_aes", "--nocapture"])
+        .args(["--exact", "cpu::refuses_a_cpu_without_aes", "--nocapture"])
         .env("RIND_CPU_DISABLE_aes", "")
         .output()
         .unwrap();
