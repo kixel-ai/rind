@@ -3067,7 +3067,25 @@ to_lean() {
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/$subdir/Types.lean" >"$lean/Types.normalized.lean"
     install_lean "$lean/Types.normalized.lean" "proofs/$subdir/Types.lean"
-    install_lean "$lean/$subdir/Funs.lean" "proofs/$subdir/Funs.lean"
+    # armv7's translation alone carries `IterMut`'s `Iterator` impl, which
+    # Lean refuses: its `next` is Aeneas's model, which returns a back
+    # function the trait's `next` lacks. Nothing reads the impl, as
+    # `HmacKey::new`'s loops call that model directly, so drop it, and fail
+    # if anything still names it, or if the filter drops more than the
+    # instance's dozen-odd lines, as when its closing brace moves.
+    # See UPSTREAM.md, "Aeneas emits `IterMut`'s `Iterator` impl".
+    awk '/^\/-- Trait implementation: \[core::slice::iter::\{impl core::iter::traits::iterator::Iterator<&.a mut T> for core::slice::iter::IterMut<.a, T>\}\]$/ { skip = 1 }
+        skip == 2 { skip = 0; if (!NF) { dropped++; next } }
+        !skip { print }
+        skip == 1 { dropped++ }
+        skip == 1 && /^}$/ { skip = 2 }
+        END { if (dropped > 20) { print "admin/prove: the IterMut filter dropped " dropped " lines" >"/dev/stderr"; exit 1 } }' \
+        "$lean/$subdir/Funs.lean" >"$lean/Funs.normalized.lean" || return 1
+    if grep -q 'IterMut\.Insts\.CoreIterTraitsIteratorIterator' "$lean/Funs.normalized.lean"; then
+        echo "admin/prove: proofs/$subdir/Funs.lean still names IterMut's Iterator impl" >&2
+        return 1
+    fi
+    install_lean "$lean/Funs.normalized.lean" "proofs/$subdir/Funs.lean"
 }
 
 # Translates `$out/<name>.llbc` into `$out/lean-<name>/<subdir>/`, a
@@ -3294,7 +3312,9 @@ translated() {
 # The SHA-1 and SHA-256 digest APIs start at their `Variant` and `Hash` impls,
 # below the function-pointer dispatch. They reach their streaming contexts,
 # padding, and dispatch down to the wrappers `Rind/Armv7/Sha1Entry.lean` and
-# `Sha256Entry.lean` give contracts.
+# `Sha256Entry.lean` give contracts. HMAC starts at `HmacKey` and `Hmac`,
+# below its own function-pointer dispatch, as every target's does, and with
+# `Digest::ct_equal`, which `verify` compares tags with.
 # Operations such as the NIST curves use assembly or Rust that this
 # translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
@@ -3349,6 +3369,10 @@ extract_armv7() {
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha256}' \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha1Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::LegacySha1}' \
+        --start-from 'crate::high::hmac::HmacKey::_' \
+        --start-from 'crate::high::hmac::Hmac::_' \
+        --start-from '{impl core::clone::Clone for crate::high::hmac::Hmac<_>}' \
+        --start-from crate::high::digest::Digest::ct_equal \
         --opaque crate::high::digest::Ops \
         --opaque crate::high::digest::Algorithm \
         --opaque crate::high::digest::Digest \
@@ -4393,6 +4417,15 @@ sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
 # Keep the shared digest dispatch model's SHA-1 and SHA-256 paths and fail outside them.
 sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
+# HMAC over SHA-1 and SHA-256 is x86_64's proof with the target renamed, over
+# those two hashes' `HashSpec`s above. Its dispatch model and API proof keep
+# only the SHA-1 and SHA-256 statics, keys, and computations: armv7's
+# translation reaches no SHA-384 or SHA-512 `Hash` impl.
+sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' proofs/Rind/X86_64/Hmac.lean >proofs/Rind/Armv7/Hmac.lean
+for file in HmacDispatch HmacApi; do
+    sed '/^-- BEGIN other hashes$/,/^-- END other hashes$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean

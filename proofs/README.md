@@ -507,6 +507,15 @@ those inputs, in any worktree, restores in under a second.
   reuse. `admin/prove` derives its dispatch model from the x86_64 model whose
   Rust quotes it checks. `Rind/Armv7/Axioms.lean` checks the new theorems use
   only the existing SHA-256 assembly restatements beyond Lean's axioms.
+  HMAC over SHA-1 and SHA-256 composes both `Hash` impls' proofs: the
+  generated `Rind/Armv7/Hmac.lean`, `HmacDispatch.lean`, and `HmacApi.lean`
+  are x86_64's with the target renamed and with only the SHA-1 and SHA-256
+  statics, keys, and computations, as armv7's translation reaches no
+  SHA-384 or SHA-512 `Hash` impl. They cover `Key::new` with keys of any
+  length, `sign`, `verify`, `Context`'s updates and signing, and cloning the
+  streaming state under a `Context` on every armv7 CPU, and
+  `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1 and SHA-256
+  restatements above and, for `verify`, the constant-time compares'.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
@@ -1086,7 +1095,7 @@ two arrays it returns hold the hash values of `K₀ ⊕ ipad` and `K₀ ⊕ opad
 after one block. From these arrays and the translated Rust that builds the
 states, it proves that `HmacKey::with_key` keys HMAC as
 `HmacKey::new` does. `Rind/X86_64/Axioms.lean` pins the dependencies of the
-HMAC API theorems. Other targets get no joint pad states from
+HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 `low::generic::hmac_vg`. `admin/prove` writes their `VgHmac.lean` and
 `HmacDispatch.lean`.
 
@@ -2208,7 +2217,8 @@ and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
   and `digest::Context` over SHA-1 and SHA-256;
 - `key_new_spec`, `sign_spec`, `verify_spec`, `context_with_key_spec`,
   `context_update_spec'`, `context_sign_spec` (`Rind/X86_64/HmacApi.lean`):
-  `hmac::Key`, `sign`, `verify`, and `Context`;
+  `hmac::Key`, `sign`, `verify`, and `Context`, also on armv7 over SHA-1 and
+  SHA-256 alone (its generated `Rind/Armv7/HmacApi.lean`);
 - `kdf.salt_extract_spec`, `kdf.prk_fill_spec`, `kdf.hkdf_fill`,
   `kdf.prk_new_fill` (`Rind/X86_64/Hkdf.lean`): HKDF's extract and expand,
   and expand from a PRK loaded from bytes;
