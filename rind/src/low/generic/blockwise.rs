@@ -11,6 +11,9 @@ pub(crate) struct Blockwise<const N: usize> {
     buffer: [u8; N],
 }
 
+// All zeroes is empty: nothing used.
+impl<const N: usize> crate::low::Zeroable for Blockwise<N> {}
+
 impl<const N: usize> Blockwise<N> {
     pub(crate) const fn new() -> Self {
         Self {
@@ -70,7 +73,8 @@ impl<const N: usize> Blockwise<N> {
     #[cfg(any(
         rind_backend = "x86_64",
         all(rind_backend = "portable", target_pointer_width = "64"),
-        all(rind_backend = "aarch64", test)
+        rind_poly1305_32,
+        test
     ))]
     #[expect(
         clippy::arithmetic_side_effects,
@@ -93,7 +97,8 @@ impl<const N: usize> Blockwise<N> {
     #[cfg(any(
         rind_backend = "x86_64",
         all(rind_backend = "portable", target_pointer_width = "64"),
-        all(rind_backend = "aarch64", test)
+        rind_poly1305_32,
+        test
     ))]
     pub(crate) fn take(&mut self) -> Option<[u8; N]> {
         if self.used == N {
@@ -108,7 +113,8 @@ impl<const N: usize> Blockwise<N> {
     #[cfg(any(
         rind_backend = "x86_64",
         all(rind_backend = "portable", target_pointer_width = "64"),
-        all(rind_backend = "aarch64", test)
+        rind_poly1305_32,
+        test
     ))]
     pub(crate) fn peek_remaining(&self) -> Option<&[u8]> {
         if self.used > 0 {
@@ -127,7 +133,8 @@ impl<const N: usize> Blockwise<N> {
     #[cfg(any(
         rind_backend = "x86_64",
         all(rind_backend = "portable", target_pointer_width = "64"),
-        all(rind_backend = "aarch64", test)
+        rind_poly1305_32,
+        test
     ))]
     #[expect(
         clippy::arithmetic_side_effects,

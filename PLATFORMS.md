@@ -72,9 +72,9 @@ them. Builds for `x86_64` macOS are untested.
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly (on Zen 4 from 800 bytes sealing and 512 opening, below which aws-lc's is faster), RSA-2048 and 4096 signing and
   the public operation of 2048-, 3072-, and 4096-bit moduli with
-  e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too with `avx512fp16`, as on Intel's
-  since Sapphire Rapids, and aws-lc's dual AVX-512 RSAZ without it, as
-  for the 3969- to 4032-bit keys VG's CRT does not take. On AMD's Zen 5,
+  e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too,
+  and aws-lc's dual AVX-512 RSAZ for the 2945- to 3008-bit and 3969- to
+  4032-bit keys VG's CRT does not take. On AMD's Zen 5,
   AES-GCM seals and opens of 9 KB or more run [verified-garbage]'s AVX-512
   assembly, which is slower on Intel's cores and for shorter messages. With
   `avx512fp16` and `avx512vl`, HMAC-SHA384 and HMAC-SHA512 key setup runs
@@ -104,6 +104,11 @@ them. Builds for `x86_64` macOS are untested.
   [proofs/README.md](proofs/README.md)), which hold for a caller in either
   instruction set, cover every target.
 
+- An RSA public key encodes its PKCS#1 DER on first use, into a `WaitOnce`,
+  on Unix and Windows targets with `std` and compare-and-swap: a use racing
+  another thread's encoding spins until it is done, rind's one wait outside
+  the FIPS module's DRBG lock. On bare-metal targets, ESP-IDF, QNX and the
+  other real-time OSes, and in the FIPS module, it encodes it at load.
 - Builds with `-Z cf-protection=branch` or `-Z branch-protection=bti`, both
   unstable, are unsupported: rind calls aws-lc's x86_64 and aarch64 routines
   through function pointers, and their text, as rind imports it, holds no
@@ -218,7 +223,16 @@ rind's secret-dependent code divides no secret and does no floating-point
 arithmetic on any architecture, as `admin/ct-vartime` checks, but it multiplies
 secrets, so it runs in constant time only where the integer multiplier does.
 rind has no masked multiply for the cores whose multiplier finishes early for
-some operands, so it is not constant-time on them:
+some operands, so it is not constant-time on them. The one exception built is
+the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`), which
+builds each product from 16-bit halves where build.rs sets `rind_mul16`:
+plain 32-bit `mul`s on `thumbv6m`, which has no `umull`, the same `mul`s with
+bit 31 set on ARMv4T and ARMv5TE (`rind_mul16_top`), which misses every
+early-out row of [XScale] Table 10-6 and the ARM7TDMI's, and shifts and adds
+on 32-bit RISC-V without a multiply instruction (`rind_mul16_soft`), in place
+of `__mulsi3`, whose iterations follow an operand's bits. `admin/ct-vartime`
+scans that code, but those cores run HACL*'s Poly1305 until a board times
+this one faster there, so the cores below keep their exposure:
 
 - `aarch64`: Arm's Cortex-A53 (Raspberry Pi 3 and Zero 2 W), whose 64-bit
   multiply takes a cycle longer when both operands exceed 32 bits, as measured
@@ -247,6 +261,12 @@ some operands, so it is not constant-time on them:
   SpacemiT's X60, guarantees its multiplies' timing ([Zkt]), and SiFive's U54
   and U74 and T-Head's C910 and C920 document a fixed latency.
 - `s390x`: IBM publishes no instruction timing for IBM Z, so rind cannot say.
+- Xtensa: Cadence and Espressif publish no instruction timing for the
+  ESP32-S3's LX7, so rind cannot say whether its `mull` and `muluh` take the
+  same time for every operand. The 26-bit Poly1305 runs there on them, and
+  `admin/esp32s3-poly1305` checks that it calls no multiply or division
+  routine and branches on no secret, as LLVM's add of two `u64`s there
+  would, on its carry.
 - 32-bit `arm` before ARMv7: Intel's XScale (ARMv5TE), whose `mul`, `umull`,
   and `smull` terminate early by the top bits of their second operand
   ([XScale] Table 10-6), and ARMv4T's ARM7TDMI and ARM9TDMI ([BearSSL ctmul]).
@@ -265,7 +285,9 @@ ristretto255 multiplication, fixed-base and variable-base: Ed25519 key
 derivation and signing, X25519 public-key derivation, and ristretto255's for
 FROST, OPRF and VOPRF, and ECVRF-edwards25519. Its field-element `ct_eq`
 branches the same way inside `sqrt_ratio_i`, which ristretto255's encoding and
-hash-to-group run on secret elements, such as an OPRF's input and output.
+hash-to-group run on secret elements, such as an OPRF's input and output, and
+inside ristretto255's equality, which hash-to-group's identity check runs on
+its secret result.
 Unoptimized builds of curve25519-dalek, wherever armv7 or the portable backend
 runs it, also branch in X25519's ladder, on each scalar bit's test against
 `Option`'s niche, which `opt-level = 3` folds away, as rind's own workspace

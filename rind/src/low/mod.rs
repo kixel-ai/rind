@@ -95,6 +95,9 @@ mod generic {
     pub(crate) mod edwards25519_msm;
     #[cfg(test)]
     pub(crate) mod ghash;
+    // The register barrier MD5's steps and the 26-bit Poly1305 pass values
+    // through.
+    pub(super) mod hide;
     // The portable backend's public-key arithmetic on limbs of `rind_limb`
     // bits, whose 32-bit form armv7 shares, also built on both widths in
     // x86_64 and aarch64 tests to check each against s2n-bignum.
@@ -152,16 +155,34 @@ mod generic {
     // The portable backend's group orders, picked from by modulus.
     #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
     pub(crate) mod order;
+    // The 26-bit Poly1305's 32x32->64-bit products from 16-bit halves, where
+    // that multiply ends early, is missing, or is a library call (build.rs).
+    #[cfg(any(all(rind_poly1305_32, rind_mul16), test))]
+    pub(crate) mod mul16;
     // x86_64's separate-pass Poly1305 and the 64-bit portable backend's.
     // aarch64 runs Poly1305 only in aws-lc's one-pass ChaCha20-Poly1305,
-    // whose tests check it against this.
+    // whose tests check it against this, as every backend's tests check
+    // `poly1305_32`.
     #[cfg(any(
         rind_backend = "x86_64",
-        all(rind_backend = "portable", target_pointer_width = "64"),
-        all(rind_backend = "aarch64", test)
+        all(
+            rind_backend = "portable",
+            target_pointer_width = "64",
+            not(rind_poly1305_32)
+        ),
+        test
     ))]
     pub(crate) mod poly1305;
+    // The portable backend's Poly1305 in 26-bit limbs held in `u32`s, where
+    // build.rs selects it (`rind_poly1305_32`), and in every backend's tests.
+    #[cfg(any(rind_poly1305_32, test))]
+    pub(crate) mod poly1305_32;
     pub(super) mod reuse_cache;
+    // One SplitMix64, for the tests that need a reproducible stream.
+    #[cfg(test)]
+    pub(crate) mod splitmix;
+    #[cfg(rind_lazy_der)]
+    pub(super) mod wait_once;
     // The portable backend's SHA-1 and SHA-256 (but ESP-IDF Xtensa's
     // SHA-256, in `portable::sha`), and both in armv7 and x86_64 tests to
     // check the assembly against.
@@ -311,7 +332,9 @@ pub(crate) use generic::naf::public_naf;
 #[cfg(any(rind_backend = "x86_64", all(rind_backend = "aarch64", test)))]
 pub(crate) use generic::poly1305;
 pub(crate) use generic::reuse_cache::ReuseCache;
-pub(crate) use generic::zeroise::{Zeroable, ZeroableRef, zeroise, zeroise_value};
+#[cfg(rind_lazy_der)]
+pub(crate) use generic::wait_once::WaitOnce;
+pub(crate) use generic::zeroise::{Zeroable, ZeroableBox, ZeroableRef, zeroise, zeroise_value};
 pub(crate) use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]
 pub(crate) use portable::poly1305;
@@ -431,9 +454,8 @@ cfg_if::cfg_if! {
         #[cfg(test)]
         pub(crate) use x86_64::ct_sde;
         #[cfg(test)]
-        pub(crate) use x86_64::cpu::force_avx512_for_vg_mlkem;
-        #[cfg(test)]
-        #[cfg(feature = "ml-dsa")]
+        pub(crate) use x86_64::cpu::force_vg_contracts;
+        #[cfg(all(test, feature = "ml-dsa"))]
         pub(crate) use x86_64::cpu::HaveAvx512Vl;
         pub(crate) use x86_64::bignum_add::bignum_add;
         pub(crate) use x86_64::bignum_add_p25519::bignum_add_p25519;
@@ -576,6 +598,8 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::cpu::HaveCryptoExt;
         #[cfg(test)]
         pub(crate) use aarch64::ct_qemu;
+        #[cfg(test)]
+        pub(crate) use aarch64::cpu::force_vg_contracts;
         pub(crate) use aarch64::aes_gcm;
         pub(crate) use aarch64::bignum_add::bignum_add;
         pub(crate) use aarch64::bignum_add_p25519::bignum_add_p25519;

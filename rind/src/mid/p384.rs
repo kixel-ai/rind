@@ -41,7 +41,11 @@ impl PublicKey {
     pub(crate) fn decompress<'a>(bytes: &[u8], output: &'a mut [u8]) -> Result<&'a [u8], Error> {
         let _entry = low::Entry::new_public();
         let point = AffineMontPoint::from_x962_compressed(bytes)?;
-        let output = output.get_mut(..Self::BYTES).ok_or(Error::WrongLength)?;
+        // A `let`-`else` rather than `ok_or` and `?`, which Aeneas cannot
+        // translate for a mutable borrow, so `proofs/` can prove it.
+        let Some(output) = output.get_mut(..Self::BYTES) else {
+            return Err(Error::WrongLength);
+        };
         output.copy_from_slice(&point.as_bytes_uncompressed());
         Ok(output)
     }
@@ -358,7 +362,10 @@ impl Point {
     ///
     /// Only public encodings are decoded: whether one decodes is public.
     pub(crate) fn from_compressed(bytes: &[u8]) -> Option<Self> {
-        AffineMontPoint::from_x962_compressed(bytes).ok().map(Self)
+        match AffineMontPoint::from_x962_compressed(bytes) {
+            Ok(point) => Some(Self(point)),
+            Err(_) => None,
+        }
     }
 
     /// The X9.62 compressed encoding, in constant time.
@@ -391,7 +398,7 @@ impl Point {
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Option<Self> {
-        JacobianMontPoint::public_sum_passes(terms.into_iter().map(|(p, s)| (p.0, s.0))).map(Self)
+        crate::mid::sum_passes::<JacobianMontPoint>(terms.into_iter())
     }
 }
 
@@ -474,11 +481,11 @@ impl AffineMontPoint {
             return Err(KeyFormatError::NotOnCurve.into());
         }
 
+        // Negate and select, as P-256 does, rather than branch on the parity.
         let y = y.demont();
-        let y = match y.0[0] & 1 == u64::from(tag & 1) {
-            true => y,
-            false => y.negate_mod_p(),
-        };
+        let negated = y.negate_mod_p();
+        let flip = (y.0[0] ^ u64::from(tag)) & 1;
+        let y = FieldElement::select(&y, &negated, flip as u8);
         Ok(Self::from_xy(x, y.as_mont()))
     }
 
@@ -668,6 +675,8 @@ impl AffineMontPoint {
         t
     }
 }
+
+crate::mid::nist_sum_pass!(JacobianMontPoint, AffineMontPoint, 6);
 
 #[derive(Clone, Copy, Debug)]
 struct JacobianMontPoint {
@@ -1192,8 +1201,25 @@ impl Scalar {
     /// A uniformly random scalar from 1 to n - 1, from the system's random
     /// source.
     pub(crate) fn random() -> Result<Self, Error> {
+        Self::random_from(&mut SystemRandom)
+    }
+
+    /// `PrivateKey::generate(rng)`'s draws, written out because Aeneas cannot
+    /// translate its `dyn RandomSource`. Taking the source rather than naming
+    /// `SystemRandom` threads its state through the draws, so the proofs
+    /// cover a retry's fresh bytes.
+    fn random_from(rng: &mut impl RandomSource) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        PrivateKey::generate(&mut SystemRandom).map(|key| key.scalar)
+        for _ in 0..64 {
+            let mut r = [0u8; Self::BYTES];
+            rng.fill(&mut r)?;
+            low::ct::secret_slice(&mut r);
+            if let Ok(scalar) = Self::from_bytes_checked(&r) {
+                return Ok(low::ct::into_secret(scalar));
+            }
+        }
+
+        Err(Error::RngFailed)
     }
 
     /// `n - self mod n`.

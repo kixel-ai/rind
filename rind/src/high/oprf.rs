@@ -19,7 +19,7 @@ pub(crate) mod voprf;
 use core::fmt;
 
 use crate::error::{Error, KeyFormatError};
-use crate::low::{self, Entry, ct, ct_equal};
+use crate::low::{self, Entry, ct};
 use crate::mid::hash_to_curve::{Xmd, expand_message_xmd};
 use crate::mid::sha2::{Sha256Context, Sha384Context, Sha512Context};
 use crate::mid::{p256, p384, p521, ristretto255};
@@ -190,8 +190,7 @@ impl Group for Ristretto255 {
         let mut uniform = [0u8; 64];
         expand_message_xmd::<Sha512Context>(&[input], dst, &mut uniform)?;
         let element = ristretto255::Element::from_uniform_bytes(&uniform);
-        // Only the identity encodes to zeros.
-        match ct::into_public(ct_equal(&element.to_bytes(), &[0; 32])) {
+        match ct::into_public(element.is_identity()) == 1 {
             true => Err(IDENTITY_ERROR.into()),
             false => Ok(element),
         }
@@ -245,8 +244,19 @@ impl Group for Ristretto255 {
     }
 
     fn public_representative(_: Self::Element, encoded: &[u8]) -> Result<Self::Element, Error> {
-        // The quotient encoding does not reveal the scalar product's projective coordinates.
-        decode::<Self>(encoded)
+        // The quotient encoding does not reveal the scalar product's projective
+        // coordinates. This is `decode::<Self>` spelled out: Aeneas cannot
+        // translate an impl's method that passes the impl back to a generic.
+        let Ok(bytes): Result<&[u8; 32], _> = encoded.try_into() else {
+            return Err(KeyFormatError::WrongLength.into());
+        };
+        match *bytes == [0; 32] {
+            true => Err(KeyFormatError::SmallOrder.into()),
+            false => match ristretto255::Element::from_bytes(bytes) {
+                Some(element) => Ok(element),
+                None => Err(KeyFormatError::NotOnCurve.into()),
+            },
+        }
     }
 
     fn mul(element: &Self::Element, scalar: &Self::Scalar) -> Self::Element {
@@ -316,7 +326,7 @@ macro_rules! nist_group {
             /// The point at infinity, which no input is known to reach, is
             /// refused as a small-order point.
             fn hash_to_group(input: &[u8], dst: &[u8]) -> Result<Self::Element, Error> {
-                $hash_to_curve(input, dst).map(Into::into)
+                Ok($hash_to_curve(input, dst)?.into())
             }
 
             fn hash_to_scalar(msg: &[&[u8]], dst: &[u8]) -> Result<Self::Scalar, Error> {
@@ -517,6 +527,17 @@ impl<const N: usize> Bytes<N> {
     pub(super) fn as_mut(&mut self) -> &mut [u8] {
         &mut self.bytes[..self.len]
     }
+
+    /// Appends `part`, which the caller keeps within `N` bytes in all.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "the caller keeps the parts within N bytes, so len + part.len() <= N"
+    )]
+    fn push(&mut self, part: &[u8]) {
+        let end = self.len + part.len();
+        self.bytes[self.len..end].copy_from_slice(part);
+        self.len = end;
+    }
 }
 
 impl<const N: usize> AsRef<[u8]> for Bytes<N> {
@@ -565,14 +586,9 @@ fn len_prefix(x: &[u8]) -> [u8; 2] {
 
 /// The concatenation of `parts`, at most `N` bytes.
 pub(super) fn concat<const N: usize>(parts: &[&[u8]]) -> Bytes<N> {
-    let mut out = Bytes::zeroed(parts.iter().map(|part| part.len()).sum());
-    let mut rest = out.as_mut();
+    let mut out = Bytes::zeroed(0);
     for part in parts {
-        let (head, tail) = core::mem::take(&mut rest)
-            .split_at_mut_checked(part.len())
-            .expect("out is as long as the parts together");
-        head.copy_from_slice(part);
-        rest = tail;
+        out.push(part);
     }
     out
 }
@@ -589,7 +605,13 @@ impl Dst {
     ///
     /// At most 41 bytes: prefixes are at most 13 and identifiers 19.
     fn new<G: Group>(prefix: &[u8], mode: Mode) -> Self {
-        Self(concat(&[prefix, b"OPRFV1-", &[mode as u8], b"-", G::NAME]))
+        let mut dst = Bytes::zeroed(0);
+        dst.push(prefix);
+        dst.push(b"OPRFV1-");
+        dst.push(&[mode as u8]);
+        dst.push(b"-");
+        dst.push(G::NAME);
+        Self(dst)
     }
 }
 
@@ -612,15 +634,25 @@ pub(super) fn derive_scalar<G: Group>(
 ) -> Result<G::Scalar, Error> {
     check_len(info)?;
     let dst = Dst::new::<G>(b"DeriveKeyPair", mode);
+    // Each counter's hash is zero with a chance of about 2^-252, so the
+    // first counter all but always settles it.
+    let mut derived = Ok(None);
     for counter in 0..=u8::MAX {
-        let msg = [seed, &len_prefix(info), info, &[counter]];
-        let scalar = G::hash_to_scalar(&msg, dst.as_ref())?;
-        // Each counter's hash is zero with a chance of about 2^-252.
-        if !ct::into_public(G::is_zero(&scalar)) {
-            return Ok(scalar);
+        if let Ok(None) = derived {
+            let msg = [seed, &len_prefix(info), info, &[counter]];
+            derived = match G::hash_to_scalar(&msg, dst.as_ref()) {
+                Ok(scalar) => match ct::into_public(G::is_zero(&scalar)) {
+                    true => Ok(None),
+                    false => Ok(Some(scalar)),
+                },
+                Err(error) => Err(error),
+            };
         }
     }
-    Err(KeyFormatError::ScalarOutOfRange.into())
+    match derived? {
+        Some(scalar) => Ok(scalar),
+        None => Err(KeyFormatError::ScalarOutOfRange.into()),
+    }
 }
 
 /// `SerializeScalar(scalar)`.

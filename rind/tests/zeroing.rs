@@ -107,6 +107,8 @@ fn check_heap_wiped(f: impl FnOnce()) {
 fn rsa() {
     use rind::rsa::KeyPair;
     let rsa = KeyPair::from_pkcs1(include_bytes!("../src/high/rsa/rsa8192.der")).unwrap();
+    // Encode the public key, which some targets do only on first use.
+    rsa.public_key().as_ref();
     check_zeroed_on_drop(Box::pin(rsa.to_pkcs8()));
     check_zeroed_on_drop(Box::pin(rsa));
 }
@@ -254,7 +256,10 @@ fn key_pair() {
         let (at, len) = match &*key {
             KeyPair::EcdsaP256(k) | KeyPair::EcdsaP384(k) | KeyPair::EcdsaP521(k) => span(k),
             KeyPair::Ed25519(k) => span(k),
-            KeyPair::Rsa(k) => span(k),
+            KeyPair::Rsa(k) => {
+                k.public_key().as_ref();
+                span(k)
+            }
             KeyPair::MlDsa44(k) => span(k),
             KeyPair::MlDsa87(k) => span(k),
             KeyPair::SlhDsaShake128f(k) => span(k),
@@ -412,6 +417,10 @@ fn hpke() {
         &DHKEM_P256_HKDF_SHA256,
         &DHKEM_P384_HKDF_SHA384,
         &DHKEM_P521_HKDF_SHA512,
+        &ML_KEM_512,
+        &ML_KEM_768,
+        &ML_KEM_1024,
+        &MLKEM768_X25519,
     ] {
         let key = PrivateKey::generate(kem).unwrap();
         // Each AEAD keys the sealing contexts differently.
@@ -444,6 +453,7 @@ fn hpke() {
             ));
         }
         check_zeroed_on_drop(Box::pin(PrivateKey::derive(kem, b"ikm").unwrap()));
+        check_zeroed_on_drop(Box::pin(key.to_bytes()));
         check_zeroed_on_drop(Box::pin(key));
     }
 }
