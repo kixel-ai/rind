@@ -21,4 +21,4 @@ Why (from [kixel-ai/rind#1741](https://github.com/kixel-ai/rind/pull/1741)'s rev
 
 ## Waiting
 
-- Maintainer: adopt the predicate form? Recommendation: yes. It deletes `P256KeyKeep.lean` and the per-curve build equalities, and the build form is a special case of it. Rejected alternative: keep `Owns` over the owner's build, which [kixel-ai/rind#1741](https://github.com/kixel-ai/rind/pull/1741) landed with and which already proves every use.
+- Maintainer: adopt the predicate form? Recommendation: yes. It deletes `P256KeyKeep.lean` and the per-curve build equalities, and the build form is a special case of it. Rejected alternative: keep `Owns` over the owner's build, which [kixel-ai/rind#1741](https://github.com/kixel-ai/rind/pull/1741) landed with. It proves the one foreign store (`key_check_keeps`) by build equality; per-use preservation stays argued in the model's doc in either form.
