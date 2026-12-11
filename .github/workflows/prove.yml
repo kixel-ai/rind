@@ -24,8 +24,11 @@ name: prove
 # the commit that caused it. Beneath a HOL Light target's key, its entry
 # holds a verdict for each proof that passed, so a push that misses the key
 # restores main's last entry for the target and checks only the proofs whose
-# own key changed (`admin/prove --fast`). A release publishes only once such a
-# run on its inputs passed (sh/release-proved.sh).
+# own key changed (`admin/prove --fast`). A push checks the Lean proofs with
+# `--fast` too, which skips the external kernels and saves its pass under
+# `lean-fast-<hash>`, which no strict run reads; the nightly and dispatched
+# runs, `just release-check`'s included, run them. A release publishes only
+# once such a run on its inputs passed (sh/release-proved.sh).
 on:
   schedule:
     - cron: "0 18 * * *"
@@ -421,9 +424,10 @@ jobs:
           rustc --edition 2024 -O -o "$RUNNER_TEMP/neon-vectors" admin/neon-vectors.rs
           "$RUNNER_TEMP/neon-vectors" | diff - proofs/Rind/Aarch64/NeonVectors.lean
 
-  # On a push to main, computes its key, which needs the translation, and
-  # checks the proofs only if main saved no matching key; nightly and when
-  # dispatched, checks them outright.
+  # On a push to main, computes its `--fast` key, which needs the
+  # translation, and checks the proofs with `--fast`, skipping the external
+  # kernels, only if main saved no matching key; nightly and when dispatched,
+  # checks them outright, external kernels included.
   lean:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) }}
@@ -458,7 +462,7 @@ jobs:
         id: key
         if: github.event_name == 'push'
         run: |
-          key=$(nix develop .#prove --command admin/prove key lean)
+          key=$(nix develop .#prove --command admin/prove --fast key lean)
           echo "key=$key" >>"$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/prove

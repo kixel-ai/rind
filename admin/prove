@@ -39,12 +39,14 @@
 # proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job, in parallel across this host's CPUs, as `hol_light` below
 # describes. Given proofs, such as `admin/prove hol-light x86_64
-# mldsa_pointwise`, it checks only those and the proofs that load them. `--fast`,
-# which only `hol-light` takes, skips each proof that passed under its
-# current key before, which a push to main's prove run restores from main's
-# last pass. A run that proves every cited rind theorem also writes its
-# statement snapshot under .tmp/prove/hol-light/, for updating the committed
-# snapshot that the proofs check and bytes reads.
+# mldsa_pointwise`, it checks only those and the proofs that load them. `--fast`
+# with `hol-light` skips each proof that passed under its current key
+# before, which a push to main's prove run restores from main's last pass.
+# With `lean`, which a push to main's prove run passes too, `--fast` skips
+# the external kernels, as `result_key` below describes. A run that proves
+# every cited rind theorem also writes its statement snapshot under
+# .tmp/prove/hol-light/, for updating the committed snapshot that the proofs
+# check and bytes reads.
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
 # qemu-arm and the instructions rind adds to s2n-bignum's x86 model against
@@ -58,8 +60,8 @@
 # which armv7's restate, are about, as `dalek` below describes. After the
 # build, `lean` and a run of everything replay the declarations of rind's
 # own Lean modules through a fresh kernel, as `kernel_replay` below
-# describes, and through the external kernels too, as `external_kernels`
-# below describes. A run
+# describes, and through the external kernels too, unless `--fast`, as
+# `external_kernels` below describes. A run
 # of everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
@@ -85,7 +87,8 @@
 # own cache. `key`, given `hol-light <arch>`, `cosim`, or `lean`, checks
 # nothing either: it prints the key that check's result is cached under,
 # which `result_key` below describes, running only what the key hashes;
-# `lean`'s runs in the `prove` dev shell, the others' in `hol-light`. `lean`
+# `lean`'s runs in the `prove` dev shell, the others' in `hol-light`, and
+# `--fast key lean` prints a `--fast` run's. `lean`
 # also runs on aarch64 macOS, in the same shell, where it names the intrinsic
 # vector checks the host cannot run and exits nonzero after everything else
 # passes. On a native Windows x86_64 host, in Git for Windows' bash, it runs
@@ -174,9 +177,10 @@ session)
     exit 2
     ;;
 esac
-# For now only the HOL Light proofs have verdicts for `--fast` to reuse.
-if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
-    echo "admin/prove: --fast applies only to hol-light" >&2
+# HOL Light's `--fast` reuses verdicts and leaves its keys alone; lean's
+# skips the external kernels and so names its key apart.
+if [[ -n $fast && ! (($only == hol-light && -z $key_only) || $only == lean) ]]; then
+    echo "admin/prove: --fast applies only to hol-light, lean, and key lean" >&2
     exit 2
 fi
 if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
@@ -764,12 +768,15 @@ aeneas_cached() {
 # `result_hash` computes it. The workflow saves it once the check passes on
 # main; main's nightly and dispatched runs read no cached result. A push to
 # main skips a check whose key main saved, and a release publishes only once
-# that push's run passed (sh/release-proved.sh).
+# that push's run passed (sh/release-proved.sh). A `--fast` `lean` run, which
+# skips the external kernels, writes `lean-fast-<hash>` to `$out/keys/lean`
+# instead, so no lookup of a strict `lean-<hash>` ever finds its pass.
 result_key() {
-    local name=$1
+    local name=$1 prefix=$1
     shift
+    [[ $name != lean || -z $fast ]] || prefix=lean-fast
     mkdir -p "$out/keys"
-    result_hash "$out/keys/$name" "$name" "$@"
+    result_hash "$out/keys/$name" "$prefix" "$@"
     [[ -z $key_only ]] || cat "$out/keys/$name" >&3
 }
 
@@ -1702,10 +1709,9 @@ lean_deps() {
 # to upstream's CI. First it checks the replay rejects
 # `proofs/KernelReplayFixture.lean`'s theorem that no kernel checked, so a
 # replay that checks nothing fails too. It then re-checks each group through
-# the external kernels. Both are strict mode's: a `--fast` that skips this
-# function skips them with it, as
-# `quest/m0/nightly-green/prove-lean-time-limit.md` plans. From `proofs/`,
-# after the build.
+# the external kernels, which `--fast` skips; the `--fast` that
+# `quest/m0/nightly-green/prove-lean-time-limit.md` plans skips the replay
+# too. From `proofs/`, after the build.
 kernel_replay() {
     local dir=$PWD/../$out/kernel-replay roots libs modules
     rm -rf "$dir"
@@ -1752,7 +1758,11 @@ PY
     # peaked at 8.7 GB, and more would not fit beside other work on a host.
     LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean \
         "--roots=$dir/export" "@../$out/kernel-replay/modules"
-    external_kernels "$dir"
+    if [[ -n $fast ]]; then
+        echo "admin/prove: --fast skips the external kernels, so this run's key is lean-fast-<hash>" >&2
+    else
+        external_kernels "$dir"
+    fi
 }
 
 # Re-checks the declarations the replay wrote for each of its groups through
