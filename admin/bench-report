@@ -1563,9 +1563,6 @@ NAMES = {
     },
 }
 
-# Where `weekly` saves the run's bytes of rind, from admin/binary-size.
-SIZES = os.path.join(DATA_DIR, "binary-size.json")
-
 # Each build of admin/build-cost, as the report names it.
 BUILDS = {
     "rind": "rind",
@@ -1581,8 +1578,6 @@ BUILDS = {
     "rustls-aws-lc-rs": "rustls + aws-lc-rs",
     "rustls-ring": "rustls + ring",
 }
-# The admin/build-cost build of each program admin/binary-size measures.
-SIZED = {"rind": "rind", "rustls": "rustls-rind"}
 
 # The libraries the README compares rind with, by library, each with the
 # page a reader goes to.
@@ -2980,25 +2975,7 @@ def methodology(hosts, shown):
     return md
 
 
-def size_table(sizes):
-    """rind's bytes in each program, from the weekly run that measured them."""
-    return [
-        "### rind's own bytes",
-        "",
-        f"What rind and rind-rustls add to the rind and rustls + rind-rustls programs, by `admin/binary-size` in "
-        f"the weekly `bench` workflow's [run]({sizes['url']}) of {sizes['date'][:10]} at "
-        f"{commit_link(sizes['commit'])}, with {sizes['rustc']} for {sizes['target']}: the bytes of their "
-        "functions and tables the linker kept, in a release build with one codegen unit. A pull request's "
-        "check reports its change to them.",
-        "",
-        "| Build | rind's bytes |",
-        "|---|---:|",
-        *(f"| {BUILDS[SIZED[f]]} | {n:,} |" for f, n in sizes["bytes"].items()),
-        "",
-    ]
-
-
-def report(hosts, tiers, verified, gaps, sizes=None):
+def report(hosts, tiers, verified, gaps):
     """BENCHMARKS.md, the overview SVGs, the site's data, and the README with its
     comparison, by path."""
     files = {}
@@ -3120,7 +3097,6 @@ def report(hosts, tiers, verified, gaps, sizes=None):
             "its size; the vendored build is the static figure. verified-garbage has no P-256 key generation, so "
             "its binary imports a random scalar instead, and no rustls provider, so it has no rustls build.",
             "",
-            *(size_table(sizes) if sizes else []),
         ]
     for name in shown:
         cost = hosts[name].get("build_cost")
@@ -3225,7 +3201,7 @@ def report(hosts, tiers, verified, gaps, sizes=None):
         "passwordless sudo there.",
         "It skips any other host that is still busy, and writes their results and the hosts' details as JSON under",
         "`.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly",
-        "`bench` run's results and binary sizes, and `admin/bench-report render --from DIR` copies a",
+        "`bench` run's results, and `admin/bench-report render --from DIR` copies a",
         "collection's measured hosts into `benchmarks/data/` and writes",
         "`BENCHMARKS.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).",
         "It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.",
@@ -3269,10 +3245,6 @@ def render(args):
         with open(tiers_path, encoding="utf-8") as f:
             tiers = json.load(f)
     verified = load_verified()
-    sizes = None
-    if os.path.exists(SIZES):
-        with open(SIZES, encoding="utf-8") as f:
-            sizes = json.load(f)
     # Windows also matches `*.SVG`, which render never writes, so must not delete.
     generated = sorted(p for p in glob.glob(os.path.join(REPORT_DIR, "*.svg")) if p.endswith(".svg"))
     if os.path.exists(REPORT):
@@ -3283,7 +3255,7 @@ def render(args):
         if not args.check:
             fail("no results in benchmarks/data: run `collect`, then `render --from DIR`")
         return
-    files = report(hosts, tiers, verified, load_gaps(hosts, tiers), sizes)
+    files = report(hosts, tiers, verified, load_gaps(hosts, tiers))
     if args.check:
         stale = [p for p in files if not os.path.exists(p) or open(p, encoding="utf-8").read() != files[p]]
         stale += [p for p in generated if p not in files]
@@ -3367,27 +3339,6 @@ def gate(args):
     print(f"Every gap over {SLOWER}× has a decision in benchmarks/gaps.toml.")
 
 
-def run_sizes(run, scratch):
-    """The bytes of rind `run` measured, None if it measured none, failing
-    when they exist but cannot be read."""
-    artifacts = output(
-        ["gh", "api", f"repos/{REPO}/actions/runs/{run['databaseId']}/artifacts", "--paginate"]
-        + ["--jq", '.artifacts[] | select(.name == "binary-size") | .name']
-    )
-    if not artifacts.strip():
-        return None
-    subprocess.run(
-        ["gh", "run", "download", str(run["databaseId"]), "--repo", REPO, "--name", "binary-size", "--dir", scratch],
-        check=True,
-    )
-    with open(os.path.join(scratch, "binary-size.json"), encoding="utf-8") as f:
-        measured = json.load(f)
-    if set(measured["bytes"]) != set(SIZED):
-        fail(f"run {run['databaseId']} measured {', '.join(measured['bytes'])}, not {', '.join(SIZED)}")
-    saved = {"schema": 1, "run": run["databaseId"], "url": run["url"], "commit": run["headSha"], "date": run["createdAt"]}
-    return saved | {k: measured[k] for k in ("target", "rustc", "bytes")}
-
-
 def weekly(args):
     """Save the results of the latest weekly bench on main that timed every tier."""
     runs = json.loads(
@@ -3432,10 +3383,6 @@ def weekly(args):
                     for row in THREADED_TLS_ROWS:
                         tier["benchmarks"].pop(row, None)
         tiers.sort(key=lambda t: order.get((t["target"], t["portable"], t["tier"]), len(order)))
-        # Read before either file is written, so a failure leaves both as
-        # they were: the report never pairs one run's tiers with another's
-        # sizes.
-        sizes = run_sizes(run, os.path.join(scratch, "binary-size"))
         os.makedirs(DATA_DIR, exist_ok=True)
         with open(os.path.join(DATA_DIR, "tiers.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(
@@ -3451,14 +3398,6 @@ def weekly(args):
                 indent=1,
             )
             f.write("\n")
-        if sizes:
-            with open(SIZES, "w", encoding="utf-8", newline="\n") as f:
-                json.dump(sizes, f, indent=1)
-                f.write("\n")
-        else:
-            print(f"bench-report: run {run['databaseId']} measured no binary sizes", file=sys.stderr)
-            if os.path.exists(SIZES):
-                os.remove(SIZES)
         shutil.rmtree(scratch)
         print(f"bench-report: tiers from run {run['databaseId']}", file=sys.stderr)
         return
