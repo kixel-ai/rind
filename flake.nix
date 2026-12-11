@@ -647,13 +647,15 @@
               }) versions
             );
 
-          # nanoda 0.4.33, vendored in `thirdparty/nanoda`. The Lean toolchain
-          # `proofs/lean-toolchain` names ships 0.4.17, whose checking
-          # workers use Rust's default stack and which unfolds proofs of
-          # different propositions. See UPSTREAM.md, "nanoda". Built with
-          # the same Rust as the prove shell, since a nixpkgs `cargo` can be
-          # older than the lockfile's crates. A `let` binding, so `prove`
-          # below can name it; an attribute of `devShells` would not be in scope.
+          # nanoda 0.4.33 plus rind's change, the head of the `rind/<base>`
+          # branch of rind's fork, whose `RIND.md` lists the change. The Lean
+          # toolchain `proofs/lean-toolchain` names ships 0.4.17, whose
+          # checking workers use Rust's default stack and which unfolds proofs
+          # of different propositions. See UPSTREAM.md, "nanoda". Bump the
+          # revision and both hashes together. Built with the same Rust as the
+          # prove shell, since a nixpkgs `cargo` can be older than the
+          # lockfile's crates. A `let` binding, so `prove` below can name it;
+          # an attribute of `devShells` would not be in scope.
           nanoda =
             let
               rustPlatform = pkgs.makeRustPlatform {
@@ -664,21 +666,29 @@
             rustPlatform.buildRustPackage {
               pname = "nanoda";
               version = "0.4.33";
-              src = ./thirdparty/nanoda;
-              cargoLock.lockFile = ./thirdparty/nanoda/Cargo.lock;
+              src = pkgs.fetchFromGitHub {
+                owner = "kixel-ai";
+                repo = "nanoda";
+                # `rind/7aa17cf`.
+                rev = "8924643fb2739354ed3bbf9b0cf9774d22a2bf20";
+                hash = "sha256-bE2qRZ/3BtzVQ/Vo0xZMSvfFMaqrGgurQNKhMUye+k4=";
+              };
+              cargoHash = "sha256-CMH2WOvzBCl3nNLiwlZoO5ISkhE0c7EXHYS+civFlo8=";
               meta = {
                 description = "Independent Lean 4 type checker, rind's fork of nanoda";
                 license = pkgs.lib.licenses.asl20;
               };
             };
 
-          # con-ron, vendored in `thirdparty/con-ron` at upstream's master
-          # plus rind's `--permitted-axioms`. The Lean toolchain's bundled
-          # `con-ron` predates upstream's 2^62 loop fuel and exhausts its
-          # fuel on a rind declaration. See UPSTREAM.md, "con-ron". Built like `nanoda`, with its default
-          # allocator; only the `con-ron` crate's binaries, and no tests,
-          # which upstream's CI runs and whose harness reads the Aeneas
-          # submodule the fork leaves out.
+          # con-ron at upstream's master plus rind's changes, the head of the
+          # `rind/<base>` branch of rind's fork, whose `RIND.md` lists them.
+          # The Lean toolchain's bundled `con-ron` predates upstream's 2^62
+          # loop fuel and exhausts its fuel on a rind declaration, and declines
+          # rind's pinned axioms. See UPSTREAM.md, "con-ron". Bump the
+          # revision and both hashes together. Built like `nanoda`, with its
+          # default allocator; only the `con-ron` crate's binaries, and no
+          # tests, which upstream's CI runs and whose harness reads the Aeneas
+          # submodule this source leaves out.
           con-ron =
             let
               rustPlatform = pkgs.makeRustPlatform {
@@ -689,8 +699,14 @@
             rustPlatform.buildRustPackage {
               pname = "con-ron";
               version = "0.1.0";
-              src = ./thirdparty/con-ron;
-              cargoLock.lockFile = ./thirdparty/con-ron/Cargo.lock;
+              src = pkgs.fetchFromGitHub {
+                owner = "kixel-ai";
+                repo = "con-ron";
+                # `rind/27711c4`.
+                rev = "5029846f05020c9a7efd1eb7fb624b4999397db5";
+                hash = "sha256-8yKTmfQyNsy6m23A04CycpZPRtjzMhvNUQp+Yg/yBSg=";
+              };
+              cargoHash = "sha256-cxUCIOZDmZ1F2YoNQ2+C5XRUxPowGHZdVJ7ZPhnOjUc=";
               cargoBuildFlags = [
                 "-p"
                 "con-ron"

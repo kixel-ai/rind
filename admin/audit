@@ -233,18 +233,9 @@ UNSAFE = [
     ("rind-fips/", "the unpublished FIPS module's C ABI", "out of scope until published"),
 ]
 
-# Test code and tooling, which the table leaves out: integration tests, the
-# crates nothing ships, and the vendored Lean kernels `admin/prove` runs.
-TOOLING = (
-    "admin/",
-    "fuzz/",
-    "rind-acvp/",
-    "rind-bench/",
-    "rind-cpuid/",
-    "rind-timing/",
-    "thirdparty/con-ron/",
-    "thirdparty/nanoda/",
-)
+# Test code and tooling, which the table leaves out: integration tests, and
+# the crates nothing ships.
+TOOLING = ("admin/", "fuzz/", "rind-acvp/", "rind-bench/", "rind-cpuid/", "rind-timing/")
 
 
 def unsafe_counts():

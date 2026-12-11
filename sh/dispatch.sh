@@ -42,6 +42,9 @@ if [[ -z "$query" && -z "${IN_RIND_DEV_SHELL:-}" && -z "${ALLOW_HOST_TOOLCHAIN:-
 fi
 
 cd "$(git rev-parse --show-toplevel)"
+# The modules' Python reads and writes UTF-8, as rind's files are, rather than
+# the locale's encoding, which on Windows is a code page such as cp1252.
+export PYTHONUTF8=1
 
 changed=$(mktemp)
 trap 'rm -f "$changed"' EXIT
@@ -900,13 +903,12 @@ step() {
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
             ;;
-        # Vendored forks keep their upstream's formatting.
         check:nix)
-            files '*.nix' ':!thirdparty/'
+            files '*.nix'
             run xargs -0 nixfmt --check <"$listed"
             ;;
         fix:nix)
-            files '*.nix' ':!thirdparty/'
+            files '*.nix'
             run xargs -0 nixfmt <"$listed"
             ;;
         *)
