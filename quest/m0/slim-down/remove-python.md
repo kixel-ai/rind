@@ -18,3 +18,7 @@ Delete and clean up every `rind-python` / `pyrind` touchpoint:
 - Remove `fuzz/fuzzer/python.rs` and `fuzz/fuzzer/python.py`, their `fuzz/Cargo.toml` entries, and references in `.github/workflows/fuzz.yml`, `sh/fuzz-seed.sh`, `sh/fuzz-replay.sh`, and `admin/ctgrind`.
 - Remove `rind-python` / `pyrind` entries in `supply-chain/config.toml`, `deny.toml`, `admin/structure`, `admin/audit-scope`, `admin/test-scope`, `admin/coverage`, `README.md`, `MIGRATING.md`, `TESTING.md`, `AUDIT-SCOPE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `UPSTREAM.md`, `rind/Cargo.toml` comment on `pyrind`'s sdist, and `site/`.
 - Verify with `just ci` and `quest check`.
+
+## Required
+
+- [Mark sunsetted packages deprecated on pub.dev, PyPI, crates.io, and GitHub Releases, and publish no-fix advisories](/quest/m0/slim-down/deprecate-registries.md) - publishes the final PyPI deprecation metadata through `release.yml` trusted publishing and archives the PyPI projects before `python.yml` and `release.yml`'s PyPI jobs are deleted

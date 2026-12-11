@@ -18,6 +18,10 @@ Steps:
 - Archive and retire `rustcrypto-prev`: fetch `origin/rustcrypto-prev`, create and push an annotated tag `archive/rustcrypto-prev` pointing to it (preserving `#1240`, `#1383`, `#1509`, and permalinks), then delete the remote `rustcrypto-prev` branch and close [kixel-ai/dotfiles#553](https://github.com/kixel-ai/dotfiles/issues/553) with a comment explaining that the RustCrypto trait adapters were retired.
 - Verify with `just ci` and `quest check`.
 
+## Required
+
+- [Mark sunsetted packages deprecated on pub.dev, PyPI, crates.io, and GitHub Releases, and publish no-fix advisories](/quest/m0/slim-down/deprecate-registries.md) - publishes the final crates.io deprecation-notice patches through `release.yml` trusted publishing before the six crates are removed from `main`
+
 ## Closes
 
 - [#1369](https://github.com/kixel-ai/rind/issues/1369)
