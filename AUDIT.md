@@ -149,7 +149,7 @@ C, which rind ported to Rust by hand; mlkem-native at `d1b2fe78` and mldsa-nativ
 rind ported to Rust; libcrux 0.0.10's bitsliced AES and HACL\*'s ChaCha20
 rounds; libcrux-poly1305 0.0.8's HACL\* Poly1305; curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics; and the
 twisted Edwards group law from ref-impl-simulation at `b02b07f8`.
-The recurring [upstream-updates quest](/quest/m2/upstream-updates.md)
+The recurring [upstream-updates quest](/quest/m1/upstream-updates.md)
 reviews every source for changes since its pin every two weeks, since `cargo deny` sees advisories
 only for crates.
 
