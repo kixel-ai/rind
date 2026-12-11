@@ -162,6 +162,42 @@ impl HaveSve2 {
     pub(crate) fn check() -> Option<Self> {
         has(SVE2).then_some(Self(()))
     }
+
+    /// As [`HaveSve2::check`], but passes on a thread [`force_vg_contracts`]
+    /// forced: for ChaCha20-Poly1305's VG routines alone, which
+    /// `admin/ct-binsec` stubs. VG's SVE2 ChaCha20, which it does not stub,
+    /// keeps [`HaveSve2::check`].
+    pub(crate) fn check_for_vg_chacha20_poly1305() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
+        Self::check()
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// Whether [`HaveSve2::check_for_vg_chacha20_poly1305`] passes on this
+    /// thread whatever the CPU has: for `admin/ct-binsec`, which stubs the VG
+    /// routines it picks by their contracts (its `CONTRACTS`), natively too,
+    /// so that BINSEC checks the Rust around them with SVE2 denied. Set only
+    /// by [`force_vg_contracts`].
+    static FORCE_VG_CONTRACTS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Makes [`HaveSve2::check_for_vg_chacha20_poly1305`] pass on this thread
+/// from now on, in a test `admin/ct-binsec` runs: it sets `RIND_CT_BINSEC`
+/// and stubs VG's SVE2 ChaCha20-Poly1305 seal and open, so neither runs on a
+/// CPU without SVE2.
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+pub(crate) fn force_vg_contracts() {
+    assert!(
+        std::env::var_os("RIND_CT_BINSEC").is_some(),
+        "only admin/ct-binsec, which stubs VG's SVE2 routines, may force them"
+    );
+    FORCE_VG_CONTRACTS.set(true);
 }
 
 const CRYPTO_EXT: u8 = 1 << 1;

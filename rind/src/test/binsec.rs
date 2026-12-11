@@ -66,6 +66,31 @@ fn ct_binsec_chacha20_poly1305() {
     });
 }
 
+// The Rust around pyca/verified-garbage's SVE2 seal and open, each stubbed
+// by its contract (`proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean`), at
+// every AAD and message length up to their bounds.
+#[cfg(rind_backend = "aarch64")]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_chacha20_poly1305_vg() {
+    use crate::aead::*;
+
+    crate::low::force_vg_contracts();
+    checked(|| {
+        let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
+        let nonce = || Nonce::assume_unique_for_key([2; 12]);
+        let aad = secret::<21>(4);
+        let aad = &aad[..length(21)];
+        let mut msg = secret::<MESSAGE>(3);
+        let msg = &mut msg[..length(MESSAGE)];
+        let tag = key.seal_in_place_separate_tag(nonce(), aad, msg).unwrap();
+        black_box(
+            key.open_in_place_separate_tag(nonce(), aad, tag, msg)
+                .is_ok(),
+        );
+    });
+}
+
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_xchacha20_poly1305() {
