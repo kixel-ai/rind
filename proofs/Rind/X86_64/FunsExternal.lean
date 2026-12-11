@@ -855,7 +855,7 @@ opaque low.x86_64.bignum_montsqr_p384_alt.bignum_montsqr_p384_alt
   Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
     6#usize)
 
-opaque low.x86_64.bignum_mux.bignum_mux
+opaque low.x86_64.bignum_mux.bignum_mux_unchecked
   :
   Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result
     (Slice Std.U64)
@@ -1037,15 +1037,15 @@ opaque low.x86_64.p256_montjmixadd_alt.p256_montjmixadd_alt
 
 /-! ECDSA's scalar arithmetic mod n, s2n-bignum's generic routines. -/
 
-opaque low.x86_64.bignum_modadd.bignum_modadd
+opaque low.x86_64.bignum_modadd.bignum_modadd_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_demont.bignum_demont
+opaque low.x86_64.bignum_demont.bignum_demont_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_modinv.bignum_modinv
+opaque low.x86_64.bignum_modinv.bignum_modinv_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result ((Slice Std.U64) × (Slice Std.U64))
@@ -1070,30 +1070,27 @@ opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
     Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
     Clause0_Context Clause0_State) × (Slice Std.U8))
 
-/-! The verifying key's caches of P, ..., 15P and 17P, ..., 31P, and the
-signing key's of its encoded public key, which the ECDSA theorems take what
-they need of as a hypothesis. -/
+/-! `ReuseCache`, the verifying keys' caches of P, ..., 15P and 17P, ...,
+31P, the signing key's of its encoded public key, and ML-DSA's verifying
+key's of its expansion: `Rind.ReuseCache`'s quoted model. -/
 
-opaque low.generic.reuse_cache.ReuseCache.new
-  {T : Type _} (coredefaultDefaultInst : core.default.Default T) :
-  Result (low.generic.reuse_cache.ReuseCache T)
+abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
+    (coredefaultDefaultInst : core.default.Default T) :=
+  rind.reuseCache.new coredefaultDefaultInst
 
-opaque low.generic.reuse_cache.ReuseCache.get_or_build_now
-  {T : Type _} {T1 : Type _} (coremarkerCopyInst : core.marker.Copy T)
-  (coredefaultDefaultInst : core.default.Default T)
-  (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :
-  low.generic.reuse_cache.ReuseCache T → T1 → Result T
+abbrev low.generic.reuse_cache.ReuseCache.get_or_build_now {T T1 : Type}
+    (_coremarkerCopyInst : core.marker.Copy T) (_coredefaultDefaultInst : core.default.Default T)
+    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
+  rind.reuseCache.get_or_build_now coreopsfunctionFnOnceT1TupleTInst
 
-opaque low.generic.reuse_cache.ReuseCache.get_or_build
-  {T : Type _} {T1 : Type _} (coredefaultDefaultInst : core.default.Default T)
-  (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :
-  low.generic.reuse_cache.ReuseCache T → T1 → Result (Option T)
+abbrev low.generic.reuse_cache.ReuseCache.get_or_build {T T1 : Type}
+    (_coredefaultDefaultInst : core.default.Default T)
+    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
+  rind.reuseCache.get_or_build coreopsfunctionFnOnceT1TupleTInst
 
-opaque low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone
-  {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
-  (coredefaultDefaultInst : core.default.Default T) :
-  low.generic.reuse_cache.ReuseCache T → Result
-    (low.generic.reuse_cache.ReuseCache T)
+abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
+    (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
+  rind.reuseCache.clone coredefaultDefaultInst
 
 /-! P-256's key generation, which draws through a `dyn RandomSource`:
 `Rind.X86_64.P256Dispatch` models it. -/
@@ -1192,59 +1189,59 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
 
 /-! s2n-bignum's routines for RSA, transliterated to inline assembly. -/
 
-opaque low.x86_64.bignum_negmodinv.bignum_negmodinv
+opaque low.x86_64.bignum_negmodinv.bignum_negmodinv_unchecked
   : Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
 opaque low.x86_64.word_recip.word_recip : Std.U64 → Result Std.U64
 
-opaque low.x86_64.bignum_montifier.bignum_montifier
+opaque low.x86_64.bignum_montifier.bignum_montifier_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result ((Slice Std.U64) × (Slice Std.U64))
 
 opaque low.x86_64.bignum_bitsize.bignum_bitsize
   : Slice Std.U64 → Result Std.Usize
 
-opaque low.x86_64.bignum_optsub.bignum_optsub
+opaque low.x86_64.bignum_optsub.bignum_optsub_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Result
     (Slice Std.U64)
 
-opaque low.x86_64.bignum_emontredc_8n.bignum_emontredc_8n
+opaque low.x86_64.bignum_emontredc_8n.bignum_emontredc_8n_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Std.U64 → Result (Std.U64 × (Slice
     Std.U64))
 
-opaque low.x86_64.bignum_kmul_16_32.bignum_kmul_16_32
+opaque low.x86_64.bignum_kmul_16_32.bignum_kmul_16_32_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Array Std.U64 32#usize
     → Result ((Slice Std.U64) × (Array Std.U64 32#usize))
 
-opaque low.x86_64.bignum_kmul_32_64.bignum_kmul_32_64
+opaque low.x86_64.bignum_kmul_32_64.bignum_kmul_32_64_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Array Std.U64 96#usize
     → Result ((Slice Std.U64) × (Array Std.U64 96#usize))
 
-opaque low.x86_64.bignum_ksqr_16_32.bignum_ksqr_16_32
+opaque low.x86_64.bignum_ksqr_16_32.bignum_ksqr_16_32_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Array Std.U64 24#usize → Result ((Slice
     Std.U64) × (Array Std.U64 24#usize))
 
-opaque low.x86_64.bignum_ksqr_32_64.bignum_ksqr_32_64
+opaque low.x86_64.bignum_ksqr_32_64.bignum_ksqr_32_64_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Array Std.U64 72#usize → Result ((Slice
     Std.U64) × (Array Std.U64 72#usize))
 
-opaque low.x86_64.bignum_montmul.bignum_montmul
+opaque low.x86_64.bignum_montmul.bignum_montmul_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_montredc.bignum_montredc
+opaque low.x86_64.bignum_montredc.bignum_montredc_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_modsub.bignum_modsub
+opaque low.x86_64.bignum_modsub.bignum_modsub_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_mul.bignum_mul
+opaque low.x86_64.bignum_mul.bignum_mul_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
 opaque low.x86_64.bignum_add.bignum_add
@@ -1253,7 +1250,7 @@ opaque low.x86_64.bignum_add.bignum_add
 opaque low.x86_64.bignum_digitsize.bignum_digitsize
   : Slice Std.U64 → Result Std.Usize
 
-opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table
+opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which

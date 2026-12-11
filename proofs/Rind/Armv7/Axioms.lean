@@ -13,6 +13,7 @@ public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
+public import Rind.Armv7.HmacApi
 public import Rind.Armv7.Poly1305Mac
 @[expose] public section
 open rind.armv7
@@ -28,7 +29,9 @@ dispatch rests on `Rind.Armv7.Sha1Entry`'s restatements of
 `SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`, and the
 SHA-256 dispatch on `Rind.Armv7.Sha256Entry`'s of
 `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`.
-The public digest proofs use the same restatements. The AES and GHASH
+The public digest proofs use the same restatements, and HMAC's over SHA-1
+and SHA-256 use both hashes', its `verify` the constant-time compares' too.
+The AES and GHASH
 axioms are below. A change here is a change to the trust base.
 -/
 
@@ -125,6 +128,122 @@ axioms are below. A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_context
+
+/-- info: 'rind.armv7.hmac_sha1_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha1_block_data_order_hw_spec,
+ sha1_block_data_order_neon_spec,
+ sha1_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms hmac_sha1_sign
+
+/-- info: 'rind.armv7.hmac_sha256_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms hmac_sha256_sign
+
+/-- info: 'rind.armv7.key_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha1_block_data_order_hw_spec,
+ sha1_block_data_order_neon_spec,
+ sha1_block_data_order_nohw_spec,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms key_new_spec
+
+/-- info: 'rind.armv7.sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha1_block_data_order_hw_spec,
+ sha1_block_data_order_neon_spec,
+ sha1_block_data_order_nohw_spec,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sign_spec
+
+/-- info: 'rind.armv7.context_with_key_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha1_block_data_order_hw_spec,
+ sha1_block_data_order_neon_spec,
+ sha1_block_data_order_nohw_spec,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms context_with_key_spec
+
+/-- info: 'rind.armv7.context_update_spec'' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha1_block_data_order_hw_spec,
+ sha1_block_data_order_neon_spec,
+ sha1_block_data_order_nohw_spec,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms context_update_spec'
+
+/-- info: 'rind.armv7.context_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha1_block_data_order_hw_spec,
+ sha1_block_data_order_neon_spec,
+ sha1_block_data_order_nohw_spec,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms context_sign_spec
+
+/-- info: 'rind.armv7.stream_clone_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha1_block_data_order_hw_spec,
+ sha1_block_data_order_neon_spec,
+ sha1_block_data_order_nohw_spec,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms stream_clone_spec
+
+/-- info: 'rind.armv7.hmac_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha1_block_data_order_hw_spec,
+ sha1_block_data_order_neon_spec,
+ sha1_block_data_order_nohw_spec,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms hmac_sign
+
+/-- info: 'rind.armv7.verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ sha1_block_data_order_hw_spec,
+ sha1_block_data_order_neon_spec,
+ sha1_block_data_order_nohw_spec,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms verify_spec
 
 /-- info: 'rind.armv7.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, dalek_mul_base_clamped_spec] -/
 #guard_msgs in

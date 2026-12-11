@@ -20,7 +20,7 @@ scratch.mkdir(exist_ok=True)
 with TemporaryDirectory(dir=scratch) as directory:
     root = Path(directory)
     (root / "admin").mkdir()
-    for script in ("prove", "lean-modules"):
+    for script in ("prove", "lean-modules", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
 
     # The upstream quote checks `lean` runs first have their own test,
@@ -40,7 +40,8 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(root / "proofs/KernelReplayFixture.lean", "import Lean\n")
     write(root / "proofs/verified-garbage/Cosim/Rind.lean", "import Lean\n")
 
-    command = ["bash", "admin/prove", "lean"]
+    # bash from PATH, since Windows looks in System32, which may hold WSL's, first.
+    command = [shutil.which("bash"), "admin/prove", "lean"]
     valid = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
     assert valid.returncode == 42 and "reached rustc" in valid.stderr, valid
 

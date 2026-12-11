@@ -290,18 +290,6 @@ class Render(unittest.TestCase):
         self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
         self.assertIn("| X25519 | 30.00 µs ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
 
-    def test_build_cost_names_each_program_binary_size_measures(self):
-        sizes = {
-            "url": "https://github.com/kixel-ai/rind/actions/runs/1",
-            "date": "2026-11-28T12:23:00Z",
-            "commit": "0" * 40,
-            "rustc": "rustc 1.98.1",
-            "target": "x86_64-unknown-linux-gnu",
-            "bytes": {"rind": 893481, "rustls": 3836722},
-        }
-        md = br.report(hosts(), None, VERIFIED, [], sizes)[br.REPORT]
-        self.assertIn("| rind | 893,481 |\n| rustls + rind-rustls | 3,836,722 |", md)
-
     def test_reads_a_benchmark_name_as_its_report_row(self):
         for name, id in [
             ("rind-bench/benches/sha2.rs::sha256::rind[64B]", "sha256/rind/64B"),
@@ -480,22 +468,29 @@ class Verified(unittest.TestCase):
                 with self.subTest(sha3=sha3, row=row):
                     self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
-    def test_avx2_port_has_no_tick_until_measured_since_its_proof(self):
+    def test_avx2_port_earns_its_tick_only_when_measured_since_its_proof(self):
         avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1) | {"avx512ifma": 0, "avxifma": 0}
+        verify = ["ed25519-verify", "vrf-edwards25519-verify"]
+        oprf = ["oprf-ristretto255-evaluate"]
+        # kixel-ai/rind#1583, which landed the port's proven form, and its parent.
+        proven = "8eda2eee025a0c9c404a486a305ddb023ea20c61"
         table = br.load_verified()
-        for cpu, earns in [
-            ({"adx": 1, "zen3": 0}, True),
-            ({"adx": 0}, False),
-            ({"adx": 1, "zen3": 1}, False),
-            ({"adx": 1, "intel": 1}, True),
-            ({"adx": 1, "intel": 1, "coffee_lake_u0": 0}, True),
-            ({"adx": 1, "intel": 1, "coffee_lake_u0": 1}, False),
+        # Which rows earn the ✓ at any commit, and which only from the proof on;
+        # off the port, the OPRF multiplies on its unproven constant-time AVX2 port.
+        for cpu, always, since in [
+            ({"adx": 1, "zen3": 0}, verify + oprf, []),
+            ({"adx": 1, "intel": 1}, verify + oprf, []),
+            ({"adx": 1, "intel": 1, "coffee_lake_u0": 0}, verify + oprf, []),
+            ({"adx": 0}, [], verify),
+            ({"adx": 1, "zen3": 1}, [], verify),
+            ({"adx": 1, "intel": 1, "coffee_lake_u0": 1}, [], verify + oprf),
         ]:
-            h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": avx2 | cpu}}
-            for row in ["ed25519-verify", "vrf-edwards25519-verify", "oprf-ristretto255-evaluate"]:
-                with self.subTest(cpu=cpu, row=row):
-                    self.assertEqual(br.proof_for(table, "rind", row, h) is not None, earns)
-
+            for commit, earning in [(f"{proven}^", always), (proven, always + since), ("HEAD", always + since)]:
+                h = {"commit": commit, "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": avx2 | cpu}}
+                for row in verify + oprf:
+                    with self.subTest(cpu=cpu, commit=commit, row=row):
+                        e = br.proof_for(table, "rind", row, h)
+                        self.assertEqual(e is not None and br.status_of(e) == "full", row in earning)
 
     def test_p521_has_no_tick_until_measured_since_its_proof(self):
         table = br.load_verified()

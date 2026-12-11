@@ -6,7 +6,7 @@
 
 ## Plan
 
-Planned with the maintainer on 2026-11-21 (`/quest-plan`): ✅ publish from a maintenance branch (rejected: workspace-excluded directories on `main` and waiting on the [patch spike](/patch/RUSTCRYPTO.md)), the branching pattern settled in [rind-rustls-0.24](/quest/m2/adoption/rind-rustls-0.24.md).
+Planned with the maintainer on 2026-11-21 (`/quest-plan`): ✅ publish from a maintenance branch (rejected: workspace-excluded directories on `main` and waiting on the [patch spike](/patch/RUSTCRYPTO.md)), the branching pattern settled in [rind-rustls-0.24](/quest/m3/rind-rustls-0.24.md).
 
 Done: the `rustcrypto-prev` branch exists, cut from `main` at 4c2308310, `main`'s READMEs and `MIGRATING.md` link it, and [kixel-ai/rind#1240](https://github.com/kixel-ai/rind/pull/1240) (merged 2026-12-02) ported the three adapters onto it, with tests against the old upstream crates, READMEs that map versions to branches and list what rind cannot back, and a backport of [kixel-ai/rind#1237](https://github.com/kixel-ai/rind/pull/1237)'s PEM fix for ctgrind.
 
@@ -24,14 +24,14 @@ On the branch (the work this quest leaves):
 - `.release-plz.toml` on the branch releases only these three crates (every other package `release = false`), so a release PR there never touches rind or the other adapters, states `release_always = false` itself, never `true` (`main`'s value is already false and nothing here needs a window where it is not), and sets `pr_branch_prefix = "maintenance-release-plz-"`, set before the first release PR exists so no PR of either line can be taken for the other's.
 - Configure `rustcrypto-prev`'s merge queue and ruleset in dotfiles' `bin/repo-settings` first, since a push there can then publish: its own cross-repo quest, listed in the PR's follow-ups and planned in that repository. Ensure every place the ported release gate recognizes `rustcrypto-prev`'s release PRs names `maintenance-release-plz-*` and authorizes `rustcrypto-prev`'s queue candidates. Until the queue is live the branch's `.githooks/pre-push` runs `just ci`; once `bin/repo-settings` covers `rustcrypto-prev`, delete the branch's `.githooks/pre-push`.
 - First release PR: a branch `maintenance-release-plz-first` from `rustcrypto-prev`, whose commit sets the three changelog entries as release-plz would write them (`CHANGELOG.md` per crate, versions 0.10.0, 0.5.0, 2.0.0, already in `Cargo.toml`). Before opening it, check that none of `rind-digest` 0.10.0, `rind-aead` 0.5.0, and `rind-signature` 2.0.0 is on crates.io (`curl -s -o /dev/null -w '%{http_code}' --user-agent 'rind release preflight (https://github.com/kixel-ai/rind)' https://crates.io/api/v1/crates/<crate>/<version>` returns 404 for each, since `cargo info` run in the checkout finds the workspace's own member), then run `cargo publish --dry-run -p rind-digest -p rind-aead -p rind-signature` on that commit, one workspace-wide run, since `rind-signature` alone cannot resolve the unpublished `rind-digest` 0.10. `release-plz release --dry-run` is no preflight: with `release_always = false` it skips a commit that has no release PR yet. The queue picks it, runs `release-checks.yml` on its candidate, and lands it only if both pass; `release.yml` on the push then publishes.
-- `sh/semver.sh` on the branch reads a crate's latest release from `git tag -l --merged HEAD`, not every tag in the repository: once `main` tags `rind-signature-v3.0.0`, its "marked breaking but not newer than the latest release" check would otherwise reject a maintenance fix versioned 2.0.1. The first release PR's tags (`rind-digest-v0.10.0` and the others) are on the branch's own history, and `main`'s never are.
+- `sh/semver.sh` on the branch reads a crate's latest release from `git tag -l --merged HEAD`, not every tag in the repository: once `main` tags `rind-signature-v3.0.0`, its check that a branch marked breaking sets each adapter it changes newer than its latest release would otherwise reject a maintenance fix versioned 2.0.1. The first release PR's tags (`rind-digest-v0.10.0` and the others) are on the branch's own history, and `main`'s never are.
 - `sh/release.sh` on the branch skips `release-plz release-pr` for that first commit and no longer after: a second commit on the branch, once the same crates.io check returns 200 for each of the three versions, restores `release-pr` with `--registry-manifest-path` naming the published maintenance versions, so each crate's baseline is the latest release on its own line rather than `main`'s. Until then `release.yml` on the branch opens no release PR.
 
-The root `README.md`'s adapter row marks the previous majors "(not yet published)". Once all three previous-major versions are on crates.io, a PR to `main` deletes that marker (the release PR lands on `rustcrypto-prev`, so it cannot).
+Once all three previous-major versions are on crates.io, confirm `README.md` and adapter docs reflect their published status.
 
 Each crate's first version (0.11.0, 0.6.0, 3.0.0) was published by hand from `main`, which created the crate names; 0.10.0, 0.5.0, and 2.0.0 are then new versions of existing crates, which trusted publishing can create.
 
-On rind 0.5.0: the branch's crates depend on `rind = "0.4.0"`, the published version, and #1240 built them against it with the `path` removed, and `cargo publish --dry-run -p rind-digest -p rind-aead -p rind-signature` on the branch at 29c0f2645 (the merge of #1240) passes against it, so none uses unreleased rind API. They also never get rind 0.5 or later; a fix in a later rind reaches them only as a rind 0.4.x release, a point to settle when one comes.
+On rind 0.5.0 (published 2026-12-04): the branch's crates still depend on `rind = "0.4.0"`, and #1240 built them against it with the `path` removed, and `cargo publish --dry-run -p rind-digest -p rind-aead -p rind-signature` on the branch at 29c0f2645 (the merge of #1240) passes against it, so none uses unreleased rind API. They stay on rind 0.4.x unless a backport or bump is explicitly chosen later.
 
 ## Waiting
 
@@ -40,7 +40,7 @@ On rind 0.5.0: the branch's crates depend on `rind = "0.4.0"`, the published ver
 
 ## Required
 
-- [release-gate](/quest/m0/release-checks/release-gate.md) - the release-pick queue and `release-checks.yml` the first release PR goes through, and the gates it replaces
+- [release-gate](/quest/m0/release-checks/release-gate.md) - establishes `stable`, `release-checks.yml`, and the gates it replaces
 
 ## Closes
 

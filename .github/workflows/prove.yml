@@ -21,8 +21,11 @@ name: prove
 # or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
 # the flake that pins their tools runs only the cached checks, looking each
 # key up and checking and saving the ones main lacks, so a failure shows on
-# the commit that caused it. A release publishes only once such a run on its
-# inputs passed (sh/release-proved.sh).
+# the commit that caused it. Beneath a HOL Light target's key, its entry
+# holds a verdict for each proof that passed, so a push that misses the key
+# restores main's last entry for the target and checks only the proofs whose
+# own key changed (`admin/prove --fast`). A release publishes only once such a
+# run on its inputs passed (sh/release-proved.sh).
 on:
   schedule:
     - cron: "0 18 * * *"
@@ -54,14 +57,16 @@ on:
       - 'admin/*-axioms.lean'
       - admin/assembly-wrapper-bindings
       - admin/lean-modules
+      - admin/memory-budget
       - admin/kernel-replay.lean
+      - admin/prove-fork-dependents
+      - admin/prove-fork-dependents-test
       - admin/prove-bytes
       - admin/apple-bytes
       - admin/hol-axioms
       - admin/hol-axioms.ml
-      - admin/hol-axioms-print.ml
-      - admin/hol-axioms-armv7
-      - admin/hol-axioms.toml
+      - admin/hol-axioms-*
+      - admin/hol-axioms*.toml
       - admin/test-hol-axioms
       - admin/test-hol-axioms.lean
       - benchmarks/verified.toml
@@ -123,12 +128,20 @@ jobs:
         env:
           JOBS: ${{ inputs.jobs }}
 
-  # Checks the bytes, which nothing caches, on every run: a release relies on
-  # them as on the proofs (sh/release-proved.sh). That includes regenerating
-  # the HOL Light-generated Lean axioms, whose statement program a hosted
-  # runner, having no artifact cache, compiles and runs cold each time: the
-  # whole step takes about 28 minutes on ubuntu-24.04. No job needs this one,
-  # so that time delays none of the proofs.
+  # Checks the bytes on every run: a release relies on them as on the proofs
+  # (sh/release-proved.sh). That includes comparing the committed Lean axioms
+  # with those generated from HOL Light theorems' statements. The x86_64
+  # printer took 28 to 48 minutes to compile and run on ubuntu-24.04.
+  # AArch64's published statements have a separate printer. The statements
+  # rind proves itself come from the snapshot its HOL Light jobs check.
+  # A push to main restores the newest archives by prefix. Each printer
+  # reuses its archive only if the content key matches. All comparisons run.
+  # The nightly and dispatched runs restore nothing, so they print the
+  # statements afresh, and on main save them, as does a push that missed.
+  # Each save takes a key built from a hash of the archive keys and the run
+  # ID. While the nightly passes the newest entry is at most a day old, well
+  # within `admin/prove`'s 14-day eviction of the files it restores. No job
+  # needs this one, so it delays none of the proofs.
   bytes:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
@@ -141,8 +154,52 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      # Never an exact hit, so the newest entry with the prefix comes back.
+      - name: Restore the HOL Light statements
+        id: restore
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/rind/translations/hol-axioms-*.tar.gz
+          key: hol-axioms-restore-${{ github.run_id }}
+          restore-keys: hol-axioms-
+
       - name: Bytes
         run: nix develop .#hol-light --command admin/prove bytes
+
+      # Keeps only this run's completed archives, and
+      # names a key only on main, for a run that printed the statements: one
+      # that missed, or whose restored entry `admin/prove` evicted as stale.
+      # A run whose later printer or comparison failed still saves what it
+      # printed, since each archive depends only on its content key.
+      - name: Statements key
+        id: statements
+        if: ${{ success() || (failure() && hashFiles('.tmp/prove/hol-axioms/printed') != '') }}
+        env:
+          MAIN: ${{ github.ref == 'refs/heads/main' }}
+        # One key per printing program, so the saved entry is named for all.
+        run: |
+          keep=()
+          while read -r key; do
+            entry=~/.cache/rind/translations/$key.tar.gz
+            if [[ ! -f $entry ]]; then
+              echo "::error::admin/prove wrote no $entry"
+              exit 1
+            fi
+            keep+=(! -path "$entry")
+          done <.tmp/prove/keys/hol-axioms
+          find ~/.cache/rind/translations -name 'hol-axioms-*.tar.gz' "${keep[@]}" -delete
+          if [[ $MAIN == true && -f .tmp/prove/hol-axioms/printed ]]; then
+            key=hol-axioms-$(sha256sum <.tmp/prove/keys/hol-axioms | cut -c1-64)
+            echo "key=$key-$GITHUB_RUN_ID" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Save the HOL Light statements
+        if: ${{ !cancelled() && steps.statements.outputs.key != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/rind/translations/hol-axioms-*.tar.gz
+          key: ${{ steps.statements.outputs.key }}
 
   # On a push to main, computes the key of each cached HOL Light check,
   # looking each up without downloading anything. The jobs below skip a check
@@ -220,16 +277,18 @@ jobs:
   # sh/release-proved.sh reads. Two pushes that overlap and both lack a key
   # both check it, rare now that keys change only with the proven code.
   #
-  # aarch64's proofs took 4505 s on an AMD Ryzen 9 9950X shared with other
-  # work, 3559 s of them in the three ML-DSA multiply-accumulate blocks. The
-  # rest took 946 s there and 1078 s on GitHub's runner. The runners took up
-  # to 1.8 times as long as that machine on x86_64's proofs, so the job can
-  # run about 150 minutes with the build.
+  # `admin/prove` checks a target's proofs four at a time on the runner's
+  # four CPUs, slowest first, so a job takes its slowest proof plus the build.
+  #
+  # aarch64's proofs took 668 s on GitHub's runner, nearly all of it P-384's
+  # mixed point addition (633 s), so the job ran 16 minutes with the build.
+  # The runners took up to 1.8 times as long as one another on x86_64's
+  # proofs, so a slow runner takes about 30.
   hol-light-aarch64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 210
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -242,18 +301,16 @@ jobs:
           check: hol-light aarch64
           key: ${{ needs.keys.outputs.hol-light-aarch64 }}
 
-  # x86_64's proofs took 6652 s on an AMD Ryzen 9 9950X shared with other
-  # work, 4112 s of them in the three ML-DSA multiply-accumulate blocks. The
-  # rest took 2540 s there and 3363 s and 4541 s on GitHub's runners. The
-  # ML-DSA pointwise product, added since, took 392 s alone on that machine,
-  # so at up to 1.8 times as long the job can run about 230 minutes with the
-  # build. The fork's changed `mlkem_reduce` proof, which `admin/prove` runs
-  # before them, took 262 s on an AMD Ryzen 9 5900XT.
+  # x86_64's proofs took 1966 s on GitHub's runner, bounded by the AVX2
+  # SHA-256 (1421 s) and the proofs queued behind the others, after the
+  # fork's changed proofs, which `admin/prove` runs first, and the build, so
+  # the job ran 43 minutes. At up to 1.8 times as long, a slow runner takes
+  # about 80.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -266,10 +323,10 @@ jobs:
           check: hol-light x86_64
           key: ${{ needs.keys.outputs.hol-light-x86_64 }}
 
-  # armv7's proofs took 1279 s on GitHub's runner, 629 s of them in the NEON
-  # X25519 and 255 s in the NEON SHA-512, after 12 minutes of build, so the
-  # job ran about 34 minutes. Its runs spread up to 1.65 times the median, so
-  # a slow runner takes about 56.
+  # armv7's proofs took 1216 s to 1851 s on GitHub's runners, bounded by the
+  # NEON X25519 (989 s to 1465 s) and the proofs queued behind it, so the job
+  # ran 27 to 41 minutes. Its runs spread up to 1.65 times the median, so a
+  # slow runner takes about 60.
   hol-light-armv7:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
@@ -373,7 +430,10 @@ jobs:
     timeout-minutes: 90
     env:
       # Three Lake workers saved 1.7 GiB at the peak of the module build.
-      # Kernel replay fits admin/prove's four-worker default.
+      # Kernel replay's four workers, one per CPU as before admin/prove sized
+      # it by memory, which would pick one for the runner's 16 GB: one took
+      # 54 minutes on a 32-thread host, past this job's time limit.
+      LEAN_NUM_THREADS: "4"
       RIND_PROVE_BUILD_THREADS: "3"
       # Two translations at once, not admin/prove's three on 16 GB: four
       # Charon and Aeneas runs peaked at 7.8 GB together on a 24-thread host,
@@ -393,6 +453,9 @@ jobs:
       - name: Test the upstream quote checks
         run: nix develop .#prove --command python3 admin/proof-quotes-test
 
+      - name: Test the fork proofs' dependents
+        run: nix develop .#prove --command python3 admin/prove-fork-dependents-test
+
       - name: Key
         id: key
         if: github.event_name == 'push'
@@ -409,7 +472,9 @@ jobs:
   # it as an artifact. Linking compiles every Mathlib module it imports to C,
   # which Mathlib's cache does not save. The measured link took 17 to 27
   # minutes. The 60-minute builder budget covers the Mathlib fetch and runners
-  # up to 1.6 times slower. A dispatch naming `spec-tests` needs this job too.
+  # up to 1.6 times slower. It then builds the `spec-tests` driver and checks it
+  # tests every executable core model (`check-core-models coverage`). A dispatch
+  # naming `spec-tests` needs this job too.
   spec-server-build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
@@ -435,25 +500,23 @@ jobs:
   # The spec tests, on every vector the driver's filters admit and on random
   # inputs from the run's own seed, against `spec-server-build`'s binary.
   #
-  # The tests took 11,600 s of one core's time, 3,570 s of it in one ML-KEM-1024
-  # section. Each row runs one group of the driver's sections (`GROUPS` in
-  # `admin/spec-tests/src/main.rs`) on its own runner, the sections split so
-  # that none takes over about 15 minutes, so a row takes the group's sections
-  # over four cores, 10 to 22 minutes on the runners measured, and each group
-  # checks its family's specs. ML-KEM's sections filled one runner's four
-  # cores for 28 minutes, so three groups share them. ML-DSA has two groups,
-  # `mldsa.a` for ML-DSA-87 and `mldsa.b` for ML-DSA-65 and ML-DSA-44, with
-  # about 7 minutes of tests per group. SLH-DSA has two groups of three `f`
-  # and three `s` sets, with 16 to 17 minutes of tests per group. The slowest
-  # old row took 50 minutes with its own link. The 60-minute row limit now
-  # covers artifact setup and tests. The driver prints each section's time.
+  # Each row runs one group of the driver's sections (`GROUPS` in
+  # `admin/spec-tests/src/main.rs`) on its own runner, over its four cores. In
+  # six nightlies, 2026-12-05 to 2026-12-10, the sections took 8,900 to 12,300
+  # s in all, 5,200 to 7,800 s of it SLH-DSA's, and the longest,
+  # `slhdsa-shake-256f`, 780 to 1,140 s. Scheduling those times over four cores
+  # gives `slhdsa` 23 to 34 minutes of tests and `rest` 14 to 19, and setup and
+  # the driver's build add 5 to 6, so the slowest row should take at most about
+  # 40 of its 60 minutes: worked out from those runs, not measured. One row for
+  # both would take 37 to 51 minutes of tests, too close to the limit. The
+  # driver prints each section's time.
   spec-tests:
     needs: [select, spec-server-build]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' && needs.spec-server-build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        group: [mlkem.a, mlkem.b, mlkem.c, mldsa.a, mldsa.b, slhdsa.a, slhdsa.b, digests, rest]
+        group: [slhdsa, rest]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60

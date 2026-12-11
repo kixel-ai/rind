@@ -22,7 +22,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -36,8 +36,15 @@
 # the seven Vale, SAW, and NSym axioms' docstrings quote those excerpts and
 # that the Rust wrappers call the routines they bind. `hol-light <arch>`
 # checks only that target's HOL Light proofs, rind's own and the routine
-# proofs rind's fork of s2n-bignum changes, and their generated axioms, so CI
-# runs each target in its own job.
+# proofs rind's fork of s2n-bignum changes, so CI runs each target in its
+# own job, in parallel across this host's CPUs, as `hol_light` below
+# describes. Given proofs, such as `admin/prove hol-light x86_64
+# mldsa_pointwise`, it checks only those and the proofs that load them. `--fast`,
+# which only `hol-light` takes, skips each proof that passed under its
+# current key before, which a push to main's prove run restores from main's
+# last pass. A run that proves every cited rind theorem also writes its
+# statement snapshot under .tmp/prove/hol-light/, for updating the committed
+# snapshot that the proofs check and bytes reads.
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
 # qemu-arm and the instructions rind adds to s2n-bignum's x86 model against
@@ -55,8 +62,9 @@
 # of everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
-# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` only links
-# the executable those tests run, which `SPEC_TESTS_SERVER` set to its path
+# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` only
+# checks that those tests cover the standard-library models and links the
+# executable they run, which `SPEC_TESTS_SERVER` set to its path
 # hands a `spec-tests` run in place of linking its own, as the nightly's rows
 # do. That binary runs as it is: after editing a spec, link it again or unset
 # `SPEC_TESTS_SERVER`. `lean` given Lean modules, such as `admin/prove lean
@@ -80,10 +88,24 @@
 # `lean`'s runs in the `prove` dev shell, the others' in `hol-light`. `lean`
 # also runs on aarch64 macOS, in the same shell, where it names the intrinsic
 # vector checks the host cannot run and exits nonzero after everything else
-# passes.
+# passes. On a native Windows x86_64 host, in Git for Windows' bash, it runs
+# itself through `admin/windows-shell`, which provides what the `prove` shell
+# does, and runs `lean`, `dalek`, `quotes`, `spec-tests`, and `spec-server`,
+# but not HOL Light, `cosim`, `vg`, or `bytes`. Like aarch64 macOS, it
+# computes no result key, which only the prove workflow on Linux reads.
 set -euo pipefail
+case $(uname -s) in
+MINGW* | MSYS*)
+    [[ -n ${RIND_WINDOWS_SHELL:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/windows-shell" "${BASH_SOURCE[0]}" "$@"
+    ;;
+esac
 
-usage="usage: admin/prove [bytes | hol-light [x86_64 | aarch64 | armv7] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
+usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
+fast=
+if [[ ${1:-} == --fast ]]; then
+    fast=1
+    shift
+fi
 key_only=
 if [[ ${1:-} == key ]]; then
     if [[ ! (($# -eq 3 && $2 == hol-light && $3 != '') || ($# -eq 2 && ($2 == cosim || $2 == lean))) ]]; then
@@ -96,8 +118,9 @@ if [[ ${1:-} == key ]]; then
     # goes to stderr.
     exec 3>&1 1>&2
 fi
-# The modules a scoped `lean` builds, empty for the whole check.
-modules=()
+# The modules a scoped `lean` builds, empty for the whole check, and the
+# proofs a scoped `hol-light` checks, empty for every one.
+modules=() hol_light_only=()
 case "${1:-}" in
 '' | bytes | cosim | vg | dalek | quotes) only=${1:-} ;;
 lean)
@@ -124,11 +147,18 @@ spec-tests | spec-server)
     only=$1
     ;;
 hol-light)
-    if [[ $# -gt 2 || ($# -eq 2 && $2 != x86_64 && $2 != aarch64 && $2 != armv7) ]]; then
+    if [[ $# -ge 2 && $2 != x86_64 && $2 != aarch64 && $2 != armv7 ]]; then
         echo "$usage" >&2
         exit 2
     fi
     only=hol-light hol_light_arch=${2:-}
+    hol_light_only=("${@:3}")
+    for proof in "${hol_light_only[@]}"; do
+        if [[ ! $proof =~ ^[A-Za-z0-9_]+$ ]]; then
+            echo "admin/prove: $proof is not a proof's name, such as ct_compare_16" >&2
+            exit 2
+        fi
+    done
     ;;
 session)
     if [[ $# -lt 2 || $# -gt 3 || ($2 != x86_64 && $2 != aarch64 && $2 != armv7) ]]; then
@@ -144,6 +174,19 @@ session)
     exit 2
     ;;
 esac
+# For now only the HOL Light proofs have verdicts for `--fast` to reuse.
+if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
+    echo "admin/prove: --fast applies only to hol-light" >&2
+    exit 2
+fi
+if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
+    echo "admin/prove: Windows computes no result key, which only the prove workflow on Linux reads" >&2
+    exit 1
+fi
+if [[ -n ${RIND_WINDOWS_SHELL:-} && ! $only =~ ^(lean|dalek|quotes|spec-tests|spec-server)$ ]]; then
+    echo "admin/prove: ${only:-a run of everything} needs Linux or macOS; Windows runs lean, dalek, quotes, spec-tests, and spec-server" >&2
+    exit 2
+fi
 # A binary linked elsewhere, which only `spec-tests` takes, so a full run
 # always tests the specs it builds. Resolved before the `cd` below, since the
 # path is the caller's.
@@ -159,6 +202,17 @@ if [[ -n ${SPEC_TESTS_SERVER:-} ]]; then
         exit 1
     fi
 fi
+# Fails unless the variable named $1, which sets a count, is unset or a
+# positive integer.
+check_count() {
+    if [[ -n ${!1:-} && ! ${!1} =~ ^[1-9][0-9]*$ ]]; then
+        echo "admin/prove: $1 must be a positive integer, not '${!1}'" >&2
+        exit 2
+    fi
+}
+check_count RIND_PROVE_TRANSLATIONS
+check_count RIND_PROVE_BUILD_THREADS
+check_count LEAN_NUM_THREADS
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # The Lean and key checks verify the quotes without fetching upstream.
 # The bytes check also compares their source excerpts to the Git objects.
@@ -175,11 +229,12 @@ if [[ -z $only || $only == lean ]]; then
 fi
 # What this host cannot run of `lean`'s checks, which the run names at its end
 # and fails for, so a partial run never passes as the whole one. On macOS that
-# is the intrinsic vectors, which run x86_64's instructions on this CPU. Decided
+# is the intrinsic vectors, which run x86_64's instructions on this CPU, and
+# need AVX2. Git for Windows provides `/proc/cpuinfo` as Linux does. Decided
 # before any translation, so a key this host cannot compute fails at once.
 skipped=()
-if [[ $(uname -sm) != "Linux x86_64" ]] || ! grep -qw avx2 /proc/cpuinfo; then
-    skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 Linux CPU with AVX2)")
+if [[ $(uname -m) != x86_64 ]] || ! grep -qw avx2 /proc/cpuinfo; then
+    skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 CPU with AVX2)")
 fi
 if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
     echo "admin/prove: no key for a host that cannot run ${skipped[*]}" >&2
@@ -187,7 +242,19 @@ if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
 fi
 out=.tmp/prove
 mkdir -p "$out"
-tools=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
+# Each Lean phase runs as many jobs at once as fit in the memory this run may
+# use: the host's, or its cgroup v2 cap's where less (`admin/memory-budget`),
+# less an eighth, so a job under systemd-oomd stays clear of the pressure and
+# swap at which it kills the unit. In whole GiB.
+memory_gib=$(python3 admin/memory-budget | awk '{ print int($1 * 7 / 8 / 2 ^ 30) }')
+# At most $1 GiB each, past a base of $2 GiB, and no more than the CPUs.
+jobs_fitting() {
+    awk -v gib="$memory_gib" -v each="$1" -v base="$2" -v cpus="$(nproc)" \
+        'BEGIN { n = int((gib - base) / each); print (n > cpus ? cpus : n < 1 ? 1 : n) }'
+}
+
+# Through `cd`, so Windows' sysroot, `C:\...`, is a path bash runs from too.
+tools=$(cd "$(rustc --print sysroot)" && pwd)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
 
 # Prints the target triple of `arch` Linux: armv7's names its hard-float ABI.
 # A whole triple, such as `armv7a-none-eabi`, is itself.
@@ -604,7 +671,9 @@ rooted_hash() {
 # with the writers' token in `token` beside it, so one translation serves
 # every host. The store expires and evicts its own objects. A host without
 # the `url` file shares nothing; with it, an unreachable store or a missing
-# token fails the run, since the file says the store is there.
+# token fails the run, since the file says the store is there. Windows only
+# reads the store, needing no token, so the translations Linux's proofs build
+# on never come from kixel-ai/aeneas's Windows build of Charon and Aeneas.
 translations=${XDG_CACHE_HOME:-$HOME/.cache}/rind/translations
 mkdir -p "$translations"
 find "$translations" -type f -mtime +14 -delete
@@ -628,6 +697,7 @@ artifact_cache() {
     fi
     # Nor through a proxy, which would carry it off this host.
     [[ $store == https://* ]] || store_curl=(--noproxy '*')
+    [[ -z ${RIND_WINDOWS_SHELL:-} ]] || return 0
     [[ ! -s $dir/token ]] || store_token=$(<"$dir/token")
     if [[ -z $store_token ]]; then
         echo "admin/prove: $dir/url names an artifact cache, but $dir/token holds no token to write to it" >&2
@@ -679,7 +749,7 @@ cached() {
         rm -f "$tmp"
         return 1
     fi
-    if [[ -n $store ]]; then
+    if [[ -n $store_token ]]; then
         # A file, not a pipe, since the store wants a Content-Length; the
         # header through a file descriptor keeps the token out of `ps`.
         # A 3xx passes `curl -f` without storing anything, so only a 2xx does.
@@ -712,109 +782,425 @@ aeneas_cached() {
 }
 
 # Writes to `$out/keys/<name>`, and with `key` prints, the key the prove
-# workflow caches the result of the check `name` under, `<name>-<hash>`. The
-# workflow saves it once the check passes on main; main's nightly and
-# dispatched runs read no cached result. A push to main skips a check whose
-# key main saved, and a release publishes only once that push's run passed
-# (sh/release-proved.sh). So the hash covers everything the check's result can
-# depend on: `paths`, which hold the program it compiles, with every file that
-# program loads inlined, and each file it reads as it runs; every file of the
-# fork of s2n-bignum, which a program may read too; the functions, lists, and
-# shell options this script runs the check with; the dev shell `result_shell`
-# names, `hol-light` unless set, by its derivation, which names every package
-# in it; and the workflow and actions that run it. A key that misses an input
-# reports a pass for a result never rerun, so where in doubt, this hashes
-# more.
+# workflow caches the result of the check `name` under, `<name>-<hash>`, as
+# `result_hash` computes it. The workflow saves it once the check passes on
+# main; main's nightly and dispatched runs read no cached result. A push to
+# main skips a check whose key main saved, and a release publishes only once
+# that push's run passed (sh/release-proved.sh).
 result_key() {
-    local name=$1 system shell
+    local name=$1
     shift
-    system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    shell=$(nix eval --raw ".#devShells.$system.${result_shell:-hol-light}.drvPath")
     mkdir -p "$out/keys"
-    {
-        echo "$shell"
-        declare -f
-        declare -p hol_light_proofs hol_light_data
-        set +o
-        files_hash thirdparty/s2n-bignum .github/workflows/prove.yml .github/actions/nix .github/actions/prove
-        rooted_hash "$@"
-    } | sha256sum | sed "s/^\([0-9a-f]*\) .*/$name-\1/" >"$out/keys/$name"
+    result_hash "$out/keys/$name" "$name" "$@"
     [[ -z $key_only ]] || cat "$out/keys/$name" >&3
+}
+
+# Writes to `dest` the key `<name>-<hash>` of a check's result, whose hash
+# covers everything that result can depend on: `paths`, which hold the
+# program it compiles, with every file that program loads inlined, and each
+# file it reads as it runs; every file of the fork of s2n-bignum, which a
+# program may read too, and the script that picks the fork proofs to run; the
+# functions, lists, and shell options this script
+# runs the check with; the dev shell `result_shell` names, `hol-light` unless
+# set, by its derivation, which names every package in it; and the workflow
+# and actions that run it. A key that misses an input reports a pass for a
+# result never rerun, so where in doubt, this hashes more.
+# Each shell's derivation and the hash of those files, which a run reads
+# once, since a HOL Light run hashes a key for each proof.
+declare -A result_shells
+result_files=
+result_hash() {
+    local dest=$1 name=$2 shell=${result_shell:-hol-light} system
+    shift 2
+    if [[ -z ${result_shells[$shell]:-} ]]; then
+        system=$(nix eval --impure --raw --expr builtins.currentSystem)
+        result_shells[$shell]=$(nix eval --raw ".#devShells.$system.$shell.drvPath")
+    fi
+    if [[ -z $result_files ]]; then
+        result_files=$(files_hash thirdparty/s2n-bignum admin/prove-fork-dependents .github/workflows/prove.yml .github/actions/nix .github/actions/prove)
+    fi
+    {
+        echo "${result_shells[$shell]}"
+        declare -f
+        declare -p hol_light_proofs hol_light_data hol_light_reads
+        set +o
+        echo "$result_files"
+        if (($#)); then
+            rooted_hash "$@"
+        fi
+    } | sha256sum | sed "s/^\([0-9a-f]*\) .*/$name-\1/" >"$dest"
 }
 
 # rind's own HOL Light proofs, on the model, tactics, and specs of rind's
 # fork of s2n-bignum in `thirdparty/s2n-bignum`, which `RIND.md` there
 # describes, and the statics they read, as `proofs/hol-light/objects.txt`
-# lists them. A target's proofs compile into one program, as s2n-bignum's
-# `tools/build-proof.sh` compiles each of its own, which fails on an error or
-# an axiom beyond HOL Light's. Each array holds its lines without the leading
-# kind.
-hol_light_proofs=() hol_light_data=()
+# lists them. Each array holds its lines without the leading kind.
+hol_light_proofs=() hol_light_data=() hol_light_reads=()
 while IFS= read -r line || [[ -n $line ]]; do
     if [[ $line =~ ^proof\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.((bin|o)\ [A-Za-z0-9_:.-]+|ml))$ ]]; then
         hol_light_proofs+=("${BASH_REMATCH[1]}")
     elif [[ $line =~ ^data\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.bin\ [A-Za-z0-9_:.-]+(\ [1-9][0-9]*)?)$ ]]; then
         hol_light_data+=("${BASH_REMATCH[1]}")
+    elif [[ $line =~ ^reads\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.ml(\ [A-Za-z0-9_]+\.(bin|o|offset|symbols))+)$ ]]; then
+        hol_light_reads+=("${BASH_REMATCH[1]}")
     elif [[ -n $line && $line != '#'* ]]; then
         echo "admin/prove: proofs/hol-light/objects.txt: cannot parse: $line" >&2
         exit 1
     fi
 done <proofs/hol-light/objects.txt
+
+# Checks each target's proofs, as s2n-bignum's `tools/proof_batch` checks its
+# own: a unit, a proof file no other proof file loads, with every proof file
+# it loads, compiles into a plugin on top of the target's base file, which
+# loads once in a worker that forks a child for each unit, which fails on an
+# error or an axiom beyond HOL Light's. The child runs in a directory holding
+# only the files its proofs declare they read, as `hol_light_sandbox`
+# describes, so the unit's key, which hashes them, is complete. Units start
+# in `objects.txt`'s order, which lists the slowest first. For each unit that
+# passes, the run writes its key to `$out/keys/hol-light-<arch>.d/<unit>`,
+# and `--fast` skips a unit whose file there holds its current key, as the
+# prove workflow restores them from main's last pass. The fork's own proofs
+# are one more unit, `s2n-bignum`. Given proofs, it checks only the units
+# holding them and writes no target key.
 hol_light() {
-    local dir=$out/hol-light arches arch file proof
+    local dir=$out/hol-light arches arch stems unit name members units run passed status snapshot inputs
+    local -A snapshot_units
     hold hol-light
     hold scratch
     rm -rf "$dir"
+    mkdir -p "$dir/generated"
+    cp admin/hol-axioms.ml "$dir/generated/"
     arches=${hol_light_arch:-$(printf '%s\n' "${hol_light_proofs[@]}" | cut -d' ' -f1 | sort -u)}
     for arch in $arches; do
+        admin/hol-axioms rind-program "$dir/generated" "$arch"
         hol_light_objects "$arch" "$dir/$arch"
-        echo 'let prove_start = Unix.time ();;' >"$dir/$arch.ml"
-        admin/hol-axioms rind-program "$arch" "$dir"
     done
     release scratch
-    for proof in "${hol_light_proofs[@]}"; do
-        read -r arch file _ <<<"$proof"
-        [[ -f $dir/$arch.ml ]] || continue
-        # Each proof's time, so the log shows where a job's limit goes.
-        printf 'let proof_start = Unix.time ();;\nloadt "%s";;\nPrintf.printf "%s: %%.0f s\\n%%!" (Unix.time () -. proof_start);;\n' \
-            "$arch/${file%.*}.ml" "$arch/${file%.*}" >>"$dir/$arch.ml"
-        local export_file=$dir/generated/$arch/${file%.*}.ml
-        if [[ -f $export_file ]]; then
-            cat "$export_file" >>"$dir/$arch.ml"
-        fi
-    done
     for arch in $arches; do
-        printf 'check_axioms ();; Printf.printf "%s: %%.0f s\\n" (Unix.time () -. prove_start);;\n' "$arch" >>"$dir/$arch.ml"
-        hol_light_inline "$dir" "$arch"
-        local inputs
-        local -a axiom_inputs=()
-        if [[ -d $dir/generated/$arch ]]; then
-            inputs=$(admin/hol-axioms rind-inputs "$arch")
-            mapfile -t axiom_inputs <<<"$inputs"
+        snapshot=()
+        snapshot_units=()
+        if [[ -f proofs/hol-light/$arch/statements.json ]]; then
+            snapshot=(proofs/hol-light/"$arch"/statements.json admin/hol-axioms)
         fi
-        result_key "hol-light-$arch" "$dir/$arch-inlined.ml" "$dir/$arch" "${axiom_inputs[@]}"
+        mapfile -t stems < <(hol_light_stems "$arch")
+        hol_light_batch plan "$dir" "$arch" "${stems[@]}"
+        mkdir -p "$dir/$arch-keys"
+        units=()
+        while read -r -a members; do
+            unit=${members[0]}
+            hol_light_sandbox "$dir/$arch-run/$unit" "$arch" "${members[@]}"
+            inputs=()
+            for name in "${members[@]}"; do
+                if [[ -f $dir/generated/$arch/$name.ml ]]; then
+                    inputs=("${snapshot[@]}")
+                    snapshot_units[$unit]=1
+                    break
+                fi
+            done
+            result_hash "$dir/$arch-keys/$unit" "hol-light-$arch-$unit" "$dir/$arch-units/$unit.ml" "$dir/$arch-run/$unit" "${inputs[@]}"
+            if ((${#hol_light_only[@]} == 0)); then
+                units+=("$unit")
+            else
+                for name in "${hol_light_only[@]}"; do
+                    if [[ " ${members[*]} " == *" $name "* ]]; then
+                        units+=("$unit")
+                        break
+                    fi
+                done
+            fi
+        done <"$dir/$arch-units.txt"
+        for name in "${hol_light_only[@]}"; do
+            if ! grep -qw -- "$name" "$dir/$arch-units.txt"; then
+                echo "admin/prove: objects.txt lists no $arch proof $name" >&2
+                return 2
+            fi
+        done
+        result_hash "$dir/$arch-keys/s2n-bignum" "hol-light-$arch-s2n-bignum"
+        if ((${#hol_light_only[@]} == 0)); then
+            result_key "hol-light-$arch" "$dir/$arch-units" "$dir/$arch" "${snapshot[@]}"
+        fi
         [[ -z $key_only ]] || continue
+        mkdir -p "$out/keys/hol-light-$arch.d"
+        for name in "$out/keys/hol-light-$arch.d"/*; do
+            if [[ -e $name && ! -e $dir/$arch-keys/${name##*/} ]]; then
+                rm "$name"
+            fi
+        done
         # The fork's proofs first, since they take minutes and the suite
         # hours.
-        hol_light_fork "$dir" "$arch"
-        hol_light_compile "$dir" "$arch"
-        (cd "$dir" && "./$arch.native")
-        if [[ -d $dir/generated/$arch ]]; then
-            admin/hol-axioms rind-check "$arch" "$dir/$arch-statements.json" "$dir/$arch" "$dir/lean"
-            admin/test-hol-axioms "$arch" "$dir/$arch-statements.json" "$dir/$arch"
+        if ((${#hol_light_only[@]} == 0)) && hol_light_due "$arch" s2n-bignum; then
+            hol_light_fork "$dir" "$arch"
+            hol_light_passed "$arch" s2n-bignum
+        fi
+        run=()
+        for unit in "${units[@]}"; do
+            if hol_light_due "$arch" "$unit"; then
+                run+=("$unit")
+            fi
+        done
+        if ((${#run[@]} == 0)); then
+            admin/hol-axioms rind-snapshot "$dir" "$arch"
+            continue
+        fi
+        status=0
+        hol_light_batch run "$dir" "$arch" "${run[@]}" || status=$?
+        ((status != 3)) || return "$status"
+        passed=()
+        for unit in "${run[@]}"; do
+            if [[ -f $dir/$arch-batch/logs/$unit.log ]]; then
+                if [[ ${snapshot_units[$unit]:-} ]]; then
+                    passed+=("$unit")
+                else
+                    hol_light_passed "$arch" "$unit"
+                fi
+            fi
+        done
+        # Only units that emit statements depend on the snapshot comparison.
+        admin/hol-axioms rind-snapshot "$dir" "$arch" "${passed[@]}" || return
+        for unit in "${passed[@]}"; do
+            hol_light_passed "$arch" "$unit"
+        done
+        if ((status)); then
+            return "$status"
+        fi
+    done
+    release hol-light
+}
+
+# Succeeds unless `--fast` and `arch`'s `unit` passed under its current key,
+# which `hol_light_passed` wrote, dropping any other verdict for it.
+hol_light_due() {
+    local verdict=$out/keys/hol-light-$1.d/$2 key=$out/hol-light/$1-keys/$2
+    if [[ -n $fast && -f $verdict && $(<"$verdict") == "$(<"$key")" ]]; then
+        echo "admin/prove: $1's $2 passed under its key before, so this run skips it" >&2
+        return 1
+    fi
+    rm -f "$verdict"
+}
+
+# Records that `arch`'s `unit` passed under its current key.
+hol_light_passed() {
+    cp "$out/hol-light/$1-keys/$2" "$out/keys/hol-light-$1.d/$2"
+}
+
+# Prints the name of each of `arch`'s proof files in `objects.txt`, in its
+# order.
+hol_light_stems() {
+    local arch=$1 entry parch file
+    for entry in "${hol_light_proofs[@]}"; do
+        read -r parch file _ <<<"$entry"
+        if [[ $parch == "$arch" ]]; then
+            echo "${file%.*}"
         fi
     done
 }
 
+# Makes `dir/<arch>` hold the files `hol_light_objects` wrote that the proofs
+# `stems` of `arch` read, and nothing else, for a unit's child to run in: a
+# `proof` line's file, with the `.offset` and `.symbols` beside a
+# `first..last` range, and each file a `reads` line for the proof names. A
+# proof that reads a file it does not declare fails, so a unit's key, which
+# hashes this directory, holds everything its result depends on.
+hol_light_sandbox() {
+    local dest=$1 arch=$2 stem entry parch file path
+    shift 2
+    mkdir -p "$dest/$arch"
+    for stem in "$@"; do
+        for entry in "${hol_light_proofs[@]}"; do
+            read -r parch file path <<<"$entry"
+            [[ $parch == "$arch" && ${file%.*} == "$stem" && $file != *.ml ]] || continue
+            cp "$out/hol-light/$arch/$file" "$dest/$arch/"
+            if [[ $path == *..* ]]; then
+                cp "$out/hol-light/$arch/$stem".{offset,symbols} "$dest/$arch/"
+            fi
+        done
+        for entry in "${hol_light_reads[@]}"; do
+            read -r parch file path <<<"$entry"
+            [[ $parch == "$arch" && $file == "$stem.ml" ]] || continue
+            for file in $path; do
+                cp "$out/hol-light/$arch/$file" "$dest/$arch/"
+            done
+        done
+    done
+}
+
+# `plan dir arch stem...` inlines `arch`'s base file into `dir/<arch>-base.ml`
+# and each proof file `stem` alone, as `hol_light_inline` does, and writes
+# each unit, a proof file no other one loads, to `dir/<arch>-units/<unit>.ml`
+# and a line of `dir/<arch>-units.txt`, its name then the proof files it
+# loads, itself among them, units in the order of `stems`.
+#
+# `run dir arch unit...` checks those units with s2n-bignum's
+# `tools/proof_batch`: it compiles the base into the worker, and each unit
+# past the base into a plugin that changes to the unit's directory under
+# `dir/<arch>-run`, runs, and checks its axioms, which the worker runs in a
+# child of its own, in that order, up to `RIND_PROVE_HOL_JOBS` at once, by
+# default one for each CPU. A unit whose child passed has its log at
+# `dir/<arch>-batch/logs/<unit>.log`. Two canaries run with them and must
+# fail, one reading an object file its directory lacks and one adding an
+# axiom, so a run passes only while the sandbox and the axiom check hold: if
+# either passes, it exits 3, and no unit's pass counts.
+hol_light_batch() {
+    # `-B`, since bytecode beside the modules it imports from the fork would
+    # name this checkout's mtimes, which every key hashes.
+    HOLLIGHT_LOAD_PATH="$PWD/$2/generated:$PWD/proofs/hol-light:$PWD/thirdparty/s2n-bignum" \
+        RIND_PROVE_HOL_BASE="$PWD/thirdparty/s2n-bignum/${hol_light_base[$3]}" \
+        python3 -B - "$@" "${RIND_PROVE_HOL_JOBS:-$(nproc)}" <<'PY'
+import os
+import resource
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, "thirdparty/s2n-bignum/tools/proof_batch")
+from compiler import PRELUDE, build_exporter, run, split_prefix
+from runner import build_worker, run_batch
+
+mode, dir, arch, *rest = sys.argv[1:]
+*names, jobs = rest
+jobs = int(jobs)
+dir = Path(dir).resolve()
+holdir = Path(os.environ["HOLLIGHT_DIR"]).resolve()
+base_ml = dir / f"{arch}-base.ml"
+units = dir / f"{arch}-units"
+
+
+def inline(source, dest):
+    # In `dir`, as `hol_light_inline` runs, since the load path starts at `.`.
+    run(str(source), ["ocaml", holdir / "inline_load.ml", source, dest], cwd=dir)
+    return dest.read_text(errors="surrogateescape")
+
+
+if mode == "plan":
+    inlined = dir / f"{arch}-inlined"
+    inlined.mkdir()
+    # The path `needs` finds each at, on the load path's first directory.
+    generated, root, _ = os.environ["HOLLIGHT_LOAD_PATH"].split(":")
+    proofs = {stem: str(Path(generated) / arch / f"{stem}.ml")
+              if (Path(generated) / arch / f"{stem}.ml").is_file()
+              else f"{root}/{arch}/{stem}.ml" for stem in names}
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        base = pool.submit(inline, Path(os.environ["RIND_PROVE_HOL_BASE"]), base_ml)
+        texts = dict(zip(names, pool.map(lambda stem: inline(Path(proofs[stem]), inlined / f"{stem}.ml"), names)))
+        base.result()
+    # `inline_load.ml` marks each file it inlines with a comment of its path.
+    loads = {stem: {other for other in names if f"(* {proofs[other]} *)\n" in text} for stem, text in texts.items()}
+    for stem in names:
+        if stem not in loads[stem]:
+            sys.exit(f"admin/prove: {inlined / stem}.ml lacks inline_load.ml's mark of {proofs[stem]}")
+        loads[stem].remove(stem)
+    loaded = set().union(*loads.values())
+    units.mkdir()
+    with open(dir / f"{arch}-units.txt", "w") as listing:
+        for stem in names:
+            if stem not in loaded:
+                shutil.copy(inlined / f"{stem}.ml", units / f"{stem}.ml")
+                print(stem, *sorted(loads[stem]), file=listing)
+    sys.exit(0)
+
+build = dir / f"{arch}-batch"
+build.mkdir()
+logs = build / "logs"
+env = dict(os.environ, HOLLIGHT_DIR=str(holdir))
+pp = subprocess.check_output([holdir / "hol.sh", "-pp"], text=True, env=env).strip()
+compiler = ["ocamlopt.opt", "-linscan", "-w", "-a", "-pp", pp, "-I", holdir, "-I", "+unix", "-I", build, "-c"]
+base = base_ml.read_bytes()
+shutil.copy(base_ml, build / "proof_base.ml")
+
+
+def ocaml_string(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def write_plugin(name, sandbox, body):
+    """The plugin's source: the unit past the base, run in `sandbox`, then
+    the footer `tools/build-proof.sh` ends each of s2n-bignum's proofs with,
+    which `runner.py` checks."""
+    # Prefixed, so no unit's module shares a name with one of HOL Light's.
+    source = build / f"rind_{name}.ml"
+    source.write_bytes(PRELUDE + b"open Proof_base;;\n"
+                       + f"Sys.chdir {ocaml_string(str(sandbox))};;\n".encode()
+                       + b"let rind_proof_start = Unix.gettimeofday ();;\n" + body + b"\n"
+                       + b"Hol_lib.check_axioms ();;\n"
+                       + b"let rind_proof_end = Unix.gettimeofday ();;\n"
+                       + b'Printf.printf "Running time: %f sec, Start unixtime: %f, End unixtime: %f\\n" '
+                       + b"(rind_proof_end -. rind_proof_start) rind_proof_start rind_proof_end;;\n")
+    return source
+
+
+sources = []
+for name in names:
+    suffix = split_prefix((units / f"{name}.ml").read_bytes(), base, pp)
+    if suffix is None:
+        sys.exit(f"admin/prove: {arch}'s unit {name} runs code before {os.environ['RIND_PROVE_HOL_BASE']}, so it cannot share its base")
+    sources.append((name, write_plugin(name, dir / f"{arch}-run" / name, suffix)))
+# An object file that exists, which the canary's empty directory lacks.
+canary_dir = dir / f"{arch}-run" / "canary"
+(canary_dir / arch).mkdir(parents=True)
+undeclared = sorted(p.name for p in (dir / arch).iterdir())[0]
+canaries = {
+    "canary_read": ("No such file or directory", f"let _ = open_in_bin {ocaml_string(f'{arch}/{undeclared}')};;".encode()),
+    "canary_axiom": ("check_axioms: [", b"let _ = new_axiom `F`;;"),
+}
+for name, (_, body) in canaries.items():
+    sources.append((name, write_plugin(name, canary_dir, body)))
+
+start = time.monotonic()
+mapper = build_exporter(build)
+run("base", [*compiler, "-ppx", shlex.quote(str(mapper)), build / "proof_base.ml"], env=env)
+print(f"Compiled {arch}'s base ({time.monotonic() - start:.0f} s)", flush=True)
+
+
+def compile_plugin(item):
+    name, source = item
+    start = time.monotonic()
+    run(name, [*compiler, source], env=env)
+    plugin = source.with_suffix(".cmxs")
+    run(name, ["ocamlopt", "-shared", "-I", holdir, "-I", build, source.with_suffix(".cmx"), "-o", plugin])
+    print(f"Compiled {name} ({time.monotonic() - start:.0f} s)", flush=True)
+    return plugin, logs / f"{name}.log"
+
+
+with ThreadPoolExecutor(max_workers=jobs) as pool:
+    tasks = list(pool.map(compile_plugin, sources))
+worker = build_worker(build, holdir)
+# The worker's own directory is empty, so a unit reads only its own.
+empty = dir / f"{arch}-worker"
+empty.mkdir()
+os.chdir(empty)
+start = time.monotonic()
+built = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+run_batch(worker, tasks, jobs, logs / "base.log")
+# The largest resident set of any one process, the compilers' included.
+peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+print(f"Ran {arch}'s units in {time.monotonic() - start:.0f} s; peak RSS of one process: "
+      + (f"{peak // 1024} MiB" if peak > built else f"at most {built // 1024} MiB, a compiler's"), flush=True)
+ok = all((logs / f"{name}.log").exists() for name in names)
+for name, (expected, _) in canaries.items():
+    partial = logs / f"{name}.log.partial"
+    if (logs / f"{name}.log").exists() or not partial.exists() or expected not in partial.read_text(errors="replace"):
+        print(f"admin/prove: the canary {name} did not fail with {expected!r}, so the check cannot be trusted", file=sys.stderr)
+        sys.exit(3)
+    else:
+        print(f"The canary {name} failed, as it must", flush=True)
+sys.exit(0 if ok else 1)
+PY
+}
+
 # Checks each of s2n-bignum's routine proofs that rind's fork changes, or
 # whose routine it changes, as its `RIND.md` lists them, since upstream's CI
-# checks only upstream's: builds and runs them as upstream's Makefile does, in
-# a copy of the fork under `dir` whose tools start with `env bash`, since
-# NixOS has no `/bin/bash`. A changed proof with no routine of its name, such
-# as the model's own files, runs nothing; a changed routine with no proof
-# fails.
+# checks only upstream's, and the proofs that compose those routines'
+# theorems, as `admin/prove-fork-dependents` finds them: builds and runs them
+# as upstream's Makefile does, in a copy of the fork under `dir` whose tools
+# start with `env bash`, since NixOS has no `/bin/bash`. A changed proof with
+# no routine of its name, such as the model's own files, runs nothing; a
+# changed routine with no proof fails.
 hol_light_fork() {
-    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src targets=()
+    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src listed inputs objects built targets=()
     case $arch in
     x86_64) sub=x86 syntax='x86|x86_att' ;;
     aarch64) sub=arm syntax=arm ;;
@@ -835,8 +1221,12 @@ hol_light_fork() {
             targets+=("${BASH_REMATCH[2]}/$name.S")
         fi
     done < <(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md")
-    mapfile -t targets < <(printf '%s\n' "${targets[@]}" | LC_ALL=C sort -u | sed '/^$/d')
     ((${#targets[@]})) || return 0
+    # Each routine whose proof composes a changed one's theorem reruns too.
+    listed=$(admin/prove-fork-dependents "$fork" "$sub" "${targets[@]}") || return 1
+    inputs=$(admin/prove-fork-dependents --objects "$fork" "$sub" "${targets[@]}") || return 1
+    mapfile -t targets <<<"$listed"
+    mapfile -t objects <<<"$inputs"
     copy=$dir/s2n-bignum-$arch
     rm -rf "$copy"
     cp -R "$fork" "$copy"
@@ -849,6 +1239,14 @@ hol_light_fork() {
             mv "$file.new" "$file"
         fi
     done
+    # A proof reads the object code of each proof it loads, which its
+    # Makefile rule builds only for the prerequisites it lists. x86's proofs
+    # read each routine's Windows object too.
+    built=("${objects[@]/%.S/.o}")
+    if [[ $sub == x86 ]]; then
+        built+=("${objects[@]/%.S/.obj}")
+    fi
+    make -C "$copy/$sub" HOLLIGHT="$HOLLIGHT_DIR/hol.sh" "${built[@]}"
     make -C "$copy/$sub" HOLLIGHT="$HOLLIGHT_DIR/hol.sh" "${targets[@]/%.S/.correct}"
 }
 
@@ -906,7 +1304,7 @@ hol_light_inline() {
 hol_light_compile() {
     local dir=$1 name=$2
     OCAMLRUNPARAM=l=2000000000 ocamlopt.byte -pp "$("$HOLLIGHT_DIR/hol.sh" -pp)" \
-        -I "$HOLLIGHT_DIR" -I +unix -c hol_lib.cmxa "$dir/$name-inlined.ml" -o "$dir/$name.cmx" -w -a
+        -I "$HOLLIGHT_DIR" -I +unix -c hol_lib.cmxa "$dir/$name-inlined.ml" -o "$dir/$name.cmx" -w -a || return
     ocamlfind ocamlopt -package zarith,unix -linkpkg hol_lib.cmxa -I "$HOLLIGHT_DIR" \
         "$dir/$name.cmx" -o "$dir/$name.native"
 }
@@ -1205,13 +1603,14 @@ dalek() {
         return 1
     fi
     if [[ "$("$DALEK_AENEAS/aeneas" -version)" != "aeneas $(<"$lean/AENEAS_VERSION.txt")" ]]; then
-        echo "admin/prove: BAIF's proofs pin Aeneas $(<"$lean/AENEAS_VERSION.txt"); bump flake.nix's aeneas-dalek-release" >&2
+        echo "admin/prove: BAIF's proofs pin Aeneas $(<"$lean/AENEAS_VERSION.txt"); bump flake.nix's aeneas-dalek-release, with kixel-ai/aeneas's Windows release of it and aeneas-dalek-windows-hash (UPSTREAM.md's Charon and Aeneas)" >&2
         return 1
     fi
-    # The release rind depends on for armv7, and the features rind asks of it.
-    read -r src features < <(cargo metadata --locked --format-version 1 \
+    # The release rind depends on for armv7, and the features rind asks of it,
+    # one to a line, since the path may hold spaces.
+    { IFS= read -r src && IFS= read -r features; } < <(cargo metadata --locked --format-version 1 \
         --filter-platform armv7-unknown-linux-gnueabihf | python3 -c '
-import json, sys
+import json, os, sys
 m = json.load(sys.stdin)
 rind = next(p for p in m["packages"] if p["name"] == "rind")
 asked = next(d for d in rind["dependencies"] if d["name"] == "curve25519-dalek" and d["kind"] is None)
@@ -1219,7 +1618,7 @@ node = next(n for n in m["resolve"]["nodes"] if n["id"] == rind["id"])
 dep = next(d["pkg"] for d in node["deps"] if d["name"] == "curve25519_dalek")
 pkg = next(p for p in m["packages"] if p["id"] == dep)
 features = sorted(asked["features"]) + (["default"] if asked["uses_default_features"] else [])
-print(pkg["manifest_path"].rsplit("/", 1)[0], ",".join(features))')
+print(os.path.dirname(pkg["manifest_path"]), ",".join(features), sep="\n")')
     if [[ $features != alloc,precomputed-tables,zeroize ]]; then
         echo "admin/prove: rind builds curve25519-dalek with $features, not the alloc, precomputed-tables, and zeroize BAIF's proofs build it with" >&2
         return 1
@@ -1287,11 +1686,14 @@ PY
     release dalek
 }
 
-# A hosted runner can limit overlapping Lake builds independently of replay.
+# Lake builds as many modules at once as `LEAN_NUM_THREADS` says, which
+# `RIND_PROVE_BUILD_THREADS` overrides for it alone, by default as many as fit
+# in the memory budget. Elaborating Rind.X86_64.MlDsaRoutines alone peaked at
+# 15 GiB, Rind.Aarch64.MlKemDecapKey at 8.5, and most modules under 3; four
+# at once peaked at 24 GiB. So one fits in 15 GiB, and each further one takes
+# 4 more.
 lake_build() (
-    if [[ -n ${RIND_PROVE_BUILD_THREADS:-} ]]; then
-        export LEAN_NUM_THREADS=$RIND_PROVE_BUILD_THREADS
-    fi
+    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11)}}
     lake build "$@"
 )
 
@@ -1356,7 +1758,9 @@ PY
     lake query --text "${libs[@]/%/:modules}" >"$dir/repo"
     mapfile -t modules <"$dir/roots"
     modules=("${modules[@]/#/+}")
-    lake query --json "${modules[@]/%/:transImports}" >"$dir/imports"
+    # In batches, and the replay's modules through a file, since Windows caps a
+    # command line at 32,767 characters and the modules' names take more.
+    printf '%s\n' "${modules[@]/%/:transImports}" | xargs -n 256 lake query --json >"$dir/imports"
     python3 - "$dir" >"$dir/modules" <<'PY'
 import json, sys
 d = sys.argv[1]
@@ -1365,20 +1769,37 @@ repo = set(open(f"{d}/repo").read().split())
 imported = {m for line in open(f"{d}/imports") for m in json.loads(line)}
 print(*sorted(roots | (imported & repo)), sep="\n")
 PY
-    mapfile -t modules <"$dir/modules"
-    # Each of the replay's parallel chunks holds its own kernel caches: four
-    # peaked at 8.7 GB, and more would not fit beside other work on a host.
-    LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean "${modules[@]}"
+    # The replay checks `LEAN_NUM_THREADS` chunks at once, through `lean -j`,
+    # since `lean --run` ignores the variable and would otherwise run one per
+    # CPU. A chunk peaks as the kernel checks its heaviest module, as
+    # elaborating it does: one worker peaked at 14 GiB in 54 minutes, 2.2 of
+    # them the imported environment and 11.3 Rind.X86_64.MlDsaRoutines' check
+    # (each architecture's MlKemDecapKey took 7 and MlKemKeygen 5), two passed
+    # 19 GiB, four peaked at 22.6 GiB in 32 minutes, and one per CPU of 32 at
+    # 25 GiB in 20. So one fits in 14 GiB, and each further one takes 6 more.
+    local workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8)}
+    if ((memory_gib < 14)); then
+        echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB budget (admin/memory-budget, less an eighth); it runs anyway and may be killed" >&2
+    fi
+    lake env lean -j "$workers" --run ../admin/kernel-replay.lean "@../$out/kernel-replay/modules"
 }
 
-# Takes Lake's lock so the caller can use the executable until it releases it.
+# Links `spec-server` and checks that the driver tests each executable model
+# of `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` it holds. Takes Lake's
+# lock so the caller can use the executable until it releases it.
 spec_server_build() {
     hold lake
     (
         cd proofs
         lean_deps
-        lake_build spec-server
+        # Its import closure leaves out the proofs whose checks set
+        # `lake_build`'s memory floor, so it takes one job per CPU by default.
+        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(nproc)} lake_build spec-server
     )
+    # It reads the models from the `.olean` files that build just wrote, which
+    # a `spec-tests` run given `SPEC_TESTS_SERVER` lacks.
+    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
+        admin/spec-tests/check-core-models coverage
 }
 
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:
@@ -1388,22 +1809,19 @@ spec_server_build() {
 # `thirdparty/acvp/`, and on `SPEC_TESTS_RANDOM` random inputs from
 # `SPEC_TESTS_SEED`. It samples the larger vector files
 # and the slowest specs' vectors unless `SPEC_TESTS_FULL` is set, as in the
-# nightly, which runs every vector the driver's filters admit.
+# nightly, which runs every vector the driver's filters admit. Its `core`
+# section, in the `rest` group, compares `Rind/Core.lean`'s standard-library
+# models with a Rust oracle built with `overflow-checks = true`, and needs no
+# Charon toolchain. `spec_server_build` checks that the driver registers each
+# executable model; `lean` checks where the models live.
 spec_tests() {
-    local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server niche_rustc
-    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
-        admin/spec-tests/check-core-models coverage
+    local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
     if [[ -z $server ]]; then
         spec_server_build
         server=proofs/.lake/build/bin/spec-server
     fi
-    # Only this oracle needs the unstable niche type that Charon extracts.
-    niche_rustc="$(charon toolchain-path)/bin/rustc"
-    "$niche_rustc" --edition=2024 -O -C overflow-checks=yes \
-        -o "$out/niche-clone" admin/spec-tests/niche-clone.rs
-    SPEC_TESTS_NICHE_CLONE="$PWD/$out/niche-clone" \
-        CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
+    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
         "$server" thirdparty/vectors "$seed" "$random" "${full[@]}"
     [[ -n $spec_server ]] || release lake
 }
@@ -1527,7 +1945,9 @@ declare -A hol_light_base=([x86_64]=x86/proofs/base.ml [aarch64]=arm/proofs/base
 # `proofs/hol-light/<arch>/` loads as `admin/prove hol-light` compiles it: the
 # target's base file loaded, on `hol_light_inline`'s load path, in a
 # directory of its own holding the object code `hol_light_objects` writes for
-# the proofs to read. With `file`, it loads the file and exits, failing if any
+# the proofs to read, all of them, so unlike `admin/prove hol-light` it lets a
+# proof read a file `objects.txt` does not say it reads. With `file`, it loads
+# the file and exits, failing if any
 # of it fails; otherwise it reads OCaml from stdin. Loading the base file
 # takes minutes, so the session restores an image `session_image`
 # checkpointed after it, in under a second. It holds `scratch` only while it
@@ -1722,46 +2142,68 @@ routine_layout() {
 # printing program with every file it loads inlined, rind's fork of
 # s2n-bignum, whose sources the objects it reads assemble from, and the dev
 # shell, which holds HOL Light and the assembler; the comparison runs on a
-# cache hit too, so an edit to a generated file alone still fails.
+# cache hit too, so an edit to a generated file alone still fails. Each
+# printing program's key goes on its own line of `$out/keys/hol-axioms`, which
+# the prove workflow's `bytes` job reads to save the entries on hosted
+# runners, which have no artifact cache.
 hol_axioms() {
-    local dir=$out/hol-axioms root=$PWD system key
-    # The generator cites upstream's proof files, so the fork may change only
-    # those its RIND.md lists, which the generator refuses to cite.
+    local dir=$out/hol-axioms root=$PWD system key source name stmt
+    # The generator cites upstream's proof files, and the fork's where its
+    # RIND.md lists them, which `hol_light_fork` checks, so the fork may
+    # change only those.
     fork_unchanged thirdparty/s2n-bignum s2n-bignum || return
     rm -rf "$dir"
     mkdir -p "$dir/generated"
-    cp admin/hol-axioms.ml admin/hol-axioms-print.ml "$dir/generated/"
+    cp admin/hol-axioms{,-x86}.ml "$dir/generated/"
     admin/hol-axioms program "$dir"
-    (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum" \
-        ocaml "$HOLLIGHT_DIR/inline_load.ml" axioms.ml axioms-inlined.ml >&2)
+    : >"$dir/all-statements.json"
+    for stmt in proofs/hol-light/*/statements.json; do
+        [[ ! -f $stmt ]] || cat "$stmt" >>"$dir/all-statements.json"
+    done
     system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    key=hol-axioms-$({
-        nix eval --raw ".#devShells.$system.hol-light.drvPath"
-        declare -f hol_axioms_print hol_light_compile
-        files_hash thirdparty/s2n-bignum
-        rooted_hash "$dir/axioms-inlined.ml"
-    } | sha256sum | cut -d' ' -f1)
-    cached "$key" "$dir/statements" hol_axioms_print "$dir" || return
-    admin/hol-axioms check "$dir/statements/statements.json" "$dir/lean"
-    admin/test-hol-axioms "$dir/statements/statements.json"
+    mkdir -p "$out/keys"
+    : >"$out/keys/hol-axioms"
+    for source in "$dir"/axioms*.ml; do
+        name=${source##*/}
+        name=${name%.ml}
+        (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum"             ocaml "$HOLLIGHT_DIR/inline_load.ml" "$name.ml" "$name-inlined.ml" >&2)
+        key=hol-axioms-$({
+            nix eval --raw ".#devShells.$system.hol-light.drvPath"
+            declare -f hol_axioms_print hol_light_compile
+            files_hash thirdparty/s2n-bignum
+            rooted_hash "$dir/$name-inlined.ml"
+        } | sha256sum | cut -d' ' -f1)
+        cached "$key" "$dir/$name-statements" hol_axioms_print "$dir" "$name" || return
+        echo "$key" >>"$out/keys/hol-axioms"
+        cat "$dir/$name-statements/statements.json" >>"$dir/all-statements.json"
+    done
+    admin/hol-axioms check "$dir/all-statements.json" "$dir/lean"
+    admin/test-hol-axioms "$dir/all-statements.json"
 }
 
 # Assembles each s2n-bignum object `$1/axioms-inlined.ml` reads from its
 # source, as s2n-bignum's Makefile does, `.obj` with Windows's ABI, so
 # `define_assert_from_elf` checks the bytes its proof lists, then compiles and
-# runs the program, which writes `statements.json` into `$1/statements`.
+# runs the program and puts its `statements.json` in its cache directory.
 hol_axioms_print() {
-    local dir=$1 obj abi
-    for obj in $(grep -oE '"x86/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/axioms-inlined.ml" | tr -d '"' | sort -u); do
+    local dir=$1 name=$2 obj abi
+    for obj in $(grep -oE '"(x86|arm)/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
         mkdir -p "$dir/$(dirname "$obj")"
-        abi=0
-        [[ $obj != *.obj ]] || abi=1
-        x86_64-linux-gnu-cpp -I thirdparty/s2n-bignum/include -DWINDOWS_ABI=$abi "thirdparty/s2n-bignum/${obj%.*}.S" |
-            x86_64-linux-gnu-as -o "$dir/$obj" || return
+        if [[ $obj == arm/* ]]; then
+            aarch64-linux-gnu-cpp -I thirdparty/s2n-bignum/include "thirdparty/s2n-bignum/${obj%.*}.S" |
+                aarch64-linux-gnu-as -march=armv8.2-a+sha3 -o "$dir/$obj" || return
+        else
+            abi=0
+            [[ $obj != *.obj ]] || abi=1
+            x86_64-linux-gnu-cpp -I thirdparty/s2n-bignum/include -DWINDOWS_ABI=$abi "thirdparty/s2n-bignum/${obj%.*}.S" |
+                x86_64-linux-gnu-as -o "$dir/$obj" || return
+        fi
     done
-    hol_light_compile "$dir" axioms || return
-    (cd "$dir" && ./axioms.native >axioms.log 2>&1) || { tail -40 "$dir/axioms.log" >&2; return 1; }
-    mv "$dir/statements.json" "$dir/statements/"
+    hol_light_compile "$dir" "$name" || return
+    (cd "$dir" && "./$name.native" >"$name.log" 2>&1) || { tail -40 "$dir/$name.log" >&2; return 1; }
+    mv "$dir/statements.json" "$dir/$name-statements/"
+    # Tells the prove workflow this run printed them, so it saves them.
+    touch "$dir/printed"
 }
 
 # Each routine rind imports with a published proof, against the object code
@@ -1818,9 +2260,11 @@ bytes() {
         relocation_data "${found%% *}" "$dir/$arch/$name.bin.relocs" "$dir/$arch/$name.bin.data" "$arch"
     done <"$dir/routines"
     admin/prove-bytes check "$dir"
-    hol_axioms
     admin/apple-bytes check
     release scratch
+    hold hol-axioms
+    hol_axioms
+    release hol-axioms
 }
 # `vg` and the Lean proofs import VG's generated P-256 tables. `key lean`
 # needs them too, so its proof input hash includes the same files as the build.
@@ -1954,7 +2398,7 @@ check_quote X86_64/DigestAlgorithm items rind/src/high/digest.rs 'pub struct Alg
 vaes_key_items() {
     items rind/src/low/x86_64/aes_gcm_vaes.rs '/// Which kernel runs,' '#[repr(C, align(64))]' '/// A BoringSSL AES-GCM kernel,' \
         '    pub(crate) fn avx2(' '    pub(crate) fn avx512(' '    fn new(h: u128, width: Width)' \
-        '    pub(crate) fn powers(&self)'
+        '    pub(crate) fn powers(&self)' '    pub(crate) fn low_powers(' '    fn halves('
 }
 check_quote X86_64/VaesKeyModel vaes_key_items
 vg_aes_gcm_items() {
@@ -1964,9 +2408,8 @@ vg_aes_gcm_items() {
 }
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
 aes_gcm_items() {
-    items rind/src/low/x86_64/ghash.rs '    pub(crate) fn from_powers(' '    fn with_powers('
-    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        '    fn add(&self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    fn add_tail(' \
+    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' '    fn power(self' \
+        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    fn add_tail(' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
         'fn byte_reverse(' 'fn load_be(' 'const BYTESWAP:'
     items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys(&self)'
@@ -2014,6 +2457,7 @@ kem_items() {
         '    pub(crate) fn generate() -> Result<(Self, [u8; 64]), Error> {' \
         '    pub(crate) fn from_seed(seed: &[u8; 64]) -> Self {' \
         '    pub(crate) fn decaps(&self, c: &Ciphertext<P>) -> SharedSecret {' \
+        '    pub(crate) fn decaps_with(&self, ek: &EncapKey<P>, c: &Ciphertext<P>) -> SharedSecret {' \
         '    pub(crate) fn as_bytes(&self) -> P::DecapKeyBytes {' \
         '    pub(crate) fn parse(dk: &P::DecapKeyBytes) -> Result<Self, Error> {' \
         '    pub(crate) fn keygen_internal(seed: &[u8; 64]) -> Self {' \
@@ -2125,7 +2569,7 @@ check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
 # older dalek for tests.
 if [[ ${#modules[@]} -eq 0 ]]; then
 { read -r subtle_src; read -r dalek_src; } < <(cargo metadata --locked --format-version 1 \
-    --filter-platform armv7-unknown-linux-gnueabihf | python3 -c 'import json, sys
+    --filter-platform armv7-unknown-linux-gnueabihf | python3 -c 'import json, os, sys
 m = json.load(sys.stdin)
 packages = {p["id"]: p for p in m["packages"]}
 nodes = {n["id"]: n for n in m["resolve"]["nodes"]}
@@ -2133,7 +2577,7 @@ def dep(of, name):
     return next(d["pkg"] for d in nodes[of]["deps"] if d["name"] == name)
 dalek = dep(next(i for i, p in packages.items() if p["name"] == "rind"), "curve25519_dalek")
 for pkg in (dep(dalek, "subtle"), dalek):
-    print(packages[pkg]["manifest_path"].rsplit("/", 1)[0])')
+    print(os.path.dirname(packages[pkg]["manifest_path"]))')
 fi
 armv7_funs_external_items() {
     items "$subtle_src/src/lib.rs" '    pub fn unwrap_u8(&self)' '    pub fn is_some(&self)'
@@ -2180,6 +2624,9 @@ check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
     'pub(crate) fn expand_message_xmd'
+check_quote ReuseCache items rind/src/low/generic/reuse_cache.rs 'const UNUSED' 'const USED_ONCE' \
+    'const BUILDING' 'const READY' 'pub(crate) struct ReuseCache<T> {' 'impl<T: Default> ReuseCache<T> {' \
+    'impl<T: Copy + Default> ReuseCache<T> {' 'impl<T: Copy + Default> Clone for ReuseCache<T> {'
 check_quote SumPasses items rind/src/mid/mod.rs 'pub(crate) const SUM_PASS' 'pub(crate) trait SumPass' \
     'pub(crate) fn sum_passes'
 check_quote FrostSort items rind/src/high/frost.rs 'enum SuiteId {' 'fn compare<G: Group>(' \
@@ -2570,6 +3017,7 @@ mlkem=(
     --start-from 'crate::mid::mlkem::_::to_message_bits'
     --start-from crate::mid::mlkem::DecapKey::decaps_mitigated
     --start-from crate::mid::mlkem::DecapKey::encapsulation_key
+    --start-from crate::mid::mlkem::DecapKey::split_encapsulation_key
     --start-from crate::mid::mlkem::DecapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::encaps_mitigated
@@ -2663,7 +3111,25 @@ to_lean() {
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/$subdir/Types.lean" >"$lean/Types.normalized.lean"
     install_lean "$lean/Types.normalized.lean" "proofs/$subdir/Types.lean"
-    install_lean "$lean/$subdir/Funs.lean" "proofs/$subdir/Funs.lean"
+    # armv7's translation alone carries `IterMut`'s `Iterator` impl, which
+    # Lean refuses: its `next` is Aeneas's model, which returns a back
+    # function the trait's `next` lacks. Nothing reads the impl, as
+    # `HmacKey::new`'s loops call that model directly, so drop it, and fail
+    # if anything still names it, or if the filter drops more than the
+    # instance's dozen-odd lines, as when its closing brace moves.
+    # See UPSTREAM.md, "Aeneas emits `IterMut`'s `Iterator` impl".
+    awk '/^\/-- Trait implementation: \[core::slice::iter::\{impl core::iter::traits::iterator::Iterator<&.a mut T> for core::slice::iter::IterMut<.a, T>\}\]$/ { skip = 1 }
+        skip == 2 { skip = 0; if (!NF) { dropped++; next } }
+        !skip { print }
+        skip == 1 { dropped++ }
+        skip == 1 && /^}$/ { skip = 2 }
+        END { if (dropped > 20) { print "admin/prove: the IterMut filter dropped " dropped " lines" >"/dev/stderr"; exit 1 } }' \
+        "$lean/$subdir/Funs.lean" >"$lean/Funs.normalized.lean" || return 1
+    if grep -q 'IterMut\.Insts\.CoreIterTraitsIteratorIterator' "$lean/Funs.normalized.lean"; then
+        echo "admin/prove: proofs/$subdir/Funs.lean still names IterMut's Iterator impl" >&2
+        return 1
+    fi
+    install_lean "$lean/Funs.normalized.lean" "proofs/$subdir/Funs.lean"
 }
 
 # Translates `$out/<name>.llbc` into `$out/lean-<name>/<subdir>/`, a
@@ -2767,23 +3233,15 @@ EOF
 # Aeneas, which takes most of a translation's time, runs for several targets
 # at once. Charon's builds that share a target directory still take turns, on
 # Cargo's lock. At most `RIND_PROVE_TRANSLATIONS` run at once, by default one
-# per 4 GiB of the host's memory and no more than its CPUs, so a 16 GB host
-# runs three; `prove.yml`'s lean job sets two. `translated` waits for them all and fails if any did;
-# after a failure is reaped, `translating` starts no more.
+# per 4 GiB of the memory budget, so a 16 GB host runs three; `prove.yml`'s
+# lean job sets two. The heaviest Aeneas run peaked at 5.5 GiB, and fifteen
+# slots together at 8.2 GiB, since most translations are small. `translated`
+# waits for them all and fails if any did; after a failure is reaped,
+# `translating` starts no more.
 translations_running=()
 translations_failed=()
 declare -A translations_reaped=()
-translation_slots=${RIND_PROVE_TRANSLATIONS:-$(
-    if [[ -r /proc/meminfo ]]; then
-        awk '/^MemTotal:/ { print $2 * 1024; exit }' /proc/meminfo
-    else
-        sysctl -n hw.memsize
-    fi | awk -v cpus="$(nproc)" '{ n = int($1 / 2 ^ 32); print (n > cpus ? cpus : n < 1 ? 1 : n) }'
-)}
-if [[ ! $translation_slots =~ ^[1-9][0-9]*$ ]]; then
-    echo "admin/prove: RIND_PROVE_TRANSLATIONS must be a positive integer, not '$translation_slots'" >&2
-    exit 2
-fi
+translation_slots=${RIND_PROVE_TRANSLATIONS:-$(jobs_fitting 4 0)}
 stop_translation() {
     local pid=$1 child
     # Stop the parent before looking for children so it cannot start another
@@ -2890,7 +3348,9 @@ translated() {
 # The SHA-1 and SHA-256 digest APIs start at their `Variant` and `Hash` impls,
 # below the function-pointer dispatch. They reach their streaming contexts,
 # padding, and dispatch down to the wrappers `Rind/Armv7/Sha1Entry.lean` and
-# `Sha256Entry.lean` give contracts.
+# `Sha256Entry.lean` give contracts. HMAC starts at `HmacKey` and `Hmac`,
+# below its own function-pointer dispatch, as every target's does, and with
+# `Digest::ct_equal`, which `verify` compares tags with.
 # Operations such as the NIST curves use assembly or Rust that this
 # translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
@@ -2945,6 +3405,10 @@ extract_armv7() {
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha256}' \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha1Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::LegacySha1}' \
+        --start-from 'crate::high::hmac::HmacKey::_' \
+        --start-from 'crate::high::hmac::Hmac::_' \
+        --start-from '{impl core::clone::Clone for crate::high::hmac::Hmac<_>}' \
+        --start-from crate::high::digest::Digest::ct_equal \
         --opaque crate::high::digest::Ops \
         --opaque crate::high::digest::Algorithm \
         --opaque crate::high::digest::Digest \
@@ -3272,6 +3736,24 @@ translates() {
     [[ ${#modules[@]} -eq 0 || " ${families[*]} " == *" $1 "* ]]
 }
 
+# Each checking wrapper `admin/parse-asm` emits on `arch`, as an `--include`:
+# its length assertions are translated, so a proof discharges the length
+# hypotheses of its `<name>_unchecked` routine's axiom, which, under
+# `--opaque crate::low`, stays opaque.
+checking_wrappers() {
+    local arch=$1 file name
+    for file in rind/src/low/"$arch"/*.rs; do
+        name=$(sed -nE 's/^unsafe fn ([A-Za-z0-9_]+)_unchecked\(.*/\1/p' "$file")
+        [[ -z $name ]] || printf '%s\n' --include "crate::low::$arch::$(basename "$file" .rs)::$name"
+    done
+}
+mapfile -t x86_64_checking < <(checking_wrappers x86_64)
+mapfile -t aarch64_checking < <(checking_wrappers aarch64)
+if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
+    echo "admin/prove: found no checking wrappers in rind/src/low" >&2
+    exit 1
+fi
+
 # The AVX2 compression model calls the translated arithmetic helpers.
 # Extract them separately so FunsExternal can import the compression model
 # without a cycle through the callers in X86_64/Funs.
@@ -3284,7 +3766,7 @@ translating extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::ch \
     --start-from crate::low::x86_64::sha256x8::maj
 
-translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
+translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
     --start-from crate::mid::sha3::shake128_keygen_row_noise \
     --start-from crate::mid::sha3::shake128_keygen_row_hash \
     --include crate::low::x86_64::sha512::sha512_compress_blocks \
@@ -3453,7 +3935,6 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::x86_64::aes::RoundKeys512 \
     --include crate::low::x86_64::ghash \
     --opaque '{crate::low::x86_64::ghash::GhashTableAvx512}::new' \
-    --opaque 'crate::low::x86_64::ghash::_::from_powers' \
     --opaque 'crate::low::x86_64::ghash::_::add' \
     --opaque 'crate::low::x86_64::ghash::_::add_by' \
     --opaque 'crate::low::x86_64::ghash::_::add_tail' \
@@ -3528,7 +4009,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_88 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_17 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_19
-translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[@]}" \
+translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[@]}" "${aarch64_checking[@]}" \
     --include crate::low::aarch64::mldsa \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --include crate::low::aarch64::sha512 \
@@ -3659,7 +4140,7 @@ translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
-translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" \
+translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[@]}" \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_compress_d4 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d5 \
@@ -3815,10 +4296,21 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispat
     P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
-    CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
+    HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/TypesExternal MlKem/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# AArch64 derives the assembly contracts from its own theorems and shares
+# the proof of `ct_equal` that applies them.
+{
+    printf '%s\n' 'module' 'public import Rind.Aarch64.CtEqualBindings' \
+        '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.aarch64' ''
+    sed -n '/^theorem ct_equal_diff/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
+} >proofs/Rind/Aarch64/CtEqual.lean
+if ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
+    echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
+    exit 1
+fi
 # aarch64 calls the s2n-bignum multiplier directly.
 sed -i '/-- BEGIN mux/,/-- END mux/d' proofs/Rind/Aarch64/RistrettoMul.lean
 # The aarch64 field routines have no x86_64 ADX dispatch.
@@ -3960,13 +4452,13 @@ for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey SignatureBuffer R
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Portable/g; s/x86_64/portable/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
-# armv7's header-protection, agreement, and AEAD models and its
-# ChaCha20, X25519, AEAD, and SHA-512 context proofs are x86_64's with the
-# target renamed. X25519's are over `Rind.Armv7.Curve25519`'s dispatch where
+# armv7's header-protection, agreement, and AEAD models and its ChaCha20,
+# X25519, AEAD, and SHA-512 context proofs are x86_64's with the target
+# renamed. X25519's are over `Rind.Armv7.Curve25519`'s dispatch where
 # x86_64's are over s2n-bignum's: the CPU check that picks the routine is
-# NEON's. SHA-512's context is over
-# `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
-# backend's is.
+# NEON's. SHA-512's context is over `Rind/Armv7/Sha512Entry.lean`'s
+# block-function contract, as the portable backend's is. armv7's compares are
+# its own `CtEqual.lean`, over its generated axioms.
 for file in QuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
@@ -3978,6 +4470,23 @@ sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
 # Keep the shared digest dispatch model's SHA-1 and SHA-256 paths and fail outside them.
 sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
+# HMAC over SHA-1 and SHA-256 is x86_64's proof with the target renamed, over
+# those two hashes' `HashSpec`s above. Its dispatch model and API proof keep
+# only the SHA-1 and SHA-256 statics, keys, and computations: armv7's
+# translation reaches no SHA-384 or SHA-512 `Hash` impl.
+sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' proofs/Rind/X86_64/Hmac.lean >proofs/Rind/Armv7/Hmac.lean
+for file in HmacDispatch HmacApi; do
+    sed '/^-- BEGIN other hashes$/,/^-- END other hashes$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
+# armv7's `ct_equal_spec` takes the length fitting the 32-bit argument
+# register, which `verify` discharges from the digest's length of at most 64.
+sed -i 's/(ct_equal_spec hh s t)/(ct_equal_spec hh s t (by obtain ⟨_, -, hnv, hn64⟩ := output_len_eq d.algorithm; omega))/' \
+    proofs/Rind/Armv7/HmacApi.lean
+if ! grep -q 'ct_equal_spec hh s t (by' proofs/Rind/Armv7/HmacApi.lean; then
+    echo "admin/prove: proofs/Rind/X86_64/HmacApi.lean no longer calls ct_equal_spec as armv7's copy rewrites" >&2
+    exit 1
+fi
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
@@ -4184,25 +4693,22 @@ fi
 if [[ ${#skipped[@]} -eq 0 ]]; then
     rustc --edition 2024 -O -o "$out/simd-vectors" admin/simd-vectors.rs
     "$out/simd-vectors" >"$out/SimdVectors.lean"
-    has_cpu() {
-        local feature
-        for feature; do
-            grep -qw "$feature" /proc/cpuinfo || return 1
-        done
-    }
-    if has_cpu avx512f avx512bw avx512vl vaes vpclmulqdq; then
-        rustc --edition 2024 -O -o "$out/avx512-vectors" admin/avx512-vectors.rs
-        "$out/avx512-vectors" >"$out/Avx512Vectors.lean"
-        if has_cpu avx512vbmi avx512_vbmi2; then
-            diff -u --label avx512-vectors "$out/Avx512Vectors.lean" proofs/Rind/X86_64/Avx512Vectors.lean
-        else
-            echo "admin/prove: this CPU lacks AVX-512 VBMI or VBMI2, so the eight-way ML-KEM sampler's vectors are checked against the models but not rerun" >&2
-            awk -v marker="-- The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2" \
-                '{ print } $0 == marker { exit }' proofs/Rind/X86_64/Avx512Vectors.lean |
-                diff -u --label avx512-vectors "$out/Avx512Vectors.lean" -
-        fi
-    else
+    # It detects the CPU's features itself: it exits 2 without AVX-512, and
+    # prints nothing after the sampler's marker without VBMI and VBMI2.
+    rustc --edition 2024 -O -o "$out/avx512-vectors" admin/avx512-vectors.rs
+    marker="-- The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2"
+    status=0
+    "$out/avx512-vectors" >"$out/Avx512Vectors.lean" || status=$?
+    if ((status == 2)); then
         echo "admin/prove: this CPU lacks AVX-512, so proofs/Rind/X86_64/Avx512Vectors.lean is checked against the models but not rerun" >&2
+    elif ((status != 0)); then
+        exit "$status"
+    elif [[ $(tail -n 1 "$out/Avx512Vectors.lean") == "$marker" ]]; then
+        echo "admin/prove: this CPU lacks AVX-512 VBMI or VBMI2, so the eight-way ML-KEM sampler's vectors are checked against the models but not rerun" >&2
+        awk -v marker="$marker" '{ print } $0 == marker { exit }' proofs/Rind/X86_64/Avx512Vectors.lean |
+            diff -u --label avx512-vectors "$out/Avx512Vectors.lean" -
+    else
+        diff -u --label avx512-vectors "$out/Avx512Vectors.lean" proofs/Rind/X86_64/Avx512Vectors.lean
     fi
     untested=$(grep -rhoE '^def core\.core_arch\.[^ ]+' proofs/Rind | sed 's/^def //' | grep -vE '\.__m|_t\.Insts\.' | sort -u |
         while read -r model; do
@@ -4230,9 +4736,9 @@ rind_isa
     sed -n '/^name = "curve25519-dalek"$/,/^$/p' Cargo.lock
     grep '^curve25519-dalek = ' rind/Cargo.toml
 } >"$out/dalek.lock"
-# A host that skipped the vectors has no key to save.
-if [[ ${#skipped[@]} -eq 0 ]]; then
-    result_shell=prove result_key lean admin/prove admin/lean-modules admin/spec-tests/check-core-models admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
+# A host that skipped the vectors, or Windows, has no key to save.
+if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
+    result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
@@ -4242,9 +4748,10 @@ dalek
 hold lake
 cd proofs
 lean_deps
-../admin/spec-tests/check-core-models endianness
+../admin/spec-tests/check-core-models imports
 echo "admin/prove: building Lean proofs" >&2
 lake_build
+../admin/spec-tests/check-core-models placement
 # The generation reads the proofs the build just checked. Compare the output
 # even when Lake reused every proof from its artifact cache.
 rm -rf "../$out/assembly-axioms"

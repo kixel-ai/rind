@@ -35,12 +35,16 @@ if [[ -z "$rev" ]]; then
     echo "admin/upstream: $script pins no REV" >&2
     exit 1
 fi
-# A directory that is not its own repository resolves to rind's.
-if [[ "$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" != "$PWD/$dir" ||
+# A directory that is not its own repository resolves to rind's, whose git
+# directory is elsewhere; `--git-dir` names it the same way on every host,
+# where Windows' git spells `--show-toplevel` `D:/...` and bash `/d/...`.
+if [[ "$(git -C "$dir" rev-parse --git-dir 2>/dev/null)" != .git ||
     "$(git -C "$dir" rev-parse HEAD)" != "$rev" ||
     -n "$(git -C "$dir" status --porcelain --untracked-files=all --ignored)" ]]; then
     rm -rf "$dir"
     git init -q "$dir"
+    # Upstream's bytes, which the checks compare, whatever core.autocrlf says.
+    git -C "$dir" config core.autocrlf false
     git -C "$dir" fetch -q --depth 1 "$url" "$rev"
     git -C "$dir" -c advice.detachedHead=false checkout -q FETCH_HEAD
 fi

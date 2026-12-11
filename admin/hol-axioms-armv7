@@ -1,4 +1,7 @@
-"""Translate AAPCS subroutine theorems about rind's own assembly."""
+"""Translates AAPCS subroutine theorems about rind's own ARMv7 assembly, for
+`admin/hol-axioms`, which loads it with the entries `admin/hol-axioms-armv7.toml`
+lists and the statements `admin/prove hol-light armv7` checks are the proven
+ones in `proofs/hol-light/armv7/statements.json`."""
 
 import re
 from pathlib import Path
@@ -84,22 +87,25 @@ class Binding:
         self.invocation = " ".join([self.fn, *(names for names, _ in self.binders)])
 
 
-def generate(hol, entries, stmts, objects):
+def generate(hol, entries, stmts, vocab):
     class Axiom(hol.Axiom):
         def __init__(self, entry):
-            self.vocab = hol.manifest()["vocab"]
+            self.arch = "armv7"
+            self.vocab = vocab
+            self.checks = []
+            self.result = "r"
             self.wrapper = Binding(hol, entry)
             self.addresses = {}
             self.values = {}
             thm = entry["theorem"]
-            th = stmts.get(("theorem", thm))
+            th = stmts.get(hol.statement_key("armv7", "theorem", thm))
             if th is None:
                 self.fail(f"no statement of {thm}")
-            source = Path(hol.ROOT, "proofs/hol-light/armv7", entry["file"])
+            source = Path(hol.ROOT, "proofs/hol-light", entry["file"])
             self.code, self.code_size = self.checked_code(source, entry["routine"])
             self.results = self.subroutine(th)
             self.name = entry["name"]
-            line = hol.line_of(entry["file"], thm, source.parent)
+            line = hol.line_of(source, thm)
             self.cite = f"`{thm}` in `{source.relative_to(hol.ROOT)}:{line}`"
 
         def checked_code(self, source, routine):
@@ -108,14 +114,18 @@ def generate(hol, entries, stmts, objects):
             rows = Path(hol.ROOT, "proofs/hol-light/objects.txt").read_text().splitlines()
             if f"proof armv7 {binary} {routine}" not in rows:
                 self.fail(f"{binary} is not extracted from {routine}")
+            # The proof asserts that the object's bytes are this list's words.
             definitions = re.findall(
-                rf'(?m)^let (\w+) = define_assert_word_list "\1"\s*'
-                rf'\(term_of_bytes \(load_file "armv7/{re.escape(binary)}"\)\)\s*\[',
-                source.read_text(),
+                rf'(?m)^let (\w+) =\s*define_assert_word_list "\1"\s*'
+                rf'\(term_of_bytes \(load_file "armv7/{re.escape(binary)}"\)\)\s*(\[.*?\]);;',
+                source.read_text(), re.S,
             )
             if len(definitions) != 1:
                 self.fail(f"{source.name} has no unique checked byte list for {binary}")
-            return definitions[0], (objects / binary).stat().st_size
+            name, words = definitions[0]
+            prove_bytes = hol.load(str(Path(hol.ROOT, "admin", "prove-bytes")), "prove_bytes")
+            insns = prove_bytes.listed(list(prove_bytes.tokens(words)), "armv7")
+            return name, sum(len(i.data) for i in insns)
 
         def register(self, conditions, state, reg):
             found = []
@@ -159,12 +169,12 @@ def generate(hol, entries, stmts, objects):
         def region(self, addr, length):
             base, off = self.address(addr)
             size = self.natural(length)
-            if base == "stack":
-                if not isinstance(size, int) or off < -self.wrapper.stack_size or off + size > 0:
-                    self.fail("a stack access exceeds the callee's frame")
-            elif base == "code":
+            if base == "code":
                 if not isinstance(size, int) or off < 0 or off + size > self.code_size:
                     self.fail("a code access exceeds the checked bytes")
+            elif base == "stack":
+                if not isinstance(size, int) or off < -self.wrapper.stack_size or off + size > 0:
+                    self.fail("a stack access exceeds the callee's frame")
             else:
                 capacity = self.wrapper.args[base][1]
                 fits = (size <= capacity if isinstance(size, int) and isinstance(capacity, int)
@@ -306,7 +316,7 @@ def generate(hol, entries, stmts, objects):
             binders = " ".join(f"({name} : {ty})" for name, ty in self.wrapper.binders)
             result = " ∧\n      ".join(hol.strip_parens(x) for x in self.results)
             return [
-                f"/-- {self.cite}. `admin/prove hol-light armv7` checks its bytes. -/",
+                f"/-- {self.cite}. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/",
                 f"axiom {self.name} {binders} :",
                 *([f"    {self.wrapper.length} < 2 ^ 32 →"] if self.count is not None else []),
                 f"    {self.wrapper.invocation} ⦃ r =>",
@@ -315,8 +325,8 @@ def generate(hol, entries, stmts, objects):
             ]
 
     lines = [
-        "module", hol.RIND_HEADER,
-        "-- Do not edit: `admin/prove hol-light armv7` regenerates it and fails on any difference.",
+        "module", f"{hol.HEADER}admin/hol-axioms-armv7.toml cites.",
+        "-- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.",
         "",
         "public import Rind.Armv7.Funs",
         "public import Rind.Spec",

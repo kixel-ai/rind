@@ -27,7 +27,7 @@ AES-192, which Vale's routines do not take. -/
 def By8Ready (alg : Algorithm) (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) : Prop :=
   ∃ hk t, g.key = .Hw hk ∧ HwKeyIs alg kw hk ∧ By8Of g.gh t ∧
     TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t ∧
-    ∀ kernel, g.gh = .Avx t kernel → alg = .AES_192 ∨ KernelKeys alg hk kw kernel
+    ∀ kernel, g.gh = .Avx ⟨t⟩ kernel → alg = .AES_192 ∨ KernelKeys alg hk kw kernel
 
 /-- An AES-GCM key for the AES key `kw` and `alg`, on any tier. -/
 def GcmReady (alg : Algorithm) (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) : Prop :=
@@ -52,16 +52,10 @@ theorem aes_gcm_new_vale_spec (h : RunsValeAesGcm) (alg : Algorithm) (key : Slic
   apply WP.spec_bind hkey
   rintro _ ⟨hwk, rfl, hwk_is⟩
   simp only [encrypt_zero hwk alg kw hwk_is, bind_ok, lift, low.x86_64.ghash.GhashTable.new, hhw, h512,
-    hvaes, htok]
-  obtain ⟨px, hpx⟩ := clmul_new_eq (core.num.U128.from_be_bytes
-    (storeBytes (aesEncrypt alg kw (mkfour 0 0 0 0)))) hw
-  obtain ⟨t, ht, htf⟩ := clmul_new_spec (core.num.U128.from_be_bytes
-    (storeBytes (aesEncrypt alg kw (mkfour 0 0 0 0)))) hw
+    hvaes, htok, clmul_new_eq, low.x86_64.ghash.ClmulTable.clmul, kernel_new_clmulPowers, WP.spec_ok]
+  have htf := tableFor_clmulPowers (core.num.U128.from_be_bytes
+    (storeBytes (aesEncrypt alg kw (mkfour 0 0 0 0)))).bv
   rw [from_be_bytes_store] at htf
-  rw [hpx] at ht
-  have ht' := Result.ok_injective ht
-  subst ht'
-  simp only [hpx, bind_ok, kernel_new_eq, WP.spec_ok]
   refine ⟨hwk, _, rfl, hwk_is, Or.inr ⟨_, rfl⟩, htf, ?_⟩
   rintro kernel hkernel
   cases hkernel
@@ -114,7 +108,7 @@ theorem By8Ready.cases {alg : Algorithm} {kw : List (BitVec 32)} {g : mid.aes_gc
       | Aes192 k => rw [hkey]; exact vale_192_none _ _ _ _ _
       | Aes128 k | Aes256 k => exact absurd (hhk.1.symm.trans h192) (by decide)
     · by_cases hv : aad.length < 2 ^ 32 ∧ inout.length < 2 ^ 32 ∧ (enc = true → 129 ≤ inout.length)
-      · exact Or.inl ⟨⟨hk, t, kernel, hkey, hgt, hkk⟩, hv⟩
+      · exact Or.inl ⟨⟨hk, ⟨t⟩, kernel, hkey, hgt, hkk⟩, hv⟩
       · refine Or.inr ⟨hk, t, hkey, hhk, Or.inr ⟨kernel, hgt⟩, ht, ?_⟩
         rw [hkey, hgt]
         exact vale_avx_none enc alg kw hk hhk t kernel aad inout hv

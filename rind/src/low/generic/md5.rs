@@ -6,36 +6,11 @@
 //! boolean function, one add, the rotate, and another add: everything else
 //! sums off that critical path.
 
-/// `v`, which the optimiser can no longer see is a sum.
-///
-/// Each step's `a + X[k] + T` would otherwise be reassociated to add its
-/// constant after the boolean function, putting a sixth operation on the
-/// critical path. `black_box` also hides it, but through memory, and measured
-/// 9% slower on an i7-8700.
-#[inline(always)]
-#[cfg(not(any(target_family = "wasm", miri)))]
-// The operand appears only in a comment, so no register width is printed.
-#[allow(
-    asm_sub_register,
-    reason = "the operand appears only in a comment, so its register width never matters"
-)]
-fn opaque(mut v: u32) -> u32 {
-    // SAFETY: the assembly is empty, so it reads, writes, and clobbers
-    // nothing but returns `v` in the register it took it in.
-    unsafe {
-        core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
-    }
-    v
-}
-
-// WebAssembly has no stable inline assembly or general-purpose register class,
-// and Miri runs none. Keep the reassociation barrier without changing MD5's
-// arithmetic.
-#[inline(always)]
-#[cfg(any(target_family = "wasm", miri))]
-fn opaque(v: u32) -> u32 {
-    core::hint::black_box(v)
-}
+// Each step's `a + X[k] + T` passes through `hide`, which the optimiser
+// cannot see is a sum, since it would otherwise be reassociated to add its
+// constant after the boolean function, putting a sixth operation on the
+// critical path.
+use super::hide::hide as opaque;
 
 fn md5_compress_block(state: &mut [u32; 4], block: &[u8; 64]) {
     let mut x = [0u32; 16];

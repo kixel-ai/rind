@@ -46,11 +46,11 @@ powers, and a verified-garbage cell, if it has one, `VgCellFor` the key. -/
 def VaesReady (alg : Algorithm) (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) : Prop :=
   ∃ (hk : low.x86_64.aes.HwKey) (h : U128), g.key = .Hw hk ∧ HwKeyIs alg kw hk ∧ kw.length = nk alg ∧
     toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0)) ∧
-    ((∃ t token vale, g.gh = .VaesAvx2 t (VaesKernel.new h (.Avx2 token)) vale ∧
-        TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t ∧
+    ((∃ token vale, g.gh = .VaesAvx2 (VaesKernel.new h (.Avx2 token)) vale ∧
+        TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (VaesKernel.new h (.Avx2 token)).lowPowers ∧
         (alg ≠ .AES_192 → KernelKeys alg hk kw vale)) ∨
       ∃ t token, g.gh = .Avx512 t ∧ t.vaes = VaesKernel.new h (.Avx512 token) ∧
-        TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.clmul ∧
+        TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers ∧
         ∀ c, t.vg = some c → VgCellFor c hk)
 
 /-- `AesGcm::new` on a VAES tier sets up FIPS 197's round keys and its table
@@ -77,13 +77,13 @@ theorem aes_gcm_new_vaes_spec (h : RunsVaesAesGcm) (alg : Algorithm) (key : Slic
   have hbv : hash.bv = reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)) := hdef ▸ from_be_bytes_store _
   have hpoly : toPoly hash.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0)) := by rw [hbv]; rfl
   rcases htier with ⟨token, zen5, vg, h512, hzen, hvg, hempty⟩ | ⟨h512, token, movbe, h2, hm⟩
-  · obtain ⟨t, hnew, -, htc, -, htvg, hv⟩ := avx512_new_tables hash hw token zen5 vg hzen hvg
+  · obtain ⟨t, hnew, -, htc, -, htvg, hv⟩ := avx512_new_tables hash token zen5 vg hzen hvg
     simp only [low.x86_64.ghash.GhashTable.new, hhw, h512, hnew, bind_ok, WP.spec_ok]
     exact ⟨hwk, hash, rfl, hwk_is, hkl, hpoly,
       .inr ⟨t, token, rfl, hv, hpoly ▸ htc, fun c hc => .inl (hempty c (htvg ▸ hc))⟩⟩
-  · obtain ⟨t, v, hnew, ht, hv⟩ := avx2_new_tables hash hw token movbe hhw h512 h2 hm
+  · obtain ⟨v, hnew, ht, hv⟩ := avx2_new_tables hash hw token movbe hhw h512 h2 hm
     rw [hnew, bind_ok, WP.spec_ok]
-    refine ⟨hwk, hash, rfl, hwk_is, hkl, hpoly, .inl ⟨t, token, v, rfl, hpoly ▸ ht, fun h192 => ?_⟩⟩
+    refine ⟨hwk, hash, rfl, hwk_is, hkl, hpoly, .inl ⟨token, v, rfl, hpoly ▸ ht, fun h192 => ?_⟩⟩
     refine ⟨hkl, ?_, hbv ▸ hv⟩
     cases hwk with
     | Aes128 k | Aes256 k => exact hwk_is
@@ -105,9 +105,9 @@ theorem aes_gcm_encrypt_vaes (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
   obtain ⟨key, gh⟩ := g
   simp only at hkey
   subst hkey
-  rcases hgt with ⟨t, token, vale, rfl, ht, -⟩ | ⟨t, token, rfl, hv, htc, hvgc⟩
-  · have hc : ClmulOf (.VaesAvx2 t (VaesKernel.new h (.Avx2 token)) vale) t := .inr (.inr ⟨_, vale, rfl⟩)
-    exact aes_gcm_encrypt_avx2 he alg kw hk t _ vale hhk ht nonce aad inout tag
+  rcases hgt with ⟨token, vale, rfl, ht, -⟩ | ⟨t, token, rfl, hv, htc, hvgc⟩
+  · have hc : ClmulOf (.VaesAvx2 (VaesKernel.new h (.Avx2 token)) vale) _ := .inr (.inr ⟨_, vale, rfl, rfl⟩)
+    exact aes_gcm_encrypt_avx2 he alg kw hk _ _ vale rfl hhk ht nonce aad inout tag
       fun j0 y0 hy _ => vaes_cipher_of_bulk true _ hk alg kw hhk _ j0 y0 hy inout
         (avx2_bulk true h token hk alg kw hhk hh j0 inout) (hc.ghashOf (small_toPoly _) ht)
   · obtain ⟨raw, rfl, hlen⟩ : ∃ raw, kw = seqNat8ToSeqNat32LE raw ∧ raw.length = 4 * nk alg :=
@@ -138,9 +138,9 @@ theorem aes_gcm_decrypt_vaes (he : ∃ e, low.entry.Entry.new_secret = ok e)
   obtain ⟨key, gh⟩ := g
   simp only at hkey
   subst hkey
-  rcases hgt with ⟨t, token, vale, rfl, ht, hvale⟩ | ⟨t, token, rfl, hv, htc, hvgc⟩
-  · have hc : ClmulOf (.VaesAvx2 t (VaesKernel.new h (.Avx2 token)) vale) t := .inr (.inr ⟨_, vale, rfl⟩)
-    exact aes_gcm_decrypt_avx2 he hheld alg kw hk t _ vale hhk hvale ht nonce aad inout tag
+  rcases hgt with ⟨token, vale, rfl, ht, hvale⟩ | ⟨t, token, rfl, hv, htc, hvgc⟩
+  · have hc : ClmulOf (.VaesAvx2 (VaesKernel.new h (.Avx2 token)) vale) _ := .inr (.inr ⟨_, vale, rfl, rfl⟩)
+    exact aes_gcm_decrypt_avx2 he hheld alg kw hk _ _ vale rfl hhk hvale ht nonce aad inout tag
       fun j0 y0 hy _ => vaes_cipher_of_bulk false _ hk alg kw hhk _ j0 y0 hy inout
         (avx2_bulk false h token hk alg kw hhk hh j0 inout) (hc.ghashOf (small_toPoly _) ht)
   · obtain ⟨raw, rfl, hlen⟩ : ∃ raw, kw = seqNat8ToSeqNat32LE raw ∧ raw.length = 4 * nk alg :=
@@ -159,7 +159,7 @@ hashes as GHASH under the key; its PCLMULQDQ powers are what
 theorem VaesReady.tagged {alg : Algorithm} {kw : List (BitVec 32)} {g : mid.aes_gcm.AesGcm}
     (hg : VaesReady alg kw g) :
     ∃ hk t, g.key = .Hw hk ∧ HwKeyIs alg kw hk ∧ TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t ∧
-      (ClmulOf g.gh t ∨ ∃ a, g.gh = .Avx512 a ∧ a.clmul = t) ∧
+      (ClmulOf g.gh t ∨ ∃ a, g.gh = .Avx512 a ∧ a.vaes.lowPowers = t) ∧
       GhashOf (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) g.gh ∧
       ∀ (ENC : Bool) (j0 : Quad32) (y0 : Std.Array U8 16#usize), loadBytes y0.val = reverseBytesQuad32 j0 →
         ∀ aad inout : Slice U8, inout.length < 2 ^ 61 →
@@ -169,20 +169,20 @@ theorem VaesReady.tagged {alg : Algorithm} {kw : List (BitVec 32)} {g : mid.aes_
           bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0))
             (bvs aad.val) (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
   obtain ⟨hk, h, hkey, hhk, -, hh, hgt⟩ := hg
-  rcases hgt with ⟨t, token, vale, hgh, ht, -⟩ | ⟨t, token, hgh, hv, htc, -⟩
-  · have hc : ClmulOf g.gh t := .inr (.inr ⟨_, vale, hgh⟩)
-    refine ⟨hk, t, hkey, hhk, ht, .inl hc, hc.ghashOf (small_toPoly _) ht, ?_⟩
+  rcases hgt with ⟨token, vale, hgh, ht, -⟩ | ⟨t, token, hgh, hv, htc, -⟩
+  · have hc : ClmulOf g.gh _ := .inr (.inr ⟨_, vale, hgh, rfl⟩)
+    refine ⟨hk, _, hkey, hhk, ht, .inl hc, hc.ghashOf (small_toPoly _) ht, ?_⟩
     intro ENC j0 y0 hy aad inout hin
     rw [hgh] at hc ⊢
-    exact tagged_from_of_cipher ENC hk alg kw hhk t ht _ (.inl hc) j0 y0 hy aad inout hin
-      (cipher_avx2_dispatch ENC hk alg kw hhk t ht _ vale j0 y0 hy aad inout fun _ =>
+    exact tagged_from_of_cipher ENC hk alg kw hhk _ ht _ (.inl hc) j0 y0 hy aad inout hin
+      (cipher_avx2_dispatch ENC hk alg kw hhk _ ht _ vale rfl j0 y0 hy aad inout fun _ =>
         vaes_cipher_of_bulk ENC _ hk alg kw hhk _ j0 y0 hy inout
           (avx2_bulk ENC h token hk alg kw hhk hh j0 inout) (hc.ghashOf (small_toPoly _) ht))
   · have hp := hh ▸ avx512Powers_of t h token hv
-    refine ⟨hk, t.clmul, hkey, hhk, htc, .inr ⟨t, hgh, rfl⟩, hgh ▸ avx512_ghashOf _ (small_toPoly _) t hp htc, ?_⟩
+    refine ⟨hk, t.vaes.lowPowers, hkey, hhk, htc, .inr ⟨t, hgh, rfl⟩, hgh ▸ avx512_ghashOf _ (small_toPoly _) t hp htc, ?_⟩
     intro ENC j0 y0 hy aad inout hin
     rw [hgh]
-    exact tagged_from_of_cipher ENC hk alg kw hhk t.clmul htc _ (.inr ⟨t, rfl, rfl⟩) j0 y0 hy aad inout hin
+    exact tagged_from_of_cipher ENC hk alg kw hhk t.vaes.lowPowers htc _ (.inr ⟨t, rfl, rfl⟩) j0 y0 hy aad inout hin
       (cipher_avx512_dispatch ENC hk alg kw hhk t hp htc j0 y0 hy aad inout fun _ =>
         vaes_cipher_of_bulk ENC t.vaes hk alg kw hhk _ j0 y0 hy inout
           (hv ▸ avx512_bulk ENC h token hk alg kw hhk hh j0 inout) (avx512_ghashOf _ (small_toPoly _) t hp htc))

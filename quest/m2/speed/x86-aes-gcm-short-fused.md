@@ -14,7 +14,7 @@ Decided 2026-12-09 (maintainer, `/quest-plan`):
 
 Why:
 - On `Avx512` and `VaesAvx2`, `rind/src/low/x86_64/aes_gcm.rs` currently falls back to SSE `by8` below 256 B. Below 128 B, `by8` encrypts blocks one at a time in a serial loop (`blocks_iter`) and executes three separate GHASH passes and GF(2^128) reductions (`ghash.add(aad)`, `ghash.add(cipher_inout)`, `ghash.add_lengths`). On the CPU tiers table in `BENCHMARKS.md`, `quic-64B` and `quic-128B` opens currently sit at 1.00-1.02x.
-- `GhashTable::VaesAvx2` currently keeps a third 128-byte `AvxKernel` (Vale) solely for `< 256 B` opens.
+- `GhashTable::VaesAvx2` currently keeps a second, 128-byte `AvxKernel` (Vale) solely for `< 256 B` opens.
 
 Implementation:
 - Add a one-pass fused short path in `rind/src/low/x86_64/aes_gcm.rs` (mirroring aarch64's `short()` aggregation strategy, with `y0` and counter blocks encrypted in parallel and AAD, ciphertext, and the length block accumulated into one GF(2^128) reduction per group):
@@ -28,5 +28,4 @@ Implementation:
 ## Related
 
 - [Mobile Zen 5 measures its 512-bit kernels and both core types](/quest/m2/speed/zen5-mobile-512.md) - measures Zen 5 short-record 512-bit vs 256-bit dispatch
-- [Deduplicate AES-GCM GhashTable and speed up key setup](/quest/m2/speed/aes-gcm-key-setup-dedup.md) - removes redundant `ClmulTable` storage in `VaesAvx2` and `Avx512`
 - [Specialize aead::Key Ops dispatch by CPU tier and key size](/quest/m2/speed/aead-key-ops-specialization.md) - eliminates invariant per-call enum dispatch above the short path

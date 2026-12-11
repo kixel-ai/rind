@@ -210,6 +210,9 @@ proofs/Rind/Armv7/Blockwise.lean
 proofs/Rind/Armv7/DigestAlgorithm.lean
 proofs/Rind/Armv7/DigestDispatch.lean
 proofs/Rind/Armv7/Sha.lean
+proofs/Rind/Armv7/Hmac.lean
+proofs/Rind/Armv7/HmacDispatch.lean
+proofs/Rind/Armv7/HmacApi.lean
 proofs/Rind/Armv7/Sha512Context.lean
 proofs/Rind/Armv7/AeadDispatch.lean
 proofs/Rind/Armv7/AeadVec.lean
