@@ -422,9 +422,9 @@ SIGNATURES = [
 # leaves out none.
 SELECTIONS = [
     # rind-rcgen's tests run on rind-rustls, which a change to rind reaches
-    # whatever its families, and rind-str0m depends on rind-rcgen, so both stay.
-    ("rind/src/mid/mlkem_select_test.rs", {"rind-kem", "rind-openmls", "rind-aws-lc-rs", "rind-rustls", "rind-rcgen", "rind-str0m"},
-     {"rind-digest", "rind-aead", "rind-signature", "rind-jsonwebtoken", "rind-dimpl", "rind-object-store", "rind-rand-core", "rind-timing"}),
+    # whatever its families; rind-str0m links only rind-rcgen's library.
+    ("rind/src/mid/mlkem_select_test.rs", {"rind-kem", "rind-openmls", "rind-aws-lc-rs", "rind-rustls", "rind-rcgen"},
+     {"rind-digest", "rind-aead", "rind-signature", "rind-jsonwebtoken", "rind-dimpl", "rind-object-store", "rind-rand-core", "rind-timing", "rind-str0m"}),
     ("rind/src/lib.rs", {"rind-digest", "rind-aead", "rind-signature", "rind-rand-core", "rind-kem"}, set()),
 ]
 
