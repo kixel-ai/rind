@@ -910,9 +910,9 @@ key and signature have their encoded lengths and VG's `verifyMu` (Algorithm
 state the same against `verifyInternal`, for `μ` computed from the public
 key and the formatted message. Each holds for any bounds within which VG's
 `ExpandA` and `SampleInBall` finish, since rind's rejection loops read
-SHAKE's unbounded output, and within no bounds for a signature that fails the
-checks needing no sampling (`SigShapeOk`: hints that decode and
-`‖z‖∞ < γ₁ - β`), which rind refuses before sampling. Each takes as hypotheses that the CPU runs the
+SHAKE's unbounded output, and whatever the bounds for a signature of the
+wrong length or one that fails the checks needing no sampling (`SigShapeOk`:
+hints that decode and `‖z‖∞ < γ₁ - β`), which rind refuses before sampling. Each takes as hypotheses that the CPU runs the
 SHA-3 routines (`RunsSha3`), that `ReuseCache::get_or_build` returns nothing
 or what its builder returns (`Kept`), and that `Mcdt::enter`, which sets the
 MXCSR mitigation on x86_64 and does nothing on aarch64, returns.
@@ -986,7 +986,7 @@ polynomials `keygen` stored (`Holds`: `Â`, and `ŝ₁`, `ŝ₂`, and `t̂₀` i
 NTT routines' domain), for any bounds within which its `ExpandA`,
 `SampleInBall`, and signing loop finish, the last within `κ`'s 16 bits; and
 returns `Fault` when, within bounds whose signing bound is rind's own limit,
-`signAttempts`, the `65535 / ℓ` attempts `κ`'s 16 bits allow, past FIPS 204
+`signAttempts`, the `65535 / ℓ` attempts rind's `MAX_KAPPA` limit (`κ + ℓ ≤ 65535`) allows, past FIPS 204
 Appendix C's minimum of 814 (`minBounds_le_signAttempts`), every attempt
 rejects (`SignMuOutcome`). As for key generation, these say nothing of inputs
 on which a loop never finishes.
