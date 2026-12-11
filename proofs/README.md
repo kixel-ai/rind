@@ -1186,7 +1186,9 @@ immediate, AND of a bit mask, ADC of the zero register, NEG, MOV between
 registers, post-index LDP, byte loads and stores, UMOV of a byte, and STP
 and LDP of `d` registers through `sp`), and what the main loops of aws-lc's
 eight-way AES-192-GCM kernels use (LDP and STP of `q` registers, LDR of a
-`d` register, and CMP of two registers). Its branches are VG's CBZ and CBNZ
+`d` register, and CMP of two registers). For mlkem-native it also models
+LD2, 8-byte ST1, MOVI of a byte and SQRDMULH of 32-bit lanes, and accepts
+negative offsets for LDP of `q` registers. Its branches are VG's CBZ and CBNZ
 and B.cond on the flags, and it lays an `ite` out as a branch to the `then`
 code placed after the `else` code and a jump over it, or, with no `then`
 code, a branch past the `else` code, and a `loop` as its body and a branch
@@ -1230,7 +1232,8 @@ setup `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 registers, of a static, and from memory, `vmovdqu8` loads and the opmask
 registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
 `kmovq` alone writes, a masked access leaking its mask with its address,
-`bzhi`, and `vpxord` of `xmm` registers. `admin/prove lean` compares
+`bzhi`, and `vpxord` of `xmm` registers. For mlkem-native it adds `vmovd`,
+`vpextrw`, `vpackuswb`, `vpmaddubsw` and `vpblendvb`. `admin/prove lean` compares
 each x86_64 program's bytes and relocations with the Linux build the same
 way, `rind-asm x86_64` printing them: the function must be the whole of its
 own section, and each RIP-relative operand's `R_X86_64_PC32` relocation must
@@ -2744,6 +2747,24 @@ proves, and `admin/prove bytes` checks rind's build of it, and of x86_64's
 AVX2 compression, against the code those proofs list, and the constant table
 statics it configures against the proofs' tables; which table a wrapper passes
 is not part of that check.
+
+`Rind/{Aarch64,X86_64}/MlKemCompressCt.lean` proves `VG.ConstantTime` for
+each of the eight bodies in `verified-garbage/RindIsa/{AArch64,X86_64}/MlKemCompress.lean`
+using the target's `Taint.lean` checker. Two completed runs agree on every
+branch and memory address given the same input and output pointers, table
+pointer where present, and on AArch64 the same stack pointer. All memory
+bytes and vector registers may differ. Only NEON's 4- and 5-bit routines
+branch, both on a counter initialized to four. As in VG, a saturating
+doubling multiply would fault in the model. None of the multipliers
+(`0x09d8`, `0x013b`, `0x275f6ed0`, `0x4ebedda0`) is the most negative
+signed lane value required for saturation.
+
+The traces end before the ABI return to the caller's public address.
+`admin/prove lean` compares the release bytes including that return and
+AVX2's preceding `vzeroupper`. `admin/prove vg` cosimulates the instructions
+and branch conditions registered through `RindIsa/Proven.lean`. BINSEC
+checks the Rust calls in `decaps_rind`'s re-encryption through
+`kpke_encrypt` on both targets.
 
 `Rind/Aarch64/MlKemRoutines.lean` restates the HOL Light theorems about the
 routines aarch64's ML-KEM runs as one axiom per wrapper in
