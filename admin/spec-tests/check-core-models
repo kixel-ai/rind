@@ -30,6 +30,8 @@ NON_EXECUTABLE = {
     "core.num.niche_types.NonZeroU32Inner.Insts.CoreCloneClone.clone",
     "core.num.nonzero.NonZero",
 }
+# The system random source, opaque so no proof can assume what it returns.
+RANDOM = {("getrandom.error.Error", "opaque"), ("getrandom.fill", "opaque")}
 
 # A standard-library model's name, at the root or in a `rind.<...>.` namespace.
 STD = re.compile(r"(?:rind\.(?:.+\.)?)?(?:core|alloc)\.")
@@ -79,8 +81,11 @@ def inventory(modules, *flags):
         lines = run("lake", "env", "lean", "--run", script, *flags, f"@{names}").splitlines()
     rows = [line.split("\t") for line in lines]
     read = [module for kind, module, *_ in rows if kind == "module"]
-    if not modules or read != modules:
-        raise SystemExit(f"proof-core-models: incomplete inventory, without {sorted(set(modules) - set(read))}")
+    asked, got = Counter(modules), Counter(read)
+    if not modules or asked != got:
+        raise SystemExit(
+            f"proof-core-models: incomplete inventory, without {sorted(asked - got)}, extra {sorted(got - asked)}"
+        )
     return [Declaration(*row) for row in rows if row[0] != "module"]
 
 
@@ -144,11 +149,12 @@ def placement():
 
 def coverage():
     """Compare the models the driver lists on stdin with those the build holds."""
-    # Types have no behaviour to compare, and the system random source is opaque.
-    definitions = {
-        d.user for d in inventory([SHARED, ENDIAN], "--models")
-        if d.kind != "induct" and not d.user.startswith("getrandom.")
-    }
+    models = inventory([SHARED, ENDIAN], "--models")
+    random = {(d.user, d.kind) for d in models if d.user.startswith("getrandom.")}
+    if random != RANDOM:
+        raise SystemExit(f"getrandom models must be exactly the opaques {sorted(RANDOM)}, not {sorted(random)}")
+    # Types have no behaviour to compare.
+    definitions = {d.user for d in models if d.kind != "induct" and not d.user.startswith("getrandom.")}
     stale = NON_EXECUTABLE - definitions
     if stale:
         raise SystemExit(f"stale non-executable core model exemption: {sorted(stale)}")
