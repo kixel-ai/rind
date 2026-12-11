@@ -3700,6 +3700,24 @@ translates() {
     [[ ${#modules[@]} -eq 0 || " ${families[*]} " == *" $1 "* ]]
 }
 
+# Each checking wrapper `admin/parse-asm` emits on `arch`, as an `--include`:
+# its length assertions are translated, so a proof discharges the length
+# hypotheses of its `<name>_unchecked` routine's axiom, which, under
+# `--opaque crate::low`, stays opaque.
+checking_wrappers() {
+    local arch=$1 file name
+    for file in rind/src/low/"$arch"/*.rs; do
+        name=$(sed -nE 's/^unsafe fn ([A-Za-z0-9_]+)_unchecked\(.*/\1/p' "$file")
+        [[ -z $name ]] || printf '%s\n' --include "crate::low::$arch::$(basename "$file" .rs)::$name"
+    done
+}
+mapfile -t x86_64_checking < <(checking_wrappers x86_64)
+mapfile -t aarch64_checking < <(checking_wrappers aarch64)
+if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
+    echo "admin/prove: found no checking wrappers in rind/src/low" >&2
+    exit 1
+fi
+
 # The AVX2 compression model calls the translated arithmetic helpers.
 # Extract them separately so FunsExternal can import the compression model
 # without a cycle through the callers in X86_64/Funs.
@@ -3712,7 +3730,7 @@ translating extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::ch \
     --start-from crate::low::x86_64::sha256x8::maj
 
-translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
+translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
     --start-from crate::mid::sha3::shake128_keygen_row_noise \
     --start-from crate::mid::sha3::shake128_keygen_row_hash \
     --include crate::low::x86_64::sha512::sha512_compress_blocks \
@@ -3956,7 +3974,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_88 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_17 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_19
-translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[@]}" \
+translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[@]}" "${aarch64_checking[@]}" \
     --include crate::low::aarch64::mldsa \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --include crate::low::aarch64::sha512 \
@@ -4087,7 +4105,7 @@ translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
-translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" \
+translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[@]}" \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_compress_d4 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d5 \

@@ -4614,7 +4614,14 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   of `u8`, `i16`, `i32`, or `u64` as its words are 8, 16, 32, or 64 bits
   wide, and `read (memory :> bytes (p,k))` the number `k` bytes of a `u8`
   array encode, or of a wider array its words, least significant first. A read of a slice must be of all of it, its length the variable
-  the block passes the slice's `len()` in. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
+  the block passes the slice's `len()` in, or another slice's: a read of
+  `p` at `q`'s length reads all of `p` under the hypothesis
+  `p.val.length = q.val.length`, and a range `(p,c * val k)`, `k` `q`'s
+  length, lies inside `p` under `c * q.val.length ≤ p.val.length`, only in
+  a checking wrapper's `<name>_unchecked` routine, below, whose wrapper
+  asserts those lengths, so a proof about the wrapper discharges them; they
+  come first among the axiom's hypotheses, each once. Any other wrapper's
+  block reads each slice at its own length. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
   wrapper's result, which must return the block's `rax` output `ret`
   through one of `RESULTS`' expressions (`ret`, `ret as usize`, `ret == 0`,
   `ret > 0`): `w` is `word n`, `word (bitval b)`, or a `COND` of them, and
@@ -4654,7 +4661,9 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `ed25519_decode n` under `ed25519_validencode n`, translates only in that
   context. An unlisted constant or term shape fails the run.
 - **Binding.** The generator reads the wrapper from the Rust: an
-  `#[inline(never)]` function whose body is one `asm!` block, and for a
+  `#[inline(never)]` function, `pub(crate)`, or for a routine whose slices'
+  lengths are related the private `unsafe fn <name>_unchecked` its checking
+  wrapper calls, whose body is one `asm!` block, and for a
   result, `let ret: u64;` before it and one of `RESULTS` after it, passing
   each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr` of an
   array or slice, or of the field `.0` of a struct around an array, a
@@ -4668,12 +4677,19 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   assigned to the result. It recognizes conversions to `u8` or `usize`
   and comparisons of the word to zero. It also recognizes the compare
   wrappers' minimum length and the two little-endian limbs of a
-  `u128::from_ne_bytes` operand. Leading assertions about slice lengths
-  become hypotheses of the opaque AArch64 wrapper until the checking
-  wrappers are translated.
+  `u128::from_ne_bytes` operand.
   A variable bound in two roles (entry, stack pointer, return address,
   argument, table, or value) fails, as does a second read of RIP or RSP, and
   anything else.
+  A checking wrapper, which `admin/parse-asm` emits around every routine
+  whose Rust asserts its slices' lengths, holds only those assertions and
+  the call; `admin/prove` `--include`s it, so Aeneas translates the
+  assertions, and leaves `<name>_unchecked` opaque. Each hand axiom about
+  such a routine is about `<name>_unchecked`, and the theorem about the
+  wrapper, under its old name, is proven from it through the assertions;
+  `bignum_modadd_short` on each target checks a too-short slice fails the
+  translated wrapper, as `wrappers_refuse_mismatched_slices` checks it
+  panics in Rust.
 - **Frame.** Each memory range the frame lets change must be the `&mut`
   argument's or below the stack pointer, where `asm!` without `nostack` may
   write. Each register it lets change must be one the block declares as an

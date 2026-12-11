@@ -341,13 +341,28 @@ theorem mlkem_unpack_axiom (a : MlkemPoly) :
 the precondition `admin/prove` checks: it returns how many coefficients it
 kept and writes them, leaving the rest of `r` unspecified,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml#L1075 -/
-axiom mlkem_rej_uniform_vartime_axiom (r : MlkemPoly) (input : Slice U8)
+axiom mlkem_rej_uniform_vartime_unchecked_axiom (r : MlkemPoly) (input : Slice U8)
+    (hlen : input.length % 12 = 0) :
+    (do
+      let t ← low.x86_64.mlkem.MLKEM_REJ_UNIFORM_TABLE
+      low.x86_64.mlkem_rej_uniform_vartime.mlkem_rej_uniform_vartime_unchecked r input t) ⦃ res =>
+      res.1.val = (rejOut input.val).length ∧
+        ∀ i < (rejOut input.val).length, (res.2.val[i]!).val = (((rejOut input.val)[i]! : ℕ) : ℤ) ⦄
+
+/-- `mlkem_rej_uniform_vartime_unchecked_axiom` through the wrapper, whose assertions its hypotheses pass. -/
+theorem mlkem_rej_uniform_vartime_axiom (r : MlkemPoly) (input : Slice U8)
     (hlen : input.length % 12 = 0) :
     (do
       let t ← low.x86_64.mlkem.MLKEM_REJ_UNIFORM_TABLE
       low.x86_64.mlkem_rej_uniform_vartime.mlkem_rej_uniform_vartime r input t) ⦃ res =>
       res.1.val = (rejOut input.val).length ∧
-        ∀ i < (rejOut input.val).length, (res.2.val[i]!).val = (((rejOut input.val)[i]! : ℕ) : ℤ) ⦄
+        ∀ i < (rejOut input.val).length, (res.2.val[i]!).val = (((rejOut input.val)[i]! : ℕ) : ℤ) ⦄ := by
+  unfold low.x86_64.mlkem_rej_uniform_vartime.mlkem_rej_uniform_vartime
+  have h : core.num.Usize.is_multiple_of input.len 12#usize = ok true := by
+    simp only [core.num.Usize.is_multiple_of, UScalar.is_multiple_of]
+    simpa [Slice.len_val] using hlen
+  simp only [h, bind_ok, massert, ↓reduceIte]
+  exact mlkem_rej_uniform_vartime_unchecked_axiom r input hlen
 
 /-! ## mlkem-native's contracts
 
