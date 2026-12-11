@@ -198,8 +198,8 @@ LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 # where BINSEC still stops. The script stubs each encoding of these that the
 # test binary and glibc hold, since BINSEC matches an opcode byte for byte.
 # s2n-bignum's P-521 code sets the carry with `stc`, LLVM tests the portable
-# P-256 and P-384 for zero with `movmskps`, and loads and stores rind's AVX2
-# ChaCha20 state with `vinsertf128` and `vpermpd`, and aws-lc's AVX2 ML-DSA
+# P-256 and P-384 for zero with `movmskps`, and permutes lanes of the AVX2
+# Edwards arithmetic and ML-KEM with `vpermpd`, and aws-lc's AVX2 ML-DSA
 # moves lanes with `vmovshdup` and samples with `vmovmskps`. Intel's MXCSR
 # mitigation, `rind::low::Mcdt`, runs `stmxcsr` and `ldmxcsr` on a CPU that
 # needs it. glibc's `malloc` reads the thread pointer with `mrs`, vpaes and
@@ -234,17 +234,6 @@ def movmskps(ops, _):
     lanes = 8 if src[0] == "y" else 4
     bits = " :: ".join("{}{{{}}}".format(src, 32 * i + 31) for i in reversed(range(lanes)))
     return "{} := uext64 ({})".format(GP[dst], bits)
-
-
-def vinsertf128(ops, _):
-    """The 128 bits of `src` over the half of `low` the immediate selects."""
-    imm, src, low, dst = ops
-    if not imm.startswith("$") or not all(o.startswith("%") for o in (src, low, dst)):
-        return None
-    src, low, dst = (o.lstrip("%") for o in (src, low, dst))
-    if int(imm[1:], 16) & 1:
-        return "{} := {} :: {}{{127..0}}".format(dst, src, low)
-    return "{} := {}{{255..128}} :: {}".format(dst, low, src)
 
 
 def vpermpd(ops, _):
@@ -370,7 +359,7 @@ def ldmxcsr(ops, _):
 STUBS = {
     "x86_64": {"stc": lambda *_: "cf := true", "clc": lambda *_: "cf := false"}
     | {"stmxcsr": stmxcsr, "ldmxcsr": ldmxcsr}
-    | {"movmskps": movmskps, "vmovmskps": movmskps, "vinsertf128": vinsertf128, "vpermpd": vpermpd, "vmovshdup": vmovshdup}
+    | {"movmskps": movmskps, "vmovmskps": movmskps, "vpermpd": vpermpd, "vmovshdup": vmovshdup}
     | {"vbroadcastf128": vbroadcastf128, "vextractps": vextractps}
     | {"vextractf128": vextractf128},
     "aarch64": {"mrs": mrs, "tbl": tbl, "cnt": cnt},
