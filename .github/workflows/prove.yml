@@ -504,7 +504,7 @@ jobs:
   # gives `slhdsa` 23 to 34 minutes of tests and `rest` 14 to 19, and setup and
   # the driver's build add 5 to 6, so the slowest row should take at most about
   # 40 of its 60 minutes: worked out from those runs, not measured. One row for
-  # both would take 37 to 52 minutes of tests, too close to the limit. The
+  # both would take 37 to 51 minutes of tests, too close to the limit. The
   # driver prints each section's time.
   spec-tests:
     needs: [select, spec-server-build]

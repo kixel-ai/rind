@@ -20,7 +20,7 @@
 //! checks that each of its specs ran on enough cases, and fails a section that
 //! runs another group's spec, so the groups together check every spec.
 //!
-//! Each section of `cases` runs on its own thread with its own server, and
+//! Each section of `cases` runs on one thread, with its own server and
 //! its own random source, from the seed and the section's name, so a seed
 //! reproduces each section's inputs alone (`SPEC_TESTS_ONLY=<section>,...`
 //! runs only those). The exceptions, which no seed reproduces, are what rind
@@ -509,7 +509,7 @@ fn main() -> ExitCode {
         core_models::install_panic_hook();
     }
 
-    // The slowest sections first, so the longest one starts at once.
+    // Each group's slowest sections first, so its longest starts at once.
     let queue = Mutex::new(sections.iter().enumerate());
     let threads = std::thread::available_parallelism()
         .map_or(1, |n| n.get())

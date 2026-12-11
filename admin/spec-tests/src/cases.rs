@@ -12,7 +12,7 @@ use crate::{Run, hex, trim, unhex};
 /// A section's name, the group of specs it runs, and its tests.
 pub type Section = (&'static str, &'static str, fn(&mut Run));
 
-/// The sections, each run on its own thread, SLH-DSA's first, then the rest,
+/// The sections, each run with its own server, SLH-DSA's first, then the rest,
 /// and the slowest of each group first. The unsampled run's slowest sections
 /// are split, so that none takes more than about 20 minutes and a runner's
 /// four cores stay busy: ML-KEM into parts of each file's cases, ML-DSA the
