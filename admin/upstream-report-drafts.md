@@ -41,7 +41,6 @@ Every `UPSTREAM.md` entry, in its order.
 | Aeneas cannot translate an auto trait's built-in impl | posted | [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642) (2026-12-09); only `UnwindSafe` and `RefUnwindSafe` still fail | - |
 | Aeneas's Lean resolves a Rust item named Array to itself | existing report | AeneasVerif/aeneas#1554, the same capture for `ok` | - |
 | Aeneas emits a duplicate markerCopyInst field | existing report | AeneasVerif/aeneas#1051 (open since 2026-05-21), also #1245; the open #1142 would fix both; now linked | - |
-| Lean cannot compile P-384's comb as one literal | not a bug | a recursion limit, which Aeneas's `-max-recdepth` raises; not yet rebuilt as one literal | - |
 | dmtcp_command fails a checkpoint that succeeds | dropped | still fails on 4.2.0; fixed on DMTCP's `main` (8678983d67), not yet released | - |
 | Mathlib's cache unpacks a copy into each checkout | feature request, not posted | as the entry says | - |
 | cross's i686 Android image cannot run its binaries natively | posted | [cross-rs/cross#1826](https://github.com/cross-rs/cross/issues/1826) (2026-12-09): cross's seccomp profile names no architectures | - |

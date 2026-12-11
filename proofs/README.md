@@ -101,7 +101,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
-- `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
+- `Rind`: `FrostSort`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
@@ -127,8 +127,8 @@ into a side branch
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
-literal for Lean to elaborate; the `Cached` and `Held` hypotheses on atomics and
-`Cell`, which Aeneas models as pure
+literal for Lean to elaborate; `ReuseCache` on atomics and `UnsafeCell`, and
+the `Held` hypothesis on `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
 iterator adapters and `FrostSort` on the standard library's sort, and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
@@ -343,7 +343,10 @@ those inputs, in any worktree, restores in under a second.
   ones the blocks read, `admin/prove` extracts;
   `x86_64/mldsa_pointwise_acc_qdata.ml` checks them against s2n-bignum's
   table and proves, `MLDSA_POINTWISE_ACC_QDATA`, that they meet the
-  theorems' hypothesis on it.
+  theorems' hypothesis on it. Each proof steps through one iteration of its
+  block's loop, `MLDSA_POINTWISE_ACC_L4_BODY` and so on, and carries it
+  around the loop's 16 by an invariant; `common/mldsa_pointwise_acc.ml` and
+  `<arch>/mldsa_pointwise_acc_lib.ml` hold what the six share.
   `Rind/<Arch>/MlDsaRoutines.lean` restates them.
 - `x86_64/mldsa_pointwise.ml`: `MLDSA_POINTWISE_CORRECT`, s2n-bignum's
   proof that the block in `low::x86_64::mldsa_pointwise::mldsa_pointwise`
@@ -507,6 +510,15 @@ those inputs, in any worktree, restores in under a second.
   reuse. `admin/prove` derives its dispatch model from the x86_64 model whose
   Rust quotes it checks. `Rind/Armv7/Axioms.lean` checks the new theorems use
   only the existing SHA-256 assembly restatements beyond Lean's axioms.
+  HMAC over SHA-1 and SHA-256 composes both `Hash` impls' proofs: the
+  generated `Rind/Armv7/Hmac.lean`, `HmacDispatch.lean`, and `HmacApi.lean`
+  are x86_64's with the target renamed and with only the SHA-1 and SHA-256
+  statics, keys, and computations, as armv7's translation reaches no
+  SHA-384 or SHA-512 `Hash` impl. They cover `Key::new` with keys of any
+  length, `sign`, `verify`, `Context`'s updates and signing, and cloning the
+  streaming state under a `Context` on every armv7 CPU, and
+  `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1 and SHA-256
+  restatements above and, for `verify`, the constant-time compares'.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
@@ -901,10 +913,25 @@ key and signature have their encoded lengths and VG's `verifyMu` (Algorithm
 state the same against `verifyInternal`, for `μ` computed from the public
 key and the formatted message. Each holds for any bounds within which VG's
 `ExpandA` and `SampleInBall` finish, since rind's rejection loops read
-SHAKE's unbounded output, and takes as hypotheses that the CPU runs the
-SHA-3 routines (`RunsSha3`), that `ReuseCache::get_or_build` returns nothing
-or what its builder returns (`Kept`), and that `Mcdt::enter`, which sets the
-MXCSR mitigation on x86_64 and does nothing on aarch64, returns. Beneath
+SHAKE's unbounded output, and whatever the bounds for a signature of the
+wrong length or one that fails the checks needing no sampling (`SigShapeOk`:
+hints that decode and `‖z‖∞ < γ₁ - β`), which rind refuses before sampling.
+Each takes as hypotheses that the CPU runs the
+SHA-3 routines (`RunsSha3`) and that `Mcdt::enter`, which sets the
+MXCSR mitigation on x86_64 and does nothing on aarch64, returns. They take a
+key whose expansion cache owns what its build returns (`Owned`), which
+`MlDsaApi.new_spec` and the key pair constructors give the key they make:
+from `Rind/ReuseCache.lean`'s hand model of `ReuseCache`, `MlDsaVerify.lean`
+proves that `get_or_build` returns nothing or what that build returns
+(`kept_of_owned`, and `kept_div_of_owned` for a build
+that may diverge).
+`verify_internal_44_returns` through `verify_internal_87_returns` assume no
+bounds: whenever `verify_internal` returns, some bounds make `verifyInternal`
+return its verdict, or it refused, before sampling, a signature of the wrong
+length or one that fails `SigShapeOk`, which `verifyInternal` rejects within
+every bound that lets it finish (`VerifyReturns`). So rind refuses such a
+signature even where FIPS 204's `ExpandA` or `SampleInBall` never finishes,
+and otherwise does not return when no bounds let them finish. Beneath
 them, for any parameter set whose constants meet their hypotheses,
 `Rind/X86_64/MlDsaVerify.lean` proves
 `verify_internal`, `verify_expanded`, and `expand_public`;
@@ -925,8 +952,12 @@ and `verifyInternal` of the formatted message accepts. Aeneas cannot
 translate a parameter set's `Params` impl, so each theorem takes it as an
 argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
 macro and of the arrays' `ByteArray` impl, which the file quotes and
-`admin/prove` checks are unchanged; each also takes as hypotheses that
-`ReuseCache::new` and the entry guard return.
+`admin/prove` checks are unchanged; each also takes as a hypothesis that
+the entry guard returns. `verify_44`, `verify_65`, and `verify_87` take a
+key whose expansion cache owns its build (`Owned`), which `new_spec` and
+the key pair constructors conclude. `verify_44_returns`, `verify_65_returns`,
+and `verify_87_returns` state the same with no bounds, as
+`verify_internal_*_returns` do.
 
 `Rind/X86_64/MlDsaKeygen.lean` proves ML-DSA key generation:
 `keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes
@@ -963,14 +994,20 @@ given `μ` and `rnd`, succeeds and writes exactly the signature VG's `signMu`
 (Algorithm 7 from `μ` on) returns, for a private key whose expanded
 polynomials `keygen` stored (`Holds`: `Â`, and `ŝ₁`, `ŝ₂`, and `t̂₀` in the
 NTT routines' domain), for any bounds within which its `ExpandA`,
-`SampleInBall`, and signing loop finish, the last within `κ`'s 16 bits. As
-for key generation, this says nothing about termination.
+`SampleInBall`, and signing loop finish, the last within `κ`'s 16 bits; and
+returns `Fault` when, within bounds whose signing bound is rind's own limit,
+`signAttempts`, the `65535 / ℓ` attempts rind's `MAX_KAPPA` limit (`κ + ℓ ≤ 65535`) allows, past FIPS 204
+Appendix C's minimum of 814 (`minBounds_le_signAttempts`), every attempt
+rejects (`SignMuOutcome`). As for key generation, these say nothing of inputs
+on which a loop never finishes.
 `sign_mu_44_returns` through `sign_mu_87_returns` assume bounds only for
-`ExpandA`: whenever `sign_internal` returns `Ok`, some bounds with the same
-`ExpandA` bound make `signMu` return its signature. An attempt whose
-`SampleInBall` finishes within no bound does not return (`attempt_diverges`),
-and `SampleInBall` returns the same within any larger bound, so one bound
-serves every attempt the loop ran. Beneath them,
+`ExpandA` and state the loop at `signAttempts` (`SignsOrRejects`): whenever
+`sign_internal` returns `Ok`, some `SampleInBall` bound makes `signMu`, with
+that many attempts, return its signature, and otherwise it returns `Fault`
+and some bound makes every one of those attempts reject (`signMuRejects`). An
+attempt whose `SampleInBall` finishes within no bound does not return
+(`attempt_diverges`), and `SampleInBall` returns the same within any larger
+bound, so one bound serves every attempt the loop ran. Beneath them,
 `MlDsaSign.lean` proves one iteration of the signing loop: `w` row by row,
 `Decompose`, `w1Encode`, and `c̃`; `z = y + c s₁` and its norm check;
 `w₀ - c s₂` and its check, which `Rind/MlDsaSigning.lean` shows are
@@ -983,12 +1020,14 @@ of a key pair holding what `sign_internal` reads of its private key (`Signs`),
 as `from_seed`, `generate`, and loading an expanded private key leave it, is
 FIPS 204's hedged `ML-DSA.Sign` (Algorithm 2). It refuses a context over 255
 bytes, then a failed draw of `rnd` from the system random source, and
-otherwise returns `signInternal` of the formatted message and `rnd`. The draw
+otherwise returns `signInternal` of the formatted message and `rnd`, or
+`Fault` where every attempt at rind's limit rejects. The draw
 is a hypothesis, and `IsSign` is the hand model of the `params!` macro's
-`sign`. `sign_44_returns`, `sign_65_returns`, and `sign_87_returns` show that
-whenever `KeyPair::sign` returns a signature, the draw succeeded, the context
-formats to `M′`, and some bounds make `signInternal` of `M′` and `rnd` return
-it, for a key pair whose `ExpandA` finishes within the bounds it holds `Signs`
+`sign`. `sign_44_returns`, `sign_65_returns`, and `sign_87_returns` show
+that whenever `KeyPair::sign` returns, it refused as above, returned a
+signature that `signInternal` of the formatted message `M′` and `rnd` returns
+at rind's attempt limit within some `SampleInBall` bound, or returned `Fault`
+where every attempt rejects within one (`SignReturns`), for a key pair whose `ExpandA` finishes within the bounds it holds `Signs`
 for, as one from `from_seed` or `generate` does (`keyGen_expandA`), and one
 `from_secret_key` loads (`from_secret_key_*_returns`).
 
@@ -1086,7 +1125,7 @@ two arrays it returns hold the hash values of `K₀ ⊕ ipad` and `K₀ ⊕ opad
 after one block. From these arrays and the translated Rust that builds the
 states, it proves that `HmacKey::with_key` keys HMAC as
 `HmacKey::new` does. `Rind/X86_64/Axioms.lean` pins the dependencies of the
-HMAC API theorems. Other targets get no joint pad states from
+HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 `low::generic::hmac_vg`. `admin/prove` writes their `VgHmac.lean` and
 `HmacDispatch.lean`.
 
@@ -1324,9 +1363,10 @@ none, do not.
 
 - `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
   blocks of the Rust model in `VaesKeyModel.lean`. The constructor
-  theorems prove `ClmulTable::from_powers` supplies the PCLMULQDQ table on
-  both tiers, the AVX2 path supplies Vale's short-open table, and the AVX-512
-  path supplies the sixteen powers the by-16 path uses.
+  theorems prove `VaesKernel::low_powers` (the table's H^8 down to H^1, read
+  in place) is the PCLMULQDQ `Clmul` view on both tiers, the AVX2 path
+  supplies Vale's short-open table, and the AVX-512 path supplies the sixteen
+  powers the by-16 path uses.
 
 - `Rind/X86_64/VaesRound.lean`: VG's AES instruction semantics compute
   Vale's middle and final AES rounds, with agreement on all 256 S-box
@@ -1857,12 +1897,16 @@ is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
 with 16 bytes from the system source. Randomness is outside the functional
 spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
-They also assume `Fills`, that the system source returns, `Held`, that the
-entry guard holds, and `Cached`: a verifying key's lock-free caches of P to
-15P and 17P to 31P, and a signing key's of its encoded public key, whose
-atomics Aeneas cannot translate, are built from the key's own point or
-scalar, and a signing key's returns whenever its build does, as x86_64's
-key check stores the encoding it checked.
+They also assume `Fills`, that the system source returns, and `Held`, that
+the entry guard holds. A verifying key's lock-free caches of P to 15P and 17P
+to 31P, and a signing key's of its encoded public key, are
+`Rind/ReuseCache.lean`'s hand model, and the theorems over a key take that
+its caches own what the key's own builds return (`Caches`, in `VKey`, and
+`SigningKeyOf`), which each loader proves of the key it makes and a clone
+keeps (`vk_clone_spec`). x86_64's key check stores the encoding it checked
+through another build, and `Rind/X86_64/P256KeyKeep.lean` proves that
+encoding is the one the key's own build returns, so the store keeps the
+invariant (`key_check_keeps`).
 
 P-384 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P384.lean`, which `admin/prove` also
@@ -1941,7 +1985,8 @@ proves every finite point on the curve has order n, so those multiples are
 distinct and finite. The proof works in Mathlib's group of points, where the
 sum is e/s·G + r/s·Q, and each term is added by `public_add_affine`, which
 `Rind/X86_64/P521Msm.lean` proves for any points. The theorems assume
-`Drbg`, `Fills`, `Held`, and P-521's `Cached`, its keys' caches.
+`Drbg`, `Fills`, and `Held`, and keys whose caches own their builds, as at
+P-256.
 
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
@@ -1980,8 +2025,8 @@ e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
 rind's HOL Light lemma above proves equal or opposite points leave, and the
-theorems assume `Drbg`, `Fills`, `Held`, and P-384's `Cached`, its keys'
-caches.
+theorems assume `Drbg`, `Fills`, and `Held`, and keys whose caches own their
+builds, as at P-256.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
@@ -2208,7 +2253,8 @@ and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
   and `digest::Context` over SHA-1 and SHA-256;
 - `key_new_spec`, `sign_spec`, `verify_spec`, `context_with_key_spec`,
   `context_update_spec'`, `context_sign_spec` (`Rind/X86_64/HmacApi.lean`):
-  `hmac::Key`, `sign`, `verify`, and `Context`;
+  `hmac::Key`, `sign`, `verify`, and `Context`, also on armv7 over SHA-1 and
+  SHA-256 alone (its generated `Rind/Armv7/HmacApi.lean`);
 - `kdf.salt_extract_spec`, `kdf.prk_fill_spec`, `kdf.hkdf_fill`,
   `kdf.prk_new_fill` (`Rind/X86_64/Hkdf.lean`): HKDF's extract and expand,
   and expand from a PRK loaded from bytes;
@@ -2744,10 +2790,12 @@ times 2^-16), `mlkem_mulcache_compute_spec`, `mlkem_basemul_k2_spec`,
 most eight products stay below 2^30), `mlkem_tobytes_spec` (`ByteEncode_12`),
 and `mlkem_rej_uniform_vartime_spec`, which keeps the candidates s2n-bignum's
 routine keeps (`rejOut`). The loops are counted rather than zipped or
-chunked, which Aeneas's translation takes; the counted NTT and inverse NTT
-cost about 6% in decapsulation, which
-[mlkem-portable-ntt-speed](/quest/m4/verified/mlkem-portable-ntt-speed.md)
-wins back.
+chunked, which Aeneas's translation takes. Each NTT layer runs its blocks a
+chunk at a time and each block's butterflies a tile at a time, so LLVM
+vectorizes it within blocks, which made decapsulation faster than the zipped
+loops did on x86_64, without AVX2 and on the portable backend (armv7 is
+unmeasured); the layer proofs hold for any chunk of whole blocks (a multiple of
+twice the block's half) dividing 256 and any tile dividing the block's half.
 
 `Rind/<Arch>/MlKemLayout.lean` gives both targets' routines one set of names:
 `Simd`, what the CPU needs (on x86_64 that the AVX2 check returns, with AVX2
@@ -2787,9 +2835,9 @@ axioms. `kpke_encrypt_spec` states the ciphertext from rind's side, and
 `decoded_new_spec` (`Rind/X86_64/MlKemSample.lean`): on both targets,
 `Decoded::new` of an encapsulation key decodes `t̂` and samples the
 transposed matrix as `DecodedHolds` states, so `kpke_encrypt_fips` holds of
-the key's bytes, on the same axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's,
-given that FIPS 203's `SampleNTT` finishes on each of the matrix's `k²` inputs
-(`Halts`), which no proof shows for every input. `sample_ntt_spec`
+the key's bytes, on the same axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's:
+it returns `DecodedHolds` when FIPS 203's `SampleNTT` finishes on every matrix
+input (`Halts`), and diverges without failing or panicking otherwise. `sample_ntt_spec`
 covers `sample_ntt` for every rank: on x86_64 a rank-4 matrix runs the
 eight-way sampler `sample_ntt_fips` below proves where the CPU has AVX-512,
 and the four-way one on each half where it does not (`samples8x_fallback`),
@@ -2807,7 +2855,8 @@ since x86_64's eight-way sampling below runs them too.
 F, BW, VL, VBMI, and VBMI2 (`RunsMlKem8x`) and with the SHA-3 entry guard and
 dispatch hypotheses (`RunsSha3`), `sample_ntt` writes ML-KEM-1024's matrix or
 its transpose. Polynomial `4i + j` is FIPS 203's `SampleNTT(ρ ‖ j ‖ i)`, or
-`SampleNTT(ρ ‖ i ‖ j)` for the transpose, given `Halts` of each input. The
+`SampleNTT(ρ ‖ i ‖ j)` for the transpose, when `SampleNTT` finishes on every
+input, and diverges without failing or panicking otherwise. The
 proof uses s2n-bignum's Keccak-f axiom for the tails. It samples eight
 polynomials at a time on
 `low::x86_64::mlkem_sample_poly_ntt_8x`, which `sample_poly_ntt_8x_avx512_spec`
@@ -2827,8 +2876,9 @@ portable Rust sampler, and `samples8x_any`
 `DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for
 each parameter set, and the encapsulation key it returns holds its bytes,
 their hash, and the decoded form `kpke_encrypt_fips` takes (`EkHolds`), on
-the routines' and SHA-3's axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's, given
-`Halts` for the matrix's inputs. `mul_add_spec` and `transpose_spec` state
+the routines' and SHA-3's axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's,
+returning `K-PKE.KeyGen` when `SampleNTT` finishes on every matrix input and
+diverging without failing or panicking otherwise. `mul_add_spec` and `transpose_spec` state
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
 loops to the same terms. On x86_64 it covers both of `kpke_keygen`'s bodies
 for ML-KEM-768: a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) runs
@@ -2856,8 +2906,12 @@ CPUs with the SHA-3 instructions, the two compose VG's contracts in
 `Rind/<Arch>/VgMlKem.lean` with `Rind/VgMlKemSpec.lean`, which proves VG's
 FIPS 203 spec SymCrypt's at ML-KEM-768 (`ekCheck_eq`, `encapsInternal_eq`),
 and encapsulation falls back to rind's arithmetic where VG's `SampleNTT`
-reaches its bound; elsewhere they run rind's (`parse_rind_fips`). Each that
-samples a matrix assumes `Halts` for its inputs.
+reaches its bound; elsewhere they run rind's (`parse_rind_fips`). Over rind's
+own arithmetic, `parse_mitigated` refuses a key failing the modulus check
+before sampling, whether or not `SampleNTT` would finish, and returns a key
+passing it exactly when `SampleNTT` finishes on every matrix input (diverging
+without failing or panicking otherwise); only VG's fallback branch still
+assumes `Halts`.
 
 `Rind/X86_64/MlKemDecapKey.lean` covers a decapsulation key from outside
 rind, FIPS 203's encoding `dk`: `MlKemDecapKey.parse_mitigated_fips` states
@@ -2869,8 +2923,12 @@ but Wycheproof holds such a key to (`Accepted`); `from_bytes_mitigated_fips`,
 that `DecapKey::from_bytes_mitigated`, the input check alone that the FIPS
 module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does; and
 `decaps_parsed_fips`, that `decaps_mitigated` of the key either returns is
-FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions sample
-the matrix before they check the hash, so they assume `Halts` too.
+FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. `from_bytes_mitigated` checks
+`H(ek)` before sampling the matrix, returning `None` on a bad hash
+unconditionally; `parse_mitigated` runs its two modulus checks first and then
+calls `from_bytes_mitigated`, returning `Err(MismatchedPublicKey)` on a bad
+hash before sampling. Both return the decoded key when `SampleNTT` finishes on
+every matrix input, and diverge without failing or panicking otherwise.
 `encode_spec` states that `DecapKey::encode`, which `as_bytes` runs, writes
 `dkPKE ‖ ek ‖ H(ek) ‖ z`. Key generation and decapsulation, which
 `DecapKey::decode` serves, are here too, on every CPU whose check for VG's
@@ -2878,12 +2936,15 @@ the matrix before they check the hash, so they assume `Halts` too.
 `keygen_mitigated` as `ML-KEM.KeyGen_internal` (Algorithm 16, from the seed
 `d ‖ z`), through VG's key generation where it runs, for ML-KEM-768 on x86_64
 with AVX-512, whose key `decode … false` splits into fields with no decoded
-form (`decode_any_spec`), and through rind's arithmetic elsewhere or where
-VG's `SampleNTT` reaches its bound. `decaps_undecoded_fips` states
+form (`decode_any_spec`), and through rind's arithmetic elsewhere (without
+assuming `Halts`) or where VG's `SampleNTT` reaches its bound (assuming `Halts`
+for that fallback branch). `decaps_undecoded_fips` states
 `decaps_mitigated` of a key without its decoded form as
 `ML-KEM.Decaps_internal` on its encoding: through VG's decapsulation where it
-runs, and otherwise through `decode … true` and rind's arithmetic, assuming
-`Halts` for the key's matrix. Both compose VG's contracts with
+runs, and otherwise through `decode … true` and rind's arithmetic, returning
+`Decaps_internal` when `SampleNTT` finishes on every matrix input and diverging
+without failing or panicking otherwise (only VG's fallback branch still assumes
+`Halts`). Both compose VG's contracts with
 `keyGenInternal_eq` and `decapsInternal_eq`. `decaps_parsed_fips` covers
 either kind of key that holds `dk` (`DkHolds`, whose encapsulation key holds
 its decoded form or none, `EkHas`).
@@ -2903,8 +2964,11 @@ the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
 (`Simd`), on
 every CPU whose check for pyca/verified-garbage's key generation and
 decapsulation returns (`VgKeyPairChecks`), through VG's routines where they
-run. Decapsulating a key VG generated, which holds no decoded form, assumes
-`Halts` for its matrix, which rind's fallback samples. The public key such a key holds
+run. Decapsulating a key VG generated, which holds no decoded form, still assumes
+`Halts` only on VG's fallback branch; over rind's own arithmetic, every API
+theorem refuses invalid inputs before sampling, returns FIPS 203's result when
+`SampleNTT` finishes on every matrix input, and diverges without failing or
+panicking otherwise. The public key such a key holds
 keeps its bytes and hash, and its decoded form only where VG's encapsulation
 does not run: `DecapKey::encapsulation_key` drops it where VG encapsulates,
 and decapsulation reads only the key's own. `EncapsulationKey::new`,
@@ -2965,15 +3029,18 @@ without the SHA-3 instructions. The translated VG selector returns no
 encapsulation token when `HaveSha3::check` finds none, so both key parsing
 and encapsulation use the rind arithmetic proved in `MlKemKem.lean`, as
 do key generation and decapsulation, with `MlKemApi.lean`'s key accessors.
-The three axiom-pinned theorems cover the public paths timed by X-Wing's
-benchmarks. Key generation also builds the cached public key. Encapsulation
+The five axiom-pinned theorems cover key generation, seed import, public-key
+parsing, encapsulation, and decapsulation. Key generation also builds the cached public key. Encapsulation
 exports and reparses the public key, including the ML-KEM modulus check.
 Decapsulation exports and reparses the ciphertext and covers implicit
-rejection and small-order X25519 shares. Key generation and public-key
-parsing inherit the assumption that each of their nine FIPS 203 SampleNTT
-calls finishes. The ML-KEM keys' invariants (`EkAs`, `DecapAs`) hold the
-encapsulation key's bytes and that assumption rather than its decoded form
-(`EkHas`), so the proofs cover a matrix reused or sampled again; the linked
+rejection and small-order X25519 shares. Key generation, seed import, and
+public-key parsing refuse invalid inputs and failed random draws before
+sampling, return the draft's result when all nine FIPS 203 `SampleNTT` calls
+finish, and diverge without failing or panicking otherwise. The ML-KEM keys' invariants (`EkAs`, `DecapAs`) hold the
+encapsulation key's bytes (`EkHas`, which states a decoded form only where the
+key holds one) and `ParseHalts`, rather than requiring a decoded form
+(`EkHolds`), so the proofs cover a matrix reused or sampled again and
+encapsulation needs no `Halts` assumption of its own; the linked
 encapsulation theorem thereby states pyca/verified-garbage's encapsulation
 path too and carries `vg_mlkem768_encaps`'s axiom, which this tier never
 runs. Seed import uses the same expansion as key
@@ -3443,7 +3510,7 @@ and `_mul_tail`:
 
 They take the tier's key powers as hypotheses: `Avx512Powers`, that
 `VaesKernel::powers` gives the key's first 16 powers, and `TableFor` of the
-PCLMULQDQ table `from_powers` builds from them. `Rind/X86_64/VaesKey.lean`
+`Clmul` view `VaesKernel::low_powers` reads from the last eight. `Rind/X86_64/VaesKey.lean`
 proves both at construction. On the AVX2 tier,
 `Rind/X86_64/AesGcmClmul.lean` proves the by-8 dispatch and tag below 256
 bytes (`tagged_from_avx2_short_spec`). `aes_gcm_encrypt_avx2` and
@@ -4602,7 +4669,14 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   of `u8`, `i16`, `i32`, or `u64` as its words are 8, 16, 32, or 64 bits
   wide, and `read (memory :> bytes (p,k))` the number `k` bytes of a `u8`
   array encode, or of a wider array its words, least significant first. A read of a slice must be of all of it, its length the variable
-  the block passes the slice's `len()` in. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
+  the block passes the slice's `len()` in, or another slice's: a read of
+  `p` at `q`'s length reads all of `p` under the hypothesis
+  `p.val.length = q.val.length`, and a range `(p,c * val k)`, `k` `q`'s
+  length, lies inside `p` under `c * q.val.length ≤ p.val.length`, only in
+  a checking wrapper's `<name>_unchecked` routine, below, whose wrapper
+  asserts those lengths, so a proof about the wrapper discharges them; they
+  come first among the axiom's hypotheses, each once. Any other wrapper's
+  block reads each slice at its own length. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
   wrapper's result, which must return the block's `rax` output `ret`
   through one of `RESULTS`' expressions (`ret`, `ret as usize`, `ret == 0`,
   `ret > 0`): `w` is `word n`, `word (bitval b)`, or a `COND` of them, and
@@ -4642,7 +4716,9 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `ed25519_decode n` under `ed25519_validencode n`, translates only in that
   context. An unlisted constant or term shape fails the run.
 - **Binding.** The generator reads the wrapper from the Rust: an
-  `#[inline(never)]` function whose body is one `asm!` block, and for a
+  `#[inline(never)]` function, `pub(crate)`, or for a routine whose slices'
+  lengths are related the private `unsafe fn <name>_unchecked` its checking
+  wrapper calls, whose body is one `asm!` block, and for a
   result, `let ret: u64;` before it and one of `RESULTS` after it, passing
   each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr` of an
   array or slice, or of the field `.0` of a struct around an array, a
@@ -4656,12 +4732,19 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   assigned to the result. It recognizes conversions to `u8` or `usize`
   and comparisons of the word to zero. It also recognizes the compare
   wrappers' minimum length and the two little-endian limbs of a
-  `u128::from_ne_bytes` operand. Leading assertions about slice lengths
-  become hypotheses of the opaque AArch64 wrapper until the checking
-  wrappers are translated.
+  `u128::from_ne_bytes` operand.
   A variable bound in two roles (entry, stack pointer, return address,
   argument, table, or value) fails, as does a second read of RIP or RSP, and
   anything else.
+  A checking wrapper, which `admin/parse-asm` emits around every routine
+  whose Rust asserts its slices' lengths, holds only those assertions and
+  the call; `admin/prove` `--include`s it, so Aeneas translates the
+  assertions, and leaves `<name>_unchecked` opaque. Each hand axiom about
+  such a routine is about `<name>_unchecked`, and the theorem about the
+  wrapper, under its old name, is proven from it through the assertions;
+  `bignum_modadd_short` on each target checks a too-short slice fails the
+  translated wrapper, as `wrappers_refuse_mismatched_slices` checks it
+  panics in Rust.
 - **Frame.** Each memory range the frame lets change must be the `&mut`
   argument's or below the stack pointer, where `asm!` without `nostack` may
   write. Each register it lets change must be one the block declares as an
@@ -4745,14 +4828,22 @@ the translations call, `Rind/Core.lean`'s and `Rind/CoreLittleEndian.lean`'s,
 against a Rust oracle in `admin/spec-tests/src/core_models.rs`, which the
 release profile builds with `overflow-checks = true` so that a model's panic
 must match Rust's, on fixed and random inputs; it needs no Charon toolchain.
-`admin/spec-tests/check-core-models coverage` fails unless the oracle
-registers every executable model, and exempts by name those with no behaviour
-to compare (`NON_EXECUTABLE`), such as type aliases and the `Clone` of
+`admin/spec-tests/check-core-models` reads the models from the `.olean` files
+the build wrote, so no Lean syntax hides one. Its `coverage` check, which
+`admin/prove spec-server` runs, fails unless the oracle registers every
+executable model, and exempts by name those with no behaviour to compare
+(`NON_EXECUTABLE`), such as type aliases and the `Clone` of
 `NonZeroU32Inner`, an alias of `Std.U32`. On every push, `admin/prove lean`
-runs its `endianness` check, which keeps native-endian models (`_ne_bytes`,
-`to_be`, and the like) in `Rind.CoreLittleEndian`, out of the Portable and
-MCU targets' imports, and refuses a standard-library model defined in a
-target's `FunsExternal.lean`, outside `Rind.Core`.
+runs the other two. `imports`, before the build, keeps
+`Rind.CoreLittleEndian` out of the Portable and MCU targets' imports.
+`placement`, after it, keeps the native-endian models (`_ne_bytes`, `to_be`,
+and the like) in `Rind.CoreLittleEndian` and every other standard-library
+model in `Rind.Core`, refusing one in any other hand-written module but the
+intrinsic models and the target-local `opaque`s `TARGET_LOCAL` lists. Neither
+check reads names under `Aeneas.Std`, so `placement` does not classify such a
+model: one in any hand-written module other than `Rind.Core` and
+`Rind.CoreLittleEndian` is trusted, not checked, while one in those two still
+needs an oracle registration to pass `coverage`.
 
 A spec Lean cannot run fast enough, or at all, runs through an executable
 twin in `Rind/SpecTest/`, proven equal to it on the inputs the proofs pass

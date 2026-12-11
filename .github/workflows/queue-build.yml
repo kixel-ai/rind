@@ -66,14 +66,15 @@ jobs:
       # managed target root, their bounds, and job-boundary collection, in
       # both the environment and mbx's global config: Dart's build hooks drop
       # MBX_* variables, so the Cargo that rind-dart's hook runs reads only
-      # that config. 2.0.0 is the version those slots carry, and 1.31.0 the
-      # floor: older versions mishandle build-script outputs and nested target
-      # directories, such as target/fips-module (jdx/mr-boxington#896,
-      # jdx/mr-boxington#993).
+      # that config. With no `version`, the action runs the mbx the slot puts
+      # on PATH (dotfiles' nix/mbx.nix, which dotfiles' `bin/repo-settings
+      # check` keeps workflows from pinning), so a bump there needs no PR here.
+      # 1.31.0 is the floor: older versions mishandle build-script outputs and
+      # nested target directories, such as target/fips-module
+      # (jdx/mr-boxington#896, jdx/mr-boxington#993).
       - uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
         id: mbx
         with:
-          version: 2.0.0
           backend: local
       # The runner keeps managed targets and learned incremental state across
       # jobs, and Cargo trusts whatever outputs it finds there. State another

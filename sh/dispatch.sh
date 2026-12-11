@@ -83,7 +83,10 @@ fi
 #                      check.yml's nightly run catches. A module marked
 #                      neither `check` nor `pr` runs only there.
 #   fix                `just fix` runs it too.
-declare -A scope=() tools=() check_tools=()
+#   heavy              It compiles Rust or builds with Nix, holding a GiB or
+#                      more, so over a diff it never runs beside another
+#                      heavy module (see the lanes below).
+declare -A scope=() tools=() check_tools=() heavy=()
 cis=()
 checks=()
 prs=()
@@ -102,6 +105,7 @@ module() {
             check) checks+=("$name") ;;
             pr) prs+=("$name") ;;
             fix) fixes+=("$name") ;;
+            heavy) heavy[$name]=1 ;;
             *)
                 echo "error: module $name has an unknown option '$option'" >&2
                 exit 2
@@ -112,13 +116,13 @@ module() {
 
 # sh/select.sh narrows this to the changed crates and their dependents.
 module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
-    tools='cargo jq rustfmt-unstable' check-tools='cargo-nextest clippy-driver python3 timeout' check fix
+    tools='cargo jq rustfmt rustfmt-unstable' check-tools='cargo-nextest clippy-driver python3 timeout' check fix heavy
 # The map admin/test-scope scopes `just check`'s rind tests by, against the
 # tests `cargo nextest list` finds: on a change to the map, its script, or a
 # test, or one adding or deleting a file under rind/src/{low,mid,high}/ (see
 # below), but not an edit there, which changes no mapping.
 module scope '^(admin/test-scope(\.toml)?$|rind/tests/)' \
-    tools='python3 cargo cargo-nextest clippy-driver' check
+    tools='python3 cargo cargo-nextest clippy-driver' check heavy
 # rind's aarch64, armv7, portable, and wasm32 builds, which the host's own
 # build skips, and which a toolchain bump can break. A change under one
 # backend's low/ directory checks only the builds of that backend (see
@@ -127,55 +131,54 @@ module scope '^(admin/test-scope(\.toml)?$|rind/tests/)' \
 cross_tools=cargo
 [[ $(uname -s) != Linux ]] || cross_tools='cargo nix'
 module cross '^(rind/(src/|tests/|Cargo\.toml$|build\.rs$)|Cargo\.(toml|lock)$|flake\.(nix|lock)$)' \
-    tools="$cross_tools"
+    tools="$cross_tools" heavy
 # The published adapters' wasm32 builds, and the tests the nightly runs there.
 # rind's manifest picks the random source rind-ring's browser feature reaches.
 module wasm '^(rind/Cargo\.toml$|rind-(aws-lc-rs|ring|digest|aead|kem|signature|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls|object-store|rand-core)/(src/|tests/|Cargo\.toml$)|admin/wasm-fixture/|Cargo\.(toml|lock)$|flake\.(nix|lock)$)' \
-    tools='cargo jq'
+    tools='cargo jq' heavy
 # The adapters that build without `std`, on a target with none: rind-ring and
 # rind-rustls, as ring 0.17 and rustls 0.23 build, and rind-aws-lc-rs, which
 # aws-lc-rs cannot.
 module nostd '^(rind/Cargo\.toml$|rind-(ring|rustls|aws-lc-rs|digest|aead|kem|signature)/(src/|Cargo\.toml$)|Cargo\.(toml|lock)$|flake\.(nix|lock)$)' \
-    tools='cargo'
+    tools='cargo' heavy
 # Dependents may build with the workspace's declared rust-version. Plain
 # `cargo check` covers the lib and bin targets, all a dependent builds, so a
 # crate's tests, benches, and docs cannot break it. A Rust crate nested in
 # an adapter, such as rind-fips/module/, counts too.
 module msrv '^(rind[^/]*/(src/|build\.rs$|Cargo\.toml$)|rind[^/]*/([^/]+/)+(src/.*\.rs$|build\.rs$|Cargo\.toml$)|fuzz/|Cargo\.(toml|lock)$|flake\.(nix|lock)$)' \
-    tools='nix cargo jq'
+    tools='nix cargo jq' heavy
 # Variable-time instructions in rind's release builds, which a change to its
 # code, dependencies, toolchain, or the scan itself can bring. A change under
 # one backend's low/ directory scans only that backend's targets.
 module vartime '^(rind/(src/|Cargo\.toml$|build\.rs$)|Cargo\.(toml|lock)$|flake\.(nix|lock)$|admin/(ct-vartime|esp32s3-poly1305))' \
-    tools='nix'
+    tools='nix' heavy
 # rind-dart's Dart package, whose build hook compiles the crate into a target
 # directory of its own.
 module dart '^rind-dart/' \
-    tools='nix' fix
+    tools='nix' fix heavy
 # pyrind's Python tests and type stubs, against its built wheel, and
 # pyrind-cryptography's, with pyjwt's and joserfc's suites, which the lock
 # pins. rind's own changes reach them in the nightly wheels workflow instead.
 module py '^(rind-python/|sh/python\.sh$|flake\.lock$)' \
-    tools='cargo jq maturin python3'
+    tools='cargo jq maturin python3' heavy
 # OpenSSL's own tests with rind-openssl loaded, against the OpenSSL the flake
 # pins. rind's own changes reach the provider through its tests.
 module openssl '^(rind-openssl/|sh/openssl\.sh$|flake\.(nix|lock)$)' \
-    tools='nix'
+    tools='nix' heavy
 # The fixture builds this checkout's adapters under the rind-patch shims.
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' \
-    tools='cargo jq git' fix
+    tools='cargo jq git' fix heavy
 # rind's low, mid, and high layers reference only the layers below them.
 module structure '^(rind/(src/|Cargo\.toml$)|admin/structure$)' \
-    tools='cargo cargo-modules'
+    tools='cargo cargo-modules' heavy
 # Prebuilt artifacts need fresh versions when their resolved dependencies
 # change. See UPSTREAM.md, "release-plz misses lockfile-only library updates".
 module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' \
     tools='cargo git python3 tar yq' check
-# admin/build-cost builds these against rind's public API, and
-# admin/binary-size reports what the diff does to rind's size in each, which
-# any change to rind's code or the toolchain can move, passing whatever it is.
-module fixtures '^(rind/(src/|Cargo\.toml$|build\.rs$)|rind-rustls/(src/|Cargo\.toml$|build\.rs$)|Cargo\.toml$|flake\.(nix|lock)$|admin/build-cost-fixtures/(rind|rustls)/|admin/binary-size(-[a-z]+\.lock)?$)' \
-    tools='cargo git nm python3' pr
+# admin/build-cost builds these against rind's public API, so a rename there
+# breaks them; the nightly run checks they still compile.
+module fixtures '^(rind/(src/|Cargo\.toml$|build\.rs$)|rind-rustls/(src/|Cargo\.toml$|build\.rs$)|Cargo\.toml$|flake\.(nix|lock)$|admin/build-cost-fixtures/(rind|rustls)/)' \
+    tools='cargo' heavy
 # Advisories, licenses, and sources move with any manifest or the policy.
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
     tools='cargo-deny' check
@@ -185,21 +188,23 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' \
     tools='cargo-vet' check
 # Check the axiom ledger and each quoted upstream statement and wrapper binding.
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger|lean-(modules|translations)(-test)?|prove(-bytes|-fork-dependents(-test)?)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
+module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-bytes|-fork-dependents(-test)?)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
     tools='python3 git' check fix
 # An adapter's manifest holds both its version and its upstream requirement.
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
     tools='cargo jq' check
 # A published crate's public API against the merge-base's: a break needs a `!`
-# mark, and an adapter's one that names it (sh/semver.sh).
-module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/semver\.sh$)' \
-    tools='cargo cargo-semver-checks jq' pr
+# mark, and an adapter's one that names it, and a marked branch a new version
+# of each adapter it changes at all (sh/semver.sh). Any crate directory selects
+# it, since sh/semver.sh picks the packages from cargo metadata.
+module semver '^(rind[^/]*/|sh/(adapter-versions|semver|test-semver)\.sh$)' \
+    tools='cargo cargo-semver-checks jq' pr heavy
 # Each adapter's API against its upstream's, which reaches rind only through a
 # lockfile change, as read by the flake's rustdoc. rind-object-store and
 # rind-rand-core have none to copy, and the RustCrypto trait adapters check
-# theirs in tests/upstream.rs (admin/adapter-api says why).
+# theirs in tests/it/upstream.rs (admin/adapter-api says why).
 module adapters '^(rind/(src/|Cargo\.toml$)|rind-(aws-lc-rs|ring|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls)/(src/|Cargo\.toml$|README\.md$)|Cargo\.lock$|flake\.(nix|lock)$|admin/adapter-api$)' \
-    tools='cargo python3'
+    tools='cargo python3' heavy
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
 # TESTING.md's table names every export, test, and vector file.
@@ -233,7 +238,7 @@ while IFS= read -r input; do
     site_inputs+="|${input//./\\.}\$"
 done <site/inputs.txt
 module site "^(site/|sh/site\.sh$|flake\.(nix|lock)$|\.github/actions/(just|nix)/$site_inputs)" \
-    tools='nix' pr
+    tools='nix' pr heavy
 # Quest documents form one graph, so any change validates the whole tree, as
 # does a bump of the flake-pinned validator.
 module quest '^(quest/|flake\.lock$)' \
@@ -442,16 +447,106 @@ names() {
     return 1
 }
 
-rs_packages() {
+# Whether the diff can change the FIPS module or what rind compiles under
+# its cfg: the FIPS crates, rind's build script and FIPS modules, or a rind
+# source file mentioning `rind_fips` before or after the diff (a deleted one
+# counts, as what it held is gone).
+fips_touched() {
+    local path
+    grep -qE '^(rind-(fips|acvp)/|rind/build\.rs$|rind/src/fips)' "$changed" && return 0
+    while IFS= read -r path; do
+        [[ -f "$path" ]] || return 0
+        grep -q rind_fips "$path" && return 0
+        git grep -q rind_fips "$merge_base" -- "$path" && return 0
+    done < <(grep '^rind/src/' "$changed")
+    return 1
+}
+
+# Leaves out the crates depending on rind that a diff to its families'
+# private code does not reach (sh/select.sh --merge-base).
+rs_select() {
     local select=()
-    [[ "$action" == ci ]] || select=(--no-dependents-on-low)
+    [[ -n "$all" ]] || select=(--merge-base "$merge_base")
+    [[ "$action" == ci ]] || select+=(--no-dependents-on-low)
     sh/select.sh "$changed" "$all" "${select[@]}"
+}
+
+# Whether the local loop or the merge queue leaves out rind-fips, which the
+# diff selects without touching FIPS code: its tests, and the module build
+# they take, give way to a check of the module's code under its cfg. ci, and
+# check.yml's nightly `--all`, run them.
+fips_dropped() {
+    local selected
+    [[ -z "$extended" ]] || return 1
+    mapfile -t selected < <(rs_select)
+    [[ " ${selected[*]} " == *" -p rind-fips "* ]] && ! fips_touched
+}
+
+rs_packages() {
+    local packages i out
+    # A plain assignment, so a stale admin/test-scope.toml fails the module.
+    out=$(rs_select) || return 1
+    mapfile -t packages < <(printf '%s' "$out")
+    if fips_dropped; then
+        for ((i = 0; i < ${#packages[@]}; i++)); do
+            if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind-fips ]]; then
+                i=$((i + 1))
+            else
+                printf '%s\n' "${packages[i]}"
+            fi
+        done
+    elif ((${#packages[@]})); then
+        printf '%s\n' "${packages[@]}"
+    fi
 }
 
 rs_scope() {
     if [[ "$action" == check && " $* " == *" -p rind "* ]]; then
         python3 admin/test-scope args "$changed" "$merge_base"
     fi
+}
+
+# Formats the workspace's Rust code with both rustfmts, passing its arguments,
+# such as --check, to each. Over a diff, only the changed files of the
+# workspace's members, under their crate's edition, as `cargo fmt` formats
+# them, rather than parsing all of it twice: rustfmt reaches the modules a file
+# declares from it. Generated files are left to the scripts that write them,
+# whose headers say so; they include the data files `include!` pulls in, which
+# rustfmt cannot parse alone, and the modules `#[rustfmt::skip]` declares.
+# `--all`, or a diff that changes what decides the format (rustfmt's
+# configuration, a manifest's edition, the toolchain), formats every member,
+# without `--all`, which would also format the path dependencies outside the
+# workspace: thirdparty/'s vendored forks, which keep their upstream's format.
+rustfmt_changed() {
+    local metadata dir edition path paths
+    if [[ -n "$all" ]] || grep -qE '^\.rustfmt(\.unstable)?\.toml$|(^|/)Cargo\.toml$|^flake\.(nix|lock)$' "$changed"; then
+        run cargo fmt "$@"
+        RUSTFMT=rustfmt-unstable run cargo fmt "$@" -- --config-path=.rustfmt.unstable.toml
+        return
+    fi
+    metadata=$(cargo metadata --format-version 1 --no-deps --locked)
+    # Each member's directory, relative to the root, and its edition.
+    local -A editions=() files=()
+    while IFS=$'\t' read -r dir edition; do
+        editions[$dir]=$edition
+    done < <(jq -r --arg root "$PWD/" '.packages[] | [(.manifest_path | ltrimstr($root) | rtrimstr("/Cargo.toml")), .edition] | @tsv' <<<"$metadata")
+    while IFS= read -r path; do
+        # A deleted file is listed too.
+        [[ "$path" == */*.rs && -f "$path" ]] || continue
+        # The innermost member holding the file, as sh/select.sh finds it.
+        dir=${path%/*}
+        while [[ "$dir" == */* && -z "${editions[$dir]:-}" ]]; do
+            dir=${dir%/*}
+        done
+        [[ -n "${editions[$dir]:-}" ]] || continue
+        ! head -n 10 "$path" | grep -qiE '@generated|generated by|do not edit by hand' || continue
+        files[${editions[$dir]}]+="$path"$'\n'
+    done <"$changed"
+    for edition in "${!files[@]}"; do
+        mapfile -t paths <<<"${files[$edition]%$'\n'}"
+        run rustfmt --edition "$edition" "$@" -- "${paths[@]}"
+        run rustfmt-unstable --edition "$edition" "$@" --config-path=.rustfmt.unstable.toml -- "${paths[@]}"
+    done
 }
 
 # One module's check or fix, run through `run`.
@@ -464,8 +559,11 @@ step() {
             # tests for the primitive families the diff touches
             # (admin/test-scope), leaving out the dependents then too; ci
             # runs every test.
-            local rind='' rest=() scoped=() filter='' i
-            mapfile -t packages < <(rs_packages)
+            local rind='' rest=() scoped=() filter='' i out
+            # A plain assignment, so a stale admin/test-scope.toml fails the
+            # module rather than reading as no packages, the workspace.
+            out=$(rs_packages) || return 1
+            mapfile -t packages < <(printf '%s' "$out")
             for ((i = 0; i < ${#packages[@]}; i++)); do
                 if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind ]]; then
                     rind=1
@@ -485,11 +583,7 @@ step() {
                 grep -v '^rind/' "$changed" >"$logs/rs.outside" || true
                 mapfile -t rest < <(sh/select.sh "$logs/rs.outside")
             fi
-            # Every member, without `--all`, which would also format the path
-            # dependencies outside the workspace: thirdparty/'s vendored
-            # forks, which keep their upstream's format.
-            run cargo fmt --check
-            RUSTFMT=rustfmt-unstable run cargo fmt --check -- --config-path=.rustfmt.unstable.toml
+            rustfmt_changed --check
             # Clippy lints each workspace crate as the tests compile it, so the
             # lints cost no build of their own, and build.warnings fails on any
             # warning, clippy's or rustc's, a cached unit's replayed one too.
@@ -571,14 +665,23 @@ step() {
             # changes, since rind-acvp's answers come from rind's services;
             # the local loop and the merge queue only under `--all` or when
             # the FIPS crates themselves change, not for an edit to this
-            # script alone.
-            local fips=
+            # script alone, checking only the module's code when
+            # `fips_dropped` left out rind-fips's tests.
+            local fips='' fips_host=''
             if [[ -n "$extended" ]]; then
                 if names rind-fips "${packages[@]}" || names rind-acvp "${packages[@]}"; then fips=1; fi
             elif [[ "$base" == --all ]] || grep -qE '^rind-(fips|acvp)/' "$changed"; then
                 fips=1
             fi
-            if [[ -n "$fips" && "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]; then
+            [[ ! "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]] || fips_host=1
+            # A scoped run, which changes no public signature, leaves out
+            # rind's dependents, rind-fips among them, with no check in their
+            # place.
+            if [[ -n "$fips_host" && -z "$fips" && -z "$filter" ]] && fips_dropped; then
+                RUSTFLAGS='--cfg rind_fips --cfg rind_cpu_disable' run cargo clippy -p rind-fips-module \
+                    --locked --target-dir target/fips-module -- --deny warnings
+            fi
+            if [[ -n "$fips" && -n "$fips_host" ]]; then
                 for features in '' acvp; do
                     RUSTFLAGS='--cfg rind_fips --cfg rind_cpu_disable' run cargo clippy -p rind-fips-module \
                         --features "$features" --locked --target-dir target/fips-module -- --deny warnings
@@ -592,7 +695,10 @@ step() {
             fi
             [[ -n "$extended" ]] || return 0
             # Doc tests need a library. No packages at all means the workspace.
-            mapfile -t libs < <(sh/select.sh "$changed" "$all" --lib)
+            local select=(--lib)
+            [[ -n "$all" ]] || select+=(--merge-base "$merge_base")
+            out=$(sh/select.sh "$changed" "$all" "${select[@]}") || return 1
+            mapfile -t libs < <(printf '%s' "$out")
             if ((${#libs[@]} > 0 || ${#packages[@]} == 0)); then
                 # nextest runs no doc tests, so this bounds theirs. timeout
                 # leads a process group of its own and kills all of it at the
@@ -613,12 +719,13 @@ step() {
         check:scope)
             # Under the wrapper and warnings `rs` builds rind's tests with,
             # so the two share one build.
-            local RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS=deny filter
+            local RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS=deny filter out
             RUSTC_WORKSPACE_WRAPPER=$(command -v clippy-driver)
             export RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS
             packages=(-p rind)
             if [[ " ${selected[*]} " == *" rs "* ]]; then
-                mapfile -t packages < <(rs_packages)
+                out=$(rs_packages) || return 1
+                mapfile -t packages < <(printf '%s' "$out")
                 filter=$(rs_scope "${packages[@]}") || return 1
                 # A scoped rs run selects only rind. A run that selects
                 # other crates cannot share rind's test build.
@@ -630,8 +737,7 @@ step() {
             ;;
         fix:rs)
             mapfile -t packages < <(sh/select.sh "$changed" "$all")
-            run cargo fmt
-            RUSTFMT=rustfmt-unstable run cargo fmt -- --config-path=.rustfmt.unstable.toml
+            rustfmt_changed
             run cargo clippy "${packages[@]}" --all-targets --fix --allow-dirty --allow-staged
             ;;
         check:msrv)
@@ -730,9 +836,10 @@ step() {
                 run cargo clippy -p rind --lib --locked --target wasm32-unknown-unknown \
                     --features getrandom/wasm_js -- --deny warnings
                 # The library clippy never builds rind's test binaries for
-                # wasm, whose `cctv` and `heap_scratch` carry wasm-only code
-                # in place of aws-lc; the nightly `just wasm` runs them.
-                run cargo clippy -p rind --test heap_scratch --test cctv --locked \
+                # wasm, whose `it` (its `cctv`) and `heap_scratch` carry
+                # wasm-only code in place of aws-lc; the nightly `just wasm`
+                # runs them.
+                run cargo clippy -p rind --test heap_scratch --test it --locked \
                     --target wasm32-wasip2 -- --deny warnings
             fi
             # A target with no `std` for each architecture rind has assembly
@@ -837,6 +944,7 @@ step() {
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
         check:semver)
+            run bash sh/test-semver.sh
             # Reuse the diff base so a second PR lookup cannot fall back to
             # main and let a parent's `!` waive a child's break.
             if [[ "$base" == --all ]]; then
@@ -857,11 +965,30 @@ step() {
         fix:audit) run python3 admin/audit fix ;;
         check:ledger)
             run python3 admin/lean-modules
-            run python3 admin/lean-modules-test
-            run python3 admin/lean-translations-test
             run python3 admin/ledger check
-            run python3 admin/proof-quotes-test
-            run python3 admin/prove-fork-dependents-test
+            # It compares two scans of every Lean file, which takes seconds and
+            # which only a change to the scan can fail.
+            if [[ -n "$all" ]] || grep -qE '^admin/ledger(-test)?$' "$changed"; then
+                run python3 admin/ledger-test
+            fi
+            # Its routine walk asserts each kernel's source lines, which
+            # otherwise only proof-quotes-test and prove.yml reach.
+            run python3 admin/prove-bytes list >/dev/null
+            # Each script's self-test on a change to what it reads: the first
+            # three build their fixtures from scratch, proof-quotes-test copies
+            # an x86_64 wrapper and the Lean module quoting it, and
+            # prove-fork-dependents-test reads the s2n-bignum fork.
+            if [[ -n "$all" ]] || grep -q '^admin/' "$changed"; then
+                run python3 admin/lean-modules-test
+                run python3 admin/lean-translations-test
+                run python3 admin/memory-budget-test
+            fi
+            if [[ -n "$all" ]] || grep -qE '^(admin/|proofs/|rind/src/low/x86_64/)' "$changed"; then
+                run python3 admin/proof-quotes-test
+            fi
+            if [[ -n "$all" ]] || grep -qE '^(admin/|thirdparty/s2n-bignum/)' "$changed"; then
+                run python3 admin/prove-fork-dependents-test
+            fi
             ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:compat)
@@ -875,9 +1002,10 @@ step() {
             run python3 admin/bench-report render --check
             ;;
         # Each fixture is its own workspace and resolves its own lockfile.
-        # `--all` has no base to compare with.
+        # The rustls one picks its provider by feature, with none by default.
         check:fixtures)
-            if [[ -z "${merge_base:-}" ]]; then run admin/binary-size; else run admin/binary-size --base "$merge_base"; fi
+            run cargo check --manifest-path admin/build-cost-fixtures/rind/Cargo.toml --target-dir target
+            run cargo check --manifest-path admin/build-cost-fixtures/rustls/Cargo.toml --features rind --target-dir target
             ;;
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
@@ -931,7 +1059,16 @@ fi
 stream=
 ((limit > 1)) || stream=1
 
+# The modules yet to start, in the order they registered, and those started.
+# Over a diff, a heavy module waits while another runs, and the light ones
+# behind it start in its place: two Cargo or Nix builds side by side hold
+# several GiB at once, and an agent's check shares the host with others'. The
+# nightly `--all`, alone on its hosted runner, runs them side by side.
 lanes=("${selected[@]}")
+started=()
+one_heavy=
+[[ "$base" == --all ]] || one_heavy=1
+heavy_running=
 
 github() {
     [[ -n "${GITHUB_ACTIONS:-}" ]]
@@ -986,7 +1123,7 @@ cancelled() {
 # modules overlap, so the whole run comes last.
 report() {
     local name row seconds label rows=()
-    for name in "${lanes[@]:0:next}"; do
+    for name in "${started[@]}"; do
         [[ ! -f "$logs/$name.times" ]] || mapfile -t -O "${#rows[@]}" rows <"$logs/$name.times"
     done
     ((${#rows[@]})) || return 0
@@ -1017,7 +1154,6 @@ cancel() {
 
 logs=$(mktemp -d)
 declare -A running=()
-next=0
 failed=()
 failed_status=0
 # A trapped signal that lands after `wait -n` returns, before the next builtin
@@ -1039,9 +1175,16 @@ trap 'exit 143' TERM
 set -m
 stopping=
 while true; do
+    next=0
     while [[ -z "$stopping" ]] && ((next < ${#lanes[@]} && ${#running[@]} < limit)); do
         name=${lanes[next]}
-        next=$((next + 1))
+        if [[ -n "$heavy_running" && -v "heavy[$name]" ]]; then
+            next=$((next + 1))
+            continue
+        fi
+        lanes=("${lanes[@]:0:next}" "${lanes[@]:next+1}")
+        started+=("$name")
+        [[ -z "$one_heavy" || ! -v "heavy[$name]" ]] || heavy_running=$name
         if [[ -n "$stream" ]]; then
             run_lane "$logs/$name.times" "$name" </dev/null 3>/dev/null &
         else
@@ -1055,6 +1198,7 @@ while true; do
     wait -n -p pid "${!running[@]}" || status=$?
     name=${running[$pid]}
     unset "running[$pid]"
+    [[ "$name" != "$heavy_running" ]] || heavy_running=
     if ((status)) && [[ -z "$stopping" ]]; then
         failed+=("$name")
         ((failed_status)) || failed_status=$status

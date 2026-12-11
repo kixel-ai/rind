@@ -57,6 +57,7 @@ on:
       - 'admin/*-axioms.lean'
       - admin/assembly-wrapper-bindings
       - admin/lean-modules
+      - admin/memory-budget
       - admin/kernel-replay.lean
       - admin/prove-fork-dependents
       - admin/prove-fork-dependents-test
@@ -279,15 +280,15 @@ jobs:
   # `admin/prove` checks a target's proofs four at a time on the runner's
   # four CPUs, slowest first, so a job takes its slowest proof plus the build.
   #
-  # aarch64's proofs took 2044 s on GitHub's runner, nearly all of it the
-  # ML-DSA multiply-accumulate block for l = 7 (2009 s), so the job ran 38
-  # minutes with the build. The runners took up to 1.8 times as long as one
-  # another on x86_64's proofs, so a slow runner takes about 70.
+  # aarch64's proofs took 668 s on GitHub's runner, nearly all of it P-384's
+  # mixed point addition (633 s), so the job ran 16 minutes with the build.
+  # The runners took up to 1.8 times as long as one another on x86_64's
+  # proofs, so a slow runner takes about 30.
   hol-light-aarch64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -300,17 +301,16 @@ jobs:
           check: hol-light aarch64
           key: ${{ needs.keys.outputs.hol-light-aarch64 }}
 
-  # x86_64's proofs took 3397 s on GitHub's runner, 2776 s of it the ML-DSA
-  # multiply-accumulate block for l = 7 and the rest the proofs queued behind
-  # the others, after the fork's changed proofs, which `admin/prove` runs
-  # first, and the build, so the job ran 66 minutes. At up to 1.8 times as
-  # long, a slow runner takes about 120. Its largest proof held 13 GiB of the
-  # runner's 16.
+  # x86_64's proofs took 1966 s on GitHub's runner, bounded by the AVX2
+  # SHA-256 (1421 s) and the proofs queued behind the others, after the
+  # fork's changed proofs, which `admin/prove` runs first, and the build, so
+  # the job ran 43 minutes. At up to 1.8 times as long, a slow runner takes
+  # about 80.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -430,7 +430,10 @@ jobs:
     timeout-minutes: 90
     env:
       # Three Lake workers saved 1.7 GiB at the peak of the module build.
-      # Kernel replay fits admin/prove's four-worker default.
+      # Kernel replay's four workers, one per CPU as before admin/prove sized
+      # it by memory, which would pick one for the runner's 16 GB: one took
+      # 54 minutes on a 32-thread host, past this job's time limit.
+      LEAN_NUM_THREADS: "4"
       RIND_PROVE_BUILD_THREADS: "3"
       # Two translations at once, not admin/prove's three on 16 GB: four
       # Charon and Aeneas runs peaked at 7.8 GB together on a 24-thread host,
@@ -469,7 +472,9 @@ jobs:
   # it as an artifact. Linking compiles every Mathlib module it imports to C,
   # which Mathlib's cache does not save. The measured link took 17 to 27
   # minutes. The 60-minute builder budget covers the Mathlib fetch and runners
-  # up to 1.6 times slower. A dispatch naming `spec-tests` needs this job too.
+  # up to 1.6 times slower. It then builds the `spec-tests` driver and checks it
+  # tests every executable core model (`check-core-models coverage`). A dispatch
+  # naming `spec-tests` needs this job too.
   spec-server-build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
@@ -495,25 +500,23 @@ jobs:
   # The spec tests, on every vector the driver's filters admit and on random
   # inputs from the run's own seed, against `spec-server-build`'s binary.
   #
-  # The tests took 11,600 s of one core's time, 3,570 s of it in one ML-KEM-1024
-  # section. Each row runs one group of the driver's sections (`GROUPS` in
-  # `admin/spec-tests/src/main.rs`) on its own runner, the sections split so
-  # that none takes over about 15 minutes, so a row takes the group's sections
-  # over four cores, 10 to 22 minutes on the runners measured, and each group
-  # checks its family's specs. ML-KEM's sections filled one runner's four
-  # cores for 28 minutes, so three groups share them. ML-DSA has two groups,
-  # `mldsa.a` for ML-DSA-87 and `mldsa.b` for ML-DSA-65 and ML-DSA-44, with
-  # about 7 minutes of tests per group. SLH-DSA has two groups of three `f`
-  # and three `s` sets, with 16 to 17 minutes of tests per group. The slowest
-  # old row took 50 minutes with its own link. The 60-minute row limit now
-  # covers artifact setup and tests. The driver prints each section's time.
+  # Each row runs one group of the driver's sections (`GROUPS` in
+  # `admin/spec-tests/src/main.rs`) on its own runner, over its four cores. In
+  # six nightlies, 2026-12-05 to 2026-12-10, the sections took 8,900 to 12,300
+  # s in all, 5,200 to 7,800 s of it SLH-DSA's, and the longest,
+  # `slhdsa-shake-256f`, 780 to 1,140 s. Scheduling those times over four cores
+  # gives `slhdsa` 23 to 34 minutes of tests and `rest` 14 to 19, and setup and
+  # the driver's build add 5 to 6, so the slowest row should take at most about
+  # 40 of its 60 minutes: worked out from those runs, not measured. One row for
+  # both would take 37 to 51 minutes of tests, too close to the limit. The
+  # driver prints each section's time.
   spec-tests:
     needs: [select, spec-server-build]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' && needs.spec-server-build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        group: [mlkem.a, mlkem.b, mlkem.c, mldsa.a, mldsa.b, slhdsa.a, slhdsa.b, digests, rest]
+        group: [slhdsa, rest]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60

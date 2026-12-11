@@ -1,8 +1,8 @@
-# [XL] armv7's NEON AES is proven
+# [M] armv7's NEON standalone AES-CTR and AES-CBC decrypt are proven
 
 ## Goal
 
-aws-lc's `bsaes-armv7` and `vpaes-armv7` NEON routines, which armv7 runs for AES and AES-GCM without the crypto extension, are proven on the AArch32 model against FIPS 197, and composed in Lean with `Rind/Armv7/GhashNeon.lean`'s NEON GHASH and the Rust proofs of rind's AES-GCM, so those operations earn the ✓ on that tier.
+Compose standalone `NeonKey::ctr32` through `low::arm::aes_ctr` and prove aws-lc's `NeonDecKey` CBC decryption path (`vpaes_set_decrypt_key`, `vpaes_decrypt_key_to_bsaes`, `vpaes_decrypt`, `bsaes_cbc_encrypt`) on armv7 without the crypto extension so the AES block, AES-CTR, and AES-CBC rows earn the ✓ on that tier. (AES-GCM on NEON already earned its ✓ in [kixel-ai/rind#1736](https://github.com/kixel-ai/rind/pull/1736).)
 
 ## Plan
 

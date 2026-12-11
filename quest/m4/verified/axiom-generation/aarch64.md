@@ -13,7 +13,7 @@ Every axiom in `proofs/Rind/Aarch64/` that cites a HOL Light theorem is generate
 
 - **Readers.** Use the `wordlist_from_memory`, slice, and nested array readers that [kixel-ai/rind#1663](https://github.com/kixel-ai/rind/pull/1663) added to `admin/hol-axioms`.
 - Decided 2026-12-07 (maintainer, [kixel-ai/rind#1664](https://github.com/kixel-ai/rind/pull/1664#issuecomment-7493841974)): ✅ land kixel-ai/rind#1664 at its 60 contracts and finish the rest here once x86_64's PR ([kixel-ai/rind#1663](https://github.com/kixel-ai/rind/pull/1663)) lands its readers (rejected: porting the readers into kixel-ai/rind#1664; holding kixel-ai/rind#1664 until x86_64 lands).
-- Decided 2026-12-09 (maintainer, [kixel-ai/rind#1664](https://github.com/kixel-ai/rind/pull/1664#issuecomment-7571261138)): keep the six assert-to-hypothesis bindings among those 60 contracts until the cross-architecture wrapper split replaces them.
+- **Asserting slice routines.** [kixel-ai/rind#1732](https://github.com/kixel-ai/rind/pull/1732) replaced the six assert-to-hypothesis bindings among those 60 contracts with axioms about their checking wrappers' `<name>_unchecked` routines, whose length hypotheses come from the theorem's own spans. ML-DSA's `rej_uniform_vartime` is split the same way, its hand axiom now about `mldsa_rej_uniform_vartime_unchecked`.
 - **ML-KEM and ML-DSA wrappers.** Their routines are `asm!` wrappers no binding form reads yet, and mlkem-native's are naked functions called through `asm_call!`, which bind through their `extern` signatures. Loading `mldsa_rej_uniform_VARIABLE_TIME.ml` after `mlkem_rej_uniform_VARIABLE_TIME.ml` in one HOL Light session fails to typecheck, so the generator loads them in separate sessions.
 - **mlkem-native.** Its d4 and d10 compression theorems load from mlkem-native's pinned tree, with its revision checked as s2n-bignum's is.
 - **ML-KEM tables.** `MlKemRoutines`' axioms take tables rind passes, which `admin/prove` already checks are s2n-bignum's. Those stay hypotheses or bindings, whichever the generated statement shows them as.
@@ -22,7 +22,3 @@ Every axiom in `proofs/Rind/Aarch64/` that cites a HOL Light theorem is generate
   - **mlkem-native's pinned tree**, as above;
   - **`bytes_loaded` for `bn_mul_mont`**, whose Apple bytes `admin/apple-bytes` leaves unchecked, so its axiom takes `LinuxBuild`.
 - **Soundness bugs.** A hand restatement found stronger than its generated axiom is a soundness bug, handled as [x86_64's quest](/quest/m4/verified/axiom-generation/x86_64.md) says.
-
-## Required
-
-- [Split asserting slice wrappers into unchecked routines for axiom generation](/quest/m4/verified/axiom-generation/asserting-slice-wrappers.md) - splits asserting slice wrappers across architectures and adds cross-slice length hypotheses before this quest generates aarch64's blocked slice axioms
