@@ -214,6 +214,8 @@ WILDCARD = "*"
 RIND_PATH = re.compile(r"(?<![\w:])(?:::)?rind::(\{|\*|\w+)")
 GROUP_NAME = re.compile(r"\w+|\*")
 ALIASES_RIND = re.compile(r"\buse\s+[\w:$]+\s+as\s+rind\s*;")
+# rind bound to another name, whose paths RIND_PATH cannot follow.
+RIND_ALIASED = re.compile(r"\b(?:use|extern\s+crate)\s+(?:::)?rind\s+as\s+\w+")
 
 
 def group_names(text, i):
@@ -231,7 +233,12 @@ def group_names(text, i):
         elif depth == 1 and c == ",":
             expect = True
         elif depth == 1 and expect and (m := GROUP_NAME.match(text, i)):
-            names.append(m.group())
+            # `self` binds rind itself, whose later paths RIND_PATH reads,
+            # unless renamed, which it cannot follow.
+            if m.group() != "self":
+                names.append(m.group())
+            elif re.match(r"\s+as\b", text[m.end():]):
+                names.append(WILDCARD)
             expect = False
             i = m.end()
             continue
@@ -241,7 +248,7 @@ def group_names(text, i):
 
 def rind_names(text):
     """The names under rind's root a Rust file's paths start with."""
-    names = set()
+    names = {WILDCARD} if RIND_ALIASED.search(text) else set()
     for m in RIND_PATH.finditer(text):
         names.update(group_names(text, m.end()) if m[1] == "{" else [m[1]])
     return names
@@ -416,6 +423,17 @@ SIGNATURES = [
 ]
 
 
+# Rust snippets and the names rind_names finds in each.
+RIND_NAMES = [
+    ("use rind::kem::MlKem768;\nrind::digest::sha256(b\"\");\n", {"kem", "digest"}),
+    ("use ::rind::{aead, signature::{Signer}};\n", {"aead", "signature"}),
+    ("use rind::{self, rand};\n", {"rand"}),
+    ("use rind::{self as crypto, rand};\n", {WILDCARD, "rand"}),
+    ("use rind as crypto;\ncrypto::kem::MlKem768::generate();\n", {WILDCARD}),
+    ("let message = b\"rind as an OpenSSL provider\";\n", set()),
+]
+
+
 # What sh/select.sh selects for a diff: a private edit to ML-KEM, by a path
 # no commit holds so the checkout's own diff cannot add a signature change,
 # leaves out the crates calling no ML-KEM code; one to a file no family names
@@ -448,6 +466,9 @@ def check_command(packages):
     families, units, tests = load()
     load_reach(families)
     errors = selection_errors()
+    for text, want in RIND_NAMES:
+        if rind_names(text) != want:
+            errors.append(f"rind_names finds {sorted(rind_names(text))}, not {sorted(want)}, in {text!r}")
     for text, want in SIGNATURES:
         if signature_lines(text) != want:
             errors.append(f"signature_lines finds {sorted(signature_lines(text))}, not {sorted(want)}, in {text!r}")
