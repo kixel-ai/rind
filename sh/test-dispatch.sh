@@ -103,12 +103,24 @@ bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test --tier nightly --base $parent --query
 test --tier nightly --base $parent --only rs --only semver --only site"
 
-# The merge queue runs the pr tier alone, failing fast and reusing no pass
-# from the runner's disk; CHECK_MODULES picks its tasks.
+# The merge queue runs the pr tier's tasks alone, failing fast and reusing no
+# pass from the runner's disk, and owes no site check for a deletion;
+# CHECK_MODULES picks its tasks.
+q="--tier pr --base $parent --fail-fast --no-local-cache"
 CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test --tier pr --base $parent --fail-fast --no-local-cache"
+expect "test $q --query
+test $q --only rs"
 CHECK_QUEUE=1 CHECK_MODULES=rs bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test --tier pr --base $parent --fail-fast --no-local-cache --only rs"
+expect "test $q --only rs"
+
+# Adding a file under rind/src/{low,mid,high}/ owes admin/test-scope's check,
+# in the queue too.
+mkdir -p rind/src/mid
+touch rind/src/mid/new.rs
+CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test $q --query
+test $q --only rs --only scope"
+rm -r rind
 
 # The nightly run takes every task and reuses no pass.
 bash sh/ci.sh --all >/dev/null 2>&1

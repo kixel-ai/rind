@@ -29,21 +29,15 @@ junit = "target/quest/rs-junit.xml"
 run = "sh/dispatch.sh task rs"
 
 # admin/test-scope.toml's map against the tests nextest lists, and
-# sh/select.sh's selections against the workspace.
+# sh/select.sh's selections against the workspace: on a change to the map, its
+# script, or a test, and (sh/ci.sh) one adding or deleting a file under
+# rind/src/{low,mid,high}/, but not an edit there, which changes no mapping
+# (rs checks the unit tests the map names). It builds rind's tests, so the
+# pass is not kept.
 [tests.scope]
 tier = "pr"
-paths = [
-  "admin/test-scope",
-  "admin/test-scope.toml",
-  "rind/",
-  "thirdparty/",
-  "sh/select.sh",
-  "**/Cargo.toml",
-  "Cargo.lock",
-  ".cargo/",
-  ".config/nextest.toml",
-  "clippy.toml",
-]
+paths = ["admin/test-scope", "admin/test-scope.toml", "rind/tests/", "sh/select.sh"]
+cache = false
 run = "sh/dispatch.sh task scope"
 
 # The FIPS module under its cfg, its break build, and rind-acvp's offline

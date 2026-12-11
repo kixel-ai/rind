@@ -453,6 +453,12 @@ step() {
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             clippy_wrapper
+            # A unit test admin/test-scope.toml names may have been renamed by
+            # an edit that selects no `scope` task. Listed with the run's
+            # package and target arguments, so the two share a build.
+            if [[ " ${QUEST_UNITS:?} " == *" rind "* ]]; then
+                run python3 admin/test-scope units "${packages[@]}" --tests
+            fi
             rm -f "$junit"
             run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast --profile quest
             report=$(cargo metadata --format-version 1 --no-deps --locked | jq -er .target_directory)/nextest/quest/junit.xml

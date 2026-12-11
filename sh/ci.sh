@@ -4,8 +4,8 @@
 # Over a diff it runs the pr tier, the merge queue's set, plus the nightly
 # tasks a PR owes before it opens: rs-extended, semver, and site. Quest reuses
 # this host's passes for the same inputs.
-# CHECK_QUEUE=1, for the merge queue, runs the pr tier alone, stops at the
-# first failure, and reuses no pass from the runner's disk.
+# CHECK_QUEUE=1, for the merge queue, runs the pr tier's affected tasks alone,
+# stops at the first failure, and reuses no pass from the runner's disk.
 # CHECK_MODULES names the tasks to run instead, whatever their tier.
 # --all, check.yml's nightly run, runs every task over the whole tree and
 # reuses no pass.
@@ -38,17 +38,29 @@ fi
 only=()
 if [[ -n "${CHECK_MODULES:-}" ]]; then
     for name in $CHECK_MODULES; do only+=("$name"); done
-elif [[ "$base" != --all && -z "${CHECK_QUEUE:-}" ]]; then
+elif [[ "$base" != --all ]]; then
     # Not piped, so a failed query fails the run instead of reading as no
     # affected task.
     picked=$(quest test "${args[@]}" --query)
-    names=$(jq -r '.include[] | select(.tier == "pr" or (.task | IN("rs-extended", "semver", "site"))) | .task' <<<"$picked")
+    owed='["rs-extended", "semver", "site"]'
+    [[ -z "${CHECK_QUEUE:-}" ]] || owed='[]'
+    names=$(jq -r --argjson owed "$owed" '.include[] | select(.tier == "pr" or (.task as $t | $owed | index($t))) | .task' <<<"$picked")
     while IFS= read -r name; do
         [[ -z "$name" ]] || only+=("$name")
     done <<<"$names"
-    # The site's link check catches a link to a file the branch deleted, which
-    # site/inputs.txt need not list.
-    if [[ " ${only[*]} " != *" site "* ]] && [[ -n "$(git diff --name-only --no-renames --diff-filter=D "$merge_base")" ]]; then
+    # What a task's paths cannot say: admin/test-scope's map changes when a
+    # file under rind/src/{low,mid,high}/ is added or deleted, a rename's two
+    # sides included, and the site's link check catches a link to any file
+    # the branch deleted, which site/inputs.txt need not list.
+    layout=$({
+        git diff --name-only --no-renames --diff-filter=AD "$merge_base"
+        git ls-files --others --exclude-standard
+    } | grep -E '^rind/src/(low|mid|high)/' || true)
+    if [[ -n "$layout" && " ${only[*]} " != *" scope "* ]]; then
+        only+=(scope)
+    fi
+    if [[ -z "${CHECK_QUEUE:-}" && " ${only[*]} " != *" site "* ]] &&
+        [[ -n "$(git diff --name-only --no-renames --diff-filter=D "$merge_base")" ]]; then
         only+=(site)
     fi
     if ((${#only[@]} == 0)); then
