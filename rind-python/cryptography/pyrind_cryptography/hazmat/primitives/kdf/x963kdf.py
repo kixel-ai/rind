@@ -19,7 +19,7 @@ class X963KDF(_OneShot):
     def _derive(self, key_material):
         blocks = -(-self._length // self._rind.output_len)
         output = (
-            _digest.digest(self._rind, bytes(key_material) + counter.to_bytes(4, "big") + self._sharedinfo)
+            _digest.digest(self._rind, key_material + counter.to_bytes(4, "big") + self._sharedinfo)
             for counter in range(1, blocks + 1)
         )
         return b"".join(output)[: self._length]

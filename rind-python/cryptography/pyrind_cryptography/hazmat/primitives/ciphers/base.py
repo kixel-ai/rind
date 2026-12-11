@@ -13,6 +13,7 @@ from pyrind import aead as _aead
 from pyrind import cipher as _cipher
 
 from pyrind_cryptography.exceptions import AlreadyFinalized, AlreadyUpdated, InvalidTag, NotYetFinalized, _Reasons, unsupported
+from pyrind_cryptography.hazmat.primitives import _keys
 from pyrind_cryptography.hazmat.primitives.ciphers import algorithms as _algorithms
 from pyrind_cryptography.hazmat.primitives.ciphers import modes as _modes
 
@@ -88,6 +89,7 @@ class _CbcContext(CipherContext):
     def update(self, data):
         if self._done:
             raise AlreadyFinalized("Context was already finalized.")
+        _keys.check_bytes("data", data)
         self._buffer += bytes(data)
         whole = len(self._buffer) // 16 * 16
         if whole == 0:
@@ -124,11 +126,13 @@ class _GcmEncryptor(AEADEncryptionContext):
             raise AlreadyFinalized("Context was already finalized.")
         if self._data:
             raise AlreadyUpdated("Update has been called on this context.")
+        _keys.check_bytes("data", data)
         self._aad.append(bytes(data))
 
     def update(self, data):
         if self._done:
             raise AlreadyFinalized("Context was already finalized.")
+        _keys.check_bytes("data", data)
         self._data.append(bytes(data))
         return b""
 
@@ -166,20 +170,32 @@ class _GcmDecryptor(AEADDecryptionContext):
             raise AlreadyFinalized("Context was already finalized.")
         if self._data:
             raise AlreadyUpdated("Update has been called on this context.")
+        _keys.check_bytes("data", data)
         self._aad.append(bytes(data))
 
     def update(self, data):
         if self._done:
             raise AlreadyFinalized("Context was already finalized.")
+        _keys.check_bytes("data", data)
         self._data.append(bytes(data))
         return b""
 
     def finalize(self):
         if self._tag is None:
             raise ValueError("Authentication tag must be provided when decrypting.")
-        return self.finalize_with_tag(self._tag)
+        return self._finalize(self._tag)
 
     def finalize_with_tag(self, tag):
+        # pyca takes only `bytes` here, and checks in this order.
+        if not isinstance(tag, bytes):
+            raise TypeError("tag must be bytes")
+        if self._done:
+            raise AlreadyFinalized("Context was already finalized.")
+        if self._tag is not None:
+            raise ValueError("Authentication tag must be provided only once.")
+        return self._finalize(tag)
+
+    def _finalize(self, tag):
         if self._done:
             raise AlreadyFinalized("Context was already finalized.")
         if len(tag) < self._min_tag_length:
