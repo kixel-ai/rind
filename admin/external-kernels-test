@@ -5,6 +5,7 @@ without Lean or either kernel."""
 import importlib.machinery
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,8 +19,12 @@ LOADER.exec_module(EK)
 
 # Holds 256 MiB it wrote, so every page is resident, until killed.
 HOG = "import time; b = b'x' * (256 << 20); time.sleep(60)"
+# `admin/prove` skips the external kernels on Windows, which has neither the
+# helper's `fork` nor `os.sysconf`.
+UNIX = hasattr(os, "fork")
 
 
+@unittest.skipUnless(UNIX, "the external kernels run only on Linux and macOS")
 @mock.patch.dict(os.environ, {"RIND_PROVE_EXTERNAL_KERNELS_MEMORY": "64M"})
 class CapTests(unittest.TestCase):
     def test_kills_a_step_past_the_cap(self):
@@ -35,7 +40,21 @@ class CapTests(unittest.TestCase):
     def test_passes_a_step_under_the_cap(self):
         self.assertEqual(EK.run("small", [sys.executable, "-c", "print('ok')"]), (0, "ok\n"))
 
+    def test_stopping_the_helper_stops_the_step(self):
+        # The step runs in its own process group, which Ctrl-C or a SIGTERM
+        # to the caller's group does not reach.
+        step = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+        env = {**os.environ, "EXTERNAL_KERNELS_CAP_KIB": str(1 << 30), "EXTERNAL_KERNELS_RSS_FD": "2"}
+        helper = subprocess.Popen([sys.executable, "-I", "-c", EK.PEAK, sys.executable, "-c", step], stdout=subprocess.PIPE, env=env)
+        child = int(helper.stdout.readline())
+        helper.terminate()
+        helper.wait()
+        helper.stdout.close()
+        with self.assertRaises(ProcessLookupError):
+            os.kill(child, 0)
 
+
+@unittest.skipUnless(UNIX, "the external kernels run only on Linux and macOS")
 class SplitTests(unittest.TestCase):
     """A fake export declares its roots; each kernel in `stops` reaches a
     resource limit on an export of at least `least` roots."""

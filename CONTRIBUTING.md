@@ -176,10 +176,9 @@ the same notices in any generator that writes them. `just check` and `just ci`
 check those declarations.
 
 When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
-An upstream rind only runs or builds as a tool, never compiling it into what it ships, such as Charon, Aeneas, nanoda, and con-ron, instead lives on `rind/<base>` branches of a kixel-ai fork, one commit per change, whose head or release `flake.nix` pins by revision and hash.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
-A tool rind runs rather than builds, such as Charon and Aeneas on Windows, is the exception: its fork lives in its own kixel-ai repository, which publishes release binaries that rind pins by hash.
+A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash, either that branch's head revision, as for nanoda and con-ron, or the release binaries the fork publishes, as for Charon and Aeneas on Windows.
 
 [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug or gap in a tool or dependency rind doesn't own.
 A PR that adds such a workaround adds its entry there and names the entry in the workaround's comment; a PR that drops one removes it from its entry, and deletes the entry once it lists no workaround.

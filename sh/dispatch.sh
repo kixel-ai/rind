@@ -185,7 +185,7 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' \
     tools='cargo-vet' check
 # Check the axiom ledger and each quoted upstream statement and wrapper binding.
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger|lean-(modules|translations)(-test)?|prove(-bytes|-fork-dependents(-test)?)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
+module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger|lean-(modules|translations)(-test)?|prove(-bytes|-fork-dependents(-test)?)?|external-kernels(-test)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
     tools='python3 git' check fix
 # An adapter's manifest holds both its version and its upstream requirement.
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \

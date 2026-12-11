@@ -195,6 +195,13 @@ def require_cap():
 PEAK = f"PS = {PS!r}\n" + """
 import os, signal, subprocess, sys, time
 cap = int(os.environ["EXTERNAL_KERNELS_CAP_KIB"])
+def stop(sig, frame):
+    raise SystemExit(128 + sig)
+# Ctrl-C reaches only the caller's process group, so whatever stops this
+# helper (SIGINT, SIGTERM, SIGHUP, or its own error) kills the step's group
+# below rather than leave it running uncapped. `exec` resets these in the child.
+signal.signal(signal.SIGTERM, stop)
+signal.signal(signal.SIGHUP, stop)
 pid = os.fork()
 if pid == 0:
     os.setpgid(0, 0)
@@ -206,17 +213,24 @@ except OSError:
 def resident():
     rows = subprocess.run(PS, check=True, capture_output=True, text=True).stdout.splitlines()
     return sum(int(r[1]) for r in map(str.split, rows) if len(r) == 2 and int(r[0]) == pid)
-capped = False
-while True:
-    done, status, usage = os.wait4(pid, os.WNOHANG)
-    if done:
-        break
-    if resident() > cap:
-        capped = True
+capped = reaped = False
+try:
+    while True:
+        done, status, usage = os.wait4(pid, os.WNOHANG)
+        if done:
+            reaped = True
+            break
+        if resident() > cap:
+            capped = True
+            os.killpg(pid, signal.SIGKILL)
+            _, status, usage = os.wait4(pid, 0)
+            reaped = True
+            break
+        time.sleep(0.2)
+finally:
+    if not reaped:
         os.killpg(pid, signal.SIGKILL)
-        _, status, usage = os.wait4(pid, 0)
-        break
-    time.sleep(0.2)
+        os.waitpid(pid, 0)
 peak = usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
 os.write(int(os.environ["EXTERNAL_KERNELS_RSS_FD"]), f"{peak} {int(capped)}".encode())
 if os.WIFSIGNALED(status):
