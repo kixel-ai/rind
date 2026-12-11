@@ -343,7 +343,10 @@ those inputs, in any worktree, restores in under a second.
   ones the blocks read, `admin/prove` extracts;
   `x86_64/mldsa_pointwise_acc_qdata.ml` checks them against s2n-bignum's
   table and proves, `MLDSA_POINTWISE_ACC_QDATA`, that they meet the
-  theorems' hypothesis on it.
+  theorems' hypothesis on it. Each proof steps through one iteration of its
+  block's loop, `MLDSA_POINTWISE_ACC_L4_BODY` and so on, and carries it
+  around the loop's 16 by an invariant; `common/mldsa_pointwise_acc.ml` and
+  `<arch>/mldsa_pointwise_acc_lib.ml` hold what the six share.
   `Rind/<Arch>/MlDsaRoutines.lean` restates them.
 - `x86_64/mldsa_pointwise.ml`: `MLDSA_POINTWISE_CORRECT`, s2n-bignum's
   proof that the block in `low::x86_64::mldsa_pointwise::mldsa_pointwise`
