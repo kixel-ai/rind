@@ -12,12 +12,48 @@ use crate::{Run, hex, trim, unhex};
 /// A section's name, the group of specs it runs, and its tests.
 pub type Section = (&'static str, &'static str, fn(&mut Run));
 
-/// The sections, each run on its own thread, the slowest of each group first.
-/// The unsampled run's slowest sections are split, so that none takes more
-/// than about 20 minutes and a runner's four cores stay busy: ML-KEM into
-/// parts of each file's cases, ML-DSA the same way, SHA-2 by hash, and
-/// PBKDF2 by hash.
+/// The sections, each run on its own thread, SLH-DSA's first, then the rest,
+/// and the slowest of each group first. The unsampled run's slowest sections
+/// are split, so that none takes more than about 20 minutes and a runner's
+/// four cores stay busy: ML-KEM into parts of each file's cases, ML-DSA the
+/// same way, SHA-2 by hash, and PBKDF2 by hash.
 pub const SECTIONS: &[Section] = &[
+    ("slhdsa-shake-256f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake256f>(run, "SLH-DSA-SHAKE-256f")
+    }),
+    ("slhdsa-shake-192s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake192s>(run, "SLH-DSA-SHAKE-192s")
+    }),
+    ("slhdsa-shake-256s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake256s>(run, "SLH-DSA-SHAKE-256s")
+    }),
+    ("slhdsa-shake-192f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake192f>(run, "SLH-DSA-SHAKE-192f")
+    }),
+    ("slhdsa-sha2-256f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_256f>(run, "SLH-DSA-SHA2-256f")
+    }),
+    ("slhdsa-shake-128f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake128f>(run, "SLH-DSA-SHAKE-128f")
+    }),
+    ("slhdsa-shake-128s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake128s>(run, "SLH-DSA-SHAKE-128s")
+    }),
+    ("slhdsa-sha2-192s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_192s>(run, "SLH-DSA-SHA2-192s")
+    }),
+    ("slhdsa-sha2-256s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_256s>(run, "SLH-DSA-SHA2-256s")
+    }),
+    ("slhdsa-sha2-192f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_192f>(run, "SLH-DSA-SHA2-192f")
+    }),
+    ("slhdsa-sha2-128s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_128s>(run, "SLH-DSA-SHA2-128s")
+    }),
+    ("slhdsa-sha2-128f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
+    }),
     ("ed25519", "rest", ed25519),
     ("pbkdf2-sha1", "rest", |run| pbkdf2(run, "sha1")),
     ("ecdsa", "rest", ecdsa),
@@ -110,42 +146,6 @@ pub const SECTIONS: &[Section] = &[
     ("macs", "rest", macs),
     ("core", "rest", crate::core_models::run),
     ("xmd", "rest", xmd),
-    ("slhdsa-shake-256f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake256f>(run, "SLH-DSA-SHAKE-256f")
-    }),
-    ("slhdsa-shake-192s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake192s>(run, "SLH-DSA-SHAKE-192s")
-    }),
-    ("slhdsa-shake-256s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake256s>(run, "SLH-DSA-SHAKE-256s")
-    }),
-    ("slhdsa-shake-192f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake192f>(run, "SLH-DSA-SHAKE-192f")
-    }),
-    ("slhdsa-sha2-256f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_256f>(run, "SLH-DSA-SHA2-256f")
-    }),
-    ("slhdsa-shake-128f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake128f>(run, "SLH-DSA-SHAKE-128f")
-    }),
-    ("slhdsa-shake-128s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake128s>(run, "SLH-DSA-SHAKE-128s")
-    }),
-    ("slhdsa-sha2-192s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_192s>(run, "SLH-DSA-SHA2-192s")
-    }),
-    ("slhdsa-sha2-256s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_256s>(run, "SLH-DSA-SHA2-256s")
-    }),
-    ("slhdsa-sha2-192f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_192f>(run, "SLH-DSA-SHA2-192f")
-    }),
-    ("slhdsa-sha2-128s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_128s>(run, "SLH-DSA-SHA2-128s")
-    }),
-    ("slhdsa-sha2-128f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
-    }),
 ];
 
 /// The lowercase hex of a hex or quoted string, as the server reads it.
@@ -3019,19 +3019,19 @@ fn slhdsa_context(interface: &str, t: &Value) -> String {
 /// inputs. The spec hashes 1,000 to 2,000 times a second, so an `f` set's
 /// signature, of 100,000 to 330,000 hashes, takes one to six minutes, an `s`
 /// set's key, about 300,000, three to six minutes, and its signature, over
-/// 2,000,000, more than a run can spend. The sets are two groups, each a
-/// runner's work in the nightly run, of three `f` sets and three `s` sets, so
-/// that each runs every spec. Without `full`, an `f` set runs one vector of
-/// each of key generation and signing, but for the 256-bit sets, which sign
-/// none, and an `s` set none, and every set two of verification under each
-/// interface, one passing and one failing; with it, an `f` set runs every key
-/// generation vector and one signature, the 128-bit sets one under each
-/// interface, and an `s` set one key generation vector, and every set every
-/// verification vector. Each set signs at random only where it signed a vector,
-/// and makes a key at random only where it ran a key generation vector: one of
-/// each, whatever the random count, since one costs as much as a vector. The
-/// `s` sets' signing runs the algorithms the `f` sets' runs, with their
-/// parameters, which their key generation and verification vectors check.
+/// 2,000,000, more than a run can spend. The twelve sets are one group, a
+/// runner's work in the nightly run. Without `full`, an `f` set runs one
+/// vector of each of key generation and signing, but for the 256-bit sets,
+/// which sign none, and an `s` set none, and every set two of verification
+/// under each interface, one passing and one failing; with it, an `f` set runs
+/// every key generation vector and one signature, the 128-bit sets one under
+/// each interface, and an `s` set one key generation vector, and every set
+/// every verification vector. Each set signs at random only where it signed a
+/// vector, and makes a key at random only where it ran a key generation
+/// vector: one of each, whatever the random count, since one costs as much as
+/// a vector. The `s` sets' signing runs the algorithms the `f` sets' runs,
+/// with their parameters, which their key generation and verification vectors
+/// check.
 fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
     use rind::slh_dsa::{KeyPair, PublicKey};
     let fast = set.ends_with('f');

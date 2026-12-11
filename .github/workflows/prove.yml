@@ -498,13 +498,14 @@ jobs:
   #
   # Each row runs one group of the driver's sections (`GROUPS` in
   # `admin/spec-tests/src/main.rs`) on its own runner, over its four cores. In
-  # six nightlies, 2026-12-05 to 2026-12-10, the sections took 8,900 to
-  # 12,300 s in all, 5,200 to 7,800 s of it SLH-DSA's, and the longest,
+  # six nightlies, 2026-12-05 to 2026-12-10, the sections took 8,900 to 12,300
+  # s in all, 5,200 to 7,800 s of it SLH-DSA's, and the longest,
   # `slhdsa-shake-256f`, 780 to 1,140 s. Scheduling those times over four cores
   # gives `slhdsa` 23 to 34 minutes of tests and `rest` 14 to 19, and setup and
   # the driver's build add 5 to 6, so the slowest row should take at most about
-  # 40 of its 60 minutes. One row for both would take 37 to 52 minutes of tests,
-  # too close to the limit. The driver prints each section's time.
+  # 40 of its 60 minutes: worked out from those runs, not measured. One row for
+  # both would take 37 to 52 minutes of tests, too close to the limit. The
+  # driver prints each section's time.
   spec-tests:
     needs: [select, spec-server-build]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' && needs.spec-server-build.result == 'success' }}
