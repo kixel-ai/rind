@@ -67,16 +67,54 @@ Uint8List output(int length, int Function(Uint8List out) call) {
   return out.sublist(0, check(call(out)));
 }
 
-/// Copies [data] to native memory for a non-leaf call, freeing it after. A
-/// copy inside a call stays unwiped, as rind's own do.
+/// Copies [data], which holds no secret, to native memory for a non-leaf
+/// call, freeing it after.
 T nativeCopy<T>(Uint8List data, T Function(Pointer<Uint8> pointer) call) {
   final pointer = malloc<Uint8>(data.isEmpty ? 1 : data.length);
-  final view = pointer.asTypedList(data.length);
   try {
-    view.setAll(0, data);
+    pointer.asTypedList(data.length).setAll(0, data);
     return call(pointer);
   } finally {
     malloc.free(pointer);
+  }
+}
+
+/// Allocates the native buffers that hold secrets, which are wiped before
+/// they go back to it. Tests swap in one that checks each was.
+Allocator secretAllocator = calloc;
+
+/// As [nativeCopy], for [data] that is a secret: wipes the copy before
+/// freeing it, as rind wipes its keys, since native memory outlives the call
+/// until something reuses it.
+T nativeSecretCopy<T>(
+  Uint8List data,
+  T Function(Pointer<Uint8> pointer) call,
+) => _wiped(data.length, (pointer) {
+  pointer.asTypedList(data.length).setAll(0, data);
+  return call(pointer);
+});
+
+/// As [output], for a non-leaf [call] that writes a secret: stages it in
+/// native memory, which is wiped before it is freed, even if [call] fails.
+Uint8List nativeSecretOutput(
+  int length,
+  int Function(Pointer<Uint8> out) call,
+) => _wiped(
+  length,
+  (out) => Uint8List.fromList(out.asTypedList(check(call(out)))),
+);
+
+/// Runs [call] with [length] zeroed bytes from [secretAllocator], wiping
+/// them before freeing them.
+T _wiped<T>(int length, T Function(Pointer<Uint8> pointer) call) {
+  final allocator = secretAllocator;
+  // At least one byte, so an empty buffer still has an address to free.
+  final pointer = allocator<Uint8>(length == 0 ? 1 : length);
+  try {
+    return call(pointer);
+  } finally {
+    _zeroise(pointer, length);
+    allocator.free(pointer);
   }
 }
 
@@ -88,3 +126,9 @@ const exportLength = 8192;
   isLeaf: true,
 )
 external int _message(Pointer<Uint8> out, int outLen);
+
+@Native<Void Function(Pointer<Uint8>, Size)>(
+  symbol: 'rind_dart_zeroise',
+  isLeaf: true,
+)
+external void _zeroise(Pointer<Uint8> data, int len);
