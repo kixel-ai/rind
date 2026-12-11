@@ -2151,7 +2151,8 @@ mod tests {
 
         let in_range = [1u8; Scalar::BYTES];
         let (zero, ones) = ([0u8; Scalar::BYTES], [0xffu8; Scalar::BYTES]);
-        let sources: [fn(&mut SliceRandomSource<'_>) -> Result<[u8; Scalar::BYTES], Error>; 2] = [
+        type Draw = fn(&mut SliceRandomSource<'_>) -> Result<[u8; Scalar::BYTES], Error>;
+        let sources: [Draw; 2] = [
             |rng| PrivateKey::generate(rng).map(|key| key.scalar.as_bytes()),
             |rng| Scalar::random_from(rng).map(|scalar| scalar.as_bytes()),
         ];
