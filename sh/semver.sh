@@ -57,7 +57,8 @@ caches=${XDG_CACHE_HOME:-$HOME/.cache}/rind/semver
 cache=$caches/$base-${key:0:16}
 mkdir -p "$cache"
 touch "$cache"
-find "$caches" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
+# Another worktree pruning the same directory at once is harmless.
+find "$caches" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
 
 status=0
 for package in $published; do
@@ -88,7 +89,11 @@ for package in $published; do
     fi
     baseline=$cache/$package.json
     args=(--package "$package")
-    if [[ -f "$baseline" ]]; then
+    # A rustdoc baseline carries no manifest, so cargo-semver-checks skips its
+    # feature lints: a changed manifest rebuilds the baseline from BASE.
+    cached=
+    if [[ -f "$baseline" ]] && ! grep -qx "$package/Cargo.toml" <<<"$changed"; then
+        cached=1
         args+=(--baseline-rustdoc "$baseline")
     else
         args+=(--baseline-rev "$base")
@@ -99,16 +104,21 @@ for package in $published; do
     # breaking release may break. admin/adapter-api holds the rest of an
     # adapter's API to its upstream's.
     [[ "$package" != rind ]] || args+=(--release-type minor)
+    stamp=$cache/.stamp.$$
+    touch "$stamp"
     cargo semver-checks "${args[@]}" || status=1
-    [[ ! -f "$baseline" ]] || continue
-    # The baseline's JSON, the newest under BASE's checkout, in the directory
-    # cargo-semver-checks makes for each crate it documents. A run that failed
-    # before building it leaves none, which caches nothing.
-    built=$(find "$target/semver-checks/git-$base" -mindepth 4 -maxdepth 4 -path '*/target/doc/*' \
-        -name "${package//-/_}.json" -printf '%T@ %p\n' 2>/dev/null | sort -rn | sed -n '1s/^[^ ]* //p')
-    if [[ -n "$built" ]]; then
-        cp "$built" "$baseline.$$"
-        mv "$baseline.$$" "$baseline"
+    if [[ -z "$cached" ]]; then
+        # The baseline's JSON under BASE's checkout, in the directory
+        # cargo-semver-checks makes for each crate it documents. Only one
+        # this run wrote is cached: a run that failed before building it
+        # could otherwise cache one an older toolchain left.
+        built=$(find "$target/semver-checks/git-$base" -mindepth 4 -maxdepth 4 -path '*/target/doc/*' \
+            -name "${package//-/_}.json" -newer "$stamp" -print -quit 2>/dev/null || true)
+        if [[ -n "$built" ]]; then
+            cp "$built" "$baseline.$$"
+            mv "$baseline.$$" "$baseline"
+        fi
     fi
+    rm -f "$stamp"
 done
 exit "$status"

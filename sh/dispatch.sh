@@ -899,6 +899,9 @@ step() {
         check:ledger)
             run python3 admin/lean-modules
             run python3 admin/ledger check
+            # Its routine walk asserts each kernel's source lines, which
+            # otherwise only proof-quotes-test and prove.yml reach.
+            run python3 admin/prove-bytes list >/dev/null
             # Each script's self-test on a change to what it reads: the first
             # two build their fixtures from scratch, proof-quotes-test copies
             # an x86_64 wrapper and the Lean module quoting it, and

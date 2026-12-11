@@ -2,7 +2,7 @@
 
 ## Goal
 
-`admin/ledger check` and `admin/proof-quotes-test`, which `just check`'s `ledger` module runs on every proof, ledger, or kernel edit, spend almost all of their 5s and 10.7s in `strip()` in `admin/ledger`. That function masks comments, strings, and escaped names in all 1,315 `proofs/*.lean` files one character at a time. Make each run in about a second, producing the same masked text byte for byte.
+`admin/ledger check` and `admin/proof-quotes-test`, which `just check`'s `ledger` module runs on proof, ledger, and x86_64 kernel edits (`admin/ledger check` on aarch64 kernel edits too), spend almost all of their 5s and 10.7s in `strip()` in `admin/ledger`. That function masks comments, strings, and escaped names in all 1,315 `proofs/*.lean` files one character at a time. Make each run in about a second, producing the same masked text byte for byte.
 
 ## Plan
 
