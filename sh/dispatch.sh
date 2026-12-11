@@ -450,20 +450,32 @@ step() {
             # nextest writes it under the target directory, which mbx may put
             # outside the checkout.
             local junit=target/quest/rs-junit.xml report
+            local units=" ${QUEST_UNITS:?} "
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             clippy_wrapper
+            # admin/test-scope.toml's [adapters] and [modules] against the
+            # crates depending on rind, which a crate edit can outdate and
+            # `just check` leans on to skip adapters. No diff, so it checks the
+            # map alone.
+            run python3 admin/test-scope adapters /dev/null ''
             # A unit test admin/test-scope.toml names may have been renamed by
             # an edit that selects no `scope` task. Listed with the run's
             # package and target arguments, so the two share a build.
-            if [[ " ${QUEST_UNITS:?} " == *" rind "* ]]; then
+            if [[ "$units" == *" rind "* ]]; then
                 run python3 admin/test-scope units "${packages[@]}" --tests
             fi
-            rm -f "$junit"
-            run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast --profile quest
             report=$(cargo metadata --format-version 1 --no-deps --locked | jq -er .target_directory)/nextest/quest/junit.xml
+            rm -f "$junit" "$report"
+            run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast --profile quest
             mkdir -p "${junit%/*}"
             cp "$report" "$junit"
+            # rind-fips's build script builds rind-fips-module with a cargo of
+            # its own, an edge Cargo's metadata, and so Quest, does not show.
+            # A run of its own, as the report may hold only Quest's crates.
+            if [[ "$units" == *" rind-fips-module "* && "$units" != *" rind-fips "* ]]; then
+                run cargo nextest run -p rind-fips --tests --locked --cargo-profile test-fast
+            fi
             ;;
         task:rs-extended)
             # What `rs` leaves to `just ci` and the nightly run, for the same
@@ -506,7 +518,7 @@ step() {
             fi
             # rind-acvp's answers come from rind's services, so any change to
             # rind reaches the module's checks here.
-            if [[ "$units" == *" rind-fips "* || "$units" == *" rind-acvp "* ]] && fips_host; then
+            if [[ "$units" =~ \ rind-(fips|fips-module|acvp)\  ]] && fips_host; then
                 fips_checks
             fi
             # Doc tests need a library.

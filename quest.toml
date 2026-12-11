@@ -17,14 +17,27 @@ paths = ["**/*.rs", "**/Cargo.toml", ".rustfmt.toml", ".rustfmt.unstable.toml"]
 run = "sh/dispatch.sh task format"
 
 # The host's tests of the crates a change reaches and their dependents, linted
-# by clippy as they build. Its paths name every member crate's directory, which
-# selects the task, and the files outside them its tests read. Quest keeps each batch's pass on this host only,
-# since it keys a pass on the CPU architecture, not on the runtime-dispatched
-# features (AVX-512, VAES, IFMA) the tests exercise.
+# by clippy as they build, and admin/test-scope.toml's [adapters] against the
+# crates depending on rind. A change to the map itself runs scope, which
+# checks it whole, so the map is no input that would rerun every crate. Its
+# paths name every member crate's directory, which selects the task, and the
+# files outside them its tests read. Quest keeps each batch's pass on this
+# host only, since it keys a pass on the CPU architecture, not on the
+# runtime-dispatched features (AVX-512, VAES, IFMA) the tests exercise.
 [tests.rs]
 tier = "pr"
 workspace = "cargo"
-paths = ["rind*/**", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "thirdparty/", "clippy.toml"]
+paths = [
+  "rind*/**",
+  "admin/spec-tests/",
+  "admin/wasm-fixture/",
+  "fuzz/",
+  "thirdparty/",
+  "clippy.toml",
+  "Cargo.toml",
+  "Cargo.lock",
+  ".config/nextest.toml",
+]
 junit = "target/quest/rs-junit.xml"
 run = "sh/dispatch.sh task rs"
 
@@ -137,7 +150,9 @@ run = "sh/dispatch.sh task quest"
 
 [tests.shell]
 tier = "pr"
-paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".shellcheckrc"]
+# Cargo.toml's members, which sh/test-dispatch.sh checks the Cargo tasks'
+# paths against.
+paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".shellcheckrc", "Cargo.toml"]
 inputs = [".gitignore", "**/.gitignore"]
 run = "sh/dispatch.sh task shell"
 
@@ -220,7 +235,17 @@ run = "sh/dispatch.sh task license"
 [tests.rs-extended]
 tier = "nightly"
 workspace = "cargo"
-paths = ["rind*/**", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "thirdparty/", "clippy.toml"]
+paths = [
+  "rind*/**",
+  "admin/spec-tests/",
+  "admin/wasm-fixture/",
+  "fuzz/",
+  "thirdparty/",
+  "clippy.toml",
+  "Cargo.toml",
+  "Cargo.lock",
+  ".config/nextest.toml",
+]
 inputs = ["flake.nix", "flake.lock"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
@@ -335,6 +360,7 @@ paths = [
   "flake.lock",
   "admin/ct-vartime",
   "admin/ct-vartime-test",
+  "admin/ct-vartime.toml",
   "admin/esp32s3-poly1305",
 ]
 run = "sh/dispatch.sh task vartime"

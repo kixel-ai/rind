@@ -37,6 +37,10 @@ if missing:
     sys.exit(f"quest.toml's site task lacks site/inputs.txt's {', '.join(missing)}")
 EOF
 
+# The merge queue runs this under its own CHECK_QUEUE and CHECK_MODULES, which
+# each case below sets for itself.
+unset CHECK_QUEUE CHECK_MODULES
+
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
@@ -96,6 +100,11 @@ bash sh/ci.sh >/dev/null 2>&1
 expect "test --tier nightly --base $parent --query
 test --tier nightly --base $parent --only rs --only semver"
 
+# rs-extended runs the FIPS checks itself, so fips is left out beside it.
+PICKED='{"include":[{"task":"fips","tier":"pr"},{"task":"rs-extended","tier":"nightly"}]}' bash sh/ci.sh >/dev/null 2>&1
+expect "test --tier nightly --base $parent --query
+test --tier nightly --base $parent --only rs-extended"
+
 # A branch deleting a file owes the site's link check.
 git rm -q doomed
 commit 'Delete'
@@ -110,6 +119,9 @@ q="--tier pr --base $parent --fail-fast --no-local-cache"
 CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --query
 test $q --only rs"
+PICKED='{"include":[{"task":"fips","tier":"pr"},{"task":"rs-extended","tier":"nightly"}]}' CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test $q --query
+test $q --only fips"
 CHECK_QUEUE=1 CHECK_MODULES=rs bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --only rs"
 
