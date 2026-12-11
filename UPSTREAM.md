@@ -432,7 +432,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reproduce:** on a GitHub AMD runner in `nix develop .#sde`, run `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" cargo test -p rind-acvp --features module --release --test offline`. It has not reproduced on an Intel host (Core Ultra 7 270K) or a desktop AMD one (Ryzen 9 5900XT), where it passes on both SDE 9.53.0 and 10.13.1.
 - **Workaround:** the job sets `RIND_ACVP_WRAPPER_RUNNER` instead, and `rind-acvp/tests/offline.rs`'s `wrapper` runs only `rind-acvp`, the module, under SDE; the test and `acvptool` run natively. Found in [kixel-ai/rind#789](https://github.com/kixel-ai/rind/pull/789).
 - **Reported:** no (Intel SDE has no public tracker).
-- **Goes when:** an SDE release runs Go binaries on GitHub's AMD runners; SDE 10.13.1 is untested there ([sde-retest](/quest/m5/sde-retest.md)). Keeping it costs no coverage, since only the module needs the emulated CPU.
+- **Goes when:** [retire-fips](/quest/m0/slim-down/retire-fips.md) removes `rind-acvp`, `acvptool`, and `x86-cpu.yml`'s ACVP job.
 
 ## Dependencies
 
@@ -489,7 +489,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reproduce:** run an unpatched `acvptool -json` on `thirdparty/acvp/ML-DSA-sigGen-FIPS204.json` through `rind-acvp`: the external groups' signatures differ from the expected ones.
 - **Workaround:** `flake.nix`'s `acvptool` forwards `externalMu` only for `signatureInterface: internal`, the convention aws-lc's module wrapper states. Found in [kixel-ai/rind#789](https://github.com/kixel-ai/rind/pull/789).
 - **Reported:** no; not aws-lc's bug, since NIST's prompt files leave the flag off external groups.
-- **Goes when:** [acvp-external-mu](/quest/m4/acvp-external-mu.md) strips the flag from external groups' prompts, so the flake builds `acvptool` unpatched.
+- **Goes when:** [retire-fips](/quest/m0/slim-down/retire-fips.md) retires `rind-acvp` and removes `acvptool` from `flake.nix`.
 
 ### Dependabot's Cargo lockfile updates skip its cooldown
 

@@ -13,9 +13,8 @@ assurance checks and proof-speed groundwork
 ## Plan
 
 Holds all non-PQ/non-TLS hot-tier verification (`aes-gcm-aarch64-192`,
-`oprf-p521`, `ristretto255-avx2-mul`, `blind-rsa`, `spake2plus`/`opaque`/`argon2`,
-`axiom-generation`, `aeneas-fn-pointers`, `re-audit`), deeper TCB hardening
-(`sail-lean-aarch64`, `x86-isa-hardening`, `elf-lifting`,
+`argon2`, `axiom-generation`, `aeneas-fn-pointers`, `re-audit`), deeper TCB
+hardening (`sail-lean-aarch64`, `x86-isa-hardening`, `elf-lifting`,
 `leakage-contracts-remaining`, `panic-freedom`), and remaining confidence work
 (`lean-spec-fuzzer`, `rfc-spec-tests`, `oss-fuzz`, `ct-portable-targets`,
 `rindisa-peephole-prover`). Adoption, repository layout, external waits, and
