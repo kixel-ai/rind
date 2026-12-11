@@ -1,63 +1,51 @@
 #!/usr/bin/env bash
-# Exercise the diff selector without touching the caller's checkout.
+# Exercise `just ci`'s task selection and quest.toml's agreement with the
+# dispatcher and the site, without touching the caller's checkout.
 set -euo pipefail
+
+root=$PWD
+
+# Every quest.toml task runs a step sh/dispatch.sh has.
+while IFS= read -r task; do
+    grep -qE "^        ([a-z]+:[a-z-]+ \| )?(check|task):${task}[ )|]" sh/dispatch.sh || {
+        echo "quest.toml's $task task has no step in sh/dispatch.sh" >&2
+        exit 1
+    }
+done < <(python3 -c 'import tomllib; print("\n".join(tomllib.load(open("quest.toml", "rb"))["tests"]))')
+
+# The site task's paths name every file site/inputs.txt lists.
+python3 - <<'EOF'
+import pathlib, sys, tomllib
+paths = set(tomllib.load(open("quest.toml", "rb"))["tests"]["site"]["paths"])
+listed = [line for line in pathlib.Path("site/inputs.txt").read_text().splitlines() if line and not line.startswith("#")]
+missing = [path for path in listed if path not in paths]
+if missing:
+    sys.exit(f"quest.toml's site task lacks site/inputs.txt's {', '.join(missing)}")
+EOF
 
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
-mkdir "$fixture/sh" "$fixture/site"
-cp sh/{dispatch,changed}.sh "$fixture/sh/"
-cp site/inputs.txt "$fixture/site/"
+mkdir "$fixture/sh" "$fixture/bin"
+cp sh/{ci,changed}.sh "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
 done < <(git rev-parse --local-env-vars)
+commit() {
+    git -c user.name=Test -c user.email=test@example.com -c core.hooksPath=.git/hooks \
+        commit -qm "$1" --allow-empty --no-gpg-sign
+}
 git init -q --template=
-git add sh site
-git -c user.name=Test -c user.email=test@example.com -c core.hooksPath=.git/hooks \
-    commit -qm 'Selector fixture' --no-gpg-sign
+touch doomed
+git add sh doomed
+commit 'Selector fixture'
 
-check_selection() {
-    local path=$1 modules=$2 queue selected actual
-    mkdir -p "$(dirname "$path")"
-    touch "$path"
-    for queue in '' 1; do
-        selected=$(CHECK_QUEUE=$queue CHECK_MODULES='' bash sh/dispatch.sh ci HEAD --query 2>&1) || {
-            printf '%s\n' "$selected" >&2
-            exit 1
-        }
-        actual=$(sed -n 's/^modules=//p' <<<"$selected" | tr ' ' '\n' | grep -xE 'rs|wasm|fixtures' || true)
-        if [[ "$actual" != "$modules" ]]; then
-            printf 'unexpected CI selection for %s with CHECK_QUEUE=%s:\n%s\n' "$path" "$queue" "$selected" >&2
-            exit 1
-        fi
-    done
-    rm "$path"
-}
-
-check_selection admin/spec-tests/src/main.rs rs
-check_selection admin/spec-tests/Cargo.toml rs
-check_selection admin/wasm-fixture/src/lib.rs $'rs\nwasm'
-check_selection admin/wasm-fixture/Cargo.toml $'rs\nwasm'
-check_selection CONTRIBUTING.md ''
-# A marked branch owes a new version of an adapter whose tests alone it
-# changes, which sh/semver.sh checks before a PR, not in the merge queue.
-mkdir -p rind-rustls/tests
-touch rind-rustls/tests/api.rs
-CHECK_QUEUE='' CHECK_MODULES='' bash sh/dispatch.sh ci HEAD --query 2>&1 | grep -qE '^modules=(.* )?semver( |$)' || {
-    echo 'expected a change to rind-rustls/tests/ to select semver' >&2
-    exit 1
-}
-rm -r rind-rustls
-# The compile-cost fixtures build only nightly, never over a PR's diff.
-check_selection admin/build-cost-fixtures/rind/src/main.rs ''
-
-# A stacked PR resolves its parent once for both module selection and semver.
+# A stacked PR's parent, which gh names, is the base.
 git update-ref refs/remotes/origin/main HEAD
-git -c user.name=Test -c user.email=test@example.com -c core.hooksPath=.git/hooks \
-    commit -qm 'Parent change' --allow-empty --no-gpg-sign
+commit 'Parent change'
 git update-ref refs/remotes/origin/parent HEAD
-mkdir bin rind
-touch rind/Cargo.toml
+parent=$(git rev-parse HEAD)
+commit 'Child change'
 cat >bin/gh <<'EOF'
 #!/usr/bin/env bash
 printf 'parent\n'
@@ -67,55 +55,53 @@ cat >bin/timeout <<'EOF'
 shift
 exec "$@"
 EOF
-cat >sh/semver.sh <<'EOF'
+# A quest that records each call and answers a query with $PICKED.
+cat >bin/quest <<'EOF'
 #!/usr/bin/env bash
-[[ $# == 1 && $1 == "$EXPECTED_SEMVER_BASE" ]] || {
-    printf 'expected semver base %s, got <%s>\n' "$EXPECTED_SEMVER_BASE" "${*}" >&2
-    exit 1
-}
+printf '%s\n' "$*" >>quest.calls
+[[ " $* " != *" --query "* ]] || printf '%s\n' "$PICKED"
 EOF
-printf '#!/usr/bin/env bash\n' >sh/test-semver.sh
-cat >bin/unused-semver-tool <<'EOF'
-#!/usr/bin/env bash
-exit 1
-EOF
-for tool in cargo cargo-semver-checks jq; do
-    ln -s unused-semver-tool "bin/$tool"
-done
-chmod +x bin/gh bin/timeout bin/unused-semver-tool sh/semver.sh
-EXPECTED_SEMVER_BASE=$(git rev-parse origin/parent)
-export EXPECTED_SEMVER_BASE
-env -u GITHUB_ACTIONS -u GITHUB_STEP_SUMMARY \
-    PATH="$PWD/bin:$PATH" ALLOW_HOST_TOOLCHAIN=1 \
-    CHECK_MODULES=semver CI_STRICT=1 bash sh/dispatch.sh ci
+chmod +x bin/*
+export PATH="$PWD/bin:$PATH"
 
-# Over a diff, a heavy module waits while another runs, and a light one behind
-# it starts in its place: structure, heavy, holds its slot until license,
-# light but registered after semver, has started, and semver, heavy, finds
-# structure finished. The bound only ends a run whose light lane never starts.
-mkdir -p admin rind/src
-touch rind/src/lib.rs
-mkfifo light
-cat >admin/structure <<'EOF2'
-#!/usr/bin/env bash
-exec 3<>light
-read -r -t 60 -u 3 _ || {
-    echo 'license did not start beside structure' >&2
-    exit 1
+expect() {
+    local want=$1 got
+    got=$(cat quest.calls)
+    rm quest.calls
+    if [[ "$got" != "$want" ]]; then
+        printf 'expected quest calls:\n%s\ngot:\n%s\n' "$want" "$got" >&2
+        exit 1
+    fi
 }
-touch structure.done
-EOF2
-: >admin/scan-license
-printf 'open("light", "w").write("\\n")\n' >admin/check-upstream-license
-cat >sh/semver.sh <<'EOF2'
-#!/usr/bin/env bash
-[[ -e structure.done ]] || {
-    echo 'semver started beside structure' >&2
-    exit 1
-}
-EOF2
-ln -s unused-semver-tool bin/cargo-modules
-chmod +x admin/structure sh/semver.sh
-env -u GITHUB_ACTIONS -u GITHUB_STEP_SUMMARY \
-    PATH="$PWD/bin:$PATH" ALLOW_HOST_TOOLCHAIN=1 CHECK_JOBS=3 \
-    CHECK_MODULES='structure semver license' CI_STRICT=1 bash sh/dispatch.sh ci HEAD
+
+# Over a diff: the pr tier and the nightly tasks a PR owes, over the parent's
+# merge base, and nothing else the query picks.
+# shellcheck disable=SC2089,SC2090 # JSON, which the stub prints verbatim
+export PICKED='{"include":[{"task":"rs","tier":"pr"},{"task":"cross","tier":"nightly"},{"task":"semver","tier":"nightly"},{"task":"setup","tier":null}]}'
+bash sh/ci.sh >/dev/null 2>&1
+expect "test --tier nightly --base $parent --query
+test --tier nightly --base $parent --only rs --only semver"
+
+# A branch deleting a file owes the site's link check.
+git rm -q doomed
+commit 'Delete'
+bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test --tier nightly --base $parent --query
+test --tier nightly --base $parent --only rs --only semver --only site"
+
+# The merge queue runs the pr tier alone, failing fast and reusing no pass
+# from the runner's disk; CHECK_MODULES picks its tasks.
+CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test --tier pr --base $parent --fail-fast --no-local-cache"
+CHECK_QUEUE=1 CHECK_MODULES=rs bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test --tier pr --base $parent --fail-fast --no-local-cache --only rs"
+
+# The nightly run takes every task and reuses no pass.
+bash sh/ci.sh --all >/dev/null 2>&1
+expect "test --tier nightly --all --no-cache"
+
+# Nothing affected runs nothing.
+PICKED='{"include":[{"task":"cross","tier":"nightly"}]}' bash sh/ci.sh "$(git rev-parse HEAD)" >/dev/null 2>&1
+expect "test --tier nightly --base $(git rev-parse HEAD) --query"
+
+cd "$root"

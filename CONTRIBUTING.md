@@ -49,17 +49,22 @@ families it touches, by the map in `admin/test-scope.toml`, and skips the
 dependents too unless it changes a public signature or a file other than Rust
 source; a test added to
 `rind/tests/`, or a primitive's new file, needs its entry there, which `just
-check` checks. `just ci` runs the pre-PR gate over the same diff, adding
-the Rust targets' other builds and the docs, the site, and the semver marks.
-`just ci` and the merge queue test every dependent, but for such a scoped
-change leave out each one whose families in the map's `[adapters]` it touches
-none of; a crate that starts calling another family needs its entry updated,
-which every check of Rust crates checks. `just ci --all` runs every module over
-the whole tree, the cross, MSRV, wasm, no-std, adapter-API, constant-time,
-structure, Python, Dart, OpenSSL, patch, and `admin/build-cost` fixture modules
-among them. The full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one
-module over the diff. Each runs three modules at a time (`sh/dispatch.sh` lists
-the `CHECK_*` variables that change that); the
+check` checks; a crate that starts calling another family needs its entry in
+the map's `[adapters]` updated, which `just check` checks too. `just check`
+runs three modules at a time (`sh/dispatch.sh` lists the `CHECK_*` variables
+that change that).
+`just ci` runs the pre-PR gate over the same diff: the tasks in
+[`quest.toml`](quest.toml) the diff reaches, through `quest test` (`sh/ci.sh`).
+Its `pr` tier is the merge queue's set, which tests every crate the diff
+changes and every dependent; `just ci` adds the Rust targets' other builds and
+the docs (`rs-extended`), the site, and the semver marks. Quest keeps each
+passing task's result on this host, keyed on what it reads, so a rerun on
+unchanged inputs, such as the pre-push hook's after a `just ci`, takes
+seconds. `just ci --all` runs every task over the whole tree with no reuse,
+the cross, MSRV, wasm, no-std, adapter-API, constant-time, structure, Python,
+Dart, OpenSSL, patch, and `admin/build-cost` fixture tasks among them. The
+full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one task over the
+diff. The
 scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
 including scoped Lean builds for proof development.
 
@@ -145,7 +150,7 @@ Have at least these sections:
 For PRs you write, run `just check` before every push and `just ci` before opening a PR, marking it ready, or pushing to a ready PR. CI runs no checks on pull requests. The queue and `just release-check` cover release-plz's release PR.
 
 For Dependabot PRs, inspect the lockfile diff and confirm the PR leaves the review tools and their configuration untouched. Run `sh/cooldown.sh <base>` and `cargo vet --locked` on the PR's head for local review. Run `just ci` only in the merge queue or in a disposable VM or container with a clean home, no tokens, and no SSH agent. Dependency updates can run new build scripts and tests. Check the [prebuilt version rules](#releases) before queueing a lockfile update.
-Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to see which applicable checks the queue omits, counting `rs` among them when selected, since the queue's stops at the tests. If any are omitted, run `just ci <base>` in the disposable runner before picking the PR.
+Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to see which applicable checks the queue omits (`rs-extended`, `semver`, and `site` are the only ones it can). If any are omitted, run `just ci <base>` in the disposable runner before picking the PR.
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
@@ -153,7 +158,7 @@ The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) list
 PRs land on `main` through GitHub's merge queue, one PR at a time, as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 `queue-pr.yml`'s `pull_request_target` run reports the required `Queue build / Build` check as a skipped job on each push to or edit of a pull request, a fork's included, running `main`'s copy with read access only, without checking out the PR or starting a runner; a head pushed with a `GITHUB_TOKEN` starts no run, so edit its PR's title or body to report it, and GitHub starts no `pull_request_target` run for a fork branch named like a SHA, so open that PR again from another branch. `queue.yml` runs only for the merge group, so no pull request's run can hide the group's checks. The merge group runs `just ci` against the merge group's base on the self-hosted runner, and that job's own result decides the group, unless a fork PR pushed at the group's public commit reports its skipped contexts there: accepted, since a group holds only picked PRs (see `queue-pr.yml`).
-It runs the host's Rust tests, but for `rind-fips`'s on a `rind` change that touches no FIPS code (`fips_touched` in `sh/dispatch.sh`), which a check of the module's code under its cfg replaces, and the quick repository lints (`CHECK_QUEUE` in `sh/dispatch.sh`). Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled. The rest of `rs` (the other targets' builds, rind's feature sets, the FIPS module unless its crates change, the doc tests, and the docs) and the slower `pr` modules run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
+It runs `quest.toml`'s `pr` tier with no pass reused from the runner's disk (`CHECK_QUEUE` in `sh/ci.sh`): the host's Rust tests of every crate the group changes and their dependents, and the quick repository lints. Changes to the FIPS crates also check the module under its cfg and answer ACVP offline (`fips`), and changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled (`wasm-fixture`). The rest of `rs` (`rs-extended`: the other targets' builds, rind's feature sets, the FIPS module on a change to rind, the doc tests, and the docs) and the slower nightly tasks run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
 Beside it, `Queue build / Build aarch64 Linux` runs the group's tests natively on aarch64, on the `public-linux-arm64` runner, a VM on the maintainer's Mac mini that kixel-ai's dotfiles sets up, and is reported as skipped on pull requests the same way; main's ruleset requires its context too, so it fails the group as `Build` does.
 These builds live in `.github/workflows/queue-build.yml`, which the merge group calls from `main`, so a PR's edit to it runs only after the PR lands.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.

@@ -722,8 +722,8 @@
                   cargo-nextest
                   cargo-semver-checks
                   # Linters used by `just check` and `just fix`, which skip a
-                  # module whose tools aren't on $PATH. CI sets CI_STRICT=1, which
-                  # turns that skip into an error (see sh/dispatch.sh).
+                  # module whose tools aren't on $PATH; `just ci`'s tasks fail
+                  # instead (see sh/dispatch.sh).
                   shellcheck
                   actionlint
                   # sh/alert.sh reads the workflows.
