@@ -241,6 +241,14 @@ fn ciphers() {
 }
 
 #[test]
+fn zeroise() {
+    let mut buf = [7u8; 64];
+    secret(&buf[..]);
+    unsafe { rind_dart_zeroise(buf.as_mut_ptr(), buf.len()) };
+    assert_eq!(buf, [0; 64]);
+}
+
+#[test]
 fn macs_and_key_derivation() {
     let key = [3u8; 40];
     secret(&key);

@@ -178,7 +178,7 @@ void main() {
     });
 
     test('KeyPair import wipes the key it refused', () {
-      final der = Uint8List.fromList(pkcs8)..[pkcs8.length - 1] ^= 1;
+      final der = pkcs8.sublist(0, pkcs8.length - 1);
       expect(
         () => rsa.KeyPair.fromPkcs8(der),
         throwsRind(RindError.keyRejected),
