@@ -206,15 +206,7 @@ name = "crosschecks_symmetric"
 required-features = ["ml-dsa", "slh-dsa"]
 
 [[test]]
-name = "debug"
-required-features = ["ml-dsa", "slh-dsa"]
-
-[[test]]
 name = "heap_scratch"
-required-features = ["ml-dsa", "slh-dsa"]
-
-[[test]]
-name = "wycheproof"
 required-features = ["ml-dsa", "slh-dsa"]
 
 [[test]]

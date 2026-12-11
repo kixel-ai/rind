@@ -604,7 +604,7 @@ mod tests {
     }
 
     // The seed and message vectors need crate access, so these live here
-    // rather than in `tests/wycheproof.rs`.
+    // rather than in `tests/it/wycheproof.rs`.
     #[derive(Deserialize, Debug)]
     struct KemTest {
         #[serde(rename = "tcId")]

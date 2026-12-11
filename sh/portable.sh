@@ -33,4 +33,4 @@ timeout 5m cargo test --doc "${packages[@]}" --locked --release --target "$targe
 # one the ESP32-S3 runs, so its AEADs meet Wycheproof's edge-case Poly1305
 # vectors and aws-lc-rs here too.
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS --cfg rind_limb=\"32\""
-cargo nextest run -p rind --locked --release --target "$target" --test wycheproof --test crosschecks_symmetric -E 'test(/poly1305/)'
+cargo nextest run -p rind --locked --release --target "$target" --test it --test crosschecks_symmetric -E 'test(/poly1305/)'
