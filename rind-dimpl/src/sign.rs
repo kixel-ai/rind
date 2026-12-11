@@ -79,7 +79,8 @@ fn decode_pem(pem: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     let preamble = if pem.starts_with(BEGIN) {
         0
     } else {
-        pem.windows(LINE_BEGIN.len()).position(|w| w == LINE_BEGIN)?
+        pem.windows(LINE_BEGIN.len())
+            .position(|w| w == LINE_BEGIN)?
     };
     str::from_utf8(pem.get(..preamble)?).ok()?;
     // The base64 body decodes to fewer bytes than the input holds.

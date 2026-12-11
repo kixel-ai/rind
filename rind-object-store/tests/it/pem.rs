@@ -60,7 +60,8 @@ fn wrap(base64: &str, width: usize, eol: &str) -> String {
 
 #[test]
 fn matches_rustls_pki_types() {
-    const CERTIFICATE: &str = "-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydGlmaWNhdGU=\n-----END CERTIFICATE-----\n";
+    const CERTIFICATE: &str =
+        "-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydGlmaWNhdGU=\n-----END CERTIFICATE-----\n";
     for pem in [PKCS8, PKCS1] {
         let (begin, base64, end) = split(pem);
         let section = |body: &str| format!("{begin}\n{body}{end}\n");
@@ -88,13 +89,28 @@ fn matches_rustls_pki_types() {
             (section(&format!("{base64}\n")), "one line"),
             (section(&wrap(unpadded, 64, "\n")), "no padding"),
             (section(&wrap(&tail_bits, 64, "\n")), "nonzero tail bits"),
-            (section(&wrap(&format!("{unpadded}="), 64, "\n")), "short padding"),
-            (section(&wrap(&format!("{base64}="), 64, "\n")), "extra padding"),
+            (
+                section(&wrap(&format!("{unpadded}="), 64, "\n")),
+                "short padding",
+            ),
+            (
+                section(&wrap(&format!("{base64}="), 64, "\n")),
+                "extra padding",
+            ),
             (section(&wrap(&pad_inside, 64, "\n")), "padding inside"),
             (section(&wrap(&not_base64, 64, "\n")), "invalid character"),
-            (section(&wrap(&base64[..base64.len() - 5], 64, "\n")), "truncated"),
-            (section(&wrap(&spaced, 64, "\n\t\n")), "spaces, tabs, and blank lines"),
-            (format!("preamble\n{pem}trailing text\n"), "surrounding text"),
+            (
+                section(&wrap(&base64[..base64.len() - 5], 64, "\n")),
+                "truncated",
+            ),
+            (
+                section(&wrap(&spaced, 64, "\n\t\n")),
+                "spaces, tabs, and blank lines",
+            ),
+            (
+                format!("preamble\n{pem}trailing text\n"),
+                "surrounding text",
+            ),
             (pem.trim_end().to_owned(), "no final line ending"),
             (format!("{CERTIFICATE}{pem}"), "leading certificate"),
             (
@@ -106,18 +122,35 @@ fn matches_rustls_pki_types() {
                 "leading unknown section",
             ),
             (
-                format!("{}{pem}", CERTIFICATE.replace("CERTIFICATE", "UNKNOWN").replace("bm90", "b!90")),
+                format!(
+                    "{}{pem}",
+                    CERTIFICATE
+                        .replace("CERTIFICATE", "UNKNOWN")
+                        .replace("bm90", "b!90")
+                ),
                 "leading unknown section with invalid base64",
             ),
             (format!("{SEC1}{pem}"), "leading SEC1 key"),
             (format!("{pem}{SEC1}"), "trailing SEC1 key"),
             (pem.replace(end, ""), "no END line"),
-            (pem.replace(end, &format!("{end} trailing")), "text after END"),
-            (pem.replacen("-----\n", " - - - - -\n", 1), "spaced BEGIN hyphens"),
+            (
+                pem.replace(end, &format!("{end} trailing")),
+                "text after END",
+            ),
+            (
+                pem.replacen("-----\n", " - - - - -\n", 1),
+                "spaced BEGIN hyphens",
+            ),
             (pem.replacen("-----\n", "------\n", 1), "six BEGIN hyphens"),
             (pem.replacen("-----\n", "----\n", 1), "four BEGIN hyphens"),
-            (pem.replacen("-----\n", " -----\n", 1), "space before BEGIN hyphens"),
-            (format!("-----BEGIN UNKNOWN-----\nAAAA\n{pem}"), "unended unknown section first"),
+            (
+                pem.replacen("-----\n", " -----\n", 1),
+                "space before BEGIN hyphens",
+            ),
+            (
+                format!("-----BEGIN UNKNOWN-----\nAAAA\n{pem}"),
+                "unended unknown section first",
+            ),
             (String::new(), "empty"),
         ];
         for (input, what) in &cases {

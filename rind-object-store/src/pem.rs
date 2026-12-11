@@ -39,7 +39,10 @@ impl Kind {
             b"PRIVATE KEY" => Self::Pkcs8,
             b"RSA PRIVATE KEY" => Self::Pkcs1,
             b"EC PRIVATE KEY" => Self::Sec1,
-            b"CERTIFICATE" | b"PUBLIC KEY" | b"X509 CRL" | b"CERTIFICATE REQUEST"
+            b"CERTIFICATE"
+            | b"PUBLIC KEY"
+            | b"X509 CRL"
+            | b"CERTIFICATE REQUEST"
             | b"ECHCONFIG" => Self::Public,
             _ => return None,
         })
