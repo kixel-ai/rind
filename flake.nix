@@ -304,6 +304,14 @@
                   hash = "sha256-Hw7kKspz4zRZeWuqJgY7+C0pDLb0xyPT58mg5Y8eDXI=";
                 };
               };
+              # nixpkgs has 0.0.13, which cannot decode `vinsertf128`.
+              unisim_archisec = ocaml.unisim_archisec.overrideAttrs rec {
+                version = "0.0.14";
+                src = pkgs.fetchurl {
+                  url = "https://github.com/binsec/unisim_archisec/releases/download/${version}/unisim_archisec-${version}.tbz";
+                  hash = "sha256-Rhi/V52lAGSksDmItcxdB5bt5nF/duR+GSirJCfZqwQ=";
+                };
+              };
             in
             ocaml.buildDunePackage rec {
               pname = "binsec";
@@ -326,7 +334,7 @@
                 ocaml.dune-site
                 ocaml.toml
                 mula
-                ocaml.unisim_archisec
+                unisim_archisec
                 ocaml.bitwuzla-cxx
               ];
               postInstall = ''
