@@ -199,7 +199,7 @@ UNSAFE = [
     ),
     (
         "rind/src/low/",
-        "test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and "
+        "test harnesses (`abi`, `guard_pages`, `vartime_planted`), the `asm_call!` macro, and "
         "`Mcdt`'s MXCSR loads and `cpuid`",
         "test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover",
     ),
@@ -235,7 +235,7 @@ UNSAFE = [
 
 # Test code and tooling, which the table leaves out: integration tests, and
 # the crates nothing ships.
-TOOLING = ("admin/", "fuzz/", "rind-acvp/", "rind-bench/", "rind-cpuid/", "rind-timing/")
+TOOLING = ("admin/", "fuzz/", "rind-acvp/", "rind-bench/", "rind-cpuid/")
 
 
 def unsafe_counts():

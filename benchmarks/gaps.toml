@@ -21,11 +21,6 @@
 #   reason      why it stays
 
 [[gap]]
-operations = ["chacha20poly1305/*/16KB", "chacha20poly1305-open/*/16KB", "xchacha20poly1305/*/16KB"]
-on = ["no AES-NI", "SSE2"]
-reason = "Without SSE4.1 rind runs Graviola's scalar Poly1305 rather than port BoringSSL's SSE2 `poly1305_vec.c` for CPUs older than Westmere, as ALGORITHMS.md records."
-
-[[gap]]
 operations = ["sha1/*", "hmac-sha1/*"]
 on = ["portable"]
 reason = "rind's portable SHA-1 trails aws-lc's C by 1.15 to 1.30× from 1200 B up in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689). SHA-1 survives only for legacy signatures and HMAC-SHA-1, which are rare on targets without assembly, so it stays rather than take aws-lc's integer `sha1_block_data_order_nohw`, which armv7 without NEON already runs, as a speed quest."
@@ -106,5 +101,5 @@ reason = "Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` gu
 
 [[gap]]
 operations = ["aes*-cbc-decrypt/*/32B"]
-on = ["x86_64", "no AVX2", "no AVX"]
+on = ["x86_64", "no AVX2"]
 reason = "Not reproduced: only the November 28 weekly run, which these tier columns still hold, timed it, on AMD's EPYC 7763 (Zen 3), 9V74 (Zen 4), and 9V45 (Zen 5). Twelve later hosted rows on those three CPUs, covering each tier on each but the 9V45 without AVX, took 0.57 to 0.89× aws-lc-rs's time with the same CBC code and harness; https://github.com/kixel-ai/rind/pull/1444 lists them and the Ryzen 9 5900XT and 9950X runs. Delete this entry once a tier refresh drops the gap."

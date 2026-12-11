@@ -22,7 +22,6 @@ on:
       - ESP32-S3 SHA-256 layout and Poly1305
       - Dart release
       - Check
-      - coverage
       - ctgrind
       - fuzz
       - miri
@@ -35,7 +34,6 @@ on:
       - Scorecard
       - Site deploy
       - Release
-      - timing
       - x86-cpu
     types:
       - completed

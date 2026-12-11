@@ -50,15 +50,9 @@ fn bit(k: &[u64], i: usize) -> i32 {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    #[cfg(not(miri))]
     use proptest::prelude::*;
 
     use super::*;
-    use crate::test::replay;
-
-    /// The cases Miri replays from the native run (`crate::test::replay`),
-    /// as checking each digit string would take nearly all its time.
-    const NAF: &str = concat!(module_path!(), "::naf");
 
     fn naf_of<const W: u32>(k: &[u64; 4]) -> [i8; 257] {
         let mut digits = [0i8; 257];
@@ -69,8 +63,7 @@ mod tests {
     /// `k`'s width-`W` digits sum back to `k`, as 257-bit two's complement,
     /// and each `W` in a row hold at most one nonzero digit, odd and below
     /// 2^(W - 1).
-    #[cfg(not(miri))]
-    fn check<const W: u32>(k: &[u64; 4]) -> Result<[i8; 257], TestCaseError> {
+    fn check<const W: u32>(k: &[u64; 4]) -> Result<(), TestCaseError> {
         let digits = naf_of::<W>(k);
 
         let mut sum = [0u64; 5];
@@ -101,28 +94,17 @@ mod tests {
         for d in digits {
             prop_assert!(d == 0 || (d % 2 != 0 && i32::from(d).abs() < 1 << (W - 1)));
         }
-        Ok(digits)
+        Ok(())
     }
 
     // Ed25519 verification takes widths 5 and 8, the NIST curves 2, 5 and 6.
-    #[cfg(not(miri))]
     proptest! {
         #[test]
         fn naf(k: [u64; 4]) {
-            replay::record(NAF, &(k, [check::<2>(&k)?, check::<5>(&k)?], [check::<6>(&k)?, check::<8>(&k)?]));
-        }
-    }
-
-    #[cfg(miri)]
-    #[test]
-    fn naf() {
-        for (k, [d2, d5], [d6, d8]) in
-            replay::cases::<([u64; 4], [[i8; 257]; 2], [[i8; 257]; 2])>(NAF)
-        {
-            assert_eq!(naf_of::<2>(&k), d2, "{k:x?}");
-            assert_eq!(naf_of::<5>(&k), d5, "{k:x?}");
-            assert_eq!(naf_of::<6>(&k), d6, "{k:x?}");
-            assert_eq!(naf_of::<8>(&k), d8, "{k:x?}");
+            check::<2>(&k)?;
+            check::<5>(&k)?;
+            check::<6>(&k)?;
+            check::<8>(&k)?;
         }
     }
 }

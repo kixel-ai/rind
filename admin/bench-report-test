@@ -139,7 +139,7 @@ TIERS = {
         {
             "target": "x86_64-unknown-linux-gnu",
             "portable": True,
-            "tier": "no-aes",
+            "tier": "no-adx",
             "cpu": "AMD EPYC 9V74",
             "benchmarks": {"aes128-gcm/*/1350B": {"rind": 500.0, "aws-lc-rs": 1000.0}},
         },
@@ -221,7 +221,7 @@ class Render(unittest.TestCase):
 
     def test_tier_table_ranks_verified_garbage_except_on_portable(self):
         table = br.tier_table(TIERS)
-        self.assertEqual(table[0], "| Benchmark | x86_64 | no AES-NI | portable |")
+        self.assertEqual(table[0], "| Benchmark | x86_64 | no ADX | portable |")
         self.assertIn("| `chacha20/*/32B` | 1.25 |  |  |", table)
         self.assertIn("| `sha256/*/64B` | 1.05 |  | 1.00 |", table)
 

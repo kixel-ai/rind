@@ -126,7 +126,9 @@ jobs:
       # A release's libraries must be reproducible: built again from a clean
       # target directory at the same paths, which the Apple libraries' install
       # names and the Windows ones' PDB paths record, each matches bit for bit.
+      # Checked on releases (`workflow_call`), not every nightly run.
       - name: Rebuild and compare
+        if: inputs.ref
         shell: bash
         env:
           TARGETS: ${{ matrix.targets }}

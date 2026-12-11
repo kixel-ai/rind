@@ -126,10 +126,6 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
-[policy.rind-timing]
-criteria = []
-dev-criteria = []
-
 [policy.spec-tests]
 criteria = []
 dev-criteria = []

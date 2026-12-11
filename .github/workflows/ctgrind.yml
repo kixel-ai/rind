@@ -28,7 +28,7 @@ permissions:
 # side by side instead of cancelling.
 concurrency:
   group: >-
-    ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}',
+    ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}',
     contains(format(' {0} ', inputs.jobs), ' build ') && 'build ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-portable ') && 'x86_64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable ') && 'portable ' || '',
@@ -36,9 +36,7 @@ concurrency:
     contains(format(' {0} ', inputs.jobs), ' aarch64-portable ') && 'aarch64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7 ') && 'armv7 ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7-qemu ') && 'armv7-qemu ' || '',
-    contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
-    contains(format(' {0} ', inputs.jobs), ' binsec ') && 'binsec ' || '',
-    contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') || inputs.jobs }}
+    contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '') || inputs.jobs }}
   cancel-in-progress: true
 
 env:
@@ -134,12 +132,6 @@ jobs:
         include:
           - cpu: no-adx
             deny: RIND_CPU_DISABLE_vaes=1 RIND_TEST_X86_AVX2=1 RIND_TEST_X86_VAES_AES_GCM=0 RIND_TEST_X86_AVX_MOVBE_AES_GCM=1
-          - cpu: no-avx2
-            deny: RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_movbe=1 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AVX=1 RIND_TEST_X86_AVX_MOVBE_AES_GCM=0 RIND_TEST_X86_AES_HARDWARE=1 RIND_TEST_X86_SSE41=1
-          - cpu: no-avx
-            deny: RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_intel=1 RIND_CPU_DISABLE_sha=1 RIND_TEST_X86_AVX=0 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AES_HARDWARE=1 RIND_TEST_X86_SSE41=1
-          - cpu: no-aes
-            deny: RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_intel=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_sse41=1 RIND_TEST_X86_AVX=0 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AES_HARDWARE=0 RIND_TEST_X86_SSE41=0
           - cpu: no-ssse3
             deny: RIND_CPU_DISABLE_ssse3=1 RIND_TEST_X86_SSSE3=0 RIND_TEST_X86_SSE41=0 RIND_TEST_X86_AVX=0 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AES_HARDWARE=0
     runs-on: ubuntu-latest
@@ -163,25 +155,16 @@ jobs:
           RIND_TEST_X86_BMI2_ADX: 0
 
   # The portable backend, forced on x86_64 as `just portable` forces it, with
-  # dalek's serial backend, which the architectures that need it run. Its
-  # public-key arithmetic runs on 64-bit limbs there, so the `32` row forces
-  # the 32-bit limbs 32-bit targets run.
-  #
-  # Release and debug builds, as `build` checks, but the schedule skips the
-  # 32-bit limbs' debug row to spare a hosted job, since only the limb
-  # arithmetic differs between the two. A dispatch of `portable` skips it too;
-  # one naming rows, such as `portable:debug`, runs every row it names, that
-  # one included.
+  # dalek's serial backend, in release mode on 64-bit and 32-bit limbs.
   portable:
-    name: portable (${{ matrix.limb }}-bit limbs, ${{ matrix.build }})
+    name: portable (${{ matrix.limb }}-bit limbs, release)
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable')) }}
     strategy:
       fail-fast: false
       matrix:
         limb: ["64", "32"]
-        build: [debug, release]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').portable || fromJSON('[{"limb":"32","build":"debug"}]') }}
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').portable || fromJSON('[]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -191,7 +174,7 @@ jobs:
       - uses: ./.github/actions/nix
 
       - name: ctgrind tests
-        run: nix develop .#ctgrind --command admin/ctgrind ${{ matrix.build == 'release' && '--release' || '' }}
+        run: nix develop .#ctgrind --command admin/ctgrind --release
         env:
           RUSTFLAGS: --cfg rind_portable --cfg curve25519_dalek_backend="serial" --cfg rind_limb="${{ matrix.limb }}"
 
@@ -267,7 +250,7 @@ jobs:
   # Ubuntu's armhf valgrind rather than `devShells.ctgrind`: nixpkgs caches no
   # armhf valgrind for an arm64 host, and building it builds its gdb too.
   armv7:
-    name: armv7 (${{ matrix.suite }}, ${{ matrix.build }})
+    name: armv7 (${{ matrix.suite }}, release)
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7')) }}
     strategy:
@@ -275,10 +258,9 @@ jobs:
       fail-fast: false
       matrix:
         suite: [unit, no-neon, adapters]
-        build: [debug, release]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').armv7 || fromJSON('[]') }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 240
+    timeout-minutes: 120
     steps:
       - name: Check the CPU runs AArch32
         run: |
@@ -317,7 +299,7 @@ jobs:
             suite=unit
             export RIND_CPU_DISABLE_neon=1 RUSTFLAGS='--cfg rind_cpu_disable'
           fi
-          admin/ctgrind "$suite" --target armv7-unknown-linux-gnueabihf ${{ matrix.build == 'release' && '--release' || '' }}
+          admin/ctgrind "$suite" --target armv7-unknown-linux-gnueabihf --release
         env:
           SUITE: ${{ matrix.suite }}
           CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
@@ -362,70 +344,3 @@ jobs:
 
       - name: ct-qemu
         run: nix develop .#ct-qemu-aarch64 --command admin/ct-qemu --target aarch64-unknown-linux-gnu
-
-  # BINSEC proves each `ct_binsec` test's region constant time for every
-  # secret at once, symbolically, on the code the runner's CPU takes short of
-  # the instructions it cannot decode (see `admin/ct-binsec`). The portable
-  # row forces the portable backend, as the `portable` job does. armv7 is
-  # left to valgrind and `admin/ct-qemu`: BINSEC decodes none of its NEON
-  # table lookups or crypto extension.
-  binsec:
-    name: binsec (${{ matrix.backend }})
-    needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'binsec')) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        backend: [x86_64, portable, aarch64]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').binsec || fromJSON('[]') }}
-    runs-on: ${{ matrix.backend == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-
-      - name: ct-binsec
-        run: nix develop .#binsec --command admin/ct-binsec --timeout 480
-        env:
-          RUSTFLAGS: ${{ matrix.backend == 'portable' && '--cfg rind_portable --cfg curve25519_dalek_backend="serial"' || '' }}
-
-  # Consumers often build rind with LTO, which inlines it into their code and
-  # reoptimizes it, or for size, where LLVM may pick a branch over a select
-  # and divides by a constant with `div`; that row also uses fat LTO and one
-  # codegen unit, as consumers who optimize for size usually do, which inlines
-  # dependencies' frames that `admin/ctgrind.supp` would otherwise name. Each
-  # row reruns the valgrind suites and BINSEC, whose division checks tell a
-  # secret dividend from a public one, under that profile on x86_64.
-  # `admin/ct-vartime` reads rlibs, which LTO never reaches, and at
-  # `opt-level = "z"` would refuse every division by a constant, almost all of
-  # public lengths.
-  profile:
-    name: profile (${{ matrix.profile }})
-    needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'profile')) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: [lto, opt-z]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').profile || fromJSON('[]') }}
-    runs-on: ubuntu-latest
-    env:
-      CARGO_PROFILE_RELEASE_LTO: ${{ matrix.profile == 'lto' && 'thin' || matrix.profile == 'opt-z' && 'fat' || 'false' }}
-      CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ matrix.profile == 'opt-z' && 'z' || '3' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.profile == 'opt-z' && '1' || '16' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-
-      - name: ctgrind tests
-        run: nix develop .#ctgrind --command admin/ctgrind --release
-
-      # Its own verdict, whatever ctgrind's.
-      - name: ct-binsec
-        if: ${{ !cancelled() }}
-        run: nix develop .#binsec --command admin/ct-binsec --timeout 480

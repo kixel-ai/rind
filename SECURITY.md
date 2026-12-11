@@ -32,7 +32,7 @@ vulnerability on every target, wasm included:
 Out of scope:
 
 - The workspace's unpublished crates: rind-bench, rind-cpuid, rind-fips,
-  rind-timing, and the fuzz targets. A flaw in rind's own code that rind-fips
+  and the fuzz targets. A flaw in rind's own code that rind-fips
   builds is a flaw in rind.
 - What a wasm engine's compiler does to rind's constant-time code, which
   [PLATFORMS.md](PLATFORMS.md) says is unchecked. A secret-dependent branch or

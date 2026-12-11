@@ -1,5 +1,5 @@
 # shellcheck shell=bash disable=SC2034
-# Sourced by sh/armv7.sh and `admin/coverage armv7`: sets the command prefix
+# Sourced by sh/armv7.sh: sets the command prefix
 # each of rind's armv7 tiers runs its tests under, `crypto`, `cortex_a15`, and
 # `no_neon`, given the armv7 shell's qemu runner.
 #

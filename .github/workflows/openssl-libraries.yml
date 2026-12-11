@@ -101,8 +101,10 @@ jobs:
 
       # A release's libraries must be reproducible: built again from a clean
       # target directory at the same paths, which the Apple library's install
-      # name records, each matches bit for bit.
+      # name records, each matches bit for bit. Checked on releases
+      # (`workflow_call`), not every nightly run.
       - name: Rebuild and compare
+        if: inputs.ref
         env:
           TARGET: ${{ matrix.target }}
         run: |

@@ -43,42 +43,9 @@ cfg_if::cfg_if! {
             public_slice(core::slice::from_mut(&mut v));
             v
         }
-    } else if #[cfg(test)] {
-        // `admin/ct-binsec` replaces these markers with fresh secret or
-        // public values, so BINSEC checks the policy valgrind does.
-        use super::ct_binsec::{classify, declassify};
-        use core::mem::size_of_val;
-
-        #[inline]
-        pub(crate) fn secret_slice<T>(v: &mut [T]) {
-            classify(v.as_mut_ptr().cast(), size_of_val(v));
-        }
-
-        #[inline]
-        pub(crate) fn public_slice<T>(v: &mut [T]) {
-            declassify(v.as_mut_ptr().cast(), size_of_val(v));
-        }
-
-        #[inline]
-        #[must_use]
-        pub(crate) fn into_secret<T>(mut v: T) -> T {
-            classify((&raw mut v).cast(), size_of_val(&v));
-            v
-        }
-
-        #[inline]
-        #[must_use]
-        pub(crate) fn into_public<T>(mut v: T) -> T {
-            declassify((&raw mut v).cast(), size_of_val(&v));
-            v
-        }
     } else {
-        // Uninstrumented: these do nothing, so a copy of one tells only
-        // which types reach a marker from outside rind's unit tests (which
-        // build the `cfg(test)` markers above), and that changes with every
-        // caller.
         #[inline]
-#[cfg_attr(coverage_nightly, coverage(off))]
+        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn secret_slice<T>(_v: &mut [T]) {}
 
         #[inline]

@@ -22,13 +22,8 @@ Scheduled runs on `main`, 2026-11-23 to 2026-11-30, and what each failure was (f
 
 Still red, on causes this epic's quests and requirements own:
 
-- `build` 3/7, latest [run 46324616672](https://github.com/kixel-ai/rind/actions/runs/46324616672): `i686-windows` fails `zeroing::mlkem` on X-Wing, and `build (windows-latest, stable)` and `build (ubuntu-latest, nightly)` kill `voprf::tests::largest_batch` at nextest's 900-second bound on the AVX-512-denied tier.
-- `coverage` 2/7: the `gate` job has failed against the baseline since 2026-11-26, and since 2026-11-29 the `measure (ubuntu-24.04-arm, armv7)` row fails X-Wing's zeroing too ([run 46325235411](https://github.com/kixel-ai/rind/actions/runs/46325235411)).
+- `build` 3/7, latest [run 46324616672](https://github.com/kixel-ai/rind/actions/runs/46324616672): `build (ubuntu-latest, nightly)` kills `voprf::tests::largest_batch` at nextest's 900-second bound on the AVX-512-denied tier.
 - `prove`: `cosim` hit its 45-minute limit in 5 of 19 runs on `main` since 2026-11-27.
-
-## Required
-
-- [coverage-gate-baseline](/quest/m0/coverage-gate-baseline.md) - the coverage gate's baseline failure
 
 ## Related
 

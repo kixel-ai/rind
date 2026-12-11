@@ -86,8 +86,7 @@
 
           quest-cli = quest.packages.${system}.default;
 
-          # admin/ scripts, and `sh/python.sh test`, which `admin/coverage`
-          # also runs.
+          # admin/ scripts, and `sh/python.sh test`.
           python-shell = {
             packages = [
               # pyrind's tests and benchmarks check it against
@@ -265,8 +264,8 @@
             '';
           };
 
-          # Intel SDE, which `x86-cpu.yml`, `coverage.yml`, `admin/x86-cpu`,
-          # and `admin/ct-sde` run to emulate Intel CPU models. Its license allows use and
+          # Intel SDE, which `x86-cpu.yml`, `admin/x86-cpu`, and `admin/ct-sde`
+          # run to emulate Intel CPU models. Its license allows use and
           # redistribution only unmodified, so its 64-bit launcher runs as
           # shipped in an FHS sandbox for its /lib64 loader, rather than
           # patched for Nix. The kit's `sde` launcher is 32-bit; `sde64` takes
@@ -286,54 +285,6 @@
               }
             }/sde64";
           };
-
-          # BINSEC, whose checkct plugin `admin/ct-binsec` runs, built from
-          # its release with the decoders it takes from unisim-archisec and
-          # the Bitwuzla solver it links. nixpkgs packages neither BINSEC nor
-          # its `mula` dependency. BINSEC loads its plugins through findlib,
-          # so the wrapper points OCAMLPATH at its own, and its library stays
-          # in `out`: a split `dev` output would reference `out` and back.
-          binsec =
-            let
-              ocaml = pkgs.ocamlPackages;
-              mula = ocaml.buildDunePackage rec {
-                pname = "mula";
-                version = "0.1.2";
-                src = pkgs.fetchurl {
-                  url = "https://github.com/ifazk/mula/releases/download/${version}/mula-${version}.tbz";
-                  hash = "sha256-Hw7kKspz4zRZeWuqJgY7+C0pDLb0xyPT58mg5Y8eDXI=";
-                };
-              };
-            in
-            ocaml.buildDunePackage rec {
-              pname = "binsec";
-              version = "0.11.3";
-              outputs = [ "out" ];
-              src = pkgs.fetchurl {
-                url = "https://github.com/binsec/binsec/releases/download/${version}/binsec-${version}.tbz";
-                hash = "sha256-k/b+Q51IaxZgYu9t2SxM46oJR7Xhixw6p94vwwA6ptk=";
-              };
-              nativeBuildInputs = [
-                ocaml.menhir
-                ocaml.dypgen
-                pkgs.makeWrapper
-              ];
-              # Its parser generator, which is also a library BINSEC links.
-              buildInputs = [ ocaml.dypgen ];
-              propagatedBuildInputs = [
-                ocaml.ocamlgraph
-                ocaml.zarith
-                ocaml.dune-site
-                ocaml.toml
-                mula
-                ocaml.unisim_archisec
-                ocaml.bitwuzla-cxx
-              ];
-              postInstall = ''
-                wrapProgram $out/bin/binsec \
-                  --prefix OCAMLPATH : $out/lib/ocaml/${ocaml.ocaml.version}/site-lib
-              '';
-            };
 
           # `admin/parse-asm` calls cpp, as, and objdump by their Debian names,
           # as s2n-bignum's Makefiles do, and `admin/avx-ifma` calls as,
@@ -738,71 +689,6 @@
               };
             };
 
-            # The Marvin toolkit's RSA ciphertexts, timed by rind-timing and
-            # analysed by tlsfuzzer.
-            timing = mkDevShell {
-              packages = [
-                rust-stable.minimal
-                # admin/timing finds the binary cargo built.
-                pkgs.jq
-                (
-                  (pkgs.python3.override {
-                    packageOverrides = _: super: {
-                      # nixpkgs marks python-ecdsa insecure for CVE-2024-23342,
-                      # a timing leak in its own signing. tlsfuzzer and
-                      # tlslite-ng only parse with it here.
-                      ecdsa = super.ecdsa.overridePythonAttrs (old: {
-                        meta = old.meta // {
-                          knownVulnerabilities = [ ];
-                        };
-                      });
-                      # The tlsfuzzer below needs this release's ML-DSA names.
-                      tlslite-ng = super.tlslite-ng.overridePythonAttrs {
-                        version = "0.9.0b2";
-                        src = pkgs.fetchPypi {
-                          pname = "tlslite_ng";
-                          version = "0.9.0b2";
-                          sha256 = "ff971e02061f17c43b46b41817c4627ba2765cc319e032e33bc4182c4d7091fb";
-                        };
-                      };
-                    };
-                  }).withPackages
-                    (
-                      p: with p; [
-                        # tlsfuzzer's requirements-timing.txt, and what its
-                        # extract.py and the toolkit's step2.py import.
-                        numpy
-                        scipy
-                        pandas
-                        matplotlib
-                        ecdsa
-                        dpkt
-                        tlslite-ng
-                      ]
-                    )
-                )
-                # The Marvin keys and certificates.
-                pkgs.openssl
-              ]
-              # taskset pins the test to one core.
-              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.util-linux ];
-
-              env = {
-                MARVIN_TOOLKIT = pkgs.fetchFromGitHub {
-                  owner = "tomato42";
-                  repo = "marvin-toolkit";
-                  rev = "7d264ab2b6611b25b95d5dd6bd1590a761c47048";
-                  hash = "sha256-Y1SvbRTXyyixVOys2ookmqimLm/gdiTl1oFE1slyi1g=";
-                };
-                TLSFUZZER = pkgs.fetchFromGitHub {
-                  owner = "tlsfuzzer";
-                  repo = "tlsfuzzer";
-                  rev = "5eebc4464e5197a7f7392fb9acda99cfc32441f7";
-                  hash = "sha256-+8Lf1sbuu8D7fiWt6iyNgY5RZv3bKXbwuEZARj2NXPQ=";
-                };
-              };
-            };
-
             # The nightly MSRV job builds in it. The workspace's rust-version
             # names a minor release, which resolves to its latest patch, as
             # rustup does. The extra targets let it check rind's other
@@ -829,41 +715,6 @@
                 rust-toolchain
                 pkgs.dart
               ];
-            };
-
-            # `coverage.yml` runs `admin/coverage` in it. On x86_64 Linux it
-            # adds `sde`, for the pass that covers the AVX-512 paths, and on
-            # Linux the armv7 shell's toolchain, for the armv7 tier.
-            coverage = mkDevShell {
-              packages = [
-                (rust-stable.minimal.override {
-                  extensions = [ "llvm-tools" ];
-                  targets = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-                    "armv7-unknown-linux-gnueabihf"
-                  ];
-                })
-                pkgs.cargo-llvm-cov
-                # aws-lc-rs builds C.
-                pkgs.cmake
-                pkgs.pkg-config
-                pkgs.openssl
-                # rind-dart's tests.
-                pkgs.dart
-                pkgs.git
-              ]
-              ++ python-shell.packages
-              # The armv7 compiler stays off PATH, where its setup hook would
-              # make it every build's `cc`; the armv7 shell's variables name it
-              # by path.
-              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-                pkgs.qemu-user
-                pkgs.util-linux
-              ]
-              ++ pkgs.lib.optionals (system == "x86_64-linux") [ sde ];
-
-              env = python-shell.env // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux armv7-shell.env;
-
-              shellHook = pkgs.lib.optionalString (system == "x86_64-linux") sde-certs;
             };
 
             # `just ci` runs `sh/site.sh` in it, which builds site/, the
@@ -1145,17 +996,6 @@
               target = "powerpc-unknown-linux-gnu";
               cross = pkgs.pkgsCross.ppc32;
               rustflags = "-C link-arg=-fuse-ld=bfd";
-            };
-
-            # `admin/ct-binsec` runs in it: the release tests under gdb, which
-            # dumps each at its region, and BINSEC on the dump.
-            binsec = mkDevShell {
-              packages = [
-                rust-stable.minimal
-                binsec
-                pkgs.gdb
-                pkgs.python3
-              ];
             };
 
             # `admin/ct-qemu` traces the armv7 tests in it, through the qemu

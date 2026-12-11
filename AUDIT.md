@@ -202,23 +202,17 @@ establishes, and what it does not:
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
   replayed on every tier and against the portable backend. The ECVRF, OPRF,
   and blind RSA targets compare rind with itself, so they find panics and
-  hangs, not wrong answers. Coverage does not measure what fuzzing reaches.
+  hangs, not wrong answers.
   [OSS-Fuzz](/quest/m2/confidence/oss-fuzz.md) is not running yet.
-- **ctgrind** (`admin/ctgrind`, weekly, in release and debug builds, armv7's
-  included) runs the unit tests under valgrind, failing on a branch or address
-  that depends on a marked secret. It sees only the paths the tests take,
-  with the secrets they mark; it cannot run AVX-512, VAES, the SHA
-  extensions, or ARM's crypto extension and SHA3; and it sees no
-  variable-time instruction.
+- **ctgrind** (`admin/ctgrind`, weekly, in release and debug builds on native
+  targets and release builds on armv7 and portable) runs the unit tests under
+  valgrind, failing on a branch or address that depends on a marked secret. It
+  sees only the paths the tests take, with the secrets they mark; it cannot
+  run AVX-512, VAES, the SHA extensions, or ARM's crypto extension and SHA3;
+  and it sees no variable-time instruction.
 - **`admin/ct-sde` and `admin/ct-qemu`** compare execution traces of the
   code valgrind cannot run under two secrets, so they see only a difference
   between those two.
-- **`admin/ct-binsec`** has BINSEC check each `ct_binsec_...` region for
-  every value of its secrets at once, on x86_64, aarch64, and the portable
-  backend. Its public inputs are fixed, it cannot decode AES-NI, VAES,
-  AVX-512, or aarch64's crypto extension and SHA3, it
-  does not run on armv7, and its lifter misses a secret branch whose two
-  sides are empty.
 - **`admin/ct-vartime`**, in the nightly `just ci --all`, scans the release builds of every
   Linux target rind builds for divisions and floating point, against an
   allowlist of public operands. On the x86_64 backend it also fails on a
@@ -231,10 +225,6 @@ establishes, and what it does not:
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists
   constant time for every input, variable-time instructions included, but
   not the Rust that calls them.
-- **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
-  the Marvin toolkit against RSA-OAEP decryption. It is statistical, on shared
-  hardware, and times nothing else: rind runs no dudect, whose noise on
-  shared runners outweighed what the constant-time checks above leave.
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](proofs/README.md), checked nightly by `admin/prove`.
@@ -260,20 +250,12 @@ establishes, and what it does not:
   pointer, or x86_64's direction flag comes back changed, and
   `admin/prove-bytes clobbers` checks each s2n-bignum block declares what
   its proof says it may change.
-- **Miri**, weekly, runs the portable backend's unit tests on x86_64,
-  big-endian s390x, and 32-bit i686, failing on undefined behavior. It runs
-  no assembly, and skips the slow tests `sh/miri.sh` lists.
+- **Miri**, weekly, runs the tests covering `rind`'s portable/generic `unsafe`
+  code on x86_64, big-endian s390x, and 32-bit i686, failing on undefined
+  behavior. It runs no assembly.
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
   ThreadSanitizer run the native backends' tests and rind-fips's module,
   failing on an out-of-bounds or freed access or a data race in Rust code.
-- **Coverage** (`admin/coverage`, nightly on x86_64 and aarch64 Linux,
-  macOS, the portable backend, and armv7) fails on a published function no
-  test runs on any tier, under `cargo test`, `dart test`, and pyrind's tests,
-  unless `admin/coverage.allow` says why, and on a file whose uncovered
-  regions, branches, or monomorphization gaps rise past
-  `admin/coverage.baseline`, which leaves out the regions and branches of
-  rind's backends (`rind/src/low/`), as they vary with the runner's CPU;
-  fuzzing doesn't count.
 - **Adapter fuzz targets**, for rind-rustls, rind-dimpl, and rind-str0m,
   feed a hostile peer's bytes and whole handshakes edited in flight, against
   upstream's aws-lc-rs provider, and rind-openssl's calls its C ABI as
@@ -282,9 +264,8 @@ establishes, and what it does not:
 
 ## Where the checks are thinnest
 
-Built from TESTING.md's tables, ALGORITHMS.md's ✓ marks,
-`benchmarks/verified.toml`, and the nightly coverage gate's
-`admin/coverage.allow`. Every primitive has a differential test and vectors, but for
+Built from TESTING.md's tables, ALGORITHMS.md's ✓ marks, and
+`benchmarks/verified.toml`. Every primitive has a differential test and vectors, but for
 random bytes, which have neither, and the constant-time compare, which has
 no published vectors. These are the places where a check is weak, and what
 still reaches each.
@@ -404,7 +385,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
 | `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
 | `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
-| other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
+| other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid` | a test's call into aws-lc | test code |
 | `rind/src/high/opaque` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind/src/fips_rng.rs` | the FIPS build's DRBG handle and its test's `fork` | `SAFETY:` comments |

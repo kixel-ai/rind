@@ -60,9 +60,6 @@ macro_rules! sixteen {
 mod macros;
 
 pub(crate) mod ct;
-#[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
-pub(crate) mod ct_binsec;
 
 #[cfg(rind_vartime_planted)]
 mod vartime_planted;
@@ -453,8 +450,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::aes_gcm;
         #[cfg(test)]
         pub(crate) use x86_64::ct_sde;
-        #[cfg(test)]
-        pub(crate) use x86_64::cpu::force_vg_contracts;
         #[cfg(all(test, feature = "ml-dsa"))]
         pub(crate) use x86_64::cpu::HaveAvx512Vl;
         pub(crate) use x86_64::bignum_add::bignum_add;

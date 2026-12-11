@@ -234,9 +234,7 @@ pub(crate) fn cctv_value<'a>(record: &'a [(String, Vec<u8>)], name: &str) -> &'a
 pub(crate) const CTGRIND_DEBUG: bool = cfg!(all(feature = "__ctgrind", debug_assertions));
 
 pub(crate) mod bignum;
-mod binsec;
 pub(crate) mod file_test;
-pub(crate) mod replay;
 
 #[cfg(all(
     any(rind_backend = "arm", rind_backend = "portable"),

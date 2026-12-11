@@ -168,7 +168,6 @@ mod tests {
     use super::*;
     use crate::error::KeyFormatError;
     use crate::mid::hash_to_curve::tests;
-    use crate::test::replay;
 
     fn affine(p: &[FieldElement; 3]) -> Vec<u8> {
         jacobian(p).as_affine().as_bytes_uncompressed().to_vec()
@@ -223,10 +222,6 @@ mod tests {
         core::hint::black_box(point.point.as_bytes_uncompressed());
     }
 
-    /// The cases Miri replays from the native run (`crate::test::replay`),
-    /// as RustCrypto's hashes would take most of its time.
-    const CROSSCHECK: &str = concat!(module_path!(), "::crosscheck");
-
     /// The public functions' point and scalar for `msg` and `dst` against
     /// `point` and `scalar`.
     fn check(msg: &[u8], dst: &[u8], point: &[u8], scalar: &[u8]) {
@@ -238,7 +233,6 @@ mod tests {
 
     /// The public functions, against RustCrypto's, as aws-lc has no
     /// P-521 suite.
-    #[cfg(not(miri))]
     #[test]
     fn crosscheck() {
         use p521::elliptic_curve::array::typenum::U98;
@@ -262,25 +256,13 @@ mod tests {
             // independent oracle is the textbook reference.
             #[cfg(all(
                 any(rind_backend = "arm", rind_backend = "portable"),
-                not(target_family = "wasm")
+                not(any(miri, target_family = "wasm"))
             ))]
             {
                 let reference = crate::test::reference::p521();
                 assert_eq!(point, reference.hash_to_curve(&msg, &dst).unwrap());
                 assert_eq!(scalar, reference.hash_to_scalar(&msg, &dst).unwrap());
             }
-
-            replay::record(CROSSCHECK, &(msg, dst, point, scalar));
-        }
-    }
-
-    #[cfg(miri)]
-    #[test]
-    fn crosscheck() {
-        for (msg, dst, point, scalar) in
-            replay::cases::<(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>)>(CROSSCHECK)
-        {
-            check(&msg, &dst, &point, &scalar);
         }
     }
 
