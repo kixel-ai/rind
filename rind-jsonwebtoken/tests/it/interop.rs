@@ -1,9 +1,9 @@
 //! Calls rind's provider and jsonwebtoken's aws-lc-rs provider side by side,
 //! since only one provider can be installed per process.
 
-mod common;
+use crate::common;
 
-use common::Key;
+use crate::common::Key;
 use jsonwebtoken::crypto::{CryptoProvider, aws_lc};
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::jwk::{EllipticCurve, ThumbprintHash};
@@ -186,7 +186,7 @@ fn rsa_spki_verifies_on_both_providers() {
 fn ec_spki_is_strict_where_aws_lc_is_not() {
     // A P-256 PKCS#8 key whose curve is written out: its
     // `AlgorithmIdentifier` is the one its public key's SPKI carries.
-    let pkcs8 = include_bytes!("../../rind-rcgen/tests/data/p256-explicit.pkcs8.der");
+    let pkcs8 = include_bytes!("../../../rind-rcgen/tests/data/p256-explicit.pkcs8.der");
     let (_, body, _) = tlv(pkcs8);
     let (_, _, after_version) = tlv(body);
     let (_, identifier, after) = tlv(after_version);
@@ -265,7 +265,7 @@ fn common_point(algorithm: Algorithm) -> DecodingKey {
 /// to give its public components, with its reason.
 #[test]
 fn a_2047_bit_private_key_is_refused_as_aws_lc_refuses_it() {
-    let der = include_bytes!("../../rind/src/high/rsa/rsa2047.der");
+    let der = include_bytes!("../../../rind/src/high/rsa/rsa2047.der");
     assert!(rind::rsa::KeyPair::from_pkcs1(der).is_ok());
     let key = EncodingKey::from_rsa_der(der);
     for algorithm in [Algorithm::RS256, Algorithm::RS512, Algorithm::PS384] {

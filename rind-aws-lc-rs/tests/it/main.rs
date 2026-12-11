@@ -4,6 +4,7 @@
 //! test executable per crate rather than one per file.
 
 mod accessors;
+mod ctgrind;
 mod differential;
 mod ec_public_keys;
 mod io;

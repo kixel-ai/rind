@@ -4,6 +4,7 @@
 //! test executable per crate rather than one per file.
 
 mod aead;
+mod ctgrind;
 mod surface;
 mod upstream;
 mod zeroing;

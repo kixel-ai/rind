@@ -6,7 +6,7 @@
 //! defined before the test checks them. rind itself marks the private keys it
 //! parses.
 
-mod common;
+use crate::common;
 
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};

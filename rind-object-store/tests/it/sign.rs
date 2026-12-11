@@ -22,9 +22,9 @@ use object_store::signer::Signer as _;
 use rustls_pki_types::PrivateKeyDer;
 use rustls_pki_types::pem::PemObject;
 
-const PKCS8: &[u8] = include_bytes!("data/rsa2048.pkcs8.pem");
-const PKCS1: &[u8] = include_bytes!("data/rsa2048.pkcs1.pem");
-const SEC1: &[u8] = include_bytes!("data/p256.sec1.pem");
+const PKCS8: &[u8] = include_bytes!("../data/rsa2048.pkcs8.pem");
+const PKCS1: &[u8] = include_bytes!("../data/rsa2048.pkcs1.pem");
+const SEC1: &[u8] = include_bytes!("../data/p256.sec1.pem");
 
 /// Counts the operations [`Tee`] has checked.
 #[derive(Debug, Default)]
@@ -317,8 +317,8 @@ fn sign_refuses_non_rsa_keys() {
 #[test]
 fn sign_refuses_a_2047_bit_rsa_key_as_aws_lc_does() {
     let provider = rind_object_store::default_provider();
-    let pkcs1 = include_bytes!("data/rsa2047.pkcs1.pem");
-    let pkcs8 = include_bytes!("data/rsa2047.pkcs8.pem");
+    let pkcs1 = include_bytes!("../data/rsa2047.pkcs1.pem");
+    let pkcs8 = include_bytes!("../data/rsa2047.pkcs8.pem");
     for pem in [&pkcs1[..], &pkcs8[..]] {
         let (rind_loads, aws_loads) = match PrivateKeyDer::from_pem_slice(pem).unwrap() {
             PrivateKeyDer::Pkcs8(key) => (

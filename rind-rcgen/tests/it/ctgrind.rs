@@ -77,7 +77,7 @@ fn export() {
 #[test]
 fn rsa() {
     let der =
-        PrivatePkcs8KeyDer::from(&include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der")[..]);
+        PrivatePkcs8KeyDer::from(&include_bytes!("../../../rind/src/high/rsa/rsa2048.pkcs8.der")[..]);
     let algorithms: [(&SignatureAlgorithm, &rsa::VerificationAlgorithm); 3] = [
         (&PKCS_RSA_SHA256, &rsa::verify::PKCS1_SHA256),
         (&PKCS_RSA_SHA384, &rsa::verify::PKCS1_SHA384),

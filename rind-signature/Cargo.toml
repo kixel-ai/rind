@@ -21,9 +21,6 @@ p384 = ["dep:p384", "dep:ecdsa"]
 p521 = ["dep:p521", "dep:ecdsa"]
 ml-dsa = ["dep:ml-dsa", "rind/ml-dsa"]
 rsa = ["dep:rsa", "dep:rind-digest", "dep:zeroize"]
-# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
-# with `rind/__ctgrind`; elsewhere its marks are no-ops.
-__ctgrind = []
 
 [dependencies]
 rind = { version = "0.5.0", path = "../rind", default-features = false }
@@ -57,9 +54,3 @@ p521 = { version = "0.14", features = ["ecdsa"] }
 # Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
 # features, as `admin/ctgrind` does; otherwise they build as no-ops.
 crabgrind = { version = "0.4", default-features = false }
-
-# Tests that span the modules build only with all of them.
-[[test]]
-name = "ctgrind"
-required-features = ["__ctgrind", "ed25519", "p256", "p384", "p521", "ml-dsa", "rsa"]
-

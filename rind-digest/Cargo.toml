@@ -16,9 +16,6 @@ readme = "README.md"
 default = ["alloc", "oid"]
 alloc = ["digest/alloc"]
 oid = ["digest/oid"]
-# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
-# with `rind/__ctgrind`; elsewhere its marks are no-ops.
-__ctgrind = []
 
 [dependencies]
 rind = { version = "0.5.0", path = "../rind", default-features = false }
@@ -31,7 +28,3 @@ hmac = "0.13"
 # Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
 # features, as `admin/ctgrind` does; otherwise they build as no-ops.
 crabgrind = { version = "0.4", default-features = false }
-
-[[test]]
-name = "ctgrind"
-required-features = ["__ctgrind"]

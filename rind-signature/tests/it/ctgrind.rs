@@ -116,7 +116,7 @@ fn rsa_private_key() {
     use signature::{SignatureEncoding, Signer, Verifier};
     type Hash = rind_digest::sha2::Sha256;
 
-    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("data/rsa2048.pkcs8.der")).unwrap();
+    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("../data/rsa2048.pkcs8.der")).unwrap();
     secret(key.d().as_words());
     for prime in key.primes() {
         secret(prime.as_ref().as_words());

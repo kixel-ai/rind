@@ -51,9 +51,6 @@ test_logging = []
 unstable-testing-arm-no-hw = []
 unstable-testing-arm-no-neon = []
 wasm32_unknown_unknown_js = ["dep:getrandom", "getrandom/wasm_js"]
-# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
-# with `rind/__ctgrind`; elsewhere its marks are no-ops.
-__ctgrind = []
 
 [dependencies]
 # rind's own, named here only to turn on its JavaScript source.
@@ -81,7 +78,3 @@ ring = "0.17.14"
 # do.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
 wasm-bindgen-test = "0.3"
-
-[[test]]
-name = "ctgrind"
-required-features = ["__ctgrind"]

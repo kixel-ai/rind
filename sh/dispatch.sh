@@ -530,18 +530,6 @@ step() {
                 # examples, binaries that set `test = false`, such as the fuzz
                 # targets, and a library no test links.
                 run cargo build "${packages[@]}" --all-targets --locked --profile test-fast
-                # Each adapter's ctgrind test, which only its `__ctgrind`
-                # feature builds, so a change that breaks it fails here rather
-                # than in the weekly admin/ctgrind; natively its marks are
-                # no-ops. rind-fips's stays in the default build.
-                local ctgrind=() crate
-                for crate in $(cargo metadata --format-version 1 --no-deps --locked |
-                    jq -r '.packages[] | select((.features | has("__ctgrind")) and .name != "rind" and .name != "rind-fips") | .name'); do
-                    if names "$crate" "${packages[@]}"; then ctgrind+=(-p "$crate"); fi
-                done
-                if ((${#ctgrind[@]} > 0)); then
-                    run cargo nextest run "${ctgrind[@]}" --test ctgrind --features __ctgrind --locked --cargo-profile test-fast
-                fi
                 if names rind "${packages[@]}"; then
                     # rind's `zeroize` feature, whose impls the zeroing test
                     # holds to their claim: it requires `ZeroizeOnDrop` of

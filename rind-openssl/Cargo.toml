@@ -22,11 +22,6 @@ name = "rind_openssl"
 # The rlib lets the fuzzer drive the provider as OpenSSL does.
 crate-type = ["cdylib", "rlib"]
 
-[features]
-# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
-# with `rind/__ctgrind`; elsewhere its marks are no-ops.
-__ctgrind = []
-
 [dependencies]
 rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
 zeroize = "1.9"
@@ -41,7 +36,3 @@ crabgrind = { version = "0.4", default-features = false }
 [target.'cfg(unix)'.dev-dependencies]
 openssl-sys = "0.9"
 serde_json = "1"
-
-[[test]]
-name = "ctgrind"
-required-features = ["__ctgrind"]

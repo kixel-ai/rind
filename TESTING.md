@@ -361,7 +361,7 @@ Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`, `fuzz::opens
 `ml-kem`, including decapsulation key equality, the FIPS 203 implicit-rejection
 secret, and the input length, modulus, and RNG request size checks.
 `tests/it/upstream.rs` builds RustCrypto's example with the crate path swapped.
-`tests/ctgrind.rs` covers key generation, cloning, equality, seed export,
+`tests/it/ctgrind.rs` covers key generation, cloning, equality, seed export,
 encapsulation, and decapsulation. `tests/it/zeroing.rs` checks both key types.
 
 ## Bindings

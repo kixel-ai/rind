@@ -3,6 +3,15 @@
 //! rind-signature's integration tests, one binary so the workspace links one
 //! test executable per crate rather than one per file.
 
+#[cfg(all(
+    feature = "ed25519",
+    feature = "p256",
+    feature = "p384",
+    feature = "p521",
+    feature = "ml-dsa",
+    feature = "rsa"
+))]
+mod ctgrind;
 #[cfg(all(feature = "p256", feature = "p384", feature = "p521"))]
 mod ecdsa;
 #[cfg(feature = "ed25519")]

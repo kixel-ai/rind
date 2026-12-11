@@ -30,9 +30,6 @@ default = ["pem"]
 pem = ["dep:base64ct", "rcgen/pem"]
 # rcgen's `impl Zeroize for KeyPair`, which clears its PKCS#8 copy.
 zeroize = []
-# Builds tests/ctgrind.rs, which only `admin/ctgrind` runs, under valgrind
-# with `rind/__ctgrind`; elsewhere its marks are no-ops.
-__ctgrind = []
 
 [dependencies]
 base64ct = { version = "1.8", optional = true, features = ["alloc"] }
@@ -53,7 +50,3 @@ crabgrind = { version = "0.4", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 rind-rustls = { path = "../rind-rustls" }
 rustls = { version = "0.23.23", default-features = false, features = ["aws-lc-rs", "std"] }
-
-[[test]]
-name = "ctgrind"
-required-features = ["__ctgrind"]

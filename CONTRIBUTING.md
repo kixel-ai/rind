@@ -79,8 +79,9 @@ dependencies again. A file keeps a `tests/NAME.rs` binary of its own when it
 is its crate's only one, or when it cannot share a process with the others:
 it installs a `#[global_allocator]` or a process-wide default, forks while no
 other test may run, or changes a library's global state, as rind-openssl's
-secure heap test does. An adapter's `tests/ctgrind.rs` builds only under its
-`__ctgrind` feature, which `admin/ctgrind` and `just ci` turn on.
+secure heap test does. An adapter's constant-time checks are `tests/it`'s
+`ctgrind` module, whose marks are no-ops outside valgrind; `admin/ctgrind`
+runs that module alone.
 
 `cargo vet --locked` fails when the published rind crate's dependencies gain
 a crate or version no audit covers, as [SECURITY.md](SECURITY.md#supply-chain)

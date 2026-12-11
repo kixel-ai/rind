@@ -49,8 +49,8 @@ fn hmac() {
 #[test]
 fn rs256() {
     for pem in [
-        &include_bytes!("data/rsa2048.pkcs8.pem")[..],
-        &include_bytes!("data/rsa2048.pkcs1.pem")[..],
+        &include_bytes!("../data/rsa2048.pkcs8.pem")[..],
+        &include_bytes!("../data/rsa2048.pkcs1.pem")[..],
     ] {
         let signer = rind_object_store::default_provider()
             .sign(SigningAlgorithm::RS256, pem)
