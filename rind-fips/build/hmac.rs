@@ -113,15 +113,11 @@ pub struct HmacSha256 {
 }
 
 impl HmacSha256 {
-    pub fn new(key: &[u8]) -> Self {
+    /// The module's key is 32 bytes, so it never needs hashing down to a
+    /// block.
+    pub fn new(key: &[u8; 32]) -> Self {
         let mut block = [0u8; 64];
-        if key.len() > 64 {
-            let mut hash = Sha256::new();
-            hash.update(key);
-            block[..32].copy_from_slice(&hash.finish());
-        } else {
-            block[..key.len()].copy_from_slice(key);
-        }
+        block[..32].copy_from_slice(key);
         let (mut inner, mut outer) = (Sha256::new(), Sha256::new());
         inner.update(&block.map(|b| b ^ 0x36));
         outer.update(&block.map(|b| b ^ 0x5c));
