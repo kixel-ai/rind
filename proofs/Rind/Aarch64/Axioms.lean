@@ -5447,7 +5447,7 @@ A change here is a change to the trust base.
  MlDsaRoutines.pointwise_axiom,
  MlDsaRoutines.polyzUnpack17_axiom,
  MlDsaRoutines.polyzUnpack19_axiom,
- MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.rejUniform_unchecked_axiom,
  MlDsaRoutines.useHint32_axiom,
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
@@ -5499,7 +5499,7 @@ A change here is a change to the trust base.
  MlDsaRoutines.pointwise_axiom,
  MlDsaRoutines.polyzUnpack17_axiom,
  MlDsaRoutines.polyzUnpack19_axiom,
- MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.rejUniform_unchecked_axiom,
  MlDsaRoutines.useHint32_axiom,
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
@@ -5551,7 +5551,7 @@ A change here is a change to the trust base.
  MlDsaRoutines.pointwise_axiom,
  MlDsaRoutines.polyzUnpack17_axiom,
  MlDsaRoutines.polyzUnpack19_axiom,
- MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.rejUniform_unchecked_axiom,
  MlDsaRoutines.useHint32_axiom,
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
@@ -5603,7 +5603,7 @@ A change here is a change to the trust base.
  MlDsaRoutines.pointwise_axiom,
  MlDsaRoutines.polyzUnpack17_axiom,
  MlDsaRoutines.polyzUnpack19_axiom,
- MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.rejUniform_unchecked_axiom,
  MlDsaRoutines.useHint32_axiom,
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
@@ -5655,7 +5655,7 @@ A change here is a change to the trust base.
  MlDsaRoutines.pointwise_axiom,
  MlDsaRoutines.polyzUnpack17_axiom,
  MlDsaRoutines.polyzUnpack19_axiom,
- MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.rejUniform_unchecked_axiom,
  MlDsaRoutines.useHint32_axiom,
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
@@ -5707,7 +5707,7 @@ A change here is a change to the trust base.
  MlDsaRoutines.pointwise_axiom,
  MlDsaRoutines.polyzUnpack17_axiom,
  MlDsaRoutines.polyzUnpack19_axiom,
- MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.rejUniform_unchecked_axiom,
  MlDsaRoutines.useHint32_axiom,
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
