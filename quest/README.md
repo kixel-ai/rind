@@ -17,5 +17,4 @@ repository audits. m2 holds adoption beyond MoQ and the checks, speedups, and
 proof groundwork that keep rind correct and fast. m3 holds work deferred by
 priority or waiting on an outside party, upstream release, or contributor
 hardware. m4 holds long-term work: a proof of every hot path and deeper TCB
-hardening. m5 holds the cold tiers' proofs, the parked FIPS 140-3 module, and
-offering rind's changes upstream.
+hardening. m5 holds the cold tiers' proofs (including armv7 proofs) and offering rind's changes upstream.

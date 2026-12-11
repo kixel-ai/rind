@@ -19,7 +19,6 @@ joins m2 (rejected: the bets and speedups in m3; only the rind 0.4 work in
 m2). The API, website, and trust epics have finished; remaining epics are
 [adoption](/quest/m2/adoption/README.md), [bench](/quest/m2/bench/README.md),
 [confidence](/quest/m2/confidence/README.md),
-[rustcrypto](/quest/m2/rustcrypto/README.md),
 [speed](/quest/m2/speed/README.md), and
 [verified-garbage](/quest/m2/verified-garbage/README.md). Each epic's Plan
 records what the audit considered and left out.

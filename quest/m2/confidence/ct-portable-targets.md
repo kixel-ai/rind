@@ -1,8 +1,8 @@
-# [M] The portable backend's secret branches are checked on i686, s390x, and riscv64
+# [M] The portable backend's secret branches are checked on s390x, powerpc, and riscv64
 
 ## Goal
 
-On every target rind runs only its portable backend for, starting with `i686`, big-endian `s390x`, and `riscv64gc` (PLATFORMS.md), a constant-time check runs the portable code's `ct_*` tests and fails on any branch or memory address that depends on a secret, as `admin/ctgrind` does for x86_64 and aarch64 and `admin/ct-qemu` for armv7. A branch a check finds is fixed in this quest's PR.
+On the three representative portable-backend QEMU targets retained by [trim-qemu-matrix](/quest/m0/slim-down/trim-qemu-matrix.md) (`s390x`, `powerpc`, and `riscv64gc`), a constant-time check runs the portable code's `ct_*` tests and fails on any branch or memory address that depends on a secret, as `admin/ctgrind` does for x86_64 and aarch64 and `admin/ct-qemu` for armv7. A branch a check finds is fixed in this quest's PR.
 
 ## Plan
 
@@ -11,4 +11,4 @@ Found by the 2026-11-14 [upstream-updates](/quest/m2/upstream-updates.md) run, f
 - Prefer `admin/ctgrind`'s taint check wherever valgrind runs the target, since it flags a branch or address on a secret whichever way the secret steers it: i686 natively on an x86_64 host, and s390x and riscv64 on a native host if one is available (valgrind supports both). Elsewhere extend `admin/ct-qemu` with `qemu-s390x` and `qemu-riscv64`, which needs no native host but compares two seeds' traces, so it misses a branch both seeds steer the same way: its `ct_qemu_*` tests there pick secrets that drive each branch-prone idiom both ways, such as zero and nonzero coefficients and a sign mask set and clear.
 - Run it nightly with the other constant-time workflows, not in `just ci`.
 - The 2026-11-28 upstream run found libsodium's `a9f53295` (2026-11-16, "fe25519: add more barriers") extending the same fix, on RISC-V and 32-bit PowerPC, to the X25519 ladder's swap mask and Ed25519's table lookup; on these targets rind runs that arithmetic through curve25519-dalek and `subtle` (`low/portable/curve25519.rs`).
-- Cover every primitive the portable backend runs on a secret, not only the lattice ones: the field arithmetic, hash-to-curve, AES and GHASH (`aes_nohw`, `ghash_nohw`), and RSA.
+- Cover every primitive the portable backend runs on a secret, not only the lattice ones: the field arithmetic, AES and GHASH (`aes_nohw`, `ghash_nohw`), and RSA. (`hash-to-curve` is removed by [remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md).)

@@ -15,4 +15,4 @@ Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ sequence after the Argon2id 
 
 ## Related
 
-- [SPAKE2+, OPAQUE, and Argon2id are proven](/quest/m4/verified/protocols-spake2plus-opaque-argon2.md) - also builds on `rind/src/mid/argon2.rs` and `proofs/Rind/Argon2/Traversal.lean`
+- [Argon2id is proven](/quest/m4/verified/argon2.md) - also builds on `rind/src/mid/argon2.rs` and `proofs/Rind/Argon2/Traversal.lean`

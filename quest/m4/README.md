@@ -10,5 +10,4 @@ announcement once hot-tier proofs complete.
 
 ## Plan
 
-- `rind-openssl` (OpenSSL 3 provider) and the protocol/PQ primitives have landed; FIPS 140-3 is parked in [m5](/quest/m5/fips/README.md).
 - Rescoped 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ split deeper TCB hardening into [m4/tcb](/quest/m4/tcb/README.md) so [correctness-announcement](/quest/m4/correctness-announcement.md) gates on hot-tier proof completeness and vendored VG proofs (rejected: keeping TCB epics inside `m4/verified/`).

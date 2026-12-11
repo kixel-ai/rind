@@ -22,10 +22,9 @@ Scheduled runs on `main`, 2026-11-23 to 2026-11-30, and what each failure was (f
 
 Still red or failing time limits, on causes this epic's children and requirements own:
 
-- `build`: `build (windows-latest, stable)` and `build (ubuntu-latest, nightly)` kill `voprf::tests::largest_batch` at nextest's 900-second bound on the AVX-512-denied tier (`voprf-avx2-debug.md`). (`i686-windows` and `coverage` armv7 X-Wing zeroing were fixed by [kixel-ai/rind#1601](https://github.com/kixel-ai/rind/pull/1601).)
 - `coverage`: the `gate` job baseline ([coverage-gate-baseline.md](/quest/m0/coverage-gate-baseline.md)) and x86 native timeout (`x86-coverage-scope.md`).
 - `prove`: `cosim` hits its 45-minute limit (`cosim-time-limit.md`), and `lean` hits its 90-minute / 16 GiB limits (`prove-lean-time-limit.md`).
-- `ctgrind` (`ct-binsec-stubs.md`), `fuzz` (`fuzz-armv7-oprf-replay.md`), `miri` (`voprf-miri-scope.md`), and `x86-cpu` (`x86-cpu-slhdsa-sde.md`), plus unifying scheduled runs under `one-nightly.md`.
+- `ctgrind` (`ct-binsec-stubs.md`) and `x86-cpu` (`x86-cpu-slhdsa-sde.md`), plus unifying scheduled runs under `one-nightly.md`. (`voprf-avx2-debug`, `fuzz-armv7-oprf-replay`, and `voprf-miri-scope` are superseded by [remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md).)
 
 ## Required
 

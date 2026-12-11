@@ -489,7 +489,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reproduce:** run an unpatched `acvptool -json` on `thirdparty/acvp/ML-DSA-sigGen-FIPS204.json` through `rind-acvp`: the external groups' signatures differ from the expected ones.
 - **Workaround:** `flake.nix`'s `acvptool` forwards `externalMu` only for `signatureInterface: internal`, the convention aws-lc's module wrapper states. Found in [kixel-ai/rind#789](https://github.com/kixel-ai/rind/pull/789).
 - **Reported:** no; not aws-lc's bug, since NIST's prompt files leave the flag off external groups.
-- **Goes when:** [acvp-external-mu](/quest/m2/acvp-external-mu.md) strips the flag from external groups' prompts, so the flake builds `acvptool` unpatched.
+- **Goes when:** [retire-fips](/quest/m0/slim-down/retire-fips.md) retires `rind-acvp` and removes `acvptool` from `flake.nix`.
 
 ### Dependabot's Cargo lockfile updates skip its cooldown
 
