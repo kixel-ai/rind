@@ -46,5 +46,4 @@ Implementation guidance:
 ## Related
 
 - [Cut local development and merge-queue CPU and memory 10x](/quest/m0/dev-speed/README.md) - complementary `rind` compile/check speedup epic
-- [Fast-path sh/dispatch.sh checks, ARM64 linker, and lazy flake.nix evaluation](/quest/m0/dev-speed/dispatch-fast-paths.md) - complementary `flake.nix` and `sh/dispatch.sh` startup cuts
 - [Adopt quest.toml task caching for local and merge-queue checks](/quest/m0/quest-task-cache.md) - content-addressed pass caching that calls the same named subshells

@@ -50,12 +50,14 @@ dependents too unless it changes a public signature or a file other than Rust
 source; a test added to
 `rind/tests/`, or a primitive's new file, needs its entry there, which `just
 check` checks. `just ci` runs the pre-PR gate over the same diff, adding
-the Rust targets' other builds and the docs, the site, the semver marks, and
-`admin/binary-size`, which reports what the diff does to rind's bytes in two
-small programs, passing whatever the change. `just ci --all` runs
-every module over the whole tree, the cross, MSRV, wasm, no-std, adapter-API,
-constant-time, structure, Python, Dart, OpenSSL, and patch modules among
-them. The full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one
+the Rust targets' other builds and the docs, the site, and the semver marks.
+`just ci` and the merge queue test every dependent, but for such a scoped
+change leave out each one whose families in the map's `[adapters]` it touches
+none of; a crate that starts calling another family needs its entry updated,
+which every check of Rust crates checks. `just ci --all` runs every module over
+the whole tree, the cross, MSRV, wasm, no-std, adapter-API, constant-time,
+structure, Python, Dart, OpenSSL, patch, and `admin/build-cost` fixture modules
+among them. The full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one
 module over the diff. Each runs three modules at a time (`sh/dispatch.sh` lists
 the `CHECK_*` variables that change that); the
 scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
@@ -141,7 +143,7 @@ The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) list
 PRs land on `main` through GitHub's merge queue, one PR at a time, as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 `queue-pr.yml`'s `pull_request_target` run reports the required `Queue build / Build` check as a skipped job on each push to or edit of a pull request, a fork's included, running `main`'s copy with read access only, without checking out the PR or starting a runner; a head pushed with a `GITHUB_TOKEN` starts no run, so edit its PR's title or body to report it, and GitHub starts no `pull_request_target` run for a fork branch named like a SHA, so open that PR again from another branch. `queue.yml` runs only for the merge group, so no pull request's run can hide the group's checks. The merge group runs `just ci` against the merge group's base on the self-hosted runner, and that job's own result decides the group, unless a fork PR pushed at the group's public commit reports its skipped contexts there: accepted, since a group holds only picked PRs (see `queue-pr.yml`).
-It runs the host's Rust tests and the quick repository lints (`CHECK_QUEUE` in `sh/dispatch.sh`). Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled. The rest of `rs` (the other targets' builds, rind's feature sets, the FIPS module unless its crates change, the doc tests, and the docs) and the slower `pr` modules run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
+It runs the host's Rust tests, but for `rind-fips`'s on a `rind` change that touches no FIPS code (`fips_touched` in `sh/dispatch.sh`), which a check of the module's code under its cfg replaces, and the quick repository lints (`CHECK_QUEUE` in `sh/dispatch.sh`). Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled. The rest of `rs` (the other targets' builds, rind's feature sets, the FIPS module unless its crates change, the doc tests, and the docs) and the slower `pr` modules run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
 Beside it, `Queue build / Build aarch64 Linux` runs the group's tests natively on aarch64, on the `public-linux-arm64` runner, a VM on the maintainer's Mac mini that kixel-ai's dotfiles sets up, and is reported as skipped on pull requests the same way; main's ruleset requires its context too, so it fails the group as `Build` does.
 These builds live in `.github/workflows/queue-build.yml`, which the merge group calls from `main`, so a PR's edit to it runs only after the PR lands.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
@@ -185,7 +187,8 @@ A PR that adds such a workaround adds its entry there and names the entry in the
 
 # Releases
 
-`just ci` runs `sh/semver.sh` over each published crate a PR changes ([STABILITY.md](STABILITY.md#checked-before-every-release)): a breaking change to `rind` needs `!` in the PR title, and an adapter's needs `!` with the adapter's name as the scope, as in `fix(rind-ring)!:` with its patch version set by hand, or a move to its upstream's next breaking release.
+`just ci` runs `sh/semver.sh` over each published crate a PR changes ([STABILITY.md](STABILITY.md#checked-before-every-release)): a breaking change to `rind` needs `!` in the PR title, and an adapter's needs `!` with the adapter's name as the scope, as in `fix(rind-ring)!:`, or a move to its upstream's next breaking release.
+A PR with any `!` also sets the next version of every adapter it changes by hand (its next patch, or its upstream's next breaking release), rind-openssl included, even when the adapter only follows a rind rename; a version already newer than the adapter's latest release tag stands.
 
 release-plz opens a release PR from `main`, and publishing happens only when that PR merges.
 release-plz manages crate versions, with the manual bumps described below.
@@ -211,9 +214,9 @@ Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `
 
 Each published `rind-<consumer>` adapter's version begins with the breaking part of the upstream version it adapts (major.minor below 1.0, major from 1.0 on), so rind-rustls 0.23.x adapts rustls 0.23; the rest of the version is the adapter's own.
 `sh/adapter-versions.sh`, in `just ci`, fails when the two drift.
-rind-openssl, unpublished, declares OpenSSL 3 as its upstream, so the same check keeps its major at 3, the provider ABI its libraries load into: when a release PR proposes 4.0.0, set its next 3.x version by hand on `main`, which release-plz then releases as is.
+rind-openssl, unpublished, declares OpenSSL 3 as its upstream, so the same check keeps its major at 3, the provider ABI its libraries load into: a `!` PR that changes it sets its next 3.x version by hand, which release-plz then releases as is.
 An adapter's API is its upstream's, so it changes only with upstream's; the PR that moves an adapter to upstream's next breaking release sets the adapter's version to match.
-release-plz cannot cap a bump: a breaking change it finds in an adapter, by cargo-semver-checks or a `!` commit, makes its release PR propose the next breaking version, which that check then fails.
+release-plz cannot cap a bump: a breaking change it finds in an adapter, by cargo-semver-checks or a `!` commit that touches the adapter's files, makes its release PR propose the next breaking version, which that check then fails. `sh/semver.sh` catches the `!` in the PR that carries it.
 A change that restores upstream's API fixes a bug: set its patch version by hand, and the maintainer yanks the divergent releases if needed. Hold or revert any other breaking change.
 A version set by hand ahead of the published one is kept as is, and the next release PR publishes it.
 

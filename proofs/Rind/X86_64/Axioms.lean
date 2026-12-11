@@ -178,13 +178,14 @@ ML-DSA's key generation, signing, expanded private key loading, and
 verification take the hypothesis `HasAvx2`, that the CPU has AVX2, so that
 each wrapper runs s2n-bignum's routine. Key generation rests on SHA-3's
 axioms and those routines' in `Rind.X86_64.MlDsaRoutines`, `Mcdt::enter`
-returning, and `IsSet`; its key pair API also on the entry guard and
-`ReuseCache::new` returning, and the `Params` impl's `keygen` (`IsKeygen`),
-which the macro `Rind.X86_64.MlDsaApi` quotes writes. The random draw
-`KeyPair::generate` expands is a hypothesis, outside the functional spec.
-Verification rests also on SHA-3's axioms, and takes as hypotheses, which no
-axiom states, that `ReuseCache::get_or_build` returns nothing or what its
-builder returns (`Kept`), that `ReuseCache::new`, the entry guard, and
+returning, and `IsSet`; its key pair API also on the entry guard returning,
+on `Rind.ReuseCache`'s hand model of the expansion cache, and the `Params` impl's `keygen` (`IsKeygen`), which the macro
+`Rind.X86_64.MlDsaApi` quotes writes. The random draw `KeyPair::generate`
+expands is a hypothesis, outside the functional spec. Verification rests
+also on SHA-3's axioms and on `Rind.ReuseCache`'s hand model of the key's
+expansion cache, takes a key whose cache owns its build (`Owned`), which
+loading the key establishes, and takes as hypotheses, which no axiom states,
+that the entry guard and
 `Mcdt::enter`, which sets the MXCSR mitigation, return, and what the
 parameter set's `Params` impl is (`IsSet`, `IsImpl`), a hand model of the
 macro `Rind.X86_64.MlDsaApi` quotes, which `admin/prove` fails on when the
@@ -6931,6 +6932,31 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_44
 
+/-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_44_returns
+
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -6955,6 +6981,31 @@ change to the trust base.
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_65
+
+/-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_65_returns
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_87' depends on axioms: [propext,
  Classical.choice,
@@ -6981,6 +7032,31 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_87
 
+/-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_87_returns
+
 /-- info: 'rind.x86_64.MlDsaApi.verify_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -7005,6 +7081,31 @@ change to the trust base.
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_44
+
+/-- info: 'rind.x86_64.MlDsaApi.verify_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_44_returns
 
 /-- info: 'rind.x86_64.MlDsaApi.verify_65' depends on axioms: [propext,
  Classical.choice,
@@ -7031,6 +7132,31 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlDsaApi.verify_65
 
+/-- info: 'rind.x86_64.MlDsaApi.verify_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_65_returns
+
 /-- info: 'rind.x86_64.MlDsaApi.verify_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -7055,6 +7181,31 @@ change to the trust base.
  MlDsaRoutines.useHint88_axiom] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_87
+
+/-- info: 'rind.x86_64.MlDsaApi.verify_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ mldsa_nttunpack_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.reduce_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_87_returns
 
 /-- info: 'rind.x86_64.MlDsaApi.new_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
 #guard_msgs in
