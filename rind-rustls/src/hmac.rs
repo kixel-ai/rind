@@ -122,3 +122,32 @@ impl crypto::hmac::Key for Key {
         self.0.algorithm().tag_len()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use rustls::crypto::hmac::Hmac as _;
+    use rustls::crypto::tls13::{Hkdf as _, HkdfUsingHmac};
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    use super::*;
+
+    /// rustls's HKDF over each HMAC, which takes the hash's output length
+    /// from it for a missing salt and IKM, derives what rind's HKDF does.
+    #[test]
+    fn rustls_hkdf_over_each_hmac_matches_rind() {
+        for (hmac, hkdf, len) in [(&SHA256, &HKDF_SHA256, 32), (&SHA384, &HKDF_SHA384, 48)] {
+            assert_eq!(hmac.hash_output_len(), len);
+            let rustls = HkdfUsingHmac(hmac);
+            for salt in [None, Some(&b"salt"[..])] {
+                let ours = hkdf.extract_from_zero_ikm(salt);
+                let theirs = rustls.extract_from_zero_ikm(salt);
+                assert_eq!(ours.hash_len(), theirs.hash_len());
+                let mut secret = [[0u8; 100]; 2];
+                ours.expand_slice(&[b"info"], &mut secret[0]).unwrap();
+                theirs.expand_slice(&[b"info"], &mut secret[1]).unwrap();
+                assert_eq!(secret[0], secret[1], "{len} {salt:?}");
+            }
+        }
+    }
+}

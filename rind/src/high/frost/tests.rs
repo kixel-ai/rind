@@ -367,6 +367,13 @@ fn refuses_misuse() {
         Some(Error::Unsupported)
     );
 
+    // Signing another suite's package.
+    let (n, _) = SigningNonces::commit(&p256_shares[0]).unwrap();
+    assert_eq!(
+        n.sign(&p256_shares[0], &package).err(),
+        Some(Error::Unsupported)
+    );
+
     // Aggregation.
     let s0 = n0.sign(&shares[0], &package).unwrap();
     let s1 = n1.sign(&shares[1], &package).unwrap();
@@ -377,6 +384,28 @@ fn refuses_misuse() {
     assert_eq!(
         package.aggregate(&[s0.clone(), s0.clone()]).err(),
         rejected(KeyFormatError::UnknownIdentifier)
+    );
+    let s2 = {
+        let (n, c) = SigningNonces::commit(&shares[2]).unwrap();
+        let package = SigningPackage::new(public_key, &[c1.clone(), c], b"m").unwrap();
+        n.sign(&shares[2], &package).unwrap()
+    };
+    assert_eq!(
+        package.aggregate(&[s0.clone(), s2]).err(),
+        rejected(KeyFormatError::UnknownIdentifier)
+    );
+    let (p256_package, p256_signature_shares) = sign(&p256_shares, &[0, 1], b"m");
+    let p256_s0 = p256_signature_shares[0].clone();
+    assert_eq!(p256_s0.suite(), &P256_SHA256);
+    assert_eq!(s0.suite(), &RISTRETTO255_SHA512);
+    p256_package.aggregate(&p256_signature_shares).unwrap();
+    assert_eq!(
+        package.aggregate(&[p256_s0.clone(), s1.clone()]).err(),
+        Some(Error::Unsupported)
+    );
+    assert_eq!(
+        package.verify_share(&p256_s0, &commitment).err(),
+        Some(Error::Unsupported)
     );
     // In either order.
     let signature = package.aggregate(&[s1.clone(), s0.clone()]).unwrap();
@@ -743,4 +772,35 @@ fn identifiers_hash_as_they_compare() {
         }
     }
     assert_eq!(set.len(), 9);
+}
+
+/// Identifiers, public keys, polynomial commitments, and nonce commitments
+/// of different suites differ, and identifiers order by suite before value.
+#[test]
+fn suites_compare_apart() {
+    let dealt: Vec<_> = SUITES
+        .iter()
+        .map(|suite| deal(suite, 2, 2).unwrap())
+        .collect();
+    let mut identifiers: Vec<_> = dealt
+        .iter()
+        .flat_map(|(shares, _)| shares.iter().map(|share| *share.identifier()))
+        .collect();
+    let sorted = identifiers.clone();
+    identifiers.reverse();
+    identifiers.sort();
+    assert_eq!(identifiers, sorted);
+
+    for (i, (shares, commitment)) in dealt.iter().enumerate() {
+        let (_, nonces) = SigningNonces::commit(&shares[0]).unwrap();
+        for (j, (other_shares, other_commitment)) in dealt.iter().enumerate() {
+            assert_eq!(commitment == other_commitment, i == j);
+            assert_eq!(
+                commitment.public_key() == other_commitment.public_key(),
+                i == j
+            );
+            let (_, other_nonces) = SigningNonces::commit(&other_shares[0]).unwrap();
+            assert!(nonces != other_nonces);
+        }
+    }
 }

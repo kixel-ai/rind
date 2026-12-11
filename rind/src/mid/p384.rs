@@ -1740,4 +1740,50 @@ mod tests {
             base.double_inplace_n(20);
         }
     }
+    /// A draw out of range, zero or at least the order, is drawn again, up to
+    /// 64 draws, and a source that fails one fails the key.
+    #[test]
+    fn random_scalars_retry_until_in_range() {
+        use crate::mid::rng::SliceRandomSource;
+
+        let in_range = [1u8; Scalar::BYTES];
+        let (zero, ones) = ([0u8; Scalar::BYTES], [0xffu8; Scalar::BYTES]);
+        type Draw = fn(&mut SliceRandomSource<'_>) -> Result<[u8; Scalar::BYTES], Error>;
+        let sources: [Draw; 2] = [
+            |rng| PrivateKey::generate(rng).map(|key| key.scalar.as_bytes()),
+            |rng| Scalar::random_from(rng).map(|scalar| scalar.as_bytes()),
+        ];
+        for draw in sources {
+            let drawn = draw(&mut SliceRandomSource(&[zero, ones, in_range].concat()));
+            assert_eq!(low::ct::into_public(drawn.unwrap()), in_range);
+            for short in [&[][..], &zero, &[ones, ones].concat()[1..]] {
+                let failed = draw(&mut SliceRandomSource(short));
+                assert_eq!(failed.unwrap_err(), Error::RngFailed);
+            }
+            // The 65th draw is never made.
+            let late = [[ones; 64].concat(), in_range.to_vec()].concat();
+            let failed = draw(&mut SliceRandomSource(&late));
+            assert_eq!(failed.unwrap_err(), Error::RngFailed);
+        }
+    }
+
+    #[test]
+    fn decompress_needs_room_for_the_point() {
+        let mut private = [0u8; Scalar::BYTES];
+        private[Scalar::BYTES - 1] = 7;
+        let public = PrivateKey::from_bytes(&private).unwrap();
+        let public = public.public_key_uncompressed();
+        let mut compressed = public[..49].to_vec();
+        compressed[0] = 2 | public[97 - 1] & 1;
+        let mut output = [0u8; PublicKey::BYTES];
+        let short = &mut output[..PublicKey::BYTES - 1];
+        assert_eq!(
+            PublicKey::decompress(&compressed, short).unwrap_err(),
+            Error::WrongLength
+        );
+        assert_eq!(
+            PublicKey::decompress(&compressed, &mut output).unwrap(),
+            public
+        );
+    }
 }

@@ -89,3 +89,26 @@ impl Drop for ChaCha20Poly1305 {
         zeroise(&mut self.key);
     }
 }
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use core::mem::ManuallyDrop;
+
+    use super::*;
+
+    /// [`crate::aead::Key`] wipes its whole value instead of dropping the
+    /// cipher in it, so no public key reaches this type's own wipe.
+    #[test]
+    #[allow(unsafe_code, reason = "reads the dropped key's bytes in place")]
+    fn drop_wipes_the_key() {
+        let mut key = ManuallyDrop::new(ChaCha20Poly1305::new([0xa5; 32]));
+        // SAFETY: dropped once, and the bytes it leaves in place are plain
+        // integers, still owned by `key`.
+        let wiped = unsafe {
+            ManuallyDrop::drop(&mut key);
+            (&raw const *key).cast::<[u8; 32]>().read()
+        };
+        assert_eq!(wiped, [0; 32]);
+    }
+}

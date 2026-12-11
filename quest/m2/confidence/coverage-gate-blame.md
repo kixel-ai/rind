@@ -20,7 +20,6 @@ Decided 2026-12-05 (maintainer, `/quest-run`, [kixel-ai/rind#1168](https://githu
 
 ## Required
 
-- [coverage-gate-baseline](/quest/m0/coverage-gate-baseline.md) - restores a green coverage baseline first
 - [one-nightly](/quest/m0/nightly-green/one-nightly.md) - settles the `nightly.yml` artifact layout that `blame` reads
 
 ## Closes

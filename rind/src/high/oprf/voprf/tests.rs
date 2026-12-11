@@ -178,7 +178,12 @@ fn refuses_altered_proofs() {
                         "byte {byte}"
                     );
                 }
-                for bad in [&proof[1..], &[&proof[..], &[0]].concat()] {
+                for bad in [
+                    &proof[..0],
+                    &proof[2..],
+                    &proof[1..],
+                    &[&proof[..], &[0]].concat(),
+                ] {
                     assert_eq!(
                         check(&public, &evaluated, &evaluated_bytes, bad).unwrap_err(),
                         Error::BadSignature
@@ -337,7 +342,8 @@ fn refuses_bad_batches() {
         );
     }
 
-    // One more than the largest batch is refused.
+    // One more than the largest batch is refused, by the server and by the
+    // client, whose blinds are the same one's parts.
     let suite = &RISTRETTO255_SHA512;
     let server = ServerKey::generate(suite).unwrap();
     let (_, blinded) = Blind::new(suite, b"input").unwrap();
@@ -346,6 +352,62 @@ fn refuses_bad_batches() {
         server.blind_evaluate(&too_many).unwrap_err(),
         Error::WrongLength
     );
+    let state = || VerifiableState::<Ristretto255> {
+        state: ClientState {
+            blind: scalar_from_key::<Ristretto255>(&[1; 32]).unwrap(),
+            hash: <Ristretto255 as Group>::Hash::new(),
+        },
+        blinded: decode::<Ristretto255>(blinded.as_ref()).unwrap(),
+        encoded: blinded.0.clone(),
+    };
+    let blinds = (0..=MAX_BATCH).map(|_| Blind(state().into())).collect();
+    assert_eq!(
+        Blind::finalize_batch(blinds, &too_many, &[0; 64], server.public_key()).unwrap_err(),
+        Error::WrongLength
+    );
+}
+
+/// A batch whose first or last element does not decode is refused, by the
+/// server and by the client.
+#[test]
+fn refuses_batches_with_a_bad_element() {
+    for suite in SUITES {
+        let server = ServerKey::generate(suite).unwrap();
+        let (_, blinded) = blind_batch(suite, 3);
+        let len = blinded.len() / 3;
+        for at in [0, 2 * len] {
+            // Ones are above each field's prime, and no X9.62 tag.
+            let mut bad = blinded.clone();
+            bad[at..at + len].fill(0xff);
+            assert_eq!(
+                server.blind_evaluate(&bad).unwrap_err(),
+                Error::from(KeyFormatError::NotOnCurve)
+            );
+
+            let (blinds, blinded) = blind_batch(suite, 3);
+            let (evaluated, proof) = server.blind_evaluate(&blinded).unwrap();
+            let mut bad = evaluated.as_ref().to_vec();
+            bad[at..at + len].fill(0xff);
+            assert_eq!(
+                Blind::finalize_batch(blinds, &bad, proof.as_ref(), server.public_key())
+                    .unwrap_err(),
+                Error::from(KeyFormatError::NotOnCurve)
+            );
+        }
+    }
+}
+
+/// `DeriveKeyPair` prefixes the key's info with a two-byte length.
+#[test]
+fn derive_refuses_a_long_info() {
+    let long = vec![0; 1 << 16];
+    for suite in SUITES {
+        assert_eq!(
+            ServerKey::derive(suite, &[0; 32], &long).unwrap_err(),
+            Error::WrongLength
+        );
+        ServerKey::derive(suite, &[0; 32], &long[2..]).unwrap();
+    }
 }
 
 /// The largest batch, 65536 elements, evaluates and proves.

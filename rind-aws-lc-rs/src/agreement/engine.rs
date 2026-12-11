@@ -16,16 +16,10 @@ impl PrivateEngine {
             .map_err(unspecified)
     }
 
-    /// Loads PKCS#8, or SEC1 if `sec1`.
-    pub(super) fn from_der(alg: &Algorithm, der: &[u8], sec1: bool) -> Result<Self, KeyRejected> {
+    /// Loads PKCS#8 or SEC1.
+    pub(super) fn from_der(alg: &Algorithm, der: &[u8]) -> Result<Self, KeyRejected> {
         rind::agreement::PrivateKey::from_pkcs8(alg.rind(), der)
-            .or_else(|error| {
-                if sec1 {
-                    rind::agreement::PrivateKey::from_sec1(alg.rind(), der)
-                } else {
-                    Err(error)
-                }
-            })
+            .or_else(|_| rind::agreement::PrivateKey::from_sec1(alg.rind(), der))
             .map(Self)
             .map_err(KeyRejected::rind)
     }
@@ -40,10 +34,10 @@ impl PrivateEngine {
         PublicEngine(self.0.public_key().clone())
     }
 
-    /// Agrees with the peer's encoded public key, returning `kdf` of the
-    /// secret, or `None` if the agreement fails.
-    pub(super) fn agree<R>(&self, peer: &[u8], kdf: impl FnOnce(&[u8]) -> R) -> Option<R> {
-        self.0.agree(peer).ok().map(|secret| kdf(secret.as_ref()))
+    /// Agrees with the peer's encoded public key, returning the secret, or
+    /// `None` if the agreement fails.
+    pub(super) fn agree(&self, peer: &[u8]) -> Option<rind::agreement::SharedSecret> {
+        self.0.agree(peer).ok()
     }
 
     pub(super) fn to_pkcs8(&self) -> Vec<u8> {
