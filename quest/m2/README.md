@@ -23,3 +23,5 @@ m2). The API, website, and trust epics have finished; remaining epics are
 [speed](/quest/m2/speed/README.md), and
 [verified-garbage](/quest/m2/verified-garbage/README.md). Each epic's Plan
 records what the audit considered and left out.
+
+Planned 2026-12-11 (maintainer, `/quest-plan`): [repo-layout](/quest/m2/repo-layout/README.md) reorganizes the workspace crate directories, tooling scripts, documentation, and `thirdparty/` layout around `m0/dev-speed` and `m0/quest-task-cache`.
