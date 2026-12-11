@@ -53,4 +53,4 @@ Considered and left out (contributor steelhead99x, /quest-plan, 2026-12-05, a pr
 - [Dispatch Zen 5 RSA-2048 IFMA CRT to the 512-bit-multiplier form](/quest/m2/speed/zen5-rsa2048-ifma512.md) - picks `crt_vg512` for all of family 1Ah on desktop timings; the RSA row checks it on mobile parts
 - [Benchmarks say what load they ran under](/quest/m2/bench/load-aware-benchmarking.md) - measures load effects on this same laptop
 - [x86_64 IFMA ChaCha20-Poly1305 dispatches short messages to AVX2 where it beats VG](/quest/m2/speed/ifma-chacha20-poly1305-dispatch.md) - may change the ChaCha20-Poly1305 dispatch this times; names this plan as the mobile Zen 5 tracker
-- [Constant-time holds on real Zen 5 and Zen 5c silicon](/quest/m2/confidence/ct-timing-zen5.md) - uses the same host and core reservation
+- [Constant-time holds on real Zen 5 and Zen 5c silicon](/quest/m3/ct-timing-zen5.md) - uses the same host and core reservation

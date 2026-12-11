@@ -13,6 +13,10 @@ Non-goals: dropping CPU models from `x86-cpu.yml` or weakening SLH-DSA ACVP vect
 - First check the logged host CPUs for `-cnl`, `-icx`, `-gnr`, and `-dmr` in `run 47599339210` (GitHub mixes EPYC 7763 runners without native AVX-512 and newer EPYC runners with AVX-512), and bisect `mid::slhdsa::tests::acvp_key_gen` under `sde -cnl` on one pinned x86_64 host across [kixel-ai/rind#1523](https://github.com/kixel-ai/rind/pull/1523) and [kixel-ai/rind#1615](https://github.com/kixel-ai/rind/pull/1615) (`sha3_keccak8_f1600.rs` / `mid/slhdsa.rs`) to separate runner heterogeneity from any real AVX-512 codegen regression (such as ZMM spills or helper calls multiplying SDE emulation cost).
 - Fix any confirmed codegen regression in `rind` (re-verifying Lean quotes/proofs if touched); if the slowdown is purely non-AVX-512 runner emulation of the AVX-512 SDE models, fix `x86-cpu.yml`/`admin/x86-cpu` scheduling or parallelism so all 15 models complete reliably inside `BINARY_TIMEOUT`.
 
+## Hosts
+
+- linux - `admin/x86-cpu` and Intel SDE require x86_64 Linux
+
 ## Closes
 
 - [#1607](https://github.com/kixel-ai/rind/issues/1607)

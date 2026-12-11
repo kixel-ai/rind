@@ -400,7 +400,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Breaks:** run natively in cross's `i686-linux-android` container, rind's test binaries die of `SIGSYS` before the first test: cross's seccomp profile for 32-bit Android names no architectures, so it admits only the host's x86_64 system calls.
 - **Workaround:** `Cross.toml` leaves that target on cross's qemu runner, whose Atom N270 model serves the portable backend.
 - **Reported:** [cross-rs/cross#1826](https://github.com/cross-rs/cross/issues/1826).
-- **Goes when:** the image runs i686 binaries natively, as its x86_64 one does. Pre-seeding cross's profile with the 32-bit architectures already does, which [android-i686-native](/quest/m2/android-i686-native.md) takes, as [speed](/quest/m0/release-checks/speed.md)'s native i686 leg.
+- **Goes when:** the image runs i686 binaries natively, as its x86_64 one does. Pre-seeding cross's profile with the 32-bit architectures already does, which [android-i686-native](/quest/m0/release-checks/android-i686-native.md) takes, as [release-checks-speed](/quest/m1/release-checks-speed.md)'s native i686 leg.
 
 ### Flutter's iOS simulator test run hangs when its log stream attaches late
 

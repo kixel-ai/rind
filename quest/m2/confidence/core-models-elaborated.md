@@ -6,7 +6,7 @@ Replace the regex lexer in `admin/spec-tests/check-core-models` with an inventor
 
 ## Plan
 
-Decided 2026-12-10 (maintainer, `/quest-run` import of [#1730](https://github.com/kixel-ai/rind/issues/1730)): ✅ plan as an `[S]` quest in `quest/m2/confidence/`, requiring core-models-guard-hardening ([#1729](https://github.com/kixel-ai/rind/pull/1729)); list declarations from Lean's elaborated `.olean` environment after `lake build` and delete the regex lexer outright, moving `coverage` to the `.olean` inventory too (rejected: keeping the regex lexer for `coverage`'s `Core.lean` listing; closing the issue).
+Decided 2026-12-10 (maintainer, `/quest-run` import of [#1730](https://github.com/kixel-ai/rind/issues/1730)): ✅ plan as an `[S]` quest in `quest/m2/confidence/` (after core-models-guard-hardening, now landed in [#1729](https://github.com/kixel-ai/rind/pull/1729)); list declarations from Lean's elaborated `.olean` environment after `lake build` and delete the regex lexer outright, moving `coverage` to the `.olean` inventory too (rejected: keeping the regex lexer for `coverage`'s `Core.lean` listing; closing the issue).
 
 - **Elaborated `.olean` inventory helper.** Add a small Lean script (e.g. `admin/spec-tests/list-core-models.lean`, run with `lake env lean --run` from `proofs/` and hashed into `lean`'s `result_key` in `admin/prove`) following `admin/kernel-replay.lean`'s `readModuleDataParts` pattern:
   - Read each module's `.olean`, `.olean.server`, and `.olean.private` parts independently without importing conflicting targets into one environment, failing if any expected module's `.olean` (or `.olean.private` for `isModule` files) is missing.

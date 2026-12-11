@@ -20,17 +20,13 @@ Baseline (2026-11-27):
 - Measured 2026-11-27 in [kixel-ai/rind#1176](https://github.com/kixel-ai/rind/pull/1176), building all of `Rind` on a 24-core host: `X86_64/Funs.lean` takes 549 s, 346 s of it elaboration, which Lean runs on one thread, and `Aarch64/Funs.lean` 318 s. With the bignum proofs' chain cut there, the corpus's critical path, 1,117 s, runs through `X86_64/Funs.lean` and then the RSA proofs, so splitting it is now what shortens a full build on a many-core host.
 
 Approach:
-1. **Parallelize and content-address `charon`/`aeneas` extractions:**
-   - Give each `to_lean` / `extract` / `extract_kdf` / `extract_armv7` invocation its own scratch directory under `$out/lean-<name>` (and per-target `CARGO_TARGET_DIR` isolation where needed) so all extractions run concurrently.
-   - Cache extracted `{Types,Funs}.lean` artifacts locally (and optionally against the shared cache from [kixel-ai/rind#1138](https://github.com/kixel-ai/rind/pull/1138)), keying on every input that affects translation: `charon_path`, `rustc -vV`, `aeneas -version`, extraction flags, target triple and effective target/cfg configuration (including `RUSTFLAGS` / `CARGO_ENCODED_RUSTFLAGS`), `.cargo/config.toml`, root and crate `Cargo.toml` manifests, `Cargo.lock`, `rind/build.rs`, `rind/src/**` (and any local/vendored path crates Charon traverses), and `admin/prove`'s extraction/post-processing steps. Preserve file mtimes when generated outputs are byte-identical so Lake never sees spurious dirty timestamps.
-2. **Split monolithic `X86_64` and `Aarch64` extractions by algorithm family:**
-   - Following `extract_kdf`'s proven pattern (`proofs/Rind/<Arch>/Kdf/{Types,Funs}.lean` + `{Types,Funs}External.lean`), split independent algorithm families out of the monolith into their own namespaces (such as `MlKem`, `Rsa`, `P256`/`P384`/`Ecdsa`, `Ed25519`/`X25519`, `Aes`, `ChaCha`, `Sha`).
+1. **Parallelize and content-address `charon`/`aeneas` extractions (landed in [kixel-ai/rind#1182](https://github.com/kixel-ai/rind/pull/1182)):**
+   - Each extraction now runs in its own `$out/lean-<name>` directory up to `RIND_PROVE_TRANSLATIONS`, cached via `aeneas_cached`, with ML-KEM extracted as its own family.
+2. **Split remaining monolithic `X86_64` and `Aarch64` families out of `Funs.lean`:**
+   - Following `extract_kdf` and `extract_family` (`MlKem`), split the remaining six independent algorithm families (`Ed25519`/`X25519`, `P256`/`P384`/`Ecdsa`, `Rsa`, `Aes`/`AesGcm`, `ChaCha`, `Sha3`) incrementally so each commit keeps `admin/prove lean` green with identical theorem statements and zero new axioms.
    - Keep shared foundational primitives (e.g., `Error`, `low::ct`, core hash contracts) in a small shared base extraction or opaque boundary so families do not duplicate heavy definitions, and preserve `admin/prove`'s global-name isolation invariant.
-   - Migrate incrementally so every commit keeps full `admin/prove lean` green with identical theorem statements and zero new axioms.
 3. **Measure impact:**
-   - Measure before/after `admin/prove lean` wall time and CPU seconds for:
-     - a clean/unchanged Rust run (testing extraction parallelization + caching), and
-     - a 1-line edit inside a single algorithm (e.g., `rind/src/mid/mlkem.rs`), reporting how many of the 261 Lean modules re-elaborate before vs after.
+   - Measure before/after `admin/prove lean` wall time and CPU seconds for a 1-line edit inside each newly split algorithm family, reporting how many of the ~660 Lean modules in `proofs/Rind/` re-elaborate before vs after.
 
 Progress (2026-11-28, [kixel-ai/rind#1182](https://github.com/kixel-ai/rind/pull/1182)):
 - Landed: ML-KEM is a family of its own on x86_64 and aarch64 (`extract_family`, `family_lean`, `proofs/Rind/X86_64/MlKem/{Types,Funs}External.lean`, written for aarch64 too). Translations run Aeneas in parallel, each in its own `$out/lean-<name>`, up to `RIND_PROVE_TRANSLATIONS` at once (by default one per 4 GiB of memory and at most one per CPU, which would be three on a 16 GB host; `prove.yml`'s hosted lean job sets two), and install only what changed. Each family is its own `aeneas_cached` entry, so it shares through whatever store `cached` reads, [kixel-ai/rind#1180](https://github.com/kixel-ai/rind/pull/1180)'s included, with no key of its own.
@@ -47,4 +43,4 @@ Progress (2026-11-28, [kixel-ai/rind#1182](https://github.com/kixel-ai/rind/pull
 ## Related
 
 - [Aeneas translation cache and SSH-shared Lake outputs](https://github.com/kixel-ai/rind/pull/1138) - shared cross-host cache work
-- [rind's HOL Light proofs are ported to Lean](/quest/m5/verified/hol-light-to-lean.md) - will add ~19.7k more lines of Lean proofs benefiting from split extractions
+- [rind's HOL Light proofs are ported to Lean](/quest/m5/verified/hol-light-to-lean.md) - porting ~54k lines of x86_64/aarch64 HOL Light proofs to Lean will also benefit from split extractions

@@ -8,6 +8,10 @@
 
 The native runs die of SIGSYS because cross's seccomp profile for 32-bit Android names no architectures, so it admits only x86_64 system calls ([cross-rs/cross#1826](https://github.com/cross-rs/cross/issues/1826)). cross writes the profile only when `target/i686-linux-android/seccomp.json` is missing, so write that file first, cross's `src/docker/seccomp.json` at the pinned revision with `"architectures": ["SCMP_ARCH_X86_64", "SCMP_ARCH_X86", "SCMP_ARCH_X32"]` added, from wherever the job and local runs both reach (such as the step that installs cross, or a script `sh/dispatch.sh` calls). The triage verified a test suite of several hundred tests passes natively with it. The portable backend still runs, since rind's i686 dispatch is portable; native runs use the runner's CPU, which changes nothing for it. Lower the job's `minutes` to what it then measures, and record the before and after in the PR.
 
+## Hosts
+
+- linux - requires x86_64 Linux with Docker and `cross`
+
 ## Related
 
-- [speed](/quest/m0/release-checks/speed.md) - plans this leg's native run in the release checks
+- [speed](/quest/m1/release-checks-speed.md) - plans this leg's native run in the release checks

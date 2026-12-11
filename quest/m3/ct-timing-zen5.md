@@ -47,6 +47,10 @@ If a leak reproduces, report it privately through the repository's Security tab,
 
 Recurrence: none. A rerun on another microarchitecture is a new quest, planned only if this run finds something or the maintainer asks for one.
 
+## Waiting
+
+- steelhead99x: run the one-off Zen 5 and Zen 5c dudect and Marvin timing measurements on their AMD Ryzen AI 9 HX 470 laptop with owner-reserved cores, and post the results (or report privately via SECURITY.md if a leak reproduces). Check for a PR implementing `admin/timing dudect` and the `AUDIT.md` results.
+
 ## Related
 
 - [Mobile Zen 5 measures its 512-bit kernels and both core types](/quest/m2/speed/zen5-mobile-512.md) - same host, core reservation, and kernel list
