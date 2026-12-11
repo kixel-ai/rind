@@ -1168,14 +1168,24 @@ fn byte_floor_takes_a_modulus_a_bit_short() {
 #[test]
 #[cfg(feature = "ml-dsa")]
 fn ml_dsa_streams() {
-    let pair = ml_dsa::KeyPair::<MlDsa44>::generate().unwrap();
+    ml_dsa_streams_as::<MlDsa44>("ML-DSA-44");
+    ml_dsa_streams_as::<MlDsa65>("ML-DSA-65");
+    ml_dsa_streams_as::<MlDsa87>("ML-DSA-87");
+}
+
+#[cfg(feature = "ml-dsa")]
+fn ml_dsa_streams_as<P: ParameterSet>(name: &str) {
+    let pair = ml_dsa::KeyPair::<P>::generate().unwrap();
     let public = pair.public_key();
     let context = [7; 256];
     assert_eq!(rejected(pair.signer(&context)), Error::WrongLength);
     assert_eq!(rejected(public.verifier(&context)), Error::WrongLength);
 
     let mut signer = pair.signer(&context[1..]).unwrap();
-    assert_eq!(format!("{signer:?}"), "Signer { algorithm: ML-DSA-44, .. }");
+    assert_eq!(
+        format!("{signer:?}"),
+        format!("Signer {{ algorithm: {name}, .. }}")
+    );
     signer.update(b"mess");
     signer.update(b"age");
     let signature = signer.sign().unwrap();
@@ -1183,7 +1193,7 @@ fn ml_dsa_streams() {
     let mut verifier = public.verifier(&context[1..]).unwrap();
     assert_eq!(
         format!("{verifier:?}"),
-        "Verifier { algorithm: ML-DSA-44, .. }"
+        format!("Verifier {{ algorithm: {name}, .. }}")
     );
     verifier.update(b"mess");
     let mut other = verifier.clone();

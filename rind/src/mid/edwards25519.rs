@@ -735,9 +735,11 @@ mod tests {
     fn empty_sum_is_the_identity() {
         let _entry = low::Entry::new_public();
         let identity = Point::IDENTITY.to_bytes();
-        assert_eq!(Point::public_mul_sum([]).to_bytes(), identity);
         let base = Point::mul_base(&Scalar::ONE);
         let terms = [(&base, &Scalar::ONE), (&base, &Scalar::ONE.neg())];
-        assert_eq!(Point::public_mul_sum(terms).to_bytes(), identity);
+        for terms in [&[][..], &terms] {
+            let sum = Point::public_mul_sum(terms.iter().copied());
+            assert_eq!(sum.to_bytes(), identity);
+        }
     }
 }

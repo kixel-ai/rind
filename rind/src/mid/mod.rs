@@ -248,16 +248,17 @@ mod tests {
                 let one = $curve::Scalar::from_bytes_checked(&one).unwrap();
                 let minus_one = one.neg();
                 let g = $curve::Point::mul_base(&one);
-                assert!($curve::Point::public_mul_sum([]).is_none());
                 // A first pass that cancels, then one more term or a pair.
                 let cancelling = [(&g, &one), (&g, &minus_one)].repeat(SUM_PASS / 2);
-                let sum = |last: &[_]| {
-                    let terms = cancelling.iter().chain(last).copied();
+                let sum = |first: &[_], last: &[_]| {
+                    let terms = first.iter().chain(last).copied();
                     $curve::Point::public_mul_sum(terms).map(|sum| sum.to_compressed())
                 };
-                assert!(sum(&[]).is_none());
-                assert!(sum(&[(&g, &one), (&g, &minus_one)]).is_none());
-                assert_eq!(sum(&[(&g, &one)]), Some(g.to_compressed()));
+                assert!(sum(&[], &[]).is_none());
+                assert!(sum(&cancelling, &[]).is_none());
+                assert!(sum(&cancelling, &cancelling[..2]).is_none());
+                let g = g.to_compressed();
+                assert_eq!(sum(&cancelling, &cancelling[..1]), Some(g));
             };
         }
         let _entry = crate::low::Entry::new_public();
