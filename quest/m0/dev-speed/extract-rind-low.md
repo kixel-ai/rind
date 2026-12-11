@@ -35,7 +35,6 @@ Implementation guidance:
 
 ## Required
 
-- [Fast-path sh/dispatch.sh checks, ARM64 linker, and lazy flake.nix evaluation](/quest/m0/dev-speed/dispatch-fast-paths.md) - completes before re-measuring non-compile overhead
 - [Extract rind tests and heavy differential oracles into unpublished crates](/quest/m0/dev-speed/extract-rind-tests-and-oracles.md) - removes heavy dev-deps and `--lib --test` blowup before splitting `low`
 
 ## Related
