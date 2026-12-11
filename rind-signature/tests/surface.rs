@@ -1,8 +1,47 @@
 //! The impls upstream offers that the differential tests do not reach: the
 //! key conversions, comparisons, and `Debug`, which prints no private key,
-//! and multipart DER signatures.
+//! multipart DER signatures, and the errors a failing random source, an
+//! unusable DER signature, and an oversized multipart message give.
 
+use std::io::{Error, ErrorKind};
+
+use crypto_common::rand_core::{TryCryptoRng, TryRng};
 use signature::{MultipartSigner, MultipartVerifier, Signer, Verifier};
+
+/// A random source whose every draw fails.
+struct FailingRng;
+
+impl TryRng for FailingRng {
+    type Error = Error;
+
+    fn try_next_u32(&mut self) -> Result<u32, Error> {
+        Err(ErrorKind::Other.into())
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Error> {
+        Err(ErrorKind::Other.into())
+    }
+
+    fn try_fill_bytes(&mut self, _dst: &mut [u8]) -> Result<(), Error> {
+        Err(ErrorKind::Other.into())
+    }
+}
+
+impl TryCryptoRng for FailingRng {}
+
+/// Calls `check` with a multipart message no buffer holds: 4 GiB of one
+/// untouched chunk where that passes `usize::MAX`, and elsewhere 256 TiB,
+/// past the addresses a process has.
+fn with_oversized(check: impl FnOnce(&[&[u8]])) {
+    let (chunk, parts) = match usize::BITS {
+        32 => (1 << 16, 1 << 16),
+        // AddressSanitizer aborts on an allocation it cannot make.
+        _ if std::env::var_os("ASAN_OPTIONS").is_some() => return,
+        _ => (1 << 28, 1 << 20),
+    };
+    let chunk = vec![0u8; chunk];
+    check(&vec![&chunk[..]; parts]);
+}
 
 macro_rules! ecdsa {
     ($test:ident, $module:ident, $len:expr) => {
@@ -35,6 +74,15 @@ macro_rules! ecdsa {
                     .multipart_verify(&[b"multi", b"parts"], &der)
                     .is_err()
             );
+
+            // `ecdsa` parses a DER signature whose `r` or `s` is zero, which
+            // no signature's is, so verifying refuses it.
+            for scalars in [[0, 1], [1, 0]] {
+                let [r, s] = scalars;
+                let zero = DerSignature::from_bytes(&[0x30, 6, 2, 1, r, 2, 1, s]).unwrap();
+                assert!(public.verify(b"multipart", &zero).is_err());
+                assert!(public.multipart_verify(&parts, &zero).is_err());
+            }
         }
     };
 }
@@ -76,10 +124,23 @@ fn ed25519() {
         key.multipart_verify(&[b"multi", b"parts"], &signature)
             .is_err()
     );
+
+    // Through the trait, which the inherent `verify` hides.
+    Verifier::verify(&key, b"multipart", &signature).unwrap();
+    assert!(Verifier::verify(&key, b"multiparts", &signature).is_err());
+    Verifier::verify(&generated, b"multipart", &signature).unwrap_err();
+
+    let failed = SigningKey::try_generate_from_rng(&mut FailingRng);
+    assert_eq!(failed.unwrap_err().kind(), ErrorKind::Other);
+    with_oversized(|parts| {
+        assert!(key.try_multipart_sign(parts).is_err());
+        assert!(public.multipart_verify(parts, &signature).is_err());
+    });
 }
 
 #[test]
 fn ml_dsa() {
+    use crypto_common::Generate;
     use rind_signature::ml_dsa::{MlDsa44, Seed, Signature, SigningKey, VerifyingKey};
 
     let key = SigningKey::<MlDsa44>::from_seed(&Seed::from([0x66; 32]));
@@ -94,6 +155,9 @@ fn ml_dsa() {
     let signature: Signature<MlDsa44> = key.sign(b"self");
     key.verify(b"self", &signature).unwrap();
     assert!(key.verify(b"selves", &signature).is_err());
+
+    let failed = SigningKey::<MlDsa44>::try_generate_from_rng(&mut FailingRng);
+    assert_eq!(failed.unwrap_err().kind(), ErrorKind::Other);
 }
 
 #[test]
@@ -105,13 +169,23 @@ fn rsa() {
     let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("data/rsa2048.pkcs8.der")).unwrap();
     let signer = pkcs1v15::SigningKey::<Hash>::try_new(key.clone()).unwrap();
     let verifier = signer.verifying_key().clone();
-    verifier.verify(b"clone", &signer.sign(b"clone")).unwrap();
+    let signature = signer.sign(b"clone");
+    verifier.verify(b"clone", &signature).unwrap();
     assert_eq!(format!("{verifier:?}"), "VerifyingKey { .. }");
     assert_eq!(format!("{signer:?}"), "SigningKey { .. }");
+    with_oversized(|parts| {
+        assert!(signer.try_multipart_sign(parts).is_err());
+        assert!(verifier.multipart_verify(parts, &signature).is_err());
+    });
 
     let signer = pss::SigningKey::<Hash>::try_new(key).unwrap();
     let verifier = signer.verifying_key().clone();
-    verifier.verify(b"clone", &signer.sign(b"clone")).unwrap();
+    let signature = signer.sign(b"clone");
+    verifier.verify(b"clone", &signature).unwrap();
     assert_eq!(format!("{verifier:?}"), "VerifyingKey { .. }");
     assert_eq!(format!("{signer:?}"), "SigningKey { .. }");
+    with_oversized(|parts| {
+        assert!(signer.try_multipart_sign(parts).is_err());
+        assert!(verifier.multipart_verify(parts, &signature).is_err());
+    });
 }

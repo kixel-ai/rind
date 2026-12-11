@@ -55,3 +55,6 @@ wasm-bindgen-test = "0.3"
 default = ["std", "tls12"]
 std = ["rustls/std"]
 tls12 = ["rustls/tls12"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage_nightly)"] }

@@ -231,3 +231,38 @@ macro_rules! nist_sum_pass {
     };
 }
 pub(super) use nist_sum_pass;
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::{SUM_PASS, p256, p384, p521};
+
+    /// A public sum over a NIST curve is none for no terms or for terms that
+    /// cancel, and a pass that cancels carries nothing into the next.
+    #[test]
+    fn nist_sums_at_infinity() {
+        macro_rules! check {
+            ($curve:ident) => {
+                let mut one = [0; $curve::Scalar::BYTES];
+                one[$curve::Scalar::BYTES - 1] = 1;
+                let one = $curve::Scalar::from_bytes_checked(&one).unwrap();
+                let minus_one = one.neg();
+                let g = $curve::Point::mul_base(&one);
+                assert!($curve::Point::public_mul_sum([]).is_none());
+                // A first pass that cancels, then one more term or a pair.
+                let cancelling = [(&g, &one), (&g, &minus_one)].repeat(SUM_PASS / 2);
+                let sum = |last: &[_]| {
+                    let terms = cancelling.iter().chain(last).copied();
+                    $curve::Point::public_mul_sum(terms).map(|sum| sum.to_compressed())
+                };
+                assert!(sum(&[]).is_none());
+                assert!(sum(&[(&g, &one), (&g, &minus_one)]).is_none());
+                assert_eq!(sum(&[(&g, &one)]), Some(g.to_compressed()));
+            };
+        }
+        let _entry = crate::low::Entry::new_public();
+        check!(p256);
+        check!(p384);
+        check!(p521);
+    }
+}

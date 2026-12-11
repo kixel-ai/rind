@@ -415,7 +415,7 @@ impl GhashTableAvx512 {
         let vaes = VaesKernel::avx512(h, token);
         let clmul = ClmulTable::from_powers(vaes.powers(), hw);
         let zen5 = token.is_zen5();
-        let vg = zen5.then(|| LazyVgKey::with(token.vg_anywhere()));
+        let vg = zen5.then_some(LazyVgKey::with(token.vg_anywhere()));
         Self {
             clmul,
             vaes,

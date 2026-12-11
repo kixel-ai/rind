@@ -284,3 +284,51 @@ const MAX_PUBLIC_EXPONENT_BITS: u32 = 33;
 const MIN_PUBLIC_MODULUS_BITS: usize = 1017;
 
 type RsaPosInt = low::PosInt<MAX_PUBLIC_MODULUS_WORDS>;
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modulus_size_bounds() {
+        let _entry = low::Entry::new_public();
+        let new = |n: &[u8]| RsaPublicKey::new(n, 65537).map(|key| key.bits);
+        let mut smallest = [0xff; 128];
+        smallest[0] = 1;
+        assert_eq!(new(&smallest), Ok(MIN_PUBLIC_MODULUS_BITS));
+        assert_eq!(new(&smallest[1..]), Err(KeyFormatError::RsaModulus.into()));
+        let largest = [0xff; MAX_PUBLIC_MODULUS_BYTES + 1];
+        assert_eq!(new(&largest[1..]), Ok(MAX_PUBLIC_MODULUS_BITS));
+        assert_eq!(new(&largest), Err(KeyFormatError::RsaModulus.into()));
+        // Leading zeros are no part of the modulus, and an even one is none.
+        assert_eq!(new(&[&[0, 0][..], &smallest].concat()), Ok(1017));
+        assert_eq!(
+            new(&[&smallest[..], &[2]].concat()),
+            Err(KeyFormatError::RsaModulus.into())
+        );
+    }
+
+    /// The public operation takes a message and a buffer of exactly the
+    /// modulus's length, on either path: `RsaIfma` runs whole words alone.
+    #[test]
+    fn public_op_bytes_checks_lengths() {
+        let _entry = low::Entry::new_public();
+        for n in [&[0xff; 256][..], &[0xff; 257]] {
+            let key = RsaPublicKey::new(n, 65537).unwrap();
+            let k = n.len();
+            let mut one = vec![0; k + 1];
+            one[k - 1] = 1;
+            for (x, out) in [(k - 1, k), (k + 1, k), (k, k - 1), (k, k + 1), (0, 0)] {
+                assert_eq!(
+                    key.public_op_bytes(&one[..x], &mut vec![0; out]),
+                    Err(Error::WrongLength),
+                    "{x} {out} of {k}"
+                );
+            }
+            let mut out = vec![0xff; k];
+            key.public_op_bytes(&one[..k], &mut out).unwrap();
+            assert_eq!(out, one[..k]);
+        }
+    }
+}

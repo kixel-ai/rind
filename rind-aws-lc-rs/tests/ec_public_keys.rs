@@ -488,16 +488,61 @@ fn explicit_parameters_match_aws_lc() {
             (edit(&|e| *e.base.last_mut().unwrap() ^= 1), false),
             (edit(&|e| e.a = vec![]), false),
         ];
+        let verdicts = |spki: &[u8]| {
+            let ours = ours::signature::UnparsedPublicKey::new(curve.ecdsa.0, spki)
+                .verify(message, signature.as_ref())
+                .is_ok();
+            let theirs = theirs::signature::UnparsedPublicKey::new(curve.ecdsa.1, spki)
+                .verify(message, signature.as_ref())
+                .is_ok();
+            (ours, theirs)
+        };
         for (explicit, accepted) in variants {
             let spki = explicit.spki(&point);
-            let ours = ours::signature::UnparsedPublicKey::new(curve.ecdsa.0, &spki)
-                .verify(message, signature.as_ref())
-                .is_ok();
-            let theirs = theirs::signature::UnparsedPublicKey::new(curve.ecdsa.1, &spki)
-                .verify(message, signature.as_ref())
-                .is_ok();
+            let (ours, theirs) = verdicts(&spki);
             assert_eq!(theirs, accepted, "{} {spki:02x?}", curve.name);
             assert_eq!(ours, accepted, "{} {spki:02x?}", curve.name);
+        }
+
+        // Every flip of a low bit, which turns each tag into another, and
+        // every truncation, of parameters with each optional field.
+        let parameters = edit(&|e| {
+            e.seed = Some(vec![0, 0xc4, 0x9d]);
+            e.cofactor = Some(vec![1]);
+        })
+        .der();
+        for i in 0..parameters.len() {
+            let mut flipped = parameters.clone();
+            flipped[i] ^= 1;
+            for altered in [&flipped[..], &parameters[..i]] {
+                let spki = spki(ID_EC_PUBLIC_KEY, altered, &point);
+                let (ours, theirs) = verdicts(&spki);
+                assert_eq!(ours, theirs, "{} byte {i} {spki:02x?}", curve.name);
+            }
+        }
+        // Bytes after the last element each `SEQUENCE` holds, and after the
+        // parameters themselves.
+        let null = tlv(0x05, &[]);
+        let e = ours;
+        let field = [tlv(0x06, &e.field_type), tlv(0x02, &e.prime)].concat();
+        let coefficients = [tlv(0x04, &e.a), tlv(0x04, &e.b), tlv(0x03, &[0])].concat();
+        let domain = |field: &[u8], coefficients: &[u8]| {
+            let rest = [tlv(0x04, &e.base), tlv(0x02, &e.order)].concat();
+            let before = [tlv(0x02, &[1]), tlv(0x30, field), tlv(0x30, coefficients)].concat();
+            tlv(0x30, &[before, rest].concat())
+        };
+        for (parameters, accepted) in [
+            (domain(&field, &coefficients), true),
+            (domain(&[&field[..], &null].concat(), &coefficients), false),
+            (domain(&field, &[&coefficients[..], &null].concat()), false),
+            (
+                [domain(&field, &coefficients), null.clone()].concat(),
+                false,
+            ),
+        ] {
+            let spki = spki(ID_EC_PUBLIC_KEY, &parameters, &point);
+            let expected = (accepted, accepted);
+            assert_eq!(verdicts(&spki), expected, "{} {spki:02x?}", curve.name);
         }
         // Each other curve's parameters name another curve.
         for other in curves().iter().filter(|other| other.oid != curve.oid) {

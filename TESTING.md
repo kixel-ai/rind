@@ -433,9 +433,8 @@ table, and its `coverage.baseline` artifact holds the run's counts, to
 commit when tests cover more. A test module's functions don't count. Three
 kinds of function are marked `coverage(off)`, each with a comment saying why:
 those only constant evaluation runs, such as a table builder behind a
-`const`; no-op markers, such as `low::ct`'s release-build ones, whose copies
-track their callers rather than any missing test; and `cfg(test)` helpers
-outside a test module.
+`const`; `low::ct`'s markers, whose copies track their callers rather than any
+missing test; and `cfg(test)` helpers outside a test module.
 
 ## Running the tools
 

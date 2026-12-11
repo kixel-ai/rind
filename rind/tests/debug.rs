@@ -342,3 +342,14 @@ fn vrf_algorithms_differ() {
     assert_eq!(ECVRF_EDWARDS25519_SHA512_TAI, ECVRF_EDWARDS25519_SHA512_TAI);
     assert_ne!(ECVRF_EDWARDS25519_SHA512_TAI, ECVRF_P256_SHA256_TAI);
 }
+
+#[test]
+fn agreement_algorithms_differ() {
+    use rind::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, X25519};
+    let algorithms = [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521];
+    for (i, a) in algorithms.iter().enumerate() {
+        for (j, b) in algorithms.iter().enumerate() {
+            assert_eq!(a == b, i == j, "{a:?} {b:?}");
+        }
+    }
+}

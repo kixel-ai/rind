@@ -382,6 +382,15 @@ const THEIRS_PSS_20: theirs::signature::RsaSignatureEncoding = theirs::signature
     .with_pss_salt_length(theirs::rsa::RsaPssSaltLength::Custom(20));
 const OURS_PSS_20: ours::rsa::RsaParameters = ours::signature::RSA_PSS_2048_8192_SHA256
     .with_pss_salt_length(ours::rsa::RsaPssSaltLength::Custom(20));
+const THEIRS_PSS_384_20: theirs::signature::RsaSignatureEncoding =
+    theirs::signature::RSA_PSS_SHA384
+        .with_pss_salt_length(theirs::rsa::RsaPssSaltLength::Custom(20));
+const OURS_PSS_384_20: ours::rsa::RsaParameters = ours::signature::RSA_PSS_2048_8192_SHA384
+    .with_pss_salt_length(ours::rsa::RsaPssSaltLength::Custom(20));
+const THEIRS_PSS_512_MAX: theirs::signature::RsaSignatureEncoding =
+    theirs::signature::RSA_PSS_SHA512.with_pss_salt_length(theirs::rsa::RsaPssSaltLength::Max);
+const OURS_PSS_512_MAX: ours::rsa::RsaParameters = ours::signature::RSA_PSS_2048_8192_SHA512
+    .with_pss_salt_length(ours::rsa::RsaPssSaltLength::Max);
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(8))]
@@ -435,6 +444,8 @@ proptest! {
         for (theirs_enc, ours_params) in [
             (&theirs::signature::RSA_PSS_SHA384, &ours::signature::RSA_PSS_2048_8192_SHA384),
             (&THEIRS_PSS_20, &OURS_PSS_20),
+            (&THEIRS_PSS_384_20, &OURS_PSS_384_20),
+            (&THEIRS_PSS_512_MAX, &OURS_PSS_512_MAX),
         ] {
             let mut sig = vec![0; len];
             theirs_pair.sign(theirs_enc, &theirs_rng, &msg, &mut sig).unwrap();
@@ -535,6 +546,16 @@ fn refused() {
             ours::agreement::UnparsedPublicKey::new(agreement_algorithms!(ours)[alg], [4u8; 5]);
         assert!(ours::agreement::agree(&ours_key, peer, (), |_| Ok(())).is_err());
     }
+    // X25519 has no SEC1 form to encode a key in.
+    let ours_key = ours::agreement::PrivateKey::generate(&ours::agreement::X25519).unwrap();
+    let theirs_key = theirs::agreement::PrivateKey::generate(&theirs::agreement::X25519).unwrap();
+    assert!(
+        ours::encoding::AsDer::<ours::encoding::EcPrivateKeyRfc5915Der>::as_der(&ours_key).is_err()
+    );
+    assert!(
+        theirs::encoding::AsDer::<theirs::encoding::EcPrivateKeyRfc5915Der>::as_der(&theirs_key)
+            .is_err()
+    );
     // A compressed ECDSA public key whose x is no field element, or that is
     // too short, which both refuse to decompress.
     for (ours_alg, theirs_alg, len) in [
