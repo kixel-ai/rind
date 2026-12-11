@@ -110,6 +110,9 @@ case $tier in
                 env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 timeout 2h cargo test --locked "${denied[@]}"
                 env RIND_CPU_DISABLE_ssse3=1 timeout 2h cargo test --locked "${denied[@]}"
                 env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" timeout 2h cargo test --locked "${tests[@]}"
+                # Ice Lake has IFMA without FP16, so RSA-2048 checks for
+                # desktop Zen 5 even when the host and Diamond Rapids skip it.
+                env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -icx --" timeout 2h cargo test --locked -p rind --lib rsa_signs_as_long_as_the_modulus
                 env RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_avx512bw=1 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" timeout 2h cargo test --locked -p rind --lib
                 ;;
             arm|arm64|aarch64)
