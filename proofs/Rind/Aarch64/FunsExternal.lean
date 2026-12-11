@@ -133,7 +133,7 @@ opaque low.aarch64.mldsa_polyz_unpack_17.mldsa_polyz_unpack_17 :
 opaque low.aarch64.mldsa_polyz_unpack_19.mldsa_polyz_unpack_19 :
   Array I32 256#usize → Array U8 640#usize → Array U8 64#usize → Result (Array I32 256#usize)
 
-opaque low.aarch64.mldsa_rej_uniform_vartime.mldsa_rej_uniform_vartime :
+opaque low.aarch64.mldsa_rej_uniform_vartime.mldsa_rej_uniform_vartime_unchecked :
   Array I32 256#usize → Slice U8 → Array U8 256#usize → Result (U64 × Array I32 256#usize)
 
 opaque low.aarch64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime :
@@ -230,7 +230,7 @@ opaque low.aarch64.sha3_keccak4_f1600_alt.sha3_keccak4_f1600
   : Array (Array Std.U64 25#usize) 4#usize → Array Std.U64 24#usize →
     Result (Array (Array Std.U64 25#usize) 4#usize)
 
-opaque low.aarch64.bignum_modsub.bignum_modsub :
+opaque low.aarch64.bignum_modsub.bignum_modsub_unchecked :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
 opaque low.aarch64.bignum_add_p521.bignum_add_p521 :
@@ -314,23 +314,23 @@ opaque low.aarch64.p256_montjmixadd.p256_montjmixadd
   Array Std.U64 12#usize → Array Std.U64 12#usize → Array Std.U64 8#usize →
     Result (Array Std.U64 12#usize)
 
-opaque low.aarch64.bignum_modadd.bignum_modadd
+opaque low.aarch64.bignum_modadd.bignum_modadd_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result (Slice Std.U64)
 
-opaque low.aarch64.bignum_montmul.bignum_montmul
+opaque low.aarch64.bignum_montmul.bignum_montmul_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result (Slice Std.U64)
 
-opaque low.aarch64.bignum_montsqr.bignum_montsqr
+opaque low.aarch64.bignum_montsqr.bignum_montsqr_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
-opaque low.aarch64.bignum_demont.bignum_demont
+opaque low.aarch64.bignum_demont.bignum_demont_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
-opaque low.aarch64.bignum_modinv.bignum_modinv
+opaque low.aarch64.bignum_modinv.bignum_modinv_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result ((Slice Std.U64) × (Slice Std.U64))
@@ -454,29 +454,27 @@ opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
     Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
     Clause0_Context Clause0_State) × (Slice Std.U8))
 
-/-! The verifying key's caches of P, ..., 15P and 17P, ..., 31P, which ECDSA
-verification's theorems take what they need of as a hypothesis. -/
+/-! `ReuseCache`, the verifying keys' caches of P, ..., 15P and 17P, ...,
+31P, the signing key's of its encoded public key, and ML-DSA's verifying
+key's of its expansion: `Rind.ReuseCache`'s quoted model. -/
 
-opaque low.generic.reuse_cache.ReuseCache.new
-  {T : Type _} (coredefaultDefaultInst : core.default.Default T) :
-  Result (low.generic.reuse_cache.ReuseCache T)
+abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
+    (coredefaultDefaultInst : core.default.Default T) :=
+  rind.reuseCache.new coredefaultDefaultInst
 
-opaque low.generic.reuse_cache.ReuseCache.get_or_build_now
-  {T : Type _} {T1 : Type _} (coremarkerCopyInst : core.marker.Copy T)
-  (coredefaultDefaultInst : core.default.Default T)
-  (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :
-  low.generic.reuse_cache.ReuseCache T → T1 → Result T
+abbrev low.generic.reuse_cache.ReuseCache.get_or_build_now {T T1 : Type}
+    (_coremarkerCopyInst : core.marker.Copy T) (_coredefaultDefaultInst : core.default.Default T)
+    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
+  rind.reuseCache.get_or_build_now coreopsfunctionFnOnceT1TupleTInst
 
-opaque low.generic.reuse_cache.ReuseCache.get_or_build
-  {T : Type _} {T1 : Type _} (coredefaultDefaultInst : core.default.Default T)
-  (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :
-  low.generic.reuse_cache.ReuseCache T → T1 → Result (Option T)
+abbrev low.generic.reuse_cache.ReuseCache.get_or_build {T T1 : Type}
+    (_coredefaultDefaultInst : core.default.Default T)
+    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
+  rind.reuseCache.get_or_build coreopsfunctionFnOnceT1TupleTInst
 
-opaque low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone
-  {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
-  (coredefaultDefaultInst : core.default.Default T) :
-  low.generic.reuse_cache.ReuseCache T → Result
-    (low.generic.reuse_cache.ReuseCache T)
+abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
+    (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
+  rind.reuseCache.clone coredefaultDefaultInst
 
 /-! The wipe a drop runs, which no theorem calls. -/
 
@@ -578,7 +576,7 @@ opaque low.aarch64.bignum_montsqr_p384.bignum_montsqr_p384
   Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
     6#usize)
 
-opaque low.aarch64.bignum_mux.bignum_mux
+opaque low.aarch64.bignum_mux.bignum_mux_unchecked
   :
   Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result
     (Slice Std.U64)

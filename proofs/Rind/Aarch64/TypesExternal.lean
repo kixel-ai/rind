@@ -1,6 +1,7 @@
 module
 public import Aeneas
 public import Rind.Core
+public import Rind.ReuseCache
 -- `FunsExternal` defines `der_to_fixed` as `Rind.Der`'s. Imported here, before
 -- this translation's types, since `@[discriminant]` names its instances
 -- outside any namespace, by the type's last component, and Lean numbers a
@@ -52,8 +53,8 @@ among them. -/
 opaque low.aarch64.cpu.HaveCryptoExt : Type
 
 /-- A value its owner builds once and keeps, whose atomics Aeneas cannot
-translate. -/
-opaque low.generic.reuse_cache.ReuseCache (T : Type) : Type
+translate: `Rind.ReuseCache`'s quoted model. -/
+abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
 
 /-- The RFC 6979 generator an ECDSA signature draws its nonces from, whose output the
 functional spec leaves out. -/
