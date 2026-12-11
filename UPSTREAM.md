@@ -431,15 +431,15 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reproduce:** replay any ASan fuzz target's corpus with `sde -dmr -- TARGET -runs=0 CORPUS` in `nix develop .#sde` a few dozen times; about one run in eight hangs, its main thread in `ptrace_stop` and traced by its own clone.
 - **Workaround:** `sh/fuzz-replay.sh` sets `ASAN_OPTIONS=detect_leaks=0` for the `x86_64-sde` tiers; the native x86_64 fuzzing and replay still check leaks. Diagnosed in [kixel-ai/rind#743](https://github.com/kixel-ai/rind/pull/743).
 - **Reported:** no (Intel SDE has no public tracker; LLVM documents that LeakSanitizer does not work under ptrace).
-- **Goes when:** an SDE release runs LeakSanitizer's stop-the-world without hanging; [sde-retest](/quest/m2/sde-retest.md) retries it on SDE 10.13.1.
+- **Goes when:** an SDE release runs LeakSanitizer's stop-the-world without hanging. SDE 10.13.1 still hangs: replaying the `aead` corpus on an Intel host hung 6 of 144 runs (9.53.0: 1 of 48), and none of 96 with `detect_leaks=0`.
 
 ### Intel SDE aborts Go's `acvptool`
 
 - **Breaks:** with `x86-cpu.yml`'s Diamond Rapids job running the offline ACVP test under `sde -dmr --` as its cargo runner, SDE followed the test into `acvptool`, a Go binary, and Pin's instrumentation of it aborted it with SIGABRT and no message, twice on GitHub's AMD runners, so the job failed before any set was answered.
-- **Reproduce:** on an AMD x86_64 host in `nix develop .#sde`, run `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" cargo test -p rind-acvp --features module --release --test offline`. It has not reproduced on an Intel host (Core Ultra 7 270K), where all three CPU masks pass.
+- **Reproduce:** on a GitHub AMD runner in `nix develop .#sde`, run `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" cargo test -p rind-acvp --features module --release --test offline`. It has not reproduced on an Intel host (Core Ultra 7 270K) or a desktop AMD one (Ryzen 9 5900XT), where it passes on both SDE 9.53.0 and 10.13.1.
 - **Workaround:** the job sets `RIND_ACVP_WRAPPER_RUNNER` instead, and `rind-acvp/tests/offline.rs`'s `wrapper` runs only `rind-acvp`, the module, under SDE; the test and `acvptool` run natively. Found in [kixel-ai/rind#789](https://github.com/kixel-ai/rind/pull/789).
 - **Reported:** no (Intel SDE has no public tracker).
-- **Goes when:** an SDE release after 9.53.0 runs Go binaries on AMD hosts, which [sde-retest](/quest/m2/sde-retest.md) checks on 10.13.1. Keeping it costs no coverage, since only the module needs the emulated CPU.
+- **Goes when:** an SDE release runs Go binaries on GitHub's AMD runners; SDE 10.13.1 is untested there ([sde-retest](/quest/m2/sde-retest.md)). Keeping it costs no coverage, since only the module needs the emulated CPU.
 
 ## Dependencies
 

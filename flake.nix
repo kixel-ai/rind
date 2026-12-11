@@ -274,15 +274,14 @@
           # Ubuntu's AppArmor denies the sandbox its user namespace until
           # `kernel.apparmor_restrict_unprivileged_userns=0`, as the workflows set.
           # See UPSTREAM.md, "Ubuntu's AppArmor denies Intel SDE's sandbox".
+          # A bump reruns `admin/x86-cpu sde-scan`, regroups its MODELS, and
+          # retries the reproductions of UPSTREAM.md's other Intel SDE entries.
           sde = pkgs.buildFHSEnv {
             name = "sde";
             runScript = "${
-              pkgs.fetchFromGitHub {
-                owner = "ctz";
-                repo = "intel-sde";
-                # SDE 9.53.0.
-                rev = "1e06cc8cf49bb3b9004737e4f69bcf12f80e0bca";
-                hash = "sha256-KjemFD8imYo22rlnfKQbRPfmuMdVNaljqQSwyQxzo90=";
+              pkgs.fetchzip {
+                url = "https://downloadmirror.intel.com/924984/sde-external-10.13.1-2026-07-28-lin.tar.xz";
+                hash = "sha256-m4mHRhvHIwiJqr2p8MlPlbwYEB15svgsSQnOVPn38Xs=";
               }
             }/sde64";
           };
