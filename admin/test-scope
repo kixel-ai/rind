@@ -213,7 +213,7 @@ WILDCARD = "*"
 # group, `rind::{a, b::{c}}`, whose first segments are read separately.
 RIND_PATH = re.compile(r"(?<![\w:])(?:::)?rind::(\{|\*|\w+)")
 GROUP_NAME = re.compile(r"\w+|\*")
-ALIASES_RIND = re.compile(r"\bas\s+rind\b")
+ALIASES_RIND = re.compile(r"\buse\s+[\w:$]+\s+as\s+rind\s*;")
 
 
 def group_names(text, i):
@@ -221,6 +221,9 @@ def group_names(text, i):
     depth, expect, names = 1, True, []
     while depth and i < len(text):
         c = text[i]
+        if text.startswith("//", i):
+            i = text.find("\n", i) % (len(text) + 1)
+            continue
         if c == "{":
             depth += 1
         elif c == "}":
@@ -318,6 +321,9 @@ def load_reach(families):
         derived = set()
         for file in files:
             path = pathlib.Path(file)
+            # Deleted from the working tree but not yet from the index.
+            if not (ROOT / path).is_file():
+                continue
             # A crate nested in this one, such as rind-fips/module, is its own.
             if any(d != crate and d.is_relative_to(crate) and path.is_relative_to(d) for d in nested):
                 continue
@@ -415,8 +421,10 @@ SIGNATURES = [
 # leaves out the crates calling no ML-KEM code; one to a file no family names
 # leaves out none.
 SELECTIONS = [
-    ("rind/src/mid/mlkem_select_test.rs", {"rind-kem", "rind-openmls", "rind-aws-lc-rs", "rind-rustls"},
-     {"rind-digest", "rind-aead", "rind-signature", "rind-jsonwebtoken", "rind-dimpl", "rind-object-store", "rind-rand-core"}),
+    # rind-rcgen's tests run on rind-rustls, which a change to rind reaches
+    # whatever its families, and rind-str0m depends on rind-rcgen, so both stay.
+    ("rind/src/mid/mlkem_select_test.rs", {"rind-kem", "rind-openmls", "rind-aws-lc-rs", "rind-rustls", "rind-rcgen", "rind-str0m"},
+     {"rind-digest", "rind-aead", "rind-signature", "rind-jsonwebtoken", "rind-dimpl", "rind-object-store", "rind-rand-core", "rind-timing"}),
     ("rind/src/lib.rs", {"rind-digest", "rind-aead", "rind-signature", "rind-rand-core", "rind-kem"}, set()),
 ]
 
