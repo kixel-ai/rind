@@ -27,4 +27,4 @@ Extended with the maintainer on 2026-11-13: ✅ once rind is complete enough, fi
 
 ## Waiting
 
-- Maintainer (action): until rind 0.6 ships - decided 2026-12-05 (maintainer, `/quest-run`, after 0.5.0 shipped) to hold fork/proof offers until 0.6 ships while proof PRs are still in flight; unpark and ask the maintainer once rind 0.6.0 is published
+- Maintainer (action): once rind 0.6.0 is published on crates.io (`cargo search rind`), decide whether to start the fork and proof offers, then delete this wait; they hold until then while proof PRs are still in flight (decided 2026-12-05, maintainer, `/quest-run`, after 0.5.0 shipped)

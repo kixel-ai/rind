@@ -284,25 +284,25 @@ end P256
 /-- A P-256 public key parsed from its X9.62 encoding, uncompressed,
 compressed, or hybrid, as `P256.sec1Outcome` states: otherwise refused, its
 verification is ECDSA's of a message's SHA-256 under the point it names. -/
-theorem p256_ecdsa_public_key_new (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached)
+theorem p256_ecdsa_public_key_new (h : Runs) (hvg : RunsP256) (hheld : Held)
     (hsha : Sha256Blocks) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_FIXED bytes ⦃ r =>
       P256.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict Q (sha256E msg.val) sig.val v ⦄) r ⦄ :=
-  P256.public_key_new_of h hheld _ rfl (p256_ecdsa_from_uncompressed h hvg hheld hc hsha) bytes
+  P256.public_key_new_of h hheld _ rfl (p256_ecdsa_from_uncompressed h hvg hheld hsha) bytes
 
 /-- A P-256 public key for DER signatures parsed from its X9.62 encoding,
 uncompressed, compressed, or hybrid, as `P256.sec1Outcome` states: otherwise
 refused, its verification is ECDSA's of a message's SHA-256 under the point
 it names, of the r and s a DER signature encodes. -/
-theorem p256_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached)
+theorem p256_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held)
     (hsha : Sha256Blocks) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_ASN1 bytes ⦃ r =>
       P256.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict Q (sha256E msg.val) sig.val v ⦄) r ⦄ :=
-  P256.public_key_new_of h hheld _ rfl (p256_ecdsa_from_uncompressed_asn1 h hvg hheld hc hsha) bytes
+  P256.public_key_new_of h hheld _ rfl (p256_ecdsa_from_uncompressed_asn1 h hvg hheld hsha) bytes
 
 namespace P384
 
@@ -471,25 +471,25 @@ end P384
 /-- A P-384 public key parsed from its X9.62 encoding, uncompressed,
 compressed, or hybrid, as `P384.sec1Outcome` states: otherwise refused, its
 verification is ECDSA's of a message's SHA-384 under the point it names. -/
-theorem p384_ecdsa_public_key_new (h : Runs) (hvg : RunsP384) (hheld : Held) (hc : P384.Cached)
+theorem p384_ecdsa_public_key_new (h : Runs) (hvg : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_FIXED bytes ⦃ r =>
       P384.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict384 Q (sha384E msg.val) sig.val v ⦄) r ⦄ :=
-  P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed h hvg hheld hc hsha) bytes
+  P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed h hvg hheld hsha) bytes
 
 /-- A P-384 public key for DER signatures parsed from its X9.62 encoding,
 uncompressed, compressed, or hybrid, as `P384.sec1Outcome` states: otherwise
 refused, its verification is ECDSA's of a message's SHA-384 under the point
 it names, of the r and s a DER signature encodes. -/
-theorem p384_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held) (hc : P384.Cached)
+theorem p384_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_ASN1 bytes ⦃ r =>
       P384.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict384 Q (sha384E msg.val) sig.val v ⦄) r ⦄ :=
-  P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed_asn1 h hvg hheld hc hsha) bytes
+  P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed_asn1 h hvg hheld hsha) bytes
 
 namespace P521
 
@@ -861,24 +861,24 @@ end P521
 /-- A P-521 public key parsed from its X9.62 encoding, uncompressed,
 compressed, or hybrid, as `P521.sec1Outcome` states: otherwise refused, its
 verification is ECDSA's of a message's SHA-512 under the point it names. -/
-theorem p521_ecdsa_public_key_new (h : Runs) (hheld : Held) (hc : P521.Cached)
+theorem p521_ecdsa_public_key_new (h : Runs) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P521_SHA512_FIXED bytes ⦃ r =>
       P521.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict521 Q (sha512E msg.val) sig.val v ⦄) r ⦄ :=
-  P521.public_key_new_of h _ rfl (p521_ecdsa_from_uncompressed h hheld hc hsha) bytes
+  P521.public_key_new_of h _ rfl (p521_ecdsa_from_uncompressed h hheld hsha) bytes
 
 /-- A P-521 public key for DER signatures parsed from its X9.62 encoding,
 uncompressed, compressed, or hybrid, as `P521.sec1Outcome` states: otherwise
 refused, its verification is ECDSA's of a message's SHA-512 under the point
 it names, of the r and s a DER signature encodes. -/
-theorem p521_ecdsa_public_key_new_asn1 (h : Runs) (hheld : Held) (hc : P521.Cached)
+theorem p521_ecdsa_public_key_new_asn1 (h : Runs) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P521_SHA512_ASN1 bytes ⦃ r =>
       P521.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict521 Q (sha512E msg.val) sig.val v ⦄) r ⦄ :=
-  P521.public_key_new_of h _ rfl (p521_ecdsa_from_uncompressed_asn1 h hheld hc hsha) bytes
+  P521.public_key_new_of h _ rfl (p521_ecdsa_from_uncompressed_asn1 h hheld hsha) bytes
 
 end rind.x86_64
