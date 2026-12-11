@@ -142,13 +142,15 @@ contracts, hypotheses no axiom states. The concrete no-SHA3 API proofs
 discharge them with the ML-KEM contracts above.
 ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
 routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
-`IsSet`; its key pair API also on the entry guard and `ReuseCache::new`
-returning, and the `Params` impl's `keygen` (`IsKeygen`), which the macro
-`Rind.Aarch64.MlDsaApi` quotes writes. The random draw `KeyPair::generate`
-expands is a hypothesis, outside the functional spec.
-ML-DSA's verification rests also on SHA-3's axioms, and takes as hypotheses,
-which no axiom states, that `ReuseCache::get_or_build` returns nothing or what
-its builder returns (`Kept`), that `ReuseCache::new`, the entry guard, and
+`IsSet`; its key pair API also on the entry guard returning, on
+`Rind.ReuseCache`'s hand model of the expansion cache, and the
+`Params` impl's `keygen` (`IsKeygen`), which the macro `Rind.Aarch64.MlDsaApi`
+quotes writes. The random draw `KeyPair::generate` expands is a hypothesis,
+outside the functional spec.
+ML-DSA's verification rests also on SHA-3's axioms and on `Rind.ReuseCache`'s
+hand model of the key's expansion cache, takes a key whose cache owns its
+build (`Owned`), which loading the key establishes, and takes as hypotheses,
+which no axiom states, that the entry guard and
 `Mcdt::enter`, which does nothing on aarch64, return, and, since Aeneas cannot
 translate a parameter set's `Params` impl, what the impl is (`IsSet`,
 `IsImpl`), a hand model of the macro `Rind.Aarch64.MlDsaApi` quotes, which
