@@ -73,7 +73,7 @@ GROUPS = [
     (
         r"X86_64/AesCbcVaesFfi\.lean",
         "the Rust call to rind's VAES AES-CBC decryption",
-        "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`; `admin/prove lean` checks that rind's Linux build emits the modeled bytes",
+        "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy",
     ),
     (
         r"Armv7/Dalek\.lean",
@@ -103,7 +103,7 @@ GROUPS = [
     (
         r"Aarch64/RsaMont\.lean",
         "rind's combined HOL Light theorem for the aarch64 Montgomery product",
-        "`BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and the address bounds are trusted in Lean",
+        "`BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and `admin/apple-bytes` compares Apple's copy. Lean trusts the address bounds on both",
     ),
 ]
 QUOTED = {

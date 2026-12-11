@@ -12,4 +12,4 @@ release-runner legs moved out of m0, and run the repository's recurring audits.
 ## Plan
 
 - MoQ coverage finished when MoQ switched in [moq-dev/moq#8250](https://github.com/moq-dev/moq/pull/8250).
-- Prioritizes post-quantum proofs (ML-KEM, ML-DSA, X-Wing, HPKE-PQ, and Lean `ConstantTime` for uncovered PQ assembly), hot-tier TLS proofs (x86_64 ChaCha20-Poly1305, RSA signing/verification/key loading, P-521, macOS Mach-O sections), and proof-trust foundations (`vg-proofs`, `external-lean-kernels`, `olean-tcb-audit`, `tcb-guard-tests`, `hypothesis-witnesses`) directly behind `m0` urgent CI and velocity work.
+- Prioritizes post-quantum proofs (ML-KEM, ML-DSA, X-Wing, HPKE-PQ, and Lean `ConstantTime` for uncovered PQ assembly), hot-tier TLS proofs (x86_64 ChaCha20-Poly1305, RSA signing/verification/key loading, P-521), and proof-trust foundations (`vg-proofs`, `external-lean-kernels`, `olean-tcb-audit`, `tcb-guard-tests`, `hypothesis-witnesses`) directly behind `m0` urgent CI and velocity work.
