@@ -31,5 +31,4 @@ Implementation guidance (two-phase rollout):
 ## Related
 
 - [rind's release checks run in about 20 minutes on our runners](/quest/m1/release-checks-speed.md) - settles shared `public` remote `mbx` cache for `rind`
-- [Fix mbx cargo shim outside rind's Nix dev shell](/quest/m2/mbx-dev-shell.md) - local `mbx` shim follow-up
 - [Measure CI and the thinner merge gate after ci-speed's changes](/quest/m1/ci-speed.md) - measures PR wait times and merge-gate compute
