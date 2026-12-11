@@ -13,6 +13,20 @@ while IFS= read -r task; do
     }
 done < <(python3 -c 'import tomllib; print("\n".join(tomllib.load(open("quest.toml", "rb"))["tests"]))')
 
+# A Cargo task's paths select it, so they must cover every member crate.
+cargo metadata --format-version 1 --no-deps --locked |
+    jq -r --arg root "$PWD/" '.packages[].manifest_path | ltrimstr($root)' |
+    python3 -c '
+import fnmatch, sys, tomllib
+manifests = sys.stdin.read().split()
+for name, task in tomllib.load(open("quest.toml", "rb"))["tests"].items():
+    if task.get("workspace") != "cargo":
+        continue
+    for manifest in manifests:
+        if not any(manifest.startswith(p) if p.endswith("/") else fnmatch.fnmatch(manifest, p) for p in task["paths"]):
+            sys.exit(f"quest.toml task {name}: no path selects {manifest}")
+'
+
 # The site task's paths name every file site/inputs.txt lists.
 python3 - <<'EOF'
 import pathlib, sys, tomllib
@@ -26,7 +40,7 @@ EOF
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
-cp sh/{ci,changed}.sh "$fixture/sh/"
+cp sh/{ci,changed,dispatch}.sh "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
@@ -103,5 +117,13 @@ expect "test --tier nightly --all --no-cache"
 # Nothing affected runs nothing.
 PICKED='{"include":[{"task":"cross","tier":"nightly"}]}' bash sh/ci.sh "$(git rev-parse HEAD)" >/dev/null 2>&1
 expect "test --tier nightly --base $(git rev-parse HEAD) --query"
+
+# A task ignores the CHECK_MODULES that picked it, as the merge queue's
+# aarch64 job sets.
+out=$(CHECK_MODULES=rs ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task nostep 2>&1) && exit 1
+[[ "$out" == *"has no step for nostep"* ]] || {
+    printf 'expected a missing step, got:\n%s\n' "$out" >&2
+    exit 1
+}
 
 cd "$root"

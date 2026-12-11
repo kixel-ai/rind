@@ -142,8 +142,9 @@ case "$action" in
 esac
 
 # CHECK_MODULES names the modules to run, or with a leading `-` those to skip.
+# A task runs under sh/ci.sh's, which name tasks instead.
 declare -A only=() skip=()
-for word in ${CHECK_MODULES:-}; do
+[[ "$action" == task ]] || for word in ${CHECK_MODULES:-}; do
     name=${word#-}
     if [[ " ${modules[*]} " != *" $name "* ]]; then
         echo "error: CHECK_MODULES names '$name', which $action does not run; pick from: ${modules[*]}" >&2
