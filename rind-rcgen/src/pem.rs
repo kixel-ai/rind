@@ -39,14 +39,12 @@ pub(crate) fn decode(pem: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
     if end.is_empty() {
         return Err(Error::PemError("missing END tag".to_string()));
     }
-    // Every slice starts and ends next to an ASCII delimiter, so it is UTF-8.
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    // A BEGIN line missing its closing hyphens runs the tag on into the
+    // base64, so the error names neither tag.
     if begin != end {
-        return Err(Error::PemError(format!(
-            "mismatching BEGIN (\"{}\") and END (\"{}\") tags",
-            text(begin),
-            text(end)
-        )));
+        return Err(Error::PemError(
+            "mismatching BEGIN and END tags".to_string(),
+        ));
     }
 
     // `data` lies between ASCII delimiters, so it is a slice of `pem` at

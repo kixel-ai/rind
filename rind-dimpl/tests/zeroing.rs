@@ -13,25 +13,11 @@ static ALLOCATOR: freed::Record = freed::Record;
 /// How many bytes of a secret are looked for.
 const NEEDLE_LEN: usize = 16;
 
-/// Counts the blocks freed on this thread while `op` runs that still hold
-/// any of `needles`.
-fn leaks(needles: &[&[u8]], op: impl FnOnce()) -> usize {
-    let ((), blocks) = freed::freed(op);
-    blocks
-        .iter()
-        .filter(|block| {
-            needles
-                .iter()
-                .any(|needle| block.windows(needle.len()).any(|w| w == *needle))
-        })
-        .count()
-}
-
 /// The check sees a secret left on the heap, so a clean result means something.
 #[test]
 fn detects_a_leak() {
     let copy = vec![7u8; 64];
-    assert_eq!(leaks(&[&[7; NEEDLE_LEN]], || drop(copy)), 1);
+    assert_eq!(freed::leaks(&[&[7; NEEDLE_LEN]], || drop(copy)), 1);
 }
 
 #[test]
@@ -68,7 +54,7 @@ fn load_pem() {
         (&bad_base64[..], false, "invalid base64"),
         (bad_key.as_bytes(), false, "invalid key"),
     ] {
-        let leaked = leaks(&needles, || {
+        let leaked = freed::leaks(&needles, || {
             let loaded = provider.key_provider.load_private_key(input);
             assert_eq!(loaded.is_ok(), loads, "{what}");
         });

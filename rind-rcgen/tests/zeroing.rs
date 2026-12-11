@@ -22,20 +22,6 @@ const NEEDLE_LEN: usize = 16;
 
 const RSA: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
 
-/// Counts the blocks freed on this thread while `op` runs that still hold
-/// any of `needles`.
-fn leaks(needles: &[&[u8]], op: impl FnOnce()) -> usize {
-    let ((), blocks) = freed::freed(op);
-    blocks
-        .iter()
-        .filter(|block| {
-            needles
-                .iter()
-                .any(|needle| block.windows(needle.len()).any(|w| w == *needle))
-        })
-        .count()
-}
-
 /// Bytes unlikely to appear anywhere else.
 fn distinct<const N: usize>(start: u8) -> [u8; N] {
     core::array::from_fn(|i| start.wrapping_add((i as u8).wrapping_mul(29)))
@@ -62,14 +48,14 @@ fn rsa_secret() -> &'static [u8] {
 fn detects_a_leak() {
     let secret: [u8; 32] = distinct(1);
     let copy = secret.to_vec();
-    assert_eq!(leaks(&[&secret[..NEEDLE_LEN]], || drop(copy)), 1);
+    assert_eq!(freed::leaks(&[&secret[..NEEDLE_LEN]], || drop(copy)), 1);
 }
 
 /// Loads `pkcs8`, signs with it, and drops it, counting the freed blocks
 /// that still hold `secret`. The caller's own copy outlives the count.
 fn load_and_drop(pkcs8: &[u8], alg: &'static SignatureAlgorithm, secret: &[u8]) -> usize {
     let der = PrivatePkcs8KeyDer::from(pkcs8);
-    leaks(&[secret], || {
+    freed::leaks(&[secret], || {
         let key = KeyPair::from_pkcs8_der_and_sign_algo(&der, alg).unwrap();
         rcgen::SigningKey::sign(&key, b"message").unwrap();
         assert_eq!(key.serialized_der(), pkcs8);
@@ -95,7 +81,7 @@ fn try_from_vec() {
     let mut invalid = valid.clone();
     invalid[0] = 0x31;
     for (der, loads) in [(valid, true), (invalid, false)] {
-        let leaked = leaks(&[&seed[..NEEDLE_LEN]], || {
+        let leaked = freed::leaks(&[&seed[..NEEDLE_LEN]], || {
             assert_eq!(KeyPair::try_from(der).is_ok(), loads);
         });
         assert_eq!(leaked, 0, "loads: {loads}");
@@ -154,7 +140,7 @@ fn pem_constructors() {
             (&blank_line, false, "blank line"),
             (&not_a_key, false, "not a key"),
         ] {
-            let leaked = leaks(&needles, || {
+            let leaked = freed::leaks(&needles, || {
                 // An error message naming the base64 would be freed here too.
                 let result = constructor(input).map_err(|err| err.to_string());
                 assert_eq!(result.is_ok(), loads, "{name} {what}");

@@ -64,9 +64,7 @@ impl KeyProvider for Keys {
 ///
 /// Input starting with the DER SEQUENCE tag is refused first, since a DER
 /// key's later bytes are secret; pem-rfc7468 locates the boundaries without
-/// branching on the base64 between them. Its own frame, never inlined, so
-/// that `admin/ctgrind.supp` can name it.
-#[inline(never)]
+/// branching on the base64 between them.
 fn decode_pem(pem: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     const BEGIN: &[u8] = b"-----BEGIN ";
     const LINE_BEGIN: &[u8] = b"\n-----BEGIN ";

@@ -21,16 +21,6 @@ static ALLOCATOR: freed::Record = freed::Record;
 /// How many bytes of a secret are looked for.
 const NEEDLE_LEN: usize = 16;
 
-/// Counts the blocks freed on this thread while `op` runs that still hold
-/// `needle`.
-fn leaks(needle: &[u8], op: impl FnOnce()) -> usize {
-    let ((), blocks) = freed::freed(op);
-    blocks
-        .iter()
-        .filter(|block| block.windows(needle.len()).any(|w| w == needle))
-        .count()
-}
-
 /// The last bytes of a PKCS#8 key, which hold its secret scalar or the
 /// public key derived from it, never the shared algorithm prefix.
 fn needle(der: &[u8]) -> &[u8] {
@@ -41,7 +31,7 @@ fn needle(der: &[u8]) -> &[u8] {
 #[test]
 fn detects_a_leak() {
     let copy = vec![7u8; 64];
-    assert_eq!(leaks(&[7; NEEDLE_LEN], || drop(copy)), 1);
+    assert_eq!(freed::leaks(&[&[7; NEEDLE_LEN]], || drop(copy)), 1);
 }
 
 #[test]
@@ -54,7 +44,7 @@ fn load_private_key() {
     let der = pkcs8.secret_pkcs8_der().to_vec();
 
     let valid = PrivateKeyDer::Pkcs8(der.clone().into());
-    let leaked = leaks(needle(&der), || {
+    let leaked = freed::leaks(&[needle(&der)], || {
         provider.key_provider.load_private_key(valid).unwrap();
     });
     assert_eq!(leaked, 0, "valid key");
@@ -63,7 +53,7 @@ fn load_private_key() {
     let truncated = der[..der.len() - 1].to_vec();
     let needle = truncated[truncated.len() - NEEDLE_LEN..].to_vec();
     let invalid = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(truncated));
-    let leaked = leaks(&needle, || {
+    let leaked = freed::leaks(&[&needle], || {
         provider.key_provider.load_private_key(invalid).unwrap_err();
     });
     assert_eq!(leaked, 0, "invalid key");

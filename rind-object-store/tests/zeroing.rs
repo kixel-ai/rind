@@ -21,25 +21,11 @@ const PKCS1: &str = include_str!("data/rsa2048.pkcs1.pem");
 /// How many bytes of a secret are looked for.
 const NEEDLE_LEN: usize = 16;
 
-/// Counts the blocks freed on this thread while `op` runs that still hold
-/// any of `needles`.
-fn leaks(needles: &[&[u8]], op: impl FnOnce()) -> usize {
-    let ((), blocks) = freed::freed(op);
-    blocks
-        .iter()
-        .filter(|block| {
-            needles
-                .iter()
-                .any(|needle| block.windows(needle.len()).any(|w| w == *needle))
-        })
-        .count()
-}
-
 /// The check sees a secret left on the heap, so a clean result means something.
 #[test]
 fn detects_a_leak() {
     let copy = vec![7u8; 64];
-    assert_eq!(leaks(&[&[7; NEEDLE_LEN]], || drop(copy)), 1);
+    assert_eq!(freed::leaks(&[&[7; NEEDLE_LEN]], || drop(copy)), 1);
 }
 
 #[test]
@@ -51,7 +37,7 @@ fn rs256() {
             PrivateKeyDer::Pkcs1(key) => key.secret_pkcs1_der().to_vec(),
             _ => unreachable!(),
         };
-        // Past the modulus and public exponent, in the private exponent.
+        // Past the modulus and public exponent, in the private integers.
         let middle = der.len() / 2;
         let der_needle = &der[middle..middle + NEEDLE_LEN];
         // A run of base64 from the middle of the body, within one line.
@@ -72,7 +58,7 @@ fn rs256() {
             (bad_base64.as_str(), false, "invalid base64"),
             (bad_key.as_str(), false, "invalid key"),
         ] {
-            let leaked = leaks(&needles, || {
+            let leaked = freed::leaks(&needles, || {
                 let signer = provider.sign(SigningAlgorithm::RS256, input.as_bytes());
                 assert_eq!(signer.is_ok(), signs, "{what}");
             });
