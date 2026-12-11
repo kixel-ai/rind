@@ -2317,14 +2317,17 @@ hold lean
 source admin/check-quote.sh
 check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
 admin/assembly-wrapper-bindings
-items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \
-    'pub static ECDH_P256:' 'pub static ECDH_P384:' 'pub static ECDH_P521:' 'pub struct PrivateKey {' \
-    'impl PrivateKey {' 'struct Keyed<' 'struct Ops<' 'impl<K: Agree> Keyed<K> {' >"$out/agreement.rs"
-items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableRef<' 'impl<T> ZeroableRef<T> {' >"$out/zeroise.rs"
-items rind/src/aead/quic.rs 'pub struct Algorithm ' 'impl Algorithm {' 'pub static CHACHA20:' \
-    'impl HeaderProtectionKey {' 'struct Masker<' 'type MaskFn<' 'impl<C: Mask> Masker<C> {' >"$out/quic.rs"
-items rind/src/aead/quic.rs 'pub static AES_128:' 'pub static AES_256:' >"$out/quic-aes.rs"
-items rind/src/cipher.rs 'pub static AES_128:' 'pub static AES_256:' >"$out/cipher.rs"
+if [[ ${#modules[@]} -eq 0 ]]; then
+    items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \
+        'pub static ECDH_P256:' 'pub static ECDH_P384:' 'pub static ECDH_P521:' 'pub struct PrivateKey {' \
+        'impl PrivateKey {' 'struct Keyed<' 'struct Ops<' 'impl<K: Agree> Keyed<K> {' >"$out/agreement.rs"
+    items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableRef<' 'impl<T> ZeroableRef<T> {' >"$out/zeroise.rs"
+    items rind/src/aead/quic.rs 'pub struct Algorithm ' 'impl Algorithm {' 'pub static CHACHA20:' \
+        'impl HeaderProtectionKey {' 'struct Masker<' 'type MaskFn<' 'impl<C: Mask> Masker<C> {' >"$out/quic.rs"
+    items rind/src/aead/quic.rs 'pub static AES_128:' 'pub static AES_256:' >"$out/quic-aes.rs"
+    items rind/src/cipher.rs 'pub static AES_128:' 'pub static AES_256:' >"$out/cipher.rs"
+    cat "$out/quic.rs" "$out/quic-aes.rs" >"$out/quic-all.rs"
+fi
 check_quote X86_64/Dispatch cat "$out/agreement.rs" "$out/zeroise.rs" "$out/quic-aes.rs" "$out/cipher.rs"
 check_quote X86_64/QuicDispatch cat "$out/zeroise.rs" "$out/quic.rs"
 p256_items() {
@@ -2659,7 +2662,6 @@ only_quoted() {
 }
 only_quoted rind/src/high/agreement.rs "$out/agreement.rs" '\bOps\b'
 only_quoted rind/src/high/agreement.rs "$out/agreement.rs" '= Algorithm \{'
-cat "$out/quic.rs" "$out/quic-aes.rs" >"$out/quic-all.rs"
 only_quoted rind/src/aead/quic.rs "$out/quic-all.rs" 'Masker(<[^>]*>)? *\{'
 only_quoted rind/src/aead/quic.rs "$out/quic-all.rs" '\.mask *=[^=]'
 only_quoted rind/src/high/digest.rs "$out/DigestDispatch.rs" '\bOps\b'

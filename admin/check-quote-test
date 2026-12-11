@@ -36,8 +36,8 @@ function_body='fn f() -> u8 {
 printf '%s\n\n' "$constant" "$function_body" >source.rs
 quote >"$model"
 check
-cmp source.rs "$out/Model.rs"
-sed 's/ = 1;/ = 2;/' "$out/Model.rs" >source.rs
+diff --strip-trailing-cr source.rs "$out/Model.rs"
+printf '%s\n\n' 'const A: u8 = 2;' "$function_body" >source.rs
 reject 'quote differs'
 echo 'no quote' >"$model"
 reject 'quote differs'
