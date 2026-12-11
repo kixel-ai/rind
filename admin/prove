@@ -3076,9 +3076,11 @@ aeneas_lean() {
     local name=$1 subdir=$2 namespace=$3
     # x86_64's generator table rows are 512-word literals, and Ed25519's
     # tables of B's odd multiples 1024-word ones, which elaborate past Aeneas's
-    # default recursion depth of 2048.
+    # default recursion depth of 2048. Lean's code generator needs 19877 for
+    # P-384's 3840-word comb: below that the translation still builds, with the
+    # comb and its callers silently noncomputable, and `OprfP384` fails.
     aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" -backend lean -split-files -abort-on-error -filter-trait-methods \
-        -no-progress-bar -max-recdepth 8192 -subdir "$subdir" -namespace "$namespace"
+        -no-progress-bar -max-recdepth 32768 -subdir "$subdir" -namespace "$namespace"
 }
 
 # Copies the file `$1` to `$2` unless `$2` already holds the same bytes, so an
