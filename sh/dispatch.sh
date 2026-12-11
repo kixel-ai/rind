@@ -462,9 +462,12 @@ fips_touched() {
     return 1
 }
 
+# Leaves out the crates depending on rind that a diff to its families'
+# private code does not reach (sh/select.sh --merge-base).
 rs_select() {
     local select=()
-    [[ "$action" == ci ]] || select=(--no-dependents-on-low)
+    [[ -n "$all" ]] || select=(--merge-base "$merge_base")
+    [[ "$action" == ci ]] || select+=(--no-dependents-on-low)
     sh/select.sh "$changed" "$all" "${select[@]}"
 }
 
@@ -480,8 +483,10 @@ fips_dropped() {
 }
 
 rs_packages() {
-    local packages i
-    mapfile -t packages < <(rs_select)
+    local packages i out
+    # A plain assignment, so a stale admin/test-scope.toml fails the module.
+    out=$(rs_select) || return 1
+    mapfile -t packages < <(printf '%s' "$out")
     if fips_dropped; then
         for ((i = 0; i < ${#packages[@]}; i++)); do
             if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind-fips ]]; then
@@ -554,8 +559,11 @@ step() {
             # tests for the primitive families the diff touches
             # (admin/test-scope), leaving out the dependents then too; ci
             # runs every test.
-            local rind='' rest=() scoped=() filter='' i
-            mapfile -t packages < <(rs_packages)
+            local rind='' rest=() scoped=() filter='' i out
+            # A plain assignment, so a stale admin/test-scope.toml fails the
+            # module rather than reading as no packages, the workspace.
+            out=$(rs_packages) || return 1
+            mapfile -t packages < <(printf '%s' "$out")
             for ((i = 0; i < ${#packages[@]}; i++)); do
                 if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind ]]; then
                     rind=1
@@ -687,7 +695,10 @@ step() {
             fi
             [[ -n "$extended" ]] || return 0
             # Doc tests need a library. No packages at all means the workspace.
-            mapfile -t libs < <(sh/select.sh "$changed" "$all" --lib)
+            local select=(--lib)
+            [[ -n "$all" ]] || select+=(--merge-base "$merge_base")
+            out=$(sh/select.sh "$changed" "$all" "${select[@]}") || return 1
+            mapfile -t libs < <(printf '%s' "$out")
             if ((${#libs[@]} > 0 || ${#packages[@]} == 0)); then
                 # nextest runs no doc tests, so this bounds theirs. timeout
                 # leads a process group of its own and kills all of it at the
@@ -708,12 +719,13 @@ step() {
         check:scope)
             # Under the wrapper and warnings `rs` builds rind's tests with,
             # so the two share one build.
-            local RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS=deny filter
+            local RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS=deny filter out
             RUSTC_WORKSPACE_WRAPPER=$(command -v clippy-driver)
             export RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS
             packages=(-p rind)
             if [[ " ${selected[*]} " == *" rs "* ]]; then
-                mapfile -t packages < <(rs_packages)
+                out=$(rs_packages) || return 1
+                mapfile -t packages < <(printf '%s' "$out")
                 filter=$(rs_scope "${packages[@]}") || return 1
                 # A scoped rs run selects only rind. A run that selects
                 # other crates cannot share rind's test build.
