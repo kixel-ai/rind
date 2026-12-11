@@ -1,0 +1,22 @@
+# [S] Delete admin/binary-size and its fixtures check
+
+## Goal
+
+Remove `admin/binary-size`, its lockfiles, its `fixtures` module in `sh/dispatch.sh`, its weekly job in `.github/workflows/bench.yml`, and its rendering in `admin/bench-report` and `BENCHMARKS.md`, eliminating ~75s wall / ~90 CPU-s / 837 MiB peak RSS from every local `just ci` touching `rind` or `rind-rustls`.
+
+Non-goals: removing `admin/build-cost` or `admin/build-cost-fixtures/` (which still measure compile times for `BENCHMARKS.md`).
+
+## Plan
+
+Settled 2026-12-10 (maintainer, `/quest-plan`): ✅ delete `admin/binary-size` completely rather than keeping it weekly or replacing it with an `nm` library-size diff (rejected: moving `fixtures` out of `just ci` while keeping `admin/binary-size --json` in weekly `bench.yml`; replacing fixture builds with `nm` on `librind.rlib`).
+
+Measured baseline (2026-12-10):
+- `python3 admin/binary-size` (single tree): **37.68s wall, 46.26s CPU, 837 MiB peak RSS**.
+- With `--base "$merge_base"` in local `just ci`: ~75s wall / ~90 CPU-s, compiling two `opt=3, cgu=1` release fixtures with a custom `RUSTC_WRAPPER` that bypasses `mbx`, and passing regardless of the delta.
+
+Implementation guidance:
+1. Delete `admin/binary-size`, `admin/binary-size-rind.lock`, and `admin/binary-size-rustls.lock`.
+2. Remove the `fixtures` module and `check:fixtures` step from `sh/dispatch.sh` (and any tests referencing `fixtures` in `sh/test-dispatch.sh`).
+3. Remove the `binary-size` job from `.github/workflows/bench.yml` and remove binary-size ingestion, rendering, and tests from `admin/bench-report`, `admin/bench-report-test`, and `benchmarks/binary-size.json` (if present).
+4. Regenerate `BENCHMARKS.md` (and `README.md` if `admin/bench-report render` updates it) and remove stale `admin/binary-size` references in `CONTRIBUTING.md`, `site/`, or other docs.
+5. Run `just check` and `just ci` to verify `admin/bench-report-test`, `admin/bench-report render --check`, `sh/test-dispatch.sh`, `sh/alert.sh check`, and `site` link checks all pass.
