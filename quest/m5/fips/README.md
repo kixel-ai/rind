@@ -39,4 +39,4 @@ timeline, against aws-lc's validated module
 
 ## Waiting
 
-- Maintainer (action): until a consumer needs or funds FIPS 140-3 validation - decided 2026-12-02 (maintainer, `/quest-import`) to punt FIPS work so agents stop spending cycles on it; resume only when a consumer requires or funds a validated module
+- Maintainer (action): delete this wait once a consumer requires or funds a FIPS 140-3 validated module; until then FIPS work stays punted so agents spend no cycles on it (decided 2026-12-02, maintainer, `/quest-import`)
