@@ -284,7 +284,11 @@ def check_command(packages):
             errors.append(f"{binary}::{name} is in no family and not shared; list it under [tests.{binary}]")
     for binary, entries in tests.items():
         for entry in entries:
-            if entry != "*" and not any(b == binary and matches(entry, n) for b, n in every):
+            # A whole binary, or a whole file of one, may hold no test on this
+            # host, as tests/it/cpu.rs holds none off x86_64.
+            file = ROOT / f"rind/tests/{binary}/{entry.removesuffix('::')}.rs"
+            whole = entry == "*" or (entry.endswith("::") and file.is_file())
+            if not whole and not any(b == binary and matches(entry, n) for b, n in every):
                 errors.append(f"[tests.{binary}] '{entry}' matches no test")
     for name in units:
         if name not in lib:
