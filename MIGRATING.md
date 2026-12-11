@@ -368,7 +368,10 @@ aws-lc-rs's is `Unspecified`. Both refuse keys below 2048 bits.
 
 ## rand
 
-No rind call takes a random source, so there is nothing to pass one to.
+No rind call takes a random source, so there is nothing to pass one to. An
+application supplies its own source through getrandom's backends instead,
+as the README's [Supplying randomness](README.md#supplying-randomness)
+shows.
 
 | aws-lc-rs | rind |
 |---|---|
