@@ -76,3 +76,34 @@ export EXPECTED_SEMVER_BASE
 env -u GITHUB_ACTIONS -u GITHUB_STEP_SUMMARY \
     PATH="$PWD/bin:$PATH" ALLOW_HOST_TOOLCHAIN=1 \
     CHECK_MODULES=semver CI_STRICT=1 bash sh/dispatch.sh ci
+
+# Over a diff, a heavy module waits while another runs, and a light one behind
+# it starts in its place: structure, heavy, holds its slot until license,
+# light but registered after semver, has started, and semver, heavy, finds
+# structure finished. The bound only ends a run whose light lane never starts.
+mkdir -p admin rind/src
+touch rind/src/lib.rs
+mkfifo light
+cat >admin/structure <<'EOF2'
+#!/usr/bin/env bash
+exec 3<>light
+read -r -t 60 -u 3 _ || {
+    echo 'license did not start beside structure' >&2
+    exit 1
+}
+touch structure.done
+EOF2
+: >admin/scan-license
+printf 'open("light", "w").write("\\n")\n' >admin/check-upstream-license
+cat >sh/semver.sh <<'EOF2'
+#!/usr/bin/env bash
+[[ -e structure.done ]] || {
+    echo 'semver started beside structure' >&2
+    exit 1
+}
+EOF2
+ln -s unused-semver-tool bin/cargo-modules
+chmod +x admin/structure sh/semver.sh
+env -u GITHUB_ACTIONS -u GITHUB_STEP_SUMMARY \
+    PATH="$PWD/bin:$PATH" ALLOW_HOST_TOOLCHAIN=1 CHECK_JOBS=3 \
+    CHECK_MODULES='structure semver license' CI_STRICT=1 bash sh/dispatch.sh ci HEAD

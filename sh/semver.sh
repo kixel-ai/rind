@@ -42,6 +42,23 @@ marked() {
     fi
 }
 
+# cargo-semver-checks checks BASE out afresh on every run, which rebuilds the
+# baseline's rustdoc. The JSON it builds, 18 MB for rind, is cached per
+# package, BASE, toolchain, and this script, which picks its options, so a
+# rerun over the same base builds only HEAD's. A base unused for a week is
+# dropped.
+target=$(cargo metadata --format-version 1 --no-deps --locked | jq -r .target_directory)
+key=$({
+    rustc -vV
+    cargo semver-checks --version
+    cat sh/semver.sh
+} | sha256sum)
+caches=${XDG_CACHE_HOME:-$HOME/.cache}/rind/semver
+cache=$caches/$base-${key:0:16}
+mkdir -p "$cache"
+touch "$cache"
+find "$caches" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
+
 status=0
 for package in $published; do
     grep -q "^$package/" <<<"$changed" || continue
@@ -69,7 +86,13 @@ for package in $published; do
         echo "semver: $package is marked breaking; skipping its check"
         continue
     fi
-    args=(--package "$package" --baseline-rev "$base")
+    baseline=$cache/$package.json
+    args=(--package "$package")
+    if [[ -f "$baseline" ]]; then
+        args+=(--baseline-rustdoc "$baseline")
+    else
+        args+=(--baseline-rev "$base")
+    fi
     # Below 1.0, a patch release adds API, so only a break is a finding. An
     # adapter's release type comes from its version: unbumped, cargo-semver-checks
     # assumes minor, and the one that sets the version to upstream's next
@@ -77,5 +100,15 @@ for package in $published; do
     # adapter's API to its upstream's.
     [[ "$package" != rind ]] || args+=(--release-type minor)
     cargo semver-checks "${args[@]}" || status=1
+    [[ ! -f "$baseline" ]] || continue
+    # The baseline's JSON, the newest under BASE's checkout, in the directory
+    # cargo-semver-checks makes for each crate it documents. A run that failed
+    # before building it leaves none, which caches nothing.
+    built=$(find "$target/semver-checks/git-$base" -mindepth 4 -maxdepth 4 -path '*/target/doc/*' \
+        -name "${package//-/_}.json" -printf '%T@ %p\n' 2>/dev/null | sort -rn | sed -n '1s/^[^ ]* //p')
+    if [[ -n "$built" ]]; then
+        cp "$built" "$baseline.$$"
+        mv "$baseline.$$" "$baseline"
+    fi
 done
 exit "$status"
