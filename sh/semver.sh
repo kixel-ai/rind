@@ -53,7 +53,7 @@ marked() {
 # package, BASE, toolchain, and this script, which picks its options, so a
 # rerun over the same base builds only HEAD's. A base unused for a week is
 # dropped.
-target=$(cargo metadata --format-version 1 --no-deps --locked | jq -r .target_directory)
+target=$(jq -r .target_directory <<<"$metadata")
 key=$({
     rustc -vV
     cargo semver-checks --version
