@@ -1,4 +1,4 @@
-# rind runs pyca/verified-garbage's proven code wherever it is fastest
+# [M] rind runs pyca/verified-garbage's proven code wherever it is fastest
 
 ## Goal
 
