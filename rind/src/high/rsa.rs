@@ -646,8 +646,8 @@ fn private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
         return Err(KeyFormatError::RsaExponent.into());
     }
     // The private integers are secret: only whether one is negative, as
-    // aws-lc refuses, is revealed.
-    if ct::into_public(sign_bit(&decoded.prime1) | sign_bit(&decoded.prime2) != 0) {
+    // aws-lc refuses, is revealed, as a word rather than a compared bool.
+    if ct::into_public(u64::from(sign_bit(&decoded.prime1) | sign_bit(&decoded.prime2))) != 0 {
         return Err(KeyFormatError::RsaPrimes.into());
     }
     // One that is negative cannot agree with the others.
@@ -655,7 +655,7 @@ fn private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
         | sign_bit(&decoded.exponent1)
         | sign_bit(&decoded.exponent2)
         | sign_bit(&decoded.coefficient);
-    if ct::into_public(others != 0) {
+    if ct::into_public(u64::from(others)) != 0 {
         return Err(KeyFormatError::MismatchedRsaComponents.into());
     }
     Ok(Components {
