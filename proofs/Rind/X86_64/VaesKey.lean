@@ -151,16 +151,19 @@ last eight are the PCLMULQDQ powers rind's fallback paths read. -/
 theorem avx512_new_tables (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (zen5 : Bool) (vg : Option low.x86_64.aes_gcm_vg.LazyVgKey)
     (hzen : low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5 token = ok zen5)
-    (hvg : core.bool.Bool.then
-      low.x86_64.ghash.GhashTableAvx512.new.closure.Insts.CoreOpsFunctionFnOnceTupleLazyVgKey
-      zen5 token = ok vg) :
+    (hvg : (do
+      let vg ← low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere token
+      let cell ← low.x86_64.aes_gcm_vg.LazyVgKey.with vg
+      core.bool.Bool.then_some zen5 cell) = ok vg) :
     ∃ t, low.x86_64.ghash.GhashTableAvx512.new h token = ok t ∧
       Avx512Powers (toPoly h.bv) t ∧ TableFor (toPoly h.bv) t.vaes.lowPowers ∧
       t.zen5 = zen5 ∧ t.vg = vg ∧ t.vaes = VaesKernel.new h (.Avx512 token) := by
   obtain ⟨s, hp, hs⟩ := avx512_powers h token
   refine ⟨{ vaes := VaesKernel.new h (.Avx512 token), vg, zen5, token }, ?_, ⟨s, hp, hs⟩,
     low_powers_tableFor h (.Avx512 token), rfl, rfl, rfl⟩
-  simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, bind_ok, hzen, hvg]
+  simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, bind_ok, hzen]
+  rw [← Std.bind_assoc] at hvg
+  rw [← Std.bind_assoc, ← Std.bind_assoc, hvg, bind_ok]
 
 /-- The AVX2 constructor supplies the PCLMULQDQ powers and the key layout
 Vale requires for short opens. -/
