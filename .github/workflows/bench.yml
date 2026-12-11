@@ -239,9 +239,9 @@ jobs:
           targets: ${{ matrix.target }}
 
       # A dispatch that names bench targets runs those of the row's; a row
-      # timing none of them skips the rest. A portable row leaves out the
-      # protocols whose only baseline is RustCrypto: its CPU detection can't
-      # be denied a feature, so only the native rows time it.
+      # timing none of them skips the rest. A portable row leaves out the bench
+      # targets whose only baseline is RustCrypto: its CPU detection can't be
+      # denied a feature, so only the native rows time it.
       - name: Select benchmarks
         id: select
         run: |
@@ -264,7 +264,7 @@ jobs:
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
           # The bench targets whose rustcrypto rows the native rows time, as
           # the filter in "Run benchmarks" names their groups: change both.
-          RUSTCRYPTO_ONLY: argon2|slhdsa|blind_rsa|oprf|vrf|spake2plus
+          RUSTCRYPTO_ONLY: argon2|slhdsa
 
       # The swole flake.nix pins, which times the rows, built for the runner.
       - name: Install swole
@@ -416,11 +416,11 @@ jobs:
           fi
           filter="(^|/)($libs)(/|\$)"
           # RustCrypto, where aws-lc-rs and ring offer nothing to time rind
-          # against: Argon2id, SLH-DSA, the protocols, and X-Wing. All but
-          # X-Wing, whose bench target also times rind, are the operations of
-          # the bench targets in RUSTCRYPTO_ONLY: change both.
+          # against: Argon2id, SLH-DSA, and X-Wing. All but X-Wing, whose bench
+          # target also times rind, are the operations of the bench targets in
+          # RUSTCRYPTO_ONLY: change both.
           if [ "${{ matrix.portable }}" != true ]; then
-            filter+='|^(argon2id|slhdsa|blind-rsa\d+|v?oprf|vrf|spake2plus|xwing)-[^/]+/rustcrypto$'
+            filter+='|^(argon2id|slhdsa|xwing)-[^/]+/rustcrypto$'
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})

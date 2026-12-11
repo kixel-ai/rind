@@ -6,7 +6,7 @@
 
 ## Plan
 
-Rescoped 2026-12-11 (maintainer, `/quest-plan`): ✅ narrow this quest from four RFCs to RFC 6979 only because [remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md) removes RFC 9381 (ECVRF), RFC 9497 (OPRF/VOPRF), and RFC 9591 (FROST) and their Lean specifications from `rind`.
+Rescoped 2026-12-11 (maintainer, `/quest-plan`): ✅ narrow this quest from four RFCs to RFC 6979 only because the niche-protocol removal (kixel-ai/rind#1813) removes RFC 9381 (ECVRF), RFC 9497 (OPRF/VOPRF), and RFC 9591 (FROST) and their Lean specifications from `rind`.
 
 - **Expose complete executable RFC 6979 spec endpoint in `proofs/Rind/SpecTest/`:**
   - `proofs/Rind/Rfc6979.lean` currently emits a single PRF block per candidate, which cannot supply the 521 bits needed for P-521 over SHA-512. Extend `Rfc6979.lean` to accumulate multiple PRF blocks per RFC 6979 section 3.2(h) (preserving existing single-block equivalence lemmas for P-256 and P-384) so all three NIST curves' RFC 6979 vectors run, or explicitly narrow and document any unmodeled curve as a ledger exception if out of scope for the proof.

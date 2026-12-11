@@ -29,8 +29,6 @@ members = [
   "admin/spec-tests",
   "admin/wasm-fixture"
 ]
-# Vendored upstream forks, which members take as path dependencies.
-exclude = ["thirdparty/blind-rsa-signatures"]
 
 [workspace.package]
 rust-version = "1.90"

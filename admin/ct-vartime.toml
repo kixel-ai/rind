@@ -34,7 +34,7 @@ why = "Divides by the window width, a public constant, and never runs: the basep
 
 [[public]]
 function = "<curve25519_dalek::scalar::Scalar>::to_radix_2w_size_hint"
-why = "Divides 256 by Pippenger's window width, which the public term count picks, and never runs: dalek takes Pippenger only from 190 terms, and rind's public sums pass it at most SUM_PASS (128) at a time. The scan follows calls without evaluating that branch."
+why = "Divides 256 by Pippenger's window width, which the public term count picks, and never runs: rind sums no multiples through dalek's multi-scalar multiplication, the only caller that takes Pippenger, and as_radix_2w returns before it at the basepoint table's width 4. The scan follows calls without evaluating that branch."
 [public.holds]
 "armv7-unknown-linux-gnueabihf" = "calls __aeabi_uidiv"
 "x86_64-unknown-linux-gnu+portable" = "div"

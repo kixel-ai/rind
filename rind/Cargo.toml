@@ -147,7 +147,7 @@ name = "crosschecks_pq"
 required-features = ["ml-dsa", "slh-dsa"]
 
 [[test]]
-name = "crosschecks_protocols"
+name = "crosschecks_hpke"
 required-features = ["ml-dsa", "slh-dsa"]
 
 [[test]]

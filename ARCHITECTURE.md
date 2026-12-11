@@ -62,15 +62,6 @@ The modules:
   `SubjectPublicKeyInfo`, or its components, takes the verification
   algorithm as it verifies, which refuses a modulus below the algorithm's
   floor.
-- `blind_rsa`: RFC 9474's four RSABSSA-SHA384 variants: a server's key pair
-  that signs blinded messages, and a public key that blinds a message,
-  finalizes the reply into a signature, and verifies it, as Privacy Pass's
-  publicly verifiable tokens (RFC 9578) need.
-- `oprf`: RFC 9497's OPRF over ristretto255, P-256, P-384, and P-521: a
-  server's key that evaluates blinded elements, and a client's blind that
-  finalizes the reply into the output. Its `voprf` mode adds the server's
-  public key and a DLEQ proof over a batch, as Privacy Pass's privately
-  verifiable tokens (RFC 9578) need; OPAQUE uses the base mode.
 - `ecdsa`: ECDSA on P-256, P-384, and P-521, with a signature DER-encoded
   or fixed-width, plus signing and verifying a `digest` the caller computed,
   with any SHA-2 hash. Key pairs load from and export as PKCS#8, SEC1, and a
@@ -85,22 +76,12 @@ The modules:
 - `slh_dsa`: SLH-DSA's twelve parameter sets (FIPS 205, pure, with the empty
   context), whose parameter set is a type, as in `ml_dsa`. A signature, up
   to 49,856 bytes, lives on the heap.
-- `frost`: RFC 9591's FROST threshold signatures over Ed25519, ristretto255,
-  and P-256: a trusted dealer's shares and commitment, each signer's
-  single-use nonces and signature share, and a coordinator's signing package
-  that aggregates the shares and verifies each, under a group public key.
 - `digest`: MD5 and SHA-1 (legacy only), SHA-256, SHA-384, SHA-512,
   SHA-512/256, SHA3-256, SHA3-384, and SHA3-512.
 - `hmac`: HMAC over SHA-1 and SHA-2, keyed once and reused.
 - `hkdf`: HKDF over those HMACs, whose output becomes an `aead`, QUIC header-protection, or `hmac` key.
 - `pbkdf2`: PBKDF2 over those HMACs, deriving or verifying a key from a password.
 - `argon2`: Argon2id, deriving or verifying a key from a password at a memory and time cost.
-- `spake2plus`: SPAKE2+ on P-256 (RFC 9383, and Matter PASE's draft-01
-  schedule), a password-authenticated key exchange whose suite is a type.
-- `opaque`: RFC 9807's OPAQUE-3DH over ristretto255 and P-256, each with
-  RFC 9807's Argon2id: a server's setup that registers clients and answers
-  their logins, an unknown account's with a fake record, and each side's
-  state as a type its next step consumes.
 - `encoding`: the PKCS#8, SEC1, and `SubjectPublicKeyInfo` encodings key
   types export.
 - `constant_time`: comparing secrets such as MACs without a timing leak.
