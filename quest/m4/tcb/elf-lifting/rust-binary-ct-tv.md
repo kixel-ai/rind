@@ -20,4 +20,4 @@ Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ calibrate both binary `Const
 
 ## Required
 
-- [Automated ELF drop_in_place zeroization proofs calibrated on four core key types](/quest/m4/verified/elf-lifting/drop-zeroing-calibration.md) - builds and calibrates the shared ELF-to-`RindIsa` lifter
+- [Automated ELF drop_in_place zeroization proofs calibrated on four core key types](/quest/m4/tcb/elf-lifting/drop-zeroing-calibration.md) - builds and calibrates the shared ELF-to-`RindIsa` lifter

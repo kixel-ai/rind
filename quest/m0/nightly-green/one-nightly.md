@@ -14,8 +14,8 @@ Decided 2026-11-30 and 2026-12-01 (maintainer, cross-repo CI redesign in [kixel-
 - ✅ Re-plan `one-nightly` and [release-gate](/quest/m0/release-checks/release-gate.md) together as rind's side of `kixel-ai/quest`'s `spike-stable-release-plz.md`: a green batch refreshes one open zero-bump `quest-sync/main-to-stable -> stable` Promotion PR (manual merge only), and `stable`'s merge queue reuses warm task-cache hits from that nightly.
 
 These supersede two older plans where they differ (noted in the PR):
-- [ci-speed](/quest/m0/ci-speed/README.md)'s 2026-11-21 nightly/weekly batching and 2026-11-24 push-to-main proof rule.
-- [kixel-ai/rind#1167](https://github.com/kixel-ai/rind/pull/1167) (open, `merge-gate-batching`), which adds a coalesced `push` trigger to `check.yml` (`check.yml` becomes a `batch` suite `nightly.yml` calls, whichever lands second).
+- [ci-speed](/quest/m1/ci-speed.md)'s 2026-11-21 nightly/weekly batching and 2026-11-24 push-to-main proof rule.
+- [kixel-ai/rind#1167](https://github.com/kixel-ai/rind/pull/1167) (landed; thinned the merge queue and moved the remaining checks to `check.yml`, which becomes a `batch` suite `nightly.yml` calls).
 
 The plan:
 
