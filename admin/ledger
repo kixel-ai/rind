@@ -136,60 +136,69 @@ ESCAPED_NAME = re.compile(r"«([0-9a-f]*)»")
 SORRY = re.compile(r"\b(?:sorry|admit|sorryAx)\b")
 
 
-# A character literal, which may hold a double quote.
-CHAR = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'")
-
-# A raw string literal, whose quotes need no escape, closed by a quote and as
-# many `#` as opened it.
-RAW = re.compile(r'r(#*)"')
+# What can open a span `strip` masks: a comment, an escaped name, a string, a
+# raw string (whose quotes need no escape, closed by a quote and as many `#` as
+# opened it), or a whole character literal (which may hold a double quote).
+OPEN = re.compile(
+    r"""--|/-|«|"|r#*"|'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'"""
+)
+NESTED = re.compile(r"/-|-/")
+# The rest of a string literal, up to the end of the text if nothing closes it.
+STRING = re.compile(r'[^"\\]*(?:\\.?[^"\\]*)*"?', re.S)
 
 
 def strip(src):
     """Mask comments, string literals, and escaped identifier text."""
+    # No piece may be empty: the last one's end is the last character emitted.
     out = []
-    i = 0
     n = len(src)
-    while i < n:
-        if src.startswith("--", i):
+    copied = i = 0
+    # Each step jumps to the next opening, since a step per character takes
+    # seconds over every proof.
+    while opening := OPEN.search(src, i):
+        at, i = opening.span()
+        token = opening[0]
+        if token[0] in "r'":
+            # An `r` or `'` that continues an identifier opens nothing.
+            before = src[at - 1] if at > copied else out[-1][-1] if out else " "
+            if before.isalnum() or before in ("_'." if token[0] == "r" else "_'"):
+                i = at + 1
+                continue
+        if at > copied:
+            out.append(src[copied:at])
+        if token == "--":
             j = src.find("\n", i)
             i = n if j < 0 else j
-        elif src.startswith("/-", i):
+        elif token == "/-":
             depth = 1
-            i += 2
-            while i < n and depth:
-                if src.startswith("/-", i):
-                    depth += 1
-                    i += 2
-                elif src.startswith("-/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
+            while depth:
+                edge = NESTED.search(src, i)
+                if not edge:
+                    i = n
+                    break
+                depth += 1 if edge[0] == "/-" else -1
+                i = edge.end()
             out.append(" ")
-        elif src[i] == "«":
+        elif token == "«":
             j = src.find("»", i)
             # Hex preserves the name without leaving keywords or spaces in
             # the text the declaration and tactic scans read.
-            name = src[i + 1 : j if j >= 0 else n].encode().hex()
+            name = src[i : j if j >= 0 else n].encode().hex()
             out.append(f"«{name}»")
             i = n if j < 0 else j + 1
-        elif src[i] == "r" and RAW.match(src, i) and not (out and (out[-1][-1].isalnum() or out[-1][-1] in "_'.")):
-            m = RAW.match(src, i)
-            end = src.find('"' + m.group(1), m.end())
-            i = n if end < 0 else end + 1 + len(m.group(1))
-            out.append(" ")
-        elif src[i] == "'" and CHAR.match(src, i) and not (out and (out[-1][-1].isalnum() or out[-1][-1] in "_'")):
-            i = CHAR.match(src, i).end()
-            out.append(" ")
-        elif src[i] == '"':
-            i += 1
-            while i < n and src[i] != '"':
-                i += 2 if src[i] == "\\" else 1
-            i += 1
+        elif token == '"':
+            i = STRING.match(src, i).end()
             out.append('""')
+        elif token[0] == "r":
+            close = '"' + token[1:-1]
+            j = src.find(close, i)
+            i = n if j < 0 else j + len(close)
+            out.append(" ")
         else:
-            out.append(src[i])
-            i += 1
+            out.append(" ")
+        copied = i
+    if copied < n:
+        out.append(src[copied:])
     return "".join(out)
 
 
@@ -246,16 +255,19 @@ def axiom_names(file, text):
 
 def render():
     files = lean_files()
-    sorries = [f for f, t in files if SORRY.search(t)]
+    # Few files hold a word these patterns need, and finding none is far
+    # quicker than running the pattern.
+    sorries = [f for f, t in files if ("sorry" in t or "admit" in t) and SORRY.search(t)]
     if sorries:
         sys.exit(f"error: sorry in {', '.join(sorries)}; no proof may hold one")
-    natives = [f for f, t in files if NATIVE.search(t)]
+    natives = [f for f, t in files if "native" in t and NATIVE.search(t)]
     if natives:
         sys.exit(f"error: native_decide in {', '.join(natives)}; prove it with decide or bv_decide, which the kernel or an LRAT certificate checks")
 
     axioms = collections.Counter(
         (file.removeprefix("proofs/Rind/"), name)
         for file, text in files
+        if "axiom" in text
         for name in axiom_names(file, text)
     )
 

@@ -591,7 +591,7 @@ class Gaps(unittest.TestCase):
         gaps = self.load(self.X25519, self.SHA256)
         self.assertEqual([round(r, 2) for _, c in gaps for r, _ in c.values()], [1.5, 1.25])
         table = "\n".join(br.gap_table(gaps))
-        self.assertIn("| X25519 | `nixos` | 1.50× (ring) | [m3: deferred](quest/m3/README.md) |", table)
+        self.assertIn("| X25519 | `nixos` | 1.50× (ring) | [m3: cold-tier proofs and retiring HOL Light](quest/m3/README.md) |", table)
         self.assertIn("| `sha256/*/64B` | x86_64 tier | 1.25× (ring) | r |", table)
         # A reason's pipe stays inside its cell.
         piped = self.load(self.X25519, {**self.SHA256, "reason": '"- a | b"'})

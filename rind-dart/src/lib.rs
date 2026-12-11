@@ -426,6 +426,15 @@ pub unsafe extern "C" fn rind_dart_message(out: *mut u8, out_len: usize) -> isiz
     })
 }
 
+/// Wipes `len` bytes at `data`, which the Dart side does to native buffers
+/// that held a secret before freeing them.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rind_dart_zeroise(data: *mut u8, len: usize) {
+    use zeroize::Zeroize as _;
+    // SAFETY: forwarded from the caller.
+    unsafe { output(data, len) }.zeroize();
+}
+
 /// Whether rind runs AES on CPU instructions: 1 if so, 0 if not.
 #[unsafe(no_mangle)]
 pub extern "C" fn rind_dart_has_aes_hardware() -> isize {

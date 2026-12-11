@@ -20,6 +20,9 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 rind = { version = "0.6.0", path = "../rind" }
+# Wipes the Dart side's native staging buffers for secrets, since `rind::low`
+# is internal.
+zeroize = "1.9"
 
 [dev-dependencies]
 # Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default

@@ -11,6 +11,9 @@
   be allocated. An exhaustive `switch` over `RindError` needs a case for it.
 - `HkdfPrk.expand` and `Pbkdf2Secret.derive` throw `RindError.wrongLength`
   for a negative length, rather than a `RangeError`.
+- PBKDF2 and Argon2id wipe the native copy of each key they derive or check,
+  and RSA private-key import wipes its native copy of the key, before
+  freeing it.
 
 ## 0.2.0
 
