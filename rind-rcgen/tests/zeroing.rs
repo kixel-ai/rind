@@ -175,7 +175,11 @@ fn serialize_pem() {
     let (serialized, freed) = freed::freed(|| key.serialize_pem());
     assert_eq!(serialized, pem);
     for needle in [rsa_secret(), base64] {
-        assert!(!freed.iter().any(|block| block.windows(NEEDLE_LEN).any(|w| w == needle)));
+        assert!(
+            !freed
+                .iter()
+                .any(|block| block.windows(NEEDLE_LEN).any(|w| w == needle))
+        );
     }
 }
 
