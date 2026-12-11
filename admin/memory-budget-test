@@ -2,6 +2,7 @@
 """Checks admin/memory-budget against fake /proc and cgroup v2 trees."""
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -54,7 +55,7 @@ for name, cgroup, files, want in cases:
 # and refuses a count that is not a positive integer.
 for var in ("RIND_PROVE_TRANSLATIONS", "RIND_PROVE_BUILD_THREADS", "LEAN_NUM_THREADS"):
     for value in ("0", "two", "-1"):
-        run = subprocess.run([ROOT / "admin/prove", "lean"], cwd=ROOT, env={**os.environ, var: value}, capture_output=True, text=True)
+        run = subprocess.run([shutil.which("bash"), ROOT / "admin/prove", "lean"], cwd=ROOT, env={**os.environ, var: value}, capture_output=True, text=True)
         if run.returncode != 2 or f"{var} must be a positive integer, not '{value}'" not in run.stderr:
             sys.exit(f"admin/memory-budget-test: admin/prove accepted {var}={value}: {run.returncode} {run.stderr[-300:]}")
 print(f"admin/memory-budget-test: {len(cases)} cases pass")

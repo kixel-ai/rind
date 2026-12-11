@@ -201,6 +201,17 @@ if [[ -n ${SPEC_TESTS_SERVER:-} ]]; then
         exit 1
     fi
 fi
+# Fails unless the variable named $1, which sets a count, is unset or a
+# positive integer.
+check_count() {
+    if [[ -n ${!1:-} && ! ${!1} =~ ^[1-9][0-9]*$ ]]; then
+        echo "admin/prove: $1 must be a positive integer, not '${!1}'" >&2
+        exit 2
+    fi
+}
+check_count RIND_PROVE_TRANSLATIONS
+check_count RIND_PROVE_BUILD_THREADS
+check_count LEAN_NUM_THREADS
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # The Lean and key checks verify the quotes without fetching upstream.
 # The bytes check also compares their source excerpts to the Git objects.
@@ -235,17 +246,6 @@ mkdir -p "$out"
 # less an eighth, so a job under systemd-oomd stays clear of the pressure and
 # swap at which it kills the unit. In whole GiB.
 memory_gib=$(python3 admin/memory-budget | awk '{ print int($1 * 7 / 8 / 2 ^ 30) }')
-# Fails unless the variable named $1, which sets a count, is unset or a
-# positive integer.
-check_count() {
-    if [[ -n ${!1:-} && ! ${!1} =~ ^[1-9][0-9]*$ ]]; then
-        echo "admin/prove: $1 must be a positive integer, not '${!1}'" >&2
-        exit 2
-    fi
-}
-check_count RIND_PROVE_TRANSLATIONS
-check_count RIND_PROVE_BUILD_THREADS
-check_count LEAN_NUM_THREADS
 # At most $1 GiB each, past a base of $2 GiB, and no more than the CPUs.
 jobs_fitting() {
     awk -v gib="$memory_gib" -v each="$1" -v base="$2" -v cpus="$(nproc)" \
@@ -1789,7 +1789,9 @@ spec_server_build() {
     (
         cd proofs
         lean_deps
-        lake_build spec-server
+        # Its import closure leaves out the proofs whose checks set
+        # `lake_build`'s memory floor, so it takes one job per CPU by default.
+        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(nproc)} lake_build spec-server
     )
 }
 
@@ -4722,7 +4724,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors, or Windows, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
-    result_shell=prove result_key lean admin/prove admin/lean-modules admin/spec-tests/check-core-models admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
