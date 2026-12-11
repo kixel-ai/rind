@@ -69,7 +69,7 @@ fn secret_base64(pem: &[u8]) {
     for field in 0..9 {
         assert_eq!(der[at], 0x02, "INTEGER");
         let (len, header) = match der[at + 1] {
-            n @ 0..0x80 => (n as usize, 2),
+            n @ 0..=0x7f => (n as usize, 2),
             0x81 => (der[at + 2] as usize, 3),
             0x82 => (u16::from_be_bytes([der[at + 2], der[at + 3]]) as usize, 4),
             _ => unreachable!(),

@@ -10,7 +10,7 @@
 #[path = "../../rind/tests/freed/mod.rs"]
 mod freed;
 
-use rcgen::{PKCS_ECDSA_P256_SHA256, PKCS_ED25519, PKCS_RSA_SHA256, SignatureAlgorithm};
+use rcgen::{PKCS_ED25519, PKCS_RSA_SHA256, SignatureAlgorithm};
 use rind_rcgen::KeyPair;
 use rustls_pki_types::PrivatePkcs8KeyDer;
 
