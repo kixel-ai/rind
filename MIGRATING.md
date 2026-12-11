@@ -544,7 +544,7 @@ release of one trait crate bumps only its
 own adapter. Each module keeps the path, names, and re-exports of the RustCrypto
 crate it stands in for, so a `use sha2::{Digest, Sha256}` becomes `use
 rind_digest::sha2::{Digest, Sha256}` and the rest of the code is unchanged;
-each crate's `tests/upstream.rs` builds its upstreams' examples that way. Each
+each crate's `tests/it/upstream.rs` builds its upstreams' examples that way. Each
 README lists what rind cannot back. A project on the previous trait majors
 (`digest` 0.10, `aead` 0.5, `signature` 2) takes `rind-digest` 0.10, `rind-aead` 0.5, and
 `rind-signature` 2, ports of these on the

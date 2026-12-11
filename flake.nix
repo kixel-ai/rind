@@ -277,15 +277,14 @@
           # Ubuntu's AppArmor denies the sandbox its user namespace until
           # `kernel.apparmor_restrict_unprivileged_userns=0`, as the workflows set.
           # See UPSTREAM.md, "Ubuntu's AppArmor denies Intel SDE's sandbox".
+          # A bump reruns `admin/x86-cpu sde-scan`, regroups its MODELS, and
+          # retries the reproductions of UPSTREAM.md's other Intel SDE entries.
           sde = pkgs.buildFHSEnv {
             name = "sde";
             runScript = "${
-              pkgs.fetchFromGitHub {
-                owner = "ctz";
-                repo = "intel-sde";
-                # SDE 9.53.0.
-                rev = "1e06cc8cf49bb3b9004737e4f69bcf12f80e0bca";
-                hash = "sha256-KjemFD8imYo22rlnfKQbRPfmuMdVNaljqQSwyQxzo90=";
+              pkgs.fetchzip {
+                url = "https://downloadmirror.intel.com/924984/sde-external-10.13.1-2026-07-28-lin.tar.xz";
+                hash = "sha256-m4mHRhvHIwiJqr2p8MlPlbwYEB15svgsSQnOVPn38Xs=";
               }
             }/sde64";
           };
@@ -305,6 +304,14 @@
                 src = pkgs.fetchurl {
                   url = "https://github.com/ifazk/mula/releases/download/${version}/mula-${version}.tbz";
                   hash = "sha256-Hw7kKspz4zRZeWuqJgY7+C0pDLb0xyPT58mg5Y8eDXI=";
+                };
+              };
+              # nixpkgs has 0.0.13, which cannot decode `vinsertf128`.
+              unisim_archisec = ocaml.unisim_archisec.overrideAttrs rec {
+                version = "0.0.14";
+                src = pkgs.fetchurl {
+                  url = "https://github.com/binsec/unisim_archisec/releases/download/${version}/unisim_archisec-${version}.tbz";
+                  hash = "sha256-Rhi/V52lAGSksDmItcxdB5bt5nF/duR+GSirJCfZqwQ=";
                 };
               };
             in
@@ -329,7 +336,7 @@
                 ocaml.dune-site
                 ocaml.toml
                 mula
-                ocaml.unisim_archisec
+                unisim_archisec
                 ocaml.bitwuzla-cxx
               ];
               postInstall = ''

@@ -2398,7 +2398,7 @@ check_quote X86_64/DigestAlgorithm items rind/src/high/digest.rs 'pub struct Alg
 vaes_key_items() {
     items rind/src/low/x86_64/aes_gcm_vaes.rs '/// Which kernel runs,' '#[repr(C, align(64))]' '/// A BoringSSL AES-GCM kernel,' \
         '    pub(crate) fn avx2(' '    pub(crate) fn avx512(' '    fn new(h: u128, width: Width)' \
-        '    pub(crate) fn powers(&self)'
+        '    pub(crate) fn powers(&self)' '    pub(crate) fn low_powers(' '    fn halves('
 }
 check_quote X86_64/VaesKeyModel vaes_key_items
 vg_aes_gcm_items() {
@@ -2408,9 +2408,8 @@ vg_aes_gcm_items() {
 }
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
 aes_gcm_items() {
-    items rind/src/low/x86_64/ghash.rs '    pub(crate) fn from_powers(' '    fn with_powers('
-    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        '    fn add(&self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    fn add_tail(' \
+    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' '    fn power(self' \
+        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    fn add_tail(' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
         'fn byte_reverse(' 'fn load_be(' 'const BYTESWAP:'
     items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys(&self)'
@@ -3136,12 +3135,16 @@ to_lean() {
 # Translates `$out/<name>.llbc` into `$out/lean-<name>/<subdir>/`, a
 # directory of its own, so translations can run at once.
 aeneas_lean() {
-    local name=$1 subdir=$2 namespace=$3
     # x86_64's generator table rows are 512-word literals, and Ed25519's
     # tables of B's odd multiples 1024-word ones, which elaborate past Aeneas's
     # default recursion depth of 2048.
+    local name=$1 subdir=$2 namespace=$3 recdepth=8192
+    # Lean's code generator needs well over 8192 for P-384's 3840-word comb,
+    # which only these two hold: below that the translation still builds, with
+    # the comb and its callers silently noncomputable, and `OprfP384` fails.
+    case $name in x86_64 | aarch64) recdepth=32768 ;; esac
     aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" -backend lean -split-files -abort-on-error -filter-trait-methods \
-        -no-progress-bar -max-recdepth 8192 -subdir "$subdir" -namespace "$namespace"
+        -no-progress-bar -max-recdepth "$recdepth" -subdir "$subdir" -namespace "$namespace"
 }
 
 # Copies the file `$1` to `$2` unless `$2` already holds the same bytes, so an
@@ -3936,7 +3939,6 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --opaque crate::low::x86_64::aes::RoundKeys512 \
     --include crate::low::x86_64::ghash \
     --opaque '{crate::low::x86_64::ghash::GhashTableAvx512}::new' \
-    --opaque 'crate::low::x86_64::ghash::_::from_powers' \
     --opaque 'crate::low::x86_64::ghash::_::add' \
     --opaque 'crate::low::x86_64::ghash::_::add_by' \
     --opaque 'crate::low::x86_64::ghash::_::add_tail' \

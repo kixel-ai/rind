@@ -24,7 +24,7 @@
 #   full module path, where `*` matches any run of characters, as a macro's
 #   per-curve or per-suite modules need;
 # - `zeroing::FN`, a test in `rind/tests/zeroing.rs`;
-# - `aws_lc::FN` or `cctv::FN`, a test in `rind/tests/NAME.rs`;
+# - `aws_lc::FN` or `cctv::FN`, a test in `rind/tests/it/NAME.rs`;
 # - `a::b::FN`, a function in `rind/src/a/b.rs` (or `a/b/mod.rs`);
 # - `STEM_test`, a Wycheproof file, where `*` matches any run of characters;
 # - `cavp/DIR` or `cavp-sha1`, a CAVP directory.
@@ -252,7 +252,7 @@ ct_tests = {
 # Imported-vector and CCTV unit tests use these suite prefixes, as the
 # constant-time tests use ct_sde_, ct_qemu_, and ct_binsec_. Integration
 # suites include every test.
-vector_suites = {name: tests(ROOT / f"rind/tests/{name}.rs") for name in ["aws_lc", "cctv"]}
+vector_suites = {name: tests(ROOT / f"rind/tests/it/{name}.rs") for name in ["aws_lc", "cctv"]}
 vector_tests = {
     "::".join([*(p.parent if p.name == "mod.rs" else p.with_suffix("")).relative_to(SRC).parts, name])
     for p in SRC.rglob("*.rs")
@@ -300,7 +300,7 @@ for row in rows:
                 seen["zeroing"].add(segments[1])
             elif segments[0] in vector_suites and len(segments) == 2:
                 if segments[1] not in vector_suites[segments[0]]:
-                    errors.append(f"{where}: no such test in rind/tests/{segments[0]}.rs")
+                    errors.append(f"{where}: no such test in rind/tests/it/{segments[0]}.rs")
                 if column != "Vectors":
                     errors.append(f"{where}: vector suite test belongs in Vectors")
                 seen[segments[0]].add(segments[1])

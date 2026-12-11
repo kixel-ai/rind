@@ -14,7 +14,8 @@ The raw casts and assembly calls in these Rust items are modeled by hand.
 The 16 blocks of the aligned table each represent two little-endian words.
 `avx2Block` and `avx512Block` give the blocks the two proved assembly
 initializers write into the zeroed table. The AVX2 view stops before the
-Karatsuba words. `admin/prove` checks the quoted Rust.
+Karatsuba words. `halves` is the cast that splits the table into two arrays
+of eight blocks, which `powers` and `low_powers` index. `admin/prove` checks the quoted Rust.
 
 ```rust
 /// Which kernel runs, decided once from the CPU's features.
@@ -64,13 +65,25 @@ pub(crate) struct VaesKernel {
     }
 
     pub(crate) fn powers(&self) -> &[__m128i] {
+        let halves = self.halves();
+        match self.width {
+            Width::Avx2(_) => &halves[0],
+            Width::Avx512(_) => halves.as_flattened(),
+        }
+    }
+
+    pub(crate) fn low_powers(&self) -> &[__m128i; 8] {
+        let [first, last] = self.halves();
+        match self.width {
+            Width::Avx2(_) => first,
+            Width::Avx512(_) => last,
+        }
+    }
+
+    fn halves(&self) -> &[[__m128i; 8]; 2] {
         // SAFETY: an `Htable` is 16 blocks of 16 bytes, aligned for
         // `__m128i`, and every bit pattern is a valid `__m128i`.
-        let blocks: &[__m128i; 16] = unsafe { &*(&raw const self.htable).cast() };
-        match self.width {
-            Width::Avx2(_) => &blocks[..8],
-            Width::Avx512(_) => blocks,
-        }
+        unsafe { &*(&raw const self.htable).cast() }
     }
 
 ```
@@ -111,6 +124,17 @@ def VaesKernel.powers (self : VaesKernel) : Result (Slice core.core_arch.x86.__m
     | .Avx2 _ => List.ofFn fun i : Fin 8 => self.htable ⟨i.val, by omega⟩
     | .Avx512 _ => List.ofFn self.htable
   ok (Slice.from blocks (by dsimp only [blocks]; split <;> simp only [List.length_ofFn] <;> scalar_tac))
+
+/-- H^8 down to H, which the PCLMULQDQ path multiplies by: the AVX2 table's
+first eight blocks, or the AVX-512 table's last eight. -/
+def VaesKernel.lowPowers (self : VaesKernel) : Std.Array core.core_arch.x86.__m128i 8#usize :=
+  let half : Fin 8 → Fin 16 := match self.width with
+    | .Avx2 _ => fun i => ⟨i.val, by omega⟩
+    | .Avx512 _ => fun i => ⟨8 + i.val, by omega⟩
+  Std.Array.make 8#usize (List.ofFn fun i => self.htable (half i)) (by simp)
+
+def VaesKernel.low_powers (self : VaesKernel) : Result (Std.Array core.core_arch.x86.__m128i 8#usize) :=
+  ok self.lowPowers
 
 def VaesKernel.Insts.CoreCloneClone.clone (self : VaesKernel) : Result VaesKernel :=
   ok self
