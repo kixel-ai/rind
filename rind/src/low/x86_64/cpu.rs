@@ -457,9 +457,9 @@ impl HaveAvx2 {
         }
     }
 
-    /// Select AVX2 for edwards25519's constant-time multiplication without
-    /// ADX and on AMD's family 19h without AVX-512. The latter covers Zen 3
-    /// and Zen 4 with AVX-512 hidden by a hypervisor.
+    /// Select AVX2 for edwards25519 point arithmetic without ADX and on
+    /// AMD's family 19h without AVX-512. The latter covers Zen 3 and Zen 4
+    /// with AVX-512 hidden by a hypervisor.
     pub(crate) fn check_edwards25519() -> Option<Self> {
         let fastest = !has(BMI2 | ADX) || (has(FAMILY_19H) && !has(AVX512F));
         fastest.then(Self::check).flatten()

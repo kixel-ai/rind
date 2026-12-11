@@ -3,7 +3,7 @@
 
 #[cfg(feature = "ml-dsa")]
 use super::{Encoder, Error, OctetString, Parser, Tag, Type};
-use super::{Sequence, SetOf};
+use super::SetOf;
 
 asn1_struct! {
     RSAPublicKey ::= SEQUENCE {
@@ -69,15 +69,6 @@ asn1_enum! {
 asn1_struct! {
     SubjectPublicKeyInfo ::= SEQUENCE {
         algorithm         AlgorithmIdentifier REF,
-        subjectPublicKey  BIT STRING
-    }
-}
-
-// A `SubjectPublicKeyInfo` whose algorithm identifier, such as
-// `id-RSASSA-PSS` with its parameters, has one valid encoding.
-asn1_struct! {
-    FixedAlgorithmPublicKeyInfo ::= SEQUENCE {
-        algorithm         Sequence REF,
         subjectPublicKey  BIT STRING
     }
 }

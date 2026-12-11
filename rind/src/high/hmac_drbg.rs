@@ -123,6 +123,7 @@ impl<H: Hash> State<H> {
     }
 
     /// SP 800-90A section 10.1.2.5's generate, steps 2 to 6.
+    #[cfg(any(test, rind_fips))]
     #[expect(
         clippy::arithmetic_side_effects,
         clippy::indexing_slicing,

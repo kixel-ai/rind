@@ -263,6 +263,7 @@ impl RsaPublicKey {
     }
 
     /// a * b mod n, for `a` and `b` below `n`. Constant time in both.
+    #[cfg(all(test, rind_backend = "x86_64"))]
     pub(crate) fn mul(&self, a: &RsaPosInt, b: &RsaPosInt) -> RsaPosInt {
         let n = self.modulus();
         // a * b * R^-1, then * R^2 * R^-1.

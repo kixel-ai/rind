@@ -443,25 +443,21 @@ fn rsa_signature(algorithm: &rind::rsa::SigningAlgorithm, pkcs8: &[u8]) -> Vec<u
 }
 
 /// An RSASSA-PKCS1-v1_5 signature with SHA-1 over [`MESSAGE`] by the key
-/// in [`RSA2048`], which rind signs only as a raw RSA operation: a blind
-/// signature over the encoded message.
+/// in [`RSA2048`], which rind does not sign: the encoding raised to the
+/// private exponent, computed once outside rind. The scheme is
+/// deterministic, so it is the only such signature.
 fn rsa_sha1_signature() -> Vec<u8> {
-    let key = rind::blind_rsa::KeyPair::from_pkcs8(
-        &rind::blind_rsa::RSABSSA_SHA384_PSS_RANDOMIZED,
-        RSA2048,
-    )
-    .unwrap();
-    let digest = rind::digest::digest(&rind::digest::legacy::SHA1, MESSAGE);
-    let info: &[u8] = &[
-        0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
-    ];
-    let mut encoded = vec![0xff; 256];
-    encoded[..2].copy_from_slice(&[0x00, 0x01]);
-    let at = 256 - info.len() - digest.as_ref().len();
-    encoded[at - 1] = 0;
-    encoded[at..at + info.len()].copy_from_slice(info);
-    encoded[at + info.len()..].copy_from_slice(digest.as_ref());
-    key.blind_sign(&encoded).unwrap().as_ref().to_vec()
+    hex::decode(concat!(
+        "87dee0f39df86c6aa213778e0175a1ee0ae7ee580f30f8ff3bd6eb3a77e93b73",
+        "b7b95bb1af2dcdbd9ef3ab7393037168928893e305826956acab3e191a083cab",
+        "f2f96533bd7757a8e622f19feeb03cb41557d098bd5305037236372d61b6a1dc",
+        "0ca101d872f770930c488a1d41804e7773c7aae70986083612f1f0041be7e765",
+        "03e4038bc5f77b50a4eb337b9d2a455b978ff5790d9a1662d1f4d49cf37e26d7",
+        "f50734e1629791e3df64bd9f28f3575b8b4f61322358cccb35de7327bb266133",
+        "8ad3be962b8787db63181e996991997bbc12512c4c2fce2841edd8c838662db0",
+        "a19a0ee764316302039452cfa2bc1cc5a36624939999ac7729a1b9febbeffd95",
+    ))
+    .unwrap()
 }
 
 /// A case for every RSA verify algorithm.

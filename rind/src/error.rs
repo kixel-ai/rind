@@ -77,9 +77,6 @@ pub(crate) enum KeyFormatError {
     MismatchedSec1Curve,
     MismatchedSec1PublicKey,
     MismatchedSpkiAlgorithm,
-    DuplicateIdentifier,
-    UnknownIdentifier,
-    MismatchedCommitments,
     UnknownPkcs8Algorithm,
     UnsupportedCurve,
     X25519CannotSign,
@@ -146,18 +143,6 @@ impl core::fmt::Display for KeyRejected {
             KeyFormatError::MismatchedSec1PublicKey => write!(f, "mismatched SEC1 public key"),
             KeyFormatError::MismatchedSpkiAlgorithm => {
                 write!(f, "a SubjectPublicKeyInfo of another algorithm")
-            }
-            KeyFormatError::DuplicateIdentifier => {
-                write!(f, "a threshold participant's identifier given twice")
-            }
-            KeyFormatError::UnknownIdentifier => {
-                write!(
-                    f,
-                    "a threshold participant missing from the signing package"
-                )
-            }
-            KeyFormatError::MismatchedCommitments => {
-                write!(f, "nonce commitments that are not the signer's")
             }
             KeyFormatError::UnknownPkcs8Algorithm => {
                 write!(f, "a PKCS#8 key of an algorithm rind does not support")
