@@ -294,6 +294,97 @@ def past_the_array(stmts):
     stmts[REDUCE] = replace(th, old, ("A", old[1], ("N", 257)))
 
 
+MUX = ("theorem", "BIGNUM_MUX_SUBROUTINE_CORRECT")
+
+
+def writes_shared_at_length(stmts):
+    """`BIGNUM_MUX`'s frame letting it write `x`, a `&` input, at `z`'s
+    length: a range at another slice's length is still `x`'s."""
+    th = stmts[MUX]
+    big = find(th, lambda t: (a := ha.app(t, "bignum", 1)) is not None and (p := ha.app(a[0], ",", 2)) is not None and
+               p[0][0] == "V" and p[0][1] == "z")
+    z = ha.app(ha.app(big, "bignum", 1)[0], ",", 2)[0]
+    stmts[MUX] = replace(th, big, replace(big, z, ("V", "x", z[2])))
+
+
+def arm_constant_span(stmts):
+    """Whether AArch64's `bignum_cmp_lt`, no checking wrapper's routine,
+    generates with `x` read whole at a constant 4 words, as `x.length = 4`, since
+    only a span at another slice's length needs that wrapper's assertions."""
+    key = ha.statement_key("aarch64", "theorem", "BIGNUM_LT_CORRECT")
+    th = stmts[key]
+    regs = ha.hol_list(ha.app(find(th, lambda t: ha.app(t, "C_ARGUMENTS", 2) is not None), "C_ARGUMENTS", 2)[0])
+    read = find(th, lambda t: (a := ha.app(t, ",", 2)) is not None and a[0] == regs[1])
+    stmts[key] = replace(th, read, replace(read, ha.app(read, ",", 2)[1], ("N", 4)))
+    try:
+        files = ha.generate(stmts)
+    except ha.Untranslatable as e:
+        print(f"admin/test-hol-axioms: a constant AArch64 span failed: {e}", file=sys.stderr)
+        return True
+    if not any("(x y : Slice U64) :\n    x.length = 4 →\n    low.aarch64.bignum_cmp_lt" in text for text in files.values()):
+        print("admin/test-hol-axioms: a constant AArch64 span did not give `x.length = 4`", file=sys.stderr)
+        return True
+    return False
+
+
+def twice_own_length(key):
+    """`key`'s ranges of `z` at `16 * val k` for `8 * val k`, twice its own
+    length, which only an empty `z` meets."""
+
+    def wide(t):
+        a = ha.app(t, ",", 2)
+        m = a and a[0][0] == "V" and a[0][1] == "z" and ha.app(a[1], "*", 2)
+        return bool(m) and ha.numeral(m[0]) == 8
+
+    def mutate(stmts):
+        th = stmts[key]
+        while (r := find(th, wide)) is not None:
+            n = ha.app(r, ",", 2)[1]
+            th = replace(th, r, replace(r, n, ("A", ("A", ha.strip_comb(n)[0], ("N", 16)), ha.app(n, "*", 2)[1])))
+        stmts[key] = th
+
+    return mutate
+
+
+def bytes_at_length():
+    """`bignum_mux_unchecked`'s `x_if_p` as a slice of bytes, which its read
+    of `k` words, `z`'s length, does not cover all of."""
+    init = ha.Wrapper.__init__
+
+    def patched(self, *args):
+        init(self, *args)
+        if self.name == "bignum_mux_unchecked":
+            self.args["x_if_p"] = ("ref", "u8", None)
+
+    ha.Wrapper.__init__ = patched
+    return init
+
+
+def unchecked_fails(decl, want):
+    """Whether a `<name>_unchecked` routine declared `decl` fails to parse
+    with `want`: only a private `unsafe fn` is a checking wrapper's routine."""
+    text = ("// Transliterated from s2n-bignum's x86/generic/bignum_eq.S.\n#[inline(never)]\n"
+            f"{decl} fake_unchecked(x: &[u64]) {{\n"
+            '    unsafe { core::arch::asm!("nop", inout("rdi") x.len() => _) }\n}\n')
+    root = ha.ROOT
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "rind", "src", "low", "x86_64"))
+        with open(os.path.join(tmp, "rind", "src", "low", "x86_64", "fake.rs"), "w") as f:
+            f.write(text)
+        ha.ROOT = tmp
+        try:
+            ha.Wrapper("x86_64", "rind::low::x86_64::fake::fake_unchecked")
+        except ha.Untranslatable as e:
+            if want in str(e):
+                return False
+            print(f"admin/test-hol-axioms: `{decl} fake_unchecked` failed, but with: {e}", file=sys.stderr)
+            return True
+        finally:
+            ha.ROOT = root
+    print(f"admin/test-hol-axioms: `{decl} fake_unchecked` passed", file=sys.stderr)
+    return True
+
+
 def entry(m, name):
     return next(e for e in m["axiom"] if e["name"] == name)
 
@@ -396,6 +487,15 @@ def arm_core_misaligned_stack(stmts):
     sp = find(pre, lambda t: ha.read_of(t, "SP", pre[1]) is not None)
     # A local subroutines' stack base 8 bytes off 16-byte alignment.
     stmts[key] = replace(th, sp, replace(sp, ("N", 224), ("N", 232)))
+
+
+def arm_short_read(stmts):
+    """AArch64's `BIGNUM_LT` reading `y` for `x`'s length."""
+    key = ha.statement_key("aarch64", "theorem", "BIGNUM_LT_CORRECT")
+    th = stmts[key]
+    regs = ha.hol_list(ha.app(find(th, lambda t: ha.app(t, "C_ARGUMENTS", 2) is not None), "C_ARGUMENTS", 2)[0])
+    read = find(th, lambda t: (a := ha.app(t, "bignum_from_memory", 2)) is not None and ha.app(a[0], ",", 2)[0] == regs[3])
+    stmts[key] = replace(th, read, replace(read, regs[2], regs[0]))
 
 
 CASES = [
@@ -550,6 +650,11 @@ CASES = [
         "cannot read",
     ),
     (
+        "an AArch64 slice read for another slice's length",
+        lambda s, m: arm_short_read(s),
+        "which only a checking wrapper's `<name>_unchecked` routine may take",
+    ),
+    (
         "code after the epilogue's ret without a local subroutine",
         lambda s, m: code_after_ret(s),
         "but the block holds no local subroutine's",
@@ -574,7 +679,43 @@ CASES = [
         lambda s, m: drops_result(s),
         "returns a result the postcondition does not state",
     ),
+    (
+        "a range at twice its slice's own length",
+        lambda s, m: twice_own_length(MUX)(s),
+        "at 2 times its own length, which holds only of an empty slice",
+    ),
+    (
+        "an AArch64 range at twice its slice's own length",
+        lambda s, m: twice_own_length(ha.statement_key("aarch64", "theorem", "BIGNUM_MUX_CORRECT"))(s),
+        "at 2 times its own length, which holds only of an empty slice",
+    ),
+    (
+        "a frame writing a `&` slice at another slice's length",
+        lambda s, m: writes_shared_at_length(s),
+        "which is not a `&mut` argument's",
+    ),
 ]
+
+# The exact length hypotheses some checking wrappers' routines' axioms take:
+# each slice the theorem reads or writes at another's length, as long as it,
+# or `bignum_modinv`'s buffer at least three times as long, which the
+# wrapper's assertions pass.
+LENGTH_HYPOTHESES = {
+    ("X86_64", "bignum_mux_unchecked_spec_generated"): [
+        "x_if_p.val.length = z.val.length →",
+        "y_if_not_p.val.length = z.val.length →",
+    ],
+    ("Aarch64", "bignum_mux_unchecked_spec_generated"): [
+        "x_if_p.length = z.length →",
+        "y_if_not_p.length = z.length →",
+    ],
+    ("Aarch64", "bignum_modinv_unchecked_spec_generated"): [
+        "a.length = b.length →",
+        "3 * b.length ≤ t.length →",
+        "z.length = b.length →",
+        "b.length < (2 ^ 57) →",
+    ],
+}
 
 # Wrappers whose result the generator must not read: through an expression
 # outside RESULTS, through another register than the result's, and of
@@ -598,6 +739,7 @@ def main():
         mutate(s, m)
         failed |= expect_failure(what, s, m, want)
     failed |= arm_exits_at_helper(copy.deepcopy(stmts), base)
+    failed |= arm_constant_span(copy.deepcopy(stmts))
     for path, reg in (
         ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
         ("rind::low::aarch64::bignum_add_p25519::bignum_add_p25519", "X3"),
@@ -607,8 +749,15 @@ def main():
             failed |= expect_failure(f"a block omitting its {reg} clobber", stmts, base, f"may change {reg}")
         finally:
             ha.Wrapper.__init__ = init
+    init = bytes_at_length()
+    try:
+        failed |= expect_failure("a read of a byte slice at a word slice's length", stmts, base, "cannot read")
+    finally:
+        ha.Wrapper.__init__ = init
     for body, ret, want in WRAPPERS:
         failed |= wrapper_fails(body, ret, want)
+    for decl in ("fn", "pub(crate) unsafe fn"):
+        failed |= unchecked_fails(decl, "no `unsafe fn fake_unchecked(...)`")
     # A struct's array passes as its field `.0`, and a bare array never does.
     w = object.__new__(ha.Wrapper)
     w.path, w.structs = "fake", {"a"}
@@ -661,6 +810,14 @@ def main():
     # An edit to an axiom in a committed generated file fails the comparison
     # `check` makes, which reads the files back through `committed()`.
     files = ha.generate(stmts, base)
+    for (arch, name), want in LENGTH_HYPOTHESES.items():
+        text = files[os.path.join(arch, "Generated", "S2nBignum.lean")]
+        block = text[text.index(f"axiom {name} ") :]
+        block = block[: block.index("\n\n")]
+        hyps = [line.strip() for line in block.split("\n") if line.endswith("→") and ".length" in line]
+        if hyps != want:
+            print(f"admin/test-hol-axioms: {arch}'s {name} takes {hyps}, not {want}", file=sys.stderr)
+            failed = True
     root = ha.ROOT
     for rel, text in files.items():
         edited = text.replace("\naxiom ", "\naxiom edited_", 1)

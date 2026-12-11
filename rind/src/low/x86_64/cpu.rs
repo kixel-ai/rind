@@ -334,11 +334,46 @@ impl HaveAvx512ForRsa {
     }
 
     /// Whether the CPU has AVX-512 FP16 too, as Intel's cores with two
-    /// 512-bit multipliers do and AMD's Zen 4 and 5 do not: VG picks its
-    /// CRT's form for two 512-bit multipliers by it, at every width.
+    /// 512-bit multipliers do and AMD's Zen 4 and 5 do not. VG's own dispatch
+    /// picks its CRT's form for two 512-bit multipliers by it; rind's
+    /// `IfmaCrt::takes_512` does too, at every width, and also by
+    /// [`HaveAvx512ForRsa::is_desktop_zen5`] at 2048 bits.
     pub(crate) fn fp16(self) -> bool {
         has(AVX512FP16)
     }
+
+    /// AMD's family 1Ah model 44h, Zen 5's Granite Ridge die, which Ryzen
+    /// 9000 desktops, Fire Range laptops (such as the Ryzen 9 9955HX), and
+    /// EPYC 4005 share. It lacks AVX-512 FP16 but, on a Ryzen 9 9950X, ran
+    /// VG's CRT form for two 512-bit multipliers faster at 2048 bits. The
+    /// Strix Point and Gorgon Point mobile die (a Ryzen AI 9 HX 470, model
+    /// 24h) ran it about 21% slower, on both its core types, so it and the
+    /// models nobody has timed get `false`, as does a VM that hides the model.
+    pub(crate) fn is_desktop_zen5(self) -> bool {
+        #[cfg(test)]
+        if FORCE_RSA_DESKTOP_ZEN5.get() {
+            return true;
+        }
+        has(DESKTOP_ZEN5)
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// Whether [`HaveAvx512ForRsa::is_desktop_zen5`] holds on this thread
+    /// whatever the CPU's model: for `admin/ct-sde`, as no Intel SDE model
+    /// reports an AMD one. Set only by [`force_rsa_desktop_zen5`].
+    static FORCE_RSA_DESKTOP_ZEN5: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Makes [`HaveAvx512ForRsa::is_desktop_zen5`] hold on this thread from now
+/// on, so that a test takes desktop Zen 5's dispatch on another CPU with
+/// AVX-512 IFMA. Which routine runs changes, but not what the CPU must have,
+/// as each runs on every CPU [`HaveAvx512ForRsa`] is for.
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+pub(crate) fn force_rsa_desktop_zen5() {
+    FORCE_RSA_DESKTOP_ZEN5.set(true);
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's X25519 and Ed25519
@@ -649,6 +684,9 @@ const INTEL: u32 = 1 << 30;
 const FAMILY_19H: u32 = 1 << 21;
 /// AMD's family 1Ah (Zen 5), likewise.
 const FAMILY_1AH: u32 = 1 << 23;
+/// AMD's Zen 5 Granite Ridge die (family 1Ah model 44h: Ryzen 9000
+/// desktops, Fire Range laptops, and EPYC 4005), likewise.
+const DESKTOP_ZEN5: u32 = 1 << 26;
 /// Intel's Coffee Lake U0, by CPUID leaf 1's processor signature and vendor.
 const COFFEE_LAKE_U0: u32 = 1 << 25;
 /// What rind's AVX2 kernels use, for [`HaveAvx2`].
@@ -752,6 +790,7 @@ fn detect() -> u32 {
         (INTEL, "intel"),
         (FAMILY_19H, "family19h"),
         (FAMILY_1AH, "family1ah"),
+        (DESKTOP_ZEN5, "desktop_zen5"),
         (COFFEE_LAKE_U0, "coffee_lake_u0"),
     ]
     .into_iter()
@@ -852,6 +891,8 @@ fn decode(r: Registers) -> u32 {
         };
     set(r.amd && family == 0x19, FAMILY_19H);
     set(r.amd && family == 0x1a, FAMILY_1AH);
+    // Family 1Ah, model 44h, at any stepping.
+    set(r.amd && r.eax1 & 0x0fff_0ff0 == 0x00b4_0f40, DESKTOP_ZEN5);
     // Intel lists 06-9e-0a as Coffee Lake U0 in its microcode release notes.
     set(
         r.intel && r.eax1 & 0x0fff_0fff == 0x0009_06ea,
@@ -981,7 +1022,8 @@ mod tests {
     #[test]
     fn detects_what_std_does() {
         assert_eq!(
-            (decode(registers()) | ENABLED) & !(INTEL | FAMILY_19H | FAMILY_1AH | COFFEE_LAKE_U0),
+            (decode(registers()) | ENABLED)
+                & !(INTEL | FAMILY_19H | FAMILY_1AH | DESKTOP_ZEN5 | COFFEE_LAKE_U0),
             std_detected()
         );
     }
@@ -1130,14 +1172,21 @@ mod tests {
             }),
             INTEL
         );
-        // Zen 5's model 0x44 is family 1Ah.
+        // Zen 5's desktop model 0x44 is family 1Ah.
         assert_eq!(
             decode(Registers {
                 eax1: 0x00b4_0f41,
                 ..zen4
             }),
-            FAMILY_1AH
+            FAMILY_1AH | DESKTOP_ZEN5
         );
+        // Mobile Zen 5's model 0x24, on which RSA-2048 must keep VG's form for
+        // one 512-bit multiplier, its server model 0x02, and 0x40 and 0x54,
+        // next to the desktop's, are family 1Ah alone.
+        for eax1 in [0x00b2_0f40, 0x00b0_0f21, 0x00b4_0f01, 0x00b5_0f41] {
+            let zen5 = Registers { eax1, ..zen4 };
+            assert_eq!(decode(zen5), FAMILY_1AH, "{eax1:#x}");
+        }
         assert_eq!(
             decode(Registers {
                 amd: false,
