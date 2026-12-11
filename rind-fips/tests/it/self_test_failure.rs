@@ -231,4 +231,6 @@ fn a_forked_child_wipes_its_parents_drbgs() {
 fn an_unknown_name_breaks_nothing() {
     let (status, stderr) = run("trigger_self_test", "sha");
     assert!(status.success(), "{stderr}");
+    // The child ran the trigger, rather than filtering it out.
+    assert!(stderr.contains("trigger done"), "{stderr}");
 }

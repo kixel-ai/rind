@@ -56,6 +56,11 @@ fn copy(name: &str, offset: Option<usize>) -> PathBuf {
 fn an_unchanged_copy_loads() {
     let output = run_with(&copy("unchanged", None));
     assert!(output.status.success(), "{output:?}");
+    // The child ran `loads`, rather than filtering it out.
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+        "{output:?}"
+    );
 }
 
 /// Each case flips a byte that nothing before the integrity test reads.
