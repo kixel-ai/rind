@@ -8,12 +8,12 @@ Non-goals: splitting `rind-low` into four crates (`rind-core` + 3 `rind-asm-*`),
 
 ## Plan
 
-Settled 2026-12-10 (maintainer, `/quest-plan` review): ✅ adopt the tiebreaker's simpler split: land the six cheaper quests first, re-measure `rind --lib`, and extract ONE `rind-low` crate instead of four (`rind-core` + 3 `rind-asm-*`) while using [adapter-family-selection](/quest/m0/dev-speed/adapter-family-selection.md) instead of five family crates (rejected: splitting into 9 published crates up front without re-measuring).
+Settled 2026-12-10 (maintainer, `/quest-plan` review): ✅ adopt the tiebreaker's simpler split: land the cheaper quests first, re-measure `rind --lib`, and extract ONE `rind-low` crate instead of four (`rind-core` + 3 `rind-asm-*`) while using [adapter-family-selection](/quest/m0/dev-speed/adapter-family-selection.md) instead of five family crates (rejected: splitting into 9 published crates up front without re-measuring).
 
 Measured baseline (2026-12-10):
 - `low/x86_64` (350,057 LOC), `low/aarch64` (188,518 LOC), `low/arm` (3,013 LOC), `low/generic` (14,946 LOC), and `low/portable` (1,898 LOC) make up **83% of `rind/src/`**.
 - `rind --lib` currently spends **5.62s wall / 13.02s CPU / 1.10 GiB peak RSS** on every edit to `mid/` or `high/`.
-- The `vg_*_table.rs` byte-string tables (~143k lines, 5.4 MB) are not part of that cost: a crate holding only x86_64's copy compiles in ~20-50 ms and ~5 MB RSS, `include_bytes!` moved `rind --lib` peak RSS under 1%, and `rustfmt` skips them via `#[rustfmt::skip] mod`. `macro_expand_crate`'s +457 MB comes from the rest of `low`.
+- The `vg_*_table.rs` byte-string tables (~143k lines, 5.4 MB) are not part of that cost: a crate holding only x86_64's copy compiles in ~20-50 ms and ~5 MB RSS, `include_bytes!` moved `rind --lib` peak RSS under 1% (its CPU delta was within a loaded host's noise), and `rustfmt` skips them via `#[rustfmt::skip] mod` (re-measured 2026-12-10 in [#1771](https://github.com/kixel-ai/rind/pull/1771)). `-Z time-passes` reports `macro_expand_crate`'s +457 MB (MB as rustc prints it), which comes from the rest of `low`.
 
 Implementation guidance:
 1. **Re-measure first (gate):** after all five required non-split quests land, measure `rind --lib` incremental edit wall time, CPU time, and peak RSS (`clippy-driver`, `test-fast`). Record the baseline in the PR; if `rind --lib` is already <= ~2s / <= ~0.4 GiB without splitting, report the numbers and confirm with the maintainer whether to skip (if skipped, delete [publish-internal-crates](/quest/m0/dev-speed/publish-internal-crates.md) via `quest rm` in the same closing PR so no orphaned publish wait remains).
