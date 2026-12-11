@@ -23,8 +23,10 @@ ek D`, that its key holds the key pair `(ek, D)`; `EkHolds ek E`, that its
 encapsulation key holds `E`; `CtHolds c C`, that its ciphertext holds `C`; and
 the `*Holds` definitions below, what each operation returns. The contracts
 that depend on their input, key generation's, parsing's, and encapsulation's,
-are taken only at the inputs X-Wing passes, with companion `*_div` theorems
-that propagate divergence when ML-KEM's `SampleNTT` does not finish.
+are taken only at the inputs X-Wing passes. Key generation and parsing have
+companion `*_div` theorems that propagate divergence when ML-KEM's `SampleNTT`
+does not finish; encapsulation's contract (`EncapsHolds`) is a terminating
+triple, which `Rind.Aarch64.XWingNoSha3` discharges from its key invariant.
 
 X25519 is `cpuX25519 o` and, of the base point, `cpuX25519Base o`, the
 X25519 the CPU runs where `CurveIfma o`, and the peer-share ladder needs

@@ -18,9 +18,12 @@ the FIPS module's ACVP build tests, accepts exactly when `Decaps.KeyCheck`
 does (`from_bytes_mitigated_fips`). The key either returns holds `dk`'s fields
 and its encapsulation key's decoded form, so `decaps_mitigated` on it is
 Algorithm 21's `ML-KEM.Decaps` (`decaps_parsed_fips`). Both parse functions
-check `H(ek)` before sampling the matrix, returning `None` on a bad hash
-unconditionally, returning the decoded key when `SampleNTT` finishes on every
-matrix input, and diverging without failing or panicking otherwise.
+refuse a bad `H(ek)` before sampling the matrix, unconditionally:
+`from_bytes_mitigated` returns `None`, and `parse_mitigated` returns
+`Err(MismatchedPublicKey)`, after its modulus checks, which return
+`Err(MlKemModulus)` first. Both return the decoded key when `SampleNTT`
+finishes on every matrix input, and diverge without failing or panicking
+otherwise.
 
 `DecapKey::decode` also serves key generation and decapsulation where
 pyca/verified-garbage's run, which is for ML-KEM-768 on x86_64 with AVX-512:

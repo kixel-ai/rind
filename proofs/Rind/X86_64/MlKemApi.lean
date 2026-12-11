@@ -28,11 +28,13 @@ decoded form either: `decapsulate` runs VG's decapsulation on its encoding. `Enc
 `Message::encapsulate` are FIPS 203's encapsulation key check and
 `ML-KEM.Encaps_internal`; a key `EncapsulationKey::new` parsed with VG's
 check holds neither its hash nor its decoded form, since VG's encapsulation
-hashes the key itself. Each theorem over rind's own arithmetic holds without assuming `SampleNTT`
-finishes: it refuses invalid inputs before sampling, returns FIPS 203's result
-when `SampleNTT` finishes on each matrix input, and diverges without failing or
-panicking otherwise. Only verified-garbage's fallback branches still assume
-`Halts`. The entry guards need `Runs`, SHA-3 `RunsSha3`, and `public_key`'s
+hashes the key itself. Each theorem refuses invalid inputs before sampling
+unconditionally. Its success half returns FIPS 203's result given that
+`SampleNTT` finishes on each matrix input (`Halts`), which a caller supplies
+even where VG's routine returns without sampling, since the statement does not
+split on which routine ran. Its divergence half shows that over rind's own
+arithmetic the operation otherwise diverges without failing or panicking, so
+only verified-garbage's fallback branches leave `Halts` assumed. The entry guards need `Runs`, SHA-3 `RunsSha3`, and `public_key`'s
 check for VG's encapsulation `VgEncapsChecks`; each, like `Simd` and
 `VgKeyPairChecks`, reads only the CPU.
 -/
@@ -460,7 +462,10 @@ theorem to_seed_spec (h : Runs) (ps : ParameterSet) (sk : high.kem.Decapsulation
 /-! ## Decapsulation -/
 
 /-- `DecapsulationKey::decapsulate` of a key holding `D` is Algorithm 21's
-`ML-KEM.Decaps(D, c)` for every ciphertext `c`, implicit rejection included. -/
+`ML-KEM.Decaps(D, c)` for every ciphertext `c`, implicit rejection included;
+where neither the key nor its public key holds the decoded form and rind's
+arithmetic decodes `D`, it diverges without failing or panicking unless
+`SampleNTT` finishes on each matrix input. -/
 theorem decapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (sk : high.kem.DecapsulationKey (alg ps))
     (hkc : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → VgKeyPairChecks ps)

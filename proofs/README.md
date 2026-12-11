@@ -2871,9 +2871,11 @@ CPUs with the SHA-3 instructions, the two compose VG's contracts in
 FIPS 203 spec SymCrypt's at ML-KEM-768 (`ekCheck_eq`, `encapsInternal_eq`),
 and encapsulation falls back to rind's arithmetic where VG's `SampleNTT`
 reaches its bound; elsewhere they run rind's (`parse_rind_fips`). Over rind's
-own arithmetic, `parse_mitigated` checks the modulus before sampling and returns
-exactly when `SampleNTT` finishes on every matrix input (diverging without
-failing or panicking otherwise); only VG's fallback branch still assumes `Halts`.
+own arithmetic, `parse_mitigated` refuses a key failing the modulus check
+before sampling, whether or not `SampleNTT` would finish, and returns a key
+passing it exactly when `SampleNTT` finishes on every matrix input (diverging
+without failing or panicking otherwise); only VG's fallback branch still
+assumes `Halts`.
 
 `Rind/X86_64/MlKemDecapKey.lean` covers a decapsulation key from outside
 rind, FIPS 203's encoding `dk`: `MlKemDecapKey.parse_mitigated_fips` states
@@ -2999,8 +3001,9 @@ rejection and small-order X25519 shares. Key generation, seed import, and
 public-key parsing refuse invalid inputs and failed random draws before
 sampling, return the draft's result when all nine FIPS 203 `SampleNTT` calls
 finish, and diverge without failing or panicking otherwise. The ML-KEM keys' invariants (`EkAs`, `DecapAs`) hold the
-encapsulation key's bytes and `ParseHalts` rather than its decoded form
-(`EkHas`), so the proofs cover a matrix reused or sampled again and
+encapsulation key's bytes (`EkHas`, which states a decoded form only where the
+key holds one) and `ParseHalts`, rather than requiring a decoded form
+(`EkHolds`), so the proofs cover a matrix reused or sampled again and
 encapsulation needs no `Halts` assumption of its own; the linked
 encapsulation theorem thereby states pyca/verified-garbage's encapsulation
 path too and carries `vg_mlkem768_encaps`'s axiom, which this tier never
