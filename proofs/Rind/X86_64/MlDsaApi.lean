@@ -313,15 +313,13 @@ theorem public_key_verify_eq {X SK Sig : Type} {n : Usize}
 /-- `PublicKey::from_bytes`: a key holding `bytes` and `tr = H(bytes, 64)`
 when `bytes` has the parameter set's length, and `WrongLength` otherwise. -/
 theorem from_bytes_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X SK Sig : Type} {n : Usize} (P : mid.mldsa.Params X (Std.Array U8 n) SK Sig)
     (hB : IsBytes P.utilByteArrayPublicKeyInst) (bytes : Slice U8) :
     mid.mldsa.PublicKey.from_bytes P bytes ⦃ r =>
       (bytes.length = n.val → ∃ key, r = .Ok key ∧ key.bytes.val = bytes.val ∧
-        bv key.key.tr.val = pkTr (bv bytes.val)) ∧
+        bv key.key.tr.val = pkTr (bv bytes.val) ∧ ∀ b, rind.reuseCache.Owns key.key.expanded b) ∧
       (bytes.length ≠ n.val → r = .Err (.KeyRejected .WrongLength)) ⦄ := by
-  obtain ⟨c, hc⟩ := hrc
+  obtain ⟨c, hc, hco⟩ := MlDsaVerify.expansion_cache_new
   unfold mid.mldsa.PublicKey.from_bytes
   simp only [utilByteArrayInst_publicKey, hB.zeroed, hB.as_ref, hB.as_mut,
     Array.Insts.CoreConvertAsRefSlice, Array.Insts.CoreConvertAsRefSlice.as_ref,
@@ -348,26 +346,25 @@ theorem from_bytes_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public
     subst s2
     step with tr_spec h hent bytes as ⟨t, ht⟩
     simp only [mid.mldsa.PublicKey.with_tr, mid.mldsa.VerifyingKey.new, hc, bind_ok, WP.spec_ok]
-    refine ⟨fun _ => ⟨_, rfl, ?_, ht⟩, fun h' => absurd hl h'⟩
+    refine ⟨fun _ => ⟨_, rfl, ?_, ht, hco⟩, fun h' => absurd hl h'⟩
     simp [Slice.length] at hl
     simp [hl]
 
 /-- `PublicKey::new`: `from_bytes_spec`'s key, or its error. -/
 theorem new_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
-    (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
     {X SK Sig : Type} {n : Usize} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) SK Sig)
     (hB : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst) (bytes : Slice U8) :
     high.signature.ml_dsa.PublicKey.new P bytes ⦃ r =>
       (bytes.length = n.val → ∃ key : mid.mldsa.PublicKey X (Std.Array U8 n) SK Sig,
-        r = .Ok key ∧ key.bytes.val = bytes.val ∧ bv key.key.tr.val = pkTr (bv bytes.val)) ∧
+        r = .Ok key ∧ key.bytes.val = bytes.val ∧ bv key.key.tr.val = pkTr (bv bytes.val) ∧
+        ∀ b, rind.reuseCache.Owns key.key.expanded b) ∧
       (bytes.length ≠ n.val → r = .Err (.KeyRejected .WrongLength)) ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.new
-  step with from_bytes_spec h hent hrc _ hB bytes as ⟨r, hr1, hr2⟩
+  step with from_bytes_spec h hent _ hB bytes as ⟨r, hr1, hr2⟩
   by_cases hl : bytes.length = n.val
-  · obtain ⟨key, rfl, hk1, hk2⟩ := hr1 hl
+  · obtain ⟨key, rfl, hk1, hk2, hk3⟩ := hr1 hl
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
-    exact ⟨fun _ => ⟨key, rfl, hk1, hk2⟩, fun h' => absurd hl h'⟩
+    exact ⟨fun _ => ⟨key, rfl, hk1, hk2, hk3⟩, fun h' => absurd hl h'⟩
   · rw [hr2 hl]
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, hl]
@@ -383,7 +380,7 @@ theorem verify_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     (hP : Is87 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
     (key : mid.mldsa.PublicKey X (Std.Array U8 2592#usize) SK Sig)
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
-    (hkept : Kept P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
     (hv : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
       verifyInternal mlDsa87 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
@@ -398,7 +395,7 @@ theorem verify_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
     have hvv := hv M' hM'
     rw [← hs] at hmu hvv
-    exact verify_internal_87 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hkept
+    exact verify_internal_87 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
       M' mu hmu sig v hvv
   · rw [hr]
     have hl : key.bytes.to_slice.length = 2592 := by simp
@@ -411,7 +408,7 @@ theorem verify_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     (hP : Is65 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
     (key : mid.mldsa.PublicKey X (Std.Array U8 1952#usize) SK Sig)
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
-    (hkept : Kept P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
     (hv : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
       verifyInternal mlDsa65 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
@@ -426,7 +423,7 @@ theorem verify_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
     have hvv := hv M' hM'
     rw [← hs] at hmu hvv
-    exact verify_internal_65 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hkept
+    exact verify_internal_65 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
       M' mu hmu sig v hvv
   · rw [hr]
     have hl : key.bytes.to_slice.length = 1952 := by simp
@@ -439,7 +436,7 @@ theorem verify_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     (hP : Is44 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
     (key : mid.mldsa.PublicKey X (Std.Array U8 1312#usize) SK Sig)
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
-    (hkept : Kept P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
     (hv : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
       verifyInternal mlDsa44 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
@@ -454,7 +451,7 @@ theorem verify_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
     have hvv := hv M' hM'
     rw [← hs] at hmu hvv
-    exact verify_internal_44 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hkept
+    exact verify_internal_44 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
       M' mu hmu sig v hvv
   · rw [hr]
     have hl : key.bytes.to_slice.length = 1312 := by simp
@@ -463,7 +460,7 @@ theorem verify_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
 /-! ## Verification, without termination
 
 `verify_44` through `verify_87` assume bounds within which `ExpandA` and
-`SampleInBall` finish. Those below assume none, given the cache's `KeptDiv`:
+`SampleInBall` finish. Those below assume none:
 whenever `PublicKey::verify` returns, it refused a context over 255 bytes, or
 returns `ML-DSA.Verify_internal`'s verdict on the formatted message within some
 bounds, or refused before sampling a signature of the wrong length or one
@@ -514,7 +511,7 @@ theorem verify_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     (hP : Is87 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
     (key : mid.mldsa.PublicKey X (Std.Array U8 2592#usize) SK Sig)
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
-    (hkd : KeptDiv P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       (ctx.length ≤ 255 → ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧
         VerifyReturns (fun b => verifyInternal mlDsa87 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 4627)
@@ -526,7 +523,7 @@ theorem verify_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
   have hl : key.bytes.to_slice.length = 2592 := by simp
   refine verifying_key_verify_returns h hent _ hI.verify key.key key.bytes.to_slice ctx msg sig _
     fun mu M' hM' hmu => WP.dspec_mono (verify_internal_87_returns havx h hmcdt P.midmldsaParamsInst hP
-      key.bytes.to_slice key.key.expanded hkd M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
+      key.bytes.to_slice key.key.expanded hown M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
   rw [hs] at hr
   exact VerifyReturns.of_iff (by rw [hl]; simp) hr
 
@@ -537,7 +534,7 @@ theorem verify_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     (hP : Is65 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
     (key : mid.mldsa.PublicKey X (Std.Array U8 1952#usize) SK Sig)
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
-    (hkd : KeptDiv P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       (ctx.length ≤ 255 → ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧
         VerifyReturns (fun b => verifyInternal mlDsa65 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 3309)
@@ -549,7 +546,7 @@ theorem verify_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
   have hl : key.bytes.to_slice.length = 1952 := by simp
   refine verifying_key_verify_returns h hent _ hI.verify key.key key.bytes.to_slice ctx msg sig _
     fun mu M' hM' hmu => WP.dspec_mono (verify_internal_65_returns havx h hmcdt P.midmldsaParamsInst hP
-      key.bytes.to_slice key.key.expanded hkd M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
+      key.bytes.to_slice key.key.expanded hown M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
   rw [hs] at hr
   exact VerifyReturns.of_iff (by rw [hl]; simp) hr
 
@@ -560,7 +557,7 @@ theorem verify_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     (hP : Is44 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
     (key : mid.mldsa.PublicKey X (Std.Array U8 1312#usize) SK Sig)
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
-    (hkd : KeptDiv P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       (ctx.length ≤ 255 → ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧
         VerifyReturns (fun b => verifyInternal mlDsa44 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 2420)
@@ -572,7 +569,7 @@ theorem verify_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
   have hl : key.bytes.to_slice.length = 1312 := by simp
   refine verifying_key_verify_returns h hent _ hI.verify key.key key.bytes.to_slice ctx msg sig _
     fun mu M' hM' hmu => WP.dspec_mono (verify_internal_44_returns havx h hmcdt P.midmldsaParamsInst hP
-      key.bytes.to_slice key.key.expanded hkd M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
+      key.bytes.to_slice key.key.expanded hown M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
   rw [hs] at hr
   exact VerifyReturns.of_iff (by rw [hl]; simp) hr
 

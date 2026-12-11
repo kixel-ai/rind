@@ -171,11 +171,10 @@ module structure '^(rind/(src/|Cargo\.toml$)|admin/structure$)' \
 # change. See UPSTREAM.md, "release-plz misses lockfile-only library updates".
 module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' \
     tools='cargo git python3 tar yq' check
-# admin/build-cost builds these against rind's public API, and
-# admin/binary-size reports what the diff does to rind's size in each, which
-# any change to rind's code or the toolchain can move, passing whatever it is.
-module fixtures '^(rind/(src/|Cargo\.toml$|build\.rs$)|rind-rustls/(src/|Cargo\.toml$|build\.rs$)|Cargo\.toml$|flake\.(nix|lock)$|admin/build-cost-fixtures/(rind|rustls)/|admin/binary-size(-[a-z]+\.lock)?$)' \
-    tools='cargo git nm python3' pr
+# admin/build-cost builds these against rind's public API, so a rename there
+# breaks them; the nightly run checks they still compile.
+module fixtures '^(rind/(src/|Cargo\.toml$|build\.rs$)|rind-rustls/(src/|Cargo\.toml$|build\.rs$)|Cargo\.toml$|flake\.(nix|lock)$|admin/build-cost-fixtures/(rind|rustls)/)' \
+    tools='cargo'
 # Advisories, licenses, and sources move with any manifest or the policy.
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
     tools='cargo-deny' check
@@ -442,10 +441,52 @@ names() {
     return 1
 }
 
-rs_packages() {
+# Whether the diff can change the FIPS module or what rind compiles under
+# its cfg: the FIPS crates, rind's build script and FIPS modules, or a rind
+# source file mentioning `rind_fips` before or after the diff (a deleted one
+# counts, as what it held is gone).
+fips_touched() {
+    local path
+    grep -qE '^(rind-(fips|acvp)/|rind/build\.rs$|rind/src/fips)' "$changed" && return 0
+    while IFS= read -r path; do
+        [[ -f "$path" ]] || return 0
+        grep -q rind_fips "$path" && return 0
+        git grep -q rind_fips "$merge_base" -- "$path" && return 0
+    done < <(grep '^rind/src/' "$changed")
+    return 1
+}
+
+rs_select() {
     local select=()
     [[ "$action" == ci ]] || select=(--no-dependents-on-low)
     sh/select.sh "$changed" "$all" "${select[@]}"
+}
+
+# Whether the local loop or the merge queue leaves out rind-fips, which the
+# diff selects without touching FIPS code: its tests, and the module build
+# they take, give way to a check of the module's code under its cfg. ci, and
+# check.yml's nightly `--all`, run them.
+fips_dropped() {
+    local selected
+    [[ -z "$extended" ]] || return 1
+    mapfile -t selected < <(rs_select)
+    [[ " ${selected[*]} " == *" -p rind-fips "* ]] && ! fips_touched
+}
+
+rs_packages() {
+    local packages i
+    mapfile -t packages < <(rs_select)
+    if fips_dropped; then
+        for ((i = 0; i < ${#packages[@]}; i++)); do
+            if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind-fips ]]; then
+                i=$((i + 1))
+            else
+                printf '%s\n' "${packages[i]}"
+            fi
+        done
+    elif ((${#packages[@]})); then
+        printf '%s\n' "${packages[@]}"
+    fi
 }
 
 rs_scope() {
@@ -571,14 +612,23 @@ step() {
             # changes, since rind-acvp's answers come from rind's services;
             # the local loop and the merge queue only under `--all` or when
             # the FIPS crates themselves change, not for an edit to this
-            # script alone.
-            local fips=
+            # script alone, checking only the module's code when
+            # `fips_dropped` left out rind-fips's tests.
+            local fips='' fips_host=''
             if [[ -n "$extended" ]]; then
                 if names rind-fips "${packages[@]}" || names rind-acvp "${packages[@]}"; then fips=1; fi
             elif [[ "$base" == --all ]] || grep -qE '^rind-(fips|acvp)/' "$changed"; then
                 fips=1
             fi
-            if [[ -n "$fips" && "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]; then
+            [[ ! "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]] || fips_host=1
+            # A scoped run, which changes no public signature, leaves out
+            # rind's dependents, rind-fips among them, with no check in their
+            # place.
+            if [[ -n "$fips_host" && -z "$fips" && -z "$filter" ]] && fips_dropped; then
+                RUSTFLAGS='--cfg rind_fips --cfg rind_cpu_disable' run cargo clippy -p rind-fips-module \
+                    --locked --target-dir target/fips-module -- --deny warnings
+            fi
+            if [[ -n "$fips" && -n "$fips_host" ]]; then
                 for features in '' acvp; do
                     RUSTFLAGS='--cfg rind_fips --cfg rind_cpu_disable' run cargo clippy -p rind-fips-module \
                         --features "$features" --locked --target-dir target/fips-module -- --deny warnings
@@ -875,9 +925,10 @@ step() {
             run python3 admin/bench-report render --check
             ;;
         # Each fixture is its own workspace and resolves its own lockfile.
-        # `--all` has no base to compare with.
+        # The rustls one picks its provider by feature, with none by default.
         check:fixtures)
-            if [[ -z "${merge_base:-}" ]]; then run admin/binary-size; else run admin/binary-size --base "$merge_base"; fi
+            run cargo check --manifest-path admin/build-cost-fixtures/rind/Cargo.toml --target-dir target
+            run cargo check --manifest-path admin/build-cost-fixtures/rustls/Cargo.toml --features rind --target-dir target
             ;;
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;

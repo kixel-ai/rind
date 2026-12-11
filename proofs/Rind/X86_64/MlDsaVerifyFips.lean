@@ -178,7 +178,7 @@ theorem verify_mu_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
     (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hKv : K.val ≤ 8) (hKW : K.val * W1P.val ≤ 1024)
     (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 256) (hOv : OM.val ≤ 100)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkept : Kept P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
+    (hown : Owned P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
     (hv : verifyMu p b (bv pk.val) (bv mu.val) (bv sig.val) = some v ∨ ((sig.length ≠ p.sigLen ∨ ¬SigShapeOk p (bv sig.val)) ∧ v = false)) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       r = if pk.length = p.pkLen ∧ sig.length = p.sigLen ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
@@ -211,7 +211,7 @@ theorem verify_mu_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
   swap
   · apply WP.spec_mono (verify_internal_spec havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits p.γ₂ Bw
       hK hL hZ hCT hO hW1P hG2 hT hG hB hbits hbv hZP hGv hBv hpγ2 hγv' hLv hKv hKW hCTv hTv hOv
-      pk expanded hkept mu sig p b hpk hpl [] (Vector.replicate 256 0)
+      pk expanded hown mu sig p b hpk hpl [] (Vector.replicate 256 0)
       (fun hl hz hok => (hns.resolve_left (fun hne => hne (hl.trans hsigLen.symm)) ((hshape hl).2 ⟨hz, hok⟩)).elim))
     intro r hr
     rw [ite_eq_right (by simp)]
@@ -235,7 +235,7 @@ theorem verify_mu_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
     have hno := hint_none _ _ _ hhint
     apply WP.spec_mono (verify_internal_spec havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits p.γ₂ Bw
       hK hL hZ hCT hO hW1P hG2 hT hG hB hbits hbv hZP hGv hBv hpγ2 hγv' hLv hKv hKW hCTv hTv hOv
-      pk expanded hkept mu sig p b hpk hpl [] (Vector.replicate 256 0)
+      pk expanded hown mu sig p b hpk hpl [] (Vector.replicate 256 0)
       (fun hl _ hok => absurd (by rw [hy hl]; exact hok) hno))
     intro r hr
     rw [ite_eq_right (by simp)]
@@ -267,7 +267,7 @@ theorem verify_mu_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
       rw [← hv, Bool.and_eq_true, decide_eq_true_iff, beq_iff_eq, zNorm_iff _ _ _ _ _ _ (by omega) hb, hN]
     apply WP.spec_mono (verify_internal_spec havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits p.γ₂ Bw
       hK hL hZ hCT hO hW1P hG2 hT hG hB hbits hbv hZP hGv hBv hpγ2 hγv' hLv hKv hKW hCTv hTv hOv
-      pk expanded hkept mu sig p b hpk hpl Ahat c (fun _ _ _ => ⟨hA, hc⟩))
+      pk expanded hown mu sig p b hpk hpl Ahat c (fun _ _ _ => ⟨hA, hc⟩))
     intro r hr
     by_cases hl : pk.length = 32 + 320 * K.val ∧ sig.length = CT.val + L.val * ZP.val + OM.val + K.val
     · obtain ⟨hpl', hsl'⟩ := hl
@@ -285,7 +285,7 @@ theorem verify_mu_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
 /-! ## Without termination
 
 The theorems above assume bounds within which `ExpandA` and `SampleInBall`
-finish. Those below assume none (`KeptDiv`): whenever `verify_internal`
+finish. Those below assume none: whenever `verify_internal`
 returns, it returns `verifyMu`'s verdict within some bounds, or it refused
 before sampling a signature of the wrong length or one failing `SigShapeOk`,
 which `verifyMu` rejects within every bound it finishes in. -/
@@ -403,8 +403,8 @@ theorem verifyMu_cases (K L ZP CT OM TAU : Usize) (G B : I32) (bits : U32)
     rw [← hv, Bool.and_eq_true, decide_eq_true_iff, beq_iff_eq, zNorm_iff _ _ _ _ _ _ (by omega) hb, hN]
 
 /-- `verify_internal`, whenever it returns, against `verifyMu`
-(`VerifyReturns`), for a parameter set whose constants `P` holds, given only
-`KeptDiv`. -/
+(`VerifyReturns`), for a parameter set whose constants `P` holds, assuming no
+bounds. -/
 theorem verify_mu_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32)
@@ -420,7 +420,7 @@ theorem verify_mu_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hKv : K.val ≤ 8) (hKW : K.val * W1P.val ≤ 1024)
     (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 256) (hOv : OM.val ≤ 100)
     (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkd : KeptDiv P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) :
+    (hown : Owned P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       VerifyReturns (fun b => verifyMu p b (bv pk.val) (bv mu.val) (bv sig.val))
         (pk.length = p.pkLen ∧ sig.length = p.sigLen) (SigShapeOk p (bv sig.val)) r ⦄div := by
@@ -443,7 +443,7 @@ theorem verify_mu_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     b pk mu sig
   refine WP.dspec_mono (verify_internal_returns havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits p.γ₂ Bw
     hK hL hZ hCT hO hW1P hG2 hT hG hB hbits hbv hZP hGv hBv hpγ2 hγv' hLv hKv hKW hCTv hTv hOv
-    pk expanded hkd mu sig p hpk hpl) fun r ⟨hno, hyes⟩ => ?_
+    pk expanded hown mu sig p hpk hpl) fun r ⟨hno, hyes⟩ => ?_
   rw [hpkLen, hsigLen]
   by_cases hc : Checks pk sig K.val L.val ZP.val CT.val OM.val bits.val (G.val - B.val)
   · obtain ⟨hpl', hsl', hzn, hok⟩ := hc
@@ -575,7 +575,7 @@ theorem verify_set_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
     (hKW : K.val * (if G2.val = 95232 then 192 else 128) ≤ 1024) (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 64)
     (hOv : OM.val ≤ 100) (hE : 0 ≤ ETA.val ∧ ETA.val ≤ 4) (hβ : (TAU.val : ℤ) * ETA.val < 2 ^ bits.val)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkept : Kept P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
+    (hown : Owned P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
     (hv : verifyMu p b (bv pk.val) (bv mu.val) (bv sig.val) = some v ∨
       ((sig.length ≠ p.sigLen ∨ ¬SigShapeOk p (bv sig.val)) ∧ v = false)) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
@@ -602,56 +602,56 @@ theorem verify_set_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
   exact verify_mu_fips havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
     hP.CTILDE_LEN hP.OMEGA (hP.W1_PACKED.trans hWd) hP.GAMMA2 hP.TAU (hP.GAMMA1.trans hGd)
     (hP.BETA.trans hBd) hP.GAMMA1_BITS p hpk hpl hpτ hpω hpct hpγ1 hpγ2 hpβ hbv hZv hGv hB0 hγv hLv hKv
-    hKW' hCTv (by omega) hOv b pk expanded hkept mu sig v hv
+    hKW' hCTv (by omega) hOv b pk expanded hown mu sig v hv
 
 /-- ML-DSA-44's `verify_internal` is FIPS 204's `ML-DSA.Verify_internal` from
 `μ` on, with the lengths `ML-DSA.Verify` expects. -/
 theorem verify_mu_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkept : Kept P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
+    (hown : Owned P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
     (hv : verifyMu mlDsa44 b (bv pk.val) (bv mu.val) (bv sig.val) = some v ∨
       ((sig.length ≠ 2420 ∨ ¬SigShapeOk mlDsa44 (bv sig.val)) ∧ v = false)) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       r = if pk.length = 1312 ∧ sig.length = 2420 ∧ v = true then .Ok () else .Err .BadSignature ⦄ :=
   verify_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
     mlDsa44 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) b pk expanded hkept mu sig v hv
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) b pk expanded hown mu sig v hv
 
 /-- ML-DSA-65's `verify_internal` is FIPS 204's `ML-DSA.Verify_internal` from
 `μ` on, with the lengths `ML-DSA.Verify` expects. -/
 theorem verify_mu_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkept : Kept P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
+    (hown : Owned P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
     (hv : verifyMu mlDsa65 b (bv pk.val) (bv mu.val) (bv sig.val) = some v ∨
       ((sig.length ≠ 3309 ∨ ¬SigShapeOk mlDsa65 (bv sig.val)) ∧ v = false)) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       r = if pk.length = 1952 ∧ sig.length = 3309 ∧ v = true then .Ok () else .Err .BadSignature ⦄ :=
   verify_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa65 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) b pk expanded hkept mu sig v hv
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) b pk expanded hown mu sig v hv
 
 /-- ML-DSA-87's `verify_internal` is FIPS 204's `ML-DSA.Verify_internal` from
 `μ` on, with the lengths `ML-DSA.Verify` expects. -/
 theorem verify_mu_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkept : Kept P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
+    (hown : Owned P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
     (hv : verifyMu mlDsa87 b (bv pk.val) (bv mu.val) (bv sig.val) = some v ∨
       ((sig.length ≠ 4627 ∨ ¬SigShapeOk mlDsa87 (bv sig.val)) ∧ v = false)) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       r = if pk.length = 2592 ∧ sig.length = 4627 ∧ v = true then .Ok () else .Err .BadSignature ⦄ :=
   verify_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa87 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) b pk expanded hkept mu sig v hv
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) b pk expanded hown mu sig v hv
 
 /-- ML-DSA-87's `verify_internal`, given `μ = H(BytesToBits(tr) ‖ M′, 64)`, is
 FIPS 204's `ML-DSA.Verify_internal(pk, M′, σ)` (Algorithm 8). -/
 theorem verify_internal_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkept : Kept P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
+    (hown : Owned P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
     (hmu : bv mu.val = messageRep (pkTr (bv pk.val)) M') (sig : Slice U8) (v : Bool)
     (hv : verifyInternal mlDsa87 b (bv pk.val) M' (bv sig.val) = some v ∨
       ((sig.length ≠ 4627 ∨ ¬SigShapeOk mlDsa87 (bv sig.val)) ∧ v = false)) :
@@ -659,13 +659,13 @@ theorem verify_internal_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
       r = if pk.length = 2592 ∧ sig.length = 4627 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold verifyInternal at hv
   rw [← hmu] at hv
-  exact verify_mu_87 havx h hmcdt P hP b pk expanded hkept mu sig v hv
+  exact verify_mu_87 havx h hmcdt P hP b pk expanded hown mu sig v hv
 
 /-- ML-DSA-65's, as `verify_internal_87`. -/
 theorem verify_internal_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkept : Kept P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
+    (hown : Owned P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
     (hmu : bv mu.val = messageRep (pkTr (bv pk.val)) M') (sig : Slice U8) (v : Bool)
     (hv : verifyInternal mlDsa65 b (bv pk.val) M' (bv sig.val) = some v ∨
       ((sig.length ≠ 3309 ∨ ¬SigShapeOk mlDsa65 (bv sig.val)) ∧ v = false)) :
@@ -673,13 +673,13 @@ theorem verify_internal_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
       r = if pk.length = 1952 ∧ sig.length = 3309 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold verifyInternal at hv
   rw [← hmu] at hv
-  exact verify_mu_65 havx h hmcdt P hP b pk expanded hkept mu sig v hv
+  exact verify_mu_65 havx h hmcdt P hP b pk expanded hown mu sig v hv
 
 /-- ML-DSA-44's, as `verify_internal_87`. -/
 theorem verify_internal_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkept : Kept P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
+    (hown : Owned P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
     (hmu : bv mu.val = messageRep (pkTr (bv pk.val)) M') (sig : Slice U8) (v : Bool)
     (hv : verifyInternal mlDsa44 b (bv pk.val) M' (bv sig.val) = some v ∨
       ((sig.length ≠ 2420 ∨ ¬SigShapeOk mlDsa44 (bv sig.val)) ∧ v = false)) :
@@ -687,7 +687,7 @@ theorem verify_internal_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
       r = if pk.length = 1312 ∧ sig.length = 2420 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold verifyInternal at hv
   rw [← hmu] at hv
-  exact verify_mu_44 havx h hmcdt P hP b pk expanded hkept mu sig v hv
+  exact verify_mu_44 havx h hmcdt P hP b pk expanded hown mu sig v hv
 
 /-- `verify_mu_returns` from a parameter set's constants. -/
 theorem verify_set_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
@@ -702,7 +702,7 @@ theorem verify_set_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
     (hKW : K.val * (if G2.val = 95232 then 192 else 128) ≤ 1024) (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 64)
     (hOv : OM.val ≤ 100) (hE : 0 ≤ ETA.val ∧ ETA.val ≤ 4) (hβ : (TAU.val : ℤ) * ETA.val < 2 ^ bits.val)
     (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkd : KeptDiv P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) :
+    (hown : Owned P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       VerifyReturns (fun b => verifyMu p b (bv pk.val) (bv mu.val) (bv sig.val))
         (pk.length = p.pkLen ∧ sig.length = p.sigLen) (SigShapeOk p (bv sig.val)) r ⦄div := by
@@ -728,7 +728,7 @@ theorem verify_set_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
   exact verify_mu_returns havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
     hP.CTILDE_LEN hP.OMEGA (hP.W1_PACKED.trans hWd) hP.GAMMA2 hP.TAU (hP.GAMMA1.trans hGd)
     (hP.BETA.trans hBd) hP.GAMMA1_BITS p hpk hpl hpτ hpω hpct hpγ1 hpγ2 hpβ hbv hZv hGv hB0 hγv hLv hKv
-    hKW' hCTv (by omega) hOv pk expanded hkd mu sig
+    hKW' hCTv (by omega) hOv pk expanded hown mu sig
 
 /-- Whenever ML-DSA-87's `verify_internal`, given
 `μ = H(BytesToBits(tr) ‖ M′, 64)`, returns, it returns FIPS 204's
@@ -741,7 +741,7 @@ theorem verify_internal_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkd : KeptDiv P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
+    (hown : Owned P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
     (hmu : bv mu.val = messageRep (pkTr (bv pk.val)) M') (sig : Slice U8) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       VerifyReturns (fun b => verifyInternal mlDsa87 b (bv pk.val) M' (bv sig.val))
@@ -753,14 +753,14 @@ theorem verify_internal_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
   rw [e]
   exact verify_set_returns havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa87 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) pk expanded hkd mu sig
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) pk expanded hown mu sig
 
 /-- ML-DSA-65's, as `verify_internal_87_returns`. -/
 theorem verify_internal_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkd : KeptDiv P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
+    (hown : Owned P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
     (hmu : bv mu.val = messageRep (pkTr (bv pk.val)) M') (sig : Slice U8) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       VerifyReturns (fun b => verifyInternal mlDsa65 b (bv pk.val) M' (bv sig.val))
@@ -772,14 +772,14 @@ theorem verify_internal_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
   rw [e]
   exact verify_set_returns havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa65 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) pk expanded hkd mu sig
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) pk expanded hown mu sig
 
 /-- ML-DSA-44's, as `verify_internal_87_returns`. -/
 theorem verify_internal_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkd : KeptDiv P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
+    (hown : Owned P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
     (hmu : bv mu.val = messageRep (pkTr (bv pk.val)) M') (sig : Slice U8) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       VerifyReturns (fun b => verifyInternal mlDsa44 b (bv pk.val) M' (bv sig.val))
@@ -791,7 +791,7 @@ theorem verify_internal_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
   rw [e]
   exact verify_set_returns havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
     mlDsa44 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) pk expanded hkd mu sig
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) pk expanded hown mu sig
 
 end MlDsaVerifyFips
 

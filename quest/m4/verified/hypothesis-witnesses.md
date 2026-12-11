@@ -16,5 +16,4 @@ Why (maintainer, 2026-11-29, from ["Lies, damned lies, and proofs"](https://less
 
 ## Related
 
-- [ReuseCache has a quote-checked hand model](/quest/m1/tls-pq-proofs/reuse-cache-model.md) - deletes `Cached` and ML-DSA's `Kept` and `KeptDiv`, and their entries in the outside-facts lists go with them
 - [Every hand model of untranslated Rust is retired](/quest/m4/verified/aeneas-fn-pointers.md) - deletes `Held`, `Drbg`, and part of `Runs`, and their entries in the outside-facts lists go with them

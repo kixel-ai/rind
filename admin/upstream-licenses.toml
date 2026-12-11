@@ -37,7 +37,11 @@ copyright = [
   "Copyright (c) The mldsa-native project authors",
   "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
 ]
-files = ["proofs/hol-light/aarch64/mldsa_pointwise_acc_l[457].ml"]
+files = [
+  "proofs/hol-light/aarch64/mldsa_pointwise_acc_l[457].ml",
+  "proofs/hol-light/aarch64/mldsa_pointwise_acc_lib.ml",
+  "proofs/hol-light/common/mldsa_pointwise_acc.ml",
+]
 
 [[source]]
 # arm/aws_lc/aesv8-armx.s, generated from aesv8-armx.pl.
@@ -142,6 +146,7 @@ copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 files = [
   "proofs/hol-light/x86_64/mldsa_pointwise.ml",
   "proofs/hol-light/x86_64/mldsa_pointwise_acc_l[457].ml",
+  "proofs/hol-light/x86_64/mldsa_pointwise_acc_lib.ml",
 ]
 
 [[source]]
