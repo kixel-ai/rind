@@ -971,10 +971,9 @@
             # Lean toolchain that `proofs/lean-toolchain` names, whose bundled
             # `leantar` reads Mathlib's cache, which nixpkgs' Lean could not.
             # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
-            # `RIND_NANODA_BIN` is this fork's `nanoda_bin`: the toolchain's
-            # copy is 0.4.17, and `admin/external-kernels` refuses it.
-            # `RIND_CON_RON_BIN` is the `con-ron` fork's binary, which
-            # `admin/external-kernels` runs in place of the toolchain's.
+            # `RIND_NANODA_BIN` and `RIND_CON_RON_BIN` are rind's forks of
+            # `nanoda_bin` and `con-ron`, which `admin/external-kernels` runs in
+            # place of the toolchain's copies and requires.
             # On macOS it translates and builds the Lean proofs but runs no
             # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
             # tools there, since it uses their `sed -i`, `realpath -e`, and

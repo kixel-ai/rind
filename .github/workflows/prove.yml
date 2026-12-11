@@ -58,6 +58,7 @@ on:
       - admin/assembly-wrapper-bindings
       - admin/lean-modules
       - admin/kernel-replay.lean
+      - admin/external-kernels
       - admin/prove-fork-dependents
       - admin/prove-fork-dependents-test
       - admin/prove-bytes

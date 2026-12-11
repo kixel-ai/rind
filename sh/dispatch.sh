@@ -862,6 +862,7 @@ step() {
             run python3 admin/ledger check
             run python3 admin/proof-quotes-test
             run python3 admin/prove-fork-dependents-test
+            run python3 admin/external-kernels-test
             ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:compat)

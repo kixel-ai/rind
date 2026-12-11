@@ -5,14 +5,15 @@
 #   admin/external-kernels <dir>
 #
 # Re-checks the declarations `admin/kernel-replay.lean --roots=<dir>` wrote
-# for each group of modules it replays through two external kernels, as the
-# quest `quest/m2/confidence/external-lean-kernels.md` describes.
-# `nanoda_bin` is rind's fork in `thirdparty/nanoda` (0.4.33), not the
-# toolchain's 0.4.17: that one gives each worker Rust's 2 MiB stack and
-# unfolds proofs of different propositions. `con-ron`, a kernel in Rust
-# verified with Aeneas, is rind's fork in `thirdparty/con-ron` (upstream's
-# master), not the toolchain's: that one predates upstream's 2^62 loop fuel
-# and exhausts its fuel on a rind declaration. rind's fork adds
+# for each group of modules it replays through two external kernels, as
+# `proofs/README.md`'s trust table describes.
+# `nanoda_bin` is rind's fork of nanoda 0.4.33, not the toolchain's 0.4.17:
+# that one gives each worker Rust's 2 MiB stack and unfolds proofs of
+# different propositions. `con-ron`, a kernel in Rust verified with Aeneas,
+# is rind's fork of upstream's master, not the toolchain's: that one predates
+# upstream's 2^62 loop fuel and exhausts its fuel on a rind declaration.
+# UPSTREAM.md, "nanoda" and "con-ron", says where the forks live. rind's
+# con-ron fork adds
 # `--permitted-axioms=FILE`, which installs the axioms FILE names after
 # checking their types, where upstream's declines every axiom beyond Lean's
 # own. For each group it exports the group's roots with `leanexport`, which writes them and every
@@ -37,14 +38,18 @@
 # panics without naming it.
 #
 # Each group's roots export in batches of at most
-# `RIND_PROVE_EXTERNAL_KERNELS_BATCH` (default 2000), and a batch on which a
-# kernel reaches a resource limit splits in two, down to a single root, so
-# the limit names the declaration behind it.
+# `RIND_PROVE_EXTERNAL_KERNELS_BATCH` (default 2000), fewer when their names
+# would not fit one command line, and a batch on which a kernel reaches a
+# resource limit splits in two, down to a single root, so the limit names the
+# declaration behind it. The other kernel still checks that batch whole, and
+# the halves rerun only the kernel that stopped.
 #
 # Each step runs under a memory cap, `RIND_PROVE_EXTERNAL_KERNELS_MEMORY`
-# (default 8G), in its own systemd scope, or under `prlimit --as` where no
-# systemd user manager runs; a step that reaches it, or overflows a stack,
-# fails its group as a resource limit. Each `nanoda_bin` worker gets
+# (default 8G), on the resident set of its whole process group, which a
+# helper samples with `ps` and kills at the cap, the same on Linux and macOS
+# whether or not systemd runs; a host without `fork` or `ps` fails before the
+# first step. A step that reaches the cap, or overflows a stack, fails its
+# group as a resource limit. Each `nanoda_bin` worker gets
 # `RIND_PROVE_EXTERNAL_KERNELS_STACK` bytes of stack (default 64M), twice
 # the fork's own 32 MiB default, instead of the 2 MiB Rust gives a thread
 # when nothing asks. Untouched stack pages are not resident, so the
@@ -52,16 +57,13 @@
 # time and peak resident set on stderr. Exits 0 when every check passes and
 # 1 when one fails.
 #
-# `RIND_NANODA_BIN` and `RIND_CON_RON_BIN` name the forks' binaries. The
-# `prove` dev shell sets them. Without one, this builds its fork, in
-# `thirdparty/nanoda` or `thirdparty/con-ron`, with `cargo +1.98.1`. The
-# toolchain's `nanoda_bin` and `con-ron` are never used: after
-# `lean --print-prefix` this prepends that toolchain's `bin` to `PATH`,
-# which would shadow a fork left on `PATH`.
+# `RIND_NANODA_BIN` and `RIND_CON_RON_BIN` name the forks' binaries, which
+# the `prove` dev shell builds from the revisions `flake.nix` pins and sets;
+# without them this fails. The toolchain's `nanoda_bin` and `con-ron` are
+# never used: after `lean --print-prefix` this prepends that toolchain's
+# `bin` to `PATH`, which would shadow a fork left on `PATH`.
 
 import json, os, pathlib, re, subprocess, sys, tempfile, time
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 STANDARD = {("propext",), ("Classical", "choice"), ("Quot", "sound")}
 
@@ -155,7 +157,7 @@ def parse_size(text, what):
 
 
 def memory_cap():
-    """The cap on each step, as systemd writes it, and in bytes."""
+    """The cap on each step, as written, and in bytes."""
     text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_MEMORY") or "8G"
     return text, parse_size(text, "RIND_PROVE_EXTERNAL_KERNELS_MEMORY")
 
@@ -166,32 +168,57 @@ def stack_size():
     return parse_size(text, "RIND_PROVE_EXTERNAL_KERNELS_STACK")
 
 
-def capper():
-    """The command prefix that caps a step's memory: its own systemd scope,
-    or `prlimit --as` without a systemd user manager."""
-    text, size = memory_cap()
-    scope = ["systemd-run", "--user", "--scope", "--quiet", "-p", f"MemoryMax={text}", "-p", "MemorySwapMax=0"]
+# The resident sets, in KiB, of the processes in each process group, which
+# Linux's procps and macOS's `ps` both print.
+PS = ["ps", "-A", "-o", "pgid=,rss="]
+
+
+def require_cap():
+    """Fails unless this host can run the memory cap: `fork`, which the
+    helper starts each step with, and `PS`, which samples it."""
+    if not hasattr(os, "fork"):
+        raise SystemExit("external-kernels: the memory cap needs fork, which Linux and macOS have and this host lacks")
     try:
-        if subprocess.run([*scope, "true"], capture_output=True).returncode == 0:
-            return scope
-    except FileNotFoundError:
-        pass
-    return ["prlimit", f"--as={size}", "--"]
+        subprocess.run(PS, check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise SystemExit(f"external-kernels: the memory cap needs `{' '.join(PS)}`, which fails here: {e}")
 
 
-CAP = None
-# Runs its arguments and writes their peak resident set in KiB to the file
-# descriptor `EXTERNAL_KERNELS_RSS_FD`, then exits as they did. A process
-# carries the resident set it forked from into its own peak, so the step is
-# forked from this small interpreter, not from the script, whose audit holds
-# hundreds of megabytes.
-PEAK = """
-import os, signal, sys
+# Runs its arguments in a process group of their own, sampling the group's
+# resident set every 0.2 s and killing the whole group once it passes
+# `EXTERNAL_KERNELS_CAP_KIB`. Then it writes the peak resident set in KiB and
+# whether it killed the group to the file descriptor `EXTERNAL_KERNELS_RSS_FD`
+# and exits as they did. A process carries the resident set it forked from
+# into its own peak, so the step is forked from this small interpreter, not
+# from the script, whose audit holds hundreds of megabytes. macOS reports
+# `ru_maxrss` in bytes, Linux in KiB.
+PEAK = f"PS = {PS!r}\n" + """
+import os, signal, subprocess, sys, time
+cap = int(os.environ["EXTERNAL_KERNELS_CAP_KIB"])
 pid = os.fork()
 if pid == 0:
+    os.setpgid(0, 0)
     os.execvp(sys.argv[1], sys.argv[1:])
-_, status, usage = os.wait4(pid, 0)
-os.write(int(os.environ["EXTERNAL_KERNELS_RSS_FD"]), str(usage.ru_maxrss).encode())
+try:
+    os.setpgid(pid, pid)
+except OSError:
+    pass  # The child has set it and exec'd already.
+def resident():
+    rows = subprocess.run(PS, check=True, capture_output=True, text=True).stdout.splitlines()
+    return sum(int(r[1]) for r in map(str.split, rows) if len(r) == 2 and int(r[0]) == pid)
+capped = False
+while True:
+    done, status, usage = os.wait4(pid, os.WNOHANG)
+    if done:
+        break
+    if resident() > cap:
+        capped = True
+        os.killpg(pid, signal.SIGKILL)
+        _, status, usage = os.wait4(pid, 0)
+        break
+    time.sleep(0.2)
+peak = usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
+os.write(int(os.environ["EXTERNAL_KERNELS_RSS_FD"]), f"{peak} {int(capped)}".encode())
 if os.WIFSIGNALED(status):
     sig = os.WTERMSIG(status)
     if sig not in (signal.SIGKILL, signal.SIGSTOP):
@@ -216,52 +243,43 @@ def run(label, argv, stdin=None, stdout=None):
     resident set, and returns its exit status (negative for a signal) and
     combined output; raises `ResourceLimit` when it reached the cap or
     overflowed a stack."""
-    global CAP
-    if CAP is None:
-        CAP = capper()
+    text, size = memory_cap()
     start = time.monotonic()
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as rss:
         proc = subprocess.Popen(
-            [sys.executable, "-I", "-c", PEAK, *CAP, *argv],
+            [sys.executable, "-I", "-c", PEAK, *argv],
             stdin=stdin, stdout=stdout or out, stderr=out, pass_fds=(rss.fileno(),),
-            env={**os.environ, "EXTERNAL_KERNELS_RSS_FD": str(rss.fileno())},
+            env={**os.environ, "EXTERNAL_KERNELS_RSS_FD": str(rss.fileno()), "EXTERNAL_KERNELS_CAP_KIB": str(size >> 10)},
         )
         returncode = proc.wait()
         out.seek(0)
-        text = out.read().decode(errors="replace")
+        output = out.read().decode(errors="replace")
         rss.seek(0)
-        peak = rss.read().decode().strip() or "?"
+        peak, capped = (rss.read().decode().split() + ["?", "0"])[:2]
     log(f"{label}: exit {returncode}, {time.monotonic() - start:.1f} s, {peak} KiB peak RSS")
-    # A cgroup at its cap kills with SIGKILL, which nothing else here sends.
-    if returncode == -9 or (returncode != 0 and RESOURCE.search(text)):
-        what = "a stack overflow" if "overflowed its stack" in text else f"the {memory_cap()[0]} memory cap"
+    if capped == "1":
+        raise ResourceLimit(f"{label} stopped at the {text} memory cap")
+    # The host's own OOM killer sends SIGKILL, which nothing else here does.
+    if returncode == -9 or (returncode != 0 and RESOURCE.search(output)):
+        what = "a stack overflow" if "overflowed its stack" in output else "the host's memory"
         raise ResourceLimit(f"{label} stopped at {what}")
-    return returncode, text
+    return returncode, output
+
+
+def arg_budget(modules):
+    """How many bytes of root names fit on `leanexport`'s command line after
+    `modules`, with half the room left for the environment to grow."""
+    budget = (os.sysconf("SC_ARG_MAX") - sum(len(k) + len(v) + 2 for k, v in os.environ.items())) // 2
+    return budget - sum(len(m) + 1 for m in modules) - 64
 
 
 def export(modules, roots, path):
-    """Exports `roots` of `modules` to `path`, or to `path` with a batch
-    number for each batch of roots that fits one command line."""
-    budget = (os.sysconf("SC_ARG_MAX") - sum(len(k) + len(v) + 2 for k, v in os.environ.items())) // 2
-    budget -= sum(len(m) + 1 for m in modules) + 64
-    batches, cur, size = [], [], 0
-    for r in roots:
-        if cur and size + len(r) + 1 > budget:
-            batches.append(cur)
-            cur, size = [], 0
-        cur.append(r)
-        size += len(r) + 1
-    batches.append(cur)
-    files = []
-    for k, batch in enumerate(batches):
-        out = path if len(batches) == 1 else path.with_suffix(f".{k}.ndjson")
-        with open(out, "wb") as f:
-            status, text = run(f"leanexport {out.name} ({len(batch)} roots)", ["leanexport", *modules, "--", *batch], stdout=f)
-        if status != 0:
-            sys.stderr.write(text)
-            raise SystemExit(f"external-kernels: leanexport failed on {out}")
-        files.append(out)
-    return files
+    """Exports `roots` of `modules`, which fit one command line, to `path`."""
+    with open(path, "wb") as f:
+        status, text = run(f"leanexport {path.name} ({len(roots)} roots)", ["leanexport", *modules, "--", *roots], stdout=f)
+    if status != 0:
+        sys.stderr.write(text)
+        raise SystemExit(f"external-kernels: leanexport failed on {path}")
 
 
 def audit(path):
@@ -291,68 +309,14 @@ def jobs():
     return os.environ.get("RIND_PROVE_BUILD_THREADS") or os.environ.get("LEAN_NUM_THREADS") or "4"
 
 
-def fork_version():
-    text = (ROOT / "thirdparty" / "nanoda" / "Cargo.toml").read_text()
-    m = re.search(r'(?m)^version = "([^"]+)"', text)
-    if not m:
-        raise SystemExit("external-kernels: thirdparty/nanoda/Cargo.toml has no version")
-    return m.group(1)
-
-
-def require_nanoda(path):
-    """`path` is the fork's `nanoda_bin`, which prints its version first."""
-    proc = subprocess.run([path, "-h"], capture_output=True, text=True)
-    version = fork_version()
-    first = proc.stdout.splitlines()[:1]
-    if proc.returncode != 0 or not first or first[0] != f"nanoda_bin {version}":
-        got = first[0] if first else (proc.stderr.strip() or f"exit {proc.returncode}")
-        raise SystemExit(f"external-kernels: {path} is {got}, not nanoda_bin {version} from thirdparty/nanoda")
+def fork_binary(var):
+    """The fork binary `var` names, which the `prove` shell sets, resolved
+    before the toolchain's `bin` is put on `PATH`, so the toolchain's copy
+    cannot be the one that runs."""
+    path = os.environ.get(var)
+    if not path:
+        raise SystemExit(f"external-kernels: {var} is unset; run under `nix develop .#prove`, which builds rind's fork and sets it")
     return path
-
-
-def build_fork(fork, binary, package):
-    """Builds `binary` of the vendored `thirdparty/<fork>` into `.tmp/<fork>`
-    unless it is there, and returns its path."""
-    dest = ROOT / ".tmp" / fork
-    path = dest / "release" / binary
-    if not path.is_file():
-        log(f"building thirdparty/{fork}")
-        cmd = [
-            "cargo", "+1.98.1", "build", "--release", "--locked", "-p", package, "--bin", binary,
-            "--manifest-path", str(ROOT / "thirdparty" / fork / "Cargo.toml"),
-            "--target-dir", str(dest),
-        ]
-        if subprocess.run(cmd).returncode != 0:
-            raise SystemExit(f"external-kernels: cargo build of thirdparty/{fork} failed")
-    return str(path)
-
-
-def nanoda_binary():
-    """The fork's binary. `RIND_NANODA_BIN` is the `prove` shell's; otherwise
-    build the vendored tree. Resolved before the toolchain's `bin` is put on
-    `PATH`, so the toolchain's 0.4.17 cannot be the one that runs."""
-    return require_nanoda(os.environ.get("RIND_NANODA_BIN") or build_fork("nanoda", "nanoda_bin", "nanoda_lib"))
-
-
-def require_con_ron(path):
-    """`path` is upstream's newer `con-ron`, whose help names `.olean`
-    input; the toolchain's opens with its usage line instead."""
-    proc = subprocess.run([path, "--help"], capture_output=True, text=True)
-    first = proc.stdout.splitlines()[:1]
-    if proc.returncode != 0 or first != [CON_RON_HELP]:
-        got = first[0] if first else (proc.stderr.strip() or f"exit {proc.returncode}")
-        raise SystemExit(f"external-kernels: {path} begins its help with {got!r}, not con-ron's from thirdparty/con-ron")
-    return path
-
-
-CON_RON_HELP = "Check Lean declarations from a lean4export file or from .olean modules."
-
-
-def con_ron_binary():
-    """The fork's `con-ron`: `RIND_CON_RON_BIN`, the `prove` shell's, or a
-    build of the vendored tree, resolved before the toolchain's `bin` is put
-    on `PATH`."""
-    return require_con_ron(os.environ.get("RIND_CON_RON_BIN") or build_fork("con-ron", "con-ron", "con-ron"))
 
 
 NANODA_BIN = None
@@ -412,38 +376,45 @@ class Group:
     """One group's check: what its exports declare and rest on, and its
     failures."""
 
-    def __init__(self, group):
-        self.group = group
+    def __init__(self, group, scratch):
+        self.group, self.scratch = group, scratch
         self.declared, self.axioms, self.failures, self.exports = set(), set(), [], 0
 
     def check(self, modules, roots, label):
-        """Exports `roots` in batches of at most the batch size and checks
-        each through both kernels, splitting a batch in two whenever a kernel
+        """Exports `roots` in batches of at most the batch size, and fewer
+        when their names would not fit one command line, and checks each
+        through both kernels, splitting a batch in two whenever a kernel
         reaches a resource limit on it, down to a single root. The other
         kernel still checks that batch whole, and the halves rerun only the
         kernel that stopped."""
-        size = batch_size()
-        for k in range(0, len(roots), size):
-            self.batch(modules, roots[k : k + size], f"{label}.{k // size}" if len(roots) > size else label, KERNELS)
+        size, budget = batch_size(), arg_budget(modules)
+        batches, cur, length = [], [], 0
+        for r in roots:
+            if cur and (len(cur) == size or length + len(r) + 1 > budget):
+                batches.append(cur)
+                cur, length = [], 0
+            cur.append(r)
+            length += len(r) + 1
+        batches.append(cur)
+        for k, batch in enumerate(batches):
+            self.batch(modules, batch, f"{label}.{k}" if len(batches) > 1 else label, KERNELS)
 
     def batch(self, modules, roots, label, which):
         self.exports += 1
+        path = self.scratch / f"{self.group.stem}.{label}.ndjson"
         try:
-            files = export(modules, roots, self.group.with_suffix(f".{label}.ndjson"))
+            export(modules, roots, path)
+            declared, axioms = audit(path)
+            self.declared |= declared
+            self.axioms |= axioms
+            self.kernels(path, axioms, which)
+            return
         except ResourceLimit as e:
-            return self.limit(modules, roots, label, e, which)
-        try:
-            for path in files:
-                declared, axioms = audit(path)
-                self.declared |= declared
-                self.axioms |= axioms
-                try:
-                    self.kernels(path, axioms, which)
-                except ResourceLimit as e:
-                    return self.limit(modules, roots, label, e, e.kernels)
+            # A limit in `leanexport` names no kernel, and stops both.
+            stopped, which = e, e.kernels or which
         finally:
-            for path in files:
-                path.unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
+        self.limit(modules, roots, label, stopped, which)
 
     def limit(self, modules, roots, label, e, which):
         if len(roots) == 1:
@@ -479,7 +450,7 @@ class Group:
             raise ResourceLimit("; ".join(str(e) for _, e in stopped), [k for k, _ in stopped])
 
 
-def check_group(group, allowed):
+def check_group(group, allowed, scratch):
     """Checks one group, returning "accepted" or the failures, after running
     both kernels even on an export that fails the audit, so one run reports
     every failure."""
@@ -488,7 +459,7 @@ def check_group(group, allowed):
     if not want:
         return "accepted"
     log(f"group {group.stem}: {len(want)} declarations, {len(spec['roots'])} roots, from {' '.join(spec['modules'])}")
-    g = Group(group)
+    g = Group(group, scratch)
     g.check(spec["modules"], spec["roots"], "0")
     missing = want - g.declared
     if missing:
@@ -591,8 +562,9 @@ def fixtures(dir):
 
 def main():
     global NANODA_BIN, CON_RON_BIN
-    NANODA_BIN = nanoda_binary()
-    CON_RON_BIN = con_ron_binary()
+    NANODA_BIN = fork_binary("RIND_NANODA_BIN")
+    CON_RON_BIN = fork_binary("RIND_CON_RON_BIN")
+    require_cap()
     toolchain = subprocess.run(["lean", "--print-prefix"], check=True, capture_output=True, text=True).stdout.strip()
     # `leanexport` runs the `lean` on PATH, which must be this toolchain's.
     os.environ["PATH"] = f"{toolchain}/bin:{os.environ['PATH']}"
@@ -613,15 +585,18 @@ def main():
         raise SystemExit(f"external-kernels: {args[0]} names no group")
     allowed = STANDARD | pinned()
     failures = []
-    for g in groups:
-        try:
-            verdict = check_group(g, allowed)
-        except ResourceLimit as e:
-            verdict = [f"group {g.stem}: resource limit: {e}"]
-        except SystemExit as e:
-            verdict = [str(e)]
-        if verdict != "accepted":
-            failures += verdict
+    # The exports and the kernels' inputs go in a directory of their own, so
+    # a rerun's group glob finds only the replay's files.
+    with tempfile.TemporaryDirectory(dir=args[0], prefix="scratch.") as scratch:
+        for g in groups:
+            try:
+                verdict = check_group(g, allowed, pathlib.Path(scratch))
+            except ResourceLimit as e:
+                verdict = [f"group {g.stem}: resource limit: {e}"]
+            except SystemExit as e:
+                verdict = [str(e)]
+            if verdict != "accepted":
+                failures += verdict
     if failures:
         log(f"{len(failures)} failures:")
         for f in failures:
