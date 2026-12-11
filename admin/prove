@@ -4307,13 +4307,14 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispat
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # AArch64 derives the assembly contracts from its own theorems and shares
-# the proof of `ct_equal` that applies them.
+# the proofs of `low::ct::is_zero` and of `ct_equal`, which applies them.
 {
     printf '%s\n' 'module' 'public import Rind.Aarch64.CtEqualBindings' \
         '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.aarch64' ''
-    sed -n '/^theorem ct_equal_diff/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
+    sed -n '/^\/-- The flag `low::ct::is_zero` folds/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
 } >proofs/Rind/Aarch64/CtEqual.lean
-if ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
+if ! grep -q '^theorem is_zero_spec ' proofs/Rind/Aarch64/CtEqual.lean ||
+    ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
     echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
     exit 1
 fi
