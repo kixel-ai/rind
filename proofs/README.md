@@ -1333,9 +1333,10 @@ none, do not.
 
 - `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
   blocks of the Rust model in `VaesKeyModel.lean`. The constructor
-  theorems prove `ClmulTable::from_powers` supplies the PCLMULQDQ table on
-  both tiers, the AVX2 path supplies Vale's short-open table, and the AVX-512
-  path supplies the sixteen powers the by-16 path uses.
+  theorems prove `VaesKernel::low_powers` (the table's H^8 down to H^1, read
+  in place) is the PCLMULQDQ `Clmul` view on both tiers, the AVX2 path
+  supplies Vale's short-open table, and the AVX-512 path supplies the sixteen
+  powers the by-16 path uses.
 
 - `Rind/X86_64/VaesRound.lean`: VG's AES instruction semantics compute
   Vale's middle and final AES rounds, with agreement on all 256 S-box
@@ -3455,7 +3456,7 @@ and `_mul_tail`:
 
 They take the tier's key powers as hypotheses: `Avx512Powers`, that
 `VaesKernel::powers` gives the key's first 16 powers, and `TableFor` of the
-PCLMULQDQ table `from_powers` builds from them. `Rind/X86_64/VaesKey.lean`
+`Clmul` view `VaesKernel::low_powers` reads from the last eight. `Rind/X86_64/VaesKey.lean`
 proves both at construction. On the AVX2 tier,
 `Rind/X86_64/AesGcmClmul.lean` proves the by-8 dispatch and tag below 256
 bytes (`tagged_from_avx2_short_spec`). `aes_gcm_encrypt_avx2` and
