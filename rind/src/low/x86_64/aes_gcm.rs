@@ -184,8 +184,8 @@ fn cipher<const ENC: bool>(
             return vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
         }
         GhashTable::Clmul(table) | GhashTable::Avx(table, _) => table.clmul(),
-        GhashTable::VaesAvx2(vaes, _) => vaes.avx2_clmul(),
-        GhashTable::Avx512(table) => table.clmul(),
+        GhashTable::VaesAvx2(vaes, _) => Clmul(vaes.low_powers()),
+        GhashTable::Avx512(GhashTableAvx512 { vaes, .. }) => Clmul(vaes.low_powers()),
         GhashTable::Ssse3(_) | GhashTable::Nohw(_) => {
             return composed::<ENC>(key, ghash, initial_counter, aad, cipher_inout);
         }

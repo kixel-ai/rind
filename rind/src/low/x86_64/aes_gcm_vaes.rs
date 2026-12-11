@@ -29,7 +29,7 @@ use core::arch::x86_64::*;
 
 use super::aes::HwKey;
 use super::cpu::{HaveAvx512ForAesGcm, HaveVaesAvx2ForAesGcm};
-use super::ghash::{Clmul, Ghash};
+use super::ghash::Ghash;
 
 /// Which kernel runs, decided once from the CPU's features.
 #[derive(Clone, Copy)]
@@ -93,18 +93,16 @@ impl VaesKernel {
         }
     }
 
-    /// The PCLMULQDQ path's view of the 256-bit kernel's table, which holds
-    /// H^8 down to H^1 and then their Karatsuba terms in the view's layout.
-    pub(crate) fn avx2_clmul(&self) -> Clmul<'_> {
+    /// H^8 down to H^1, which the PCLMULQDQ path multiplies by: the 256-bit
+    /// kernel's first eight blocks, and the 512-bit kernel's last eight.
+    pub(crate) fn low_powers(&self) -> &[__m128i; 8] {
         let blocks = self.blocks().as_ptr();
-        // SAFETY: blocks 0 to 7 and 8 to 11 lie within the table's 16.
-        unsafe { Clmul::new(&*blocks.cast(), &*blocks.add(8).cast()) }
-    }
-
-    /// The 512-bit kernel's H^8 down to H^1, its table's last eight blocks.
-    pub(crate) fn avx512_low_powers(&self) -> &[__m128i; 8] {
-        // SAFETY: blocks 8 to 15 lie within the table's 16.
-        unsafe { &*self.blocks().as_ptr().add(8).cast() }
+        let first = match self.width {
+            Width::Avx2(_) => 0,
+            Width::Avx512(_) => 8,
+        };
+        // SAFETY: blocks `first` to `first + 7` lie within the table's 16.
+        unsafe { &*blocks.add(first).cast() }
     }
 
     /// The table's blocks.

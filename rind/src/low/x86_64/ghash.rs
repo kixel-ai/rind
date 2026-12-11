@@ -87,7 +87,7 @@ impl GhashTable {
         }
         if let Some(token) = HaveVaesAvx2ForAesGcm::check() {
             let vaes = VaesKernel::avx2(h, token);
-            let vale = AvxKernel::new(vaes.avx2_clmul(), h, token.avx_movbe());
+            let vale = AvxKernel::new(Clmul(vaes.low_powers()), h, token.avx_movbe());
             return Self::VaesAvx2(vaes, vale);
         }
         if let Some(token) = HaveAvxMovbeForAesGcm::check() {
@@ -104,8 +104,9 @@ impl GhashTable {
     pub(crate) fn clmul(&self) -> Option<Clmul<'_>> {
         match self {
             Self::Clmul(table) | Self::Avx(table, _) => Some(table.clmul()),
-            Self::VaesAvx2(vaes, _) => Some(vaes.avx2_clmul()),
-            Self::Avx512(table) => Some(table.clmul()),
+            Self::VaesAvx2(vaes, _) | Self::Avx512(GhashTableAvx512 { vaes, .. }) => {
+                Some(Clmul(vaes.low_powers()))
+            }
             Self::Ssse3(_) | Self::Nohw(_) => None,
         }
     }
@@ -132,23 +133,19 @@ impl Drop for GhashTable {
 // SAFETY: GhashTable is POD type
 impl low::generic::zeroise::Zeroable for GhashTable {}
 
-/// Powers of a GHASH key for PCLMULQDQ, on a CPU without VAES, in the layout
-/// [`Clmul`] reads. Only a `HaveAesHardware` token builds one.
+/// Powers of a GHASH key for PCLMULQDQ, on a CPU without VAES. Only a
+/// `HaveAesHardware` token builds one.
 #[derive(Clone)]
 pub(crate) struct ClmulTable {
-    /// H^8 down to H^1.
+    /// H^8 down to H^1, as [`Clmul`] views them.
     powers: [__m128i; 8],
-    /// Their Karatsuba terms, as [`Clmul`] holds them.
-    kara: [__m128i; 4],
 }
 
 impl ClmulTable {
     pub(crate) fn new(h: u128, _: HaveAesHardware) -> Self {
-        // SAFETY: the token proves the CPU has PCLMULQDQ.
-        let powers = unsafe { Self::powers(h) };
         Self {
-            kara: karatsuba(&powers),
-            powers,
+            // SAFETY: the token proves the CPU has PCLMULQDQ.
+            powers: unsafe { Self::powers(h) },
         }
     }
 
@@ -164,66 +161,33 @@ impl ClmulTable {
     }
 
     pub(crate) fn clmul(&self) -> Clmul<'_> {
-        Clmul {
-            powers: &self.powers,
-            kara: &self.kara,
-        }
+        Clmul(&self.powers)
     }
 }
 
-/// The Karatsuba terms of `powers`, H^8 down to H^1, laid out as [`Clmul`]
-/// holds them.
-fn karatsuba(powers: &[__m128i; 8]) -> [__m128i; 4] {
-    // SAFETY: every x86_64 CPU has SSE2
-    let [h8, h7, h6, h5, h4, h3, h2, h1] = powers.map(|p| unsafe { xor_halves(p) });
-    // SAFETY: as above
-    let pair = |a, b| unsafe { _mm_unpacklo_epi64(a, b) };
-    [pair(h8, h6), pair(h7, h5), pair(h4, h2), pair(h3, h1)]
-}
-
-/// Powers of a GHASH key, H^8 down to H^1, and the Karatsuba middle terms of
-/// multiplying by them, which the PCLMULQDQ path reads: a view of a
-/// [`ClmulTable`], or of the table a VAES kernel already holds, so that is
-/// not copied. Each table it views proves the CPU has PCLMULQDQ.
+/// Powers of a GHASH key, H^8 down to H^1, which the PCLMULQDQ path
+/// multiplies by: a view of a [`ClmulTable`], or of the table a VAES kernel
+/// already holds, so it is not copied. Each table it views proves the CPU has
+/// PCLMULQDQ.
 #[derive(Clone, Copy)]
-pub(crate) struct Clmul<'a> {
-    /// H^8 down to H^1.
-    powers: &'a [__m128i; 8],
-    /// Each power's halves XORed, the factor of the middle Karatsuba term,
-    /// paired as BoringSSL's 256-bit kernel's table holds them after its
-    /// powers: H^8 and H^6, H^7 and H^5, H^4 and H^2, and H^3 and H^1, the
-    /// first of each pair in the low half.
-    kara: &'a [__m128i; 4],
-}
+pub(crate) struct Clmul<'a>(pub(crate) &'a [__m128i; 8]);
 
-impl<'a> Clmul<'a> {
-    /// The view of a table that holds H^8 down to H^1, then their Karatsuba
-    /// terms in this view's layout, as BoringSSL's 256-bit kernel's does.
-    pub(crate) fn new(powers: &'a [__m128i; 8], kara: &'a [__m128i; 4]) -> Self {
-        Self { powers, kara }
-    }
-
-    /// `powers[i]`, and the factor of its Karatsuba term in the low half.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        clippy::indexing_slicing,
-        reason = "i < 8, so i / 4 * 2 + i % 2 < 4"
-    )]
+impl Clmul<'_> {
+    /// H^(8-i), and its halves XORed, the factor of the middle Karatsuba
+    /// term: one shuffle and XOR on the power already loaded, rather than a
+    /// third of the table to build at key setup and load here.
+    #[expect(clippy::indexing_slicing, reason = "i < 8 = powers.len()")]
     #[inline(always)]
     fn power(self, i: usize) -> (__m128i, __m128i) {
-        let pair = self.kara[i / 4 * 2 + i % 2];
-        let kara = match i / 2 % 2 {
-            0 => pair,
-            // SAFETY: every x86_64 CPU has SSE2
-            _ => unsafe { _mm_unpackhi_epi64(pair, pair) },
-        };
-        (self.powers[i], kara)
+        let h = self.0[i];
+        // SAFETY: every x86_64 CPU has SSE2
+        (h, unsafe { xor_halves(h) })
     }
 
     /// The GHASH key powers in the layout Vale's AES-GCM reads, for the
     /// GHASH key `h` these are powers of.
     pub(crate) fn vale_hkeys(self, h: u128) -> [__m128i; 8] {
-        let [.., h6, h5, h4, h3, h2, h1] = *self.powers;
+        let [.., h6, h5, h4, h3, h2, h1] = *self.0;
         [h1, h2, u128_to_m128i(h), h3, h4, zero(), h5, h6]
     }
 
@@ -303,9 +267,6 @@ pub(crate) struct GhashTableAvx512 {
     /// table also holds the powers the 512-bit multiplies here take, and the
     /// PCLMULQDQ path's, for inputs too short to fill the 512-bit vectors.
     pub(crate) vaes: VaesKernel,
-    /// The Karatsuba terms of the PCLMULQDQ path's powers, as [`Clmul`]
-    /// holds them.
-    kara: [__m128i; 4],
     /// pyca/verified-garbage's key context, made on first use, for the
     /// messages its AES-GCM is faster at, on the CPUs where it is.
     pub(crate) vg: Option<LazyVgKey>,
@@ -317,21 +278,14 @@ pub(crate) struct GhashTableAvx512 {
 impl GhashTableAvx512 {
     pub(crate) fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
         let vaes = VaesKernel::avx512(h, token);
-        let kara = karatsuba(vaes.avx512_low_powers());
         let zen5 = token.is_zen5();
         let vg = zen5.then(|| LazyVgKey::with(token.vg_anywhere()));
         Self {
             vaes,
-            kara,
             vg,
             zen5,
             token,
         }
-    }
-
-    /// The PCLMULQDQ path's powers, the last eight of the 512-bit kernel's.
-    pub(crate) fn clmul(&self) -> Clmul<'_> {
-        Clmul::new(self.vaes.avx512_low_powers(), &self.kara)
     }
 
     /// H^16, H^15, ... H^1: descending, so a tail of `n` blocks multiplies
@@ -373,7 +327,7 @@ impl GhashTableAvx512 {
 
         // A short input, such as AAD or the length block, has too few blocks
         // to fill vectors, so it is quicker to hash it by the PCLMULQDQ path.
-        self.clmul().add(remainder, current)
+        Clmul(self.vaes.low_powers()).add(remainder, current)
     }
 }
 
@@ -401,7 +355,7 @@ impl<'a> Ghash<'a> {
                 return;
             }
             GhashTable::Clmul(table) | GhashTable::Avx(table, _) => table.clmul(),
-            GhashTable::VaesAvx2(vaes, _) => vaes.avx2_clmul(),
+            GhashTable::VaesAvx2(vaes, _) => Clmul(vaes.low_powers()),
             GhashTable::Ssse3(table) => {
                 return self.add_by(bytes, |xi, blocks| table.ghash(xi, blocks));
             }
