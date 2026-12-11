@@ -194,8 +194,10 @@ module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
     tools='cargo jq' check
 # A published crate's public API against the merge-base's: a break needs a `!`
-# mark, and an adapter's one that names it (sh/semver.sh).
-module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/semver\.sh$)' \
+# mark, and an adapter's one that names it, and a marked branch a new version
+# of each adapter it changes at all (sh/semver.sh). Any crate directory selects
+# it, since sh/semver.sh picks the packages from cargo metadata.
+module semver '^(rind[^/]*/|sh/(adapter-versions|semver|test-semver)\.sh$)' \
     tools='cargo cargo-semver-checks jq' pr heavy
 # Each adapter's API against its upstream's, which reaches rind only through a
 # lockfile change, as read by the flake's rustdoc. rind-object-store and
@@ -445,10 +447,52 @@ names() {
     return 1
 }
 
-rs_packages() {
+# Whether the diff can change the FIPS module or what rind compiles under
+# its cfg: the FIPS crates, rind's build script and FIPS modules, or a rind
+# source file mentioning `rind_fips` before or after the diff (a deleted one
+# counts, as what it held is gone).
+fips_touched() {
+    local path
+    grep -qE '^(rind-(fips|acvp)/|rind/build\.rs$|rind/src/fips)' "$changed" && return 0
+    while IFS= read -r path; do
+        [[ -f "$path" ]] || return 0
+        grep -q rind_fips "$path" && return 0
+        git grep -q rind_fips "$merge_base" -- "$path" && return 0
+    done < <(grep '^rind/src/' "$changed")
+    return 1
+}
+
+rs_select() {
     local select=()
     [[ "$action" == ci ]] || select=(--no-dependents-on-low)
     sh/select.sh "$changed" "$all" "${select[@]}"
+}
+
+# Whether the local loop or the merge queue leaves out rind-fips, which the
+# diff selects without touching FIPS code: its tests, and the module build
+# they take, give way to a check of the module's code under its cfg. ci, and
+# check.yml's nightly `--all`, run them.
+fips_dropped() {
+    local selected
+    [[ -z "$extended" ]] || return 1
+    mapfile -t selected < <(rs_select)
+    [[ " ${selected[*]} " == *" -p rind-fips "* ]] && ! fips_touched
+}
+
+rs_packages() {
+    local packages i
+    mapfile -t packages < <(rs_select)
+    if fips_dropped; then
+        for ((i = 0; i < ${#packages[@]}; i++)); do
+            if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind-fips ]]; then
+                i=$((i + 1))
+            else
+                printf '%s\n' "${packages[i]}"
+            fi
+        done
+    elif ((${#packages[@]})); then
+        printf '%s\n' "${packages[@]}"
+    fi
 }
 
 rs_scope() {
@@ -613,14 +657,23 @@ step() {
             # changes, since rind-acvp's answers come from rind's services;
             # the local loop and the merge queue only under `--all` or when
             # the FIPS crates themselves change, not for an edit to this
-            # script alone.
-            local fips=
+            # script alone, checking only the module's code when
+            # `fips_dropped` left out rind-fips's tests.
+            local fips='' fips_host=''
             if [[ -n "$extended" ]]; then
                 if names rind-fips "${packages[@]}" || names rind-acvp "${packages[@]}"; then fips=1; fi
             elif [[ "$base" == --all ]] || grep -qE '^rind-(fips|acvp)/' "$changed"; then
                 fips=1
             fi
-            if [[ -n "$fips" && "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]; then
+            [[ ! "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]] || fips_host=1
+            # A scoped run, which changes no public signature, leaves out
+            # rind's dependents, rind-fips among them, with no check in their
+            # place.
+            if [[ -n "$fips_host" && -z "$fips" && -z "$filter" ]] && fips_dropped; then
+                RUSTFLAGS='--cfg rind_fips --cfg rind_cpu_disable' run cargo clippy -p rind-fips-module \
+                    --locked --target-dir target/fips-module -- --deny warnings
+            fi
+            if [[ -n "$fips" && -n "$fips_host" ]]; then
                 for features in '' acvp; do
                     RUSTFLAGS='--cfg rind_fips --cfg rind_cpu_disable' run cargo clippy -p rind-fips-module \
                         --features "$features" --locked --target-dir target/fips-module -- --deny warnings
@@ -878,6 +931,7 @@ step() {
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
         check:semver)
+            run bash sh/test-semver.sh
             # Reuse the diff base so a second PR lookup cannot fall back to
             # main and let a parent's `!` waive a child's break.
             if [[ "$base" == --all ]]; then
