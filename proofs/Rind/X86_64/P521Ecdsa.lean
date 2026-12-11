@@ -977,51 +977,46 @@ theorem more_odd_spec (_hr : Runs) (Y : C) (hord : addOrderOf Y = n521)
 
 /-! ## Raw verification, `VerifyingKey::raw_ecdsa_verify` -/
 
-/-- A verifying key's caches of P, ..., 15P and 17P, ..., 31P, and a signing
-key's cache of its encoded public key, whose atomics Aeneas cannot translate,
-as `Rind.X86_64.P384Ecdsa`'s `Cached` states them for P-384:
-`ReuseCache::new` returns a cache, each cache holds only what its build
-returns, built from the key's own point or scalar, which never changes after
-the key is made, so whatever every such build's value satisfies,
-`get_or_build_now`'s value does, and `get_or_build`'s, unless `None`, and a
-clone, which copies a built value, returns. -/
-structure Cached : Prop where
-  new : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.default.DefaultArray 8#usize mid.p521.AffinePoint.Insts.CoreDefaultDefault) = ok c
-  get_or_build_now : ∀ (key : mid.p521.VerifyingKey) (P : Std.Array mid.p521.AffinePoint 8#usize → Prop),
-    mid.p521.AffinePoint.public_odd_multiples key.point ⦃ P ⦄ →
-    low.generic.reuse_cache.ReuseCache.get_or_build_now
-      (Array.Insts.CoreMarkerCopy 8#usize mid.p521.AffinePoint.Insts.CoreMarkerCopy)
-      (core.default.DefaultArray 8#usize mid.p521.AffinePoint.Insts.CoreDefaultDefault)
-      mid.p521.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint8
-      key.odd_multiples key ⦃ P ⦄
-  get_or_build : ∀ (key : mid.p521.VerifyingKey) (odd : Std.Array mid.p521.AffinePoint 8#usize)
-      (P : Std.Array mid.p521.AffinePoint 8#usize → Prop),
-    mid.p521.AffinePoint.public_odd_multiples key.point ⦃ o =>
-      mid.p521.AffinePoint.public_more_odd_multiples o ⦃ P ⦄ ⦄ →
-    mid.p521.AffinePoint.public_more_odd_multiples odd ⦃ P ⦄ →
-    low.generic.reuse_cache.ReuseCache.get_or_build
-      (core.default.DefaultArray 8#usize mid.p521.AffinePoint.Insts.CoreDefaultDefault)
-      mid.p521.VerifyingKey.raw_ecdsa_verify.closure_1.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint8
-      key.more_odd_multiples odd ⦃ r => r = none ∨ ∃ m, r = some m ∧ P m ⦄
-  clone : ∀ c, ∃ c', low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone
-      (Array.Insts.CoreMarkerCopy 8#usize mid.p521.AffinePoint.Insts.CoreMarkerCopy)
-      (core.default.DefaultArray 8#usize mid.p521.AffinePoint.Insts.CoreDefaultDefault) c = ok c'
-  point_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c
-  point_get_or_build_now : ∀ (key : P521SigningKey) (P : high.ecdsa.EncodedPoint → Prop),
-    high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-      P521C key () ⦃ P ⦄ →
-    low.generic.reuse_cache.ReuseCache.get_or_build_now
-      high.ecdsa.EncodedPoint.Insts.CoreMarkerCopy high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault
-      (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P521C)
-      key.public_key key ⦃ P ⦄
+/-- A verifying key's caches of P, ..., 15P and 17P, ..., 31P own what
+builds from the key's point, which never changes after the key is made,
+return: `Rind.ReuseCache`'s invariant. -/
+def Caches (key : mid.p521.VerifyingKey) : Prop :=
+  rind.reuseCache.Owns key.odd_multiples (mid.p521.AffinePoint.public_odd_multiples key.point) ∧
+    rind.reuseCache.Owns key.more_odd_multiples (do
+      let o ← mid.p521.AffinePoint.public_odd_multiples key.point
+      mid.p521.AffinePoint.public_more_odd_multiples o)
+
+/-- The default multiples a verifying key's caches start from. -/
+theorem multiples_default : ∃ v, (core.default.DefaultArray 8#usize
+    mid.p521.AffinePoint.Insts.CoreDefaultDefault).default = ok v :=
+  ⟨_, by
+    simp [core.default.DefaultArray.default, mid.p521.AffinePoint.Insts.CoreDefaultDefault.default]
+    rfl⟩
+
+/-- `ReuseCache::new` of a verifying key's multiples returns a cache that
+owns every build. -/
+theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+    (core.default.DefaultArray 8#usize mid.p521.AffinePoint.Insts.CoreDefaultDefault) = ok c ∧
+    ∀ b, rind.reuseCache.Owns c b :=
+  have ⟨v, hv⟩ := multiples_default
+  rind.reuseCache.new_exists _ v hv
+
+/-- A clone of a verifying key owns its caches as the key does. -/
+theorem vk_clone_spec (key : mid.p521.VerifyingKey) (hc : Caches key) :
+    mid.p521.VerifyingKey.Insts.CoreCloneClone.clone key ⦃ key' =>
+      key'.point = key.point ∧ Caches key' ⦄ := by
+  obtain ⟨v, hv⟩ := multiples_default
+  unfold mid.p521.VerifyingKey.Insts.CoreCloneClone.clone
+  simp only [mid.p521.AffinePoint.Insts.CoreCloneClone.clone, bind_ok]
+  step with rind.reuseCache.clone_spec _ v hv key.odd_multiples _ hc.1 as ⟨rc, hrc⟩
+  step with rind.reuseCache.clone_spec _ v hv key.more_odd_multiples _ hc.2 as ⟨rc1, hrc1⟩
+  exact ⟨hrc, hrc1⟩
 
 theorem lt_2_521 (x : Nat) (h : x < n521) : x < 2 ^ 521 := lt_trans h (by unfold n521; decide)
 
 /-- `VerifyingKey::raw_ecdsa_verify`: ECDSA verification of `r`, `s`, and
 `e` under the key's point `Q`, by rind's twin multiplication. -/
-theorem raw_verify_spec (_hr : Runs) (hc : Cached) (key : mid.p521.VerifyingKey)
+theorem raw_verify_spec (_hr : Runs) (key : mid.p521.VerifyingKey) (hc : Caches key)
     (Q : nist.Point) (hQ : p521OnCurve Q) (hQ0 : Q ≠ none) (hpt : p521Affine Q key.point.xy.val)
     (r s e : mid.p521.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n521) (hs0 : 0 < scNat s)
     (hs : scNat s < n521) (he : scNat e < n521) :
@@ -1044,8 +1039,12 @@ theorem raw_verify_spec (_hr : Runs) (hc : Cached) (key : mid.p521.VerifyingKey)
   step with scalar_mont_mul_spec sm rm (by rw [hsm]; exact hlt _) (by rw [hrm]; exact hlt _) as ⟨s5, hs5⟩
   step as ⟨u2, hu2⟩
   have hodd_spec := odd_multiples_spec _hr key.point Y hord hpt
-  step with hc.get_or_build_now key _ hodd_spec as ⟨odd, hodd⟩
-  step with hc.get_or_build key odd _ (WP.spec_mono hodd_spec fun o ho => more_odd_spec _hr Y hord o ho)
+  step with rind.reuseCache.get_or_build_now_spec
+    mid.p521.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint8
+    key.odd_multiples key _ hc.1 _ hodd_spec hodd_spec as ⟨odd, hodd⟩
+  step with rind.reuseCache.get_or_build_spec
+    mid.p521.VerifyingKey.raw_ecdsa_verify.closure_1.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint8
+    key.more_odd_multiples odd _ hc.2 _ (WP.spec_bind hodd_spec fun o ho => more_odd_spec _hr Y hord o ho)
     (more_odd_spec _hr Y hord odd hodd) as ⟨more, hmore⟩
   have hs' : (scNat s : ZMod n521) ≠ 0 := by
     rw [Ne, ZMod.natCast_eq_zero_iff]; exact Nat.not_dvd_of_pos_of_lt hs0 hs
@@ -1124,9 +1123,9 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 
 /-- A verifying key for the point `Q`. -/
 def VKey (Q : nist.Point) (key : mid.p521.VerifyingKey) : Prop :=
-  p521OnCurve Q ∧ Q ≠ none ∧ p521Affine Q key.point.xy.val
+  p521OnCurve Q ∧ Q ≠ none ∧ p521Affine Q key.point.xy.val ∧ Caches key
 
-theorem vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice U8) :
+theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p521.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
       x962Outcome bytes.val (VKey (some (p521Coords bytes.val))) r ⦄ := by
   unfold mid.p521.VerifyingKey.from_x962_uncompressed
@@ -1144,10 +1143,10 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice
       · by_cases hon : p521OnCurve (some (p521Coords bytes.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
         · obtain ⟨pk, rfl, hpk⟩ := hr
           simp only
-          obtain ⟨c, hcv⟩ := hc.new
+          obtain ⟨c, hcv, hco⟩ := multiples_cache_new
           rw [hcv]
           simp only [bind_ok, WP.spec_ok]
-          exact ⟨_, rfl, hon, by simp, hpk⟩
+          exact ⟨_, rfl, hon, by simp, hpk, hco _, hco _⟩
         · subst hr; simp
       · subst hr; simp
     · subst hr; simp
@@ -1204,7 +1203,7 @@ theorem hash_to_scalar_spec (h : Runs) (dg : Slice U8) :
   rw [hh66] at he
   exact ⟨e, rfl, he⟩
 
-theorem ecdsa_verify_spec (h : Runs) (hc : Cached) {H Ctx St : Type}
+theorem ecdsa_verify_spec (h : Runs) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St) (key : P521VerifyingKey)
     (Q : nist.Point) (hk : VKey Q key.public_key) (msg sig dg : Slice U8)
     (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
@@ -1249,8 +1248,8 @@ theorem ecdsa_verify_spec (h : Runs) (hc : Cached) {H Ctx St : Type}
         step with hash_to_scalar_spec h dg as ⟨r4, e, hr4, he⟩
         subst hr4
         simp only [bind_ok, mid.p521.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.raw_ecdsa_verify]
-        obtain ⟨hQ, hQ0, hpt⟩ := hk
-        apply WP.spec_mono (raw_verify_spec h hc key.public_key Q hQ hQ0 hpt scr scs e
+        obtain ⟨hQ, hQ0, hpt, hc⟩ := hk
+        apply WP.spec_mono (raw_verify_spec h key.public_key hc Q hQ hQ0 hpt scr scs e
           (by unfold scNat; rw [hscr]; exact hra.1) (by unfold scNat; rw [hscr]; exact hra.2)
           (by unfold scNat; rw [hscs]; exact hsa.1) (by unfold scNat; rw [hscs]; exact hsa.2)
           (by rw [he]; exact Nat.mod_lt _ n521_pos))
@@ -1276,14 +1275,14 @@ theorem ecdsa_verify_spec (h : Runs) (hc : Cached) {H Ctx St : Type}
     simp only [hne, ↓reduceIte, WP.spec_ok, hlen, false_and, not_false_eq_true, true_and, or_true]
 
 /-- `ecdsa::VerifyingKey::from_x962_uncompressed` at P-521. -/
-theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice U8) :
+theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     high.ecdsa.VerifyingKey.from_x962_uncompressed P521C bytes ⦃ r =>
       x962Outcome bytes.val (fun key => VKey (some (p521Coords bytes.val)) key.public_key) r ⦄ := by
   unfold high.ecdsa.VerifyingKey.from_x962_uncompressed
   step
   simp only [P521C, mid.p521.VerifyingKey.Insts.RindHighCurvePublicKeyScalar,
     mid.p521.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.from_x962_uncompressed]
-  step with vk_from_x962_spec h hheld hc bytes as ⟨r, hr⟩
+  step with vk_from_x962_spec h hheld bytes as ⟨r, hr⟩
   simp only [core.result.Result.map,
     high.ecdsa.VerifyingKey.from_x962_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_PublicKeyVerifyingKey.call_once]
   unfold x962Outcome at hr ⊢

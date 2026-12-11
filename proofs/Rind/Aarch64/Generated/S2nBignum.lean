@@ -292,52 +292,48 @@ open Classical in
 /-- `BIGNUM_MUX_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mux.ml#L35.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_mux_spec_generated (p : U64) (z x_if_p y_if_not_p : Slice U64) :
+axiom bignum_mux_unchecked_spec_generated (p : U64) (z x_if_p y_if_not_p : Slice U64) :
     x_if_p.length = z.length →
     y_if_not_p.length = z.length →
-    low.aarch64.bignum_mux.bignum_mux p z x_if_p y_if_not_p ⦃ r =>
+    low.aarch64.bignum_mux.bignum_mux_unchecked p z x_if_p y_if_not_p ⦃ r =>
       r.length = z.length ∧
       ((rind.spec.wordsNat r.val) = (if (¬(p.val = (0 % (2 ^ 64)))) then (rind.spec.wordsNat x_if_p.val) else (rind.spec.wordsNat y_if_not_p.val))) ⦄
 
 /-- `BIGNUM_MODADD_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modadd.ml#L58.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_modadd_spec_generated (z x y m : Slice U64) :
-    z.length = y.length →
-    z.length = x.length →
+axiom bignum_modadd_unchecked_spec_generated (z x y m : Slice U64) :
     x.length = m.length →
     y.length = m.length →
     z.length = m.length →
     (rind.spec.wordsNat x.val) < (rind.spec.wordsNat m.val) →
     (rind.spec.wordsNat y.val) < (rind.spec.wordsNat m.val) →
-    low.aarch64.bignum_modadd.bignum_modadd z x y m ⦃ r =>
+    low.aarch64.bignum_modadd.bignum_modadd_unchecked z x y m ⦃ r =>
       r.length = z.length ∧
       ((rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) + (rind.spec.wordsNat y.val)) % (rind.spec.wordsNat m.val))) ⦄
 
 /-- `BIGNUM_MODSUB_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modsub.ml#L48.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_modsub_spec_generated (z x y m : Slice U64) :
+axiom bignum_modsub_unchecked_spec_generated (z x y m : Slice U64) :
     x.length = z.length →
     y.length = z.length →
     m.length = z.length →
     (rind.spec.wordsNat x.val) < (rind.spec.wordsNat m.val) →
     (rind.spec.wordsNat y.val) < (rind.spec.wordsNat m.val) →
-    low.aarch64.bignum_modsub.bignum_modsub z x y m ⦃ r =>
+    low.aarch64.bignum_modsub.bignum_modsub_unchecked z x y m ⦃ r =>
       r.length = z.length ∧
       ((((rind.spec.wordsNat r.val) : Nat) : Int) = (((((rind.spec.wordsNat x.val) : Nat) : Int) - (((rind.spec.wordsNat y.val) : Nat) : Int)) % (((rind.spec.wordsNat m.val) : Nat) : Int))) ⦄
 
 /-- `BIGNUM_MODINV_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modinv.ml#L4834.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_modinv_spec_generated (z a b t : Slice U64) :
-    3 * z.length ≤ t.length →
-    z.length = a.length →
+axiom bignum_modinv_unchecked_spec_generated (z a b t : Slice U64) :
     a.length = b.length →
     3 * b.length ≤ t.length →
     z.length = b.length →
     b.length < (2 ^ 57) →
-    low.aarch64.bignum_modinv.bignum_modinv z a b t ⦃ r =>
+    low.aarch64.bignum_modinv.bignum_modinv_unchecked z a b t ⦃ r =>
       r.1.length = z.length ∧
       r.2.length = t.length ∧
       (((Nat.Coprime (rind.spec.wordsNat a.val) (rind.spec.wordsNat b.val)) ∧ (((rind.spec.wordsNat b.val) % 2 = 1) ∧ (¬((rind.spec.wordsNat b.val) = 1)))) → (((rind.spec.wordsNat r.1.val) < (rind.spec.wordsNat b.val)) ∧ ((Nat.ModEq (rind.spec.wordsNat b.val)) ((rind.spec.wordsNat a.val) * (rind.spec.wordsNat r.1.val)) 1))) ⦄
@@ -345,24 +341,21 @@ axiom bignum_modinv_spec_generated (z a b t : Slice U64) :
 /-- `BIGNUM_MONTMUL_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montmul.ml#L133.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_montmul_spec_generated (z x y m : Slice U64) :
-    z.length = y.length →
-    z.length = x.length →
+axiom bignum_montmul_unchecked_spec_generated (z x y m : Slice U64) :
     x.length = m.length →
     y.length = m.length →
     z.length = m.length →
-    low.aarch64.bignum_montmul.bignum_montmul z x y m ⦃ r =>
+    low.aarch64.bignum_montmul.bignum_montmul_unchecked z x y m ⦃ r =>
       r.length = z.length ∧
       ((((rind.spec.wordsNat m.val) % 2 = 1) ∧ (((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) ≤ ((2 ^ (64 * m.length)) * (rind.spec.wordsNat m.val)))) → ((rind.spec.wordsNat r.val) = (((rind.spec.holInverseMod (rind.spec.wordsNat m.val) (2 ^ (64 * m.length))) * ((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val))) % (rind.spec.wordsNat m.val)))) ⦄
 
 /-- `BIGNUM_DEMONT_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_demont.ml#L115.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_demont_spec_generated (z x m : Slice U64) :
-    z.length = x.length →
+axiom bignum_demont_unchecked_spec_generated (z x m : Slice U64) :
     x.length = m.length →
     z.length = m.length →
-    low.aarch64.bignum_demont.bignum_demont z x m ⦃ r =>
+    low.aarch64.bignum_demont.bignum_demont_unchecked z x m ⦃ r =>
       r.length = z.length ∧
       (((rind.spec.wordsNat m.val) % 2 = 1) → ((rind.spec.wordsNat r.val) = (((rind.spec.holInverseMod (rind.spec.wordsNat m.val) (2 ^ (64 * m.length))) * (rind.spec.wordsNat x.val)) % (rind.spec.wordsNat m.val)))) ⦄
 
