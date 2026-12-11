@@ -44,7 +44,10 @@ If taken, #141's changes land as it carries them:
 
 ## Waiting
 
-- steelhead99x: rerun #141's A/B at current `main` on the Pi 4 and Pi 5 they hold, since the numbers above are against `c9304441`, and run `admin/ctgrind` and `admin/prove bytes` on the selection, which #141 did not. Options: (A) rerun both cores, interleaved as the rule says, and post the tables in the quest's PR; (B) give the maintainer SSH access to the Pis; (C) skip the rerun and take #141's numbers. Recommendation: A, because `main` has moved since `c9304441` and the rule needs a `main` column; C risks landing a selection that a later VG change already made redundant. Check: the PR body holds the two tables and the ctgrind and `prove bytes` results.
+- steelhead99x: post the paired P-256 rerun on the Pi 4 (Cortex-A72) and Pi 5 (Cortex-A76), following [the steps in the PR](https://github.com/kixel-ai/rind/pull/1446#issuecomment-7439989682). It times current `main`, `main` with the s2n-bignum routines `main` already imports selected for keygen, ECDH and signing (`own-wide`), and #141 merged onto `main` with steelhead99x/rind#82's narrow routines (`own-narrow`). Check: the PR holds the three revisions and a table per core.
+- Maintainer: Which routines should a qualifying Cortex-A72 or A76 take? #141's win comes from the narrow-multiplier routines that [steelhead99x/rind#82](https://github.com/steelhead99x/rind/pull/82) merged into the fork only. Upstream `main` has never had them, so the Plan's "no assembly is added" holds only for `own-wide`.
+  - The fastest candidate that clears the bar (Recommended) - this follows the rule to pick the fastest source. If `own-narrow` wins, the narrow routines must be imported, proven, and ctgrind-run, which grows the quest past M
+  - Only the routines main already imports - no new assembly or proof surface, but this gives up whatever `own-narrow` gains over `own-wide`
 
 ## Related
 
