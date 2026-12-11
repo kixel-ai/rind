@@ -4819,7 +4819,9 @@ runs the other two. `imports`, before the build, keeps
 `placement`, after it, keeps the native-endian models (`_ne_bytes`, `to_be`,
 and the like) in `Rind.CoreLittleEndian` and every other standard-library
 model in `Rind.Core`, refusing one in any other hand-written module but the
-intrinsic models and the target-local `opaque`s `TARGET_LOCAL` lists.
+intrinsic models and the target-local `opaque`s `TARGET_LOCAL` lists. Neither
+check reads names under `Aeneas.Std`: a model a hand-written module adds there
+is trusted, not checked.
 
 A spec Lean cannot run fast enough, or at all, runs through an executable
 twin in `Rind/SpecTest/`, proven equal to it on the inputs the proofs pass
