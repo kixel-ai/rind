@@ -28,5 +28,4 @@ Route (maintainer, 2026-12-07, `/quest-plan`): ✅ prove that rind computes the 
 
 ## Related
 
-- [ML-DSA's proofs hold without loop bounds](/quest/m1/tls-pq-proofs/mldsa-loops.md) - the same route for FIPS 204
 - [No pinned theorem rests on hypotheses that cannot hold together](/quest/m4/verified/hypothesis-witnesses.md) - one fewer hypothesis to witness
