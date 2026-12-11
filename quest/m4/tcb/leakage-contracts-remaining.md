@@ -10,7 +10,7 @@ Every remaining `pyca/verified-garbage` (VG) entry-point routine that rind calls
 
 ## Plan
 
-Moved from `m2/verified-garbage/` on 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ sequence behind [vg-proofs/bridge-from-checked](/quest/m4/verified/vg-proofs/bridge-from-checked.md) so remaining VG leakage proofs land directly as zero-axiom theorems instead of writing ~20 temporary axioms that `bridge-from-checked` immediately deletes (rejected: keeping in `m2/verified-garbage/`).
+Moved from `m2/verified-garbage/` to `m4/tcb/` on 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ sequence behind [vg-proofs/bridge-from-checked](/quest/m4/verified/vg-proofs/bridge-from-checked.md) so remaining VG leakage proofs land directly as zero-axiom theorems instead of writing ~20 temporary axioms that `bridge-from-checked` immediately deletes, and place under `m4/tcb/` so BINSEC wrapper checks and harness retirement do not block `correctness-announcement.md` (rejected: keeping in `m2/verified-garbage/`).
 
 Follows the settled choices recorded in `/quest/m2/verified-garbage/leakage-contracts.md` (2026-11-21):
 

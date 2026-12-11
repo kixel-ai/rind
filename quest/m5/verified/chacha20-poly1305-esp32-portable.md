@@ -2,7 +2,7 @@
 
 ## Goal
 
-The 26-bit-limb Poly1305 (`rind/src/low/generic/poly1305_32.rs`) run by ESP32-S3 and 32-bit portable targets, together with portable ChaCha20, the AEAD seal/open glue, and rolled HChaCha20 for XChaCha20-Poly1305, is proven end to end against RFC 8439 in Lean via Aeneas so portable ChaCha20-Poly1305 and XChaCha20-Poly1305 earn their ✓.
+The 26-bit-limb Poly1305 (`rind/src/low/generic/poly1305_32.rs`) run by ESP32-S3 and any 32-bit portable target selecting `rind_poly1305_32`, together with portable ChaCha20, the AEAD seal/open glue, and rolled HChaCha20 for XChaCha20-Poly1305, is proven end to end against RFC 8439 in Lean via Aeneas so each path earns its ✓ when proven end to end.
 
 ## Plan
 

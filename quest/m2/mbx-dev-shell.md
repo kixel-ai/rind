@@ -9,4 +9,4 @@ On hosts with `mbx` installed, invoking `cargo` outside rind's Nix dev shell thr
 Found on 2026-11-12 while measuring agent build times on fedora, nixos, and desktop:
 
 - `flake.nix`'s `mkDevShell` already runs an `mbx-shim` hook that puts the shim first in every dev shell, nested ones included, on any host with a shim.
-- What remains here: outside the dev shell the shim fails with "could not find the real Cargo" (seen 18 times in desktop's transcripts). Reproduce it, fix it upstream in `mbx` or in `dotfiles` if it lives outside rind, and confirm `cargo` works both inside and outside `nix develop` with `mbx stats` showing hits.
+- What remains here: outside the dev shell the shim fails with "could not find the real Cargo" (seen 18 times in desktop's transcripts). Reproduce it, report the bug upstream (asking the maintainer before posting outside the orgs `AGENTS.md` lists), and work around or patch it locally or in `kixel-ai/dotfiles` so `cargo` works both inside and outside `nix develop` with `mbx stats` showing hits.

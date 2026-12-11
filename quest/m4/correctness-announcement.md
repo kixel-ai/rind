@@ -16,7 +16,7 @@ Decided 2026-11-12 (maintainer, /quest-plan): ✅ announce the site with a new p
 
 ## Waiting
 
-- Maintainer (action): write and publish the post, and send the announcement. An agent cannot: the words and the accounts are the maintainer's. Check: the post is live and linked from README.md and rind.kixel.ai.
+- Maintainer (action): write and publish the post, and send the announcement. An agent cannot: the words and the accounts are the maintainer's. Check: the post is live and the announcement has been sent. (Adding the README and site links is this quest's completion work once cleared.)
 
 ## Required
 

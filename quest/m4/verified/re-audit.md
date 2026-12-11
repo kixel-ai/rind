@@ -1,8 +1,8 @@
-# [M] Re-audit what's left to prove, end of m3
+# [M] Re-audit what's left to prove once hot-tier proofs settle
 
 ## Goal
 
-At the end of m3, a report lists every operation, backend, and CPU tier still without a ✓, including every algorithm the post-quantum and protocols epics have landed by then. For each, it gives the code it runs, what is already proven, and the cheapest route to a proof of that same fast code, with an effort estimate. The PR plans the gaps as children of the [verified epic](/quest/m4/verified/README.md) and puts the report in its body.
+Once in-flight hot-tier proofs settle, a report lists every operation, backend, and CPU tier still without a ✓, including every algorithm that has landed by then. For each, it gives the code it runs, what is already proven, and the cheapest route to a proof of that same fast code, with an effort estimate. The PR plans the gaps as children of the [verified epic](/quest/m4/verified/README.md) and puts the report in its body.
 
 ## Plan
 
@@ -15,3 +15,7 @@ Decided with the maintainer on 2026-11-07 on [kixel-ai/rind#448](https://github.
 - Check first, from #448's survey: whether [awslabs/s2n-bignum#415](https://github.com/awslabs/s2n-bignum/pull/415), [#420](https://github.com/awslabs/s2n-bignum/pull/420), and [#450](https://github.com/awslabs/s2n-bignum/pull/450) merged (the SHA-2 children then move off their pins); whether s2n-bignum proves its aarch64 AES-GCM kernels in place or adds EVEX decoding ([#462](https://github.com/awslabs/s2n-bignum/pull/462)); whether Aeneas translates `&dyn` method calls ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500)); and whether the planned protocol proof quests need route updates from upstream changes.
 - Once [#420](https://github.com/awslabs/s2n-bignum/pull/420)'s spec merges, hand [upstream-reports](/quest/m5/upstream-reports.md) the offer to awslabs/s2n-bignum of rind's aarch64 SHA-512 proof, [`proofs/hol-light/aarch64/sha512_block_data_order_hw.ml`](https://github.com/kixel-ai/rind/blob/ae29c5d79061b89d2eff70712fc54381eddb8323/proofs/hol-light/aarch64/sha512_block_data_order_hw.ml) (deleted once rind ran VG's routine instead, so offered from history), together with its SHA-256 proof from [kixel-ai/rind#552](https://github.com/kixel-ai/rind/pull/552) (maintainer, 2026-11-12, on [kixel-ai/rind#661](https://github.com/kixel-ai/rind/pull/661): ✅ offer both once #420 merges (rejected: offer now)).
 - Findings that need their own work are follow-ups for `/quest-plan`.
+
+## Scheduled
+
+- 2027-01-15 - wait for in-flight m4/verified hot-tier proofs to settle before surveying remaining gaps (replaces the removed `Required: /quest/m3/README.md` deadlock on outside waits)
