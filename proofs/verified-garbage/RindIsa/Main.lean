@@ -79,6 +79,12 @@ def x86_64 : IO UInt32 := do
       IO.println s!"reloc {r.off} {r.type} {r.sym}{addend r.addend}"
     for (sym, path, words) in p.statics do
       IO.println s!"static {sym} {path} {leHex 8 words}"
+  for p in Rind.X86_64.provenBlocks do
+    let some (original, []) := Rind.X86_64.function p.original Rind.X86_64.plainRet
+      | IO.eprintln s!"rind-asm: {p.blockPath} original does not encode without relocations"; return 1
+    let some (rewritten, []) := Rind.X86_64.layout p.rewritten 0
+      | IO.eprintln s!"rind-asm: {p.blockPath} block does not encode without relocations"; return 1
+    IO.println s!"block {p.blockPath} {String.join (original.map (hex 2))} {String.join (rewritten.map (hex 2))}"
   return 0
 
 def main : List String → IO UInt32

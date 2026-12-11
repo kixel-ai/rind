@@ -1854,6 +1854,11 @@ rind_isa() {
     (cd proofs/verified-garbage && lake build -q rind-asm RindIsa)
     proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
     proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
+    # Check the entire marked inventory in both directions. Each block line
+    # names the original (including ret) and the inline replacement (without).
+    python3 admin/prove-bytes peepholes >"$dir/original"
+    awk '$1 == "block" { print $2, $3 }' "$dir/want" | LC_ALL=C sort >"$dir/modeled"
+    diff -u "$dir/original" "$dir/modeled"
     build_asm aarch64
     build_asm x86_64
     # Each static's Rust symbol, to the program's name for it, in the build
@@ -1920,6 +1925,11 @@ rind_isa() {
         static)
             rind_static "$arch" "$b" "$dir/static"
             echo "static $a $b $(od -An -v -tx1 "$dir/static" | tr -d ' \n' | head -c ${#c})"
+            ;;
+        block)
+            n=$((n + 1))
+            asm_block x86_64 "$a" "$dir/$n.bin"
+            echo "block $a $b $(od -An -v -tx1 "$dir/$n.bin" | tr -d ' \n')"
             ;;
         loop)
             n=$((n + 1))

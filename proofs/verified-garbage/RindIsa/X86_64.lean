@@ -243,6 +243,11 @@ def byteMask (k : BitVec 64) : BitVec 512 :=
 inductive Instr
   /-- An instruction of VG's model, with VG's semantics. -/
   | vg (i : VG.X86_64.Instr)
+  /-- ENDBR64 leaves the modeled registers and flags unchanged (no CET state). -/
+  | endbr64
+  /-- Set or complement the carry flag. -/
+  | stc
+  | cmc
   /-- `push r64` (`50+rd`), `r` not `rsp` -/
   | push (r : Reg)
   /-- `pop r64` (`58+rd`), `r` not `rsp` -/
@@ -535,6 +540,9 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   padding. -/
 def exec : Instr → State → Option State
   | .vg i, s => (VG.X86_64.exec i s.vg).map fun g => { s with vg := g }
+  | .endbr64, s => some s
+  | .stc, s => some { s with vg := { s.vg with cf := some true } }
+  | .cmc, s => s.vg.cf.map fun c => { s with vg := { s.vg with cf := some (!c) } }
   | .push r, s =>
     if r = .rsp then none
     else (moveSp s (s.vg.gpr .rsp - 8)).bind fun s' =>
@@ -684,6 +692,7 @@ def addrs : Instr → State → List Addr
   | .xload _ _ m, s | .vmovdqaLoad _ _ m, s => [m.ea s.vg]
   | .vbinSym _ _ _ _ m, s => [(Mem.sym m).ea s.vg]
   | .rip .., _ => [0]
+  | .endbr64, _ | .stc, _ | .cmc, _
   | .aluRsp .., _ | .lea .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .dec _, _ | .inc _, _
   | .cmov .., _ | .sar .., _ | .shrd .., _ | .movPad .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
@@ -895,6 +904,9 @@ padding, `none` unless `n` is a power of two up to 64 and the jump's reach
 (`EB cb`, at most 127) covers it. -/
 def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .vg i => i.encode.map List.flatten
+  | .endbr64 => some [0xf3, 0x0f, 0x1e, 0xfa]
+  | .stc => some [0xf9]
+  | .cmc => some [0xf5]
   | .push r => some (Enc.plusReg false [] 0x50 (Enc.reg r))
   | .pop r => some (Enc.plusReg false [] 0x58 (Enc.reg r))
   | .aluRsp op v => Enc.alu true op .rsp (.imm v)

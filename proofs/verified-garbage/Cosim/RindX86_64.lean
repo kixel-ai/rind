@@ -113,8 +113,10 @@ def branchOf (c : Rind.X86_64.Cond) : Gen (Option (Img × Bool)) := do
 /-- The blocks of every function rind proves in its x86_64 model, `n` cases
 each, with the CPU features each needs; or why there are none. -/
 def blocks (n : Nat) : Gen (Except String (List (Block × List String))) := do
-  let (is, cs) := Rind.X86_64.proven.foldl
-    (fun (is, cs) p => let (i, c) := parts p.prog; (is ++ i, cs ++ c)) ([], [])
+  let progs := Rind.X86_64.proven.map (·.prog) ++
+    Rind.X86_64.provenBlocks.flatMap fun p => [p.original, p.rewritten]
+  let (is, cs) := progs.foldl
+    (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out := []
   for i in is.eraseDups do
     if let .align _ := i then continue

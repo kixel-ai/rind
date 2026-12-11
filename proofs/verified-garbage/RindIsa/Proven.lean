@@ -7,6 +7,7 @@ public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
+public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
@@ -108,5 +109,16 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqrx8x_mont", prog := Sqrx8xMont.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] }]
+
+/-- Inline assembly blocks with a proven rewrite. The HOL Light object
+ends in a return, which the Rust wrapper supplies separately. -/
+structure ProvenBlock where
+  blockPath : String
+  original : VG.Prog isa
+  rewritten : VG.Prog isa
+
+def provenBlocks : List ProvenBlock :=
+  [{ blockPath := "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521",
+     original := MulP521.original, rewritten := MulP521.rewritten }]
 
 end Rind.X86_64

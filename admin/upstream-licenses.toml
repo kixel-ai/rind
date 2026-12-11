@@ -797,3 +797,8 @@ files = ["rind/src/low/x86_64/hacl/gcm*.s"]
 license = "Apache-2.0"
 copyright = ["Copyright 2005-2026 The OpenSSL Project Authors. All Rights Reserved."]
 files = ["rind/src/low/x86_64/openssl/*.s"]
+
+[[source]]
+license = "Apache-2.0 OR ISC OR MIT-0"
+copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
+files = ["proofs/verified-garbage/RindIsa/X86_64/MulP521.lean"]

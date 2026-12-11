@@ -2097,12 +2097,21 @@ class Axiom:
         if self.rind:
             builds = f"{target}, checked by `admin/prove hol-light`"
             builds += ", so the axiom takes `LinuxBuild`" if self.linux else ", and Apple's, checked by `admin/apple-bytes`"
+        # The wrapper binding uses the proved contract of the emitted
+        # block. Its HOL theorem alone covers only the original program.
+        lowered = self.arch == "x86_64" and self.routine == "bignum_mul_p521"
+        if lowered:
+            self.imports.add("Rind.X86_64.MulP521")
         # A proposition the routine's result depends on need not be decidable.
         lines = ["open Classical in"] if any("(if " in x for x in self.hyps + self.results) else []
         fork = "\nrind's fork changes the proof or its routine, as its `RIND.md` lists, and `admin/prove hol-light` checks it." \
             if self.fork else ""
-        lines.append("/-- " + ", ".join(cites) + f".{fork}\nIts bytes are those of {builds}. -/")
+        binding = ("The rewritten block takes its RindIsa contract. `admin/prove lean` checks both encodings "
+                   "and `admin/apple-bytes` checks the Apple build.") if lowered else f"Its bytes are those of {builds}."
+        lines.append("/-- " + ", ".join(cites) + f".{fork}\n{binding} -/")
         lines.append(f"axiom {self.name} " + " ".join(f"({' '.join(n)} : {ty})" for n, ty in binders) + " :")
+        if lowered:
+            lines.append("    MulP521.Contract Rind.X86_64.MulP521.rewritten →")
         lines += [f"    {premise(h)} →" for h in self.hyps]
         lines.append(f"    {w.lean} {' '.join(w.order)} ⦃ {self.result} =>")
         if len(self.results) == 1:
