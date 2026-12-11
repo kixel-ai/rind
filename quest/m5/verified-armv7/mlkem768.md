@@ -9,7 +9,7 @@ ARMv7's ML-KEM-512, ML-KEM-768, and ML-KEM-1024 key generation, encapsulation, a
 Follow-up from [kixel-ai/rind#1308](https://github.com/kixel-ai/rind/pull/1308) (ARMv7 Keccak). Neither the construction's proof (`proofs/Rind/X86_64/MlKemApi.lean` and the files below it, on x86_64 and aarch64) nor the portable arithmetic's proof (`proofs/Rind/X86_64/MlKemPortable*.lean`, on x86_64 without AVX2) composes ML-KEM-768 on ARMv7, and `admin/prove` does not yet translate `mid::mlkem` or `low::generic::mlkem_poly` for armv7.
 
 - Extend `admin/prove`'s armv7 Aeneas extraction to cover `mid::mlkem`, `low::generic::mlkem_poly`, and the public ML-KEM-512/768/1024 API entry points (key parsing, serialization, keygen, encapsulation, decapsulation).
-- Apply [ARMv7 Keccak](/quest/m5/verified-armv7/keccak.md)'s SHA-3 and SHAKE contracts to the shared ML-KEM construction proof (`proofs/Rind/X86_64/MlKem*.lean`) over the portable polynomial arithmetic proof (`proofs/Rind/X86_64/MlKemPortable*.lean`), covering rank-2, rank-3, and rank-4 parameter sets and checking whether [mlkem-halts](/quest/m1/tls-pq-proofs/mlkem-halts.md) has removed `Halts` for strict `✓` vs `?`.
+- Apply [ARMv7 Keccak](/quest/m5/verified-armv7/keccak.md)'s SHA-3 and SHAKE contracts to the shared ML-KEM construction proof (`proofs/Rind/X86_64/MlKem*.lean`) over the portable polynomial arithmetic proof (`proofs/Rind/X86_64/MlKemPortable*.lean`), covering rank-2, rank-3, and rank-4 parameter sets, composing the sampler lemmas that hold without `Halts` ([kixel-ai/rind#1740](https://github.com/kixel-ai/rind/pull/1740), `proofs/Rind/X86_64/MlKemSample.lean`) for strict `✓`.
 - Pin every axiom in `proofs/Rind/Armv7/Axioms.lean` (`#bv_axioms` and fresh Lean kernel replay), verify all armv7 CPU tiers (integer and NEON Keccak), update `proofs/README.md`, and record armv7 ML-KEM coverage in `benchmarks/verified.toml`.
 
 ## Required
@@ -19,7 +19,3 @@ Follow-up from [kixel-ai/rind#1308](https://github.com/kixel-ai/rind/pull/1308) 
 ## Closes
 
 - [#1378](https://github.com/kixel-ai/rind/issues/1378)
-
-## Related
-
-- [No ML-KEM proof of rind's own samplers assumes SampleNTT finishes](/quest/m1/tls-pq-proofs/mlkem-halts.md) - removes `Halts` from rind's own ML-KEM samplers for strict ✓
