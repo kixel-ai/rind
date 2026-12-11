@@ -1,7 +1,8 @@
 module
 public import Rind.X86_64.S2nBignum
 public import Rind.X86_64.Naf
-public import Rind.X86_64.NistKeys
+public import Rind.X86_64.NistField
+public import Rind.X86_64.Ed25519
 public import Rind.RsaLemmas
 public import Rind.P521Group
 @[expose] public section
@@ -9,17 +10,178 @@ open Aeneas Aeneas.Std Result rind.spec
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_bounded_spec)
 
 /-!
-# P-521's public sums, `JacobianPoint::public_sum`
+# P-521's point operations
 
-`public_sum_spec` proves that `mid::p521`'s `public_sum` returns each point
-times its scalar, summed, in Mathlib's group of the curve's points, over
-s2n-bignum's point routines, which hold reduced coordinates rather than
-Montgomery forms. It is `Rind.X86_64.P256Sum`'s Straus loop, over the
-point operations this file proves first: `public_add_affine` compares the
-points before it adds, so it is P-521's addition for any two points.
+`mid::p521`'s point operations over s2n-bignum's point routines, which hold
+reduced coordinates rather than Montgomery forms: `Swu.as_affine_spec`
+normalizes Jacobian coordinates, and `public_add_affine` compares the points
+before it adds, so it is P-521's addition for any two points.
+`Rind.X86_64.P521Ecdsa`'s verification builds on them.
 -/
-
 namespace rind.x86_64.P521
+
+/-! ## Affine coordinates
+
+`Swu.as_affine_spec` normalizes a point's Jacobian coordinates, as
+`JacobianPoint::as_affine` does after a scalar multiplication. -/
+
+namespace Swu
+
+theorem jac_x_spec (pt : mid.p521.JacobianPoint) :
+    mid.p521.JacobianPoint.x pt ⦃ fe => fe.val = (pt.xyz.val.drop 0).take 9 ⦄ := by
+  unfold mid.p521.JacobianPoint.x
+  have hl : pt.xyz.val.length = 27 := pt.xyz.property
+  step* <;> simp_all [mid.p521.JacobianPoint.X, List.slice, Slice.length]
+
+theorem jac_y_spec (pt : mid.p521.JacobianPoint) :
+    mid.p521.JacobianPoint.y pt ⦃ fe => fe.val = (pt.xyz.val.drop 9).take 9 ⦄ := by
+  unfold mid.p521.JacobianPoint.y
+  have hl : pt.xyz.val.length = 27 := pt.xyz.property
+  step* <;> simp_all [mid.p521.JacobianPoint.Y, List.slice, Slice.length]
+
+theorem jac_z_spec (pt : mid.p521.JacobianPoint) :
+    mid.p521.JacobianPoint.z pt ⦃ fe => fe.val = (pt.xyz.val.drop 18).take 9 ⦄ := by
+  unfold mid.p521.JacobianPoint.z
+  have hl : pt.xyz.val.length = 27 := pt.xyz.property
+  step* <;> simp_all [mid.p521.JacobianPoint.Z, List.slice, Slice.length]
+
+
+private theorem affine_xy (x y : mid.p521.FieldElement) :
+    mid.p521.AffinePoint.from_xy x y ⦃ pt => pt.xy.val = x.val ++ y.val ⦄ := by
+  unfold mid.p521.AffinePoint.from_xy mid.p521.AffinePoint.Insts.CoreDefaultDefault.default
+    core.default.DefaultArray.default
+  simp only [core.array.Array.index, core.ops.index.IndexSlice, core.slice.index.Slice.index,
+    core.slice.index.SliceIndexRangeFullSlice, core.slice.index.SliceIndexRangeFullSlice.index]
+  step*
+  · simp [mid.p521.AffinePoint.X]
+  · simp [mid.p521.AffinePoint.X]
+  · simp [s_post1, mid.p521.AffinePoint.X]
+  · simp [mid.p521.AffinePoint.Y]
+  · simp [mid.p521.AffinePoint.Y]
+  · simp [s3_post1, mid.p521.AffinePoint.Y]
+  · have hx : (x.val).length = 9 := x.property
+    have hy : (y.val).length = 9 := y.property
+    rw [s3_post2, s5_post, s2_post, s_post2]
+    have h8 : (Array.repeat 18#usize core.default.DefaultU64.default).val =
+        [] ++ List.replicate 9 core.default.DefaultU64.default ++
+          List.replicate 9 core.default.DefaultU64.default := by
+      simp [Array.repeat]
+    simp only [mid.p521.AffinePoint.X, mid.p521.AffinePoint.Y, Array.val_to_slice, h8]
+    rw [show (0#usize).val = ([] : List U64).length by simp,
+      setSlice!_append _ _ _ _ (by simp [hx]), List.nil_append,
+      show (9#usize).val = x.val.length by simp [hx],
+      ← List.append_nil (x.val ++ List.replicate 9 _), setSlice!_append _ _ _ _ (by simp [hy])]
+    simp
+
+private theorem invert (z : ZMod p521) : mid.p521.FieldElement.inv (repr z) = ok (repr z⁻¹) := by
+  apply result_limbArray
+  unfold mid.p521.FieldElement.inv mid.p521.FieldElement.Insts.CoreDefaultDefault.default
+    core.default.DefaultArray.default
+  step as ⟨r, hr⟩
+  simp only [value] at hr
+  exact (hr z.val_lt).trans (nist.inv_val z)
+
+/-- Normalize the three reduced Jacobian coordinates to affine coordinates. -/
+theorem affine (h : Runs) (x y z : ZMod p521) (hz : z ≠ 0) (pt : mid.p521.JacobianPoint)
+    (bytes : pt.xyz.val = (repr x).val ++ (repr y).val ++ (repr z).val) :
+    mid.p521.JacobianPoint.as_affine pt ⦃ out => out.xy.val =
+      (repr (x / z^2)).val ++ (repr (y / z^3)).val ⦄ := by
+  unfold mid.p521.JacobianPoint.as_affine mid.p521.JacobianPoint.as_affine_by
+  step with jac_z_spec pt as ⟨az, haz⟩
+  have ez : az = repr z := by
+    apply Std.Array.ext
+    simpa [bytes, List.drop_append, List.take_of_length_le] using haz
+  rw [ez]
+  simp only [invert, bind_ok, sqr h, mul h]
+  step with jac_x_spec pt as ⟨ax, hax⟩
+  have ex : ax = repr x := by
+    apply Std.Array.ext
+    simpa [bytes, List.drop_append, List.take_of_length_le] using hax
+  simp only [ex, mul h, bind_ok]
+  step with jac_y_spec pt as ⟨ay, hay⟩
+  have ey : ay = repr y := by
+    apply Std.Array.ext
+    simpa [bytes, List.drop_append, List.take_of_length_le] using hay
+  simp only [ey, mul h, bind_ok]
+  apply WP.spec_mono (affine_xy _ _)
+  intro out eq
+  rw [eq]
+  have xx : x * z⁻¹ ^ 2 = x / z^2 := by simp [div_eq_mul_inv]
+  have yy : y * (z⁻¹ ^ 2 * z⁻¹) = y / z^3 := by simp [div_eq_mul_inv, pow_succ, mul_assoc]
+  rw [xx, yy]
+
+private theorem affine_coordinates (h : Runs) (x y z : ZMod p521) (pt : mid.p521.JacobianPoint)
+    (bytes : pt.xyz.val = (repr x).val ++ (repr y).val ++ (repr z).val) :
+    mid.p521.JacobianPoint.as_affine pt ⦃ out => out.xy.val =
+      (repr (x / z^2)).val ++ (repr (y / z^3)).val ⦄ := by
+  by_cases hz : z = 0
+  · subst z
+    unfold mid.p521.JacobianPoint.as_affine mid.p521.JacobianPoint.as_affine_by
+    step with jac_z_spec pt as ⟨az, haz⟩
+    have ez : az = repr 0 := by
+      apply Std.Array.ext
+      simpa [bytes, List.drop_append, List.take_of_length_le] using haz
+    simp only [ez, invert, inv_zero, bind_ok, sqr h, mul h, zero_mul,
+      zero_pow (by decide : 2 ≠ 0)]
+    step with jac_x_spec pt as ⟨ax, hax⟩
+    have ex : ax = repr x := by
+      apply Std.Array.ext
+      simpa [bytes, List.take_of_length_le] using hax
+    simp only [ex, mul h, mul_zero, bind_ok]
+    step with jac_y_spec pt as ⟨ay, hay⟩
+    have ey : ay = repr y := by
+      apply Std.Array.ext
+      simpa [bytes, List.drop_append, List.take_of_length_le] using hay
+    simp only [ey, mul h, mul_zero, bind_ok, div_zero, zero_pow (by decide : 3 ≠ 0)]
+    exact affine_xy _ _
+  · exact affine h x y z hz pt bytes
+
+private theorem repr_words (w : List U64) (hlen : w.length = 9) (hw : wordsNat w < p521) :
+    (repr (wordsNat w : ZMod p521)).val = w := by
+  apply rsa.wordsNat_inj _ _ (by simp [hlen])
+  rw [value, ZMod.val_natCast_of_lt hw]
+
+/-- Normalize reduced Jacobian coordinates to the corresponding affine coordinates.
+At infinity, where the input's Z coordinate is zero, the operation returns (0, 0). -/
+@[step]
+theorem as_affine_spec (h : Runs) (pt : mid.p521.JacobianPoint) (P : nist.Point)
+    (hrep : p521Represents P pt.xyz.val) :
+    mid.p521.JacobianPoint.as_affine pt ⦃ out =>
+      let x := wordsNat (out.xy.val.take 9)
+      let y := wordsNat ((out.xy.val.drop 9).take 9)
+      x < p521 ∧ y < p521 ∧ (x, y) = P.getD (0, 0) ⦄ := by
+  let X := pt.xyz.val.take 9
+  let Y := (pt.xyz.val.drop 9).take 9
+  let Z := (pt.xyz.val.drop 18).take 9
+  have hlen : pt.xyz.val.length = 27 := pt.xyz.property
+  obtain ⟨hX, hY, hZ, hP⟩ := hrep
+  change wordsNat X < p521 at hX
+  change wordsNat Y < p521 at hY
+  change wordsNat Z < p521 at hZ
+  change nist.ofJacobian p521 (wordsNat X) (wordsNat Y) (wordsNat Z) = P at hP
+  have bytes : pt.xyz.val =
+      (repr (wordsNat X)).val ++ (repr (wordsNat Y)).val ++ (repr (wordsNat Z)).val := by
+    rw [repr_words X (by simp [X, hlen]) hX, repr_words Y (by simp [Y, hlen]) hY,
+      repr_words Z (by simp [Z, hlen]) hZ]
+    have tail : Z = (pt.xyz.val.drop 9).drop 9 := by
+      simp [Z, List.drop_drop, hlen, List.take_of_length_le]
+    rw [tail, List.append_assoc]
+    change pt.xyz.val = pt.xyz.val.take 9 ++
+      ((pt.xyz.val.drop 9).take 9 ++ (pt.xyz.val.drop 9).drop 9)
+    simp only [List.take_append_drop]
+  apply WP.spec_mono (affine_coordinates h (wordsNat X) (wordsNat Y) (wordsNat Z) pt bytes)
+  intro out coords
+  dsimp only
+  rw [coords, List.take_left' (by simp), List.drop_left' (by simp),
+    List.take_of_length_le (by simp), value, value, ← hP]
+  exact ⟨ZMod.val_lt _, ZMod.val_lt _, by
+    unfold nist.ofJacobian
+    split_ifs with hz
+    · change wordsNat Z = 0 at hz
+      simp [hz]
+    · simp [div_eq_mul_inv]⟩
+
+end Swu
 
 abbrev feNat (fe : mid.p521.FieldElement) := wordsNat fe.val
 
@@ -321,480 +483,5 @@ theorem add_affine_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (p : mid.p521
         exact hb1f (hxe.mpr h.1.symm)
       step with add_affine_ne_spec _hr pt p P1 P2 h1 h2 hne as ⟨r, hr⟩
       exact hr
-
-/-! ## Sums
-
-`public_sum` is `Rind.X86_64.P256Sum`'s Straus loop over the operations
-above: each column doubles the sum and adds or subtracts each point whose
-width-two digit there is nonzero. The scalars must be below 2⁵²¹, as reduced
-scalars are, for their 522 digits to name them. -/
-
-variable {b : ℕ}
-
-set_option quotPrecheck false in
-/-- The curve's points, Mathlib's group, for any `b`: the sum never reads it. -/
-local notation "C" => (nist.curve p521 b).Point
-
-instance : Inhabited C := ⟨0⟩
-
-/-- An affine point and its scalar's form. -/
-abbrev Form := mid.p521.AffinePoint × Std.Array I8 522#usize
-
-/-- The points beside their forms' digits. -/
-def pairs (Xs : List C) (ts : List Form) : List (C × List I8) :=
-  List.zipWith (fun X t => (X, t.2.val)) Xs ts
-
-/-- Each point times its form's digits from `i` up, summed. -/
-noncomputable def prefixes (ps : List (C × List I8)) (i : Nat) : C :=
-  (ps.map fun p => nafVal (p.2.drop i) • p.1).sum
-
-/-- Each point times its form's digit `i`, summed. -/
-noncomputable def column (ps : List (C × List I8)) (i : Nat) : C :=
-  (ps.map fun p => (p.2[i]!).val • p.1).sum
-
-theorem prefixes_step (ps : List (C × List I8)) (i : Nat) (hi : ∀ p ∈ ps, i < p.2.length) :
-    prefixes ps i = prefixes ps (i + 1) + prefixes ps (i + 1) + column ps i := by
-  induction ps with
-  | nil => simp [prefixes, column]
-  | cons p ps ih =>
-    have hp := hi p List.mem_cons_self
-    have hps := ih (fun q hq => hi q (List.mem_cons_of_mem _ hq))
-    simp only [prefixes, column, List.map_cons, List.sum_cons] at hps ⊢
-    rw [hps, nafVal_drop p.2 i hp, add_zsmul, mul_zsmul, two_zsmul]
-    abel
-
-/-- Each term's point is the affine point it holds, and its form's digits are
-width-two digits. -/
-def FormOk (X : C) (t : Form) : Prop :=
-  p521Affine (nist.fromM X) t.1.xy.val ∧ ∀ j < 522, nafDigit 2 (t.2.val[j]!).val
-
-theorem pairs_take_succ (Xs : List C) (ts : List Form) (n : Nat) (hX : n < Xs.length) (ht : n < ts.length) :
-    pairs (Xs.take (n + 1)) (ts.take (n + 1)) = pairs (Xs.take n) (ts.take n) ++ [(Xs[n], ts[n].2.val)] := by
-  simp only [pairs, List.take_add_one, List.getElem?_eq_getElem hX, List.getElem?_eq_getElem ht,
-    Option.toList_some]
-  rw [List.zipWith_append (by simp; omega)]
-  rfl
-
-theorem pairs_mem {Xs : List C} {ts : List Form} {p : C × List I8} (hp : p ∈ pairs Xs ts) :
-    p.2.length = 522 := by
-  obtain ⟨n, hn, rfl⟩ := List.mem_iff_getElem.mp hp
-  simp only [pairs, List.getElem_zipWith]
-  exact (ts[n]'(by simp [pairs] at hn; omega)).2.property
-
-/-- A step of a slice's iterator: the element at its index, until the end. -/
-theorem slice_next_spec {T : Type} (it : core.slice.iter.Iter T) :
-    core.slice.iter.IteratorSliceIter.next it ⦃ o it' => it'.slice = it.slice ∧
-      if h : it.i < it.slice.val.length then o = some it.slice.val[it.i] ∧ it'.i = it.i + 1
-      else o = none ∧ it'.i = it.i ⦄ := by
-  unfold core.slice.iter.IteratorSliceIter.next
-  by_cases h : it.i < it.slice.val.length
-  · rw [dite_eq_left (by simpa [Slice.len, Slice.length] using h)]
-    simp only [WP.spec_ok, dite_eq_left h]
-    exact ⟨rfl, rfl, rfl⟩
-  · rw [dite_eq_right (by simpa [Slice.len, Slice.length] using h)]
-    simp only [WP.spec_ok, dite_eq_right h]
-    exact ⟨rfl, rfl, rfl⟩
-
-/-- `public_add_digit` adds the point times a width-two digit. -/
-@[step]
-theorem add_digit_spec (_hr : Runs) (self : mid.p521.JacobianPoint) (point : mid.p521.AffinePoint)
-    (d : I8) (A X : C) (ha : jrep (nist.fromM A) self) (hp : p521Affine (nist.fromM X) point.xy.val)
-    (hd : nafDigit 2 d.val) :
-    mid.p521.JacobianPoint.public_add_digit self point d ⦃ r => jrep (nist.fromM (A + d.val • X)) r ⦄ := by
-  unfold mid.p521.JacobianPoint.public_add_digit
-  split
-  · rename_i hpos
-    have hpos' : 0 < d.val := by simpa using (IScalar.lt_equiv _ _).mp hpos
-    have h1 : d.val = 1 := by rcases hd with h | ⟨-, -, h⟩ <;> omega
-    step with add_affine_spec _hr self point _ _ ha hp as ⟨r, hr⟩
-    rwa [h1, one_zsmul, ← nist.fromM_add]
-  · rename_i hpos
-    split
-    · rename_i hneg
-      have hneg' : d.val < 0 := by simpa using (IScalar.lt_equiv _ _).mp hneg
-      have h1 : d.val = -1 := by rcases hd with h | ⟨-, h, -⟩ <;> omega
-      step with negate_y_spec _hr point _ hp as ⟨q, hq⟩
-      rw [nist.neg_fromM] at hq
-      step with add_affine_spec _hr self q _ _ ha hq as ⟨r, hr⟩
-      rwa [h1, neg_one_zsmul, ← nist.fromM_add]
-    · rename_i hneg
-      have h0 : d.val = 0 := by
-        have h1 : ¬ 0 < d.val := fun h => hpos ((IScalar.lt_equiv _ _).mpr (by simpa using h))
-        have h2 : ¬ d.val < 0 := fun h => hneg ((IScalar.lt_equiv _ _).mpr (by simpa using h))
-        omega
-      simp only [WP.spec_ok]
-      rwa [h0, zero_zsmul, add_zero]
-
-theorem add_column_loop_spec (_hr : Runs) (i : Usize) (hi : i.val < 522) (terms : Slice Form) (Xs : List C)
-    (hXl : Xs.length = terms.val.length) (hok : ∀ n < terms.val.length, FormOk Xs[n]! terms.val[n]!)
-    (A : C) (n : Nat) (hn : n ≤ terms.val.length) (sum : mid.p521.JacobianPoint)
-    (hs : jrep (nist.fromM (A + column (pairs (Xs.take n) (terms.val.take n)) i.val)) sum) :
-    mid.p521.JacobianPoint.public_add_column_loop ⟨terms, n⟩ sum i ⦃ r =>
-      jrep (nist.fromM (A + column (pairs Xs terms.val) i.val)) r ⦄ := by
-  unfold mid.p521.JacobianPoint.public_add_column_loop
-  apply loop.spec_decr_nat (fun x => terms.val.length - x.1.i)
-    (fun x => x.1.slice = terms ∧ x.1.i ≤ terms.val.length ∧
-      jrep (nist.fromM (A + column (pairs (Xs.take x.1.i) (terms.val.take x.1.i)) i.val)) x.2)
-  · rintro ⟨⟨s, k⟩, sum⟩ ⟨hs, hk, hsum⟩
-    simp only at hs hk hsum ⊢
-    subst hs
-    unfold mid.p521.JacobianPoint.public_add_column_loop.body
-    step with slice_next_spec as ⟨o, it1, hsl, ho⟩
-    split_ifs at ho with hlt
-    · obtain ⟨rfl, hi1⟩ := ho
-      simp only
-      have hk' : k < s.val.length := hlt
-      have hok' := hok k hk'
-      rw [getElem!_pos s.val k hk'] at hok'
-      rcases hpk : s.val[k] with ⟨pt, dg⟩
-      rw [hpk] at hok'
-      obtain ⟨hpt, hdg⟩ := hok'
-      have hdl : dg.val.length = 522 := dg.property
-      step as ⟨d, hd⟩
-      have hd' : d = dg.val[i.val]! := by rw [hd, getElem!_pos _ _ (by omega)]
-      step with add_digit_spec _hr sum pt d _ Xs[k]! hsum hpt (by rw [hd']; exact hdg i.val hi) as ⟨r, hr⟩
-      refine ⟨by rw [hsl], by omega, ?_, by omega⟩
-      rw [hi1, pairs_take_succ Xs s.val k (by omega) hk', hpk]
-      rw [getElem!_pos Xs k (by omega), hd'] at hr
-      simpa [column, add_assoc] using hr
-    · obtain ⟨rfl, -⟩ := ho
-      simp only [WP.spec_ok]
-      have hk' : k = s.val.length := by omega
-      rw [hk', List.take_of_length_le (by omega), List.take_of_length_le (le_refl _)] at hsum
-      exact hsum
-  · exact ⟨rfl, hn, hs⟩
-
-@[step]
-theorem add_column_spec (_hr : Runs) (sum : mid.p521.JacobianPoint) (terms : Slice Form) (i : Usize)
-    (hi : i.val < 522) (Xs : List C) (hXl : Xs.length = terms.val.length)
-    (hok : ∀ n < terms.val.length, FormOk Xs[n]! terms.val[n]!) (A : C) (hs : jrep (nist.fromM A) sum) :
-    mid.p521.JacobianPoint.public_add_column sum terms i ⦃ r =>
-      jrep (nist.fromM (A + column (pairs Xs terms.val) i.val)) r ⦄ := by
-  unfold mid.p521.JacobianPoint.public_add_column
-  rw [show SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter terms = ok ⟨terms, 0⟩ from rfl,
-    bind_ok]
-  exact add_column_loop_spec _hr i hi terms Xs hXl hok A 0 (by omega) sum (by simpa [column, pairs] using hs)
-
-theorem straus_loop_spec (_hr : Runs) (terms : Slice Form) (Xs : List C) (hXl : Xs.length = terms.val.length)
-    (hok : ∀ n < terms.val.length, FormOk Xs[n]! terms.val[n]!)
-    (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Usize)) (hs : iter.iter.start.val = 0)
-    (he : iter.iter.end.val ≤ 522) (sum : mid.p521.JacobianPoint)
-    (hsum : jrep (nist.fromM (prefixes (pairs Xs terms.val) iter.iter.end.val)) sum) :
-    mid.p521.JacobianPoint.public_straus_loop iter terms sum ⦃ r =>
-      jrep (nist.fromM (prefixes (pairs Xs terms.val) 0)) r ⦄ := by
-  unfold mid.p521.JacobianPoint.public_straus_loop
-  apply loop.spec_decr_nat (fun x => x.1.iter.end.val)
-    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ 522 ∧
-      jrep (nist.fromM (prefixes (pairs Xs terms.val) x.1.iter.end.val)) x.2)
-  · rintro ⟨it, sum⟩ ⟨hs, he, hsum⟩
-    simp only at hs he hsum ⊢
-    unfold mid.p521.JacobianPoint.public_straus_loop.body
-    step as ⟨o, it1, hst, ho⟩
-    split_ifs at ho with hlt
-    · obtain ⟨rfl, he1⟩ := ho
-      simp only
-      set S := prefixes (pairs Xs terms.val) it.iter.end.val
-      step with is_infinity_spec sum _ hsum as ⟨b, hb⟩
-      apply WP.spec_bind (Pₘ := fun r1 => jrep (nist.fromM (S + S)) r1)
-      · split
-        · rename_i hbt
-          simp only [WP.spec_ok]
-          have h0 : S = 0 := nist.eq_zero_of_fromM (hb.mp hbt)
-          rw [h0, add_zero, ← h0]
-          exact hsum
-        · step with double_spec _hr sum _ hsum as ⟨r1, hr1⟩
-          rw [← nist.fromM_add]; exact hr1
-      intro r1 hr1
-      step with add_column_spec _hr r1 terms it1.iter.end (by omega) Xs hXl hok _ hr1 as ⟨r2, hr2⟩
-      refine ⟨by rw [hst]; exact hs, by omega, ?_, by omega⟩
-      have hie : it1.iter.end.val + 1 = it.iter.end.val := he1
-      rw [prefixes_step _ it1.iter.end.val (fun p hp => by rw [pairs_mem hp]; omega), hie]
-      exact hr2
-    · obtain rfl := ho
-      simp only [WP.spec_ok]
-      rwa [show it.iter.end.val = 0 by omega] at hsum
-  · exact ⟨hs, he, hsum⟩
-
-theorem prefixes_top (ps : List (C × List I8)) (hl : ∀ p ∈ ps, p.2.length = 522) : prefixes ps 522 = 0 := by
-  simp only [prefixes]
-  apply List.sum_eq_zero
-  intro x hx
-  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-  rw [List.drop_of_length_le (by rw [hl p hp])]
-  simp [nafVal]
-
-@[step]
-theorem straus_spec (_hr : Runs) (terms : Slice Form) (Xs : List C) (hXl : Xs.length = terms.val.length)
-    (hok : ∀ n < terms.val.length, FormOk Xs[n]! terms.val[n]!) :
-    mid.p521.JacobianPoint.public_straus terms ⦃ r =>
-      jrep (nist.fromM (prefixes (pairs Xs terms.val) 0)) r ⦄ := by
-  unfold mid.p521.JacobianPoint.public_straus
-  step as ⟨sum, hsum⟩
-  step as ⟨iter, hiter⟩
-  apply straus_loop_spec _hr terms Xs hXl hok iter (by simp [hiter]) (by simp [hiter])
-  rw [show iter.iter.end.val = 522 by simp [hiter], prefixes_top _ (fun p hp => pairs_mem hp)]
-  exact hsum
-
-/-- Each point times its scalar, summed. -/
-noncomputable def inputs (Xs : List C) (ts : List (mid.p521.AffinePoint × Std.Array U64 9#usize)) : C :=
-  (List.zipWith (fun X (t : mid.p521.AffinePoint × Std.Array U64 9#usize) => (wordsNat t.2.val : Int) • X)
-    Xs ts).sum
-
-/-- What the term loop keeps: each form holds its term's point and its
-scalar's width-two digits. -/
-def FormsOf (terms : List (mid.p521.AffinePoint × Std.Array U64 9#usize)) (forms : List Form) : Prop :=
-  forms.length ≤ terms.length ∧ ∀ m < forms.length, (forms[m]!).1 = (terms[m]!).1 ∧
-    nafVal (forms[m]!).2.val = wordsNat (terms[m]!).2.val ∧ ∀ j < 522, nafDigit 2 ((forms[m]!).2.val[j]!).val
-
-theorem sum_loop_spec (terms : Slice (mid.p521.AffinePoint × Std.Array U64 9#usize)) (n : Nat)
-    (hn : n ≤ terms.val.length) (hs : ∀ m < terms.val.length, wordsNat (terms.val[m]!).2.val < 2 ^ 521)
-    (forms : alloc.vec.Vec Form) (hf : forms.val.length = n) (hinv : FormsOf terms.val forms.val) :
-    mid.p521.JacobianPoint.public_sum_loop ⟨terms, n⟩ forms ⦃ r =>
-      r.val.length = terms.val.length ∧ FormsOf terms.val r.val ⦄ := by
-  unfold mid.p521.JacobianPoint.public_sum_loop
-  apply loop.spec_decr_nat (fun x => terms.val.length - x.1.i)
-    (fun x => x.1.slice = terms ∧ x.1.i ≤ terms.val.length ∧ x.2.val.length = x.1.i ∧ FormsOf terms.val x.2.val)
-  · rintro ⟨⟨s, k⟩, fs⟩ ⟨hs, hk, hfl, hinv⟩
-    simp only at hs hk hfl hinv ⊢
-    subst hs
-    unfold mid.p521.JacobianPoint.public_sum_loop.body
-    step with slice_next_spec as ⟨o, it1, hsl, ho⟩
-    split_ifs at ho with hlt
-    · obtain ⟨rfl, hi1⟩ := ho
-      simp only
-      have hk' : k < s.val.length := hlt
-      rcases hpk : s.val[k] with ⟨pt, sc⟩
-      have hscl : sc.val.length = 9 := sc.property
-      have hsc : wordsNat sc.val < 2 ^ 521 := by
-        have := hs k hk'
-        rwa [getElem!_pos s.val k hk', hpk] at this
-      simp only [lift, bind_ok, Array.to_slice_mut]
-      step with naf_bounded_spec 2#u32 (by simp) sc.to_slice 521 (by rwa [Array.val_to_slice]) (by norm_num)
-        (by simp [Slice.length, hscl]) (Array.repeat 522#usize 0#i8).to_slice
-        (by show (Array.to_slice _).val.length = _; rw [Array.val_to_slice]; exact (Array.repeat 522#usize 0#i8).property)
-        as ⟨r, hrl, hrv, hrd⟩
-      have hlen : fs.val.length < Usize.max := by
-        have : s.val.length ≤ Usize.max := s.property
-        omega
-      step as ⟨fs1, hfs1⟩
-      have hdv : (Array.from_slice (Array.repeat 522#usize 0#i8) r).val = r.val :=
-        Array.from_slice_val _ _ (by simp [Slice.length] at hrl; simpa using hrl)
-      refine ⟨by rw [hsl], by omega, by rw [hfs1, hi1]; simp [hfl], ⟨by rw [hfs1]; simp; omega, ?_⟩, by omega⟩
-      intro m hm
-      rw [hfs1] at hm ⊢
-      simp only [List.length_append, List.length_singleton] at hm
-      rcases Nat.lt_or_ge m fs.val.length with hm' | hm'
-      · rw [getElem!_pos _ _ (by simp; omega), List.getElem_append_left hm', ← getElem!_pos]
-        exact hinv.2 m hm'
-      · obtain rfl : m = fs.val.length := by omega
-        rw [getElem!_pos _ _ (by simp), List.getElem_append_right (le_refl _)]
-        simp only [Nat.sub_self, List.getElem_cons_zero, hfl]
-        rw [getElem!_pos s.val k hk', hpk]
-        refine ⟨rfl, by rw [hdv, hrv, Array.val_to_slice], fun j hj => ?_⟩
-        rw [hdv]
-        simpa using hrd j (by omega)
-    · obtain ⟨rfl, -⟩ := ho
-      simp only [WP.spec_ok]
-      exact ⟨by omega, hinv⟩
-  · exact ⟨rfl, hn, hf, hinv⟩
-
-theorem prefixes_inputs (Xs : List C) (terms : List (mid.p521.AffinePoint × Std.Array U64 9#usize))
-    (forms : List Form) (hl : Xs.length = terms.length) (hfl : forms.length = terms.length)
-    (hf : FormsOf terms forms) : prefixes (pairs Xs forms) 0 = inputs Xs terms := by
-  simp only [prefixes, inputs, pairs, List.drop_zero]
-  congr 1
-  apply List.ext_getElem (by simp [hl, hfl])
-  intro m h1 h2
-  simp only [List.length_map, List.length_zipWith] at h1
-  simp only [List.getElem_map, List.getElem_zipWith]
-  have := (hf.2 m (by omega)).2.1
-  rw [getElem!_pos _ _ (by omega), getElem!_pos _ _ (by omega)] at this
-  rw [this]
-
-/-- `public_sum` returns each point times its scalar, summed, for affine
-points of the curve. -/
-theorem public_sum_spec (_hr : Runs) (terms : Slice (mid.p521.AffinePoint × Std.Array U64 9#usize))
-    (Xs : List C) (hl : Xs.length = terms.val.length)
-    (hX : ∀ n < terms.val.length, p521Affine (nist.fromM Xs[n]!) (terms.val[n]!).1.xy.val)
-    (hs : ∀ n < terms.val.length, wordsNat (terms.val[n]!).2.val < 2 ^ 521) :
-    mid.p521.JacobianPoint.public_sum terms ⦃ r => jrep (nist.fromM (inputs Xs terms.val)) r ⦄ := by
-  unfold mid.p521.JacobianPoint.public_sum
-  rw [show SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter terms = ok ⟨terms, 0⟩ from rfl,
-    bind_ok]
-  step with sum_loop_spec terms 0 (by omega) hs (alloc.vec.Vec.new _) (by simp) ⟨by simp, by simp⟩ as
-    ⟨forms, hfl, hf⟩
-  have hd : (alloc.vec.Vec.deref forms).val = forms.val := by simp [alloc.vec.Vec.deref]
-  have hok : ∀ n < (alloc.vec.Vec.deref forms).val.length, FormOk Xs[n]! (alloc.vec.Vec.deref forms).val[n]! := by
-    intro n hn
-    rw [hd] at hn ⊢
-    obtain ⟨hpt, -, hdg⟩ := hf.2 n hn
-    exact ⟨by rw [hpt]; exact hX n (by omega), hdg⟩
-  apply WP.spec_mono (straus_spec _hr (alloc.vec.Vec.deref forms) Xs (by rw [hd]; omega) hok)
-  intro r hr
-  rw [hd, prefixes_inputs Xs terms.val forms.val hl hfl hf] at hr
-  exact hr
-
-/-- Affine coordinates recover the same point when the Jacobian point is finite. -/
-theorem as_affine_spec (hr : Runs) (pt : mid.p521.JacobianPoint) (P : nist.Point)
-    (hp : jrep P pt) (hne : P ≠ none) :
-    mid.p521.JacobianPoint.as_affine pt ⦃ a => p521Affine P a.xy.val ⦄ := by
-  let x : ZMod p521 := wordsNat (pt.xyz.val.take 9)
-  let y : ZMod p521 := wordsNat ((pt.xyz.val.drop 9).take 9)
-  let z : ZMod p521 := wordsNat ((pt.xyz.val.drop 18).take 9)
-  obtain ⟨hx, hy, hz, hP⟩ := hp
-  have vx : x.val = wordsNat (pt.xyz.val.take 9) := by
-    simp [x, ZMod.val_natCast, Nat.mod_eq_of_lt hx]
-  have vy : y.val = wordsNat ((pt.xyz.val.drop 9).take 9) := by
-    simp [y, ZMod.val_natCast, Nat.mod_eq_of_lt hy]
-  have vz : z.val = wordsNat ((pt.xyz.val.drop 18).take 9) := by
-    simp [z, ZMod.val_natCast, Nat.mod_eq_of_lt hz]
-  have hz0 : z ≠ 0 := by
-    intro h
-    rw [h, ZMod.val_zero] at vz
-    rw [← vz, ofJacobian_zero] at hP
-    exact hne hP.symm
-  have bytes : pt.xyz.val = (Swu.repr x).val ++ (Swu.repr y).val ++ (Swu.repr z).val := by
-    have len : pt.xyz.val.length = 27 := pt.xyz.property
-    have repr_bytes (a : ZMod p521) (w : List U64) (hw : w.length = 9)
-        (hv : a.val = wordsNat w) : (Swu.repr a).val = w :=
-      rsa.wordsNat_inj _ _ (by simp [hw]) ((Swu.value a).trans hv)
-    have parts : (pt.xyz.val.take 9) ++ (pt.xyz.val.drop 9).take 9 ++
-        (pt.xyz.val.drop 18).take 9 = pt.xyz.val := by
-      rw [List.take_of_length_le (show (pt.xyz.val.drop 18).length ≤ 9 by simp [len])]
-      rw [List.append_assoc, ← show (pt.xyz.val.drop 9).drop 9 = pt.xyz.val.drop 18 by
-        rw [List.drop_drop], List.take_append_drop, List.take_append_drop]
-    rw [repr_bytes x _ (by simp [len]) vx, repr_bytes y _ (by simp [len]) vy,
-      repr_bytes z _ (by simp [len]) vz]
-    exact parts.symm
-  apply WP.spec_mono (Swu.affine hr x y z hz0 pt bytes)
-  intro out hout
-  have hl : (Swu.repr (x / z ^ 2)).val.length = 9 := (Swu.repr _).property
-  have hr : (Swu.repr (y / z ^ 3)).val.length = 9 := (Swu.repr _).property
-  unfold p521Affine
-  rw [hout, List.take_left' hl, List.drop_left' hl, List.take_of_length_le hr.le, Swu.value, Swu.value]
-  refine ⟨ZMod.val_lt _, ZMod.val_lt _, ?_⟩
-  have hzv : z.val ≠ 0 := by
-    intro h
-    exact hz0 (by simpa [h] using (ZMod.natCast_zmod_val z).symm)
-  rw [← vx, ← vy, ← vz, ofJacobian_ne _ _ _ hzv] at hP
-  simpa only [ZMod.natCast_zmod_val, div_eq_mul_inv] using hP
-
-/-- A pass returns the affine sum, or `none` exactly when it is infinity. -/
-theorem public_sum_pass_spec (hr : Runs) (terms : Slice (mid.p521.AffinePoint × Std.Array U64 9#usize))
-    (Xs : List C) (hl : Xs.length = terms.val.length)
-    (hX : ∀ n < terms.val.length, p521Affine (nist.fromM Xs[n]!) (terms.val[n]!).1.xy.val)
-    (hs : ∀ n < terms.val.length, wordsNat (terms.val[n]!).2.val < 2 ^ 521) :
-    mid.p521.JacobianPoint.public_sum_pass terms ⦃ r =>
-      match r with
-      | none => inputs Xs terms.val = 0
-      | some a => p521Affine (nist.fromM (inputs Xs terms.val)) a.xy.val ⦄ := by
-  unfold mid.p521.JacobianPoint.public_sum_pass
-  step with public_sum_spec hr terms Xs hl hX hs as ⟨j, hj⟩
-  step with is_infinity_spec j _ hj as ⟨isInf, hInf⟩
-  split
-  · rename_i ht
-    simp only [WP.spec_ok]
-    exact nist.eq_zero_of_fromM (hInf.mp ht)
-  · rename_i hf
-    step with as_affine_spec hr j _ hj (fun hn => hf (hInf.mpr hn)) as ⟨a, ha⟩
-    exact ha
-
-
-/-! ## Passes
-
-`public_mul_sum` sums its terms in `sum_passes`'s passes, each carrying the
-last one's affine sum as a term of scalar one, or nothing at infinity. -/
-
-/-- A term's affine point holds `X`, and its scalar is below `2^521`. -/
-def Holds (X : C) (t : mid.p521.AffinePoint × Std.Array U64 9#usize) : Prop :=
-  p521Affine (nist.fromM X) t.1.xy.val ∧ wordsNat t.2.val < 2 ^ 521
-
-/-- A term's scalar times `X`. -/
-noncomputable def times (X : C) (t : mid.p521.AffinePoint × Std.Array U64 9#usize) : C :=
-  (wordsNat t.2.val : Int) • X
-
-/-- A term stands for its scalar times the point its affine point holds. -/
-def TermRep (t : mid.p521.AffinePoint × Std.Array U64 9#usize) (g : C) : Prop :=
-  ∃ X : C, Holds X t ∧ g = times X t
-
-/-- A pass's sum stands for its affine point, or zero at infinity. -/
-def SumRep (r : Option mid.p521.AffinePoint) (g : C) : Prop :=
-  match r with
-  | none => g = 0
-  | some a => p521Affine (nist.fromM g) a.xy.val
-
-/-- The scalar one, as `carry` writes it: a one word, then zeros. -/
-theorem wordsNat_one (n : Usize) (hn : 0 < n.val) :
-    wordsNat ((Array.repeat n 0#u64).set 0#usize 1#u64).val = 1 := by
-  rw [Array.set_val_eq, Array.repeat_val]
-  obtain ⟨k, hk⟩ : ∃ k, n.val = k + 1 := ⟨n.val - 1, by omega⟩
-  rw [hk]
-  simp [wordsNat, Nat.ofDigits, List.replicate_succ]
-
--- `2 ^ 521` bounds the scalar one.
-set_option exponentiation.threshold 1024 in
-theorem carry_spec (r : Option mid.p521.AffinePoint) (g : C) (hr : SumRep r g) :
-    mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.carry r
-      ⦃ c => ∃ gs, List.Forall₂ TermRep c.toList gs ∧ gs.sum = g ⦄ := by
-  unfold mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.carry
-  cases r with
-  | none =>
-    simp [core.option.Option.as_ref, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
-    exact hr.symm
-  | some a =>
-    simp [core.option.Option.as_ref, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
-    step as ⟨one, hone⟩
-    simp only [Option.toList_some]
-    have h1 : wordsNat one.val = 1 := by rw [hone]; exact wordsNat_one _ (by simp)
-    have h2 : wordsNat one.val < 2 ^ 521 := h1 ▸ Nat.one_lt_two_pow (by omega)
-    refine ⟨[g], List.Forall₂.cons ⟨g, ⟨hr, h2⟩, ?_⟩ List.Forall₂.nil, by simp⟩
-    unfold times
-    simp [h1]
-
-theorem pass_spec (hr : Runs) (ts : Slice (mid.p521.AffinePoint × Std.Array U64 9#usize))
-    (gs : List C) (h : List.Forall₂ TermRep ts.val gs) :
-    mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.pass ts
-      ⦃ r => SumRep r gs.sum ⦄ := by
-  obtain ⟨Xs, hl, hX, rfl⟩ := rind.publicSum.zipWith_of_forall₂ Holds times ts.val gs h
-  unfold mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.pass
-  step with public_sum_pass_spec hr ts Xs hl (fun n hn => (hX n hn).1) (fun n hn => (hX n hn).2) as ⟨o, ho⟩
-  cases o with
-  | none =>
-    simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, SumRep]
-    exact ho
-  | some a =>
-    simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch, SumRep]
-    exact ho
-
-/-- `few`, whose body is `pass`'s. -/
-theorem few_spec (hr : Runs) (ts : Slice (mid.p521.AffinePoint × Std.Array U64 9#usize))
-    (gs : List C) (h : List.Forall₂ TermRep ts.val gs) :
-    mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.few ts
-      ⦃ r => SumRep r gs.sum ⦄ := by
-  have := pass_spec hr ts gs h
-  unfold mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.pass at this
-  unfold mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.few
-  exact this
-
-/-- `Point::public_mul_sum` over the points and scalars its iterator yields:
-each point times its scalar, summed, as an affine point or `None` at
-infinity, whatever the batch, through `sum_passes`'s passes. -/
-theorem public_mul_sum_spec (hr : Runs) {T1 I : Type}
-    (inst : core.iter.traits.collect.IntoIterator T1 (mid.p521.AffinePoint × Std.Array U64 9#usize) I)
-    (terms : T1) (it : I) (hit : inst.into_iter terms = ok it)
-    (xs : List (mid.p521.AffinePoint × Std.Array U64 9#usize))
-    (hy : rind.publicSum.Yields inst.iteratorInst.next it xs) (Xs : List C) (hl : Xs.length = xs.length)
-    (hX : ∀ n < xs.length, p521Affine (nist.fromM Xs[n]!) (xs[n]!).1.xy.val)
-    (hs : ∀ n < xs.length, wordsNat (xs[n]!).2.val < 2 ^ 521) :
-    mid.p521.Point.public_mul_sum inst terms ⦃ r => SumRep r (inputs Xs xs) ⦄ := by
-  unfold mid.p521.Point.public_mul_sum
-  rw [hit, bind_ok]
-  unfold mid.sum_passes
-  exact rind.publicSum.Ops.sumPasses_spec _ TermRep TermRep SumRep
-    (fun p s g h => by simpa [mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.term] using h)
-    carry_spec (fun ts gs _ h => few_spec hr ts gs h) (fun ts gs _ h => pass_spec hr ts gs h) it xs _ hy
-    (rind.publicSum.forall₂_of_zipWith Holds times Xs xs hl (fun n hn => ⟨hX n hn, hs n hn⟩))
 
 end rind.x86_64.P521

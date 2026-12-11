@@ -403,11 +403,11 @@ def frees_register(path, reg):
 
 
 def arm_exits_late(stmts):
-    key = ha.statement_key("aarch64", "theorem", "BIGNUM_ADD_P25519_CORRECT")
+    key = ha.statement_key("aarch64", "theorem", "BIGNUM_ADD_P256_CORRECT")
     th = stmts[key]
     post = ha.ensures(th, "arm")[3]
     exit_pc = find(post, lambda t: ha.read_of(t, "PC", post[1]) is not None)
-    stmts[key] = replace(th, exit_pc, replace(exit_pc, ("N", 0x4c), ("N", 0x50)))
+    stmts[key] = replace(th, exit_pc, replace(exit_pc, ("N", 0x58), ("N", 0x5c)))
 
 def arm_exits_at_helper(stmts, manifest):
     """Make the shifted exit a local helper's actual ret."""
@@ -421,7 +421,7 @@ def arm_exits_at_helper(stmts, manifest):
 
             def with_helper(arch, source):
                 insns = proven(arch, source)
-                if arch == "aarch64" and source == "arm/curve25519/bignum_add_p25519":
+                if arch == "aarch64" and source == "arm/p256/bignum_add_p256":
                     # BL from the first instruction to the ret after the entry routine.
                     call = 0x94000000 | len(insns)
                     insns[0] = module.Insn(list(call.to_bytes(4, "little")))
@@ -742,7 +742,7 @@ def main():
     failed |= arm_constant_span(copy.deepcopy(stmts))
     for path, reg in (
         ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
-        ("rind::low::aarch64::bignum_add_p25519::bignum_add_p25519", "X3"),
+        ("rind::low::aarch64::bignum_add_p256::bignum_add_p256", "X3"),
     ):
         init = frees_register(path, reg)
         try:

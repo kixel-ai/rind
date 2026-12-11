@@ -51,7 +51,7 @@ GROUPS = [
         "published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about",
     ),
     (
-        r"(X86_64|Aarch64)/(S2nBignum|S2nInvSqrt|MlDsaRoutines)\.lean",
+        r"(X86_64|Aarch64)/(S2nBignum|MlDsaRoutines)\.lean",
         "s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs",
         "published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about",
     ),

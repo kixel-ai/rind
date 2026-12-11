@@ -293,40 +293,6 @@ theorem bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
       wordsNat r.val = wordsNat x.val % n25519 ⦄ :=
   bignum_mod_n25519_spec_generated z x
 
-/-- `BIGNUM_ADD_P25519_SUBROUTINE_CORRECT`, from `bignum_add_p25519_spec_generated`,
-which `admin/hol-axioms` generates from its statement. -/
-@[step]
-theorem bignum_add_p25519_spec (z x y : Std.Array U64 4#usize) :
-    low.x86_64.bignum_add_p25519.bignum_add_p25519 z x y ⦃ r =>
-      wordsNat x.val < p25519 → wordsNat y.val < p25519 →
-      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p25519 ⦄ :=
-  WP.spec_mono (bignum_add_p25519_spec_generated z x y) fun r h => by simp_all
-
-/-- `BIGNUM_SUB_P25519_SUBROUTINE_CORRECT`, from `bignum_sub_p25519_spec_generated`,
-which `admin/hol-axioms` generates from its statement. -/
-@[step]
-theorem bignum_sub_p25519_spec (z x y : Std.Array U64 4#usize) :
-    low.x86_64.bignum_sub_p25519.bignum_sub_p25519 z x y ⦃ r =>
-      wordsNat x.val < p25519 → wordsNat y.val < p25519 →
-      (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % p25519 ⦄ :=
-  WP.spec_mono (bignum_sub_p25519_spec_generated z x y) fun r h => by simp_all
-
-/-- `BIGNUM_SQR_P25519_SUBROUTINE_CORRECT`, from `bignum_sqr_p25519_spec_generated`,
-which `admin/hol-axioms` generates from its statement. -/
-@[step]
-theorem bignum_sqr_p25519_spec (z x : Std.Array U64 4#usize) :
-    low.x86_64.bignum_sqr_p25519.bignum_sqr_p25519 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ :=
-  bignum_sqr_p25519_spec_generated z x
-
-/-- `BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT`, from `bignum_sqr_p25519_alt_spec_generated`,
-which `admin/hol-axioms` generates from its statement. -/
-@[step]
-theorem bignum_sqr_p25519_alt_spec (z x : Std.Array U64 4#usize) :
-    low.x86_64.bignum_sqr_p25519_alt.bignum_sqr_p25519_alt z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ :=
-  bignum_sqr_p25519_alt_spec_generated z x
-
 /-- `BIGNUM_ADD_P521_SUBROUTINE_CORRECT`, from `bignum_add_p521_spec_generated`,
 which `admin/hol-axioms` generates from its statement. -/
 @[step]
@@ -1645,15 +1611,6 @@ theorem p521_jscalarmul_mux_spec (h : Runs) (res : Std.Array U64 27#usize) (scal
         p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄ := by
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.p521_jscalarmul
-  rw [ht]
-  cases t <;> step*
-
-@[step]
-theorem bignum_sqr_p25519_mux_spec (h : Runs) (z x : Std.Array U64 4#usize) :
-    low.x86_64.adx_mux.bignum_sqr_p25519 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ := by
-  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
-  unfold low.x86_64.adx_mux.bignum_sqr_p25519
   rw [ht]
   cases t <;> step*
 

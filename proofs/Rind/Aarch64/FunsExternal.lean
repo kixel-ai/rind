@@ -1,10 +1,6 @@
 module
-public import Rind.RistrettoSelect
 public import Aeneas
 public import Rind.CoreLittleEndian
-public import Rind.Xmd.Model
-public import Rind.SumPasses
-public import Rind.FrostSort
 public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
@@ -26,67 +22,6 @@ as a hypothesis. `Rind.Aarch64.RsaMont` states the Linux contract for
 -/
 
 namespace rind.aarch64
-
-abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
-
-/-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
-three digest implementations write into a 64-byte buffer and return its prefix. -/
-def xmdTraitOps {C : Type} (inst : mid.hash_to_curve.Xmd C) (B L : Usize) : rind.xmd.Ops C where
-  blockSize := B.val
-  digestSize := L.val
-  new := inst.new
-  update := fun c b =>
-    let bytes := b.map (@UScalar.mk UScalarTy.U8)
-    if h : bytes.length ≤ Usize.max then inst.update c (Slice.from bytes h) else fail .panic
-  finish := fun c => do
-    let buf ← inst.finish_into c (Array.repeat 64#usize 0#u8)
-    ok ((buf.val.take L.val).map (·.bv))
-
-def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xmd C)
-    (msg : Slice (Slice U8)) (dst out : Slice U8) :
-    Result ((core.result.Result Unit error.Error) × Slice U8) := do
-  let b ← inst.BLOCK
-  let l ← inst.OUTPUT
-  let result ← rind.xmd.expandMessageXmd (xmdTraitOps inst b l)
-    (msg.val.map (fun part => part.val.map (·.bv))) (dst.val.map (·.bv)) (out.val.map (·.bv))
-  match result with
-  | .wrongLength _ => ok (.Err .WrongLength, out)
-  | .written bytes =>
-    let dst := bytes.map (@UScalar.mk UScalarTy.U8)
-    if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
-
-
-/-- `sum_passes`, through `Rind.SumPasses`'s quoted model of its loop, over the
-caller's iterator and the translated `SumPass` instance. -/
-def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T Sm)
-    (iterInst : core.iter.traits.iterator.Iterator T2 (P × Sc)) (terms : T2) : Result Sm :=
-  rind.publicSum.Ops.sumPasses
-    { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
-      few := SumPassInst.few, pass := SumPassInst.pass } terms
-
-/-- Whether a commitment's bytes hold an identifier: `Bytes::as_ref` panics
-past the array, and `Commitments::split` short of the identifier's 32 bytes. -/
-def high.frost.Commitments.holdsIdentifier (c : high.frost.Commitments) : Bool :=
-  32 ≤ c.bytes.len.val ∧ c.bytes.len.val ≤ 98
-
-/-- A commitment's identifier's place in `Identifier`'s order: its suite, then
-the integer it encodes, little-endian on the edwards25519 suites. -/
-def high.frost.Commitments.identifierKey (c : high.frost.Commitments) : Nat :=
-  let bytes := (c.bytes.bytes.val.take 32).map (·.val)
-  match c.suite with
-  | .Ed25519Sha512 => rind.frostSort.littleEndian bytes
-  | .Ristretto255Sha512 => 2 ^ 256 + rind.frostSort.littleEndian bytes
-  | .P256Sha256 => 2 * 2 ^ 256 + rind.frostSort.littleEndian bytes.reverse
-
-/-- `frost::sorted`, through `Rind.FrostSort`'s quoted model. -/
-def high.frost.sorted (commitments : Slice high.frost.Commitments) :
-    Result (core.result.Result (alloc.vec.Vec high.frost.Commitments) error.Error) := do
-  let sorted ← rind.frostSort.sorted high.frost.Commitments.holdsIdentifier
-    high.frost.Commitments.identifierKey commitments.val
-  match sorted with
-  | some l =>
-    if h : l.length ≤ Usize.max then ok (.Ok (alloc.vec.Vec.from l h)) else fail .panic
-  | none => ok (.Err (error.Error.KeyRejected error.KeyFormatError.DuplicateIdentifier))
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -385,18 +320,6 @@ opaque low.aarch64.bignum_madd_n25519.bignum_madd_n25519
   :
   Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
     Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.aarch64.bignum_add_p25519.bignum_add_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.aarch64.bignum_sub_p25519.bignum_sub_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.aarch64.bignum_sqr_p25519.bignum_sqr_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.aarch64.bignum_invsqrt_p25519.bignum_invsqrt_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
 
 opaque low.aarch64.bignum_mod_n25519.bignum_mod_n25519
   : Array Std.U64 4#usize → Slice Std.U64 → Result (Array Std.U64 4#usize)
@@ -972,9 +895,6 @@ def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
   | .MismatchedSec1Curve => .MismatchedSec1Curve
   | .MismatchedSec1PublicKey => .MismatchedSec1PublicKey
   | .MismatchedSpkiAlgorithm => .MismatchedSpkiAlgorithm
-  | .DuplicateIdentifier => .DuplicateIdentifier
-  | .UnknownIdentifier => .UnknownIdentifier
-  | .MismatchedCommitments => .MismatchedCommitments
   | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
   | .UnsupportedCurve => .UnsupportedCurve
   | .X25519CannotSign => .X25519CannotSign
