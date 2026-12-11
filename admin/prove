@@ -62,8 +62,9 @@
 # of everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
-# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` only links
-# the executable those tests run, which `SPEC_TESTS_SERVER` set to its path
+# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` only
+# checks that those tests cover the standard-library models and links the
+# executable they run, which `SPEC_TESTS_SERVER` set to its path
 # hands a `spec-tests` run in place of linking its own, as the nightly's rows
 # do. That binary runs as it is: after editing a spec, link it again or unset
 # `SPEC_TESTS_SERVER`. `lean` given Lean modules, such as `admin/prove lean
@@ -1748,7 +1749,9 @@ PY
     LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean "@../$out/kernel-replay/modules"
 }
 
-# Takes Lake's lock so the caller can use the executable until it releases it.
+# Links `spec-server` and checks that the driver tests each executable model
+# of `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` it holds. Takes Lake's
+# lock so the caller can use the executable until it releases it.
 spec_server_build() {
     hold lake
     (
@@ -1756,6 +1759,10 @@ spec_server_build() {
         lean_deps
         lake_build spec-server
     )
+    # It reads the models from the `.olean` files that build just wrote, which
+    # a `spec-tests` run given `SPEC_TESTS_SERVER` lacks.
+    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
+        admin/spec-tests/check-core-models coverage
 }
 
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:
@@ -1768,12 +1775,10 @@ spec_server_build() {
 # nightly, which runs every vector the driver's filters admit. Its `core`
 # section, in the `rest` group, compares `Rind/Core.lean`'s standard-library
 # models with a Rust oracle built with `overflow-checks = true`, and needs no
-# Charon toolchain. `check-core-models coverage` first checks that the driver
-# registers each executable model; `lean` checks where the models live.
+# Charon toolchain. `spec_server_build` checks that the driver registers each
+# executable model; `lean` checks where the models live.
 spec_tests() {
     local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
-    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
-        admin/spec-tests/check-core-models coverage
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
     if [[ -z $server ]]; then
         spec_server_build
@@ -2583,6 +2588,9 @@ check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
     'pub(crate) fn expand_message_xmd'
+check_quote ReuseCache items rind/src/low/generic/reuse_cache.rs 'const UNUSED' 'const USED_ONCE' \
+    'const BUILDING' 'const READY' 'pub(crate) struct ReuseCache<T> {' 'impl<T: Default> ReuseCache<T> {' \
+    'impl<T: Copy + Default> ReuseCache<T> {' 'impl<T: Copy + Default> Clone for ReuseCache<T> {'
 check_quote SumPasses items rind/src/mid/mod.rs 'pub(crate) const SUM_PASS' 'pub(crate) trait SumPass' \
     'pub(crate) fn sum_passes'
 check_quote FrostSort items rind/src/high/frost.rs 'enum SuiteId {' 'fn compare<G: Group>(' \
@@ -4699,7 +4707,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors, or Windows, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
-    result_shell=prove result_key lean admin/prove admin/lean-modules admin/spec-tests/check-core-models admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
@@ -4709,9 +4717,10 @@ dalek
 hold lake
 cd proofs
 lean_deps
-../admin/spec-tests/check-core-models endianness
+../admin/spec-tests/check-core-models imports
 echo "admin/prove: building Lean proofs" >&2
 lake_build
+../admin/spec-tests/check-core-models placement
 # The generation reads the proofs the build just checked. Compare the output
 # even when Lake reused every proof from its artifact cache.
 rm -rf "../$out/assembly-axioms"
