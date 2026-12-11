@@ -331,6 +331,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
 
+### Aeneas emits `IterMut`'s `Iterator` impl
+
+- **Breaks:** armv7's translation, once it reaches `HmacKey::new`'s `for byte in key_block.iter_mut()` loops, carries core's `impl Iterator for IterMut` as a trait instance whose `next` is Aeneas's `core.slice.iter.IteratorIterMut.next`. That model returns a back function the trait's `next` lacks, so Lean refuses the instance. x86_64's and aarch64's translations of the same loops carry no such instance.
+- **Reproduce:** drop the filter in `admin/prove`'s `to_lean` and run `admin/prove lean Rind.Armv7.Axioms`: `Armv7/Funs.lean` fails with a type mismatch at the instance's `next`. Excluding the impl from Charon instead makes Aeneas crash on the loop.
+- **Workaround:** `to_lean` drops the instance, which nothing reads, as the loops call the model directly, and fails if anything still names it.
+- **Reported:** [AeneasVerif/aeneas#1610](https://github.com/AeneasVerif/aeneas/issues/1610), the same instance's mismatch reached through `enumerate`.
+- **Goes when:** Aeneas maps the impl to its model, or stops emitting it where nothing reads it.
+
 ### Aeneas crashes on a checked mutable split
 
 - **Breaks:** the pinned Aeneas crashes translating `high::pkcs1::encode_pss_sig` for x86_64 when the encoder splits its output with `split_at_mut_checked`, as the encoder before kixel-ai/rind#1185 did, so the RSA-PSS signing proof could not be written against it.
@@ -400,7 +408,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Breaks:** run natively in cross's `i686-linux-android` container, rind's test binaries die of `SIGSYS` before the first test: cross's seccomp profile for 32-bit Android names no architectures, so it admits only the host's x86_64 system calls.
 - **Workaround:** `Cross.toml` leaves that target on cross's qemu runner, whose Atom N270 model serves the portable backend.
 - **Reported:** [cross-rs/cross#1826](https://github.com/cross-rs/cross/issues/1826).
-- **Goes when:** the image runs i686 binaries natively, as its x86_64 one does. Pre-seeding cross's profile with the 32-bit architectures already does, which [android-i686-native](/quest/m2/android-i686-native.md) takes, as [speed](/quest/m0/release-checks/speed.md)'s native i686 leg.
+- **Goes when:** the image runs i686 binaries natively, as its x86_64 one does. Pre-seeding cross's profile with the 32-bit architectures already does, which [android-i686-native](/quest/m0/release-checks/android-i686-native.md) takes, as [release-checks-speed](/quest/m1/release-checks-speed.md)'s native i686 leg.
 
 ### Flutter's iOS simulator test run hangs when its log stream attaches late
 

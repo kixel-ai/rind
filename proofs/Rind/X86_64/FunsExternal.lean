@@ -855,7 +855,7 @@ opaque low.x86_64.bignum_montsqr_p384_alt.bignum_montsqr_p384_alt
   Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
     6#usize)
 
-opaque low.x86_64.bignum_mux.bignum_mux
+opaque low.x86_64.bignum_mux.bignum_mux_unchecked
   :
   Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result
     (Slice Std.U64)
@@ -1037,15 +1037,15 @@ opaque low.x86_64.p256_montjmixadd_alt.p256_montjmixadd_alt
 
 /-! ECDSA's scalar arithmetic mod n, s2n-bignum's generic routines. -/
 
-opaque low.x86_64.bignum_modadd.bignum_modadd
+opaque low.x86_64.bignum_modadd.bignum_modadd_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_demont.bignum_demont
+opaque low.x86_64.bignum_demont.bignum_demont_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_modinv.bignum_modinv
+opaque low.x86_64.bignum_modinv.bignum_modinv_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result ((Slice Std.U64) × (Slice Std.U64))
@@ -1189,59 +1189,59 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
 
 /-! s2n-bignum's routines for RSA, transliterated to inline assembly. -/
 
-opaque low.x86_64.bignum_negmodinv.bignum_negmodinv
+opaque low.x86_64.bignum_negmodinv.bignum_negmodinv_unchecked
   : Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
 opaque low.x86_64.word_recip.word_recip : Std.U64 → Result Std.U64
 
-opaque low.x86_64.bignum_montifier.bignum_montifier
+opaque low.x86_64.bignum_montifier.bignum_montifier_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result ((Slice Std.U64) × (Slice Std.U64))
 
 opaque low.x86_64.bignum_bitsize.bignum_bitsize
   : Slice Std.U64 → Result Std.Usize
 
-opaque low.x86_64.bignum_optsub.bignum_optsub
+opaque low.x86_64.bignum_optsub.bignum_optsub_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Result
     (Slice Std.U64)
 
-opaque low.x86_64.bignum_emontredc_8n.bignum_emontredc_8n
+opaque low.x86_64.bignum_emontredc_8n.bignum_emontredc_8n_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Std.U64 → Result (Std.U64 × (Slice
     Std.U64))
 
-opaque low.x86_64.bignum_kmul_16_32.bignum_kmul_16_32
+opaque low.x86_64.bignum_kmul_16_32.bignum_kmul_16_32_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Array Std.U64 32#usize
     → Result ((Slice Std.U64) × (Array Std.U64 32#usize))
 
-opaque low.x86_64.bignum_kmul_32_64.bignum_kmul_32_64
+opaque low.x86_64.bignum_kmul_32_64.bignum_kmul_32_64_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Array Std.U64 96#usize
     → Result ((Slice Std.U64) × (Array Std.U64 96#usize))
 
-opaque low.x86_64.bignum_ksqr_16_32.bignum_ksqr_16_32
+opaque low.x86_64.bignum_ksqr_16_32.bignum_ksqr_16_32_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Array Std.U64 24#usize → Result ((Slice
     Std.U64) × (Array Std.U64 24#usize))
 
-opaque low.x86_64.bignum_ksqr_32_64.bignum_ksqr_32_64
+opaque low.x86_64.bignum_ksqr_32_64.bignum_ksqr_32_64_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Array Std.U64 72#usize → Result ((Slice
     Std.U64) × (Array Std.U64 72#usize))
 
-opaque low.x86_64.bignum_montmul.bignum_montmul
+opaque low.x86_64.bignum_montmul.bignum_montmul_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_montredc.bignum_montredc
+opaque low.x86_64.bignum_montredc.bignum_montredc_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_modsub.bignum_modsub
+opaque low.x86_64.bignum_modsub.bignum_modsub_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_mul.bignum_mul
+opaque low.x86_64.bignum_mul.bignum_mul_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
 opaque low.x86_64.bignum_add.bignum_add
@@ -1250,7 +1250,7 @@ opaque low.x86_64.bignum_add.bignum_add
 opaque low.x86_64.bignum_digitsize.bignum_digitsize
   : Slice Std.U64 → Result Std.Usize
 
-opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table
+opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which

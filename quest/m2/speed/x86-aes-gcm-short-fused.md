@@ -25,8 +25,11 @@ Implementation:
 - If the fused path beats Vale's `< 256 B` opens on Zen 3 and Arrow Lake, remove `AvxKernel` from `GhashTable::VaesAvx2` (shrinking `GhashTable` by 128 B) and simplify `vale()` dispatch accordingly.
 - Update `proofs/Rind/X86_64/AesGcm*.lean` (and any new SIMD intrinsic models tested against the CPU), `admin/ctgrind`, `admin/ct-sde` (`ct_sde_aes*_gcm` and `ct_sde_aes_gcm_vaes_avx2`), `paths_match`, `counter_wraps`, and `ALGORITHMS.md` in the same PR.
 
+## Required
+
+- [Deduplicate AES-GCM GhashTable and speed up key setup](/quest/m2/speed/aes-gcm-key-setup-dedup.md) - edits the same `GhashTable` layout in `rind/src/low/x86_64/{ghash,aes_gcm}.rs` and `proofs/Rind/X86_64/AesGcm*.lean`; sequence to avoid proof/code conflicts
+
 ## Related
 
 - [Mobile Zen 5 measures its 512-bit kernels and both core types](/quest/m2/speed/zen5-mobile-512.md) - measures Zen 5 short-record 512-bit vs 256-bit dispatch
-- [Deduplicate AES-GCM GhashTable and speed up key setup](/quest/m2/speed/aes-gcm-key-setup-dedup.md) - removes redundant `ClmulTable` storage in `VaesAvx2` and `Avx512`
 - [Specialize aead::Key Ops dispatch by CPU tier and key size](/quest/m2/speed/aead-key-ops-specialization.md) - eliminates invariant per-call enum dispatch above the short path
