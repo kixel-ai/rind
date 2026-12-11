@@ -46,6 +46,36 @@
    Memcheck:Cond
    fun:decode<base64ct::*
 }
+# base64ct checks that each decode's last block re-encodes to the input,
+# folding the comparison branch-free, then branches on its result: whether
+# the base64 was canonical, which is public. Re-encoding passes the block
+# through `str::from_utf8`, whose ASCII checks always pass. pem-rfc7468, as
+# rind-dimpl decodes with it, decodes a line at a time, so every line's last
+# block reaches this, as does rind-object-store's last.
+{
+   base64ct-last-block-validity
+   Memcheck:Cond
+   fun:*8base64ct8encoding19validate_last_block*
+}
+{
+   base64ct-last-block-validity-inlined
+   Memcheck:Cond
+   fun:validate_last_block<*
+}
+{
+   base64ct-last-block-ascii
+   Memcheck:Cond
+   fun:*utf8*
+   ...
+   fun:*8base64ct8encoding19validate_last_block*
+}
+{
+   base64ct-last-block-ascii-inlined
+   Memcheck:Cond
+   fun:*utf8*
+   ...
+   fun:validate_last_block<*
+}
 {
    rind-rcgen-pem-framing
    Memcheck:Cond
