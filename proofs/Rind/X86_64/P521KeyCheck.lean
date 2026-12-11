@@ -18,7 +18,7 @@ namespace rind.x86_64
 
 namespace P521
 
-theorem is_public_key_of (_h : Runs) (_hc : Cached) (key : P521SigningKey) (enc : Slice U8)
+theorem is_public_key_of (_h : Runs) (key : P521SigningKey) (enc : Slice U8)
     (_hk0 : 0 < scNat key.private_key.scalar) (_hk : scNat key.private_key.scalar < n521) (Post : Bool → Prop)
     (hsec1 : (do
       let ep ← high.ecdsa.SigningKey.public_key_uncompressed P521C key

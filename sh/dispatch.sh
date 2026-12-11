@@ -171,11 +171,10 @@ module structure '^(rind/(src/|Cargo\.toml$)|admin/structure$)' \
 # change. See UPSTREAM.md, "release-plz misses lockfile-only library updates".
 module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' \
     tools='cargo git python3 tar yq' check
-# admin/build-cost builds these against rind's public API, and
-# admin/binary-size reports what the diff does to rind's size in each, which
-# any change to rind's code or the toolchain can move, passing whatever it is.
-module fixtures '^(rind/(src/|Cargo\.toml$|build\.rs$)|rind-rustls/(src/|Cargo\.toml$|build\.rs$)|Cargo\.toml$|flake\.(nix|lock)$|admin/build-cost-fixtures/(rind|rustls)/|admin/binary-size(-[a-z]+\.lock)?$)' \
-    tools='cargo git nm python3' pr
+# admin/build-cost builds these against rind's public API, so a rename there
+# breaks them; the nightly run checks they still compile.
+module fixtures '^(rind/(src/|Cargo\.toml$|build\.rs$)|rind-rustls/(src/|Cargo\.toml$|build\.rs$)|Cargo\.toml$|flake\.(nix|lock)$|admin/build-cost-fixtures/(rind|rustls)/)' \
+    tools='cargo'
 # Advisories, licenses, and sources move with any manifest or the policy.
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
     tools='cargo-deny' check
@@ -926,9 +925,10 @@ step() {
             run python3 admin/bench-report render --check
             ;;
         # Each fixture is its own workspace and resolves its own lockfile.
-        # `--all` has no base to compare with.
+        # The rustls one picks its provider by feature, with none by default.
         check:fixtures)
-            if [[ -z "${merge_base:-}" ]]; then run admin/binary-size; else run admin/binary-size --base "$merge_base"; fi
+            run cargo check --manifest-path admin/build-cost-fixtures/rind/Cargo.toml --target-dir target
+            run cargo check --manifest-path admin/build-cost-fixtures/rustls/Cargo.toml --features rind --target-dir target
             ;;
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
