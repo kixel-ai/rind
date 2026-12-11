@@ -52,7 +52,11 @@ source; a test added to
 check` checks. `just ci` runs the pre-PR gate over the same diff, adding
 the Rust targets' other builds and the docs, the site, the semver marks, and
 `admin/binary-size`, which reports what the diff does to rind's bytes in two
-small programs, passing whatever the change. `just ci --all` runs
+small programs, passing whatever the change. `just ci` and the merge queue
+test every dependent, but for such a scoped change leave out each one whose
+families in the map's `[adapters]` it touches none of; a crate that starts
+calling another family needs its entry updated, which every check of Rust
+crates checks. `just ci --all` runs
 every module over the whole tree, the cross, MSRV, wasm, no-std, adapter-API,
 constant-time, structure, Python, Dart, OpenSSL, and patch modules among
 them. The full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one

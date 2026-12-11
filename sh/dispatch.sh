@@ -442,9 +442,12 @@ names() {
     return 1
 }
 
+# Leaves out the crates depending on rind that a diff to its families'
+# private code does not reach (sh/select.sh --merge-base).
 rs_packages() {
     local select=()
-    [[ "$action" == ci ]] || select=(--no-dependents-on-low)
+    [[ -n "$all" ]] || select=(--merge-base "$merge_base")
+    [[ "$action" == ci ]] || select+=(--no-dependents-on-low)
     sh/select.sh "$changed" "$all" "${select[@]}"
 }
 
@@ -592,7 +595,9 @@ step() {
             fi
             [[ -n "$extended" ]] || return 0
             # Doc tests need a library. No packages at all means the workspace.
-            mapfile -t libs < <(sh/select.sh "$changed" "$all" --lib)
+            local select=(--lib)
+            [[ -n "$all" ]] || select+=(--merge-base "$merge_base")
+            mapfile -t libs < <(sh/select.sh "$changed" "$all" "${select[@]}")
             if ((${#libs[@]} > 0 || ${#packages[@]} == 0)); then
                 # nextest runs no doc tests, so this bounds theirs. timeout
                 # leads a process group of its own and kills all of it at the
