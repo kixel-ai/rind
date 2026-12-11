@@ -198,8 +198,8 @@ LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 # where BINSEC still stops. The script stubs each encoding of these that the
 # test binary and glibc hold, since BINSEC matches an opcode byte for byte.
 # s2n-bignum's P-521 code sets the carry with `stc`, LLVM tests the portable
-# P-256 and P-384 for zero with `movmskps`, and shuffles rind's AVX2
-# ChaCha20 state with `vpermpd`, and aws-lc's AVX2 ML-DSA
+# P-256 and P-384 for zero with `movmskps`, and permutes lanes of the AVX2
+# Edwards arithmetic and ML-KEM with `vpermpd`, and aws-lc's AVX2 ML-DSA
 # moves lanes with `vmovshdup` and samples with `vmovmskps`. Intel's MXCSR
 # mitigation, `rind::low::Mcdt`, runs `stmxcsr` and `ldmxcsr` on a CPU that
 # needs it. glibc's `malloc` reads the thread pointer with `mrs`, vpaes and
