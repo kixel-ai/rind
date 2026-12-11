@@ -17,4 +17,3 @@ Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ split HPKE out of `protocols
 
 - [No ML-KEM proof of the verified-garbage glue assumes SampleNTT finishes](/quest/m1/tls-pq-proofs/mlkem-halts-glue.md) - removes the remaining `Halts` assumption from ML-KEM-768 VG fallback paths
 - [X-Wing is proven on x86_64 and aarch64 with SHA3 instructions](/quest/m1/xwing-tiers.md) - completes the x86_64 and aarch64+SHA3 X-Wing `✓` rows that HPKE composes over
-- [Blind RSA is proven](/quest/m2/verified/blind-rsa.md) - sibling protocol quest split from `protocols-hpke-blind-rsa.md`
