@@ -859,6 +859,7 @@ step() {
             run python3 admin/lean-modules
             run python3 admin/lean-modules-test
             run python3 admin/lean-translations-test
+            run python3 admin/memory-budget-test
             run python3 admin/ledger check
             run python3 admin/proof-quotes-test
             run python3 admin/prove-fork-dependents-test

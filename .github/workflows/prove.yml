@@ -57,6 +57,7 @@ on:
       - 'admin/*-axioms.lean'
       - admin/assembly-wrapper-bindings
       - admin/lean-modules
+      - admin/memory-budget
       - admin/kernel-replay.lean
       - admin/prove-fork-dependents
       - admin/prove-fork-dependents-test
@@ -430,7 +431,7 @@ jobs:
     timeout-minutes: 90
     env:
       # Three Lake workers saved 1.7 GiB at the peak of the module build.
-      # Kernel replay fits admin/prove's four-worker default.
+      # Kernel replay sizes its workers by the runner's memory itself.
       RIND_PROVE_BUILD_THREADS: "3"
       # Two translations at once, not admin/prove's three on 16 GB: four
       # Charon and Aeneas runs peaked at 7.8 GB together on a 24-thread host,
