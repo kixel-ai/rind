@@ -23,6 +23,5 @@ Decided 2026-12-04 (maintainer, `/quest-plan`): ✅ bridge VG claims directly fr
 
 ## Related
 
-- [rind imports pyca/verified-garbage's leakage contracts](/quest/m2/verified-garbage/leakage-contracts.md) - additional VG leakage contracts that land as direct theorems once this lands
 - [Remaining pyca/verified-garbage routines gain Lean leakage contracts](/quest/m4/tcb/leakage-contracts-remaining.md) - remaining VG leakage contracts that land as direct theorems once this lands
 - [Imported theorems' axioms are generated, not hand-restated](/quest/m4/verified/axiom-generation/README.md) - sibling epic for non-VG sources

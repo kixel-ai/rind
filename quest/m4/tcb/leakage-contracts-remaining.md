@@ -2,17 +2,17 @@
 
 ## Goal
 
-Every remaining `pyca/verified-garbage` (VG) entry-point routine that rind calls on x86_64 and aarch64 (enumerated from `admin/import-vg`'s `ROOTS` and Rust call sites, beyond `VgMlKem768Ct`, `VgP256Ct`, and `VgChaCha20Poly1305Ct` in `/quest/m2/verified-garbage/leakage-contracts.md`, and including retiring the still-active SDE/QEMU harnesses for already-landed `Aarch64/VgAesGcmCt.lean` (`ct_qemu_aes_gcm_vg`) and `X86_64/VgAesCtrCt.lean` (`ct_sde_aes_ctr_vaes_avx2`)) has its VG `ConstantTime` leakage contract proved directly from checked vendored VG theorems (zero new axioms) and its Rust wrapper checked by a `ct_binsec_*` region, retiring only the VG cases from each dedicated SDE/QEMU trace harness once its wrapper region lands.
+Every remaining `pyca/verified-garbage` (VG) entry-point routine that rind calls on x86_64 and aarch64 (enumerated from `admin/import-vg`'s `ROOTS` and Rust call sites, beyond `VgMlKem768Ct`, `VgP256Ct`, and `VgChaCha20Poly1305Ct`, whose wrappers `ct_binsec_mlkem768_vg`, `ct_binsec_p256_ifma_ecdh`, and `ct_binsec_chacha20_poly1305_vg` check, and including retiring the still-active SDE/QEMU harnesses for already-landed `Aarch64/VgAesGcmCt.lean` (`ct_qemu_aes_gcm_vg`) and `X86_64/VgAesCtrCt.lean` (`ct_sde_aes_ctr_vaes_avx2`)) has its VG `ConstantTime` leakage contract proved directly from checked vendored VG theorems (zero new axioms) and its Rust wrapper checked by a `ct_binsec_*` region, retiring only the VG cases from each dedicated SDE/QEMU trace harness once its wrapper region lands.
 
 ## Hosts
 
-- linux - `admin/ct-binsec` runs aarch64 regions natively under gdb on aarch64 Linux (and x86_64 regions on x86_64 Linux)
+- linux - `admin/ct-binsec` runs aarch64 regions natively under gdb on aarch64 Linux (and x86_64 regions on x86_64 Linux); not in a VM on Apple M4, whose SME without SVE gdb 17.2 cannot read registers on
 
 ## Plan
 
 Moved from `m2/verified-garbage/` to `m4/tcb/` on 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ sequence behind [vg-proofs/bridge-from-checked](/quest/m4/verified/vg-proofs/bridge-from-checked.md) so remaining VG leakage proofs land directly as zero-axiom theorems instead of writing ~20 temporary axioms that `bridge-from-checked` immediately deletes, and place under `m4/tcb/` so BINSEC wrapper checks and harness retirement do not block `correctness-announcement.md` (rejected: keeping in `m2/verified-garbage/`).
 
-Follows the settled choices recorded in `/quest/m2/verified-garbage/leakage-contracts.md` (2026-11-21):
+Follows the choices settled with the maintainer on 2026-11-21 for those first three routines:
 
 - Build the authoritative inventory from `admin/import-vg`'s `ROOTS` and actual Rust call sites (not raw `vg/mod.rs` listings, which pull in transitive internal assembly helpers like `vg_chacha20_xor_avx2` that have no standalone VG contract or Rust wrapper; internal callees are covered through their entry-point contracts). Include retiring the still-active harnesses for `Aarch64/VgAesGcmCt.lean` (`rind/src/low/aarch64/aes_gcm.rs:658`) and `X86_64/VgAesCtrCt.lean` (`rind/src/low/x86_64/aes_ctr.rs:224`). For each entry-point routine set:
   - vendor its `Impl/` closure and bind its `Prog` to rind's bytes via `admin/vg-bytes --progs`;
@@ -24,5 +24,4 @@ Follows the settled choices recorded in `/quest/m2/verified-garbage/leakage-cont
 
 ## Required
 
-- [rind imports pyca/verified-garbage's leakage contracts](/quest/m2/verified-garbage/leakage-contracts.md) - establishes the `Prog` binding, `CONTRACTS` stubbing, and harness-retirement pattern on the first three VG routines
 - [Bridge VG claims directly from checked vendored theorems](/quest/m4/verified/vg-proofs/bridge-from-checked.md) - lets remaining VG leakage contracts land directly as zero-axiom checked theorems
