@@ -481,7 +481,7 @@ step() {
             # What `rs` leaves to `just ci` and the nightly run, for the same
             # crates: the other targets' builds, rind's feature sets, the FIPS
             # module, the doc tests, and the docs.
-            local units=" ${QUEST_UNITS:?} "
+            local units=" ${QUEST_UNITS:?} " out
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             clippy_wrapper
@@ -522,9 +522,13 @@ step() {
                 fips_checks
             fi
             # Doc tests need a library.
-            mapfile -t libs < <(cargo metadata --format-version 1 --no-deps --locked |
+            # A plain assignment, so a failed query fails the task rather than
+            # reading as no library.
+            out=$(cargo metadata --format-version 1 --no-deps --locked |
                 jq -r --arg units "$units" '.packages[] | select(any(.targets[]; .kind | index("lib")))
-                    | select($units | contains(" \(.name) ")) | "-p", .name')
+                    | .name as $name | select($units | contains(" \($name) ")) | "-p", $name') || return 1
+            mapfile -t libs <<<"$out"
+            [[ -n "$out" ]] || libs=()
             ((${#libs[@]})) || return 0
             # nextest runs no doc tests, so this bounds theirs. timeout leads a
             # process group of its own and kills all of it at the deadline, a

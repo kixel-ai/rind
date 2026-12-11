@@ -113,8 +113,7 @@ expect "test --tier nightly --base $parent --query
 test --tier nightly --base $parent --only rs --only semver --only site"
 
 # The merge queue runs the pr tier's tasks alone, failing fast and reusing no
-# pass from the runner's disk, and owes no site check for a deletion;
-# CHECK_MODULES picks its tasks.
+# pass from the runner's disk, and owes no site check for a deletion.
 q="--tier pr --base $parent --fail-fast --no-local-cache"
 CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --query
@@ -122,8 +121,13 @@ test $q --only rs"
 PICKED='{"include":[{"task":"fips","tier":"pr"},{"task":"rs-extended","tier":"nightly"}]}' CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --query
 test $q --only fips"
-CHECK_QUEUE=1 CHECK_MODULES=rs bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --only rs"
+# The queue's CHECK_MODULES keeps only the affected tasks it names, and runs
+# nothing when it names none of them.
+PICKED='{"include":[{"task":"fips","tier":"pr"},{"task":"format","tier":"pr"},{"task":"rs","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs fips' bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test $q --query
+test $q --only fips --only rs"
+PICKED='{"include":[{"task":"format","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs fips' bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test $q --query"
 
 # Adding a file under rind/src/{low,mid,high}/ owes admin/test-scope's check,
 # in the queue too.

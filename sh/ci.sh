@@ -6,7 +6,8 @@
 # this host's passes for the same inputs.
 # CHECK_QUEUE=1, for the merge queue, runs the pr tier's affected tasks alone,
 # stops at the first failure, and reuses no pass from the runner's disk.
-# CHECK_MODULES names the tasks to run instead, whatever their tier.
+# CHECK_MODULES names the tasks to run instead, whatever their tier, or in the
+# queue the affected tasks to keep.
 # --all, check.yml's nightly run, runs every task over the whole tree and
 # reuses no pass.
 # --query prints the tasks it would run without running them.
@@ -36,7 +37,7 @@ fi
 [[ -z "${CHECK_QUEUE:-}" ]] || args+=(--fail-fast --no-local-cache)
 
 only=()
-if [[ -n "${CHECK_MODULES:-}" ]]; then
+if [[ -n "${CHECK_MODULES:-}" && (-z "${CHECK_QUEUE:-}" || "$base" == --all) ]]; then
     for name in $CHECK_MODULES; do only+=("$name"); done
 elif [[ "$base" != --all ]]; then
     # Not piped, so a failed query fails the run instead of reading as no
@@ -66,6 +67,15 @@ elif [[ "$base" != --all ]]; then
     if [[ -z "${CHECK_QUEUE:-}" && " ${only[*]} " != *" site "* ]] &&
         [[ -n "$(git diff --name-only --no-renames --diff-filter=D "$merge_base")" ]]; then
         only+=(site)
+    fi
+    # The queue's CHECK_MODULES keeps only the affected tasks it names, as
+    # the aarch64 job's does those whose result depends on the host.
+    if [[ -n "${CHECK_QUEUE:-}" && -n "${CHECK_MODULES:-}" ]]; then
+        kept=()
+        for name in "${only[@]}"; do
+            [[ " $CHECK_MODULES " != *" $name "* ]] || kept+=("$name")
+        done
+        only=("${kept[@]}")
     fi
     if ((${#only[@]} == 0)); then
         echo "ci: no task is affected" >&2
