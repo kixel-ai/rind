@@ -442,6 +442,21 @@ names() {
     return 1
 }
 
+# Whether the diff can change the FIPS module or what rind compiles under
+# its cfg: the FIPS crates, rind's build script and FIPS modules, or a rind
+# source file mentioning `rind_fips` before or after the diff (a deleted one
+# counts, as what it held is gone).
+fips_touched() {
+    local path
+    grep -qE '^(rind-(fips|acvp)/|rind/build\.rs$|rind/src/fips)' "$changed" && return 0
+    while IFS= read -r path; do
+        [[ -f "$path" ]] || return 0
+        grep -q rind_fips "$path" && return 0
+        git show "$merge_base:$path" 2>/dev/null | grep -q rind_fips && return 0
+    done < <(grep '^rind/src/' "$changed")
+    return 1
+}
+
 rs_packages() {
     local select=()
     [[ "$action" == ci ]] || select=(--no-dependents-on-low)
@@ -464,8 +479,25 @@ step() {
             # tests for the primitive families the diff touches
             # (admin/test-scope), leaving out the dependents then too; ci
             # runs every test.
-            local rind='' rest=() scoped=() filter='' i
+            local rind='' rest=() scoped=() filter='' fips_backstop='' i
             mapfile -t packages < <(rs_packages)
+            # The local loop and the merge queue leave out rind-fips's tests,
+            # and the fat-LTO module build its release flags take, unless the
+            # diff touches FIPS code; a check of the module's code under its
+            # cfg stands in for them. ci, and check.yml's nightly `--all`,
+            # run them.
+            if [[ -z "$extended" && " ${packages[*]} " == *" -p rind-fips "* ]] && ! fips_touched; then
+                fips_backstop=1
+                for ((i = 0; i < ${#packages[@]}; i++)); do
+                    if [[ "${packages[i]}" != -p || "${packages[i + 1]:-}" != rind-fips ]]; then
+                        rest+=("${packages[i]}")
+                    else
+                        i=$((i + 1))
+                    fi
+                done
+                packages=("${rest[@]}")
+                rest=()
+            fi
             for ((i = 0; i < ${#packages[@]}; i++)); do
                 if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind ]]; then
                     rind=1
@@ -571,14 +603,20 @@ step() {
             # changes, since rind-acvp's answers come from rind's services;
             # the local loop and the merge queue only under `--all` or when
             # the FIPS crates themselves change, not for an edit to this
-            # script alone.
-            local fips=
+            # script alone, checking only the module's code when they left
+            # out rind-fips's tests above.
+            local fips='' fips_host=''
             if [[ -n "$extended" ]]; then
                 if names rind-fips "${packages[@]}" || names rind-acvp "${packages[@]}"; then fips=1; fi
             elif [[ "$base" == --all ]] || grep -qE '^rind-(fips|acvp)/' "$changed"; then
                 fips=1
             fi
-            if [[ -n "$fips" && "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]; then
+            [[ ! "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]] || fips_host=1
+            if [[ -n "$fips_host" && -z "$fips" && -n "$fips_backstop" ]]; then
+                RUSTFLAGS='--cfg rind_fips --cfg rind_cpu_disable' run cargo clippy -p rind-fips-module \
+                    --locked --target-dir target/fips-module -- --deny warnings
+            fi
+            if [[ -n "$fips" && -n "$fips_host" ]]; then
                 for features in '' acvp; do
                     RUSTFLAGS='--cfg rind_fips --cfg rind_cpu_disable' run cargo clippy -p rind-fips-module \
                         --features "$features" --locked --target-dir target/fips-module -- --deny warnings

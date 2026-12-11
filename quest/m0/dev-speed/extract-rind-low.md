@@ -34,7 +34,6 @@ Implementation guidance:
 
 ## Required
 
-- [Defuse rind-fips/build.rs fat-LTO rebuilds in local dev and the merge queue](/quest/m0/dev-speed/fips-build-fast.md) - completes before re-measuring local and merge-queue baselines
 - [Delete admin/binary-size and replace its fixture compile guard](/quest/m0/dev-speed/delete-binary-size.md) - completes before re-measuring local `just ci`
 - [Fast-path sh/dispatch.sh checks, ARM64 linker, and lazy flake.nix evaluation](/quest/m0/dev-speed/dispatch-fast-paths.md) - completes before re-measuring non-compile overhead
 - [Scope adapter test runs by primitive family in admin/test-scope.toml and sh/select.sh](/quest/m0/dev-speed/adapter-family-selection.md) - delivers adapter isolation without family crates

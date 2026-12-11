@@ -25,10 +25,6 @@ __ctgrind = []
 # testing only.
 __acvp = []
 
-[build-dependencies]
-# Hashes the built module for its integrity test.
-rind = { path = "../rind" }
-
 [dev-dependencies]
 # The reference the services are checked against.
 rind = { path = "../rind" }
