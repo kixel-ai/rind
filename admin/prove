@@ -87,8 +87,17 @@
 # `lean`'s runs in the `prove` dev shell, the others' in `hol-light`. `lean`
 # also runs on aarch64 macOS, in the same shell, where it names the intrinsic
 # vector checks the host cannot run and exits nonzero after everything else
-# passes.
+# passes. On a native Windows x86_64 host, in Git for Windows' bash, it runs
+# itself through `admin/windows-shell`, which provides what the `prove` shell
+# does, and runs `lean`, `dalek`, `quotes`, `spec-tests`, and `spec-server`,
+# but not HOL Light, `cosim`, `vg`, or `bytes`. Like aarch64 macOS, it
+# computes no result key, which only the prove workflow on Linux reads.
 set -euo pipefail
+case $(uname -s) in
+MINGW* | MSYS*)
+    [[ -n ${RIND_WINDOWS_SHELL:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/windows-shell" "${BASH_SOURCE[0]}" "$@"
+    ;;
+esac
 
 usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
 fast=
@@ -169,6 +178,14 @@ if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
     echo "admin/prove: --fast applies only to hol-light" >&2
     exit 2
 fi
+if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
+    echo "admin/prove: Windows computes no result key, which only the prove workflow on Linux reads" >&2
+    exit 1
+fi
+if [[ -n ${RIND_WINDOWS_SHELL:-} && ! $only =~ ^(lean|dalek|quotes|spec-tests|spec-server)$ ]]; then
+    echo "admin/prove: ${only:-a run of everything} needs Linux or macOS; Windows runs lean, dalek, quotes, spec-tests, and spec-server" >&2
+    exit 2
+fi
 # A binary linked elsewhere, which only `spec-tests` takes, so a full run
 # always tests the specs it builds. Resolved before the `cd` below, since the
 # path is the caller's.
@@ -200,11 +217,12 @@ if [[ -z $only || $only == lean ]]; then
 fi
 # What this host cannot run of `lean`'s checks, which the run names at its end
 # and fails for, so a partial run never passes as the whole one. On macOS that
-# is the intrinsic vectors, which run x86_64's instructions on this CPU. Decided
+# is the intrinsic vectors, which run x86_64's instructions on this CPU, and
+# need AVX2. Git for Windows provides `/proc/cpuinfo` as Linux does. Decided
 # before any translation, so a key this host cannot compute fails at once.
 skipped=()
-if [[ $(uname -sm) != "Linux x86_64" ]] || ! grep -qw avx2 /proc/cpuinfo; then
-    skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 Linux CPU with AVX2)")
+if [[ $(uname -m) != x86_64 ]] || ! grep -qw avx2 /proc/cpuinfo; then
+    skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 CPU with AVX2)")
 fi
 if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
     echo "admin/prove: no key for a host that cannot run ${skipped[*]}" >&2
@@ -212,7 +230,8 @@ if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
 fi
 out=.tmp/prove
 mkdir -p "$out"
-tools=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
+# Through `cd`, so Windows' sysroot, `C:\...`, is a path bash runs from too.
+tools=$(cd "$(rustc --print sysroot)" && pwd)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
 
 # Prints the target triple of `arch` Linux: armv7's names its hard-float ABI.
 # A whole triple, such as `armv7a-none-eabi`, is itself.
@@ -629,7 +648,9 @@ rooted_hash() {
 # with the writers' token in `token` beside it, so one translation serves
 # every host. The store expires and evicts its own objects. A host without
 # the `url` file shares nothing; with it, an unreachable store or a missing
-# token fails the run, since the file says the store is there.
+# token fails the run, since the file says the store is there. Windows only
+# reads the store, needing no token, so the translations Linux's proofs build
+# on never come from kixel-ai/aeneas's Windows build of Charon and Aeneas.
 translations=${XDG_CACHE_HOME:-$HOME/.cache}/rind/translations
 mkdir -p "$translations"
 find "$translations" -type f -mtime +14 -delete
@@ -653,6 +674,7 @@ artifact_cache() {
     fi
     # Nor through a proxy, which would carry it off this host.
     [[ $store == https://* ]] || store_curl=(--noproxy '*')
+    [[ -z ${RIND_WINDOWS_SHELL:-} ]] || return 0
     [[ ! -s $dir/token ]] || store_token=$(<"$dir/token")
     if [[ -z $store_token ]]; then
         echo "admin/prove: $dir/url names an artifact cache, but $dir/token holds no token to write to it" >&2
@@ -704,7 +726,7 @@ cached() {
         rm -f "$tmp"
         return 1
     fi
-    if [[ -n $store ]]; then
+    if [[ -n $store_token ]]; then
         # A file, not a pipe, since the store wants a Content-Length; the
         # header through a file descriptor keeps the token out of `ps`.
         # A 3xx passes `curl -f` without storing anything, so only a 2xx does.
@@ -1558,13 +1580,14 @@ dalek() {
         return 1
     fi
     if [[ "$("$DALEK_AENEAS/aeneas" -version)" != "aeneas $(<"$lean/AENEAS_VERSION.txt")" ]]; then
-        echo "admin/prove: BAIF's proofs pin Aeneas $(<"$lean/AENEAS_VERSION.txt"); bump flake.nix's aeneas-dalek-release" >&2
+        echo "admin/prove: BAIF's proofs pin Aeneas $(<"$lean/AENEAS_VERSION.txt"); bump flake.nix's aeneas-dalek-release, with kixel-ai/aeneas's Windows release of it and aeneas-dalek-windows-hash (UPSTREAM.md's Charon and Aeneas)" >&2
         return 1
     fi
-    # The release rind depends on for armv7, and the features rind asks of it.
-    read -r src features < <(cargo metadata --locked --format-version 1 \
+    # The release rind depends on for armv7, and the features rind asks of it,
+    # one to a line, since the path may hold spaces.
+    { IFS= read -r src && IFS= read -r features; } < <(cargo metadata --locked --format-version 1 \
         --filter-platform armv7-unknown-linux-gnueabihf | python3 -c '
-import json, sys
+import json, os, sys
 m = json.load(sys.stdin)
 rind = next(p for p in m["packages"] if p["name"] == "rind")
 asked = next(d for d in rind["dependencies"] if d["name"] == "curve25519-dalek" and d["kind"] is None)
@@ -1572,7 +1595,7 @@ node = next(n for n in m["resolve"]["nodes"] if n["id"] == rind["id"])
 dep = next(d["pkg"] for d in node["deps"] if d["name"] == "curve25519_dalek")
 pkg = next(p for p in m["packages"] if p["id"] == dep)
 features = sorted(asked["features"]) + (["default"] if asked["uses_default_features"] else [])
-print(pkg["manifest_path"].rsplit("/", 1)[0], ",".join(features))')
+print(os.path.dirname(pkg["manifest_path"]), ",".join(features), sep="\n")')
     if [[ $features != alloc,precomputed-tables,zeroize ]]; then
         echo "admin/prove: rind builds curve25519-dalek with $features, not the alloc, precomputed-tables, and zeroize BAIF's proofs build it with" >&2
         return 1
@@ -1709,7 +1732,9 @@ PY
     lake query --text "${libs[@]/%/:modules}" >"$dir/repo"
     mapfile -t modules <"$dir/roots"
     modules=("${modules[@]/#/+}")
-    lake query --json "${modules[@]/%/:transImports}" >"$dir/imports"
+    # In batches, and the replay's modules through a file, since Windows caps a
+    # command line at 32,767 characters and the modules' names take more.
+    printf '%s\n' "${modules[@]/%/:transImports}" | xargs -n 256 lake query --json >"$dir/imports"
     python3 - "$dir" >"$dir/modules" <<'PY'
 import json, sys
 d = sys.argv[1]
@@ -1718,10 +1743,9 @@ repo = set(open(f"{d}/repo").read().split())
 imported = {m for line in open(f"{d}/imports") for m in json.loads(line)}
 print(*sorted(roots | (imported & repo)), sep="\n")
 PY
-    mapfile -t modules <"$dir/modules"
     # Each of the replay's parallel chunks holds its own kernel caches: four
     # peaked at 8.7 GB, and more would not fit beside other work on a host.
-    LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean "${modules[@]}"
+    LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean "@../$out/kernel-replay/modules"
 }
 
 # Takes Lake's lock so the caller can use the executable until it releases it.
@@ -1741,9 +1765,13 @@ spec_server_build() {
 # `thirdparty/acvp/`, and on `SPEC_TESTS_RANDOM` random inputs from
 # `SPEC_TESTS_SEED`. It samples the larger vector files
 # and the slowest specs' vectors unless `SPEC_TESTS_FULL` is set, as in the
-# nightly, which runs every vector the driver's filters admit.
+# nightly, which runs every vector the driver's filters admit. Its `core`
+# section, in the `rest` group, compares `Rind/Core.lean`'s standard-library
+# models with a Rust oracle built with `overflow-checks = true`, and needs no
+# Charon toolchain. `check-core-models coverage` first checks that the driver
+# registers each executable model; `lean` checks where the models live.
 spec_tests() {
-    local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server niche_rustc
+    local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
     CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
         admin/spec-tests/check-core-models coverage
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
@@ -1751,12 +1779,7 @@ spec_tests() {
         spec_server_build
         server=proofs/.lake/build/bin/spec-server
     fi
-    # Only this oracle needs the unstable niche type that Charon extracts.
-    niche_rustc="$(charon toolchain-path)/bin/rustc"
-    "$niche_rustc" --edition=2024 -O -C overflow-checks=yes \
-        -o "$out/niche-clone" admin/spec-tests/niche-clone.rs
-    SPEC_TESTS_NICHE_CLONE="$PWD/$out/niche-clone" \
-        CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
+    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
         "$server" thirdparty/vectors "$seed" "$random" "${full[@]}"
     [[ -n $spec_server ]] || release lake
 }
@@ -2393,6 +2416,7 @@ kem_items() {
         '    pub(crate) fn generate() -> Result<(Self, [u8; 64]), Error> {' \
         '    pub(crate) fn from_seed(seed: &[u8; 64]) -> Self {' \
         '    pub(crate) fn decaps(&self, c: &Ciphertext<P>) -> SharedSecret {' \
+        '    pub(crate) fn decaps_with(&self, ek: &EncapKey<P>, c: &Ciphertext<P>) -> SharedSecret {' \
         '    pub(crate) fn as_bytes(&self) -> P::DecapKeyBytes {' \
         '    pub(crate) fn parse(dk: &P::DecapKeyBytes) -> Result<Self, Error> {' \
         '    pub(crate) fn keygen_internal(seed: &[u8; 64]) -> Self {' \
@@ -2504,7 +2528,7 @@ check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
 # older dalek for tests.
 if [[ ${#modules[@]} -eq 0 ]]; then
 { read -r subtle_src; read -r dalek_src; } < <(cargo metadata --locked --format-version 1 \
-    --filter-platform armv7-unknown-linux-gnueabihf | python3 -c 'import json, sys
+    --filter-platform armv7-unknown-linux-gnueabihf | python3 -c 'import json, os, sys
 m = json.load(sys.stdin)
 packages = {p["id"]: p for p in m["packages"]}
 nodes = {n["id"]: n for n in m["resolve"]["nodes"]}
@@ -2512,7 +2536,7 @@ def dep(of, name):
     return next(d["pkg"] for d in nodes[of]["deps"] if d["name"] == name)
 dalek = dep(next(i for i, p in packages.items() if p["name"] == "rind"), "curve25519_dalek")
 for pkg in (dep(dalek, "subtle"), dalek):
-    print(packages[pkg]["manifest_path"].rsplit("/", 1)[0])')
+    print(os.path.dirname(packages[pkg]["manifest_path"]))')
 fi
 armv7_funs_external_items() {
     items "$subtle_src/src/lib.rs" '    pub fn unwrap_u8(&self)' '    pub fn is_some(&self)'
@@ -2949,6 +2973,7 @@ mlkem=(
     --start-from 'crate::mid::mlkem::_::to_message_bits'
     --start-from crate::mid::mlkem::DecapKey::decaps_mitigated
     --start-from crate::mid::mlkem::DecapKey::encapsulation_key
+    --start-from crate::mid::mlkem::DecapKey::split_encapsulation_key
     --start-from crate::mid::mlkem::DecapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::encaps_mitigated
@@ -3042,7 +3067,25 @@ to_lean() {
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/$subdir/Types.lean" >"$lean/Types.normalized.lean"
     install_lean "$lean/Types.normalized.lean" "proofs/$subdir/Types.lean"
-    install_lean "$lean/$subdir/Funs.lean" "proofs/$subdir/Funs.lean"
+    # armv7's translation alone carries `IterMut`'s `Iterator` impl, which
+    # Lean refuses: its `next` is Aeneas's model, which returns a back
+    # function the trait's `next` lacks. Nothing reads the impl, as
+    # `HmacKey::new`'s loops call that model directly, so drop it, and fail
+    # if anything still names it, or if the filter drops more than the
+    # instance's dozen-odd lines, as when its closing brace moves.
+    # See UPSTREAM.md, "Aeneas emits `IterMut`'s `Iterator` impl".
+    awk '/^\/-- Trait implementation: \[core::slice::iter::\{impl core::iter::traits::iterator::Iterator<&.a mut T> for core::slice::iter::IterMut<.a, T>\}\]$/ { skip = 1 }
+        skip == 2 { skip = 0; if (!NF) { dropped++; next } }
+        !skip { print }
+        skip == 1 { dropped++ }
+        skip == 1 && /^}$/ { skip = 2 }
+        END { if (dropped > 20) { print "admin/prove: the IterMut filter dropped " dropped " lines" >"/dev/stderr"; exit 1 } }' \
+        "$lean/$subdir/Funs.lean" >"$lean/Funs.normalized.lean" || return 1
+    if grep -q 'IterMut\.Insts\.CoreIterTraitsIteratorIterator' "$lean/Funs.normalized.lean"; then
+        echo "admin/prove: proofs/$subdir/Funs.lean still names IterMut's Iterator impl" >&2
+        return 1
+    fi
+    install_lean "$lean/Funs.normalized.lean" "proofs/$subdir/Funs.lean"
 }
 
 # Translates `$out/<name>.llbc` into `$out/lean-<name>/<subdir>/`, a
@@ -3269,7 +3312,9 @@ translated() {
 # The SHA-1 and SHA-256 digest APIs start at their `Variant` and `Hash` impls,
 # below the function-pointer dispatch. They reach their streaming contexts,
 # padding, and dispatch down to the wrappers `Rind/Armv7/Sha1Entry.lean` and
-# `Sha256Entry.lean` give contracts.
+# `Sha256Entry.lean` give contracts. HMAC starts at `HmacKey` and `Hmac`,
+# below its own function-pointer dispatch, as every target's does, and with
+# `Digest::ct_equal`, which `verify` compares tags with.
 # Operations such as the NIST curves use assembly or Rust that this
 # translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
@@ -3324,6 +3369,10 @@ extract_armv7() {
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha256}' \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha1Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::LegacySha1}' \
+        --start-from 'crate::high::hmac::HmacKey::_' \
+        --start-from 'crate::high::hmac::Hmac::_' \
+        --start-from '{impl core::clone::Clone for crate::high::hmac::Hmac<_>}' \
+        --start-from crate::high::digest::Digest::ct_equal \
         --opaque crate::high::digest::Ops \
         --opaque crate::high::digest::Algorithm \
         --opaque crate::high::digest::Digest \
@@ -3651,6 +3700,24 @@ translates() {
     [[ ${#modules[@]} -eq 0 || " ${families[*]} " == *" $1 "* ]]
 }
 
+# Each checking wrapper `admin/parse-asm` emits on `arch`, as an `--include`:
+# its length assertions are translated, so a proof discharges the length
+# hypotheses of its `<name>_unchecked` routine's axiom, which, under
+# `--opaque crate::low`, stays opaque.
+checking_wrappers() {
+    local arch=$1 file name
+    for file in rind/src/low/"$arch"/*.rs; do
+        name=$(sed -nE 's/^unsafe fn ([A-Za-z0-9_]+)_unchecked\(.*/\1/p' "$file")
+        [[ -z $name ]] || printf '%s\n' --include "crate::low::$arch::$(basename "$file" .rs)::$name"
+    done
+}
+mapfile -t x86_64_checking < <(checking_wrappers x86_64)
+mapfile -t aarch64_checking < <(checking_wrappers aarch64)
+if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
+    echo "admin/prove: found no checking wrappers in rind/src/low" >&2
+    exit 1
+fi
+
 # The AVX2 compression model calls the translated arithmetic helpers.
 # Extract them separately so FunsExternal can import the compression model
 # without a cycle through the callers in X86_64/Funs.
@@ -3663,7 +3730,7 @@ translating extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::ch \
     --start-from crate::low::x86_64::sha256x8::maj
 
-translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
+translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
     --start-from crate::mid::sha3::shake128_keygen_row_noise \
     --start-from crate::mid::sha3::shake128_keygen_row_hash \
     --include crate::low::x86_64::sha512::sha512_compress_blocks \
@@ -3907,7 +3974,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_88 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_17 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_19
-translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[@]}" \
+translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[@]}" "${aarch64_checking[@]}" \
     --include crate::low::aarch64::mldsa \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --include crate::low::aarch64::sha512 \
@@ -4038,7 +4105,7 @@ translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
-translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" \
+translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[@]}" \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_compress_d4 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d5 \
@@ -4368,6 +4435,15 @@ sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
 # Keep the shared digest dispatch model's SHA-1 and SHA-256 paths and fail outside them.
 sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
+# HMAC over SHA-1 and SHA-256 is x86_64's proof with the target renamed, over
+# those two hashes' `HashSpec`s above. Its dispatch model and API proof keep
+# only the SHA-1 and SHA-256 statics, keys, and computations: armv7's
+# translation reaches no SHA-384 or SHA-512 `Hash` impl.
+sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' proofs/Rind/X86_64/Hmac.lean >proofs/Rind/Armv7/Hmac.lean
+for file in HmacDispatch HmacApi; do
+    sed '/^-- BEGIN other hashes$/,/^-- END other hashes$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
@@ -4574,25 +4650,22 @@ fi
 if [[ ${#skipped[@]} -eq 0 ]]; then
     rustc --edition 2024 -O -o "$out/simd-vectors" admin/simd-vectors.rs
     "$out/simd-vectors" >"$out/SimdVectors.lean"
-    has_cpu() {
-        local feature
-        for feature; do
-            grep -qw "$feature" /proc/cpuinfo || return 1
-        done
-    }
-    if has_cpu avx512f avx512bw avx512vl vaes vpclmulqdq; then
-        rustc --edition 2024 -O -o "$out/avx512-vectors" admin/avx512-vectors.rs
-        "$out/avx512-vectors" >"$out/Avx512Vectors.lean"
-        if has_cpu avx512vbmi avx512_vbmi2; then
-            diff -u --label avx512-vectors "$out/Avx512Vectors.lean" proofs/Rind/X86_64/Avx512Vectors.lean
-        else
-            echo "admin/prove: this CPU lacks AVX-512 VBMI or VBMI2, so the eight-way ML-KEM sampler's vectors are checked against the models but not rerun" >&2
-            awk -v marker="-- The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2" \
-                '{ print } $0 == marker { exit }' proofs/Rind/X86_64/Avx512Vectors.lean |
-                diff -u --label avx512-vectors "$out/Avx512Vectors.lean" -
-        fi
-    else
+    # It detects the CPU's features itself: it exits 2 without AVX-512, and
+    # prints nothing after the sampler's marker without VBMI and VBMI2.
+    rustc --edition 2024 -O -o "$out/avx512-vectors" admin/avx512-vectors.rs
+    marker="-- The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2"
+    status=0
+    "$out/avx512-vectors" >"$out/Avx512Vectors.lean" || status=$?
+    if ((status == 2)); then
         echo "admin/prove: this CPU lacks AVX-512, so proofs/Rind/X86_64/Avx512Vectors.lean is checked against the models but not rerun" >&2
+    elif ((status != 0)); then
+        exit "$status"
+    elif [[ $(tail -n 1 "$out/Avx512Vectors.lean") == "$marker" ]]; then
+        echo "admin/prove: this CPU lacks AVX-512 VBMI or VBMI2, so the eight-way ML-KEM sampler's vectors are checked against the models but not rerun" >&2
+        awk -v marker="$marker" '{ print } $0 == marker { exit }' proofs/Rind/X86_64/Avx512Vectors.lean |
+            diff -u --label avx512-vectors "$out/Avx512Vectors.lean" -
+    else
+        diff -u --label avx512-vectors "$out/Avx512Vectors.lean" proofs/Rind/X86_64/Avx512Vectors.lean
     fi
     untested=$(grep -rhoE '^def core\.core_arch\.[^ ]+' proofs/Rind | sed 's/^def //' | grep -vE '\.__m|_t\.Insts\.' | sort -u |
         while read -r model; do
@@ -4620,8 +4693,8 @@ rind_isa
     sed -n '/^name = "curve25519-dalek"$/,/^$/p' Cargo.lock
     grep '^curve25519-dalek = ' rind/Cargo.toml
 } >"$out/dalek.lock"
-# A host that skipped the vectors has no key to save.
-if [[ ${#skipped[@]} -eq 0 ]]; then
+# A host that skipped the vectors, or Windows, has no key to save.
+if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/spec-tests/check-core-models admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"

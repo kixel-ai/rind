@@ -64,7 +64,7 @@ theorem pk_eq_spec (L : Lawful inst S sid) {P Q : S.E} {a b : high.frost.PublicK
     apply WP.spec_mono (core.slice.cmp.PartialEqSlice.eq_homo_spec _ s2 s3 (fun x y => by simp [liftFun2]))
     intro r hr
     rw [hr, Slice.eq_iff, hs2, hs3]
-    exact ⟨serialize_inj L ha.2.2 hb.2.2, fun h => by rw [h]⟩
+    exact ⟨serialize_inj L.toDecodeLawful ha.2.2 hb.2.2, fun h => by rw [h]⟩
   · intro r hr
     simp only [WP.spec_ok]
     cases r <;> simp_all
@@ -456,7 +456,7 @@ theorem from_slice_self {α : Type} {n : Usize} (a : Std.Array α n) (s : Slice 
   Std.Array.ext _ _ ((Std.Array.from_slice_val _ _ (by rw [hs]; exact a.property)).trans hs)
 
 /-- `PublicKey::new`: section 6's `DeserializeElement` of the bytes. -/
-theorem public_key_new_spec (h : Runs) (L : Lawful inst S sid) (bytes : Slice U8)
+theorem public_key_new_spec (h : Runs) (L : DecodeLawful inst S sid) (bytes : Slice U8)
     (hdisp : (match (generalizing := false) sid with
       | .Ed25519Sha512 => high.frost.decode_element
           high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context bytes
@@ -502,7 +502,7 @@ theorem public_key_new_spec (h : Runs) (L : Lawful inst S sid) (bytes : Slice U8
 
 /-- `VssCommitment::new`: the VSS commitment the bytes encode, as Appendix
 C.2's `vss_verify` takes it. -/
-theorem vss_new_spec (h : Runs) (L : Lawful inst S sid) (bytes : Slice U8)
+theorem vss_new_spec (h : Runs) (L : DecodeLawful inst S sid) (bytes : Slice U8)
     (hdisp : (match (generalizing := false) sid with
       | .Ed25519Sha512 => high.frost.VssCommitment.load
           high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context bytes
@@ -520,7 +520,7 @@ theorem vss_new_spec (h : Runs) (L : Lawful inst S sid) (bytes : Slice U8)
 
 /-- `SigningShare::from_scalar`: participant `i`'s signing share, if the
 scalar passes Appendix C.2's `vss_verify` against the VSS commitment. -/
-theorem from_scalar_spec (h : Runs) (L : Lawful inst S sid) (Cs : List S.E) (v : high.frost.VssCommitment)
+theorem from_scalar_spec (h : Runs) (L : VssLawful inst S sid) (Cs : List S.E) (v : high.frost.VssCommitment)
     (hv : VssRep S sid Cs v) (i : Nat) (id : high.frost.Identifier) (hid : IdRep S sid i id) (scalar : Slice U8)
     (hdisp : ∀ secret, (match (generalizing := false) sid with
       | .Ed25519Sha512 => high.frost.SigningShare.check
@@ -583,7 +583,7 @@ theorem from_scalar_spec (h : Runs) (L : Lawful inst S sid) (Cs : List S.E) (v :
 
 /-- `Commitments::new`: participant `c.1`'s commitments `c`, if the bytes
 encode them, in `ComRep`'s form, which `SigningPackage::new` takes. -/
-theorem commitments_new_spec (h : Runs) (L : Lawful inst S sid) (bytes : Slice U8)
+theorem commitments_new_spec (h : Runs) (L : DecodeLawful inst S sid) (bytes : Slice U8)
     (hdisp : (match (generalizing := false) sid with
       | .Ed25519Sha512 => high.frost.Commitments.check
           high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context bytes
@@ -630,7 +630,7 @@ discharges with `scalar_from_bytes_isSome`. -/
 def ScalarDecodes (S : Suite) {Sc : Type} (f : Std.Array U8 32#usize → Result (Option Sc)) : Prop :=
   ∀ z, f z ⦃ o => o.isSome = (S.deserializeScalar z.val).isSome ⦄
 
-theorem scalar_from_bytes_isSome (L : Lawful inst S sid) : ScalarDecodes S inst.scalar_from_bytes := by
+theorem scalar_from_bytes_isSome (L : DecodeLawful inst S sid) : ScalarDecodes S inst.scalar_from_bytes := by
   intro z
   apply WP.spec_mono (L.scalar_from_bytes z)
   intro o ho
@@ -641,7 +641,7 @@ theorem scalar_from_bytes_isSome (L : Lawful inst S sid) : ScalarDecodes S inst.
 /-- `SignatureShare::new`: participant `i`'s share `z`, if the bytes encode
 it, in `SigShareRep`'s form, which `verify_share_spec` and `aggregate_spec`
 take. -/
-theorem share_new_spec (h : Runs) (L : Lawful inst S sid) (bytes : Slice U8)
+theorem share_new_spec (h : Runs) (L : DecodeLawful inst S sid) (bytes : Slice U8)
     (hdisp : match (generalizing := false) sid with
       | .Ed25519Sha512 => ScalarDecodes S
           high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context.scalar_from_bytes

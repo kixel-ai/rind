@@ -133,7 +133,7 @@ opaque low.aarch64.mldsa_polyz_unpack_17.mldsa_polyz_unpack_17 :
 opaque low.aarch64.mldsa_polyz_unpack_19.mldsa_polyz_unpack_19 :
   Array I32 256#usize → Array U8 640#usize → Array U8 64#usize → Result (Array I32 256#usize)
 
-opaque low.aarch64.mldsa_rej_uniform_vartime.mldsa_rej_uniform_vartime :
+opaque low.aarch64.mldsa_rej_uniform_vartime.mldsa_rej_uniform_vartime_unchecked :
   Array I32 256#usize → Slice U8 → Array U8 256#usize → Result (U64 × Array I32 256#usize)
 
 opaque low.aarch64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime :
@@ -230,7 +230,7 @@ opaque low.aarch64.sha3_keccak4_f1600_alt.sha3_keccak4_f1600
   : Array (Array Std.U64 25#usize) 4#usize → Array Std.U64 24#usize →
     Result (Array (Array Std.U64 25#usize) 4#usize)
 
-opaque low.aarch64.bignum_modsub.bignum_modsub :
+opaque low.aarch64.bignum_modsub.bignum_modsub_unchecked :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
 opaque low.aarch64.bignum_add_p521.bignum_add_p521 :
@@ -314,23 +314,23 @@ opaque low.aarch64.p256_montjmixadd.p256_montjmixadd
   Array Std.U64 12#usize → Array Std.U64 12#usize → Array Std.U64 8#usize →
     Result (Array Std.U64 12#usize)
 
-opaque low.aarch64.bignum_modadd.bignum_modadd
+opaque low.aarch64.bignum_modadd.bignum_modadd_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result (Slice Std.U64)
 
-opaque low.aarch64.bignum_montmul.bignum_montmul
+opaque low.aarch64.bignum_montmul.bignum_montmul_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result (Slice Std.U64)
 
-opaque low.aarch64.bignum_montsqr.bignum_montsqr
+opaque low.aarch64.bignum_montsqr.bignum_montsqr_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
-opaque low.aarch64.bignum_demont.bignum_demont
+opaque low.aarch64.bignum_demont.bignum_demont_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
-opaque low.aarch64.bignum_modinv.bignum_modinv
+opaque low.aarch64.bignum_modinv.bignum_modinv_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result ((Slice Std.U64) × (Slice Std.U64))
@@ -578,7 +578,7 @@ opaque low.aarch64.bignum_montsqr_p384.bignum_montsqr_p384
   Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
     6#usize)
 
-opaque low.aarch64.bignum_mux.bignum_mux
+opaque low.aarch64.bignum_mux.bignum_mux_unchecked
   :
   Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result
     (Slice Std.U64)

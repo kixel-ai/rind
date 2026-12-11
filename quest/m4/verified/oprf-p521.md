@@ -8,7 +8,7 @@ Non-goals: adding P-521 OPRF benchmark or `admin/bench-report` `OPERATIONS` rows
 
 ## Plan
 
-Narrowed 2026-12-06 (maintainer, `/quest-run`): ✅ ECVRF (RFC 9381), FROST (RFC 9591), and the ristretto255, P-256, and P-384 OPRF/VOPRF suites are proven on main (`proofs/Rind/X86_64/{Vrf,VrfEdwards,VrfP256,Frost*,OprfRistretto,OprfP256,OprfP384}.lean`), so this quest keeps only P-521's suite. ECVRF-P256's infinity encoding and FROST's wire constructors are their own quests (Related).
+Narrowed 2026-12-06 (maintainer, `/quest-run`): ✅ ECVRF (RFC 9381), FROST (RFC 9591), and the ristretto255, P-256, and P-384 OPRF/VOPRF suites are proven on main (`proofs/Rind/X86_64/{Vrf,VrfEdwards,VrfP256,Frost*,OprfRistretto,OprfP256,OprfP384}.lean`), so this quest keeps only P-521's suite.
 
 - Add `proofs/Rind/X86_64/OprfP521.lean` (and the aarch64 copy `admin/prove` writes by renaming the target, as for `OprfP384.lean`), modelled on `OprfP384.lean`: the element as affine coordinates with (0, 0) for the identity (`NistKeys.lean`'s `P521.Swu.as_affine_spec` proves the conversion, infinity included), the scalar below the order, and P-521's field direct rather than Montgomery. Deserialization is SEC 1's decompression, which `EcdsaPublicKey.lean`'s `P521.decompress` states and `P521.from_x962_compressed_spec` proves.
 - Discharge `Lawful` from what exists and from the P-521 proofs (`P521.lean`, `P521Keygen.lean`, `P521Ecdsa.lean`):

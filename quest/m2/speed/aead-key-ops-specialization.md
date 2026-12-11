@@ -26,7 +26,10 @@ Implementation:
 - Decision gate: land only if short packets show a consistent measurable speedup without material `admin/binary-size` regression; otherwise record the measured refusal in `ALGORITHMS.md` / `benchmarks/` and close.
 - When landing, update the Lean `Ops` dispatch models (`proofs/Rind/X86_64/AesGcmApi.lean`, `proofs/Rind/Aarch64/AesGcmAead.lean`, and dispatch witnesses) in the same PR and verify with `admin/prove lean` and `admin/ctgrind`.
 
+## Required
+
+- [x86_64 fused single-reduction short-message AES-GCM](/quest/m2/speed/x86-aes-gcm-short-fused.md) - restructures x86_64 short-packet AES-GCM and `proofs/Rind/X86_64/AesGcm*.lean`; sequence to avoid proof/code conflicts
+
 ## Related
 
-- [x86_64 fused single-reduction short-message AES-GCM](/quest/m2/speed/x86-aes-gcm-short-fused.md) - reduces short-packet work inside x86_64 tiers
 - [Unroll aarch64 AES-GCM short() four blocks at a time](/quest/m2/speed/aarch64-aes-gcm-short-4x.md) - reduces short-packet work inside aarch64 `short()`

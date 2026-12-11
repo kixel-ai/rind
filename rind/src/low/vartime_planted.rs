@@ -49,29 +49,31 @@ fn planted_multiply_by_five(secret: u32) -> u32 {
     core::hint::black_box(secret).wrapping_mul(factor)
 }
 
-/// The branch RV32I can emit for a select on a secret bit. The RV32I scan
-/// must reject it. The instructions are written out so the compiler cannot
-/// turn them back into a shift.
+/// The branch RV32I can emit for a select on a secret bit: the mask
+/// `bit - 1` of a bit of a secret loaded from memory, tested for zero. The
+/// RV32I scan must reject it. The instructions are written out so the
+/// compiler cannot turn them back into a shift.
 #[cfg(target_arch = "riscv32")]
 #[inline(never)]
-fn planted_secret_branch(mut secret: u32, addend: u32) -> u32 {
-    let mut bit = 0u32;
-    // SAFETY: the instructions read only the named registers and write
-    // `secret` and `bit`. There is no memory operand.
+fn planted_secret_branch(secret: &u32, addend: u32) -> u32 {
+    let out: u32;
+    // SAFETY: the instructions read `*secret`, a valid `u32`, and write
+    // only `out`.
     unsafe {
         core::arch::asm!(
-            "andi {bit}, {secret}, 1",
-            "beqz {bit}, 2f",
-            "mv {secret}, {addend}",
+            "lw {out}, 0({secret})",
+            "andi {out}, {out}, 1",
+            "addi {out}, {out}, -1",
+            "bnez {out}, 2f",
+            "mv {out}, {addend}",
             "2:",
-            bit = out(reg) bit,
-            secret = inout(reg) secret,
+            out = out(reg) out,
+            secret = in(reg) secret,
             addend = in(reg) addend,
-            options(nomem, nostack),
+            options(nostack, readonly),
         );
     }
-    let _ = bit;
-    secret
+    out
 }
 
 /// A branch on a bit of a secret loaded from memory, which
@@ -113,7 +115,7 @@ static RAW_HALF_MULTIPLY: fn(u32, u32) -> u32 = planted_raw_half_multiply;
 static MULTIPLY_BY_FIVE: fn(u32) -> u32 = planted_multiply_by_five;
 #[cfg(target_arch = "riscv32")]
 #[used]
-static SECRET_BRANCH: fn(u32, u32) -> u32 = planted_secret_branch;
+static SECRET_BRANCH: fn(&u32, u32) -> u32 = planted_secret_branch;
 #[cfg(target_arch = "xtensa")]
 #[used]
 static XTENSA_BRANCH: fn(&u32, u32) -> u32 = planted_xtensa_branch;
