@@ -253,6 +253,15 @@ proptest! {
         let other = [&ours::signature::ML_DSA_44_SIGNING, &ours::signature::ML_DSA_65_SIGNING, &ours::signature::ML_DSA_87_SIGNING][(set + 1) % 3];
         prop_assert!(ours::signature::PqdsaKeyPair::from_pkcs8(other, theirs_doc.as_ref()).is_err());
 
+        // The algorithm identifier takes no parameters, not even a NULL.
+        let mut null = ours_doc.as_ref().to_vec();
+        prop_assert_eq!(&null[..7], [0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b]);
+        null.splice(18..18, [0x05, 0x00]);
+        null[1] += 2;
+        null[6] += 2;
+        prop_assert!(theirs::signature::PqdsaKeyPair::from_pkcs8(theirs_sign, &null).is_err());
+        prop_assert!(ours::signature::PqdsaKeyPair::from_pkcs8(ours_sign, &null).is_err());
+
         // The expanded key loads without its seed, so neither encodes it.
         let raw: theirs::encoding::PqdsaPrivateKeyRaw = theirs::encoding::AsRawBytes::as_raw_bytes(&theirs_pair.private_key()).unwrap();
         let ours_raw = ours::signature::PqdsaKeyPair::from_raw_private_key(ours_sign, raw.as_ref()).unwrap();

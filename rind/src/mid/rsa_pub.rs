@@ -309,10 +309,11 @@ mod tests {
         );
     }
 
-    /// The public operation takes a message and a buffer of exactly the
-    /// modulus's length, on either path: `RsaIfma` runs whole words alone.
+    /// The public operation takes a message below the modulus, and it and the
+    /// buffer exactly as long, on either path: `RsaIfma` runs whole words
+    /// alone.
     #[test]
-    fn public_op_bytes_checks_lengths() {
+    fn public_op_bytes_checks_its_operands() {
         let _entry = low::Entry::new_public();
         for n in [&[0xff; 256][..], &[0xff; 257]] {
             let key = RsaPublicKey::new(n, 65537).unwrap();
@@ -329,6 +330,11 @@ mod tests {
             let mut out = vec![0xff; k];
             key.public_op_bytes(&one[..k], &mut out).unwrap();
             assert_eq!(out, one[..k]);
+            // Both refuse a message that is not below the modulus.
+            for x in [n.to_vec(), [&n[..k - 1], &[0xfe]].concat()] {
+                let below = x != n;
+                assert_eq!(key.public_op_bytes(&x, &mut out).is_ok(), below, "{k}");
+            }
         }
     }
 }
