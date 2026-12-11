@@ -1,5 +1,6 @@
 (*
- * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC
  *)
 
 (* The x86_64 tactics of the ML-DSA multiply-accumulate proofs, over
@@ -9,11 +10,6 @@
    and at its CMP and JB counts EAX to 16. *)
 
 needs "common/mldsa_pointwise_acc.ml";;
-
-let mldsa_acc_lane l =
-  match l with
-    4 -> MLDSA_ACC_LANE_L4 | 5 -> MLDSA_ACC_LANE_L5 | 7 -> MLDSA_ACC_LANE_L7
-  | _ -> failwith "mldsa_acc_lane";;
 
 (* Proves the body lemma of an l-polynomial block, its iteration `steps`
    instructions long up to the JB. *)

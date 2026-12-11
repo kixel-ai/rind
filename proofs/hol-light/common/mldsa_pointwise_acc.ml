@@ -1,5 +1,7 @@
 (*
- * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * Copyright (c) The mldsa-native project authors
+ * SPDX-License-Identifier: Apache-2.0 OR ISC
  *)
 
 (* Loop proofs of rind's ML-DSA multiply-accumulate blocks, x86_64's and
@@ -139,7 +141,7 @@ let MLDSA_ACC_IVAL_RULE ths =
 (* The congruence and bound of one output coefficient of an l-polynomial
    block, in the form both targets' stepping leaves it:
    montred(x_{l-1} * y_{l-1} + (... + (x_1 * y_1 + x_0 * y_0))). *)
-let mldsa_acc_lane_lemma l =
+let mldsa_acc_lane l =
   let var c k = mk_var(c ^ string_of_int k,`:int32`) in
   let xs = map (var "x") (0--(l-1)) and ys = map (var "y") (0--(l-1)) in
   let prod x y = subst [x,`x:int32`; y,`y:int32`]
@@ -163,10 +165,6 @@ let mldsa_acc_lane_lemma l =
     W(fun (asl,w) ->
       MP_TAC(MLDSA_ACC_IVAL_RULE (map snd asl) (rand(lhand(lhand w))))) THEN
     INT_ARITH_TAC);;
-
-let MLDSA_ACC_LANE_L4 = mldsa_acc_lane_lemma 4;;
-let MLDSA_ACC_LANE_L5 = mldsa_acc_lane_lemma 5;;
-let MLDSA_ACC_LANE_L7 = mldsa_acc_lane_lemma 7;;
 
 (* ------------------------------------------------------------------------- *)
 (* The body lemma's proof.                                                   *)

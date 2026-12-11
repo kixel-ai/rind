@@ -1,5 +1,7 @@
 (*
- * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * Copyright (c) The mldsa-native project authors
+ * SPDX-License-Identifier: Apache-2.0 OR ISC
  *)
 
 (* The aarch64 tactics of the ML-DSA multiply-accumulate proofs, over
@@ -9,11 +11,6 @@
    at its SUBS and CBNZ counts X3 down by 4 to 0. *)
 
 needs "common/mldsa_pointwise_acc.ml";;
-
-let mldsa_acc_lane l =
-  match l with
-    4 -> MLDSA_ACC_LANE_L4 | 5 -> MLDSA_ACC_LANE_L5 | 7 -> MLDSA_ACC_LANE_L7
-  | _ -> failwith "mldsa_acc_lane";;
 
 (* Proves the body lemma of an l-polynomial block, its iteration `steps`
    instructions long up to the CBNZ. *)
