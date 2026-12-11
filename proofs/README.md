@@ -1363,9 +1363,10 @@ none, do not.
 
 - `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
   blocks of the Rust model in `VaesKeyModel.lean`. The constructor
-  theorems prove `ClmulTable::from_powers` supplies the PCLMULQDQ table on
-  both tiers, the AVX2 path supplies Vale's short-open table, and the AVX-512
-  path supplies the sixteen powers the by-16 path uses.
+  theorems prove `VaesKernel::low_powers` (the table's H^8 down to H^1, read
+  in place) is the PCLMULQDQ `Clmul` view on both tiers, the AVX2 path
+  supplies Vale's short-open table, and the AVX-512 path supplies the sixteen
+  powers the by-16 path uses.
 
 - `Rind/X86_64/VaesRound.lean`: VG's AES instruction semantics compute
   Vale's middle and final AES rounds, with agreement on all 256 S-box
@@ -2834,9 +2835,9 @@ axioms. `kpke_encrypt_spec` states the ciphertext from rind's side, and
 `decoded_new_spec` (`Rind/X86_64/MlKemSample.lean`): on both targets,
 `Decoded::new` of an encapsulation key decodes `t̂` and samples the
 transposed matrix as `DecodedHolds` states, so `kpke_encrypt_fips` holds of
-the key's bytes, on the same axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's,
-given that FIPS 203's `SampleNTT` finishes on each of the matrix's `k²` inputs
-(`Halts`), which no proof shows for every input. `sample_ntt_spec`
+the key's bytes, on the same axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's:
+it returns `DecodedHolds` when FIPS 203's `SampleNTT` finishes on every matrix
+input (`Halts`), and diverges without failing or panicking otherwise. `sample_ntt_spec`
 covers `sample_ntt` for every rank: on x86_64 a rank-4 matrix runs the
 eight-way sampler `sample_ntt_fips` below proves where the CPU has AVX-512,
 and the four-way one on each half where it does not (`samples8x_fallback`),
@@ -2854,7 +2855,8 @@ since x86_64's eight-way sampling below runs them too.
 F, BW, VL, VBMI, and VBMI2 (`RunsMlKem8x`) and with the SHA-3 entry guard and
 dispatch hypotheses (`RunsSha3`), `sample_ntt` writes ML-KEM-1024's matrix or
 its transpose. Polynomial `4i + j` is FIPS 203's `SampleNTT(ρ ‖ j ‖ i)`, or
-`SampleNTT(ρ ‖ i ‖ j)` for the transpose, given `Halts` of each input. The
+`SampleNTT(ρ ‖ i ‖ j)` for the transpose, when `SampleNTT` finishes on every
+input, and diverges without failing or panicking otherwise. The
 proof uses s2n-bignum's Keccak-f axiom for the tails. It samples eight
 polynomials at a time on
 `low::x86_64::mlkem_sample_poly_ntt_8x`, which `sample_poly_ntt_8x_avx512_spec`
@@ -2874,8 +2876,9 @@ portable Rust sampler, and `samples8x_any`
 `DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for
 each parameter set, and the encapsulation key it returns holds its bytes,
 their hash, and the decoded form `kpke_encrypt_fips` takes (`EkHolds`), on
-the routines' and SHA-3's axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's, given
-`Halts` for the matrix's inputs. `mul_add_spec` and `transpose_spec` state
+the routines' and SHA-3's axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's,
+returning `K-PKE.KeyGen` when `SampleNTT` finishes on every matrix input and
+diverging without failing or panicking otherwise. `mul_add_spec` and `transpose_spec` state
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
 loops to the same terms. On x86_64 it covers both of `kpke_keygen`'s bodies
 for ML-KEM-768: a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) runs
@@ -2903,8 +2906,12 @@ CPUs with the SHA-3 instructions, the two compose VG's contracts in
 `Rind/<Arch>/VgMlKem.lean` with `Rind/VgMlKemSpec.lean`, which proves VG's
 FIPS 203 spec SymCrypt's at ML-KEM-768 (`ekCheck_eq`, `encapsInternal_eq`),
 and encapsulation falls back to rind's arithmetic where VG's `SampleNTT`
-reaches its bound; elsewhere they run rind's (`parse_rind_fips`). Each that
-samples a matrix assumes `Halts` for its inputs.
+reaches its bound; elsewhere they run rind's (`parse_rind_fips`). Over rind's
+own arithmetic, `parse_mitigated` refuses a key failing the modulus check
+before sampling, whether or not `SampleNTT` would finish, and returns a key
+passing it exactly when `SampleNTT` finishes on every matrix input (diverging
+without failing or panicking otherwise); only VG's fallback branch still
+assumes `Halts`.
 
 `Rind/X86_64/MlKemDecapKey.lean` covers a decapsulation key from outside
 rind, FIPS 203's encoding `dk`: `MlKemDecapKey.parse_mitigated_fips` states
@@ -2916,8 +2923,12 @@ but Wycheproof holds such a key to (`Accepted`); `from_bytes_mitigated_fips`,
 that `DecapKey::from_bytes_mitigated`, the input check alone that the FIPS
 module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does; and
 `decaps_parsed_fips`, that `decaps_mitigated` of the key either returns is
-FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions sample
-the matrix before they check the hash, so they assume `Halts` too.
+FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. `from_bytes_mitigated` checks
+`H(ek)` before sampling the matrix, returning `None` on a bad hash
+unconditionally; `parse_mitigated` runs its two modulus checks first and then
+calls `from_bytes_mitigated`, returning `Err(MismatchedPublicKey)` on a bad
+hash before sampling. Both return the decoded key when `SampleNTT` finishes on
+every matrix input, and diverge without failing or panicking otherwise.
 `encode_spec` states that `DecapKey::encode`, which `as_bytes` runs, writes
 `dkPKE ‖ ek ‖ H(ek) ‖ z`. Key generation and decapsulation, which
 `DecapKey::decode` serves, are here too, on every CPU whose check for VG's
@@ -2925,12 +2936,15 @@ the matrix before they check the hash, so they assume `Halts` too.
 `keygen_mitigated` as `ML-KEM.KeyGen_internal` (Algorithm 16, from the seed
 `d ‖ z`), through VG's key generation where it runs, for ML-KEM-768 on x86_64
 with AVX-512, whose key `decode … false` splits into fields with no decoded
-form (`decode_any_spec`), and through rind's arithmetic elsewhere or where
-VG's `SampleNTT` reaches its bound. `decaps_undecoded_fips` states
+form (`decode_any_spec`), and through rind's arithmetic elsewhere (without
+assuming `Halts`) or where VG's `SampleNTT` reaches its bound (assuming `Halts`
+for that fallback branch). `decaps_undecoded_fips` states
 `decaps_mitigated` of a key without its decoded form as
 `ML-KEM.Decaps_internal` on its encoding: through VG's decapsulation where it
-runs, and otherwise through `decode … true` and rind's arithmetic, assuming
-`Halts` for the key's matrix. Both compose VG's contracts with
+runs, and otherwise through `decode … true` and rind's arithmetic, returning
+`Decaps_internal` when `SampleNTT` finishes on every matrix input and diverging
+without failing or panicking otherwise (only VG's fallback branch still assumes
+`Halts`). Both compose VG's contracts with
 `keyGenInternal_eq` and `decapsInternal_eq`. `decaps_parsed_fips` covers
 either kind of key that holds `dk` (`DkHolds`, whose encapsulation key holds
 its decoded form or none, `EkHas`).
@@ -2950,8 +2964,11 @@ the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
 (`Simd`), on
 every CPU whose check for pyca/verified-garbage's key generation and
 decapsulation returns (`VgKeyPairChecks`), through VG's routines where they
-run. Decapsulating a key VG generated, which holds no decoded form, assumes
-`Halts` for its matrix, which rind's fallback samples. The public key such a key holds
+run. Decapsulating a key VG generated, which holds no decoded form, still assumes
+`Halts` only on VG's fallback branch; over rind's own arithmetic, every API
+theorem refuses invalid inputs before sampling, returns FIPS 203's result when
+`SampleNTT` finishes on every matrix input, and diverges without failing or
+panicking otherwise. The public key such a key holds
 keeps its bytes and hash, and its decoded form only where VG's encapsulation
 does not run: `DecapKey::encapsulation_key` drops it where VG encapsulates,
 and decapsulation reads only the key's own. `EncapsulationKey::new`,
@@ -3012,15 +3029,18 @@ without the SHA-3 instructions. The translated VG selector returns no
 encapsulation token when `HaveSha3::check` finds none, so both key parsing
 and encapsulation use the rind arithmetic proved in `MlKemKem.lean`, as
 do key generation and decapsulation, with `MlKemApi.lean`'s key accessors.
-The three axiom-pinned theorems cover the public paths timed by X-Wing's
-benchmarks. Key generation also builds the cached public key. Encapsulation
+The five axiom-pinned theorems cover key generation, seed import, public-key
+parsing, encapsulation, and decapsulation. Key generation also builds the cached public key. Encapsulation
 exports and reparses the public key, including the ML-KEM modulus check.
 Decapsulation exports and reparses the ciphertext and covers implicit
-rejection and small-order X25519 shares. Key generation and public-key
-parsing inherit the assumption that each of their nine FIPS 203 SampleNTT
-calls finishes. The ML-KEM keys' invariants (`EkAs`, `DecapAs`) hold the
-encapsulation key's bytes and that assumption rather than its decoded form
-(`EkHas`), so the proofs cover a matrix reused or sampled again; the linked
+rejection and small-order X25519 shares. Key generation, seed import, and
+public-key parsing refuse invalid inputs and failed random draws before
+sampling, return the draft's result when all nine FIPS 203 `SampleNTT` calls
+finish, and diverge without failing or panicking otherwise. The ML-KEM keys' invariants (`EkAs`, `DecapAs`) hold the
+encapsulation key's bytes (`EkHas`, which states a decoded form only where the
+key holds one) and `ParseHalts`, rather than requiring a decoded form
+(`EkHolds`), so the proofs cover a matrix reused or sampled again and
+encapsulation needs no `Halts` assumption of its own; the linked
 encapsulation theorem thereby states pyca/verified-garbage's encapsulation
 path too and carries `vg_mlkem768_encaps`'s axiom, which this tier never
 runs. Seed import uses the same expansion as key
@@ -3490,7 +3510,7 @@ and `_mul_tail`:
 
 They take the tier's key powers as hypotheses: `Avx512Powers`, that
 `VaesKernel::powers` gives the key's first 16 powers, and `TableFor` of the
-PCLMULQDQ table `from_powers` builds from them. `Rind/X86_64/VaesKey.lean`
+`Clmul` view `VaesKernel::low_powers` reads from the last eight. `Rind/X86_64/VaesKey.lean`
 proves both at construction. On the AVX2 tier,
 `Rind/X86_64/AesGcmClmul.lean` proves the by-8 dispatch and tag below 256
 bytes (`tagged_from_avx2_short_spec`). `aes_gcm_encrypt_avx2` and

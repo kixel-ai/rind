@@ -42,7 +42,7 @@ theorem check_gcm_iv_spec (iv : Slice U8) :
 /-- `initial_counter` on a table that hashes as GHASH, and whose lengths block
 PCLMULQDQ hashes, is `compute_iv_BE`'s counter block, as `by8` loads it. -/
 theorem initial_counter_spec (hLE : Quad32) (table : low.x86_64.ghash.GhashTable)
-    (t : low.x86_64.ghash.ClmulTable) (hg : ClmulOf table t ∨ ∃ a, table = .Avx512 a ∧ a.clmul = t)
+    (t : low.x86_64.ghash.Clmul) (hg : ClmulOf table t ∨ ∃ a, table = .Avx512 a ∧ a.vaes.lowPowers = t)
     (hgh : GhashOf (polyLE hLE) table) (ht : TableFor (polyLE hLE) t)
     (iv : Slice U8) (hiv : iv.length < 2 ^ 61) :
     low.x86_64.aes_gcm.initial_counter table iv ⦃ y0 =>
@@ -81,7 +81,7 @@ hashes as GHASH under the key; its PCLMULQDQ powers are what
 theorem GcmReady.tagged {alg : Algorithm} {kw : List (BitVec 32)} {g : mid.aes_gcm.AesGcm}
     (hg : GcmReady alg kw g) :
     ∃ hk t, g.key = .Hw hk ∧ HwKeyIs alg kw hk ∧ TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t ∧
-      (ClmulOf g.gh t ∨ ∃ a, g.gh = .Avx512 a ∧ a.clmul = t) ∧
+      (ClmulOf g.gh t ∨ ∃ a, g.gh = .Avx512 a ∧ a.vaes.lowPowers = t) ∧
       GhashOf (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) g.gh ∧
       ∀ (ENC : Bool) (j0 : Quad32) (y0 : Std.Array U8 16#usize), loadBytes y0.val = reverseBytesQuad32 j0 →
         ∀ aad inout : Slice U8, inout.length < 2 ^ 61 →

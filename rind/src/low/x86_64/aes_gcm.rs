@@ -11,7 +11,7 @@ use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vg::VgKey;
 use super::cpu::HaveAvx512ForAesGcm;
-use super::ghash::{self, ClmulTable, Ghash, GhashTable, GhashTableAvx512};
+use super::ghash::{self, Clmul, Ghash, GhashTable, GhashTableAvx512};
 use crate::low::ct_equal;
 
 /// Encrypts `cipher_inout` in place under `nonce`, and returns its tag.
@@ -179,20 +179,19 @@ fn cipher<const ENC: bool>(
                 _cipher_avx512::<ENC>(hw_key, ghash, initial_counter, aad, cipher_inout, *token)
             };
         }
-        GhashTable::VaesAvx2(_, vaes, _) if len >= VAES_AVX2_MINIMUM_CIPHER_LEN => {
+        GhashTable::VaesAvx2(vaes, _) if len >= VAES_AVX2_MINIMUM_CIPHER_LEN => {
             ghash.add(aad);
             return vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
         }
-        GhashTable::Clmul(table)
-        | GhashTable::VaesAvx2(table, ..)
-        | GhashTable::Avx(table, _)
-        | GhashTable::Avx512(GhashTableAvx512 { clmul: table, .. }) => table,
+        GhashTable::Clmul(table) | GhashTable::Avx(table, _) => table.clmul(),
+        GhashTable::VaesAvx2(vaes, _) => Clmul(vaes.low_powers()),
+        GhashTable::Avx512(GhashTableAvx512 { vaes, .. }) => Clmul(vaes.low_powers()),
         GhashTable::Ssse3(_) | GhashTable::Nohw(_) => {
             return composed::<ENC>(key, ghash, initial_counter, aad, cipher_inout);
         }
     };
-    // SAFETY: only a `HaveAesHardware` token builds `hw_key` and `table`,
-    // proving AES-NI, PCLMULQDQ, and SSSE3.
+    // SAFETY: only a `HaveAesHardware` token builds `hw_key`, and each table
+    // `table` views proves it, which proves AES-NI, PCLMULQDQ, and SSSE3.
     unsafe { by8::<ENC>(hw_key, table, ghash, initial_counter, aad, cipher_inout) }
 }
 
@@ -249,7 +248,7 @@ fn composed<const ENC: bool>(
 #[target_feature(enable = "aes,ssse3,pclmulqdq")]
 fn by8<const ENC: bool>(
     key: &HwKey,
-    table: &ClmulTable,
+    table: Clmul<'_>,
     ghash: &mut Ghash<'_>,
     initial_counter: &[u8; 16],
     aad: &[u8],
@@ -734,6 +733,7 @@ mod tests {
     use crate::low::x86_64::aes_nohw::NohwKey;
     use crate::low::x86_64::cpu::{HaveAesHardware, HaveAvxMovbeForAesGcm, HaveSsse3};
     use crate::low::x86_64::ct_sde;
+    use crate::low::x86_64::ghash::ClmulTable;
     use crate::low::x86_64::ghash_nohw::NohwTable;
     use crate::low::x86_64::ghash_ssse3_x86_64::Ssse3Table;
     use crate::low::x86_64::vpaes_x86_64::VpaesKey;
@@ -790,14 +790,14 @@ mod tests {
                 if let Some(token) = HaveAvxMovbeForAesGcm::check() {
                     let h = u128::from_be_bytes(h);
                     let clmul = ClmulTable::new(h, hw);
-                    let kernel = AvxKernel::new(&clmul, h, token);
+                    let kernel = AvxKernel::new(clmul.clmul(), h, token);
                     slow.push((AesKey::new(&key), GhashTable::Avx(clmul, kernel)));
                 }
                 if let Some(token) = HaveAvx512ForAesGcm::check() {
                     zen5_edges.extend_from_slice(seals);
                     zen5_edges.extend_from_slice(opens);
                     for zen5 in [false, true] {
-                        let mut table = GhashTableAvx512::new(u128::from_be_bytes(h), hw, token);
+                        let mut table = GhashTableAvx512::new(u128::from_be_bytes(h), token);
                         table.zen5 = zen5;
                         table.vg = zen5.then(|| LazyVgKey::with(token.vg_anywhere()));
                         slow.push((AesKey::new(&key), GhashTable::Avx512(table)));

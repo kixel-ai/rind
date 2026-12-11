@@ -295,23 +295,6 @@ theorem generate_spec (sha : Sha256Blocks) (KV : List Byte × List Byte) (st : S
 
 /-! ## RFC 6979's nonce, `high::vrf::p256_nonce` -/
 
-/-- A loop whose every turn keeps `inv` meets `post` if it returns: no
-termination argument. -/
-theorem loop_dspec {α β : Type} (inv : α → Prop) (post : β → Prop)
-    (body : α → Result (ControlFlow α β))
-    (hBody : ∀ x, inv x → body x ⦃ r => match r with
-      | .done y => post y
-      | .cont x' => inv x' ⦄div) :
-    ∀ x, inv x → loop body x ⦃ post ⦄div := by
-  suffices h : ∀ x : {x // inv x}, loop body x.1 ⦃ post ⦄div from fun x hx => h ⟨x, hx⟩
-  dspec_induction loop
-  intro loop' ih x
-  apply WP.dspec_bind (hBody x.1 x.2)
-  intro r hr
-  cases r with
-  | cont x' => exact ih ⟨x', hr⟩
-  | done y => simpa using hr
-
 theorem sha256_ctx_new_spec : mid.sha2.Sha256Context.new ⦃ c => Sha256Ctx [] c ⦄ := by
   unfold mid.sha2.Sha256Context.new
   step with sha256_new_spec as ⟨s, hs⟩

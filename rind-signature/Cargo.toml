@@ -54,36 +54,3 @@ p521 = { version = "0.14", features = ["ecdsa"] }
 # Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
 # features, as `admin/ctgrind` does; otherwise they build as no-ops.
 crabgrind = { version = "0.4", default-features = false }
-
-# Tests that span the modules build only with all of them.
-[[test]]
-name = "surface"
-required-features = ["ed25519", "p256", "p384", "p521", "ml-dsa", "rsa"]
-
-[[test]]
-name = "upstream"
-required-features = ["ed25519", "p256", "p384", "p521", "ml-dsa", "rsa"]
-
-[[test]]
-name = "zeroing"
-required-features = ["ed25519", "p256", "p384", "p521", "ml-dsa", "rsa"]
-
-[[test]]
-name = "ctgrind"
-required-features = ["ed25519", "p256", "p384", "p521", "ml-dsa", "rsa"]
-
-[[test]]
-name = "ed25519"
-required-features = ["ed25519"]
-
-[[test]]
-name = "ecdsa"
-required-features = ["p256", "p384", "p521"]
-
-[[test]]
-name = "ml_dsa"
-required-features = ["ml-dsa"]
-
-[[test]]
-name = "rsa"
-required-features = ["rsa"]
