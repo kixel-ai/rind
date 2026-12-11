@@ -40,7 +40,8 @@ vocabulary lacks, a binding form, or a frame the wrapper does not declare.
   checking wrapper's `unsafe fn <name>_unchecked`, whose wrapper asserts
   those lengths, so a proof about the wrapper discharges them. They come first
   among the axiom's hypotheses, each once, a `≤` that an equality implies
-  dropped.
+  dropped. A range at `c > 1` times `p`'s own length fails, since only an
+  empty `p` meets it.
 - Every other conjunct of the precondition becomes a hypothesis, and of the
   postcondition the result.
 - The frame drops only once checked: each memory range it lets change is a
@@ -873,9 +874,12 @@ class Axiom:
         as many, and returns whether it could: both are slices of the same
         integers, distinct for an exact one, of a checking wrapper's
         `<name>_unchecked` routine, whose wrapper asserts the lengths it
-        reads at. Any other wrapper reads each slice at its own length."""
-        if c == 1 and other == alloc:
-            return True
+        reads at. Any other wrapper reads each slice at its own length.
+        A multiple of `alloc`'s own length fails, since only an empty slice
+        meets it."""
+        if other == alloc:
+            # Callers take a slice at its own length before asking.
+            self.fail(f"a span of {alloc} at {c} times its own length, which holds only of an empty slice")
         if not self.wrapper.name.endswith("_unchecked"):
             return False
         if other not in self.wrapper.args or self.wrapper.args[other][0] == "word" or self.wrapper.args[other][2] is not None:
@@ -907,8 +911,10 @@ class Axiom:
         Lean slice additionally requires that span to equal its length."""
         if alloc == name and factor == 1:
             return
-        if not self.wrapper.name.endswith("_unchecked"):
-            self.fail(f"a span of {alloc} is not its own length, which only a checking wrapper's `<name>_unchecked` routine may take")
+        if alloc == name:
+            self.fail(f"a span of {alloc} at {factor} times its own length, which holds only of an empty slice")
+        if name is not None and not self.wrapper.name.endswith("_unchecked"):
+            self.fail(f"a span of {alloc} at {name}'s length, which only a checking wrapper's `<name>_unchecked` routine may take")
         length = str(factor) if name is None else f"{name}.length" if factor == 1 else f"{factor} * {name}.length"
         key = alloc, length
         env["slice_bounds"][key] = whole or env["slice_bounds"].get(key, False)

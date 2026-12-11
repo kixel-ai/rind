@@ -307,6 +307,45 @@ def writes_shared_at_length(stmts):
     stmts[MUX] = replace(th, big, replace(big, z, ("V", "x", z[2])))
 
 
+def arm_constant_span(stmts):
+    """Whether AArch64's `bignum_cmp_lt`, no checking wrapper's routine,
+    generates with `x` read whole at a constant 4 words, as `x.length = 4`, since
+    only a span at another slice's length needs that wrapper's assertions."""
+    key = ha.statement_key("aarch64", "theorem", "BIGNUM_LT_CORRECT")
+    th = stmts[key]
+    regs = ha.hol_list(ha.app(find(th, lambda t: ha.app(t, "C_ARGUMENTS", 2) is not None), "C_ARGUMENTS", 2)[0])
+    read = find(th, lambda t: (a := ha.app(t, ",", 2)) is not None and a[0] == regs[1])
+    stmts[key] = replace(th, read, replace(read, ha.app(read, ",", 2)[1], ("N", 4)))
+    try:
+        files = ha.generate(stmts)
+    except ha.Untranslatable as e:
+        print(f"admin/test-hol-axioms: a constant AArch64 span failed: {e}", file=sys.stderr)
+        return True
+    if not any("(x y : Slice U64) :\n    x.length = 4 →\n    low.aarch64.bignum_cmp_lt" in text for text in files.values()):
+        print("admin/test-hol-axioms: a constant AArch64 span did not give `x.length = 4`", file=sys.stderr)
+        return True
+    return False
+
+
+def twice_own_length(key):
+    """`key`'s ranges of `z` at `16 * val k` for `8 * val k`, twice its own
+    length, which only an empty `z` meets."""
+
+    def wide(t):
+        a = ha.app(t, ",", 2)
+        m = a and a[0][0] == "V" and a[0][1] == "z" and ha.app(a[1], "*", 2)
+        return bool(m) and ha.numeral(m[0]) == 8
+
+    def mutate(stmts):
+        th = stmts[key]
+        while (r := find(th, wide)) is not None:
+            n = ha.app(r, ",", 2)[1]
+            th = replace(th, r, replace(r, n, ("A", ("A", ha.strip_comb(n)[0], ("N", 16)), ha.app(n, "*", 2)[1])))
+        stmts[key] = th
+
+    return mutate
+
+
 def bytes_at_length():
     """`bignum_mux_unchecked`'s `x_if_p` as a slice of bytes, which its read
     of `k` words, `z`'s length, does not cover all of."""
@@ -641,6 +680,16 @@ CASES = [
         "returns a result the postcondition does not state",
     ),
     (
+        "a range at twice its slice's own length",
+        lambda s, m: twice_own_length(MUX)(s),
+        "at 2 times its own length, which holds only of an empty slice",
+    ),
+    (
+        "an AArch64 range at twice its slice's own length",
+        lambda s, m: twice_own_length(ha.statement_key("aarch64", "theorem", "BIGNUM_MUX_CORRECT"))(s),
+        "at 2 times its own length, which holds only of an empty slice",
+    ),
+    (
         "a frame writing a `&` slice at another slice's length",
         lambda s, m: writes_shared_at_length(s),
         "which is not a `&mut` argument's",
@@ -690,6 +739,7 @@ def main():
         mutate(s, m)
         failed |= expect_failure(what, s, m, want)
     failed |= arm_exits_at_helper(copy.deepcopy(stmts), base)
+    failed |= arm_constant_span(copy.deepcopy(stmts))
     for path, reg in (
         ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
         ("rind::low::aarch64::bignum_add_p25519::bignum_add_p25519", "X3"),
