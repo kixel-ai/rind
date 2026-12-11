@@ -809,4 +809,16 @@ axiom word_recip_spec_generated (a : U64) :
     low.x86_64.word_recip.word_recip a ⦃ r =>
       (a.bv.getLsbD 63) → ((((((2 : ℕ) : ℝ) ^ 64) + ((r.val : ℕ) : ℝ)) < ((((2 : ℕ) : ℝ) ^ 128) / ((a.val : ℕ) : ℝ))) ∧ (((((2 : ℕ) : ℝ) ^ 128) / ((a.val : ℕ) : ℝ)) ≤ ((((2 : ℕ) : ℝ) ^ 64) + (((r.val : ℕ) : ℝ) + ((1 : ℕ) : ℝ))))) ⦄
 
+open Classical in
+/-- `BIGNUM_MUX_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mux.ml#L141, whose registers `BIGNUM_MUX_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mux.ml#L41.
+Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_mux_unchecked_spec_generated (p : U64) (z x_if_p y_if_not_p : Slice U64) :
+    x_if_p.val.length = z.val.length →
+    y_if_not_p.val.length = z.val.length →
+    low.x86_64.bignum_mux.bignum_mux_unchecked p z x_if_p y_if_not_p ⦃ r =>
+      (r.val.length = z.val.length) ∧
+      ((rind.spec.wordsNat r.val) = (if (¬(p.bv = (BitVec.ofNat 64 0))) then (rind.spec.wordsNat x_if_p.val) else (rind.spec.wordsNat y_if_not_p.val))) ⦄
+
 end rind.x86_64

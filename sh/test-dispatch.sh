@@ -25,7 +25,7 @@ check_selection() {
             printf '%s\n' "$selected" >&2
             exit 1
         }
-        actual=$(sed -n 's/^modules=//p' <<<"$selected" | tr ' ' '\n' | grep -xE 'rs|wasm' || true)
+        actual=$(sed -n 's/^modules=//p' <<<"$selected" | tr ' ' '\n' | grep -xE 'rs|wasm|fixtures' || true)
         if [[ "$actual" != "$modules" ]]; then
             printf 'unexpected CI selection for %s with CHECK_QUEUE=%s:\n%s\n' "$path" "$queue" "$selected" >&2
             exit 1
@@ -48,6 +48,8 @@ CHECK_QUEUE='' CHECK_MODULES='' bash sh/dispatch.sh ci HEAD --query 2>&1 | grep 
     exit 1
 }
 rm -r rind-rustls
+# The compile-cost fixtures build only nightly, never over a PR's diff.
+check_selection admin/build-cost-fixtures/rind/src/main.rs ''
 
 # A stacked PR resolves its parent once for both module selection and semver.
 git update-ref refs/remotes/origin/main HEAD

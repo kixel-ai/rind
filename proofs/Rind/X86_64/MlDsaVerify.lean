@@ -632,10 +632,25 @@ theorem expand_public_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK S
     rw [show v.deref.val.length = v.deref.length from rfl, hvl]; omega⟩, Nat.sub_zero]
   exact hs4 i hi m hm j hj
 
-/-- A verifying key's kept expansion, whose atomics Aeneas cannot translate:
-`get_or_build` returns nothing, or what its one build, `Some(expand_public(pk))`
-of the key's own encoding `pk`, which never changes after the key is made,
-returned, so whatever every such build's value satisfies, its value does. -/
+/-- `Rind.ReuseCache`'s invariant for a verifying key's expansion: its cache
+owns what its one build, `Some(expand_public(pk))` of the key's own encoding
+`pk`, which never changes after the key is made, returns. -/
+def Owned {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs))) (pk : Slice U8) : Prop :=
+  rind.reuseCache.Owns expanded
+    (mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
+      P pk ())
+
+/-- `ReuseCache::new` of a verifying key's expansion returns a cache that
+owns every build. -/
+theorem expansion_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+    (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c ∧
+    ∀ b, rind.reuseCache.Owns c b :=
+  rind.reuseCache.new_exists _ none rfl
+
+/-- A verifying key's kept expansion: `get_or_build` returns nothing, or
+what its one build returned, so whatever every such build's value satisfies,
+its value does. -/
 def Kept {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs))) (pk : Slice U8) : Prop :=
   ∀ Q : Option (Slice Coeffs) → Prop,
@@ -645,6 +660,30 @@ def Kept {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       (core.option.Option.Insts.CoreDefaultDefault (Slice Coeffs))
       (mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly P)
       expanded pk ⦃ r => r = none ∨ ∃ m, r = some m ∧ Q m ⦄
+
+/-- `Kept` for builds that may diverge, as where no bounds let ExpandA
+finish. -/
+def KeptDiv {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs))) (pk : Slice U8) : Prop :=
+  ∀ Q : Option (Slice Coeffs) → Prop,
+    mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
+      P pk () ⦃ Q ⦄div →
+    low.generic.reuse_cache.ReuseCache.get_or_build
+      (core.option.Option.Insts.CoreDefaultDefault (Slice Coeffs))
+      (mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly P)
+      expanded pk ⦃ r => r = none ∨ ∃ m, r = some m ∧ Q m ⦄div
+
+/-- A key whose expansion's cache owns its build keeps it. -/
+theorem kept_of_owned {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs))) (pk : Slice U8)
+    (h : Owned P expanded pk) : Kept P expanded pk :=
+  fun Q hq => rind.reuseCache.get_or_build_spec _ expanded pk _ h Q hq hq
+
+/-- `kept_of_owned` for builds that may diverge. -/
+theorem kept_div_of_owned {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs))) (pk : Slice U8)
+    (h : Owned P expanded pk) : KeptDiv P expanded pk :=
+  fun Q hq => rind.reuseCache.get_or_build_dspec _ expanded pk _ h Q hq hq
 
 /-- `Ok` if `c` holds, else `BadSignature`. -/
 def Verdict (c : Prop) (r : core.result.Result Unit error.Error) : Prop :=
@@ -739,7 +778,7 @@ theorem verify_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
     (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hKv : K.val ≤ 8) (hKW : K.val * W1P.val ≤ 1024)
     (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 256) (hOv : OM.val ≤ 100)
     (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
-    (hkept : Kept P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8)
+    (hown : Owned P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8)
     (p : Params) (b : Bounds) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (Ahat : List (List Poly))
     (c : IPoly)
     (hs : sig.length = CT.val + L.val * ZP.val + OM.val + K.val →
@@ -825,7 +864,7 @@ theorem verify_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
     intro e' he'
     cases he'
     exact ⟨he1, he2, he3⟩
-  step with hkept _ hcl as ⟨o, ho⟩
+  step with kept_of_owned P expanded pk hown _ hcl as ⟨o, ho⟩
   -- `z`, and the rest of `verify_expanded`'s arguments.
   have hz : ∀ m < L.val, nttPoly ((zback s1).val[m]!) = (zHatOf sig.val CT.val ZP.val bits.val L.val)[m]! ∧
       ∀ j < 256, |(((zback s1).val[m]!).val[j]!).val| ≤ 75423752 := by

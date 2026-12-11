@@ -101,7 +101,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
-- `Rind`: `FrostSort`, `RistrettoSelect`, `SumPasses`
+- `Rind`: `FrostSort`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
@@ -127,8 +127,8 @@ into a side branch
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
-literal for Lean to elaborate; the `Cached` and `Held` hypotheses on atomics and
-`Cell`, which Aeneas models as pure
+literal for Lean to elaborate; `ReuseCache` on atomics and `UnsafeCell`, and
+the `Held` hypothesis on `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
 iterator adapters and `FrostSort` on the standard library's sort, and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
@@ -343,7 +343,10 @@ those inputs, in any worktree, restores in under a second.
   ones the blocks read, `admin/prove` extracts;
   `x86_64/mldsa_pointwise_acc_qdata.ml` checks them against s2n-bignum's
   table and proves, `MLDSA_POINTWISE_ACC_QDATA`, that they meet the
-  theorems' hypothesis on it.
+  theorems' hypothesis on it. Each proof steps through one iteration of its
+  block's loop, `MLDSA_POINTWISE_ACC_L4_BODY` and so on, and carries it
+  around the loop's 16 by an invariant; `common/mldsa_pointwise_acc.ml` and
+  `<arch>/mldsa_pointwise_acc_lib.ml` hold what the six share.
   `Rind/<Arch>/MlDsaRoutines.lean` restates them.
 - `x86_64/mldsa_pointwise.ml`: `MLDSA_POINTWISE_CORRECT`, s2n-bignum's
   proof that the block in `low::x86_64::mldsa_pointwise::mldsa_pointwise`
@@ -507,6 +510,15 @@ those inputs, in any worktree, restores in under a second.
   reuse. `admin/prove` derives its dispatch model from the x86_64 model whose
   Rust quotes it checks. `Rind/Armv7/Axioms.lean` checks the new theorems use
   only the existing SHA-256 assembly restatements beyond Lean's axioms.
+  HMAC over SHA-1 and SHA-256 composes both `Hash` impls' proofs: the
+  generated `Rind/Armv7/Hmac.lean`, `HmacDispatch.lean`, and `HmacApi.lean`
+  are x86_64's with the target renamed and with only the SHA-1 and SHA-256
+  statics, keys, and computations, as armv7's translation reaches no
+  SHA-384 or SHA-512 `Hash` impl. They cover `Key::new` with keys of any
+  length, `sign`, `verify`, `Context`'s updates and signing, and cloning the
+  streaming state under a `Context` on every armv7 CPU, and
+  `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1 and SHA-256
+  restatements above and, for `verify`, the constant-time compares'.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
@@ -902,9 +914,14 @@ state the same against `verifyInternal`, for `μ` computed from the public
 key and the formatted message. Each holds for any bounds within which VG's
 `ExpandA` and `SampleInBall` finish, since rind's rejection loops read
 SHAKE's unbounded output, and takes as hypotheses that the CPU runs the
-SHA-3 routines (`RunsSha3`), that `ReuseCache::get_or_build` returns nothing
-or what its builder returns (`Kept`), and that `Mcdt::enter`, which sets the
-MXCSR mitigation on x86_64 and does nothing on aarch64, returns. Beneath
+SHA-3 routines (`RunsSha3`) and that `Mcdt::enter`, which sets the
+MXCSR mitigation on x86_64 and does nothing on aarch64, returns. They take a
+key whose expansion cache owns what its build returns (`Owned`), which
+`MlDsaApi.new_spec` and the key pair constructors give the key they make:
+from `Rind/ReuseCache.lean`'s hand model of `ReuseCache`, `MlDsaVerify.lean`
+proves that `get_or_build` returns nothing or what that build returns
+(`kept_of_owned`, and `kept_div_of_owned` for a build
+that may diverge). Beneath
 them, for any parameter set whose constants meet their hypotheses,
 `Rind/X86_64/MlDsaVerify.lean` proves
 `verify_internal`, `verify_expanded`, and `expand_public`;
@@ -925,8 +942,10 @@ and `verifyInternal` of the formatted message accepts. Aeneas cannot
 translate a parameter set's `Params` impl, so each theorem takes it as an
 argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
 macro and of the arrays' `ByteArray` impl, which the file quotes and
-`admin/prove` checks are unchanged; each also takes as hypotheses that
-`ReuseCache::new` and the entry guard return.
+`admin/prove` checks are unchanged; each also takes as a hypothesis that
+the entry guard returns. `verify_44`, `verify_65`, and `verify_87` take a
+key whose expansion cache owns its build (`Owned`), which `new_spec` and
+the key pair constructors conclude.
 
 `Rind/X86_64/MlDsaKeygen.lean` proves ML-DSA key generation:
 `keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes
@@ -1086,7 +1105,7 @@ two arrays it returns hold the hash values of `K₀ ⊕ ipad` and `K₀ ⊕ opad
 after one block. From these arrays and the translated Rust that builds the
 states, it proves that `HmacKey::with_key` keys HMAC as
 `HmacKey::new` does. `Rind/X86_64/Axioms.lean` pins the dependencies of the
-HMAC API theorems. Other targets get no joint pad states from
+HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 `low::generic::hmac_vg`. `admin/prove` writes their `VgHmac.lean` and
 `HmacDispatch.lean`.
 
@@ -1857,12 +1876,16 @@ is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
 with 16 bytes from the system source. Randomness is outside the functional
 spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
-They also assume `Fills`, that the system source returns, `Held`, that the
-entry guard holds, and `Cached`: a verifying key's lock-free caches of P to
-15P and 17P to 31P, and a signing key's of its encoded public key, whose
-atomics Aeneas cannot translate, are built from the key's own point or
-scalar, and a signing key's returns whenever its build does, as x86_64's
-key check stores the encoding it checked.
+They also assume `Fills`, that the system source returns, and `Held`, that
+the entry guard holds. A verifying key's lock-free caches of P to 15P and 17P
+to 31P, and a signing key's of its encoded public key, are
+`Rind/ReuseCache.lean`'s hand model, and the theorems over a key take that
+its caches own what the key's own builds return (`Caches`, in `VKey`, and
+`SigningKeyOf`), which each loader proves of the key it makes and a clone
+keeps (`vk_clone_spec`). x86_64's key check stores the encoding it checked
+through another build, and `Rind/X86_64/P256KeyKeep.lean` proves that
+encoding is the one the key's own build returns, so the store keeps the
+invariant (`key_check_keeps`).
 
 P-384 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P384.lean`, which `admin/prove` also
@@ -1941,7 +1964,8 @@ proves every finite point on the curve has order n, so those multiples are
 distinct and finite. The proof works in Mathlib's group of points, where the
 sum is e/s·G + r/s·Q, and each term is added by `public_add_affine`, which
 `Rind/X86_64/P521Msm.lean` proves for any points. The theorems assume
-`Drbg`, `Fills`, `Held`, and P-521's `Cached`, its keys' caches.
+`Drbg`, `Fills`, and `Held`, and keys whose caches own their builds, as at
+P-256.
 
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
@@ -1980,8 +2004,8 @@ e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
 rind's HOL Light lemma above proves equal or opposite points leave, and the
-theorems assume `Drbg`, `Fills`, `Held`, and P-384's `Cached`, its keys'
-caches.
+theorems assume `Drbg`, `Fills`, and `Held`, and keys whose caches own their
+builds, as at P-256.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
@@ -2208,7 +2232,8 @@ and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
   and `digest::Context` over SHA-1 and SHA-256;
 - `key_new_spec`, `sign_spec`, `verify_spec`, `context_with_key_spec`,
   `context_update_spec'`, `context_sign_spec` (`Rind/X86_64/HmacApi.lean`):
-  `hmac::Key`, `sign`, `verify`, and `Context`;
+  `hmac::Key`, `sign`, `verify`, and `Context`, also on armv7 over SHA-1 and
+  SHA-256 alone (its generated `Rind/Armv7/HmacApi.lean`);
 - `kdf.salt_extract_spec`, `kdf.prk_fill_spec`, `kdf.hkdf_fill`,
   `kdf.prk_new_fill` (`Rind/X86_64/Hkdf.lean`): HKDF's extract and expand,
   and expand from a PRK loaded from bytes;
@@ -2744,10 +2769,12 @@ times 2^-16), `mlkem_mulcache_compute_spec`, `mlkem_basemul_k2_spec`,
 most eight products stay below 2^30), `mlkem_tobytes_spec` (`ByteEncode_12`),
 and `mlkem_rej_uniform_vartime_spec`, which keeps the candidates s2n-bignum's
 routine keeps (`rejOut`). The loops are counted rather than zipped or
-chunked, which Aeneas's translation takes; the counted NTT and inverse NTT
-cost about 6% in decapsulation, which
-[mlkem-portable-ntt-speed](/quest/m4/verified/mlkem-portable-ntt-speed.md)
-wins back.
+chunked, which Aeneas's translation takes. Each NTT layer runs its blocks a
+chunk at a time and each block's butterflies a tile at a time, so LLVM
+vectorizes it within blocks, which made decapsulation faster than the zipped
+loops did on x86_64, without AVX2 and on the portable backend (armv7 is
+unmeasured); the layer proofs hold for any chunk of whole blocks (a multiple of
+twice the block's half) dividing 256 and any tile dividing the block's half.
 
 `Rind/<Arch>/MlKemLayout.lean` gives both targets' routines one set of names:
 `Simd`, what the CPU needs (on x86_64 that the AVX2 check returns, with AVX2
@@ -4602,7 +4629,14 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   of `u8`, `i16`, `i32`, or `u64` as its words are 8, 16, 32, or 64 bits
   wide, and `read (memory :> bytes (p,k))` the number `k` bytes of a `u8`
   array encode, or of a wider array its words, least significant first. A read of a slice must be of all of it, its length the variable
-  the block passes the slice's `len()` in. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
+  the block passes the slice's `len()` in, or another slice's: a read of
+  `p` at `q`'s length reads all of `p` under the hypothesis
+  `p.val.length = q.val.length`, and a range `(p,c * val k)`, `k` `q`'s
+  length, lies inside `p` under `c * q.val.length ≤ p.val.length`, only in
+  a checking wrapper's `<name>_unchecked` routine, below, whose wrapper
+  asserts those lengths, so a proof about the wrapper discharges them; they
+  come first among the axiom's hypotheses, each once. Any other wrapper's
+  block reads each slice at its own length. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
   wrapper's result, which must return the block's `rax` output `ret`
   through one of `RESULTS`' expressions (`ret`, `ret as usize`, `ret == 0`,
   `ret > 0`): `w` is `word n`, `word (bitval b)`, or a `COND` of them, and
@@ -4642,7 +4676,9 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `ed25519_decode n` under `ed25519_validencode n`, translates only in that
   context. An unlisted constant or term shape fails the run.
 - **Binding.** The generator reads the wrapper from the Rust: an
-  `#[inline(never)]` function whose body is one `asm!` block, and for a
+  `#[inline(never)]` function, `pub(crate)`, or for a routine whose slices'
+  lengths are related the private `unsafe fn <name>_unchecked` its checking
+  wrapper calls, whose body is one `asm!` block, and for a
   result, `let ret: u64;` before it and one of `RESULTS` after it, passing
   each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr` of an
   array or slice, or of the field `.0` of a struct around an array, a
@@ -4656,12 +4692,19 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   assigned to the result. It recognizes conversions to `u8` or `usize`
   and comparisons of the word to zero. It also recognizes the compare
   wrappers' minimum length and the two little-endian limbs of a
-  `u128::from_ne_bytes` operand. Leading assertions about slice lengths
-  become hypotheses of the opaque AArch64 wrapper until the checking
-  wrappers are translated.
+  `u128::from_ne_bytes` operand.
   A variable bound in two roles (entry, stack pointer, return address,
   argument, table, or value) fails, as does a second read of RIP or RSP, and
   anything else.
+  A checking wrapper, which `admin/parse-asm` emits around every routine
+  whose Rust asserts its slices' lengths, holds only those assertions and
+  the call; `admin/prove` `--include`s it, so Aeneas translates the
+  assertions, and leaves `<name>_unchecked` opaque. Each hand axiom about
+  such a routine is about `<name>_unchecked`, and the theorem about the
+  wrapper, under its old name, is proven from it through the assertions;
+  `bignum_modadd_short` on each target checks a too-short slice fails the
+  translated wrapper, as `wrappers_refuse_mismatched_slices` checks it
+  panics in Rust.
 - **Frame.** Each memory range the frame lets change must be the `&mut`
   argument's or below the stack pointer, where `asm!` without `nostack` may
   write. Each register it lets change must be one the block declares as an

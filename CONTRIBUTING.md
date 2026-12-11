@@ -50,12 +50,10 @@ dependents too unless it changes a public signature or a file other than Rust
 source; a test added to
 `rind/tests/`, or a primitive's new file, needs its entry there, which `just
 check` checks. `just ci` runs the pre-PR gate over the same diff, adding
-the Rust targets' other builds and the docs, the site, the semver marks, and
-`admin/binary-size`, which reports what the diff does to rind's bytes in two
-small programs, passing whatever the change. `just ci --all` runs
-every module over the whole tree, the cross, MSRV, wasm, no-std, adapter-API,
-constant-time, structure, Python, Dart, OpenSSL, and patch modules among
-them. The full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one
+the Rust targets' other builds and the docs, the site, and the semver marks.
+`just ci --all` runs every module over the whole tree, the cross, MSRV, wasm,
+no-std, adapter-API, constant-time, structure, Python, Dart, OpenSSL, patch,
+and `admin/build-cost` fixture modules among them. The full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one
 module over the diff. Each runs three modules at a time (`sh/dispatch.sh` lists
 the `CHECK_*` variables that change that); the
 scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
