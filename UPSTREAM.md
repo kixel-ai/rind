@@ -371,13 +371,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** [AeneasVerif/aeneas#1637](https://github.com/AeneasVerif/aeneas/issues/1637).
 - **Goes when:** Aeneas fixes the universe a trait default's body needs.
 
-### Lean cannot compile P-384's comb as one literal
-
-- **Breaks:** the Aeneas translation of P-384's precomputed comb as one array literal exceeded Aeneas's default recursion depth of 2048 when the split was made; it has not been tried at the 8192 `admin/prove` now passes.
-- **Workaround:** `admin/p384-precomp` emits each table as its own constant, which Aeneas translates to its own Lean definition.
-- **Reported:** no; not a bug: Aeneas's `-max-recdepth` raises the limit, which [p384-comb-recdepth](/quest/m2/p384-comb-recdepth.md) tries.
-- **Goes when:** a limit that does not slow the build compiles the comb as one literal, or rind keeps the split as a deliberate choice.
-
 ### dmtcp_command fails a checkpoint that succeeds
 
 - **Breaks:** `dmtcp_command --kcheckpoint` sends a blocking checkpoint and then a checkpoint, which the coordinator refuses once the first has killed the computation, so DMTCP 4.1.1's command prints `Computation was checkpointed and killed.` and exits 2. It prints the same when the computation dies during the checkpoint, having written nothing.
