@@ -1,0 +1,144 @@
+# These checks can reuse local passes independently of the Cargo test batch.
+
+[tests.format]
+tier = "pr"
+paths = ["**/*.rs", "**/Cargo.toml", ".rustfmt.toml", ".rustfmt.unstable.toml"]
+run = '''
+cargo fmt --check
+RUSTFMT=rustfmt-unstable cargo fmt --check -- --config-path=.rustfmt.unstable.toml
+'''
+
+[tests.versions]
+tier = "pr"
+paths = ["**/Cargo.toml", "sh/adapter-versions.sh"]
+run = "bash sh/adapter-versions.sh"
+
+[tests.audit]
+tier = "pr"
+environment = { PYTHONUTF8 = "1" }
+paths = ["AUDIT.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
+inputs = [
+  ".gitignore",
+  "**/.gitignore",
+  "admin/audit",
+  "admin/import-*",
+  "admin/prove-bytes",
+  "admin/sync-acvp",
+  "admin/sync-vectors",
+  "thirdparty/s2n-bignum/RIND.md",
+]
+run = "python3 admin/audit check"
+
+[tests.compat]
+tier = "pr"
+environment = { PYTHONUTF8 = "1" }
+paths = ["COMPATIBILITY.md", "admin/x86-cpu", "admin/x86-cpus/"]
+run = "python3 admin/x86-cpu markdown-table | diff -u COMPATIBILITY.md -"
+
+[tests.bench]
+tier = "pr"
+environment = { PYTHONUTF8 = "1" }
+paths = ["BENCHMARKS.md", "README.md", "benchmarks/", "quest/", "flake.nix"]
+inputs = ["admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test"]
+run = '''
+python3 admin/bench-report-test
+python3 admin/apple-bytes-test
+python3 admin/bench-report render --check
+'''
+
+[tests.quest]
+tier = "pr"
+paths = ["quest/", "flake.nix", "flake.lock", "quest.toml", "RISK.md", ".github/workflows/"]
+# Quest verifies workflow tag pins against the remote.
+cache = false
+run = "quest check"
+
+[tests.shell]
+tier = "pr"
+paths = ["sh/*.sh", "site/inputs.txt", ".shellcheckrc"]
+inputs = [".gitignore", "**/.gitignore"]
+run = '''
+git ls-files -z --cached --others --exclude-standard -- 'sh/*.sh' | xargs -0 shellcheck
+bash sh/test-dispatch.sh
+'''
+
+[tests.nix]
+tier = "pr"
+paths = ["**/*.nix"]
+inputs = [".gitignore", "**/.gitignore"]
+run = "git ls-files -z --cached --others --exclude-standard -- '*.nix' | xargs -0 nixfmt --check"
+
+# The advisory database can change and a cargo-vet trust grant can expire.
+[tests.deny]
+tier = "pr"
+paths = ["**/Cargo.toml", "**/Cargo.lock", "deny.toml"]
+cache = false
+run = "cargo deny --locked check"
+
+[tests.vet]
+tier = "pr"
+paths = ["**/Cargo.toml", "**/Cargo.lock", "supply-chain/"]
+cache = false
+run = "cargo vet --locked"
+
+# The Git base and release tags are inputs Quest's task digest omits.
+[tests.prebuilt]
+tier = "pr"
+environment = { PYTHONUTF8 = "1" }
+paths = ["Cargo.lock", "admin/prebuilt-deps", "sh/changed.sh"]
+cache = false
+run = '''
+base=${QUEST_BASE:-$(sh/changed.sh --merge-base)}
+python3 admin/prebuilt-deps "$base"
+'''
+
+[tests.ledger]
+tier = "pr"
+environment = { PYTHONUTF8 = "1" }
+paths = ["AUDIT.md", "Cargo.lock", "**/Cargo.toml", "proofs/", "rind/src/", "thirdparty/s2n-bignum/"]
+inputs = [
+  ".gitignore",
+  "**/.gitignore",
+  "admin/assembly-wrapper-bindings",
+  "admin/import-hacl",
+  "admin/import-proof-quotes",
+  "admin/lean-modules",
+  "admin/lean-modules-test",
+  "admin/lean-translations",
+  "admin/lean-translations-test",
+  "admin/ledger",
+  "admin/proof-quotes",
+  "admin/proof-quotes-test",
+  "admin/prove",
+  "admin/prove-bytes",
+  "admin/prove-fork-dependents",
+  "admin/prove-fork-dependents-test",
+  "admin/upstream",
+]
+run = '''
+python3 admin/lean-modules
+python3 admin/lean-modules-test
+python3 admin/lean-translations-test
+python3 admin/ledger check
+python3 admin/proof-quotes-test
+python3 admin/prove-fork-dependents-test
+'''
+
+[tests.license]
+tier = "pr"
+environment = { PYTHONUTF8 = "1" }
+paths = [
+  "LICENSE",
+  "proofs/",
+  "rind*/Cargo.toml",
+  "rind*/LICENSE",
+  "rind*/cryptography/LICENSE",
+  "rind/src/",
+  "admin/aes-gcm-x86/",
+  "admin/chacha20poly1305-x86/",
+]
+inputs = ["admin/check-upstream-license", "admin/scan-license", "admin/upstream-licenses.toml"]
+run = '''
+bash admin/scan-license
+python3 admin/check-upstream-license
+'''
