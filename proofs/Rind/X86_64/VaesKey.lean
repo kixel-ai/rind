@@ -125,42 +125,39 @@ theorem avx512_powers (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm) :
   rw [getElem!_pos _ i (by simpa using hi), List.getElem_ofFn]
   exact gcm_init_avx512.pz_spec _ _ (by omega)
 
-/-- The PCLMULQDQ table takes the lowest eight powers from either initializer. -/
-theorem clmul_from_powers_spec (H : P) (n : Nat) (s : Slice (BitVec 128))
-    (hw : low.x86_64.cpu.HaveAesHardware) (hn : 8 ≤ n) (hs : DescendingPowers H n s) :
-    ∃ t, low.x86_64.ghash.ClmulTable.from_powers s hw = ok t ∧ TableFor H t := by
-  obtain ⟨hlen, hp⟩ := hs
-  refine ⟨_, rfl, ?_⟩
+/-- Either initializer's table holds H^8 down to H where the PCLMULQDQ path
+reads them. -/
+theorem low_powers_tableFor (h : U128) (w : Width) :
+    TableFor (toPoly h.bv) (VaesKernel.new h w).lowPowers := by
   intro i hi
-  have hrev : i < s.val.reverse.length := by simp only [List.length_reverse, hlen]; omega
-  have hidx : s.val.length - 1 - i < s.val.length := by omega
-  let p := List.ofFn fun j : Fin 8 => s.val.reverse[j.val]!
-  have hpi : i < p.length := by simpa [p] using hi
-  change toPoly p[i]! = _ ∧ (p.map (fun x => swap x ^^^ x))[i]! = swap p[i]! ^^^ p[i]!
-  constructor
-  · rw [getElem!_pos _ i hpi]
-    simp only [p, List.getElem_ofFn]
-    rw [getElem!_pos _ i hrev, List.getElem_reverse, ← getElem!_pos s.val (s.val.length - 1 - i) hidx, hp _ (by omega)]
-    have he : n - (s.val.length - 1 - i) = i + 1 := by rw [hlen]; omega
-    rw [he]
-  · rw [getElem!_pos _ i (by simpa using hpi), getElem!_pos _ i hpi, List.getElem_map]
+  cases w with
+  | Avx2 t =>
+    change toPoly ((List.ofFn fun j : Fin 8 => avx2Block h.bv ⟨j.val, by omega⟩)[7 - i]!) = _
+    rw [getElem!_pos _ (7 - i) (by simp; omega), List.getElem_ofFn, avx2Block,
+      ite_eq_left (show 7 - i < 8 by omega)]
+    show toPoly (gcm_init_avx2.pw h.bv (8 - (7 - i))) = _
+    rw [show 8 - (7 - i) = i + 1 by omega]
+    exact pw_spec h.bv (i + 1) (by omega)
+  | Avx512 t =>
+    change toPoly ((List.ofFn fun j : Fin 8 => avx512Block h.bv ⟨8 + j.val, by omega⟩)[7 - i]!) = _
+    rw [getElem!_pos _ (7 - i) (by simp; omega), List.getElem_ofFn, avx512Block]
+    rw [show 16 - (8 + (7 - i)) = i + 1 by omega]
+    exact gcm_init_avx512.pz_spec _ _ (by omega)
 
 /-- The AVX-512 constructor supplies both tables used by rind's fallback paths. -/
-theorem avx512_new_tables (h : U128) (hw : low.x86_64.cpu.HaveAesHardware)
-    (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
+theorem avx512_new_tables (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (zen5 : Bool) (vg : Option low.x86_64.aes_gcm_vg.LazyVgKey)
     (hzen : low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5 token = ok zen5)
     (hvg : core.bool.Bool.then
       low.x86_64.ghash.GhashTableAvx512.new.closure.Insts.CoreOpsFunctionFnOnceTupleLazyVgKey
       zen5 token = ok vg) :
-    ∃ t, low.x86_64.ghash.GhashTableAvx512.new h hw token = ok t ∧
-      Avx512Powers (toPoly h.bv) t ∧ TableFor (toPoly h.bv) t.clmul ∧
+    ∃ t, low.x86_64.ghash.GhashTableAvx512.new h token = ok t ∧
+      Avx512Powers (toPoly h.bv) t ∧ TableFor (toPoly h.bv) t.vaes.lowPowers ∧
       t.zen5 = zen5 ∧ t.vg = vg ∧ t.vaes = VaesKernel.new h (.Avx512 token) := by
   obtain ⟨s, hp, hs⟩ := avx512_powers h token
-  obtain ⟨clmul, hc, htable⟩ := clmul_from_powers_spec _ _ _ hw (by decide) hs
-  refine ⟨{ clmul, vaes := VaesKernel.new h (.Avx512 token), vg, zen5, token }, ?_, ⟨s, hp, hs⟩, htable, rfl, rfl,
-    rfl⟩
-  simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, bind_ok, hp, hc, hzen, hvg]
+  refine ⟨{ vaes := VaesKernel.new h (.Avx512 token), vg, zen5, token }, ?_, ⟨s, hp, hs⟩,
+    low_powers_tableFor h (.Avx512 token), rfl, rfl, rfl⟩
+  simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, bind_ok, hzen, hvg]
 
 /-- The AVX2 constructor supplies the PCLMULQDQ powers and the key layout
 Vale requires for short opens. -/
@@ -170,25 +167,16 @@ theorem avx2_new_tables (h : U128) (hw : low.x86_64.cpu.HaveAesHardware)
     (h512 : low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok none)
     (h2 : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token))
     (hm : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe token = ok movbe) :
-    ∃ t v, low.x86_64.ghash.GhashTable.new h = ok (.VaesAvx2 t (VaesKernel.new h (.Avx2 token)) v) ∧
-      TableFor (toPoly h.bv) t ∧ hkeysReqsPub v.hkeys.val h.bv := by
-  obtain ⟨s, hp, hs⟩ := avx2_powers h token
-  obtain ⟨⟨p, px⟩, hc, htable⟩ := clmul_from_powers_spec _ _ _ hw (by decide) hs
-  have he : p = Std.Array.make 8#usize (ghashPowers h.bv) (by simp [ghashPowers]) := by
-    apply Std.Array.ext
-    rw [Std.Array.make_val]
-    apply List.ext_getElem (by simp [ghashPowers])
-    intro i hi hj
-    have hi8 : i < 8 := by simpa using hi
-    rw [← getElem!_pos p.val i hi, ← getElem!_pos (ghashPowers h.bv) i hj]
-    apply toPoly_inj
-    exact (htable i hi8).1.trans (ghashPowers_spec h.bv i hi8).symm
-  subst p
+    ∃ v, low.x86_64.ghash.GhashTable.new h = ok (.VaesAvx2 (VaesKernel.new h (.Avx2 token)) v) ∧
+      TableFor (toPoly h.bv) (VaesKernel.new h (.Avx2 token)).lowPowers ∧ hkeysReqsPub v.hkeys.val h.bv := by
+  have htable := low_powers_tableFor h (.Avx2 token)
+  have he := tableFor_eq h.bv _ htable
   let v : low.x86_64.aes_gcm_avx.AvxKernel :=
     { hkeys := Std.Array.make 8#usize (valeHkeys h.bv (ghashPowers h.bv)) (by simp [valeHkeys]), token := movbe }
-  have hv : low.x86_64.aes_gcm_avx.AvxKernel.new _ h movbe = ok v :=
-    kernel_new_eq h (ghashPowers h.bv) (by simp [ghashPowers]) px movbe
-  refine ⟨_, v, ?_, htable, valeHkeys_spec h.bv⟩
-  simp only [low.x86_64.ghash.GhashTable.new, hhw, h512, h2, VaesKernel.avx2, hp, hc, hm, bind_ok, hv]
+  have hv : low.x86_64.aes_gcm_avx.AvxKernel.new (VaesKernel.new h (.Avx2 token)).lowPowers h movbe = ok v := by
+    rw [he, kernel_new_clmulPowers]
+  refine ⟨v, ?_, htable, valeHkeys_spec h.bv⟩
+  simp only [low.x86_64.ghash.GhashTable.new, hhw, h512, h2, VaesKernel.avx2, VaesKernel.low_powers, hm,
+    bind_ok, hv]
 
 end rind.x86_64

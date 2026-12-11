@@ -86,27 +86,25 @@ impl VaesKernel {
     /// 256-bit kernel, after which its table holds their Karatsuba terms,
     /// and H^16 for the 512-bit one.
     pub(crate) fn powers(&self) -> &[__m128i] {
-        let blocks = self.blocks();
+        let halves = self.halves();
         match self.width {
-            Width::Avx2(_) => &blocks[..8],
-            Width::Avx512(_) => blocks,
+            Width::Avx2(_) => &halves[0],
+            Width::Avx512(_) => halves.as_flattened(),
         }
     }
 
     /// H^8 down to H^1, which the PCLMULQDQ path multiplies by: the 256-bit
     /// kernel's first eight blocks, and the 512-bit kernel's last eight.
     pub(crate) fn low_powers(&self) -> &[__m128i; 8] {
-        let blocks = self.blocks().as_ptr();
-        let first = match self.width {
-            Width::Avx2(_) => 0,
-            Width::Avx512(_) => 8,
-        };
-        // SAFETY: blocks `first` to `first + 7` lie within the table's 16.
-        unsafe { &*blocks.add(first).cast() }
+        let [first, last] = self.halves();
+        match self.width {
+            Width::Avx2(_) => first,
+            Width::Avx512(_) => last,
+        }
     }
 
-    /// The table's blocks.
-    fn blocks(&self) -> &[__m128i; 16] {
+    /// The table's 16 blocks, eight to a half.
+    fn halves(&self) -> &[[__m128i; 8]; 2] {
         // SAFETY: an `Htable` is 16 blocks of 16 bytes, aligned for
         // `__m128i`, and every bit pattern is a valid `__m128i`.
         unsafe { &*(&raw const self.htable).cast() }
