@@ -188,7 +188,7 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' \
     tools='cargo-vet' check
 # Check the axiom ledger and each quoted upstream statement and wrapper binding.
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger|lean-(modules|translations)(-test)?|prove(-bytes|-fork-dependents(-test)?)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
+module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-bytes|-fork-dependents(-test)?)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
     tools='python3 git' check fix
 # An adapter's manifest holds both its version and its upstream requirement.
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
@@ -969,12 +969,13 @@ step() {
             # otherwise only proof-quotes-test and prove.yml reach.
             run python3 admin/prove-bytes list >/dev/null
             # Each script's self-test on a change to what it reads: the first
-            # two build their fixtures from scratch, proof-quotes-test copies
+            # three build their fixtures from scratch, proof-quotes-test copies
             # an x86_64 wrapper and the Lean module quoting it, and
             # prove-fork-dependents-test reads the s2n-bignum fork.
             if [[ -n "$all" ]] || grep -q '^admin/' "$changed"; then
                 run python3 admin/lean-modules-test
                 run python3 admin/lean-translations-test
+                run python3 admin/memory-budget-test
             fi
             if [[ -n "$all" ]] || grep -qE '^(admin/|proofs/|rind/src/low/x86_64/)' "$changed"; then
                 run python3 admin/proof-quotes-test

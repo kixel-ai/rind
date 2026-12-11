@@ -66,7 +66,8 @@ class DalekProof(unittest.TestCase):
     def test_unreviewed_patch_set_stops_prove_before_translation(self):
         admin = self.work / "admin"
         admin.mkdir()
-        shutil.copyfile(ROOT / "admin/prove", admin / "prove")
+        for name in ("prove", "memory-budget"):
+            shutil.copyfile(ROOT / "admin" / name, admin / name)
         (self.work / "proofs/hol-light").mkdir(parents=True)
         shutil.copyfile(ROOT / "proofs/hol-light/objects.txt", self.work / "proofs/hol-light/objects.txt")
         for name in ("upstream", "import-dalek"):

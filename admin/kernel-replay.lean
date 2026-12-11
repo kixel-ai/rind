@@ -18,8 +18,9 @@ into memory rather than mapping it. So this imports the modules from outside
 the arguments once per group of modules that can share an environment, the
 import closure of some modules nothing else imports, whose declarations
 share no name (rind's per-target translations share global names). Each
-group's modules replay in chunks, in parallel, as many as `LEAN_NUM_THREADS`
-or the CPU count allows; a chunk adds the declarations it imports from other
+group's modules replay in chunks, in parallel, as many as `lean -j` allows,
+which `admin/prove` sizes by memory (`lean --run` ignores
+`LEAN_NUM_THREADS`); a chunk adds the declarations it imports from other
 chunks without checking them, since their own chunks check them.
 -/
 

@@ -12,7 +12,7 @@ Non-goals: weakening release-gate soundness, moving async `main` batches off hos
   - `hol-light-x86_64`: ~215 min (`11,978 s` sequential proofs; `mldsa_pointwise_acc_l7` 4,564 s, `l5` 1,933 s, `l4` 1,127 s).
   - `hol-light-aarch64`: ~165 min (`9,067 s` sequential proofs; `mldsa_pointwise_acc_l7` 3,629 s, `l4` 2,158 s, `l5` 1,769 s).
   - `hol-light-armv7`: ~65 min (`2,938 s` sequential proofs; `x25519_neon` 718 s, `sha256_armv4` 581 s).
-  - `lean`: 66 to 90+ min (hitting the 90-minute timeout; duplicate Charon/Aeneas across `key` and `prove`, cold 3-thread `lake build`, `kernel-replay` ~10 min + 8.7 GiB RSS).
+  - `lean`: 66 to 90+ min (hitting the 90-minute timeout; duplicate Charon/Aeneas across `key` and `prove`, cold 3-thread `lake build`, `kernel-replay` ~10 min). Measured separately on a 32-thread local host, the replay peaks at 14 GiB with one worker and 25 GiB with one per CPU.
   - `bytes`: 28 to 48 min (cold `hol_axioms` build on every run).
 - Three-tier caching and strictness model:
   - **Fast (`push` / 6-hour `mode: push` / local `--fast`)**: runs `admin/prove --fast`, reading and writing per-proof HOL Light keys, `lean-fast-<hash>` (skipping `kernel-replay` and external Rust kernels), and hosted `actions/cache` for `.olean`s, Aeneas/`dalek` translations, and `hol_axioms`.
