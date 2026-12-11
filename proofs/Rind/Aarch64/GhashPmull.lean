@@ -177,9 +177,9 @@ def pmullTableOf (h : BitVec 128) (o : Option low.aarch64.cpu.HaveSha3)
   vg := vg
 
 theorem closure_eq (a b : V) :
-    low.aarch64.ghash.PmullTable.new.closure.Insts.CoreOpsFunctionFnPairuint64x2_tuint64x2_tuint64x2_t.call
+    low.aarch64.ghash.htable.closure.Insts.CoreOpsFunctionFnPairuint64x2_tuint64x2_tuint64x2_t.call
       () (a, b) = ok (zipm a b) := by
-  simp [low.aarch64.ghash.PmullTable.new.closure.Insts.CoreOpsFunctionFnPairuint64x2_tuint64x2_tuint64x2_t.call,
+  simp [low.aarch64.ghash.htable.closure.Insts.CoreOpsFunctionFnPairuint64x2_tuint64x2_tuint64x2_t.call,
     xor_halves_eq, vzip1q_u64, zipm, lane64_0]
 
 theorem pmull_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt)
@@ -188,8 +188,8 @@ theorem pmull_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt)
     ∃ t, low.aarch64.ghash.PmullTable.new h tok = ok t ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o ∧
       t.vg = c := by
   refine ⟨pmullTableOf h.bv o c, ?_, ⟨ghashPowers h.bv, ghashPowers_spec h.bv, rfl⟩, rfl, rfl⟩
-  simp only [low.aarch64.ghash.PmullTable.new, low.aarch64.ghash.from_u128, big_endian_eq,
-    low.aarch64.ghash.mul, mul_eq, ext1_eq, closure_eq, bind_ok, ho, hc]
+  simp only [low.aarch64.ghash.PmullTable.new, low.aarch64.ghash.from_u128, low.aarch64.ghash.htable,
+    big_endian_eq, mul_eq, ext1_eq, closure_eq, bind_ok, ho, hc]
   rfl
 
 /-! ## `mul!` against the table -/

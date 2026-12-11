@@ -598,6 +598,8 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::cpu::HaveCryptoExt;
         #[cfg(test)]
         pub(crate) use aarch64::ct_qemu;
+        #[cfg(test)]
+        pub(crate) use aarch64::cpu::force_vg_contracts;
         pub(crate) use aarch64::aes_gcm;
         pub(crate) use aarch64::bignum_add::bignum_add;
         pub(crate) use aarch64::bignum_add_p25519::bignum_add_p25519;

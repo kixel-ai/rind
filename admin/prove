@@ -65,8 +65,9 @@
 # of everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
-# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` only links
-# the executable those tests run, which `SPEC_TESTS_SERVER` set to its path
+# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` only
+# checks that those tests cover the standard-library models and links the
+# executable they run, which `SPEC_TESTS_SERVER` set to its path
 # hands a `spec-tests` run in place of linking its own, as the nightly's rows
 # do. That binary runs as it is: after editing a spec, link it again or unset
 # `SPEC_TESTS_SERVER`. `lean` given Lean modules, such as `admin/prove lean
@@ -206,6 +207,17 @@ if [[ -n ${SPEC_TESTS_SERVER:-} ]]; then
         exit 1
     fi
 fi
+# Fails unless the variable named $1, which sets a count, is unset or a
+# positive integer.
+check_count() {
+    if [[ -n ${!1:-} && ! ${!1} =~ ^[1-9][0-9]*$ ]]; then
+        echo "admin/prove: $1 must be a positive integer, not '${!1}'" >&2
+        exit 2
+    fi
+}
+check_count RIND_PROVE_TRANSLATIONS
+check_count RIND_PROVE_BUILD_THREADS
+check_count LEAN_NUM_THREADS
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # The Lean and key checks verify the quotes without fetching upstream.
 # The bytes check also compares their source excerpts to the Git objects.
@@ -235,6 +247,17 @@ if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
 fi
 out=.tmp/prove
 mkdir -p "$out"
+# Each Lean phase runs as many jobs at once as fit in the memory this run may
+# use: the host's, or its cgroup v2 cap's where less (`admin/memory-budget`),
+# less an eighth, so a job under systemd-oomd stays clear of the pressure and
+# swap at which it kills the unit. In whole GiB.
+memory_gib=$(python3 admin/memory-budget | awk '{ print int($1 * 7 / 8 / 2 ^ 30) }')
+# At most $1 GiB each, past a base of $2 GiB, and no more than the CPUs.
+jobs_fitting() {
+    awk -v gib="$memory_gib" -v each="$1" -v base="$2" -v cpus="$(nproc)" \
+        'BEGIN { n = int((gib - base) / each); print (n > cpus ? cpus : n < 1 ? 1 : n) }'
+}
+
 # Through `cd`, so Windows' sysroot, `C:\...`, is a path bash runs from too.
 tools=$(cd "$(rustc --print sysroot)" && pwd)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
 
@@ -1671,11 +1694,14 @@ PY
     release dalek
 }
 
-# A hosted runner can limit overlapping Lake builds independently of replay.
+# Lake builds as many modules at once as `LEAN_NUM_THREADS` says, which
+# `RIND_PROVE_BUILD_THREADS` overrides for it alone, by default as many as fit
+# in the memory budget. Elaborating Rind.X86_64.MlDsaRoutines alone peaked at
+# 15 GiB, Rind.Aarch64.MlKemDecapKey at 8.5, and most modules under 3; four
+# at once peaked at 24 GiB. So one fits in 15 GiB, and each further one takes
+# 4 more.
 lake_build() (
-    if [[ -n ${RIND_PROVE_BUILD_THREADS:-} ]]; then
-        export LEAN_NUM_THREADS=$RIND_PROVE_BUILD_THREADS
-    fi
+    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11)}}
     lake build "$@"
 )
 
@@ -1754,9 +1780,19 @@ repo = set(open(f"{d}/repo").read().split())
 imported = {m for line in open(f"{d}/imports") for m in json.loads(line)}
 print(*sorted(roots | (imported & repo)), sep="\n")
 PY
-    # Each of the replay's parallel chunks holds its own kernel caches: four
-    # peaked at 8.7 GB, and more would not fit beside other work on a host.
-    LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean \
+    # The replay checks `LEAN_NUM_THREADS` chunks at once, through `lean -j`,
+    # since `lean --run` ignores the variable and would otherwise run one per
+    # CPU. A chunk peaks as the kernel checks its heaviest module, as
+    # elaborating it does: one worker peaked at 14 GiB in 54 minutes, 2.2 of
+    # them the imported environment and 11.3 Rind.X86_64.MlDsaRoutines' check
+    # (each architecture's MlKemDecapKey took 7 and MlKemKeygen 5), two passed
+    # 19 GiB, four peaked at 22.6 GiB in 32 minutes, and one per CPU of 32 at
+    # 25 GiB in 20. So one fits in 14 GiB, and each further one takes 6 more.
+    local workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8)}
+    if ((memory_gib < 14)); then
+        echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB budget (admin/memory-budget, less an eighth); it runs anyway and may be killed" >&2
+    fi
+    lake env lean -j "$workers" --run ../admin/kernel-replay.lean \
         "--roots=$dir/export" "@../$out/kernel-replay/modules"
     if [[ -n $fast ]]; then
         echo "admin/prove: --fast skips the external kernels, so this run's key is lean-fast-<hash>" >&2
@@ -1787,14 +1823,22 @@ external_kernels() {
     lake env ../admin/external-kernels "$dir/export"
 }
 
-# Takes Lake's lock so the caller can use the executable until it releases it.
+# Links `spec-server` and checks that the driver tests each executable model
+# of `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` it holds. Takes Lake's
+# lock so the caller can use the executable until it releases it.
 spec_server_build() {
     hold lake
     (
         cd proofs
         lean_deps
-        lake_build spec-server
+        # Its import closure leaves out the proofs whose checks set
+        # `lake_build`'s memory floor, so it takes one job per CPU by default.
+        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(nproc)} lake_build spec-server
     )
+    # It reads the models from the `.olean` files that build just wrote, which
+    # a `spec-tests` run given `SPEC_TESTS_SERVER` lacks.
+    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
+        admin/spec-tests/check-core-models coverage
 }
 
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:
@@ -1807,12 +1851,10 @@ spec_server_build() {
 # nightly, which runs every vector the driver's filters admit. Its `core`
 # section, in the `rest` group, compares `Rind/Core.lean`'s standard-library
 # models with a Rust oracle built with `overflow-checks = true`, and needs no
-# Charon toolchain. `check-core-models coverage` first checks that the driver
-# registers each executable model; `lean` checks where the models live.
+# Charon toolchain. `spec_server_build` checks that the driver registers each
+# executable model; `lean` checks where the models live.
 spec_tests() {
     local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
-    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
-        admin/spec-tests/check-core-models coverage
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
     if [[ -z $server ]]; then
         spec_server_build
@@ -2395,7 +2437,7 @@ check_quote X86_64/DigestAlgorithm items rind/src/high/digest.rs 'pub struct Alg
 vaes_key_items() {
     items rind/src/low/x86_64/aes_gcm_vaes.rs '/// Which kernel runs,' '#[repr(C, align(64))]' '/// A BoringSSL AES-GCM kernel,' \
         '    pub(crate) fn avx2(' '    pub(crate) fn avx512(' '    fn new(h: u128, width: Width)' \
-        '    pub(crate) fn powers(&self)'
+        '    pub(crate) fn powers(&self)' '    pub(crate) fn low_powers(' '    fn halves('
 }
 check_quote X86_64/VaesKeyModel vaes_key_items
 vg_aes_gcm_items() {
@@ -2405,9 +2447,8 @@ vg_aes_gcm_items() {
 }
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
 aes_gcm_items() {
-    items rind/src/low/x86_64/ghash.rs '    pub(crate) fn from_powers(' '    fn with_powers('
-    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        '    fn add(&self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    fn add_tail(' \
+    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' '    fn power(self' \
+        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    fn add_tail(' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
         'fn byte_reverse(' 'fn load_be(' 'const BYTESWAP:'
     items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys(&self)'
@@ -3231,23 +3272,15 @@ EOF
 # Aeneas, which takes most of a translation's time, runs for several targets
 # at once. Charon's builds that share a target directory still take turns, on
 # Cargo's lock. At most `RIND_PROVE_TRANSLATIONS` run at once, by default one
-# per 4 GiB of the host's memory and no more than its CPUs, so a 16 GB host
-# runs three; `prove.yml`'s lean job sets two. `translated` waits for them all and fails if any did;
-# after a failure is reaped, `translating` starts no more.
+# per 4 GiB of the memory budget, so a 16 GB host runs three; `prove.yml`'s
+# lean job sets two. The heaviest Aeneas run peaked at 5.5 GiB, and fifteen
+# slots together at 8.2 GiB, since most translations are small. `translated`
+# waits for them all and fails if any did; after a failure is reaped,
+# `translating` starts no more.
 translations_running=()
 translations_failed=()
 declare -A translations_reaped=()
-translation_slots=${RIND_PROVE_TRANSLATIONS:-$(
-    if [[ -r /proc/meminfo ]]; then
-        awk '/^MemTotal:/ { print $2 * 1024; exit }' /proc/meminfo
-    else
-        sysctl -n hw.memsize
-    fi | awk -v cpus="$(nproc)" '{ n = int($1 / 2 ^ 32); print (n > cpus ? cpus : n < 1 ? 1 : n) }'
-)}
-if [[ ! $translation_slots =~ ^[1-9][0-9]*$ ]]; then
-    echo "admin/prove: RIND_PROVE_TRANSLATIONS must be a positive integer, not '$translation_slots'" >&2
-    exit 2
-fi
+translation_slots=${RIND_PROVE_TRANSLATIONS:-$(jobs_fitting 4 0)}
 stop_translation() {
     local pid=$1 child
     # Stop the parent before looking for children so it cannot start another
@@ -3941,7 +3974,6 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --opaque crate::low::x86_64::aes::RoundKeys512 \
     --include crate::low::x86_64::ghash \
     --opaque '{crate::low::x86_64::ghash::GhashTableAvx512}::new' \
-    --opaque 'crate::low::x86_64::ghash::_::from_powers' \
     --opaque 'crate::low::x86_64::ghash::_::add' \
     --opaque 'crate::low::x86_64::ghash::_::add_by' \
     --opaque 'crate::low::x86_64::ghash::_::add_tail' \
@@ -4738,7 +4770,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors, or Windows, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
-    result_shell=prove result_key lean admin/prove admin/lean-modules admin/spec-tests/check-core-models admin/kernel-replay.lean admin/external-kernels admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/external-kernels admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
@@ -4748,9 +4780,10 @@ dalek
 hold lake
 cd proofs
 lean_deps
-../admin/spec-tests/check-core-models endianness
+../admin/spec-tests/check-core-models imports
 echo "admin/prove: building Lean proofs" >&2
 lake_build
+../admin/spec-tests/check-core-models placement
 # The generation reads the proofs the build just checked. Compare the output
 # even when Lake reused every proof from its artifact cache.
 rm -rf "../$out/assembly-axioms"

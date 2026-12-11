@@ -168,16 +168,17 @@ filter="not (${filter}test(/::acvp/))"
 # `--cfg rind_portable` forces the portable backend on x86_64, and dalek's
 # serial backend is the one the targets that need it run. The tests read the
 # vector files, which Miri's isolation forbids. `tests/zeroing.rs` reads a
-# dropped value on purpose, and `tests/wycheproof.rs` and `tests/aws_lc.rs`
-# are vector sets too slow for Miri, so only the unit tests and the CPU and
-# Debug tests run.
+# dropped value on purpose, and `tests/it/wycheproof.rs` and
+# `tests/it/aws_lc.rs` are vector sets too slow for Miri, so only the unit
+# tests and `tests/it`'s CPU and Debug tests run.
 export RUSTFLAGS='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 export MIRIFLAGS=-Zmiri-disable-isolation
 # Where the replayed tests below record their cases: a path fixed for the
 # target, since cargo-miri runs a test with the environment it was built in,
 # which wins over the run's.
 export RIND_REPLAY=$PWD/target/miri-replay/$target
-args=(-p rind --locked --target "$target" --lib --test cpu --test debug)
+args=(-p rind --locked --target "$target" --lib --test it)
+filter="$filter and (kind(lib) | test(/^(cpu|debug)::/))"
 
 # A 32-bit target checks what its width changes: the arithmetic on 32-bit
 # limbs and the lengths below `high`, and the encodings `high` parses.

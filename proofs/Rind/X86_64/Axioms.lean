@@ -163,8 +163,9 @@ ML-KEM-1024's matrix sampling, `MlKemSample8x.sample_ntt_fips`, takes
 `RunsMlKem8x` for the eight-way sampler and `RunsSha3` for the SHA-3 entry
 guard and dispatch. The sampler's AVX-512 body rests on that Keccak-f, those
 models, and `Rind.X86_64.FunsExternal`'s hand models of its load and stores,
-and its tails on s2n-bignum's Keccak-f. It also assumes `Halts` for each
-input, as aarch64's sampling does. The generator tables' point selects rest on
+and its tails on s2n-bignum's Keccak-f; it returns FIPS 203's matrix when
+`SampleNTT` finishes on every input and diverges without failing or panicking
+otherwise. The generator tables' point selects rest on
 no axiom, only on the hand model in
 `Rind.X86_64.PointSelectModel`, as RSA's AVX2 table gather does on
 `Rind.X86_64.GatherModel`; without AVX2, the gather rests on s2n-bignum's

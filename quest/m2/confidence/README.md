@@ -35,7 +35,7 @@ Four children joined on 2026-11-18, with the maintainer (/quest-plan), after a s
 Three proof-trust children joined on 2026-12-04 (maintainer, `/quest-plan`), ahead of the correctness blog post:
 - independent external Lean kernel checking (`nanoda_bin` and `con-ron`, bundled in Lean 4.36.0) beside `admin/kernel-replay.lean`;
 - replacing `opaque rfcx25519` with a concrete, spec-tested RFC 7748 definition (landed in [kixel-ai/rind#1544](https://github.com/kixel-ai/rind/pull/1544));
-- differentially testing `Rind/Core.lean`'s hand-written stdlib models against a checked-arithmetic `rustc` oracle and guarding its little-endian definitions (landed; followed up by `core-models-elaborated.md`).
+- differentially testing `Rind/Core.lean`'s hand-written stdlib models against a checked-arithmetic `rustc` oracle and guarding where its definitions live through an elaborated `.olean` inventory (landed).
 
 - Fix what a check finds in its own quest's PR when it's small; otherwise plan a follow-up.
 - Slow suites run in their own workflows, not in `just ci`.

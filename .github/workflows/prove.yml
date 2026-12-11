@@ -60,6 +60,7 @@ on:
       - 'admin/*-axioms.lean'
       - admin/assembly-wrapper-bindings
       - admin/lean-modules
+      - admin/memory-budget
       - admin/kernel-replay.lean
       - admin/external-kernels
       - admin/prove-fork-dependents
@@ -434,7 +435,10 @@ jobs:
     timeout-minutes: 90
     env:
       # Three Lake workers saved 1.7 GiB at the peak of the module build.
-      # Kernel replay fits admin/prove's four-worker default.
+      # Kernel replay's four workers, one per CPU as before admin/prove sized
+      # it by memory, which would pick one for the runner's 16 GB: one took
+      # 54 minutes on a 32-thread host, past this job's time limit.
+      LEAN_NUM_THREADS: "4"
       RIND_PROVE_BUILD_THREADS: "3"
       # Two translations at once, not admin/prove's three on 16 GB: four
       # Charon and Aeneas runs peaked at 7.8 GB together on a 24-thread host,
@@ -473,7 +477,9 @@ jobs:
   # it as an artifact. Linking compiles every Mathlib module it imports to C,
   # which Mathlib's cache does not save. The measured link took 17 to 27
   # minutes. The 60-minute builder budget covers the Mathlib fetch and runners
-  # up to 1.6 times slower. A dispatch naming `spec-tests` needs this job too.
+  # up to 1.6 times slower. It then builds the `spec-tests` driver and checks it
+  # tests every executable core model (`check-core-models coverage`). A dispatch
+  # naming `spec-tests` needs this job too.
   spec-server-build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}

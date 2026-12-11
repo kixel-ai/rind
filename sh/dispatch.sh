@@ -188,7 +188,7 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' \
     tools='cargo-vet' check
 # Check the axiom ledger and each quoted upstream statement and wrapper binding.
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger|lean-(modules|translations)(-test)?|prove(-bytes|-fork-dependents(-test)?)?|external-kernels(-test)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
+module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-bytes|-fork-dependents(-test)?)?|external-kernels(-test)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
     tools='python3 git' check fix
 # An adapter's manifest holds both its version and its upstream requirement.
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
@@ -202,7 +202,7 @@ module semver '^(rind[^/]*/|sh/(adapter-versions|semver|test-semver)\.sh$)' \
 # Each adapter's API against its upstream's, which reaches rind only through a
 # lockfile change, as read by the flake's rustdoc. rind-object-store and
 # rind-rand-core have none to copy, and the RustCrypto trait adapters check
-# theirs in tests/upstream.rs (admin/adapter-api says why).
+# theirs in tests/it/upstream.rs (admin/adapter-api says why).
 module adapters '^(rind/(src/|Cargo\.toml$)|rind-(aws-lc-rs|ring|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls)/(src/|Cargo\.toml$|README\.md$)|Cargo\.lock$|flake\.(nix|lock)$|admin/adapter-api$)' \
     tools='cargo python3' heavy
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
@@ -836,9 +836,10 @@ step() {
                 run cargo clippy -p rind --lib --locked --target wasm32-unknown-unknown \
                     --features getrandom/wasm_js -- --deny warnings
                 # The library clippy never builds rind's test binaries for
-                # wasm, whose `cctv` and `heap_scratch` carry wasm-only code
-                # in place of aws-lc; the nightly `just wasm` runs them.
-                run cargo clippy -p rind --test heap_scratch --test cctv --locked \
+                # wasm, whose `it` (its `cctv`) and `heap_scratch` carry
+                # wasm-only code in place of aws-lc; the nightly `just wasm`
+                # runs them.
+                run cargo clippy -p rind --test heap_scratch --test it --locked \
                     --target wasm32-wasip2 -- --deny warnings
             fi
             # A target with no `std` for each architecture rind has assembly
@@ -976,6 +977,7 @@ step() {
                 run python3 admin/lean-modules-test
                 run python3 admin/lean-translations-test
                 run python3 admin/external-kernels-test
+                run python3 admin/memory-budget-test
             fi
             if [[ -n "$all" ]] || grep -qE '^(admin/|proofs/|rind/src/low/x86_64/)' "$changed"; then
                 run python3 admin/proof-quotes-test

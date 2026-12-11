@@ -14,7 +14,7 @@ Decided 2026-12-09 (maintainer, `/quest-plan`):
 
 Why:
 - On `Avx512` and `VaesAvx2`, `rind/src/low/x86_64/aes_gcm.rs` currently falls back to SSE `by8` below 256 B. Below 128 B, `by8` encrypts blocks one at a time in a serial loop (`blocks_iter`) and executes three separate GHASH passes and GF(2^128) reductions (`ghash.add(aad)`, `ghash.add(cipher_inout)`, `ghash.add_lengths`). On the CPU tiers table in `BENCHMARKS.md`, `quic-64B` and `quic-128B` opens currently sit at 1.00-1.02x.
-- `GhashTable::VaesAvx2` currently keeps a third 128-byte `AvxKernel` (Vale) solely for `< 256 B` opens.
+- `GhashTable::VaesAvx2` currently keeps a second, 128-byte `AvxKernel` (Vale) solely for `< 256 B` opens.
 
 Implementation:
 - Add a one-pass fused short path in `rind/src/low/x86_64/aes_gcm.rs` (mirroring aarch64's `short()` aggregation strategy, with `y0` and counter blocks encrypted in parallel and AAD, ciphertext, and the length block accumulated into one GF(2^128) reduction per group):
@@ -24,10 +24,6 @@ Implementation:
 - Measure paired `swole bench` runs at 32 B, 64 B, 128 B, 192 B, and 240 B (with 0 B and 13 B AAD, seal and open, AES-128/192/256) on Zen 5 (`fedora`), Zen 3 (`nixos`), Arrow Lake P- and E-cores (`desktop`), and a non-VAES tier.
 - If the fused path beats Vale's `< 256 B` opens on Zen 3 and Arrow Lake, remove `AvxKernel` from `GhashTable::VaesAvx2` (shrinking `GhashTable` by 128 B) and simplify `vale()` dispatch accordingly.
 - Update `proofs/Rind/X86_64/AesGcm*.lean` (and any new SIMD intrinsic models tested against the CPU), `admin/ctgrind`, `admin/ct-sde` (`ct_sde_aes*_gcm` and `ct_sde_aes_gcm_vaes_avx2`), `paths_match`, `counter_wraps`, and `ALGORITHMS.md` in the same PR.
-
-## Required
-
-- [Deduplicate AES-GCM GhashTable and speed up key setup](/quest/m2/speed/aes-gcm-key-setup-dedup.md) - edits the same `GhashTable` layout in `rind/src/low/x86_64/{ghash,aes_gcm}.rs` and `proofs/Rind/X86_64/AesGcm*.lean`; sequence to avoid proof/code conflicts
 
 ## Related
 
