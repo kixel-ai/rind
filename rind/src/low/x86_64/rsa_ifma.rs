@@ -10,7 +10,9 @@
 //! exponentiations modulo `p` and `q` at once on IFMA for 2048-, 3072-, and
 //! 4096-bit keys of balanced primes, by a fixed window of 4 or 5 bits whose
 //! table entry is gathered by masking every entry, in its form for two
-//! 512-bit multipliers on CPUs with AVX512_FP16, as VG's own dispatch picks.
+//! 512-bit multipliers on CPUs with AVX512_FP16, as VG's own dispatch picks,
+//! and for 2048-bit keys on Zen 5's Granite Ridge die too, where it measured
+//! faster (`IfmaCrt::takes_512`).
 //!
 //! VG proves each correct and constant time in Lean, over its own models of
 //! the instructions, which `admin/prove vg` cosimulates: the public operation by

@@ -538,13 +538,19 @@ at once by its CRT, at 0.96 and 0.98× the dual RSAZ's time on Zen 4, about
 0.9 on Zen 5, and 0.74 and 0.96 on a Granite Rapids Xeon, by a fixed window
 whose entries are gathered by masking all of them. On CPUs with AVX512_FP16
 (Intel's since Sapphire Rapids) it takes its form for two 512-bit
-multipliers, as VG's own dispatch does. It runs 1536-bit primes too: at VG
+multipliers, as VG's own dispatch does, and so it does for 2048-bit keys on
+AMD family 1Ah model 44h, Zen 5's Granite Ridge die (Ryzen 9000 desktops,
+Fire Range laptops such as the Ryzen 9 9955HX, and EPYC 4005), where a
+Ryzen 9 9950X ran it at 0.75× the other form's time. Zen 4 ran it 1.17×
+slower and a mobile Ryzen AI 9 HX 470 (model 24h) 1.21× slower, so they and
+the family 1Ah models nobody has timed keep the other form. It runs
+1536-bit primes too: at VG
 `7768cb5e`, a 3072-bit key's CRT took 0.82× the dual RSAZ's time on Granite
 Rapids Xeons, 0.89 on an EPYC 9V74 (Zen 4), and 0.86 to 0.89 on a Ryzen 9
 9950X (Zen 5), where at VG's earlier pin `0aa40d6c` it had measured 1.2 to
 1.5× slower, so CPUs without AVX512_FP16 kept the dual RSAZ then. No Intel
 CPU with IFMA but without AVX512_FP16, such as Ice Lake, was measured; it
-takes the same form as Zen 4 and 5. The dual
+takes the form Zen 4 does. The dual
 RSAZ, as aws-lc's `BN_mod_exp_mont_consttime_x2` runs it, takes almost
 Montgomery products on 256-bit vectors over 52-bit limbs, two moduli at a
 time, and a 5-bit fixed window whose table entries are gathered by masking

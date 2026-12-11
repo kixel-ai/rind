@@ -334,18 +334,21 @@ impl HaveAvx512ForRsa {
     }
 
     /// Whether the CPU has AVX-512 FP16 too, as Intel's cores with two
-    /// 512-bit multipliers do and AMD's Zen 4 and 5 do not: VG picks its
-    /// CRT's form for two 512-bit multipliers by it, at every width, and by
+    /// 512-bit multipliers do and AMD's Zen 4 and 5 do not. VG's own dispatch
+    /// picks its CRT's form for two 512-bit multipliers by it; rind's
+    /// `IfmaCrt::takes_512` does too, at every width, and also by
     /// [`HaveAvx512ForRsa::is_desktop_zen5`] at 2048 bits.
     pub(crate) fn fp16(self) -> bool {
         has(AVX512FP16)
     }
 
-    /// AMD's desktop Zen 5, which lacks AVX-512 FP16 but, on a Ryzen 9 9950X,
-    /// ran VG's CRT form for two 512-bit multipliers faster at 2048 bits.
-    /// Mobile Zen 5 (a Ryzen AI 9 HX 470, model 24h) ran it about 21% slower,
-    /// on both its core types, so it and the models nobody has timed get
-    /// `false`, as does a VM that hides the model.
+    /// AMD's family 1Ah model 44h, Zen 5's Granite Ridge die, which Ryzen
+    /// 9000 desktops, Fire Range laptops (such as the Ryzen 9 9955HX), and
+    /// EPYC 4005 share. It lacks AVX-512 FP16 but, on a Ryzen 9 9950X, ran
+    /// VG's CRT form for two 512-bit multipliers faster at 2048 bits. The
+    /// Strix Point and Gorgon Point mobile die (a Ryzen AI 9 HX 470, model
+    /// 24h) ran it about 21% slower, on both its core types, so it and the
+    /// models nobody has timed get `false`, as does a VM that hides the model.
     pub(crate) fn is_desktop_zen5(self) -> bool {
         #[cfg(test)]
         if FORCE_RSA_DESKTOP_ZEN5.get() {
@@ -681,7 +684,8 @@ const INTEL: u32 = 1 << 30;
 const FAMILY_19H: u32 = 1 << 21;
 /// AMD's family 1Ah (Zen 5), likewise.
 const FAMILY_1AH: u32 = 1 << 23;
-/// AMD's desktop Zen 5 (Granite Ridge, family 1Ah model 44h), likewise.
+/// AMD's Zen 5 Granite Ridge die (family 1Ah model 44h: Ryzen 9000
+/// desktops, Fire Range laptops, and EPYC 4005), likewise.
 const DESKTOP_ZEN5: u32 = 1 << 26;
 /// Intel's Coffee Lake U0, by CPUID leaf 1's processor signature and vendor.
 const COFFEE_LAKE_U0: u32 = 1 << 25;
