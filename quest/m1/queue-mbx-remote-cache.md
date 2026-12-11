@@ -2,7 +2,7 @@
 
 ## Goal
 
-`.github/workflows/queue-build.yml` inherits the self-hosted runner's remote `mbx` cache and x86_64 `Build` (switching `backend: local` to `backend: remote`), and enables `mbx` (queue guard, runner remote-cache inheritance, version-stamp private-state cleanup, and `mbx setup --yes` Cargo shim assertion) on `Build aarch64 Linux` (`public-linux-arm64`) once that runner guest is provisioned with `mbx`, bounded store/target GC, and remote-cache settings in `kixel-ai/dotfiles`.
+`.github/workflows/queue-build.yml` inherits the self-hosted runner's remote `mbx` cache on x86_64 `Build` (switching `backend: local` to `backend: remote`), and enables `mbx` (queue guard, runner remote-cache inheritance, version-stamp private-state cleanup, and `mbx setup --yes` Cargo shim assertion) on `Build aarch64 Linux` (`public-linux-arm64`) once that runner guest is provisioned with `mbx`, bounded store/target GC, and remote-cache settings in `kixel-ai/dotfiles`.
 
 Non-goals: changing merge-queue runner groups, changing `CHECK_QUEUE=1` test scope, or modifying hosted nightly/dispatched workflows.
 
