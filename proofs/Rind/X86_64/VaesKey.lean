@@ -13,7 +13,9 @@ The key argument consists of two native words, high first. `key` in the
 assembly proofs decodes that order. The AVX2 initializer writes twelve
 blocks and leaves the other four at their initial zero. The AVX-512
 initializer writes all sixteen. The Rust model's view of these blocks
-supplies the descending powers and the ascending PCLMULQDQ table.
+supplies the descending powers, and the PCLMULQDQ path borrows H^8..H^1
+from the same table in the same descending order: the first eight blocks on
+AVX2, the last eight on AVX-512.
 -/
 
 namespace rind.x86_64
@@ -144,7 +146,8 @@ theorem low_powers_tableFor (h : U128) (w : Width) :
     rw [show 16 - (8 + (7 - i)) = i + 1 by omega]
     exact gcm_init_avx512.pz_spec _ _ (by omega)
 
-/-- The AVX-512 constructor supplies both tables used by rind's fallback paths. -/
+/-- The AVX-512 constructor's one table supplies all sixteen powers, and its
+last eight are the PCLMULQDQ powers rind's fallback paths read. -/
 theorem avx512_new_tables (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (zen5 : Bool) (vg : Option low.x86_64.aes_gcm_vg.LazyVgKey)
     (hzen : low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5 token = ok zen5)
