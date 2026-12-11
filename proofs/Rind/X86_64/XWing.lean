@@ -630,6 +630,7 @@ theorem from_parts_spec (h : Runs) (Xb : ℕ → ℕ) (hp : PublicHolds M DkHold
     high.kem.DecapsulationKey.from_parts (high.kem.xwing M) key (some seed) ⦃ k =>
       KeyAs M DkHolds EkHolds Xb k seed ⦄ := by
   unfold high.kem.DecapsulationKey.from_parts
+  simp only [high.kem.xwing, bind_ok]
   step with xwing_public_key M h Xb DkHolds EkHolds hp key _ hk as ⟨pk, hpk⟩
   exact ⟨hk, hpk, rfl, rfl⟩
 

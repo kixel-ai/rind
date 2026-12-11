@@ -44,9 +44,9 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
     # GitHub's limit for a hosted job: prove's run may take 30 minutes for its
-    # keys and up to 300 for HOL Light x86_64, prove.yml's limits, after
+    # keys and up to 150 for HOL Light x86_64, prove.yml's limits, after
     # queueing for runners.
-    timeout-minutes: 360
+    timeout-minutes: 210
     permissions:
       contents: read
       # To read prove's runs.
@@ -137,6 +137,8 @@ jobs:
           predicate-type: https://slsa.dev/provenance/v1
           predicate-path: ${{ runner.temp }}/crate-provenance.json
 
+      # sh/cargo-publish.sh leaves a marker for an upload it could not verify,
+      # and sh/release.sh one for a release-plz report it could not reconcile.
       - name: Fail on missing crate attestations
         if: ${{ !cancelled() && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure') }}
         shell: bash

@@ -248,18 +248,17 @@ theorem decaps_eq (ps : ParameterSet) (dkp : Enc ps) (ek : EkBytes ps) (hh z : S
   rw [e0, e1, e2, e3]
 
 /-- `decaps_rind` is FIPS 203's `ML-KEM.Decaps_internal` on the encoding of the
-key's fields, given the decoded form of its encapsulation key. -/
+key's fields, given the decoded form `D` of its encapsulation key. -/
 theorem decaps_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (D : Decoded ps X)
-    (hD : key.ek_pke.decoded = some D)
     (hDH : EkDecoded ps D (toVec _ key.ek_pke.bytes.val (ek_length ps key.ek_pke.bytes))) (c : CtBytes ps) :
-    mid.mlkem.DecapKey.decaps_rind P key c ⦃ k =>
+    mid.mlkem.DecapKey.decaps_rind P key D c ⦃ k =>
       toVec 32 k.val k.property =
         Decaps_internal ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)
           (toVec _ c.val (ct_length ps c)) ⦄ := by
   rw [decaps_eq]
   unfold mid.mlkem.DecapKey.decaps_rind
-  simp only [hP.ct.as_ref, hD]
+  simp only [hP.ct.as_ref]
   -- `m' ← K-PKE.Decrypt(dkPKE, c)`.
   step with kpke_decrypt_fips hv ps P hP key c as ⟨m', hm'⟩
   -- `(K', r') ← G(m' ‖ h)`.
@@ -347,18 +346,22 @@ theorem keygen_internal_snd (ps : ParameterSet) (d z : 𝔹 32) :
 /-- `decaps_mitigated`, which `Params::decaps` runs, is FIPS 203's
 `ML-KEM.Decaps_internal`, through rind's arithmetic, for a key whose
 encapsulation key holds its decoded form, as every key rind's key generation
-makes does. -/
+makes does, or, once `split_encapsulation_key` has moved that form to the
+key `ek` it returned, given `ek`. -/
 theorem decaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
-    (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (D : Decoded ps X)
-    (hD : key.ek_pke.decoded = some D)
+    (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (ek : EncapKey ps X) (D : Decoded ps X)
+    (hD : key.ek_pke.decoded = some D ∨ (key.ek_pke.decoded = none ∧ ek.decoded = some D))
     (hDH : EkDecoded ps D (toVec _ key.ek_pke.bytes.val (ek_length ps key.ek_pke.bytes))) (c : CtBytes ps) :
-    mid.mlkem.DecapKey.decaps_mitigated P key c ⦃ k =>
+    mid.mlkem.DecapKey.decaps_mitigated P key ek c ⦃ k =>
       toVec 32 k.val k.property =
         Decaps_internal ps (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)
           (toVec _ c.val (ct_length ps c)) ⦄ := by
   unfold mid.mlkem.DecapKey.decaps_mitigated
-  simp only [hD, core.option.Option.is_some, Option.isSome_some, ↓reduceIte]
-  exact decaps_rind_fips hv h ps P hP key D hD hDH c
+  rcases hD with hD | ⟨hn, hD⟩
+  · simp only [hD]
+    exact decaps_rind_fips hv h ps P hP key D hDH c
+  · simp only [hn, hD]
+    exact decaps_rind_fips hv h ps P hP key D hDH c
 
 theorem decoded_clone (ps : ParameterSet) {X : Type} (P : Params ps X) (hP : IsSet ps P) (D : Decoded ps X) :
     mid.mlkem.Decoded.Insts.CoreCloneClone.clone P D = ok D := by

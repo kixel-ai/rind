@@ -90,6 +90,7 @@ def tool(name, *args):
 # A line of `proofs/hol-light/objects.txt`, as `admin/prove` parses it.
 HOL_LIGHT_PROOF = re.compile(r"proof (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.(?:(bin|o) ([A-Za-z0-9_:.-]+)|ml)")
 HOL_LIGHT_DATA = re.compile(r"data (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.bin ([A-Za-z0-9_:.-]+)( [1-9][0-9]*)?")
+HOL_LIGHT_READS = re.compile(r"reads (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.ml( [A-Za-z0-9_]+\.(bin|o|offset|symbols))+")
 
 
 def routines():
@@ -116,6 +117,9 @@ def routines():
                 found.setdefault((arch, path), (arch, "block" if ext == "bin" else "naked", path, path.rsplit("::", 1)[1]))
         elif m := HOL_LIGHT_DATA.fullmatch(line):
             statics.append(m.group(1, 2))
+        elif HOL_LIGHT_READS.fullmatch(line):
+            # Which files a proof reads names no routine.
+            pass
         elif line and not line.startswith("#"):
             sys.exit(f"admin/apple-bytes: proofs/hol-light/objects.txt:{n}: cannot parse {line!r}")
     statics += [(line.split()[0], line.split()[4]) for line in listing.splitlines() if line.split()[1] == "listed" and line.split()[4] != "-"]

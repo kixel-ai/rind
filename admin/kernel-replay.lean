@@ -1,8 +1,9 @@
 import Lean
 
 /-!
-Replays every declaration of the modules named on the command line through a
-fresh copy of Lean's kernel, with `Kernel.Environment.replay`, the function
+Replays every declaration of the modules named on the command line, or one
+per line in the file an `@<file>` argument names, through a fresh copy of
+Lean's kernel, with `Kernel.Environment.replay`, the function
 the toolchain's `leanchecker` calls, and fails when the kernel rejects one. So
 a declaration some elaborator or tactic added without the kernel's check,
 which `#print axioms` reads from the same environment and would not notice,
@@ -177,9 +178,17 @@ unsafe def main (args : List String) : IO UInt32 := do
   let (rootsDir, args) := match args with
     | a :: rest => if a.startsWith "--roots=" then (some (a.drop 8).toString, rest) else (none, args)
     | [] => (none, args)
-  let names := args.toArray.map String.toName
+  -- `@<file>` stands for the modules its lines name, since Windows caps a
+  -- command line at 32,767 characters and the proofs' modules take more.
+  let mut names : Array Name := #[]
+  for arg in args do
+    if arg.startsWith "@" then
+      for line in ← IO.FS.lines (String.ofList (arg.toList.drop 1)) do
+        names := names.push line.toName
+    else
+      names := names.push arg.toName
   if names.isEmpty || names.any (·.isAnonymous) then
-    throw <| IO.userError "usage: kernel-replay [--roots=<dir>] <module>..."
+    throw <| IO.userError "usage: kernel-replay [--roots=<dir>] (<module> | @<file of modules>)..."
   let mut mods : Std.HashMap Name Replayed := {}
   for m in names do
     mods := mods.insert m (← readModule m)
