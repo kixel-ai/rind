@@ -25,6 +25,6 @@ Extended with the maintainer on 2026-11-13: ✅ once rind is complete enough, fi
 - Decided 2026-12-05 (maintainer, /quest-run, after 0.5.0 shipped): ✅ not yet; ask again once rind 0.6 ships (rejected: start offering now), since many proof PRs are still in flight and offers made now would soon be stale.
 - The fork offer drafts are in [`admin/upstream-report-drafts.md`](/admin/upstream-report-drafts.md#43-the-fork-offers) (update to include the `Charon and Aeneas` fork added to `UPSTREAM.md` in [kixel-ai/rind#1725](https://github.com/kixel-ai/rind/pull/1725)). Recheck each against upstream on the day it is posted and link the issue from its fork's entry.
 
-## Parked
+## Waiting
 
-- until rind 0.6 ships - decided 2026-12-05 (maintainer, `/quest-run`, after 0.5.0 shipped) to hold fork/proof offers until 0.6 ships while proof PRs are still in flight; unpark and ask the maintainer once rind 0.6.0 is published
+- Maintainer (action): until rind 0.6 ships - decided 2026-12-05 (maintainer, `/quest-run`, after 0.5.0 shipped) to hold fork/proof offers until 0.6 ships while proof PRs are still in flight; unpark and ask the maintainer once rind 0.6.0 is published
