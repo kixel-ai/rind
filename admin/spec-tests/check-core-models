@@ -105,7 +105,7 @@ def resolves(name, declared):
 def placement():
     """Refuse a standard-library model outside Rind.Core and its endian half."""
     declarations = inventory(run("lake", "query", "--text", "Rind:modules").splitlines())
-    endian = {d.name for d in declarations if d.module == ENDIAN}
+    endian = {d.user for d in declarations if d.module == ENDIAN}
     misplaced = {d.user for d in declarations if d.module == SHARED and NATIVE_ENDIAN.search(d.user)}
     if ENDIAN_MODELS - endian or misplaced:
         raise SystemExit(
