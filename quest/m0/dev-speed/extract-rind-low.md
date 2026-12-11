@@ -35,7 +35,6 @@ Implementation guidance:
 
 ## Required
 
-- [Defuse rind-fips/build.rs fat-LTO rebuilds in local dev and the merge queue](/quest/m0/dev-speed/fips-build-fast.md) - completes before re-measuring local and merge-queue baselines
 - [Fast-path sh/dispatch.sh checks, ARM64 linker, and lazy flake.nix evaluation](/quest/m0/dev-speed/dispatch-fast-paths.md) - completes before re-measuring non-compile overhead
 - [Extract rind tests and heavy differential oracles into unpublished crates](/quest/m0/dev-speed/extract-rind-tests-and-oracles.md) - removes heavy dev-deps and `--lib --test` blowup before splitting `low`
 
