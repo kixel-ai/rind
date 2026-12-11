@@ -1,14 +1,14 @@
-# [M] Collapse 101 integration test binaries to ~18 and feature-gate ctgrind binaries
+# [M] Collapse 101 integration test binaries to ~25-30 and feature-gate ctgrind binaries
 
 ## Goal
 
-Consolidate each workspace crate's multiple `tests/*.rs` integration test binaries into a single `tests/it/main.rs` binary (keeping 2-3 in `rind` only where feature/target boundaries require it) and gate all 15 `ctgrind.rs` integration test binaries behind `__ctgrind`, cutting ~83 separate `rustc` + linker invocations per workspace rebuild while keeping static `rlib` linking and full `cargo nextest` per-test parallelism.
+Consolidate each workspace crate's compatible `tests/*.rs` integration test binaries into a single `tests/it/main.rs` binary (keeping separate binaries only where `#[global_allocator]`, `required-features`, or target `cfg`s require isolation) and gate all 15 `ctgrind.rs` integration test binaries behind an empty `__ctgrind` feature, cutting ~70+ separate `rustc` + linker invocations per workspace rebuild while keeping static `rlib` linking and full `cargo nextest` per-test parallelism.
 
-Non-goals: changing any test assertions or test count, switching `test-fast` to dynamic linking (`dylib`), or removing any `admin/ctgrind` coverage.
+Non-goals: changing any test assertions or test count, switching `test-fast` to dynamic linking (`dylib`), merging binaries that define distinct `#[global_allocator]` instances, or removing any `admin/ctgrind` coverage.
 
 ## Plan
 
-Settled 2026-12-10 (maintainer, `/quest-plan`): ✅ collapse 101 integration test binaries to ~18 (`tests/it/main.rs` per crate + feature-gate the 15 `ctgrind.rs` binaries behind `__ctgrind`) and keep static `rlib` linking (rejected: adding a `dylib` build mode for internal crates under `test-fast`).
+Settled 2026-12-10 (maintainer, `/quest-plan`): ✅ collapse integration test binaries (`tests/it/main.rs` per crate + feature-gate the 15 `ctgrind.rs` binaries behind `__ctgrind`) and keep static `rlib` linking (rejected: adding a `dylib` build mode for internal crates under `test-fast`).
 
 Measured baseline (2026-12-10):
 - Workspace currently compiles **101 separate integration test binaries** (`rind-fips`: 14, `rind`: 13, `rind-aws-lc-rs`: 10, `rind-ring`: 9, `rind-signature`: 8, `rind-rustls`: 7, `rind-rcgen`/`rind-aead`/`rind-openssl`: 5 each, etc.).
@@ -16,11 +16,14 @@ Measured baseline (2026-12-10):
 - All **15 `ctgrind.rs` binaries** across adapters and `rind-fips` compile and link on every `just check` / `just ci` / merge-queue run even though `crabgrind` is a no-op outside `admin/ctgrind`.
 
 Implementation guidance:
-1. **Feature-gate all 15 `ctgrind.rs` binaries:** add `required-features` (e.g. `__ctgrind`, wiring adapter `__ctgrind` to `rind/__ctgrind` as `rind-fips` already does) on each `[[test]] name = "ctgrind"` entry and ensure `admin/ctgrind` passes `--features __ctgrind` when building them. Verify `admin/ctgrind` still discovers and runs every constant-time test.
-2. **Consolidate integration test binaries per adapter and `rind-fips`:** move each crate's non-ctgrind `tests/*.rs` into `tests/it/main.rs` with `mod <name>;` submodules (preserving test names under module prefixes so `nextest` runs every test in parallel and `TESTING.md` / `admin/testing` updates cleanly). Keep separate binaries only where `Cargo.toml` needs different `required-features` or target `cfg`s (such as `rind-fips/tests/break.rs` under `__break_tests` or `rind-rustls` wasm-only vs non-wasm tests).
-3. **Consolidate `rind/tests/*.rs` where compatible with `admin/test-scope`:** keep `rind`'s `crosschecks_*` split only to the extent it saves linking heavy oracle crates (which [extract-rind-tests-and-oracles](/quest/m0/dev-speed/extract-rind-tests-and-oracles.md) then moves into separate crates), and merge the non-crosscheck binaries (`aws_lc`, `cctv`, `cpu`, `debug`, `heap_scratch`, `spake2plus_entry`, `wycheproof`, `zeroing`) where feature/target requirements allow (preserving `wasm32-wasip2`'s `heap_scratch` + `cctv` targets and `sh/miri.sh`'s `cpu` + `debug` targets).
-4. **Update inventories & docs:** update `admin/test-scope.toml`, `admin/testing`, `TESTING.md`, `sh/miri.sh`, `sh/wasm.sh`, `sh/dispatch.sh`, and `.config/nextest.toml` filter names so every test filter, Miri list, and `admin/testing` check matches the consolidated module paths.
-5. **Validation:** verify identical test counts (`nextest list`), `just check`, `just ci`, `admin/test-scope check`, `admin/testing`, `admin/ctgrind` test listing, and record before/after integration-binary count, `target/test-fast` size, and workspace test rebuild wall/CPU time in the PR body.
+1. **Feature-gate all 15 `ctgrind.rs` binaries with an empty `__ctgrind = []` feature:** keep each adapter's `__ctgrind = []` feature empty (exactly as `rind-fips/Cargo.toml:22` already does; never wire adapter `__ctgrind` to `rind/__ctgrind`, which would break `--all-features` builds in `check:nostd` and `docs.rs` by pulling in `crabgrind`/libclang). Add `required-features = ["__ctgrind"]` to each `[[test]] name = "ctgrind"` entry, and update `admin/ctgrind` to pass the adapter's `--features __ctgrind` together with `rind/__ctgrind`.
+2. **Consolidate compatible integration test binaries per adapter and `rind-fips`:** move each crate's non-ctgrind `tests/*.rs` into `tests/it/main.rs` with `mod <name>;` submodules, keeping a binary separate whenever it:
+   - defines a `#[global_allocator]` (such as `rind-rustls/tests/allocations.rs`, `rind-rustls/tests/hkdf.rs`, `rind/tests/heap_scratch.rs`, `rind/tests/zeroing.rs`, and any adapter `zeroing.rs` with a custom allocator), so allocators never conflict or silently wrap unrelated tests;
+   - requires distinct `required-features` (such as `rind-fips/tests/break.rs` under `__break_tests`); or
+   - targets a distinct platform subset (such as `wasm32` vs non-wasm differential tests).
+3. **Consolidate `rind/tests/*.rs` where compatible:** keep `heap_scratch.rs` and `zeroing.rs` separate (each owns a `#[global_allocator]`), keep `rind`'s `crosschecks_*` binaries separate until [extract-rind-tests-and-oracles](/quest/m0/dev-speed/extract-rind-tests-and-oracles.md) relocates them, and consolidate compatible non-allocator binaries (`aws_lc`, `cctv`, `cpu`, `debug`, `spake2plus_entry`, `wycheproof`) only where `wasm32-wasip2` (`cctv`) and `sh/miri.sh` (`cpu`, `debug`) target filters remain clean.
+4. **Update every `--test <name>` caller, inventory, and doc:** grep the entire repository for `--test ` and update every caller (including `admin/test-scope.toml`, `admin/testing`, `TESTING.md`, `AUDIT-SCOPE.md`, `sh/miri.sh`, `sh/wasm.sh`, `sh/portable.sh`, `sh/dispatch.sh`, `.github/workflows/openssl-libraries.yml`, and `.config/nextest.toml`) so every test filter, scheduled workflow, Miri list, and `admin/testing` check matches the consolidated module paths.
+5. **Validation:** verify identical test counts (`nextest list`), `just check`, `just ci`, `CHECK_MODULES=nostd just ci --all` (confirming `--all-features` never invokes `crabgrind`), `admin/test-scope check`, `admin/testing`, `admin/ctgrind` test listing, and record before/after integration-binary count, `target/test-fast` size, and workspace test rebuild wall/CPU time in the PR body.
 
 ## Related
 

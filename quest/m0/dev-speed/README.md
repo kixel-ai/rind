@@ -2,7 +2,7 @@
 
 ## Goal
 
-After every child quest merges, verify and record the end-to-end before-and-after CPU time, wall time, and peak RSS across `just check`, `just ci`, and both merge-queue jobs (`Queue build / Build` on x86_64 and `Queue build / Build aarch64 Linux`), targeting ~10x less compile/check CPU and ~7x lower peak `rustc` RSS (~2-3s / ~0.35 GiB local check, ~15-20s / ~0.5 GiB local `just ci`, and ~12-18s merge-queue builds) with zero loss of test, lint, FIPS, or proof coverage. Decide whether a standalone object-packing tool for `naked_asm!(.byte ...)` is still warranted after `.bin` table externalization and the workspace crate split.
+After every child quest merges, verify and record the end-to-end before-and-after CPU time, wall time, and peak RSS across `just check`, `just ci`, and both merge-queue jobs (`Queue build / Build` on x86_64 and `Queue build / Build aarch64 Linux`), targeting ~10x less compile/check CPU and ~7x lower peak `rustc` RSS (~2-3s / ~0.35 GiB local check, ~15-20s / ~0.5 GiB local `just ci`, and ~12-18s merge-queue builds) with zero loss of test, lint, FIPS, or proof coverage. Only if measured `mid/` or `high/` edits still miss the ~2-3s local target after `rind-low` and the non-split quests land, plan follow-ups for splitting `mid`/`high` into family crates or packing `naked_asm!(.byte ...)` into pre-assembled objects.
 
 Non-goals: duplicating `quest.toml` task caching ([quest-task-cache](/quest/m0/quest-task-cache.md)), ARM64 `mbx` remote cache rollout ([queue-mbx-remote-cache](/quest/m1/queue-mbx-remote-cache.md)), or release-gate sharding ([release-checks-speed](/quest/m1/release-checks-speed.md)); changing `rind`'s public crate API; weakening constant-time, FIPS, or formal proof checks.
 
@@ -23,7 +23,7 @@ Non-goals: duplicating `quest.toml` task caching ([quest-task-cache](/quest/m0/q
 Closing verification steps once all children land:
 
 - Re-measure a single-file `rind` algorithm edit for `just check`, `just ci`, `rustc`/`clippy-driver` peak RSS, and recent x86_64 and aarch64 merge-queue runs, recording the before/after table in the closing PR.
-- Check whether `rind-asm-*` compilation or `admin/prove bytes` still consumes meaningful CPU/RAM after `.bin` table externalization and crate splitting; only open a follow-up quest for pre-assembled `.o`/`.a` object packing if measured compile cost still misses the target.
+- Evaluate whether `mid`/`high` family crate splitting or pre-assembled `.o`/`.a` object packing is still needed; open follow-up quests only if measured edit-to-signal latency or peak RSS misses the target.
 
 ## Related
 
