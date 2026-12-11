@@ -73,6 +73,13 @@ about twice the slowest healthy test, so a deadlock fails the run instead of
 holding it until the job's timeout. nextest runs no doc tests, so run those as
 `timeout 5m cargo test --doc`.
 
+Each crate's integration tests are modules of one binary, `tests/it/main.rs`,
+since every test binary compiles and links the crate's dependencies again.
+A test gets a `tests/NAME.rs` binary of its own only when it cannot share a
+process: it installs a `#[global_allocator]` or a process-wide default, forks,
+or changes global library state. An adapter's `tests/ctgrind.rs` builds only
+under its `__ctgrind` feature, which `admin/ctgrind` and `just ci` turn on.
+
 `cargo vet --locked` fails when the published rind crate's dependencies gain
 a crate or version no audit covers, as [SECURITY.md](SECURITY.md#supply-chain)
 describes. Plain `cargo vet` first fetches the imported audits and the
