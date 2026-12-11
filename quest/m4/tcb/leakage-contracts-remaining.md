@@ -20,6 +20,8 @@ Follows the choices settled with the maintainer on 2026-11-21 for those first th
   - prove `ConstantTime` of that `Prog` directly as a Lean theorem from VG's checked vendored artifact (using [vg-proofs/bridge-from-checked](/quest/m4/verified/vg-proofs/bridge-from-checked.md), zero new axioms) and pin it in `Axioms.lean`;
   - add a `ct_binsec_*` wrapper region in `admin/ct-binsec`'s `CONTRACTS` stubbing the VG routine by its contract (forcing the CPU dispatch check as `ct_binsec_mlkem768_vg` does).
 - Apply the per-case retirement rule: retire only the covered VG cases from each `ct_sde_*` or `ct_qemu_*` harness in the PR that lands its wrapper's BINSEC region, never before, and preserve any non-VG coverage in shared harnesses (for example, `trace_avx512` in `rind/src/low/x86_64/aes_gcm.rs:961-988` also covers shorter non-VG kernels and key setup, which must remain traced). Update `TESTING.md`'s constant-time column to cite the theorem and region.
+- Retire a `ct_binsec_…` region only when it covers VG code alone.
+- When `admin/import-vg`'s pin moves, recheck that each landed contract's declared leakage is still public in rind's call (ML-KEM-768's `leakRho` is `ρ`, in the encapsulation key; P-256 ECDH's `leak` is the peer's public key bytes; ChaCha20-Poly1305 open's `openLeak` is whether it returns 1, which rind returns); `CONTRACTS` and its gdb stubs rely on it.
 - `ct_binsec_*` regions on aarch64 require an aarch64 Linux host (`ubuntu-24.04-arm` or equivalent) to run natively under gdb.
 
 ## Required
