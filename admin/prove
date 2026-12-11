@@ -1765,9 +1765,13 @@ spec_server_build() {
 # `thirdparty/acvp/`, and on `SPEC_TESTS_RANDOM` random inputs from
 # `SPEC_TESTS_SEED`. It samples the larger vector files
 # and the slowest specs' vectors unless `SPEC_TESTS_FULL` is set, as in the
-# nightly, which runs every vector the driver's filters admit.
+# nightly, which runs every vector the driver's filters admit. Its `core`
+# section, in the `rest` group, compares `Rind/Core.lean`'s standard-library
+# models with a Rust oracle built with `overflow-checks = true`, and needs no
+# Charon toolchain. `check-core-models coverage` first checks that the driver
+# registers each executable model; `lean` checks where the models live.
 spec_tests() {
-    local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server niche_rustc
+    local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
     CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
         admin/spec-tests/check-core-models coverage
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
@@ -1775,12 +1779,7 @@ spec_tests() {
         spec_server_build
         server=proofs/.lake/build/bin/spec-server
     fi
-    # Only this oracle needs the unstable niche type that Charon extracts.
-    niche_rustc="$(charon toolchain-path)/bin/rustc"
-    "$niche_rustc" --edition=2024 -O -C overflow-checks=yes \
-        -o "$out/niche-clone" admin/spec-tests/niche-clone.rs
-    SPEC_TESTS_NICHE_CLONE="$PWD/$out/niche-clone" \
-        CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
+    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
         "$server" thirdparty/vectors "$seed" "$random" "${full[@]}"
     [[ -n $spec_server ]] || release lake
 }
@@ -3068,7 +3067,25 @@ to_lean() {
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/$subdir/Types.lean" >"$lean/Types.normalized.lean"
     install_lean "$lean/Types.normalized.lean" "proofs/$subdir/Types.lean"
-    install_lean "$lean/$subdir/Funs.lean" "proofs/$subdir/Funs.lean"
+    # armv7's translation alone carries `IterMut`'s `Iterator` impl, which
+    # Lean refuses: its `next` is Aeneas's model, which returns a back
+    # function the trait's `next` lacks. Nothing reads the impl, as
+    # `HmacKey::new`'s loops call that model directly, so drop it, and fail
+    # if anything still names it, or if the filter drops more than the
+    # instance's dozen-odd lines, as when its closing brace moves.
+    # See UPSTREAM.md, "Aeneas emits `IterMut`'s `Iterator` impl".
+    awk '/^\/-- Trait implementation: \[core::slice::iter::\{impl core::iter::traits::iterator::Iterator<&.a mut T> for core::slice::iter::IterMut<.a, T>\}\]$/ { skip = 1 }
+        skip == 2 { skip = 0; if (!NF) { dropped++; next } }
+        !skip { print }
+        skip == 1 { dropped++ }
+        skip == 1 && /^}$/ { skip = 2 }
+        END { if (dropped > 20) { print "admin/prove: the IterMut filter dropped " dropped " lines" >"/dev/stderr"; exit 1 } }' \
+        "$lean/$subdir/Funs.lean" >"$lean/Funs.normalized.lean" || return 1
+    if grep -q 'IterMut\.Insts\.CoreIterTraitsIteratorIterator' "$lean/Funs.normalized.lean"; then
+        echo "admin/prove: proofs/$subdir/Funs.lean still names IterMut's Iterator impl" >&2
+        return 1
+    fi
+    install_lean "$lean/Funs.normalized.lean" "proofs/$subdir/Funs.lean"
 }
 
 # Translates `$out/<name>.llbc` into `$out/lean-<name>/<subdir>/`, a
@@ -3295,7 +3312,9 @@ translated() {
 # The SHA-1 and SHA-256 digest APIs start at their `Variant` and `Hash` impls,
 # below the function-pointer dispatch. They reach their streaming contexts,
 # padding, and dispatch down to the wrappers `Rind/Armv7/Sha1Entry.lean` and
-# `Sha256Entry.lean` give contracts.
+# `Sha256Entry.lean` give contracts. HMAC starts at `HmacKey` and `Hmac`,
+# below its own function-pointer dispatch, as every target's does, and with
+# `Digest::ct_equal`, which `verify` compares tags with.
 # Operations such as the NIST curves use assembly or Rust that this
 # translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
@@ -3350,6 +3369,10 @@ extract_armv7() {
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha256}' \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha1Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::LegacySha1}' \
+        --start-from 'crate::high::hmac::HmacKey::_' \
+        --start-from 'crate::high::hmac::Hmac::_' \
+        --start-from '{impl core::clone::Clone for crate::high::hmac::Hmac<_>}' \
+        --start-from crate::high::digest::Digest::ct_equal \
         --opaque crate::high::digest::Ops \
         --opaque crate::high::digest::Algorithm \
         --opaque crate::high::digest::Digest \
@@ -3677,6 +3700,24 @@ translates() {
     [[ ${#modules[@]} -eq 0 || " ${families[*]} " == *" $1 "* ]]
 }
 
+# Each checking wrapper `admin/parse-asm` emits on `arch`, as an `--include`:
+# its length assertions are translated, so a proof discharges the length
+# hypotheses of its `<name>_unchecked` routine's axiom, which, under
+# `--opaque crate::low`, stays opaque.
+checking_wrappers() {
+    local arch=$1 file name
+    for file in rind/src/low/"$arch"/*.rs; do
+        name=$(sed -nE 's/^unsafe fn ([A-Za-z0-9_]+)_unchecked\(.*/\1/p' "$file")
+        [[ -z $name ]] || printf '%s\n' --include "crate::low::$arch::$(basename "$file" .rs)::$name"
+    done
+}
+mapfile -t x86_64_checking < <(checking_wrappers x86_64)
+mapfile -t aarch64_checking < <(checking_wrappers aarch64)
+if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
+    echo "admin/prove: found no checking wrappers in rind/src/low" >&2
+    exit 1
+fi
+
 # The AVX2 compression model calls the translated arithmetic helpers.
 # Extract them separately so FunsExternal can import the compression model
 # without a cycle through the callers in X86_64/Funs.
@@ -3689,7 +3730,7 @@ translating extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::ch \
     --start-from crate::low::x86_64::sha256x8::maj
 
-translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
+translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
     --start-from crate::mid::sha3::shake128_keygen_row_noise \
     --start-from crate::mid::sha3::shake128_keygen_row_hash \
     --include crate::low::x86_64::sha512::sha512_compress_blocks \
@@ -3933,7 +3974,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_88 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_17 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_19
-translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[@]}" \
+translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[@]}" "${aarch64_checking[@]}" \
     --include crate::low::aarch64::mldsa \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --include crate::low::aarch64::sha512 \
@@ -4064,7 +4105,7 @@ translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
-translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" \
+translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[@]}" \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_compress_d4 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d5 \
@@ -4394,6 +4435,15 @@ sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
 # Keep the shared digest dispatch model's SHA-1 and SHA-256 paths and fail outside them.
 sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
+# HMAC over SHA-1 and SHA-256 is x86_64's proof with the target renamed, over
+# those two hashes' `HashSpec`s above. Its dispatch model and API proof keep
+# only the SHA-1 and SHA-256 statics, keys, and computations: armv7's
+# translation reaches no SHA-384 or SHA-512 `Hash` impl.
+sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' proofs/Rind/X86_64/Hmac.lean >proofs/Rind/Armv7/Hmac.lean
+for file in HmacDispatch HmacApi; do
+    sed '/^-- BEGIN other hashes$/,/^-- END other hashes$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean

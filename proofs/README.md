@@ -507,6 +507,15 @@ those inputs, in any worktree, restores in under a second.
   reuse. `admin/prove` derives its dispatch model from the x86_64 model whose
   Rust quotes it checks. `Rind/Armv7/Axioms.lean` checks the new theorems use
   only the existing SHA-256 assembly restatements beyond Lean's axioms.
+  HMAC over SHA-1 and SHA-256 composes both `Hash` impls' proofs: the
+  generated `Rind/Armv7/Hmac.lean`, `HmacDispatch.lean`, and `HmacApi.lean`
+  are x86_64's with the target renamed and with only the SHA-1 and SHA-256
+  statics, keys, and computations, as armv7's translation reaches no
+  SHA-384 or SHA-512 `Hash` impl. They cover `Key::new` with keys of any
+  length, `sign`, `verify`, `Context`'s updates and signing, and cloning the
+  streaming state under a `Context` on every armv7 CPU, and
+  `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1 and SHA-256
+  restatements above and, for `verify`, the constant-time compares'.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
@@ -1106,7 +1115,7 @@ two arrays it returns hold the hash values of `K₀ ⊕ ipad` and `K₀ ⊕ opad
 after one block. From these arrays and the translated Rust that builds the
 states, it proves that `HmacKey::with_key` keys HMAC as
 `HmacKey::new` does. `Rind/X86_64/Axioms.lean` pins the dependencies of the
-HMAC API theorems. Other targets get no joint pad states from
+HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 `low::generic::hmac_vg`. `admin/prove` writes their `VgHmac.lean` and
 `HmacDispatch.lean`.
 
@@ -2127,9 +2136,13 @@ model. The tag check rests on
 `Rind/Armv7/CtEqual.lean`, which `admin/prove` writes from x86_64's, and its
 restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, NEON's,
-and `bv_decide`'s. Adding armv7's entry to `benchmarks/verified.toml`, under
-its functional-correctness rubric, is
-[its own quest](/quest/m5/verified-armv7/aes-gcm-verified-toml.md).
+and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ✓ in
+`benchmarks/verified.toml`, whose rubric asks for functional correctness. The
+crypto extension's and NEON's AES and GHASH routines also have HOL Light
+proofs of secret-independent traces, but the Rust ports of aws-lc's
+constant-time AES and integer GHASH that CPUs without NEON run have no
+constant-time proof: `admin/ctgrind`'s no-NEON armv7 run checks them, and
+`admin/ct-vartime` scans the armv7 release build.
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
@@ -2224,7 +2237,8 @@ and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
   and `digest::Context` over SHA-1 and SHA-256;
 - `key_new_spec`, `sign_spec`, `verify_spec`, `context_with_key_spec`,
   `context_update_spec'`, `context_sign_spec` (`Rind/X86_64/HmacApi.lean`):
-  `hmac::Key`, `sign`, `verify`, and `Context`;
+  `hmac::Key`, `sign`, `verify`, and `Context`, also on armv7 over SHA-1 and
+  SHA-256 alone (its generated `Rind/Armv7/HmacApi.lean`);
 - `kdf.salt_extract_spec`, `kdf.prk_fill_spec`, `kdf.hkdf_fill`,
   `kdf.prk_new_fill` (`Rind/X86_64/Hkdf.lean`): HKDF's extract and expand,
   and expand from a PRK loaded from bytes;
@@ -2437,7 +2451,19 @@ into the `ComRep` and `SigShareRep` forms that `SigningPackage::new`,
 the randomness they draw. Ed25519-SHA512's `PublicKey::verify` is RFC 8032's
 verification, by which section 6.1 has this suite's signatures verified, on
 CPUs without AVX-512 IFMA or AVX-IFMA (`NoCurveIfma`, `NoAvxIfma`). On x86_64,
-the ristretto255 suite takes `MsmRuns`, and the Ed25519 suite also `MulAvx2`.
+the ristretto255 suite's signing and verification proofs take `MsmRuns`, and
+the Ed25519 suite's also `MulAvx2`.
+The wire decoders, `PublicKey::new`, `VssCommitment::new`,
+`Commitments::new`, and `SignatureShare::new`, are proven over
+`FrostGroup.lean`'s `DecodeLawful`, the part of `Lawful` that decoding needs,
+and `SigningShare::from_scalar` over `VssLawful`, which adds what Appendix
+C.2's `vss_verify` needs, so none of them takes a hashing hypothesis
+(`Sha256Blocks`, `RunsSha512`). The decoders take `Runs`, ristretto255's also
+that the entry is held, and on x86_64 Ed25519's also `MulAvx2`, since its
+decoder checks a point's order by multiplying it; on x86_64 `from_scalar`
+also takes `MsmRuns` for ristretto255 and Ed25519, whose VSS check sums the
+commitment's terms. Dropping a premise is a statement about the proof, not a
+run on a CPU without those extensions.
 [RFC 9591](https://www.rfc-editor.org/rfc/rfc9591)
 
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
@@ -2748,10 +2774,12 @@ times 2^-16), `mlkem_mulcache_compute_spec`, `mlkem_basemul_k2_spec`,
 most eight products stay below 2^30), `mlkem_tobytes_spec` (`ByteEncode_12`),
 and `mlkem_rej_uniform_vartime_spec`, which keeps the candidates s2n-bignum's
 routine keeps (`rejOut`). The loops are counted rather than zipped or
-chunked, which Aeneas's translation takes; the counted NTT and inverse NTT
-cost about 6% in decapsulation, which
-[mlkem-portable-ntt-speed](/quest/m4/verified/mlkem-portable-ntt-speed.md)
-wins back.
+chunked, which Aeneas's translation takes. Each NTT layer runs its blocks a
+chunk at a time and each block's butterflies a tile at a time, so LLVM
+vectorizes it within blocks, which made decapsulation faster than the zipped
+loops did on x86_64, without AVX2 and on the portable backend (armv7 is
+unmeasured); the layer proofs hold for any chunk of whole blocks (a multiple of
+twice the block's half) dividing 256 and any tile dividing the block's half.
 
 `Rind/<Arch>/MlKemLayout.lean` gives both targets' routines one set of names:
 `Simd`, what the CPU needs (on x86_64 that the AVX2 check returns, with AVX2
@@ -4606,7 +4634,14 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   of `u8`, `i16`, `i32`, or `u64` as its words are 8, 16, 32, or 64 bits
   wide, and `read (memory :> bytes (p,k))` the number `k` bytes of a `u8`
   array encode, or of a wider array its words, least significant first. A read of a slice must be of all of it, its length the variable
-  the block passes the slice's `len()` in. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
+  the block passes the slice's `len()` in, or another slice's: a read of
+  `p` at `q`'s length reads all of `p` under the hypothesis
+  `p.val.length = q.val.length`, and a range `(p,c * val k)`, `k` `q`'s
+  length, lies inside `p` under `c * q.val.length ≤ p.val.length`, only in
+  a checking wrapper's `<name>_unchecked` routine, below, whose wrapper
+  asserts those lengths, so a proof about the wrapper discharges them; they
+  come first among the axiom's hypotheses, each once. Any other wrapper's
+  block reads each slice at its own length. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
   wrapper's result, which must return the block's `rax` output `ret`
   through one of `RESULTS`' expressions (`ret`, `ret as usize`, `ret == 0`,
   `ret > 0`): `w` is `word n`, `word (bitval b)`, or a `COND` of them, and
@@ -4646,7 +4681,9 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `ed25519_decode n` under `ed25519_validencode n`, translates only in that
   context. An unlisted constant or term shape fails the run.
 - **Binding.** The generator reads the wrapper from the Rust: an
-  `#[inline(never)]` function whose body is one `asm!` block, and for a
+  `#[inline(never)]` function, `pub(crate)`, or for a routine whose slices'
+  lengths are related the private `unsafe fn <name>_unchecked` its checking
+  wrapper calls, whose body is one `asm!` block, and for a
   result, `let ret: u64;` before it and one of `RESULTS` after it, passing
   each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr` of an
   array or slice, or of the field `.0` of a struct around an array, a
@@ -4660,12 +4697,19 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   assigned to the result. It recognizes conversions to `u8` or `usize`
   and comparisons of the word to zero. It also recognizes the compare
   wrappers' minimum length and the two little-endian limbs of a
-  `u128::from_ne_bytes` operand. Leading assertions about slice lengths
-  become hypotheses of the opaque AArch64 wrapper until the checking
-  wrappers are translated.
+  `u128::from_ne_bytes` operand.
   A variable bound in two roles (entry, stack pointer, return address,
   argument, table, or value) fails, as does a second read of RIP or RSP, and
   anything else.
+  A checking wrapper, which `admin/parse-asm` emits around every routine
+  whose Rust asserts its slices' lengths, holds only those assertions and
+  the call; `admin/prove` `--include`s it, so Aeneas translates the
+  assertions, and leaves `<name>_unchecked` opaque. Each hand axiom about
+  such a routine is about `<name>_unchecked`, and the theorem about the
+  wrapper, under its old name, is proven from it through the assertions;
+  `bignum_modadd_short` on each target checks a too-short slice fails the
+  translated wrapper, as `wrappers_refuse_mismatched_slices` checks it
+  panics in Rust.
 - **Frame.** Each memory range the frame lets change must be the `&mut`
   argument's or below the stack pointer, where `asm!` without `nostack` may
   write. Each register it lets change must be one the block declares as an
@@ -4743,6 +4787,20 @@ second, run a handful of each set's ACVP vectors, and a few random cases
 whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` in
 `admin/spec-tests/src/main.rs` lists run on no random inputs; the driver's
 table prints what each ran.
+
+The `core` section, in the `rest` group, tests the standard-library models
+the translations call, `Rind/Core.lean`'s and `Rind/CoreLittleEndian.lean`'s,
+against a Rust oracle in `admin/spec-tests/src/core_models.rs`, which the
+release profile builds with `overflow-checks = true` so that a model's panic
+must match Rust's, on fixed and random inputs; it needs no Charon toolchain.
+`admin/spec-tests/check-core-models coverage` fails unless the oracle
+registers every executable model, and exempts by name those with no behaviour
+to compare (`NON_EXECUTABLE`), such as type aliases and the `Clone` of
+`NonZeroU32Inner`, an alias of `Std.U32`. On every push, `admin/prove lean`
+runs its `endianness` check, which keeps native-endian models (`_ne_bytes`,
+`to_be`, and the like) in `Rind.CoreLittleEndian`, out of the Portable and
+MCU targets' imports, and refuses a standard-library model defined in a
+target's `FunsExternal.lean`, outside `Rind.Core`.
 
 A spec Lean cannot run fast enough, or at all, runs through an executable
 twin in `Rind/SpecTest/`, proven equal to it on the inputs the proofs pass

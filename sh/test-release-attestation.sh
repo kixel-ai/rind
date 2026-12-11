@@ -17,8 +17,18 @@ attest_workflow="$scripts/../.github/workflows/crate-attest.yml"
 cd "$FIXTURE"
 mkdir sh bin registry packaged
 cp "$scripts"/{release,cargo-publish,crate-subject,crate-provenance,provenance,attest-existing-crate}.sh sh/
+# git-only is a crates.io package to Cargo that release-plz only tags, and
+# tag-only one Cargo itself keeps off the registry.
+cat >.release-plz.toml <<'TOML'
+[workspace]
+release_always = false
+
+[[package]]
+name = "git-only"
+git_only = true
+TOML
 git init -q --template=
-git add sh
+git add sh .release-plz.toml
 git -c user.name=Test -c user.email=test@example.com commit -qm 'Release base' --no-gpg-sign
 export BEFORE
 BEFORE=$(git rev-parse HEAD)
@@ -46,7 +56,9 @@ archive() {
     digest=$(sha256sum <"registry/$name-1.0.0.crate")
     jq -nc --arg name "$name" --arg cksum "${digest%% *}" '{$name, vers: "1.0.0", $cksum}' >"registry/$name"
 }
-for name in clean manual later-failure indexed-late wrong-digest missing substituted no-package; do archive "$name" false; done
+for name in clean manual later-failure indexed-late wrong-digest missing substituted no-package path bypass; do
+    archive "$name" false
+done
 archive dirty true
 printf 'different bytes\n' >>registry/wrong-digest-1.0.0.crate
 rm registry/missing
@@ -62,8 +74,8 @@ set -euo pipefail
 [[ "${GITHUB_TOKEN:-synthetic-app}" == synthetic-app && ! -v CARGO_REGISTRY_TOKEN && ! -v ACTIONS_ID_TOKEN_REQUEST_TOKEN ]]
 case "$1" in
     metadata)
-        jq -nc '{packages: [("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty","substituted","no-package","no-archive","side") |
-            {name: ., version: "1.0.0", publish: null}]}'
+        jq -nc '{packages: ([("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty","substituted","no-package","no-archive","side","path","bypass","git-only") |
+            {name: ., version: "1.0.0", publish: null}] + [{name: "tag-only", version: "1.0.0", publish: []}])}'
         ;;
     package | publish)
         command=$1
@@ -106,13 +118,21 @@ cat >bin/release-plz <<'SCRIPT'
 set -euo pipefail
 [[ "$2" == --git-token && "$3" == synthetic-app ]]
 [[ "$1" != release-pr ]] || exit 0
-[[ "$(git rev-parse HEAD)" == "$RELEASE_COMMIT" ]] || exit 0
+[[ "$4" == --output && "$5" == json && $# == 5 ]]
+# release-plz's report: every package it tagged, crates.io or Git-only. It
+# prints nothing when it fails.
+released=()
+report() {
+    jq -nc '{releases: [$ARGS.positional[] | {package_name: ., prs: [], tag: "\(.)-v1.0.0", version: "1.0.0"}]}' \
+        --args "${released[@]}"
+}
+if [[ "$(git rev-parse HEAD)" != "$RELEASE_COMMIT" ]]; then report; exit 0; fi
 cargo_publish() {
     "$CARGO" publish --color always --manifest-path Cargo.toml --package "$@"
 }
 publish_package() {
     local name=$1 status=0
-    cargo_publish "$name" 2>"$FIXTURE/cargo-publish.log" || status=$?
+    cargo_publish "$@" 2>"$FIXTURE/cargo-publish.log" || status=$?
     cat "$FIXTURE/cargo-publish.log" >&2
     if ((status == 101)) &&
         grep -Fq 'crate version `1.0.0` is already uploaded' "$FIXTURE/cargo-publish.log"; then
@@ -122,10 +142,40 @@ publish_package() {
     # release-plz inspects stderr in addition to checking Cargo's exit code.
     if grep -q 'error:' "$FIXTURE/cargo-publish.log"; then return 101; fi
     grep -q Uploading "$FIXTURE/cargo-publish.log"
-    echo "$name" >>"$FIXTURE/tagged"
+    tag "$name"
+}
+tag() {
+    echo "$1" >>"$FIXTURE/tagged"
+    released+=("$1")
 }
 case "$ATTEMPT" in
     noop) ;;
+    # A release-plz that ignores CARGO and runs Cargo from PATH.
+    path) CARGO=cargo publish_package path ;;
+    # One that runs Cargo by an absolute path, past both wrappers.
+    bypass)
+        publish_package clean
+        CARGO="$FIXTURE/bin/cargo" publish_package bypass --registry crates-io
+        ;;
+    git-only)
+        publish_package clean
+        tag git-only
+        tag tag-only
+        ;;
+    no-report)
+        publish_package clean
+        exit 0
+        ;;
+    bad-report)
+        publish_package clean
+        echo 'Published clean'
+        report
+        exit 0
+        ;;
+    stranger)
+        publish_package clean
+        tag stranger
+        ;;
     partial)
         cargo_publish manual --dry-run
         publish_package clean
@@ -137,6 +187,7 @@ case "$ATTEMPT" in
         ;;
     *) publish_package "$ATTEMPT" ;;
 esac
+report
 SCRIPT
 cat >bin/curl <<'SCRIPT'
 #!/usr/bin/env bash
@@ -228,7 +279,8 @@ simulate_release() {
         printf '%s\n' "$CRATE_SUBJECTS"/*.crate >"$FIXTURE/signer-input"
         attest_status=${SIGNER_EXIT:-0}
     fi
-    run_step 'Fail on missing crate attestations' || missing_status=$?
+    run_step 'Fail on missing crate attestations' >"$FIXTURE/fail-step.log" || missing_status=$?
+    echo "$missing_status" >"$FIXTURE/missing-status"
     ((publish_status == 0)) || return "$publish_status"
     ((attest_status == 0)) || return "$attest_status"
     return "$missing_status"
@@ -238,6 +290,13 @@ status=0
 ATTEMPT=partial simulate_release 2>partial.log || status=$?
 [[ "$status" == 101 ]]
 grep -Fq 'registry rejected a later publish' partial.log
+# release-plz reports nothing after failing, so the job also fails on the
+# uploads it cannot reconcile, after attesting the verified subject.
+[[ "$(cat missing-status)" == 1 ]]
+grep -Fq "release-plz release failed at $RELEASE_COMMIT" fail-step.log
+grep -Fxq '  later-failure@1.0.0' fail-step.log
+# clean's archive is staged and attested, so it is not listed to check.
+if grep -Fxq '  clean@1.0.0' fail-step.log; then exit 1; fi
 [[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
 [[ "$(cat cargo-success)" == clean ]]
 if grep -qx completed=true "$GITHUB_OUTPUT"; then exit 1; fi
@@ -279,7 +338,57 @@ ATTEMPT=mixed simulate_release >mixed.log 2>&1 || status=$?
 [[ "$status" == 1 && "$(cat tagged)" == $'clean\nwrong-digest' ]]
 [[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
 grep -qx completed=true "$GITHUB_OUTPUT"
-grep -Fq 'lack verified attestation subjects' mixed.log
+grep -Fq 'lack verified attestation subjects' fail-step.log
+
+# release-plz's report is reconciled against the staged archives. The
+# controls pass: Cargo run from PATH still reaches the wrapper, and Git-only
+# releases need no crates.io archive. Every other run attests the verified
+# clean crate and then fails.
+for attempt in path git-only bypass no-report bad-report stranger; do
+    rm -r -- "$RUNNER_TEMP"
+    rm -f -- signer-input tagged cargo-success
+    status=0
+    ATTEMPT="$attempt" simulate_release 2>"$attempt.log" || status=$?
+    grep -qx completed=true "$GITHUB_OUTPUT"
+    case "$attempt" in
+        path)
+            [[ "$status" == 0 && "$(cat signer-input)" == "$CRATE_SUBJECTS/path-1.0.0.crate" ]]
+            cmp registry/path-1.0.0.crate "$CRATE_SUBJECTS/path-1.0.0.crate"
+            ;;
+        git-only)
+            [[ "$status" == 0 && "$(cat tagged)" == $'clean\ngit-only\ntag-only' ]]
+            [[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+            ;;
+        *)
+            [[ "$status" == 1 && "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+            grep -Fq 'lack verified attestation subjects' "$FIXTURE/fail-step.log"
+            ;;
+    esac
+    case "$attempt" in
+        path | git-only)
+            [[ -z "$(find "$CRATE_SUBJECTS" -name '.missing.*')" ]]
+            ;;
+        bypass)
+            # The upload happened without the wrapper, so only the report
+            # reveals it.
+            [[ "$(cat cargo-success)" == $'clean\nbypass' && ! -e "$CRATE_SUBJECTS/bypass-1.0.0.crate" ]]
+            grep -Fq "release-plz reported publishing bypass@1.0.0 at $RELEASE_COMMIT, but sh/cargo-publish.sh staged no verified archive" fail-step.log
+            ;;
+        no-report | bad-report) grep -Fq 'gave no parseable --output json report' fail-step.log ;;
+        stranger) grep -Fq 'reported releasing stranger@1.0.0' fail-step.log ;;
+    esac
+done
+
+# A .release-plz.toml that does not parse leaves the Git-only set unknown,
+# so the release cannot be reconciled rather than reading as no overrides.
+rm -r -- "$RUNNER_TEMP"
+rm -f -- signer-input
+echo 'not toml [' >.release-plz.toml
+status=0
+ATTEMPT=clean simulate_release 2>bad-config.log || status=$?
+git checkout --quiet -- .release-plz.toml
+[[ "$status" == 1 && "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+grep -Fq "could not list the crates.io packages of $RELEASE_COMMIT" fail-step.log
 
 # Cargo can exit 0 before the index shows the upload. The publisher polls
 # the index for a bounded time instead of leaving the crate unattested.

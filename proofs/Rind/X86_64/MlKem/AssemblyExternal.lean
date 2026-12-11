@@ -69,7 +69,7 @@ opaque low.x86_64.mlkem_compress.mlkem_compress_d11
 elaborate: `admin/prove` checks its text is s2n-bignum's. -/
 opaque low.x86_64.mlkem.MLKEM_REJ_UNIFORM_TABLE : Result (Array I8 4096#usize)
 
-opaque low.x86_64.mlkem_rej_uniform_vartime.mlkem_rej_uniform_vartime
+opaque low.x86_64.mlkem_rej_uniform_vartime.mlkem_rej_uniform_vartime_unchecked
   : low.generic.mlkem.MlkemPoly → Slice Std.U8 → Array I8 4096#usize →
     Result (Std.U64 × low.generic.mlkem.MlkemPoly)
 

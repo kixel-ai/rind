@@ -26,4 +26,4 @@ Implementation:
 ## Related
 
 - [x86_64 fused single-reduction short-message AES-GCM](/quest/m2/speed/x86-aes-gcm-short-fused.md) - may also drop `AvxKernel` from `GhashTable::VaesAvx2`
-- [Lift and prove drop-time zeroization for every secret key type](/quest/m4/verified/elf-lifting/drop-zeroing-all.md) - lifts `aead::Key` drop glue over `GhashTable`
+- [Lift and prove drop-time zeroization for every secret key type](/quest/m4/tcb/elf-lifting/drop-zeroing-all.md) - lifts `aead::Key` drop glue over `GhashTable`

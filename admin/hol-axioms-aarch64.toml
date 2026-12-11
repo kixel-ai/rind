@@ -273,26 +273,26 @@ file = "arm/proofs/bignum_lt.ml"
 theorem = "BIGNUM_LT_CORRECT"
 
 [[axiom]]
-name = "bignum_mux_spec_generated"
-wrapper = "rind::low::aarch64::bignum_mux::bignum_mux"
+name = "bignum_mux_unchecked_spec_generated"
+wrapper = "rind::low::aarch64::bignum_mux::bignum_mux_unchecked"
 file = "arm/proofs/bignum_mux.ml"
 theorem = "BIGNUM_MUX_CORRECT"
 
 [[axiom]]
-name = "bignum_modadd_spec_generated"
-wrapper = "rind::low::aarch64::bignum_modadd::bignum_modadd"
+name = "bignum_modadd_unchecked_spec_generated"
+wrapper = "rind::low::aarch64::bignum_modadd::bignum_modadd_unchecked"
 file = "arm/proofs/bignum_modadd.ml"
 theorem = "BIGNUM_MODADD_CORRECT"
 
 [[axiom]]
-name = "bignum_modsub_spec_generated"
-wrapper = "rind::low::aarch64::bignum_modsub::bignum_modsub"
+name = "bignum_modsub_unchecked_spec_generated"
+wrapper = "rind::low::aarch64::bignum_modsub::bignum_modsub_unchecked"
 file = "arm/proofs/bignum_modsub.ml"
 theorem = "BIGNUM_MODSUB_CORRECT"
 
 [[axiom]]
-name = "bignum_modinv_spec_generated"
-wrapper = "rind::low::aarch64::bignum_modinv::bignum_modinv"
+name = "bignum_modinv_unchecked_spec_generated"
+wrapper = "rind::low::aarch64::bignum_modinv::bignum_modinv_unchecked"
 file = "arm/proofs/bignum_modinv.ml"
 theorem = "BIGNUM_MODINV_CORRECT"
 
@@ -340,14 +340,14 @@ lean = "({0} % 2 = 1)"
 why = "a natural number is odd exactly when its remainder modulo two is one"
 
 [[axiom]]
-name = "bignum_montmul_spec_generated"
-wrapper = "rind::low::aarch64::bignum_montmul::bignum_montmul"
+name = "bignum_montmul_unchecked_spec_generated"
+wrapper = "rind::low::aarch64::bignum_montmul::bignum_montmul_unchecked"
 file = "arm/proofs/bignum_montmul.ml"
 theorem = "BIGNUM_MONTMUL_CORRECT"
 
 [[axiom]]
-name = "bignum_demont_spec_generated"
-wrapper = "rind::low::aarch64::bignum_demont::bignum_demont"
+name = "bignum_demont_unchecked_spec_generated"
+wrapper = "rind::low::aarch64::bignum_demont::bignum_demont_unchecked"
 file = "arm/proofs/bignum_demont.ml"
 theorem = "BIGNUM_DEMONT_CORRECT"
 

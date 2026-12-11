@@ -13,8 +13,8 @@
 //! Coefficient arithmetic wraps: the bounds rule out overflow, and a debug
 //! build's overflow check would branch on secret values. Loops are counted,
 //! not zipped or chunked: the proof is about Aeneas's translation, which takes
-//! no iterator adapter. The counted NTT and inverse NTT cost about 6% in
-//! decapsulation; `quest/m4/verified/mlkem-portable-ntt-speed.md` wins it back.
+//! no iterator adapter. The NTT's layers group their counted loops so that
+//! LLVM vectorizes them as well as it did the zipped ones (see `ntt_layer`).
 
 use super::mlkem::{MlkemMulCache, MlkemPoly};
 
@@ -54,59 +54,100 @@ fn barrett_reduce(a: i16) -> i16 {
     a.wrapping_sub((t as i16).wrapping_mul(Q))
 }
 
-/// Forward number-theoretic transform from ML-KEM, in natural order.
+/// One forward layer of the NTT: the butterflies of each block of `2 * len`
+/// coefficients, from root index `k`, `chunk` coefficients at a time and
+/// within a block `tile` butterflies at a time.
+///
+/// The NTT calls it with constants, which LLVM unrolls into straight-line code
+/// it then vectorizes. `chunk` keeps the outer loop below the 16 iterations
+/// at which LLVM's loop vectorizer would vectorize across blocks, which
+/// gathers and scatters each coefficient, and `tile` keeps a long block's
+/// butterflies in runs it vectorizes well.
+#[inline(always)]
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "len is a power of two at most 128 and start a multiple of 2 * len below 256, so j + len < start + 2 * len <= 256, and k counts the 127 blocks of all levels from 1, ending at 127 < ZETAS.len()"
+    reason = "len and tile are powers of two with tile <= len <= 128, and chunk a multiple of 2 * len dividing 256, so every block lies in [0, 256), j + len < start + 2 * len <= 256, and k counts the 128 / len blocks from k, ending at most at 128 = ZETAS.len()"
 )]
-pub(crate) fn mlkem_ntt(r: &mut MlkemPoly) {
-    let mut k = 1;
-    let mut len = 128;
-    while len >= 2 {
-        let mut start = 0;
-        while start < 256 {
+fn ntt_layer(r: &mut MlkemPoly, k: usize, len: usize, chunk: usize, tile: usize) {
+    let mut k = k;
+    let mut c = 0;
+    while c < 256 {
+        let mut start = c;
+        while start < c + chunk {
             let zeta = ZETAS[k];
             k += 1;
-            for j in start..start + len {
-                let t = fqmul(r.0[j + len], zeta);
-                r.0[j + len] = r.0[j].wrapping_sub(t);
-                r.0[j] = r.0[j].wrapping_add(t);
+            let mut j0 = start;
+            while j0 < start + len {
+                for j in j0..j0 + tile {
+                    let t = fqmul(r.0[j + len], zeta);
+                    r.0[j + len] = r.0[j].wrapping_sub(t);
+                    r.0[j] = r.0[j].wrapping_add(t);
+                }
+                j0 += tile;
             }
             start += 2 * len;
         }
-        len >>= 1;
+        c += chunk;
+    }
+}
+
+/// Forward number-theoretic transform from ML-KEM, in natural order: seven
+/// layers, each `chunk` and `tile` measured fastest on x86_64 without AVX2.
+pub(crate) fn mlkem_ntt(r: &mut MlkemPoly) {
+    ntt_layer(r, 1, 128, 256, 16);
+    ntt_layer(r, 2, 64, 128, 16);
+    ntt_layer(r, 4, 32, 64, 16);
+    ntt_layer(r, 8, 16, 32, 16);
+    ntt_layer(r, 16, 8, 32, 8);
+    ntt_layer(r, 32, 4, 32, 4);
+    ntt_layer(r, 64, 2, 32, 2);
+}
+
+/// One inverse layer of the NTT, as `ntt_layer`, from root index `k` down.
+#[inline(always)]
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "blocks and tiles as ntt_layer; k starts with 128 / len <= k < 128 = ZETAS.len() and counts the 128 / len blocks down, so every lookup is in bounds and k ends at least at 0"
+)]
+fn intt_layer(r: &mut MlkemPoly, k: usize, len: usize, chunk: usize, tile: usize) {
+    let mut k = k;
+    let mut c = 0;
+    while c < 256 {
+        let mut start = c;
+        while start < c + chunk {
+            let zeta = ZETAS[k];
+            k -= 1;
+            let mut j0 = start;
+            while j0 < start + len {
+                for j in j0..j0 + tile {
+                    let t = r.0[j];
+                    r.0[j] = barrett_reduce(t.wrapping_add(r.0[j + len]));
+                    r.0[j + len] = fqmul(r.0[j + len].wrapping_sub(t), zeta);
+                }
+                j0 += tile;
+            }
+            start += 2 * len;
+        }
+        c += chunk;
     }
 }
 
 /// Inverse number-theoretic transform from ML-KEM, in natural order, mapping
-/// the result into the Montgomery domain.
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "len is a power of two at most 128 and start a multiple of 2 * len below 256, so j + len < start + 2 * len <= 256, and k counts the 127 blocks of all levels down from 127, ending at 1"
-)]
+/// the result into the Montgomery domain: seven layers, as `mlkem_ntt`.
 pub(crate) fn mlkem_intt(r: &mut MlkemPoly) {
     const F: i16 = 1441; // 2^32 / 128 mod q
     for x in r.0.iter_mut() {
         *x = fqmul(*x, F);
     }
-    let mut k = 127;
-    let mut len = 2;
-    while len <= 128 {
-        let mut start = 0;
-        while start < 256 {
-            let zeta = ZETAS[k];
-            k -= 1;
-            for j in start..start + len {
-                let t = r.0[j];
-                r.0[j] = barrett_reduce(t.wrapping_add(r.0[j + len]));
-                r.0[j + len] = fqmul(r.0[j + len].wrapping_sub(t), zeta);
-            }
-            start += 2 * len;
-        }
-        len <<= 1;
-    }
+    intt_layer(r, 127, 2, 32, 2);
+    intt_layer(r, 63, 4, 32, 4);
+    intt_layer(r, 31, 8, 32, 8);
+    intt_layer(r, 15, 16, 32, 16);
+    intt_layer(r, 7, 32, 64, 16);
+    intt_layer(r, 3, 64, 128, 16);
+    intt_layer(r, 1, 128, 256, 16);
 }
 
 /// Precompute the mulcache data for a polynomial in the NTT domain.
