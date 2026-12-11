@@ -1084,15 +1084,6 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 
 A cold `cargo build --release` of a minimal binary per library (AES-128-GCM, SHA-256, ECDSA P-256, and X25519) and of a rustls client per provider, by `admin/build-cost`: the median of three builds with an empty target directory and a warm download cache, their CPU time, the stripped binary's size, the build tools it needs beyond rustc and a linker, and the crates it compiles. The system OpenSSL build leaves the library itself out of its size; the vendored build is the static figure. verified-garbage has no P-256 key generation, so its binary imports a random scalar instead, and no rustls provider, so it has no rustls build.
 
-### rind's own bytes
-
-What rind and rind-rustls add to the rind and rustls + rind-rustls programs, by `admin/binary-size` in the weekly `bench` workflow's [run](https://github.com/kixel-ai/rind/actions/runs/46185734689) of 2026-11-28 at [`e2049e9d`](https://github.com/kixel-ai/rind/commit/e2049e9de229f3d696e6ae2f8a4d2a6bb7c3ef6b), with rustc 1.98.1 (48a229cea 2026-09-01) for x86_64-unknown-linux-gnu: the bytes of their functions and tables the linker kept, in a release build with one codegen unit. A pull request's check reports its change to them.
-
-| Build | rind's bytes |
-|---|---:|
-| rind | 969,240 |
-| rustls + rind-rustls | 3,926,292 |
-
 ### `kixtop`
 
 Measured 2026-12-07 at [`f5a6f478`](https://github.com/kixel-ai/rind/commit/f5a6f47848a47f9492b63955ccf16ba648b544e8), with rustc 1.98.1 (48a229cea 2026-09-01), clang version 21.1.8, and 4 jobs.
@@ -1705,7 +1696,7 @@ build cost; this needs systemd and
 passwordless sudo there.
 It skips any other host that is still busy, and writes their results and the hosts' details as JSON under
 `.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly
-`bench` run's results and binary sizes, and `admin/bench-report render --from DIR` copies a
+`bench` run's results, and `admin/bench-report render --from DIR` copies a
 collection's measured hosts into `benchmarks/data/` and writes
 `BENCHMARKS.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).
 It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.
