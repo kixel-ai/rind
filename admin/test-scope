@@ -27,9 +27,10 @@
 # whose families the diff touches none of, for sh/select.sh to leave out: by
 # the scoping `args` applies, so nothing when any changed path under rind/ is
 # not Rust source. A crate's families are those of the [modules] the rind
-# paths its Rust files name, or every family for one the map's `broad` lists,
-# so a crate that starts calling another family is tested for it. It first
-# fails unless [modules] lists every name rind exports and the crates name.
+# paths its Rust files name, so a crate that starts calling another family is
+# tested for it; every family for one the map's `broad` lists, one renaming
+# rind, or one naming a path [modules] lacks. It first fails unless [modules]
+# lists every name rind exports.
 #
 # `check` fails unless the map covers every test and file, and sh/select.sh
 # selects the crates SELECTIONS expects: every test under
@@ -283,14 +284,16 @@ def public_paths(families):
 
 
 def workspace():
-    """Each workspace crate's directory, by name, and the names of those depending on rind."""
+    """Each workspace crate's directory, by name, the names of those depending
+    on rind, and of those among them that rename it, whose paths RIND_PATH
+    cannot follow."""
     metadata = json.loads(subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
         cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True,
     ).stdout)
     dirs = {p["name"]: pathlib.Path(p["manifest_path"]).parent.relative_to(ROOT) for p in metadata["packages"]}
-    dependents = {p["name"] for p in metadata["packages"] if any(d["name"] == "rind" and d.get("path") for d in p["dependencies"])}
-    return dirs, dependents
+    edges = [(p["name"], d) for p in metadata["packages"] for d in p["dependencies"] if d["name"] == "rind" and d.get("path")]
+    return dirs, {name for name, _ in edges}, {name for name, d in edges if d.get("rename")}
 
 
 def load_reach(families):
@@ -315,12 +318,12 @@ def load_reach(families):
     for name, lower in sorted(paths.items()):
         if name in modules and WILDCARD not in modules[name] and (lost := lower - set(modules[name])):
             errors.append(f"[modules] '{name}' re-exports code of {sorted(lost)}, which it does not list")
-    dirs, dependents = workspace()
+    dirs, dependents, renamed = workspace()
     for name in sorted(set(broad) - dependents):
         errors.append(f"broad names {name}, which is no workspace crate depending on rind")
     nested = {d for d in dirs.values() if d != pathlib.Path(".")}
-    reach = {name: {WILDCARD} for name in dependents & set(broad)}
-    for name in sorted(dependents - set(broad)):
+    reach = {name: {WILDCARD} for name in dependents & (set(broad) | renamed)}
+    for name in sorted(dependents - set(reach)):
         crate = dirs[name]
         files = git("ls-files", "--cached", "--others", "--exclude-standard", "--", f"{crate}/*.rs").splitlines()
         derived = set()
@@ -336,12 +339,16 @@ def load_reach(families):
             for used in rind_names(text):
                 if used in modules:
                     derived |= set(modules[used])
-                elif used == WILDCARD:
-                    derived.add(WILDCARD)
                 # A file naming another crate `rind`, as rind-signature's
                 # tests do rind_signature's modules, names its paths too.
-                elif not ALIASES_RIND.search(text):
-                    errors.append(f"{file} names rind::{used}, which [modules] does not list")
+                elif used != WILDCARD and ALIASES_RIND.search(text):
+                    continue
+                # rind exports nothing else [modules] lacks, so this is
+                # `rind` aliased, or text such as a comment naming
+                # `rind::low`: test the crate on every change rather than
+                # fail some later diff to rind/ over a file it never touched.
+                else:
+                    derived.add(WILDCARD)
         reach[name] = {WILDCARD} if WILDCARD in derived else derived
     if errors:
         sys.exit("\n".join(f"error: {MAP.name}: {e}" for e in errors))
