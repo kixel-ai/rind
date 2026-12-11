@@ -19,8 +19,9 @@ joins m2 (rejected: the bets and speedups in m3; only the rind 0.4 work in
 m2). The API, website, and trust epics have finished; remaining epics are
 [adoption](/quest/m2/adoption/README.md), [bench](/quest/m2/bench/README.md),
 [confidence](/quest/m2/confidence/README.md),
-[repo-layout](/quest/m2/repo-layout/README.md),
 [rustcrypto](/quest/m2/rustcrypto/README.md),
 [speed](/quest/m2/speed/README.md), and
 [verified-garbage](/quest/m2/verified-garbage/README.md). Each epic's Plan
 records what the audit considered and left out.
+
+Planned 2026-12-11 (maintainer, `/quest-plan`): [repo-layout](/quest/m2/repo-layout/README.md) reorganizes the workspace crate directories, tooling scripts, documentation, and `thirdparty/` layout around `m0/dev-speed` and `m0/quest-task-cache`.
