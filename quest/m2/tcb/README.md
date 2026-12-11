@@ -6,4 +6,4 @@ Shrink rind's proof trusted computing base past hot-tier functional correctness:
 
 ## Plan
 
-Split out of [m4/verified](/quest/m2/verified/README.md) on 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ keep deeper TCB hardening in its own sibling m4 epic so [correctness-announcement](/quest/m2/correctness-announcement.md) gates on hot-tier proof completeness and vendored VG proofs rather than multi-`[XL]` TCB research (rejected: keeping all TCB epics inside `m4/verified/`).
+Split out of [verified](/quest/m2/verified/README.md) on 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ keep deeper TCB hardening in its own sibling epic (originally `m4/tcb`, moved to `m2/tcb` on 2026-12-11) so [correctness-announcement](/quest/m2/correctness-announcement.md) gates on hot-tier proof completeness and vendored VG proofs rather than multi-`[XL]` TCB research (rejected: keeping all TCB epics inside `verified/`).

@@ -6,7 +6,7 @@ Every upstream rind copies, ports, depends on, tests against, or takes design fr
 
 ## Plan
 
-Planned with the maintainer on 2026-11-13: ✅ recurring, every 2 weeks by date (rejected: one run per milestone, first picked, which would stall since m2 and m3 hold outside waits that may never clear; once before each minor release; monthly; quarterly), ✅ in m2 (rejected: m0), ✅ never ends (rejected: at rind 1.0).
+Planned with the maintainer on 2026-11-13: ✅ recurring, every 2 weeks by date (rejected: one run per milestone, first picked, which would stall since m2 and m3 hold outside waits that may never clear; once before each minor release; monthly; quarterly), ✅ in m2 (rejected: m0), ✅ never ends (rejected: at rind 1.0). Moved to `m1` on 2026-12-11 beside the other scheduled recurring audits so vendored-code security advisories stay ahead of long proof queues while its `Scheduled` date keeps it from competing with ready proofs between runs.
 
 - Recurring. The PR that finishes this run re-creates this file at the same path for the next run, with a `Scheduled` date 14 days after this run's PR was opened, so the date alone gates it. Before re-creating it, remove its path from every `Required` that links it, or those quests never clear. The next run keeps this Goal and these decisions, and its Plan replaces this run's baseline and findings with its own: the pins it left, what it took, and what to check first.
 - Scope (maintainer, 2026-11-13): ✅ copied and ported code, crate dependencies, test vector sources, and projects rind takes design from. ALGORITHMS.md's Sources table and LICENSE say what most of them supply.

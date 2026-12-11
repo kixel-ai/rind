@@ -4033,7 +4033,8 @@ these quests prove its code, whose proofs then run on this translation:
 
 - ML-KEM: the construction over the arithmetic, which `Rind/X86_64/MlKemPortable*.lean`
   prove on x86_64's translation. [ARMv7's ML-KEM-768](/quest/m3/verified-armv7/mlkem768.md)
-  composes it for armv7, and no quest yet composes it for the portable backend;
+  composes it for armv7, and [portable ML-KEM](/quest/m3/verified/mlkem-portable.md)
+  composes it for the portable backend;
 - ChaCha20-Poly1305:
   [Graviola's Poly1305 and the separate-pass glue](/quest/m3/verified/chacha20-poly1305-portable.md).
   On x86_64 the glue is `Rind/X86_64/ChaCha20Poly1305Separate.lean`: ChaCha20

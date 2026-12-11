@@ -23,7 +23,7 @@ Three coverage children joined on 2026-11-12, with the maintainer, from the nigh
 
 Two constant-time children joined on 2026-11-12, with the maintainer, from reading pyca/verified-garbage: Intel's MXCSR-dependent timing and DOITM, and Apple's DIT barrier.
 
-Two children joined on 2026-11-14 from [the upstream-updates run](/quest/m4/upstream-updates.md): secret-branch checks for the portable-only targets, after libsodium's and RUSTSEC-2026-0426's compiler-inserted branches, and the HPKE revision's edge-case vectors.
+Two children joined on 2026-11-14 from [the upstream-updates run](/quest/m1/upstream-updates.md): secret-branch checks for the portable-only targets, after libsodium's and RUSTSEC-2026-0426's compiler-inserted branches, and the HPKE revision's edge-case vectors.
 
 Four children joined on 2026-11-18, with the maintainer (/quest-plan), after a survey of how other libraries verify themselves:
 - an oracle sharing no code with rind, one quest for the differential tests and one for the fuzz targets, since aws-lc-rs runs the same s2n-bignum, mlkem-native, and mldsa-native code on the hot tiers;

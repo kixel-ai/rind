@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every remaining `pyca/verified-garbage` (VG) entry-point routine that rind calls on x86_64 and aarch64 (enumerated from `admin/import-vg`'s `ROOTS` and Rust call sites, beyond `VgMlKem768Ct`, `VgP256Ct`, and `VgChaCha20Poly1305Ct`, whose wrappers `ct_binsec_mlkem768_vg`, `ct_binsec_p256_ifma_ecdh`, and `ct_binsec_chacha20_poly1305_vg` check, and including retiring the still-active SDE/QEMU harnesses for already-landed `Aarch64/VgAesGcmCt.lean` (`ct_qemu_aes_gcm_vg`) and `X86_64/VgAesCtrCt.lean` (`ct_sde_aes_ctr_vaes_avx2`)) has its VG `ConstantTime` leakage contract proved directly from checked vendored VG theorems (zero new axioms) and its Rust wrapper checked by a `ct_binsec_*` region, retiring only the VG cases from each dedicated SDE/QEMU trace harness once its wrapper region lands.
+Every remaining `pyca/verified-garbage` (VG) entry-point routine that rind calls on x86_64 and aarch64 (enumerated from `admin/import-vg`'s `ROOTS` and Rust call sites, beyond `VgMlKem768Ct`, `VgP256Ct`, `VgChaCha20Poly1305Ct`, and the aarch64 ML-KEM-768 encapsulation variants owned by [aarch64-vg-mlkem-ct](/quest/m1/pq-ct/aarch64-vg-mlkem-ct.md), whose wrappers `ct_binsec_mlkem768_vg`, `ct_binsec_p256_ifma_ecdh`, `ct_binsec_chacha20_poly1305_vg`, and `ct_binsec_mlkem768_vg_aarch64` check, and including retiring the still-active SDE/QEMU harnesses for already-landed `Aarch64/VgAesGcmCt.lean` (`ct_qemu_aes_gcm_vg`) and `X86_64/VgAesCtrCt.lean` (`ct_sde_aes_ctr_vaes_avx2`)) has its VG `ConstantTime` leakage contract proved directly from checked vendored VG theorems (zero new axioms) and its Rust wrapper checked by a `ct_binsec_*` region, retiring only the VG cases from each dedicated SDE/QEMU trace harness once its wrapper region lands.
 
 ## Hosts
 

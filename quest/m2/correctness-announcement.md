@@ -6,9 +6,9 @@ The maintainer's second blog post, about how rind is verified, is published, and
 
 ## Plan
 
-Decided 2026-11-12 (maintainer, /quest-plan): ✅ announce the site with a new post once everything feasible is formally verified (rejected: announce with rind 0.4; announce the site by itself when it goes live; no announcement). The launch post was about speed and cost and did not cover correctness, so that is the second story. ✅ "Everything feasible" is the m4 verified epic: every hot tier of x86_64 and aarch64 proven (rejected: m3's verification epic, which is sooner but leaves recorded gaps for the post to explain; the m5 epic, which waits for the cold tiers few machines run).
+Decided 2026-11-12 (maintainer, /quest-plan): ✅ announce the site with a new post once everything feasible is formally verified (rejected: announce with rind 0.4; announce the site by itself when it goes live; no announcement). The launch post was about speed and cost and did not cover correctness, so that is the second story. ✅ "Everything feasible" is every hot tier of x86_64 and aarch64 proven (originally `m4/verified`, now split across `m1` PQ/TLS/proof-trust and `m2/verified`; rejected: m3's verification epic, which is sooner but leaves recorded gaps for the post to explain; cold tiers few machines run).
 
-- The post claims what is proven that day and no further. The epic it waits for covers the hot tiers, so the cold tiers [m5](/quest/m3/verified/README.md) plans (armv7, the legacy hashes, and x86_64 and aarch64 without AES or SHA hardware) are still unproven when it goes out, unless they landed first. It names them as the gap in its own words. The site's verified-code map (`site/src/pages/verified.astro`) does not show them: its columns are the report's hosts, and no host is a cold tier. So the post links the map for what is proven, and does not lean on it for what is not unless the map has those columns by then.
+- The post claims what is proven that day and no further. The epics it waits for cover the hot tiers, so the cold tiers [m3/verified](/quest/m3/verified/README.md) plans (armv7, the legacy hashes, and x86_64 and aarch64 without AES or SHA hardware) are still unproven when it goes out, unless they landed first. It names them as the gap in its own words. The site's verified-code map (`site/src/pages/verified.astro`) does not show them: its columns are the report's hosts, and no host is a cold tier. So the post links the map for what is proven, and does not lean on it for what is not unless the map has those columns by then.
 - The site is live and indexed long before this; the announcement is what sends people to it.
 - As with the launch post, the maintainer writes the prose. Its charts and the pull request live in moq.dev's repository, whose quest tree plans them; the verified-code map's data, each host's `grid` in `benchmarks/report.json`, is the data to draw from.
 - When the post is up, link it from the README and from the site beside the launch post, and delete this quest.
@@ -26,6 +26,8 @@ Decided 2026-11-12 (maintainer, /quest-plan): ✅ announce the site with a new p
 - [Compiled .olean and ledger checks audit compiler overrides and kernel bypasses](/quest/m1/olean-tcb-audit.md) - closes compiler-override seams that kernels cannot see
 - [No pinned theorem rests on hypotheses that cannot hold together](/quest/m1/hypothesis-witnesses.md) - rules out vacuous theorems across pinned proofs
 - [TLS 1.3's post-quantum operations earn the strict ✓](/quest/m1/tls-pq-proofs/README.md) - completes hot-tier TLS PQ proofs
+- [X-Wing is proven on x86_64 and aarch64 with SHA3 instructions](/quest/m1/xwing-tiers.md) - completes hot-tier X-Wing proofs
+- [ML-DSA streaming Signer/Verifier and expanded PKCS#8 key loading are proven](/quest/m1/mldsa-streaming-and-pkcs8.md) - completes hot-tier ML-DSA public API proofs
 - [Every hot-tier post-quantum assembly routine has a Lean constant-time proof](/quest/m1/pq-ct/README.md) - completes PQ assembly constant-time proofs
 - [HPKE (including post-quantum KEMs) is proven](/quest/m1/hpke.md) - proves HPKE on x86_64 and aarch64
 - [ChaCha20-Poly1305 is proven on x86_64](/quest/m1/chacha20-poly1305-x86/README.md) - completes TLS 1.3 ChaCha20-Poly1305 on x86_64
@@ -33,3 +35,5 @@ Decided 2026-11-12 (maintainer, /quest-plan): ✅ announce the site with a new p
 - [x86_64's other RSA Montgomery products are proven](/quest/m1/rsa-x86-mont.md) - completes x86_64 RSA Montgomery products
 - [x86_64's dual RSAZ IFMA exponentiation is proven](/quest/m1/rsa-x86-ifma.md) - completes x86_64 IFMA RSA exponentiation
 - [P-521 ECDH and ECDSA earn their ✓](/quest/m1/p521.md) - completes P-521 on hot tiers
+- [Give alignment-blocked proven naked routines their own Apple Mach-O sections](/quest/m1/apple-naked-sections.md) - lifts `os = "linux"` restrictions on macOS hosts shown in the verified-code map
+- [ReuseCache's ownership invariant takes a value predicate](/quest/m1/reuse-cache-owns-predicate.md) - strengthens the cached key-expansion invariant shared by ML-DSA and RSA
