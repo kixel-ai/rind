@@ -82,21 +82,19 @@ final class Argon2Secret extends _Handle {
       throw const RindException(RindError.wrongLength);
     }
     return nativeCopy(salt, (saltPointer) {
-      return nativeCopy(Uint8List(length), (out) {
-        check(
-          _argon2Derive(
-            _pointer,
-            params.memoryKib,
-            params.passes,
-            params.lanes,
-            saltPointer,
-            salt.length,
-            out,
-            length,
-          ),
-        );
-        return Uint8List.fromList(out.asTypedList(length));
-      });
+      return nativeSecretOutput(
+        length,
+        (out) => _argon2Derive(
+          _pointer,
+          params.memoryKib,
+          params.passes,
+          params.lanes,
+          saltPointer,
+          salt.length,
+          out,
+          length,
+        ),
+      );
     });
   }
 
@@ -111,7 +109,7 @@ final class Argon2Secret extends _Handle {
     Uint8List previouslyDerived,
   ) {
     nativeCopy(salt, (saltPointer) {
-      nativeCopy(previouslyDerived, (previous) {
+      nativeSecretCopy(previouslyDerived, (previous) {
         check(
           _argon2Verify(
             _pointer,
