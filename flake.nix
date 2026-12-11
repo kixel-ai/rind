@@ -708,6 +708,8 @@
                 hash = "sha256-bE2qRZ/3BtzVQ/Vo0xZMSvfFMaqrGgurQNKhMUye+k4=";
               };
               cargoHash = "sha256-CMH2WOvzBCl3nNLiwlZoO5ISkhE0c7EXHYS+civFlo8=";
+              # Upstream's CI runs its tests; every prove-shell job would rerun them.
+              doCheck = false;
               meta = {
                 description = "Independent Lean 4 type checker, rind's fork of nanoda";
                 license = pkgs.lib.licenses.asl20;
