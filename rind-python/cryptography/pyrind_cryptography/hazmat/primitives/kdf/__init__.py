@@ -34,7 +34,7 @@ class _OneShot(KeyDerivationFunction):
         if self._used:
             raise AlreadyFinalized
         self._used = True
-        return self._derive(bytes(key_material))
+        return self._derive(key_material)
 
     def derive_into(self, key_material, buffer):
         view = memoryview(buffer).cast("B")

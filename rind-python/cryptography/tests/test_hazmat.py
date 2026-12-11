@@ -417,6 +417,13 @@ class Ciphers(unittest.TestCase):
                     self.assertEqual(out, data)
                     with self.assertRaises(finalized):
                         context.finalize_with_tag(tag)
+                    with self.assertRaises(finalized):
+                        context.finalize()
+        for tag_buffer in (bytearray(tag), memoryview(tag)):
+            with self.subTest(constructor_tag=type(tag_buffer).__name__):
+                for gcm in (modes.GCM, pyca_modes.GCM):
+                    with self.assertRaises(TypeError):
+                        gcm(iv, tag_buffer)
 
     def test_update_into_refuses_a_buffer_before_advancing(self):
         key, iv, data = os.urandom(16), os.urandom(16), os.urandom(32)

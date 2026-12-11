@@ -25,7 +25,7 @@ class ConcatKDFHash(_OneShot):
     def _derive(self, key_material):
         blocks = -(-self._length // self._rind.output_len)
         output = (
-            _digest.digest(self._rind, counter.to_bytes(4, "big") + key_material + self._otherinfo)
+            _digest.digest(self._rind, counter.to_bytes(4, "big") + bytes(key_material) + self._otherinfo)
             for counter in range(1, blocks + 1)
         )
         return b"".join(output)[: self._length]
@@ -44,7 +44,7 @@ class ConcatKDFHMAC(_OneShot):
     def _derive(self, key_material):
         blocks = -(-self._length // self._rind.tag_len)
         output = (
-            _hmac.sign(self._key, counter.to_bytes(4, "big") + key_material + self._otherinfo)
+            _hmac.sign(self._key, counter.to_bytes(4, "big") + bytes(key_material) + self._otherinfo)
             for counter in range(1, blocks + 1)
         )
         return b"".join(output)[: self._length]
