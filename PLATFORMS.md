@@ -5,9 +5,8 @@ a portable Rust backend for every other architecture. CI tests Linux (glibc
 and musl) and Windows on `x86_64` and `aarch64`, macOS on `aarch64`, Linux and
 Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
 `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but `x86_64` under qemu, and
-Linux on `armv7`, ARMv6, big-endian `s390x`, `riscv64gc` (glibc and musl),
-`loongarch64`, `powerpc64le`, and big-endian `powerpc64` and `powerpc` under
-qemu. CI builds for iOS devices and the `x86_64` iOS simulator without running
+Linux on `armv7`, big-endian `s390x`, `riscv64gc`, and big-endian 32-bit
+`powerpc` under qemu. CI builds for iOS devices and the `x86_64` iOS simulator without running
 them. Builds for `x86_64` macOS are untested.
 
 - The `aarch64` assembly backend requires NEON, which every aarch64 target
@@ -124,13 +123,10 @@ them. Builds for `x86_64` macOS are untested.
   rind-dimpl prefer ChaCha20-Poly1305. Stable Rust shows a build script an
   ARM target's version only in its triple, so `arm-unknown-linux-gnueabihf`
   runs the portable backend even when built for a newer core. CI tests it on
-  32-bit `x86` (`i686`), and under qemu on big-endian `s390x`, on `riscv64gc`
-  (scalar only: rind uses neither the vector nor the scalar crypto
-  extensions), on `loongarch64`, on `arm-unknown-linux-gnueabi` and
-  `arm-unknown-linux-gnueabihf` on qemu's ARMv6 core (the ARM1176 of the
-  Raspberry Pi 1 and Zero), on `arm-linux-androideabi`, which Rust builds for
-  ARMv5TE, on `powerpc64le` and big-endian `powerpc64` and `powerpc` Linux,
-  and on `x86_64`,
+  32-bit `x86` (`i686`, on Windows and Android), and under qemu on big-endian
+  `s390x`, on `riscv64gc` (scalar only: rind uses neither the vector nor the
+  scalar crypto extensions), on big-endian 32-bit `powerpc` Linux, on
+  `arm-linux-androideabi`, which Rust builds for ARMv5TE, and on `x86_64`,
   where `--cfg rind_portable` forces it. `just ci --all`, nightly, also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   module), and every published adapter for both, with rind-rustls's and
