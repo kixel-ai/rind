@@ -2729,8 +2729,10 @@ and `mlkem_rej_uniform_vartime_spec`, which keeps the candidates s2n-bignum's
 routine keeps (`rejOut`). The loops are counted rather than zipped or
 chunked, which Aeneas's translation takes. Each NTT layer runs its blocks a
 chunk at a time and each block's butterflies a tile at a time, so LLVM
-vectorizes it within blocks, which makes decapsulation faster than the zipped
-loops did; the layer proofs hold for any chunk and tile that divide evenly.
+vectorizes it within blocks, which made decapsulation faster than the zipped
+loops did on x86_64, without AVX2 and on the portable backend (armv7 is
+unmeasured); the layer proofs hold for any chunk of whole blocks (a multiple of
+twice the block's half) dividing 256 and any tile dividing the block's half.
 
 `Rind/<Arch>/MlKemLayout.lean` gives both targets' routines one set of names:
 `Simd`, what the CPU needs (on x86_64 that the AVX2 check returns, with AVX2
