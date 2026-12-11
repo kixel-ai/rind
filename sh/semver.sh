@@ -48,6 +48,24 @@ marked() {
     fi
 }
 
+# cargo-semver-checks checks BASE out afresh on every run, which rebuilds the
+# baseline's rustdoc. The JSON it builds, 18 MB for rind, is cached per
+# package, BASE, toolchain, and this script, which picks its options, so a
+# rerun over the same base builds only HEAD's. A base unused for a week is
+# dropped.
+target=$(jq -r .target_directory <<<"$metadata")
+key=$({
+    rustc -vV
+    cargo semver-checks --version
+    cat sh/semver.sh
+} | sha256sum)
+caches=${XDG_CACHE_HOME:-$HOME/.cache}/rind/semver
+cache=$caches/$base-${key:0:16}
+mkdir -p "$cache"
+touch "$cache"
+# Another worktree pruning the same directory at once is harmless.
+find "$caches" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+
 status=0
 # Unpublished adapters too: release-plz versions rind-openssl from its tags.
 if grep -qE '^[a-z]+(\([^)]*\))?!:' <<<"$subjects"; then
@@ -77,13 +95,38 @@ for package in $published; do
         echo "semver: $package is marked breaking; skipping its check"
         continue
     fi
-    args=(--package "$package" --baseline-rev "$base")
+    baseline=$cache/$package.json
+    args=(--package "$package")
+    # A rustdoc baseline carries no manifest, so cargo-semver-checks skips its
+    # feature lints: a changed manifest rebuilds the baseline from BASE.
+    cached=
+    if [[ -f "$baseline" ]] && ! grep -qx "$package/Cargo.toml" <<<"$changed"; then
+        cached=1
+        args+=(--baseline-rustdoc "$baseline")
+    else
+        args+=(--baseline-rev "$base")
+    fi
     # Below 1.0, a patch release adds API, so only a break is a finding. An
     # adapter's release type comes from its version: unbumped, cargo-semver-checks
     # assumes minor, and the one that sets the version to upstream's next
     # breaking release may break. admin/adapter-api holds the rest of an
     # adapter's API to its upstream's.
     [[ "$package" != rind ]] || args+=(--release-type minor)
+    stamp=$cache/.stamp.$$
+    touch "$stamp"
     cargo semver-checks "${args[@]}" || status=1
+    if [[ -z "$cached" ]]; then
+        # The baseline's JSON under BASE's checkout, in the directory
+        # cargo-semver-checks makes for each crate it documents. Only one
+        # this run wrote is cached: a run that failed before building it
+        # could otherwise cache one an older toolchain left.
+        built=$(find "$target/semver-checks/git-$base" -mindepth 4 -maxdepth 4 -path '*/target/doc/*' \
+            -name "${package//-/_}.json" -newer "$stamp" -print -quit 2>/dev/null || true)
+        if [[ -n "$built" ]]; then
+            cp "$built" "$baseline.$$"
+            mv "$baseline.$$" "$baseline"
+        fi
+    fi
+    rm -f "$stamp"
 done
 exit "$status"

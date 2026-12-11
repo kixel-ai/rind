@@ -8,7 +8,8 @@ trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/sh" "$fixture/bin"
 cp sh/{adapter-versions,changed,semver}.sh "$fixture/sh/"
 cargo=$(command -v cargo)
-export REAL_CARGO=$cargo OUTER_PATH=$PATH CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
+# sh/semver.sh caches baselines, which the fixture keeps to itself.
+export REAL_CARGO=$cargo OUTER_PATH=$PATH CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} XDG_CACHE_HOME=$fixture/cache
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
@@ -40,7 +41,7 @@ commit() {
         commit -qm "$1" --allow-empty --no-gpg-sign
 }
 printf '[workspace]\nresolver = "3"\nmembers = ["rind*"]\n' >Cargo.toml
-printf '/bin/\n' >.gitignore
+printf '/bin/\n/cache/\n' >.gitignore
 crate rind 0.5.0
 crate rind-ring 0.17.5 $'[package.metadata.rind]\nupstream = "0.17"'
 crate rind-rustls 0.23.5 $'[package.metadata.rind]\nupstream = "0.23"'
