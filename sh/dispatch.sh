@@ -876,8 +876,8 @@ step() {
         # Each fixture is its own workspace and resolves its own lockfile.
         # The rustls one picks its provider by feature, with none by default.
         check:fixtures)
-            run cargo check --manifest-path admin/build-cost-fixtures/rind/Cargo.toml
-            run cargo check --manifest-path admin/build-cost-fixtures/rustls/Cargo.toml --features rind
+            run cargo check --manifest-path admin/build-cost-fixtures/rind/Cargo.toml --target-dir target
+            run cargo check --manifest-path admin/build-cost-fixtures/rustls/Cargo.toml --features rind --target-dir target
             ;;
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;

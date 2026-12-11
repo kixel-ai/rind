@@ -30,8 +30,7 @@ refresh a few operations' numbers for `summary`; `render` refuses to import
 such a partial collection, since it would replace the host's other rows.
 
 `weekly` saves the latest weekly `bench` run's results on main, with gh, as
-the report's CPU tiers, and that run's measure of rind's bytes in
-admin/build-cost-fixtures' programs. `render` writes BENCHMARKS.md and the
+the report's CPU tiers. `render` writes BENCHMARKS.md and the
 overview SVGs the README shows, and benchmarks/report.json, the same
 report as data for the site's benchmarks page, from benchmarks/data, the verified code in
 benchmarks/verified.toml, and the decision on each gap in

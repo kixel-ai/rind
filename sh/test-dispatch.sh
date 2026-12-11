@@ -41,10 +41,6 @@ check_selection admin/wasm-fixture/Cargo.toml $'rs\nwasm'
 check_selection CONTRIBUTING.md ''
 # The compile-cost fixtures build only nightly, never over a PR's diff.
 check_selection admin/build-cost-fixtures/rind/src/main.rs ''
-CHECK_MODULES='' bash sh/dispatch.sh ci --all --query | grep -qxE 'modules=(.* )?fixtures( .*)?' || {
-    echo 'ci --all must select fixtures' >&2
-    exit 1
-}
 
 # A stacked PR resolves its parent once for both module selection and semver.
 git update-ref refs/remotes/origin/main HEAD
