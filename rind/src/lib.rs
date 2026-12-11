@@ -1011,9 +1011,8 @@ pub mod cpu {
 /// Random bytes from the system's secure random source.
 ///
 /// No rind API takes a random source, so [`rand::fill`] is all a caller
-/// needs. It and every randomized call draw through `getrandom::fill` (the
-/// FIPS module's DRBG seeds from it), so an application supplies rind's
-/// randomness through getrandom's backends, as
+/// needs. It and every randomized call draw through `getrandom::fill`, so an
+/// application supplies rind's randomness through getrandom's backends, as
 /// [Supplying randomness](crate#supplying-randomness) shows.
 ///
 /// ```

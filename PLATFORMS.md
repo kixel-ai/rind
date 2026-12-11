@@ -172,11 +172,10 @@ rind-aws-lc-rs as it is, though aws-lc-rs needs `std`; CI builds all three
 for `x86_64-unknown-none`. Without an OS:
 
 - rind draws random bytes from [getrandom], which has no source there until
-  the caller supplies one: pass `--cfg getrandom_backend="custom"` to every
-  crate, through `RUSTFLAGS` or the target's `rustflags` in
-  `.cargo/config.toml` rather than `cargo rustc`, and define
-  `__getrandom_v03_custom` in the application, as getrandom's documentation
-  says.
+  the caller supplies one through its custom backend, as the README's
+  [Supplying randomness](README.md#supplying-randomness) shows. Pass the cfg
+  through `RUSTFLAGS` or the target's `rustflags` in `.cargo/config.toml`
+  rather than `cargo rustc`, so it reaches every crate.
 - The x86_64 backend, which a target needs SSE2 for (`x86_64-unknown-none`
   runs the portable one), reads `cpuid` and XCR0 itself, as `std` does, so it
   takes a vector path only where the CPU has it and XCR0 says its registers

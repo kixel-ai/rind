@@ -222,18 +222,21 @@ features.
 ## Supplying randomness
 
 No rind call takes a random source: every random byte rind uses comes from
-[getrandom](https://docs.rs/getrandom/0.4) 0.4's `getrandom::fill`, which
-the FIPS module's DRBG also seeds from. An application that treats its
-CSPRNG as a port, as a sandbox, a JavaScript host, or a hexagonal design
-does, plugs its source into getrandom once for the whole build, and rind
-then makes no system call for randomness of its own:
+[getrandom](https://docs.rs/getrandom/0.4) 0.4's `getrandom::fill`. An
+application that treats its CSPRNG as a port, as a sandbox, a JavaScript
+host, or a hexagonal design does, plugs its source into getrandom once for
+the whole build, and rind then makes no system call for randomness of its
+own. The exception is [rind-fips], whose module is a separate library
+built without the application's flags, so it always takes entropy from the
+OS.
 
-- In the browser (`wasm32-unknown-unknown`), turn on getrandom's `wasm_js`
-  feature, which draws from `crypto.getRandomValues`:
+- To draw from a JavaScript host's Web Crypto (`crypto.getRandomValues`,
+  in the browser or Node, on `wasm32-unknown-unknown`), turn on getrandom's
+  `wasm_js` feature:
   `getrandom = { version = "0.4", features = ["wasm_js"] }`.
-- Anywhere else, getrandom's custom backend calls a function the
-  application defines. Set its cfg for the whole build, in
-  `.cargo/config.toml` (or as `RUSTFLAGS`):
+- To draw from the application's own source, on any target, use getrandom's
+  custom backend, which calls a function the application defines. Set its
+  cfg for the whole build, in `.cargo/config.toml` (or as `RUSTFLAGS`):
 
   ```toml
   [build]
@@ -363,6 +366,7 @@ from other projects keeps its source's license, which [LICENSE] lists.
 [rind-openssl]: https://github.com/kixel-ai/rind/tree/main/rind-openssl
 [rind-object-store]: https://github.com/kixel-ai/rind/tree/main/rind-object-store
 [rind-rcgen]: https://github.com/kixel-ai/rind/tree/main/rind-rcgen
+[rind-fips]: https://github.com/kixel-ai/rind/tree/main/rind-fips
 [rind-rand-core]: https://github.com/kixel-ai/rind/tree/main/rind-rand-core
 [rind-digest]: https://github.com/kixel-ai/rind/tree/main/rind-digest
 [rind-aead]: https://github.com/kixel-ai/rind/tree/main/rind-aead
