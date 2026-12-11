@@ -850,7 +850,9 @@ step() {
             # which crashes LLVM there, unless the caller picks `serial`.
             # See UPSTREAM.md, "curve25519-dalek cannot compile without SSE".
             local rustflags
-            for target in aarch64:aarch64-unknown-none arm:armv7a-none-eabi portable:x86_64-unknown-none; do
+            # The last two have no compare-and-swap, on 32-bit Arm and RISC-V.
+            for target in aarch64:aarch64-unknown-none arm:armv7a-none-eabi portable:x86_64-unknown-none \
+                portable:thumbv6m-none-eabi portable:riscv32i-unknown-none-elf; do
                 if reaches "$backends" "${target%%:*}"; then
                     rustflags='--cfg getrandom_backend="custom"'
                     [[ $target != *x86_64* ]] || rustflags+=' --cfg curve25519_dalek_backend="serial"'
@@ -922,8 +924,9 @@ step() {
                     i686-unknown-linux-gnu arm-unknown-linux-gnueabihf loongarch64-unknown-linux-gnu
                     powerpc-unknown-linux-gnu powerpc64-unknown-linux-gnu powerpc64le-unknown-linux-gnu
                     riscv64gc-unknown-linux-gnu s390x-unknown-linux-gnu
-                    armv7-unknown-linux-gnueabihf+mul16 armv5te-unknown-linux-gnueabi+mul16
-                    riscv32imac-unknown-none-elf+soft riscv32imac-unknown-none-elf+branch
+                    thumbv6m-none-eabi riscv32i-unknown-none-elf
+                    armv5te-unknown-linux-gnueabi+mul16 thumbv6m-none-eabi+mul16
+                    riscv32i-unknown-none-elf+mul16 riscv32imac-unknown-none-elf+branch
                 )
             fi
             run nix develop .#ct-vartime --command admin/ct-vartime-test

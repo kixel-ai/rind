@@ -166,7 +166,9 @@ so it is smaller: a rustls client over rind-rustls drops from 5.4 MB to
 
 rind is `no_std` with `alloc`, so a target without `std` builds it, given a
 global allocator. CI builds it for `x86_64-unknown-none`,
-`aarch64-unknown-none`, and `armv7a-none-eabi`. rind-ring builds there as
+`aarch64-unknown-none`, `armv7a-none-eabi`, `thumbv6m-none-eabi` (the
+Cortex-M0, M0+, and M1), and `riscv32i-unknown-none-elf`, and runs it on none
+of them. Where the target has compare-and-swap, rind-ring builds there as
 ring does, rind-rustls with its `std` feature off as rustls does, and
 rind-aws-lc-rs as it is, though aws-lc-rs needs `std`; CI builds all three
 for `x86_64-unknown-none`. Without an OS:
@@ -177,6 +179,14 @@ for `x86_64-unknown-none`. Without an OS:
   `.cargo/config.toml` rather than `cargo rustc`, and define
   `__getrandom_v03_custom` in the application, as getrandom's documentation
   says.
+- A target with no compare-and-swap on a byte, such as `thumbv6m` and 32-bit
+  RISC-V without the A extension, builds rind and its RustCrypto trait
+  adapters, but not rind-ring, rind-rustls, or rind-aws-lc-rs, which need
+  compare-and-swap for `Arc` and `once_cell`. A key there keeps nothing
+  between uses, so each is as slow as a fresh key's first: an ECDSA verifying
+  key computes its point's multiples again at every verification, an ML-DSA
+  one expands its matrix again, and an ECDSA signing key derives its public
+  key each time it is loaded with one, encoded, or read.
 - The x86_64 backend, which a target needs SSE2 for (`x86_64-unknown-none`
   runs the portable one), reads `cpuid` and XCR0 itself, as `std` does, so it
   takes a vector path only where the CPU has it and XCR0 says its registers
@@ -261,6 +271,20 @@ this one faster there, so the cores below keep their exposure:
   SpacemiT's X60, guarantees its multiplies' timing ([Zkt]), and SiFive's U54
   and U74 and T-Head's C910 and C920 document a fixed latency.
 - `s390x`: IBM publishes no instruction timing for IBM Z, so rind cannot say.
+- 32-bit RISC-V without the M extension or Zmmul, as `riscv32i` builds it: no
+  core runs rind in constant time, whatever its timing. Every multiply LLVM
+  does not turn into shifts calls `__mulsi3` or `__muldi3`, which loops until
+  no bit of one operand is left, and X25519, Ed25519, the NIST curves, RSA, ML-KEM, ML-DSA, GHASH, and
+  HACL*'s Poly1305 all multiply secrets. Its `admin/ct-vartime` row passes
+  because it looks for divisions and floating-point arithmetic, and reports
+  this beside them. Do not use rind's secret-key operations there where an
+  attacker can time them.
+- `thumbv6m`: Arm's Cortex-M0, M0+, and M1 take the same time for every `muls`,
+  however many cycles the chip's multiplier was built with, and
+  `__aeabi_lmul`, which multiplies to 64 bits with them, holds no branch, as
+  `admin/ct-vartime` checks. But ARMv6-M has no conditional move, so LLVM may
+  lower a select on a secret to a branch, and nothing checks rind for that
+  there outside the 26-bit Poly1305.
 - Xtensa: Cadence and Espressif publish no instruction timing for the
   ESP32-S3's LX7, so rind cannot say whether its `mull` and `muluh` take the
   same time for every operand. The 26-bit Poly1305 runs there on them, and

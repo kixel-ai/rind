@@ -14,7 +14,8 @@
 //! is zero, or is a power of two ([BearSSL ctmul]). ARMv6-M's and ARMv8-M
 //! Baseline's cores (Cortex-M0, M0+, M1, and M23) have no 32x32->64-bit
 //! multiply, so the compiler would call compiler-builtins' `__aeabi_lmul`,
-//! whose timing nothing documents; their `muls` takes the same time for every
+//! whose timing nothing documents, though `admin/ct-vartime` checks that it
+//! holds no branch; their `muls` takes the same time for every
 //! operand. On those cores each half is one 32-bit `mul`.
 //!
 //! ARMv4T's ARM7TDMI and ARM9TDMI end a `mul` early by the top bytes of the
@@ -40,7 +41,8 @@
 //! `umull`. `admin/ct-vartime` checks that Poly1305's `blocks` and `finish`,
 //! built on this, hold no 32x32->64-bit multiply and call no multiply routine.
 //! On ARMv5TE every `mul` and `mla` operand must be an `orr` of `#0x80000000`,
-//! and on RV32I a conditional branch there must not test a secret bit.
+//! and on RV32I and ARMv6-M, which have no conditional move, a conditional
+//! branch there must not test a secret bit.
 //!
 //! [BearSSL ctmul]: https://www.bearssl.org/ctmul.html
 //! [XScale]: https://download.intel.com/design/intelxscale/27347302.pdf

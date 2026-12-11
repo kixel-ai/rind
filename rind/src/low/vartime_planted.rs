@@ -76,6 +76,30 @@ fn planted_secret_branch(secret: &u32, addend: u32) -> u32 {
     out
 }
 
+/// The same branch as Thumb-1, which has no conditional move either, spells
+/// it, on the flags a shift sets. The `thumbv6m` scan must reject it.
+#[cfg(all(target_arch = "arm", rind_mul16, not(rind_mul16_top)))]
+#[inline(never)]
+fn planted_secret_branch(secret: &u32, addend: u32) -> u32 {
+    let out: u32;
+    // SAFETY: the instructions read `*secret`, a valid `u32`, and write
+    // only `out` and the flags.
+    unsafe {
+        core::arch::asm!(
+            "ldr {out}, [{secret}]",
+            "lsls {out}, {out}, #31",
+            "beq 2f",
+            "mov {out}, {addend}",
+            "2:",
+            out = out(reg) out,
+            secret = in(reg) secret,
+            addend = in(reg) addend,
+            options(nostack, readonly),
+        );
+    }
+    out
+}
+
 /// A branch on a bit of a secret loaded from memory, which
 /// `admin/esp32s3-poly1305` must reject on Xtensa.
 #[cfg(target_arch = "xtensa")]
@@ -113,7 +137,10 @@ static LONG_MULTIPLY: fn(u32, u32) -> u64 = planted_long_multiply;
 static RAW_HALF_MULTIPLY: fn(u32, u32) -> u32 = planted_raw_half_multiply;
 #[used]
 static MULTIPLY_BY_FIVE: fn(u32) -> u32 = planted_multiply_by_five;
-#[cfg(target_arch = "riscv32")]
+#[cfg(any(
+    target_arch = "riscv32",
+    all(target_arch = "arm", rind_mul16, not(rind_mul16_top))
+))]
 #[used]
 static SECRET_BRANCH: fn(&u32, u32) -> u32 = planted_secret_branch;
 #[cfg(target_arch = "xtensa")]

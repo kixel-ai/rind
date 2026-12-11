@@ -266,6 +266,83 @@ class Mul16(unittest.TestCase):
             with self.assertRaisesRegex(cv.Unproven, "^" + re.escape(why) + "$"):
                 branches(text)
 
+    def test_thumb1_secret_branch_proof(self):
+        """The same proof of Thumb-1 code, through the flags, the carry, a
+        `push`, and stack slots however far `sp` has moved."""
+        def branches(text, entry_secret=False):
+            # Thumb-1's instructions are two bytes, but for `bl`.
+            insns = [(off // 2, m, ops) for off, m, ops in fixture_insns(text + "\nbx lr")]
+            return cv.thumb1_secret_branches(insns, entry_secret)
+
+        load = "ldr r1, [r0]\n"
+        assert branches(load + "lsls r2, r1, #0x1f\nbeq 0x6") == ["beq 0x6"]
+        assert branches(load + "cmp r1, #0x0\nbne 0x6 <f+0x6> @ imm = #0x0") == ["bne 0x6 <f+0x6> @ imm = #0x0"]
+        assert branches(load + "movs r2, #0x1\ntst r2, r1\nbeq 0x8") == ["beq 0x8"]
+        # The carry of an add of two secrets, which `movs` leaves alone and
+        # `adcs` adds to a public value.
+        carry = "ldr r2, [r0, #0x4]\nadds r1, r1, r2\n"
+        assert branches(load + carry + "movs r3, #0x0\nbhs 0xa") == ["bhs 0xa"]
+        assert branches(load + carry + "movs r3, #0x0\nbeq 0xa") == []
+        assert branches(load + carry + "movs r3, #0x0\nadcs r3, r3\ncmp r3, #0x0\nbne 0xe") == ["bne 0xe"]
+        assert branches(load + carry + "cmp r3, #0x0\nbhs 0xa") == []
+        # Arguments, constants, and a literal are public, unless handed secrets.
+        assert branches("subs r2, r2, #0x1\nbne 0x0") == []
+        assert branches("ldr r3, [pc, #0x8] @ 0x10 <f+0x10>\ncmp r3, r2\nbhi 0x6") == []
+        assert branches("subs r2, r2, #0x1\nbne 0x0", entry_secret=True) == ["bne 0x0"]
+        assert branches("ldr r3, [sp]\ncmp r3, #0x0\nbne 0x6", entry_secret=True) == ["bne 0x6"]
+        # A slot is the same one before and after `sp` moves, and a `push`
+        # writes it.
+        spill = "push {r4, lr}\nsub sp, #0x8\n" + load + "str r1, [sp, #0x4]\n"
+        close = "\nadd sp, #0x8\npop {r4, pc}"
+        assert branches(spill + "ldr r2, [sp, #0x4]\ncmp r2, #0x0\nbne 0xe" + close) == ["bne 0xe"]
+        assert branches(spill + "str r3, [sp, #0x4]\nldr r2, [sp, #0x4]\ncmp r2, #0x0\nbne 0x10" + close) == []
+        assert branches(load + "push {r1, r2}\nldr r3, [sp]\ncmp r3, #0x0\nbne 0xa\nadd sp, #0x8") == ["bne 0xa"]
+        assert branches(load + "push {r1, r2}\nldr r3, [sp, #0x4]\ncmp r3, #0x0\nbne 0xa\nadd sp, #0x8") == []
+        # Through the frame pointer, a secret may reach any slot.
+        assert branches(
+            "push {r7, lr}\nadd r7, sp, #0x0\nsub sp, #0x8\nstr r3, [sp]\n" + load
+            + "str r1, [r7]\nldr r2, [sp]\ncmp r2, #0x0\nbne 0x12\nadd sp, #0x8\npop {r7, pc}"
+        ) == ["bne 0x12"]
+        # A register offset's load, and a call's result, are secret.
+        assert branches("ldr r1, [r0, r2]\ncmp r1, #0x0\nbne 0x6") == ["bne 0x6"]
+        assert branches("bl 0x2\ncmp r0, #0x0\nbne 0x6") == ["bne 0x6"]
+        assert branches("push {r4, lr}\nmov r4, r2\nbl 0x6\ncmp r4, #0x0\nbne 0xa\npop {r4, pc}") == []
+        # A literal pool no path reaches is not read as code.
+        assert branches("b 0x6\nff ff ff 03 .word 0x03ffffff\nmov r8, r8\nnop") == []
+        for text, why in (
+            ("mrs r0, apsr", "holds `mrs r0, apsr`, which the branch proof does not model"),
+            ("add sp, r4", "holds `add sp, r4`, which the branch proof does not model"),
+            ("mov pc, r0", "holds `mov pc, r0`, which the branch proof does not model"),
+            ("cmp r0, #0x0\nbne 0x100", "jumps out of the function at `beq t5, zero, 0x4000`"),
+            ("cmp r0, #0x0\nbne 0x6\npush {r4}\nnop", "reaches `nop` at two depths of the stack"),
+        ):
+            with self.assertRaisesRegex(cv.Unproven, "^" + re.escape(why) + "$"):
+                branches(text)
+
+    def test_soft_multiply(self):
+        """A multiply routine that branches fails `thumbv6m`'s row, and one
+        that does not, or none at all, fails `riscv32i`'s, whose report says
+        it is not constant-time."""
+        def check(target, body, calls=True):
+            start, mul = ("a.o", ".text.f"), ("b.o", ".text.mul")
+            o = object.__new__(cv.Objects)
+            o.names, o.entries, o.local = {}, {}, {}
+            name = "__aeabi_lmul" if target.startswith("thumb") else "__mulsi3"
+            o.labels = {start: [(0, "f")], mul: [(0, name)]}
+            o.insns = {start: [(0, "nop", "")], mul: fixture_insns(body)}
+            o.relocs = {start: [(0, name)] if calls else []}
+            o.defined = {name: mul}
+            lines, failed = cv.check_soft_multiply(o, target, [start])
+            return "\n".join(lines), failed
+
+        thumb, rv = "thumbv6m-none-eabi", "riscv32i-unknown-none-elf"
+        assert check(thumb, "muls r0, r1, r0\nbx lr") == ("ok   __aeabi_lmul: no conditional branch", False)
+        assert check(thumb, "cmp r0, #0x0\nbeq 0x0\nbx lr")[1]
+        report, failed = check(rv, "bnez a0, 0x0\nret")
+        assert report.startswith("NOT CONSTANT TIME " + rv + ": 1 functions") and not failed, report
+        assert check(rv, "add a0, a0, a1\nret")[1]
+        assert check(rv, "bnez a0, 0x0\nret", calls=False)[1]
+
     def test_secret_branch_budget(self):
         """A taint still moving when the step budget runs out fails the proof
         as unsettled. Each pass of this loop moves the secret one slot down

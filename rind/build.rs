@@ -40,10 +40,8 @@
 //! portable target, so `admin/ct-vartime` can scan a core that has not been
 //! timed; it is for testing, and refused on another backend. A core joins
 //! the timed list only once a scan covers its own target, as
-//! `admin/esp32s3-poly1305` does the ESP32-S3's: `admin/ct-vartime` scans
-//! `thumbv6m`'s and `riscv32i`'s code as `armv7` and `riscv32imac` rows
-//! until rind builds without atomic compare-and-swap
-//! (https://github.com/kixel-ai/rind/issues/1578).
+//! `admin/esp32s3-poly1305` does the ESP32-S3's and `admin/ct-vartime`
+//! `thumbv6m`'s and `riscv32i`'s.
 //!
 //! Where that Poly1305's 32x32->64-bit multiply ends early, is missing, or is
 //! a library call, it sets `rind_mul16`, so each limb product is built from
@@ -58,8 +56,6 @@
 //! target with Zmmul but not `m` counts as having no multiplier, since
 //! stable `cfg(target_feature)` hides Zmmul (UPSTREAM.md, "Build scripts
 //! cannot see Zmmul or ARMv4T and ARMv5TE"): slower, never variable-time.
-//! `--cfg rind_mul16` forces the halves, so CI scans them on armv7; the top
-//! and soft cfgs follow the target even then.
 //!
 //! And it sets `rind_std` where the target has an operating system and
 //! `std`, the only places rind may use `std`: every target but those for
@@ -153,7 +149,7 @@ fn main() {
     }
 
     let half = poly1305_half(&arch, &target, &os, &enabled);
-    if half.is_some() && env::var_os("CARGO_CFG_RIND_MUL16").is_none() {
+    if half.is_some() {
         println!("cargo::rustc-cfg=rind_mul16");
     }
     if half == Some(Half::Top) {
