@@ -5381,7 +5381,7 @@ dependencies = [
 
 [[package]]
 name = "rind-openssl"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "crabgrind 0.4.0",
  "openssl-sys",
@@ -5392,7 +5392,7 @@ dependencies = [
 
 [[package]]
 name = "rind-python"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "pyo3",
  "rind",

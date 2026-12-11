@@ -647,7 +647,8 @@ fn private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
     }
     // The private integers are secret: only whether one is negative, as
     // aws-lc refuses, is revealed, as a word rather than a compared bool.
-    if ct::into_public(u64::from(sign_bit(&decoded.prime1) | sign_bit(&decoded.prime2))) != 0 {
+    let primes = sign_bit(&decoded.prime1) | sign_bit(&decoded.prime2);
+    if ct::into_public(u64::from(primes)) != 0 {
         return Err(KeyFormatError::RsaPrimes.into());
     }
     // One that is negative cannot agree with the others.
