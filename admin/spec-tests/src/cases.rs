@@ -14,138 +14,138 @@ pub type Section = (&'static str, &'static str, fn(&mut Run));
 
 /// The sections, each run on its own thread, the slowest of each group first.
 /// The unsampled run's slowest sections are split, so that none takes more
-/// than about 15 minutes and a runner's four cores stay busy: ML-KEM into
+/// than about 20 minutes and a runner's four cores stay busy: ML-KEM into
 /// parts of each file's cases, ML-DSA the same way, SHA-2 by hash, and
 /// PBKDF2 by hash.
 pub const SECTIONS: &[Section] = &[
-    ("mlkem1024.0", "mlkem.a", |run| {
-        mlkem::<rind::kem::MlKem1024>(run, "1024", 0, 8)
-    }),
-    ("mlkem1024.1", "mlkem.a", |run| {
-        mlkem::<rind::kem::MlKem1024>(run, "1024", 1, 8)
-    }),
-    ("mlkem1024.2", "mlkem.a", |run| {
-        mlkem::<rind::kem::MlKem1024>(run, "1024", 2, 8)
-    }),
-    ("mlkem1024.3", "mlkem.a", |run| {
-        mlkem::<rind::kem::MlKem1024>(run, "1024", 3, 8)
-    }),
-    ("mlkem1024.4", "mlkem.b", |run| {
-        mlkem::<rind::kem::MlKem1024>(run, "1024", 4, 8)
-    }),
-    ("mlkem1024.5", "mlkem.b", |run| {
-        mlkem::<rind::kem::MlKem1024>(run, "1024", 5, 8)
-    }),
-    ("mlkem1024.6", "mlkem.b", |run| {
-        mlkem::<rind::kem::MlKem1024>(run, "1024", 6, 8)
-    }),
-    ("mlkem1024.7", "mlkem.b", |run| {
-        mlkem::<rind::kem::MlKem1024>(run, "1024", 7, 8)
-    }),
-    ("mlkem768.0", "mlkem.c", |run| {
-        mlkem::<rind::kem::MlKem768>(run, "768", 0, 4)
-    }),
-    ("mlkem768.1", "mlkem.c", |run| {
-        mlkem::<rind::kem::MlKem768>(run, "768", 1, 4)
-    }),
-    ("mlkem768.2", "mlkem.c", |run| {
-        mlkem::<rind::kem::MlKem768>(run, "768", 2, 4)
-    }),
-    ("mlkem768.3", "mlkem.c", |run| {
-        mlkem::<rind::kem::MlKem768>(run, "768", 3, 4)
-    }),
-    ("mlkem512.0", "mlkem.c", |run| {
-        mlkem::<rind::kem::MlKem512>(run, "512", 0, 2)
-    }),
-    ("mlkem512.1", "mlkem.c", |run| {
-        mlkem::<rind::kem::MlKem512>(run, "512", 1, 2)
-    }),
-    ("xwing", "mlkem.c", xwing),
-    ("core", "rest", crate::core_models::run),
-    ("mldsa87.0", "mldsa.a", |run| {
-        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 0, 4)
-    }),
-    ("mldsa87.1", "mldsa.a", |run| {
-        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 1, 4)
-    }),
-    ("mldsa87.2", "mldsa.a", |run| {
-        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 2, 4)
-    }),
-    ("mldsa87.3", "mldsa.a", |run| {
-        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 3, 4)
-    }),
-    ("mldsa65.0", "mldsa.b", |run| {
-        mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)
-    }),
-    ("mldsa65.1", "mldsa.b", |run| {
-        mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 1, 3)
-    }),
-    ("mldsa65.2", "mldsa.b", |run| {
-        mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 2, 3)
-    }),
-    ("mldsa44.0", "mldsa.b", |run| {
-        mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 0, 2)
-    }),
-    ("mldsa44.1", "mldsa.b", |run| {
-        mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 1, 2)
-    }),
-    ("slhdsa-shake-256f", "slhdsa.a", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake256f>(run, "SLH-DSA-SHAKE-256f")
-    }),
-    ("slhdsa-sha2-192f", "slhdsa.a", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_192f>(run, "SLH-DSA-SHA2-192f")
-    }),
-    ("slhdsa-shake-128f", "slhdsa.a", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake128f>(run, "SLH-DSA-SHAKE-128f")
-    }),
-    ("slhdsa-sha2-256s", "slhdsa.a", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_256s>(run, "SLH-DSA-SHA2-256s")
-    }),
-    ("slhdsa-shake-192s", "slhdsa.a", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake192s>(run, "SLH-DSA-SHAKE-192s")
-    }),
-    ("slhdsa-sha2-128s", "slhdsa.a", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_128s>(run, "SLH-DSA-SHA2-128s")
-    }),
-    ("slhdsa-sha2-256f", "slhdsa.b", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_256f>(run, "SLH-DSA-SHA2-256f")
-    }),
-    ("slhdsa-shake-192f", "slhdsa.b", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake192f>(run, "SLH-DSA-SHAKE-192f")
-    }),
-    ("slhdsa-sha2-128f", "slhdsa.b", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
-    }),
-    ("slhdsa-shake-256s", "slhdsa.b", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake256s>(run, "SLH-DSA-SHAKE-256s")
-    }),
-    ("slhdsa-sha2-192s", "slhdsa.b", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_192s>(run, "SLH-DSA-SHA2-192s")
-    }),
-    ("slhdsa-shake-128s", "slhdsa.b", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake128s>(run, "SLH-DSA-SHAKE-128s")
-    }),
-    ("sha2-sha384", "digests", |run| sha2(run, "sha384")),
-    ("sha2-sha512", "digests", |run| sha2(run, "sha512")),
-    ("sha2-sha512_256", "digests", |run| sha2(run, "sha512_256")),
-    ("sha2-sha256", "digests", |run| sha2(run, "sha256")),
-    ("sha3", "digests", sha3),
-    ("pbkdf2-sha1", "rest", |run| pbkdf2(run, "sha1")),
-    ("pbkdf2-sha256", "rest", |run| pbkdf2(run, "sha256")),
-    ("pbkdf2-sha384", "rest", |run| pbkdf2(run, "sha384")),
-    ("pbkdf2-sha512", "rest", |run| pbkdf2(run, "sha512")),
     ("ed25519", "rest", ed25519),
-    ("kdfs", "rest", kdfs),
-    ("xmd", "rest", xmd),
+    ("pbkdf2-sha1", "rest", |run| pbkdf2(run, "sha1")),
     ("ecdsa", "rest", ecdsa),
     ("nist", "rest", nist),
+    ("mldsa87.0", "rest", |run| {
+        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 0, 4)
+    }),
+    ("mldsa87.1", "rest", |run| {
+        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 1, 4)
+    }),
+    ("mldsa87.2", "rest", |run| {
+        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 2, 4)
+    }),
+    ("mldsa87.3", "rest", |run| {
+        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 3, 4)
+    }),
     ("aes_modes", "rest", aes_modes),
-    ("rsa", "rest", rsa),
+    ("mldsa65.0", "rest", |run| {
+        mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)
+    }),
+    ("mldsa65.1", "rest", |run| {
+        mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 1, 3)
+    }),
+    ("mldsa65.2", "rest", |run| {
+        mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 2, 3)
+    }),
+    ("mldsa44.0", "rest", |run| {
+        mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 0, 2)
+    }),
+    ("mldsa44.1", "rest", |run| {
+        mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 1, 2)
+    }),
     ("gcm", "rest", gcm),
+    ("pbkdf2-sha256", "rest", |run| pbkdf2(run, "sha256")),
+    ("pbkdf2-sha512", "rest", |run| pbkdf2(run, "sha512")),
+    ("pbkdf2-sha384", "rest", |run| pbkdf2(run, "sha384")),
+    ("xwing", "rest", xwing),
+    ("sha3", "rest", sha3),
+    ("mlkem768.0", "rest", |run| {
+        mlkem::<rind::kem::MlKem768>(run, "768", 0, 4)
+    }),
+    ("mlkem768.1", "rest", |run| {
+        mlkem::<rind::kem::MlKem768>(run, "768", 1, 4)
+    }),
+    ("mlkem768.2", "rest", |run| {
+        mlkem::<rind::kem::MlKem768>(run, "768", 2, 4)
+    }),
+    ("mlkem768.3", "rest", |run| {
+        mlkem::<rind::kem::MlKem768>(run, "768", 3, 4)
+    }),
+    ("mlkem512.0", "rest", |run| {
+        mlkem::<rind::kem::MlKem512>(run, "512", 0, 2)
+    }),
+    ("mlkem512.1", "rest", |run| {
+        mlkem::<rind::kem::MlKem512>(run, "512", 1, 2)
+    }),
+    ("mlkem1024.0", "rest", |run| {
+        mlkem::<rind::kem::MlKem1024>(run, "1024", 0, 8)
+    }),
+    ("mlkem1024.1", "rest", |run| {
+        mlkem::<rind::kem::MlKem1024>(run, "1024", 1, 8)
+    }),
+    ("mlkem1024.2", "rest", |run| {
+        mlkem::<rind::kem::MlKem1024>(run, "1024", 2, 8)
+    }),
+    ("mlkem1024.3", "rest", |run| {
+        mlkem::<rind::kem::MlKem1024>(run, "1024", 3, 8)
+    }),
+    ("mlkem1024.4", "rest", |run| {
+        mlkem::<rind::kem::MlKem1024>(run, "1024", 4, 8)
+    }),
+    ("mlkem1024.5", "rest", |run| {
+        mlkem::<rind::kem::MlKem1024>(run, "1024", 5, 8)
+    }),
+    ("mlkem1024.6", "rest", |run| {
+        mlkem::<rind::kem::MlKem1024>(run, "1024", 6, 8)
+    }),
+    ("mlkem1024.7", "rest", |run| {
+        mlkem::<rind::kem::MlKem1024>(run, "1024", 7, 8)
+    }),
+    ("rsa", "rest", rsa),
+    ("sha2-sha256", "rest", |run| sha2(run, "sha256")),
+    ("sha2-sha512", "rest", |run| sha2(run, "sha512")),
+    ("sha2-sha512_256", "rest", |run| sha2(run, "sha512_256")),
+    ("sha2-sha384", "rest", |run| sha2(run, "sha384")),
     ("aes", "rest", aes),
-    ("macs", "rest", macs),
     ("chacha", "rest", chacha),
+    ("kdfs", "rest", kdfs),
     ("x25519", "rest", x25519),
+    ("macs", "rest", macs),
+    ("core", "rest", crate::core_models::run),
+    ("xmd", "rest", xmd),
+    ("slhdsa-shake-256f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake256f>(run, "SLH-DSA-SHAKE-256f")
+    }),
+    ("slhdsa-shake-192s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake192s>(run, "SLH-DSA-SHAKE-192s")
+    }),
+    ("slhdsa-shake-256s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake256s>(run, "SLH-DSA-SHAKE-256s")
+    }),
+    ("slhdsa-shake-192f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake192f>(run, "SLH-DSA-SHAKE-192f")
+    }),
+    ("slhdsa-sha2-256f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_256f>(run, "SLH-DSA-SHA2-256f")
+    }),
+    ("slhdsa-shake-128f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake128f>(run, "SLH-DSA-SHAKE-128f")
+    }),
+    ("slhdsa-shake-128s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake128s>(run, "SLH-DSA-SHAKE-128s")
+    }),
+    ("slhdsa-sha2-192s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_192s>(run, "SLH-DSA-SHA2-192s")
+    }),
+    ("slhdsa-sha2-256s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_256s>(run, "SLH-DSA-SHA2-256s")
+    }),
+    ("slhdsa-sha2-192f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_192f>(run, "SLH-DSA-SHA2-192f")
+    }),
+    ("slhdsa-sha2-128s", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_128s>(run, "SLH-DSA-SHA2-128s")
+    }),
+    ("slhdsa-sha2-128f", "slhdsa", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
+    }),
 ];
 
 /// The lowercase hex of a hex or quoted string, as the server reads it.
