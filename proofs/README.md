@@ -905,6 +905,23 @@ routines' specs and their NTT-domain order (`layout`, `nttPoly`), and
 `HasAvx2`, that the CPU has AVX2, so that each wrapper runs s2n-bignum's
 routine.
 
+`Rind/X86_64/MlDsaCt.lean` and `Rind/Aarch64/MlDsaCt.lean` prove
+`VG.ConstantTime` for the three multiply-accumulates on each target and
+x86_64's pointwise product, forward and inverse NTTs, and reduction.
+The taint checks treat all memory as secret. Two completed executions agree
+on branches and addresses given the same argument pointers (and on
+aarch64 the same stack pointer). This requires no separation of the two
+shared inputs. The existing correctness proofs supply the bounds on the
+operands. The BINSEC regions `ct_binsec_mldsa_44`, `_65`, and `_87` exercise
+the Rust wrappers during key generation and signing.
+
+`RindIsa/Proven.lean` lists these `asm!` blocks in `provenBlocks`.
+`admin/prove lean` compares their encodings, including the loop branches,
+with the entire block extracted from each Linux release function and rejects
+relocations. `admin/prove vg` cosimulates their instructions and conditions,
+including the signed widening multiplies on both targets, NEON's post-indexed
+vector accesses, and AVX2's memory forms of VPBROADCASTD and VPERMQ.
+
 `Rind/X86_64/MlDsaVerifyFips.lean` proves ML-DSA verification on each target
 for each parameter set: `verify_mu_44`, `verify_mu_65`, and `verify_mu_87`
 show `mid::mldsa::verify_internal`, given `μ`, accepts exactly when the public

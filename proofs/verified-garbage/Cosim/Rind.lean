@@ -46,6 +46,8 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
     match i with
     | .ld1 cnt _ _ n _ | .st1 cnt _ _ n _ =>
       img := img.setReg n (windowBase + (← below (windowLen - 16 * cnt + 1)))
+    | .ldrQPost _ n _ | .strQPost _ n _ =>
+      img := img.setReg n (windowBase + (← below (windowLen - 16 + 1)))
     | .ld1D _ n _ =>
       img := img.setReg n (windowBase + (← below (windowLen - 8 + 1)))
     | .stpFrame =>
@@ -87,7 +89,7 @@ def code (i : Rind.AArch64.Instr) : Option ByteArray :=
 of their functions, `n` cases each, with the CPU features each needs; or why
 there are none. -/
 def blocks (n : Nat) : Gen (Except String (List (Block × List String))) := do
-  let progs := proven.map (·.prog) ++ provenLoops.map (·.2)
+  let progs := proven.map (·.prog) ++ provenLoops.map (·.2) ++ provenBlocks.map (·.2)
   let (is, cs) := progs.foldl (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out := []
   for i in is.eraseDups do
