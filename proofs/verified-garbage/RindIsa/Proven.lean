@@ -11,6 +11,7 @@ public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
 public import RindIsa.X86_64.Mulx4x
+public import RindIsa.X86_64.Sha2
 public import RindIsa.X86_64.Sqrx8x
 public import RindIsa.X86_64.Sqrx8xMont
 public import RindIsa.X86_64.Sqr8x
@@ -107,6 +108,14 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqrx8x_internal", prog := Sqrx8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqrx8x_mont", prog := Sqrx8xMont.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
-   { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] }]
+   { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::sha256::sha256_block_data_order_nohw", prog := Sha2.prog .scalar256,
+     ret := repRet, statics := [("K256", "rind::low::x86_64::sha256::K256", Sha2.table256)] },
+   { path := "rind::low::x86_64::sha256::sha256_block_data_order_ssse3", prog := Sha2.prog .ssse3,
+     ret := repRet, statics := [("K256", "rind::low::x86_64::sha256::K256", Sha2.table256)] },
+   { path := "rind::low::x86_64::sha256::sha256_block_data_order_avx", prog := Sha2.prog .avx,
+     ret := repRet, statics := [("K256", "rind::low::x86_64::sha256::K256", Sha2.table256)] },
+   { path := "rind::low::x86_64::sha512::sha512_block_data_order_nohw", prog := Sha2.prog .scalar512,
+     ret := repRet, statics := [("K512", "rind::low::x86_64::sha512::K512", Sha2.table512)] }]
 
 end Rind.X86_64
