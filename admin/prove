@@ -1427,7 +1427,7 @@ vg() {
     hold scratch
     build_asm "$arch"
     rind_index "$arch" >/dev/null
-    admin/vg-bytes "$upstream" "$arch" "$dir" "${progs[@]}" --rind "$out/asm/$arch-units"/*.rcgu.o
+    admin/vg-bytes "$upstream" "$arch" "$dir" "${progs[@]}" --smoke --rind "$out/asm/$arch-units"/*.rcgu.o
     release scratch
     rustc --edition 2024 -O -o "$dir/runner" admin/vg-cosim-runner.rs
     # A case that faults must name its instruction and fail the run, on the
@@ -2260,6 +2260,7 @@ bytes() {
         relocation_data "${found%% *}" "$dir/$arch/$name.bin.relocs" "$dir/$arch/$name.bin.data" "$arch"
     done <"$dir/routines"
     admin/prove-bytes check "$dir"
+    admin/prove-bytes-test --smoke "$dir"
     admin/apple-bytes check
     release scratch
     hold hol-axioms
@@ -2313,27 +2314,7 @@ fi
 # kill, a retry in this checkout still waits for their last writes.
 hold lean
 
-# Each hand model quotes the Rust it models. Fail if that Rust has changed, so
-# the model is reviewed with every change to it: print the first item each line
-# starts, from that line to the closing one at its indentation, or to the `;`
-# that ends an item whose first line ends with `=` or `;`, then a blank line.
-items() {
-    local file=$1
-    shift
-    for start in "$@"; do
-        awk -v s="$start" '
-            !p && index($0, s) == 1 { p = 1; ind = substr($0, 1, match($0, /[^ ]/) - 1); eq = /=$/; one = /;$/ }
-            p { print }
-            p && (one || index($0, ind "}") == 1 || (ind == "" && /^[^ }].*;$/) || (eq && /;$/)) { print ""; exit }' "$file"
-    done
-}
-check_quote() {
-    [[ ${#modules[@]} -eq 0 ]] || return 0
-    local path=$1 model=${1#*/}
-    mkdir -p "$(dirname "$out/$model.rs")"
-    shift
-    "$@" | admin/proof-quotes rust "proofs/Rind/$path.lean" "$out/$model.rs"
-}
+source admin/check-quote.sh
 check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
 admin/assembly-wrapper-bindings
 items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \
@@ -4735,7 +4716,7 @@ rind_isa
 # A host that skipped the vectors, or Windows, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
+        admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
