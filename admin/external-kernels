@@ -50,9 +50,11 @@
 # whether or not systemd runs; a host without `fork` or `ps` fails before the
 # first step. A step that reaches the cap, or overflows a stack, fails its
 # group as a resource limit. Each `nanoda_bin` worker gets
-# `RIND_PROVE_EXTERNAL_KERNELS_STACK` bytes of stack (default 64M), twice
-# the fork's own 32 MiB default, instead of the 2 MiB Rust gives a thread
-# when nothing asks. Untouched stack pages are not resident, so the
+# `RIND_PROVE_EXTERNAL_KERNELS_STACK` bytes of stack (default 256M), not the
+# fork's own 32 MiB or the 2 MiB Rust gives a thread when nothing asks:
+# x86_64's ML-DSA `MlDsaApi.verify_*` and `MlDsaSignApi.sign_*` roots
+# overflow 128 MiB and check in 30 s and 1.9 GB with 256 MiB. Untouched
+# stack pages are not resident, so the
 # reservation itself does not fill the cap. Each step prints its wall
 # time and peak resident set on stderr. Exits 0 when every check passes and
 # 1 when one fails.
@@ -164,7 +166,7 @@ def memory_cap():
 
 def stack_size():
     """Bytes of stack for each nanoda checking worker."""
-    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_STACK") or "64M"
+    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_STACK") or "256M"
     return parse_size(text, "RIND_PROVE_EXTERNAL_KERNELS_STACK")
 
 
