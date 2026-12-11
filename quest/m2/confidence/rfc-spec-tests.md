@@ -18,4 +18,3 @@ Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ add executable Lean spec-tes
 ## Related
 
 - [Compiled Lean spec-server runs as a differential fuzzer oracle](/quest/m2/confidence/lean-spec-fuzzer.md) - reuses `Server.lean`'s handlers, including these four RFCs, as a fuzzing oracle
-- [Regroup spec-tests](/quest/m0/spec-tests-regroup.md) - shares `admin/spec-tests` harness structure
