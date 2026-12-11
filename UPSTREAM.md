@@ -75,7 +75,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** Rust 1.98.1 has no `zmmul` target feature, so `cfg(target_feature)` never names it, and `v5te` and `v4t` are unstable or absent, so a build script cannot tell a RISC-V core with a multiplier but no divider, or an ARMv4T or ARMv5TE core, by feature.
 - **Reproduce:** `rustc --print cfg --target riscv32i-unknown-none-elf -C target-feature=+zmmul` warns that `zmmul` is unknown and lists no target feature; `rustc --print cfg --target armv5te-unknown-linux-gnueabi` lists no `v5te`.
-- **Workaround:** `rind/build.rs` picks the 26-bit Poly1305's 16-bit halves from the triple, and counts a RISC-V target without `m` as having no multiplier, so Zmmul takes the shift-and-add: slower, never variable-time.
+- **Workaround:** `rind/build.rs` picks the 26-bit Poly1305's 16-bit halves from the triple, and rind refuses to build on 32-bit RISC-V without `m` (`rind/src/lib.rs`), so a Zmmul core is refused with the cores that have no multiplier.
 - **Reported:** no.
 - **Goes when:** `zmmul` and the ARM architecture versions are stable `target_feature` cfgs.
 

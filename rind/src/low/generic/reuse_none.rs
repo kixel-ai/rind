@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! [`ReuseCache`] for a target without compare-and-swap on a byte, such as
-//! `thumbv6m-none-eabi` or `riscv32i-unknown-none-elf`.
+//! `thumbv6m-none-eabi` or `riscv32imc-unknown-none-elf`.
 //!
 //! Such a target has no way to elect the one use that writes the value, as
 //! an interrupt handler may use a key the code it interrupted is using, so

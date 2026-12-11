@@ -285,6 +285,9 @@ class Mul16(unittest.TestCase):
         assert branches(load + carry + "movs r3, #0x0\nbeq 0xa") == []
         assert branches(load + carry + "movs r3, #0x0\nadcs r3, r3\ncmp r3, #0x0\nbne 0xe") == ["bne 0xe"]
         assert branches(load + carry + "cmp r3, #0x0\nbhs 0xa") == []
+        # A rotated loop's body, which only the backward branch after it
+        # reaches, is read.
+        assert branches("b 0x6\nldr r1, [r0]\ncmp r1, #0x0\nbne 0x2") == ["bne 0x2"]
         # Arguments, constants, and a literal are public, unless handed secrets.
         assert branches("subs r2, r2, #0x1\nbne 0x0") == []
         assert branches("ldr r3, [pc, #0x8] @ 0x10 <f+0x10>\ncmp r3, r2\nbhi 0x6") == []
@@ -320,28 +323,24 @@ class Mul16(unittest.TestCase):
                 branches(text)
 
     def test_soft_multiply(self):
-        """A multiply routine that branches fails `thumbv6m`'s row, and one
-        that does not, or none at all, fails `riscv32i`'s, whose report says
-        it is not constant-time."""
-        def check(target, body, calls=True):
+        """A multiply routine that branches fails `thumbv6m`'s row, as does
+        finding none to read."""
+        def check(body, calls=True):
             start, mul = ("a.o", ".text.f"), ("b.o", ".text.mul")
             o = object.__new__(cv.Objects)
             o.names, o.entries, o.local = {}, {}, {}
-            name = "__aeabi_lmul" if target.startswith("thumb") else "__mulsi3"
+            name = "__aeabi_lmul"
             o.labels = {start: [(0, "f")], mul: [(0, name)]}
             o.insns = {start: [(0, "nop", "")], mul: fixture_insns(body)}
             o.relocs = {start: [(0, name)] if calls else []}
             o.defined = {name: mul}
-            lines, failed = cv.check_soft_multiply(o, target, [start])
+            lines, failed = cv.check_soft_multiply(o, "thumbv6m-none-eabi", [start])
             return "\n".join(lines), failed
 
-        thumb, rv = "thumbv6m-none-eabi", "riscv32i-unknown-none-elf"
-        assert check(thumb, "muls r0, r1, r0\nbx lr") == ("ok   __aeabi_lmul: no conditional branch", False)
-        assert check(thumb, "cmp r0, #0x0\nbeq 0x0\nbx lr")[1]
-        report, failed = check(rv, "bnez a0, 0x0\nret")
-        assert report.startswith("NOT CONSTANT TIME " + rv + ": 1 functions") and not failed, report
-        assert check(rv, "add a0, a0, a1\nret")[1]
-        assert check(rv, "bnez a0, 0x0\nret", calls=False)[1]
+        assert check("muls r0, r1, r0\nbx lr") == ("ok   __aeabi_lmul: no conditional branch", False)
+        report, failed = check("cmp r0, #0x0\nbeq 0x0\nbx lr")
+        assert failed and "__aeabi_lmul branches on its operands" in report, report
+        assert check("muls r0, r1, r0\nbx lr", calls=False)[1]
 
     def test_secret_branch_budget(self):
         """A taint still moving when the step budget runs out fails the proof

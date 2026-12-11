@@ -749,7 +749,9 @@ parsed and made affine by one batched inversion, and `u1`'s over the first
 row of the base point table, at width 6 for P256, as its aarch64 row holds 32
 multiples, so every addition is a mixed one. A key's second verification
 also builds 17Q to 31Q, so that `u2`'s digits widen to 6 from then on: a key
-verified once never pays for them. s2n-bignum's point
+verified once never pays for them. On a target without compare-and-swap a
+key keeps nothing between uses, so each verification computes the odd
+multiples and stays at width 5 (PLATFORMS.md). s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
 and settles equal or opposite points by cases. P-256's and P-384's mixed
 additions are also proven, by rind's own HOL Light lemmas, to leave z zero

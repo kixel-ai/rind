@@ -851,9 +851,13 @@ step() {
             # which crashes LLVM there, unless the caller picks `serial`.
             # See UPSTREAM.md, "curve25519-dalek cannot compile without SSE".
             local rustflags
-            # The last two have no compare-and-swap, on 32-bit Arm and RISC-V.
+            # The last two have no compare-and-swap, on 32-bit Arm and RISC-V,
+            # so they build the RustCrypto trait adapters as well, the ones
+            # that need no `Arc`: rind-signature without `rsa`, as check:nostd
+            # builds it. rind-ring, rind-rustls, and rind-aws-lc-rs need `Arc`
+            # (PLATFORMS.md).
             for target in aarch64:aarch64-unknown-none arm:armv7a-none-eabi portable:x86_64-unknown-none \
-                portable:thumbv6m-none-eabi portable:riscv32i-unknown-none-elf; do
+                portable:thumbv6m-none-eabi portable:riscv32imc-unknown-none-elf; do
                 if reaches "$backends" "${target%%:*}"; then
                     rustflags='--cfg getrandom_backend="custom"'
                     [[ $target != *x86_64* ]] || rustflags+=' --cfg curve25519_dalek_backend="serial"'
@@ -861,6 +865,13 @@ step() {
                         run cargo clippy -p rind --lib --locked --target "${target#*:}" -- --deny warnings
                     RUSTFLAGS="$rustflags --deny warnings" \
                         run cargo build -p rind --lib --locked --target "${target#*:}"
+                    if [[ $target == *thumbv6m* || $target == *riscv32imc* ]]; then
+                        RUSTFLAGS="$rustflags --deny warnings" run cargo build --lib --locked \
+                            --target "${target#*:}" -p rind-digest -p rind-aead -p rind-kem --all-features
+                        RUSTFLAGS="$rustflags --deny warnings" run cargo build --lib --locked \
+                            --target "${target#*:}" -p rind-signature --no-default-features \
+                            --features=ed25519,p256,p384,p521,ml-dsa
+                    fi
                 fi
             done
             ;;
@@ -925,9 +936,9 @@ step() {
                     i686-unknown-linux-gnu arm-unknown-linux-gnueabihf loongarch64-unknown-linux-gnu
                     powerpc-unknown-linux-gnu powerpc64-unknown-linux-gnu powerpc64le-unknown-linux-gnu
                     riscv64gc-unknown-linux-gnu s390x-unknown-linux-gnu
-                    thumbv6m-none-eabi riscv32i-unknown-none-elf
+                    thumbv6m-none-eabi
                     armv5te-unknown-linux-gnueabi+mul16 thumbv6m-none-eabi+mul16
-                    riscv32i-unknown-none-elf+mul16 riscv32imac-unknown-none-elf+branch
+                    riscv32imac-unknown-none-elf+branch
                 )
             fi
             run nix develop .#ct-vartime --command admin/ct-vartime-test

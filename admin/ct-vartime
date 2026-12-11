@@ -47,22 +47,19 @@
 # one inside must not. It also adds a `match` under the mitigation whose
 # arms multiply, whose jump table the scan must follow, and find nothing.
 #
-# `thumbv6m` and `riscv32i` multiply through the compiler's routines where
-# they have no instruction, which hold nothing VARTIME refuses, so the scan
-# reads those routines too (SOFT_MULTIPLY). `thumbv6m`'s must hold no
-# conditional branch. `riscv32i`'s loop over an operand's bits, so rind is not
-# constant-time there: the row says so in its report, counts what multiplies,
-# and passing it shows only that rind divides no secret and does no
-# floating-point arithmetic on one.
+# `thumbv6m` multiplies 64-bit values through `__aeabi_lmul`, which holds
+# nothing VARTIME refuses, so the scan reads that routine too
+# (SOFT_MULTIPLY): it must hold no conditional branch. rind refuses to build
+# on 32-bit RISC-V without the M extension, whose `__mulsi3` loops over an
+# operand's bits.
 #
 # The `+mul16` targets build the 26-bit Poly1305
 # (`rind/src/low/generic/poly1305_32.rs`) with `--cfg rind_poly1305_32`, on
 # the cores whose 32x32->64-bit multiply ends early, is missing, or is a
 # library call, where build.rs sets `rind_mul16` so each product is built
 # from 16-bit halves (`rind/src/low/generic/mul16.rs`): ARMv5TE
-# (`rind_mul16_top`, bit 31 set on each half), RISC-V without the M
-# extension (`rind_mul16_soft`, a shift-and-add), and `thumbv6m`, whose
-# halves are plain `mul`s.
+# (`rind_mul16_top`, bit 31 set on each half) and `thumbv6m`, whose halves
+# are plain `mul`s.
 # Those cores run HACL*'s Poly1305 until a board times this one, so the rows
 # scan the code they would switch to. `armv4t`, `thumbv4t`, `thumbv5te`, and
 # `arm-linux-androideabi` set the same cfgs as ARMv5TE and have no prebuilt
@@ -106,7 +103,6 @@ TARGETS = [
     # set `rind_mul16`.
     "armv5te-unknown-linux-gnueabi+mul16",
     "thumbv6m-none-eabi+mul16",
-    "riscv32i-unknown-none-elf+mul16",
     # The 32-bit RISC-V cores with a multiplier run the same limbs on plain
     # products. RISC-V has no conditional move, so a select in them could
     # become a branch: this row runs only the secret-branch proof.
@@ -122,15 +118,14 @@ TARGETS = [
     "powerpc64le-unknown-linux-gnu",
     "riscv64gc-unknown-linux-gnu",
     "s390x-unknown-linux-gnu",
-    # Bare-metal cores with no compare-and-swap, 32x32->64-bit multiply, or
-    # divide, `riscv32i` with no multiply at all.
+    # A bare-metal core with no compare-and-swap, 32x32->64-bit multiply, or
+    # divide.
     "thumbv6m-none-eabi",
-    "riscv32i-unknown-none-elf",
 ]
 # Each target's VARTIME pattern, by the first part of its triple.
 ARCH = {
     "x86_64": "x86", "i686": "x86", "armv7": "arm", "powerpc64": "powerpc",
-    "powerpc64le": "powerpc", "riscv64gc": "riscv", "riscv32i": "riscv", "thumbv6m": "arm",
+    "powerpc64le": "powerpc", "riscv64gc": "riscv", "thumbv6m": "arm",
 }
 PORTABLE = '--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 # The flags of each backend a target's `+` suffix names.
@@ -354,10 +349,9 @@ LONG_MULTIPLY = re.compile(
 )
 MUL_HELPERS = re.compile(r"__aeabi_lmul|__mul[dst]i3")
 # The targets whose multiplies call MUL_HELPERS, with the conditional branches
-# that would make a routine's time follow its operands, and whether it does.
+# that would make a routine's time follow its operands.
 SOFT_MULTIPLY = {
-    "thumbv6m-none-eabi": (re.compile(r"b" + COND[:-1]), False),
-    "riscv32i-unknown-none-elf": (re.compile(r"(c\.)?b(eq|ne|lt|ge|gt|le)(u|z)?"), True),
+    "thumbv6m-none-eabi": re.compile(r"b" + COND[:-1]),
 }
 LONG_MULTIPLY_SAMPLES = (
     "umull smull umlal smlal umullne umulls smlalseq umaal smlalbb smlald smlsldx",
@@ -1541,123 +1535,129 @@ def thumb1_as_riscv(insns):
     is named by its offset from there, so a `push` is stores and opening the
     frame is nothing. An instruction no path reaches, such as a literal pool
     or padding after a return, is left out, so a branch to one is a jump out
-    of the function. Raises Unproven on an instruction it does not model, or
+    of the function; one only a later backward branch reaches, such as a
+    rotated loop's body, is not. Raises Unproven on an instruction it does not model, or
     one reached at two depths of the stack.
     """
-    rv = []
     # How far `sp` is below its value on entry, before this instruction, or
-    # None where only a branch leads; and at each branch's target.
-    depth = 0
+    # None where only a branch leads; and at each branch's target. A branch
+    # back to code no earlier path reached is only seen after that code, so
+    # the pass runs again until it finds no new target.
     depths = {}
-    for off, mnemonic, operands in insns:
-        operands = operands.split("@")[0].strip()
-        text = "{} {}".format(mnemonic, operands).rstrip()
-        depth = depths.setdefault(off, depth) if depth is None else depth
-        if depth is None:
-            del depths[off]
-            continue
-        if depths.setdefault(off, depth) != depth:
-            raise Unproven("reaches `{}` at two depths of the stack".format(text))
-        unmodeled = Unproven("holds `{}`, which the branch proof does not model".format(text))
-        place = 64 * off
+    while True:
+        known = len(depths)
+        rv = []
+        depth = 0
+        for off, mnemonic, operands in insns:
+            operands = operands.split("@")[0].strip()
+            text = "{} {}".format(mnemonic, operands).rstrip()
+            depth = depths.setdefault(off, depth) if depth is None else depth
+            if depth is None:
+                del depths[off]
+                continue
+            if depths.setdefault(off, depth) != depth:
+                raise Unproven("reaches `{}` at two depths of the stack".format(text))
+            unmodeled = Unproven("holds `{}`, which the branch proof does not model".format(text))
+            place = 64 * off
 
-        def emit(name, *ops):
-            nonlocal place
-            rv.append((place, name, ", ".join(ops)))
-            place += 1
+            def emit(name, *ops):
+                nonlocal place
+                rv.append((place, name, ", ".join(ops)))
+                place += 1
 
-        def reg(name):
-            if name not in T1_REG:
-                raise unmodeled
-            return T1_REG[name]
+            def reg(name):
+                if name not in T1_REG:
+                    raise unmodeled
+                return T1_REG[name]
 
-        def slot(offset):
-            return "{}(sp)".format(offset - depth)
+            def slot(offset):
+                return "{}(sp)".format(offset - depth)
 
-        def imm(token):
-            if not token.startswith("#"):
-                raise unmodeled
-            return int(token[1:], 0)
+            def imm(token):
+                if not token.startswith("#"):
+                    raise unmodeled
+                return int(token[1:], 0)
 
-        def branch(name, *ops):
-            m = re.match(r"(?:0x)?([0-9a-f]+)\b", operands)
-            if not m:
-                raise unmodeled
-            to = int(m[1], 16)
-            if depths.setdefault(to, depth) != depth:
-                raise Unproven("reaches `{}`'s target at two depths of the stack".format(text))
-            emit(name, *ops, hex(64 * to))
+            def branch(name, *ops):
+                m = re.match(r"(?:0x)?([0-9a-f]+)\b", operands)
+                if not m:
+                    raise unmodeled
+                to = int(m[1], 16)
+                if depths.setdefault(to, depth) != depth:
+                    raise Unproven("reaches `{}`'s target at two depths of the stack".format(text))
+                emit(name, *ops, hex(64 * to))
 
-        listed = re.fullmatch(r"(?:(\w+)!?, )?\{(.+)\}", operands)
-        memory = re.fullmatch(r"(\w+), \[(\w+)(?:, (#?\w+))?\]", operands)
-        ops = [op.strip() for op in operands.split(",")] if operands else []
-        if mnemonic in T1_BRANCH:
-            branch("beq", *T1_BRANCH[mnemonic])
-        elif mnemonic == "b":
-            branch("j")
-            depth = None
-        elif mnemonic in {"bl", "blx"}:
-            emit("jal")
-        elif text == "bx lr":
-            emit("ret")
-            depth = None
-        elif mnemonic == "udf":
-            emit("unimp")
-            depth = None
-        elif mnemonic == "nop":
-            emit("nop")
-        elif mnemonic in {"push", "pop", "stm", "ldm"} and listed:
-            names = listed[2].split(", ")
-            if (listed[1] is None) != (mnemonic in {"push", "pop"}) or any("-" in n for n in names):
-                raise unmodeled
-            if mnemonic == "push":
-                depth += 4 * len(names)
-            for n, name in enumerate(names):
-                at = "0({})".format(reg(listed[1])) if listed[1] else slot(4 * n)
-                # A `pop` into `pc` returns.
-                if name != "pc":
-                    emit("sw" if mnemonic in {"push", "stm"} else "lw", reg(name), at)
-            if mnemonic == "pop":
-                depth -= 4 * len(names)
-                if "pc" in names:
-                    emit("ret")
-                    depth = None
-        elif mnemonic in T1_LOAD and memory and memory[2] == "pc":
-            emit("li", reg(memory[1]), "0")
-        elif (mnemonic in T1_LOAD or mnemonic in T1_STORE) and memory:
-            name = T1_LOAD.get(mnemonic) or T1_STORE[mnemonic]
-            offset = memory[3] or "#0"
-            if memory[2] == "sp":
-                at = slot(imm(offset))
-            elif offset.startswith("#"):
-                at = "0({})".format(reg(memory[2]))
-            else:
-                emit("add", T1_ADDRESS, reg(memory[2]), reg(offset))
-                at = "0({})".format(T1_ADDRESS)
-            emit(name, reg(memory[1]), at)
-        elif mnemonic in {"add", "sub"} and ops[:1] == ["sp"] and len(ops) in {2, 3}:
-            # `add sp, #8`, or `add sp, sp, #8`.
-            if ops[1:-1] not in ([], ["sp"]):
-                raise unmodeled
-            depth += imm(ops[-1]) if mnemonic == "sub" else -imm(ops[-1])
-            emit("nop")
-        elif ops and ops[0] != "sp" and mnemonic in T1_FLAGS | T1_SOME_FLAGS | T1_NO_FLAGS:
-            reads = ops if mnemonic in T1_COMPARE or (len(ops) == 2 and mnemonic not in T1_COPY) else ops[1:]
-            sources = [reg(op) for op in reads if not op.startswith("#")]
-            if mnemonic in {"adcs", "sbcs"}:
-                sources.append(T1_CV)
-            # The flags before the result, which may be one of the sources.
-            if mnemonic not in T1_NO_FLAGS:
-                emit("add", T1_NZ, *sources)
-                emit("add", T1_CV, *sources, *([T1_CV] if mnemonic in T1_SOME_FLAGS else []))
+            listed = re.fullmatch(r"(?:(\w+)!?, )?\{(.+)\}", operands)
+            memory = re.fullmatch(r"(\w+), \[(\w+)(?:, (#?\w+))?\]", operands)
+            ops = [op.strip() for op in operands.split(",")] if operands else []
+            if mnemonic in T1_BRANCH:
+                branch("beq", *T1_BRANCH[mnemonic])
+            elif mnemonic == "b":
+                branch("j")
+                depth = None
+            elif mnemonic in {"bl", "blx"}:
+                emit("jal")
+            elif text == "bx lr":
+                emit("ret")
+                depth = None
+            elif mnemonic == "udf":
+                emit("unimp")
+                depth = None
+            elif mnemonic == "nop":
+                emit("nop")
+            elif mnemonic in {"push", "pop", "stm", "ldm"} and listed:
+                names = listed[2].split(", ")
+                if (listed[1] is None) != (mnemonic in {"push", "pop"}) or any("-" in n for n in names):
+                    raise unmodeled
+                if mnemonic == "push":
+                    depth += 4 * len(names)
+                for n, name in enumerate(names):
+                    at = "0({})".format(reg(listed[1])) if listed[1] else slot(4 * n)
+                    # A `pop` into `pc` returns.
+                    if name != "pc":
+                        emit("sw" if mnemonic in {"push", "stm"} else "lw", reg(name), at)
+                if mnemonic == "pop":
+                    depth -= 4 * len(names)
+                    if "pc" in names:
+                        emit("ret")
+                        depth = None
+            elif mnemonic in T1_LOAD and memory and memory[2] == "pc":
+                emit("li", reg(memory[1]), "0")
+            elif (mnemonic in T1_LOAD or mnemonic in T1_STORE) and memory:
+                name = T1_LOAD.get(mnemonic) or T1_STORE[mnemonic]
+                offset = memory[3] or "#0"
+                if memory[2] == "sp":
+                    at = slot(imm(offset))
+                elif offset.startswith("#"):
+                    at = "0({})".format(reg(memory[2]))
+                else:
+                    emit("add", T1_ADDRESS, reg(memory[2]), reg(offset))
+                    at = "0({})".format(T1_ADDRESS)
+                emit(name, reg(memory[1]), at)
+            elif mnemonic in {"add", "sub"} and ops[:1] == ["sp"] and len(ops) in {2, 3}:
+                # `add sp, #8`, or `add sp, sp, #8`.
+                if ops[1:-1] not in ([], ["sp"]):
+                    raise unmodeled
+                depth += imm(ops[-1]) if mnemonic == "sub" else -imm(ops[-1])
+                emit("nop")
+            elif ops and ops[0] != "sp" and mnemonic in T1_FLAGS | T1_SOME_FLAGS | T1_NO_FLAGS:
+                reads = ops if mnemonic in T1_COMPARE or (len(ops) == 2 and mnemonic not in T1_COPY) else ops[1:]
+                sources = [reg(op) for op in reads if not op.startswith("#")]
                 if mnemonic in {"adcs", "sbcs"}:
-                    # It just took this one's carry, which holds its old one.
-                    sources.append(T1_NZ)
-            if mnemonic not in T1_COMPARE:
-                emit("add", reg(ops[0]), *sources)
-        else:
-            raise unmodeled
-    return rv
+                    sources.append(T1_CV)
+                # The flags before the result, which may be one of the sources.
+                if mnemonic not in T1_NO_FLAGS:
+                    emit("add", T1_NZ, *sources)
+                    emit("add", T1_CV, *sources, *([T1_CV] if mnemonic in T1_SOME_FLAGS else []))
+                    if mnemonic in {"adcs", "sbcs"}:
+                        # It just took this one's carry, which holds its old one.
+                        sources.append(T1_NZ)
+                if mnemonic not in T1_COMPARE:
+                    emit("add", reg(ops[0]), *sources)
+            else:
+                raise unmodeled
+        if len(depths) == known:
+            return rv
 
 
 def thumb1_secret_branches(insns, entry_secret=False):
@@ -1814,7 +1814,7 @@ def check_early_operands(objects, target):
                 failed = True
             else:
                 lines.append("ok   planted {}: mul without bit 31".format(function))
-    prove = {"riscv32i": secret_branches, "thumbv6m": thumb1_secret_branches}.get(target.split("-")[0])
+    prove = {"thumbv6m": thumb1_secret_branches}.get(target.split("-")[0])
     if prove:
         more, more_failed = check_secret_branches(objects, prove)
         lines += more
@@ -1870,37 +1870,26 @@ def check_mul16(objects, target):
 def check_soft_multiply(objects, target, starts):
     """Reads the multiply routines a SOFT_MULTIPLY target calls from `starts`:
     its report's lines, and whether it failed. One that branches takes a time
-    that follows its operands, which fails unless the target is known to."""
-    branch, known = SOFT_MULTIPLY[target]
+    that follows its operands, and fails; so does finding none to read."""
+    branch = SOFT_MULTIPLY[target]
     nothing = re.compile(r"(?!)")
     callers, _, _, _, _ = scan(objects, starts, nothing, helpers=MUL_HELPERS)
     routines = sorted({what.removeprefix("calls ") for counts in callers.values() for what in counts})
-    slow = []
+    if not routines:
+        return ["FAIL {}: no multiply routine found to read".format(target)], True
     lines = []
+    failed = False
     for routine in routines:
         node = objects.defined.get(routine)
         if node is None or not objects.insns.get(node):
             return ["FAIL {}: no instructions for the multiply check".format(routine)], True
         found, _, _, _, _ = scan(objects, [node], branch)
         if found:
-            slow.append(routine)
-        elif not known:
+            lines.append("FAIL {}: {} branches on its operands".format(target, routine))
+            failed = True
+        else:
             lines.append("ok   {}: no conditional branch".format(routine))
-    if known != bool(slow) or not routines:
-        lines.append("FAIL {}: {}".format(
-            target, "{} branches on its operands".format(", ".join(slow)) if slow
-            else "no multiply routine found to take variable time, which SOFT_MULTIPLY says one does"))
-        return lines, True
-    if slow:
-        functions = [
-            f for f, counts in callers.items()
-            if not f.startswith("rind::low::vartime_planted::") and any("calls " + r in counts for r in slow)
-        ]
-        lines.append(
-            "NOT CONSTANT TIME {}: {} functions, rind's secret arithmetic among them, call {}, each a loop "
-            "over an operand's bits (PLATFORMS.md). This scan does not excuse them.".format(
-                target, len(functions), " and ".join(slow)))
-    return lines, False
+    return lines, failed
 
 
 def check(tool, target, rind, others, public):

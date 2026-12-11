@@ -33,7 +33,6 @@ why = "Divides by the window width, a public constant, and never runs: the basep
 "riscv64gc-unknown-linux-gnu" = "divu"
 "s390x-unknown-linux-gnu" = "dlgr"
 "thumbv6m-none-eabi" = "calls __aeabi_uidiv"
-"riscv32i-unknown-none-elf" = "calls __udivsi3"
 
 [[public]]
 function = "<curve25519_dalek::scalar::Scalar>::to_radix_2w_size_hint"
@@ -51,7 +50,6 @@ why = "Divides 256 by Pippenger's window width, which the public term count pick
 "riscv64gc-unknown-linux-gnu" = "divuw"
 "s390x-unknown-linux-gnu" = "dlr"
 "thumbv6m-none-eabi" = "calls __aeabi_uidiv"
-"riscv32i-unknown-none-elf" = "calls __udivsi3"
 
 [[public]]
 function = "rind::mid::argon2::argon2id"
@@ -71,7 +69,6 @@ why = "Sets up from public costs only: divides the memory by the lane count into
 "riscv64gc-unknown-linux-gnu" = "divu x2"
 "s390x-unknown-linux-gnu" = "dlgr x2"
 "thumbv6m-none-eabi" = "calls __aeabi_uidiv, calls __aeabi_uldivmod"
-"riscv32i-unknown-none-elf" = "calls __udivdi3, calls __udivsi3"
 
 [[public]]
 function = "<rind::high::pbkdf2::Secret>::derive"
@@ -91,7 +88,6 @@ why = "The length check and step_by iterator divide only the public output lengt
 "riscv64gc-unknown-linux-gnu" = "divu x2"
 "s390x-unknown-linux-gnu" = "dlgr x2"
 "thumbv6m-none-eabi" = "calls __aeabi_uidiv, calls __aeabi_uidivmod"
-"riscv32i-unknown-none-elf" = "calls __udivsi3, calls __umodsi3"
 
 [[public]]
 function = "<rind::high::pbkdf2::Secret>::verify"
@@ -111,7 +107,6 @@ why = "The length check and step_by iterator divide only the public stored-key l
 "riscv64gc-unknown-linux-gnu" = "divu x2"
 "s390x-unknown-linux-gnu" = "dlgr x2"
 "thumbv6m-none-eabi" = "calls __aeabi_uidiv, calls __aeabi_uidivmod"
-"riscv32i-unknown-none-elf" = "calls __udivsi3, calls __umodsi3"
 
 [[public]]
 function = "<u64>::_fmt_inner"
@@ -119,14 +114,12 @@ why = "Formats a number for Debug or Display output, which never holds a secret.
 [public.holds]
 "powerpc-unknown-linux-gnu" = "calls __udivdi3"
 
-# `thumbv6m` and `riscv32i` have no long multiply, so LLVM calls a routine for
-# the divisions by a constant it lowers to one elsewhere.
+# `thumbv6m` has no long multiply, so LLVM calls a routine for the divisions
+# by a constant it lowers to one elsewhere.
 [[public]]
 why = "Formats a number for Debug or Display output, which never holds a secret: a length, an algorithm's parameter, or a count."
 [public.functions]
-"<u16 as core::fmt::Display>::fmt" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x3" }
-"<u8 as core::fmt::Display>::fmt" = { "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"<usize as core::fmt::Display>::fmt" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3 x3" }
+"<usize as core::fmt::Display>::fmt" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 
 [[public]]
 why = "Divides the length of the list of terms by a term's size, a public count, to size what it collects."
@@ -136,65 +129,47 @@ why = "Divides the length of the list of terms by a term's size, a public count,
 [[public]]
 why = "Reduces the exponent's top bit index by the window width. The index is 64 times the count of words the exponent takes up, which is public, as its trace is."
 [public.functions]
-"<rind::low::posint::PosInt<64>>::mont_exp" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod", "riscv32i-unknown-none-elf" = "calls __umodsi3" }
+"<rind::low::posint::PosInt<64>>::mont_exp" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 
 [[public]]
 why = "Divides by a limb's bits, and the divstep bound's numerator by its denominator, to count limbs and batches from the modulus's length in words, which is public."
 [public.functions]
-"rind::low::generic::limb32::safegcd::bignum_coprime" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x6", "riscv32i-unknown-none-elf" = "calls __udivsi3 x6" }
-"rind::low::generic::limb32::safegcd::bignum_modinv" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x3", "riscv32i-unknown-none-elf" = "calls __udivsi3 x3" }
+"rind::low::generic::limb32::safegcd::bignum_coprime" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x6" }
+"rind::low::generic::limb32::safegcd::bignum_modinv" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x3" }
 
 [[public]]
 why = "Finds the bit where fiat-crypto's limb i starts, 521 * i / 19, from the loop's index, not the limb."
 [public.functions]
-"rind::low::generic::limb32::p521::bignum_add_p521" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x4" }
-"rind::low::generic::limb32::p521::bignum_inv_p521" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x4" }
-"rind::low::generic::limb32::p521::bignum_mul_p521" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x4" }
-"rind::low::generic::limb32::p521::bignum_neg_p521" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x2" }
-"rind::low::generic::limb32::p521::bignum_sqr_p521" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x2" }
-"rind::low::generic::limb32::p521::coords" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x6" }
-"rind::low::generic::limb32::p521::p521_jmixadd" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x4" }
-"rind::low::generic::limb32::p521::p521_public_twin_multiply" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x2" }
-"rind::low::generic::limb32::p521::p521_public_twin_multiply::{closure#0}" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x4" }
-"rind::low::generic::limb32::p521::words" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x6", "riscv32i-unknown-none-elf" = "calls __udivsi3 x6" }
-
-[[public]]
-why = "Splits the index of a polynomial of the matrix A into its row and column."
-[public.functions]
-"rind::mid::mldsa::expand_a::<rind::mid::mldsa::MlDsa65>" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x8" }
-"rind::mid::mldsa::expand_a::<rind::mid::mldsa::MlDsa87>" = { "riscv32i-unknown-none-elf" = "calls __udivsi3 x8" }
+"rind::low::generic::limb32::p521::words" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x6" }
 
 [[public]]
 why = "Finds the limb the last block's padding bit falls in, its length in bits / 26, from the message's public length."
 [public.functions]
-"rind::low::portable::mac_poly1305::poly1305_update" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
+"rind::low::portable::mac_poly1305::poly1305_update" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 
 [[public]]
 why = "Divides a buffer's length by the size of an element, block, or row, to count a loop's passes or check its bounds. The lengths are public; nothing the buffer holds is divided."
 [public.functions]
-"<rind::high::frost::VssCommitment>::new" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"<rind::mid::aes_gcm::Portable as rind::mid::aes_gcm::Parts>::tagged::<false>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"<rind::mid::aes_gcm::Portable as rind::mid::aes_gcm::Parts>::tagged::<true>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"<rind::mid::sha3::Shake<136>>::read" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod", "riscv32i-unknown-none-elf" = "calls __umodsi3" }
-"<rind::mid::sha3::Sponge<104, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod", "riscv32i-unknown-none-elf" = "calls __umodsi3" }
-"<rind::mid::sha3::Sponge<136, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod", "riscv32i-unknown-none-elf" = "calls __umodsi3" }
-"<rind::mid::sha3::Sponge<168, 31>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod", "riscv32i-unknown-none-elf" = "calls __umodsi3" }
-"<rind::mid::sha3::Sponge<72, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod", "riscv32i-unknown-none-elf" = "calls __umodsi3" }
-"rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P256>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P384>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P521>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::high::oprf::voprf::decode_batch::<rind::high::oprf::P256>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::high::oprf::voprf::decode_batch::<rind::high::oprf::P384>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::high::oprf::voprf::decode_batch::<rind::high::oprf::P521>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::low::generic::limb32::p384::bignum_aff_point_select_p384" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::low::generic::limb32::p384::bignum_jac_point_select_p384" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::low::generic::limb32::p521::bignum_aff_point_select_p521" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::mid::hash_to_curve::expand_message_xmd::<rind::mid::sha2::Sha384Context>" = { "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::mid::mldsa::compute_t::<rind::mid::mldsa::MlDsa44>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x2", "riscv32i-unknown-none-elf" = "calls __udivsi3 x2" }
-"rind::mid::mldsa::compute_t::<rind::mid::mldsa::MlDsa65>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x2", "riscv32i-unknown-none-elf" = "calls __udivsi3 x2" }
-"rind::mid::mldsa::compute_t::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x2", "riscv32i-unknown-none-elf" = "calls __udivsi3 x2" }
-"rind::mid::mldsa::sign_internal::<rind::mid::mldsa::MlDsa65>" = { "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::mid::mldsa::sign_internal::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::mid::mldsa::verify_internal::<rind::mid::mldsa::MlDsa65>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::mid::mldsa::verify_internal::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv", "riscv32i-unknown-none-elf" = "calls __udivsi3" }
-"rind::mid::mlkem::decompress_vector::<10, 320>" = { "riscv32i-unknown-none-elf" = "calls __udivsi3" }
+"<rind::high::frost::VssCommitment>::new" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"<rind::mid::aes_gcm::Portable as rind::mid::aes_gcm::Parts>::tagged::<false>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"<rind::mid::aes_gcm::Portable as rind::mid::aes_gcm::Parts>::tagged::<true>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"<rind::mid::sha3::Shake<136>>::read" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
+"<rind::mid::sha3::Sponge<104, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
+"<rind::mid::sha3::Sponge<136, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
+"<rind::mid::sha3::Sponge<168, 31>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
+"<rind::mid::sha3::Sponge<72, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
+"rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P256>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P384>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P521>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::high::oprf::voprf::decode_batch::<rind::high::oprf::P256>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::high::oprf::voprf::decode_batch::<rind::high::oprf::P384>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::high::oprf::voprf::decode_batch::<rind::high::oprf::P521>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::low::generic::limb32::p384::bignum_aff_point_select_p384" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::low::generic::limb32::p384::bignum_jac_point_select_p384" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::low::generic::limb32::p521::bignum_aff_point_select_p521" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::mid::mldsa::compute_t::<rind::mid::mldsa::MlDsa44>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x2" }
+"rind::mid::mldsa::compute_t::<rind::mid::mldsa::MlDsa65>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x2" }
+"rind::mid::mldsa::compute_t::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x2" }
+"rind::mid::mldsa::sign_internal::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::mid::mldsa::verify_internal::<rind::mid::mldsa::MlDsa65>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::mid::mldsa::verify_internal::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }

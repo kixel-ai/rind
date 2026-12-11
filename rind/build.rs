@@ -41,7 +41,7 @@
 //! timed; it is for testing, and refused on another backend. A core joins
 //! the timed list only once a scan covers its own target, as
 //! `admin/esp32s3-poly1305` does the ESP32-S3's and `admin/ct-vartime`
-//! `thumbv6m`'s and `riscv32i`'s.
+//! `thumbv6m`'s.
 //!
 //! Where that Poly1305's 32x32->64-bit multiply ends early, is missing, or is
 //! a library call, it sets `rind_mul16`, so each limb product is built from
@@ -51,11 +51,10 @@
 //! bit 31 of each half and the early-out takes its long path; so does a
 //! 32-bit ARM target whose triple names no version this script knows, such
 //! as a custom specification's, since the core behind it is unknown. On
-//! 32-bit RISC-V without the M extension or Zmmul, `rind_mul16_soft` builds
-//! each half with shifts and adds instead of a `__mulsi3` call. A RISC-V
-//! target with Zmmul but not `m` counts as having no multiplier, since
-//! stable `cfg(target_feature)` hides Zmmul (UPSTREAM.md, "Build scripts
-//! cannot see Zmmul or ARMv4T and ARMv5TE"): slower, never variable-time.
+//! 32-bit RISC-V without the M extension, `rind_mul16_soft` builds each half
+//! with shifts and adds instead of a `__mulsi3` call; rind itself refuses to
+//! build there (`lib.rs`), since the rest of its arithmetic would still call
+//! `__mulsi3`; the unit tests still check the soft half.
 //!
 //! And it sets `rind_std` where the target has an operating system and
 //! `std`, the only places rind may use `std`: every target but those for
