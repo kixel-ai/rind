@@ -803,7 +803,7 @@ theorem tail_hash (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx512)
 the AAD's and the ciphertext's padded blocks, for tables of `H`'s powers. -/
 theorem cipher_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (hkey : HwKeyIs alg kw hk) (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx512)
-    (ht : Avx512Powers H t) (htc : TableFor H t.clmul) (ghash : low.x86_64.ghash.Ghash)
+    (ht : Avx512Powers H t) (htc : TableFor H t.vaes.lowPowers) (ghash : low.x86_64.ghash.Ghash)
     (hg : ghash.table = .Avx512 t) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
     (tok : low.x86_64.cpu.HaveAvx512ForAesGcm) :
@@ -935,7 +935,7 @@ theorem cipher_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
 
 /-- A `GhashTableAvx512` of `H`'s powers hashes as GHASH with `H`. -/
 theorem avx512_ghashOf (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx512) (ht : Avx512Powers H t)
-    (htc : TableFor H t.clmul) : GhashOf H (.Avx512 t) := fun c b => by
+    (htc : TableFor H t.vaes.lowPowers) : GhashOf H (.Avx512 t) := fun c b => by
   obtain ⟨y, hy, hyp⟩ := avx512_add_spec H hH t ht htc b c
   exact ⟨y, by simp only [low.x86_64.ghash.Ghash.addBytes, hy, bind_ok], hyp⟩
 
@@ -954,7 +954,7 @@ from the counter after `j0` and GHASH over the AAD's and the ciphertext's
 padded blocks, for tables of `H`'s powers. -/
 theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (hkey : HwKeyIs alg kw hk) (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx512)
-    (ht : Avx512Powers H t) (htc : TableFor H t.clmul) (ghash : low.x86_64.ghash.Ghash)
+    (ht : Avx512Powers H t) (htc : TableFor H t.vaes.lowPowers) (ghash : low.x86_64.ghash.Ghash)
     (hg : ghash.table = .Avx512 t) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
     (hroute : low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok false) :
@@ -970,8 +970,9 @@ theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
   by_cases h2 : inout.len ≥ i
   · rw [ite_eq_left h2]
     exact cipher_avx512_spec ENC hk alg kw hkey H hH t ht htc _ rfl j0 y0 hy aad inout t.token
-  · rw [ite_eq_right h2]
-    exact by8_spec_of ENC hk alg kw hkey H hH t.clmul htc _ (avx512_ghashOf H hH t ht htc) j0 y0 hy aad inout
+  · rw [ite_eq_right h2, low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
+    exact by8_spec_of ENC hk alg kw hkey H hH t.vaes.lowPowers htc ⟨.Avx512 t, cur⟩ (avx512_ghashOf H hH t ht htc)
+      j0 y0 hy aad inout
 
 end rind.x86_64
 
@@ -1013,7 +1014,7 @@ VAES update wrapper. The generated selector guards the wrapper contract. -/
 theorem cipher_avx512_dispatch (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
     (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk) (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
-    (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.clmul)
+    (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (j0 : Quad32) (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
     (hvaes : low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok true →
       VaesCipherSpec ENC t.vaes hk alg kw (.Avx512 t) j0 y0 inout) :
@@ -1031,7 +1032,7 @@ them on the by-8 tiers, given the key powers both of the tier's tables hold. -/
 theorem tagged_from_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
     (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk) (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
-    (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.clmul) (j0 : Quad32)
+    (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers) (j0 : Quad32)
     (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
     (hroute : low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok false)
     (hmsg : inout.length < 2 ^ 61) :
@@ -1040,7 +1041,7 @@ theorem tagged_from_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : 
       bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
       bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
         (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
-  apply tagged_from_of_cipher ENC hk alg kw hkey t.clmul htc _ (.inr ⟨t, rfl, rfl⟩) j0 y0 hy aad inout hmsg
+  apply tagged_from_of_cipher ENC hk alg kw hkey t.vaes.lowPowers htc _ (.inr ⟨t, rfl, rfl⟩) j0 y0 hy aad inout hmsg
   exact cipher_avx512_dispatch ENC hk alg kw hkey t ht htc j0 y0 hy aad inout
     (fun h => by rw [hroute, Result.ok.injEq] at h; cases h)
 
@@ -1066,7 +1067,7 @@ theorem aes_gcm_encrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
-    (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.clmul)
+    (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (hvg : t.vg = none ∨ inout.len < low.x86_64.aes_gcm.VG_FROM)
     (hvaes : Avx512UpdateSpec true hk alg kw t inout) :
@@ -1079,7 +1080,7 @@ theorem aes_gcm_encrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
   apply aes_gcm_encrypt_tagged he alg kw hk _ nonce aad inout tag (vale_avx512_none true hk t aad inout)
     (vg_avx512_none hk t inout.len hvg)
   intro hmsg y0 hy
-  apply tagged_from_of_cipher true hk alg kw hkey t.clmul htc _ (.inr ⟨t, rfl, rfl⟩) _ y0 hy aad inout hmsg
+  apply tagged_from_of_cipher true hk alg kw hkey t.vaes.lowPowers htc _ (.inr ⟨t, rfl, rfl⟩) _ y0 hy aad inout hmsg
   exact cipher_avx512_dispatch true hk alg kw hkey t ht htc _ y0 hy aad inout (hvaes _ y0 hy)
 
 /-- When VG declines, AVX-512 opening uses the selected cipher and clears
@@ -1089,7 +1090,7 @@ theorem aes_gcm_decrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
-    (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.clmul)
+    (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (hvg : t.vg = none ∨ inout.len < low.x86_64.aes_gcm.VG_FROM)
     (hvaes : Avx512UpdateSpec false hk alg kw t inout) :
@@ -1104,7 +1105,7 @@ theorem aes_gcm_decrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
   apply aes_gcm_decrypt_tagged he hheld alg kw hk _ nonce aad inout tag (vale_avx512_none false hk t aad inout)
     (vg_avx512_none hk t inout.len hvg)
   intro hmsg y0 hy
-  apply tagged_from_of_cipher false hk alg kw hkey t.clmul htc _ (.inr ⟨t, rfl, rfl⟩) _ y0 hy aad inout hmsg
+  apply tagged_from_of_cipher false hk alg kw hkey t.vaes.lowPowers htc _ (.inr ⟨t, rfl, rfl⟩) _ y0 hy aad inout hmsg
   exact cipher_avx512_dispatch false hk alg kw hkey t ht htc _ y0 hy aad inout (hvaes _ y0 hy)
 
 end rind.x86_64
