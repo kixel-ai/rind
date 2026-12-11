@@ -190,8 +190,10 @@ module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
     tools='cargo jq' check
 # A published crate's public API against the merge-base's: a break needs a `!`
-# mark, and an adapter's one that names it (sh/semver.sh).
-module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/semver\.sh$)' \
+# mark, and an adapter's one that names it, and a marked branch a new version
+# of each adapter it changes at all (sh/semver.sh). Any crate directory selects
+# it, since sh/semver.sh picks the packages from cargo metadata.
+module semver '^(rind[^/]*/|sh/(adapter-versions|semver|test-semver)\.sh$)' \
     tools='cargo cargo-semver-checks jq' pr
 # Each adapter's API against its upstream's, which reaches rind only through a
 # lockfile change, as read by the flake's rustdoc. rind-object-store and
@@ -887,6 +889,7 @@ step() {
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
         check:semver)
+            run bash sh/test-semver.sh
             # Reuse the diff base so a second PR lookup cannot fall back to
             # main and let a parent's `!` waive a child's break.
             if [[ "$base" == --all ]]; then
