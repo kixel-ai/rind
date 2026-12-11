@@ -181,12 +181,13 @@ for `x86_64-unknown-none`. Without an OS:
   says.
 - A target with no compare-and-swap on a byte, such as `thumbv6m` and 32-bit
   RISC-V without the A extension, builds rind and the RustCrypto trait
-  adapters that need no `Arc`: rind-digest, rind-aead, rind-kem, and
-  rind-signature without its default `rsa` feature
+  adapters that need no `Arc`: rind-digest, rind-kem, rind-aead without its
+  `bytes` feature, and rind-signature without its default `rsa` feature
   (`--no-default-features --features ed25519,p256,p384,p521,ml-dsa`), as CI
   builds them for `thumbv6m-none-eabi` and `riscv32imc-unknown-none-elf`.
-  rind-signature's `rsa`, rind-ring, rind-rustls, and rind-aws-lc-rs need
-  compare-and-swap for `Arc` and `once_cell`, so do not build there. A key there keeps nothing
+  rind-aead's `bytes` (the `bytes` crate), rind-signature's `rsa` (`Arc`),
+  rind-ring, rind-rustls, and rind-aws-lc-rs need compare-and-swap, so do not
+  build there. A key there keeps nothing
   between uses, so each is as slow as a fresh key's first: an ECDSA verifying
   key computes its point's multiples again at every verification, an ML-DSA
   one expands its matrix again, and an ECDSA signing key derives its public

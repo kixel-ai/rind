@@ -853,8 +853,8 @@ step() {
             local rustflags
             # The last two have no compare-and-swap, on 32-bit Arm and RISC-V,
             # so they build the RustCrypto trait adapters as well, the ones
-            # that need no `Arc`: rind-signature without `rsa`, as check:nostd
-            # builds it. rind-ring, rind-rustls, and rind-aws-lc-rs need `Arc`
+            # that need no `Arc`: rind-aead without `bytes`, and rind-signature
+            # without `rsa`, as check:nostd builds it. rind-ring, rind-rustls, and rind-aws-lc-rs need `Arc`
             # (PLATFORMS.md).
             for target in aarch64:aarch64-unknown-none arm:armv7a-none-eabi portable:x86_64-unknown-none \
                 portable:thumbv6m-none-eabi portable:riscv32imc-unknown-none-elf; do
@@ -867,7 +867,10 @@ step() {
                         run cargo build -p rind --lib --locked --target "${target#*:}"
                     if [[ $target == *thumbv6m* || $target == *riscv32imc* ]]; then
                         RUSTFLAGS="$rustflags --deny warnings" run cargo build --lib --locked \
-                            --target "${target#*:}" -p rind-digest -p rind-aead -p rind-kem --all-features
+                            --target "${target#*:}" -p rind-digest -p rind-kem --all-features
+                        RUSTFLAGS="$rustflags --deny warnings" run cargo build --lib --locked \
+                            --target "${target#*:}" -p rind-aead --no-default-features \
+                            --features=alloc,arrayvec,getrandom,rand_core
                         RUSTFLAGS="$rustflags --deny warnings" run cargo build --lib --locked \
                             --target "${target#*:}" -p rind-signature --no-default-features \
                             --features=ed25519,p256,p384,p521,ml-dsa
