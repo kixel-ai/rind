@@ -186,7 +186,7 @@ A PR that adds such a workaround adds its entry there and names the entry in the
 # Releases
 
 `just ci` runs `sh/semver.sh` over each published crate a PR changes ([STABILITY.md](STABILITY.md#checked-before-every-release)): a breaking change to `rind` needs `!` in the PR title, and an adapter's needs `!` with the adapter's name as the scope, as in `fix(rind-ring)!:`, or a move to its upstream's next breaking release.
-A PR with any `!` also sets the next patch version of every adapter it changes by hand, rind-openssl included, even when the adapter only follows a rind rename; a version already newer than the adapter's latest release tag stands.
+A PR with any `!` also sets the next version of every adapter it changes by hand (its next patch, or its upstream's next breaking release), rind-openssl included, even when the adapter only follows a rind rename; a version already newer than the adapter's latest release tag stands.
 
 release-plz opens a release PR from `main`, and publishing happens only when that PR merges.
 release-plz manages crate versions, with the manual bumps described below.

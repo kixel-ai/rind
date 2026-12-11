@@ -191,8 +191,10 @@ module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
     tools='cargo jq' check
 # A published crate's public API against the merge-base's: a break needs a `!`
-# mark, and an adapter's one that names it (sh/semver.sh).
-module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/(adapter-versions|semver)\.sh$)' \
+# mark, and an adapter's one that names it, and a marked branch a new version
+# of each adapter it changes at all (sh/semver.sh). Any crate directory selects
+# it, since sh/semver.sh picks the packages from cargo metadata.
+module semver '^(rind[^/]*/|sh/(adapter-versions|semver|test-semver)\.sh$)' \
     tools='cargo cargo-semver-checks jq' pr
 # Each adapter's API against its upstream's, which reaches rind only through a
 # lockfile change, as read by the flake's rustdoc. rind-object-store and
@@ -246,7 +248,7 @@ module quest '^(quest/|flake\.lock$)' \
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
     tools='actionlint yq jq' check
 module shell '' \
-    tools='shellcheck cargo jq' check
+    tools='shellcheck' check
 module nix '' \
     tools='nixfmt' check fix
 
@@ -837,6 +839,7 @@ step() {
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
         check:semver)
+            run bash sh/test-semver.sh
             # Reuse the diff base so a second PR lookup cannot fall back to
             # main and let a parent's `!` waive a child's break.
             if [[ "$base" == --all ]]; then
@@ -902,7 +905,6 @@ step() {
             files 'sh/*.sh'
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
-            run bash sh/test-semver.sh
             ;;
         check:nix)
             files '*.nix'

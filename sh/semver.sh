@@ -60,13 +60,14 @@ if grep -qE '^[a-z]+(\([^)]*\))?!:' <<<"$subjects"; then
         version=$(jq -r --arg p "$adapter" '.packages[] | select(.name == $p) | .version' <<<"$metadata")
         if [[ "$released" == "$version" ||
             "$(printf '%s\n%s\n' "$released" "$version" | sort -V | tail -n1)" != "$version" ]]; then
-            echo "semver: this branch is marked breaking and changes $adapter, but $version is not newer than its latest release $released; set its next patch version" >&2
+            echo "semver: this branch is marked breaking and changes $adapter, but $version is not newer than its latest release $released; set its next version" >&2
             status=1
         fi
     done
 fi
 for package in $published; do
-    grep -q "^$package/" <<<"$changed" || continue
+    # Only its library's source and manifest reach a crate's API.
+    grep -qE "^$package/(src/|Cargo\.toml$|build\.rs$)" <<<"$changed" || continue
     # A crate new in this branch has no baseline to compare with.
     if ! git cat-file -e "$base:$package/Cargo.toml" 2>/dev/null; then
         echo "semver: $package is new; no baseline"

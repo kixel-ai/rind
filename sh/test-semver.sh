@@ -8,7 +8,7 @@ trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/sh" "$fixture/bin"
 cp sh/{adapter-versions,changed,semver}.sh "$fixture/sh/"
 cargo=$(command -v cargo)
-export REAL_CARGO=$cargo CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
+export REAL_CARGO=$cargo OUTER_PATH=$PATH CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
@@ -16,10 +16,12 @@ done < <(git rev-parse --local-env-vars)
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 unset PR_TITLE
 
-# The real cargo reads the workspace; the stub finds no break unless told to.
+# The real cargo reads the workspace, under the caller's PATH so a cargo
+# wrapper such as mbx's does not find this stub again; the stub finds no break
+# unless told to.
 cat >bin/cargo <<'EOS'
 #!/usr/bin/env bash
-[[ "${1:-}" == semver-checks ]] || exec "$REAL_CARGO" "$@"
+[[ "${1:-}" == semver-checks ]] || PATH=$OUTER_PATH exec "$REAL_CARGO" "$@"
 echo "checked $3"
 [[ "$3" != "${BROKEN:-}" ]]
 EOS
@@ -53,12 +55,17 @@ git tag rind-openssl-v3.0.9
 git tag rind-bench-v0.1.0
 
 # Branch from main, committing SUBJECT over edits to the source of each CRATE,
-# or to its version too for CRATE=VERSION.
+# to its version too for CRATE=VERSION, or only to its tests for CRATE/tests.
 branch() {
     local subject=$1 change name
     shift
     git checkout -q --detach main
     for change in "$@"; do
+        if [[ "$change" == */tests ]]; then
+            mkdir -p "$change"
+            echo '// edited' >>"$change/it.rs"
+            continue
+        fi
         name=${change%%=*}
         echo '// edited' >>"$name/src/lib.rs"
         [[ "$change" == "$name" ]] ||
@@ -99,6 +106,11 @@ expect fail 'stale rind-openssl'
 # Each stale adapter is named at once.
 branch 'feat(hpke)!: rename' rind-openssl rind-ring rind-rustls
 expect fail $'checked rind-ring\nchecked rind-rustls\nstale rind-openssl\nstale rind-ring\nstale rind-rustls'
+# A change to an adapter's tests alone owes its version too, but reaches no API.
+branch 'feat(hpke)!: rename' rind rind-rustls/tests
+expect fail $'skipped rind\nstale rind-rustls'
+branch 'feat(hpke): rename' rind-rustls/tests
+expect pass ''
 # A PR title marks a branch too.
 branch 'feat(hpke): rename' rind-rustls
 PR_TITLE='feat(hpke)!: rename' expect fail $'checked rind-rustls\nstale rind-rustls'

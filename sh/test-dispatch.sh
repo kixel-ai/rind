@@ -39,6 +39,15 @@ check_selection admin/spec-tests/Cargo.toml rs
 check_selection admin/wasm-fixture/src/lib.rs $'rs\nwasm'
 check_selection admin/wasm-fixture/Cargo.toml $'rs\nwasm'
 check_selection CONTRIBUTING.md ''
+# A marked branch owes a new version of an adapter whose tests alone it
+# changes, which sh/semver.sh checks before a PR, not in the merge queue.
+mkdir -p rind-rustls/tests
+touch rind-rustls/tests/api.rs
+CHECK_MODULES='' bash sh/dispatch.sh ci HEAD --query 2>&1 | grep -qE '^modules=(.* )?semver( |$)' || {
+    echo 'expected a change to rind-rustls/tests/ to select semver' >&2
+    exit 1
+}
+rm -r rind-rustls
 
 # A stacked PR resolves its parent once for both module selection and semver.
 git update-ref refs/remotes/origin/main HEAD
@@ -63,6 +72,7 @@ cat >sh/semver.sh <<'EOF'
     exit 1
 }
 EOF
+printf '#!/usr/bin/env bash\n' >sh/test-semver.sh
 cat >bin/unused-semver-tool <<'EOF'
 #!/usr/bin/env bash
 exit 1
