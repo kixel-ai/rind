@@ -1,13 +1,13 @@
 //! Calls rind's provider and jsonwebtoken's aws-lc-rs provider side by side,
 //! since only one provider can be installed per process.
 
-use crate::common;
-
-use crate::common::Key;
 use jsonwebtoken::crypto::{CryptoProvider, aws_lc};
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::jwk::{EllipticCurve, ThumbprintHash};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey};
+
+use crate::common;
+use crate::common::Key;
 
 const AWS_LC: &CryptoProvider = &aws_lc::DEFAULT_PROVIDER;
 

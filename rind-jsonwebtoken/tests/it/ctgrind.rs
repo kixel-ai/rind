@@ -6,12 +6,12 @@
 //! defined before the test checks them. rind itself marks the private keys it
 //! parses.
 
-use crate::common;
-
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 use jsonwebtoken::Algorithm;
 use jsonwebtoken::jwk::EllipticCurve;
+
+use crate::common;
 
 const MESSAGE: &[u8] = b"eyJhbGciOiJub25lIn0.eyJzdWIiOiJyaW5kIn0";
 
