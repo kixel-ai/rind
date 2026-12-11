@@ -19,7 +19,7 @@ Measured baseline (2026-12-10):
 Implementation guidance:
 1. **Create unpublished `rind-tests/` and `rind-oracles/` workspace members (`publish = false`):**
    - `rind-tests`: holds `rind`'s integration tests (`wycheproof`, `aws_lc`, `cctv`, `cpu`, `debug`, `heap_scratch`, `zeroing`, `spake2plus_entry`, and core differential checks against `aws-lc-rs` and lightweight RustCrypto crates), keeping `rind/tests/it/`'s single binary and the `#[global_allocator]` binaries separate, as CONTRIBUTING.md says.
-   - `rind-oracles`: holds the heavy protocol differential tests (`spake2plus` vs `rs-matter-sc`/`matter-crypto`/`pakery`, `vrf` vs `akd_core`/`vrf-rfc9381`, `hpke` vs `hpke-rs`, `xwing` vs `libcrux-kem`/`x-wing`, `oprf`/`opaque` vs `voprf`/`opaque-ke` 0.13 curves, `frost` vs `frost-*`, `blind_rsa` vs `blind-rsa-signatures`, `slh-dsa` vs `fips205`/`slh-dsa`, `libcrux-*` curves).
+   - `rind-oracles`: holds the heavy differential tests that remain after [remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md) deletes `spake2plus`, `vrf`, `oprf`/`opaque`, `frost`, and `blind_rsa` (`hpke` vs `hpke-rs`, `xwing` vs `libcrux-kem`/`x-wing`, `slh-dsa` vs `fips205`/`slh-dsa`, and `libcrux-*` curves; re-measure the baseline after `remove-niche-protocols` lands).
    - Leave `rind`'s own `[dev-dependencies]` minimal (only what true private-item unit tests need, ideally zero heavy crates; migrate public-API `#[cfg(test)]` tests out of `rind/src/` into `rind-tests`/`rind-oracles`).
 2. **Gate `asm_call!` ABI trampolines on `cfg(rind_abi_check)` alone (not `cfg(all(test, rind_abi_check))`):**
    - Change `rind/src/low/mod.rs` (and later `rind-low`) so `asm_call!` and `low::abi` compile under `#[cfg(rind_abi_check)]` (registered in `check-cfg`), so `RUSTFLAGS='--cfg rind_abi_check'` reaches every crate in the dependency graph even after tests move to `rind-tests` and `low` moves to `rind-low`.
@@ -29,6 +29,10 @@ Implementation guidance:
    - Do not maintain a separate hand-written family list for `rind-oracles`: derive `rind-oracles`'s trigger set in `sh/select.sh` directly from `admin/test-scope.toml`'s families for the tests moved into `rind-oracles` (covering `hpke`'s `aes`/`chacha`/`hash`/`sha3`/`p384`/`p521`, `oprf`'s `p384`/`p521`, `rsa` for `blind_rsa`, etc.), plus `rind-oracles/` edits and `--all`.
    - Grep the entire repository for `rind/tests` and `-p rind --test` and update every caller and `#[path]` include (including `fuzz/fuzzer/oracle.rs`, `rind-rustls/tests/hkdf.rs`, `sh/dispatch.sh:537`'s `--features zeroize --test zeroing`, `AGENTS.md`, `admin/testing`, `sh/miri.sh`, `sh/wasm.sh`, `sh/portable.sh`, and `admin/ctgrind`).
 4. **Validation:** verify identical test coverage across `rind` + `rind-tests` + `rind-oracles`, verify `--cfg rind_abi_check` exercises the ABI trampoline for calls originating in `rind-tests`, run `just check` and `just ci`, and record before/after `rind --lib --test` CPU, wall time, peak RSS, and `target/test-fast` size in the PR body.
+
+## Required
+
+- [Remove the six unused niche protocols and dead group internals from rind](/quest/m0/slim-down/remove-niche-protocols.md) - deletes the six unused protocol oracles (`rs-matter-sc`, `akd_core`, `voprf`, `opaque-ke`, `frost-*`, `blind-rsa-signatures`) first so this quest does not move code about to be removed
 
 ## Related
 
