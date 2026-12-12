@@ -1886,4 +1886,30 @@ theorem decodeMlDsa_der {oid : high.asn1.ObjectId} {l : List U8} {v : MlDsaV} {p
   exact ⟨k, (readOak_der ho).1, by simpa using hc.2.1, hc.2.2, hc.1,
     whole_sound (fun _ _ _ h => readMlDsa_sound h) hv, rfl⟩
 
+/-! ## RFC 9881 public keys -/
+
+theorem ml_dsa_decode_spki_spec (der : Slice U8) (oid : high.asn1.ObjectId) :
+    high.signature.ml_dsa.decode_spki der oid ⦃ r => match r with
+      | .Ok s => decodeSpki [oid] none der.val = some s.val
+      | .Err _ => decodeSpki [oid] none der.val = none ⦄ := by
+  unfold high.signature.ml_dsa.decode_spki
+  step as ⟨s, hs⟩
+  have h : s.val = [oid] := by rw [hs]; rfl
+  step with spki_decode_spec der s none as ⟨r, hr⟩
+  rw [h] at hr
+  rcases r <;> simpa using hr
+
+/-- What `decodeSpki` accepts for one algorithm with absent parameters is
+exactly that `SubjectPublicKeyInfo`'s DER around the key it returns. -/
+theorem decodeSpki_der {oid : high.asn1.ObjectId} {l k : List U8}
+    (h : decodeSpki [oid] none l = some k) : l = encSpki ((oid, none), k) := by
+  unfold decodeSpki at h
+  rcases hr : readSpki l with _ | ⟨⟨a, p⟩, k'⟩ <;> rw [hr] at h <;> simp only at h
+  · simp at h
+  split_ifs at h with hc
+  simp only [List.mem_singleton] at hc
+  obtain ⟨rfl, rfl⟩ := hc
+  cases h
+  exact (readSpki_der hr).1
+
 end rind.der
