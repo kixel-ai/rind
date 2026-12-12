@@ -66,9 +66,6 @@ on:
       - admin/test-hol-axioms
       - admin/test-hol-axioms.lean
       - benchmarks/verified.toml
-      - admin/simd-vectors.rs
-      - admin/neon-vectors.rs
-      - admin/avx512-vectors.rs
       - admin/upstream
       - admin/import-mlkem-native
       - admin/import-vg

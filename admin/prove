@@ -786,7 +786,8 @@ aeneas_cached() {
 # `result_hash` computes it. The workflow saves it once the check passes on
 # main; main's nightly and dispatched runs read no cached result. A push to
 # main skips a check whose key main saved, and a release publishes only once
-# that push's run passed (sh/release-proved.sh).
+# that push's run passed (sh/release-proved.sh). No job checks `lean` until a
+# self-hosted runner can, so nothing reads its key yet.
 result_key() {
     local name=$1
     shift
@@ -3231,8 +3232,7 @@ EOF
 # Aeneas, which takes most of a translation's time, runs for several targets
 # at once. Charon's builds that share a target directory still take turns, on
 # Cargo's lock. At most `RIND_PROVE_TRANSLATIONS` run at once, by default one
-# per 4 GiB of the memory budget, so a 16 GB host runs three; `prove.yml`'s
-# lean job sets two. The heaviest Aeneas run peaked at 5.5 GiB, and fifteen
+# per 4 GiB of the memory budget, so a 16 GB host runs three. The heaviest Aeneas run peaked at 5.5 GiB, and fifteen
 # slots together at 8.2 GiB, since most translations are small. `translated`
 # waits for them all and fails if any did; after a failure is reaped,
 # `translating` starts no more.

@@ -12,7 +12,7 @@ Decided 2026-12-12 (maintainer, `/quest-run`): ✅ drop the hosted `lean` job, w
 
 - Add a `lean` job to `prove.yml` on the new runner class, with the `key` step and `.github/actions/prove` (restore its `check: lean` branch) as the removed job had, and a timeout from a measured strict run.
 - Size `LEAN_NUM_THREADS`, `RIND_PROVE_BUILD_THREADS`, and `RIND_PROVE_TRANSLATIONS` to the runner's memory, or leave them to `admin/prove`'s own sizing (`admin/memory-budget`) if that fits; locally one replay worker peaked at 14 GiB in 54 minutes and four at 22.6 GiB in 32.
-- Put back the push paths only the Lean check reads (`admin/lean-modules`, `admin/kernel-replay.lean`, `admin/import-dalek`, `admin/dalek-closure`, `admin/spec-tests/**`), as `admin/prove`'s `result_key lean` lists them.
+- Put back the push paths only the Lean check reads (`admin/lean-modules`, `admin/kernel-replay.lean`, `admin/import-dalek`, `admin/dalek-closure`, `admin/spec-tests/check-core-models`, `admin/spec-tests/list-core-models.lean`, `admin/simd-vectors.rs`, `admin/avx512-vectors.rs`), as `admin/prove`'s `result_key lean` lists them.
 - Validate with one dispatched strict run and one push-to-`main` cache hit, recording wall time and peak RSS.
 
 ## Waiting

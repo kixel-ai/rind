@@ -4908,8 +4908,8 @@ the build wrote, so no Lean syntax hides one. Its `coverage` check, which
 `admin/prove spec-server` runs, fails unless the oracle registers every
 executable model, and exempts by name those with no behaviour to compare
 (`NON_EXECUTABLE`), such as type aliases and the `Clone` of
-`NonZeroU32Inner`, an alias of `Std.U32`. On every push, `admin/prove lean`
-runs the other two. `imports`, before the build, keeps
+`NonZeroU32Inner`, an alias of `Std.U32`. `admin/prove lean`, which no
+workflow runs until a self-hosted runner can, runs the other two. `imports`, before the build, keeps
 `Rind.CoreLittleEndian` out of the Portable and MCU targets' imports.
 `placement`, after it, keeps the native-endian models (`_ne_bytes`, `to_be`,
 and the like) in `Rind.CoreLittleEndian` and every other standard-library
