@@ -201,10 +201,19 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### Memcheck flags a byte atomic's neighbours on riscv64 and s390x
 
-- **Breaks:** neither riscv64gc nor s390x has byte-wide atomics, so Rust's `AtomicU8` operations load-reserve the surrounding word and compare it under a mask; memcheck flags the loop's branch when the neighbouring bytes are uninitialised padding.
-- **Workaround:** `low::generic::reuse_cache::ReuseCache` keeps its state in an `AtomicU32`.
+- **Breaks:** neither riscv64gc nor s390x has byte-wide atomics, so Rust's `AtomicU8` operations load-reserve the surrounding word and compare it under a mask; memcheck flags the loop's branch when the neighbouring bytes are uninitialised padding. s390x's byte compare-and-swap passed in one run, riscv64's failed.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- wait_once` in `nix develop .#ctgrind-riscv64`, with `WaitOnce`'s state back on `AtomicU8`: each `wait_once` test fails in its `compare_exchange_weak`.
+- **Workaround:** `low::generic::reuse_cache::ReuseCache` and `low::generic::wait_once::WaitOnce` keep their state in an `AtomicU32`.
 - **Reported:** no.
 - **Goes when:** memcheck tracks a masked compare's definedness bit by bit on both.
+
+### Memcheck flags `FlatMap`'s size hint on s390x
+
+- **Breaks:** on s390x, `FlatMap`'s size hint branches on an unused inner slot's uninitialised length, so memcheck flags a branch no secret reaches. RSA's `key_generation_known_answer` reported it, flat-mapping its hex input.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- key_generation_known_answer` in `nix develop .#ctgrind-s390x`, with that test's input built by `flat_map` again.
+- **Workaround:** the test collects each line and joins them (`rind/src/high/rsa.rs`).
+- **Reported:** no.
+- **Goes when:** memcheck stops flagging it, checked when a test next wants `flat_map` under ctgrind on s390x.
 
 ### Memcheck's origin tracking asserts on ppc32
 
@@ -225,6 +234,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### Valgrind has no LoongArch port
 
 - **Breaks:** valgrind (through 3.27) does not run on loongarch64, so `admin/ctgrind` cannot check the portable backend built for it.
+- **Reproduce:** valgrind 3.27.1's source has no LoongArch guest: `VEX/priv/guest_*_toIR.c` covers x86, amd64, ppc, arm, arm64, s390, mips, nanomips, and riscv64.
 - **Workaround:** none yet: [ct-loongarch64](/quest/m2/confidence/ct-loongarch64.md) plans a trace check under qemu, as `admin/ct-qemu`'s.
 - **Reported:** no.
 - **Goes when:** valgrind merges a LoongArch port; then loongarch64 joins `ctgrind.yml`'s `portable-targets`.

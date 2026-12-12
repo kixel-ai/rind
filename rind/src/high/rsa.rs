@@ -1504,7 +1504,8 @@ mod tests {
         // Collected and joined rather than `flat_map`ped: on s390x, which
         // has no conditional move at its baseline, `FlatMap`'s size hint
         // branches on its empty slot's uninitialised length, which memcheck
-        // flags.
+        // flags (UPSTREAM.md, "Memcheck flags `FlatMap`'s size hint on
+        // s390x").
         let candidates = include_str!("../testdata/rsa.bench.2048.txt")
             .split_whitespace()
             .map(|line| hex::decode(line).unwrap())

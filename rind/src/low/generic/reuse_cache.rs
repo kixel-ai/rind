@@ -8,7 +8,8 @@ use core::sync::atomic::{AtomicU32, Ordering};
 // Each use only raises the state. Zero is a fresh cache, so a wiped one is too.
 // A word rather than a byte: where the CPU has no byte atomics, such as
 // riscv64 and s390x, a byte's read-modify-write reads the bytes around it, which
-// memcheck flags when they are uninitialised padding.
+// memcheck flags when they are uninitialised padding (UPSTREAM.md, "Memcheck
+// flags a byte atomic's neighbours on riscv64 and s390x").
 const UNUSED: u32 = 0;
 const USED_ONCE: u32 = 1;
 const BUILDING: u32 = 2;
