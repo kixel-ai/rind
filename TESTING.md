@@ -538,7 +538,8 @@ protection changes, and runs only on main. `prove` also runs each push to main t
 checking the bytes, and the HOL Light proofs and the cosimulation
 that main has not passed on the same inputs; a release waits for that run to
 pass. No workflow checks the Lean proofs, which outgrew the hosted runner's
-90 minutes: run `admin/prove lean` locally until a self-hosted runner does. Each runs on demand with
+90 minutes: run `admin/prove lean` locally until a self-hosted runner does,
+and no release publishes until then. Each runs on demand with
 `gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
 and each CPU-tier row then times only those of them it covers.

@@ -11,6 +11,7 @@ name: prove
 # It all runs nightly. None of it gates a merge: a failure on main alerts.
 # The Lean proofs themselves (`admin/prove lean`) run locally until a
 # self-hosted runner can hold them: ubuntu-24.04 ran past its 90 minutes.
+# Until then sh/release-proved.sh blocks every release.
 #
 # Each HOL Light target's proofs and the cosimulation are cached under the key `result_key` in `admin/prove` computes from their
 # inputs. The nightly and dispatched runs never read the cache: they check
