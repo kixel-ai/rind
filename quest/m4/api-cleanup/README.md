@@ -10,6 +10,6 @@ Non-goals: changing adapter upstream APIs, altering the six niche protocols alre
 
 Closing verification once all children land:
 
-- Grep the workspace (`rind/`, kept adapters, `rind-bench/`, `fuzz/`, `proofs/`, `site/`, and root docs) for stale references to the old signatures and removed types, fixing any leftovers.
+- Grep the workspace (`rind/`, kept adapters, `rind-bench/`, `fuzz/`, `proofs/`, `site/`, `quest/`, and root docs) for stale references to the old signatures and removed types, fixing any leftovers.
 - Confirm `ARCHITECTURE.md` and `STABILITY.md`'s pre-1.0 checklist reflect the settled API shape and that `MIGRATING.md` maps every changed item accurately.
 - Run `just ci --all`, `admin/prove`, and `quest check`.

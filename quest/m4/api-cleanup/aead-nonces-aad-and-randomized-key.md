@@ -11,7 +11,7 @@ In one coordinated AEAD breaking change:
 
 All workspace callers, adapters, tests, benchmarks, and Lean proofs (`AeadDispatch`, `AesGcmApi`, `GcmKey`, `ChaCha20Poly1305`, `XChaCha20Poly1305`) pass.
 
-Non-goals: changing sealing `Nonce` / `Iv<'_>` uniqueness wrappers, adding a second typed/generic symmetric AEAD API alongside `&'static Algorithm`, adding an `Into<Aad>` wrapper trait, or changing `Sealer`'s cipher linking (owned by [sealer-links-one-cipher](/quest/m4/adoption/sealer-links-one-cipher.md)).
+Non-goals: changing sealing `Nonce` / `Iv<'_>` uniqueness wrappers, changing `rind::hpke`'s public single-slice `aad: &[u8]` (RFC 9180 defines single-buffer AAD, `rind-rustls` ECH passes single slices, and keeping it avoids touching [PR #1827](https://github.com/kixel-ai/rind/pull/1827)'s HPKE proofs), adding a second typed/generic symmetric AEAD API alongside `&'static Algorithm`, adding an `Into<Aad>` wrapper trait, or changing `Sealer`'s cipher linking (owned by [sealer-links-one-cipher](/quest/m4/adoption/sealer-links-one-cipher.md)).
 
 ## Plan
 
@@ -36,6 +36,7 @@ Implementation steps:
 ## Required
 
 - [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - avoids churning `rind-aead` and `rind-openmls` before their removal
+- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal
 - [Make hkdf::Salt::extract and Prk::expand infallible and remove Okm](/quest/m4/api-cleanup/hkdf-infallible-and-no-okm.md) - lands `hkdf::KeyType::Output` first so `RandomizedNonceKey` implements it once without a throwaway `From<Okm>`
 
 ## Related

@@ -12,7 +12,7 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ back `Pkcs8` and `Spki` with
 
 - In `rind/src/high/signature.rs`:
   - Replace `Pkcs8(Buffer<MAX_PKCS8_LEN>)` with `Pkcs8(Option<Box<[u8]>>)` following `argon2::Secret` (`rind/src/high/argon2.rs:67-70, 152-159`): `Drop` takes the `Box<[u8]>`, wipes the heap slice with `low::zeroise(&mut bytes)`, and wipes the emptied wrapper with `low::zeroise_value(self)`, verified by `rind/tests/zeroing.rs` and `rind/tests/heap_scratch.rs`.
-  - When encoding `Pkcs8`, either encode directly into an exact-sized `Box<[u8]>` or wipe any stack staging buffer holding private-key DER with `low::zeroise` before returning so `to_pkcs8` leaves no unwiped private-key DER on the stack.
+  - Encode `Pkcs8` into an algorithm-sized stack temporary buffer and copy the written span into `Pkcs8(Some(Box<[u8]>))`, leaving the stack temporary unwiped per `AGENTS.md`'s wiping policy (only the heap slice and wrapper are wiped in `Pkcs8::drop`).
   - Replace `Spki(Buffer<MAX_SPKI_LEN>)` with `Spki(Box<[u8]>)`, encoding into a temporary buffer sized to the algorithm's own maximum and copying the written span into `Box<[u8]>`.
   - Keep `AsRef<[u8]>` and `Debug` (redacted for `Pkcs8`, byte-showing for `Spki`) unchanged.
 - In `rind/src/high/signature/any.rs`:
@@ -25,3 +25,4 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ back `Pkcs8` and `Spki` with
 ## Required
 
 - [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - avoids churning removed adapters
+- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal
