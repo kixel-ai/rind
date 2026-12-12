@@ -6,4 +6,4 @@
 
 ## Plan
 
-Most of the time is the two vectors at 2^16 and 2^18 KiB. Keep a small-memory vector for each path in the default and ctgrind runs (the 2^8 KiB vectors with one and two lanes already reach both halves of pass 0 and later passes), and move the large-memory vectors to the release-profile run or replay them from recorded answers as `rind/src/test/replay.rs` does, so ctgrind and debug runs no longer pay for 256 MiB of BlaMka under Valgrind.
+Most of the time is the two vectors at 2^16 and 2^18 KiB. Run those only when `SLOW_TESTS` is set, as `high::digest` and `high::ecdsa` gate their large cases, since ctgrind runs both debug and release builds and replaying recorded tags would still derive each one. Keep the small-memory vectors on every run: the 2^8 KiB vectors with one and two lanes already reach both halves of pass 0 and the later passes.
