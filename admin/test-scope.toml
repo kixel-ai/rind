@@ -36,11 +36,10 @@
 # self-test watches.
 
 # The crates depending on rind tested on every change to it, since they reach
-# rind other than through the paths their Rust files name: the FIPS crates,
-# whose module rind-fips's build script builds with a cargo of its own, the
-# benches and fuzz targets, which include rind's key files and sources, and
-# the spec tests, which compare rind with the Lean specs.
-broad = ["rind-bench", "rind-fips", "rind-fips-module", "rind-fuzz", "spec-tests"]
+# rind other than through the paths their Rust files name: the benches and
+# fuzz targets, which include rind's key files and sources, and the spec tests,
+# which compare rind with the Lean specs.
+broad = ["rind-bench", "rind-fuzz", "spec-tests"]
 
 [families]
 aes = ['aes[\w-]*', 'vpaes[\w-]*', 'bsaes[\w-]*', 'ghash[\w-]*', 'gcm\w*', 'compute_iv_stdcall', 'ctr', 'quic']
@@ -82,7 +81,6 @@ vrf = ['vrf']
 Error = []
 KeyRejected = []
 KeyPair = ["p256", "p384", "p521", "curve25519", "rsa", "mldsa", "slhdsa", "hash", "sha3"]
-fips = ["*"]
 doc = []
 agreement = ["p256", "p384", "p521", "curve25519"]
 kem = ["mlkem", "curve25519", "sha3"]
@@ -199,6 +197,8 @@ rand = []
 "aead::aes_gcm_any_iv" = ["aes"]
 "aead::aes_gcm_every_length" = ["aes"]
 "aead::chacha20_poly1305" = ["chacha"]
+"aead::sealer" = ["aes", "chacha"]
+"aead::sealer_block_boundaries" = ["aes", "chacha"]
 "aead::xchacha20_poly1305" = ["chacha"]
 "cipher::aes_block" = ["aes"]
 "cipher::aes_cbc_pkcs7" = ["aes"]

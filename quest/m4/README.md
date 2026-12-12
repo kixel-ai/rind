@@ -2,11 +2,10 @@
 
 ## Goal
 
-Adoption beyond MoQ ([adoption](/quest/m4/adoption/README.md),
-[rustcrypto](/quest/m4/rustcrypto/README.md)), workspace layout cleanup
-([repo-layout](/quest/m4/repo-layout/README.md)), and work deferred by priority
-or waiting on an outside party, an upstream release, a final standard (FN-DSA,
-HQC, CFRG hybrid KEMs), or contributor-owned hardware.
+Adoption beyond MoQ ([adoption](/quest/m4/adoption/README.md)), workspace
+layout cleanup ([repo-layout](/quest/m4/repo-layout/README.md)), and work
+deferred by priority or waiting on an outside party, an upstream release, a
+final standard (FN-DSA, HQC, CFRG hybrid KEMs), or contributor-owned hardware.
 
 ## Plan
 
