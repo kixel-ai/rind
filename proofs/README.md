@@ -3983,8 +3983,8 @@ where aws-lc's dual RSAZ does not run (`NoRsazPair`), given `MontProducts` at
 the primes' width. `private_op_rsa2048_spec` discharges the products, by
 s2n-bignum's Karatsuba routines at 16 and 32 words, and the dual RSAZ for
 RSA-2048; RSA-4096's fault check's products at its 64-word modulus follow
-from `mont_products` given `LinuxBuild` and that `HaveBmi2Adx.check`
-returns. Composing those products
+from `mont_products` given that `HaveBmi2Adx.check` returns, and
+`LinuxBuild` if it finds BMI2 and ADX. Composing those products
 with `private_op_spec` remains open. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
@@ -4072,6 +4072,52 @@ dispatch models' quotes, if it builds a digest `Algorithm` outside
 `EcdsaKey::`, clones a `Key`, builds a `VerifyOps`, `EcdsaOps`, or
 `EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s. RSA's two
 statics are built wholly by quoted code.
+
+### Panic freedom
+
+`Rind/PanicFree.lean` defines `PanicFree m`, that `m` ends in no Aeneas
+failure, `∀ e, m ≠ .fail e`: Aeneas translates every Rust panic, an
+`unwrap`, an out-of-bounds index, an overflow, a division by zero, as one,
+so `PanicFree` allows only a return (`Ok` or `Err`) or a divergence.
+`PanicFree.of_spec` and `PanicFree.of_dspec` derive it from a total or
+partial correctness theorem, so each entry point below takes it from the
+theorem this section states for it, under that theorem's hypotheses: the
+outside facts (`Runs`, `Held`, a CPU check's return), the hand models of
+untranslated dispatch, the invariant its key type's constructors establish,
+and for a message hashed in one call `maxInput`, past which `mid::sha2`
+panics by design. A verifier reachable only through its key's constructor is
+stated within that constructor's post, for every key it returns.
+
+- every target: the DER readers in `Rind/Der/PanicFree.lean`, SEC 1,
+  PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
+- x86_64, in `Rind/X86_64/PanicFree.lean`: EC agreement and ECDSA keys from
+  PKCS#8 and SEC 1 on P-256, P-384, and P-521; ECDSA public keys and fixed
+  and DER verification under them; Ed25519 public keys and verification under
+  them on every CPU tier; X25519 and NIST ECDH with any peer key; RSA public
+  keys from PKCS#1 and SPKI with PKCS#1 v1.5 and PSS SHA-256 verification
+  under them, and RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM
+  (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
+  XChaCha20-Poly1305 opening, and AES-KW and KWP unwrapping; ML-KEM
+  ciphertexts, encapsulation and decapsulation keys, and decapsulation;
+  X-Wing ciphertexts, encapsulation keys, and decapsulation, over
+  `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation
+  returning are hypotheses until
+  `quest/m2/verified/aeneas-fn-pointers.md` lands; ML-DSA public
+  keys, verification, and expanded secret keys; and SLH-DSA verification;
+- aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
+  IFMA sections, which aarch64 has no proof of yet, and
+  `Rind/Aarch64/XWingNoSha3.lean` adds X-Wing's seed import, encapsulation
+  keys, and decapsulation over the concrete ML-KEM-768 on CPUs without SHA-3;
+- the portable backend, in `Rind/Portable/PanicFree.lean`: RSA public keys
+  and their SHA-256 verification;
+- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
+  keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
+  XChaCha20-Poly1305 opening.
+
+Not covered yet, since no theorem states the entry point:
+`rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, ML-DSA, and
+SLH-DSA SPKI and PKCS#8 wrappers, X25519's PKCS#8 loading, RSA and ECDSA
+verification with the digests no theorem models, HPKE, and aarch64's RSA.
 
 ## The portable backend
 
