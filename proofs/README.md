@@ -1438,6 +1438,12 @@ none, do not.
   and the shuffles around them compute one 64-bit carry-less product.
   `GhashNeonReduce.lean` proves the shifts and XORs that reduce the three
   Karatsuba terms compute the same two folds as Vale's `reduceModel`.
+  `GhashNeonBlock.lean` uses both results to prove one loop iteration.
+  `GhashNeon.lean` proves that, given the twisted key, the static masks,
+  and a nonempty sequence of whole blocks, `gcm_ghash_neon` terminates
+  and writes SP 800-38D's GHASH from the supplied accumulator in network
+  byte order. It changes no other memory. The Rust wrapper handles empty
+  input before the call.
 
 - `Rind/Aarch64/GhashNeonCt.lean` proves that two completed calls to
   `gcm_init_neon` take the same branches and access the same addresses
