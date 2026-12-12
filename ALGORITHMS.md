@@ -317,6 +317,13 @@ routine returning from several places, or whose local subroutines follow its
 `ret`, branches to the block's end from each such `ret`; and LLVM's assembler
 writes some commutative x86_64 instructions with their sources swapped.
 
+On x86_64 rind also proves the branch and address traces of the AVX2
+ML-KEM transforms, base products, multiplication cache, Montgomery conversion,
+byte conversions and unpack, and scalar and four-way Keccak-f1600 in
+[Lean](proofs/README.md#rinds-own-proofs-on-vgs-models). These proofs cover the inline assembly
+blocks, allowing overlapping shared inputs. The table records upstream
+coverage separately.
+
 The table names, for each Rust function rind transliterates from s2n-bignum,
 the routine it runs on each target and the subroutine `_SAFE` theorem that
 covers it, or "none" where s2n-bignum proves none at the pinned revision.

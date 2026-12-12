@@ -12,10 +12,13 @@ AVX2 (aarch64 macOS and native x86_64 Windows run `admin/prove lean`, as
 every proof against the translation, after the HOL Light proofs below and
 `admin/prove bytes`, which checks that each imported routine those proofs
 build on, from s2n-bignum, Vale, and aws-lc, is in rind's build the object
-code its own proof is about. The `prove` workflow runs it nightly and on each
-push to main that changes rind's source or these files. A failure gates no
-merge; it alerts, and a release publishes only once these proofs passed on
-the code it releases. While editing a proof, `admin/prove lean
+code its own proof is about. The `prove` workflow runs all but the Lean
+proofs nightly and on each push to main that changes rind's source or these
+files. A failure gates no merge; it alerts, and a release publishes only once
+those checks passed on the code it releases. The Lean proofs outgrew the
+hosted runner's 90 minutes, so until a self-hosted runner checks them, run
+`admin/prove lean` locally on a change that reaches them; no release publishes
+until then. While editing a proof, `admin/prove lean
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
 Use bare `admin/prove lean` for the full suite, including Rust quotation checks
@@ -102,7 +105,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
@@ -1053,6 +1056,17 @@ where every attempt rejects within one (`SignReturns`), for a key pair whose `Ex
 for, as one from `from_seed` or `generate` does (`keyGen_expandA`), and one
 `from_secret_key` loads (`from_secret_key_*_returns`).
 
+On x86_64 with AVX2 and on aarch64, `MlDsaStream.lean` proves
+`KeyPair::signer` and `PublicKey::verifier` reject contexts over 255 bytes
+with `WrongLength` (one-shot verification uses `BadSignature`).
+For every list of chunks, including empty chunks, `sign_mu` and `verify_mu`
+show that `Signer::sign` and `Verifier::verify` after those updates pass
+`μ = H(tr ‖ M′, 64)` for the concatenated message to the same internal
+operations. The concatenation need not fit in a slice. When it does,
+`sign_eq` and `verify_eq` prove equality with the one-shot results for the
+same random draw and a valid context. The key pair invariant `Valid` ties
+the public key hash the signer absorbs to the private key's stored `tr`.
+
 `Rind/X86_64/MlDsaLoad.lean` proves loading an expanded private key:
 `from_secret_key_44`, `from_secret_key_65`, and `from_secret_key_87`
 show `mid::mldsa::KeyPair::from_secret_key` refuses a key of the wrong length
@@ -1072,6 +1086,22 @@ Beneath them, `public_key_from_secret_spec` holds for any parameter set whose
 constants meet its hypotheses, over `unpack_eta_spec`, `BitUnpack(·, η, η)`
 (Algorithm 19). `IsLoad` is the hand model of the `params!` macro's
 `public_key_from_secret`.
+
+On both targets, `MlDsaPkcs8.lean` proves what `KeyPair::from_pkcs8` returns
+for all three parameter sets. It proves the loader returns whenever the
+required sampling finishes. Malformed DER and a wrong length for the seed
+or standalone expanded key require no sampling. When both fields are present,
+the loader checks the expansion's length and contents after key generation.
+`Rind/Der/Keys.lean` proves the shared decoder reads
+only DER for RFC 9881's seed, expanded key, or sequence of both inside RFC
+5958's OneAsymmetricKey. It requires the parameter set's OID and absent
+parameters. Attributes remain opaque. `HasOid` links the quote-checked
+parameter sets to the constants proved in `Rind/Der/Oid.lean`. The loader
+checks an expansion against the seed byte for byte when both are present,
+applies `SkValid` when the seed is absent, and checks any v2 public key
+against the derived one. All successes establish `Valid`, preserving the
+seed exactly when present.
+
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and
@@ -1231,8 +1261,9 @@ function's Rust path. `rind-asm` lays out its body and closing branch.
 a row and has no relocations, since a relocated word's immediate is zero until
 link time, and `admin/prove vg` cosimulates its instructions and branch condition.
 On both targets, `rind-asm` also prints the bytes of each `provenBlocks` entry.
-The release check matches the whole inline block and the cosimulation
-includes its instructions and branch conditions.
+The release check matches the whole relocation-free inline block, excluding
+the compiler's prologue, epilogue and return. The cosimulation includes the
+block's instructions and branch conditions.
 
 `verified-garbage/RindIsa/X86_64.lean` extends VG's x86_64 model the same
 way: its state is VG's with `lo`, the lowest address the stack may reach, and
@@ -1258,8 +1289,13 @@ registers, of a static, and from memory, `vmovdqu8` loads and the opmask
 registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
 `kmovq` alone writes, a masked access leaking its mask with its address,
 `bzhi`, and `vpxord` of `xmm` registers. For mlkem-native it adds `vmovd`,
-`vpextrw`, `vpackuswb`, `vpmaddubsw` and `vpblendvb`. `admin/prove lean` compares
-each x86_64 program's bytes and relocations with the Linux build the same
+`vpextrw`, `vpackuswb`, `vpmaddubsw` and `vpblendvb`. For s2n-bignum's ML-KEM
+and Keccak it adds `endbr64`, `mov` and `and` into `rsp`, `not`, `xchg`, `rol`,
+`vmovsldup`, register `vmovdqu`, loads with `vmovq`, `vpinsrq`, `vpbroadcastq`,
+`vpermd` and `vpermq`, and stores with `vmovq` and `vmovhpd`.
+
+`admin/prove lean` compares each naked x86_64 function's bytes and
+relocations with the Linux build the same
 way, `rind-asm x86_64` printing them: the function must be the whole of its
 own section, and each RIP-relative operand's `R_X86_64_PC32` relocation must
 reach the static it names, with the program's addend, whose bytes must begin
@@ -1271,6 +1307,17 @@ comparison checks; its cases compare the opmask registers too, which the
 runner loads and stores where the CPU has AVX-512, and VG's, whose model has
 none, do not.
 
+- `Rind/X86_64/S2nMlKemCt.lean` and `S2nKeccakCt.lean` prove
+  `VG.ConstantTime` for s2n-bignum's x86_64 ML-KEM NTT and inverse,
+  base products for all three ranks, multiplication cache, conversion to
+  Montgomery form, conversion to and from bytes, unpack, and both scalar
+  and four-way Keccak-f1600. In two fault-free runs the pointers alone
+  determine branches and addresses. No shared inputs need be disjoint.
+  Scalar Keccak spills its loop count just past its 200-byte scratch
+  state. The proof requires that spill to be separate from the caller's
+  mutable state and proves both rounds' stores miss it even as the state
+  pointers swap. BINSEC checks the surrounding Rust in the three
+  `ct_binsec_mlkem` parameter sets and `ct_binsec_digest`.
 - `Rind/X86_64/Mul4xProof.lean`: `bn_mul4x_mont_correct`, that
   `low::x86_64::mont::bn_mul4x_mont`, aws-lc's 4x Montgomery multiplication
   without BMI2 and ADX, run from a state its `Pre` holds of (a width `k`
@@ -1883,20 +1930,21 @@ linking them, with the curve OIDs `Rind/Der/Oid.lean` evaluates, and
 `rsa::private_components` and `pkcs8_private_components`, which read an RSA
 private key's integers from PKCS#1 and PKCS#8 for `SigningKey::from_pkcs1_der`
 and `from_pkcs8_der`, both of which x86_64's translation reaches, its
-`FunsExternal.lean` linking them.
+`FunsExternal.lean` linking them. The two ML-DSA targets also link
+`ml_dsa::decode_pkcs8` for RFC 9881 private keys.
 `Rind/Der/Keys.lean` states each as a pure reader over the input
 (`decodeSec1`, `decodeSec1Pkcs8`, `pkcs1Components`, `spkiComponents`,
-`privateComponents`, `pkcs8PrivateComponents`) with a total-correctness spec
+`privateComponents`, `pkcs8PrivateComponents`, `decodeMlDsa`) with a total-correctness spec
 (`sec1_decode_spec`, `sec1_decode_pkcs8_spec`, `pkcs1_components_spec`,
 `spki_components_spec`, `private_components_spec`,
-`pkcs8_private_components_spec`), so no input panics or
+`pkcs8_private_components_spec`, `ml_dsa_decode_pkcs8_spec`), so no input panics or
 diverges, and its work is a fixed number of steps over the input, the only
 loops `ObjectId::is_one_of`'s over the algorithms its caller names and
 `Integer::into_usize`'s over at most a usize's bytes. It then states DER of
 each container as an encoder and proves that whatever the readers accept is
 that encoding of the container they parse, whose fields hold what they return
 (`decodeSec1_der`, `decodeSec1Pkcs8_der`, `pkcs1Components_der`,
-`readSpki_der`, `privateComponents_der`, `pkcs8PrivateComponents_der`):
+`readSpki_der`, `privateComponents_der`, `pkcs8PrivateComponents_der`, `decodeMlDsa_der`):
 minimal lengths and INTEGERs, no trailing octets at any
 level, a BIT STRING with no unused bits, an empty NULL, and the algorithm,
 its parameters, and the curve compared whole. A PKCS#8 document's
@@ -4936,8 +4984,8 @@ the build wrote, so no Lean syntax hides one. Its `coverage` check, which
 `admin/prove spec-server` runs, fails unless the oracle registers every
 executable model, and exempts by name those with no behaviour to compare
 (`NON_EXECUTABLE`), such as type aliases and the `Clone` of
-`NonZeroU32Inner`, an alias of `Std.U32`. On every push, `admin/prove lean`
-runs the other two. `imports`, before the build, keeps
+`NonZeroU32Inner`, an alias of `Std.U32`. `admin/prove lean`, which no
+workflow runs until a self-hosted runner can, runs the other two. `imports`, before the build, keeps
 `Rind.CoreLittleEndian` out of the Portable and MCU targets' imports.
 `placement`, after it, keeps the native-endian models (`_ne_bytes`, `to_be`,
 and the like) in `Rind.CoreLittleEndian` and every other standard-library
