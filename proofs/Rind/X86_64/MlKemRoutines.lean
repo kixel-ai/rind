@@ -439,7 +439,7 @@ pub(crate) fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
 
 private theorem compress_bounds (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
-    ∀ i < 256, 0 ≤ ((a.val.map (·.bv))[i]!).toInt ∧ ((a.val.map (·.bv))[i]!).toInt ≤ 3328 := by
+    ∀ i < 256, 0 ≤ ((a.val.map (fun x : I16 => x.bv))[i]!).toInt ∧ ((a.val.map (fun x : I16 => x.bv))[i]!).toInt ≤ 3328 := by
   intro i hi
   rw [getElem!_map_of_lt _ _ (by simp; omega)]
   exact ha i hi

@@ -1,4 +1,5 @@
 module
+import Rind.X86_64.Generated.S2nBignum
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.DigestApi
 @[expose] public section

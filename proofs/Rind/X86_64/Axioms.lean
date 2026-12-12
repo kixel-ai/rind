@@ -1,4 +1,5 @@
 module
+import Rind.X86_64.Generated.S2nBignum
 public import Rind.X86_64.RistrettoMul
 public import Rind.X86_64.NistKeys
 public import Rind.X86_64.NistSuites
@@ -4714,11 +4715,17 @@ change to the trust base.
 #guard_msgs in
 #print axioms rsa2048_key_pair_from_pkcs1_spec
 
-/-- info: 'rind.x86_64.sha3_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec_generated] -/
+/-- info: 'rind.x86_64.sha3_family_digest' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms sha3_family_digest
 
-/-- info: 'rind.x86_64.sha3_family_context' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec_generated] -/
+/-- info: 'rind.x86_64.sha3_family_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms sha3_family_context
 
@@ -4730,7 +4737,10 @@ change to the trust base.
 #guard_msgs in
 #print axioms sponge_new_spec
 
-/-- info: 'rind.x86_64.sponge_absorb_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec_generated] -/
+/-- info: 'rind.x86_64.sponge_absorb_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms sponge_absorb_spec
 
@@ -4738,7 +4748,10 @@ change to the trust base.
 #guard_msgs in
 #print axioms sponge_finish_spec
 
-/-- info: 'rind.x86_64.squeezing_squeeze_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec_generated] -/
+/-- info: 'rind.x86_64.squeezing_squeeze_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms squeezing_squeeze_spec
 
@@ -6066,11 +6079,17 @@ change to the trust base.
 #guard_msgs in
 #print axioms affine_or_small_order_spec
 
-/-- info: 'rind.x86_64.XWing.combiner_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec_generated] -/
+/-- info: 'rind.x86_64.XWing.combiner_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms XWing.combiner_spec
 
-/-- info: 'rind.x86_64.XWing.expand_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec_generated] -/
+/-- info: 'rind.x86_64.XWing.expand_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms XWing.expand_spec
 
@@ -7212,13 +7231,23 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlDsaApi.verify_87_returns
 
-/-- info: 'rind.x86_64.MlDsaApi.new_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec_generated] -/
+/-- info: 'rind.x86_64.MlDsaApi.new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaApi.new_spec
 
 /-- info: 'rind.x86_64.SlhDsaApi.api_verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
@@ -7226,20 +7255,20 @@ change to the trust base.
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6,
- compress_avx_spec,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
 #guard_msgs in
 #print axioms SlhDsaApi.api_verify_spec
 
 /-- info: 'rind.x86_64.SlhDsaSign.api_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
@@ -7247,20 +7276,20 @@ change to the trust base.
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6,
- compress_avx_spec,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
 #guard_msgs in
 #print axioms SlhDsaSign.api_sign_spec
 
 /-- info: 'rind.x86_64.SlhDsaSign.api_generate_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
@@ -7268,20 +7297,20 @@ change to the trust base.
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6,
- compress_avx_spec,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
 #guard_msgs in
 #print axioms SlhDsaSign.api_generate_spec
 
 /-- info: 'rind.x86_64.SlhDsaSign.from_secret_key_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
@@ -7289,13 +7318,6 @@ change to the trust base.
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6,
- compress_avx_spec,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
 #guard_msgs in
 #print axioms SlhDsaSign.from_secret_key_spec

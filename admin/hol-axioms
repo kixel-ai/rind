@@ -1070,7 +1070,7 @@ class Axiom:
         else:
             if n[0] not in vs or n[0] in env["values"] or show_type(n[0][2]) != "((16)word)list":
                 self.fail("the compressor does not bind a fresh list of 16-bit words")
-            env["values"][n[0]] = "(a.val.map (·.bv))"
+            env["values"][n[0]] = "(a.val.map (fun x : I16 => x.bv))"
         return True
 
     def rind_block(self, file, prove_bytes):

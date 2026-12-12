@@ -61,8 +61,8 @@ theorem ct_equal_spec (h : low.entry.Entry.assert_held = ok ()) (x y : Slice U8)
       intro r hr
       rw [hr, ← hl, Nat.min_self, List.take_of_length_le (by simp [Slice.length]),
         List.take_of_length_le (by simp [Slice.length, hl])]
-    step as ⟨r⟩
-    step as ⟨r1⟩
+    step with core.array.TryFromArrayCopySlice.try_from.step 16#usize core.marker.CopyU8 x as ⟨r⟩
+    step with core.array.TryFromArrayCopySlice.try_from.step 16#usize core.marker.CopyU8 y as ⟨r1⟩
     split
     · rename_i a1 ha1
       split
