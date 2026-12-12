@@ -39,7 +39,10 @@ vocabulary lacks, a binding form, or a frame the wrapper does not declare.
   `p.val.length = q.val.length`, and a range `(p,c * val k)` lies inside `p`
   under `c * q.val.length ≤ p.val.length`, only when the block sits in a
   checking wrapper's `unsafe fn <name>_unchecked`, whose wrapper asserts
-  those lengths, so a proof about the wrapper discharges them. They come first
+  those lengths, so a proof about the wrapper discharges them, or in
+  `bn_mul_mont_nohw`'s wrapper `nohw`, whose caller does. On x86_64 a
+  read of a whole slice at a length taken from another argument gives the
+  exact hypothesis `p.val.length = <length>` instead of the bound. They come first
   among the axiom's hypotheses, each once, a `≤` that an equality implies
   dropped. A range at `c > 1` times `p`'s own length fails, since only an
   empty `p` meets it.
@@ -1336,10 +1339,12 @@ class Axiom:
         if self.routine == "bn_mul_mont_nohw" and (below := app(a[0], "word_sub", 2)) and below[0] == env.get("stackpointer"):
             # The SysV call owns a frame of 8*k + 1088 bytes. Both the
             # frame and the nonoverlap including its return slot are checked.
+            # k is unbounded, so the frame reaches down without limit and no
+            # other stack range below the stack pointer is disjoint from it.
             if self.frame_size(below[1], env, 1088, word=True):
                 for k in (1088, 1096):
                     if self.frame_size(a[1], env, k):
-                        return "stack", -1088, k
+                        return "stack", -(1 << 62), (1 << 62) + k - 1088
             self.fail(f"unexpected Montgomery stack range {show(t)}")
         alloc, off = self.resolve(a[0], env)
         if alloc == "code" and (l := app(a[1], "LENGTH", 1)) is not None:

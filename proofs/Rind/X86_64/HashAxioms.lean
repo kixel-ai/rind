@@ -8,8 +8,8 @@ open rind.x86_64
 /-!
 The axioms the SHA-1, SHA-256, HMAC, and digest API theorems rest on, beyond
 Lean's own. The generated axioms for SHA extensions and AVX2 come
-from rind's HOL Light proofs. `Sha256Routine` requires `LinuxBuild` for the
-AVX2 routine. `Axioms` pins the theorems over every HMAC
+from rind's HOL Light proofs, and `admin/apple-bytes` checks the AVX2
+routine's Apple copy. `Axioms` pins the theorems over every HMAC
 algorithm, which rest on SHA-512's. A change here is a change to the trust base.
 -/
 
