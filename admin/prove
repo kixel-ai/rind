@@ -4237,6 +4237,8 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
     --include crate::low::generic::mlkem_poly \
     --include crate::low::generic::mlkem768_vg \
     --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::mid::rng \
     --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill'
 
@@ -4370,7 +4372,7 @@ for dir in Aarch64 Portable; do
     if [[ $dir == Portable ]]; then
         edits+=(-e '/-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
             s/low\.x86_64\.mlkem768_vg/low.generic.mlkem768_vg/g
-            s/\(ct_equal_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g')
+            s/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g')
     fi
     for file in "${mlkem_copies[@]}"; do
         sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
