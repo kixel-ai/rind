@@ -12,10 +12,13 @@ AVX2 (aarch64 macOS and native x86_64 Windows run `admin/prove lean`, as
 every proof against the translation, after the HOL Light proofs below and
 `admin/prove bytes`, which checks that each imported routine those proofs
 build on, from s2n-bignum, Vale, and aws-lc, is in rind's build the object
-code its own proof is about. The `prove` workflow runs it nightly and on each
-push to main that changes rind's source or these files. A failure gates no
-merge; it alerts, and a release publishes only once these proofs passed on
-the code it releases. While editing a proof, `admin/prove lean
+code its own proof is about. The `prove` workflow runs all but the Lean
+proofs nightly and on each push to main that changes rind's source or these
+files. A failure gates no merge; it alerts, and a release publishes only once
+those checks passed on the code it releases. The Lean proofs outgrew the
+hosted runner's 90 minutes, so until a self-hosted runner checks them, run
+`admin/prove lean` locally on a change that reaches them; no release publishes
+until then. While editing a proof, `admin/prove lean
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
 Use bare `admin/prove lean` for the full suite, including Rust quotation checks
@@ -4908,8 +4911,8 @@ the build wrote, so no Lean syntax hides one. Its `coverage` check, which
 `admin/prove spec-server` runs, fails unless the oracle registers every
 executable model, and exempts by name those with no behaviour to compare
 (`NON_EXECUTABLE`), such as type aliases and the `Clone` of
-`NonZeroU32Inner`, an alias of `Std.U32`. On every push, `admin/prove lean`
-runs the other two. `imports`, before the build, keeps
+`NonZeroU32Inner`, an alias of `Std.U32`. `admin/prove lean`, which no
+workflow runs until a self-hosted runner can, runs the other two. `imports`, before the build, keeps
 `Rind.CoreLittleEndian` out of the Portable and MCU targets' imports.
 `placement`, after it, keeps the native-endian models (`_ne_bytes`, `to_be`,
 and the like) in `Rind.CoreLittleEndian` and every other standard-library
