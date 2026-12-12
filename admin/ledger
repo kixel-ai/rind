@@ -56,6 +56,11 @@ GROUPS = [
         "trust the HOL execution projection, including address events without RET and unknown released stack bytes. `admin/prove vg` cosimulates both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer",
     ),
     (
+        r"Armv7/Generated/HolLight\.lean",
+        "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
+        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, Rust bindings, and frame check are trusted, and fails on any difference",
+    ),
+    (
         r"(X86_64|Aarch64)/(S2nBignum|S2nInvSqrt|MlDsaRoutines)\.lean",
         "s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs",
         "published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about",
@@ -86,7 +91,7 @@ GROUPS = [
         "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",
     ),
     (
-        r"(X86_64/(AesModesLow|CtEqual|RsaMont|ShaBlocks|Sha256Shaext|ChaCha20Cipher)|Armv7/(AesHw|AesNeon|ChaCha20Cipher|Curve25519|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry))\.lean",
+        r"(X86_64/(AesModesLow|CtEqual|RsaMont|ShaBlocks|Sha256Shaext|ChaCha20Cipher)|Armv7/(AesHw|AesNeon|ChaCha20Cipher|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry))\.lean",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",
     ),
