@@ -44,7 +44,7 @@ with TemporaryDirectory(dir=scratch) as directory:
 
     # On a cold checkout, a root outside the translated namespaces still
     # selects the families of the generated modules its imports reach.
-    assert select("Rind.ScopedCheck") == ["Der", "Sha256x8Ops", "X86_64"]
+    assert select("Rind.ScopedCheck") == ["Der", "X86_64"]
     assert select("Rind.Der.Spec") == ["Der"]
     # Untracked hand-written modules are walked, not taken for generated ones.
     assert select("Rind.X86_64.Simd") == []
@@ -52,7 +52,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     # is still generated.
     write(rind / "X86_64/Funs.lean", "module\n")
     write(rind / "Aarch64/X25519.lean", "module\n")
-    assert select("Rind.X86_64.AesGcm") == ["Der", "Sha256x8Ops", "X86_64"]
+    assert select("Rind.X86_64.AesGcm") == ["Der", "X86_64"]
     assert select("Rind.Aarch64.Spec", "Rind.Der.Spec") == ["Aarch64", "Der"]
 
     # A target's ML-KEM family, walked from its hand-written assembly
@@ -64,8 +64,8 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "Aarch64/MlKem/AssemblyExternal.lean", "module\npublic import Rind.Aarch64.Funs\npublic import Rind.Aarch64.MlKem.Types\n")
     write(rind / "Aarch64/MlKemCopy.lean", "module\npublic import Rind.Aarch64.MlKem.FunsExternal\n")
     write(rind / "Aarch64/MlKemRoutines.lean", "module\npublic import Rind.Aarch64.MlKem.AssemblyExternal\n")
-    assert select("Rind.X86_64.MlKemCoding") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlKem"]
-    assert select("Rind.X86_64.MlKem.TypesExternal") == ["Der", "Sha256x8Ops", "X86_64"]
+    assert select("Rind.X86_64.MlKemCoding") == ["Der", "X86_64", "X86_64.MlKem"]
+    assert select("Rind.X86_64.MlKem.TypesExternal") == ["Der", "X86_64"]
     assert select("Rind.Aarch64.MlKemRoutines") == ["Aarch64", "Aarch64.MlKem", "Der"]
     assert select("Rind.Aarch64.MlKemCopy") == ["Aarch64", "Aarch64.MlKem", "Der"]
     # aarch64's copy of an x86_64 proof imports what its source does,
@@ -74,15 +74,23 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "Aarch64/KemCheck.lean", "module\npublic import Rind.Aarch64.KemModel\n")
     assert select("Rind.Aarch64.KemCheck") == ["Aarch64", "Aarch64.MlKem", "Der"]
     write(rind / "X86_64/MlKem/Funs.lean", "module\n")
-    assert select("Rind.X86_64.MlKem.Funs") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlKem"]
+    assert select("Rind.X86_64.MlKem.Funs") == ["Der", "X86_64", "X86_64.MlKem"]
 
     write(rind / "X86_64/MlDsa/TypesExternal.lean", "module\npublic import Rind.X86_64.Types\n")
     write(rind / "X86_64/MlDsa/AssemblyExternal.lean", "module\npublic import Rind.X86_64.Funs\npublic import Rind.X86_64.MlDsa.Types\n")
     write(rind / "X86_64/MlDsaRoutines.lean", "module\npublic import Rind.X86_64.MlDsa.Funs\n")
     write(rind / "Aarch64/MlDsa/AssemblyExternal.lean", "module\npublic import Rind.Aarch64.Funs\npublic import Rind.Aarch64.MlDsa.Types\n")
     write(rind / "Aarch64/MlDsaRoutines.lean", "module\npublic import Rind.Aarch64.MlDsa.Funs\n")
-    assert select("Rind.X86_64.MlDsaRoutines") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlDsa"]
+    assert select("Rind.X86_64.MlDsaRoutines") == ["Der", "X86_64", "X86_64.MlDsa"]
     assert select("Rind.Aarch64.MlDsaRoutines") == ["Aarch64", "Aarch64.MlDsa", "Der"]
+
+    write(rind / "X86_64/Sha256x8Model.lean", "module\npublic import Rind.Sha256x8Ops.Funs\n")
+    write(rind / "X86_64/SlhDsaAddress.lean", "module\npublic import Rind.X86_64.SlhDsa.Funs\n")
+    write(rind / "X86_64/SlhDsaGlue.lean", "module\npublic import Rind.X86_64.Sha256x8Model\npublic import Rind.X86_64.SlhDsaAddress\n")
+    write(rind / "Aarch64/SlhDsaGlue.lean", "module\npublic import Rind.Aarch64.SlhDsa.Funs\n")
+    assert select("Rind.X86_64.SlhDsaAddress") == ["Der", "X86_64", "X86_64.SlhDsa"]
+    assert select("Rind.X86_64.SlhDsaGlue") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.SlhDsa"]
+    assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
 
     write(rind / "Typo.lean", "module\nimport Rind.Missing\n")
     typo = subprocess.run([BASH, "admin/lean-translations", "Rind.Typo"], cwd=root, capture_output=True, text=True)

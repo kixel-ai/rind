@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.SlhDsa.Funs
 public import Rind.Aarch64.SlhDsaShake
 public import Rind.Aarch64.Sha256x4
 public import Rind.Aarch64.Sha
@@ -15,7 +16,7 @@ by hand, quoting its Rust, which `admin/prove` checks, and the models are
 proven from the four-lane block's theorem to compute each lane's hash.
 `Glue` takes the translation's opaque entry points to be these models. -/
 
-open Aeneas Aeneas.Std Result rind.spec rind.simd rind.vale
+open Aeneas Aeneas.Std Result rind.spec rind.simd rind.vale rind.aarch64.slhdsa
 open core.core_arch.arm_shared.neon (uint32x4_t)
 
 namespace rind.aarch64.SlhDsaGlue

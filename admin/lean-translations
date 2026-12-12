@@ -56,11 +56,13 @@ while ((${#stack[@]} > 0)); do
     # Add a family here when a namespace's translation gains an import of
     # another's. A target's ML-KEM family imports the target's translation.
     case "${module#Rind.}" in
-        X86_64.MlKem.*) echo X86_64.MlKem Sha256x8Ops X86_64 Der ;;
+        X86_64.MlKem.*) echo X86_64.MlKem X86_64 Der ;;
         Aarch64.MlKem.*) echo Aarch64.MlKem Aarch64 Der ;;
-        X86_64.MlDsa.*) echo X86_64.MlDsa Sha256x8Ops X86_64 Der ;;
+        X86_64.MlDsa.*) echo X86_64.MlDsa X86_64 Der ;;
         Aarch64.MlDsa.*) echo Aarch64.MlDsa Aarch64 Der ;;
-        X86_64.*) echo Sha256x8Ops X86_64 Der ;;
+        X86_64.SlhDsa.*) echo X86_64.SlhDsa X86_64 Der ;;
+        Aarch64.SlhDsa.*) echo Aarch64.SlhDsa Aarch64 Der ;;
+        X86_64.*) echo X86_64 Der ;;
         Aarch64.*) echo Aarch64 Der ;;
         Portable.*) echo Portable Der ;;
         Armv7.*) echo Armv7 ;;

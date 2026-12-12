@@ -19,6 +19,8 @@ open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.x86_64.SlhDsaGlue
 
+open rind.x86_64.slhdsa
+
 open SlhDsaShake
 
 /-! ## The SHAKE256 kernels -/

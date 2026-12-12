@@ -2456,11 +2456,8 @@ check_quote X86_64/KemModel kem_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 check_quote Aarch64/MlKem/AssemblyExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
-aarch64_funs_external_items() {
-    items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
-    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
-}
-check_quote Aarch64/FunsExternal aarch64_funs_external_items
+check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
+check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 sha256x4_items() {
     items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
@@ -2532,16 +2529,19 @@ check_quote X86_64/GatherModel items rind/src/low/x86_64/mont_exp.rs 'fn gather_
     '#[target_feature(enable = "avx,avx2")]'
 funs_external_items() {
     items rind/src/low/x86_64/sha3_keccak8_f1600.rs 'fn set_row('
-    items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
     items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x('
     items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P521 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items rind/src/low/x86_64/edwards25519_msm_avx2.rs 'const fn v(' 'fn lanes('
-    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 }
 check_quote X86_64/FunsExternal funs_external_items
+slhdsa_assembly_external_items() {
+    items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
+    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
+}
+check_quote X86_64/SlhDsa/AssemblyExternal slhdsa_assembly_external_items
 mlkem_assembly_external_items() {
     items rind/src/low/x86_64/mlkem_sample_poly_ntt_8x.rs 'fn load(' 'fn store(' 'fn store_low('
     items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
@@ -3067,6 +3067,12 @@ rsa=(
 # `low`. The multi-way SHAKE glue, `mid::sha3::shake256_xn`, picks a kernel
 # through a function pointer, which Aeneas cannot translate, so it is opaque.
 slhdsa=(
+    --include crate::mid::slhdsa
+    --include crate::high::signature::slh_dsa
+    --include crate::mid::util::ByteArray
+    --include crate::mid::rng
+    --include crate::mid::sha2::Sha256State
+    --include 'crate::mid::sha2::_::finish_x8'
     --start-from crate::high::signature::slh_dsa::PublicKey::verify
     --start-from crate::high::signature::slh_dsa::KeyPair::generate
     --start-from crate::high::signature::slh_dsa::KeyPair::sign
@@ -3692,7 +3698,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa Der Argon2 Armv7 Portable Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa Der Argon2 Armv7 Portable Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -3879,13 +3885,6 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --include crate::low::x86_64::sha3_keccak_nof4_f1600 \
     --include crate::low::x86_64::sha3_keccak8_f1600 \
     --opaque crate::low::x86_64::sha3_keccak8_f1600::set_row \
-    --start-from crate::low::x86_64::sha3_keccak8_f1600::shake256 \
-    --start-from crate::low::x86_64::sha3_keccak4x_avx2::shake256 \
-    --start-from crate::low::x86_64::sha3_keccak4x_avx2::shake256_vl \
-    --include crate::low::x86_64::sha3_keccak4x_avx2 \
-    --opaque crate::low::x86_64::sha3_keccak4x_avx2::shared \
-    --opaque crate::low::x86_64::sha3_keccak4x_avx2::row \
-    --opaque crate::low::x86_64::sha3_keccak4x_avx2::store \
     --include crate::low::generic::keccak8 \
     --start-from '{impl crate::aead::Cipher for crate::mid::aes_gcm::AesGcm}' \
     --start-from crate::mid::aes_gcm::AesGcm::encrypt_any \
@@ -3987,9 +3986,8 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --include crate::low::x86_64::rsaz::Rsaz \
     --include 'crate::low::x86_64::rsaz::_::check' \
     --include crate::low::x86_64::rsaz_avx512::RsazAvx512 \
-    --include 'crate::low::x86_64::rsaz_avx512::_::check' \
-    "${slhdsa[@]}"
-translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${slhdsa[@]}" "${aarch64_checking[@]}" \
+    --include 'crate::low::x86_64::rsaz_avx512::_::check'
+translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_checking[@]}" \
     --include crate::low::aarch64::sha512 \
     --opaque crate::low::aarch64::sha512::compress_hw \
     --opaque crate::low::aarch64::sha512::aligned::compress_aligned \
@@ -4163,6 +4161,18 @@ translating extract_family x86_64 X86_64 MlDsa "${mldsa[@]}" \
 translating extract_family aarch64 Aarch64 MlDsa "${mldsa[@]}" "${aarch64_checking[@]}" \
     --include crate::low::aarch64::mldsa \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE
+translating extract_family x86_64 X86_64 SlhDsa "${slhdsa[@]}" \
+    --start-from crate::low::x86_64::sha3_keccak8_f1600::shake256 \
+    --include crate::low::x86_64::sha3_keccak8_f1600::shake256 \
+    --include crate::low::x86_64::sha3_keccak8_f1600::absorb \
+    --include crate::low::x86_64::sha3_keccak8_f1600::part \
+    --start-from crate::low::x86_64::sha3_keccak4x_avx2::shake256 \
+    --start-from crate::low::x86_64::sha3_keccak4x_avx2::shake256_vl \
+    --include crate::low::x86_64::sha3_keccak4x_avx2 \
+    --opaque crate::low::x86_64::sha3_keccak4x_avx2::shared \
+    --opaque crate::low::x86_64::sha3_keccak4x_avx2::row \
+    --opaque crate::low::x86_64::sha3_keccak4x_avx2::store
+translating extract_family aarch64 Aarch64 SlhDsa "${slhdsa[@]}"
 
 translating extract_der
 translating extract_argon2
@@ -4237,8 +4247,10 @@ family_lean X86_64 MlKem
 family_lean Aarch64 MlKem
 family_lean X86_64 MlDsa
 family_lean Aarch64 MlDsa
+family_lean X86_64 SlhDsa
+family_lean Aarch64 SlhDsa
 
-mkdir -p proofs/Rind/Aarch64/Kdf proofs/Rind/Aarch64/MlKem proofs/Rind/Aarch64/MlDsa
+mkdir -p proofs/Rind/Aarch64/Kdf proofs/Rind/Aarch64/MlKem proofs/Rind/Aarch64/MlDsa proofs/Rind/Aarch64/SlhDsa
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -4299,7 +4311,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispat
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
+    P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # AArch64 derives the assembly contracts from its own theorems and shares

@@ -3,7 +3,7 @@ public import Rind.X86_64.Keccak4xAvx2
 public import Rind.X86_64.Sha3
 public import Rind.SliceInhabited
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale
+open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale rind.x86_64.slhdsa
 
 /-!
 # SLH-DSA's four-way AVX2 SHAKE256, proven to FIPS 202

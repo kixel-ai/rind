@@ -14,6 +14,8 @@ open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
 namespace rind.x86_64.SlhDsaApi
 
+open rind.x86_64.slhdsa
+
 open mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage SlhDsaGlue
   SlhDsaLanes
 

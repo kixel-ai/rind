@@ -13,6 +13,8 @@ open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
 namespace rind.x86_64.SlhDsaLanes
 
+open rind.x86_64.slhdsa
+
 open mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaShake SlhDsaGlue SlhDsaChains
 
 /-! ## SHA-2 -/

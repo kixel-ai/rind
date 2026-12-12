@@ -18,6 +18,10 @@ proofs/Rind/*/MlDsa/Types.lean
 proofs/Rind/*/MlDsa/Funs.lean
 proofs/Rind/Aarch64/MlDsa/TypesExternal.lean
 proofs/Rind/Aarch64/MlDsa/FunsExternal.lean
+proofs/Rind/*/SlhDsa/Types.lean
+proofs/Rind/*/SlhDsa/Funs.lean
+proofs/Rind/Aarch64/SlhDsa/TypesExternal.lean
+proofs/Rind/Aarch64/SlhDsa/FunsExternal.lean
 proofs/Rind/Aarch64/X25519Bytes.lean
 proofs/Rind/Aarch64/X25519.lean
 proofs/Rind/Aarch64/P384.lean
