@@ -320,12 +320,16 @@ writes some commutative x86_64 instructions with their sources swapped.
 The table names, for each Rust function rind transliterates from s2n-bignum,
 the routine it runs on each target and the subroutine `_SAFE` theorem that
 covers it, or "none" where s2n-bignum proves none at the pinned revision.
-The `mldsa_pointwise_acc_l4`, `l5`, and `l7` theorems, and x86_64's
-`mldsa_pointwise` one, assume the routine's two inputs do not overlap, which
-the Rust wrappers' two shared borrows do not promise, so no theorem covers
-those routines' constant time on overlapping inputs (UPSTREAM.md,
-"s2n-bignum's ML-DSA pointwise multiplication theorems assume disjoint
-inputs").
+The `mldsa_pointwise_acc_l4`, `l5`, and `l7` theorems on both targets and
+`mldsa_pointwise` on x86_64 assume disjoint inputs, which the Rust wrappers'
+shared borrows need not provide. rind's [x86_64](proofs/Rind/X86_64/MlDsaCt.lean)
+and [aarch64](proofs/Rind/Aarch64/MlDsaCt.lean) Lean proofs cover these blocks
+even when the inputs overlap, plus x86_64's `mldsa_ntt`, `mldsa_intt`, and
+`mldsa_reduce`. For any two completed executions with the same public
+pointers, the branches and memory addresses agree. Inferring constant time
+from these traces also requires data-independent instruction timing.
+`admin/prove lean` checks the blocks byte for byte against rind's Linux
+release builds.
 
 <!-- admin/prove-bytes inventory -->
 | Function | x86_64 | aarch64 |
@@ -868,7 +872,11 @@ ML-KEM-768 on aarch64 and on x86_64, where they run
 verified-garbage's routines as below. Ciphertext compression at each width (4, 5, 10, and 11
 bits) runs mlkem-native's AVX2 assembly with AVX2, and its verified NEON
 assembly on aarch64, which on Apple's M5 took 78 ns a polynomial against the
-Rust's 284 ns. Decompression, and ML-KEM-512's centered binomial sampling with
+Rust's 284 ns. For all eight compression routines, mlkem-native's HOL
+Light proofs cover the result and [rind's Lean proofs](proofs/README.md)
+cover the branches and memory addresses. BINSEC checks the Rust wrappers
+during decapsulation's re-encryption.
+Decompression, and ML-KEM-512's centered binomial sampling with
 eta 3, are Rust on every backend: mlkem-native's NEON decompression measured
 within 10 ns a polynomial of the proven Rust there.
 

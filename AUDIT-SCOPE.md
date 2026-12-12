@@ -27,7 +27,7 @@ shape the second.
 - **Phase 2** is the rest of what rind publishes: ML-DSA, SLH-DSA,
   Argon2id, ristretto255, hash-to-curve, the protocols (OPRF, FROST,
   SPAKE2+, OPAQUE, ECVRF, blind RSA), the other adapters, and the
-  bindings (`rind-python`, `rind-dart`, `rind-openssl`), which add `unsafe`
+  bindings (`rind-python` and `rind-openssl`), which add `unsafe`
   and a C ABI. `rind-fips` is in it only once it is published.
 
 The ML-DSA and SLH-DSA PKCS#8 loaders are in Phase 1: `rind-rustls` enables
@@ -51,9 +51,9 @@ reads them faster.
 
 ### Inventory
 
-Counts are physical lines of tracked files at `4f4909ef`, from
-`admin/audit-scope table`; they are a dated snapshot, which no check keeps
-current, so rerun it at the commit the audit names.
+Counts come from `admin/audit-scope table` at `4f4909ef`, excluding removed
+packages. They count physical lines of tracked files. Rerun the command
+at the commit the audit names.
 `admin/audit-scope files [1|2]` prints every file in a phase with its area,
 lines, and whether it is generated, tab-separated, for an auditor's own
 spreadsheet. "Generated" is code an importer or `admin/parse-asm` writes, or
@@ -116,13 +116,12 @@ Lean `axiom` declarations: 173 in 25 files. `sorry`: 0.
 | `low/generic`: ML-DSA signing and verifying, and Argon2, kernels | 1 | 255 | 0 |
 | `low/x86_64`: ML-DSA signing and verifying, and Argon2, kernels | 8 | 225 | 2,272 |
 | `mid`: KDF, hash-to-curve, and ristretto255 | 10 | 2,978 | 0 |
-| `rind-dart`: Dart FFI and the `cryptography` drop-in | 27 | 7,140 | 0 |
 | `rind-fips`: FIPS module (unpublished) | 38 | 10,662 | 0 |
 | `rind-openssl`: OpenSSL 3 provider | 7 | 2,618 | 0 |
 | `rind-python`: Python bindings and the `cryptography` drop-in | 48 | 5,382 | 0 |
 | `rind` FIPS build glue | 3 | 1,345 | 0 |
 | other `rind-<consumer>` adapters | 60 | 13,092 | 0 |
-| **Total** | **221** | **53,364** | **3,313** |
+| **Total** | **194** | **46,224** | **3,313** |
 
 ### Phase 1 in more detail
 
