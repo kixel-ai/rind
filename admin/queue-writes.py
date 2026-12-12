@@ -33,8 +33,12 @@ TIME = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def rate(text: str) -> float:
+    if text.strip() == "?":
+        return 0.0
     m = re.fullmatch(r"([\d.]+) ?([KMGT]?B)/s", text.strip())
-    return float(m[1]) * UNITS[m[2]] if m else 0.0
+    if not m:
+        raise ValueError(f"unparsed rate {text!r}")
+    return float(m[1]) * UNITS[m[2]]
 
 
 def utc(text: str) -> dt.datetime:
@@ -52,18 +56,23 @@ def main(path: str) -> None:
         ]
         out = subprocess.run(
             ["nice", "-n19", "ionice", "-c3", "below", "dump", "process", "-b", window[0], "-e", window[1],
-             "-f", "timestamp", "comm", "cgroup", "io.wbytes_per_sec", "-O", "csv"],
+             "-f", "timestamp", "pid", "comm", "cgroup", "io.wbytes_per_sec", "-O", "csv"],
             capture_output=True, text=True, check=True,
         ).stdout
-        total, samples, slots = 0.0, 0, set()
+        # Each job gets its own Worker; keep only the first one seen in the
+        # window, so a next job starting within the 30 s tail is not counted.
+        worker, total, samples, slots = None, 0.0, 0, set()
         for row in csv.reader(io.StringIO(out)):
-            if len(row) < 4 or row[1] != "Runner.Worker" or SLOT not in row[2]:
+            if len(row) < 5 or row[2] != "Runner.Worker" or SLOT not in row[3]:
                 continue
             if not start.timestamp() < int(row[0]) <= end.timestamp() + 30:
                 continue
-            total += rate(row[3]) * SAMPLE_SECONDS
+            worker = worker or row[1]
+            if row[1] != worker:
+                continue
+            total += rate(row[4]) * SAMPLE_SECONDS
             samples += 1
-            slots.add(row[2].split("/payload")[0].rsplit("/", 1)[-1])
+            slots.add(row[3].split("/payload")[0].rsplit("/", 1)[-1])
         print(job, runner, started, completed, int(total), samples, ",".join(sorted(slots)), flush=True)
 
 
