@@ -6,8 +6,9 @@ open Aeneas Aeneas.Std Result Spec.MLKEM rind.portable.mlkem
 namespace rind.portable.MlKemApi
 
 /-! The shared API proof splits on each CPU probe. The portable translation
-always returns `none`, including at rank three, so both divergence clauses
-apply whenever the corresponding FIPS 203 sampling loop diverges. -/
+always returns `none`, including at rank three, which discharges the CPU
+checks and the condition encapsulation key parsing still places on VG's
+dispatch, the only one the API's statements keep. -/
 
 /-- Every portable parameter set uses rind's own arithmetic in both directions. -/
 theorem portable_dispatch (ps : ParameterSet) :

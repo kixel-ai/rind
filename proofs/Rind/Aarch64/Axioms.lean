@@ -103,7 +103,11 @@ verification, pyca/verified-garbage's Lean proofs of its routines, which
 `Rind.Aarch64.VgP384` restates; for PBKDF2 on
 pyca/verified-garbage's routines, its contracts in `Rind.Aarch64.VgPbkdf2`;
 for ML-KEM-768, s2n-bignum's and mlkem-native's contracts for its routines in
-`Rind.Aarch64.MlKemRoutines`, and SHA-3's for its hashes; and nothing else.
+`Rind.Aarch64.MlKemRoutines`, SHA-3's for its hashes, and VG's contracts in
+`Rind.Aarch64.VgMlKem` for the key check and encapsulation with SHA-3
+instructions. `Rind.VgMlKemSpec` proves that a successful matrix sample
+witnesses termination on every entry, so the fallback needs no termination
+assumption.
 P-384's comb table select rests on no axiom, only on the hand model in
 `Rind.Aarch64.PointSelectModel`. The PMULL GHASH's table and `Ghash::add`, and
 AES-GCM's counter blocks and its `tagged_from` and `tagged` on short messages
