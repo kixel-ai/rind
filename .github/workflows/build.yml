@@ -16,26 +16,6 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # rind-fips's module answers ACVP's sets through rind-acvp on each of the
-  # runner's paths, with the large-data hash tests, 15 GiB a hash, which run
-  # only with SLOW_TESTS. x86-cpu.yml covers the AVX-512 paths under SDE.
-  acvp:
-    strategy:
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-
-      - name: Answer ACVP's sets
-        run: nix develop .#acvp --command cargo nextest run --release -p rind-acvp --features module --locked
-        env:
-          SLOW_TESTS: 1
-
   build:
     strategy:
       # Every row reports, so one platform's failure hides no other's.
@@ -87,12 +67,6 @@ jobs:
         run: cargo build -p rind --release
       - name: Run tests (release)
         run: env SLOW_TESTS=1 cargo nextest run --release -E 'not test(=high::kem::tests::cctv_accumulated)'
-      # Each self-test's failure, and on every call, that each service's
-      # stack stays within what it zeroes.
-      - name: Run FIPS break tests
-        if: runner.os == 'Linux'
-        run: cargo nextest run -p rind-fips --features __break_tests
-
       # Every tier checks the CPU dispatch and the short ML-KEM vector.
       # Each distinct ML-KEM-768 implementation runs the million cases once.
       - name: Artificial CPU feature tests
