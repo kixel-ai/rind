@@ -24,7 +24,7 @@ multiplication runs curve25519-dalek ✓ and the constant-time variable-point
 multiplication of ristretto255 and edwards25519 curve25519-dalek ⚡ (see
 below), and P-256 runs the no AVX2 column's code. Zen 3 runs both
 multiplications on curve25519-dalek with ADX too.
-CPUs with AVX2 but without SHA-NI run [OpenSSL]'s AVX2 SHA-256, and SLH-DSA's
+CPUs with AVX2 but without SHA-NI run [OpenSSL]'s verified ✓ AVX2 SHA-256, and SLH-DSA's
 SHA-2 sets [SPHINCS+]'s AVX2 eight-way SHA-256. CPUs with AVX2, BMI1, BMI2,
 POPCNT, and SSSE3 run [OpenSSL]'s verified ✓ AVX2 SHA-384 and SHA-512,
 including those with the SHA512 instructions, which rind does not run. Intel
@@ -43,10 +43,10 @@ verified-garbage's routines re-encoded for it ✓.
 
 | Algorithm | x86_64 | no AVX2 | no AVX | no AES-NI | SSE2 |
 |---|---|---|---|---|---|
-| AES-GCM | BoringSSL ✓ (x86_64-unknown-linux-gnu only) + HACL* ✓ + verified-garbage ✓ (Zen 5) + Graviola | aws-lc + rind | Graviola | aws-lc + rind |  |
-| AES block, AES-CTR | Graviola + aws-lc ✓ (x86_64-unknown-linux-gnu only) + verified-garbage ✓ (AES-CTR from four blocks) | Graviola + aws-lc ✓ (x86_64-unknown-linux-gnu only) |  | aws-lc |  |
+| AES-GCM | BoringSSL ✓ (GNU/Linux and macOS) + HACL* ✓ + verified-garbage ✓ (Zen 5) + Graviola | aws-lc + rind | Graviola | aws-lc + rind |  |
+| AES block, AES-CTR | Graviola + aws-lc ✓ (GNU/Linux and macOS) + verified-garbage ✓ (AES-CTR from four blocks) | Graviola + aws-lc ✓ (GNU/Linux and macOS) |  | aws-lc |  |
 | AES-KW, AES-KWP | Graviola + rind |  |  | aws-lc + rind |  |
-| AES-CBC | Graviola + aws-lc ✓ (x86_64-unknown-linux-gnu only) + rind ✓ (x86_64-unknown-linux-gnu only) | Graviola + aws-lc ✓ (x86_64-unknown-linux-gnu only) + rind |  | aws-lc + rind |  |
+| AES-CBC | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind ✓ (GNU/Linux and macOS) | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind |  | aws-lc + rind |  |
 | ChaCha20 | verified-garbage ✓ + Graviola ✓ + HACL* ✓ | aws-lc ✓ (x86_64-unknown-linux-gnu only) + HACL* ✓ |  |  | HACL* ✓ |
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ✓ + HACL* ✓ (+ aws-lc ⚡ on Zen 4 below 800 bytes sealing, 512 opening) | aws-lc ⚡ |  | HACL* ✓ + aws-lc ⚡ + Graviola ⚡ | HACL* ✓ + Graviola ⚡ |

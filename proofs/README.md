@@ -242,7 +242,9 @@ those inputs, in any worktree, restores in under a second.
   section. `admin/apple-bytes` checks that its bytes match the proven Linux
   object. At a multiple of four it also needs `x + 32` and `m + 32` not to wrap
   past `2^64`, since the 4x path reads the carry of adding 32 to those
-  pointers. The theorem covers the dispatch, the stack frame, and the
+  pointers. On arm64 macOS, [XNU sets the maximum user address](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/osfmk/mach/arm/vm_param.h#L129-L139)
+  to `0x00007ffffe000000`, leaving room even with a tagged top byte.
+  The theorem covers the dispatch, the stack frame, and the
   callee-saved registers the function restores. It joins one theorem for
   each routine the dispatch reaches, each with that routine's own frame:
   `BN_MUL_MONT_GENERIC_SUBROUTINE_CORRECT` for a width that is not a multiple
