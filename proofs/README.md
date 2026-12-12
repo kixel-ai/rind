@@ -1230,8 +1230,13 @@ setup `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 registers, of a static, and from memory, `vmovdqu8` loads and the opmask
 registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
 `kmovq` alone writes, a masked access leaking its mask with its address,
-`bzhi`, and `vpxord` of `xmm` registers. `admin/prove lean` compares
-each x86_64 program's bytes and relocations with the Linux build the same
+`bzhi`, and `vpxord` of `xmm` registers. For s2n-bignum's ML-KEM and Keccak
+it adds `endbr64`, `mov` and `and` into `rsp`, `not`, `xchg`, `rol`, `vmovd`,
+`vmovsldup`, register `vmovdqu`, loads with `vmovq`, `vpinsrq`, `vpbroadcastq`,
+`vpermd` and `vpermq`, and stores with `vmovq` and `vmovhpd`.
+
+`admin/prove lean` compares each naked x86_64 function's bytes and
+relocations with the Linux build the same
 way, `rind-asm x86_64` printing them: the function must be the whole of its
 own section, and each RIP-relative operand's `R_X86_64_PC32` relocation must
 reach the static it names, with the program's addend, whose bytes must begin

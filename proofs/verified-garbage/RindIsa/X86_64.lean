@@ -738,8 +738,9 @@ def exec : Instr → State → Option State
   | .vpxordX d a b, s => (VG.X86_64.exec (.vop (.vbin .vpxor .l128 d a b)) s.vg).map fun g => { s with vg := g }
 
 /-- The addresses an instruction accesses: VG's for its own, and for the
-others the quadword a push stores or a pop loads, the bytes a `movdqa`,
-`vmovdqa`, `vmovdqu8`, `vpshufd`, `pinsrb`, or `pextrb` moves, the memory operand an
+others the quadword a push stores, a pop loads or a `not` complements,
+the bytes a `movdqa`, `vmovdqa`, `vmovdqu8`, `vmovq`, `vmovhpd`, `vpshufd`,
+`pinsrb`, or `pextrb` moves, the memory operand an
 `imul`, a `mulx`, or an SSE, AVX, or AVX-512 instruction reads, or the byte a
 `prefetcht0` names, each at its start, as
 VG's, and with a masked access its mask, as VG's `kLoad8` leaks; and a `rip` static's offset, 0, as VG's table instructions leak: the
@@ -765,7 +766,9 @@ def addrs : Instr → State → List Addr
 
 /-- The CPU features beyond the baseline: VG's for its own and for the
 forms of VG's instructions here and those `rip` reads a static by, SSE4.1
-for `pinsrb`, `pextrb`, and `pextrq`, AVX for `vmovdqa` and `vpshufd`,
+for `pinsrb`, `pextrb`, and `pextrq`, AVX for `vmovdqa`, `vpshufd`, `vmovd`,
+`vmovsldup`, `vmovdqu`, `vmovq`, `vmovhpd`, and `vpinsrq`, AVX2 for the
+`vpbroadcastq`, `vpermd`, and `vpermq` loads,
 `mulx`'s for `mulxD32`, AVX-512 F and VL for `vpxord` of `ymm` or `xmm`
 registers, F for `vshufi64x2`, BW for `vmovdqu8` to memory, `ZOp.zbin`'s for
 `zbinLoad` and its `rip` form, `ZOp`'s for `ZVOp`'s forms, F and BW for the
