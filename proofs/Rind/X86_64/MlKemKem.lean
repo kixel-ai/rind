@@ -2,8 +2,12 @@ module
 public import Rind.Slice
 public import Rind.X86_64.MlKemKeygen
 public import Rind.X86_64.CtEqual
+-- BEGIN vg_encaps
 public import Rind.X86_64.VgMlKem
 public import Rind.VgMlKemSpec
+-- END vg_encaps
+-- portable: public import Rind.X86_64.Entry
+import all Aeneas.Std.Core.Cmp -- Unfold the slice dictionary's default ne in slice_ne_spec.
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
@@ -564,6 +568,7 @@ theorem vg_encaps_checks (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type}
   · exact hv rfl
   · exact ⟨none, rfl⟩
 
+-- BEGIN vg_encaps
 /-- VG's encapsulation runs only for ML-KEM-768. -/
 theorem vg_encaps_some {ps : ParameterSet} {X : Type} (P : Params ps X) (hP : IsSet ps P)
     {vg : low.x86_64.mlkem768_vg.Encaps} (h : mid.mlkem.vg_encaps P = ok (some vg)) : ps = .ML_KEM_768 := by
@@ -594,6 +599,7 @@ theorem vg_array_bytes (n : Usize) (s : Slice U8) (h : s.length = n.val)
 theorem vgBytes_toVec {n : Usize} (a : Std.Array U8 n) (m : ℕ) (h : a.val.length = m) :
     vgBytes a = (toVec m a.val h).toList := by
   rw [toVec_toList]; rfl
+-- END vg_encaps
 
 /-! ## Encapsulation -/
 
@@ -611,6 +617,7 @@ theorem EkHolds.has {ps : ParameterSet} {X : Type} {ek : EncapKey ps X} {E : �
   obtain ⟨hb, hh, hs, D, hD, hDE⟩ := h
   exact ⟨hb, fun _ => hh, fun D' hD' => by rw [hD] at hD'; cases hD'; exact ⟨hDE, hs⟩⟩
 
+-- BEGIN vg_encaps
 /-- The optional hash supplied to VG belongs to the bytes it receives. -/
 theorem EkHas.vg_hash {ps : ParameterSet} {X : Type} {ek : EncapKey ps X} {E : 𝔹 (384 * k ps + 32)}
     (he : EkHas ps ek E) (h' : Std.Array U8 32#usize)
@@ -622,6 +629,7 @@ theorem EkHas.vg_hash {ps : ParameterSet} {X : Type} {ek : EncapKey ps X} {E : �
     rw [vgBytes_toVec ek.bytes _ (ek_length ps ek.bytes), he.bytes,
       vgBytes_toVec ek.h_ek 32 ek.h_ek.property, he.h_ek hs, rind.spec.vgMlKem.H_eq]
   · cases hh'
+-- END vg_encaps
 
 /-- `encaps_mitigated`, which `Params::encaps` runs, is FIPS 203's
 `ML-KEM.Encaps_internal` for an encapsulation key holding `E`: through its
@@ -665,6 +673,8 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
         step with encap_key_new_spec h ps P hP ek.bytes _ as ⟨ek', hb', hh', hs', hd'⟩
         exact encaps_rind_fips hv h ps P hP ek' _ (h_eq _ _ _ (by rw [toVec_toList]; exact hh')) _ hD m
       | some vg =>
+        -- portable: cases vg
+        -- BEGIN vg_encaps
         obtain rfl := vg_encaps_some P hP hvg
         simp only [core.bool.Bool.then_some, hP.ek.as_ref, bind_ok]
         step as ⟨sl, hsv⟩
@@ -706,6 +716,7 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
             rw [hK, toVec_toList]; rfl
           · apply Vector.toList_inj.mp
             rw [hc, toVec_toList, Std.Array.from_val, Std.Array.val_to_slice]; rfl
+        -- END vg_encaps
   · intro hd hn
     unfold mid.mlkem.EncapKey.encaps_mitigated
     obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvc P hP
@@ -717,6 +728,8 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
     cases o with
     | none => exact WP.dspec_bind hdiv (fun _ h => h.elim)
     | some vg =>
+      -- portable: cases vg
+      -- BEGIN vg_encaps
       obtain rfl := vg_encaps_some P hP hvg
       simp only [core.bool.Bool.then_some, hP.ek.as_ref, bind_ok]
       step as ⟨sl, hsv⟩
@@ -737,6 +750,7 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
         beta_reduce at hi
         rw [hek, vgBytes_toVec ek.bytes _ (ek_length .ML_KEM_768 ek.bytes)] at hi
         exact absurd (rind.spec.vgMlKem.encapsInternal_halts _ hi) hn
+      -- END vg_encaps
 
 /-- `parse_mitigated`, which `Params::parse` runs, is FIPS 203's encapsulation
 key check: it refuses any key `Encaps.KeyCheck` refuses before sampling. Where
@@ -773,6 +787,8 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
     · intro _ hkt hn
       exact (parse_rind_fips hv h ps h8x P hP hvg input).2 hkt hn
   | some vg =>
+    -- portable: cases vg
+    -- BEGIN vg_encaps
     obtain rfl := vg_encaps_some P hP hvg
     constructor
     · intro _
@@ -807,6 +823,7 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
         rw [← hvg, hnone, WP.spec_ok] at h1
         exact h1.symm
       cases heq
+    -- END vg_encaps
 
 end MlKemKem
 
