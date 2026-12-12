@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Build the rind-openssl library a release ships for TARGET into OUT_DIR as
 # rind_openssl-<target>.<extension>, for the oldest systems the target
-# supports: glibc 2.17 through cargo-zigbuild, as sh/dart-library.sh builds
-# rind-dart's, and Rust's default Apple deployment target. Fails if a Linux
-# build needs a newer glibc symbol than that floor.
+# supports: glibc 2.17 through cargo-zigbuild and Rust's default Apple
+# deployment target. Fails if a Linux build needs a newer glibc symbol.
 #
 # Usage: sh/openssl-library.sh OUT_DIR TARGET
 set -euo pipefail
