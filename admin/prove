@@ -3032,7 +3032,7 @@ mlkem=(
 )
 # ML-DSA's key generation, public key derivation, signing, and verification,
 # the verification API above them, from a public key's parsing, which hashes
-# it into `tr`, to `mu`, the streaming signer and verifier, and the key pair
+# it into `tr`, alone or from SPKI, to `mu`, the streaming signer and verifier, and the key pair
 # API's generation, signing, and expanded and PKCS#8 private key loading.
 # These are generic over the parameter set as
 # ML-KEM's are, down to each target's
@@ -3047,6 +3047,8 @@ mldsa=(
     --start-from crate::mid::mldsa::sign_internal
     --start-from crate::mid::mldsa::verify_internal
     --start-from crate::high::signature::ml_dsa::PublicKey::new
+    --start-from crate::high::signature::ml_dsa::PublicKey::from_spki
+    --opaque crate::high::signature::ml_dsa::decode_spki
     --start-from crate::high::signature::ml_dsa::PublicKey::verify
     --start-from crate::high::signature::ml_dsa::KeyPair::from_seed
     --start-from crate::high::signature::ml_dsa::KeyPair::generate
@@ -3573,7 +3575,7 @@ extract_kdf() {
 # SEC 1's (`sec1::decode`, `decode_pkcs8`), SPKI's (`spki::decode`), RSA's
 # public key's (`rsa::spki_components`, `pkcs1_components`), and RSA's private
 # key's (`rsa::private_components`, `pkcs8_private_components`), with the
-# ML-DSA private key's (`ml_dsa::decode_pkcs8`), the `pkcs8::Key::decode` they
+# ML-DSA private and public keys' (`ml_dsa::decode_pkcs8`, `decode_spki`), the `pkcs8::Key::decode` they
 # call, the ASN.1 parsing all of them call, and the OIDs of the curves and
 # ML-DSA parameter sets rind's targets prove. Each is
 # the same Rust on every target, generic over no curve, and returns only
@@ -3597,6 +3599,7 @@ extract_der() {
         --start-from crate::high::rsa::private_components \
         --start-from crate::high::rsa::pkcs8_private_components \
         --start-from crate::high::signature::ml_dsa::decode_pkcs8 \
+        --start-from crate::high::signature::ml_dsa::decode_spki \
         --start-from crate::high::asn1::oid::id_ml_dsa_44 \
         --start-from crate::high::asn1::oid::id_ml_dsa_65 \
         --start-from crate::high::asn1::oid::id_ml_dsa_87 \
@@ -4410,7 +4413,7 @@ done
 # hypothesis aarch64's copies drop, since aarch64 calls its routines directly.
 for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDsaMask MlDsaVerify \
     MlDsaVerifyFips MlDsaApi MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen MlDsaKeyPair MlDsaLoad \
-    MlDsaSign MlDsaSignFips MlDsaSignApi MlDsaStream MlDsaPkcs8; do
+    MlDsaSign MlDsaSignFips MlDsaSignApi MlDsaStream MlDsaPkcs8 MlDsaSpki; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         s/ (havx : MlDsaRoutines\.HasAvx2)//g
         s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
