@@ -4185,8 +4185,9 @@ portable backend's in their place:
   `low::generic::{mlkem, mlkem_poly}` to the shared construction. Its
   NTTs keep FIPS 203 order and its sampler runs four lanes at every rank.
   `Rind/Portable/MlKem.lean` proves both translated VG probes return no
-  token even at rank three. This discharges the dispatch conditions in
-  `MlKemApi`, including those on the divergence proofs. Key generation,
+  token even at rank three. This discharges `MlKemApi`'s CPU checks and
+  the condition encapsulation key parsing still places on VG's dispatch,
+  the only one its statements keep. Key generation,
   key parsing, encapsulation and decapsulation therefore need no assumption
   that `SampleNTT` terminates. Invalid encodings fail before sampling.
 - `Rind/Portable/Bignum.lean`: `low::generic::bignum`'s comparison, bit
