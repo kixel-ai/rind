@@ -19,9 +19,9 @@ public-key path compute `rind.spec.rfcx25519`; BAIF's ladder is related to it
 by `dalekX25519_eq_rfcx25519`.
 
 The generated axiom checks the Rust call against the ladder theorem's
-machine premises: the three buffers are 32 bytes each, do not wrap the
-address space, and are clear of the code, the return address is an A32 or
-T32 `bx` target, the AAPCS keeps sp 4-aligned, and the 832 bytes below sp
+machine premises: the three buffers are 32 bytes each and do not wrap the
+address space, the output is clear of the code, the return address is an A32
+or T32 `bx` target, the AAPCS keeps sp 4-aligned, and the 832 bytes below sp
 that the routine's frame may use neither wrap the address space nor overlap
 the code or the buffers. HOL Light's separate
 `X25519_NEON_SUBROUTINE_SAFE` proves the ladder's secret-independent

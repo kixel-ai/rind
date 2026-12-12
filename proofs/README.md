@@ -655,7 +655,8 @@ those inputs, in any worktree, restores in under a second.
   steps. The routine aligns its frame down to 32, so the theorem takes the
   832 bytes below sp, of which it uses at most 828. It covers the routine
   from entry to return for a caller in A32 or T32, so every armv7 target,
-  and `Rind/Armv7/Curve25519.lean` restates it about `ladder_neon`.
+  and `Rind/Armv7/Curve25519.lean` derives `ladder_neon`'s statement from
+  the axiom generated from it.
   `X25519_NEON_SUBROUTINE_SAFE` proves that the three buffer addresses,
   code location, caller's SP, and return address determine the branch
   and memory-access trace. The routine reads only the scalar, point,
@@ -2150,8 +2151,9 @@ lengths x86_64's refuse with `WrongLength`, so
 `admin/prove` writes from x86_64's, prove the AEAD API's `Key` and
 `aead::gcm::Key` above them, over `Rind/Armv7/AeadDispatch.lean`, x86_64's
 model. The tag check rests on
-`Rind/Armv7/CtEqual.lean`, which `admin/prove` writes from x86_64's, and its
-restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
+`Rind/Armv7/CtEqual.lean`, which derives the compares' statements from the
+axioms `Rind/Armv7/Generated/HolLight.lean` generates from their HOL Light
+proofs; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, NEON's,
 and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ✓ in
 `benchmarks/verified.toml`, whose rubric asks for functional correctness. The
@@ -4601,7 +4603,8 @@ bound the word before the narrowing. The prefix comparison's axiom keeps
 the theorem's premise that the length fits the 32-bit argument register,
 since Lean's `usize` is 64 bits wide; `Rind/Armv7/CtEqual.lean` states it
 as a hypothesis of `ct_compare_bytes_spec` and `ct_equal_spec`, which each
-caller discharges from its tag's length of at most 16 bytes.
+caller discharges from its tag's length of at most 16 bytes, or HMAC's
+`verify` from its digest's of at most 64.
 
 The upstream s2n-bignum rules rely on the following.
 

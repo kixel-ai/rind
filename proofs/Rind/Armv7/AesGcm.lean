@@ -31,8 +31,8 @@ On any tier whose `Parts` are `PartsFor`, which `GcmReady` names, `AesGcm`'s
 `encrypt`, `decrypt`, and `encrypt_any` are Vale's `gcm_encrypt_LE` and
 `gcm_decrypt_LE`, and `decrypt_any` is `gcmDecryptTrunc`,
 which compares only the first `tag.length` bytes of the tag, all of them for
-`decrypt`, over `Rind.Armv7.CtEqual`'s restatement of HOL Light's proofs of the
-compares.
+`decrypt`, over `Rind.Armv7.CtEqual`, which derives the compares' statements from the
+axioms generated from their HOL Light proofs.
 -/
 
 local notation "P" => Polynomial (ZMod 2)

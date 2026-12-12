@@ -222,6 +222,15 @@ def generate(hol, entries, stmts, vocab):
             expr = f"{base}.val" if isinstance(capacity, int) and size == capacity else f"({base}.val.take {size})"
             return f"(rind.spec.leNat {expr})"
 
+        def element(self, t, env, state, result):
+            # The base reader's array-element reads need its wrapper tables,
+            # which no armv7 binding builds yet.
+            a = hol.app(t, "read", 2)
+            m = a and a[1] == state and hol.app(a[0], ":>", 2)
+            if m and hol.is_const(m[0], "memory") and any(hol.app(m[1], f"bytes{8 * n}", 1) for n in (1, 2, 4, 8)):
+                self.fail(f"{hol.show(t)} is an element read, which armv7's bindings do not translate")
+            return None
+
         def to_lean(self, t, env, state=None, result=False):
             if result and self.wrapper.result_bits:
                 if (a := hol.app(t, "=", 2)) and hol.app(a[0], "C_RETURN", 1) == [state]:
@@ -314,7 +323,8 @@ def generate(hol, entries, stmts, vocab):
 
         def render(self):
             binders = " ".join(f"({name} : {ty})" for name, ty in self.wrapper.binders)
-            result = " ∧\n      ".join(hol.strip_parens(x) for x in self.results)
+            # Only a lone clause loses its parentheses: `↔` binds looser than `∧`.
+            result = hol.strip_parens(self.results[0]) if len(self.results) == 1 else " ∧\n      ".join(self.results)
             return [
                 f"/-- {self.cite}. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/",
                 f"axiom {self.name} {binders} :",
