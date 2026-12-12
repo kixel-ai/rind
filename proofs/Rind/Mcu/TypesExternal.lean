@@ -24,7 +24,7 @@ opaque mid.aes.Aes : Type
 opaque mid.sha3.Sha3Context (R : Std.Usize) (OUT : Std.Usize) : Type
 
 /-- The AEAD dispatch holds each expanded key with its cipher's own operations. -/
-@[reducible] def aead.Sealer (C : Type) : Type := C
+@[reducible] def aead.Expanded (C : Type) : Type := C
 
 /-- AES-GCM keys are outside this translation. -/
 opaque mid.aes_gcm.AesGcm : Type

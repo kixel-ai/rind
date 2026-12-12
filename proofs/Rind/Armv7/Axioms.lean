@@ -472,21 +472,28 @@ are proven Vale's with none.
 #bv_axioms hw_partsFor aes_hw_encrypt_block_spec_generated aes_hw_ctr32_spec_generated ghashv8_table_ghash_spec
 #bv_axioms hw_new_spec aes_hw_key_new_spec_generated aes_hw_encrypt_block_spec_generated ghashv8_table_new_spec
 
-/-! The AES block and modes APIs compose the same crypto-extension
-contracts with the decryption schedule, inverse block cipher, and CBC
-contracts. -/
-#bv_axioms aes_new aes_hw_key_new_spec_generated
-#bv_axioms aes_encrypt_block aes_hw_encrypt_block_spec_generated
-#bv_axioms aes_header_new aes_hw_key_new_spec_generated
-#bv_axioms aes_header_mask aes_hw_encrypt_block_spec_generated
-#bv_axioms mode_key_new aes_hw_key_new_spec_generated
+/-! The AES block and modes APIs compose the same crypto-extension and NEON
+contracts with the crypto extension's decryption schedule, inverse block
+cipher, and CBC contracts. NEON's CBC encryption is its translated loop over
+the block contract, and `ctr_blocks_spec` takes the key's counter mode as a
+premise. -/
+#bv_axioms aes_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
+  vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
+#bv_axioms aes_encrypt_block aes_hw_encrypt_block_spec_generated neon_encrypt_block_spec_generated
+#bv_axioms aes_header_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
+  vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
+#bv_axioms aes_header_mask aes_hw_encrypt_block_spec_generated neon_encrypt_block_spec_generated
+#bv_axioms mode_key_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
+  vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
 #bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec_generated
 #bv_axioms mode_decrypt_block aes_hw_decrypt_block_spec_generated
 #bv_axioms aes_hw_dec_key_new_vale aes_hw_dec_key_new_spec_generated
 #bv_axioms aes_hw_decrypt_block_vale aes_hw_decrypt_block_spec_generated
-#bv_axioms ctr_blocks_spec aes_hw_ctr32_spec_generated
-#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_spec_generated
-#bv_axioms aes_cbc_encrypt_spec aes_hw_cbc_encrypt_spec_generated
+#bv_axioms ctr_blocks_spec
+#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_spec_generated neon_ctr32_bsaes_spec_generated
+  neon_ctr32_vpaes_spec_generated
+#bv_axioms neon_cbc_encrypt_vale neon_encrypt_block_spec_generated
+#bv_axioms aes_cbc_encrypt_spec aes_hw_cbc_encrypt_spec_generated neon_encrypt_block_spec_generated
 #bv_axioms aes_cbc_decrypt_spec aes_hw_cbc_decrypt_spec_generated
 
 /-! The constructor, streaming updates, and finalizer use the armv7 HOL
