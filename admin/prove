@@ -2632,6 +2632,11 @@ check_quote FrostSort items rind/src/high/frost.rs 'enum SuiteId {' 'fn compare<
     '    fn split(&self)' 'impl<const N: usize> AsRef<[u8]> for Bytes<N> {' 'fn sorted('
 check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
     'pub(in crate::low) fn ct_compare_16('
+poly1305_items() {
+    items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:'
+    items rind/src/low/generic/poly1305_32_words.rs 'pub(super) fn aligned('
+}
+check_quote Mcu/Poly1305Model poly1305_items
 check_quote Mcu/Sha256IramModel items rind/src/low/portable/sha256_iram.rs 'struct RoundConstants(' \
     'impl RoundConstants {' 'struct Window(' 'impl Window {' 'struct Blocks<' "impl<'a> Blocks<'a> {"
 check_quote X86_64/SignatureBuffer items rind/src/high/signature.rs 'impl<const N: usize> Buffer<N> {'
@@ -4239,10 +4244,22 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kd
 # Rust, so `rind_sha256_iram` forces the second, and the translation reads
 # that module's Rust fallbacks for its Xtensa `asm!`.
 # `proofs/Rind/Mcu/Sha256IramModel.lean` models the window and the two raw
-# pointer cursors it leaves opaque. The hashes alone: no other operation
-# differs here.
-mcu_cfg='--cfg rind_portable --cfg rind_sha256_iram --cfg getrandom_backend="custom"'
+# pointer cursors it leaves opaque. Force the 26-bit Poly1305 and translate
+# the 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
+mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg rind_sha256_iram --cfg getrandom_backend="custom"'
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" \
+    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}' \
+    --start-from '{impl crate::aead::Cipher for crate::mid::chacha20poly1305::ChaCha20Poly1305}' \
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new \
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::encrypt \
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt \
+    --start-from crate::aead::Key --start-from crate::aead::AlgorithmId \
+    --opaque crate::aead::Algorithm --opaque crate::aead::Sealer --opaque crate::aead::Ops \
+    --opaque crate::mid::aes_gcm \
+    --include crate::low::portable::chacha20 \
+    --include crate::low::generic::chacha20poly1305 \
+    --include crate::low::generic::poly1305_32 \
+    --opaque crate::low::generic::poly1305_32::words::aligned \
     --include crate::low::portable::sha \
     --opaque crate::low::portable::sha::iram::RoundConstants \
     --opaque crate::low::portable::sha::iram::Window \
@@ -4481,6 +4498,21 @@ for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 Cha
     HmacApi DigestApi Compare CtEqual; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done
+# The portable cipher uses the same single-block loop as scalar x86_64.
+sed 's/X86_64/Mcu/g; s/x86_64/mcu/g' \
+    proofs/Rind/X86_64/ChaCha20Generic.lean >proofs/Rind/Mcu/ChaCha20Generic.lean
+# Share the quote-checked AEAD dispatch and buffer model. The Mcu
+# translation includes only ChaCha20-Poly1305, so reject AES keys.
+sed -e 's/X86_64/Mcu/g; s/x86_64/mcu/g' \
+    -e '/^The model departs from the Rust in four ways/c\
+The MCU model covers only ChaCha20-Poly1305 and XChaCha20-Poly1305. It omits\
+the AES statics and fails on an AES key. The shared dispatch model also\
+makes the following simplifications and adds no axiom.' \
+    -e '/^\/-- The `AES_[0-9]*_GCM` static/,/^$/d' \
+    -e 's/^    | \.AesGcm key => aead\.Sealer\..*/    | .AesGcm _ => fail .panic/' \
+    proofs/Rind/X86_64/AeadDispatch.lean >proofs/Rind/Mcu/AeadDispatch.lean
+sed 's/X86_64/Mcu/g; s/x86_64/mcu/g' \
+    proofs/Rind/X86_64/AeadVec.lean >proofs/Rind/Mcu/AeadVec.lean
 # So are RSA verification's, over its own `RsaMont.lean`, without the sections
 # marked as x86_64's alone, its AVX-512 IFMA public operation and
 # pyca/verified-garbage's R² mod n, and with the lines marked as the portable

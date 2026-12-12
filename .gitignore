@@ -156,6 +156,9 @@ proofs/Rind/Mcu/DigestDispatch.lean
 proofs/Rind/Mcu/Sha512Context.lean
 proofs/Rind/Mcu/Sha512.lean
 proofs/Rind/Mcu/ChaCha20.lean
+proofs/Rind/Mcu/ChaCha20Generic.lean
+proofs/Rind/Mcu/AeadDispatch.lean
+proofs/Rind/Mcu/AeadVec.lean
 proofs/Rind/Mcu/Blockwise.lean
 proofs/Rind/Mcu/Sha.lean
 proofs/Rind/Mcu/Hmac.lean
