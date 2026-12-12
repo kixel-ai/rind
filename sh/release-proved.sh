@@ -3,8 +3,9 @@
 # PR's commit that `main` gained since BEFORE, as sh/release.sh walks them,
 # waits for a run of the prove workflow on main whose inputs are the release
 # commit's, and fails unless one passed. Such a run checked the bytes, every
-# HOL Light and Lean proof main had not passed on the same inputs, and the
-# cosimulation: what the release's proofs rest on. The nightly's model and
+# HOL Light proof main had not passed on the same inputs, and the
+# cosimulation. It checks no Lean proof, which no workflow runs until a
+# self-hosted runner can (TESTING.md). The nightly's model and
 # spec tests (`vg`, `neon`, `spec-tests`) are left to `just release-check`.
 # release.yml runs this before publishing.
 #

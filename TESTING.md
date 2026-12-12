@@ -499,8 +499,7 @@ removes.
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
 On aarch64 macOS, `nix develop .#prove --command admin/prove lean` translates
-every target and builds the Lean proofs, so a proof iterates without a
-dispatched `prove` run. It cannot run the intrinsic vectors, which need an
+every target and builds the Lean proofs. It cannot run the intrinsic vectors, which need an
 x86_64 CPU with AVX2, so it names them as not run and exits nonzero, and
 it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
@@ -511,8 +510,7 @@ provides what the `prove` dev shell does, Charon and Aeneas from
 kixel-ai/aeneas's Windows builds of the pinned releases
 ([UPSTREAM.md](UPSTREAM.md#charon-and-aeneas)). It writes the same
 translations as Linux and runs the intrinsic vectors, so it runs every Lean
-check, `dalek` too. Like macOS, it computes no cache key, which only the
-`prove` workflow on Linux reads. The HOL Light proofs, `vg`, the
+check, `dalek` too. Like macOS, it computes no cache key. The HOL Light proofs, `vg`, the
 cosimulation, and `bytes` are not run on Windows.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
@@ -537,9 +535,10 @@ GitHub delays most. `build`, `sanitizers`, `coverage`, `lints`, `prove`,
 and the merge queue's diff-scoped gate, and the one run of the `quest.toml`
 tasks, `rs-extended` among them, that the merge queue leaves out. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
-checking the bytes, and the HOL Light and Lean proofs and the cosimulation
+checking the bytes, and the HOL Light proofs and the cosimulation
 that main has not passed on the same inputs; a release waits for that run to
-pass. Each runs on demand with
+pass. No workflow checks the Lean proofs, which outgrew the hosted runner's
+90 minutes: run `admin/prove lean` locally until a self-hosted runner does. Each runs on demand with
 `gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
 and each CPU-tier row then times only those of them it covers.
