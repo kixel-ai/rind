@@ -13,11 +13,22 @@ set_option linter.dupNamespace false
 The rind functions the aarch64 base translation leaves opaque.
 No proof assumes anything about them beyond the axioms
 `Rind.Aarch64.Axioms` lists for each theorem and what each theorem takes
-as a hypothesis. `Rind.Aarch64.RsaMont` states the Linux contract for
+as a hypothesis. `Rind.Aarch64.RsaMont` states the contract for
 `bn_mul_mont`.
 -/
 
 namespace rind.aarch64
+
+/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
+inline assembly block that hands the compiler back its operand unseen, so the
+value itself, as `core.hint.black_box` is. -/
+def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
+  ok x
+
+/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word: the
+identity. -/
+def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
+  ok x
 
 /-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
 three digest implementations write into a 64-byte buffer and return its prefix. -/

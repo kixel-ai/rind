@@ -176,14 +176,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** probably [KDE bug 489143](https://bugs.kde.org/show_bug.cgi?id=489143), whose Rust armv7 binaries draw the same EXIDX decode failure since std began keeping frame pointers.
 - **Goes when:** valgrind's EXIDX reader takes `vsp = r11`.
 
-### Memcheck flags OpenSSL's name map on aarch64
-
-- **Breaks:** nixpkgs' OpenSSL 3.5.9 on aarch64 branches on the bytes past a NUL in its own uninitialised stack buffers while it sets up a library context: `OPENSSL_strlcpy` under `provider_conf_params_internal` when `OSSL_LIB_CTX_load_config` loads the config, and under `OBJ_obj2txt` when `get_legacy_*_names` fills the name map. Those bytes hash into the map's buckets, so `ossl_namemap_name2num` and `namemap_add_name` report on every later lookup. x86_64's build of the same OpenSSL reports nothing. None of it touches a key.
-- **Reproduce:** at main's 561555b3f, on an arm64 host, `admin/ctgrind adapters --release` reports 2945 errors from 32 contexts in `rind-openssl`'s `ctgrind` test, all in `libcrypto.so.3`'s setup.
-- **Workaround:** the `openssl-*` suppressions in `admin/ctgrind.supp`, each naming libcrypto's setup frames, never the provider's.
-- **Reported:** no.
-- **Goes when:** nixpkgs' OpenSSL no longer reads those bytes on aarch64, or memcheck tracks them apart.
-
 ### Valgrind on ARM does not fault guard pages
 
 - **Breaks:** under valgrind on ARM, reading a `PROT_NONE` guard page does not fault, so `low::guard_pages`'s `planted_over_read_faults` fails.
@@ -390,7 +382,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### s2n-bignum's ML-DSA pointwise multiplication theorems assume disjoint inputs
 
 - **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and `MLDSA_POINTWISE_ACC_L7_CORRECT`, on x86_64 and aarch64, x86_64's `MLDSA_POINTWISE_CORRECT`, and every theorem built on them, assume the two input rows or polynomials do not overlap. The Rust wrappers borrow both as shared references, which may alias, so under [the composition rule](/quest/m2/verified/README.md#composition-rule) rind's Lean axioms cannot restate them. The routines only read both inputs.
-- **Workaround:** `proofs/hol-light/x86_64/` and `proofs/hol-light/aarch64/` hold rind's own `mldsa_pointwise_acc_l4.ml`, `mldsa_pointwise_acc_l5.ml`, and `mldsa_pointwise_acc_l7.ml`, and `proofs/hol-light/x86_64/` its own `mldsa_pointwise.ml`, upstream's correctness proofs without that hypothesis, on rind's bytes, which `admin/prove hol-light` checks; upstream's tactic proves `mldsa_pointwise.ml` unchanged but for the two steps x86_64's blocks add, and the multiply-accumulate proofs, instead of stepping through upstream's 16 unrolled iterations, step through one iteration of each block's loop and carry it around the loop by an invariant, with `common/mldsa_pointwise_acc.ml` and each target's `mldsa_pointwise_acc_lib.ml`. The `_SAFE` theorems ALGORITHMS.md cites for the routines' constant time keep the hypothesis, which ALGORITHMS.md notes.
+- **Workaround:** `proofs/hol-light/x86_64/` and `proofs/hol-light/aarch64/` hold rind's own `mldsa_pointwise_acc_l4.ml`, `mldsa_pointwise_acc_l5.ml`, and `mldsa_pointwise_acc_l7.ml`, and `proofs/hol-light/x86_64/` its own `mldsa_pointwise.ml`, upstream's correctness proofs without that hypothesis, on rind's bytes, which `admin/prove hol-light` checks; upstream's tactic proves `mldsa_pointwise.ml` unchanged but for the two steps x86_64's blocks add, and the multiply-accumulate proofs, instead of stepping through upstream's 16 unrolled iterations, step through one iteration of each block's loop and carry it around the loop by an invariant, with `common/mldsa_pointwise_acc.ml` and each target's `mldsa_pointwise_acc_lib.ml`. The upstream `_SAFE` theorems keep the hypothesis. rind's `proofs/Rind/<Arch>/MlDsaCt.lean` proves constant time for the same blocks with overlapping inputs.
 - **Reported:** no; the maintainer chose not to post a patch ([kixel-ai/rind#1449](https://github.com/kixel-ai/rind/pull/1449)).
 - **Goes when:** s2n-bignum drops the hypothesis and the fork's base moves past it, so the axioms can restate upstream's theorems, as they do the other routines', the seven proofs leave each target's HOL Light job along with `common/mldsa_pointwise_acc.ml` and the `mldsa_pointwise_acc_lib.ml` files, and ALGORITHMS.md's note goes.
 
@@ -410,14 +402,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Workaround:** `sh/fuzz-replay.sh` sets `ASAN_OPTIONS=detect_leaks=0` for the `x86_64-sde` tiers; the native x86_64 fuzzing and replay still check leaks. Diagnosed in [kixel-ai/rind#743](https://github.com/kixel-ai/rind/pull/743).
 - **Reported:** no (Intel SDE has no public tracker; LLVM documents that LeakSanitizer does not work under ptrace).
 - **Goes when:** an SDE release runs LeakSanitizer's stop-the-world without hanging. SDE 10.13.1 still hangs: replaying the `aead` corpus on an Intel host hung 6 of 144 runs (9.53.0: 1 of 48), and none of 96 with `detect_leaks=0`.
-
-### Intel SDE aborts Go's `acvptool`
-
-- **Breaks:** with `x86-cpu.yml`'s Diamond Rapids job running the offline ACVP test under `sde -dmr --` as its cargo runner, SDE followed the test into `acvptool`, a Go binary, and Pin's instrumentation of it aborted it with SIGABRT and no message, twice on GitHub's AMD runners, so the job failed before any set was answered.
-- **Reproduce:** on a GitHub AMD runner in `nix develop .#sde`, run `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" cargo test -p rind-acvp --features module --release --test offline`. It has not reproduced on an Intel host (Core Ultra 7 270K) or a desktop AMD one (Ryzen 9 5900XT), where it passes on both SDE 9.53.0 and 10.13.1.
-- **Workaround:** the job sets `RIND_ACVP_WRAPPER_RUNNER` instead, and `rind-acvp/tests/offline.rs`'s `wrapper` runs only `rind-acvp`, the module, under SDE; the test and `acvptool` run natively. Found in [kixel-ai/rind#789](https://github.com/kixel-ai/rind/pull/789).
-- **Reported:** no (Intel SDE has no public tracker).
-- **Goes when:** [retire-fips](/quest/m0/slim-down/retire-fips.md) removes `rind-acvp`, `acvptool`, and `x86-cpu.yml`'s ACVP job.
 
 ## Dependencies
 
@@ -442,6 +426,30 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Workaround:** `sh/dispatch.sh`'s `nostd` builds pass `--cfg curve25519_dalek_backend="serial"` for `x86_64-unknown-none`, and [PLATFORMS.md](PLATFORMS.md) tells callers to do the same.
 - **Reported:** [curve25519-dalek#601](https://github.com/dalek-cryptography/curve25519-dalek/issues/601).
 - **Goes when:** curve25519-dalek falls back to its serial backend where the target lacks SSE.
+
+### fiat-crypto's Rust selects with no value barrier
+
+- **Breaks:** fiat-crypto's printed Rust computes each `cmovznz` mask in the open, and its C printer's `--use-value-barrier` has no Rust counterpart, so LLVM turns the select into a branch on the secret flag where the target has no conditional move: riscv64 without Zicond, s390x before z196, and PowerPC without `isel`. Every NIST curve field operation, and every P-256 and P-384 scalar one, reaches one. Its `subborrowx` borrows are open too, and once a field addition is inlined, as P-256's is into hash-to-curve, LLVM rebuilds its conditional subtraction of the modulus, with the addition's carry out, as a comparison and branches on it on s390x. As rind's own code, its unwrapped `+`, `-`, and `*` would also branch on secret carries in debug builds.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- hash_to_curve` in kixel-ai/rind#859's `nix develop .#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
+- **Workaround:** `admin/import-fiat` vendors fiat-crypto's `fiat-rust/src` into `rind/src/low/generic/fiat/`, with each mask and each `subborrowx` borrow behind `low::ct::opaque`, and the arithmetic wrapping; `admin/import-fiat --check` undoes the edits to upstream's files.
+- **Reported:** no.
+- **Goes when:** fiat-crypto's Rust printer emits a value barrier and wrapping arithmetic, and a release carries them.
+
+### HACL\*'s Poly1305 finish selects with no value barrier
+
+- **Breaks:** libcrux-poly1305's `poly1305_finish` reduces the tag with krmllib's `eq_mask` and `gte_mask`, which LLVM reads as comparisons and turns into branches on the tag on s390x and 32-bit PowerPC.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- poly1305` in kixel-ai/rind#859's `nix develop .#ctgrind-s390x`, with `poly1305_finish` in `low/portable/mac_poly1305.rs` calling libcrux-hacl-rs's `fstar::uint64::eq_mask` and `gte_mask` again.
+- **Workaround:** `poly1305_finish` in `rind/src/low/portable/mac_poly1305.rs`, rind's copy of libcrux-poly1305 0.0.8's, takes its masks from copies of those two helpers at the end of that file, with their values hidden behind `low::ct::opaque`.
+- **Reported:** no.
+- **Goes when:** libcrux-poly1305 or libcrux-hacl-rs hides the masks behind a value barrier, and a release carries it. libcrux-hacl-rs 0.0.7 marks both helpers `#[inline(never)]` for this reason, which rests on LLVM's inlining and interprocedural choices rather than hiding the values.
+
+### subtle's comparisons branch on 32-bit PowerPC
+
+- **Breaks:** LLVM compiles subtle 2.6.1's integer `ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier. On 32-bit PowerPC, curve25519-dalek 5.1.0's `LookupTable::select` so branches on the secret window, as PLATFORMS.md details, as do its field-element `ct_eq` in `sqrt_ratio_i`, `Scalar::is_canonical`, and its `Scalar == Scalar`, on each byte compared.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in kixel-ai/rind#859's `nix develop .#ctgrind-powerpc`.
+- **Workaround:** `Scalar::is_zero`, `Scalar::invert`, and `Scalar::from_canonical_bytes` in `rind/src/mid/portable/edwards25519.rs` test for zero and canonicity without dalek's `==` or `is_canonical`; the table lookup and `sqrt_ratio_i` have none, and [PLATFORMS.md](PLATFORMS.md) states that residual.
+- **Reported:** no.
+- **Goes when:** subtle or curve25519-dalek keeps the comparison branch-free there.
 
 ### nixpkgs' Lean cannot read Mathlib's cache
 
@@ -468,14 +476,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no; a feature request, which rind does not file (AGENTS.md).
 - **Goes when:** release-plz exposes the accepted archive and its digest at each successful publish.
 
-### acvptool sends ML-DSA's externalMu for the external interface
-
-- **Breaks:** the ML-DSA sigGen and sigVer files `admin/sync-acvp` copies, NIST's `internalProjection.json`, give external-interface groups `externalMu: false`, which NIST's prompt files leave out, and aws-lc's `acvptool` (through v5.15.0 and its `main`) forwards a present flag to the module wrapper whatever the group's `signatureInterface`. A wrapper, aws-lc's own included, reads a present flag as the internal interface, so it signs and verifies the external interface's tests without their context and domain separation, and answers them wrongly.
-- **Reproduce:** run an unpatched `acvptool -json` on `thirdparty/acvp/ML-DSA-sigGen-FIPS204.json` through `rind-acvp`: the external groups' signatures differ from the expected ones.
-- **Workaround:** `flake.nix`'s `acvptool` forwards `externalMu` only for `signatureInterface: internal`, the convention aws-lc's module wrapper states. Found in [kixel-ai/rind#789](https://github.com/kixel-ai/rind/pull/789).
-- **Reported:** no; not aws-lc's bug, since NIST's prompt files leave the flag off external groups.
-- **Goes when:** [retire-fips](/quest/m0/slim-down/retire-fips.md) retires `rind-acvp` and removes `acvptool` from `flake.nix`.
-
 ### Dependabot's Cargo lockfile updates skip its cooldown
 
 - **Breaks:** Dependabot pins the crate it bumps to a release older than its cooldown, but not the crates that release newly needs, which `cargo update` resolves to their newest compatible releases, however young. It does not pin a crate declared in `[workspace.dependencies]` either, so one would take its newest release too; rind declares none.
@@ -485,11 +485,11 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### release-plz misses lockfile-only library updates
 
-- **Breaks** when release-plz 0.4.3 keeps a tagged `git_only` library at its current version after a lockfile-only change to a resolved production dependency. The Python wheels and OpenSSL prebuilt libraries then stay on the old dependency. [Maintainer review](https://github.com/kixel-ai/rind/pull/1498#issuecomment-7390976591)
+- **Breaks** when release-plz 0.4.3 keeps a tagged `git_only` library at its current version after a lockfile-only change to a resolved production dependency. The Python wheels then stay on the old dependency. [Maintainer review](https://github.com/kixel-ai/rind/pull/1498#issuecomment-7390976591)
 - **Reproduce** by running release-plz's update on a tagged `git_only`, `publish = false` library whose resolved normal dependency changed only in `Cargo.lock`.
 - **Workaround.** `admin/prebuilt-deps`, run by `just check` and `just ci`, requires an unreleased stable version when the normal or build dependency tree changes.
 - **Reported:** no; release-plz's AI policy needs the poster's own commentary, and the maintainer declined to post it (2026-12-09).
-- **Goes when** the pinned release-plz proposes releases for lockfile-only production dependency changes in both `rind-python` and `rind-openssl`.
+- **Goes when** the pinned release-plz proposes releases for lockfile-only production dependency changes in `rind-python`.
 
 ## CI runner images
 

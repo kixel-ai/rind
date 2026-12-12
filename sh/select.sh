@@ -60,8 +60,8 @@ done < <(jq -r --arg root "$root/" '.packages[] | [(.manifest_path | ltrimstr($r
 
 declare -A selected=()
 while IFS= read -r path; do
-    # The innermost crate directory holding the path, so a nested crate such
-    # as rind-fips/module is selected rather than its parent.
+    # The innermost crate directory holding the path, so a nested crate is
+    # selected rather than its parent.
     dir=${path%/*}
     while [[ "$dir" == */* && -z "${dirs[$dir]:-}" ]]; do
         dir=${dir%/*}
@@ -77,11 +77,8 @@ done <"$changed"
 # Add workspace dependents until nothing new appears: each edge is a
 # dependency, its dependent, and whether only the dependent's tests use it.
 # A crate selected only for its tests changes no library its own dependents
-# link, so they are not selected through it. rind-fips's build script builds
-# rind-fips-module with a cargo of its own, an edge the metadata does not
-# show.
+# link, so they are not selected through it.
 edges=$(jq -r '.packages[] | .name as $n | .dependencies[] | select(.path != null) | [.name, $n, (.kind // "normal")] | @tsv' <<<"$metadata")
-edges+=$'\nrind-fips-module\trind-fips\tbuild'
 if [[ "$mode" == --no-dependents-on-low ]] && grep -q '^rind/' "$changed" &&
     ! grep '^rind/' "$changed" | grep -qvE '^rind/src/low/' &&
     ! grep -qE '^rind/src/low/((mod|entry|cpu|mcdt|mcdt_none|macros|abi|inline_assembly_safety)\.rs|abi/.+|[^/]+/(mod|cpu)\.rs)$' "$changed"; then
