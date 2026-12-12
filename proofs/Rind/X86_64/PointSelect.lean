@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Nist.AssemblyExternal
+public import Rind.X86_64.FunsExternal
 public import Rind.RowSelect
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -21,7 +21,7 @@ select the same row whichever path `HaveAvx2::check` picks, under
 
 namespace rind.x86_64
 
-open rind.simd rind.select rind.vale rind.x86_64.nist
+open rind.simd rind.select rind.vale
 
 /-- The selects' dispatch runs: `HaveAvx2::check` returns. -/
 def RunsSelect : Prop := ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t

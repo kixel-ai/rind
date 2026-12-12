@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.P256Curve
+public import Rind.X86_64.P256Agree
 public import Rind.X86_64.PointSelect
 public import Rind.X86_64.P256Table
 public import Rind.P256Booth

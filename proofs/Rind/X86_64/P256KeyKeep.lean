@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.P256Signature
-public import Rind.Bytes
+public import Rind.X86_64.Ed25519
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 

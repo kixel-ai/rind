@@ -13,9 +13,11 @@ public import Rind.X86_64.Simd
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-/-! The rind types the x86_64 translation leaves opaque. `Rind.X86_64.DigestDispatch`
-models `high.digest.Ops`, `Rind.X86_64.DigestAlgorithm` `Algorithm` and
-`Digest`, and `Rind.X86_64.Simd` `__m128i`. -/
+/-! The rind types the x86_64 translation leaves opaque. `Rind.X86_64.Dispatch`,
+`Rind.X86_64.QuicDispatch`, `Rind.X86_64.DigestDispatch`, and
+`Rind.X86_64.AeadDispatch` model the last six,
+`Rind.X86_64.DigestAlgorithm` `Algorithm` and `Digest`, and `Rind.X86_64.Simd`
+`__m128i`. -/
 
 namespace rind.x86_64
 
@@ -25,6 +27,25 @@ opaque low.entry.Entry : Type
 /-- The guard that keeps the CPU's data-independent timing mode on, which
 changes no value. -/
 opaque low.mcdt.Mcdt : Type
+
+/-- The token proving the CPU runs pyca/verified-garbage's P-256, which no
+proof here covers. -/
+opaque low.x86_64.p256_vg.P256 : Type
+
+/-- The token proving the CPU runs pyca/verified-garbage's AVX-512 IFMA X25519
+and Ed25519, which no proof here covers. -/
+opaque low.x86_64.curve25519_ifma.Curve25519Ifma : Type
+/-- The token proving the CPU runs pyca/verified-garbage's P-384 `d·G`, which
+no proof here covers. -/
+opaque low.x86_64.p384_vg.MulBase : Type
+
+/-- The token proving the CPU runs pyca/verified-garbage's P-384 ECDSA
+verification, which no proof here covers. -/
+opaque low.x86_64.p384_vg.Verify : Type
+
+/-- The token proving the CPU runs the AVX-IFMA re-encoding of
+pyca/verified-garbage's X25519 and Ed25519 verification. -/
+opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma : Type
 
 /-- The token proving the CPU has BMI2 and ADX. -/
 opaque low.x86_64.cpu.HaveBmi2Adx : Type
@@ -44,12 +65,30 @@ opaque mid.md5.Md5State : Type
 translate: `Rind.ReuseCache`'s quoted model. -/
 abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
 
+/-- The RFC 6979 generator an ECDSA signature draws its nonces from, whose output the
+functional spec leaves out. -/
+opaque high.hmac_drbg.Rfc6979 (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
+
 /-- An MD5 context, which no proof covers. -/
 opaque mid.md5.Md5Context : Type
 
 /-- A `&'static T` that a wiped value may hold, as `Rind.X86_64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
+
+/-- `&'static high::agreement::Algorithm`, as `Rind.X86_64.Dispatch` models it:
+which of the four statics, since `high::agreement` builds no other. -/
+inductive high.agreement.Algorithm where
+  | X25519
+  | ECDH_P256
+  | ECDH_P384
+  | ECDH_P521
+deriving DecidableEq
+
+/-- A curve's key agreement functions, as `Rind.X86_64.Dispatch` models them:
+nothing, since `Keyed::private_key` builds each `Ops<K::Key>` from the curve
+marker `K`'s own `Agree` functions, which the model calls directly. -/
+@[reducible] def high.agreement.Ops (_Key : Type) : Type := Unit
 
 /-- A hash's context functions, as `Rind.X86_64.DigestDispatch` models them:
 nothing, since `Hashing::start` builds the only one, of `C`'s own

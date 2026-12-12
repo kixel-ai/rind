@@ -1,23 +1,31 @@
 module
+public import Rind.RistrettoSelect
 public import Aeneas
 public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
+public import Rind.FrostSort
 public import Rind.X86_64.Types
+public import Rind.X86_64.PointSelectModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The rind functions the x86_64 base translation leaves opaque, beside the
-eight-way Keccak-f's `set_row`, which this file models by hand, quoting its
-Rust. No proof assumes anything about them beyond what
-`Rind.X86_64.S2nBignum`, `Rind.X86_64.S2nSha3`, `Rind.X86_64.AwsLc`,
-`Rind.X86_64.CtEqual`, and `Rind.X86_64.Sha256Shaext` state, and what each
-theorem takes as a hypothesis.
+The rind functions the x86_64 translation leaves opaque, beside those
+`Rind.X86_64.AesGcmModel` and `Rind.X86_64.PointSelectModel` model, and the
+eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
+assumes anything about them beyond what
+`Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
+and `Rind.X86_64.VgChaCha20` state for s2n-bignum's, aws-lc's, Vale's, and
+pyca/verified-garbage's routines, what
+`Rind.X86_64.CtEqual` states for the constant-time compares, and what each theorem
+takes as a hypothesis.
 -/
 
 namespace rind.x86_64
+
+abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
 
 /-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
 three digest implementations write into a 64-byte buffer and return its prefix. -/
@@ -45,6 +53,7 @@ def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xm
     let dst := bytes.map (@UScalar.mk UScalarTy.U8)
     if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
 
+
 /-- `sum_passes`, through `Rind.SumPasses`'s quoted model of its loop, over the
 caller's iterator and the translated `SumPass` instance. -/
 def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T Sm)
@@ -53,7 +62,41 @@ def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T
     { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
       few := SumPassInst.few, pass := SumPassInst.pass } terms
 
-/-! s2n-bignum's SHA-3 and shared slice routines, transliterated to inline assembly. -/
+/-- Whether a commitment's bytes hold an identifier: `Bytes::as_ref` panics
+past the array, and `Commitments::split` short of the identifier's 32 bytes. -/
+def high.frost.Commitments.holdsIdentifier (c : high.frost.Commitments) : Bool :=
+  32 ≤ c.bytes.len.val ∧ c.bytes.len.val ≤ 98
+
+/-- A commitment's identifier's place in `Identifier`'s order: its suite, then
+the integer it encodes, little-endian on the edwards25519 suites. -/
+def high.frost.Commitments.identifierKey (c : high.frost.Commitments) : Nat :=
+  let bytes := (c.bytes.bytes.val.take 32).map (·.val)
+  match c.suite with
+  | .Ed25519Sha512 => rind.frostSort.littleEndian bytes
+  | .Ristretto255Sha512 => 2 ^ 256 + rind.frostSort.littleEndian bytes
+  | .P256Sha256 => 2 * 2 ^ 256 + rind.frostSort.littleEndian bytes.reverse
+
+/-- `frost::sorted`, through `Rind.FrostSort`'s quoted model. -/
+def high.frost.sorted (commitments : Slice high.frost.Commitments) :
+    Result (core.result.Result (alloc.vec.Vec high.frost.Commitments) error.Error) := do
+  let sorted ← rind.frostSort.sorted high.frost.Commitments.holdsIdentifier
+    high.frost.Commitments.identifierKey commitments.val
+  match sorted with
+  | some l =>
+    if h : l.length ≤ Usize.max then ok (.Ok (alloc.vec.Vec.from l h)) else fail .panic
+  | none => ok (.Err (error.Error.KeyRejected error.KeyFormatError.DuplicateIdentifier))
+
+/-! s2n-bignum's routines, transliterated to inline assembly. -/
+
+opaque low.x86_64.curve25519_x25519base_alt.curve25519_x25519base_alt
+  :
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64
+    4#usize)
+
+opaque low.x86_64.curve25519_x25519base.curve25519_x25519base
+  :
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64
+    4#usize)
 
 opaque low.x86_64.sha3_keccak_f1600.sha3_keccak_f1600
   : Array Std.U64 25#usize → Array Std.U64 24#usize → Result (Array Std.U64 25#usize)
@@ -62,40 +105,63 @@ opaque low.x86_64.sha3_keccak4_f1600_alt.sha3_keccak4_f1600
   : Array (Array Std.U64 25#usize) 4#usize → Array Std.U64 24#usize → Array Std.U64 4#usize →
     Array Std.U64 4#usize → Result (Array (Array Std.U64 25#usize) 4#usize)
 
+opaque low.x86_64.bignum_add_p521.bignum_add_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_inv_p521.bignum_inv_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_neg_p521.bignum_neg_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_mod_n521.bignum_mod_n521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_mod_n521_alt.bignum_mod_n521_alt :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_mul_p521.bignum_mul_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_mul_p521_alt.bignum_mul_p521_alt :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_sqr_p521.bignum_sqr_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_sqr_p521_alt.bignum_sqr_p521_alt :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.p521_jadd.p521_jadd :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jadd_alt.p521_jadd_alt :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jdouble.p521_jdouble :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jscalarmul.p521_jscalarmul :
+  Array Std.U64 27#usize → Array Std.U64 9#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jscalarmul_alt.p521_jscalarmul_alt :
+  Array Std.U64 27#usize → Array Std.U64 9#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jdouble_alt.p521_jdouble_alt :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
 opaque low.x86_64.bignum_eq.bignum_eq
   : Slice Std.U64 → Slice Std.U64 → Result Bool
 
-opaque low.x86_64.bignum_cmp_lt.bignum_cmp_lt
-  : Slice Std.U64 → Slice Std.U64 → Result Std.U64
-
-opaque low.x86_64.bignum_mux.bignum_mux_unchecked
+opaque low.x86_64.curve25519_x25519_alt.curve25519_x25519_alt
   :
-  Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result
-    (Slice Std.U64)
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Result (Array Std.U64 4#usize)
 
-opaque low.x86_64.bignum_modadd.bignum_modadd_unchecked
+opaque low.x86_64.curve25519_x25519.curve25519_x25519
   :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
-    Result (Slice Std.U64)
-
-opaque low.x86_64.bignum_demont.bignum_demont_unchecked
-  : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
-
-opaque low.x86_64.bignum_modinv.bignum_modinv_unchecked
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
-    Result ((Slice Std.U64) × (Slice Std.U64))
-
-opaque low.x86_64.bignum_montifier.bignum_montifier_unchecked
-  : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result ((Slice Std.U64) × (Slice Std.U64))
-
-opaque low.x86_64.bignum_montmul.bignum_montmul_unchecked
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
-    Result (Slice Std.U64)
-
-opaque low.x86_64.bignum_modsub.bignum_modsub_unchecked
-  : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Result (Array Std.U64 4#usize)
 
 /-! OpenSSL's and aws-lc's SHA-512 routines, behind their Rust wrappers. -/
 
@@ -154,6 +220,116 @@ def low.x86_64.sha3_keccak8_f1600.set_row (s : Array Std.U64 25#usize) (i : Std.
     ok (Array.make 25#usize (s.val.take i.val ++ (List.range 8).map (fun k => ⟨rind.simd.lane64x8 v k⟩) ++
       s.val.drop (i.val + 8)) (by simp; omega))
   else fail .panic
+
+/-! s2n-bignum's Ed25519 routines, transliterated to inline assembly. -/
+
+opaque low.x86_64.edwards25519_decode.edwards25519_decode
+  :
+  Array Std.U64 8#usize → Array Std.U8 32#usize → Result (Bool × (Array
+    Std.U64 8#usize))
+
+opaque low.x86_64.edwards25519_scalarmulbase.edwards25519_scalarmulbase
+  :
+  Array Std.U64 8#usize → Array Std.U64 4#usize → Result (Array Std.U64
+    8#usize)
+
+opaque low.x86_64.bignum_madd_n25519.bignum_madd_n25519
+  :
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.edwards25519_decode_alt.edwards25519_decode_alt
+  :
+  Array Std.U64 8#usize → Array Std.U8 32#usize → Result (Bool × (Array
+    Std.U64 8#usize))
+
+opaque low.x86_64.edwards25519_scalarmulbase_alt.edwards25519_scalarmulbase_alt
+  :
+  Array Std.U64 8#usize → Array Std.U64 4#usize → Result (Array Std.U64
+    8#usize)
+
+opaque low.x86_64.bignum_madd_n25519_alt.bignum_madd_n25519_alt
+  :
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_add_p25519.bignum_add_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_sub_p25519.bignum_sub_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_sqr_p25519.bignum_sqr_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_sqr_p25519_alt.bignum_sqr_p25519_alt
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_invsqrt_p25519.bignum_invsqrt_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_invsqrt_p25519_alt.bignum_invsqrt_p25519_alt
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_mod_n25519.bignum_mod_n25519
+  : Array Std.U64 4#usize → Slice Std.U64 → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_neg_p25519.bignum_neg_p25519
+  :
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64
+    4#usize)
+
+opaque low.x86_64.bignum_cmp_lt.bignum_cmp_lt
+  : Slice Std.U64 → Slice Std.U64 → Result Std.U64
+
+opaque low.x86_64.bignum_mul_p25519.bignum_mul_p25519
+  :
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_mul_p25519_alt.bignum_mul_p25519_alt
+  :
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Result (Array Std.U64 4#usize)
+
+/-! s2n-bignum's Edwards point routines, which Ed25519 verification's
+multi-scalar multiplication runs, and that multiplication's AVX2 port, which
+`Rind.X86_64.Ed25519Avx2Msm` proves. -/
+
+opaque low.x86_64.edwards25519_epadd.edwards25519_epadd
+  :
+  Array Std.U64 16#usize → Array Std.U64 16#usize → Array Std.U64 16#usize
+    → Result (Array Std.U64 16#usize)
+
+opaque low.x86_64.edwards25519_epadd_alt.edwards25519_epadd_alt
+  :
+  Array Std.U64 16#usize → Array Std.U64 16#usize → Array Std.U64 16#usize
+    → Result (Array Std.U64 16#usize)
+
+opaque low.x86_64.edwards25519_epdouble.edwards25519_epdouble
+  :
+  Array Std.U64 16#usize → Array Std.U64 12#usize → Result (Array Std.U64
+    16#usize)
+
+opaque low.x86_64.edwards25519_epdouble_alt.edwards25519_epdouble_alt
+  :
+  Array Std.U64 16#usize → Array Std.U64 12#usize → Result (Array Std.U64
+    16#usize)
+
+opaque low.x86_64.edwards25519_pdouble.edwards25519_pdouble
+  :
+  Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
+    12#usize)
+
+opaque low.x86_64.edwards25519_pdouble_alt.edwards25519_pdouble_alt
+  :
+  Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
+    12#usize)
+
+/-- The AVX2 variable-base multiplication used by the separately tracked AVX2 proof. -/
+opaque low.x86_64.edwards25519_msm_avx2.edwards25519_mul :
+  Array Std.U64 16#usize → Array Std.I8 64#usize → Array Std.U64 16#usize →
+    low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 16#usize)
 
 /-! The wipe, which writes zeros over a slice through raw pointers, which Aeneas
 cannot translate, so this models it: it returns, leaving the zeros `wiped`
@@ -231,6 +407,37 @@ opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
 
 opaque low.x86_64.cpu.HaveSha256.check : Result (Option low.x86_64.cpu.HaveSha256)
 
+opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cpu.HaveAvx2)
+
+opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.cpu.HaveAvx2)
+
+/-! The table selects, over `Rind.X86_64.PointSelectModel`'s model of
+`select_avx2` and `select_sse2`, which quotes them. -/
+
+/-- `bignum_aff_point_select_p256`. -/
+def low.x86_64.bignum_point_select.bignum_aff_point_select_p256 (z : Array Std.U64 8#usize)
+    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 8#usize) := do
+  let o ← low.x86_64.cpu.HaveAvx2.check
+  match o with
+  | some token => low.x86_64.bignum_point_select.select_avx2 8#usize 2 z table index token
+  | none => low.x86_64.bignum_point_select.select_sse2 8#usize 4 z table index
+
+/-- `bignum_aff_point_select_p384`. -/
+def low.x86_64.bignum_point_select.bignum_aff_point_select_p384 (z : Array Std.U64 12#usize)
+    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 12#usize) := do
+  let o ← low.x86_64.cpu.HaveAvx2.check
+  match o with
+  | some token => low.x86_64.bignum_point_select.select_avx2 12#usize 3 z table index token
+  | none => low.x86_64.bignum_point_select.select_sse2 12#usize 6 z table index
+
+/-- `bignum_aff_point_select_p521`. -/
+def low.x86_64.bignum_point_select.bignum_aff_point_select_p521 (z : Array Std.U64 18#usize)
+    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 18#usize) := do
+  let o ← low.x86_64.cpu.HaveAvx2.check
+  match o with
+  | some token => low.x86_64.bignum_point_select.select_avx2 18#usize 4 z table index token
+  | none => low.x86_64.bignum_point_select.select_sse2 18#usize 9 z table index
+
 opaque low.x86_64.cpu.HaveSsse3.check : Result (Option low.x86_64.cpu.HaveSsse3)
 
 /-- The SHA-1 and SHA-256 routines the CPU runs, each picked once. -/
@@ -271,6 +478,263 @@ opaque low.x86_64.sha256.sha256_compress_blocks_ssse3
 opaque low.x86_64.sha256.sha256_compress_blocks_nohw
   : Array Std.U32 8#usize → Slice Std.U8 → Result (Array Std.U32 8#usize)
 
+/-! P-384's s2n-bignum routines and `bignum_mux`. -/
+
+opaque low.x86_64.bignum_add_p384.bignum_add_p384
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Array Std.U64 6#usize →
+    Result (Array Std.U64 6#usize)
+
+opaque low.x86_64.bignum_demont_p384.bignum_demont_p384
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
+    6#usize)
+
+opaque low.x86_64.bignum_demont_p384_alt.bignum_demont_p384_alt
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
+    6#usize)
+
+opaque low.x86_64.bignum_inv_p384.bignum_inv_p384
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
+    6#usize)
+
+opaque low.x86_64.bignum_montmul_p384.bignum_montmul_p384
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Array Std.U64 6#usize →
+    Result (Array Std.U64 6#usize)
+
+opaque low.x86_64.bignum_montmul_p384_alt.bignum_montmul_p384_alt
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Array Std.U64 6#usize →
+    Result (Array Std.U64 6#usize)
+
+opaque low.x86_64.bignum_montsqr_p384.bignum_montsqr_p384
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
+    6#usize)
+
+opaque low.x86_64.bignum_montsqr_p384_alt.bignum_montsqr_p384_alt
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
+    6#usize)
+
+opaque low.x86_64.bignum_mux.bignum_mux_unchecked
+  :
+  Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result
+    (Slice Std.U64)
+
+opaque low.x86_64.bignum_neg_p384.bignum_neg_p384
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
+    6#usize)
+
+opaque low.x86_64.bignum_tomont_p384.bignum_tomont_p384
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
+    6#usize)
+
+opaque low.x86_64.bignum_tomont_p384_alt.bignum_tomont_p384_alt
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
+    6#usize)
+
+opaque low.x86_64.p384_montjdouble.p384_montjdouble
+  :
+  Array Std.U64 18#usize → Array Std.U64 18#usize → Result (Array Std.U64
+    18#usize)
+
+opaque low.x86_64.p384_montjdouble_alt.p384_montjdouble_alt
+  :
+  Array Std.U64 18#usize → Array Std.U64 18#usize → Result (Array Std.U64
+    18#usize)
+
+opaque low.x86_64.p384_montjmixadd.p384_montjmixadd
+  :
+  Array Std.U64 18#usize → Array Std.U64 18#usize → Array Std.U64 12#usize
+    → Result (Array Std.U64 18#usize)
+
+opaque low.x86_64.p384_montjmixadd_alt.p384_montjmixadd_alt
+  :
+  Array Std.U64 18#usize → Array Std.U64 18#usize → Array Std.U64 12#usize
+    → Result (Array Std.U64 18#usize)
+
+/-! Whether the CPU runs pyca/verified-garbage's P-384 `d·G`, for key
+generation and ECDSA's nonces, and its ECDSA verification, which read no
+input, and its routines behind their Rust wrappers, whose contracts
+`Rind.X86_64.VgP384` states. -/
+
+opaque low.x86_64.p384_vg.MulBase.check
+  : Result (Option low.x86_64.p384_vg.MulBase)
+
+opaque low.x86_64.p384_vg.MulBase.public_key
+  : low.x86_64.p384_vg.MulBase → Array Std.U8 48#usize →
+    Result (Option (Array Std.U8 97#usize))
+
+opaque low.x86_64.p384_vg.Verify.check
+  : Result (Option low.x86_64.p384_vg.Verify)
+
+opaque low.x86_64.p384_vg.Verify.ecdsa_verify
+  :
+  low.x86_64.p384_vg.Verify → Array Std.U8 97#usize → Array Std.U8 48#usize →
+    Array Std.U8 96#usize → Result Bool
+
+opaque low.x86_64.p384_montjscalarmul.p384_montjscalarmul
+  :
+  Array Std.U64 18#usize → Array Std.U64 6#usize → Array Std.U64 18#usize
+    → Result (Array Std.U64 18#usize)
+
+opaque low.x86_64.p384_montjscalarmul_alt.p384_montjscalarmul_alt
+  :
+  Array Std.U64 18#usize → Array Std.U64 6#usize → Array Std.U64 18#usize
+    → Result (Array Std.U64 18#usize)
+
+opaque low.x86_64.bignum_mod_n384.bignum_mod_n384
+  :
+  Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
+    6#usize)
+
+opaque low.x86_64.p384_montjadd.p384_montjadd
+  :
+  Array Std.U64 18#usize → Array Std.U64 18#usize → Array Std.U64 18#usize
+    → Result (Array Std.U64 18#usize)
+
+opaque low.x86_64.p384_montjadd_alt.p384_montjadd_alt
+  :
+  Array Std.U64 18#usize → Array Std.U64 18#usize → Array Std.U64 18#usize
+    → Result (Array Std.U64 18#usize)
+
+/-- P-256's ECDSA key generation, which the signing theorems model. -/
+opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p256.StaticPrivateKey error.Error) × T0)
+
+/-- P-384's ECDSA key generation, which the signing theorems model. -/
+opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
+
+/-- P-521's ECDSA key generation, which the signing theorems model. -/
+opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
+
+/-! P-256's s2n-bignum routines. -/
+
+opaque low.x86_64.bignum_tomont_p256.bignum_tomont_p256
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_tomont_p256_alt.bignum_tomont_p256_alt
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_demont_p256.bignum_demont_p256
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_demont_p256_alt.bignum_demont_p256_alt
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_add_p256.bignum_add_p256
+  :
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_montmul_p256.bignum_montmul_p256
+  :
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_montmul_p256_alt.bignum_montmul_p256_alt
+  :
+  Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_montsqr_p256.bignum_montsqr_p256
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_montsqr_p256_alt.bignum_montsqr_p256_alt
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_mod_n256.bignum_mod_n256
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.p256_scalarmul.p256_scalarmul
+  :
+  Array Std.U64 8#usize → Array Std.U64 4#usize → Array Std.U64 8#usize →
+    Result (Array Std.U64 8#usize)
+
+opaque low.x86_64.p256_scalarmul_alt.p256_scalarmul_alt
+  :
+  Array Std.U64 8#usize → Array Std.U64 4#usize → Array Std.U64 8#usize →
+    Result (Array Std.U64 8#usize)
+
+opaque low.x86_64.bignum_inv_p256.bignum_inv_p256
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_neg_p256.bignum_neg_p256
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.p256_montjadd.p256_montjadd
+  :
+  Array Std.U64 12#usize → Array Std.U64 12#usize → Array Std.U64 12#usize
+    → Result (Array Std.U64 12#usize)
+
+opaque low.x86_64.p256_montjadd_alt.p256_montjadd_alt
+  :
+  Array Std.U64 12#usize → Array Std.U64 12#usize → Array Std.U64 12#usize
+    → Result (Array Std.U64 12#usize)
+
+opaque low.x86_64.p256_montjdouble.p256_montjdouble
+  : Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64 12#usize)
+
+opaque low.x86_64.p256_montjdouble_alt.p256_montjdouble_alt
+  : Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64 12#usize)
+
+opaque low.x86_64.p256_montjmixadd.p256_montjmixadd
+  :
+  Array Std.U64 12#usize → Array Std.U64 12#usize → Array Std.U64 8#usize
+    → Result (Array Std.U64 12#usize)
+
+opaque low.x86_64.p256_montjmixadd_alt.p256_montjmixadd_alt
+  :
+  Array Std.U64 12#usize → Array Std.U64 12#usize → Array Std.U64 8#usize
+    → Result (Array Std.U64 12#usize)
+
+/-! ECDSA's scalar arithmetic mod n, s2n-bignum's generic routines. -/
+
+opaque low.x86_64.bignum_modadd.bignum_modadd_unchecked
+  :
+  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
+    Result (Slice Std.U64)
+
+opaque low.x86_64.bignum_demont.bignum_demont_unchecked
+  : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
+
+opaque low.x86_64.bignum_modinv.bignum_modinv_unchecked
+  :
+  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
+    Result ((Slice Std.U64) × (Slice Std.U64))
+
+/-! P-256's generator multiplication's mixed addition, aws-lc's. -/
+
+opaque low.x86_64.ecp_nistz256.p256_point_add_affine
+  : Array Std.U64 12#usize → Array Std.U64 8#usize → Result (Array Std.U64 12#usize)
+
+/-! The RFC 6979 generator an ECDSA signature draws its nonces from. -/
+
+opaque high.hmac_drbg.Rfc6979.new
+  {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
+  (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
+  Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
+    Result (high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State)
+
+opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
+  {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
+  (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
+  high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State → Slice Std.U8 →
+    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
+    Clause0_Context Clause0_State) × (Slice Std.U8))
+
 /-! `ReuseCache`, the verifying keys' caches of P, ..., 15P and 17P, ...,
 31P, the signing key's of its encoded public key, and ML-DSA's verifying
 key's of its expansion: `Rind.ReuseCache`'s quoted model. -/
@@ -293,6 +757,47 @@ abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
     (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
   rind.reuseCache.clone coredefaultDefaultInst
 
+/-! P-256's key generation, which draws through a `dyn RandomSource`:
+`Rind.X86_64.P256Dispatch` models it. -/
+
+opaque mid.p256.PrivateKey.new_random
+  : Result (core.result.Result mid.p256.PrivateKey error.Error)
+
+/-! Whether the CPU runs pyca/verified-garbage's P-256, which reads no input,
+and its routines behind their Rust wrappers, whose contracts
+`Rind.X86_64.VgP256` states. -/
+
+opaque low.x86_64.p256_vg.P256.check : Result (Option low.x86_64.p256_vg.P256)
+
+opaque low.x86_64.p256_vg.P256.check_public_key : Result (Option low.x86_64.p256_vg.P256)
+
+opaque low.x86_64.p256_vg.P256.public_key
+  : low.x86_64.p256_vg.P256 → Array Std.U8 32#usize → Result (Option (Array Std.U8 65#usize))
+
+opaque low.x86_64.p256_vg.P256.ecdh
+  :
+  low.x86_64.p256_vg.P256 → Array Std.U8 32#usize → Array Std.U8 65#usize → Result (Option
+    (Array Std.U8 32#usize))
+
+opaque low.x86_64.p256_vg.P256.verify
+  :
+  low.x86_64.p256_vg.P256 → Array Std.U8 65#usize → Array Std.U8 32#usize → Array Std.U8
+    64#usize → Result Bool
+
+/-! The other curves, which X25519's results never depend on. -/
+
+opaque mid.p521.PrivateKey.new_random
+  : Result (core.result.Result mid.p521.PrivateKey error.Error)
+
+opaque mid.p384.PrivateKey.new_random
+  : Result (core.result.Result mid.p384.PrivateKey error.Error)
+
+/-! P-521's scalar drawn from the system's random source through a
+`dyn RandomSource`, which its protocols' theorems take as an input. -/
+
+opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
+
+
 /-! MD5, which no proof covers. -/
 
 opaque mid.md5.Md5State.new : Result mid.md5.Md5State
@@ -308,7 +813,120 @@ opaque mid.md5.Md5Context.finish : mid.md5.Md5Context → Result (Array Std.U8 1
 
 opaque mid.md5.Md5Context.Insts.CoreCloneClone.clone : mid.md5.Md5Context → Result mid.md5.Md5Context
 
-/-! Error conversions from `Rind.Der` to this target's error enums. -/
+/-! Agreement key encodings, and loading on the curves no theorem loads a key
+on, whose DER no proof covers. -/
+
+opaque high.agreement.x25519_from_pkcs8
+  : high.agreement.Algorithm → Slice Std.U8 →
+    Result (core.result.Result (mid.x25519.PrivateKey × high.agreement.PublicKey) error.Error)
+
+opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
+  : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+
+opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
+  : mid.x25519.PrivateKey → Slice Std.U8 →
+    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+
+opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
+  : mid.p256.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+
+opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
+  : mid.p256.PrivateKey → Slice Std.U8 →
+    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+
+opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
+  : mid.p384.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+
+opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
+  : mid.p384.PrivateKey → Slice Std.U8 →
+    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+
+opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
+  : mid.p521.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+
+opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
+  : mid.p521.PrivateKey → Slice Std.U8 →
+    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+
+/-! Shared slice bignum routines of s2n-bignum, used by curves and RSA. -/
+
+opaque low.x86_64.bignum_montifier.bignum_montifier_unchecked
+  : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result ((Slice Std.U64) × (Slice Std.U64))
+
+opaque low.x86_64.bignum_montmul.bignum_montmul_unchecked
+  :
+  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
+    Result (Slice Std.U64)
+
+opaque low.x86_64.bignum_modsub.bignum_modsub_unchecked
+  : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
+
+/-- Whether the CPU runs pyca/verified-garbage's AVX-512 IFMA X25519 and
+Ed25519, and the wrappers of those routines, whose contracts
+`Rind.X86_64.VgCurve25519` restates. -/
+opaque low.x86_64.curve25519_ifma.Curve25519Ifma.check : Result (Option low.x86_64.curve25519_ifma.Curve25519Ifma)
+
+opaque low.x86_64.curve25519_ifma.Curve25519Ifma.x25519
+  : low.x86_64.curve25519_ifma.Curve25519Ifma → Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.curve25519_ifma.Curve25519Ifma.x25519_base
+  : low.x86_64.curve25519_ifma.Curve25519Ifma → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.curve25519_ifma.Curve25519Ifma.ed25519_key_pair
+  : low.x86_64.curve25519_ifma.Curve25519Ifma → Array Std.U8 32#usize → Result (Array Std.U8 64#usize × Array Std.U8 32#usize)
+
+opaque low.x86_64.curve25519_ifma.Curve25519Ifma.ed25519_sign
+  : low.x86_64.curve25519_ifma.Curve25519Ifma → Array Std.U8 64#usize → Array Std.U8 32#usize → Slice Std.U8 →
+    Result (Array Std.U8 64#usize)
+
+opaque low.x86_64.curve25519_ifma.Curve25519Ifma.ed25519_verify
+  : low.x86_64.curve25519_ifma.Curve25519Ifma → Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize → Result Bool
+
+/-- Whether the CPU runs the AVX-IFMA re-encoding of pyca/verified-garbage's
+X25519 and Ed25519 verification, and those routines, whose contracts
+`Rind.X86_64.AvxIfmaCurve25519` restates. -/
+opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check : Result (Option low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma)
+
+opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.x25519
+  : low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma → Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
+    Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.ed25519_verify
+  : low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma → Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize → Result Bool
+
+/-- `high::ecdsa::der_to_fixed`, DER ECDSA signatures' decoding, which every
+target runs as the same Rust and so translates once, in `Rind.Der`, where
+`Rind.Der.EcdsaSig` proves it. -/
+def high.ecdsa.der_to_fixed : Slice Std.U8 → Slice Std.U8 → Result (Bool × Slice Std.U8) :=
+  rind.der.high.ecdsa.der_to_fixed
+
+/-! DER key containers' decoding, which every target runs as the same Rust
+and so translates once, in `Rind.Der`, where `Rind.Der.Keys` proves it, as
+`der_to_fixed` is. Its types are that translation's of the same Rust:
+an `ObjectId` and a `Decoded` hold the same fields, and its errors are the
+same enums, mapped variant to variant. `C::oid()` clones the curve's OID,
+which `Rind.Der.Oid` evaluates:
+
+```rust
+    fn oid() -> asn1::ObjectId {
+        asn1::oid::id_prime256v1.clone()
+    }
+
+    fn oid() -> asn1::ObjectId {
+        asn1::oid::secp384r1.clone()
+    }
+
+    fn oid() -> asn1::ObjectId {
+        asn1::oid::secp521r1.clone()
+    }
+
+```
+-/
 
 /-- A `high::asn1::Error` of `Rind.Der`'s, as this translation's. -/
 def asn1ErrOfDer : rind.der.high.asn1.Error → high.asn1.Error
@@ -368,5 +986,84 @@ def errOfDer : rind.der.error.Error → error.Error
   | .MessageLimitReached => .MessageLimitReached
   | .Unsupported => .Unsupported
   | .OutOfMemory => .OutOfMemory
+
+/-- An `ObjectId` of `Rind.Der`'s, as this translation's. -/
+def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf, o.used⟩
+
+/-- An `ObjectId`, as `Rind.Der`'s. -/
+def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
+
+/-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
+translation's. -/
+def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.Error →
+    core.result.Result high.sec1.Decoded error.Error
+  | .Ok d => .Ok ⟨d.private_key, d.public_key⟩
+  | .Err e => .Err (errOfDer e)
+
+/-- `sec1::decode`, `Rind.Der`'s. -/
+def high.sec1.decode (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
+    Result (core.result.Result high.sec1.Decoded error.Error) := do
+  let r ← rind.der.high.sec1.decode der (oidToDer curve)
+  ok (decodedOfDer r)
+
+/-- `sec1::decode_pkcs8`, `Rind.Der`'s. -/
+def high.sec1.decode_pkcs8 (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
+    Result (core.result.Result high.sec1.Decoded error.Error) := do
+  let r ← rind.der.high.sec1.decode_pkcs8 der (oidToDer curve)
+  ok (decodedOfDer r)
+
+/-- `P256::oid`, `Rind.Der`'s `id_prime256v1`; its clone is the identity. -/
+def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.id_prime256v1
+  ok (oidOfDer o)
+
+/-- `P384::oid`, `Rind.Der`'s `secp384r1`; its clone is the identity. -/
+def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.secp384r1
+  ok (oidOfDer o)
+
+/-- `P521::oid`, `Rind.Der`'s `secp521r1`; its clone is the identity. -/
+def high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.secp521r1
+  ok (oidOfDer o)
+
+opaque low.x86_64.p521_jmixadd.p521_jmixadd :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
+/-! Ed25519's AVX2 multiplication's reinterpretations of eight 32-bit lanes as
+a vector and back, `core::mem::transmute`s Aeneas cannot translate. `admin/prove`
+fails unless this quote is still that Rust:
+
+```rust
+const fn v(x: [u32; 8]) -> __m256i {
+    // SAFETY: both are 32 bytes, and every bit pattern is a valid __m256i
+    unsafe { core::mem::transmute(x) }
+}
+
+fn lanes(x: __m256i) -> [u32; 8] {
+    // SAFETY: both are 32 bytes, and every bit pattern is a valid [u32; 8]
+    unsafe { core::mem::transmute(x) }
+}
+
+```
+
+x86_64 is little-endian, so the array's first element is the vector's lowest
+lane. -/
+
+/-- `v`: the vector whose 32-bit lanes these are. -/
+def low.x86_64.edwards25519_msm_avx2.v (x : Array Std.U32 8#usize) :
+    Result core.core_arch.x86.__m256i :=
+  ok (rind.simd.ofLanes32x8 fun i => (x.val[i]!).bv)
+
+/-- `lanes`: the vector's 32-bit lanes. -/
+def low.x86_64.edwards25519_msm_avx2.lanes (x : core.core_arch.x86.__m256i) :
+    Result (Array Std.U32 8#usize) :=
+  ok (Array.make 8#usize ((List.range 8).map fun i => ⟨rind.simd.lane32x8 x i⟩) (by simp))
 
 end rind.x86_64

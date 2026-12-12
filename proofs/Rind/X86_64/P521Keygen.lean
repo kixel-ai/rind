@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.P521Curve
+public import Rind.X86_64.P521
 public import Rind.P521Comb
 public import Rind.X86_64.P521Table
 public import Rind.X86_64.P521Select

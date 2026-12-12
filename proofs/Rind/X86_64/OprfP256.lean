@@ -5,7 +5,7 @@ public import Rind.X86_64.NistKeys
 public import Rind.X86_64.NistScalars
 public import Rind.X86_64.P256Sum
 public import Rind.X86_64.P256Ecdsa
-public import Rind.X86_64.P256Curve
+public import Rind.X86_64.P256Agree
 public import Rind.X86_64.P256Base
 public import Rind.X86_64.OprfRistretto
 public import Rind.P256Multiples

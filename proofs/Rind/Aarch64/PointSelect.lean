@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.PointSelectModel
+public import Rind.Aarch64.FunsExternal
 public import Rind.RowSelect
 @[expose] public section
 open Aeneas Aeneas.Std Result
