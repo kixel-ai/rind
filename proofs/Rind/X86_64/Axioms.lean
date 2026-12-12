@@ -54,6 +54,8 @@ public import Rind.X86_64.P521Signature
 public import Rind.X86_64.KeyLoad
 public import Rind.X86_64.EcdsaPublicKey
 public import Rind.X86_64.PointSelect
+public import Rind.X86_64.S2nMlKemCt
+public import Rind.X86_64.S2nKeccakCt
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
@@ -5116,6 +5118,54 @@ change to the trust base.
 /-- info: 'rind.x86_64.MlKemRoutines.q_data_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemRoutines.q_data_eq
+
+/-- info: 'rind.x86_64.s2n.mlkem_ntt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_ntt_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_intt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_intt_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_basemul_k2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_basemul_k2_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_basemul_k3_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_basemul_k3_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_basemul_k4_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_basemul_k4_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_mulcache_compute_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_mulcache_compute_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_tomont_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_tomont_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_frombytes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_frombytes_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_tobytes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_tobytes_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_unpack_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_unpack_ct
+
+/-- info: 'rind.x86_64.s2n.sha3_keccak4_f1600_alt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.sha3_keccak4_f1600_alt_ct
+
+/-- info: 'rind.x86_64.s2n.sha3_keccak_f1600_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.sha3_keccak_f1600_ct
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_ntt_spec' depends on axioms: [propext,
  Classical.choice,

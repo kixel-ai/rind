@@ -17,7 +17,8 @@ comma-separated, which the function must contain in a row; on x86_64 one line
 `text <offset> <bytes>` for each 16 bytes of its section, in hex, one `reloc <byte offset>
 <type> <symbol><addend>` for each relocation, its addend as `llvm-objdump`
 prints it (`-0x4`), and the statics as on aarch64, a call's relocation
-naming the callee by its Rust path. It fails if an instruction reads a
+naming the callee by its Rust path. A relocation-free `asm!` block
+prints as `asm <Rust path> <bytes>`. It fails if an instruction reads a
 static the function does not list with its words, or if a call is of other
 than a function it proves, by the same program.
 -/
@@ -61,6 +62,10 @@ def calls : VG.Prog Rind.X86_64.isa → List (String × VG.Prog Rind.X86_64.isa)
   | _ => []
 
 def x86_64 : IO UInt32 := do
+  for (path, prog) in Rind.X86_64.provenAsm do
+    let some (bs, []) := Rind.X86_64.layout prog 0
+      | IO.eprintln s!"rind-asm: {path} does not encode without relocations"; return 1
+    IO.println s!"asm {path} {String.join (bs.map (hex 2))}"
   for p in Rind.X86_64.proven do
     let some (bs, rs) := Rind.X86_64.function p.prog p.ret
       | IO.eprintln s!"rind-asm: {p.path} does not encode"; return 1

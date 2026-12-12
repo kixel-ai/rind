@@ -1243,6 +1243,23 @@ comparison checks; its cases compare the opmask registers too, which the
 runner loads and stores where the CPU has AVX-512, and VG's, whose model has
 none, do not.
 
+For inline assembly, `RindIsa/Proven.lean` lists each `provenAsm` program
+with the Rust path of the function containing it. `admin/prove lean`
+compares the encoded bytes with the function's single `asm!` block, rejecting
+relocations. The compiler's prologue, epilogue and return are outside the
+program. `admin/prove vg` cosimulates the same list.
+
+- `Rind/X86_64/S2nMlKemCt.lean` and `S2nKeccakCt.lean` prove
+  `VG.ConstantTime` for s2n-bignum's x86_64 ML-KEM NTT and inverse,
+  base products for all three ranks, multiplication cache, conversion to
+  Montgomery form, conversion to and from bytes, unpack, and both scalar
+  and four-way Keccak-f1600. In two fault-free runs the pointers alone
+  determine branches and addresses. No shared inputs need be disjoint.
+  Scalar Keccak spills its loop count just past its 200-byte scratch
+  state. The proof requires that spill to be separate from the caller's
+  mutable state and proves both rounds' stores miss it even as the state
+  pointers swap. BINSEC checks the surrounding Rust in the three
+  `ct_binsec_mlkem` parameter sets and `ct_binsec_digest`.
 - `Rind/X86_64/Mul4xProof.lean`: `bn_mul4x_mont_correct`, that
   `low::x86_64::mont::bn_mul4x_mont`, aws-lc's 4x Montgomery multiplication
   without BMI2 and ADX, run from a state its `Pre` holds of (a width `k`

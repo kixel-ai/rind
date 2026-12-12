@@ -1837,7 +1837,8 @@ spec_tests() {
 # loop rind proves ahead of its function (`provenLoops`), including its
 # closing branch, must be words in a row of that function's, which must have
 # no relocations, since a relocated word's immediate is zero until link
-# time. Every
+# time. An x86_64 inline assembly program must match the wrapper's whole
+# relocation-free asm! block. Every
 # relocation must reach a static the program names: on aarch64 the start of
 # the one read-only section `asm_function` keeps, and on x86_64 a read-only
 # section of the function's object, with the addend the program gives,
@@ -1869,6 +1870,11 @@ rind_isa() {
     done <"$dir/want"
     while read -r kind a b c; do
         case $kind in
+        asm)
+            n=$((n + 1))
+            asm_block x86_64 "$a" "$dir/$n.text"
+            echo "asm $a $(od -An -v -tx1 "$dir/$n.text" | tr -d ' \n')"
+            ;;
         function)
             n=$((n + 1))
             arch=${a#rind::low::} arch=${arch%%::*}
