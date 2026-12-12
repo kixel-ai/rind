@@ -4,7 +4,7 @@
 
 `.github/workflows/prove.yml` checks the Lean proofs again (`admin/prove lean`, strict: kernel replay included) nightly and on each push to `main` that reaches them, on the larger self-hosted runner class, so they pass reliably within the job's time limit, and releases are unblocked: `sh/release-proved.sh` (or its [release-gate](/quest/m0/release-checks/release-gate.md) successor) drops its check that fails every release while `prove.yml` has no `lean` job, and waits on a passing run with the Lean job instead. The docs that now say to run `admin/prove lean` locally (`proofs/README.md`, `TESTING.md`, `CONTRIBUTING.md`, `sh/release-proved.sh`, `prove.yml`'s header) say the workflow checks them again and drop the note that releases are blocked.
 
-Non-goals: putting the job back on GitHub's hosted runners, weakening what `admin/prove lean` checks, or duplicating open PR [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543) (external Lean kernels).
+Non-goals: putting the job back on GitHub's hosted runners, weakening what `admin/prove lean` checks, or skipping the external Lean kernels `admin/prove lean` runs.
 
 ## Plan
 
@@ -12,7 +12,7 @@ Decided 2026-12-12 (maintainer, `/quest-run`): ✅ drop the hosted `lean` job, w
 
 - Add a `lean` job to `prove.yml` on the new runner class, with the `key` step and `.github/actions/prove` (restore its `check: lean` branch) as the removed job had, and a timeout from a measured strict run.
 - Size `LEAN_NUM_THREADS`, `RIND_PROVE_BUILD_THREADS`, and `RIND_PROVE_TRANSLATIONS` to the runner's memory, or leave them to `admin/prove`'s own sizing (`admin/memory-budget`) if that fits; locally one replay worker peaked at 14 GiB in 54 minutes and four at 22.6 GiB in 32.
-- Put back the push paths only the Lean check reads (`admin/lean-modules`, `admin/kernel-replay.lean`, `admin/import-dalek`, `admin/dalek-closure`, `admin/spec-tests/check-core-models`, `admin/spec-tests/list-core-models.lean`, `admin/simd-vectors.rs`, `admin/avx512-vectors.rs`), as `admin/prove`'s `result_key lean` lists them.
+- Put back the push paths only the Lean check reads (`admin/lean-modules`, `admin/kernel-replay.lean`, `admin/external-kernels`, `admin/import-dalek`, `admin/dalek-closure`, `admin/spec-tests/check-core-models`, `admin/spec-tests/list-core-models.lean`, `admin/simd-vectors.rs`, `admin/avx512-vectors.rs`), as `admin/prove`'s `result_key lean` lists them.
 - Time the job with strict `admin/prove lean`'s external kernels (`admin/external-kernels`) included: on a 20-thread, 23 GB host they took 81 minutes after the build and kernel replay, each step capped at 8 GiB.
 - Validate with one dispatched strict run and one push-to-`main` cache hit, recording wall time and peak RSS.
 

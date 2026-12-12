@@ -1770,7 +1770,8 @@ PY
 }
 
 # Lake builds as many modules at once as `LEAN_NUM_THREADS` says, which
-# `RIND_PROVE_BUILD_THREADS` overrides for it alone, by default as many as fit
+# `RIND_PROVE_BUILD_THREADS` overrides for it (and for the external kernels'
+# threads, as `admin/external-kernels` says), by default as many as fit
 # in the memory budget. Elaborating Rind.X86_64.MlDsaRoutines alone peaked at
 # 15 GiB, Rind.Aarch64.MlKemDecapKey at 8.5, and most modules under 3; four
 # at once peaked at 24 GiB. So one fits in 15 GiB, and each further one takes
@@ -1866,12 +1867,14 @@ PY
     if ((memory_gib < 14)); then
         echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB budget (admin/memory-budget, less an eighth); it runs anyway and may be killed" >&2
     fi
+    # The export roots only for a run whose external kernels will read them:
+    # not `--fast`, and not Windows, which runs neither kernel.
+    local roots_flag=()
+    [[ -n $fast || -n ${RIND_WINDOWS_SHELL:-} ]] || roots_flag=("--roots=$dir/export")
+    lake env lean -j "$workers" --run ../admin/kernel-replay.lean "${roots_flag[@]}" "@../$out/kernel-replay/modules"
     if [[ -n $fast ]]; then
-        lake env lean -j "$workers" --run ../admin/kernel-replay.lean "@../$out/kernel-replay/modules"
         echo "admin/prove: --fast skips the external kernels, so this run writes no result key" >&2
     else
-        lake env lean -j "$workers" --run ../admin/kernel-replay.lean \
-            "--roots=$dir/export" "@../$out/kernel-replay/modules"
         external_kernels "$dir"
     fi
 }

@@ -372,6 +372,9 @@ def audit(path):
 
 
 def jobs():
+    """Each kernel's threads: the build's thread count, which `admin/prove`
+    takes from `RIND_PROVE_BUILD_THREADS`, else `LEAN_NUM_THREADS`. Each
+    thread adds to the step's resident set under the same cap."""
     return os.environ.get("RIND_PROVE_BUILD_THREADS") or os.environ.get("LEAN_NUM_THREADS") or "4"
 
 
