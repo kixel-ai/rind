@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Sha2NoAvx2
-public import Rind.X86_64.ChaCha20Poly1305Lanes
+import VerifiedGarbage.Proof.Framework.X86_64.Sse
+import VerifiedGarbage.Proof.Framework.X86_64.Avx
 @[expose] public section
 
 /-!
@@ -14,7 +15,7 @@ AVX by VPSHUFB with one of the two trailing masks in K256.
 
 namespace rind.x86_64.sha2asm
 
-open VG.X86_64 rind.spec Rind.X86_64.Sha2 chacha20poly1305asm
+open VG.X86_64 rind.spec Rind.X86_64.Sha2
 
 local notation "Q" => ofDwords
 local notation "add4" => XBinOp.eval XBinOp.paddd
@@ -53,13 +54,105 @@ def highPair (avx : Bool) (x : BitVec 128) : BitVec 128 :=
   if avx then XBinOp.eval .pshufb x hiMask
   else XShiftOp.eval XShiftOp.pslldq (shufDwords x 8) 8
 
-set_option maxHeartbeats 1500000
+/-! ## Projections onto doublewords and quadwords -/
+
+theorem paddd_Q (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 32) :
+    add4 (Q a0 a1 a2 a3) (Q b0 b1 b2 b3) = Q (a0 + b0) (a1 + b1) (a2 + b2) (a3 + b3) := by
+  simp only [XBinOp.eval, dword_ofDwords_0, dword_ofDwords_1, dword_ofDwords_2, dword_ofDwords_3]
+
+theorem dword_xor (a b : BitVec 128) (i : Nat) : dword (a ^^^ b) i = dword a i ^^^ dword b i :=
+  dword_pxor a b i
+
+theorem psrlq_eval (x : BitVec 128) (n : BitVec 8) (hn : n.toNat < 64) :
+    shr64 x n = (qword x 1 >>> n.toNat) ++ (qword x 0 >>> n.toNat) := by
+  change (if 63 < n.toNat then 0 else _) = _
+  simp only [show ¬ 63 < n.toNat by omega, ite_false]
+
+theorem qword_append_0 (h l : BitVec 64) : qword (h ++ l) 0 = l := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [qword, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, Nat.mul_zero, Nat.zero_add,
+    hi, decide_true, Bool.true_and, ite_true]
+
+theorem qword_append_1 (h l : BitVec 64) : qword (h ++ l) 1 = h := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [qword, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, Nat.mul_one, hi, decide_true,
+    Bool.true_and, show ¬ 64 + i < 64 by omega, ite_false, Nat.add_sub_cancel_left]
+
+theorem qword_psrlq (x : BitVec 128) (n : BitVec 8) (hn : n.toNat < 64) {k : Nat} (hk : k < 2) :
+    qword (shr64 x n) k = qword x k >>> n.toNat := by
+  rw [psrlq_eval x n hn]
+  rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl
+  · exact qword_append_0 _ _
+  · exact qword_append_1 _ _
+
+theorem dword_eq_qword_lo (x : BitVec 128) (k : Nat) : dword x (2 * k) = (qword x k).extractLsb' 0 32 := by
+  rw [qword, extract_extract _ _ _ _ _ (by omega), dword, Nat.add_zero, ← Nat.mul_assoc]
+
+theorem qword_ofDwords_0 (a b c d : BitVec 32) : qword (Q a b c d) 0 = b ++ a := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [qword, ofDwords, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, hi, decide_true,
+    Bool.true_and, Nat.mul_zero, Nat.zero_add, show i - 32 < 32 by omega, ite_true]
+
+theorem qword_ofDwords_1 (a b c d : BitVec 32) : qword (Q a b c d) 1 = d ++ c := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [qword, ofDwords, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, hi, decide_true,
+    Bool.true_and, Nat.mul_one, show ¬ 64 + i < 32 by omega, show ¬ 64 + i - 32 < 32 by omega,
+    show 64 + i - 32 - 32 = i by omega, ite_false]
+
+/-! ## The small sigmas, lane by lane -/
 
 theorem sigma0_eq (a b c d : BitVec 32) :
     sigma0 (Q a b c d) =
       Q (sha256.smallSigma0 a) (sha256.smallSigma0 b) (sha256.smallSigma0 c) (sha256.smallSigma0 d) := by
-  simp only [sigma0, XShiftOp.eval, ofDwords, dword, sha256.smallSigma0]
-  bv_decide
+  have lane (w : BitVec 32) : w >>> 3 ^^^ w >>> 7 ^^^ w <<< 14 ^^^ w >>> 7 >>> 11 ^^^ w <<< 14 <<< 11 =
+      sha256.smallSigma0 w := by
+    unfold sha256.smallSigma0; bv_decide
+  have h {i : Nat} (hi : i < 4) : dword (sigma0 (Q a b c d)) i =
+      sha256.smallSigma0 (dword (Q a b c d) i) := by
+    rw [← lane]
+    simp (disch := first | decide | omega) only [sigma0, dword_xor, dword_psrld, dword_pslld]
+    rfl
+  apply ext_dword
+  · rw [h (i := 0) (by decide), dword_ofDwords_0, dword_ofDwords_0]
+  · rw [h (i := 1) (by decide), dword_ofDwords_1, dword_ofDwords_1]
+  · rw [h (i := 2) (by decide), dword_ofDwords_2, dword_ofDwords_2]
+  · rw [h (i := 3) (by decide), dword_ofDwords_3, dword_ofDwords_3]
+
+/-- A 64-bit shift of a duplicated word, cut to its low half, rotates it. -/
+theorem dup_ushiftRight (w : BitVec 32) {n : Nat} (hn : n < 32) :
+    ((w ++ w) >>> n).extractLsb' 0 32 = w.rotateRight n := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [BitVec.getLsbD_extractLsb', BitVec.getLsbD_ushiftRight, BitVec.getLsbD_append,
+    BitVec.getLsbD_rotateRight, Nat.mod_eq_of_lt hn, hi, decide_true, Bool.true_and, Nat.zero_add]
+  by_cases h : i < 32 - n
+  · simp [h, show n + i < 32 by omega]
+  · simp [h, show ¬ n + i < 32 by omega, show n + i - 32 = i - (32 - n) by omega]
+
+theorem smallSigma1_dup (w : BitVec 32) :
+    w >>> 10 ^^^ ((w ++ w) >>> 17).extractLsb' 0 32 ^^^ ((w ++ w) >>> 17 >>> 2).extractLsb' 0 32 =
+      sha256.smallSigma1 w := by
+  rw [← BitVec.shiftRight_add, dup_ushiftRight w (by decide), dup_ushiftRight w (by decide),
+    sha256.smallSigma1]
+  ac_rfl
+
+/-- An even doubleword of `sigma1` takes its two rotates from the quadword holding it. -/
+theorem dword_sigma1_even (x : BitVec 128) {k : Nat} (hk : k < 2) :
+    dword (sigma1 x) (2 * k) = dword x (2 * k) >>> 10 ^^^ (qword x k >>> 17).extractLsb' 0 32 ^^^
+      (qword x k >>> 17 >>> 2).extractLsb' 0 32 := by
+  simp only [sigma1, dword_xor]
+  rw [dword_psrld _ 10 (by decide) (by omega), dword_eq_qword_lo (shr64 x 17),
+    dword_eq_qword_lo (shr64 (shr64 x 17) 2), qword_psrlq _ 2 (by decide) hk,
+    qword_psrlq _ 17 (by decide) hk]
+  rfl
+
+/-- The low word of each duplicated pair is FIPS 180-4's σ1 of that word. -/
+theorem pair_sigma (a b : BitVec 32) : dword (sigma1 (Q a a b b)) 0 = sha256.smallSigma1 a ∧
+    dword (sigma1 (Q a a b b)) 2 = sha256.smallSigma1 b := by
+  have h0 := dword_sigma1_even (Q a a b b) (k := 0) (by decide)
+  have h1 := dword_sigma1_even (Q a a b b) (k := 1) (by decide)
+  rw [qword_ofDwords_0, Nat.mul_zero, dword_ofDwords_0, smallSigma1_dup] at h0
+  rw [qword_ofDwords_1, Nat.mul_one, dword_ofDwords_2, smallSigma1_dup] at h1
+  exact ⟨h0, h1⟩
 
 /-- The low words of the two qword shifts are the only parts used.
 Split off the shuffles before expanding the bitwise expressions. -/
@@ -81,25 +174,19 @@ theorem high_pair (avx : Bool) (x : BitVec 128) :
   · simp only [highPair, ↓reduceIte, XBinOp.eval, ofBytes, byte, hiMask, ofDwords, dword]
     bv_decide
 
-/-- The remaining lane identity for the two quadword shifts. It is an
-explicit premise of the schedule result. -/
-def PairSigma : Prop :=
-  ∀ a b : BitVec 32, dword (sigma1 (Q a a b b)) 0 = sha256.smallSigma1 a ∧
-    dword (sigma1 (Q a a b b)) 2 = sha256.smallSigma1 b
-
-theorem low_eq (pair : PairSigma) (avx : Bool) (a b c d : BitVec 32) :
+theorem low_eq (avx : Bool) (a b c d : BitVec 32) :
     lowPair avx (sigma1 (shufDwords (Q a b c d) 250)) =
       Q (sha256.smallSigma1 c) (sha256.smallSigma1 d) 0 0 := by
   rw [low_pair, show shufDwords (Q a b c d) 250 = Q c c d d by
     simp only [shufDwords, ofDwords, dword]; bv_decide,
-    (pair c d).1, (pair c d).2]
+    (pair_sigma c d).1, (pair_sigma c d).2]
 
-theorem high_eq (pair : PairSigma) (avx : Bool) (a b c d : BitVec 32) :
+theorem high_eq (avx : Bool) (a b c d : BitVec 32) :
     highPair avx (sigma1 (shufDwords (Q a b c d) 80)) =
       Q 0 0 (sha256.smallSigma1 a) (sha256.smallSigma1 b) := by
   rw [high_pair, show shufDwords (Q a b c d) 80 = Q a a b b by
     simp only [shufDwords, ofDwords, dword]; bv_decide,
-    (pair a b).1, (pair a b).2]
+    (pair_sigma a b).1, (pair_sigma a b).2]
 
 theorem align_eq (a b c d e f g h : BitVec 32) :
     alignRight (Q e f g h) (Q a b c d) 4 = Q b c d e := by
@@ -114,9 +201,9 @@ def update (avx : Bool) (a b c d : BitVec 128) : BitVec 128 :=
 
 def quad (W : List (BitVec 32)) (t : Nat) : BitVec 128 := Q W[t]! W[t+1]! W[t+2]! W[t+3]!
 
-/-- Given the two-word identity, the first two new words feed the other
-two as in FIPS 180-4 section 6.2.2, even on the last group of a pass. -/
-theorem update_eq (pair : PairSigma) (avx : Bool) (M : List (BitVec 32)) (hM : M.length = 16) (t : Nat) (ht : t + 3 < 48) :
+/-- The first two new words feed the other two as in FIPS 180-4
+section 6.2.2, even on the last group of a pass. -/
+theorem update_eq (avx : Bool) (M : List (BitVec 32)) (hM : M.length = 16) (t : Nat) (ht : t + 3 < 48) :
     let W := sha256.schedule M
     update avx (quad W t) (quad W (t+4)) (quad W (t+8)) (quad W (t+12)) = quad W (t+16) := by
   intro W
@@ -129,7 +216,7 @@ theorem update_eq (pair : PairSigma) (avx : Bool) (M : List (BitVec 32)) (hM : M
   have h1 := word (t+1) (by omega)
   have h2 := word (t+2) (by omega)
   have h3 := word (t+3) ht
-  simp only [quad, update, align_eq, sigma0_eq, low_eq pair, high_eq pair, paddd_W,
+  simp only [quad, update, align_eq, sigma0_eq, low_eq, high_eq, paddd_Q,
     show ∀ a : BitVec 32, a + 0 = a from BitVec.add_zero,
     Nat.add_assoc, Nat.reduceAdd] at h0 h1 h2 h3 ⊢
   rw [h0, h1, h2, h3]
