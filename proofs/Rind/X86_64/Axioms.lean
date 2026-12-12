@@ -6259,17 +6259,17 @@ change to the trust base.
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
  mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_tomont_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
  vg_mlkem768_keygen_spec,
- vg_x25519_base_spec,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ vg_x25519_base_spec] -/
 #guard_msgs in
 #print axioms XWingApi.keygen
 
@@ -6284,24 +6284,24 @@ change to the trust base.
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
  vg_mlkem768_check_ek_spec,
  vg_mlkem768_encaps_spec,
  vg_x25519_base_spec,
- vg_x25519_exchange_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ vg_x25519_exchange_spec] -/
 #guard_msgs in
 #print axioms XWingApi.encapsulate
 
@@ -6309,28 +6309,28 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  avx_ifma_x25519_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  curve25519_x25519_alt_spec_generated,
  curve25519_x25519_spec_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
  vg_mlkem768_decaps_spec,
- vg_x25519_exchange_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ vg_x25519_exchange_spec] -/
 #guard_msgs in
 #print axioms XWingApi.decapsulate
 
@@ -6343,17 +6343,17 @@ change to the trust base.
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
  mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_tomont_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
  vg_mlkem768_keygen_spec,
- vg_x25519_base_spec,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ vg_x25519_base_spec] -/
 #guard_msgs in
 #print axioms XWingApi.from_seed
 
@@ -6362,12 +6362,12 @@ change to the trust base.
  Quot.sound,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_check_ek_spec,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec] -/
 #guard_msgs in
 #print axioms XWingApi.parse_encapsulation_key
 
@@ -6380,17 +6380,17 @@ change to the trust base.
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
  mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_tomont_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
  vg_mlkem768_keygen_spec,
- vg_x25519_base_spec,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ vg_x25519_base_spec] -/
 #guard_msgs in
 #print axioms XWingApi.from_seed_panic_free
 
@@ -6399,12 +6399,12 @@ change to the trust base.
  Quot.sound,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_check_ek_spec,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec] -/
 #guard_msgs in
 #print axioms XWingApi.encapsulation_key_new_panic_free
 
@@ -6412,28 +6412,28 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  avx_ifma_x25519_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  curve25519_x25519_alt_spec_generated,
  curve25519_x25519_spec_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
  vg_mlkem768_decaps_spec,
- vg_x25519_exchange_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ vg_x25519_exchange_spec] -/
 #guard_msgs in
 #print axioms XWingApi.decapsulate_panic_free
 
