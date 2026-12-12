@@ -4167,8 +4167,23 @@ translating extract_argon2
 # The AEAD key's conversion from HKDF's output, which the portable backend,
 # having no AEAD model, leaves out.
 aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
-translating extract_kdf x86_64 X86_64 "${aead_key_from[@]}"
-translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" --include crate::mid::pbkdf2_vg \
+# HPKE's key schedule above HKDF, which the portable backend, having no AEAD
+# model, leaves out too: RFC 9180's `LabeledExtract` and `LabeledExpand`, a
+# DHKEM's `ExtractAndExpand`, and base mode's `KeySchedule` and `Export`,
+# which `proofs/Rind/X86_64/Hpke.lean` proves. The KEMs' agreement is the
+# first translation's, opaque here, and so is SHAKE256's `LabeledDerive`.
+hpke=(
+    --start-from crate::high::hpke::SharedSecret::dh
+    --start-from crate::high::hpke::SharedSecret::kem
+    --start-from crate::high::hpke::KeySchedule::new
+    --start-from crate::high::hpke::KeySchedule::exporter
+    --start-from crate::high::hpke::schedule
+    --start-from crate::high::hpke::Exporter::schedule
+    --start-from crate::high::hpke::Exporter::export
+    --opaque crate::high::agreement
+)
+translating extract_kdf x86_64 X86_64 "${aead_key_from[@]}" "${hpke[@]}"
+translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" "${hpke[@]}" --include crate::mid::pbkdf2_vg \
     --include 'crate::mid::sha1::_::BLOCK_SZ' --include 'crate::mid::sha1::_::OUTPUT_SZ' \
     --include 'crate::mid::sha2::_::BLOCK_SZ' --include 'crate::mid::sha2::_::OUTPUT_SZ'
 translating extract_armv7
@@ -4294,7 +4309,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispat
     P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
-    HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
+    HmacApi DigestApi Hkdf Hpke Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/TypesExternal MlKem/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done

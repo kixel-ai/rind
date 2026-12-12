@@ -2324,6 +2324,33 @@ into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
 `Rind/X86_64/Kdf/FunsExternal.lean`'s `new` wrappers turn a model's refusal into the panic its `expect` makes, so
 each conversion panics exactly where its `expect` does.
 
+HPKE's (RFC 9180) key schedule, in `Rind/X86_64/Hpke.lean` on x86_64 and
+aarch64 (`admin/prove` writes the aarch64 file), against `Rind/HpkeSpec.lean`,
+RFC 9180's labeled functions transliterated over HKDF's spec, with its
+known-answer tests from RFC 9180's A.1.1 in `Rind/HpkeSpecTest.lean`. The
+second pass translates `high::hpke`'s key schedule beside HKDF, with
+`high::agreement` and the AEAD opaque below it. Every caller-supplied input is
+taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
+
+- `kdf.shared_secret_dh_spec`, `kdf.shared_secret_kem_spec`:
+  `SharedSecret::dh` is DHKEM's `ExtractAndExpand(dh, enc || pk_rm)` under
+  the KEM's suite ID, and `SharedSecret::kem` holds a post-quantum KEM's
+  shared secret as it is;
+- `kdf.exporter_schedule_spec`: export-only base mode's `KeySchedule` yields
+  the exporter of `exporter_secret`;
+- `kdf.schedule_spec`: base mode's `KeySchedule` yields the AEAD key of the
+  suite's `Nk` bytes, the 12-byte `base_nonce`, sequence number zero, and the
+  exporter of `exporter_secret`, assuming the AEAD model accepts every key of
+  its algorithm's `key_len` (at most 32 bytes), which this file does not
+  discharge per AEAD;
+- `kdf.exporter_export_spec`: `Context::export`'s `Exporter::export` is
+  RFC 9180's `LabeledExpand(exporter_secret, "sec", exporter_context, L)`,
+  and refuses an `L` over `255 * Nh`.
+
+`SetupBaseS`/`SetupBaseR`, seal and open, sequence-number overflow, the
+post-quantum KEMs' SHAKE256 derivation, and `DeriveKeyPair` remain unproven
+(`quest/m1/hpke.md`).
+
 `hmac::Key` and `Context` reach each hash through function pointers, which
 `Rind/X86_64/HmacDispatch.lean` models. HKDF and PBKDF2 call that model, so
 `admin/prove` translates `high::hkdf` and `high::pbkdf2` in a second pass,
@@ -4217,7 +4244,9 @@ beyond Lean's own.
   transliterated, and its proof that it is `Rind/Sha2.lean`'s;
   `Rind/Ed25519.lean`: Ed25519's;
   `Rind/HashSpec.lean`: SHA-1's, SHA-256's, HMAC's, HKDF's, and PBKDF2's, and
-  `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/Vale.lean`,
+  `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/HpkeSpec.lean`: RFC
+  9180's labeled key schedule, and `Rind/HpkeSpecTest.lean`, its known-answer
+  tests; `Rind/Vale.lean`,
   `Rind/ValeBytes.lean`, and `Rind/Gf128.lean`: Vale's AES and GF(2^128) specs
   and their lemmas, and `Rind/AesInverse.lean`, FIPS 197's equivalent inverse
   cipher.
@@ -4255,7 +4284,8 @@ beyond Lean's own.
   VG's X25519 and byte encodings as those proofs read them, `Rind/X86_64/{Blockwise,Sha,Hmac}.lean`,
   SHA-1's, SHA-256's, and HMAC's, and
   `Rind/X86_64/{DigestApi,HmacApi,Hkdf,Pbkdf2}.lean`, the digest, HMAC, HKDF,
-  and PBKDF2 APIs'; `Rind/X86_64/HkdfAead.lean`, HKDF's conversion to AES-GCM
+  and PBKDF2 APIs'; `Rind/X86_64/Hpke.lean`, HPKE's key schedule;
+  `Rind/X86_64/HkdfAead.lean`, HKDF's conversion to AES-GCM
   and ChaCha20-Poly1305 keys, and `Rind/X86_64/HkdfAes.lean`, to AES
   header-protection keys; `Rind/Aes.lean`, FIPS 197's AES on bytes and its
   key schedule word by word; `Rind/<Arch>/AesKey.lean`, each target's key
