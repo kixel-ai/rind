@@ -3535,7 +3535,9 @@ def program(dir):
             # `check` refuses programs that disagree, as `statements` reads.
             if not session:
                 for name in dict.fromkeys(v["hol"] for v in vocabulary(m, arch) if "hol" in v):
-                    lines.append(f'rind_axiom_definition "{name}";;')
+                    # An OCaml string, since names such as `/\` hold a backslash.
+                    quoted = name.replace("\\", "\\\\").replace('"', '\\"')
+                    lines.append(f'rind_axiom_definition "{quoted}";;')
             with open(os.path.join(dir, f"axioms_{arch}_{shard}.ml"), "w") as f:
                 f.write("\n".join(lines) + "\n")
 
