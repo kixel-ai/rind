@@ -417,9 +417,11 @@ jobs:
   # coverage`). A dispatch naming `spec-tests` needs this job too.
   #
   # The one `Link spec-server` step covers the Mathlib fetch, the link, the
-  # driver build, and `coverage`: a hosted run on 2026-12-12 took 35 minutes
-  # 8 seconds there and 35.6 in all. The 60-minute limit allows runners up to
-  # 1.6 times slower (57 minutes), rounded up.
+  # driver build, and `coverage`. A hosted dispatch on 2026-12-12 took 35
+  # minutes 8 seconds there and 35.6 minutes for the whole job, the slowest of
+  # four runs: the nightlies of 2026-12-09 to 2026-12-11 took 19.5 to 20
+  # minutes. The 60-minute limit allows runners up to 1.6 times slower than that
+  # slowest run (57 minutes), rounded up.
   spec-server-build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
