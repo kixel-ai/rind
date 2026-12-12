@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the command after it with what the flake's `prove` dev shell provides
-# on Linux and macOS, on a native Windows x86_64 host, in Git for Windows'
+# on Linux and macOS, but the nanoda and con-ron forks, on a native Windows x86_64 host, in Git for Windows'
 # bash, where nix does not run: `admin/windows-shell admin/prove lean`, as
 # `nix develop .#prove --command admin/prove lean` there. `admin/prove` runs
 # itself through it on Windows. CONTRIBUTING.md's Windows setup lists what it
