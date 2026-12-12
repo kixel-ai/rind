@@ -448,7 +448,8 @@ fn stitched<const ENC: bool>(
     // (`AES*_GCM_*_NOIBT_SUBROUTINE_{CORRECT,SAFE}`) take the input and
     // output either equal, as here, or disjoint, and every other buffer
     // is a separate borrow; `low` meets the `_alt` ones' address bound.
-    // aws-lc runs its AES-192 routines in place too.
+    // The AES-192 copies' Lean theorems (`KernelPre`) take them in place
+    // too, with no bound on their address.
     unsafe {
         match (key, ENC, table.eight_way) {
             (HwKey::Aes128(k), true, Some(_)) if low => {

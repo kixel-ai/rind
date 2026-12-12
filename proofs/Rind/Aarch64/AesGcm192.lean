@@ -5,7 +5,7 @@ public import Rind.Aarch64.AesGcm8x192Ops
 open Aeneas Aeneas.Std Result
 
 /-!
-# aws-lc's eight-way AES-192-GCM kernels on aarch64
+# rind's copies of aws-lc's eight-way AES-192-GCM kernels on aarch64
 
 `low::aarch64::aes_gcm::stitched` runs rind's structured copies of aws-lc's
 `aesv8_gcm_8x_enc_192` and `aesv8_gcm_8x_dec_192` for an AES-192 key on a
@@ -21,9 +21,11 @@ the proofs, but not the restatement, since Aeneas cannot reach the routines
 through the opaque wrappers. The theorems are of `encProg` and `decProg`,
 which `admin/prove lean` checks are the machine code of rind's naked
 functions `aesv8_gcm_8x_enc_192` and `aesv8_gcm_8x_dec_192` as rind's Linux
-and Apple builds emit them, run in rind's extension of pyca/verified-garbage's
+release build emits them, run in rind's extension of pyca/verified-garbage's
 AArch64 model, whose instructions `admin/prove vg` cosimulates against the
-CPU.
+CPU. Apple's build assembles its own copies, each in a Mach-O section of its
+own, and `admin/apple-bytes` (run by `admin/prove bytes`) checks they hold the
+Linux build's bytes, so the axioms are of both.
 
 The theorems' precondition, `KernelPre`, holds for every call `stitched`
 makes, which is on `0 < n` blocks, `n < 2^57`: it passes the blocks as both

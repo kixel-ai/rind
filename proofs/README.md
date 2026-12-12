@@ -3597,19 +3597,18 @@ no more past the short path, stays proven:
 `Rind/Aarch64/AesGcmComposed.lean` proves it GCTR and GHASH
 (`composed_spec`) from `Rind/Aarch64/AesModesLow.lean`'s CTR proof and
 `ghash_add_spec`, so `cipher_spec` and the theorems above it take AES-192 on a
-table without `eight_way`. `Rind/Aarch64/AesGcmAead.lean` and
+table without `eight_way` as on one with it. `Rind/Aarch64/AesGcmAead.lean` and
 `Rind/Aarch64/AesGcmAny.lean` state `AesGcm`'s key setup, `encrypt`,
 `decrypt`, `encrypt_any`, and `decrypt_any`, and the AEAD API above them,
 refusals included, as x86_64's `AesGcmAead`, `AesGcmApi`, and `AesGcmAny`
-do, under `RunsAesGcm alg`: the entry guard
-passes, the CPU-feature checks find the crypto extension, and, where they find
-SHA3, the key is not AES-192.
+do, under `RunsAesGcm`: the entry guard
+passes, the CPU-feature checks find the crypto extension, and the check for
+SHA3 returns, for every key size.
 
 `aead::gcm::Key`, which takes an IV of any length and tags of any
 `TagLength`, is proven on the same tiers, in `Rind/X86_64/GcmKey.lean`, a
 hand model over `AeadDispatch` that quotes `rind/src/aead/gcm.rs`, and on
-aarch64 in the copy `admin/prove` makes of it, which passes `RunsAesGcm` the
-key's algorithm. Its `new`
+aarch64 in the copy `admin/prove` makes of it. Its `new`
 for AES-128, AES-192, or AES-256 holds the `aead::Key` for the algorithm,
 which refuses a key of another length (`gcm_key_new`). For an IV of 1 to
 2^61 - 1 bytes, its `seal_in_place_separate_tag` refuses AAD and messages
