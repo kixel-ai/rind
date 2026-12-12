@@ -5,7 +5,9 @@
 Finish proving every remaining hot-tier operation on x86_64 and aarch64
 ([verified](/quest/m2/verified/README.md)), harden the proof TCB past
 functional correctness ([tcb](/quest/m2/tcb/README.md)), run the remaining
-assurance checks ([confidence](/quest/m2/confidence/README.md)), and publish
+assurance checks and proof-speed groundwork
+([confidence](/quest/m2/confidence/README.md),
+[split-aeneas-extractions](/quest/m2/split-aeneas-extractions.md)), and publish
 [the correctness announcement](/quest/m2/correctness-announcement.md).
 
 ## Plan

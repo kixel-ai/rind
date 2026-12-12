@@ -3536,8 +3536,12 @@ extract_family() {
 # whose global names, such as their `@[discriminant]` instances, two sibling
 # translations would otherwise both take. The family reads the same
 # definition from the namespace above its own, and Lean checks each use
-# there. Shared declarations must match after stripping their doc comments
-# and the explicit slice inequality default proved in `MlKem/FunsExternal`.
+# there. Shared declarations must match after stripping their doc comments,
+# except where `trait_subset` allows less: a family's copy of a shared trait
+# structure or impl may omit fields the target has, since Aeneas drops methods
+# a family does not reach, each field it keeps must equal the target's or be
+# `ok` of it (an associated constant the family leaves opaque), and an impl
+# may spell out the slice inequality default `MlKem/FunsExternal` proves.
 # Each further argument names a sibling family this one is translated above:
 # its declarations are dropped the same way, and its namespace is opened
 # below this family's, so a name the family leaves to it resolves there.
