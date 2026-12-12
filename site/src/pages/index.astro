@@ -1,152 +1,363 @@
 ---
 import CopyButton from "../components/CopyButton.svelte";
+import Exchange from "../components/Exchange.astro";
 import Base from "../layouts/Base.astro";
+import { fastest, total } from "../lib/benchmarks";
 import * as landing from "../lib/landing";
-import { html, inlineHtml } from "../lib/markdown";
+import { html } from "../lib/markdown";
 import { home } from "../lib/pages";
 import { picker } from "../lib/routes";
+
+const [first, second] = landing.headline.split(/(?<=\.) /);
 ---
 
-<Base page={home} title={`rind: ${landing.headline}`}>
-	<header>
-		<picture>
-			<source srcset="/wordmark.svg" media="(prefers-color-scheme: dark)" />
-			<img src="/wordmark-light.svg" width="280" height="225" alt="rind" />
-		</picture>
-		<h1>{landing.headline}</h1>
-		<p class="subline">{landing.subline}</p>
-	</header>
-
+<Base page={home} title={`rind · ${landing.headline}`}>
 	<main>
-		<section class="claims" aria-label="Claims">
-			{
-				landing.claims.map((claim) => (
-					<article>
-						<h2>
-							<span aria-hidden="true">{claim.icon}</span> <a href={claim.proof}>{claim.title}</a>
-						</h2>
-						<p set:html={inlineHtml(claim.body)} />
-					</article>
-				))
-			}
-		</section>
-
-		<section>
-			<h2>{picker.title}</h2>
-			<nav class="picker">{picker.links.map((l) => <a href={l.href}>{l.label}</a>)}</nav>
-		</section>
-
-		<section>
-			<h2>Switch with an agent</h2>
-			<Fragment set:html={html(landing.agentLead)} />
-			<div class="prompt">
-				<pre><code>{landing.prompt}</code></pre>
-				<CopyButton client:only="svelte" text={landing.prompt} />
+		<header>
+			<div class="pitch">
+				<h1>{first} <span>{second}</span></h1>
+				<p>{landing.lead} <a href="#benchmarks">{landing.result}</a>.</p>
+				<div class="actions">
+					<a class="primary" href="#proofs">
+						How it’s proven
+						<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+							<path d="M9 2v14m-6-6 6 6 6-6" />
+						</svg>
+					</a>
+					<div class="command">
+						<pre><code>{landing.command}</code></pre>
+						<CopyButton client:only="svelte" text={landing.command} />
+					</div>
+				</div>
 			</div>
-			<Fragment set:html={html(landing.agentAfter)} />
+			<div class="illustration" aria-hidden="true">
+				<img src="/knot.webp" alt="" fetchpriority="high" />
+			</div>
+		</header>
+
+		<section id="proofs">
+			<div>
+				<div class="label">Formal verification</div>
+				<h2>{landing.proofTitle}</h2>
+				<Fragment set:html={html(landing.explanation)} />
+				<nav class="links" aria-label="Verification">
+					<a href="/verified">Proofs by CPU <span aria-hidden="true">→</span></a>
+					<a href={landing.ref("trust")}>Assumptions <span aria-hidden="true">↗</span></a>
+				</nav>
+			</div>
+			<article>
+				<a class="file" href={landing.ref("theorem")}>
+					<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+						<path d="M4 2h8l4 4v12H4zM11 2v5h5M7 10h6m-6 4h4"/>
+					</svg>
+					X25519.lean <span aria-hidden="true">↗</span>
+				</a>
+				<h3><span>theorem</span> x25519_agree</h3>
+				<p>For every peer key in a TLS key exchange using X25519</p>
+				<dl>
+					{landing.theorem.rows.map(([condition, outcome]) => (
+						<div>
+							<dt>{condition.text}</dt>
+							<dd>
+								<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+									<path d="m3 10 4.5 4.5L17 5"/>
+								</svg>
+								{outcome.text}
+							</dd>
+						</div>
+					))}
+				</dl>
+			</article>
 		</section>
 
-		<section>
-			<h2>{landing.candorTitle}</h2>
-			<Fragment set:html={html(landing.candor)} />
-			<nav class="picker">{landing.security.map((l) => <a href={l.href}>{l.label}</a>)}</nav>
+		<section id="benchmarks">
+			<div>
+				<div class="label">Benchmarks</div>
+				<h2>Fastest in {fastest} of {total}.</h2>
+				<p>{landing.speed}</p>
+				<p>Compare the same X25519 operation the theorem covers.</p>
+				<nav class="links" aria-label="Performance">
+					<a href="/benchmarks">All benchmarks <span aria-hidden="true">→</span></a>
+					<a href={landing.ref("method")}>Methodology <span aria-hidden="true">↗</span></a>
+				</nav>
+			</div>
+			<Exchange />
+		</section>
+
+		<section id="start">
+			<div>
+				<div class="label">Get started</div>
+				<h2>Use Rind in Rust.</h2>
+				<p>Rind builds with Rust alone, even when you cross-compile. Use the <a href={landing.ref("docs")}>Rust API</a> or choose a migration guide.</p>
+				<nav class="guides" aria-label={picker.title}>
+					{picker.links.map((l) => <a href={l.href}>{l.label}</a>)}
+				</nav>
+			</div>
+			<aside>
+				<h3>{landing.candorTitle}</h3>
+				<Fragment set:html={html(landing.candor)} />
+				<nav class="links" aria-label="Security">
+					<a href={landing.ref("audit")}>Security review <span aria-hidden="true">↗</span></a>
+					<a href={landing.ref("security")}>Report a vulnerability <span aria-hidden="true">↗</span></a>
+				</nav>
+			</aside>
 		</section>
 	</main>
-
 	<footer>
-		<nav>
+		<a href={landing.builtBy.href}>Built by {landing.builtBy.label}</a>
+		<nav aria-label="More links">
 			{landing.footer.map((link) => <a href={link.href}>{link.label}</a>)}
 		</nav>
-		<p>Built by <a href={landing.builtBy.href}>{landing.builtBy.label}</a></p>
 	</footer>
 </Base>
 
 <style>
-	header,
-	main,
-	footer {
-		max-width: 60rem;
-		margin: 0 auto;
-		padding: 0 1.25rem;
+	main, footer {
+		width: var(--page);
+		margin: auto;
+	}
+	header, section {
+		display: grid;
+		grid-template-columns: 1fr 1.14fr;
+		gap: 8%;
+		align-items: center;
+		padding-block: clamp(3.5rem, 7vw, 6rem);
 	}
 	header {
-		text-align: center;
-		padding-top: 3rem;
-	}
-	header img {
-		width: 14rem;
-		height: auto;
+		grid-template-columns: 1.17fr 1fr;
+		gap: 0;
+		padding-block: clamp(3rem, 5vw, 5rem) clamp(4rem, 6.8vw, 6rem);
 	}
 	h1 {
-		font-size: clamp(1.5rem, 4vw, 2.25rem);
-		line-height: 1.25;
-		margin: 1rem 0 0.5rem;
-	}
-	.subline {
-		color: var(--muted);
-		font-size: 1.15rem;
+		font-size: clamp(3rem, 6.35vw, 5.3rem);
+		line-height: 1.04;
+		letter-spacing: -0.072em;
+		font-weight: 595;
 		margin: 0;
 	}
-	main > section {
-		margin-top: 3.5rem;
+	h1 span {
+		display: block;
+		color: var(--accent);
 	}
-	h2 {
-		font-size: 1.35rem;
+	.pitch p {
+		color: var(--muted);
+		margin: 1.6rem 0 2rem;
+		max-width: 24em;
+		font-size: clamp(1.1rem, 1.55vw, 1.32rem);
+		line-height: 1.52;
+		letter-spacing: -0.022em;
 	}
-	.claims {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-		gap: 1rem;
+	.pitch p a {
+		color: var(--fg);
+		font-weight: 600;
+		text-decoration-color: var(--border);
 	}
-	.claims article {
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 0.75rem;
-		padding: 0.25rem 1.25rem 1rem;
-	}
-	.claims h2 {
-		font-size: 1.1rem;
-	}
-	.claims h2 a {
-		color: inherit;
-	}
-	.picker {
+	.pitch p a:hover { text-decoration-color: var(--accent); }
+	.actions, nav, footer {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
+		align-items: center;
+		gap: 0.9rem;
 	}
-	.picker a {
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		padding: 0.25rem 0.9rem;
+	.primary, .command {
+		display: flex;
+		align-items: center;
+		box-sizing: border-box;
+		border-radius: 0.65rem;
+		height: 3.35rem;
+	}
+	.primary {
+		gap: 1rem;
+		padding-inline: 1.3rem;
+		background: var(--fg);
+		color: var(--bg);
+		font-size: 1rem;
+		font-weight: 550;
 		text-decoration: none;
 	}
-	.picker a:hover {
-		border-color: var(--accent);
-	}
-	.prompt {
+	.primary:hover { background: var(--accent); }
+	.command {
+		border: 1px solid var(--border);
 		position: relative;
 	}
-	.prompt pre {
-		background: var(--surface);
+	pre {
+		margin: 0;
+		padding: 0 3.6rem 0 1rem;
+	}
+	pre::before {
+		content: "$ ";
+		color: var(--accent);
+	}
+	pre code { font-size: 1em; }
+	.command :global(button) {
+		inset: 0 0.2rem 0 auto;
+		margin: auto;
+		padding: 0;
+		width: 2.9rem;
+		height: 2.6rem;
+		border: 0;
+		font-size: 0.75rem;
+		background: transparent;
+		color: var(--muted);
+	}
+	.command :global(button:hover) { background: var(--surface); }
+	.illustration {
+		position: relative;
+		aspect-ratio: 1.14;
+		background: radial-gradient(circle, var(--border) 0.9px, transparent 1px) center / 19px 19px;
+	}
+	.illustration::before, .illustration::after {
+		content: "+";
+		position: absolute;
+		font: 1.3rem/1 var(--mono);
+		color: var(--muted);
+	}
+	.illustration::after { bottom: 0; right: 0; }
+	.illustration img {
+		position: absolute;
+		inset: -2% 0;
+		width: 100%;
+		height: 104%;
+		object-fit: contain;
+	}
+	section, footer { border-top: 1px solid var(--border); }
+	.label {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		color: var(--accent);
+		font: 600 0.78rem var(--mono);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		margin-bottom: 1.25rem;
+	}
+	.label::before {
+		content: "";
+		width: 1.75rem;
+		height: 2px;
+		background: currentColor;
+	}
+	h2 {
+		font-size: clamp(2rem, 3.25vw, 2.8rem);
+		letter-spacing: -0.056em;
+		margin: 0;
+	}
+	section :global(p) {
+		color: var(--muted);
+		font-size: 1.08rem;
+		letter-spacing: -0.012em;
+	}
+	section :global(strong) {
+		font-weight: 600;
+	}
+	.links {
+		gap: 0.7rem 1.6rem;
+		margin-top: 1.5rem;
+		font-weight: 580;
+	}
+	.links a, .file, footer a, .guides a { text-decoration: none; }
+	.links a:hover, .file:hover, footer a:hover { text-decoration: underline; }
+	.links span { margin-left: 0.25rem; }
+	article {
+		background: #10291c;
+		color: #f6f8ec;
+		border: 1px solid #25432e;
+		border-radius: 1rem;
+		--pad: clamp(1.2rem, 2.4vw, 2rem);
+		padding: 0 var(--pad) 1.2rem;
+	}
+	.file {
+		display: flex;
+		align-items: center;
+		gap: 0.65rem;
+		margin-inline: calc(-1 * var(--pad));
+		padding: 1rem var(--pad);
+		border-bottom: 1px solid #365041;
+		color: #dbe8d8;
+		font: 0.9rem var(--mono);
+	}
+	.file span { margin-left: auto; font-size: 1.2rem; }
+	h3 {
+		font-size: 1.55rem;
+		margin: 0;
+	}
+	article h3 {
+		font: 1.1rem var(--mono);
+		margin-top: 1.5rem;
+		letter-spacing: -0.03em;
+	}
+	h3 span, dd svg { color: var(--lime); }
+	article p {
+		font-size: 0.94rem;
+		color: #becdbf;
+		margin: 0.45rem 0 1.3rem;
+	}
+	dl { margin: 0; }
+	dl div, dd {
+		display: flex;
+		gap: 0.55rem;
+	}
+	dl div {
+		border-top: 1px solid #365041;
+		padding-block: 0.85rem;
+		justify-content: space-between;
+		align-items: baseline;
+		font-size: 0.96rem;
+	}
+	dd {
+		margin: 0;
+		max-width: 62%;
+		font-weight: 550;
+	}
+	dd svg {
+		margin-top: 0.18rem;
+		flex: none;
+	}
+	#start { align-items: start; }
+	.guides { gap: 0.6rem; }
+	.guides a {
 		border: 1px solid var(--border);
-		border-radius: 0.75rem;
-		padding: 1rem 6rem 1rem 1.25rem;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
+		border-radius: 0.5rem;
+		padding: 0.32rem 0.75rem;
+		font-size: 0.88rem;
+		color: var(--fg);
+	}
+	.guides a:hover { border-color: var(--accent); }
+	aside {
+		padding: clamp(1.3rem, 3vw, 2.4rem);
+		border-radius: 1rem;
+		background: var(--surface);
 	}
 	footer {
-		margin-top: 4rem;
-		padding-top: 1.5rem;
-		padding-bottom: 3rem;
-		border-top: 1px solid var(--border);
-		color: var(--muted);
-		text-align: center;
+		justify-content: space-between;
+		padding-block: 2rem;
+		font-size: 0.94rem;
 	}
-	footer nav {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: 0.5rem 1.5rem;
+	footer nav { gap: 0.65rem 1.5rem; }
+	footer a { color: var(--muted); }
+	@media (max-width: 62rem) {
+		header { padding-block: 3.5rem; }
+		section { gap: 4%; }
+		dl div { flex-direction: column; gap: 0.2rem; }
+		dd { max-width: none; }
+		.actions { gap: 0.6rem; }
+		.primary { padding-inline: 0.8rem; gap: 0.55rem; }
+	}
+	@media (max-width: 52rem) {
+		header, section {
+			grid-template-columns: 1fr;
+			gap: 2.5rem;
+			padding-block: 3.2rem;
+		}
+		header { padding-top: 2.7rem; }
+		h1 { font-size: clamp(2.65rem, 12.35vw, 4.8rem); }
+		.illustration { width: min(100%, 26rem); margin: auto; }
+		section :global(p) { font-size: 1rem; }
+		.pitch p { margin-block: 1.3rem 1.6rem; }
+	}
+	@media (max-width: 28rem) {
+		.primary, .command { height: 3rem; }
+		.primary { font-size: 0.9rem; }
+		pre { padding-inline: 0.65rem 3rem; font-size: 0.8rem; }
 	}
 </style>

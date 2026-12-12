@@ -1,0 +1,99 @@
+---
+import { chartNote, chartTitle, timings } from "../lib/landing";
+---
+
+<figure>
+	<figcaption>
+		<strong>{chartTitle}</strong>
+		<select aria-label="Benchmark CPU" hidden>
+			{timings.map(({ cpu }) => <option>{cpu}</option>)}
+		</select>
+		<noscript>{timings[0].cpu}</noscript>
+	</figcaption>
+	{
+		timings.map(({ cpu, bars }, i) => (
+			<ul aria-label={cpu} hidden={i !== 0}>
+				{bars.map((bar) => (
+					<li class:list={{ rind: bar.name === "rind" }}>
+						{bar.name}
+						<svg aria-hidden="true" width="100%" height="10">
+							<rect width={`${bar.width}%`} height="10" rx="2" />
+						</svg>
+						<span>{bar.time}</span>
+					</li>
+				))}
+			</ul>
+		))
+	}
+	<small>{chartNote}</small>
+</figure>
+
+<script>
+	const picker = document.querySelector<HTMLSelectElement>("figure select")!;
+	const charts = document.querySelectorAll<HTMLUListElement>("figure ul");
+	function show() {
+		charts.forEach((chart, i) => (chart.hidden = i !== picker.selectedIndex));
+	}
+	picker.hidden = false;
+	picker.addEventListener("change", show);
+	show();
+</script>
+
+<style>
+	figure {
+		margin: 0;
+	}
+	figcaption, li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.8rem;
+	}
+	figcaption {
+		flex-wrap: wrap;
+		font-size: 1.125rem;
+		letter-spacing: -0.025em;
+	}
+	select {
+		color: var(--fg);
+		background: var(--bg);
+		border: 1px solid var(--border);
+		font: inherit;
+		font-size: 0.875rem;
+		border-radius: 0.5rem;
+		padding: 0.5rem;
+		max-width: 100%;
+		cursor: pointer;
+	}
+	ul {
+		margin: 1.1rem 0 0.75rem;
+		padding: 0;
+	}
+	li {
+		display: grid;
+		grid-template-columns: 9rem 1fr 5.25rem;
+		font-size: 0.94rem;
+		line-height: 2.2;
+	}
+	svg {
+		fill: #afbcab;
+		min-width: 0;
+	}
+	span {
+		text-align: right;
+		font: 0.9rem var(--mono);
+	}
+	.rind, .rind span {
+		color: var(--accent);
+		font-weight: 700;
+	}
+	.rind svg { fill: var(--accent); }
+	small { color: var(--muted); }
+	@media (max-width: 34rem) {
+		li {
+			grid-template-columns: 7.8rem 1fr 4.45rem;
+			gap: 0.45rem;
+		}
+		li, span { font-size: 0.8rem; }
+	}
+</style>

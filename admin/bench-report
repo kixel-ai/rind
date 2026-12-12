@@ -30,9 +30,9 @@ refresh a few operations' numbers for `summary`; `render` refuses to import
 such a partial collection, since it would replace the host's other rows.
 
 `weekly` saves the latest weekly `bench` run's results on main, with gh, as
-the report's CPU tiers. `render` writes BENCHMARKS.md and the
-overview SVGs the README shows, and benchmarks/report.json, the same
-report as data for the site's benchmarks page, from benchmarks/data, the verified code in
+the report's CPU tiers. `render` writes BENCHMARKS.md, its overview SVGs,
+the README's benchmarks and the site's benchmarks/report.json
+from benchmarks/data, the verified code in
 benchmarks/verified.toml, and the decision on each gap in
 benchmarks/gaps.toml, first importing each measured host of a collection
 given by `--from`. It fails on a gap over 10% without a
@@ -2671,6 +2671,27 @@ def readme_with_comparison(lines, path=README):
     return head + start + "\n" + "\n".join(lines) + "\n" + end + tail
 
 
+def readme_benchmarks(data):
+    """Use the report's winners, since two displayed times can round to the same number."""
+    close, total = data["standing"]
+    wins = sum(winner == "rind" for h in data["hosts"] for winner in h["fastest"].values())
+    lines = [
+        f"Rind was fastest in **{wins} of {total}** benchmarks and within {SLOWER - 1:.0%} of the fastest in **{close} of {total}**.",
+        "Each comparison times the same operation on the same CPU.",
+        "",
+        "Median time for one X25519 key exchange. Lower is better.",
+        "",
+        "| CPU | " + " | ".join(COLUMNS[lib] for lib in COMPARED) + " |",
+        "|---|" + "---:|" * len(COMPARED),
+    ]
+    for host in data["hosts"]:
+        if cells := host["times"].get("x25519-ecdh"):
+            times = {lib: c[0] for lib, c in zip(host["libraries"], cells) if c}
+            cpu = re.sub(r"\((R|TM)\)| \d+-Core Processor$", "", host["cpu"])
+            lines.append(f"| {cpu} | " + " | ".join(times.get(lib, "-") for lib in COMPARED) + " |")
+    return lines
+
+
 def tier_table(tiers):
     columns = tier_columns(tiers)
     by_key = {}
@@ -3208,8 +3229,18 @@ def report(hosts, tiers, verified, gaps):
     ]
     files = {os.path.join(REPORT_DIR, k): v for k, v in files.items()}
     files[REPORT] = "\n".join(md)
-    files[SITE_DATA] = json.dumps(site_data(hosts, tiers, verified, gaps), ensure_ascii=False, separators=(",", ":")) + "\n"
-    files[README] = readme_with_comparison(comparison_table(hosts, verified))
+    data = site_data(hosts, tiers, verified, gaps)
+    files[SITE_DATA] = json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"
+    files[README] = readme_with_comparison([
+        *readme_benchmarks(data),
+        "",
+        "<details>",
+        "<summary>Compare algorithms, build tools, proof coverage and speed</summary>",
+        "",
+        *comparison_table(hosts, verified),
+        "",
+        "</details>",
+    ])
     return files
 
 

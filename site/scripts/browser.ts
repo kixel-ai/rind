@@ -1,9 +1,9 @@
 // Loads each built page in headless Chrome under its Content-Security-Policy
 // and fails if the policy refuses anything, a request fails, or a copy button
-// does not put its code block, on the landing page the prompt, on the clipboard.
+// does not put its code block, on the landing page the command, on the clipboard.
 import path from "node:path";
 import { cpus, libraries } from "../src/lib/benchmarks";
-import { prompt } from "../src/lib/landing";
+import { command } from "../src/lib/landing";
 import { pages } from "../src/lib/pages";
 
 const dist = path.resolve("dist");
@@ -111,17 +111,36 @@ async function copies(button: string, expected: string) {
 }
 
 // Every copy button on the page, each of which must copy the code beside it,
-// and on the landing page the prompt.
+// and on the landing page the command.
 async function copiesAll(path: string) {
 	// Buttons hydrate after the page loads, so count the blocks they sit beside.
-	const blocks = (await tab.evaluate(`[...document.querySelectorAll(".code pre, .prompt pre")].map((pre, i) => {
+	const blocks = (await tab.evaluate(`[...document.querySelectorAll(".code pre, .command pre")].map((pre, i) => {
 		pre.parentElement.dataset.copy = i;
 		return pre.textContent;
 	})`)) as string[];
-	if (path === "/" && (blocks.length !== 1 || blocks[0] !== prompt)) {
-		throw new Error(`the landing page's one code block is not the prompt: ${JSON.stringify(blocks)}`);
+	if (path === "/" && (blocks.length !== 1 || blocks[0] !== command)) {
+		throw new Error(`the landing page's one code block is not the command: ${JSON.stringify(blocks)}`);
 	}
 	for (const [i, text] of blocks.entries()) await copies(`[data-copy="${i}"] button`, text);
+}
+
+// Every CPU choice must show just that host's recorded exchange times.
+async function exchange() {
+	const shown = await tab.evaluate(`(() => {
+		const picker = document.querySelector('select[aria-label="Benchmark CPU"]');
+		if (!picker?.offsetWidth) throw new Error("missing benchmark picker");
+		return Array.from(picker.options, (option, i) => {
+			picker.selectedIndex = i;
+			picker.dispatchEvent(new Event("change"));
+			const times = [...document.querySelectorAll("figure li span")].filter(el => el.offsetWidth);
+			return [option.text, times.map(el => el.textContent)];
+		});
+	})()`);
+	const expected = cpus.flatMap((cpu) => {
+		const row = cpu.kind === "host" && cpu.host.times["x25519-ecdh"];
+		return row ? [[cpu.detail, row.flatMap((cell) => (cell ? [cell[0]] : []))]] : [];
+	});
+	if (JSON.stringify(shown) !== JSON.stringify(expected)) throw new Error(`unexpected X25519 timings: ${JSON.stringify(shown)}`);
 }
 
 // The benchmarks page shows the view its address links, and a pick rewrites
@@ -302,6 +321,7 @@ try {
 			try {
 				// The buttons once, in the first scheme: they draw nothing a scheme changes.
 				if (scheme === "light") await copiesAll(page.path);
+				if (page.path === "/") await exchange();
 				if (page.path === "/benchmarks") await picks(new URL(page.path, server.url).href);
 			} catch (e) {
 				if (e instanceof Stall) throw e;

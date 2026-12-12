@@ -874,6 +874,14 @@ class Demote(unittest.TestCase):
 
 
 class Comparison(unittest.TestCase):
+    def test_readme_separates_wins_from_close_results(self):
+        h = hosts()
+        h["nixos"]["results"][1]["ns"] = 29999.9  # ties only after rounding
+        readme = br.report(h, None, VERIFIED, [])[br.README]
+        self.assertIn("fastest in **3 of 4**", readme)
+        self.assertIn("within 10% of the fastest in **4 of 4**", readme)
+        self.assertIn("| nixos CPU | 30.00 µs | - | 30.00 µs | - | 300.00 µs |", readme)
+
     def cells(self, hosts):
         table = br.comparison_table(hosts, VERIFIED)
         rows = {}

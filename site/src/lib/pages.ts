@@ -4,11 +4,11 @@
 import { fromPages } from "./from";
 import { benchmarks } from "./benchmarks";
 import * as landing from "./landing";
-import { blocks, definitions, link, rebase, spans } from "./markdown";
+import { blocks, definitions, link, rebase } from "./markdown";
 import { picker } from "./routes";
 import * as verified from "./verified";
 
-export const origin = "https://rind.kixel.ai";
+export { origin } from "./repo";
 
 export interface Page {
 	// The page's path, without a trailing slash.
@@ -26,28 +26,31 @@ export const twinPath = (page: Page) => (page.path === "/" ? "/index.md" : `${pa
 export const home: Page = {
 	path: "/",
 	title: "rind",
-	answers: `What rind is, the evidence for its claims, how to switch to it, and what to weigh before depending on it.`,
+	answers: `${landing.headline} ${landing.lead} ${landing.result}.`,
 	markdown: () => {
-		// The README's own words, with the definitions of the reference links they use.
-		const quoted = [...landing.claims.flatMap((c) => c.body), ...landing.agent, ...landing.candor];
-		return `${[
+		const quoted = [...landing.proofText, ...landing.candor];
+		return [
 			definitions(quoted, landing.readme),
 			"# rind",
-			`**${landing.headline}**\n${landing.subline}`,
-			...landing.claims.map((c) => `## ${c.icon} ${link(c.title, c.proof)}\n\n${spans(c.body)}`),
+			`**${landing.headline}**\n${landing.lead} ${link(landing.result, "/benchmarks")}.`,
+			`\`\`\`sh\n${landing.command}\n\`\`\``,
+			`## ${landing.proofTitle}`,
+			blocks(landing.proofText),
+			`[Proofs by CPU](/verified) · ${link("Assumptions", landing.ref("trust"))}`,
+			"## Benchmarks",
+			landing.speed,
+			`### ${landing.chartTitle}\n\n${landing.chartNote}`,
+			...landing.timings.map(({ cpu, bars }) => `**${cpu}**\n\n${bars.map((b) => `- ${b.name} ${b.time}`).join("\n")}`),
+			`[All benchmarks](/benchmarks) · ${link("Methodology", landing.ref("method"))}`,
 			`## ${picker.title}`,
 			picker.links.map((l) => `- ${link(l.label, l.href)}`).join("\n"),
-			"## Switch with an agent",
-			blocks(landing.agent),
 			`## ${landing.candorTitle}`,
 			blocks(landing.candor),
-			landing.security.map((l) => `- ${link(l.label, l.href)}`).join("\n"),
+			`${link("Security review", landing.ref("audit"))} · ${link("Report a vulnerability", landing.ref("security"))}`,
 			"## Links",
 			landing.footer.map((l) => `- ${link(l.label, l.href)}`).join("\n"),
-			`Built by ${link(landing.builtBy.label, landing.builtBy.href)}.`,
-		]
-			.filter((b) => b !== "")
-			.join("\n\n")}\n`;
+			`Built by ${link(landing.builtBy.label, landing.builtBy.href)}.\n`,
+		].join("\n\n");
 	},
 };
 

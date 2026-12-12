@@ -263,8 +263,10 @@ export const gapRatio = (g: Gap) =>
 	`${ratio(g.low)}${g.high - g.low >= 0.005 ? ` to ${ratio(g.high)}` : ""} (${g.fastest.join(", ")})`;
 
 export const title = "Benchmarks";
-export const lead = `How long rind and the usual Rust crypto libraries take for the same operations, on ${report.hosts.length} machines and ${tiers.columns.length} CPU tiers of GitHub's runners. Each library runs its native path on each CPU. The fastest time is in bold, every other says how far it trails, and one within ${Math.round((report.slower - 1) * 100)}% of the fastest counts as level with it, in the fastest's colour.`;
-export const standingLine = `rind is the fastest, or within ${Math.round((report.slower - 1) * 100)}% of it, in ${report.standing[0]} of its ${report.standing[1]} timings on the hosts that another library also times.`;
+export const lead = `Compare native implementations on ${report.hosts.length} benchmark machines and ${tiers.columns.length} CPU configurations on GitHub runners. Pick a CPU for individual times. Bold marks the fastest result.`;
+export const fastest = report.hosts.reduce((n, h) => n + Object.values(h.fastest).filter((id) => id === "rind").length, 0);
+export const [close, total] = report.standing;
+export const standingLine = `Rind was fastest in ${fastest} of ${total} comparisons and within ${Math.round((report.slower - 1) * 100)}% of the fastest in ${close} of ${total}.`;
 
 function markdown(): string {
 	const hosts = report.hosts.flatMap((h) => {
