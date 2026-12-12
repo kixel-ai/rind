@@ -65,7 +65,7 @@ on:
       - admin/apple-bytes
       - admin/hol-axioms
       - admin/hol-axioms.ml
-      - admin/hol-axioms-*.ml
+      - admin/hol-axioms-*
       - admin/hol-axioms*.toml
       - admin/test-hol-axioms
       - admin/test-hol-axioms.lean
