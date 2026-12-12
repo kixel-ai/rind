@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 upstream=.tmp/upstream
 
-for name in aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage mlkem-native s2n-bignum; do
+for name in aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage fiat-crypto mlkem-native s2n-bignum; do
     admin/upstream "$name"
 done
 
@@ -47,7 +47,7 @@ for name in hacl-star aws-lc-verification; do
 done
 
 # Deleted first, so a file nothing regenerates shows as deleted.
-find rind/src/low/*/aws_lc rind/src/low/*/boringssl rind/src/low/*/openssl rind/src/low/*/hacl rind/src/low/*/vg rind/src/low/aarch64/mlkem_native rind/src/low/x86_64/chacha20poly1305 rind/src/low/x86_64/aes_gcm_vaes -type f -delete
+find rind/src/low/*/aws_lc rind/src/low/*/boringssl rind/src/low/*/openssl rind/src/low/*/hacl rind/src/low/*/vg rind/src/low/generic/fiat rind/src/low/aarch64/mlkem_native rind/src/low/x86_64/chacha20poly1305 rind/src/low/x86_64/aes_gcm_vaes -type f -delete
 grep -rlxZ '// generated source. do not edit.' rind/src | xargs -0 rm --
 
 admin/import-aws-lc "$upstream/aws-lc"
@@ -62,6 +62,7 @@ admin/aes-gcm-x86/generate
 admin/import-openssl "$upstream/openssl"
 admin/import-hacl "$upstream/hacl-star"
 admin/import-vg "$upstream/verified-garbage"
+admin/import-fiat "$upstream/fiat-crypto"
 admin/import-mlkem-native "$upstream/mlkem-native"
 # Re-encodes the VG routines just imported for AVX-IFMA; the check below then
 # catches a converter or toolchain change that alters them, and a routine it
