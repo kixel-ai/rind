@@ -4,8 +4,8 @@ import RindIsa.Proven
 /-!
 # Cosimulating rind's extension of VG's x86_64 model
 
-Each distinct instruction and branch of the functions rind proves in its
-x86_64 model (`RindIsa/Proven.lean`), as its machine code
+Each distinct instruction and branch of the x86_64 functions and inline
+blocks in `RindIsa/Proven.lean`, as its machine code
 (`Instr.encode`), run in the model from random states and on the CPU from
 the same ones, as `Cosim/X86_64.lean` runs VG's: VG's own instructions
 through its cases, the others through `extCase`. A RIP-relative operand,
@@ -111,8 +111,8 @@ def branchOf (c : Rind.X86_64.Cond) : Gen (Option (Img × Bool)) := do
   let img ← randomImg
   return (Rind.X86_64.eval c img.state).map (img, ·)
 
-/-- The blocks of every function rind proves in its x86_64 model, `n` cases
-each, with the CPU features each needs; or why there are none. -/
+/-- The blocks of every proven x86_64 function and inline block, `n` cases
+each, with the CPU features each needs, or why there are none. -/
 def blocks (n : Nat) : Gen (Except String (List (Block × List String))) := do
   let progs := Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2)
   let (is, cs) := progs.foldl

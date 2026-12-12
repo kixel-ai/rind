@@ -910,10 +910,11 @@ routine.
 x86_64's pointwise product, forward and inverse NTTs, and reduction.
 The taint checks treat all memory as secret. Two completed executions agree
 on branches and addresses given the same argument pointers (and on
-aarch64 the same stack pointer). This requires no separation of the two
-shared inputs. The existing correctness proofs supply the bounds on the
-operands. The BINSEC regions `ct_binsec_mldsa_44`, `_65`, and `_87` exercise
-the Rust wrappers during key generation and signing.
+aarch64 the same stack pointer). This requires neither separation of the
+two shared inputs nor bounds on the operands. The BINSEC regions
+`ct_binsec_mldsa_44`, `_65`, and `_87` exercise the Rust wrappers during key
+generation and signing. On aarch64, [BINSEC stops at `umaxp` in the last
+region](https://github.com/kixel-ai/rind/issues/1606).
 
 `RindIsa/Proven.lean` lists these `asm!` blocks in `provenBlocks`.
 `admin/prove lean` compares their encodings, including the loop branches,
@@ -1223,6 +1224,9 @@ function's Rust path. `rind-asm` lays out its body and closing branch.
 `admin/prove lean` fails unless the function's `.text` holds those words in
 a row and has no relocations, since a relocated word's immediate is zero until
 link time, and `admin/prove vg` cosimulates its instructions and branch condition.
+On both targets, `rind-asm` also prints the bytes of each `provenBlocks` entry.
+The release check matches the whole inline block and the cosimulation
+includes its instructions and branch conditions.
 
 `verified-garbage/RindIsa/X86_64.lean` extends VG's x86_64 model the same
 way: its state is VG's with `lo`, the lowest address the stack may reach, and
