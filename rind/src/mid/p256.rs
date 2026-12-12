@@ -91,14 +91,7 @@ impl VerifyingKey {
 
         // 5. Compute: R = (xR, yR) = u1 G + u2 QU
         //  If R = O, output "invalid" and stop.
-        let point = match slices {
-            Some(table) => JacobianMontPoint::public_sliced_multiply(&u1, &u2, table),
-            None => JacobianMontPoint::public_twin_multiply(
-                &u1,
-                &u2,
-                &self.point.public_odd_multiples(),
-            ),
-        };
+        let point = self.point.public_mul_base_add(&u1, &u2, slices);
 
         if point.public_is_infinity() {
             return Err(Error::BadSignature);
@@ -400,8 +393,7 @@ impl Point {
 
     /// `g * G + p * self` for public scalars, or `None` at infinity.
     pub(crate) fn public_mul_base_add(&self, g: &Scalar, p: &Scalar) -> Option<Self> {
-        let odd_multiples = self.0.public_odd_multiples();
-        let sum = JacobianMontPoint::public_twin_multiply(g, p, &odd_multiples);
+        let sum = self.0.public_mul_base_add(g, p, None);
         (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
     }
 
@@ -593,6 +585,20 @@ impl AffineMontPoint {
     fn negate_y(&mut self) {
         let neg_y = self.y().negate_mod_p();
         self.xy[Self::Y].copy_from_slice(&neg_y.0);
+    }
+
+    /// Return g G + p self. Matching the borrowed table here keeps Aeneas
+    /// from having to join the two borrows in the verifier.
+    fn public_mul_base_add(
+        &self,
+        g: &Scalar,
+        p: &Scalar,
+        slices: Option<&[Self; 16]>,
+    ) -> JacobianMontPoint {
+        match slices {
+            Some(table) => JacobianMontPoint::public_sliced_multiply(g, p, table),
+            None => JacobianMontPoint::public_twin_multiply(g, p, &self.public_odd_multiples()),
+        }
     }
 
     /// P, 3P, ..., 15P: the odd multiples a width-5 NAF digit picks, in

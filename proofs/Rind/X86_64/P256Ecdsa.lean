@@ -1652,7 +1652,7 @@ theorem generator_step (g i c c' : Nat) (d : Int)
   unfold generatorPrefix
   rw [hd, Nat.mul_add, Nat.mul_one, pow_add, pow_add, ← Nat.div_div_eq_div_mul]
   push_cast at h
-  linear_combination (2 : Int)^(rowBits*i) * h
+  linear_combination -(2 : Int)^(rowBits*i) * h
 
 theorem generator_end (g : Nat) (hg : g < 2^256) (carry : Nat) (hc : carry ≤ 1) :
     g / 2 ^ (rowBits * (rowCount - 1)) % 2^rowBits + carry ≤ 2^rowBits / 2 := by
@@ -1763,7 +1763,7 @@ theorem generator_loop_spec (hr : Runs) (g : mid.p256.Scalar) (Q : P256Point) (h
             step as ⟨t, ht, _⟩
             step as ⟨y, _, hy⟩
             have hb' : b = g.val[word.val+1]! := by
-              rw [hb, ← getElem!_pos _ _ (by omega)]; simp only [hidx]
+              rw [hb, getElem!_pos _ _ (by omega)]; simp only [hidx]
             simp only [show word.val+1 < 4 by scalar_tac, ↓reduceIte]
             show (value ||| y).bv.toNat % 2^rowBits = _
             rw [UScalar.bv_or, hvalue, hy, ht, ← hb']
@@ -1786,7 +1786,7 @@ theorem generator_loop_spec (hr : Runs) (g : mid.p256.Scalar) (Q : P256Point) (h
         rw [hwin, UScalar.val_and, hmask, hrad, Nat.and_two_pow_sub_one_eq_mod, hbyte,
           UScalar.cast_val_eq, Nat.mod_mod_of_dvd _ (show 2^rowBits ∣ U8.size by decide),
           hv, hbit, hw, mul_comm it.start.val]
-      have hwb : win.val < 2^rowBits := hv' ▸ Nat.mod_lt _ (by positivity)
+      have hwb : win.val < 2^rowBits := by rw [hv']; exact Nat.mod_lt _ (by positivity)
       step as ⟨d, hd⟩
       step as ⟨half, hhalf⟩
       let neg := decide (d > half)
@@ -1867,7 +1867,8 @@ theorem sliced_multiply_spec (hr : Runs) (g p : mid.p256.Scalar) (Q : P256Point)
     (hd 256 (by decide)) as ⟨r, hr0⟩
   step as ⟨it, hit⟩
   step with columns_spec hr Q hQ table ht ds hd it (by rw [hit]; rfl) (by rw [hit]; decide) r
-    (by rw [hit]; simp only [columns_top ds.val ds.property]; simpa using hr0) as ⟨q, hq⟩
+    (by rw [hit]; change jrep (p256ZPow Q (columns ds.val 64)) r
+        rw [columns_top ds.val ds.property]; simpa using hr0) as ⟨q, hq⟩
   rw [hv] at hq
   exact generator_spec hr g Q hQ _ q hq
 
@@ -2021,7 +2022,8 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingK
       set t : ZMod n256 := (2 ^ 256 : ZMod n256) * (n256RInv : ZMod n256)
       linear_combination (scNat s : ZMod n256)⁻¹ * (scNat r : ZMod n256) * (t + 1) * hR
     apply WP.spec_bind (Pₘ := fun pt => jrep (twin p256G Q (scNat u1) (scNat u2)) pt)
-    · rcases slices with _ | table
+    · unfold mid.p256.AffineMontPoint.public_mul_base_add
+      rcases slices with _ | table
       · simp only
         step with odd_multiples_spec _hr key.point Q hQ hQo hpt as ⟨odd, hodd⟩
         exact twin_multiply_spec _hr u1 u2 Q hQ odd hodd

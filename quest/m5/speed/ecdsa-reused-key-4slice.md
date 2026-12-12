@@ -14,7 +14,9 @@ Decided 2026-12-12 (maintainer, /quest-run): Land P-256, P-384 and P-521 in sepa
 
 Decided 2026-12-12 (maintainer, /quest-run): For each remaining curve, batch-invert once for the four rows of {1, 3, 5, 7} × 2^(kj) Q for j in 0..4. Split a single width-4 NAF at multiples of k, with the top slice covering offsets 0 through k inclusive. Add G's comb tooth t at offset 5t of the shared doubling chain by public indexing into `CURVE_GENERATOR_PRECOMP_COMB`, with no extra doublings. Use the existing complete public addition paths.
 
+Decided 2026-12-12 (maintainer, /quest-run): For P-521 measure the composed path against the specialized loop. Generalize `low::p521_public_twin_multiply` and `low::P521Naf` to position-tagged terms or drop them for the composed path based on those measurements.
+
 1. P-384 (k = 96, 97 columns). Prove construction, lookup and verification over `Rind/NistGroup.lean` and the quote-checked cache model. Rewrite this quest for P-521 when P-384 lands.
-2. P-521 (k = 131). Measure the composed path against the specialized loop. Generalize `low::p521_public_twin_multiply` and `low::P521Naf` to position-tagged terms or drop them for the composed path based on those measurements (maintainer, /quest-run, 2026-12-12). Prove the result over `Rind/P521Group.lean` and `Rind/X86_64/P521Ecdsa.lean` on both targets.
+2. P-521 (k = 131). Prove the result over `Rind/P521Group.lean` and `Rind/X86_64/P521Ecdsa.lean` on both targets.
 
 For each PR, keep every verification ✓ with no new assumptions beyond `Caches`/`Owns`. Run paired, pinned swole trials on nixos, desktop P- and E-cores and mini. Compare `p{384,521}-ecdsa-verify-parsed` against the current path (including VG) and aws-lc-rs. Check the fresh-key fixed and DER rows and TLS handshakes for regressions. Run ctgrind, ct-binsec, Wycheproof and differential tests.
