@@ -1321,11 +1321,10 @@ hol_light_compile() {
 # campaign that loading it runs is one of those it adds by hand. The SHA
 # extensions' instructions run only where the CPU has them.
 #
-# Each campaign runs on one CPU, so each is split into `shards` processes,
-# all run at once: the AArch32 one's cases, with the directed ones in its
-# first shard alone, and the x86 one's rounds. On a 4-CPU GitHub runner the
-# two campaigns took about 16 and 23 minutes one after the other, and their
-# shards about 13 and 17 at once.
+# Each campaign's process is single-threaded, so each campaign is split into
+# `shards` processes, all eight sharing the runner's four CPUs: the AArch32
+# campaign's cases, with the directed ones in its first shard alone, and the
+# x86 campaign's rounds, each process with its own random state.
 cosim() {
     local dir=$out/cosim root=$PWD sha=0 zmm=0 expect=${COSIM_EXPECT_FEATURES:-} cases=1500 shards=4
     local aarch32=thirdparty/s2n-bignum/aarch32/proofs
@@ -1361,57 +1360,82 @@ cosim() {
     armv7-linux-gnueabihf-gcc -O2 -marm -march=armv7-a -ffreestanding -fno-stack-protector \
         -fomit-frame-pointer -nostdlib -static -Wall -Wextra -Werror -Wl,--no-warn-rwx-segments \
         -o "$dir/aarch32-runner" "$aarch32/cosim_runner.c" "$aarch32/cosim_start.S" -lgcc
-    local -a pids=()
-    hol_light_compile "$dir" aarch32 &
-    pids+=($!)
-    hol_light_compile "$dir" cosim &
-    pids+=($!)
-    cosim_wait "${pids[@]}"
-    pids=()
+    hol_light_compile "$dir" aarch32
+    hol_light_compile "$dir" cosim
     local shard
+    cosim_running=()
+    trap cosim_stop EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     for ((shard = 0; shard < shards; shard++)); do
+        # Each shard execs, so its PID is the process `cosim_stop` stops.
         (
             cd "$dir"
-            # The first shards take the cases that do not divide evenly.
-            export S2N_BIGNUM_SEMATEST_CASES=$((cases / shards + (shard < cases % shards)))
-            export RIND_AARCH32_EXECUTOR="qemu-arm -cpu max $root/$dir/aarch32-runner"
             [[ $shard -eq 0 ]] || export RIND_AARCH32_DIRECTED=0
-            start=$SECONDS
-            # A campaign stops early at its time limit, 2400 s, so a shard
-            # that checked fewer cases than it was given fails.
-            ./aarch32.native >"aarch32.$shard.log"
-            grep -qx "Finished AArch32 cosimulation testing: $S2N_BIGNUM_SEMATEST_CASES cases" "aarch32.$shard.log"
-            echo "aarch32 shard $shard took $((SECONDS - start)) s" >>"aarch32.$shard.log"
+            S2N_BIGNUM_SEMATEST_CASES=$(cosim_split "$cases" "$shard") S2N_BIGNUM_SEMATEST_SECONDS=1800 \
+                RIND_AARCH32_EXECUTOR="qemu-arm -cpu max $root/$dir/aarch32-runner" \
+                exec ./aarch32.native >"aarch32.$shard.log"
         ) &
-        pids+=($!)
+        cosim_running[$!]="aarch32 $shard"
+        mkdir -p "$dir/tmp/$shard"
         (
             cd "$dir"
-            mkdir -p "tmp/$shard"
-            start=$SECONDS
             TMPDIR="$root/$dir/tmp/$shard" S2N_BIGNUM_SEMATEST_CASES=1 RIND_COSIM_SHA=$sha \
-                RIND_COSIM_SHARD=$shard/$shards COSIM_EXPECT_FEATURES=$expect \
+                RIND_COSIM_ROUNDS=$(cosim_split 20 "$shard") COSIM_EXPECT_FEATURES=$expect \
                 S2N_BIGNUM_X86_64_EXECUTOR="$root/thirdparty/s2n-bignum/tools/simulate-persistent x86" \
-                ./cosim.native >"x86.$shard.log"
-            echo "x86 shard $shard took $((SECONDS - start)) s" >>"x86.$shard.log"
+                exec ./cosim.native >"x86.$shard.log"
         ) &
-        pids+=($!)
+        cosim_running[$!]="x86 $shard"
     done
-    local status=0
-    cosim_wait "${pids[@]}" || status=$?
+    local pid status failed=() start=$SECONDS
+    while [[ ${#cosim_running[@]} -gt 0 ]]; do
+        status=0
+        wait -n -p pid || status=$?
+        [[ $status -eq 0 ]] || failed+=("${cosim_running[$pid]}")
+        echo "cosim: ${cosim_running[$pid]} exited $status after $((SECONDS - start)) s" >>"$dir/times"
+        unset "cosim_running[$pid]"
+    done
+    # A campaign stops early at its time limit, so a shard that checked fewer
+    # cases than it was given fails.
     for ((shard = 0; shard < shards; shard++)); do
-        grep -v -e '^OK: ' -e '^Stepping to state' -e '^CPU time' "$dir/aarch32.$shard.log" || true
+        grep -qx "Finished AArch32 cosimulation testing: $(cosim_split "$cases" "$shard") cases" \
+            "$dir/aarch32.$shard.log" || failed+=("aarch32 $shard checked too few cases")
     done
-    cat "$dir"/x86.*.log
-    return "$status"
+    trap - EXIT INT TERM
+    cosim_stop
+    if [[ ${#failed[@]} -gt 0 ]]; then
+        echo "admin/prove: cosim failed: ${failed[*]}" >&2
+        return 1
+    fi
 }
 
-# Waits for every one of `pids`, failing if any failed.
-cosim_wait() {
-    local pid status=0
-    for pid; do
-        wait "$pid" || status=1
+# Prints shard `shard`'s share of `total`: the first shards take what does not
+# divide evenly.
+cosim_split() {
+    echo $(($1 / shards + ($2 < $1 % shards)))
+}
+
+# Stops the shards still running, then prints every shard's log, so a run
+# that failed or ran out of time shows each shard's seed and progress.
+declare -A cosim_running=()
+cosim_stop() {
+    local pid
+    for pid in "${!cosim_running[@]}"; do
+        kill -TERM "$pid" 2>/dev/null || true
     done
-    return "$status"
+    for pid in "${!cosim_running[@]}"; do
+        wait "$pid" 2>/dev/null || true
+    done
+    local dir=$out/cosim log
+    for log in "$dir"/aarch32.*.log; do
+        [[ -e $log ]] || continue
+        grep -v -e '^OK: ' -e '^Stepping to state' -e '^CPU time' "$log" || true
+    done
+    for log in "$dir"/x86.*.log; do
+        [[ -e $log ]] || continue
+        cat "$log"
+    done
+    [[ ! -e $dir/times ]] || cat "$dir/times"
 }
 
 # Checks pyca/verified-garbage's (VG's) code for this CPU's target against
