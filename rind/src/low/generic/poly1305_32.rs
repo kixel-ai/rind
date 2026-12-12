@@ -8,8 +8,8 @@
 //! multiplies and adds a 32-bit compiler cannot always narrow.
 //!
 //! The radix and the carry chain are Andrew Moon's poly1305-donna-32 (public
-//! domain or MIT). Lean checks the arithmetic bounds below in
-//! proofs/Rind/Mcu/Poly1305Radix.lean. The streaming proof is incomplete.
+//! domain or MIT). proofs/Rind/Mcu/Poly1305Stream.lean proves the Xtensa
+//! path against RFC 8439, including split products and both block loads.
 //! Tests cover RFC 8439's and aws-lc's vectors, every carry out of the final
 //! reduction, and agreement with HACL*'s verified Poly1305 and Graviola's
 //! 64-bit one over random keys, messages and splits.

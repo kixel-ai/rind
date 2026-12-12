@@ -2,6 +2,7 @@ module
 public import Rind.Mcu.ChaCha20Cipher
 public import Rind.Mcu.HChaCha20
 public import Rind.Mcu.CtEqual
+public import Rind.Mcu.Poly1305Stream
 public import Rind.Slice
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -10,22 +11,12 @@ open Aeneas Aeneas.Std Result rind.spec
 # Portable ChaCha20-Poly1305, RFC 8439 section 2.8
 
 The first call to the cipher supplies the one-time key, the second the
-message. Open authenticates the input, seal the output. The MAC contract
+message. Open authenticates the input, seal the output. The streaming proof
 covers the actual six updates, including empty slices.
 -/
 
 namespace rind.mcu.chacha20poly1305
-open vg (wordBytes length_wordBytes wordBytes_drop_one)
-
-theorem wp_spec_eq_ok {α} (m : Result α) (p : α → Prop) (h : m ⦃ p ⦄) :
-    ∃ a, m = ok a ∧ p a := by
-  induction m using Result.cases with
-  | ret a =>
-    refine ⟨a, rfl, ?_⟩
-    exact (WP.spec_ok a).mp h
-  | vis i k => exact False.elim ((WP.spec_vis i k).mp h)
-  | div => exact False.elim (WP.spec_div.mp h)
-
+open rind.spec.vg (wordBytes length_wordBytes wordBytes_drop_one)
 
 theorem zipWith_xor_zero_left (n : Nat) (xs : List (BitVec 8)) :
     List.zipWith (fun a b => a ^^^ b) (List.replicate n (0 : BitVec 8)) xs = xs.take n := by
@@ -109,17 +100,6 @@ theorem lenLeBytes_spec (len : Usize) :
   rw [UScalar.cast_bv_eq, BitVec.toNat_setWidth, UScalar.bv_toNat, BitVec.toNat_ofNat,
     UScalarTy.U64_numBits_eq]
 
-noncomputable def macRun (key : Std.Array U8 32#usize) (aad padA ct padC lenA lenC : Slice U8) :
-    Result (Std.Array U8 16#usize) := do
-  let p ← low.generic.poly1305_32.Poly1305.new key
-  let p ← low.generic.poly1305_32.Poly1305.add_bytes p aad
-  let p ← low.generic.poly1305_32.Poly1305.add_bytes p padA
-  let p ← low.generic.poly1305_32.Poly1305.add_bytes p ct
-  let p ← low.generic.poly1305_32.Poly1305.add_bytes p padC
-  let p ← low.generic.poly1305_32.Poly1305.add_bytes p lenA
-  let p ← low.generic.poly1305_32.Poly1305.add_bytes p lenC
-  low.generic.poly1305_32.Poly1305.finish p
-
 /-- The right-nested binds the glue leaves are `macRun` with the tag paired
 with the ciphertext it returns. -/
 theorem macRun_ok (key : Std.Array U8 32#usize) (aad padA data padC lenA lenC out : Slice U8) :
@@ -136,20 +116,6 @@ theorem macRun_ok (key : Std.Array U8 32#usize) (aad padA data padC lenA lenC ou
       ok (t, out)) := by
   unfold macRun
   simp only [Aeneas.Std.bind_assoc]
-
-/-- The 26-bit Poly1305 calls compute RFC 8439's MAC when fed the padding and
-length blocks the glue builds. The glue never concatenates that buffer.
-The hypothesis includes successful completion of the translated calls,
-including the debug checks in `block`. -/
-def Poly1305Mac : Prop :=
-  ∀ (key : Std.Array U8 32#usize) (aad padA ct padC lenA lenC : Slice U8),
-    bvs padA.val = chacha20poly1305.pad16 (bvs aad.val) →
-    bvs padC.val = chacha20poly1305.pad16 (bvs ct.val) →
-    bvs lenA.val = (BitVec.ofNat 64 (bvs aad.val).length).toLEBytes →
-    bvs lenC.val = (BitVec.ofNat 64 (bvs ct.val).length).toLEBytes →
-    macRun key aad padA ct padC lenA lenC ⦃ t =>
-      bvs t.val = poly1305.mac (bvs key.val)
-        (chacha20poly1305.macData (bvs aad.val) (bvs ct.val)) ⦄
 
 theorem pad_is_pad16 (s pad : Slice U8)
     (h : bvs pad.val = List.replicate ((16 - s.len.val % 16) % 16) (0 : BitVec 8)) :
@@ -210,9 +176,8 @@ theorem padBytes_spec (len : Usize) :
   rw [Nat.sub_zero]
   exact congrArg (fun n => List.replicate n 0) (Nat.min_eq_left (by omega))
 
-
 set_option maxHeartbeats 2000000 in
-theorem cipher_spec (hpoly : Poly1305Mac)
+theorem cipher_spec
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) («seal» : Bool) :
     low.generic.chacha20poly1305.cipher key nonce aad inout «seal» ⦃ r =>
@@ -324,7 +289,7 @@ theorem cipher_spec (hpoly : Poly1305Mac)
         r.2.length = inout.length ∧
         bvs r.1.val = poly1305.mac (chacha20poly1305.otk (bvs key.val) (bvs nonce.val))
           (chacha20poly1305.macData (bvs aad.val) (bvs r.2.val)) ⦄)
-    apply WP.spec_bind (hpoly (to_slice_mut_back s4) aad padA ct padC lenA lenC hA16 hC16 hAlen hClen)
+    apply WP.spec_bind (rind.mcu.poly.mac_spec (to_slice_mut_back s4) aad padA ct padC lenA lenC hA16 hC16 hAlen hClen)
     intro tag htag
     refine (WP.spec_ok _).2 ⟨hct', hctlen, ?_⟩
     rw [htag, hpk]
@@ -340,20 +305,19 @@ theorem cipher_spec (hpoly : Poly1305Mac)
         bvs r.1.val = poly1305.mac (chacha20poly1305.otk (bvs key.val) (bvs nonce.val))
           (chacha20poly1305.macData (bvs aad.val) (bvs inout.val)) ⦄)
     apply WP.spec_bind
-      (hpoly (to_slice_mut_back s4) aad padA inout padC lenA lenC hA16 hC16i hAlen hCleni)
+      (rind.mcu.poly.mac_spec (to_slice_mut_back s4) aad padA inout padC lenA lenC hA16 hC16i hAlen hCleni)
     intro tag htag
     refine (WP.spec_ok _).2 ⟨hct', hctlen, ?_⟩
     rw [htag, hpk]
 
 /-- `low::generic::chacha20poly1305::seal` is RFC 8439's AEAD encryption. -/
-theorem seal_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (hpoly : Poly1305Mac) :
+theorem seal_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
     low.generic.chacha20poly1305.seal key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
         chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
   unfold low.generic.chacha20poly1305.seal
-  apply WP.spec_mono (cipher_spec hpoly key nonce aad inout true)
+  apply WP.spec_mono (cipher_spec key nonce aad inout true)
   rintro ⟨tag, ct⟩ ⟨hct, hl, htag⟩
   refine ⟨hl, ?_⟩
   simp only [↓reduceIte] at htag
@@ -362,14 +326,13 @@ theorem seal_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) 
 /-- `low::generic::chacha20poly1305::open` is RFC 8439's AEAD decryption, with
 the tag compared in constant time. -/
 theorem open_spec (hheld : low.entry.Entry.assert_held = ok ()) (key : Std.Array U8 32#usize)
-    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hpoly : Poly1305Mac) :
+    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize) :
     low.generic.chacha20poly1305.open key nonce aad inout tag ⦃ r =>
       let out := chacha20poly1305.open (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
       r.2.length = inout.length ∧ r.1 = out.2 ∧ bvs r.2.val = out.1 ⦄ := by
   unfold low.generic.chacha20poly1305.open
-  refine WP.spec_bind (cipher_spec hpoly key nonce aad inout false) ?_
+  refine WP.spec_bind (cipher_spec key nonce aad inout false) ?_
   rintro ⟨a, pt⟩ ⟨hpt, hl, htag⟩
   refine WP.spec_bind (Pₘ := fun s => s = a.to_slice) ((WP.spec_ok _).mpr rfl) ?_
   rintro _ rfl
@@ -400,7 +363,7 @@ theorem check_counter_spec (message : Slice U8) (hfit : message.length < 2^32) :
 /-- `ChaCha20Poly1305::encrypt`: the ciphertext in place and the tag are RFC 8439's. -/
 theorem encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (c : mid.chacha20poly1305.ChaCha20Poly1305)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hpoly : Poly1305Mac) (hfit : inout.length < 2^32) :
+    (hfit : inout.length < 2^32) :
     c.encrypt nonce aad inout tag ⦃ r =>
       r.1 = .Ok () ∧ r.2.1.length = inout.length ∧
         (bvs r.2.1.val, bvs r.2.2.val) =
@@ -411,7 +374,7 @@ theorem encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (c : mid.ch
   apply WP.spec_bind (check_counter_spec inout hfit)
   rintro r rfl
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  apply WP.spec_bind (seal_spec c.key nonce aad inout hpoly)
+  apply WP.spec_bind (seal_spec c.key nonce aad inout)
   rintro ⟨tag', ct⟩ ⟨hl, hv⟩
   simp only [low.ct.public_slice, Array.to_slice_mut, uncurry_apply_pair, Array.from_slice_self, lift, bind_ok]
   exact (WP.spec_ok _).2 ⟨rfl, hl, hv⟩
@@ -421,7 +384,7 @@ is `tag`, leaving the plaintext in place, and otherwise fails, leaving zeros. -/
 theorem decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (c : mid.chacha20poly1305.ChaCha20Poly1305)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hpoly : Poly1305Mac) (hfit : inout.length < 2^32) :
+    (hfit : inout.length < 2^32) :
     c.decrypt nonce aad inout tag ⦃ r =>
       let out := chacha20poly1305.open (bvs c.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
@@ -433,7 +396,7 @@ theorem decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply WP.spec_bind (check_counter_spec inout hfit)
   rintro r rfl
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  apply WP.spec_bind (open_spec hheld c.key nonce aad inout tag hpoly)
+  apply WP.spec_bind (open_spec hheld c.key nonce aad inout tag)
   rintro ⟨valid, pt⟩ ⟨hlen, hv, hpt⟩
   simp only [low.ct.into_public, bind_ok]
   subst hv
@@ -454,7 +417,7 @@ draft-irtf-cfrg-xchacha-03's. -/
 theorem xencrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (k : mid.xchacha20poly1305.XChaCha20Poly1305) (nonce : Std.Array U8 24#usize) (aad inout : Slice U8)
     (tag : Std.Array U8 16#usize)
-    (hpoly : Poly1305Mac) (hfit : inout.length < 2^32) :
+    (hfit : inout.length < 2^32) :
     k.encrypt nonce aad inout tag ⦃ r =>
       r.1 = .Ok () ∧ r.2.1.length = inout.length ∧
         (bvs r.2.1.val, bvs r.2.2.val) =
@@ -467,7 +430,7 @@ theorem xencrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   apply WP.spec_bind (subkey_spec k nonce)
   rintro ⟨sk, sn⟩ hsk
-  apply WP.spec_bind (seal_spec sk sn aad inout hpoly)
+  apply WP.spec_bind (seal_spec sk sn aad inout)
   rintro ⟨tag', ct⟩ ⟨hl, hv⟩
   simp only [low.ct.public_slice, Array.to_slice_mut, uncurry_apply_pair, Array.from_slice_self, lift, bind_ok]
   refine (WP.spec_ok _).2 ⟨rfl, hl, ?_⟩
@@ -480,7 +443,7 @@ otherwise fails, leaving zeros. -/
 theorem xdecrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (k : mid.xchacha20poly1305.XChaCha20Poly1305)
     (nonce : Std.Array U8 24#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hpoly : Poly1305Mac) (hfit : inout.length < 2^32) :
+    (hfit : inout.length < 2^32) :
     k.decrypt nonce aad inout tag ⦃ r =>
       let out := chacha20poly1305.xopen (bvs k.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
@@ -495,7 +458,7 @@ theorem xdecrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply WP.spec_bind (subkey_spec k nonce)
   rintro ⟨sk, sn⟩ hsk
   rw [chacha20poly1305.xopen, ← hsk]
-  apply WP.spec_bind (open_spec hheld sk sn aad inout tag hpoly)
+  apply WP.spec_bind (open_spec hheld sk sn aad inout tag)
   rintro ⟨valid, pt⟩ ⟨hlen, hv, hpt⟩
   simp only [low.ct.into_public, bind_ok]
   subst hv
