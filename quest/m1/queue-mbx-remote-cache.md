@@ -28,3 +28,9 @@ Implementation guidance (two-phase rollout):
 
 - [rind's release checks run in about 20 minutes on our runners](/quest/m1/release-checks-speed.md) - settles shared `public` remote `mbx` cache for `rind`
 - [Measure CI and the thinner merge gate after ci-speed's changes](/quest/m1/ci-speed.md) - measures PR wait times and merge-gate compute
+
+## Waiting
+
+- Maintainer: should Phase 1 (x86_64 `Build` to `backend: remote`) proceed now that the local-mbx write window is [measured](https://github.com/kixel-ai/rind/pull/1746#issuecomment-7648731928)? About a third of post-#1746 builds start from a cold target and write 3-6 GB, and remote hits cut compile time, not that rewrite.
+  - Proceed with Phase 1 (Recommended) - remote hits still cut the compile time of those cold builds, and [queue-cold-targets](/quest/m0/dev-speed/queue-cold-targets.md) fixes the rewrite independently
+  - Wait for [queue-cold-targets](/quest/m0/dev-speed/queue-cold-targets.md) first - isolates the remote cache's effect from the cold-target noise, but delays Phase 1
