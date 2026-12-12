@@ -383,8 +383,7 @@ rind-rustls's error builder for a rustls without `std`, which no test builds.
 
 ## `unsafe`
 
-`unsafe` appears only in `low`, the FIPS build's DRBG handle, rind-aws-lc-rs's
-KEM keys, the Python bindings, rind-openssl, and test code. Every block
+`unsafe` appears only in `low`, rind-aws-lc-rs's KEM keys, the Python bindings, rind-openssl, and test code. Every block
 in `rind` and rind-openssl carries a `SAFETY:` comment, which clippy's
 `undocumented_unsafe_blocks` lint enforces in CI.
 CI's `admin/audit check` fails when `unsafe` (outside comments and literals)
@@ -412,4 +411,4 @@ counts out, since nearly every change to `low` moves them:
 <!-- admin/audit unsafe: end -->
 
 The rest, in each crate's `tests`, the fuzz targets, `admin`, and the
-unpublished ACVP, bench, timing, and cpuid crates, is test code or tooling.
+unpublished bench, timing, and cpuid crates, is test code or tooling.

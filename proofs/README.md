@@ -2971,8 +2971,8 @@ accepts it exactly when it passes the decapsulation input check
 (`Decaps.KeyCheck`, section 7.3), the encapsulation key check on the `ek` it
 holds, and the same modulus check on `dkPKE`, which FIPS 203 does not ask for
 but Wycheproof holds such a key to (`Accepted`); `from_bytes_mitigated_fips`,
-that `DecapKey::from_bytes_mitigated`, the input check alone that the FIPS
-module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does; and
+that `DecapKey::from_bytes_mitigated`, the input check alone that rind's
+ACVP unit tests check, accepts it exactly when `Decaps.KeyCheck` does; and
 `decaps_parsed_fips`, that `decaps_mitigated` of the key either returns is
 FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. `from_bytes_mitigated` checks
 `H(ek)` before sampling the matrix, returning `None` on a bad hash
