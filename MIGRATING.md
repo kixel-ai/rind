@@ -101,6 +101,7 @@ reuses it. `verify` refuses a stored value shorter than the HMAC output with
 | `NONCE_LEN`, `MAX_TAG_LEN`, `algorithm()` on each key | none; the `Algorithm` methods give each length |
 | `AES_128_GCM`, `AES_192_GCM`, `AES_256_GCM`, `CHACHA20_POLY1305` | the same |
 | `AES_128_GCM_SIV`, `AES_256_GCM_SIV` | none; open an issue if needed |
+| none | `Sealer::new(&key, nonce, aad)?`, then `update(piece)?` on each piece of the plaintext in order and `finish()` for the tag, for a message too large to buffer: the output is the one-shot seal's, however the message is split. Nothing opens in pieces, since that would release plaintext before the tag is checked |
 | none | `gcm::Key::new(&cipher::AES_128, key, TagLength::Full)?`, for AES-GCM under an IV of any length, or with a tag cut to one of `TagLength`'s, as WebCrypto takes; its methods are `Key`'s, with an `Iv` for the nonce: `Iv::assume_unique_for_key(iv)?`, which refuses an empty IV |
 | `RandomizedNonceKey::new(&AES_256_GCM, key)`, with 96-bit random nonces | `RandomizedNonceKey::new(&key)`, XChaCha20-Poly1305 with 192-bit random nonces, which never collide in practice |
 | `RandomizedNonceKey::{seal_in_place_append_tag, open_in_place}` | the same, with the nonce a `RandomNonce` |
