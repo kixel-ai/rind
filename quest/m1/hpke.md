@@ -17,4 +17,3 @@ Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ split HPKE out of `protocols
 
 - [No ML-KEM proof of the verified-garbage glue assumes SampleNTT finishes](/quest/m1/tls-pq-proofs/mlkem-halts-glue.md) - removes the remaining `Halts` assumption from ML-KEM-768 VG fallback paths
 - [X-Wing is proven on x86_64 and aarch64 with SHA3 instructions](/quest/m1/xwing-tiers.md) - completes the x86_64 and aarch64+SHA3 X-Wing `✓` rows that HPKE composes over
-- [P-521 ECDH and ECDSA earn their ✓](/quest/m1/p521.md) - completes P-521's strict `✓` for `DHKEM_P521_HKDF_SHA512`
