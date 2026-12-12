@@ -271,7 +271,7 @@ all, through constructors such as `ed25519::KeyPair::from_seed`,
 and X-Wing), `vrf::KeyPair::from_seed`, `hpke::PrivateKey::derive`,
 `agreement::PrivateKey::from_scalar`, and
 `ecdsa::KeyPair::from_scalar_and_public_key`. ML-KEM can also
-encapsulate from 32 caller bytes, with
+encapsulate from 32 fresh random bytes the caller draws, with
 `kem::Message::from_random_bytes(&mut bytes).encapsulate(&key)` in place of
 `EncapsulationKey::encapsulate`'s own draw. The other calls that need
 fresh randomness, such as signing with ECDSA, ML-DSA, or RSA-PSS,
