@@ -9,7 +9,8 @@
 # PR defaults to the open release-plz PR. Each run tests the PR's head on
 # every row its schedule runs, so the result covers every crate and target.
 # `--check`, which `just ci` runs, fails a scheduled workflow that a dispatch
-# would not run whole.
+# would not run whole and exercises the Release workflow's attestation steps
+# with local fixtures.
 set -euo pipefail
 
 usage="usage: sh/release-check.sh --check | [PR]"
@@ -20,10 +21,6 @@ declare -A skipped=(
     # Its gate compares one scheduled night on main with the one before, and
     # skips a dispatched run, which only measures.
     [bench]="measures speed; its gate runs only on main's schedule"
-    # It packages rind-dart against rind from crates.io at the version the
-    # release has yet to publish; dart-release.yml runs it after. build.yml's
-    # dart jobs test rind-dart from source.
-    [dart-libraries]="builds against the crates the release publishes"
     # Scorecard publishes only from the default branch, and scores the
     # repository rather than the release.
     [scorecard]="scores main and the repository's settings, not the release"
@@ -91,6 +88,9 @@ if [[ "${1:-}" == --check ]]; then
             errors=1
         fi
     done <<<"$(scheduled)"
+    if ((errors == 0)); then
+        bash sh/test-release-attestation.sh
+    fi
     exit "$errors"
 fi
 [[ $# -le 1 ]] || {

@@ -20,13 +20,6 @@ git_release_latest = true
 name = "rind-python"
 git_only = true
 
-# rind-openssl, whose libraries .github/workflows/release.yml attaches to the
-# release this creates. It never goes to crates.io, so its versions come from
-# tags.
-[[package]]
-name = "rind-openssl"
-git_only = true
-
 # Corrections to a release's notes live here, on `main`, never as commits on
 # the release PR's branch: release-plz closes and reopens a PR that carries a
 # commit of its own, so each merge to `main` would drop them. Everything below

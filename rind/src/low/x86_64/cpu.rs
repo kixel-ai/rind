@@ -112,7 +112,8 @@ unsafe fn zero_bytes_sse2(ptr: *mut u8, len: usize) {
 #[inline(never)]
 pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
     let (len, a, b) = (a.len().min(b.len()), a.as_ptr(), b.as_ptr());
-    let acc: u32;
+    // The HOL precondition fixes all 64 bits, including on the empty path.
+    let acc: u64;
     // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
     // Its registers are fixed, and it is never inlined, so its proof in
     // `proofs/hol-light/x86_64/ct_compare_bytes.ml` is of one copy.
@@ -132,7 +133,7 @@ pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
             inout("rdi") a => _,
             inout("rsi") b => _,
             inout("rdx") len => _,
-            inout("eax") 0u32 => acc,
+            inout("rax") 0u64 => acc,
             out("ecx") _,
             out("r8d") _,
             options(nostack, readonly),
@@ -195,6 +196,13 @@ impl HaveAvx512ForAesGcm {
         const { assert!(AVX512_AES_GCM & VG_AES_GCM == VG_AES_GCM) };
         HaveAvx512ForVgAesGcm(())
     }
+
+    /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
+    /// PCLMULQDQ path run.
+    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
+        const { assert!(AVX512_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
+        HaveAesHardware(())
+    }
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's AVX-512 AES-GCM runs:
@@ -214,12 +222,22 @@ const VG_AES_GCM: u32 =
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveVaesAvx2ForAesGcm(());
 
+/// What the 256-bit VAES AES-GCM kernel runs: the base, VPCLMULQDQ, and VAES.
+const VAES_AVX2_AES_GCM: u32 = AES_GCM_BASE | VPCLMULQDQ | VAES;
+
 impl HaveVaesAvx2ForAesGcm {
     pub(crate) fn check() -> Option<Self> {
-        match has(AES_GCM_BASE | VPCLMULQDQ | VAES) {
+        match has(VAES_AVX2_AES_GCM) {
             true => Some(Self(())),
             false => None,
         }
+    }
+
+    /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
+    /// PCLMULQDQ path run.
+    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
+        const { assert!(VAES_AVX2_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
+        HaveAesHardware(())
     }
 
     /// Vale's AES-GCM, for short messages, runs here too.
@@ -287,7 +305,7 @@ pub(crate) struct HaveAvx512ForVgMlKem(());
 impl HaveAvx512ForVgMlKem {
     pub(crate) fn check() -> Option<Self> {
         #[cfg(test)]
-        if FORCE_AVX512_FOR_VG_MLKEM.get() {
+        if FORCE_VG_CONTRACTS.get() {
             return Some(Self(()));
         }
         has(AVX | AVX2 | AVX512F | AVX512BW | AVX512VL).then_some(Self(()))
@@ -296,25 +314,28 @@ impl HaveAvx512ForVgMlKem {
 
 #[cfg(test)]
 std::thread_local! {
-    /// Whether [`HaveAvx512ForVgMlKem::check`] passes on this thread whatever
-    /// the CPU has: for `admin/ct-binsec`, which stubs VG's AVX-512 routines
-    /// by their contracts, natively too, so that BINSEC checks the Rust
-    /// around them on a CPU without AVX-512 and with AVX-512 denied. Set
-    /// only by [`force_avx512_for_vg_mlkem`].
-    static FORCE_AVX512_FOR_VG_MLKEM: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// Whether [`HaveAvx512ForVgMlKem::check`] and [`HaveIfmaForVgP256::check`]
+    /// pass on this thread whatever the CPU has: for `admin/ct-binsec`, which
+    /// stubs the VG routines they pick by their contracts (its `CONTRACTS`),
+    /// natively too, so that BINSEC checks the Rust around them on a CPU
+    /// without AVX-512 and with AVX-512 denied. Set only by
+    /// [`force_vg_contracts`].
+    static FORCE_VG_CONTRACTS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
-/// Makes [`HaveAvx512ForVgMlKem::check`] pass on this thread from now on,
-/// in a test `admin/ct-binsec` runs: it sets `RIND_CT_BINSEC` and stubs VG's
-/// AVX-512 routines, so none runs on a CPU without AVX-512 F, BW, and VL.
+/// Makes [`HaveAvx512ForVgMlKem::check`] and [`HaveIfmaForVgP256::check`]
+/// pass on this thread from now on, in a test `admin/ct-binsec` runs: it sets
+/// `RIND_CT_BINSEC` and stubs VG's ML-KEM-768 routines and its IFMA ECDH, so
+/// none runs on a CPU without their features. IFMA ECDSA verification is not
+/// stubbed, so a forcing test verifies nothing.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub(crate) fn force_avx512_for_vg_mlkem() {
+pub(crate) fn force_vg_contracts() {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),
         "only admin/ct-binsec, which stubs VG's AVX-512 routines, may force them"
     );
-    FORCE_AVX512_FOR_VG_MLKEM.set(true);
+    FORCE_VG_CONTRACTS.set(true);
 }
 
 /// Proof that the CPU has what RSA with AVX-512 IFMA runs: AVX-512 F, VL,
@@ -331,11 +352,46 @@ impl HaveAvx512ForRsa {
     }
 
     /// Whether the CPU has AVX-512 FP16 too, as Intel's cores with two
-    /// 512-bit multipliers do and AMD's Zen 4 and 5 do not: VG picks its
-    /// 512-bit CRT for 2048-bit keys by it.
+    /// 512-bit multipliers do and AMD's Zen 4 and 5 do not. VG's own dispatch
+    /// picks its CRT's form for two 512-bit multipliers by it; rind's
+    /// `IfmaCrt::takes_512` does too, at every width, and also by
+    /// [`HaveAvx512ForRsa::is_desktop_zen5`] at 2048 bits.
     pub(crate) fn fp16(self) -> bool {
         has(AVX512FP16)
     }
+
+    /// AMD's family 1Ah model 44h, Zen 5's Granite Ridge die, which Ryzen
+    /// 9000 desktops, Fire Range laptops (such as the Ryzen 9 9955HX), and
+    /// EPYC 4005 share. It lacks AVX-512 FP16 but, on a Ryzen 9 9950X, ran
+    /// VG's CRT form for two 512-bit multipliers faster at 2048 bits. The
+    /// Strix Point and Gorgon Point mobile die (a Ryzen AI 9 HX 470, model
+    /// 24h) ran it about 21% slower, on both its core types, so it and the
+    /// models nobody has timed get `false`, as does a VM that hides the model.
+    pub(crate) fn is_desktop_zen5(self) -> bool {
+        #[cfg(test)]
+        if FORCE_RSA_DESKTOP_ZEN5.get() {
+            return true;
+        }
+        has(DESKTOP_ZEN5)
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// Whether [`HaveAvx512ForRsa::is_desktop_zen5`] holds on this thread
+    /// whatever the CPU's model: for `admin/ct-sde`, as no Intel SDE model
+    /// reports an AMD one. Set only by [`force_rsa_desktop_zen5`].
+    static FORCE_RSA_DESKTOP_ZEN5: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Makes [`HaveAvx512ForRsa::is_desktop_zen5`] hold on this thread from now
+/// on, so that a test takes desktop Zen 5's dispatch on another CPU with
+/// AVX-512 IFMA. Which routine runs changes, but not what the CPU must have,
+/// as each runs on every CPU [`HaveAvx512ForRsa`] is for.
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+pub(crate) fn force_rsa_desktop_zen5() {
+    FORCE_RSA_DESKTOP_ZEN5.set(true);
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's X25519 and Ed25519
@@ -498,9 +554,12 @@ pub(crate) struct HaveAesHardware(());
 
 impl HaveAesHardware {
     pub(crate) fn check() -> Option<Self> {
-        has(AES | PCLMULQDQ | SSSE3 | SSE41).then_some(Self(()))
+        has(AES_HARDWARE).then_some(Self(()))
     }
 }
+
+/// What [`HaveAesHardware`] proves.
+const AES_HARDWARE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41;
 
 /// Proof that the CPU has AVX, which aws-lc's AVX SHA routines use, and the
 /// SSSE3 they also use.
@@ -586,6 +645,10 @@ pub(crate) struct HaveIfmaForVgP256(());
 
 impl HaveIfmaForVgP256 {
     pub(crate) fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
         has(BMI2 | ADX | AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
     }
 }
@@ -637,6 +700,9 @@ const INTEL: u32 = 1 << 30;
 const FAMILY_19H: u32 = 1 << 21;
 /// AMD's family 1Ah (Zen 5), likewise.
 const FAMILY_1AH: u32 = 1 << 23;
+/// AMD's Zen 5 Granite Ridge die (family 1Ah model 44h: Ryzen 9000
+/// desktops, Fire Range laptops, and EPYC 4005), likewise.
+const DESKTOP_ZEN5: u32 = 1 << 26;
 /// Intel's Coffee Lake U0, by CPUID leaf 1's processor signature and vendor.
 const COFFEE_LAKE_U0: u32 = 1 << 25;
 /// What rind's AVX2 kernels use, for [`HaveAvx2`].
@@ -740,6 +806,7 @@ fn detect() -> u32 {
         (INTEL, "intel"),
         (FAMILY_19H, "family19h"),
         (FAMILY_1AH, "family1ah"),
+        (DESKTOP_ZEN5, "desktop_zen5"),
         (COFFEE_LAKE_U0, "coffee_lake_u0"),
     ]
     .into_iter()
@@ -840,6 +907,8 @@ fn decode(r: Registers) -> u32 {
         };
     set(r.amd && family == 0x19, FAMILY_19H);
     set(r.amd && family == 0x1a, FAMILY_1AH);
+    // Family 1Ah, model 44h, at any stepping.
+    set(r.amd && r.eax1 & 0x0fff_0ff0 == 0x00b4_0f40, DESKTOP_ZEN5);
     // Intel lists 06-9e-0a as Coffee Lake U0 in its microcode release notes.
     set(
         r.intel && r.eax1 & 0x0fff_0fff == 0x0009_06ea,
@@ -908,31 +977,6 @@ pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
     }
 }
 
-/// The first CPU feature the FIPS module requires that this CPU lacks.
-///
-/// The module requires what every x86_64 server since Broadwell and Zen has,
-/// so the paths for older CPUs, which no tested CPU runs, need no ACVP run of
-/// their own: the SSE2 and vpaes AES, the integer and SSSE3 GHASH, and
-/// s2n-bignum's `_alt` routines for CPUs without ADX.
-#[cfg(rind_fips)]
-pub(crate) fn missing_cpu_feature() -> Option<&'static str> {
-    [
-        (AES, "aes"),
-        (PCLMULQDQ, "pclmulqdq"),
-        (SSSE3, "ssse3"),
-        (SSE41, "sse4.1"),
-        (POPCNT, "popcnt"),
-        (MOVBE, "movbe"),
-        (AVX, "avx"),
-        (AVX2, "avx2"),
-        (BMI1, "bmi1"),
-        (BMI2, "bmi2"),
-        (ADX, "adx"),
-    ]
-    .into_iter()
-    .find_map(|(bit, name)| (!has(bit)).then_some(name))
-}
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
@@ -988,7 +1032,8 @@ mod tests {
     #[test]
     fn detects_what_std_does() {
         assert_eq!(
-            (decode(registers()) | ENABLED) & !(INTEL | FAMILY_19H | FAMILY_1AH | COFFEE_LAKE_U0),
+            (decode(registers()) | ENABLED)
+                & !(INTEL | FAMILY_19H | FAMILY_1AH | DESKTOP_ZEN5 | COFFEE_LAKE_U0),
             std_detected()
         );
     }
@@ -1137,14 +1182,21 @@ mod tests {
             }),
             INTEL
         );
-        // Zen 5's model 0x44 is family 1Ah.
+        // Zen 5's desktop model 0x44 is family 1Ah.
         assert_eq!(
             decode(Registers {
                 eax1: 0x00b4_0f41,
                 ..zen4
             }),
-            FAMILY_1AH
+            FAMILY_1AH | DESKTOP_ZEN5
         );
+        // Mobile Zen 5's model 0x24, on which RSA-2048 must keep VG's form for
+        // one 512-bit multiplier, its server model 0x02, and 0x40 and 0x54,
+        // next to the desktop's, are family 1Ah alone.
+        for eax1 in [0x00b2_0f40, 0x00b0_0f21, 0x00b4_0f01, 0x00b5_0f41] {
+            let zen5 = Registers { eax1, ..zen4 };
+            assert_eq!(decode(zen5), FAMILY_1AH, "{eax1:#x}");
+        }
         assert_eq!(
             decode(Registers {
                 amd: false,

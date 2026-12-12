@@ -1,10 +1,11 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.MlKem.Funs
 public import Rind.X86_64.Blockwise
 public import Rind.MlKemCoding
 public import Rind.Bytes
+public import Mathlib.Algebra.BigOperators.Fin
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.x86_64.mlkem
 
 namespace rind.x86_64
 

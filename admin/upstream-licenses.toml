@@ -37,7 +37,11 @@ copyright = [
   "Copyright (c) The mldsa-native project authors",
   "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
 ]
-files = ["proofs/hol-light/aarch64/mldsa_pointwise_acc_l[457].ml"]
+files = [
+  "proofs/hol-light/aarch64/mldsa_pointwise_acc_l[457].ml",
+  "proofs/hol-light/aarch64/mldsa_pointwise_acc_lib.ml",
+  "proofs/hol-light/common/mldsa_pointwise_acc.ml",
+]
 
 [[source]]
 # arm/aws_lc/aesv8-armx.s, generated from aesv8-armx.pl.
@@ -85,10 +89,12 @@ copyright = ["Copyright (c) 2014, Google Inc."]
 files = ["proofs/hol-light/armv7/poly1305_arm.ml"]
 
 [[source]]
-# arm/aws_lc/sha256-armv4.s and arm/aws_lc/sha512-armv4.s.
+# arm/aws_lc/sha1-armv4-large.s, arm/aws_lc/sha256-armv4.s, and
+# arm/aws_lc/sha512-armv4.s.
 license = "Apache-2.0"
 copyright = ["Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/hol-light/armv7/sha1_armv4.ml",
   "proofs/hol-light/armv7/sha256_armv4.ml",
   "proofs/hol-light/armv7/sha512_armv4.ml",
 ]
@@ -140,6 +146,7 @@ copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 files = [
   "proofs/hol-light/x86_64/mldsa_pointwise.ml",
   "proofs/hol-light/x86_64/mldsa_pointwise_acc_l[457].ml",
+  "proofs/hol-light/x86_64/mldsa_pointwise_acc_lib.ml",
 ]
 
 [[source]]
@@ -194,7 +201,15 @@ copyright = [
   "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation",
   "Copyright (c) 2022-2023 HACL* Contributors",
 ]
-files = ["proofs/Rind/Vale.lean"]
+# proofs/Rind/X86_64/ValeAesGcm.lean quotes Vale's AES-GCM procedures.
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean"]
+
+[[source]]
+# The SAW and NSym SHA-512 excerpts the docstrings quote from
+# aws-lc-verification, whose NOTICE gives this line.
+license = "Apache-2.0"
+copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
+files = ["proofs/Rind/X86_64/AwsLc.lean", "proofs/Rind/Aarch64/AwsLc.lean"]
 
 [[source]]
 license = "ISC"
@@ -280,6 +295,7 @@ copyright = [
   "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
 ]
 files = [
+  "proofs/verified-garbage/RindIsa/AArch64/MlDsa.lean",
   "rind/src/low/aarch64/mldsa_caddq.rs",
   "rind/src/low/aarch64/mldsa_chknorm.rs",
   "rind/src/low/aarch64/mldsa_decompose_32.rs",
@@ -348,6 +364,7 @@ files = [
   "rind/src/low/x86_64/mlkem_tobytes.rs",
   "rind/src/low/x86_64/mlkem_tomont.rs",
   "rind/src/low/x86_64/mlkem_unpack.rs",
+  "proofs/verified-garbage/RindIsa/X86_64/S2nMlKem.lean",
 ]
 
 [[source]]
@@ -410,6 +427,8 @@ files = [
 license = "Apache-2.0 OR ISC OR MIT"
 copyright = ["Copyright (c) The mlkem-native project authors"]
 files = [
+  "proofs/verified-garbage/RindIsa/AArch64/MlKemCompress.lean",
+  "proofs/verified-garbage/RindIsa/X86_64/MlKemCompress.lean",
   "rind/src/low/generic/mlkem_poly.rs",
   "rind/src/low/x86_64/mlkem_compress.rs",
 ]
@@ -447,6 +466,7 @@ files = ["rind/src/low/x86_64/ghash_ssse3_x86_64.rs"]
 license = "Apache-2.0 OR ISC OR MIT"
 copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/MlDsa.lean",
   "rind/src/low/x86_64/mldsa_caddq.rs",
   "rind/src/low/x86_64/mldsa_chknorm.rs",
   "rind/src/low/x86_64/mldsa_decompose_32.rs",
@@ -493,7 +513,18 @@ copyright = [
   "Copyright (c) 2017-2024 The OpenSSL Project Authors",
   "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
 ]
-files = ["rind/src/low/x86_64/sha3_keccak_f1600.rs"]
+files = [
+  "rind/src/low/x86_64/sha3_keccak_f1600.rs",
+  "proofs/verified-garbage/RindIsa/X86_64/S2nKeccak.lean",
+]
+
+[[source]]
+license = "Apache-2.0 OR ISC OR MIT-0"
+copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
+files = [
+  "rind/src/low/x86_64/sha3_keccak4_f1600_alt.rs",
+  "proofs/verified-garbage/RindIsa/X86_64/S2nKeccak4.lean",
+]
 
 # Imports. The output headers name the exact upstream sources and revisions.
 
@@ -517,6 +548,7 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2020-2022 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/verified-garbage/RindIsa/AArch64/AesGcm8x192.lean",
   "rind/src/low/aarch64/aws_lc/aesv8_gcm_8x_dec_192.*.s",
   "rind/src/low/aarch64/aws_lc/aesv8_gcm_8x_enc_192.*.s",
 ]

@@ -10,8 +10,8 @@ Non-goals: LMS/HSS and XMSS (rind doesn't implement them); armv7 and the other c
 
 Planned with the maintainer on 2026-12-03 (/quest-plan), after NSA advisory PP-26-4956 (2026-12-02, "Immediate Actions to Push Toward Post-Quantum"). The engineering is done:
 
-- Proofs: `benchmarks/verified.toml` gives every `mlkem1024-*` and `mldsa87-*` operation the strict ✓ on x86_64 (AVX2, which the AVX-512 tier also runs) and aarch64, from [kixel-ai/rind#1521](https://github.com/kixel-ai/rind/pull/1521) (ML-DSA) and [kixel-ai/rind#1569](https://github.com/kixel-ai/rind/pull/1569) (ML-KEM-512 and ML-KEM-1024).
-- TLS: rind-rustls offers pure `kx_group::MLKEM1024`, CNSA 2.0's choice. [The `SecP384r1MLKEM1024` hybrid](/quest/m2/adoption/rustls-p384-mlkem1024.md) waits on rustls and doesn't hold the post.
+- Proofs: [kixel-ai/rind#1521](https://github.com/kixel-ai/rind/pull/1521) (ML-DSA) and [kixel-ai/rind#1569](https://github.com/kixel-ai/rind/pull/1569) (ML-KEM-512 and ML-KEM-1024) prove every `mlkem1024-*` and `mldsa87-*` operation on x86_64 (AVX2, which the AVX-512 tier also runs) and aarch64. [kixel-ai/rind#1740](https://github.com/kixel-ai/rind/pull/1740) removed the sampling assumption for ML-KEM-1024. Its key generation and decapsulation earn the strict ✓, as do ML-DSA's operations ([kixel-ai/rind#1741](https://github.com/kixel-ai/rind/pull/1741) and [kixel-ai/rind#1743](https://github.com/kixel-ai/rind/pull/1743)). The saved ML-KEM-1024 encapsulation measurements predate the change to check the modulus before sampling and retain `?`. The post waits for [tls-pq-proofs](/quest/m1/tls-pq-proofs/README.md) to confirm the strict ✓ (maintainer, 2026-12-07, `/quest-plan`; rejected: posting now with the `?` stated).
+- TLS: rind-rustls offers pure `kx_group::MLKEM1024`, CNSA 2.0's choice. [The `SecP384r1MLKEM1024` hybrid](/quest/m4/rustls-p384-mlkem1024.md) waits on rustls and doesn't hold the post.
 - Speed: rind leads aws-lc-rs on every operation of both algorithms on every host measured, below.
 
 ### Numbers
@@ -32,7 +32,7 @@ Measured 2026-12-06 on commit f241384df with `admin/bench-report collect --match
 - `desktop`'s efficiency cores, timed in a pass of their own, show rind ahead of aws-lc-rs on every row too.
 - verified-garbage's ML-DSA-87 keygen beats rind's by about 7% on the two Apple hosts (32.59 against 34.94 µs on `mini`), under the report's 10% gap rule.
 - rind's loaded `PublicKey` caches its expanded matrix, which aws-lc-rs's parsed key doesn't, so "verify (loaded key)" is where rind gains most; "load and verify" times both from the encoded key.
-- `ovh-iad` and `ovh-sea` (Haswell VPSes) were unreachable ("Network is unreachable"), so they have no ML-DSA-87 numbers; their ML-KEM-1024 rows in `BENCHMARKS.md` already show rind ahead (decapsulation 17.33 against 41.94 µs on `ovh-iad`).
+- The report no longer has Haswell hosts. `ovh-iad` and `ovh-sea` left it in [kixel-ai/rind#1480](https://github.com/kixel-ai/rind/pull/1480), and their last ML-KEM-1024 rows (rind 0.3.2, at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656d89bd9ade57720e72802fd6096b8b2bcdc82)) showed rind ahead (decapsulation 17.33 against 41.94 µs on `ovh-iad`).
 
 ### Post stub
 
@@ -53,8 +53,8 @@ Headings and notes only; the maintainer writes the prose.
   - The table above, against aws-lc-rs, libcrux, and OpenSSL.
   - Headline: ML-DSA-87 signing about 2-3× aws-lc-rs, ML-KEM-1024 decapsulation about 2-3×.
 - **What's not proven yet**
-  - Cold tiers: x86_64 without AVX2, armv7, the portable backend.
-  - Trust base: Aeneas's translation, the hand models of the Params impls, the AVX-512 intrinsic models, the termination assumptions (ML-KEM's SampleNTT; ML-DSA's ExpandA, ExpandS, SampleInBall, and signing's rejection loop, the last within κ's 16 bits), upstream HOL Light theorems taken as axioms.
+  - Cold tiers: ML-DSA on x86_64 without AVX2, armv7, and the portable backend (ML-KEM-1024 on x86_64 without AVX2 is covered by the unified `Simd` proof).
+  - Trust base: Aeneas's translation, the hand models of the Params impls and of `ReuseCache`, the AVX-512 intrinsic models, upstream HOL Light theorems taken as axioms. Where a sampling loop never finishes, rind runs forever, as FIPS 203's and FIPS 204's own loops do, with two exceptions: ML-DSA signing stops after its 65535/ℓ attempt limit (above Appendix C's 814) and returns an error, and ML-DSA verification refuses a signature of the wrong length or with an out-of-range `z` before sampling.
 - **Try it**
   - rind-rustls: `kx_group::MLKEM1024`.
   - `rind::ml_dsa::KeyPair<MlDsa87>` for signing; rind-signature for the RustCrypto traits.
@@ -62,8 +62,11 @@ Headings and notes only; the maintainer writes the prose.
 ## Waiting
 
 - Maintainer (action): write and publish the CNSA 2.0 post from the stub and numbers above (no agent drafts its prose), then delete this quest.
-- Maintainer (action): `ovh-iad` and `ovh-sea` were unreachable from `nixos` on 2026-12-06 ("Network is unreachable" on port 22). If the post should cite them, bring them back and run `admin/bench-report collect --match '^(mlkem1024|mldsa87)-' --host ovh-iad --host ovh-sea`; otherwise the five hosts above stand.
+
+## Required
+
+- [TLS 1.3's post-quantum operations earn the strict ✓](/quest/m1/tls-pq-proofs/README.md) - the post claims the strict ✓ these proofs earn
 
 ## Related
 
-- [SecP384r1MLKEM1024 hybrid](/quest/m2/adoption/rustls-p384-mlkem1024.md) - CNSA 2.0's hybrid TLS group, tracked on its own
+- [SecP384r1MLKEM1024 hybrid](/quest/m4/rustls-p384-mlkem1024.md) - CNSA 2.0's hybrid TLS group, tracked on its own

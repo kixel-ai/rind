@@ -74,9 +74,9 @@ them. Builds for `x86_64` macOS are untested.
   [lengths selected by the dispatcher](ALGORITHMS.md#symmetric-cryptography).
   RSA-2048 and 4096 signing and
   the public operation of 2048-, 3072-, and 4096-bit moduli with
-  e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too with `avx512fp16`, as on Intel's
-  since Sapphire Rapids, and aws-lc's dual AVX-512 RSAZ without it, as
-  for the 3969- to 4032-bit keys VG's CRT does not take. On AMD's Zen 5,
+  e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too,
+  and aws-lc's dual AVX-512 RSAZ for the 2945- to 3008-bit and 3969- to
+  4032-bit keys VG's CRT does not take. On AMD's Zen 5,
   AES-GCM seals and opens of 9 KB or more run [verified-garbage]'s AVX-512
   assembly, which is slower on Intel's cores and for shorter messages. With
   `avx512fp16` and `avx512vl`, HMAC-SHA384 and HMAC-SHA512 key setup runs
@@ -106,6 +106,11 @@ them. Builds for `x86_64` macOS are untested.
   [proofs/README.md](proofs/README.md)), which hold for a caller in either
   instruction set, cover every target.
 
+- An RSA public key encodes its PKCS#1 DER on first use, into a `WaitOnce`,
+  on Unix and Windows targets with `std` and compare-and-swap: a use racing
+  another thread's encoding spins until it is done, rind's one wait. On
+  bare-metal targets, ESP-IDF, QNX and the other real-time OSes, it encodes
+  it at load.
 - Builds with `-Z cf-protection=branch` or `-Z branch-protection=bti`, both
   unstable, are unsupported: rind calls aws-lc's x86_64 and aarch64 routines
   through function pointers, and their text, as rind imports it, holds no
@@ -130,7 +135,7 @@ them. Builds for `x86_64` macOS are untested.
   and on `x86_64`,
   where `--cfg rind_portable` forces it. `just ci --all`, nightly, also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
-  module), and every published adapter for both, with rind-rustls's and
+  task), and every published adapter for both, with rind-rustls's and
   rind-ring's tests for each (`wasm`); `CHECK_MODULES='cross wasm' just ci`
   does so over a branch's diff. `wasm32-unknown-unknown` enables `getrandom/wasm_js`
   for JavaScript randomness, as rind-ring's `wasm32_unknown_unknown_js` does
@@ -208,19 +213,20 @@ for `x86_64-unknown-none`. Without an OS:
   nothing, since there are no threads to count guards per: on aarch64 each
   call sets DIT itself where the target enables `+dit`.
 
-[rind-fips](rind-fips/README.md)'s FIPS 140-3 module builds only for glibc
-Linux on `x86_64` and `aarch64`, and runs only the fastest paths there: on
-`x86_64` it requires `aes`, `pclmulqdq`, `ssse3`, `sse4.1`, `popcnt`,
-`movbe`, `avx`, `avx2`, `bmi1`, `bmi2`, and `adx`, as on Broadwell, Zen, and
-later cores, and on `aarch64` the crypto extension. It refuses to load on a
-CPU without them, naming the first missing, so each path it can take gets its
-own ACVP run ([rind-acvp](rind-acvp/README.md)) and no other path is in it.
-
 rind's secret-dependent code divides no secret and does no floating-point
 arithmetic on any architecture, as `admin/ct-vartime` checks, but it multiplies
 secrets, so it runs in constant time only where the integer multiplier does.
 rind has no masked multiply for the cores whose multiplier finishes early for
-some operands, so it is not constant-time on them:
+some operands, so it is not constant-time on them. The one exception built is
+the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`), which
+builds each product from 16-bit halves where build.rs sets `rind_mul16`:
+plain 32-bit `mul`s on `thumbv6m`, which has no `umull`, the same `mul`s with
+bit 31 set on ARMv4T and ARMv5TE (`rind_mul16_top`), which misses every
+early-out row of [XScale] Table 10-6 and the ARM7TDMI's, and shifts and adds
+on 32-bit RISC-V without a multiply instruction (`rind_mul16_soft`), in place
+of `__mulsi3`, whose iterations follow an operand's bits. `admin/ct-vartime`
+scans that code, but those cores run HACL*'s Poly1305 until a board times
+this one faster there, so the cores below keep their exposure:
 
 - `aarch64`: Arm's Cortex-A53 (Raspberry Pi 3 and Zero 2 W), whose 64-bit
   multiply takes a cycle longer when both operands exceed 32 bits, as measured
@@ -249,6 +255,12 @@ some operands, so it is not constant-time on them:
   SpacemiT's X60, guarantees its multiplies' timing ([Zkt]), and SiFive's U54
   and U74 and T-Head's C910 and C920 document a fixed latency.
 - `s390x`: IBM publishes no instruction timing for IBM Z, so rind cannot say.
+- Xtensa: Cadence and Espressif publish no instruction timing for the
+  ESP32-S3's LX7, so rind cannot say whether its `mull` and `muluh` take the
+  same time for every operand. The 26-bit Poly1305 runs there on them, and
+  `admin/esp32s3-poly1305` checks that it calls no multiply or division
+  routine and branches on no secret, as LLVM's add of two `u64`s there
+  would, on its carry.
 - 32-bit `arm` before ARMv7: Intel's XScale (ARMv5TE), whose `mul`, `umull`,
   and `smull` terminate early by the top bits of their second operand
   ([XScale] Table 10-6), and ARMv4T's ARM7TDMI and ARM9TDMI ([BearSSL ctmul]).
@@ -256,6 +268,29 @@ some operands, so it is not constant-time on them:
   the ARM926EJ-S.
 - `x86_64` and 32-bit `x86`: VIA's Nano 2000 series ([BearSSL ctmul]). Intel
   lists `mul` and `imul` as data-independent-time ([Intel DOIT]).
+
+On 32-bit `powerpc`, rind's Curve25519 also branches on secrets whatever the
+core, in compiled code that is not rind's: LLVM compiles curve25519-dalek
+5.1.0's table lookup (`LookupTable::select`, `window.rs`), through subtle
+2.6.1's `u16::ct_eq`, to a compare and branch on the secret window, since the
+target has no conditional move (UPSTREAM.md, "subtle's comparisons branch
+on 32-bit PowerPC"). That lookup runs in every Edwards and
+ristretto255 multiplication, fixed-base and variable-base: Ed25519 key
+derivation and signing, X25519 public-key derivation, and ristretto255's for
+FROST, OPRF and VOPRF, and ECVRF-edwards25519. Its field-element `ct_eq`
+branches the same way inside `sqrt_ratio_i`, which ristretto255's encoding and
+hash-to-group run on secret elements, such as an OPRF's input and output, and
+inside ristretto255's equality, which hash-to-group's identity check runs on
+its secret result.
+Unoptimized builds of curve25519-dalek, wherever armv7 or the portable backend
+runs it, also branch in X25519's ladder, on each scalar bit's test against
+`Option`'s niche, which `opt-level = 3` folds away, as rind's own workspace
+builds it (`Cargo.toml`).
+rind's own portable code compiles without a secret branch on `powerpc`,
+`powerpc64`, `riscv64gc`, and `s390x`, as ctgrind checks under qemu in release
+and debug builds, though only from Rust 1.95 on PowerPC, whose inline assembly
+rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
+which LLVM honors only as a hint.
 
 Intel guarantees the timing of the instructions it lists as data-independent
 ([Intel DOIT]) only on two conditions:

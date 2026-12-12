@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Tests admin/bench-report's rendering on synthetic results, and its lease.
+"""Tests admin/bench-report's rendering on synthetic results, and its host script.
 
 Usage: admin/bench-report-test
 """
 
 import contextlib
 import copy
-import fcntl
 import importlib.machinery
 import importlib.util
 import io
@@ -18,14 +17,21 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 # The script has no .py name to cache bytecode under.
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-loader = importlib.machinery.SourceFileLoader("bench_report", os.path.join(HERE, "bench-report"))
-spec = importlib.util.spec_from_loader("bench_report", loader)
-br = importlib.util.module_from_spec(spec)
-loader.exec_module(br)
+
+
+def load():
+    loader = importlib.machinery.SourceFileLoader("bench_report", os.path.join(HERE, "bench-report"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("bench_report", loader))
+    loader.exec_module(module)
+    return module
+
+
+br = load()
 
 ZEN3 = {"intel": 0, "adx": 1, "aes": 1, "vaes": 1, "avx2": 1, "sha": 1}
 COFFEE_LAKE = {"intel": 1, "adx": 1, "aes": 1, "vaes": 0, "avx2": 1, "sha": 0}
@@ -157,8 +163,8 @@ class Render(unittest.TestCase):
     def test_overview_marks_each_measured_square(self):
         svg = br.overview_svg(hosts(), VERIFIED, "light")
         titles = squares(svg)
-        # nixos: x25519 3 + aes 2; desktop: aes 2; kixtop: x25519 2; ovh-iad
-        # is unmeasured, so it has no squares.
+        # nixos: x25519 3 + aes 2; desktop: aes 2; kixtop: x25519 2.
+        # Unmeasured hosts have no squares.
         self.assertEqual(len(titles), 9)
         self.assertIn("left to right: nixos, desktop, kixtop.", svg)
         # Only the libraries some host timed get a column.
@@ -278,23 +284,11 @@ class Render(unittest.TestCase):
         md = files[br.REPORT]
         self.assertIn("on three machines", md)
         self.assertIn("Not timed on `kixtop`: full handshake, X25519MLKEM768, ", md)
-        self.assertIn("Not measured yet: `fedora`, `mini`, `ovh-iad`, `ovh-sea`.", md)
-        self.assertNotIn("`ovh-iad` |", md)
+        self.assertIn("Not measured yet: `fedora`, `mini`.", md)
+        self.assertNotIn("`fedora` |", md)
         self.assertIn("No weekly results yet.", md)
         self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
         self.assertIn("| X25519 | 30.00 µs ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
-
-    def test_build_cost_names_each_program_binary_size_measures(self):
-        sizes = {
-            "url": "https://github.com/kixel-ai/rind/actions/runs/1",
-            "date": "2026-11-28T12:23:00Z",
-            "commit": "0" * 40,
-            "rustc": "rustc 1.98.1",
-            "target": "x86_64-unknown-linux-gnu",
-            "bytes": {"rind": 893481, "rustls": 3836722},
-        }
-        md = br.report(hosts(), None, VERIFIED, [], sizes)[br.REPORT]
-        self.assertIn("| rind | 893,481 |\n| rustls + rind-rustls | 3,836,722 |", md)
 
     def test_reads_a_benchmark_name_as_its_report_row(self):
         for name, id in [
@@ -315,15 +309,22 @@ class Render(unittest.TestCase):
         out = {
             "samples": [
                 {"commit": "0" * 40, "metrics": {"a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 9.0}}}},
-                {"metrics": {"a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 7.5}}}},
+                {
+                    "metrics": {
+                        "a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 7.5}},
+                        "a.rs::x25519_ecdh::ring": {"own time (x86_64-1)": {"value": 8.5}},
+                    }
+                },
             ],
-            "units": {"time (x86_64-1)": "ns"},
+            "units": {"time (x86_64-1)": "ns", "own time (x86_64-1)": "ns"},
         }
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "out.json")
             with open(path, "w") as f:
                 json.dump(out, f)
-            self.assertEqual(br.swole_times(path), [{"id": "x25519-ecdh/rind", "ns": 7.5}])
+            self.assertEqual(
+                br.swole_times(path), [{"id": "x25519-ecdh/rind", "ns": 7.5}, {"id": "x25519-ecdh/ring", "ns": 8.5}]
+            )
 
     def test_leaves_out_a_library_the_cpu_lacks_features_for(self):
         everyone = hosts()
@@ -371,6 +372,21 @@ class Render(unittest.TestCase):
                     ET.fromstring(content)
 
 
+class Cleanup(unittest.TestCase):
+    def check(self, name):
+        """`render --check` with no results, beside a file `name`."""
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, name), "w").close()
+            with mock.patch.multiple(br, REPORT_DIR=d, DATA_DIR=d, REPORT=os.path.join(d, "BENCHMARKS.md")):
+                br.render(mock.Mock(collection=None, check=True))
+
+    def test_claims_only_the_svgs_it_names(self):
+        with self.assertRaises(SystemExit):
+            self.check("old.svg")
+        # Windows matches a glob's pattern without case, and render deletes what it claims.
+        self.check("baseline.SVG")
+
+
 class Verified(unittest.TestCase):
     def load(self, text):
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
@@ -407,6 +423,7 @@ class Verified(unittest.TestCase):
         for fields in [
             {"library": '"rustls"'},
             {"operations": '["x25519"]'},
+            {"operations": '["X25519-ECDH"]'},
             {"operations": '["aes256-gcm/8B"]'},
             {"arch": '"riscv64"'},
             {"arch": '"armv7"', "cpu": '["neon"]'},
@@ -436,34 +453,124 @@ class Verified(unittest.TestCase):
         ], 1)
         table = br.load_verified()
         for cpu in ["intel", "zen4", "zen5"]:
-            h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {cpu: 1}}}
+            h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {cpu: 1}}}
             for aead in ["chacha20poly1305", "xchacha20poly1305"]:
                 for size, status in [("32B", "partial"), ("1350B", "full"), ("16KB", "full")]:
                     row = f"{aead}/{size}"
                     with self.subTest(cpu=cpu, row=row):
                         self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
-    def test_aarch64_sha512_without_sha3_rests_on_an_assumption(self):
+    def test_intel_mac_uses_the_proofs_for_its_cpu(self):
         table = br.load_verified()
-        for sha3, status in [(1, "full"), (0, "assumed")]:
-            h = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": sha3}}}
+        features = dict.fromkeys(["intel", "ssse3", "sse4.1", "avx", "aes", "pclmulqdq", "movbe"], 1)
+        for avx2 in [0, 1]:
+            cpu = features | dict.fromkeys(["avx2", "bmi1", "bmi2", "popcnt"], avx2) | {"sha": 0, "vaes": 0}
+            h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "macOS", "rind_cpu": {"cpuid": cpu}}
+            for row in ["sha512/16KB", "p256-ecdh", "aes128-gcm-open/32B", "sha256/16KB"]:
+                with self.subTest(avx2=avx2, row=row):
+                    # Without AVX2 or SHA-NI, SHA-256 still runs an unproven block function.
+                    status = "partial" if not avx2 and row == "sha256/16KB" else "full"
+                    entry = br.proof_for(table, "rind", row, h)
+                    self.assertIsNotNone(entry)
+                    self.assertEqual(br.status_of(entry), status)
+
+    def test_aarch64_sha512_with_and_without_sha3_is_full(self):
+        table = br.load_verified()
+        for sha3, status in [(1, "full"), (0, "full")]:
+            h = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": sha3}}}
             for row in ["sha512/16KB", "hmac-sha512/1350B", "ed25519-sign", "vrf-edwards25519-verify", "oprf-ristretto255-blind"]:
                 with self.subTest(sha3=sha3, row=row):
                     self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
-    def test_unproven_avx2_ed25519_verification_has_no_tick(self):
-        adx = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "adx"], 1) | {"avx512ifma": 0, "avxifma": 0}
+    def test_avx2_port_earns_its_tick_only_when_measured_since_its_proof(self):
+        avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1) | {"avx512ifma": 0, "avxifma": 0}
+        verify = ["ed25519-verify", "vrf-edwards25519-verify"]
+        oprf = ["oprf-ristretto255-evaluate"]
+        # kixel-ai/rind#1583, which landed the port's proven form, and its parent.
+        proven = "8eda2eee025a0c9c404a486a305ddb023ea20c61"
         table = br.load_verified()
-        for cpu, earns in [
-            ({"zen3": 0}, True),
-            ({"zen3": 1}, False),
-            ({"intel": 1}, True),
-            ({"intel": 1, "coffee_lake_u0": 0}, True),
-            ({"intel": 1, "coffee_lake_u0": 1}, False),
+        # Which rows earn the ✓ at any commit, and which only from the proof on;
+        # off the port, the OPRF multiplies on its unproven constant-time AVX2 port.
+        for cpu, always, since in [
+            ({"adx": 1, "zen3": 0}, verify + oprf, []),
+            ({"adx": 1, "intel": 1}, verify + oprf, []),
+            ({"adx": 1, "intel": 1, "coffee_lake_u0": 0}, verify + oprf, []),
+            ({"adx": 0}, [], verify),
+            ({"adx": 1, "zen3": 1}, [], verify),
+            ({"adx": 1, "intel": 1, "coffee_lake_u0": 1}, [], verify + oprf),
         ]:
-            with self.subTest(cpu=cpu):
-                h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": adx | cpu}}
-                self.assertEqual(br.proof_for(table, "rind", "ed25519-verify", h) is not None, earns)
+            for commit, earning in [(f"{proven}^", always), (proven, always + since), ("HEAD", always + since)]:
+                h = {"main": commit, "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": avx2 | cpu}}
+                for row in verify + oprf:
+                    with self.subTest(cpu=cpu, commit=commit, row=row):
+                        e = br.proof_for(table, "rind", row, h)
+                        self.assertEqual(e is not None and br.status_of(e) == "full", row in earning)
+
+    def test_rsa2048_proofs_follow_the_timed_loader_and_sha_route(self):
+        table = br.load_verified()
+        adx = {"bmi2": 1, "adx": 1}
+        sha = adx | {"sha": 1, "ssse3": 1, "sse4.1": 1}
+        avx2 = adx | {"sha": 0, "avx": 1, "avx2": 1, "bmi1": 1, "popcnt": 1, "ssse3": 1}
+
+        def full(row, cpu, main="HEAD", os="Linux"):
+            host = {"cpu": {"arch": "x86_64"}, "os": os, "rind_cpu": {"cpuid": cpu}, "main": main}
+            entry = br.proof_for(table, "rind", f"rsa2048-{row}", host)
+            return entry is not None and br.status_of(entry) == "full"
+
+        self.assertTrue(full("load-pkcs8", adx))
+        self.assertFalse(full("load-pkcs8", {"bmi2": 1}))
+        for op, since in [
+            ("verify", "871353c8f83b7d64ff0921f83751d12b990396ce"),
+            ("sign", "1d639fb01bbf24b258b454cdd01880e04025115e"),
+        ]:
+            pkcs1, pss = f"pkcs1-sha256-{op}", f"pss-sha256-{op}"
+            for row, cpu in [(pkcs1, adx), (pss, sha), (pss, avx2)]:
+                with self.subTest(row=row, cpu=cpu):
+                    self.assertFalse(full(row, cpu, since + "^"))
+                    self.assertTrue(full(row, cpu, since))
+                    self.assertFalse(full(row, cpu | {"bmi2": 0}))
+            self.assertFalse(full(pss, adx))
+            self.assertTrue(full(pss, avx2, os="macOS"))
+
+    def test_p521_earns_its_tick_only_when_measured_since_its_proof(self):
+        # The proven comb and twin multiplication first ran in kixel-ai/rind#1551.
+        proven = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"
+        table = br.load_verified()
+        for arch in ["x86_64", "aarch64"]:
+            for commit, mark in [(f"{proven}^", None), (proven, "✓"), ("HEAD", "✓")]:
+                h = {"main": commit, "cpu": {"arch": arch}, "os": "Linux"}
+                for row in ["p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]:
+                    with self.subTest(arch=arch, commit=commit, row=row):
+                        proof = br.proof_for(table, "rind", row, h)
+                        self.assertEqual(br.mark_of(proof) if proof else None, mark)
+
+    def test_dates_a_result_by_its_main_commit_alone(self):
+        # The timed commit, once its refresh branch is deleted, is in no
+        # checkout, so neither it nor its absence may change a mark.
+        proven = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"
+        table = br.load_verified()
+        gone = "f" * 40
+        for main, mark in [(f"{proven}^", None), (proven, "✓")]:
+            h = {"commit": gone, "main": main, "cpu": {"arch": "x86_64"}, "os": "Linux"}
+            with self.subTest(main=main):
+                proof = br.proof_for(table, "rind", "p521-ecdh", h)
+                self.assertEqual(br.mark_of(proof) if proof else None, mark)
+        # A main this checkout lacks, or none, fails rather than drop the mark.
+        for h in [{"commit": proven}, {"commit": proven, "main": gone}]:
+            with self.subTest(h=h), self.assertRaises(SystemExit):
+                br.proof_for(table, "rind", "p521-ecdh", h | {"cpu": {"arch": "x86_64"}, "os": "Linux"})
+
+    def test_checked_in_hosts_name_their_main_commit(self):
+        for name, h in br.load_hosts(br.DATA_DIR).items():
+            with self.subTest(host=name):
+                self.assertTrue(br._git_commit(h["main"]))
+                self.assertTrue(br._is_ancestor(h["main"], "HEAD"))
+
+    def test_import_records_the_main_commit_after_the_timed_one(self):
+        proven = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"
+        h = br.with_main({"host": "nixos", "commit": proven, "main": "stale", "status": "ok"})
+        self.assertEqual(list(h), ["host", "commit", "main", "status"])
+        self.assertEqual(h["main"], proven)
 
 
 class Gaps(unittest.TestCase):
@@ -515,7 +622,7 @@ class Gaps(unittest.TestCase):
             gaps = self.load(self.X25519, self.SHA256, {**self.GCM, "on": on})
             self.assertIn("| AES-256-GCM seal, 16 KB | `desktop` E-cores | 1.20× (aws-lc-rs) | r |", "\n".join(br.gap_table(gaps)))
         # A core type with no gap is no gap, so its entry is refused, and so is a gap with no entry.
-        for on in ['["desktop P-cores"]', '["ovh-iad E-cores"]', '["kixtop E-cores"]']:
+        for on in ['["desktop P-cores"]', '["unlisted E-cores"]', '["kixtop E-cores"]']:
             with self.subTest(on=on), self.assertRaises(SystemExit):
                 self.load(self.X25519, self.SHA256, {**self.GCM, "on": on})
         with self.assertRaises(SystemExit):
@@ -557,7 +664,7 @@ class Gaps(unittest.TestCase):
         gaps = self.load(self.X25519, self.SHA256)
         self.assertEqual([round(r, 2) for _, c in gaps for r, _ in c.values()], [1.5, 1.25])
         table = "\n".join(br.gap_table(gaps))
-        self.assertIn("| X25519 | `nixos` | 1.50× (ring) | [m3: deferred](quest/m3/README.md) |", table)
+        self.assertIn("| X25519 | `nixos` | 1.50× (ring) | [m3: cold-tier proofs and retiring HOL Light](quest/m3/README.md) |", table)
         self.assertIn("| `sha256/*/64B` | x86_64 tier | 1.25× (ring) | r |", table)
         # A reason's pipe stays inside its cell.
         piped = self.load(self.X25519, {**self.SHA256, "reason": '"- a | b"'})
@@ -658,14 +765,15 @@ class Gaps(unittest.TestCase):
             br.load_gaps(br.load_hosts(br.DATA_DIR), json.load(f))
 
 
+@unittest.skipIf(sys.platform == "win32", "collection needs Unix")
 class HostScript(unittest.TestCase):
     def run_script(self, cmd):
-        """The host script's exit status and output on the host "vps" here."""
+        """The host script's exit status and output, run here."""
         archive = io.BytesIO()
         with tarfile.open(fileobj=archive, mode="w") as tar:
             tar.addfile(tarfile.TarInfo("file"), io.BytesIO())
         ran = subprocess.run(
-            ["sh", "-c", br.host_script("vps", self.work, cmd)], input=archive.getvalue(), capture_output=True
+            ["sh", "-c", br.host_script(self.work, cmd)], input=archive.getvalue(), capture_output=True
         )
         return ran.returncode, ran.stdout
 
@@ -673,30 +781,39 @@ class HostScript(unittest.TestCase):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.work = os.path.join(d.name, "work")
-        self.lock = os.path.join(d.name, "lock")
-        self.addCleanup(setattr, br, "HOSTS", br.HOSTS)
 
     def test_removes_its_copy_and_keeps_the_rest(self):
-        br.HOSTS = {"vps": {"jobs": 1}}
         os.makedirs(os.path.join(self.work, "target"))
         self.assertEqual(self.run_script("echo $(ls) > result.json"), (0, b"file\n"))
         self.assertEqual(os.listdir(self.work), ["target"])
 
-    def test_holds_the_lease_through_the_run_and_its_cleanup(self):
-        br.HOSTS = {"vps": {"jobs": 1, "lease": self.lock}}
-        # Another run's lease: its work stays.
-        os.makedirs(os.path.join(self.work, "target"))
-        with open(self.lock, "w") as held:
-            fcntl.flock(held, fcntl.LOCK_EX)
-            self.assertEqual(self.run_script("true"), (br.LEASE_HELD, b""))
-        self.assertTrue(os.path.isdir(os.path.join(self.work, "target")))
-        # Ours: the run sees the lease held and its copy, and nothing is left
-        # once it lets go.
-        status, out = self.run_script(f"flock -n {self.lock} true; echo $? $(ls) > result.json")
-        self.assertEqual((status, out), (0, b"1 file\n"))
-        self.assertFalse(os.path.exists(self.work))
-        with open(self.lock) as other:
-            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+class Platform(unittest.TestCase):
+    def test_loads_without_the_unix_only_modules(self):
+        with mock.patch.dict(sys.modules, {"fcntl": None, "resource": None}):
+            load()
+
+    def test_refuses_to_collect_on_windows(self):
+        host_args = ["--host", "nixos", "--commit", "0", "--jobs", "1", "--target-dir", "t", "--out", "o"]
+        for command in [["collect", "--host", "nixos"], ["run", *host_args], ["demote"]]:
+            with (
+                self.subTest(command=command[0]),
+                # So that no test run ever collects.
+                mock.patch.multiple(br, collect=mock.DEFAULT, run=mock.DEFAULT, demote=mock.DEFAULT),
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch.object(sys, "argv", ["bench-report", *command]),
+                self.assertRaises(SystemExit) as refused,
+            ):
+                br.main()
+            self.assertEqual(
+                refused.exception.code,
+                f"bench-report: {command[0]} times the benchmarks, which needs Linux or macOS, not win32",
+            )
+
+    def test_names_a_file_alike_on_every_host(self):
+        self.assertEqual(br.shown_path(br.VERIFIED), "benchmarks/verified.toml")
+        outside = os.path.join(os.path.dirname(br.ROOT), "gaps.toml")
+        self.assertEqual(br.shown_path(outside), outside)
 
 
 class Reserve(unittest.TestCase):
@@ -727,6 +844,24 @@ class Reserve(unittest.TestCase):
     def test_refuses_too_few_cores(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             br.reserved_cpus([0, 1], self.smt(1))
+
+    @unittest.skipIf(sys.platform == "win32", "collection needs Unix")
+    def test_holds_the_lock_until_its_file_closes(self):
+        import fcntl
+
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, HOME=home):
+            lock = br.reserve_lock()
+            with open(os.path.join(home, br.REMOTE_DIR, "reserve.lock")) as other:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock.close()
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    @unittest.skipIf(sys.platform == "win32", "collection needs Unix")
+    def test_counts_its_childrens_cpu_time(self):
+        before = br.children_seconds()
+        subprocess.run([sys.executable, "-c", "pass"], check=True)
+        self.assertGreater(br.children_seconds(), before)
 
 
 class Demote(unittest.TestCase):
