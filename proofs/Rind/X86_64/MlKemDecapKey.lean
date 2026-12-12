@@ -134,10 +134,12 @@ theorem decode_vec (ps : ParameterSet) (B : List U8) (hB : B.length = 384 * k ps
   apply toVec_congr
   rw [hb]
 
-/-- `DecapKey::reduced` of `384 k` bytes is FIPS 203's modulus check of them. -/
+/-- `DecapKey::reduced` of `384 k` bytes is FIPS 203's modulus check of them,
+as a word, 1 or 0. -/
 theorem reduced_spec (hv : Simd) (ps : ParameterSet) {X : Type} (P : Params ps X) (hP : IsSet ps P)
     (h : low.entry.Entry.assert_held = ok ()) (bytes : Slice U8) (hl : bytes.length = 384 * k ps) :
-    mid.mlkem.DecapKey.reduced P bytes ⦃ b => b = true ↔ Reduced ps (toVec _ bytes.val hl) ⦄ := by
+    mid.mlkem.DecapKey.reduced P bytes ⦃ b =>
+      b.val ≤ 1 ∧ (b.val = 1 ↔ Reduced ps (toVec _ bytes.val hl)) ⦄ := by
   have hkU := kU_val ps
   have hk := k_bounds ps
   unfold mid.mlkem.DecapKey.reduced
@@ -157,7 +159,7 @@ theorem reduced_spec (hv : Simd) (ps : ParameterSet) {X : Type} (P : Params ps X
   intro enc henc
   step as ⟨s4, hs4⟩
   step with as_flattened_spec s4 (by rw [array_length s4 enc hs4, hkU]; scalar_tac) as ⟨s5, hs5⟩
-  apply WP.spec_mono (ct_equal_spec h s5 bytes)
+  apply WP.spec_mono (ct_equal_word_spec h s5 bytes)
   intro b hb
   have hdec : ∀ j < (k ps : ℕ), decode12 ((back (fback s3)).val[j]!) =
       (PolyVector.ByteDecode (k := k ps) 12 (toVec _ bytes.val hl))[j]! := by
@@ -168,7 +170,10 @@ theorem reduced_spec (hv : Simd) (ps : ParameterSet) {X : Type} (P : Params ps X
     rw [hs5, hs4]
     exact bv_flat (k ps) enc.val (by rw [enc.property, hkU]) _
       (fun j hj => by rw [henc j (by rw [hkU]; exact hj), hdec j hj])
-  rw [hb, decide_eq_true_iff, reduced_iff, toVec_toList, ← hencb, bv_inj]
+  have hiff : s5.val = bytes.val ↔ Reduced ps (toVec _ bytes.val hl) := by
+    rw [reduced_iff, toVec_toList, ← hencb, bv_inj]
+  rw [hb, ← hiff]
+  by_cases hc : s5.val = bytes.val <;> simp [hc]
 
 /-! ## `DecapKey::decode` -/
 
@@ -558,37 +563,43 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
     have hpv : toVec _ dk_pke.val hpl = slice (toVec _ dk.val hdl) 0 (384 * k ps) := by
       rw [slice_toVec]
       exact toVec_congr _ _ _ _ _ (by rw [h1v, hs, hi1v]; simp [sub])
-    step with reduced_spec hv ps P hP h.2.1 t_hat htl as ⟨b, hb⟩
+    step with reduced_spec hv ps P hP h.2.1 t_hat htl as ⟨b, hbl, hb⟩
     rw [htv, ← keyCheck_reduced] at hb
+    step with reduced_spec hv ps P hP h.2.1 dk_pke hpl as ⟨b1, hb1l, hb1⟩
+    rw [hpv] at hb1
+    simp only [lift, bind_ok]
+    -- Both verdicts are 0 or 1, so their AND is 1 exactly when both are.
+    have hand : (b &&& b1) = 1#u64 ↔ b.val = 1 ∧ b1.val = 1 := by
+      have hv : (b &&& b1).val = 1 ↔ b.val = 1 ∧ b1.val = 1 := by
+        rw [UScalar.val_and]
+        rcases (show b.val = 0 ∨ b.val = 1 by omega) with h0 | h0 <;>
+          rcases (show b1.val = 0 ∨ b1.val = 1 by omega) with h1 | h1 <;> simp [h0, h1]
+      rw [← hv]
+      constructor
+      · intro he; rw [he]; rfl
+      · intro he; exact UScalar.eq_of_val_eq (by simp [he])
     split
-    · rename_i hbt
-      step with reduced_spec hv ps P hP h.2.1 dk_pke hpl as ⟨b1, hb1⟩
-      rw [hpv] at hb1
-      split
-      · rename_i hb1t
-        step with (from_bytes_mitigated_fips hv h ps h8x P hP dk).1
-          (fun hkc => hH ⟨hkc, hb.mp hbt, hb1.mp hb1t⟩) as ⟨o, ho⟩
-        cases o with
-        | none =>
-          simp only at ho ⊢
-          unfold error.Error.Insts.CoreConvertFromKeyFormatError.from
-          simp only [bind_ok, WP.spec_ok]
-          rintro ⟨hk, -, -⟩
-          rw [ho] at hk
-          exact Bool.false_ne_true hk
-        | some key =>
-          simp only [WP.spec_ok] at ho ⊢
-          exact ⟨⟨ho.1, hb.mp hbt, hb1.mp hb1t⟩, ho.2.1, ho.2.2⟩
-      · rename_i hb1f
-        unfold error.Error.Insts.CoreConvertFromKeyFormatError.from
-        simp only [bind_ok, WP.spec_ok]
-        rintro ⟨-, -, hr⟩
-        exact hb1f (hb1.mpr hr)
-    · rename_i hbf
+    · rename_i hne
+      have hne' : ¬ (b &&& b1) = 1#u64 := by simpa using hne
       unfold error.Error.Insts.CoreConvertFromKeyFormatError.from
       simp only [bind_ok, WP.spec_ok]
-      rintro ⟨-, he, -⟩
-      exact hbf (hb.mpr he)
+      rintro ⟨-, he, hr⟩
+      exact hne' (hand.mpr ⟨hb.mpr he, hb1.mpr hr⟩)
+    · rename_i heq
+      obtain ⟨hbt, hb1t⟩ := hand.mp (UScalar.eq_of_val_eq (by simpa using heq))
+      step with (from_bytes_mitigated_fips hv h ps h8x P hP dk).1
+        (fun hkc => hH ⟨hkc, hb.mp hbt, hb1.mp hb1t⟩) as ⟨o, ho⟩
+      cases o with
+      | none =>
+        simp only at ho ⊢
+        unfold error.Error.Insts.CoreConvertFromKeyFormatError.from
+        simp only [bind_ok, WP.spec_ok]
+        rintro ⟨hk, -, -⟩
+        rw [ho] at hk
+        exact Bool.false_ne_true hk
+      | some key =>
+        simp only [WP.spec_ok] at ho ⊢
+        exact ⟨⟨ho.1, hb.mp hbt, hb1.mp hb1t⟩, ho.2.1, ho.2.2⟩
   · intro hacc hn
     unfold mid.mlkem.DecapKey.parse_mitigated
     simp only [hP.dk.as_ref, hP.K, bind_ok]
@@ -609,15 +620,19 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
     have hpv : toVec _ dk_pke.val hpl = slice (toVec _ dk.val hdl) 0 (384 * k ps) := by
       rw [slice_toVec]
       exact toVec_congr _ _ _ _ _ (by rw [h1v, hs, hi1v]; simp [sub])
-    step with reduced_spec hv ps P hP h.2.1 t_hat htl as ⟨b, hb⟩
+    step with reduced_spec hv ps P hP h.2.1 t_hat htl as ⟨b, hbl, hb⟩
     rw [htv, ← keyCheck_reduced] at hb
-    have hbt : b = true := hb.mpr hacc.2.1
-    simp only [hbt, ↓reduceIte]
-    step with reduced_spec hv ps P hP h.2.1 dk_pke hpl as ⟨b1, hb1⟩
+    step with reduced_spec hv ps P hP h.2.1 dk_pke hpl as ⟨b1, hb1l, hb1⟩
     rw [hpv] at hb1
-    have hb1t : b1 = true := hb1.mpr hacc.2.2
-    simp only [hb1t, ↓reduceIte]
-    exact WP.dspec_bind ((from_bytes_mitigated_fips hv h ps h8x P hP dk).2 hacc.1 hn) (fun _ h => h.elim)
+    simp only [lift, bind_ok]
+    have hbt : b.val = 1 := hb.mpr hacc.2.1
+    have hb1t : b1.val = 1 := hb1.mpr hacc.2.2
+    have hand : (b &&& b1) = 1#u64 :=
+      UScalar.eq_of_val_eq (by rw [UScalar.val_and, hbt, hb1t]; rfl)
+    split
+    · rename_i hne
+      exact absurd hand (by simpa using hne)
+    · exact WP.dspec_bind ((from_bytes_mitigated_fips hv h ps h8x P hP dk).2 hacc.1 hn) (fun _ h => h.elim)
 
 /-! ## pyca/verified-garbage's key pair -/
 
