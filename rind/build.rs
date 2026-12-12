@@ -45,6 +45,10 @@
 //! until rind builds without atomic compare-and-swap
 //! (https://github.com/kixel-ai/rind/issues/1578).
 //!
+//! `rind_poly1305_split` selects Xtensa's split sums and aligned loads.
+//! Charon cannot target Xtensa, so `admin/prove` forces the same selection
+//! on its little-endian 32-bit portable build.
+//!
 //! Where that Poly1305's 32x32->64-bit multiply ends early, is missing, or is
 //! a library call, it sets `rind_mul16`, so each limb product is built from
 //! 16-bit halves (`low::generic::mul16`): on `thumbv6m`, which has no
@@ -84,6 +88,7 @@ fn main() {
     println!("cargo::rustc-check-cfg=cfg(rind_lazy_der)");
     println!("cargo::rustc-check-cfg=cfg(rind_sha256_iram)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_32)");
+    println!("cargo::rustc-check-cfg=cfg(rind_poly1305_split)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16_top)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16_soft)");
@@ -150,6 +155,10 @@ fn main() {
     let timed = target.starts_with("xtensa-esp32s3-");
     if backend == "portable" && !forced_poly1305_32 && (timed || limb32_forced) {
         println!("cargo::rustc-cfg=rind_poly1305_32");
+    }
+
+    if arch == "xtensa" {
+        println!("cargo::rustc-cfg=rind_poly1305_split");
     }
 
     let half = poly1305_half(&arch, &target, &os, &enabled);

@@ -2,6 +2,7 @@ module
 public import Aeneas
 public import Rind.Mcu.Types
 public import Rind.Mcu.Compare
+public import Rind.Mcu.Poly1305Model
 public import Rind.Mcu.Sha256IramModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -28,6 +29,10 @@ opaque low.entry.Entry.new_secret : Result low.entry.Entry
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
 opaque low.entry.Entry.assert_held : Result Unit
+
+/-- The wipe in Poly1305's drop. Aeneas ignores drops. -/
+opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
+  T → Result T
 
 /-! AES, which no proof covers on this backend. -/
 

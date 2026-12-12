@@ -223,7 +223,9 @@ with portable Rust in place of the assembly armv7 runs regardless.
   `u64`s, which a 32-bit core multiplies and adds in pieces: on an ESP32-S3,
   steelhead99x measured ChaCha20-Poly1305 seal at 0.63 to 0.71 of HACL*'s
   time, open at 0.65 to 0.73, and XChaCha20-Poly1305 seal at 0.64 to 0.78,
-  from 32 B to 16 KB. Nothing proves it; its tests check it against HACL*'s and Graviola's.
+  from 32 B to 16 KB. [Lean](proofs/README.md#32-bit-microcontrollers)
+  covers the radix-26 arithmetic. The streaming proof is incomplete.
+  Tests compare it with HACL*'s and Graviola's.
   Other 32-bit cores switch only once a board times it faster there.
   SHA-3's, ML-KEM's, and
   ML-DSA's Keccak-f is rind's, s2n-bignum's Keccak spec in Rust, which
