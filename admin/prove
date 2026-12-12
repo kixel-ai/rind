@@ -1326,8 +1326,13 @@ hol_light_compile() {
 # s2n-bignum's own instructions is empty, so the one case of s2n-bignum's own
 # campaign that loading it runs is one of those it adds by hand. The SHA
 # extensions' instructions run only where the CPU has them.
+#
+# Each campaign's process is single-threaded, so each campaign is split into
+# `shards` processes, all eight sharing the runner's four CPUs: the AArch32
+# campaign's cases, with the directed ones in its first shard alone, and the
+# x86 campaign's rounds, each process with its own random state.
 cosim() {
-    local dir=$out/cosim root=$PWD sha=0 zmm=0 expect=${COSIM_EXPECT_FEATURES:-} cases=1500
+    local dir=$out/cosim root=$PWD sha=0 zmm=0 expect=${COSIM_EXPECT_FEATURES:-} cases=1500 shards=4
     local aarch32=thirdparty/s2n-bignum/aarch32/proofs
     hold cosim
     rm -rf "$dir"
@@ -1362,14 +1367,81 @@ cosim() {
         -fomit-frame-pointer -nostdlib -static -Wall -Wextra -Werror -Wl,--no-warn-rwx-segments \
         -o "$dir/aarch32-runner" "$aarch32/cosim_runner.c" "$aarch32/cosim_start.S" -lgcc
     hol_light_compile "$dir" aarch32
-    (cd "$dir" && S2N_BIGNUM_SEMATEST_CASES=$cases S2N_BIGNUM_SEMATEST_SECONDS=1200 \
-        RIND_AARCH32_EXECUTOR="qemu-arm -cpu max $root/$dir/aarch32-runner" \
-        ./aarch32.native) | grep -v -e '^OK: ' -e '^Stepping to state' -e '^CPU time'
     hol_light_compile "$dir" cosim
-    (cd "$dir" && TMPDIR="$root/$dir/tmp" S2N_BIGNUM_SEMATEST_CASES=1 RIND_COSIM_SHA=$sha \
-        COSIM_EXPECT_FEATURES=$expect \
-        S2N_BIGNUM_X86_64_EXECUTOR="$root/thirdparty/s2n-bignum/tools/simulate-persistent x86" \
-        ./cosim.native)
+    local shard
+    cosim_running=()
+    trap cosim_stop EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    for ((shard = 0; shard < shards; shard++)); do
+        # Each shard execs, so its PID is the process `cosim_stop` stops.
+        (
+            cd "$dir"
+            [[ $shard -eq 0 ]] || export RIND_AARCH32_DIRECTED=0
+            S2N_BIGNUM_SEMATEST_CASES=$(cosim_split "$cases" "$shard") S2N_BIGNUM_SEMATEST_SECONDS=1800 \
+                RIND_AARCH32_EXECUTOR="qemu-arm -cpu max $root/$dir/aarch32-runner" \
+                exec ./aarch32.native >"aarch32.$shard.log"
+        ) &
+        cosim_running[$!]="aarch32 $shard"
+        mkdir -p "$dir/tmp/$shard"
+        (
+            cd "$dir"
+            TMPDIR="$root/$dir/tmp/$shard" S2N_BIGNUM_SEMATEST_CASES=1 RIND_COSIM_SHA=$sha \
+                RIND_COSIM_ROUNDS=$(cosim_split 20 "$shard") COSIM_EXPECT_FEATURES=$expect \
+                S2N_BIGNUM_X86_64_EXECUTOR="$root/thirdparty/s2n-bignum/tools/simulate-persistent x86" \
+                exec ./cosim.native >"x86.$shard.log"
+        ) &
+        cosim_running[$!]="x86 $shard"
+    done
+    local pid status failed=() start=$SECONDS
+    while [[ ${#cosim_running[@]} -gt 0 ]]; do
+        status=0
+        wait -n -p pid || status=$?
+        [[ $status -eq 0 ]] || failed+=("${cosim_running[$pid]}")
+        echo "cosim: ${cosim_running[$pid]} exited $status after $((SECONDS - start)) s" >>"$dir/times"
+        unset "cosim_running[$pid]"
+    done
+    # A campaign stops early at its time limit, so a shard that checked fewer
+    # cases than it was given fails.
+    for ((shard = 0; shard < shards; shard++)); do
+        grep -qx "Finished AArch32 cosimulation testing: $(cosim_split "$cases" "$shard") cases" \
+            "$dir/aarch32.$shard.log" || failed+=("aarch32 $shard checked too few cases")
+    done
+    trap - EXIT INT TERM
+    cosim_stop
+    if [[ ${#failed[@]} -gt 0 ]]; then
+        echo "admin/prove: cosim failed: ${failed[*]}" >&2
+        return 1
+    fi
+}
+
+# Prints shard `shard`'s share of `total`: the first shards take what does not
+# divide evenly.
+cosim_split() {
+    echo $(($1 / shards + ($2 < $1 % shards)))
+}
+
+# Stops the shards still running, then prints every shard's log, so a run
+# that failed or ran out of time shows each shard's seed and progress.
+declare -A cosim_running=()
+cosim_stop() {
+    local pid
+    for pid in "${!cosim_running[@]}"; do
+        kill -TERM "$pid" 2>/dev/null || true
+    done
+    for pid in "${!cosim_running[@]}"; do
+        wait "$pid" 2>/dev/null || true
+    done
+    local dir=$out/cosim log
+    for log in "$dir"/aarch32.*.log; do
+        [[ -e $log ]] || continue
+        grep -v -e '^OK: ' -e '^Stepping to state' -e '^CPU time' "$log" || true
+    done
+    for log in "$dir"/x86.*.log; do
+        [[ -e $log ]] || continue
+        cat "$log"
+    done
+    [[ ! -e $dir/times ]] || cat "$dir/times"
 }
 
 # Checks pyca/verified-garbage's (VG's) code for this CPU's target against
@@ -4408,22 +4480,25 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
 # Both targets use the four-way sampler at every rank. Only x86_64 has
 # Probes8x, interleaved keygen or VG key pairs. Portable also has no VG
 # encapsulation, and its RunsSha3 has no CPU checks after the entry guard.
+# X-Wing's API proof has no portable copy.
 mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi)
 for dir in Aarch64 Portable; do
+    files=("${mlkem_copies[@]}")
+    [[ $dir == Portable ]] || files+=(XWingApi)
     edits=()
     if [[ $dir == Portable ]]; then
         edits+=(-e '/-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
             s/low\.x86_64\.mlkem768_vg/low.generic.mlkem768_vg/g
             s/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g')
     fi
-    for file in "${mlkem_copies[@]}"; do
+    for file in "${files[@]}"; do
         sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
             s/ (h8x : Probes8x (k ps))//g
             s/ (h8x : Probes8x k)//g
             s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
-    copies=("${mlkem_copies[@]/#/proofs/Rind/$dir/}")
+    copies=("${files[@]/#/proofs/Rind/$dir/}")
     if translates "$dir" && grep -n 'h8x\|Probes8x\|Sample8x' "${copies[@]/%/.lean}" >&2; then
         echo "admin/prove: $dir's ML-KEM copies still name x86_64's eight-way sampler" >&2
         exit 1
