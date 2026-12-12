@@ -5031,7 +5031,6 @@ dependencies = [
  "ctr 0.10.1",
  "curve25519-dalek 5.1.0",
  "embassy-time-queue-utils",
- "fiat-crypto 0.3.0",
  "fips205",
  "flate2",
  "frost-ed25519",
@@ -5344,7 +5343,7 @@ dependencies = [
 
 [[package]]
 name = "rind-python"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "pyo3",
  "rind",

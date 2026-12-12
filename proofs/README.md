@@ -755,7 +755,9 @@ those inputs, in any worktree, restores in under a second.
   It also proves counter advancement and the block-zero call that derives
   the one-time Poly1305 key. Without NEON, Poly1305 is HACL\*'s streaming
   `Hacl_MAC_Poly1305`, which rind copies into `low/portable/mac_poly1305.rs`
-  so that Aeneas translates it. `Rind/Armv7/HaclPoly1305Buffer.lean` proves
+  so that Aeneas translates it, with its finish's `eq_mask` and `gte_mask`
+  copied there too, behind the `low::ct::opaque` barrier the proofs model as
+  the identity. `Rind/Armv7/HaclPoly1305Buffer.lean` proves
   the arithmetic of its pending bytes and RFC 8439's accumulator over whole
   blocks, `Rind/Armv7/HaclPoly1305Block.lean` its block init, update, and finish,
   and `Rind/Armv7/HaclPoly1305.lean` the translated `reset`, `update`, and
@@ -4650,8 +4652,8 @@ against the AAPCS. When a wrapper narrows the return word, the theorem must
 bound the word before the narrowing. The prefix comparison's axiom keeps
 the theorem's premise that the length fits the 32-bit argument register,
 since Lean's `usize` is 64 bits wide; `Rind/Armv7/CtEqual.lean` states it
-as a hypothesis of `ct_compare_bytes_spec` and `ct_equal_spec`, which each
-caller discharges from its tag's length of at most 16 bytes, or HMAC's
+as a hypothesis of `ct_compare_bytes_spec`, `ct_equal_word_spec`, and
+`ct_equal_spec`, which each caller discharges from its tag's length of at most 16 bytes, or HMAC's
 `verify` from its digest's of at most 64.
 
 The upstream s2n-bignum rules rely on the following.

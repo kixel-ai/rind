@@ -27,6 +27,17 @@ as a hypothesis. `Rind.Aarch64.RsaMont` states the contract for
 
 namespace rind.aarch64
 
+/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
+inline assembly block that hands the compiler back its operand unseen, so the
+value itself, as `core.hint.black_box` is. -/
+def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
+  ok x
+
+/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word: the
+identity. -/
+def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
+  ok x
+
 abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
 
 /-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
