@@ -193,6 +193,8 @@ inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/assembly-wrapper-bindings",
+  "admin/external-kernels",
+  "admin/external-kernels-test",
   "admin/import-hacl",
   "admin/import-proof-quotes",
   "admin/lean-modules",
