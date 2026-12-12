@@ -89,14 +89,14 @@ macro "vslice" : tactic => `(tactic| (
 theorem encReduce_ok (g : VG.AArch64.State) (h16 : g.v .v16 = (0xc200000000000000#64).setWidth 128) :
     (vrun encReduce g).v .v19 = reduceModel (g.v .v17) (g.v .v18) (g.v .v19) := by
   simp only [encReduce, vrun, vstep, VI.of, VI.exec, AesGcm8x192.vop, v_setV, reduceCtorEq, ↓reduceIte,
-    Nat.reduceMul, h16, ext_swap, vdword_zero, polyMul_eq, lo_setWidth, Bool.false_eq_true, ite_false]
+    Nat.reduceMul, h16, ext_swap, vdword_zero, polyMul_eq, lo_setWidth, Bool.false_eq_true]
   simp only [reduceModel, c64, clmul_c]
   ac_rfl
 
 theorem decReduce_ok (g : VG.AArch64.State) (h16 : g.v .v16 = (0xc200000000000000#64).setWidth 128) :
     (vrun decReduce g).v .v19 = reduceModel (g.v .v17) (g.v .v18) (g.v .v19) := by
   simp only [decReduce, vrun, vstep, VI.of, VI.exec, AesGcm8x192.vop, v_setV, reduceCtorEq, ↓reduceIte,
-    Nat.reduceMul, h16, ext_swap, vdword_zero, polyMul_eq, lo_setWidth, Bool.false_eq_true, ite_false]
+    Nat.reduceMul, h16, ext_swap, vdword_zero, polyMul_eq, lo_setWidth, Bool.false_eq_true]
   simp only [reduceModel, c64, clmul_c]
   ac_rfl
 
