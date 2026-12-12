@@ -113,6 +113,47 @@ impl Schedule {
         rd_key: [0; 60],
         rounds: 0,
     };
+
+    /// vpaes's schedule of a 16-, 24-, or 32-byte key.
+    fn vpaes(key: &[u8], _: HaveNeon) -> Self {
+        let mut r = Self::ZERO;
+        // SAFETY: `key` holds `key_bits(key) / 8` bytes and `r` is an
+        // `AES_KEY`. The token proves the CPU has NEON.
+        let ret = unsafe {
+            asm_call!(unsafe extern "C" vpaes_set_encrypt_key(key.as_ptr(), key_bits(key), &mut r))
+        };
+        // aws-lc's always succeeds.
+        assert_eq!(ret, 0);
+        r
+    }
+
+    /// bsaes's schedule of the same key as this vpaes one.
+    fn to_bsaes(&self, _: HaveNeon) -> Self {
+        let mut r = Self::ZERO;
+        // SAFETY: both are `AES_KEY`s, and the token proves the CPU has NEON.
+        unsafe { asm_call!(unsafe extern "C" vpaes_encrypt_key_to_bsaes(&mut r, self)) };
+        r
+    }
+
+    /// vpaes's decryption schedule of a 16-, 24-, or 32-byte key.
+    fn vpaes_dec(key: &[u8], _: HaveNeon) -> Self {
+        let mut r = Self::ZERO;
+        // SAFETY: as in `vpaes`.
+        let ret = unsafe {
+            asm_call!(unsafe extern "C" vpaes_set_decrypt_key(key.as_ptr(), key_bits(key), &mut r))
+        };
+        // aws-lc's always succeeds.
+        assert_eq!(ret, 0);
+        r
+    }
+
+    /// bsaes's decryption schedule of the same key as this vpaes one.
+    fn to_bsaes_dec(&self, _: HaveNeon) -> Self {
+        let mut r = Self::ZERO;
+        // SAFETY: as in `to_bsaes`.
+        unsafe { asm_call!(unsafe extern "C" vpaes_decrypt_key_to_bsaes(&mut r, self)) };
+        r
+    }
 }
 
 /// An AES-128, AES-192, or AES-256 encryption key for NEON, which only a
@@ -126,21 +167,10 @@ pub(crate) struct NeonKey {
 
 impl NeonKey {
     /// Expands a 16-, 24-, or 32-byte key.
-    pub(crate) fn new(key: &[u8], _: HaveNeon) -> Self {
-        let mut r = Self {
-            vpaes: Schedule::ZERO,
-            bsaes: Schedule::ZERO,
-        };
-        // SAFETY: `key` holds `key_bits(key) / 8` bytes and each schedule is
-        // an `AES_KEY`. The token proves the CPU has NEON.
-        let ret = unsafe {
-            asm_call!(unsafe extern "C" vpaes_set_encrypt_key(key.as_ptr(), key_bits(key), &mut r.vpaes))
-        };
-        // aws-lc's always succeeds.
-        assert_eq!(ret, 0);
-        // SAFETY: as above.
-        unsafe { asm_call!(unsafe extern "C" vpaes_encrypt_key_to_bsaes(&mut r.bsaes, &r.vpaes)) };
-        r
+    pub(crate) fn new(key: &[u8], token: HaveNeon) -> Self {
+        let vpaes = Schedule::vpaes(key, token);
+        let bsaes = vpaes.to_bsaes(token);
+        Self { vpaes, bsaes }
     }
 
     /// The key's length in bytes, from the `nbits / 32 + 5` rounds that
@@ -253,21 +283,10 @@ pub(crate) struct NeonDecKey {
 
 impl NeonDecKey {
     /// Expands a 16-, 24-, or 32-byte key.
-    pub(crate) fn new(key: &[u8], _: HaveNeon) -> Self {
-        let mut r = Self {
-            vpaes: Schedule::ZERO,
-            bsaes: Schedule::ZERO,
-        };
-        // SAFETY: `key` holds `key_bits(key) / 8` bytes and each schedule is
-        // an `AES_KEY`. The token proves the CPU has NEON.
-        let ret = unsafe {
-            asm_call!(unsafe extern "C" vpaes_set_decrypt_key(key.as_ptr(), key_bits(key), &mut r.vpaes))
-        };
-        // aws-lc's always succeeds.
-        assert_eq!(ret, 0);
-        // SAFETY: as above.
-        unsafe { asm_call!(unsafe extern "C" vpaes_decrypt_key_to_bsaes(&mut r.bsaes, &r.vpaes)) };
-        r
+    pub(crate) fn new(key: &[u8], token: HaveNeon) -> Self {
+        let vpaes = Schedule::vpaes_dec(key, token);
+        let bsaes = vpaes.to_bsaes_dec(token);
+        Self { vpaes, bsaes }
     }
 
     /// Decrypts one block in place.

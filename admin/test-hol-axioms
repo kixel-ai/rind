@@ -592,6 +592,36 @@ CASES = [
         "stack access exceeds the callee's frame",
     ),
     (
+        "ARMv7 vpaes code aligned more than the source's `.align 7`",
+        lambda s, m: armv7_widened("VPAES_ENCRYPT_FIPS197_SUBROUTINE_CORRECT",
+                                   lambda t: ha.app(t, "num_divides", 2) is not None, 128, 256)(s),
+        "does not establish (num_divides 256 pc)",
+    ),
+    (
+        "an ARMv7 `AES_KEY` aligned more than its `repr(align(16))`",
+        lambda s, m: armv7_widened("BSAES_CTR32_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "aligned", 2)) is not None and a[1][:2] == ("V", "key"),
+                                   4, 32)(s),
+        "does not establish (aligned 32 key)",
+    ),
+    (
+        "an ARMv7 entry offset no proof checks",
+        lambda s, m: armv7_widened("VPAES_SET_ENCRYPT_KEY_192_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "+", 2)) is not None and a[1] == ("N", 2480), 2480, 2484)(s),
+        "is at 2484",
+    ),
+    (
+        "an ARMv7 round count read past `AES_KEY`",
+        lambda s, m: armv7_widened("AES_HW_ENCRYPT_SUBROUTINE_CORRECT",
+                                   lambda t: ha.app(t, "word", 1) == [("N", 240)], 240, 244)(s),
+        "a read of a struct's padding",
+    ),
+    (
+        "ARMv7 CBC decryption citing the encryption theorem",
+        lambda s, m: entry(m, "aes_hw_cbc_decrypt_spec_generated").update(theorem="AES_HW_CBC_ENCRYPT_SUBROUTINE_CORRECT"),
+        "the call violates",
+    ),
+    (
         "a theorem citing the wrong routine",
         lambda s, m: m["axiom"][4].update(file="x86/proofs/bignum_montmul_p256_alt.ml", theorem="BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT"),
         "but `admin/prove bytes` checks",

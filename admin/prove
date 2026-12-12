@@ -2669,8 +2669,6 @@ fi
 armv7_funs_external_items() {
     items "$subtle_src/src/lib.rs" '    pub fn unwrap_u8(&self)' '    pub fn is_some(&self)'
     items "$dalek_src/src/scalar.rs" '    pub const fn as_bytes(&self)'
-    items rind/src/low/arm/aesv8_armx.rs '    pub(crate) fn cbc_encrypt(' \
-        '    pub(crate) fn cbc_decrypt(' 'unsafe fn cbc('
 }
 check_quote Armv7/FunsExternal armv7_funs_external_items
 check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_select.rs \
@@ -3591,6 +3589,12 @@ extract_armv7() {
         --include crate::low::arm::curve25519 \
         --opaque crate::low::arm::curve25519::ladder_neon \
         --include 'crate::low::arm::vpaes_armv7::_::ctr32' \
+        --include crate::low::arm::aesv8_armx::AesHwKey \
+        --include crate::low::arm::aesv8_armx::AesHwDecKey \
+        --include crate::low::arm::vpaes_armv7::NeonKey \
+        --include crate::low::arm::vpaes_armv7::Schedule \
+        --include crate::low::arm::vpaes_armv7::NeonDecKey \
+        --include 'crate::low::arm::vpaes_armv7::_::new' \
         --include crate::low::arm::vpaes_armv7::bsaes_blocks \
         --include crate::low::arm::vpaes_armv7::add32 \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::new \
