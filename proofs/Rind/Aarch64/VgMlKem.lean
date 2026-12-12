@@ -1,8 +1,8 @@
 module
-public import Rind.Aarch64.Funs
+public import Rind.Aarch64.MlKem.AssemblyExternal
 public import Rind.VgOutcome
 @[expose] public section
-open Aeneas Aeneas.Std Result VG.Spec.MlKem
+open Aeneas Aeneas.Std Result VG.Spec.MlKem rind.aarch64.mlkem
 
 /-!
 # pyca/verified-garbage's ML-KEM-768 contracts on aarch64
