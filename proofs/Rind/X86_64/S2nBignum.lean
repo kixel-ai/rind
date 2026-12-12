@@ -1,8 +1,9 @@
 module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.Funs
-public import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.Generated.S2nBignum
 public import Rind.Spec
+import Rind.HolInverseMod
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
@@ -12,6 +13,21 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 Entry-guard and CPU-feature assumptions (`Runs`), plus the generic slice-level
 s2n-bignum routines shared across families. Family-specific contracts live in
 `S2nCurve25519`, `S2nNist`, `S2nRsa`, and `S2nSha3`.
+
+The contracts follow from the axioms in `Rind.X86_64.Generated`.
+`admin/hol-axioms` reads the statements of s2n-bignum's HOL Light theorems
+at the pinned revision and the checked statements of rind's own proofs.
+It binds the arguments of the opaque Rust wrappers to the assembly operands.
+A mutable result cannot overlap an input or the routine's code. The routine's
+stack lies below the caller's frame. Total correctness (`ensures`) gives
+the `ok`. Remaining hypotheses are discharged at each call site.
+
+A leaf that needs a CPU feature (the ADX and BMI2 `bignum_mul_p25519`) has no
+check of its own, so its axiom holds only where its mux selected it: each such
+leaf's mux theorem takes that as its `Runs` hypothesis, and nothing else calls
+the leaf.
+
+`admin/prove bytes` checks the object code and regenerates the axioms.
 -/
 
 namespace rind.x86_64
@@ -67,11 +83,12 @@ is, for odd `m`: any `i` with 2^(64k)·i ≡ 1 (mod m), which are all congruent.
 below `m` the theorem's callers establish,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_modadd.ml#L350 -/
 @[step]
-axiom bignum_modadd_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
+theorem bignum_modadd_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length)
     (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
     low.x86_64.bignum_modadd.bignum_modadd_unchecked z x y m ⦃ r =>
-      r.length = z.length ∧ wordsNat r.val = (wordsNat x.val + wordsNat y.val) % wordsNat m.val ⦄
+      r.length = z.length ∧ wordsNat r.val = (wordsNat x.val + wordsNat y.val) % wordsNat m.val ⦄ :=
+  bignum_modadd_unchecked_spec_generated z x y m (hx.trans hm.symm) (hy.trans hm.symm) hm.symm ha hb
 
 /-- `bignum_modadd_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
 @[step]
@@ -98,13 +115,21 @@ theorem bignum_modadd_short (z x y m : Slice U64) (hx : x.length < z.length) :
 /-- `BIGNUM_MONTMUL_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montmul.ml#L974 -/
 @[step]
-axiom bignum_montmul_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
+theorem bignum_montmul_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length) :
     low.x86_64.bignum_montmul.bignum_montmul_unchecked z x y m ⦃ r =>
       r.length = z.length ∧
         (wordsNat m.val % 2 = 1 → wordsNat x.val * wordsNat y.val ≤ 2 ^ (64 * z.length) * wordsNat m.val →
           ∀ i, 2 ^ (64 * z.length) * i % wordsNat m.val = 1 % wordsNat m.val →
-            wordsNat r.val = i * wordsNat x.val * wordsNat y.val % wordsNat m.val) ⦄
+            wordsNat r.val = i * wordsNat x.val * wordsNat y.val % wordsNat m.val) ⦄ := by
+  refine WP.spec_mono
+    (bignum_montmul_unchecked_spec_generated z x y m (hx.trans hm.symm) (hy.trans hm.symm) hm.symm) ?_
+  intro r hr
+  refine ⟨hr.1, fun ho hs i hi => ?_⟩
+  rw [show m.val.length = z.length from hm] at hr
+  have hc : Nat.Coprime (2 ^ (64 * z.length)) (wordsNat m.val) :=
+    Nat.Coprime.pow_left _ (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr ho))
+  rw [hr.2 ⟨ho, hs⟩, holInverseMod_mul_mod (by omega) hc hi, Nat.mul_assoc]
 
 /-- `bignum_montmul_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
 @[step]
@@ -121,13 +146,20 @@ theorem bignum_montmul_spec (z x y m : Slice U64) (hx : x.length = z.length)
 /-- `BIGNUM_DEMONT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_demont.ml#L762 -/
 @[step]
-axiom bignum_demont_unchecked_spec (z x m : Slice U64) (hx : x.length = z.length)
+theorem bignum_demont_unchecked_spec (z x m : Slice U64) (hx : x.length = z.length)
     (hm : m.length = z.length) :
     low.x86_64.bignum_demont.bignum_demont_unchecked z x m ⦃ r =>
       r.length = z.length ∧
         (wordsNat m.val % 2 = 1 →
           ∀ i, 2 ^ (64 * z.length) * i % wordsNat m.val = 1 % wordsNat m.val →
-            wordsNat r.val = i * wordsNat x.val % wordsNat m.val) ⦄
+            wordsNat r.val = i * wordsNat x.val % wordsNat m.val) ⦄ := by
+  refine WP.spec_mono (bignum_demont_unchecked_spec_generated z x m (hx.trans hm.symm) hm.symm) ?_
+  intro r hr
+  refine ⟨hr.1, fun ho i hi => ?_⟩
+  rw [show m.val.length = z.length from hm] at hr
+  have hc : Nat.Coprime (2 ^ (64 * z.length)) (wordsNat m.val) :=
+    Nat.Coprime.pow_left _ (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr ho))
+  rw [hr.2 ho, holInverseMod_mul_mod (by omega) hc hi]
 
 /-- `bignum_demont_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
 @[step]
@@ -145,13 +177,22 @@ theorem bignum_demont_spec (z x m : Slice U64) (hx : x.length = z.length)
 least 3k words,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_modinv.ml#L4793 -/
 @[step]
-axiom bignum_modinv_unchecked_spec (z a b w : Slice U64) (ha : a.length = z.length)
+theorem bignum_modinv_unchecked_spec (z a b w : Slice U64) (ha : a.length = z.length)
     (hb : b.length = z.length) (hw : 3 * z.length ≤ w.length)
     (hk : z.length < 2 ^ 57) :
     low.x86_64.bignum_modinv.bignum_modinv_unchecked z a b w ⦃ r =>
       r.1.length = z.length ∧
         (Nat.Coprime (wordsNat a.val) (wordsNat b.val) → wordsNat b.val % 2 = 1 → wordsNat b.val ≠ 1 →
-          wordsNat r.1.val < wordsNat b.val ∧ wordsNat a.val * wordsNat r.1.val % wordsNat b.val = 1) ⦄
+          wordsNat r.1.val < wordsNat b.val ∧ wordsNat a.val * wordsNat r.1.val % wordsNat b.val = 1) ⦄ := by
+  have hab : a.length = b.length := ha.trans hb.symm
+  have hwt : 3 * b.length ≤ w.length := hb ▸ hw
+  have hkb : b.length < 2 ^ 57 := hb ▸ hk
+  refine WP.spec_mono (bignum_modinv_unchecked_spec_generated z a b w hab hb.symm hwt hkb) ?_
+  intro _ h
+  refine ⟨h.1, fun hc ho hn => ?_⟩
+  obtain ⟨hr, hmod⟩ := h.2.2 ⟨hc, ho, hn⟩
+  change _ % _ = 1 % _ at hmod
+  exact ⟨hr, hmod.trans (Nat.mod_eq_of_lt (by omega))⟩
 
 /-- `bignum_modinv_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
 @[step]
@@ -169,12 +210,13 @@ theorem bignum_modinv_spec (z a b w : Slice U64) (ha : a.length = z.length)
 `Int` `%` is,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_modsub.ml#L292 -/
 @[step]
-axiom bignum_modsub_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
+theorem bignum_modsub_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length)
     (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
     low.x86_64.bignum_modsub.bignum_modsub_unchecked z x y m ⦃ r =>
       r.length = z.length ∧
-        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄
+        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄ :=
+  bignum_modsub_unchecked_spec_generated z x y m hx hy hm ha hb
 
 /-- `bignum_modsub_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
 @[step]

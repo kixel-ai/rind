@@ -167,10 +167,11 @@ preconditions hold because rind links s2n-bignum's constant table, which the
 routine addresses PC-relative,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_scalarmulbase.ml#L5312 -/
 @[step]
-axiom edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
+theorem edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
     (scalar : Std.Array U64 4#usize) :
     low.x86_64.edwards25519_scalarmulbase.edwards25519_scalarmulbase res scalar ⦃ r =>
-      pairNat r.val = edModEncodePair (edPow edB (wordsNat scalar.val)) ⦄
+      pairNat r.val = edModEncodePair (edPow edB (wordsNat scalar.val)) ⦄ :=
+  edwards25519_scalarmulbase_spec_generated res scalar
 
 /-- `BIGNUM_MADD_N25519_SUBROUTINE_CORRECT`, from `bignum_madd_n25519_spec_generated`,
 which `admin/hol-axioms` generates from its statement. -/
@@ -196,10 +197,11 @@ preconditions hold because rind links s2n-bignum's constant table, which the
 routine addresses PC-relative,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_scalarmulbase_alt.ml#L5418 -/
 @[step]
-axiom edwards25519_scalarmulbase_alt_spec (res : Std.Array U64 8#usize)
+theorem edwards25519_scalarmulbase_alt_spec (res : Std.Array U64 8#usize)
     (scalar : Std.Array U64 4#usize) :
     low.x86_64.edwards25519_scalarmulbase_alt.edwards25519_scalarmulbase_alt res scalar ⦃ r =>
-      pairNat r.val = edModEncodePair (edPow edB (wordsNat scalar.val)) ⦄
+      pairNat r.val = edModEncodePair (edPow edB (wordsNat scalar.val)) ⦄ :=
+  edwards25519_scalarmulbase_alt_spec_generated res scalar
 
 /-- `BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT`, from `bignum_madd_n25519_alt_spec_generated`,
 which `admin/hol-axioms` generates from its statement. -/

@@ -174,20 +174,24 @@ theorem p521_jdouble_alt_spec (z x : Std.Array U64 27#usize) :
 /-- `P521_JSCALARMUL_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jscalarmul.ml#L7657 -/
 @[step]
-axiom p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
+theorem p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
     (point : Std.Array U64 27#usize) :
     low.x86_64.p521_jscalarmul.p521_jscalarmul res scalar point ⦃ r =>
       ∀ P, p521OnCurve P → p521Represents P point.val →
-        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄
+        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄ :=
+  WP.spec_mono (p521_jscalarmul_spec_generated res scalar point) fun _ h P h1 h2 =>
+    (p521Represents_xyz _ _).2 (h P ⟨h1, (p521Represents_xyz _ _).1 h2⟩)
 
 /-- `P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jscalarmul_alt.ml#L7574 -/
 @[step]
-axiom p521_jscalarmul_alt_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
+theorem p521_jscalarmul_alt_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
     (point : Std.Array U64 27#usize) :
     low.x86_64.p521_jscalarmul_alt.p521_jscalarmul_alt res scalar point ⦃ r =>
       ∀ P, p521OnCurve P → p521Represents P point.val →
-        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄
+        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄ :=
+  WP.spec_mono (p521_jscalarmul_alt_spec_generated res scalar point) fun _ h P h1 h2 =>
+    (p521Represents_xyz _ _).2 (h P ⟨h1, (p521Represents_xyz _ _).1 h2⟩)
 
 /-! ### P-256 -/
 
@@ -351,10 +355,12 @@ theorem p256_montjdouble_alt_spec (p3 p1 : Std.Array U64 12#usize) :
 /-- rind's `P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`, in
 `proofs/hol-light/x86_64/p256_montjmixadd.ml`: for equal or opposite points, the sum's z is
 zero. -/
-axiom p256_montjmixadd_same_x_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+theorem p256_montjmixadd_same_x_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
-        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄
+        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ :=
+  WP.spec_mono (p256_montjmixadd_same_x_generated p3 p1 p2) fun _ h P1 P2 h1 h2 he =>
+    h P1 P2 ⟨h1, h2, he⟩
 
 /-- `P256_MONTJMIXADD_SUBROUTINE_CORRECT` for unequal points, from `p256_montjmixadd_spec_generated`,
 which `admin/hol-axioms` generates from its statement, and
@@ -371,10 +377,12 @@ theorem p256_montjmixadd_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U
 /-- rind's `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`, in
 `proofs/hol-light/x86_64/p256_montjmixadd_alt.ml`: for equal or opposite points, the sum's z is
 zero. -/
-axiom p256_montjmixadd_alt_same_x_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+theorem p256_montjmixadd_alt_same_x_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.p256_montjmixadd_alt.p256_montjmixadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
-        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄
+        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ :=
+  WP.spec_mono (p256_montjmixadd_alt_same_x_generated p3 p1 p2) fun _ h P1 P2 h1 h2 he =>
+    h P1 P2 ⟨h1, h2, he⟩
 
 /-- `P256_MONTJMIXADD_ALT_SUBROUTINE_CORRECT` for unequal points, from `p256_montjmixadd_alt_spec_generated`,
 which `admin/hol-axioms` generates from its statement, and
@@ -411,7 +419,7 @@ and the `POLY` table is too, as its `align(16)` makes it;
 the routine's code, its 200-byte `POLY` table, `p1`, `p2`, and its 544-byte
 frame do not overlap; and the table's rip-relative displacements reach it. -/
 @[step]
-axiom p256_point_add_affine_spec (p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+theorem p256_point_add_affine_spec (p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.ecp_nistz256.p256_point_add_affine p1 p2 ⦃ r =>
       (tripleNat p1.val).1 < p256 → (tripleNat p1.val).2.1 < p256 → (tripleNat p1.val).2.2 < p256 →
       (pairNat p2.val).1 < p256 → (pairNat p2.val).2 < p256 →
@@ -420,7 +428,14 @@ axiom p256_point_add_affine_spec (p1 : Std.Array U64 12#usize) (p2 : Std.Array U
           tripleNat r.val = ((pairNat p2.val).1, (pairNat p2.val).2, 2 ^ 256 % p256)) ∧
         (pairNat p2.val ≠ (0, 0) → (tripleNat p1.val).2.2 ≠ 0 →
           ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
-            P1 ≠ P2 → p256Represents (p256Add P1 P2) (tripleNat r.val)) ⦄
+            P1 ≠ P2 → p256Represents (p256Add P1 P2) (tripleNat r.val)) ⦄ := by
+  refine WP.spec_mono (p256_point_add_affine_generated p1 p2) ?_
+  intro r h hx hy hz hu hv
+  obtain ⟨zero, affine, add⟩ := h ⟨hx, hy, hz, hu, hv⟩
+  have hp : pairNat p2.val = (0, 0) ↔ (pairNat p2.val).1 = 0 ∧ (pairNat p2.val).2 = 0 :=
+    by simp [Prod.ext_iff]
+  refine ⟨fun h0 => zero (hp.mp h0), fun hn h0 => affine ⟨mt hp.mpr hn, h0⟩, ?_⟩
+  exact fun hn hne P Q hP hQ hPQ => add ⟨mt hp.mpr hn, hne⟩ P Q ⟨hP, hQ, hPQ⟩
 
 /-! ### P-384 -/
 
@@ -567,10 +582,12 @@ theorem p384_montjdouble_alt_spec (p3 p1 : Std.Array U64 18#usize) :
 /-- rind's `P384_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`, in
 `proofs/hol-light/x86_64/p384_montjmixadd.ml`: for equal or opposite points, the sum's z is
 zero. -/
-axiom p384_montjmixadd_same_x_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
+theorem p384_montjmixadd_same_x_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.x86_64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents2 P2 (pairNat6 p2.val) →
-        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄
+        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ :=
+  WP.spec_mono (p384_montjmixadd_same_x_generated p3 p1 p2) fun _ h P1 P2 h1 h2 he =>
+    h P1 P2 ⟨h1, h2, he⟩
 
 /-- `P384_MONTJMIXADD_SUBROUTINE_CORRECT` for unequal points, from `p384_montjmixadd_spec_generated`,
 which `admin/hol-axioms` generates from its statement, and
@@ -587,10 +604,12 @@ theorem p384_montjmixadd_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U
 /-- rind's `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`, in
 `proofs/hol-light/x86_64/p384_montjmixadd_alt.ml`: for equal or opposite points, the sum's z is
 zero. -/
-axiom p384_montjmixadd_alt_same_x_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
+theorem p384_montjmixadd_alt_same_x_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.x86_64.p384_montjmixadd_alt.p384_montjmixadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents2 P2 (pairNat6 p2.val) →
-        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄
+        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ :=
+  WP.spec_mono (p384_montjmixadd_alt_same_x_generated p3 p1 p2) fun _ h P1 P2 h1 h2 he =>
+    h P1 P2 ⟨h1, h2, he⟩
 
 /-- `P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT` for unequal points, from `p384_montjmixadd_alt_spec_generated`,
 which `admin/hol-axioms` generates from its statement, and

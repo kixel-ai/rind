@@ -1,39 +1,52 @@
 module
 public import Rind.X86_64.Funs
+import Rind.X86_64.Ed25519
+import Rind.X86_64.Generated.S2nBignum
 @[expose] public section
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result rind.spec
 
 /-!
 # The constant-time compares on x86_64
 
-`low::generic::ct_equal` compares two slices through `ct_compare_16`, for
-16-byte ones, or `ct_compare_bytes`. Their `asm!` blocks are proven in HOL
-Light, of the bytes rind's build emits, in `proofs/hol-light/x86_64/`, and
-each axiom here restates one of those theorems, at rind's commit, about the
-opaque Rust wrapper around the block. The restatement, and that the wrapper
-passes the arguments the theorem names, are trusted. Each file's `_SAFE`
-theorem proves the block's loads and branches depend only on the
-addresses and lengths, which no Lean theorem states. `admin/prove` copies
-the proofs from `bv_flag` onward for AArch64, which has its own bindings;
-armv7's `CtEqual.lean` repeats them over its generated axioms.
+The generated contracts bind `ct_compare_16` and `ct_compare_bytes` to rind's
+HOL Light proofs of their inline assembly. Their `_SAFE` theorems separately
+bound loads and branches by the public addresses and lengths. `admin/prove`
+copies the proofs from `bv_flag` onward for AArch64, which has its own bindings.
+Armv7 proves the same results over its own generated contracts.
 -/
 
 namespace rind.x86_64
 
-/-- `CT_COMPARE_16_CORRECT`, in `proofs/hol-light/x86_64/ct_compare_16.ml`:
-the wrapper loads each block as little-endian words, and the block's result
-is zero exactly when each pair of words is equal. -/
+/-- The four words that the comparison reads encode the two blocks. -/
 @[step]
-axiom ct_compare_16_spec (a b : Std.Array U8 16#usize) :
-    low.x86_64.cpu.ct_compare_16 a b ⦃ r => (r.val = 0 ↔ a.val = b.val) ⦄
+theorem ct_compare_16_spec (a b : Std.Array U8 16#usize) :
+    low.x86_64.cpu.ct_compare_16 a b ⦃ r => (r.val = 0 ↔ a.val = b.val) ⦄ := by
+  apply WP.spec_mono (ct_compare_16_generated a b)
+  intro r hr
+  rw [hr]
+  constructor
+  · intro ⟨hlo, hhi⟩
+    have hlo' := leNat_inj _ _ (by simp) hlo
+    have hhi' := leNat_inj _ _ (by simp) hhi
+    calc a.val = a.val.take 8 ++ a.val.drop 8 := (List.take_append_drop _ _).symm
+      _ = b.val.take 8 ++ b.val.drop 8 := by rw [hlo', hhi']
+      _ = b.val := List.take_append_drop _ _
+  · intro h
+    simp [h]
 
-/-- `CT_COMPARE_BYTES_CORRECT`, in `proofs/hol-light/x86_64/ct_compare_bytes.ml`,
-over the shorter slice's length, whose result the wrapper returns as its low
-byte: zero exactly when the bytes are equal. -/
+/-- The accumulator fits in the low byte, and its input spans have equal length. -/
 @[step]
-axiom ct_compare_bytes_spec (a b : Slice U8) :
+theorem ct_compare_bytes_spec (a b : Slice U8) :
     low.x86_64.cpu.ct_compare_bytes a b ⦃ r =>
-      (r.val = 0 ↔ a.val.take (min a.length b.length) = b.val.take (min a.length b.length)) ⦄
+      (r.val = 0 ↔ a.val.take (min a.length b.length) = b.val.take (min a.length b.length)) ⦄ := by
+  apply WP.spec_mono (ct_compare_bytes_generated a b)
+  intro r ⟨raw, hval, hbound, hcmp⟩
+  have hab : (a.val.take (min a.length b.length)).length =
+      (b.val.take (min a.length b.length)).length := by
+    rw [List.length_take, List.length_take]
+    exact (Nat.min_eq_left (Nat.min_le_left _ _)).trans (Nat.min_eq_left (Nat.min_le_right _ _)).symm
+  rw [hval, Nat.mod_eq_of_lt hbound, hcmp]
+  exact ⟨leNat_inj _ _ hab, congrArg leNat⟩
 
 /-- The flag `low::ct::is_zero` folds a word to: its top bit, after an OR
 with its negation, is set exactly when the word is nonzero. -/
@@ -109,8 +122,8 @@ theorem ct_equal_word_spec (h : low.entry.Entry.assert_held = ok ()) (x y : Slic
       intro r hr
       rw [hr, ← hl, Nat.min_self, List.take_of_length_le (by simp [Slice.length]),
         List.take_of_length_le (by simp [Slice.length, hl])]
-    step as ⟨r⟩
-    step as ⟨r1⟩
+    step with core.array.TryFromArrayCopySlice.try_from.step 16#usize core.marker.CopyU8 x as ⟨r⟩
+    step with core.array.TryFromArrayCopySlice.try_from.step 16#usize core.marker.CopyU8 y as ⟨r1⟩
     split
     · rename_i a1 ha1
       split
