@@ -7,11 +7,11 @@
 ## Plan
 
 - Settled in the Plan of derive-adapter-families ([kixel-ai/rind#1798](https://github.com/kixel-ai/rind/pull/1798)). That quest derived each crate's families and left this move for when `test-dispatch` can run with `cargo` and `jq`.
-- `sh/select.sh` reads the real workspace's `cargo metadata` and runs `python3 admin/test-scope adapters`. `sh/test-dispatch.sh` runs in a scratch fixture where `cargo` and `jq` are stubbed as failing tools. So run the selections from the checkout before it enters the fixture, and add `cargo`, `jq` and `python3` to the `shell` task's `tools`.
+- `sh/test-dispatch.sh` already runs `python3`, `cargo` and `jq` against the real workspace before it enters its fixture, so the selections can run there. The `shell` task that runs it triggers only on `sh/`, `justfile`, `quest.toml`, `site/inputs.txt`, `.shellcheckrc` and `Cargo.toml`, so keeping today's triggers means adding `admin/test-scope*`, `rind/tests/` and every crate's paths to it, rerunning all of `shell` on every crate edit.
 
 ## Waiting
 
-- Maintainer: Still move the selections, or drop this quest? They already run on every change that can break them: `scope` runs them on an edit to `sh/select.sh` or `admin/test-scope*`, and `rs` runs them (`admin/test-scope selections`) on an edit to any crate, whose derived families can change what they select. So the move would only relocate a check that already runs. It would also give the `shell` task three new tool dependencies and add a step to `sh/test-dispatch.sh` before it enters its fixture.
+- Maintainer: Still move the selections, or drop this quest? They already run on every change that can break them: `scope` runs them on an edit to `sh/select.sh`, `admin/test-scope*` or `rind/tests/`, and `rs` runs them (`admin/test-scope selections`) on an edit to any crate, whose derived families can change what they select. Moving them into `sh/test-dispatch.sh` keeps the selector's tests in one script, but keeping those triggers would make the `shell` task (shellcheck and the dispatcher's fixture tests) rerun on every crate edit.
   - Drop this quest (Recommended) - the selections already run on every change that can break them
   - Move them as planned - keeps all the selector's tests in one script, at the cost above
 
