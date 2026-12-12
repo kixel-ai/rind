@@ -239,6 +239,11 @@ own.
   rustflags = ['--cfg', 'getrandom_backend="custom"']
   ```
 
+  Cargo reads rustflags from one place only: `RUSTFLAGS`, then a
+  `[target]` table's, then `[build]`'s, so a `RUSTFLAGS` set in CI drops
+  this cfg, and getrandom quietly draws from the operating system again.
+  Put the cfg wherever the build takes its flags from.
+
   Then, with `getrandom = "0.4"` as a dependency, define the function once,
   in the binary:
 

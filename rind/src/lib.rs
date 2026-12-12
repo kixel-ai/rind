@@ -988,7 +988,7 @@ pub mod cpu {
     pub use crate::low::cpu::{Dit, has_aes_hardware};
 }
 
-/// Random bytes from the system's secure random source.
+/// Random bytes from getrandom's source, the system's by default.
 ///
 /// No rind API takes a random source, so [`rand::fill`] is all a caller
 /// needs. It and every randomized call draw through `getrandom::fill`, so an
