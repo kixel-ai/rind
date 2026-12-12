@@ -103,7 +103,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Argon2`: `FunsExternal`
 - `Armv7`: `FunsExternal`
-- `Mcu`: `Sha256IramModel`
+- `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
@@ -3756,10 +3756,9 @@ aarch64:
   failure the seal returns as `RngFailed`.
 
 HChaCha20, which derives XChaCha20's subkey, runs HACL*'s rounds, which
-`hchacha20_spec` proves. 32-bit portable HChaCha20 is the rolled loop in
-`low/generic/chacha20.rs`, which this proof does not cover; the output loop
-stays inside the unrolled `hchacha20` so Aeneas still extracts
-`hchacha20_loop`. The theorems assume `Seals` or `Opens` of the message's
+`hchacha20_spec` proves. The [32-bit portable proof](#32-bit-microcontrollers)
+covers the rolled loop and its separate output loop. The x86_64 and
+aarch64 theorems assume `Seals` or `Opens` of the message's
 length: that the target's `seal` or `open` dispatch computes RFC 8439's AEAD
 for a message that long. Each target's `ChaCha20Poly1305.lean` proves those
 where a proof covers the one pass, and
@@ -3988,8 +3987,8 @@ where aws-lc's dual RSAZ does not run (`NoRsazPair`), given `MontProducts` at
 the primes' width. `private_op_rsa2048_spec` discharges the products, by
 s2n-bignum's Karatsuba routines at 16 and 32 words, and the dual RSAZ for
 RSA-2048; RSA-4096's fault check's products at its 64-word modulus follow
-from `mont_products` given `LinuxBuild` and that `HaveBmi2Adx.check`
-returns. Composing those products
+from `mont_products` given that `HaveBmi2Adx.check` returns, and
+`LinuxBuild` if it finds BMI2 and ADX. Composing those products
 with `private_op_spec` remains open. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
@@ -4078,6 +4077,52 @@ dispatch models' quotes, if it builds a digest `Algorithm` outside
 `EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s. RSA's two
 statics are built wholly by quoted code.
 
+### Panic freedom
+
+`Rind/PanicFree.lean` defines `PanicFree m`, that `m` ends in no Aeneas
+failure, `∀ e, m ≠ .fail e`: Aeneas translates every Rust panic, an
+`unwrap`, an out-of-bounds index, an overflow, a division by zero, as one,
+so `PanicFree` allows only a return (`Ok` or `Err`) or a divergence.
+`PanicFree.of_spec` and `PanicFree.of_dspec` derive it from a total or
+partial correctness theorem, so each entry point below takes it from the
+theorem this section states for it, under that theorem's hypotheses: the
+outside facts (`Runs`, `Held`, a CPU check's return), the hand models of
+untranslated dispatch, the invariant its key type's constructors establish,
+and for a message hashed in one call `maxInput`, past which `mid::sha2`
+panics by design. A verifier reachable only through its key's constructor is
+stated within that constructor's post, for every key it returns.
+
+- every target: the DER readers in `Rind/Der/PanicFree.lean`, SEC 1,
+  PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
+- x86_64, in `Rind/X86_64/PanicFree.lean`: EC agreement and ECDSA keys from
+  PKCS#8 and SEC 1 on P-256, P-384, and P-521; ECDSA public keys and fixed
+  and DER verification under them; Ed25519 public keys and verification under
+  them on every CPU tier; X25519 and NIST ECDH with any peer key; RSA public
+  keys from PKCS#1 and SPKI with PKCS#1 v1.5 and PSS SHA-256 verification
+  under them, and RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM
+  (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
+  XChaCha20-Poly1305 opening, and AES-KW and KWP unwrapping; ML-KEM
+  ciphertexts, encapsulation and decapsulation keys, and decapsulation;
+  X-Wing ciphertexts, encapsulation keys, and decapsulation, over
+  `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation
+  returning are hypotheses until
+  `quest/m2/verified/aeneas-fn-pointers.md` lands; ML-DSA public
+  keys, verification, and expanded secret keys; and SLH-DSA verification;
+- aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
+  IFMA sections, which aarch64 has no proof of yet, and
+  `Rind/Aarch64/XWingNoSha3.lean` adds X-Wing's seed import, encapsulation
+  keys, and decapsulation over the concrete ML-KEM-768 on CPUs without SHA-3;
+- the portable backend, in `Rind/Portable/PanicFree.lean`: RSA public keys
+  and their SHA-256 verification;
+- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
+  keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
+  XChaCha20-Poly1305 opening.
+
+Not covered yet, since no theorem states the entry point:
+`rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, ML-DSA, and
+SLH-DSA SPKI and PKCS#8 wrappers, X25519's PKCS#8 loading, RSA and ECDSA
+verification with the digests no theorem models, HPKE, and aarch64's RSA.
+
 ## The portable backend
 
 `admin/prove` translates the portable backend too, under `--cfg
@@ -4140,8 +4185,9 @@ portable backend's in their place:
 `Rind/Portable/HashAxioms.lean` and `Rind/Portable/Axioms.lean` check the
 axioms each theorem rests on: none beyond Lean's own.
 
-Every other operation the portable backend runs has no proof yet, and
-these quests prove its code, whose proofs then run on this translation:
+The [32-bit microcontroller proofs](#32-bit-microcontrollers) cover the
+ESP32-S3 AEADs separately. These quests cover the remaining portable
+operations and the code they share with other targets.
 
 - [X-Wing](/quest/m3/verified/xwing-portable.md) over ML-KEM-768 and X25519.
 - ChaCha20-Poly1305:
@@ -4181,9 +4227,43 @@ SHA-512 as they do on every such target. Charon cannot build an Xtensa
 target without Espressif's toolchain, so that build forces the IRAM
 SHA-256's cfg, `rind_sha256_iram`, which `build.rs` sets on ESP-IDF Xtensa
 alone: the dispatch the translation reads is the one that target compiles.
-The rest of this translation is the portable one's, and `admin/prove`
-copies the portable proofs over it with the namespace renamed:
+The same build selects `rind_poly1305_32` and `rind_poly1305_split` to
+translate the ESP32-S3 path. Xtensa splits each Poly1305 column into two
+32-bit sums and loads aligned blocks as words. Other targets use 64-bit
+sums when they force `rind_poly1305_32`. The shared portable proofs run
+on this translation with their namespace renamed.
 
+- `Rind/Mcu/ChaCha20Cipher.lean` proves the portable cipher for any slice
+  length, including the counter update after a partial block. It uses the
+  same single-block loop proof as scalar x86_64.
+- `Rind/Mcu/HChaCha20.lean` proves the ten rolled double rounds, output
+  words and XChaCha20 subkey and nonce.
+- `Rind/Mcu/Poly1305Model.lean` models the empty assembly barrier as the
+  identity and the raw pointer cast as little-endian loads with an unknown
+  alignment. Aeneas identifies slices by value. The block proof handles
+  both results of the alignment check independently for each call, so it
+  also applies when identical inputs have different addresses.
+  `admin/prove` checks both Rust excerpts against the source.
+- `Poly1305Radix` proves the split-product bounds and carry chain modulo
+  2^130 − 5. `Poly1305Split` and `Poly1305Block` connect the translated
+  multiplications, carries, and debug checks to that arithmetic.
+  `Poly1305Words` and `Poly1305Tag` cover the key masks, reduction,
+  packing, and addition of the pad modulo 2^128.
+- `Poly1305Blocks` proves that the byte and word loops process the same
+  blocks. `Poly1305Stream` tracks a prefix of whole blocks and a suffix
+  of fewer than sixteen bytes across arbitrary updates. The sum of the
+  lengths need not fit in a machine word. A short final block holds its
+  own one byte. A full block gets the extra bit from the high limb.
+- `ChaCha20Poly1305` connects the six calls on the AAD, ciphertext, their
+  padding and their lengths to RFC 8439's MAC input. The one-time key
+  comes from block zero and the message starts at block one.
+- `ChaCha20Poly1305Api` covers key setup, seal and open for both AEADs,
+  including rejection and wiping on a bad tag. It uses the same models
+  of dispatch and buffer extension as armv7. A message fits in a 32-bit
+  slice. For `RandomizedNonceKey`, the generic seal theorem assumes the
+  buffer can append the tag. The `Vec<u8>` theorem bounds the final length
+  by 2^30 so even doubling its old capacity fits in `isize`. The random
+  source can also fail, leaving the buffer untouched.
 - `Rind/Mcu/Sha512Rolled.lean`: the rolled block function computes
   FIPS 180-4's compression of each whole block in turn. `Last16` says the
   sixteen-word window holds the sixteen schedule words before the round,
@@ -4206,8 +4286,12 @@ copies the portable proofs over it with the namespace renamed:
 
 `Rind/Sha2Rounds.lean` holds the round, schedule, and compression lemmas
 these proofs share with the portable backend's. `Rind/Mcu/HashAxioms.lean`
-and `Rind/Mcu/Axioms.lean` check the axioms each theorem rests on: none
-beyond Lean's own.
+and `Rind/Mcu/Axioms.lean` check each theorem's axioms. The hashes and
+ChaCha20 use Lean's own. Poly1305 and the AEADs also use `bv_decide`'s
+compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
+shipping 32-bit build. The other targets' test-only 64-bit sums and
+16-bit multiplies are outside this translation. The portable benchmark
+tier covers other Poly1305 implementations, so it cannot carry this ✓.
 
 ## Layout
 
@@ -4439,7 +4523,10 @@ beyond Lean's own.
   the portable backend's opaque items, its compares' hand model, and its own
   proofs, which [the portable backend](#the-portable-backend) describes.
 - `admin/prove` copies the portable backend's hash, HMAC, and
-  header-protection files to `Rind/Mcu/` with the namespace renamed.
+  header-protection files to `Rind/Mcu/` with the namespace renamed. It
+  also shares x86_64's single-block ChaCha20 proof, AEAD dispatch (with
+  AES keys excluded) and `Vec` model. The `ChaCha20*`, `HChaCha20` and
+  `Poly1305*` files cover the ESP32-S3 AEADs.
   `Rind/Mcu/{TypesExternal,FunsExternal,Sha256IramModel,Sha256Iram,Sha512Rolled,Sha512Entry,ShaBlocks,HashAxioms,Axioms}.lean`:
   the microcontroller build's opaque items, the IRAM SHA-256's hand model,
   and its own proofs, which [32-bit microcontrollers](#32-bit-microcontrollers)

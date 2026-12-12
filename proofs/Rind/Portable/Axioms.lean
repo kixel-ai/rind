@@ -5,6 +5,7 @@ public import Rind.Portable.ChaCha20
 public import Rind.Portable.Sha3
 public import Rind.Portable.MlKem
 public import Rind.Portable.RsaDispatch
+public import Rind.Portable.PanicFree
 @[expose] public section
 open rind.portable
 
@@ -208,3 +209,23 @@ ML-KEM-768. A change here is a change to the trust base.
 /-- info: 'rind.portable.MlKemApi.shared_secret_as_ref_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemApi.shared_secret_as_ref_spec
+
+/-- info: 'rind.portable.rsa_signature_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_new_panic_free
+
+/-- info: 'rind.portable.rsa_signature_from_spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_spki_panic_free
+
+/-- info: 'rind.portable.rsa_sha256_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_sha256_verify_panic_free
+
+/-- info: 'rind.portable.rsa_spki_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_spki_verify_panic_free
+
+/-- info: 'rind.portable.rsa_pkcs1_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_verify_panic_free
