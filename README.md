@@ -28,8 +28,8 @@ are written.
 - 🛡️ **Verified, and more each release.** Machine-checked proofs cover
   AES-GCM, ChaCha20-Poly1305, SHA-2, SHA-3, HMAC, HKDF, X25519, Ed25519,
   P-256, P-384, P-521, ML-KEM, and ML-DSA end to end on some or all x86_64 and
-  aarch64 CPUs, and for ML-KEM some operations; ML-KEM-768's verified-garbage
-  fallback branches assume their sampling loops finish. rind's [Lean proofs][proofs] compose its Rust with
+  aarch64 CPUs, including ML-KEM-768's fallback when verified-garbage reaches
+  its sampling bound. rind's [Lean proofs][proofs] compose its Rust with
   s2n-bignum's and pyca/verified-garbage's proven assembly, as
   [Verified code][verified] lists.
 - 🦀 **No C toolchain.** rind's assembly lives in Rust source: no C
@@ -57,7 +57,7 @@ and half filled where it covers only part (◐).
 <!-- comparison: `admin/bench-report render` writes this table -->
 | Library | Build tools beyond rustc | Lacks, of the 24 algorithms benchmarked | Formally verified | Fastest, or within 10% |
 |---|---|---|---|---|
-| rind | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, ML-KEM (some operations), X-Wing (some CPUs, some operations), ML-DSA, OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs); armv7: AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, HMAC (some operations), X25519, Ed25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some operations), ML-KEM (some CPUs, some operations), ML-DSA (some CPUs), OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [679 of its 710 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
+| rind | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, ML-KEM (some CPUs, some operations), X-Wing (some CPUs), ML-DSA, OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs); armv7: AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, HMAC (some operations), X25519, Ed25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF, ML-KEM; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519 (some CPUs), Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some CPUs), ML-KEM (some CPUs, some operations), X-Wing, ML-DSA (some CPUs), OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [679 of its 710 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
 | [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305 (aws-lc has it, through aws-lc-sys), X-Wing, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [113 of its 530 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
 | [ring](https://github.com/briansmith/ring) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, SHA-3, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [56 of its 335 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
 | [RustCrypto + dalek](https://github.com/RustCrypto) | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [44 of its 568 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
@@ -168,7 +168,6 @@ Each crate's README shows its setup.
 | [rind-rand-core][] | rind's random source as a [rand_core](https://github.com/rust-random/rand) RNG |
 | [rind-digest][], [rind-aead][], [rind-signature][] | [RustCrypto](https://github.com/RustCrypto)'s `digest`, `aead`, and `signature` traits |
 | [rind-kem][] | RustCrypto's `kem` traits for ML-KEM |
-| [rind-openssl][] | an OpenSSL 3 provider for X25519, Ed25519, ML-KEM, and ML-DSA, and optionally ECDSA and ECDH (built from source) |
 | [rind-python][], [pyrind-cryptography][] | Python, with rind's API or pyca/cryptography's `hazmat` API |
 
 ## Before you depend on it
@@ -217,6 +216,76 @@ portable Rust for every other architecture. It needs only the CPU features
 its target enables at compile time. [PLATFORMS.md][platforms] lists the
 tested targets and what each architecture runs without its optional
 features.
+
+## Supplying randomness
+
+No rind call takes a random source: every random byte rind draws comes from
+[getrandom](https://docs.rs/getrandom/0.4) 0.4's `getrandom::fill`. An
+application that treats its CSPRNG as a port, as a sandbox, a JavaScript
+host, or a hexagonal design does, plugs its source into getrandom once for
+the whole build, and rind then makes no system call for randomness of its
+own.
+
+- To draw from a JavaScript host's Web Crypto (`crypto.getRandomValues`,
+  in the browser or Node 19 or later, on `wasm32-unknown-unknown`), turn on
+  getrandom's `wasm_js` feature:
+  `getrandom = { version = "0.4", features = ["wasm_js"] }`.
+- To draw from the application's own source, on any target, use getrandom's
+  custom backend, which calls a function the application defines. Set its
+  cfg for the whole build, in `.cargo/config.toml` (or as `RUSTFLAGS`):
+
+  ```toml
+  [build]
+  rustflags = ['--cfg', 'getrandom_backend="custom"']
+  ```
+
+  Cargo reads rustflags from one place only: `CARGO_ENCODED_RUSTFLAGS`,
+  then `RUSTFLAGS`, then a `[target]` table's, then `[build]`'s, so either
+  variable set in CI drops this cfg, and getrandom quietly draws from the
+  operating system again.
+  Put the cfg wherever the build takes its flags from.
+
+  Then, with `getrandom = "0.4.4"` as a dependency (earlier 0.4 releases
+  fail to compile on `wasm32-unknown-unknown` when `wasm_js` is also on, as
+  `rind-ring`'s `wasm32_unknown_unknown_js` feature turns it on), define the
+  function once, in the binary:
+
+  ```rust
+  #[unsafe(no_mangle)]
+  unsafe extern "Rust" fn __getrandom_v03_custom(
+      dest: *mut u8,
+      len: usize,
+  ) -> Result<(), getrandom::Error> {
+      // SAFETY: getrandom passes `len` writable bytes, which may be
+      // uninitialized, so they are zeroed before becoming a slice.
+      let buf = unsafe {
+          core::ptr::write_bytes(dest, 0, len);
+          core::slice::from_raw_parts_mut(dest, len)
+      };
+      fill_from_port(buf)
+  }
+
+  // The application's CSPRNG, which must fill all of `buf` or fail.
+  fn fill_from_port(buf: &mut [u8]) -> Result<(), getrandom::Error> {
+      unimplemented!("fill {} bytes from the host", buf.len())
+  }
+  ```
+
+  A build that sets the cfg without defining the function fails to link.
+
+Keys can also come from bytes the application supplies, with no draw at
+all, through constructors such as `ed25519::KeyPair::from_seed`,
+`ml_dsa::KeyPair::from_seed`, `kem::DecapsulationKey::from_seed` (ML-KEM
+and X-Wing), `vrf::KeyPair::from_seed`, `hpke::PrivateKey::derive`,
+`agreement::PrivateKey::from_scalar`, and
+`ecdsa::KeyPair::from_scalar_and_public_key`. ML-KEM can also
+encapsulate from 32 fresh random bytes the caller draws, with
+`kem::Message::from_random_bytes(&mut bytes).encapsulate(&key)` in place of
+`EncapsulationKey::encapsulate`'s own draw. The other calls that need
+fresh randomness, such as signing with ECDSA, ML-DSA, or RSA-PSS,
+encapsulating with X-Wing, or sealing with a random nonce, still draw
+through getrandom: none has a variant taking the nonce or salt from the
+caller, since a reused or biased ECDSA nonce leaks the key.
 
 ## Versions
 
@@ -301,7 +370,6 @@ from other projects keeps its source's license, which [LICENSE] lists.
 [rind-str0m]: https://github.com/kixel-ai/rind/tree/main/rind-str0m
 [rind-openmls]: https://github.com/kixel-ai/rind/tree/main/rind-openmls
 [rind-jsonwebtoken]: https://github.com/kixel-ai/rind/tree/main/rind-jsonwebtoken
-[rind-openssl]: https://github.com/kixel-ai/rind/tree/main/rind-openssl
 [rind-object-store]: https://github.com/kixel-ai/rind/tree/main/rind-object-store
 [rind-rcgen]: https://github.com/kixel-ai/rind/tree/main/rind-rcgen
 [rind-rand-core]: https://github.com/kixel-ai/rind/tree/main/rind-rand-core
