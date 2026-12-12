@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1391" height="3688" viewBox="0 0 1391 3688" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img">
 <title>Time over the fastest library's, by operation, library, and host</title>
-<text x="12.0" y="22.0" font-size="18" text-anchor="start" font-weight="bold" fill="#f0efec">rind is the fastest, or within 10% of it, in 679 of its 710 times</text>
+<text x="12.0" y="22.0" font-size="18" text-anchor="start" font-weight="bold" fill="#f0efec">Speed and proof coverage by operation</text>
 <rect x="12.0" y="36.0" width="12.0" height="12.0" rx="2" fill="#1a9641"/>
 <text x="28.0" y="46.0" font-size="11" text-anchor="start" font-weight="normal" fill="#c3c2b7">fastest, or within 10%</text>
 <rect x="185.2" y="36.0" width="12.0" height="12.0" rx="2" fill="#74c476"/>

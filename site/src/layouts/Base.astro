@@ -40,7 +40,7 @@ const { page, title = page.title } = Astro.props;
 		<link rel="icon" href={favicon} type="image/svg+xml" />
 	</head>
 	<body>
-		<Navigation />
+		<Navigation here={page.path} />
 		<slot />
 	</body>
 </html>

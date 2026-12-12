@@ -3,16 +3,20 @@ import { peelIcon } from "../lib/favicon";
 import { ref } from "../lib/landing";
 import { repoUrl } from "../lib/repo";
 
-const here = Astro.url.pathname.replace(/\/$/, "");
+interface Props {
+	here: string;
+}
+const { here } = Astro.props;
 ---
 
 <nav aria-label="Main">
 	<a class="brand" href="/">
 		<span aria-hidden="true" set:html={peelIcon} />rind
 	</a>
-	<a href="/verified" aria-current={here === "/verified" ? "page" : undefined}>Proofs</a>
-	<a href="/benchmarks" aria-current={here === "/benchmarks" ? "page" : undefined}>Benchmarks</a>
-	<a href={ref("docs")}>Docs</a>
+	<a href={here === "/" ? "#proofs" : "/verified"} aria-current={here === "/verified" ? "page" : undefined}>Proofs</a>
+	<a href={here === "/" ? "#benchmarks" : "/benchmarks"} aria-current={here === "/benchmarks" ? "page" : undefined}>Benchmarks</a>
+	<a href="/#algorithms">Algorithms</a>
+	<a class="docs" href={ref("docs")}>Docs</a>
 	<a class="github" href={repoUrl} aria-label="GitHub">
 		<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
 			<path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58v-2.24c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.33-1.76-1.33-1.76-1.09-.75.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.49 1 .1-.78.41-1.31.76-1.61-2.66-.3-5.46-1.33-5.46-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.25 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.62-5.48 5.92.43.38.81 1.1.81 2.22v3.31c0 .32.22.7.83.58A12 12 0 0 0 24 12C24 5.37 18.63 0 12 0Z" />
@@ -65,7 +69,7 @@ const here = Astro.url.pathname.replace(/\/$/, "");
 	.github:hover {
 		border-color: currentColor;
 	}
-	@media (max-width: 37rem) {
+	@media (max-width: 42rem) {
 		nav {
 			gap: 3.4vw;
 			font-size: clamp(0.75rem, 3.6vw, 0.92rem);
@@ -75,8 +79,12 @@ const here = Astro.url.pathname.replace(/\/$/, "");
 			padding: 0;
 			border: none;
 		}
-		.github span { display: none; }
+		.github span, .docs { display: none; }
 		.brand { font-size: 1.6rem; }
 		.brand span { width: 1em; }
+	}
+	@media (max-width: 22rem) {
+		nav { gap: 2vw; }
+		.brand { font-size: 1.35rem; }
 	}
 </style>

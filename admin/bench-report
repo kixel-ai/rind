@@ -2372,7 +2372,7 @@ def standing(hosts):
 
 def overview_svg(hosts, verified, theme):
     """Operations by library, each cell a square per host, colored by its time
-    over the fastest library's on that host, under how often rind leads."""
+    over the fastest library's on that host."""
     svg = Svg(theme)
     shown = [name for name in HOSTS if name in hosts]
     libs_shown = columns(*hosts.values())
@@ -2383,8 +2383,7 @@ def overview_svg(hosts, verified, theme):
     top += 28
     host_times = {name: times(h) for name, h in hosts.items()}
 
-    lead, timed = standing(hosts)
-    headline = f"rind is the fastest, or within 10% of it, in {lead} of its {timed} times"
+    headline = "Speed and proof coverage by operation"
     svg.text(12, 22, headline, size=18, weight="bold")
     x = max(speed_legend(svg, 12, 46), 12 + text_width(headline, 18) + 12)
     width = max(x, label_width + cell * len(names) + 12)
@@ -2583,8 +2582,8 @@ def comparison_table(hosts, verified):
     timed = [name for name, _ in ALGORITHMS if any(name in names for names in offered.values())]
     lines = [
         f"| Library | Build tools beyond rustc | Lacks, of the {len(timed)} algorithms benchmarked "
-        "| Formally verified | Fastest, or within 10% |",
-        "|---|---|---|---|---|",
+        "| Formally verified |",
+        "|---|---|---|---|",
     ]
     for lib, link in COMPARED.items():
         tools, built = set(), False
@@ -2636,25 +2635,13 @@ def comparison_table(hosts, verified):
             )
             for arch in sorted(proven, key=lambda arch: (arch != "all", arch))
         ]
-        lead = timings = 0
-        for h in hosts.values():
-            t = times(h)
-            for row in t:
-                # Only rind times a DIT-per-call row; the rest are the held row's.
-                if row.startswith(DIT_PER_CALL) and lib != "rind":
-                    continue
-                libs = ranked_against(t, row)
-                if lib in libs and any(other != lib for other in libs):
-                    timings += 1
-                    lead += libs[lib] / libs[fastest(libs)] <= SLOWER
         name = COLUMNS[lib] if lib == "rind" else f"[{COLUMNS[lib]}]({link})"
         # Absolute, since crates.io and docs.rs show the README too.
         benchmarks = f"https://github.com/{REPO}/blob/main/BENCHMARKS.md"
         lines.append(
             f"| {name} | [{(', '.join(sorted(tools)) or 'none') if built else UNMEASURED}]({benchmarks}#build-cost) "
             f"| {(', '.join(lacks) or 'none') if offered[lib] else UNMEASURED} "
-            f"| [{'; '.join(arches) or 'none'}]({benchmarks}#verified-code) "
-            f"| [{f'{lead} of its {timings} times' if timings else UNMEASURED}]({benchmarks}#speed) |"
+            f"| [{'; '.join(arches) or 'none'}]({benchmarks}#verified-code) |"
         )
     return lines
 
@@ -2672,23 +2659,57 @@ def readme_with_comparison(lines, path=README):
 
 
 def readme_benchmarks(data):
-    """Use the report's winners, since two displayed times can round to the same number."""
-    close, total = data["standing"]
-    wins = sum(winner == "rind" for h in data["hosts"] for winner in h["fastest"].values())
+    """Show the example from the proof, then every measured row under its CPU."""
+    def header(first, libs):
+        return ["| " + first + " | " + " | ".join(COLUMNS[lib] for lib in libs) + " |", "|---|" + "---:|" * len(libs)]
+
+    def row(host, op, title, libs):
+        # Two times can tie after rounding. Use the winner the report ranked.
+        cells = dict(zip(host["libraries"], host["times"][op]))
+        values = []
+        for lib in libs:
+            if not (cell := cells.get(lib)):
+                values.append("-")
+                continue
+            time = cell[0]
+            if host["fastest"].get(op) == lib:
+                time = f"**{time}**"
+            if (index := host["proofs"].get(op, {}).get(lib)) is not None:
+                time += " " + data["marks"][data["verified"][index]["status"]]["glyph"]
+            values.append(time)
+        return f"| {title} | " + " | ".join(values) + " |"
+
+    def cpu(host):
+        return re.sub(r"\((R|TM)\)| \d+-Core Processor$", "", host["cpu"])
+
     lines = [
-        f"Rind was fastest in **{wins} of {total}** benchmarks and within {SLOWER - 1:.0%} of the fastest in **{close} of {total}**.",
-        "Each comparison times the same operation on the same CPU.",
-        "",
-        "Median time for one X25519 key exchange. Lower is better.",
-        "",
-        "| CPU | " + " | ".join(COLUMNS[lib] for lib in COMPARED) + " |",
-        "|---|" + "---:|" * len(COMPARED),
+        "Lower is better. **Bold** marks the lowest median time. A dash means no measurement.",
+        "✓ means fully proven, ? proven under an assumption, and ◐ partly proven.",
     ]
-    for host in data["hosts"]:
-        if cells := host["times"].get("x25519-ecdh"):
-            times = {lib: c[0] for lib, c in zip(host["libraries"], cells) if c}
-            cpu = re.sub(r"\((R|TM)\)| \d+-Core Processor$", "", host["cpu"])
-            lines.append(f"| {cpu} | " + " | ".join(times.get(lib, "-") for lib in COMPARED) + " |")
+    example = "aes128-gcm-open/32B"
+    measured = [h for h in data["hosts"] if example in h["times"]]
+    if measured:
+        libs = [lib for lib in COLUMNS if any(lib in h["libraries"] for h in measured)]
+        lines.extend([
+            "",
+            "Median time to authenticate and decrypt 32 bytes with AES-128-GCM.",
+            "",
+            *header("CPU", libs),
+            *(row(h, example, cpu(h), libs) for h in measured),
+        ])
+    for h in data["hosts"]:
+        libs = h["libraries"]
+        lines.extend([
+            "",
+            "<details>",
+            f"<summary>{cpu(h)} · all operations</summary>",
+            "",
+            *header("Operation", libs),
+            *(row(h, o["id"], o["label"], libs) for group in data["sections"]
+              for o in group["operations"] if o["id"] in h["times"]),
+            "",
+            "</details>",
+        ])
     return lines
 
 
@@ -3235,7 +3256,7 @@ def report(hosts, tiers, verified, gaps):
         *readme_benchmarks(data),
         "",
         "<details>",
-        "<summary>Compare algorithms, build tools, proof coverage and speed</summary>",
+        "<summary>Compare build tools, algorithms and proof coverage</summary>",
         "",
         *comparison_table(hosts, verified),
         "",

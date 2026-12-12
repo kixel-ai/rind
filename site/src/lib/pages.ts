@@ -5,7 +5,6 @@ import { fromPages } from "./from";
 import { benchmarks } from "./benchmarks";
 import * as landing from "./landing";
 import { blocks, definitions, link, rebase } from "./markdown";
-import { picker } from "./routes";
 import * as verified from "./verified";
 
 export { origin } from "./repo";
@@ -26,24 +25,31 @@ export const twinPath = (page: Page) => (page.path === "/" ? "/index.md" : `${pa
 export const home: Page = {
 	path: "/",
 	title: "rind",
-	answers: `${landing.headline} ${landing.lead} ${landing.result}.`,
+	answers: `${landing.headline} ${landing.subline}`,
 	markdown: () => {
-		const quoted = [...landing.proofText, ...landing.candor];
+		const quoted = [...landing.proofText, ...landing.candor, ...landing.adapters.map((a) => a.note)];
 		return [
 			definitions(quoted, landing.readme),
 			"# rind",
-			`**${landing.headline}**\n${landing.lead} ${link(landing.result, "/benchmarks")}.`,
-			`\`\`\`sh\n${landing.command}\n\`\`\``,
+			`**${landing.headline}**\n${landing.subline}`,
 			`## ${landing.proofTitle}`,
 			blocks(landing.proofText),
 			`[Proofs by CPU](/verified) · ${link("Assumptions", landing.ref("trust"))}`,
 			"## Benchmarks",
-			landing.speed,
-			`### ${landing.chartTitle}\n\n${landing.chartNote}`,
-			...landing.timings.map(({ cpu, bars }) => `**${cpu}**\n\n${bars.map((b) => `- ${b.name} ${b.time}`).join("\n")}`),
+			blocks(landing.comparison),
 			`[All benchmarks](/benchmarks) · ${link("Methodology", landing.ref("method"))}`,
-			`## ${picker.title}`,
-			picker.links.map((l) => `- ${link(l.label, l.href)}`).join("\n"),
+			`## ${landing.algorithmsTitle}`,
+			landing.algorithms.raw.trim(),
+			`## ${landing.useTitle}`,
+			"Update the `[dependencies]` section of your `Cargo.toml`.",
+			...landing.adapters.flatMap(({ name, cargo, note, code }) => [
+				`### ${name}`,
+				blocks([note]),
+				`\`\`\`toml\n${cargo}\n\`\`\``,
+				...(code ? [`\`\`\`rust\n${code}\n\`\`\``] : []),
+				link(`${name} migration guide`, `/from/${name}`),
+			]),
+			`[All migration guides](/from) · ${link("Rust API", landing.ref("docs"))}`,
 			`## ${landing.candorTitle}`,
 			blocks(landing.candor),
 			`${link("Security review", landing.ref("audit"))} · ${link("Report a vulnerability", landing.ref("security"))}`,

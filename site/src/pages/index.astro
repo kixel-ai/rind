@@ -1,12 +1,11 @@
 ---
-import CopyButton from "../components/CopyButton.svelte";
-import Exchange from "../components/Exchange.astro";
+import Adapters from "../components/Adapters.astro";
+import Matrix from "../components/Matrix.svelte";
 import Base from "../layouts/Base.astro";
-import { fastest, total } from "../lib/benchmarks";
+import { matrix } from "../lib/matrix";
 import * as landing from "../lib/landing";
 import { html } from "../lib/markdown";
 import { home } from "../lib/pages";
-import { picker } from "../lib/routes";
 
 const [first, second] = landing.headline.split(/(?<=\.) /);
 ---
@@ -16,7 +15,7 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		<header>
 			<div class="pitch">
 				<h1>{first} <span>{second}</span></h1>
-				<p>{landing.lead} <a href="#benchmarks">{landing.result}</a>.</p>
+				<p>{landing.subline}</p>
 				<div class="actions">
 					<a class="primary" href="#proofs">
 						How it’s proven
@@ -24,10 +23,12 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 							<path d="M9 2v14m-6-6 6 6 6-6" />
 						</svg>
 					</a>
-					<div class="command">
-						<pre><code>{landing.command}</code></pre>
-						<CopyButton client:only="svelte" text={landing.command} />
-					</div>
+					<a class="secondary" href="#start">
+						Use Rind
+						<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+							<path d="M9 2v14m-6-6 6 6 6-6" />
+						</svg>
+					</a>
 				</div>
 			</div>
 			<div class="illustration" aria-hidden="true">
@@ -50,10 +51,10 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 					<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
 						<path d="M4 2h8l4 4v12H4zM11 2v5h5M7 10h6m-6 4h4"/>
 					</svg>
-					X25519.lean <span aria-hidden="true">↗</span>
+					AesGcmApi.lean <span aria-hidden="true">↗</span>
 				</a>
-				<h3><span>theorem</span> x25519_agree</h3>
-				<p>For every peer key in a TLS key exchange using X25519</p>
+				<h3><span>theorem</span> aes_gcm_open</h3>
+				<p>What happens when AES-GCM checks a message’s authentication tag?</p>
 				<dl>
 					{landing.theorem.rows.map(([condition, outcome]) => (
 						<div>
@@ -71,37 +72,54 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		</section>
 
 		<section id="benchmarks">
-			<div>
-				<div class="label">Benchmarks</div>
-				<h2>Fastest in {fastest} of {total}.</h2>
-				<p>{landing.speed}</p>
-				<p>Compare the same X25519 operation the theorem covers.</p>
-				<nav class="links" aria-label="Performance">
-					<a href="/benchmarks">All benchmarks <span aria-hidden="true">→</span></a>
-					<a href={landing.ref("method")}>Methodology <span aria-hidden="true">↗</span></a>
-				</nav>
-			</div>
-			<Exchange />
+			<div class="label">Benchmarks</div>
+			<h2>Speed and proof, side by side.</h2>
+			<p>Lower is better. 1× is the best time on this CPU. Expand a row to see the timings.</p>
+			<Matrix client:load {...matrix} />
+			<nav class="links" aria-label="Performance">
+				<a href="/benchmarks">Full report <span aria-hidden="true">→</span></a>
+				<a href="/verified">Proof sources <span aria-hidden="true">→</span></a>
+				<a href={landing.ref("method")}>Methodology <span aria-hidden="true">↗</span></a>
+			</nav>
+		</section>
+
+		<section id="algorithms">
+			<div class="label">Library</div>
+			<h2>{landing.algorithmsTitle}</h2>
+			<dl>
+				{landing.algorithms.rows.map(([use, names]) => (
+					<div>
+						<dt>{use.text}</dt>
+						<dd>{names.text}</dd>
+					</div>
+				))}
+			</dl>
+			<nav class="links" aria-label="Algorithms">
+				<a href={landing.ref("algorithms")}>Implementations by CPU <span aria-hidden="true">↗</span></a>
+				<a href="/benchmarks">Benchmark tables <span aria-hidden="true">→</span></a>
+			</nav>
 		</section>
 
 		<section id="start">
 			<div>
 				<div class="label">Get started</div>
-				<h2>Use Rind in Rust.</h2>
-				<p>Rind builds with Rust alone, even when you cross-compile. Use the <a href={landing.ref("docs")}>Rust API</a> or choose a migration guide.</p>
-				<nav class="guides" aria-label={picker.title}>
-					{picker.links.map((l) => <a href={l.href}>{l.label}</a>)}
+				<h2>{landing.useTitle}</h2>
+				<p>Choose your library, then update <code>[dependencies]</code> in your <code>Cargo.toml</code>.</p>
+				<nav class="links" aria-label="Get started">
+					<a href="/from">All migration guides <span aria-hidden="true">→</span></a>
+					<a href={landing.ref("docs")}>Rust API <span aria-hidden="true">↗</span></a>
 				</nav>
 			</div>
-			<aside>
-				<h3>{landing.candorTitle}</h3>
-				<Fragment set:html={html(landing.candor)} />
-				<nav class="links" aria-label="Security">
-					<a href={landing.ref("audit")}>Security review <span aria-hidden="true">↗</span></a>
-					<a href={landing.ref("security")}>Report a vulnerability <span aria-hidden="true">↗</span></a>
-				</nav>
-			</aside>
+			<Adapters />
 		</section>
+		<aside>
+			<h3>{landing.candorTitle}</h3>
+			<Fragment set:html={html(landing.candor)} />
+			<nav class="links" aria-label="Security">
+				<a href={landing.ref("audit")}>Security review <span aria-hidden="true">↗</span></a>
+				<a href={landing.ref("security")}>Report a vulnerability <span aria-hidden="true">↗</span></a>
+			</nav>
+		</aside>
 	</main>
 	<footer>
 		<a href={landing.builtBy.href}>Built by {landing.builtBy.label}</a>
@@ -118,7 +136,7 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 	}
 	header, section {
 		display: grid;
-		grid-template-columns: 1fr 1.14fr;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr);
 		gap: 8%;
 		align-items: center;
 		padding-block: clamp(3.5rem, 7vw, 6rem);
@@ -129,7 +147,7 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		padding-block: clamp(3rem, 5vw, 5rem) clamp(4rem, 6.8vw, 6rem);
 	}
 	h1 {
-		font-size: clamp(3rem, 6.35vw, 5.3rem);
+		font-size: clamp(3rem, 5.75vw, 4.8rem);
 		line-height: 1.04;
 		letter-spacing: -0.072em;
 		font-weight: 595;
@@ -147,60 +165,28 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		line-height: 1.52;
 		letter-spacing: -0.022em;
 	}
-	.pitch p a {
-		color: var(--fg);
-		font-weight: 600;
-		text-decoration-color: var(--border);
-	}
-	.pitch p a:hover { text-decoration-color: var(--accent); }
 	.actions, nav, footer {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.9rem;
 	}
-	.primary, .command {
+	.actions a {
 		display: flex;
 		align-items: center;
 		box-sizing: border-box;
 		border-radius: 0.65rem;
 		height: 3.35rem;
-	}
-	.primary {
 		gap: 1rem;
 		padding-inline: 1.3rem;
-		background: var(--fg);
-		color: var(--bg);
 		font-size: 1rem;
 		font-weight: 550;
 		text-decoration: none;
 	}
+	.primary { background: var(--fg); color: var(--bg); }
 	.primary:hover { background: var(--accent); }
-	.command {
-		border: 1px solid var(--border);
-		position: relative;
-	}
-	pre {
-		margin: 0;
-		padding: 0 3.6rem 0 1rem;
-	}
-	pre::before {
-		content: "$ ";
-		color: var(--accent);
-	}
-	pre code { font-size: 1em; }
-	.command :global(button) {
-		inset: 0 0.2rem 0 auto;
-		margin: auto;
-		padding: 0;
-		width: 2.9rem;
-		height: 2.6rem;
-		border: 0;
-		font-size: 0.75rem;
-		background: transparent;
-		color: var(--muted);
-	}
-	.command :global(button:hover) { background: var(--surface); }
+	.secondary { color: var(--fg); border: 1px solid var(--border); }
+	.secondary:hover { color: var(--accent); border-color: currentColor; }
 	.illustration {
 		position: relative;
 		aspect-ratio: 1.14;
@@ -238,15 +224,22 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		background: currentColor;
 	}
 	h2 {
+		text-wrap: balance;
 		font-size: clamp(2rem, 3.25vw, 2.8rem);
 		letter-spacing: -0.056em;
 		margin: 0;
 	}
-	section :global(p) {
+	section :global(p), #proofs :global(li), aside :global(p) {
 		color: var(--muted);
 		font-size: 1.08rem;
 		letter-spacing: -0.012em;
 	}
+	#proofs :global(ul) {
+		padding: 0 0 0 1.2rem;
+		margin: 0;
+	}
+	#proofs :global(li) { margin-top: 0.6rem; }
+	#proofs :global(li::marker) { color: var(--accent); }
 	section :global(strong) {
 		font-weight: 600;
 	}
@@ -255,7 +248,7 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		margin-top: 1.5rem;
 		font-weight: 580;
 	}
-	.links a, .file, footer a, .guides a { text-decoration: none; }
+	.links a, .file, footer a { text-decoration: none; }
 	.links a:hover, .file:hover, footer a:hover { text-decoration: underline; }
 	.links span { margin-left: 0.25rem; }
 	article {
@@ -293,41 +286,50 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		margin: 0.45rem 0 1.3rem;
 	}
 	dl { margin: 0; }
-	dl div, dd {
+	article dl div, article dd {
 		display: flex;
 		gap: 0.55rem;
 	}
-	dl div {
+	article dl div {
 		border-top: 1px solid #365041;
 		padding-block: 0.85rem;
 		justify-content: space-between;
 		align-items: baseline;
 		font-size: 0.96rem;
 	}
-	dd {
+	article dd {
 		margin: 0;
-		max-width: 62%;
+		width: 58%;
 		font-weight: 550;
 	}
 	dd svg {
 		margin-top: 0.18rem;
 		flex: none;
 	}
-	#start { align-items: start; }
-	.guides { gap: 0.6rem; }
-	.guides a {
-		border: 1px solid var(--border);
-		border-radius: 0.5rem;
-		padding: 0.32rem 0.75rem;
-		font-size: 0.88rem;
-		color: var(--fg);
+	#benchmarks, #algorithms { display: block; }
+	#algorithms dl {
+		margin-top: 1.8rem;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		column-gap: 6%;
 	}
-	.guides a:hover { border-color: var(--accent); }
+	#algorithms dl div {
+		padding: 1rem 0;
+		border-top: 1px solid var(--border);
+	}
+	#algorithms dt { font-weight: 600; }
+	#algorithms dd {
+		margin: 0.2rem 0 0;
+		color: var(--muted);
+	}
+	#start { align-items: start; }
 	aside {
 		padding: clamp(1.3rem, 3vw, 2.4rem);
+		margin-bottom: 4rem;
 		border-radius: 1rem;
 		background: var(--surface);
 	}
+	aside :global(p) { max-width: 76ch; }
 	footer {
 		justify-content: space-between;
 		padding-block: 2rem;
@@ -338,26 +340,30 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 	@media (max-width: 62rem) {
 		header { padding-block: 3.5rem; }
 		section { gap: 4%; }
-		dl div { flex-direction: column; gap: 0.2rem; }
-		dd { max-width: none; }
+		article dl div { flex-direction: column; gap: 0.2rem; }
+		article dd { width: auto; }
 		.actions { gap: 0.6rem; }
-		.primary { padding-inline: 0.8rem; gap: 0.55rem; }
+		.actions a { padding-inline: 0.8rem; gap: 0.55rem; }
 	}
 	@media (max-width: 52rem) {
 		header, section {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 			gap: 2.5rem;
 			padding-block: 3.2rem;
 		}
 		header { padding-top: 2.7rem; }
-		h1 { font-size: clamp(2.65rem, 12.35vw, 4.8rem); }
+		h1 { font-size: clamp(2rem, 10.6vw, 4.8rem); }
 		.illustration { width: min(100%, 26rem); margin: auto; }
-		section :global(p) { font-size: 1rem; }
+		section :global(p), #proofs :global(li), aside :global(p) { font-size: 1rem; }
 		.pitch p { margin-block: 1.3rem 1.6rem; }
 	}
+	@media (max-width: 38rem) {
+		#algorithms dl { grid-template-columns: 1fr; }
+	}
 	@media (max-width: 28rem) {
-		.primary, .command { height: 3rem; }
-		.primary { font-size: 0.9rem; }
-		pre { padding-inline: 0.65rem 3rem; font-size: 0.8rem; }
+		.actions a { height: 3rem; font-size: 0.9rem; }
+	}
+	@media (max-width: 22rem) {
+		.actions a { padding-inline: 0.6rem; gap: 0.35rem; }
 	}
 </style>

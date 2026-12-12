@@ -19,7 +19,6 @@ import {
 	questUrl,
 	report,
 	reportUrl,
-	standingLine,
 	tierMarkdown,
 	tiers,
 	title,
@@ -58,7 +57,6 @@ const list = new Intl.ListFormat("en");
 	<header>
 		<h1>{title}</h1>
 		<p>{lead}</p>
-		<p class="standing">{standingLine}</p>
 	</header>
 
 	<main>
@@ -278,10 +276,6 @@ const list = new Intl.ListFormat("en");
 	}
 	header p {
 		max-width: 50rem;
-	}
-	.standing {
-		color: var(--accent);
-		font-weight: 600;
 	}
 	main {
 		overflow-wrap: anywhere;

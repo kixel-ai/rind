@@ -874,13 +874,22 @@ class Demote(unittest.TestCase):
 
 
 class Comparison(unittest.TestCase):
-    def test_readme_separates_wins_from_close_results(self):
+    def test_readme_compares_every_timing_with_its_host_proof(self):
         h = hosts()
         h["nixos"]["results"][1]["ns"] = 29999.9  # ties only after rounding
         readme = br.report(h, None, VERIFIED, [])[br.README]
-        self.assertIn("fastest in **3 of 4**", readme)
-        self.assertIn("within 10% of the fastest in **4 of 4**", readme)
-        self.assertIn("| nixos CPU | 30.00 µs | - | 30.00 µs | - | 300.00 µs |", readme)
+        self.assertIn("| X25519 | 30.00 µs ✓ | - | **30.00 µs** ✓ | 300.00 µs |", readme)
+        # The aarch64 proof is Linux-only. The Mac gets no check.
+        self.assertIn("| X25519 | **20.00 µs** | 40.00 µs ✓ |", readme)
+        self.assertIn("| AES-256-GCM seal, 16 KB | **2.00 µs** ✓ | 2.10 µs |", readme)
+        self.assertNotIn("Median time to authenticate", readme)
+
+    def test_readme_shows_the_aes_gcm_example_for_measured_cpus(self):
+        data = br.site_data(hosts(), None, VERIFIED, [])
+        data["hosts"][0]["times"]["aes128-gcm-open/32B"] = [["36 ns", 0, 1.0], None, ["65 ns", 1, 1.81], None]
+        example = br.readme_benchmarks(data)
+        self.assertIn("| nixos CPU | 36 ns | - | 65 ns | - |", example)
+        self.assertIn("| AES-128-GCM open, 32 B | 36 ns | - | 65 ns | - |", example)
 
     def cells(self, hosts):
         table = br.comparison_table(hosts, VERIFIED)
@@ -913,15 +922,6 @@ class Comparison(unittest.TestCase):
         self.assertIn("[all: X25519]", rows["ring"][2])
         self.assertIn("[none]", rows["RustCrypto + dalek"][2])
 
-    def test_counts_times_within_ten_percent_of_the_fastest(self):
-        _, rows = self.cells(hosts())
-        # rind leads all four of its contested times. aws-lc-rs is within 10%
-        # on desktop only, and ring at exactly 1.1x on nixos, but twice
-        # rind's time on kixtop.
-        self.assertIn("[4 of its 4 times]", rows["rind"][3])
-        self.assertIn("[1 of its 2 times]", rows["aws-lc-rs"][3])
-        self.assertIn("[1 of its 2 times]", rows["ring"][3])
-
     def test_a_cpu_limit_on_one_operation_marks_its_algorithm(self):
         # Ed25519's sign proof runs everywhere, its verify proof only with ADX.
         verified = [
@@ -947,7 +947,6 @@ class Comparison(unittest.TestCase):
         # No host has a build cost, and RustCrypto has no times.
         self.assertIn("[not measured]", rows["rind"][0])
         self.assertEqual(rows["RustCrypto + dalek"][1], "not measured")
-        self.assertIn("[not measured]", rows["RustCrypto + dalek"][3])
         h = hosts()
         h["nixos"]["build_cost"] = {"status": "ok", "builds": [{"name": "rind", "tools": []}]}
         _, rows = self.cells(h)

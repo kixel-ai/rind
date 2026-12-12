@@ -264,9 +264,6 @@ export const gapRatio = (g: Gap) =>
 
 export const title = "Benchmarks";
 export const lead = `Compare native implementations on ${report.hosts.length} benchmark machines and ${tiers.columns.length} CPU configurations on GitHub runners. Pick a CPU for individual times. Bold marks the fastest result.`;
-export const fastest = report.hosts.reduce((n, h) => n + Object.values(h.fastest).filter((id) => id === "rind").length, 0);
-export const [close, total] = report.standing;
-export const standingLine = `Rind was fastest in ${fastest} of ${total} comparisons and within ${Math.round((report.slower - 1) * 100)}% of the fastest in ${close} of ${total}.`;
 
 function markdown(): string {
 	const hosts = report.hosts.flatMap((h) => {
@@ -317,7 +314,6 @@ function markdown(): string {
 	return `${[
 		`# ${title}`,
 		lead,
-		standingLine,
 		`Each cell is the library's time, then its time over the fastest's where it is not the fastest. The fastest is in bold, ✓ marks code a published formal proof covers, ? one whose proof rests on an assumption, ◐ one a proof covers only part of, and "gap N" names rind's gap in Known gaps. The full report, with its method, is [BENCHMARKS.md](${reportUrl}).`,
 		"## Hosts",
 		table(

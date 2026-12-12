@@ -1,7 +1,6 @@
-// Quote the README for the theorem, install command and disclosures. The
+// Quote the README for the theorem, algorithms, adapters and disclosures. The
 // benchmarks and proof map use the same report as the README generator.
 import type { Tokens } from "marked";
-import { close, cpuName, fastest, libraryName, report, total } from "./benchmarks";
 import { lex, section } from "./markdown";
 import { read, repoUrl } from "./repo";
 
@@ -21,42 +20,43 @@ if (!intro) throw new Error("the README has no <strong> headline with a line und
 export const headline = intro[1];
 export const subline = intro[2];
 
-const install = section(readme, "Install").find((t) => t.type === "code");
-if (!install || install.type !== "code") throw new Error("the README has no install command");
-export const command = install.text;
 export const agent = section(readme, "With an agent");
+export const useTitle = "Use Rind";
+export const adapters = ["ring", "aws-lc-rs", "rustls", "rcgen"].map((name) => {
+	const steps = section(readme, name);
+	const cargo = steps.find((t) => t.type === "code" && t.lang === "toml");
+	const note = steps.find((t) => t.type === "paragraph");
+	if (!cargo || cargo.type !== "code" || !note) throw new Error(`missing Cargo.toml or instructions for ${name}`);
+	const code = steps.find((t) => t.type === "code" && t.lang === "rust,ignore");
+	return { name, cargo: cargo.text, note, code: code?.type === "code" ? code.text : undefined };
+});
+
+export const algorithmsTitle = "Supported algorithms";
+export const algorithms = section(readme, algorithmsTitle).find((t): t is Tokens.Table => t.type === "table");
+if (!algorithms) throw new Error("expected the list of algorithms in the README");
 
 export const proofTitle = "What does Lean prove?";
 const proof = section(readme, proofTitle).filter((t) => t.type !== "space");
-const [meaning, example, outcomes, assembly] = proof;
-if (meaning?.type !== "paragraph" || example?.type !== "paragraph" || outcomes?.type !== "table" || assembly?.type !== "paragraph") {
-	throw new Error("expected a proof explanation, example, outcomes table and assembly check in the README");
+const [meaning, example, outcomes, assembly, scope, guarantees] = proof;
+if (meaning?.type !== "paragraph" || example?.type !== "paragraph" || outcomes?.type !== "table" ||
+	assembly?.type !== "paragraph" || scope?.type !== "paragraph" || guarantees?.type !== "list") {
+	throw new Error("expected the AES-GCM example and assembly guarantees in the README");
 }
-export const explanation = [meaning, assembly];
+export const explanation = [meaning, assembly, scope, guarantees];
 export const theorem = outcomes as Tokens.Table;
-export const proofText = [meaning, example, outcomes, assembly];
+export const proofText = [meaning, example, outcomes, assembly, scope, guarantees];
 
 export const candorTitle = "Before you depend on it";
 const note = section(readme, candorTitle).find((t) => t.type === "paragraph");
 if (!note) throw new Error("the README has no security disclosure");
 export const candor = [note];
 
-export const lead = "Rind is a cryptography library for Rust. It ranked first in";
-export const result = `${fastest} of ${total} benchmarks`;
-export const speed = `Across ${report.hosts.length} CPUs, Rind was fastest or within ${Math.round((report.slower - 1) * 100)}% of the fastest in ${close} of ${total} comparisons.`;
-export const chartTitle = "X25519 key exchange";
-export const chartNote = "Median time per operation. Lower is better.";
-
-// Scale bars by the report's ratios, which share a denominator even if the
-// displayed time switches units. Keep every competitor the host measured.
-export const timings = report.hosts.flatMap((host) => {
-	const row = host.times["x25519-ecdh"];
-	if (!row) return [];
-	const bars = row.flatMap((cell, i) => cell ? [{ name: libraryName(host.libraries[i]), time: cell[0], ratio: cell[2] }] : []);
-	const max = Math.max(...bars.map((b) => b.ratio));
-	return [{ cpu: cpuName(host.cpu), bars: bars.map((b) => ({ ...b, width: 100 * b.ratio / max })) }];
-});
-if (!timings.length) throw new Error("the benchmark report has no X25519 timings");
+// The Markdown homepage includes the worked comparison. The detailed tables
+// for all processors have their own page at /benchmarks.md.
+const benchmarks = section(readme, "Benchmarks");
+export const comparison = benchmarks
+	.slice(0, benchmarks.findIndex((t) => t.type === "html" && t.raw.startsWith("<details>")))
+	.filter((t) => t.type === "paragraph" || t.type === "table");
 
 export const footer = [
 	{ label: "GitHub", href: repoUrl },
