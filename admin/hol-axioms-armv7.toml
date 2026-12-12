@@ -1,9 +1,8 @@
 # ARMv7 theorem bindings and vocabulary used by admin/hol-axioms, which
 # `admin/hol-axioms-armv7` translates. Every theorem is rind's own, in
-# `proofs/hol-light/armv7/`. `binding` names the Rust wrapper shape the
-# translator matches exactly, `routine` the symbol whose bytes the proof
-# asserts, and `stack` the bytes below the incoming stack pointer the routine
-# may use.
+# `proofs/hol-light/armv7/`. `binding` selects the Rust wrapper grammar,
+# `routine` the asserted symbol, `cpu` the token needed for its instructions,
+# and `stack` the bytes below the incoming stack pointer the routine may use.
 
 [[axiom]]
 name = "ct_compare_16_spec_generated"
@@ -48,6 +47,7 @@ rind = true
 theorem = "SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
 binding = "direct"
 routine = "sha1_block_data_order_hw"
+cpu = "HaveCryptoExt"
 stack = 64
 
 [[axiom]]
@@ -58,6 +58,7 @@ rind = true
 theorem = "SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
 binding = "direct"
 routine = "sha1_block_data_order_neon"
+cpu = "HaveNeon"
 stack = 120
 
 [[axiom]]
@@ -78,6 +79,7 @@ rind = true
 theorem = "SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
 binding = "direct"
 routine = "sha256_block_data_order_hw"
+cpu = "HaveCryptoExt"
 
 [[axiom]]
 name = "sha256_block_data_order_neon_spec_generated"
@@ -87,6 +89,7 @@ rind = true
 theorem = "SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
 binding = "direct"
 routine = "sha256_block_data_order_neon"
+cpu = "HaveNeon"
 stack = 136
 
 [[axiom]]
@@ -107,6 +110,7 @@ rind = true
 theorem = "SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
 binding = "direct"
 routine = "sha512_block_data_order_neon"
+cpu = "HaveNeon"
 stack = 64
 
 [[axiom]]
@@ -118,3 +122,24 @@ theorem = "SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
 binding = "direct"
 routine = "sha512_block_data_order_nohw"
 stack = 752
+
+[[vocab]]
+hol = "sha1_hash_blocks"
+type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
+lean = "(rind.spec.holSha1.hashBlocks {0} {1} {2})"
+import = "Rind.HolSha1"
+why = "Rind.HolSha1 transliterates the HOL SHA-1 iteration over big-endian message words"
+
+[[vocab]]
+hol = "sha256_hash_blocks"
+type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
+lean = "(rind.spec.s2n.hashBlocks {0} {1} {2})"
+import = "Rind.S2nSha256"
+why = "Rind.S2nSha256 transliterates the HOL SHA-256 iteration over big-endian message words"
+
+[[vocab]]
+hol = "sha512_hash_blocks"
+type = "(num->((64)word)list)->((64)word)list->num->((64)word)list"
+lean = "(rind.spec.s2n.sha512.hashBlocks {0} {1} {2})"
+import = "Rind.S2nSha512"
+why = "Rind.S2nSha512 transliterates the HOL SHA-512 iteration over big-endian message words"

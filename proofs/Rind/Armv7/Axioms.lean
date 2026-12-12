@@ -84,156 +84,156 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.sha1_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha1_compress_blocks_spec
 
 /-- info: 'rind.armv7.sha1_hashSpec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha1_hashSpec
 
 /-- info: 'rind.armv7.sha1_context' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha1_context
 
 /-- info: 'rind.armv7.sha256_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha256_compress_blocks_spec
 
 /-- info: 'rind.armv7.sha256_hashSpec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha256_hashSpec
 
 /-- info: 'rind.armv7.sha256_context' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha256_context
 
 /-- info: 'rind.armv7.hmac_sha1_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms hmac_sha1_sign
 
 /-- info: 'rind.armv7.hmac_sha256_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms hmac_sha256_sign
 
 /-- info: 'rind.armv7.key_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms key_new_spec
 
 /-- info: 'rind.armv7.sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sign_spec
 
 /-- info: 'rind.armv7.context_with_key_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_with_key_spec
 
 /-- info: 'rind.armv7.context_update_spec'' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_update_spec'
 
 /-- info: 'rind.armv7.context_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_sign_spec
 
 /-- info: 'rind.armv7.stream_clone_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms stream_clone_spec
 
 /-- info: 'rind.armv7.hmac_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms hmac_sign
 
@@ -242,12 +242,12 @@ A change here is a change to the trust base.
  Quot.sound,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms verify_spec
 
@@ -281,8 +281,8 @@ A change here is a change to the trust base.
  dalek_compress_spec,
  dalek_from_bytes_mod_order_spec,
  dalek_mul_base_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -292,8 +292,8 @@ A change here is a change to the trust base.
  dalek_compress_spec,
  dalek_from_bytes_mod_order_spec,
  dalek_mul_base_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
@@ -305,8 +305,8 @@ A change here is a change to the trust base.
  dalek_mul_base_spec,
  dalek_scalar_add_spec,
  dalek_scalar_mul_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
@@ -322,8 +322,8 @@ A change here is a change to the trust base.
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -336,8 +336,8 @@ A change here is a change to the trust base.
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -368,10 +368,10 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
   unless other.isEmpty do throwError "{thm} depends on axioms: {other}"
 
 #bv_axioms sha256_context_new
-#bv_axioms sha256_digest sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
-#bv_axioms sha256_context_update sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
-#bv_axioms sha256_context_finish sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
-#bv_axioms sha256_context sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
+#bv_axioms sha256_digest sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated sha256_block_data_order_nohw_spec_generated
+#bv_axioms sha256_context_update sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated sha256_block_data_order_nohw_spec_generated
+#bv_axioms sha256_context_finish sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated sha256_block_data_order_nohw_spec_generated
+#bv_axioms sha256_context sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated sha256_block_data_order_nohw_spec_generated
 
 #bv_axioms encrypt_batch_spec
 #bv_axioms encrypt_block_spec
@@ -522,8 +522,8 @@ HACL*'s Rust, proven with no axiom. -/
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_verify_panic_free
 

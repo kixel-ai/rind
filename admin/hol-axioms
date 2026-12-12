@@ -3392,7 +3392,7 @@ def generate(stmts, m=None):
         entries = [e for e in m["axiom"] if entry_arch(e) == arch]
         if entries:
             translator = load(os.path.join(ROOT, "admin", f"hol-axioms-{arch}"), f"hol_axioms_{arch}")
-            files.update(translator.generate(sys.modules[__name__], entries, stmts, vocabulary(m, arch)))
+            files.update(translator.generate(sys.modules[__name__], entries, stmts, vocabulary(m, arch), prove_bytes))
     return files
 
 
