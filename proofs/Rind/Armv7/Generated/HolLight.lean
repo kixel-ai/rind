@@ -147,4 +147,3 @@ axiom neon_ctr32_bsaes_spec_generated (self : low.arm.vpaes_armv7.NeonKey) (ivec
       (∀ i < blocks.length, ((rind.simd.loadBytes r.val[i]!.val) = ((rind.simd.loadBytes blocks.val[i]!.val) ^^^ (rind.armv7.bsaesCtr32Stream n ks (rind.simd.loadBytes ivec.val) i)))) ⦄
 
 end rind.armv7
-
