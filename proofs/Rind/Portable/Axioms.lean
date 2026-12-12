@@ -1,4 +1,5 @@
 module
+public import Rind.Portable.Md5
 public import Rind.Portable.Sha512
 public import Rind.Portable.Pbkdf2
 public import Rind.Portable.ChaCha20
@@ -19,7 +20,11 @@ RSA's word routines and Montgomery products are proven here too, the last
 in `rsa2048_mont_products`, which discharges RSA's `MontProducts`, as is the
 SHA-3 sponge down to its Keccak-f. ML-KEM uses that sponge and the same
 compares. Its two VG probes return no token on every input, including for
-ML-KEM-768. A change here is a change to the trust base.
+ML-KEM-768.
+MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
+the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
+its entry checks.
+A change here is a change to the trust base.
 -/
 
 /-- info: 'rind.portable.sha512_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -229,3 +234,11 @@ ML-KEM-768. A change here is a change to the trust base.
 /-- info: 'rind.portable.rsa_pkcs1_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_verify_panic_free
+
+/-- info: 'rind.portable.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_digest_api_spec
+
+/-- info: 'rind.portable.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_context_spec

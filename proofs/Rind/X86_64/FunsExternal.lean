@@ -1,5 +1,6 @@
 module
 public import Aeneas
+public import Rind.Hide
 public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
@@ -710,20 +711,9 @@ opaque low.x86_64.p256_vg.P256.verify
     64#usize → Result Bool
 
 
-/-! MD5, which no proof covers. -/
-
-opaque mid.md5.Md5State.new : Result mid.md5.Md5State
-
-opaque mid.md5.Md5State.finish_with
-  : mid.md5.Md5State → Slice Std.U8 → Result (Array Std.U8 16#usize)
-
-opaque mid.md5.Md5Context.new : Result mid.md5.Md5Context
-
-opaque mid.md5.Md5Context.update : mid.md5.Md5Context → Slice Std.U8 → Result mid.md5.Md5Context
-
-opaque mid.md5.Md5Context.finish : mid.md5.Md5Context → Result (Array Std.U8 16#usize)
-
-opaque mid.md5.Md5Context.Insts.CoreCloneClone.clone : mid.md5.Md5Context → Result mid.md5.Md5Context
+/-- `low::generic::hide::hide`, the barrier MD5's steps run, which
+`Rind.Hide` models. -/
+abbrev low.generic.hide.hide := rind.hide
 
 /-! Shared slice bignum routines of s2n-bignum, used by curves and RSA. -/
 

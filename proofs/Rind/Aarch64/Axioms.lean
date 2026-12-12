@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.Md5
 public import Rind.Aarch64.PanicFree
 public import Rind.Aarch64.RistrettoMul
 public import Rind.Aarch64.Generated.S2nBignum
@@ -74,8 +75,7 @@ public import Rind.Aarch64.RsaMont
 public import Rind.Aarch64.VgChaCha20Poly1305Ct
 public import Rind.Aarch64.VgAesGcmCt
 public import Rind.Aarch64.VgAesGcm
-public import Rind.Aarch64.XWing
-public import Rind.Aarch64.XWingNoSha3
+public import Rind.Aarch64.XWingDispatch
 public import Rind.Aarch64.Sha256x4
 public import Rind.Aarch64.SlhDsaSign
 @[expose] public section
@@ -149,8 +149,8 @@ So are the three that VG's AES-GCM routines for AES-192 are, in
 `Rind.Aarch64.VgAesGcmCt`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
-contracts, hypotheses no axiom states. The concrete no-SHA3 API proofs
-discharge them with the ML-KEM contracts above.
+contracts, hypotheses no axiom states. `XWingApi` discharges them with
+the ML-KEM proofs above, including VG on cores with SHA3.
 ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
 routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
 `IsSet`; its key pair API also on the entry guard returning, on
@@ -189,6 +189,9 @@ multilane hash glue, which Aeneas cannot translate either, is its models in
 `Rind.Aarch64.SlhDsaGlue` (`Glue`), which `admin/prove` quote-checks against
 the Rust. The random draws `KeyPair::generate` and `KeyPair::sign` take are
 hypotheses, outside the functional spec.
+MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
+the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
+its entry checks.
 A change here is a change to the trust base.
 -/
 
@@ -6056,7 +6059,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms SlhDsaSign.from_secret_key_spec
 
-/-- info: 'rind.aarch64.XWingNoSha3.keygen' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.keygen' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  curve25519_x25519base_spec_generated,
@@ -6075,9 +6078,9 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_tobytes_axiom,
  MlKemRoutines.mlkem_tomont_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.keygen
+#print axioms XWingApi.keygen
 
-/-- info: 'rind.aarch64.XWingNoSha3.encapsulate' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.encapsulate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  curve25519_x25519_spec_generated,
@@ -6087,6 +6090,7 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_check_ek_spec,
  vg_mlkem768_encaps_spec,
  MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
@@ -6102,9 +6106,9 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
  MlKemRoutines.mlkem_tobytes_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.encapsulate
+#print axioms XWingApi.encapsulate
 
-/-- info: 'rind.aarch64.XWingNoSha3.decapsulate' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.decapsulate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  ct_compare_16_spec_generated,
@@ -6128,9 +6132,9 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_reduce_axiom,
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.decapsulate
+#print axioms XWingApi.decapsulate
 
-/-- info: 'rind.aarch64.XWingNoSha3.from_seed' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.from_seed' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  curve25519_x25519base_spec_generated,
@@ -6149,9 +6153,9 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_tobytes_axiom,
  MlKemRoutines.mlkem_tomont_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.from_seed
+#print axioms XWingApi.from_seed
 
-/-- info: 'rind.aarch64.XWingNoSha3.parse_encapsulation_key' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.parse_encapsulation_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  sha3_keccak2_f1600_spec,
@@ -6159,13 +6163,14 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_check_ek_spec,
  MlKemRoutines.mlkem_reduce_axiom,
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
  MlKemRoutines.mlkem_tobytes_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.parse_encapsulation_key
+#print axioms XWingApi.parse_encapsulation_key
 
-/-- info: 'rind.aarch64.XWingNoSha3.from_seed_panic_free' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.from_seed_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  curve25519_x25519base_spec_generated,
@@ -6184,9 +6189,9 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_tobytes_axiom,
  MlKemRoutines.mlkem_tomont_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.from_seed_panic_free
+#print axioms XWingApi.from_seed_panic_free
 
-/-- info: 'rind.aarch64.XWingNoSha3.encapsulation_key_new_panic_free' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.encapsulation_key_new_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  sha3_keccak2_f1600_spec,
@@ -6194,13 +6199,14 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_check_ek_spec,
  MlKemRoutines.mlkem_reduce_axiom,
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
  MlKemRoutines.mlkem_tobytes_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.encapsulation_key_new_panic_free
+#print axioms XWingApi.encapsulation_key_new_panic_free
 
-/-- info: 'rind.aarch64.XWingNoSha3.decapsulate_panic_free' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.decapsulate_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  ct_compare_16_spec_generated,
@@ -6224,7 +6230,15 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_reduce_axiom,
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.decapsulate_panic_free
+#print axioms XWingApi.decapsulate_panic_free
+
+/-- info: 'rind.aarch64.XWingApi.vgKeyPairChecks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms XWingApi.vgKeyPairChecks
+
+/-- info: 'rind.aarch64.XWingApi.vgEncapsChecks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms XWingApi.vgEncapsChecks
 
 /-! Panic freedom: each hostile-input entry point's `PanicFree` corollary,
 which rests on its total-correctness theorem's axioms and nothing more. -/
@@ -7028,3 +7042,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.der.pkcs8_private_components_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.der.pkcs8_private_components_panic_free
+
+/-- info: 'rind.aarch64.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_digest_api_spec
+
+/-- info: 'rind.aarch64.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_context_spec

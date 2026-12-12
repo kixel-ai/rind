@@ -60,12 +60,6 @@ abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
 functional spec leaves out. -/
 opaque high.hmac_drbg.Rfc6979 (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
 
-/-- MD5's chaining state, which no proof covers. -/
-opaque mid.md5.Md5State : Type
-
-/-- An MD5 context, which no proof covers. -/
-opaque mid.md5.Md5Context : Type
-
 /-- A `&'static T` that a wiped value may hold, as `Rind.Aarch64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T

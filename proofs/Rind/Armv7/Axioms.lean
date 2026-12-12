@@ -1,4 +1,5 @@
 module
+public import Rind.Armv7.Md5
 public import Rind.Armv7.ChaCha20
 public import Rind.Armv7.ChaCha20Api
 public import Rind.Armv7.ChaCha20Cipher
@@ -33,7 +34,11 @@ SHA-256 dispatch on `Rind.Armv7.Sha256Entry`'s of
 The public digest proofs use the same restatements, and HMAC's over SHA-1
 and SHA-256 use both hashes', its `verify` the constant-time compares' too.
 The AES and GHASH
-axioms are below. A change here is a change to the trust base.
+axioms are below.
+MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
+the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
+its entry checks.
+A change here is a change to the trust base.
 -/
 
 /-- info: 'rind.armv7.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -635,3 +640,11 @@ HACL*'s Rust, proven with no axiom. -/
  _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
 #guard_msgs in
 #print axioms randomized_nonce_key_open_panic_free
+
+/-- info: 'rind.armv7.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_digest_api_spec
+
+/-- info: 'rind.armv7.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_context_spec

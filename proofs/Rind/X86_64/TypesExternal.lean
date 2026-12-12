@@ -58,9 +58,6 @@ opaque low.x86_64.cpu.HaveAvx : Type
 opaque low.x86_64.cpu.HaveAvx2 : Type
 opaque low.x86_64.cpu.HaveSsse3 : Type
 
-/-- MD5's chaining state, which no proof covers. -/
-opaque mid.md5.Md5State : Type
-
 /-- A value its owner builds once and keeps, whose atomics Aeneas cannot
 translate: `Rind.ReuseCache`'s quoted model. -/
 abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
@@ -68,9 +65,6 @@ abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
 /-- The RFC 6979 generator an ECDSA signature draws its nonces from, whose output the
 functional spec leaves out. -/
 opaque high.hmac_drbg.Rfc6979 (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
-
-/-- An MD5 context, which no proof covers. -/
-opaque mid.md5.Md5Context : Type
 
 /-- A `&'static T` that a wiped value may hold, as `Rind.X86_64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
