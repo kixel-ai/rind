@@ -2,7 +2,10 @@
 # because every operand it takes there is public, with why, and exactly what
 # the scan finds in each on each target where it is found, so a new one fails.
 # An entry that does not match what is found fails the scan. One reason may
-# cover several functions, listed in `functions` with what each holds.
+# cover several functions, listed in `functions` with what each holds. A name
+# ending in `*` lists every function whose name begins with the rest, such as
+# a generic function's closures, whose numbered names change with the
+# compiler; each must hold what it says.
 
 [[public]]
 function = "rind::low::posint::mul_word_mod"
@@ -122,9 +125,9 @@ why = "Formats a number for Debug or Display output, which never holds a secret:
 "<usize as core::fmt::Display>::fmt" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 
 [[public]]
-why = "Divides the length of the list of terms by a term's size, a public count, to size what it collects."
+why = "Divides the length of the list of terms by a term's size, a public count, to size what it collects, in a closure of Pippenger's sum, which runs only on public points and scalars. Listed by prefix: the closure's number and its iterator types change with dalek and rind."
 [public.functions]
-"<curve25519_dalek::backend::serial::scalar_mul::pippenger::Pippenger as curve25519_dalek::traits::VartimeMultiscalarMul>::optional_multiscalar_mul::<core::iter::adapters::map::Map<core::slice::iter::Iter<(&rind::mid::edwards25519::Point, &rind::mid::edwards25519::Scalar)>, <rind::mid::edwards25519::Point>::public_mul_sum<core::iter::adapters::zip::Zip<core::slice::iter::Iter<rind::mid::edwards25519::Point>, core::slice::iter::Iter<rind::mid::edwards25519::Scalar>>>::{closure#2}>, core::iter::adapters::map::Map<core::iter::adapters::map::Map<core::slice::iter::Iter<(&rind::mid::edwards25519::Point, &rind::mid::edwards25519::Scalar)>, <rind::mid::edwards25519::Point>::public_mul_sum<core::iter::adapters::zip::Zip<core::slice::iter::Iter<rind::mid::edwards25519::Point>, core::slice::iter::Iter<rind::mid::edwards25519::Scalar>>>::{closure#3}>, <curve25519_dalek::edwards::EdwardsPoint as curve25519_dalek::traits::VartimeMultiscalarMul>::vartime_multiscalar_mul<core::iter::adapters::map::Map<core::slice::iter::Iter<(&rind::mid::edwards25519::Point, &rind::mid::edwards25519::Scalar)>, <rind::mid::edwards25519::Point>::public_mul_sum<core::iter::adapters::zip::Zip<core::slice::iter::Iter<rind::mid::edwards25519::Point>, core::slice::iter::Iter<rind::mid::edwards25519::Scalar>>>::{closure#2}>, core::iter::adapters::map::Map<core::slice::iter::Iter<(&rind::mid::edwards25519::Point, &rind::mid::edwards25519::Scalar)>, <rind::mid::edwards25519::Point>::public_mul_sum<core::iter::adapters::zip::Zip<core::slice::iter::Iter<rind::mid::edwards25519::Point>, core::slice::iter::Iter<rind::mid::edwards25519::Scalar>>>::{closure#3}>>::{closure#0}>>::{closure#4}" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"<curve25519_dalek::backend::serial::scalar_mul::pippenger::Pippenger as curve25519_dalek::traits::VartimeMultiscalarMul>::optional_multiscalar_mul::<*" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 
 [[public]]
 why = "Reduces the exponent's top bit index by the window width. The index is 64 times the count of words the exponent takes up, which is public, as its trace is."

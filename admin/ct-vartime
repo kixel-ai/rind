@@ -75,8 +75,8 @@
 # `arm-linux-androideabi` set the same cfgs as ARMv5TE and have no prebuilt
 # standard library. From each
 # function in MUL16, the scan follows calls as above and fails on a
-# 32x32->64-bit multiply, a call to a multiply routine, or, on RISC-V, a
-# multiply instruction, and must find the one planted. On ARMv5TE it also
+# 32x32->64-bit multiply or a call to a multiply routine, and must find the
+# one planted. On ARMv5TE it also
 # requires every `mul` and `mla` in `blocks` and `finish` to take both
 # operands from `orr #0x80000000`: a plain `mul` of a raw half, or a `mul` by
 # five, ends early on ARM7TDMI and XScale, and the planted copies of those
@@ -381,14 +381,6 @@ SOFT_MULTIPLY = {
 LONG_MULTIPLY_SAMPLES = (
     "umull smull umlal smlal umullne umulls smlalseq umaal smlalbb smlald smlsldx",
     "mul muls mla mls mulne smulbb smlabb smmul umul16 adds",
-)
-# RISC-V multiply instructions. A core without the M extension must not emit
-# one, and must not call `__mulsi3`. Longer mnemonics come first so `mul`
-# does not hide `mulhu`.
-RISCV_MUL = re.compile(r"mulhu|mulhsu|mulh|mulw|mul")
-RISCV_MUL_SAMPLES = (
-    "mul mulh mulhu mulhsu mulw",
-    "add addi slli srli and andi sub xor c.mul",
 )
 # The functions the `+mul16` target checks, each with whether it is planted,
 # so must hold a long multiply. `blocks` and `finish` are never inlined, so
@@ -1796,8 +1788,7 @@ def check_secret_branches(objects, prove=secret_branches):
 
 
 def check_early_operands(objects, target):
-    """The ARMv5TE bit-31 proof, and RISC-V's and Thumb-1's secret-branch
-    proof."""
+    """The ARMv5TE bit-31 proof, and Thumb-1's secret-branch proof."""
     lines = []
     failed = False
     if target.startswith("armv5te"):
@@ -1854,11 +1845,7 @@ def check_early_operands(objects, target):
 
 def check_mul16(objects, target):
     """Scans the `+mul16` target's MUL16 functions for long multiplies: its
-    report's lines, and whether it failed. RISC-V also refuses a multiply
-    instruction, which a core without the M extension must not emit."""
-    riscv = target.split("-")[0].startswith("riscv")
-    kind = "variable-time multiply" if riscv else "long multiply"
-    kinds = "variable-time multiplies" if riscv else "long multiplies"
+    report's lines, and whether it failed."""
     lines = []
     failed = False
     for function, planted in MUL16.items():
@@ -1871,11 +1858,6 @@ def check_mul16(objects, target):
             failed = True
             continue
         findings, paths, reached, _, _ = scan(objects, starts, LONG_MULTIPLY, MUL_HELPERS)
-        if riscv:
-            more, more_paths, reached, _, _ = scan(objects, starts, RISCV_MUL)
-            for function_name, counts in more.items():
-                findings[function_name].update(counts)
-                paths.setdefault(function_name, more_paths[function_name])
         found = "; ".join("{}: {}".format(f, describe(c)) for f, c in sorted(findings.items()))
         if planted and findings:
             lines.append("ok   planted {}: {}".format(function, found))
@@ -1889,10 +1871,10 @@ def check_mul16(objects, target):
                     lines.append("       from " + caller)
             failed = True
         else:
-            lines.append("ok   {}: no {} in {} sections".format(function, kind, reached))
+            lines.append("ok   {}: no long multiply in {} sections".format(function, reached))
     extra, extra_failed = check_early_operands(objects, target)
     return (
-        ["{}: checked {} functions for {}".format(target, len(MUL16), kinds)] + lines + extra,
+        ["{}: checked {} functions for long multiplies".format(target, len(MUL16))] + lines + extra,
         failed or extra_failed,
     )
 
@@ -1958,6 +1940,18 @@ def check_routines(objects, target, starts):
     return lines, failed
 
 
+def listed_entry(listed, function):
+    """The name `admin/ct-vartime.toml` lists `function` under: its own, or
+    one ending in `*`, which lists every function whose name starts with
+    what comes before it, as the closures of one generic function, whose
+    names number them and change as the compiler or its source does. Each
+    function it lists must hold what it says. None if neither."""
+    if function in listed:
+        return function
+    prefixes = [name for name in listed if name.endswith("*") and function.startswith(name[:-1])]
+    return max(prefixes, key=len, default=None)
+
+
 def check(tool, target, rind, others, public):
     """Scans one target: its report's lines, and whether it failed."""
     arch = target.split("-")[0]
@@ -1999,21 +1993,25 @@ def check(tool, target, rind, others, public):
         if target in where and function not in findings:
             lines.append("FAIL {}: found nothing planted".format(function))
             failed = True
+    matched = set()
     for function, counts in sorted(findings.items()):
+        entry = listed_entry(listed, function)
+        if entry is not None:
+            matched.add(entry)
         if function in PLANTED:
             lines.append("ok   planted {}: {}".format(function, describe(counts)))
-        elif listed.get(function) == describe(counts):
+        elif entry is not None and listed[entry] == describe(counts):
             lines.append("ok   public {}: {}".format(function, describe(counts)))
-        elif function in listed:
+        elif entry is not None:
             lines.append("FAIL {}: {}, but listed public holding {}".format(
-                function, describe(counts), listed[function]))
+                function, describe(counts), listed[entry]))
             failed = True
         else:
             lines.append("FAIL {}: {}".format(function, describe(counts)))
             for caller in paths[function][:12]:
                 lines.append("       from " + caller)
             failed = True
-    for function in sorted(set(listed) - set(findings)):
+    for function in sorted(set(listed) - matched):
         lines.append("FAIL {}: listed public, but holds nothing the scan refuses".format(function))
         failed = True
     if target in SOFT_MULTIPLY:
@@ -2054,7 +2052,7 @@ def main():
     for mnemonic in MCDT_SAMPLES[1].split():
         assert not MCDT.fullmatch(mnemonic), mnemonic
     for pattern, (refused, allowed) in (
-        (LONG_MULTIPLY, LONG_MULTIPLY_SAMPLES), (RISCV_MUL, RISCV_MUL_SAMPLES), (HELPERS, HELPERS_SAMPLES),
+        (LONG_MULTIPLY, LONG_MULTIPLY_SAMPLES), (HELPERS, HELPERS_SAMPLES),
     ):
         for mnemonic in refused.split():
             assert pattern.fullmatch(mnemonic), mnemonic

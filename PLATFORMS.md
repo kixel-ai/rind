@@ -241,11 +241,9 @@ rind has no masked multiply for the cores whose multiplier finishes early for
 some operands, so it is not constant-time on them. The one exception built is
 the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`), which
 builds each product from 16-bit halves where build.rs sets `rind_mul16`:
-plain 32-bit `mul`s on `thumbv6m`, which has no `umull`, the same `mul`s with
-bit 31 set on ARMv4T and ARMv5TE (`rind_mul16_top`), which misses every
-early-out row of [XScale] Table 10-6 and the ARM7TDMI's, and shifts and adds
-on 32-bit RISC-V without a multiply instruction (`rind_mul16_soft`), in place
-of `__mulsi3`, whose iterations follow an operand's bits. `admin/ct-vartime`
+plain 32-bit `mul`s on `thumbv6m`, which has no `umull`, and the same `mul`s
+with bit 31 set on ARMv4T and ARMv5TE (`rind_mul16_top`), which misses every
+early-out row of [XScale] Table 10-6 and the ARM7TDMI's. `admin/ct-vartime`
 scans that code, but those cores run HACL*'s Poly1305 until a board times
 this one faster there, so the cores below keep their exposure:
 

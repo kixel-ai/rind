@@ -322,6 +322,16 @@ class Mul16(unittest.TestCase):
             with self.assertRaisesRegex(cv.Unproven, "^" + re.escape(why) + "$"):
                 branches(text)
 
+    def test_listed_entry(self):
+        """A name in `admin/ct-vartime.toml` lists itself, and one ending in
+        `*` every function its rest begins, the longest such winning."""
+        listed = {"f": "div", "g::<*": "div x2", "g::<h>::{closure#*": "div"}
+        assert cv.listed_entry(listed, "f") == "f"
+        assert cv.listed_entry(listed, "f::{closure#0}") is None
+        assert cv.listed_entry(listed, "g::<i>::{closure#4}") == "g::<*"
+        assert cv.listed_entry(listed, "g::<h>::{closure#5}") == "g::<h>::{closure#*"
+        assert cv.listed_entry(listed, "g") is None
+
     def test_routines(self):
         """`thumbv6m`'s row reads each compiler routine rind calls: a multiply
         routine that branches fails, as does finding none to read; a shift

@@ -302,10 +302,28 @@ paths = [
 run = "sh/dispatch.sh task site"
 
 # rind's aarch64, armv7, portable, and wasm32 builds, which the host's own
-# build skips, and which a toolchain bump can break.
+# build skips, and which a toolchain bump can break, and the adapters it builds
+# for the targets without compare-and-swap.
 [tests.cross]
 tier = "nightly"
-paths = ["rind/src/", "rind/tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
+paths = [
+  "rind/src/",
+  "rind/tests/",
+  "rind/Cargo.toml",
+  "rind/build.rs",
+  "rind-digest/src/",
+  "rind-digest/Cargo.toml",
+  "rind-kem/src/",
+  "rind-kem/Cargo.toml",
+  "rind-aead/src/",
+  "rind-aead/Cargo.toml",
+  "rind-signature/src/",
+  "rind-signature/Cargo.toml",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+]
 run = "sh/dispatch.sh task cross"
 
 # The published adapters' wasm32 builds, and the tests the nightly runs there.
