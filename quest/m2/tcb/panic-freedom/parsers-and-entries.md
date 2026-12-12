@@ -17,7 +17,6 @@ Landed in [kixel-ai/rind#1824](https://github.com/kixel-ai/rind/pull/1824): `Pan
 
 ## Related
 
-- [RSA SPKI and PKCS#8 key loading are proven](/quest/m1/der-keys-and-ecdsa-signatures.md) - states which decoded RSA private keys `KeyPair::from_pkcs8` refuses
 - [No pinned theorem rests on hypotheses that cannot hold together](/quest/m1/hypothesis-witnesses.md) - ensures `PanicFree` theorems are non-vacuous
 - [HPKE is proven](/quest/m1/hpke.md) - its entry points' `PanicFree` corollaries follow from its theorems
 - [RSA is proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - aarch64's RSA corollaries follow from its theorems
