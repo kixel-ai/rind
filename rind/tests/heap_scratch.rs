@@ -8,10 +8,7 @@
 //! runs under two keys with the same public inputs, and a freed block whose
 //! bytes differ between the runs varies with the key, so is derived from it.
 //! Key generation has no input but randomness, so everything it frees must
-//! be zero. A randomized protocol step can free public values its randomness
-//! reached, such as a proof's terms, so it is judged by search instead: no
-//! freed block may hold one of the secrets the step had, in either byte
-//! order.
+//! be zero.
 //!
 //! The allocator covers the whole binary, so this is a test binary of its
 //! own. RSA key generation is slow, so it runs only under `SLOW_TESTS`.
@@ -65,14 +62,11 @@ fn assert_independent<K, R>(what: &str, keys: [K; 2], op: impl Fn(&K) -> R) {
     }
 }
 
-/// Index of the first freed block that is not all zero, after one unrecorded
-/// run, for an `op` given a fresh `setup()` it may consume, such as a protocol
-/// state, whose making stays out of the record. What `op`
-/// drops of it is recorded; what `op` returns is not.
-fn first_nonzero_given<S, R>(setup: impl Fn() -> S, op: impl Fn(S) -> R) -> Option<usize> {
-    op(setup());
-    let input = setup();
-    freed(|| op(input))
+/// Index of the first block `op` frees that is not all zero, after one
+/// unrecorded run. What `op` returns is not recorded.
+fn first_nonzero<R>(op: impl Fn() -> R) -> Option<usize> {
+    op();
+    freed(op)
         .1
         .iter()
         .position(|block| block.iter().any(|&byte| byte != 0))
@@ -80,49 +74,14 @@ fn first_nonzero_given<S, R>(setup: impl Fn() -> S, op: impl Fn(S) -> R) -> Opti
 
 /// Fails if `op` frees a block that is not all zero.
 fn assert_zeroed<R>(what: &str, op: impl Fn() -> R) {
-    assert_zeroed_given(what, || (), |()| op());
-}
-
-/// Fails if `op`, given a fresh `setup()`, frees a block that is not all zero.
-fn assert_zeroed_given<S, R>(what: &str, setup: impl Fn() -> S, op: impl Fn(S) -> R) {
-    if let Some(i) = first_nonzero_given(setup, op) {
-        panic!("{what}: freed block {i} holds bytes of the key");
-    }
-}
-
-/// Index of the first block `op` frees, given a fresh `setup()` it may
-/// consume, that holds one of `secrets` in either byte order, after one
-/// unrecorded run.
-fn first_holding<S, R>(
-    secrets: &[&[u8]],
-    setup: impl Fn() -> S,
-    op: impl Fn(S) -> R,
-) -> Option<usize> {
-    op(setup());
-    let input = setup();
-    assert!(secrets.iter().all(|secret| !secret.is_empty()));
-    let wanted: Vec<Vec<u8>> = secrets
-        .iter()
-        .flat_map(|secret| [secret.to_vec(), secret.iter().rev().copied().collect()])
-        .collect();
-    freed(|| op(input)).1.iter().position(|block| {
-        wanted
-            .iter()
-            .any(|secret| block.windows(secret.len()).any(|window| window == secret))
-    })
-}
-
-/// Fails if `op`, given a fresh `setup()`, frees a block holding one of
-/// `secrets`.
-fn assert_absent<S, R>(what: &str, secrets: &[&[u8]], setup: impl Fn() -> S, op: impl Fn(S) -> R) {
-    if let Some(i) = first_holding(secrets, setup, op) {
+    if let Some(i) = first_nonzero(op) {
         panic!("{what}: freed block {i} holds bytes of the key");
     }
 }
 
 /// The check sees key-derived bytes left on the heap, so a clean result
 /// means something. These canaries call `independent` and
-/// `first_nonzero_given`, the comparisons the real checks use, and report the
+/// `first_nonzero`, the comparisons the real checks use, and report the
 /// result instead of panicking:
 /// wasm32-wasip2 aborts on panic, and a `should_panic` test cannot run there.
 /// Native targets also have `should_panic` canaries that go through the
@@ -145,28 +104,8 @@ fn detects_a_leak_in_key_generation() {
     // Without black_box, the optimizer can drop the unused allocation, and
     // the check then has nothing to find.
     assert!(
-        first_nonzero_given(|| (), |()| drop(black_box(vec![1u8; 32]))).is_some(),
+        first_nonzero(|| drop(black_box(vec![1u8; 32]))).is_some(),
         "planted key bytes were not visible in a freed block",
-    );
-}
-
-#[test]
-fn detects_a_leak_by_search() {
-    let secret = [7u8, 1, 2, 3, 4, 5, 6, 7];
-    // Reversed, as a little-endian word holds a big-endian encoding.
-    let leaked = first_holding(
-        &[&secret],
-        || (),
-        |()| {
-            let mut block = vec![0u8; 24];
-            block[5..13].copy_from_slice(&secret);
-            block[5..13].reverse();
-            drop(black_box(block))
-        },
-    );
-    assert!(
-        leaked.is_some(),
-        "planted key bytes were not found in a freed block"
     );
 }
 
@@ -180,19 +119,6 @@ fn detects_a_leak_through_assert_independent() {
     assert_independent("planted leak", [[1u8; 32], [2u8; 32]], |key| {
         drop(black_box(key.map(|b| b ^ 0x5a).to_vec()))
     });
-}
-
-/// Native-only: a planted leak must fail through `assert_absent`.
-#[cfg(not(target_family = "wasm"))]
-#[test]
-#[should_panic(expected = "holds bytes of the key")]
-fn detects_a_leak_through_assert_absent() {
-    assert_absent(
-        "planted leak",
-        &[&[9u8; 8]],
-        || (),
-        |()| drop(black_box(vec![9u8; 8])),
-    );
 }
 
 /// Native-only: a planted leak must fail through `assert_zeroed`.
