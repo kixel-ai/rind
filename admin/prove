@@ -2484,6 +2484,8 @@ mldsa_params_items() {
     items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
 }
 check_quote X86_64/MlDsaApi mldsa_params_items
+check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
+    'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
 # SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
@@ -2637,6 +2639,11 @@ check_quote FrostSort items rind/src/high/frost.rs 'enum SuiteId {' 'fn compare<
     '    fn split(&self)' 'impl<const N: usize> AsRef<[u8]> for Bytes<N> {' 'fn sorted('
 check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
     'pub(in crate::low) fn ct_compare_16('
+poly1305_items() {
+    items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:'
+    items rind/src/low/generic/poly1305_32_words.rs 'pub(super) fn aligned('
+}
+check_quote Mcu/Poly1305Model poly1305_items
 check_quote Mcu/Sha256IramModel items rind/src/low/portable/sha256_iram.rs 'struct RoundConstants(' \
     'impl RoundConstants {' 'struct Window(' 'impl Window {' 'struct Blocks<' "impl<'a> Blocks<'a> {"
 check_quote X86_64/SignatureBuffer items rind/src/high/signature.rs 'impl<const N: usize> Buffer<N> {'
@@ -2932,6 +2939,10 @@ assembly=(
     --start-from crate::high::agreement::AlgorithmId
     --start-from crate::high::vrf::AlgorithmId
     --start-from crate::high::oprf::Mode
+    # ML-DSA's PKCS#8 private key, which the ML-DSA family matches on and the
+    # target's `FunsExternal` maps from `Rind.Der`'s decoder.
+    --start-from crate::high::asn1::pkix::MlDsaPrivateKey
+    --start-from crate::high::asn1::OctetString::as_octets
 )
 # X25519, Ed25519, edwards25519, and ristretto255, each assembly target's
 # family of its own (`extract_family`), down to the curves' wrappers each
@@ -3243,8 +3254,9 @@ mlkem=(
 )
 # ML-DSA's key generation, public key derivation, signing, and verification,
 # the verification API above them, from a public key's parsing, which hashes
-# it into `tr`, to `mu`, and the key pair API's generation, signing, and
-# loading of an expanded private key, each generic over the parameter set as
+# it into `tr`, alone or from SPKI, to `mu`, the streaming signer and verifier, and the key pair
+# API's generation, signing, and expanded and PKCS#8 private key loading.
+# These are generic over the parameter set as
 # ML-KEM's are, down to each target's
 # dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
 # the portable code it reaches: the rejection samplers' fallbacks for the
@@ -3254,6 +3266,9 @@ mlkem=(
 mldsa=(
     --include crate::mid::mldsa
     --include crate::high::signature::ml_dsa
+    --include crate::high::asn1::OctetString
+    --include crate::high::asn1::pkix::MlDsaPrivateKey
+    --include crate::high::asn1::pkix::MlDsaSeedAndKey
     --include crate::mid::util::ByteArray
     --include crate::mid::rng
     --include crate::mid::sha3::SHAKE_256_R_BYTES
@@ -3262,10 +3277,25 @@ mldsa=(
     --start-from crate::mid::mldsa::sign_internal
     --start-from crate::mid::mldsa::verify_internal
     --start-from crate::high::signature::ml_dsa::PublicKey::new
+    --start-from crate::high::signature::ml_dsa::PublicKey::from_spki
+    --opaque crate::high::signature::ml_dsa::decode_spki
     --start-from crate::high::signature::ml_dsa::PublicKey::verify
     --start-from crate::high::signature::ml_dsa::KeyPair::from_seed
     --start-from crate::high::signature::ml_dsa::KeyPair::generate
     --start-from crate::high::signature::ml_dsa::KeyPair::sign
+    --start-from crate::high::signature::ml_dsa::KeyPair::from_pkcs8
+    --opaque crate::high::signature::ml_dsa::decode_pkcs8
+    --start-from crate::high::signature::ml_dsa::KeyPair::signer
+    --start-from crate::high::signature::ml_dsa::Signer::update
+    --start-from crate::high::signature::ml_dsa::Signer::sign
+    --start-from crate::high::signature::ml_dsa::PublicKey::verifier
+    --start-from crate::high::signature::ml_dsa::Verifier::update
+    --start-from crate::high::signature::ml_dsa::Verifier::verify
+    --start-from crate::mid::mldsa::MuHasher::update
+    --start-from crate::mid::mldsa::PublicKey::hasher
+    --start-from crate::mid::mldsa::PublicKey::verify_hashed
+    --start-from crate::mid::mldsa::VerifyingKey::verify_hashed
+    --start-from crate::mid::mldsa::KeyPair::sign_hashed
     --start-from crate::mid::mldsa::KeyPair::from_secret_key
     --start-from crate::mid::mldsa::Polys::polys
     --start-from crate::mid::mldsa::Polys::polys_mut
@@ -3889,8 +3919,9 @@ extract_kdf() {
 # SEC 1's (`sec1::decode`, `decode_pkcs8`), SPKI's (`spki::decode`), RSA's
 # public key's (`rsa::spki_components`, `pkcs1_components`), and RSA's private
 # key's (`rsa::private_components`, `pkcs8_private_components`), with the
-# `pkcs8::Key::decode` they call; the ASN.1 parsing all of them call; and the
-# OIDs of the curves rind's targets prove, which `C::oid()` returns. Each is
+# ML-DSA private and public keys' (`ml_dsa::decode_pkcs8`, `decode_spki`), the `pkcs8::Key::decode` they
+# call, the ASN.1 parsing all of them call, and the OIDs of the curves and
+# ML-DSA parameter sets rind's targets prove. Each is
 # the same Rust on every target, generic over no curve, and returns only
 # slices of its input, a `bool`, and errors, which mean the same in every
 # namespace, so one proof under `proofs/Rind/Der/` covers them all. Aeneas's
@@ -3911,6 +3942,11 @@ extract_der() {
         --start-from crate::high::rsa::pkcs1_components \
         --start-from crate::high::rsa::private_components \
         --start-from crate::high::rsa::pkcs8_private_components \
+        --start-from crate::high::signature::ml_dsa::decode_pkcs8 \
+        --start-from crate::high::signature::ml_dsa::decode_spki \
+        --start-from crate::high::asn1::oid::id_ml_dsa_44 \
+        --start-from crate::high::asn1::oid::id_ml_dsa_65 \
+        --start-from crate::high::asn1::oid::id_ml_dsa_87 \
         --start-from crate::high::asn1::oid::id_prime256v1 \
         --start-from crate::high::asn1::oid::secp384r1 \
         --start-from crate::high::asn1::oid::secp521r1 \
@@ -4033,7 +4069,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Armv7 Portable Portable.Rsa Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Armv7 Portable Portable.Rsa Portable.MlKem Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4417,7 +4453,8 @@ translating extract_armv7
 # `proofs/Rind/Portable/Compare.lean`
 # models its constant-time compares, which read through raw pointers and
 # `black_box`. The error type and `into_public`, which the other targets reach
-# through their curves, are start points of their own here.
+# through their curves, are start points of their own here, as is the SEC1
+# key check, for the slice equality its families' copies drop.
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${quic[@]}" --include crate::low::portable::sha \
@@ -4429,7 +4466,8 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --include crate::low::portable::keccak \
     "${sha3[@]}" --include crate::low::generic::keccak8 \
     --start-from crate::high::signature::Buffer::new \
-    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}'
+    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
+    --start-from crate::high::sec1::is_public_key
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Rsa "${rsa[@]}" \
     --include crate::low::generic::rsa_vg \
     --include crate::low::generic::bignum \
@@ -4438,6 +4476,17 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
     --include crate::low::generic::limb64::limbs \
     --include crate::low::generic::limb64::mont
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kdf x86_64 Portable
+# Both VG probes return None here. Translate the empty tokens and their
+# methods with the polynomial arithmetic, without an assembly boundary.
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlKem "${mlkem[@]}" \
+    --include crate::low::generic::mlkem \
+    --include crate::low::generic::mlkem_poly \
+    --include crate::low::generic::mlkem768_vg \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
+    --include crate::mid::rng \
+    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill'
 
 # The portable backend on 32-bit microcontrollers, `target_os = "espidf"` or
 # `"none"`, whose SHA-2 differs from the other targets': SHA-384/512 is the
@@ -4447,10 +4496,22 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kd
 # Rust, so `rind_sha256_iram` forces the second, and the translation reads
 # that module's Rust fallbacks for its Xtensa `asm!`.
 # `proofs/Rind/Mcu/Sha256IramModel.lean` models the window and the two raw
-# pointer cursors it leaves opaque. The hashes alone: no other operation
-# differs here.
-mcu_cfg='--cfg rind_portable --cfg rind_sha256_iram --cfg getrandom_backend="custom"'
+# pointer cursors it leaves opaque. Force the 26-bit Poly1305 and translate
+# the 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
+mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg rind_sha256_iram --cfg getrandom_backend="custom"'
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${quic[@]}" \
+    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}' \
+    --start-from '{impl crate::aead::Cipher for crate::mid::chacha20poly1305::ChaCha20Poly1305}' \
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new \
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::encrypt \
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt \
+    --start-from crate::aead::Key --start-from crate::aead::AlgorithmId \
+    --opaque crate::aead::Algorithm --opaque crate::aead::Sealer --opaque crate::aead::Ops \
+    --opaque crate::mid::aes_gcm \
+    --include crate::low::portable::chacha20 \
+    --include crate::low::generic::chacha20poly1305 \
+    --include crate::low::generic::poly1305_32 \
+    --opaque crate::low::generic::poly1305_32::words::aligned \
     --include crate::low::portable::sha \
     --opaque crate::low::portable::sha::iram::RoundConstants \
     --opaque crate::low::portable::sha::iram::Window \
@@ -4483,8 +4544,9 @@ family_lean X86_64 Nist
 family_lean Aarch64 Nist
 family_lean X86_64 Curves Curve25519 Nist
 family_lean Aarch64 Curves Curve25519 Nist
+family_lean Portable MlKem
 
-mkdir -p proofs/Rind/Aarch64/Kdf proofs/Rind/Aarch64/MlKem proofs/Rind/Aarch64/MlDsa proofs/Rind/Aarch64/SlhDsa
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem} proofs/Rind/Aarch64/MlDsa proofs/Rind/Aarch64/SlhDsa
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -4574,32 +4636,38 @@ vg_hmac_none Aarch64
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/bignum_\(mul\|sqr\)_p521_mux_spec _hr /bignum_\1_p521_spec /' \
     proofs/Rind/X86_64/P521Msm.lean >proofs/Rind/Aarch64/P521Msm.lean
-# ML-KEM's construction is proven once for every parameter set, over the
-# names each target's own `MlKemLayout.lean` gives its routines and their
-# NTT-domain layout; aarch64's copies drop what only x86_64's translation
-# needs, between `-- BEGIN x86_64` and `-- END x86_64`, and the hypothesis
-# that x86_64's AVX-512 probe answers for a rank-4 matrix, `Probes8x`, since
-# aarch64 samples every rank four ways.
+# Both targets use the four-way sampler at every rank. Only x86_64 has
+# Probes8x, interleaved keygen or VG key pairs. Portable also has no VG
+# encapsulation, and its RunsSha3 has no CPU checks after the entry guard.
 mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi)
-for file in "${mlkem_copies[@]}"; do
-    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g
-        s/ (h8x : Probes8x (k ps))//g
-        s/ (h8x : Probes8x k)//g
-        s/ h8x\b//g' \
-        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+for dir in Aarch64 Portable; do
+    edits=()
+    if [[ $dir == Portable ]]; then
+        edits+=(-e '/-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
+            s/low\.x86_64\.mlkem768_vg/low.generic.mlkem768_vg/g
+            s/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g
+            s/^public import Rind\.X86_64\.S2nBignum$/public import Rind.X86_64.Entry/')
+    fi
+    for file in "${mlkem_copies[@]}"; do
+        sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
+            s/ (h8x : Probes8x (k ps))//g
+            s/ (h8x : Probes8x k)//g
+            s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+            "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
+    done
+    copies=("${mlkem_copies[@]/#/proofs/Rind/$dir/}")
+    if translates "$dir" && grep -n 'h8x\|Probes8x\|Sample8x' "${copies[@]/%/.lean}" >&2; then
+        echo "admin/prove: $dir's ML-KEM copies still name x86_64's eight-way sampler" >&2
+        exit 1
+    fi
 done
-mlkem_copies=("${mlkem_copies[@]/#/proofs/Rind/Aarch64/}")
-if translates Aarch64.MlKem && grep -n 'h8x\|Probes8x\|Sample8x' "${mlkem_copies[@]/%/.lean}" >&2; then
-    echo "admin/prove: aarch64's ML-KEM copies still name x86_64's eight-way sampler" >&2
-    exit 1
-fi
 # ML-DSA's operations are proven once, over the names each target's own
 # `MlDsaRoutines.lean` gives its routines' specs and their NTT-domain order.
 # x86_64's wrappers run s2n-bignum's AVX2 routines where `HasAvx2` holds, a
 # hypothesis aarch64's copies drop, since aarch64 calls its routines directly.
 for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDsaMask MlDsaVerify \
     MlDsaVerifyFips MlDsaApi MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen MlDsaKeyPair MlDsaLoad \
-    MlDsaSign MlDsaSignFips MlDsaSignApi; do
+    MlDsaSign MlDsaSignFips MlDsaSignApi MlDsaStream MlDsaPkcs8 MlDsaSpki; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         s/ (havx : MlDsaRoutines\.HasAvx2)//g
         s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
@@ -4672,11 +4740,22 @@ if translates Aarch64.Symmetric; then
         exit 1
     fi
 fi
+# Hostile-input panic freedom is x86_64's corollaries with the target renamed,
+# without the sections marked as x86_64's alone, RSA's and the AVX-512 IFMA
+# Ed25519 verifiers', which aarch64 does not prove, with the lines marked as
+# aarch64's in their place, and without the hypotheses aarch64's theorems drop.
+sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+    -e 's/ (hmsm : Msm\.MsmRuns)//; s/ hmsm / /' -e 's/ (h8x : Probes8x (k ps))//g; s/ h8x\b//g' \
+    -e 's/ (havx : MlDsaRoutines\.HasAvx2)//g; s/ havx\b//g' \
+    proofs/Rind/X86_64/PanicFree.lean >proofs/Rind/Aarch64/PanicFree.lean
+if grep -n 'MsmRuns\|Ed25519MsmDispatch\|HasAvx2\|Probes8x\|-- aarch64: ' proofs/Rind/Aarch64/PanicFree.lean >&2; then
+    echo "admin/prove: aarch64's PanicFree.lean still names x86_64's dispatch or an unstripped aarch64 line" >&2
+    exit 1
+fi
 # The portable backend's hash, HMAC, KDF, and header-protection proofs are the
 # x86_64 ones with the target renamed, over its own block functions' contracts
 # in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
 # `CtEqual.lean`.
-mkdir -p proofs/Rind/Portable/Kdf
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac \
     HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3; do
     sed 's/X86_64/Portable/g; s/x86_64/portable/g; s/Rind\.Portable\.AwsLc/Rind.Portable.Sha512Entry/
@@ -4686,6 +4765,13 @@ for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 Cha
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 vg_hmac_none Portable
+# Portable calls the same generic arithmetic as x86_64 without AVX2,
+# directly. The portable family needs no assembly models.
+for file in KemModel MlKemCoding MlKemCbd MlKemTail MlKemGeneric \
+    MlKemPortable MlKemPortableNtt MlKemPortableMul MlKemPortableBytes; do
+    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Portable/g; s/x86_64/portable/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
+done
 sed -i '/Rind.Portable.AeadDispatch/d; /-- BEGIN symmetric/,/-- END symmetric/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
 # 32-bit microcontrollers' hash, HMAC, and header-protection proofs and
@@ -4695,6 +4781,22 @@ for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 Cha
     HmacApi DigestApi Compare CtEqual; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done
+# The portable cipher uses the same single-block loop as scalar x86_64.
+sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^open rind\.mcu\.symmetric$/d; s/rind\.mcu\.symmetric/rind.mcu/g' \
+    proofs/Rind/X86_64/ChaCha20Generic.lean >proofs/Rind/Mcu/ChaCha20Generic.lean
+# Share the quote-checked AEAD dispatch and buffer model. The Mcu
+# translation includes only ChaCha20-Poly1305, so reject AES keys, and
+# translates no symmetric family, so the copies read the target's alone.
+sed -e 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^open rind\.mcu\.symmetric$/d; s/rind\.mcu\.symmetric/rind.mcu/g' \
+    -e '/^The model departs from the Rust in four ways/c\
+The MCU model covers only ChaCha20-Poly1305 and XChaCha20-Poly1305. It omits\
+the AES statics and fails on an AES key. The shared dispatch model also\
+makes the following simplifications and adds no axiom.' \
+    -e '/^\/-- The `AES_[0-9]*_GCM` static/,/^$/d' \
+    -e 's/^    | \.AesGcm key => aead\.Sealer\..*/    | .AesGcm _ => fail .panic/' \
+    proofs/Rind/X86_64/AeadDispatch.lean >proofs/Rind/Mcu/AeadDispatch.lean
+sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^open rind\.mcu\.symmetric$/d; s/rind\.mcu\.symmetric/rind.mcu/g' \
+    proofs/Rind/X86_64/AeadVec.lean >proofs/Rind/Mcu/AeadVec.lean
 # So are RSA verification's, over its own `RsaMont.lean`, without the sections
 # marked as x86_64's alone, its AVX-512 IFMA public operation and
 # pyca/verified-garbage's R² mod n, and with the lines marked as the portable
@@ -4911,7 +5013,7 @@ fi
 # column to the next, so a blank line inside one cannot hide its body. The
 # family's translation must take one; the target's, which `KemModel.lean` also
 # imports, is checked alike but may take none.
-for funs in proofs/Rind/{X86_64,Aarch64}/{MlKem/,}Funs.lean; do
+for funs in proofs/Rind/{X86_64,Aarch64,Portable}/{MlKem/,}Funs.lean; do
     # Check the translation made by this run before using it in a proof.
     family=${funs#proofs/Rind/}
     family=${family%/Funs.lean}

@@ -1,5 +1,7 @@
 module
 public import Rind.X86_64.MlDsa.AssemblyExternal
+-- The slice inequality's lemma unfolds the trait default's unexposed body.
+import all Aeneas.Std.Core.Cmp
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -12,6 +14,19 @@ polynomial routines. Here is the `ByteArray` trait-clause selector that
 disambiguates ML-DSA's `Params` bounds. -/
 
 namespace rind.x86_64.mldsa
+
+/-- Aeneas's explicit slice inequality, which this translation spells out and
+    `admin/prove` drops for the target's dictionary, is that dictionary's
+    default. -/
+private theorem slice_ne_is_default {T U : Type _} (elem : core.cmp.PartialEq T U) :
+    (rind.x86_64.Slice.Insts.CoreCmpPartialEqSlice elem).ne =
+      core.cmp.PartialEq.ne.trait_default (rind.x86_64.Slice.Insts.CoreCmpPartialEqSlice elem) := rfl
+
+/-- The same, for proofs, which cannot unfold the default's body. -/
+theorem slice_ne_uses_default {T U : Type _} (elem : core.cmp.PartialEq T U) :
+    (rind.x86_64.Slice.Insts.CoreCmpPartialEqSlice elem).ne =
+      core.cmp.PartialEq.ne.trait_default (rind.x86_64.Slice.Insts.CoreCmpPartialEqSlice elem) :=
+  slice_ne_is_default elem
 
 /-- Which of ML-DSA's `Params` bounds on its three arrays is the one on `T`. -/
 class mid.mldsa.Params.ByteArrayOf (Self PK SK Sig T : Type _) where

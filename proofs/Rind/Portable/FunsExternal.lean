@@ -27,6 +27,11 @@ here. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
+/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word, which the
+ML-KEM reduction's sign mask runs: the identity. -/
+def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
+  ok x
+
 /-! The entry guard, which reads no input. -/
 
 opaque low.entry.Entry.new_secret : Result low.entry.Entry
