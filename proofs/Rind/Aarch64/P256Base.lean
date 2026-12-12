@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.P256Agree
+public import Rind.Aarch64.P256Curve
 public import Rind.Aarch64.P256Table
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec

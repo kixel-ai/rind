@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.S2nCurve25519
 public import Rind.X86_64.Sha512
-public import Rind.X86_64.X25519
+public import Rind.X86_64.X25519Bytes
 public import Rind.Ed25519Group
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -22,45 +22,6 @@ Verification differs per target, so each target proves it in its own
 namespace rind.x86_64
 
 /-! ## Bytes and limbs -/
-
-@[simp]
-theorem length_leBytesOf (k n : Nat) : (leBytesOf k n).length = k := by
-  simp [leBytesOf]
-
-theorem leBytesOf_succ (k n : Nat) :
-    leBytesOf (k + 1) n = @UScalar.mk UScalarTy.U8 (BitVec.ofNat 8 n) :: leBytesOf k (n / 256) := by
-  simp only [leBytesOf, List.range_succ_eq_map, List.map_cons, List.map_map]
-  refine congrArg₂ _ (by simp) (List.map_congr_left fun i _ => ?_)
-  simp only [Function.comp, Nat.pow_succ, Nat.div_div_eq_div_mul, Nat.mul_comm]
-
-/-- Bytes are the little-endian bytes of the number they encode. -/
-theorem leBytesOf_leNat : ∀ b : List U8, leBytesOf b.length (leNat b) = b
-  | [] => rfl
-  | x :: xs => by
-    have h : leNat (x :: xs) = x.val + 256 * leNat xs := by simp [leNat, Nat.ofDigits_cons]
-    have hx : x.val < 256 := x.hBounds
-    rw [List.length_cons, leBytesOf_succ, h, show (x.val + 256 * leNat xs) / 256 = leNat xs by omega,
-      leBytesOf_leNat xs]
-    congr 1
-    cases x with
-    | mk bv =>
-      congr 1
-      apply BitVec.eq_of_toNat_eq
-      simp only [BitVec.toNat_ofNat] at hx ⊢
-      simp only [UScalar.val] at hx ⊢
-      omega
-
-/-- Bytes of one length are equal when the numbers they encode are. -/
-theorem leNat_inj (a b : List U8) (hl : a.length = b.length) (h : leNat a = leNat b) : a = b := by
-  rw [← leBytesOf_leNat a, ← leBytesOf_leNat b, hl, h]
-
-theorem leNat_lt (b : List U8) : leNat b < 256 ^ b.length := by
-  unfold leNat
-  have := Nat.ofDigits_lt_base_pow_length (b := 256) (l := b.map (·.val)) (by norm_num)
-    (fun x hx => by
-      obtain ⟨y, -, rfl⟩ := List.mem_map.mp hx
-      exact y.hBounds)
-  simpa using this
 
 theorem wordsNat_lt (w : List U64) : wordsNat w < 2 ^ (64 * w.length) := by
   unfold wordsNat
@@ -226,14 +187,6 @@ theorem clamp_spec (x : Std.Array U8 32#usize) :
   have hc : c.val < 2 ^ 64 := c.hBounds
   have hd : d.val < 2 ^ 64 := d.hBounds
   omega
-
-theorem leNat_append (a b : List U8) : leNat (a ++ b) = leNat a + 256 ^ a.length * leNat b := by
-  simp [leNat, Nat.ofDigits_append]
-
-theorem setSlice!_at {α : Type _} (X R S : List α) (i : Nat) (hX : X.length = i)
-    (h : S.length ≤ R.length) : (X ++ R).setSlice! i S = X ++ S ++ R.drop S.length := by
-  simp only [List.setSlice!, ← hX, List.drop_append]
-  simp [min_eq_left h]
 
 theorem splice_top_bit (y3 xb i i1 y31 : U64) (hy : y3.val < 2 ^ 63)
     (hi : i.val = (y3 &&& 9223372036854775807#u64).val) (hi1 : i1.val = (xb.val <<< 63) % U64.size)
@@ -425,15 +378,6 @@ theorem slice_eq_array_spec {N : Usize} (s : Slice U8) (a : Std.Array U8 N) :
     (fun x y => by simp [liftFun2]))
   intro b hb
   rw [hb, Slice.eq_iff, Array.val_to_slice]
-
-/-- `[u8] == [u8]`. -/
-@[step]
-theorem slice_eq_spec (s t : Slice U8) :
-    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s t ⦃ b => b ↔ s.val = t.val ⦄ := by
-  apply WP.spec_mono (core.slice.cmp.PartialEqSlice.eq_homo_spec _ s t
-    (fun x y => by simp [liftFun2]))
-  intro b hb
-  rw [hb, Slice.eq_iff]
 
 theorem edModEncode_lt_pow (x : Int) : edModEncode x < 2 ^ 255 :=
   lt_of_lt_of_le (edModEncode_lt x) (by norm_num [p25519])

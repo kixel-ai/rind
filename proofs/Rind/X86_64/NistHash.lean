@@ -3,7 +3,7 @@ public import Rind.X86_64.HashToCurve
 public import Rind.NistGroup
 public import Rind.Nist
 public import Rind.LimbArray
-public import Rind.X86_64.P256Agree
+public import Rind.X86_64.P256Curve
 public import Rind.X86_64.P384Keygen
 public import Rind.P256Group
 public import Rind.P384Group

@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.P384
+public import Rind.X86_64.P384Curve
 public import Rind.X86_64.Naf
 public import Rind.P384Comb
 public import Rind.X86_64.P384Table
