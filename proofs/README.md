@@ -4930,8 +4930,8 @@ The x86_64 and AArch64 rules rely on the following.
   of the address space, so the SHA address bounds hold on both.
 
 `admin/test-hol-axioms` checks the generator fails on a theorem citing the
-wrong routine, a constant missing from the vocabulary, a `nonoverlapping`
-between two `&` inputs, a frame writing an input or a register the block does
+wrong routine, a constant missing from the vocabulary, a core theorem assuming
+`nonoverlapping` between two `&` inputs, a frame writing an input or a register the block does
 not declare, one variable for two arguments or for the return address and
 the result pointer, a core theorem whose precondition fixes its code's address or whose range is not where the
 prologue and epilogues were split, an exit whose epilogue ends in no `ret`, a postcondition leaving RSP
@@ -4941,7 +4941,9 @@ slice read for another's length, a postcondition dropping the wrapper's
 result, code after the epilogue's `ret` without local subroutines, local
 subroutines without frame evidence, a result through an expression outside
 `RESULTS`, another register, or another type, and a hand-edited generated
-file.
+file. It also checks that a subroutine's separation premise on shared word
+arrays survives as a hypothesis and that a repeated pointer cannot silently
+satisfy it on one P-256 dispatch target.
 
 ### The spec tests
 

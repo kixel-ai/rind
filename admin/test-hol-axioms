@@ -56,17 +56,18 @@ def x25519(stmts):
     return stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")]
 
 
-def two_refs(stmts):
+def two_refs(stmts, theorem):
     """An antecedent that `scalar` and `point`, both `&` inputs, do not
     overlap, which the generator must not drop."""
-    th = x25519(stmts)
+    key = ("theorem", theorem)
+    th = stmts[key]
     old = find(th, lambda t: ha.app(t, "nonoverlapping", 2) is not None)
     nonoverlapping = ha.strip_comb(old)[0]
     new = ("A", ("A", nonoverlapping, range_of(th, "scalar")), range_of(th, "point"))
     imp = find(th, lambda t: ha.app(t, "==>", 2) is not None)
     conj = find(th, lambda t: ha.is_const(t, "/\\"))
     a = ha.app(imp, "==>", 2)
-    stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(
+    stmts[key] = replace(
         th, imp, ("A", ("A", ha.strip_comb(imp)[0], ("A", ("A", conj, new), a[0])), a[1]))
 
 
@@ -606,8 +607,8 @@ CASES = [
         "the constant rfcx25519 : num#num->num is not in",
     ),
     (
-        "a dropped nonoverlapping between two & inputs",
-        lambda s, m: two_refs(s),
+        "a core theorem assuming nonoverlap between two & inputs",
+        lambda s, m: two_refs(s, "CURVE25519_X25519_CORRECT"),
         "scalar and point may overlap",
     ),
     (
@@ -881,6 +882,15 @@ def main():
         failed |= expect_failure(what, s, m, want)
     failed |= arm_exits_at_helper(stmts.copy(), base)
     failed |= arm_constant_span(stmts.copy())
+    # The subroutine can keep a separation premise that the core cannot
+    # assume. These aligned inputs can overlap only at a common word.
+    s = stmts.copy()
+    two_refs(s, "CURVE25519_X25519_SUBROUTINE_CORRECT")
+    single = dict(base, axiom=[entry(base, "curve25519_x25519_spec_generated")])
+    contract = ha.generate(s, single)["X86_64/Generated/S2nBignum.lean"]
+    if "(scalar.val.map (·.bv)).all (fun x => !(point.val.map (·.bv)).contains x) = true →" not in contract:
+        print("admin/test-hol-axioms: dropped nonoverlap between scalar and point", file=sys.stderr)
+        failed = True
     for path, reg in (
         ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
         ("rind::low::aarch64::bignum_add_p25519::bignum_add_p25519", "X3"),
