@@ -119,7 +119,7 @@ rind-rcgen = ["curve25519", "hash", "mldsa", "p256", "p384", "p521", "rsa", "sha
 rind-ring = ["*"]
 rind-rustls = ["*"]
 rind-signature = ["curve25519", "hash", "mldsa", "p256", "p384", "p521", "rsa", "sha3"]
-rind-str0m = ["aes", "chacha", "hash", "sha3"]
+rind-str0m = ["aes", "chacha", "curve25519", "hash", "mldsa", "p256", "p384", "p521", "rsa", "sha3", "slhdsa"]
 rind-timing = ["hash", "rsa"]
 spec-tests = ["*"]
 

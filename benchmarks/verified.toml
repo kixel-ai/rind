@@ -135,7 +135,10 @@
 # bytes. On armv7, ChaCha20-Poly1305 and
 # XChaCha20-Poly1305 run aws-lc's ChaCha20 and, with NEON, its Poly1305
 # routines, which rind's HOL Light proofs cover, or HACL*'s streaming
-# Poly1305 without it, under glue `proofs/` proves. Every other rind
+# Poly1305 without it, under glue `proofs/` proves. Rind/Mcu/ChaCha20Poly1305Api.lean
+# proves both ESP32-S3 AEADs over the 26-bit Poly1305. No portable entry
+# can single out that target from the other Poly1305 implementations.
+# Every other rind
 # operation runs unverified code, such as SHA-256's block function on x86_64
 # without the SHA extensions or AVX2 or on aarch64 without the crypto
 # extension, under padding and HMAC glue that `proofs/` proves, or

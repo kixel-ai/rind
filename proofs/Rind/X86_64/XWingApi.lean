@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.XWing
 public import Rind.X86_64.MlKemApi
+public import Rind.PanicFree
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.xwing rind.x86_64.mlkem
 open scoped Spec.Notations
@@ -466,5 +467,38 @@ theorem decapsulate (h : Runs) (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_76
   step with XWing.xwing_decapsulate mlkem h h3 hc DecapAs _ ciphertext_holds
     (decaps_holds h h3 hkc) key.key (arr seed) hk.expanded c as ⟨ss, hss⟩
   exact ⟨ss, rfl, by rw [hss]; congr 1; apply vec_eq; rw [arr_toList, arr_toList, hbytes, Std.Array.val_to_slice]⟩
+
+/-! ## Panic freedom
+
+The `PanicFree` statements for this path: seed import and public-key
+parsing return or diverge only where `SampleNTT` would, and decapsulating
+any ciphertext under a key either constructor returns, which meets `KeyAs`,
+never panics. -/
+
+theorem from_seed_panic_free (h : Runs) (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768)
+    (hvg : VgEncapsChecks .ML_KEM_768) (hc : CurveIfma o) (input : Slice U8) :
+    PanicFree (high.kem.DecapsulationKey.from_seed xwing input) := by
+  obtain ⟨h1, h2⟩ := from_seed (o := o) h h3 hkc hvg hc input
+  refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
+  intro hl
+  by_contra hH
+  exact hpf (.of_dspec (h2 hl hH))
+
+theorem encapsulation_key_new_panic_free (h : Runs) (h3 : RunsSha3) (hvg : VgEncapsChecks .ML_KEM_768)
+    (input : Slice U8) : PanicFree (high.kem.EncapsulationKey.new xwing input) := by
+  obtain ⟨h1, h2⟩ := parse_encapsulation_key h h3 hvg input
+  refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
+  intro hv hl hck
+  by_contra hH
+  exact hpf (.of_dspec (h2 hv hl hck hH))
+
+theorem decapsulate_panic_free (h : Runs) (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768)
+    (hc : CurveIfmaLadder o) (key : high.kem.DecapsulationKey xwing) (seed : Std.Array U8 32#usize)
+    (hk : KeyAs mlkem DecapAs EkAs (cpuX25519Base o) key seed) (c : high.kem.Ciphertext xwing) :
+    PanicFree (high.kem.DecapsulationKey.decapsulate xwing key c) := by
+  refine PanicFree.of_spec (P := fun _ => True) ?_
+  unfold high.kem.DecapsulationKey.decapsulate
+  step with XWing.xwing_decapsulate mlkem h h3 hc DecapAs _ ciphertext_holds
+    (decaps_holds h h3 hkc) key.key (arr seed) hk.expanded _
 
 end rind.x86_64.XWingApi
