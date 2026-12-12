@@ -3,6 +3,7 @@ public import Rind.Mcu.Md5
 public import Rind.Mcu.Sha512
 public import Rind.Mcu.HmacApi
 public import Rind.Mcu.ChaCha20Poly1305Api
+public import Rind.Mcu.PanicFree
 @[expose] public section
 open rind.mcu
 
@@ -109,6 +110,9 @@ elab "#bv_axioms " id:ident : command => do
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec
 #bv_axioms chacha20poly1305.randomized_nonce_key_open
+#bv_axioms chacha20_poly1305_open_panic_free
+#bv_axioms chacha20_poly1305_open_separate_tag_panic_free
+#bv_axioms randomized_nonce_key_open_panic_free
 
 /-- info: 'rind.mcu.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

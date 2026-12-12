@@ -113,6 +113,21 @@ theorem wrong_length (h : RunsSha3) (hc : 255 < ctx.length) :
     core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
+/-- The verifier alone refuses an overlong context, whatever the key. -/
+theorem verifier_wrong_length (h : RunsSha3) (hc : 255 < ctx.length) :
+    PublicKey.verifier P key ctx = ok (.Err .WrongLength) := by
+  have he (tr : Std.Array U8 64#usize) : mid.mldsa.MuHasher.new tr ctx = ok (.Err .WrongLength) := by
+    obtain ⟨r, hr, -, hno⟩ := eq_ok_of_spec (mu_hasher_new_spec h tr ctx)
+    exact hr.trans (congrArg ok (hno hc))
+  simp [PublicKey.verifier, mid.mldsa.PublicKey.hasher, he,
+    core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- So the stream refuses it before taking any chunk or the signature. -/
+theorem verify_wrong_length (sig : Slice U8) (h : RunsSha3) (hc : 255 < ctx.length) :
+    verify P key ctx chunks sig = ok (.Err .WrongLength) := by
+  simp [verify, verifier_wrong_length P key ctx h hc]
+
 private theorem propagate {α : Type} (x : Result (core.result.Result α error.Error))
     (k : core.result.Result α error.Error → Result (core.result.Result α error.Error))
     (hk : ∀ r, k r = ok r) : Std.bind x k = x := by
