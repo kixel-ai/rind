@@ -7,7 +7,6 @@
 	let ready = $state(false);
 	onMount(() => { ready = true; });
 
-	let scope = $state<"tls" | "all">("tls");
 	let cpu = $state(0);
 	let host = $derived(hosts[cpu]);
 	let expanded = $state<string[]>([]);
@@ -33,8 +32,7 @@
 		return { ratio, bin, status };
 	}
 
-	const filtered = $derived(scope === "tls" ? groups.slice(0, 1) : groups);
-	const sections = $derived(filtered.map((g) => ({
+	const sections = $derived(groups.map((g) => ({
 		name: g.name,
 		families: g.families.map((f) => ({
 			label: f.label,
@@ -52,14 +50,6 @@
 {/snippet}
 
 <figure>
-	<div class="controls">
-		<fieldset class="scope" disabled={!ready}>
-			<legend>Algorithms</legend>
-			<label><input type="radio" name="scope" value="tls" bind:group={scope} />TLS 1.3 ciphers</label>
-			<label><input type="radio" name="scope" value="all" bind:group={scope} />All algorithms</label>
-		</fieldset>
-		<span>Lower is better. Expand a row for individual timings.</span>
-	</div>
 	<fieldset disabled={!ready}>
 		<legend>Processor</legend>
 		{#each hosts as h, i}
@@ -76,6 +66,7 @@
 			<span aria-hidden="true">{#each bins as _, i}<i data-bin={i}></i>{/each}</span>
 			over 8×
 		</div>
+		<span>Lower is better</span>
 		<span>{@render mark("full")} Proven</span>
 		<span>{@render mark("assumed")} Conditional</span>
 		<span>{@render mark("partial")} Partial</span>
@@ -98,9 +89,7 @@
 			</thead>
 			{#each sections as section (section.name)}
 				<tbody>
-					{#if scope === "all"}
-						<tr><th class="category" colspan={host.libraries.length + 1}><span>{section.name}</span></th></tr>
-					{/if}
+					<tr><th class="category" colspan={host.libraries.length + 1}><span>{section.name}</span></th></tr>
 					{#each section.families as family (family.label)}
 						{@const open = expanded.includes(family.label)}
 						<tr class="family">
@@ -152,7 +141,7 @@
 		</table>
 	</div>
 	<small>
-		Measured {host.date} on {host.cpu}. Columns follow TLS 1.3 cipher speed on this CPU.
+		Measured {host.date} on {host.cpu}. Expand a row for individual timings.
 		Each score is the geometric mean of time relative to the fastest implementation for each operation and size.
 		A ✓ covers every measurement in the cell.
 		<a href={`/benchmarks?cpu=${host.name}`}>See this CPU’s report</a>
@@ -161,32 +150,6 @@
 
 <style>
 	figure { margin: 1.6rem 0 0; }
-	.controls {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.8rem 1.4rem;
-		margin-bottom: 1rem;
-		color: var(--muted);
-		font-size: 0.94rem;
-	}
-	.scope {
-		background: transparent;
-		padding: 0;
-		gap: 1.6rem;
-	}
-	.scope label {
-		padding-inline: 0;
-		border-radius: 0;
-		border-bottom: 2px solid transparent;
-		font-weight: 630;
-		font-size: 1.05rem;
-	}
-	.scope label:has(:checked) {
-		color: var(--accent);
-		background: transparent;
-		border-color: currentColor;
-	}
 	fieldset {
 		display: flex;
 		flex-wrap: wrap;
@@ -350,9 +313,6 @@
 		button:focus-visible { outline-offset: -2px; }
 	}
 	@media (max-width: 48rem) {
-		.scope { gap: 1.2rem; }
-		.scope label { font-size: 0.91rem; }
-		.controls { font-size: 0.86rem; }
 		label { font-size: 0.82rem; padding-inline: 0.38rem; }
 		figcaption { gap: 0.5rem 1rem; font-size: 0.8rem; }
 		th:first-child { width: 8rem; }

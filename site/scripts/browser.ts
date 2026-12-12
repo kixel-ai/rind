@@ -2,7 +2,7 @@
 // and fails if the policy refuses anything, a request fails, or a copy button
 // does not put its code block on the clipboard.
 import path from "node:path";
-import { cpus, libraries, libraryName, report } from "../src/lib/benchmarks";
+import { cpus, libraries, report } from "../src/lib/benchmarks";
 import { pages } from "../src/lib/pages";
 
 const dist = path.resolve("dist");
@@ -170,14 +170,22 @@ async function timings() {
 	};
 	const button = "figure figcaption button";
 	const operations = report.sections.flatMap((s) => s.operations);
-	const toggle = (scope: string) => tab.evaluate(`document.querySelector('figure input[value="${scope}"]').click()`);
 	for (const [i, host] of report.hosts.entries()) {
 		await tab.evaluate(`document.querySelectorAll("figure input[name=processor]")[${i}].click()`);
 		const families = await read("figure tr.family");
-		compare(families.map((row) => row[0]), ["AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305"]);
-		// The report ranks the unrounded samples. The order can change with the CPU.
+		const labels = families.map((row) => row[0]);
+		for (const label of [
+			"AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305", "X25519", "ECDH P-256", "ECDH P-384",
+			"ECDH P-521", "Ed25519", "ECDSA P-256", "ECDSA P-384", "ECDSA P-521", "RSA-PSS", "RSA PKCS#1 v1.5",
+			"ML-KEM-768", "ML-DSA-65", "HMAC", "HKDF", "HPKE for ECH", "QUIC headers", "X25519MLKEM768",
+			"Handshakes", "Resumption", "Transfers", "Records", "XChaCha20-Poly1305", "X-Wing", "Argon2id",
+		]) {
+			if (!labels.includes(label)) throw new Error(`comparison is missing ${label}`);
+		}
+		// Changing CPUs should keep comparable columns in the same place.
 		const [header] = await read("figure thead tr");
-		compare(header, ["Algorithm", ...host.libraries.map((id) => id === "rind" ? "Rind" : libraryName(id))]);
+		const visible = report.libraries.filter((l) => host.libraries.includes(l.id));
+		compare(header, ["Algorithm", ...visible.map(({ id, name }) => id === "rind" ? "Rind" : name)]);
 		// Calculate the mean independently from the product.
 		const aes = operations.filter((o) => /^aes128-gcm/.test(o.id) && host.times[o.id]);
 		const [family] = families;
@@ -189,7 +197,6 @@ async function timings() {
 		compare([family[0], family[1 + host.libraries.indexOf("rind")].split(" ")[0]], ["AES-128-GCM", mean.toFixed(2) + "×"]);
 		await tab.evaluate('document.querySelector("figure tr.family button").click()');
 		if ((await read("figure tr.operation")).length !== aes.length) throw new Error("wrong AES-128-GCM rows");
-		await toggle("all");
 		await tab.evaluate(`document.querySelector("${button}").click()`);
 		const rows = await read("figure tr.operation");
 		const expected = operations.filter((o) => o.id in host.times).map((o) => [o.label, ...host.libraries.map((id, index) => {
@@ -203,7 +210,6 @@ async function timings() {
 		expected.sort().forEach((row, index) => compare(rows[index], row));
 		await tab.evaluate(`document.querySelector("${button}").click()`);
 		if ((await read("figure tr.operation")).length) throw new Error("timings remained expanded");
-		await toggle("tls");
 	}
 }
 

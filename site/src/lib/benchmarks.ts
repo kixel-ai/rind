@@ -100,7 +100,8 @@ export interface Report {
 	// rind's times that are the fastest or within 10%, and of how many.
 	standing: [number, number];
 	libraries: { id: string; name: string }[];
-	sections: { name: string; operations: { id: string; label: string }[] }[];
+	// Each family is one expandable row in the comparison.
+	sections: { name: string; operations: { id: string; label: string; family: string }[] }[];
 	hosts: Host[];
 	unmeasured: string[];
 	tiers: {
@@ -263,7 +264,7 @@ export const gapRatio = (g: Gap) =>
 	`${ratio(g.low)}${g.high - g.low >= 0.005 ? ` to ${ratio(g.high)}` : ""} (${g.fastest.join(", ")})`;
 
 export const title = "Benchmarks";
-export const lead = `Compare native implementations on ${report.hosts.length} benchmark machines and ${tiers.columns.length} CPU configurations on GitHub runners. Columns follow TLS 1.3 cipher speed. Pick a CPU for individual times. Bold marks the fastest result.`;
+export const lead = `Compare native implementations on ${report.hosts.length} benchmark machines and ${tiers.columns.length} CPU configurations on GitHub runners. Libraries tested with rustls come first, ordered by TLS coverage and then speed. Pick a CPU for individual times. Bold marks the fastest result.`;
 
 function markdown(): string {
 	const hosts = report.hosts.flatMap((h) => {
