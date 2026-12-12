@@ -204,19 +204,21 @@ jobs:
   # rind's code; the forced `portable` rows run the adapters'. Release builds
   # only: what a debug build adds is overflow checks, which branch on any
   # target, so the forced debug rows find them. Under qemu each test process
-  # starts valgrind in about half a minute, so each target's suite runs as
-  # three jobs, each a share of its tests (nextest's `count` partition).
+  # starts valgrind in about half a minute, and the vector suites take up to
+  # an hour, so each target's suite runs as four jobs, each a share of its
+  # tests (nextest's `count` partition).
   portable-targets:
-    name: portable-targets (${{ matrix.shell }}, ${{ matrix.part }}/3)
+    name: portable-targets (${{ matrix.shell }}, ${{ matrix.part }}/4)
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-targets')) }}
     strategy:
       fail-fast: false
       matrix:
         shell: [i686, s390x, riscv64, powerpc]
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['portable-targets'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -228,7 +230,7 @@ jobs:
       - name: ctgrind tests
         run: |
           nix develop ".#ctgrind-$SHELL_NAME" --command sh -c \
-            "admin/ctgrind unit --target \"\$RIND_QEMU_TARGET\" --release --partition count:$PART/3"
+            "admin/ctgrind unit --target \"\$RIND_QEMU_TARGET\" --release --partition count:$PART/4"
         env:
           SHELL_NAME: ${{ matrix.shell }}
           PART: ${{ matrix.part }}

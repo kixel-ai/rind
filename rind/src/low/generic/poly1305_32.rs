@@ -819,9 +819,19 @@ mod tests {
             ct::secret_slice(&mut key);
             ct::secret_slice(at);
             let (key, msg) = (&key, &*at);
-            let mut want = crate::low::generic::poly1305::Poly1305::new(key);
-            want.add_bytes(msg);
-            let want = ct::into_public(want.finish());
+            // The 64-bit-limb Poly1305 ships only on 64-bit targets. A 32-bit
+            // one, such as PowerPC, builds its `u64` carries from compares
+            // and branches, so there it reads public copies.
+            let want = {
+                let (mut key, mut msg) = (*key, msg.to_vec());
+                if cfg!(target_pointer_width = "32") {
+                    ct::public_slice(&mut key);
+                    ct::public_slice(&mut msg);
+                }
+                let mut want = crate::low::generic::poly1305::Poly1305::new(&key);
+                want.add_bytes(&msg);
+                ct::into_public(want.finish())
+            };
 
             // HACL*'s builds only where the portable backend's dependencies
             // do.

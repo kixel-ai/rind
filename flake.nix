@@ -271,10 +271,14 @@
               base
               // {
                 packages = base.packages ++ [ (if native then built else emulated) ];
-                env = base.env // {
-                  LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
-                  VALGRIND_INCLUDE = "${pkgs.valgrind.dev}/include";
-                };
+                env =
+                  base.env
+                  // {
+                    LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
+                    VALGRIND_INCLUDE = "${pkgs.valgrind.dev}/include";
+                  }
+                  # admin/ctgrind's longer hang bound for valgrind under qemu.
+                  // pkgs.lib.optionalAttrs (!native) { NEXTEST_PROFILE = "ctgrind-emulated"; };
               }
             );
 

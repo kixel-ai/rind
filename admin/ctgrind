@@ -93,8 +93,12 @@ export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
 # suppressions read.
 unset DEBUGINFOD_URLS
 
-# valgrind's hang bound (.config/nextest.toml).
-export NEXTEST_PROFILE=ctgrind
+# valgrind's hang bound (.config/nextest.toml): `ctgrind`, or the longer
+# `ctgrind-emulated` the qemu dev shells name.
+case "${NEXTEST_PROFILE:-}" in
+    ctgrind-emulated) ;;
+    *) export NEXTEST_PROFILE=ctgrind ;;
+esac
 
 # Cargo builds every `--target` it is given (`host-tuple` is the host), else
 # `CARGO_BUILD_TARGET`, else the host, and runs each test binary through this
