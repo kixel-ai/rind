@@ -22,6 +22,7 @@ messages past the short path run pyca/verified-garbage's routines instead of
 -/
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 open rind.aarch64.long
 

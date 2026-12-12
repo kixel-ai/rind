@@ -23,6 +23,7 @@ local notation "V" => core.core_arch.arm_shared.neon.uint64x2_t
 set_option maxRecDepth 20000
 
 namespace rind.aarch64.short
+open rind.aarch64.symmetric
 
 open rind.aarch64.pmull
 

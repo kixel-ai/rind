@@ -17,6 +17,7 @@ the VAES tiers' seal and open need no hypothesis about the kernels.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 open low.x86_64.aes_gcm_vaes
 

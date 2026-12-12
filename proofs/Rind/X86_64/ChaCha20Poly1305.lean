@@ -30,6 +30,7 @@ not import it because `VgChaCha20` already imports this one.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- The one-pass routines behind `one_pass`, rind's structured copies of
 aws-lc's seal and open, compute RFC 8439's AEAD for a message of at most

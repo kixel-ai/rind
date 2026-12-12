@@ -45,12 +45,12 @@ impls call them, so each From impl panics exactly where it does. -/
 
 /-- `quic::Algorithm::key_len`. -/
 def aead.quic.Algorithm.key_len (self : aead.quic.Algorithm) : Result Usize :=
-  ok (rind.x86_64.aead.quic.Algorithm.key_len self)
+  ok (rind.x86_64.symmetric.aead.quic.Algorithm.key_len self)
 
 /-- `HeaderProtectionKey::new`, refusing as `expect` panics. -/
 def aead.quic.HeaderProtectionKey.new (algorithm : aead.quic.Algorithm) (key : Slice Std.U8) :
     Result (core.result.Result aead.quic.HeaderProtectionKey error.Error) := do
-  let r ← rind.x86_64.aead.quic.HeaderProtectionKey.new algorithm key
+  let r ← rind.x86_64.symmetric.aead.quic.HeaderProtectionKey.new algorithm key
   match r with
   | .Ok k => ok (.Ok k)
   | .Err _ => fail .panic
@@ -58,12 +58,12 @@ def aead.quic.HeaderProtectionKey.new (algorithm : aead.quic.Algorithm) (key : S
 -- BEGIN aead (requires the target's AEAD model)
 /-- `Algorithm::key_len`. -/
 def aead.Algorithm.key_len (self : aead.Algorithm) : Result Usize :=
-  ok (rind.x86_64.aead.Algorithm.key_len self)
+  ok (rind.x86_64.symmetric.aead.Algorithm.key_len self)
 
 /-- `Key::new`, refusing as `expect` panics. -/
 def aead.Key.new (algorithm : aead.Algorithm) (key : Slice Std.U8) :
     Result (core.result.Result aead.Key error.Error) := do
-  let r ← rind.x86_64.aead.Key.new algorithm key
+  let r ← rind.x86_64.symmetric.aead.Key.new algorithm key
   match r with
   | .Ok k => ok (.Ok k)
   | .Err _ => fail .panic

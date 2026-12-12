@@ -63,6 +63,10 @@ while ((${#stack[@]} > 0)); do
         X86_64.SlhDsa.*) echo X86_64.SlhDsa X86_64 Der ;;
         Aarch64.SlhDsa.*) echo Aarch64.SlhDsa Aarch64 Der ;;
         X86_64.Rsa.*) echo X86_64.Rsa X86_64 Der ;;
+        X86_64.Symmetric.*) echo X86_64.Symmetric X86_64 Der ;;
+        Aarch64.Symmetric.*) echo Aarch64.Symmetric Aarch64 Der ;;
+        X86_64.Kdf.*) echo X86_64.Symmetric X86_64 Der ;;
+        Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64 Der ;;
         X86_64.*) echo X86_64 Der ;;
         Aarch64.*) echo Aarch64 Der ;;
         Portable.Rsa.*) echo Portable.Rsa Portable Der ;;

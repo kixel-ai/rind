@@ -28,6 +28,7 @@ other proofs both targets share.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 theorem bvs_inj (x y : List U8) : bvs x = bvs y ↔ x = y := by
   constructor

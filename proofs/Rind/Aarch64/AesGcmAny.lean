@@ -16,6 +16,7 @@ what `check_gcm_iv` and `check_gcm_lengths` do, leaving the buffer as it was.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 /-! ## The refusals -/
 

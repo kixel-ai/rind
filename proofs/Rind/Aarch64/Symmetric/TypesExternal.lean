@@ -1,0 +1,53 @@
+module
+public import Rind.Aarch64.Types
+@[expose] public section
+open Aeneas Aeneas.Std Result
+set_option linter.dupNamespace false
+
+/-! The rind types the aarch64 symmetric cipher and AEAD translation
+(`Rind.Aarch64.Symmetric.Funs`) leaves opaque, beyond the target's shared ones
+in `Rind.Aarch64.Types`. -/
+
+namespace rind.aarch64.symmetric
+
+/-- The NEON AES keys aarch64 CPUs without the crypto extension run. -/
+opaque low.aarch64.vpaes_armv8.VpaesKey : Type
+
+/-- pyca/verified-garbage's AES-192-GCM key context, which a key makes on its
+first long message on a core without SHA-3, and the cell that holds it. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey : Type
+opaque low.aarch64.aes_gcm_vg.VgKey : Type
+
+/-- aws-lc's NEON GHASH table, which aarch64 CPUs without the crypto extension run. -/
+opaque low.aarch64.ghash_neon_armv8.NeonTable : Type
+opaque low.aarch64.vpaes_armv8.VpaesDecKey : Type
+
+/-- The token proving the CPU has SVE2, on which ChaCha20-Poly1305's one pass
+and `cipher::ChaCha20` run pyca/verified-garbage's routines. -/
+opaque low.aarch64.cpu.HaveSve2 : Type
+
+/-- pyca/verified-garbage's ChaCha20 streaming state, as its routines see it:
+the 768 bytes of memory they keep it in, all that VG's spec reads of it, as
+`Rind.VgChaCha20` proves. Rust leaves it uninitialised: `init` writes the bytes
+`apply` reads on entry, and `apply` writes its scratch before reading it, so
+the model gives the rest any bytes.
+`admin/prove` fails unless this quote is still the type:
+
+```rust
+struct VgState(MaybeUninit<[u64; 96]>);
+
+```
+-/
+@[reducible] def low.aarch64.chacha20.VgState : Type := Std.Array Std.U8 768#usize
+
+/-- A header-protection key with its cipher's mask, as `Rind.Aarch64.QuicDispatch` models it:
+the key, since `Masker::new` builds every one with `C`'s own `mask`, which the
+model calls directly. -/
+@[reducible] def aead.quic.Masker (C : Type) : Type := C
+
+/-- An expanded AEAD key with its cipher's functions, as `Rind.Aarch64.AeadDispatch`
+models it: the key, since `Sealer::expand` builds every one with `C`'s own
+`seal` and `open`, which the model calls directly. -/
+@[reducible] def aead.Sealer (C : Type) : Type := C
+
+end rind.aarch64.symmetric

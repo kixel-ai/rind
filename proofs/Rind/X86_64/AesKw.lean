@@ -6,6 +6,7 @@ public import Rind.X86_64.CtEqual
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- A word's 8 bytes as `to_ne_bytes` writes them, little-endian on rind's targets. -/
 abbrev le8 (a : U64) : List (BitVec 8) := a.bv.toLEBytes

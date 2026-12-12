@@ -20,6 +20,7 @@ an AES header-protection key.
 -/
 
 namespace rind.x86_64.kdf
+open rind.x86_64.symmetric (aead.AES_128_GCM aead.AES_192_GCM aead.AES_256_GCM aead.CHACHA20_POLY1305)
 
 /-- `Key::new` of the AES-GCM algorithm `alg` names, for key bytes of its length,
 through the translation's wrapper: the key holds AES-GCM for the
@@ -47,7 +48,7 @@ theorem aead_key_from_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     aead.Key.Insts.CoreConvertFromOkm0SharedStaticAlgorithm.from
       { prk := k, info := info, len := algorithm } ⦃ key =>
       KeyReady alg (hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) (4 * nk alg)) key ⦄ := by
-  have hkl : (rind.x86_64.aead.Algorithm.key_len algorithm).val = 4 * nk alg := by
+  have hkl : (rind.x86_64.symmetric.aead.Algorithm.key_len algorithm).val = 4 * nk alg := by
     rcases halg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
   have hnk : nk alg ≤ 8 := by cases alg <;> decide
   have hpos := tagLen_pos a
@@ -55,7 +56,7 @@ theorem aead_key_from_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
   unfold aead.Algorithm.key_len
   simp only [bind_ok]
   apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 64#usize 0#u8)
-    { «end» := rind.x86_64.aead.Algorithm.key_len algorithm } (by scalar_tac))
+    { «end» := rind.x86_64.symmetric.aead.Algorithm.key_len algorithm } (by scalar_tac))
   rintro ⟨bytes, back⟩ ⟨hb1, hb2, -⟩
   have hblen : bytes.length = 4 * nk alg := by rw [hb2]; exact hkl
   apply WP.spec_bind (expand_into_spec a hr prk k hk info hinfo bytes (by rw [hblen]; omega))
@@ -88,13 +89,13 @@ theorem aead_key_from_chacha20_poly1305_spec (a : high.hmac.Algorithm) (hr : Run
     aead.Key.Insts.CoreConvertFromOkm0SharedStaticAlgorithm.from
       { prk := k, info := info, len := aead.CHACHA20_POLY1305 } ⦃ key =>
       ChaChaKeyHolds (hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) 32) key ⦄ := by
-  have hkl : (rind.x86_64.aead.Algorithm.key_len aead.CHACHA20_POLY1305).val = 32 := rfl
+  have hkl : (rind.x86_64.symmetric.aead.Algorithm.key_len aead.CHACHA20_POLY1305).val = 32 := rfl
   have hpos := tagLen_pos a
   unfold aead.Key.Insts.CoreConvertFromOkm0SharedStaticAlgorithm.from
   unfold aead.Algorithm.key_len
   simp only [bind_ok]
   apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 64#usize 0#u8)
-    { «end» := rind.x86_64.aead.Algorithm.key_len aead.CHACHA20_POLY1305 } (by scalar_tac))
+    { «end» := rind.x86_64.symmetric.aead.Algorithm.key_len aead.CHACHA20_POLY1305 } (by scalar_tac))
   rintro ⟨bytes, back⟩ ⟨hb1, hb2, -⟩
   have hblen : bytes.length = 32 := by rw [hb2]; exact hkl
   apply WP.spec_bind (expand_into_spec a hr prk k hk info hinfo bytes (by rw [hblen]; omega))

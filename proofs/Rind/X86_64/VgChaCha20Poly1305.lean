@@ -31,6 +31,7 @@ lacks a feature, under Intel SDE.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- `vg_chacha20_poly1305_seal_ifma`'s `sealContract`, whose ciphertext the
 wrapper leaves in `inout` and whose tag it returns: VG's

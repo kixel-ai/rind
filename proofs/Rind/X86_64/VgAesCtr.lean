@@ -9,6 +9,7 @@ import VerifiedGarbage.Proof.AesCtr.Inc
 open Aeneas Aeneas.Std Result rind.vale rind.spec
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- The round count `HwKey::vg_schedule` passes, selected by the key variant. -/
 def vgCtrRounds : low.x86_64.aes.HwKey → Nat

@@ -664,3 +664,54 @@ zeros. -/
 def core.core_arch.x86.avx512vbmi2._mm512_maskz_compress_epi16 (k : Std.U32)
     (a : core.core_arch.x86.__m512i) : Result core.core_arch.x86.__m512i :=
   ok (ofLanes16x32 fun i => (((List.range 32).filter fun j => k.bv.getLsbD j).map (lane16x32 a)).getD i 0)
+
+namespace rind.x86_64.avx2
+
+local notation "V" => ofLanes32x8
+
+theorem getLsbD_V (f : Nat → BitVec 32) (k : Nat) :
+    (V f).getLsbD k = (decide (k < 256) && (f (k / 32)).getLsbD (k % 32)) := by
+  by_cases hk : k < 256
+  · have hq : ∀ i < 8, ∀ m < 32, (V f).getLsbD (32 * i + m) = (f i).getLsbD m := by
+      intro i hi m hm
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        (simp only [ofLanes32x8, BitVec.getLsbD_append]; split_ifs <;> first | omega | (congr 1; omega))
+    have := hq (k / 32) (by omega) (k % 32) (by omega)
+    rw [Nat.div_add_mod] at this
+    simpa [hk] using this
+  · rw [BitVec.getLsbD_of_ge _ _ (by omega)]; simp [hk]
+
+theorem lane_V (f : Nat → BitVec 32) (i : Nat) (h : i < 8) : lane32x8 (V f) i = f i := by
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [lane32x8, BitVec.getLsbD_extractLsb', hk, decide_true, Bool.true_and, getLsbD_V]
+  simp [show 32 * i + k < 256 by omega, show (32 * i + k) / 32 = i by omega,
+    show (32 * i + k) % 32 = k by omega]
+
+theorem V_lane (x : BitVec 256) : V (lane32x8 x) = x := by
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [getLsbD_V, hk, decide_true, Bool.true_and, lane32x8, BitVec.getLsbD_extractLsb']
+  simp [show k % 32 < 32 by omega, show 32 * (k / 32) + k % 32 = k by omega]
+
+theorem V_congr {f g : Nat → BitVec 32} (h : ∀ i < 8, f i = g i) : V f = V g := by
+  simp only [ofLanes32x8, h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide),
+    h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
+
+theorem add_V (f g : Nat → BitVec 32) :
+    core.core_arch.x86.avx2._mm256_add_epi32 (V f) (V g) = ok (V fun i => f i + g i) := by
+  simp only [core.core_arch.x86.avx2._mm256_add_epi32, ok.injEq]
+  exact V_congr fun i hi => by rw [lane_V _ _ hi, lane_V _ _ hi]
+
+theorem xor_V (f g : Nat → BitVec 32) :
+    core.core_arch.x86.avx2._mm256_xor_si256 (V f) (V g) = ok (V fun i => f i ^^^ g i) := by
+  simp only [core.core_arch.x86.avx2._mm256_xor_si256, ok.injEq]
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [BitVec.getLsbD_xor, getLsbD_V, hk, decide_true, Bool.true_and]
+
+theorem or_V (f g : Nat → BitVec 32) :
+    core.core_arch.x86.avx2._mm256_or_si256 (V f) (V g) = ok (V fun i => f i ||| g i) := by
+  simp only [core.core_arch.x86.avx2._mm256_or_si256, ok.injEq]
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [BitVec.getLsbD_or, getLsbD_V, hk, decide_true, Bool.true_and]
+
+end rind.x86_64.avx2

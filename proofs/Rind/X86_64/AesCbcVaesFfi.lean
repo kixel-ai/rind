@@ -1,12 +1,13 @@
 module
 public import Rind.X86_64.AesCbcVaesCorrect
-public import Rind.X86_64.FunsExternal
+public import Rind.X86_64.Symmetric.FunsExternal
 public import Rind.X86_64.LinuxBuild
 public import Rind.VgCurve25519
 public import VerifiedGarbage.Proof.AesCbc.X86_64.Loop
 @[expose] public section
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 open Aeneas Aeneas.Std Result rind.spec
 open VG.Proof.AesCbc.X86_64 (W R Iv Dp N blks iv0)

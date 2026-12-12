@@ -16,6 +16,7 @@ over HMAC with any of `high::hmac`'s hashes, down to `Rind.X86_64.HmacApi`.
 -/
 
 namespace rind.x86_64.kdf
+open rind.x86_64.symmetric (mid.chacha20.ChaCha20)
 
 /-! ## Output of whole blocks
 
@@ -454,7 +455,7 @@ theorem hmac_key_from_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : Li
 32 bytes holds them, as `chacha20_new` states: the translation's wrapper refuses
 nothing that `new` accepts, and panics where `new` refuses. -/
 theorem header_new_spec (key : Slice U8) (hk : key.length = 32) :
-    aead.quic.HeaderProtectionKey.new rind.x86_64.aead.quic.CHACHA20 key ⦃ r =>
+    aead.quic.HeaderProtectionKey.new rind.x86_64.symmetric.aead.quic.CHACHA20 key ⦃ r =>
       ∃ c : mid.chacha20.ChaCha20, r = .Ok (.ChaCha20 c) ∧ c.key.val = key.val ⦄ := by
   unfold aead.quic.HeaderProtectionKey.new
   apply WP.spec_bind (rind.x86_64.chacha20_new key)
@@ -469,16 +470,16 @@ theorem header_key_from_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : 
     (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
     (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) :
     aead.quic.HeaderProtectionKey.Insts.CoreConvertFromOkm0SharedStaticAlgorithm.from
-      { prk := k, info := info, len := rind.x86_64.aead.quic.CHACHA20 } ⦃ key =>
+      { prk := k, info := info, len := rind.x86_64.symmetric.aead.quic.CHACHA20 } ⦃ key =>
       ∃ c : mid.chacha20.ChaCha20, key = .ChaCha20 c ∧
         bv c.key.val = hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) 32 ⦄ := by
   have hpos := tagLen_pos a
   unfold aead.quic.HeaderProtectionKey.Insts.CoreConvertFromOkm0SharedStaticAlgorithm.from
   unfold aead.quic.Algorithm.key_len
-  have hk32 : (rind.x86_64.aead.quic.Algorithm.key_len rind.x86_64.aead.quic.CHACHA20).val = 32 := rfl
+  have hk32 : (rind.x86_64.symmetric.aead.quic.Algorithm.key_len rind.x86_64.symmetric.aead.quic.CHACHA20).val = 32 := rfl
   simp only [bind_ok]
   apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 64#usize 0#u8)
-    { «end» := rind.x86_64.aead.quic.Algorithm.key_len rind.x86_64.aead.quic.CHACHA20 }
+    { «end» := rind.x86_64.symmetric.aead.quic.Algorithm.key_len rind.x86_64.symmetric.aead.quic.CHACHA20 }
     (by scalar_tac))
   rintro ⟨bytes, back⟩ ⟨hb1, hb2, -⟩
   have hblen : bytes.length = 32 := by rw [hb2]; exact hk32

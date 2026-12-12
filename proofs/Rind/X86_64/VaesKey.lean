@@ -19,6 +19,7 @@ AVX2, the last eight on AVX-512.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 open low.x86_64.aes_gcm_vaes
 open gcm_init_avx2 (key pw_spec getLsbD_read)

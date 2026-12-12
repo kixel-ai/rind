@@ -40,6 +40,7 @@ those blocks are FIPS 197's cipher and inverse cipher of the key, through
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-! ## HOL Light's specs, over Lean's models of the instructions -/
 

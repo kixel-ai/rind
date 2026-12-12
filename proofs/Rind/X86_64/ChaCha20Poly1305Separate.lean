@@ -20,6 +20,7 @@ API, XChaCha included, applies on those CPUs.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 
 theorem wp_spec_eq_ok {α} (m : Result α) (p : α → Prop) (h : m ⦃ p ⦄) :

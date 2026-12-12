@@ -16,6 +16,7 @@ armv7, and portable proofs from this file by renaming the target.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-! ## Words, bytes, and rotations -/
 

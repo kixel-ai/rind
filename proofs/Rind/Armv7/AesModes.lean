@@ -1,6 +1,6 @@
 module
 public import Rind.Armv7.AesHw
-public import Rind.Armv7.Dispatch
+public import Rind.Armv7.AesQuicDispatch
 public import Rind.AesKw
 public import Rind.AesModesBytes
 public import Rind.Slice

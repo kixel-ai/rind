@@ -22,6 +22,7 @@ encrypting and the input when decrypting.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
+open rind.x86_64.symmetric
 
 /-- `cmp r10d, 24` on the key's length: below for AES-128, equal for AES-192. -/
 theorem key_cmp (s : S) (alg : Algorithm) (h : s.vg.gpr .r10 = BitVec.ofNat 64 (4 * nk alg)) :

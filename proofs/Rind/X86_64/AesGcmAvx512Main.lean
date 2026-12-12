@@ -18,6 +18,7 @@ bytes remain.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
+open rind.x86_64.symmetric
 
 /-! ## Loads of the round keys and powers -/
 

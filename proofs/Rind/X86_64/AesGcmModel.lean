@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.X86_64.Types
+public import Rind.X86_64.Symmetric.Types
 public import Rind.X86_64.Simd
 public import Rind.X86_64.VaesKeyModel
 public import Rind.GhashSpec
@@ -971,7 +971,7 @@ The model departs from the Rust in these ways, and adds no axiom:
   `aes_gcm.encrypt` over `round_keys`.
 -/
 
-namespace rind.x86_64
+namespace rind.x86_64.symmetric
 
 open rind.vale rind.simd
 
@@ -1632,4 +1632,4 @@ opaque low.x86_64.aes_gcm.composed
   low.x86_64.aes.AesKey → low.x86_64.ghash.Ghash → Std.Array U8 16#usize → Slice U8 → Slice U8 →
     Result (low.x86_64.ghash.Ghash × Slice U8)
 
-end rind.x86_64
+end rind.x86_64.symmetric

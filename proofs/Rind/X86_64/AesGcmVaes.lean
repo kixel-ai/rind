@@ -15,6 +15,7 @@ the form `Rind.X86_64.AesGcmAead` and `Rind.X86_64.AesGcmAny` take.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 open low.x86_64.aes_gcm_vaes
 

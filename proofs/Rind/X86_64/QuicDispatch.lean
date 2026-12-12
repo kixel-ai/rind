@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.Symmetric.Funs
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -104,7 +104,7 @@ header-protection statics, only `CHACHA20` is here. The AES statics are in
 portable models from this file by renaming the target.
 -/
 
-namespace rind.x86_64
+namespace rind.x86_64.symmetric
 
 /-- `quic::Algorithm`. -/
 structure aead.quic.Algorithm where
@@ -153,4 +153,4 @@ def aead.quic.HeaderProtectionKey.mask (self : aead.quic.HeaderProtectionKey)
   | .Aes key => aead.quic.Masker.mask mid.aes.Aes.Insts.RindAeadQuicMask key sample
   | .ChaCha20 key => aead.quic.Masker.mask mid.chacha20.ChaCha20.Insts.RindAeadQuicMask key sample
 
-end rind.x86_64
+end rind.x86_64.symmetric

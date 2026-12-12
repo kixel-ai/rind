@@ -1,11 +1,12 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.Symmetric.Funs
 public import Rind.GhashSpec
 public import Rind.ValeBytes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- `u128_to_m128i` keeps `v`'s bits, its halves rejoined. -/
 theorem u128_to_m128i_eq (v : Std.U128) : low.x86_64.ghash.u128_to_m128i v = ok v.bv := by

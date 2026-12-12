@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Funs
+public import Rind.Aarch64.Symmetric.Funs
 public import Rind.Aes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -18,6 +18,7 @@ inverse cipher, `Rind.AesInverse`, groups `AESDEC`'s rounds.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 /-- A byte array's bytes. -/
 abbrev bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)

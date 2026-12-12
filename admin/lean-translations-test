@@ -36,7 +36,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     rind = root / "proofs/Rind"
     write(rind / "Slice.lean", "module\n")
     write(rind / "X86_64/Simd.lean", "module\npublic import Rind.Slice\n")
-    write(rind / "X86_64/AeadDispatch.lean", "module\npublic import Rind.X86_64.Funs\n")
+    write(rind / "X86_64/AeadDispatch.lean", "module\npublic import Rind.X86_64.Symmetric.Funs\n")
     write(rind / "X86_64/AesGcm.lean", "module\npublic import Rind.X86_64.Simd\npublic import Rind.X86_64.AeadDispatch\n")
     write(rind / "Der/Spec.lean", "module\nimport all Rind.Der.Funs\n")
     write(rind / "Aarch64/Spec.lean", "module\nimport Rind.Aarch64.X25519\n")
@@ -44,7 +44,7 @@ with TemporaryDirectory(dir=scratch) as directory:
 
     # On a cold checkout, a root outside the translated namespaces still
     # selects the families of the generated modules its imports reach.
-    assert select("Rind.ScopedCheck") == ["Der", "X86_64"]
+    assert select("Rind.ScopedCheck") == ["Der", "X86_64", "X86_64.Symmetric"]
     assert select("Rind.Der.Spec") == ["Der"]
     # Untracked hand-written modules are walked, not taken for generated ones.
     assert select("Rind.X86_64.Simd") == []
@@ -52,7 +52,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     # is still generated.
     write(rind / "X86_64/Funs.lean", "module\n")
     write(rind / "Aarch64/X25519.lean", "module\n")
-    assert select("Rind.X86_64.AesGcm") == ["Der", "X86_64"]
+    assert select("Rind.X86_64.AesGcm") == ["Der", "X86_64", "X86_64.Symmetric"]
     assert select("Rind.Aarch64.Spec", "Rind.Der.Spec") == ["Aarch64", "Der"]
 
     # A target's ML-KEM family, walked from its hand-written assembly
@@ -96,6 +96,13 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "Portable/Mont.lean", "module\npublic import Rind.Portable.Rsa.Funs\n")
     assert select("Rind.X86_64.RsaMont") == ["Der", "X86_64", "X86_64.Rsa"]
     assert select("Rind.Portable.Mont") == ["Der", "Portable", "Portable.Rsa"]
+
+    write(rind / "Aarch64/AesKey.lean", "module\npublic import Rind.Aarch64.Symmetric.Funs\n")
+    write(rind / "X86_64/Hkdf.lean", "module\npublic import Rind.X86_64.Kdf.Funs\n")
+    write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")
+    assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Symmetric", "Der"]
+    assert select("Rind.X86_64.Hkdf") == ["Der", "X86_64", "X86_64.Symmetric"]
+    assert select("Rind.Aarch64.Pbkdf2Vg") == ["Aarch64", "Aarch64.Symmetric", "Der"]
 
     write(rind / "Typo.lean", "module\nimport Rind.Missing\n")
     typo = subprocess.run([BASH, "admin/lean-translations", "Rind.Typo"], cwd=root, capture_output=True, text=True)

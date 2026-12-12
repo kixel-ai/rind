@@ -5,6 +5,7 @@ public import Rind.X86_64.VgAesGcm
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 open low.x86_64.aes_gcm_vaes
 

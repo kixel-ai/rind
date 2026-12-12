@@ -1,7 +1,8 @@
 module
 public import Aeneas
 public import Rind.X86_64.Types
-public import Rind.X86_64.AesGcmModel
+public import Rind.X86_64.Simd
+public import Rind.GhashSpec
 public import Rind.RowSelect
 @[expose] public section
 open Aeneas Aeneas.Std Result

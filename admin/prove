@@ -2328,7 +2328,8 @@ if [[ ${#modules[@]} -eq 0 ]]; then
     items rind/src/cipher.rs 'pub static AES_128:' 'pub static AES_256:' >"$out/cipher.rs"
     cat "$out/quic.rs" "$out/quic-aes.rs" >"$out/quic-all.rs"
 fi
-check_quote X86_64/Dispatch cat "$out/agreement.rs" "$out/zeroise.rs" "$out/quic-aes.rs" "$out/cipher.rs"
+check_quote X86_64/Dispatch cat "$out/agreement.rs" "$out/zeroise.rs"
+check_quote X86_64/AesQuicDispatch cat "$out/quic-aes.rs" "$out/cipher.rs"
 check_quote X86_64/QuicDispatch cat "$out/zeroise.rs" "$out/quic.rs"
 p256_items() {
     items rind/src/mid/p256.rs '    pub(crate) fn new_random(' '    pub(crate) fn generate(rng: &mut dyn'
@@ -2453,8 +2454,8 @@ kem_items() {
         'impl AsRef<[u8; 32]> for SharedSecret {'
 }
 check_quote X86_64/KemModel kem_items
-check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
-check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
+check_quote X86_64/Symmetric/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
+check_quote Aarch64/Symmetric/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 check_quote Aarch64/MlKem/AssemblyExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
 check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
@@ -2796,15 +2797,9 @@ sha3=(
     --start-from 'crate::mid::sha3::Shake::_'
     --start-from 'crate::mid::sha3::Shake8x::_'
 )
-# The hash, HMAC, and header-protection paths, which every target translates,
-# and the curves', signatures', and AES modes', which only the assembly targets
-# do.
-hashes=(
-    --start-from '{impl crate::high::digest::Variant for _}'
-    --start-from '{impl crate::high::hash::Hash for _}'
-    --start-from '{impl core::convert::AsRef for crate::high::digest::Digest}'
-    --start-from crate::high::digest::Context
-    --start-from crate::mid::sha2::Sha512_256Context::truncate
+# QUIC header-protection paths, kept in the base translation on portable and MCU
+# targets, and moved into the Symmetric family on x86_64 and aarch64.
+quic=(
     --start-from '{impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}'
     --start-from '{impl crate::aead::quic::Mask for crate::mid::aes::Aes}'
     --start-from crate::aead::quic::HeaderProtectionKey
@@ -2812,13 +2807,23 @@ hashes=(
     --start-from crate::mid::chacha20::ChaCha20::new
     --start-from crate::mid::aes::Aes::new
     --start-from crate::mid::aes::Aes::encrypt_block
+    --opaque crate::aead::quic::Masker
+    --opaque crate::mid::aes
+    --include crate::low::generic::chacha20
+)
+# The hash and HMAC paths, which every target translates, and the curves' and
+# signatures', which only the assembly targets do.
+hashes=(
+    --start-from '{impl crate::high::digest::Variant for _}'
+    --start-from '{impl crate::high::hash::Hash for _}'
+    --start-from '{impl core::convert::AsRef for crate::high::digest::Digest}'
+    --start-from crate::high::digest::Context
+    --start-from crate::mid::sha2::Sha512_256Context::truncate
     --start-from 'crate::high::hmac::HmacKey::_'
     --start-from 'crate::high::hmac::Hmac::_'
     --start-from crate::low::generic::ct_equal::ct_equal
     --start-from '{impl core::clone::Clone for crate::high::hmac::Hmac<_>}'
     --start-from crate::high::digest::Digest::ct_equal
-    --opaque crate::aead::quic::Masker
-    --opaque crate::mid::aes
     --opaque crate::high::digest::Ops
     --opaque crate::high::digest::Algorithm
     --opaque crate::high::digest::Digest
@@ -2840,7 +2845,6 @@ hashes=(
     --include crate::low::ct
     --include crate::low::generic::blockwise
     --include crate::low::generic::ct_equal
-    --include crate::low::generic::chacha20
     --include crate::low::generic::naf
     --include crate::low::generic::hmac_vg
 )
@@ -2957,15 +2961,6 @@ assembly=(
     --start-from crate::high::ecdsa::EncodedPoint::copy_from
     --start-from '{impl core::convert::AsRef for crate::high::signature::ecdsa::Signature}'
     "${sha3[@]}"
-    --start-from crate::mid::aes::AesCtr::new
-    --start-from crate::mid::aes::AesCtr::apply_keystream
-    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new
-    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt
-    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks
-    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new
-    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt
-    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks
-    --start-from 'crate::mid::aes_kw::AesKek::_'
     --opaque crate::high::agreement::Algorithm
     --opaque crate::high::agreement::Ops
     --opaque crate::high::agreement::x25519_from_pkcs8
@@ -3089,6 +3084,55 @@ slhdsa=(
     --start-from crate::mid::slhdsa::KeyPair::public_key
     --start-from crate::mid::slhdsa::KeyPair::sign_internal
     --opaque crate::mid::sha3::shake256_xn
+)
+# Symmetric ciphers and AEADs: AES, AES-GCM, AES-CTR, AES-CBC, AES-KW,
+# ChaCha20, ChaCha20-Poly1305, XChaCha20-Poly1305, and QUIC header protection.
+symmetric=(
+    --include crate::aead
+    --include crate::cipher
+    --include crate::mid::aes
+    --include crate::mid::aes_cbc
+    --include crate::mid::aes_gcm
+    --include crate::mid::aes_kw
+    --include crate::mid::chacha20
+    --include crate::mid::chacha20poly1305
+    --include crate::mid::xchacha20poly1305
+    --include crate::low::generic::chacha20
+    --include crate::low::generic::ctr
+    --include crate::low::ct::public_slice
+    --start-from '{impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}'
+    --start-from '{impl crate::aead::quic::Mask for crate::mid::aes::Aes}'
+    --start-from crate::aead::quic::HeaderProtectionKey
+    --start-from crate::aead::quic::AlgorithmId
+    --start-from crate::mid::chacha20::ChaCha20::new
+    --start-from crate::mid::chacha20::ChaCha20::apply_keystream
+    --start-from crate::mid::aes::Aes::new
+    --start-from crate::mid::aes::Aes::encrypt_block
+    --start-from crate::mid::aes::AesCtr::new
+    --start-from crate::mid::aes::AesCtr::apply_keystream
+    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new
+    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt
+    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks
+    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new
+    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt
+    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks
+    --start-from 'crate::mid::aes_kw::AesKek::_'
+    --start-from '{impl crate::aead::Cipher for crate::mid::aes_gcm::AesGcm}'
+    --start-from crate::mid::aes_gcm::AesGcm::new
+    --start-from crate::mid::aes_gcm::AesGcm::encrypt
+    --start-from crate::mid::aes_gcm::AesGcm::decrypt
+    --start-from crate::mid::aes_gcm::AesGcm::encrypt_any
+    --start-from crate::mid::aes_gcm::AesGcm::decrypt_any
+    --start-from crate::aead::Key
+    --start-from crate::aead::AlgorithmId
+    --start-from '{impl crate::aead::Cipher for crate::mid::chacha20poly1305::ChaCha20Poly1305}'
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::encrypt
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt
+    --opaque crate::aead::quic::Masker
+    --opaque crate::aead::Algorithm
+    --opaque crate::aead::Sealer
+    --opaque crate::aead::Ops
 )
 extract() {
     local arch=$1 dir=$2
@@ -3731,7 +3775,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Der Argon2 Armv7 Portable Portable.Rsa Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric Der Argon2 Armv7 Portable Portable.Rsa Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -3918,70 +3962,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --include crate::low::x86_64::sha3_keccak_nof4_f1600 \
     --include crate::low::x86_64::sha3_keccak8_f1600 \
     --opaque crate::low::x86_64::sha3_keccak8_f1600::set_row \
-    --include crate::low::generic::keccak8 \
-    --start-from '{impl crate::aead::Cipher for crate::mid::aes_gcm::AesGcm}' \
-    --start-from crate::mid::aes_gcm::AesGcm::encrypt_any \
-    --start-from crate::mid::aes_gcm::AesGcm::decrypt_any \
-    --start-from crate::aead::Key \
-    --start-from crate::aead::AlgorithmId \
-    --opaque crate::aead::Algorithm \
-    --opaque crate::aead::Sealer \
-    --opaque crate::aead::Ops \
-    --start-from '{impl crate::aead::Cipher for crate::mid::chacha20poly1305::ChaCha20Poly1305}' \
-    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new \
-    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::encrypt \
-    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt \
-    --include crate::low::x86_64::chacha20poly1305::seal \
-    --include crate::low::x86_64::chacha20poly1305::open \
-    --include crate::low::generic::chacha20poly1305 \
-    --include crate::low::generic::poly1305 \
-    --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
-    --include crate::low::x86_64::chacha20 \
-    --opaque crate::low::x86_64::chacha20::VgState \
-    --opaque 'crate::low::x86_64::chacha20::_::uninit' \
-    --opaque 'crate::low::x86_64::chacha20::_::init' \
-    --opaque 'crate::low::x86_64::chacha20::_::apply_avx2' \
-    --opaque 'crate::low::x86_64::chacha20::_::apply_avx512vl' \
-    --opaque crate::low::x86_64::chacha20::cipher_ssse3_4x \
-    --include 'crate::mid::aes::_' \
-    --include crate::low::x86_64::aes \
-    --start-from crate::low::x86_64::aes::AesDecKey::new \
-    --start-from crate::low::x86_64::aes::AesDecKey::decrypt_block \
-    --include crate::low::generic::ctr \
-    --include crate::low::x86_64::aes_ctr \
-    --opaque crate::low::x86_64::aes_ctr::hw_ctr32 \
-    --opaque crate::low::x86_64::aes_ctr::vg_ctr128 \
-    --opaque crate::low::x86_64::aes::HwKey::vg_schedule \
-    --opaque crate::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks \
-    --include crate::low::x86_64::aes_cbc \
-    --opaque crate::low::x86_64::aes_cbc::hw_encrypt \
-    --opaque crate::low::x86_64::aes_cbc::hw_decrypt \
-    --opaque crate::low::x86_64::aes_cbc::hw_cbc \
-    --opaque crate::low::x86_64::aes_cbc::vaes_decrypt \
-    --opaque crate::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes \
-    --opaque crate::low::x86_64::aes::HwDecKey::schedule \
-    --opaque crate::low::x86_64::aes_cbc::aes_hw_cbc_encrypt \
-    --opaque crate::low::x86_64::aes::HwKey::round_keys_512 \
-    --opaque crate::low::x86_64::aes::RoundKeys512 \
-    --include crate::low::x86_64::ghash \
-    --opaque '{crate::low::x86_64::ghash::GhashTableAvx512}::new' \
-    --opaque 'crate::low::x86_64::ghash::_::add' \
-    --opaque 'crate::low::x86_64::ghash::_::add_by' \
-    --opaque 'crate::low::x86_64::ghash::_::add_tail' \
-    --opaque 'crate::low::x86_64::ghash::_::mul_h' \
-    --opaque 'crate::low::x86_64::ghash::_::tag' \
-    --opaque 'crate::low::x86_64::ghash::_::xi' \
-    --opaque 'crate::low::x86_64::ghash::_::set_xi' \
-    --include crate::low::x86_64::aes_gcm \
-    --opaque crate::low::x86_64::aes_gcm::counter_block \
-    --opaque crate::low::x86_64::aes_gcm::composed \
-    --opaque crate::low::x86_64::aes_gcm::by8 \
-    --opaque crate::low::x86_64::aes_gcm::_cipher_avx512 \
-    --opaque crate::low::x86_64::aes_gcm::Counter \
-    --opaque crate::low::x86_64::aes_gcm::Counter512 \
-    --include crate::low::x86_64::aes_gcm_avx \
-    --opaque crate::low::x86_64::aes_gcm_avx::counter_block \
-    --opaque crate::low::x86_64::aes_gcm_avx::aead
+    --include crate::low::generic::keccak8
 translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_checking[@]}" \
     --include crate::low::aarch64::sha512 \
     --opaque crate::low::aarch64::sha512::compress_hw \
@@ -4047,65 +4028,13 @@ translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_c
     --include crate::low::aarch64::sha256 \
     --opaque crate::low::aarch64::sha256::compress_hw \
     --opaque crate::low::aarch64::sha256::compress_nohw \
-    --include 'crate::mid::aes::_' \
-    --include crate::low::aarch64::aes \
-    --start-from crate::low::aarch64::aes::AesDecKey::new \
-    --start-from crate::low::aarch64::aes::AesDecKey::decrypt_block \
-    --include crate::low::aarch64::aes_ctr \
-    --include crate::low::generic::ctr \
-    --start-from crate::low::aarch64::aes_ctr::apply \
-    --include crate::low::aarch64::aes_cbc \
-    --start-from crate::low::aarch64::aes_cbc::encrypt \
-    --start-from crate::low::aarch64::aes_cbc::decrypt \
-    --opaque crate::low::aarch64::aes_cbc::aese_chained \
     --include crate::low::aarch64::pbkdf2_vg \
     --start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha1 \
     --start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha256 \
     --start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha384 \
     --start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha512 \
     --start-from 'crate::low::aarch64::pbkdf2_vg::_::derive' \
-    --opaque 'crate::low::aarch64::pbkdf2_vg::_::derive' \
-    --start-from '{impl crate::aead::Cipher for crate::mid::aes_gcm::AesGcm}' \
-    --start-from crate::aead::Key \
-    --start-from crate::aead::AlgorithmId \
-    --opaque crate::aead::Algorithm \
-    --opaque crate::aead::Sealer \
-    --opaque crate::aead::Ops \
-    --start-from '{impl crate::aead::Cipher for crate::mid::chacha20poly1305::ChaCha20Poly1305}' \
-    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new \
-    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::encrypt \
-    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt \
-    --include crate::low::aarch64::chacha20poly1305::seal \
-    --include crate::low::aarch64::chacha20poly1305::open \
-    --include crate::low::aarch64::chacha20poly1305::seal_runs_vg \
-    --include crate::low::aarch64::chacha20poly1305::open_runs_vg \
-    --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
-    --include crate::low::aarch64::chacha20 \
-    --opaque crate::low::aarch64::chacha20::VgState \
-    --opaque 'crate::low::aarch64::chacha20::_::uninit' \
-    --opaque 'crate::low::aarch64::chacha20::_::init' \
-    --opaque 'crate::low::aarch64::chacha20::_::apply_neon' \
-    --opaque 'crate::low::aarch64::chacha20::_::apply_sve2' \
-    --opaque crate::low::aarch64::chacha20::ROTATE_LEFT_8 \
-    --opaque crate::low::aarch64::chacha20::u32_slice_to_uint32x4_t \
-    --opaque crate::low::aarch64::chacha20::core_x4::xor \
-    --start-from crate::mid::aes_gcm::AesGcm::new \
-    --start-from crate::mid::aes_gcm::AesGcm::encrypt \
-    --start-from crate::mid::aes_gcm::AesGcm::decrypt \
-    --start-from crate::mid::aes_gcm::AesGcm::encrypt_any \
-    --start-from crate::mid::aes_gcm::AesGcm::decrypt_any \
-    --include crate::low::aarch64::ghash \
-    --opaque crate::low::aarch64::ghash::zero \
-    --opaque crate::low::aarch64::ghash::from_u128 \
-    --opaque crate::low::aarch64::ghash::to_u128 \
-    --opaque crate::low::aarch64::ghash::vmull_p64_fix \
-    --opaque crate::low::aarch64::ghash::vmull_high_p64_fix \
-    --opaque crate::low::aarch64::ghash::GF128_POLY_HI \
-    --opaque crate::low::aarch64::ghash::GF128_POLY_CARRY_MASK \
-    --opaque 'crate::low::aarch64::ghash::_::add' \
-    --include crate::low::aarch64::aes_gcm \
-    --opaque crate::low::aarch64::aes_gcm::short \
-    --opaque crate::low::aarch64::aes_gcm::stitched
+    --opaque 'crate::low::aarch64::pbkdf2_vg::_::derive'
 translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[@]}" \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_compress_d4 \
@@ -4206,6 +4135,90 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include 'crate::low::x86_64::rsaz::_::check' \
     --include crate::low::x86_64::rsaz_avx512::RsazAvx512 \
     --include 'crate::low::x86_64::rsaz_avx512::_::check'
+translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}" \
+    --include crate::low::x86_64::chacha20poly1305::seal \
+    --include crate::low::x86_64::chacha20poly1305::open \
+    --include crate::low::generic::chacha20poly1305 \
+    --include crate::low::generic::poly1305 \
+    --include crate::low::x86_64::chacha20 \
+    --opaque crate::low::x86_64::chacha20::VgState \
+    --opaque 'crate::low::x86_64::chacha20::_::uninit' \
+    --opaque 'crate::low::x86_64::chacha20::_::init' \
+    --opaque 'crate::low::x86_64::chacha20::_::apply_avx2' \
+    --opaque 'crate::low::x86_64::chacha20::_::apply_avx512vl' \
+    --opaque crate::low::x86_64::chacha20::cipher_ssse3_4x \
+    --include crate::low::x86_64::aes \
+    --start-from crate::low::x86_64::aes::AesDecKey::new \
+    --start-from crate::low::x86_64::aes::AesDecKey::decrypt_block \
+    --include crate::low::x86_64::aes_ctr \
+    --opaque crate::low::x86_64::aes_ctr::hw_ctr32 \
+    --opaque crate::low::x86_64::aes_ctr::vg_ctr128 \
+    --opaque crate::low::x86_64::aes::HwKey::vg_schedule \
+    --opaque crate::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks \
+    --include crate::low::x86_64::aes_cbc \
+    --opaque crate::low::x86_64::aes_cbc::hw_encrypt \
+    --opaque crate::low::x86_64::aes_cbc::hw_decrypt \
+    --opaque crate::low::x86_64::aes_cbc::hw_cbc \
+    --opaque crate::low::x86_64::aes_cbc::vaes_decrypt \
+    --opaque crate::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes \
+    --opaque crate::low::x86_64::aes::HwDecKey::schedule \
+    --opaque crate::low::x86_64::aes_cbc::aes_hw_cbc_encrypt \
+    --opaque crate::low::x86_64::aes::HwKey::round_keys_512 \
+    --opaque crate::low::x86_64::aes::RoundKeys512 \
+    --include crate::low::x86_64::ghash \
+    --opaque '{crate::low::x86_64::ghash::GhashTableAvx512}::new' \
+    --opaque 'crate::low::x86_64::ghash::_::add' \
+    --opaque 'crate::low::x86_64::ghash::_::add_by' \
+    --opaque 'crate::low::x86_64::ghash::_::add_tail' \
+    --opaque 'crate::low::x86_64::ghash::_::mul_h' \
+    --opaque 'crate::low::x86_64::ghash::_::tag' \
+    --opaque 'crate::low::x86_64::ghash::_::xi' \
+    --opaque 'crate::low::x86_64::ghash::_::set_xi' \
+    --include crate::low::x86_64::aes_gcm \
+    --opaque crate::low::x86_64::aes_gcm::counter_block \
+    --opaque crate::low::x86_64::aes_gcm::composed \
+    --opaque crate::low::x86_64::aes_gcm::by8 \
+    --opaque crate::low::x86_64::aes_gcm::_cipher_avx512 \
+    --opaque crate::low::x86_64::aes_gcm::Counter \
+    --opaque crate::low::x86_64::aes_gcm::Counter512 \
+    --include crate::low::x86_64::aes_gcm_avx \
+    --opaque crate::low::x86_64::aes_gcm_avx::counter_block \
+    --opaque crate::low::x86_64::aes_gcm_avx::aead
+translating extract_family aarch64 Aarch64 Symmetric "${symmetric[@]}" \
+    --include crate::low::aarch64::aes \
+    --start-from crate::low::aarch64::aes::AesDecKey::new \
+    --start-from crate::low::aarch64::aes::AesDecKey::decrypt_block \
+    --include crate::low::aarch64::aes_ctr \
+    --start-from crate::low::aarch64::aes_ctr::apply \
+    --include crate::low::aarch64::aes_cbc \
+    --start-from crate::low::aarch64::aes_cbc::encrypt \
+    --start-from crate::low::aarch64::aes_cbc::decrypt \
+    --opaque crate::low::aarch64::aes_cbc::aese_chained \
+    --include crate::low::aarch64::chacha20poly1305::seal \
+    --include crate::low::aarch64::chacha20poly1305::open \
+    --include crate::low::aarch64::chacha20poly1305::seal_runs_vg \
+    --include crate::low::aarch64::chacha20poly1305::open_runs_vg \
+    --include crate::low::aarch64::chacha20 \
+    --opaque crate::low::aarch64::chacha20::VgState \
+    --opaque 'crate::low::aarch64::chacha20::_::uninit' \
+    --opaque 'crate::low::aarch64::chacha20::_::init' \
+    --opaque 'crate::low::aarch64::chacha20::_::apply_neon' \
+    --opaque 'crate::low::aarch64::chacha20::_::apply_sve2' \
+    --opaque crate::low::aarch64::chacha20::ROTATE_LEFT_8 \
+    --opaque crate::low::aarch64::chacha20::u32_slice_to_uint32x4_t \
+    --opaque crate::low::aarch64::chacha20::core_x4::xor \
+    --include crate::low::aarch64::ghash \
+    --opaque crate::low::aarch64::ghash::zero \
+    --opaque crate::low::aarch64::ghash::from_u128 \
+    --opaque crate::low::aarch64::ghash::to_u128 \
+    --opaque crate::low::aarch64::ghash::vmull_p64_fix \
+    --opaque crate::low::aarch64::ghash::vmull_high_p64_fix \
+    --opaque crate::low::aarch64::ghash::GF128_POLY_HI \
+    --opaque crate::low::aarch64::ghash::GF128_POLY_CARRY_MASK \
+    --opaque 'crate::low::aarch64::ghash::_::add' \
+    --include crate::low::aarch64::aes_gcm \
+    --opaque crate::low::aarch64::aes_gcm::short \
+    --opaque crate::low::aarch64::aes_gcm::stitched
 
 translating extract_der
 translating extract_argon2
@@ -4229,7 +4242,7 @@ translating extract_armv7
 # through their curves, are start points of their own here.
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" --include crate::low::portable::sha \
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${quic[@]}" --include crate::low::portable::sha \
     --include crate::low::generic::sha256 --include crate::low::generic::sha256_k \
     --include crate::low::generic::sha512 \
     --start-from crate::error::Error --start-from crate::low::ct::into_public \
@@ -4259,7 +4272,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kd
 # pointer cursors it leaves opaque. The hashes alone: no other operation
 # differs here.
 mcu_cfg='--cfg rind_portable --cfg rind_sha256_iram --cfg getrandom_backend="custom"'
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" \
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${quic[@]}" \
     --include crate::low::portable::sha \
     --opaque crate::low::portable::sha::iram::RoundConstants \
     --opaque crate::low::portable::sha::iram::Window \
@@ -4284,6 +4297,8 @@ family_lean X86_64 SlhDsa
 family_lean Aarch64 SlhDsa
 family_lean X86_64 Rsa
 family_lean Portable Rsa
+family_lean X86_64 Symmetric
+family_lean Aarch64 Symmetric
 
 mkdir -p proofs/Rind/Aarch64/Kdf proofs/Rind/Aarch64/MlKem proofs/Rind/Aarch64/MlDsa proofs/Rind/Aarch64/SlhDsa
 # P-256's generator multiplication and its table differ per target, so each
@@ -4341,7 +4356,7 @@ sed 's/P-256/P-384/g; s/P256/P384/g; s/p256/p384/g; s/257/385/g; s/ 256 / 384 /
     s/^`admin\/prove` writes P-384.s proof, `Rind.X86_64.P384Sum`, from this file by$/`admin\/prove` writes this file from `Rind.X86_64.P256Sum` by renaming the/
     s/^renaming the curve, and each aarch64 copy by renaming the target\.$/curve, and its aarch64 copy by renaming the target./' \
     proofs/Rind/X86_64/P256Sum.lean >proofs/Rind/X86_64/P384Sum.lean
-for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispatch X25519Bytes X25519 P384 P384Table P384Keygen \
+for file in Dispatch AesQuicDispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispatch X25519Bytes X25519 P384 P384Table P384Keygen \
     P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
@@ -4450,7 +4465,7 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/^theorem gcm_key_new (h : RunsAesGcm) (algorithm : cipher.Algorithm) (alg : Algorithm)$/theorem gcm_key_new (algorithm : cipher.Algorithm) (alg : Algorithm) (h : RunsAesGcm alg)/
     s/(aes_gcm_new h alg A hAlg key)/(aes_gcm_new alg h A hAlg key)/' \
     proofs/Rind/X86_64/GcmKey.lean >proofs/Rind/Aarch64/GcmKey.lean
-if translates Aarch64; then
+if translates Aarch64.Symmetric; then
     if ! grep -qF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/GcmKey.lean ||
         ! grep -qF '(aes_gcm_new alg h A hAlg key)' proofs/Rind/Aarch64/GcmKey.lean; then
         echo "admin/prove: proofs/Rind/X86_64/GcmKey.lean no longer has the lines aarch64's copy rewrites" >&2
@@ -4463,7 +4478,7 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/(h : RunsAesGcm)/(h : RunsAesGcm alg)/
     s/(rind\.aarch64\.aes_gcm_new h alg /(rind.aarch64.aes_gcm_new alg h /' \
     proofs/Rind/X86_64/HkdfAead.lean >proofs/Rind/Aarch64/HkdfAead.lean
-if translates Aarch64; then
+if translates Aarch64.Symmetric; then
     if [[ $(grep -cF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/HkdfAead.lean) != 2 ]] ||
         ! grep -qx 'public import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
         ! grep -qF '(rind.aarch64.aes_gcm_new alg h ' proofs/Rind/Aarch64/HkdfAead.lean; then
@@ -4478,11 +4493,14 @@ fi
 mkdir -p proofs/Rind/Portable/Kdf
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac \
     HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3; do
-    sed 's/X86_64/Portable/g; s/x86_64/portable/g; s/Rind\.Portable\.AwsLc/Rind.Portable.Sha512Entry/' \
+    sed 's/X86_64/Portable/g; s/x86_64/portable/g; s/Rind\.Portable\.AwsLc/Rind.Portable.Sha512Entry/
+        s/Rind\.Portable\.Symmetric\./Rind.Portable./g
+        /^open rind\.portable\.symmetric/d
+        s/rind\.portable\.symmetric/rind.portable/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 vg_hmac_none Portable
-sed -i '/Rind.Portable.AeadDispatch/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
+sed -i '/Rind.Portable.AeadDispatch/d; /-- BEGIN symmetric/,/-- END symmetric/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
 # 32-bit microcontrollers' hash, HMAC, and header-protection proofs and
 # compares' models are the portable backend's with the namespace renamed, over
@@ -4508,9 +4526,12 @@ done
 # NEON's. SHA-512's context is over `Rind/Armv7/Sha512Entry.lean`'s
 # block-function contract, as the portable backend's is. armv7's compares are
 # its own `CtEqual.lean`, over its generated axioms.
-for file in QuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
+for file in QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
-    sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
+    sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
+        s/Rind\.Armv7\.Symmetric\./Rind.Armv7./g
+        /^open rind\.armv7\.symmetric/d
+        s/rind\.armv7\.symmetric/rind.armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # armv7 translates the SHA-1 and SHA-256 Hash impls and their contexts.

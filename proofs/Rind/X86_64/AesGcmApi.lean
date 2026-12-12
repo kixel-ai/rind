@@ -14,6 +14,7 @@ names.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-! ## Slices -/
 

@@ -45,6 +45,7 @@ reaches these.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 /-- The bytes of a `VgKey` as memory from its base, as `#[repr(C)]` lays it
 out: `ctx`, VG's 256-byte key context, at byte 0, and `powers`, the 128 bytes

@@ -14,6 +14,7 @@ x86_64 runs `cipher` where its CPU checks pick no vector routine.
 -/
 
 namespace rind.x86_64.generic
+open rind.x86_64.symmetric
 
 open vg (wordBytes length_wordBytes list4 list8 setSlice!_split length_setSlice! encrypt_two encrypt_nil
   chunk_step encrypt_one)

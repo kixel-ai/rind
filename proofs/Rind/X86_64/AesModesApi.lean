@@ -18,6 +18,7 @@ the same names on that target, where `AesModesBuild` is `True`.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-! ## CBC on whole blocks -/
 

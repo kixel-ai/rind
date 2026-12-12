@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.Symmetric.Funs
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -318,7 +318,7 @@ Aeneas reads it as, and the tag through the slice iterator that `&[u8]`'s
 `RandomSource` impl, which the translation holds.
 -/
 
-namespace rind.x86_64
+namespace rind.x86_64.symmetric
 
 /-- `Nonce`. -/
 structure aead.Nonce where
@@ -491,4 +491,4 @@ def aead.RandomizedNonceKey.open_in_place (self : aead.RandomizedNonceKey) (nonc
       | .Err e => ok (.Err e, body)
     else fail .panic
 
-end rind.x86_64
+end rind.x86_64.symmetric

@@ -24,6 +24,8 @@ proofs/Rind/Aarch64/SlhDsa/TypesExternal.lean
 proofs/Rind/Aarch64/SlhDsa/FunsExternal.lean
 proofs/Rind/*/Rsa/Types.lean
 proofs/Rind/*/Rsa/Funs.lean
+proofs/Rind/*/Symmetric/Types.lean
+proofs/Rind/*/Symmetric/Funs.lean
 proofs/Rind/Aarch64/Rng.lean
 proofs/Rind/Aarch64/X25519Bytes.lean
 proofs/Rind/Aarch64/X25519.lean
@@ -37,6 +39,7 @@ proofs/Rind/Aarch64/P521Table.lean
 proofs/Rind/Aarch64/P521Keygen.lean
 proofs/Rind/Aarch64/P521KeyLoad.lean
 proofs/Rind/Aarch64/Dispatch.lean
+proofs/Rind/Aarch64/AesQuicDispatch.lean
 proofs/Rind/Aarch64/QuicDispatch.lean
 proofs/Rind/Aarch64/P256Dispatch.lean
 proofs/Rind/Aarch64/P256Agree.lean
@@ -209,6 +212,7 @@ proofs/Rind/Aarch64/MlKemApi.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Armv7/QuicDispatch.lean
+proofs/Rind/Armv7/AesQuicDispatch.lean
 proofs/Rind/Armv7/Dispatch.lean
 proofs/Rind/Armv7/P256Dispatch.lean
 proofs/Rind/Armv7/P384Dispatch.lean
