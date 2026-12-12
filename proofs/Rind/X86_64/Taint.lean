@@ -264,6 +264,12 @@ theorem same_store64 {g g' : VG.X86_64.State} {a : Addr} {v : BitVec 64}
   split at h <;> simp only [Option.some.injEq, reduceCtorEq] at h
   subst h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+theorem same_store32 {g g' : VG.X86_64.State} {a : Addr} {v : BitVec 32}
+    (h : g.store32 a v = some g') : Same g g' := by
+  simp only [VG.X86_64.State.store32] at h
+  split at h <;> simp only [Option.some.injEq, reduceCtorEq] at h
+  subst h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 theorem same_store8 {g g' : VG.X86_64.State} {a : Addr} {v : BitVec 8}
     (h : g.store8 a v = some g') : Same g g' := by
   simp only [VG.X86_64.State.store8] at h
@@ -495,12 +501,15 @@ value from memory or a vector register is taken to differ. -/
 def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
   | .movImm64 d _, a => some (a.set d true)
   | .mov d src, a | .mov32 d src, a => if srcAddr a src then some (a.set d (srcVal a src)) else none
-  | .store m _, a => if memPub a m then some a else none
+  | .store m _, a | .store32 m _, a => if memPub a m then some a else none
+  | .bswap _, a | .bswap32 _, a => some a
   | .alu op d src, a => aluStep op d src a
   | .alu32 op d src, a =>
     if op = .xor ∧ src = .reg d then some ((a.flags true true).set d true)
     else aluStep op d src a
-  | .shift .ror _ _, _ => none
+  -- ROR preserves ZF and SF. Discard the flag information for rotates
+  -- and narrow shifts, whose results here only feed word arithmetic.
+  | .shift .ror _ _, a | .shift32 .., a => some (a.flags false false)
   | .shift _ d _, a => some (a.flags (a.pub d) (a.pub d))
   | .mul r, a =>
     let p := a.pub .rax && a.pub r
@@ -537,6 +546,8 @@ def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
   | .leaSym d m, a => some (a.set d (names.contains m.name))
   | .neg d, a => some ((a.flags (a.pub d) (a.pub d)).set d (a.pub d))
   | .dec d, a | .inc d, a => some (a.flags a.cf (a.pub d))
+  | .shrd32Self .., a => some (a.flags false false)
+  | .cmpByteZero m, a => if memPub a m then some (a.flags false false) else none
   | .shrd d r _, a =>
     let p := a.pub d && a.pub r
     some ((a.flags p p).set d p)
@@ -555,7 +566,7 @@ def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
   | .bzhi d r n, a =>
     let p := a.pub r && a.pub n
     some ((a.flags p p).set d p)
-  | .rip .., a | .align _, a | .zv _, a | .vmovdqu8MovZ .., a | .vpxordX .., a => some a
+  | .rip .., a | .align _, a | .jmpAlign _, a | .zv _, a | .vmovdqu8MovZ .., a | .vpxordX .., a => some a
   | _, _ => none
 
 /-- A loop invariant: from `inv`, meet it with what the body `f` leaves
@@ -740,6 +751,16 @@ theorem vg_sound {a' : Taint} {j : VG.X86_64.Instr} {g₁' g₂' : VG.X86_64.Sta
     obtain ⟨v₁, hv₁, rfl⟩ := h₁; obtain ⟨v₂, hv₂, rfl⟩ := h₂
     refine ⟨by simp only [VG.X86_64.addrs]; exact hA.srcAddrs hs, hA.setReg d fun hp => ?_⟩
     have := hA.readSrc hp; rw [hv₁, hv₂] at this; exact Option.some.inj this
+  case bswap d | bswap32 d =>
+    simp only [vgStep, Option.some.injEq] at h; subst h
+    simp only [VG.X86_64.exec, VG.X86_64.State.setReg32, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    refine ⟨rfl, ?_⟩
+    rw [← Taint.set_self (a := a) (r := d) rfl]
+    exact hA.setReg d fun hp => by rw [hA.gpr hp]
+  case store32 m r =>
+    simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    simp only [VG.X86_64.exec] at h₁ h₂
+    exact ⟨by simp only [VG.X86_64.addrs, hA.ea hm], hA.same (same_store32 h₁) (same_store32 h₂)⟩
   case store m r =>
     simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
     simp only [VG.X86_64.exec] at h₁ h₂
@@ -764,9 +785,22 @@ theorem vg_sound {a' : Taint} {j : VG.X86_64.Instr} {g₁' g₂' : VG.X86_64.Sta
     refine ⟨?_, alu32_sound h hA h₁ h₂⟩
     simp only [aluStep] at h; obtain ⟨hs, -⟩ := ite_some h
     simp only [VG.X86_64.addrs]; exact hA.srcAddrs hs
+  case shift32 op d n =>
+    simp only [vgStep, Option.some.injEq] at h; subst h
+    cases op <;> simp only [VG.X86_64.exec, execShift32, VG.X86_64.State.setReg32] at h₁ h₂
+    all_goals
+      obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
+      refine ⟨rfl, ?_⟩
+      rw [← Taint.set_self (a := a.flags false false) (r := d) rfl]
+      exact hA.flagsReg d (by simp) (by simp) fun hp => by rw [hA.gpr hp]
   case shift op d n =>
     cases op
-    · simp [vgStep] at h
+    · simp only [vgStep, Option.some.injEq] at h; subst h
+      simp only [VG.X86_64.exec, execShift] at h₁ h₂
+      obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
+      refine ⟨rfl, ?_⟩
+      rw [← Taint.set_self (a := a.flags false false) (r := d) rfl]
+      exact hA.flagsReg d (by simp) (by simp) fun hp => by rw [hA.gpr hp]
     all_goals
       simp only [vgStep, Option.some.injEq] at h; subst h
       simp only [VG.X86_64.exec, execShift] at h₁ h₂
@@ -955,7 +989,7 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     refine ⟨rfl, ?_⟩
     have hs : aluStep op .rsp (.imm v) a =
         some ((a.flags (a.pub .rsp) (a.pub .rsp)).set .rsp (a.pub .rsp)) := by
-      rcases hop with rfl | rfl <;> simp [aluStep, srcAddr, srcVal]
+      rcases hop with rfl | rfl | rfl <;> simp [aluStep, srcAddr, srcVal]
     have hg := alu_sound hs hA (by simpa [VG.X86_64.exec] using hg₁) (by simpa [VG.X86_64.exec] using hg₂)
     have hF : AgreeV names (a.flags (a.pub .rsp) (a.pub .rsp))
         ({ s₁ with vg := s₁.vg.setFlags g₁.cf g₁.of g₁.zf g₁.sf } : Rind.X86_64.State).vg
@@ -993,6 +1027,18 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     rw [decIncFlags, decIncFlags, ← Taint.set_self (a := a.flags a.cf (a.pub d)) (r := d) rfl]
     exact hA.flagsReg d (fun hc => hA.cf hc) (fun hp => by rw [hA.gpr hp]; exact ⟨rfl, rfl, rfl⟩)
       (fun hp => by rw [hA.gpr hp])
+  case shrd32Self d n =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.X86_64.exec, VG.X86_64.State.setReg32] at h₁ h₂
+    obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
+    refine ⟨rfl, ?_⟩
+    rw [← Taint.set_self (a := a.flags false false) (r := d) rfl]
+    exact hA.flagsReg d (by simp) (by simp) fun hp => by rw [hA.gpr hp]
+  case cmpByteZero m =>
+    simp only [step] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
+    obtain ⟨_, _, rfl⟩ := h₁; obtain ⟨_, _, rfl⟩ := h₂
+    exact ⟨by simp only [Rind.X86_64.addrs, hA.ea hm], hA.arithFlagsW (by simp)⟩
   case shrd d r n =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.X86_64.exec] at h₁ h₂
@@ -1105,7 +1151,7 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
         simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h
         obtain ⟨v, -, rfl⟩ := h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     exact hA.same (e h₁) (e h₂)
-  case endbr64 | align =>
+  case endbr64 | align | jmpAlign =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA⟩
