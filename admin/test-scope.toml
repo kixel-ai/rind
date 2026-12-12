@@ -15,8 +15,7 @@
 #
 # [adapters]: each workspace crate depending on rind, and the families the
 # [modules] its Rust files name reach, exactly; or `*` for one tested on every
-# change to rind, as the broad adapters, benches, fuzz targets, and FIPS
-# crates are. sh/select.sh leaves a crate out when a diff changes only other
+# change to rind, as the broad adapters, benches, and fuzz targets are. sh/select.sh leaves a crate out when a diff changes only other
 # families' private code; `[]` crates run only for a change no family scopes.
 #
 # [units]: unit tests that run a family's primitive from another family's
@@ -70,7 +69,6 @@ hpke = ['hpke']
 Error = []
 KeyRejected = []
 KeyPair = ["p256", "p384", "p521", "curve25519", "rsa", "mldsa", "slhdsa", "hash", "sha3"]
-fips = ["*"]
 doc = []
 agreement = ["p256", "p384", "p521", "curve25519"]
 kem = ["mlkem", "curve25519", "sha3"]
@@ -99,21 +97,18 @@ rind-aws-lc-rs = ["*"]
 rind-bench = ["*"]
 rind-digest = ["hash", "sha3"]
 rind-dimpl = ["aes", "chacha", "curve25519", "hash", "mldsa", "p256", "p384", "p521", "rsa", "sha3", "slhdsa"]
-rind-fips = ["*"]
-rind-fips-module = ["*"]
 rind-fuzz = ["*"]
 rind-jsonwebtoken = ["curve25519", "hash", "p256", "p384", "p521", "rsa", "sha3"]
 rind-kem = ["curve25519", "mlkem", "sha3"]
 rind-object-store = ["hash", "rsa", "sha3"]
 rind-openmls = ["aes", "chacha", "curve25519", "hash", "hpke", "mlkem", "p256", "p384", "p521", "sha3"]
-rind-openssl = ["*"]
 rind-python = ["*"]
 rind-rand-core = []
 rind-rcgen = ["curve25519", "hash", "mldsa", "p256", "p384", "p521", "rsa", "sha3", "slhdsa"]
 rind-ring = ["*"]
 rind-rustls = ["*"]
 rind-signature = ["curve25519", "hash", "mldsa", "p256", "p384", "p521", "rsa", "sha3"]
-rind-str0m = ["aes", "chacha", "hash", "sha3"]
+rind-str0m = ["aes", "chacha", "curve25519", "hash", "mldsa", "p256", "p384", "p521", "rsa", "sha3", "slhdsa"]
 rind-timing = ["hash", "rsa"]
 spec-tests = ["*"]
 
@@ -179,6 +174,8 @@ spec-tests = ["*"]
 "aead::aes_gcm_any_iv" = ["aes"]
 "aead::aes_gcm_every_length" = ["aes"]
 "aead::chacha20_poly1305" = ["chacha"]
+"aead::sealer" = ["aes", "chacha"]
+"aead::sealer_block_boundaries" = ["aes", "chacha"]
 "aead::xchacha20_poly1305" = ["chacha"]
 "cipher::aes_block" = ["aes"]
 "cipher::aes_cbc_pkcs7" = ["aes"]

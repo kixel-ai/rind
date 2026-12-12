@@ -49,16 +49,16 @@ ring = "0.17"
 rind-jsonwebtoken = { path = "../rind-jsonwebtoken" }
 rind-rustls = { path = "../rind-rustls" }
 rsa = { version = "0.10", features = ["pkcs1v15"] }
-rustls = { version = "0.23.36", default-features = false, features = ["aws-lc-rs", "ring", "std"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws-lc-rs", "ring", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.11"
 sha2 = "0.11"
 sha3 = "0.12"
-slh-dsa = "=0.2.0-rc.5"
+slh-dsa = "=0.2.0"
 # The benchmark harness tracks the runner's swole pin in flake.lock so the
 # harness and runner move together.
-swole = { git = "https://github.com/kixel-ai/swole", rev = "80e06eb967c0a7833a9a289ebac687eb301f1b91" }
+swole = { git = "https://github.com/kixel-ai/swole", rev = "123c9e7f25515c13e8a911a6f2648db0c7ef8a64" }
 # Pin pyca/verified-garbage to the revision in admin/import-vg so benchmarks
 # compare against the same source revision as rind's imported assembly.
 # `cpu-features-env` lets weekly benchmarks apply each tier's CPU feature
@@ -142,6 +142,10 @@ harness = false
 
 [[bench]]
 name = "chacha20poly1305"
+harness = false
+
+[[bench]]
+name = "aead_sealer"
 harness = false
 
 [[bench]]

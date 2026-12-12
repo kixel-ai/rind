@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Copy the vector files rind's tests and admin/spec-tests read from aws-lc,
-# BoringSSL, Wycheproof, CAVP, and CCTV, and RFC 9180's HPKE, RFC 9474's blind
-# RSA, and the X-Wing and HPKE post-quantum drafts' vectors, into
-# thirdparty/vectors, from the revisions pinned here.
+# BoringSSL, Wycheproof, CAVP, and CCTV, and RFC 6979's deterministic ECDSA,
+# RFC 9180's HPKE, RFC 9474's blind RSA, and the X-Wing and HPKE post-quantum
+# drafts' vectors, into thirdparty/vectors, from the revisions pinned here.
 # The tests read a small part of each repository, so rind keeps copies of
 # those files rather than submodules. Bump a revision and rerun to update
 # them; each test opens its files by name and fails on a missing one, so a
@@ -245,6 +245,7 @@ cavp_files=(
 )
 cctv_files=(
     ML-KEM/README.md
+    RFC6979/README.md
     ed25519/LICENSE
     ML-KEM/intermediate/ML-KEM-1024.txt
     ML-KEM/intermediate/ML-KEM-512.txt
@@ -300,6 +301,12 @@ curl --fail --silent --show-error --location \
     "https://raw.githubusercontent.com/cfrg/draft-irtf-cfrg-hpke/$HPKE/test-vectors.json" |
     jq -c '.[] | select(.mode == 0 and .kem_id != 33)' >rfc9180.new/test-vectors.json
 swap rfc9180
+
+# The RFC's text, whose Appendix A.2 the spec tests parse.
+stage rfc6979
+curl --fail --silent --show-error --location --output rfc6979.new/rfc6979.txt \
+    https://www.rfc-editor.org/rfc/rfc6979.txt
+swap rfc6979
 
 stage rfc9474
 curl --fail --silent --show-error --location --output rfc9474.new/test-vectors.json \

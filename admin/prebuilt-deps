@@ -11,7 +11,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-PACKAGES = ("rind-python", "rind-openssl")
+PACKAGES = ("rind-python",)
 STABLE_VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
 
 
