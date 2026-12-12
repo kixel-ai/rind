@@ -49,6 +49,8 @@ inductive Instr
   | eor8 (d n m : VReg)
   /-- `ext vd.8b, vn.8b, vm.8b, #imm` (Q = 0). -/
   | ext8 (d n m : VReg) (imm : Fin 8)
+  /-- `movi vd.16b, #imm` (MOVI, 8-bit elements). -/
+  | moviB (d : VReg) (imm : BitVec 8)
   /-- `stp x29, x30, [sp, #-16]!` (STP, 64-bit, pre-index) -/
   | stpFrame
   /-- `mov x29, sp` (alias of ADD (immediate), `add x29, sp, #0`) -/
@@ -246,6 +248,7 @@ def exec : Instr → State → Option State
     (s.vg.load base 8).map fun x =>
       let g := s.vg.setV t (x.setWidth 128)
       { s with vg := if post then g.write .x n (base + 8) else g }
+  | .moviB d imm, s => some { s with vg := s.vg.setV d (ofVBytes fun _ => imm) }
   | .eor8 d n m, s =>
     let x := (s.vg.v n ^^^ s.vg.v m).setWidth 64
     some { s with vg := s.vg.setV d (x.setWidth 128) }
@@ -354,7 +357,7 @@ others each register's or doubleword's. -/
 def addrs : Instr → State → List Addr
   | .vg i, s => VG.AArch64.addrs i s.vg
   | .ld1D _ n _, s => [s.vg.gpr n]
-  | .eor8 .., _ | .ext8 .., _ => []
+  | .eor8 .., _ | .ext8 .., _ | .moviB .., _ => []
   | .ld1 cnt _ _ n _, s | .st1 cnt _ _ n _, s =>
     (List.range cnt).map fun j => s.vg.gpr n + BitVec.ofNat 64 (16 * j)
   | .stpFrame, s => [s.vg.sp - 16, s.vg.sp - 8]
@@ -432,6 +435,9 @@ def Instr.encode : Instr → Option (List Nat)
     some [(if post then 0x0CDF7C00 else 0x0C407C00) ||| n.index <<< 5 ||| t.index]
   | .eor8 d n m => some [Enc.v3 0x2E201C00 d n m]
   | .ext8 d n m imm => some [Enc.v3 (0x2E000000 ||| imm.val <<< 11) d n m]
+  -- DDI 0487 C7.2 MOVI, Q=1, op=0, cmode=1110, imm8 = abc:defgh.
+  | .moviB d imm =>
+    some [0x4F00E400 ||| (imm.toNat >>> 5) <<< 16 ||| (imm.toNat &&& 31) <<< 5 ||| d.index]
   | .ld1 cnt a t n post =>
     (ldstOpcode cnt).map fun op =>
       [(if post then 0x4CDF0000 else 0x4C400000) ||| op <<< 12 ||| Enc.vsize a <<< 10 |||
