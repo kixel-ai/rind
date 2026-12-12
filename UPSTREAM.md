@@ -386,6 +386,20 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no; the maintainer chose not to post a patch ([kixel-ai/rind#1449](https://github.com/kixel-ai/rind/pull/1449)).
 - **Goes when:** s2n-bignum drops the hypothesis and the fork's base moves past it, so the axioms can restate upstream's theorems, as they do the other routines', the seven proofs leave each target's HOL Light job along with `common/mldsa_pointwise_acc.ml` and the `mldsa_pointwise_acc_lib.ml` files, and ALGORITHMS.md's note goes.
 
+### HOL Light's Jacobi library makes untyped arithmetic real
+
+- **Breaks:** HOL Light's `Library/jacobi.ml` runs `prioritize_real()`, which leaves the parser reading untyped arithmetic as real numbers for every file loaded after it in the same session, so a later proof's natural-number subtraction parses as real and fails.
+- **Workaround:** `admin/hol-axioms-x86_64.toml` cites `bignum_invsqrt_p25519` and its `_alt`, whose proofs load `Library/jacobi.ml`, last in their `isolated` print session.
+- **Reported:** no; the library sets the parser's priority on purpose, as HOL Light's libraries do.
+- **Goes when:** each cited proof loads in a session of its own, or HOL Light's library restores the priority it changes.
+
+### s2n-bignum's ML-DSA ETA proofs leave `type_invention_error` enabled
+
+- **Breaks:** s2n-bignum's x86_64 `mldsa_rej_uniform_eta2_VARIABLE_TIME.ml` and `mldsa_rej_uniform_eta4_VARIABLE_TIME.ml` set `type_invention_error := true` globally and leave it set. `keccak_spec.ml`, loaded after them in the same session, then fails on its polymorphic shift lemma.
+- **Workaround:** `admin/hol-axioms-x86_64.toml` cites both ETA routines last in the default print session, after the Keccak routines.
+- **Reported:** no; upstream sets it on purpose for its own one-file proof runs.
+- **Goes when:** each cited proof loads in a session of its own, or upstream restores the flag after its proofs.
+
 ## Emulators
 
 ### cross's i686 Android image cannot run its binaries natively

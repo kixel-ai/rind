@@ -38,6 +38,8 @@ session = "isolated"
 
 # Library/jacobi.ml changes untyped arithmetic to real. Load it last
 # in this session so that bignum_modinv sees natural-number subtraction.
+# See UPSTREAM.md, "HOL Light's Jacobi library makes untyped arithmetic
+# real".
 [[axiom]]
 name = "bignum_invsqrt_p25519_spec_generated"
 wrapper = "rind::low::x86_64::bignum_invsqrt_p25519::bignum_invsqrt_p25519"
@@ -264,6 +266,8 @@ theorem = "SHA3_KECCAK4_F1600_ALT_SUBROUTINE_CORRECT"
 
 # Load these last in the default session. Both leave type_invention_error
 # enabled, which rejects the polymorphic shift lemma in keccak_spec.ml.
+# See UPSTREAM.md, "s2n-bignum's ML-DSA ETA proofs leave
+# `type_invention_error` enabled".
 [[axiom]]
 name = "mldsa_rej_uniform_eta2_vartime_generated"
 wrapper = "rind::low::x86_64::mldsa_rej_uniform_eta2_vartime::mldsa_rej_uniform_eta2_vartime"
