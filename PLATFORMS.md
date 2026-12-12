@@ -180,7 +180,7 @@ for `x86_64-unknown-none`. Without an OS:
   `__getrandom_v03_custom` in the application, as getrandom's documentation
   says.
 - A target with no compare-and-swap on a byte, such as `thumbv6m` and 32-bit
-  RISC-V without the A extension, builds rind and the RustCrypto trait
+  RISC-V with the M extension but without A, builds rind and the RustCrypto trait
   adapters that need no `Arc`: rind-digest, rind-kem, rind-aead without its
   `bytes` feature, and rind-signature without its default `rsa` feature
   (`--no-default-features --features ed25519,p256,p384,p521,ml-dsa`), as CI
@@ -191,7 +191,9 @@ for `x86_64-unknown-none`. Without an OS:
   between uses, so each is as slow as a fresh key's first: an ECDSA verifying
   key computes its point's multiples again at every verification, an ML-DSA
   one expands its matrix again, and an ECDSA signing key derives its public
-  key each time it is loaded with one, encoded, or read.
+  key at each import and each PKCS#8 export, twice for an import that carries
+  a public point, once to check it and once for the key pair, which keeps the
+  derived point, so reading it or exporting SEC1 costs nothing more.
 - The x86_64 backend, which a target needs SSE2 for (`x86_64-unknown-none`
   runs the portable one), reads `cpuid` and XCR0 itself, as `std` does, so it
   takes a vector path only where the CPU has it and XCR0 says its registers
