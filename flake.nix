@@ -1,6 +1,11 @@
 {
   description = "rind - fast, formally verified cryptography for MoQ";
 
+  nixConfig = {
+    extra-substituters = [ "https://nix.kixel.quest" ];
+    extra-trusted-public-keys = [ "nix.kixel.quest-2:VxG5pPqlpBKsAoH+pudaBvTehL5DRBbkMtblKZnK8qY=" ];
+  };
+
   inputs = {
     # quest's nixpkgs, so every repository's dev shell gets the same C compiler and mbx
     # shares build scripts, proc-macros, and the crates built on them across repositories.
@@ -715,8 +720,8 @@
                   cargo-nextest
                   cargo-semver-checks
                   # Linters used by `just check` and `just fix`, which skip a
-                  # module whose tools aren't on $PATH. CI sets CI_STRICT=1, which
-                  # turns that skip into an error (see sh/dispatch.sh).
+                  # module whose tools aren't on $PATH; `just ci`'s tasks fail
+                  # instead (see sh/dispatch.sh).
                   shellcheck
                   actionlint
                   # sh/alert.sh reads the workflows.
@@ -826,16 +831,6 @@
               ];
             };
 
-            # The `dart` module of `just ci` runs rind-dart's Dart package
-            # in it. Its own shell, since the SDK would add over 200 MB to
-            # the closure every CI job downloads.
-            dart = mkDevShell {
-              packages = [
-                rust-toolchain
-                pkgs.dart
-              ];
-            };
-
             # `coverage.yml` runs `admin/coverage` in it. On x86_64 Linux it
             # adds `sde`, for the pass that covers the AVX-512 paths, and on
             # Linux the armv7 shell's toolchain, for the armv7 tier.
@@ -852,8 +847,6 @@
                 pkgs.cmake
                 pkgs.pkg-config
                 pkgs.openssl
-                # rind-dart's tests.
-                pkgs.dart
                 pkgs.git
               ]
               ++ python-shell.packages
