@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2](https://github.com/kixel-ai/rind/compare/rind-python-v0.2.0...rind-python-v0.2.2) - 2026-12-12
+
+### Added
+
+- *(ecdsa)* PublicKey::new takes compressed and hybrid SEC 1 points ([#1638](https://github.com/kixel-ai/rind/pull/1638))
+
+### Fixed
+
+- *(pyrind-cryptography)* refuse a second GCM tag and non-buffer cipher and KDF inputs ([#1789](https://github.com/kixel-ai/rind/pull/1789))
+- *(release)* require prebuilt bumps for dependency lock updates ([#1498](https://github.com/kixel-ai/rind/pull/1498))
+
+### Other
+
+- Keep the portable backend branch-free on targets without a conditional move ([#1822](https://github.com/kixel-ai/rind/pull/1822))
+- release ([#1555](https://github.com/kixel-ai/rind/pull/1555))
+- pin Vale and aws-lc axiom quotes ([#1549](https://github.com/kixel-ai/rind/pull/1549))
+- Lean states pyca/verified-garbage's IFMA P-256 ECDH leakage, and BINSEC checks its Rust, retiring its SDE trace ([#1184](https://github.com/kixel-ai/rind/pull/1184))
+- Correct SPDX headers on files embedding narrower-licensed upstream code ([#1640](https://github.com/kixel-ai/rind/pull/1640))
+- x86_64 VAES AES-CTR and AES-CBC decrypt via pyca/verified-garbage ([#1439](https://github.com/kixel-ai/rind/pull/1439))
+- state rind's goal, simplify the README, and correct stale claims ([#1585](https://github.com/kixel-ai/rind/pull/1585))
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+- *(armv7)* compose ChaCha20-Poly1305 seal and open proofs ([#1451](https://github.com/kixel-ai/rind/pull/1451))
+
 ## [0.2.1](https://github.com/kixel-ai/rind/compare/rind-python-v0.2.0...rind-python-v0.2.1) - 2026-12-11
 
 ### Added
