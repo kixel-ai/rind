@@ -50,7 +50,7 @@ verified-garbage's routines re-encoded for it ✓.
 | ChaCha20 | verified-garbage ✓ + Graviola ✓ + HACL* ✓ | aws-lc ✓ (x86_64-unknown-linux-gnu only) + HACL* ✓ |  |  | HACL* ✓ |
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ✓ + HACL* ✓ (+ aws-lc ⚡ on Zen 4 below 800 bytes sealing, 512 opening) | aws-lc ⚡ |  | HACL* ✓ + aws-lc ⚡ + Graviola ⚡ | HACL* ✓ + Graviola ⚡ |
-| MD5 | rind |  |  |  |  |
+| MD5 | rind ✓ |  |  |  |  |
 | SHA-1 | rind | aws-lc |  |  |  |
 | SHA-256 | Graviola ⚡ + rind ⚡ | aws-lc ⚡ |  |  |  |
 | SHA-384, SHA-512, SHA-512/256 | OpenSSL ✓ | aws-lc ⚡ |  |  |  |
@@ -90,8 +90,9 @@ verified-garbage's routines re-encoded for it ✓.
   BMI2 and ADX, loading a key computes `R² mod n` by verified-garbage's
   routine for moduli of a multiple of 256 bits.
 - MD5: rind's portable Rust runs on every target, as no CPU has MD5
-  instructions. On an i7-8700 it measured level with [aws-lc]'s x86_64
-  assembly at 16 KB and 8% faster at 1350 B.
+  instructions, and [`proofs/`](proofs/README.md) proves it against RFC 1321.
+  On an i7-8700 it measured level with [aws-lc]'s x86_64 assembly at 16 KB
+  and 8% faster at 1350 B.
 - AES-GCM key setup: a key reaches its cipher through an indirect call, so
   that a binary links only the ciphers it names; the call adds about 3 ns per
   key or 32 B seal.
@@ -154,7 +155,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | ChaCha20 | verified-garbage ✓ + Graviola ✓ |  | aws-lc ✓ + HACL* ✓ | HACL* ✓ |
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ✓ + HACL* ✓ | verified-garbage ✓ + aws-lc ✓ + HACL* ✓ | aws-lc ✓ + HACL* ✓ | HACL* ✓ + Graviola, except the ESP32-S3, where rind's Poly1305 ✓ runs |
-| MD5 | rind |  |  |  |
+| MD5 | rind ✓ |  |  |  |
 | SHA-1 | rind | aws-lc | aws-lc ✓ | rind |
 | SHA-256 | aws-lc ⚡ | aws-lc | aws-lc ✓ | aws-lc ✓, except ESP-IDF Xtensa, where rind's 16-round body ✓ runs from IRAM |
 | SHA-384, SHA-512, SHA-512/256 | verified-garbage ✓ | aws-lc ✓ | aws-lc ✓ | aws-lc ✓, except rind's rolled loop ✓ on 32-bit microcontrollers |

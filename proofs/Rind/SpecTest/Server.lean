@@ -204,6 +204,7 @@ def mldsaMu (tr : List Byte) : List String → Except String (Option (List Byte)
 def answer (args : List String) : Except String String := do
   match args with
   | ["sha1", m] => return hex (sha1.hash (← unhex m))
+  | ["md5", m] => return hex (md5.hash (← unhex m))
   | ["sha256", m] => return hex (sha256.hash (← unhex m))
   | ["sha256-s2n", m] => return hex (sha256S2n (← unhex m))
   | ["sha384", m] => return hex (sha384B (← unhex m))

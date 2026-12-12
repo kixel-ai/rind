@@ -73,9 +73,6 @@ its key generation and decapsulation, run here. -/
 opaque low.x86_64.mlkem768_vg.Encaps : Type
 opaque low.x86_64.mlkem768_vg.KeyPair : Type
 
-/-- MD5's chaining state, which no proof covers. -/
-opaque mid.md5.Md5State : Type
-
 /-- A value its owner builds once and keeps, whose atomics Aeneas cannot
 translate: `Rind.ReuseCache`'s quoted model. -/
 abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
@@ -83,9 +80,6 @@ abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
 /-- The RFC 6979 generator an ECDSA signature draws its nonces from, whose output the
 functional spec leaves out. -/
 opaque high.hmac_drbg.Rfc6979 (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
-
-/-- An MD5 context, which no proof covers. -/
-opaque mid.md5.Md5Context : Type
 
 /-- The token proving the CPU has AES-NI, PCLMULQDQ, SSSE3, and SSE4.1. -/
 opaque low.x86_64.cpu.HaveAesHardware : Type
