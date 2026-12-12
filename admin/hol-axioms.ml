@@ -60,7 +60,9 @@ let rind_axiom_theorem name th =
    which for `define` differ from the kernel's: there the constant is the
    choice `new_specification` makes, whose equation `define` then proves.
    Several may define one constant, which HOL Light accepts only where they
-   agree, so a numeral any of them gives is the constant's value. *)
+   agree, so a numeral any of them gives is the constant's value. A program
+   whose files define none prints nothing; `admin/hol-axioms check` fails on
+   a numeral constant no program printed. *)
 let rind_axiom_definition name =
   let is_def th =
     try let l = fst (dest_eq (snd (strip_forall (concl th)))) in
@@ -73,5 +75,5 @@ let rind_axiom_definition name =
   | [c], _ | c :: _, [_] ->
       let c = if values = [] then c else hd numerals in
       rind_axiom_emit "definition" name ("\"concl\":" ^ rind_axiom_term c)
-  | [], _ when !rind_axiom_arch <> "x86_64" -> ()
+  | [], _ -> ()
   | _ -> failwith ("no single definition of " ^ name ^ ": " ^ String.concat "; " (map string_of_term cs));;

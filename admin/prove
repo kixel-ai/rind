@@ -1300,11 +1300,13 @@ hol_light_inline() {
 }
 
 # Compiles `dir/name-inlined.ml`, which `hol_light_inline` writes, into
-# `dir/name.native`, as s2n-bignum's `tools/build-proof.sh` compiles each of
-# its proofs.
+# `dir/name.native`, as s2n-bignum's `tools/proof_batch/compiler.py` compiles
+# each of its proofs: the native compiler with linear-scan allocation takes a
+# seventh of `tools/build-proof.sh`'s `ocamlopt.byte`'s time on a file's one
+# huge initialization function, within the default stack.
 hol_light_compile() {
     local dir=$1 name=$2
-    OCAMLRUNPARAM=l=2000000000 ocamlopt.byte -pp "$("$HOLLIGHT_DIR/hol.sh" -pp)" \
+    ocamlopt.opt -linscan -pp "$("$HOLLIGHT_DIR/hol.sh" -pp)" \
         -I "$HOLLIGHT_DIR" -I +unix -c hol_lib.cmxa "$dir/$name-inlined.ml" -o "$dir/$name.cmx" -w -a || return
     ocamlfind ocamlopt -package zarith,unix -linkpkg hol_lib.cmxa -I "$HOLLIGHT_DIR" \
         "$dir/$name.cmx" -o "$dir/$name.native"
@@ -2159,7 +2161,8 @@ routine_layout() {
 # the prove workflow's `bytes` job reads to save the entries on hosted
 # runners, which have no artifact cache.
 hol_axioms() {
-    local dir=$out/hol-axioms root=$PWD system key source name stmt
+    local dir=$out/hol-axioms root=$PWD system common source name stmt i jobs
+    local names=() keys=() running=0 failed=0
     # The generator cites upstream's proof files, and the fork's where its
     # RIND.md lists them, which `hol_light_fork` checks, so the fork may
     # change only those.
@@ -2173,30 +2176,62 @@ hol_axioms() {
         [[ ! -f $stmt ]] || cat "$stmt" >>"$dir/all-statements.json"
     done
     system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    mkdir -p "$out/keys"
-    : >"$out/keys/hol-axioms"
-    for source in "$dir"/axioms*.ml; do
+    common=$({
+        nix eval --raw ".#devShells.$system.hol-light.drvPath"
+        declare -f hol_axioms_print hol_light_compile
+        files_hash thirdparty/s2n-bignum
+    })
+    for source in "$dir"/axioms_*.ml; do
         name=${source##*/}
         name=${name%.ml}
-        (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum"             ocaml "$HOLLIGHT_DIR/inline_load.ml" "$name.ml" "$name-inlined.ml" >&2)
-        key=hol-axioms-$({
-            nix eval --raw ".#devShells.$system.hol-light.drvPath"
-            declare -f hol_axioms_print hol_light_compile
-            files_hash thirdparty/s2n-bignum
-            rooted_hash "$dir/$name-inlined.ml"
-        } | sha256sum | cut -d' ' -f1)
-        cached "$key" "$dir/$name-statements" hol_axioms_print "$dir" "$name" || return
-        echo "$key" >>"$out/keys/hol-axioms"
-        cat "$dir/$name-statements/statements.json" >>"$dir/all-statements.json"
+        mkdir -p "$dir/$name"
+        (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum" \
+            ocaml "$HOLLIGHT_DIR/inline_load.ml" "$name.ml" "$name/$name-inlined.ml" >&2)
+        names+=("$name")
+        keys+=("hol-axioms-$({
+            echo "$common"
+            rooted_hash "$dir/$name/$name-inlined.ml"
+        } | sha256sum | cut -d' ' -f1)")
     done
+    # Up to one printer per CPU, each in its own directory, since each writes
+    # `statements.json` to its working directory.
+    jobs=$(nproc)
+    for i in "${!names[@]}"; do
+        if ((running == jobs)); then
+            wait -n || failed=1
+            running=$((running - 1))
+        fi
+        cached "${keys[i]}" "$dir/${names[i]}/statements" hol_axioms_print "$dir/${names[i]}" "${names[i]}" &
+        running=$((running + 1))
+    done
+    while ((running > 0)); do
+        wait -n || failed=1
+        running=$((running - 1))
+    done
+    # In the programs' order, so the comparison reads the same file
+    # whichever finished first; a key only for a printer that passed, whose
+    # entry the workflow saves even when another failed.
+    mkdir -p "$out/keys"
+    : >"$out/keys/hol-axioms"
+    for i in "${!names[@]}"; do
+        if [[ -f $translations/${keys[i]}.tar.gz ]]; then
+            echo "${keys[i]}" >>"$out/keys/hol-axioms"
+            cat "$dir/${names[i]}/statements/statements.json" >>"$dir/all-statements.json"
+        fi
+    done
+    if ((failed)); then
+        echo "admin/prove: a HOL Light statement printer failed" >&2
+        return 1
+    fi
     admin/hol-axioms check "$dir/all-statements.json" "$dir/lean"
     admin/test-hol-axioms "$dir/all-statements.json"
 }
 
-# Assembles each s2n-bignum object `$1/axioms-inlined.ml` reads from its
-# source, as s2n-bignum's Makefile does, `.obj` with Windows's ABI, so
+# Assembles each s2n-bignum object `$1/$2-inlined.ml` reads from its source,
+# as s2n-bignum's Makefile does, `.obj` with Windows's ABI, so
 # `define_assert_from_elf` checks the bytes its proof lists, then compiles and
-# runs the program and puts its `statements.json` in its cache directory.
+# runs the program `$2` in `$1` and puts its `statements.json` in its cache
+# directory.
 hol_axioms_print() {
     local dir=$1 name=$2 obj abi
     for obj in $(grep -oE '"(x86|arm)/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
@@ -2213,9 +2248,9 @@ hol_axioms_print() {
     done
     hol_light_compile "$dir" "$name" || return
     (cd "$dir" && "./$name.native" >"$name.log" 2>&1) || { tail -40 "$dir/$name.log" >&2; return 1; }
-    mv "$dir/statements.json" "$dir/$name-statements/"
+    mv "$dir/statements.json" "$dir/statements/"
     # Tells the prove workflow this run printed them, so it saves them.
-    touch "$dir/printed"
+    touch "$out/hol-axioms/printed"
 }
 
 # Each routine rind imports with a published proof, against the object code
