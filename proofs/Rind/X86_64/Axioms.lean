@@ -4718,6 +4718,27 @@ change to the trust base.
 #guard_msgs in
 #print axioms rsa2048_key_pair_from_pkcs1_spec
 
+/-- info: 'rind.x86_64.rsa2048_key_pair_from_pkcs8_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec,
+ bignum_kmul_32_64_unchecked_spec,
+ bignum_ksqr_16_32_unchecked_spec,
+ bignum_ksqr_32_64_unchecked_spec,
+ bignum_montifier_unchecked_spec,
+ bignum_montredc_unchecked_spec,
+ bignum_mul_unchecked_spec,
+ bignum_negmodinv_unchecked_spec,
+ bignum_optsub_unchecked_spec,
+ rsa_vg_precompute_spec,
+ word_recip_spec_generated] -/
+#guard_msgs in
+#print axioms rsa2048_key_pair_from_pkcs8_spec
+
 /-- info: 'rind.x86_64.sha3_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms sha3_family_digest

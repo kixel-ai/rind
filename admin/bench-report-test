@@ -506,6 +506,32 @@ class Verified(unittest.TestCase):
                         e = br.proof_for(table, "rind", row, h)
                         self.assertEqual(e is not None and br.status_of(e) == "full", row in earning)
 
+    def test_rsa2048_proofs_follow_the_timed_loader_and_sha_route(self):
+        table = br.load_verified()
+        adx = {"bmi2": 1, "adx": 1}
+        sha = adx | {"sha": 1, "ssse3": 1, "sse4.1": 1}
+        avx2 = adx | {"sha": 0, "avx": 1, "avx2": 1, "bmi1": 1, "popcnt": 1, "ssse3": 1}
+
+        def full(row, cpu, main="HEAD", os="Linux"):
+            host = {"cpu": {"arch": "x86_64"}, "os": os, "rind_cpu": {"cpuid": cpu}, "main": main}
+            entry = br.proof_for(table, "rind", f"rsa2048-{row}", host)
+            return entry is not None and br.status_of(entry) == "full"
+
+        self.assertTrue(full("load-pkcs8", adx))
+        self.assertFalse(full("load-pkcs8", {"bmi2": 1}))
+        for op, since in [
+            ("verify", "871353c8f83b7d64ff0921f83751d12b990396ce"),
+            ("sign", "1d639fb01bbf24b258b454cdd01880e04025115e"),
+        ]:
+            pkcs1, pss = f"pkcs1-sha256-{op}", f"pss-sha256-{op}"
+            for row, cpu in [(pkcs1, adx), (pss, sha), (pss, avx2)]:
+                with self.subTest(row=row, cpu=cpu):
+                    self.assertFalse(full(row, cpu, since + "^"))
+                    self.assertTrue(full(row, cpu, since))
+                    self.assertFalse(full(row, cpu | {"bmi2": 0}))
+            self.assertFalse(full(pss, adx))
+            self.assertTrue(full(pss, avx2, os="macOS"))
+
     def test_p521_earns_its_tick_only_when_measured_since_its_proof(self):
         # The proven comb and twin multiplication first ran in kixel-ai/rind#1551.
         proven = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"

@@ -16,12 +16,13 @@ was given, and that those meet `CrtRelations`, RFC 8017's relations between
 the components: `n = p·q`, `dP = d mod (p - 1)`, `dP·e ≡ 1 (mod p - 1)`, the
 same for `q`, and `qInv < p` with `qInv·q ≡ 1 (mod p)`. Beyond the entry
 guard and the inputs' representation (each within its width, its words above
-that width zero, and `n`'s top word nonzero), it assumes that
+that width zero for the primes and CRT parameters), it assumes that
 `HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA, and
 that `MontProducts` holds at the wider prime's width. Where `IfmaCrt::new`
 sets pyca/verified-garbage's AVX-512 IFMA CRT up, `precompute_spec` proves
 its values against `VG.Spec.Rsa.privatePrecompute`, as `IfmaCrtInv` states.
-It characterizes the keys `new` returns, not which inputs it accepts.
+`RsaPrivateKey::new` accepts exactly `PrivKeyOk`. Each prime sets its own width for checking
+its exponent. The CRT then uses the wider width, even for unequal primes.
 -/
 
 namespace rind.x86_64
@@ -1931,17 +1932,16 @@ theorem mont_pow_one_eq {M R C : Nat} {a : List U64} (h : MontPow M R (C % M) 1 
   unfold Nat.ModEq at hmod
   rw [← Nat.mod_eq_of_lt hlt, hmod, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod]
 
-/-- The Montgomery product of `qInv`'s Montgomery form and `q mod p` is one
-just when `qInv` inverts `q` modulo `p`. -/
-theorem iqmp_inverse {P Q IQ k a : Nat} (hP : 1 < P) (hodd : P % 2 = 1)
-    (ha : a = IQ * 2 ^ k % P) (h : 1 * 2 ^ k % P = a * (Q % P) % P) : IQ * Q % P = 1 := by
-  have h1 : 1 * 2 ^ k ≡ IQ * Q * 2 ^ k [MOD P] := by
-    show 1 * 2 ^ k % P = IQ * Q * 2 ^ k % P
+/-- The final Montgomery product checks the ordinary residue of `qInv·q`.
+Its bound makes the comparison with one exact in both directions. -/
+theorem iqmp_product {P Q IQ k a r : Nat} (hodd : P % 2 = 1) (hr : r < P)
+    (ha : a = IQ * 2 ^ k % P) (h : r * 2 ^ k % P = a * (Q % P) % P) : r = IQ * Q % P := by
+  have hres : r ≡ IQ * Q [MOD P] := by
+    apply mont_cancel (coprime_two_pow_odd hodd k)
+    unfold Nat.ModEq
     rw [h, ha, ← Nat.mul_mod, Nat.mul_right_comm]
-  have := mont_cancel (coprime_two_pow_odd hodd k) h1
-  unfold Nat.ModEq at this
-  rw [Nat.mod_eq_of_lt hP] at this
-  exact this.symm
+  rw [← Nat.mod_eq_of_lt hr]
+  exact hres
 
 end PrivKey
 
@@ -1967,9 +1967,33 @@ def CrtRelations (N P Q D DP DQ QINV E : Nat) : Prop :=
   N = P * Q ∧ DP = D % (P - 1) ∧ DP * E % (P - 1) = 1 ∧ DQ = D % (Q - 1) ∧ DQ * E % (Q - 1) = 1 ∧
     QINV < P ∧ QINV * Q % P = 1
 
-/-- What `RsaPrivateKey::new` returns for its components: a key that meets
-`PrivKeyInv`, as the private operation needs, holds them, they meet
-`CrtRelations`, and its exponent is below `2^33`. -/
+/-- Exactly the numbers RSA private key loading accepts. The lower bound on
+`p` is in whole bytes (128), and `q` need only exceed one. Neither primality
+nor equal widths are checked. -/
+structure PrivKeyOk (N P Q D DP DQ IQ E : Nat) : Prop where
+  pub : KeyOk N E
+  nMin : 2047 ≤ N.size
+  pOdd : P % 2 = 1
+  qOdd : Q % 2 = 1
+  pMin : 1017 ≤ P.size
+  qMin : 2 ≤ Q.size
+  pMax : P.size ≤ 4096
+  qMax : Q.size ≤ 4096
+  dMax : D.size ≤ 8192
+  crt : CrtRelations N P Q D DP DQ IQ E
+
+/-- Each reduced exponent fits its own prime, and the inverse fits `p`. -/
+theorem PrivKeyOk.fits {N P Q D DP DQ IQ E : Nat} (h : PrivKeyOk N P Q D DP DQ IQ E) :
+    DP < P ∧ DQ < Q ∧ IQ < P := by
+  obtain ⟨-, hp, -, hq, -, hi, -⟩ := h.crt
+  have hp' : 2 ≤ P := Nat.lt_size.mp (lt_of_lt_of_le (by decide : 1 < 1017) h.pMin)
+  have hq' : 2 ≤ Q := Nat.lt_size.mp (show 1 < Q.size from h.qMin)
+  rw [hp, hq]
+  exact ⟨lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (Nat.sub_le _ _),
+    lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (Nat.sub_le _ _), hi⟩
+
+/-- The returned key meets `PrivKeyInv`, holds the given components at the
+wider prime's width, and those components meet `PrivKeyOk`. -/
 def PrivKeyLoaded (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (e : U64)
     (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
   PrivKeyInv key ∧ wordsNat (lowWords key.public.nInt key.public.nInt.used) = wordsNat (lowWords n n.used) ∧
@@ -1981,13 +2005,12 @@ def PrivKeyLoaded (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (
     wordsNat (lowWords key.dp key.dp.used) = wordsNat (lowWords dp dp.used) ∧
     wordsNat (lowWords key.dq key.dq.used) = wordsNat (lowWords dq dq.used) ∧
     wordsNat (lowWords key.iqmp key.p.used) = wordsNat (lowWords iqmp iqmp.used) ∧
-    CrtRelations (wordsNat (lowWords n n.used)) (wordsNat (lowWords p p.used)) (wordsNat (lowWords q q.used))
+    PrivKeyOk (wordsNat (lowWords n n.used)) (wordsNat (lowWords p p.used)) (wordsNat (lowWords q q.used))
       (wordsNat (lowWords d d.used)) (wordsNat (lowWords dp dp.used)) (wordsNat (lowWords dq dq.used))
-      (wordsNat (lowWords iqmp iqmp.used)) e.val ∧
-    e.val < 2 ^ 33
+      (wordsNat (lowWords iqmp iqmp.used)) e.val
 
-/-- `RsaPrivateKey::new` refuses components it cannot use, without fault, and
-otherwise returns a key it loaded from them. -/
+/-- `RsaPrivateKey::new` returns a key holding its inputs exactly when
+they meet `PrivKeyOk`, and otherwise returns an error. -/
 theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held = ok ())
     (hifma : IfmaCheckReturns)
     (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (e : U64)
@@ -1997,17 +2020,26 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
     (hP : MontProducts (keyWords (wordsNat (lowWords p p.used)) (wordsNat (lowWords q q.used)))) :
     mid.rsa_priv.RsaPrivateKey.new p q d dp dq iqmp n e ⦃ r => match r with
       | .Ok key => PrivKeyLoaded p q dp dq iqmp d n e key
-      | .Err _ => True ⦄ := by
-  unfold mid.rsa_priv.RsaPrivateKey.new
+      | .Err _ => ¬ PrivKeyOk (wordsNat (lowWords n n.used)) (wordsNat (lowWords p p.used))
+          (wordsNat (lowWords q q.used)) (wordsNat (lowWords d d.used)) (wordsNat (lowWords dp dp.used))
+          (wordsNat (lowWords dq dq.used)) (wordsNat (lowWords iqmp iqmp.used)) e.val ⦄ := by
+  unfold mid.rsa_priv.RsaPrivateKey.new mid.rsa_priv.MIN_MODULUS_BITS
   set P := wordsNat (lowWords p p.used) with hPdef
   set Q := wordsNat (lowWords q q.used) with hQdef
   have h64 : (64#usize : Usize).val = 64 := rfl
   have h128 : (128#usize : Usize).val = 128 := rfl
   step with len_bits_spec n (by rw [h128]; exact hnu) (lowWords_size_lt n _ (by omega)) as ⟨i, hi⟩
   split
-  · simp [error.Error.Insts.CoreConvertFromKeyFormatError.from,
-      WP.spec_ok]
+  · rename_i hsmall
+    simp only [error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok, WP.spec_ok]
+    intro ok
+    have : i.val < 2047 := hsmall
+    have := ok.nMin
+    omega
   rename_i hnbits
+  have hmin : 2047 ≤ (wordsNat (lowWords n n.used)).size := by
+    have : ¬ i.val < 2047 := fun h' => hnbits h'
+    omega
   step with len_bits_spec p (by rw [h64]; exact hpu) (lowWords_size_lt p _ (by omega)) as ⟨i1, hi1⟩
   simp only [low.ct.into_public, bind_ok]
   step with len_bits_spec q (by rw [h64]; exact hqu) (lowWords_size_lt q _ (by omega)) as ⟨i2, hi2⟩
@@ -2019,16 +2051,25 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   step with div_ceil_spec i1 8#usize (by decide) as ⟨plen, hplen⟩
   step with is_even_spec p (by rw [h64]; omega) hpc as ⟨b, hb⟩
   step with is_even_spec q (by rw [h64]; omega) hqc as ⟨b1, hb1⟩
-  have herr : ∀ k, (do
+  let valid := PrivKeyOk (wordsNat (lowWords n n.used)) P Q (wordsNat (lowWords d d.used))
+    (wordsNat (lowWords dp dp.used)) (wordsNat (lowWords dq dq.used)) (wordsNat (lowWords iqmp iqmp.used)) e.val
+  have herr : ∀ k, ¬ valid → (do
       let e1 ← error.Error.Insts.CoreConvertFromKeyFormatError.from k
       ok (core.result.Result.Err e1) : Result (core.result.Result mid.rsa_priv.RsaPrivateKey error.Error)) ⦃ r =>
         match r with
         | .Ok key => PrivKeyLoaded p q dp dq iqmp d n e key
-        | .Err _ => True ⦄ := by
-    intro k; simp [error.Error.Insts.CoreConvertFromKeyFormatError.from, WP.spec_ok]
+        | .Err _ => ¬ valid ⦄ := by
+    intro k hk
+    simpa only [error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok, WP.spec_ok] using hk
   simp only [lift, bind_ok]
   split
-  · exact herr _
+  · rename_i heven
+    apply herr
+    intro ok
+    have hb0 : b = 0#u64 := UScalar.eq_of_val_eq (by rw [hb, ite_eq_right (by have := ok.pOdd; omega)]; rfl)
+    have hb10 : b1 = 0#u64 := UScalar.eq_of_val_eq (by rw [hb1, ite_eq_right (by have := ok.qOdd; omega)]; rfl)
+    rw [hb0, hb10] at heven
+    revert heven; decide
   rename_i hbb
   have hor : ∀ x y : U64, x.val ≤ 1 → y.val ≤ 1 → (x.val = 1 ∨ y.val = 1) → x ||| y = 1#u64 := by
     intro x y hx hy h
@@ -2046,7 +2087,12 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
     exact hbb (hor b b1 hbl hb1l (Or.inr (by rw [hb1, ite_eq_left (by omega)])))
   clear hor hbl hb1l
   split
-  · exact herr _
+  · rename_i hsmall
+    apply herr
+    intro ok
+    have : i2.val < 2 := hsmall
+    have := ok.qMin
+    omega
   rename_i hq2
   have hq2' : 2 ≤ Q.size := by
     rw [← hi2]; have : ¬ i2.val < 2 := fun h' => hq2 (by scalar_tac); omega
@@ -2057,7 +2103,14 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   simp only [core.ops.range.RangeInclusive.new, bind_ok, contains_usize]
   split
   swap
-  · exact herr _
+  · rename_i hlen
+    apply herr
+    intro ok
+    apply hlen
+    simp only [decide_eq_true_eq, hi3, hi4, hplen, hi1]
+    have := ok.pMin
+    have := ok.pMax
+    constructor <;> omega
   rename_i hlen
   simp only [decide_eq_true_eq] at hlen
   have hPs1 : 1017 ≤ P.size := by
@@ -2105,8 +2158,14 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   | Err err =>
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, WP.spec_ok]
+    intro ok
+    apply hr
+    rw [hNb]
+    exact ok.pub
   | Ok val =>
-  obtain ⟨⟨hpub, hvn, -, hvnu⟩, hve, hE33⟩ := hr
+  have hpublic := hr.1.keyOk hr.2.2
+  rw [hNb] at hpublic
+  obtain ⟨⟨hpub, hvn, -, hvnu⟩, hve, -⟩ := hr
   rw [hNb] at hvn hvnu
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, secret_from, secret_deref]
   have hP2 : 2 ≤ P := Nat.lt_size.mp (show 1 < P.size by omega)
@@ -2211,38 +2270,59 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
       himv.1 (by rw [hqpv, hp3v]; exact Nat.mod_lt _ (by omega))) as ⟨pi14, h14u, h14v⟩
   step with fixed_one_spec p3 (by rw [hp3u]; omega) hk64 as ⟨one, honeu, honev⟩
   step with equals_spec pi14 one (by rw [h14u]; exact hk64) (by rw [honeu]; exact hk64) as ⟨b13, hb13⟩
-  split
-  · exact herr _
-  rename_i hall
-  have hall : (b4 &&& b5 &&& b6 &&& b7 &&& b8 &&& (b9 &&& b10) &&& b11 &&& b12 &&& b13).val = 1 := by
-    simpa using hall
+  rw [hp3v, hirv] at himv
+  have himv' := mont_pow_one_eq himv
+  obtain ⟨-, h14lt, h14⟩ := h14v
+  rw [lowWords_length p3 hk64, hp3v, hqpv] at h14
+  rw [hp3v] at h14lt
+  have hprod := iqmp_product hPo h14lt himv' h14
+  rw [hp1u, hp1v, hdp1u, hdp1v, he1v] at hb9
+  rw [hq1u, hq1v, hdq1u, hdq1v, he1v] at hb10
+  rw [hpqv] at hb11
+  rw [hi1u, hi1v, hp3v] at hb12
+  rw [h14u, honeu, honev, hprod, hi1v] at hb13
   have hw := word_and_ite _ _ (word_and_ite _ _ (word_and_ite _ _ (word_and_ite _ _
     (word_and_ite _ _ (word_and_ite _ _ (word_and_ite _ _ (word_and_ite b4 b5 hb4 hb5) hb6) hb7) hb8)
     (word_and_ite b9 b10 hb9 hb10)) hb11) hb12) hb13
+  split
+  · rename_i hbad
+    apply herr
+    intro ok
+    obtain ⟨hdp, hdq, hiq⟩ := ok.fits
+    have hdp' := hdp.trans hPfit
+    have hdq' := hdq.trans hQfit
+    have hiq' := hiq.trans hPfit
+    obtain ⟨hn, hp, hpe, hq, hqe, -, hi⟩ := ok.crt
+    have hone : b4 &&& b5 &&& b6 &&& b7 &&& b8 &&& (b9 &&& b10) &&& b11 &&& b12 &&& b13 = 1#u64 := by
+      apply UScalar.eq_of_val_eq
+      rw [hw, if_pos]
+      · rfl
+      simp only [Nat.mod_eq_of_lt hdp', Nat.mod_eq_of_lt hdq', Nat.mod_eq_of_lt hiq']
+      exact ⟨⟨⟨⟨⟨⟨⟨⟨hPfit, hQfit⟩, hdp'⟩, hdq'⟩, hiq'⟩, ⟨hp.symm, hp ▸ hpe⟩, ⟨hq.symm, hq ▸ hqe⟩⟩, hn.symm⟩,
+        hiq⟩, hi⟩
+    rw [hone] at hbad
+    revert hbad; decide
+  rename_i hall
+  have hall : (b4 &&& b5 &&& b6 &&& b7 &&& b8 &&& (b9 &&& b10) &&& b11 &&& b12 &&& b13).val = 1 := by
+    simpa using hall
   rw [hw] at hall
   clear hw
   split_ifs at hall with hC
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, -⟩, hb6t⟩, hb7t⟩, hb8t⟩, hb9t, hb10t⟩, hb11t⟩, hb12t⟩, hb13t⟩ := hC
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, -⟩, hdp⟩, hdq⟩, hiq⟩, ⟨h9a, h9b⟩, ⟨h10a, h10b⟩⟩, hn⟩, hlt⟩, hinv⟩ := hC
+  rw [Nat.mod_eq_of_lt hdp] at h9a
+  rw [Nat.mod_eq_of_lt hdq] at h10a
+  rw [Nat.mod_eq_of_lt hiq] at hlt hinv
   have hDP1 : wordsNat (lowWords dp1 dp1.used) = wordsNat (lowWords dp dp.used) := by
-    rw [hdp1u, hdp1v]; exact Nat.mod_eq_of_lt hb6t
+    rw [hdp1u, hdp1v, Nat.mod_eq_of_lt hdp]
   have hDQ1 : wordsNat (lowWords dq1 dq1.used) = wordsNat (lowWords dq dq.used) := by
-    rw [hdq1u, hdq1v]; exact Nat.mod_eq_of_lt hb7t
-  have hIQ1 : wordsNat (lowWords iqmp1 pw) = wordsNat (lowWords iqmp iqmp.used) := by
-    rw [hi1v]; exact Nat.mod_eq_of_lt hb8t
+    rw [hdq1u, hdq1v, Nat.mod_eq_of_lt hdq]
+  rw [hi1v, Nat.mod_eq_of_lt hiq] at himv'
   have hIQK : wordsNat (lowWords iqmp1 p3.used) = wordsNat (lowWords iqmp iqmp.used) := by
-    rw [clean_lowWords hi1c (by rw [hi1u, h64]; omega) (by rw [hi1u, hp3u]; omega), hi1u, hIQ1]
-  obtain ⟨h9a, h9b⟩ := hb9t
-  simp only [hp1u, hp1v, hDP1, he1v] at h9a h9b
-  obtain ⟨h10a, h10b⟩ := hb10t
-  simp only [hq1u, hq1v, hDQ1, he1v] at h10a h10b
-  rw [hpqv] at hb11t
-  rw [hi1u, hIQ1, hp3v] at hb12t
-  rw [h14u, honeu, honev] at hb13t
-  rw [hp3v, hirv, hIQ1] at himv
-  have himv' := mont_pow_one_eq himv
-  have h14 := h14v.2.2
-  rw [lowWords_length p3 hk64, hb13t, hp3v, hqpv] at h14
-  have hinv := iqmp_inverse (by omega) hPo himv' h14
+    rw [clean_lowWords hi1c (by rw [hi1u, h64]; omega) (by rw [hi1u, hp3u]; omega), hi1u, hi1v, Nat.mod_eq_of_lt hiq]
+  have hds : (wordsNat (lowWords d d.used)).size ≤ 8192 := by
+    have := Nat.size_le.mpr (wordsNat_lt' (lowWords d d.used))
+    rw [lowWords_length _ (by rw [h128]; exact hdu)] at this
+    omega
   have hvnk : val.wU.val ≤ 128 := hpub.2.1
   step with n_words_spec val hvnk as ⟨s, hsv⟩
   step with montifier_words_spec val hvnk as ⟨s1, hs1v⟩
@@ -2261,11 +2341,12 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   step with ifma_crt_new_spec hifma s s1 s2 s3 hnmv as ⟨ic, hic⟩
   dsimp only [PrivKeyLoaded, PrivKeyInv]
   refine ⟨⟨hpub, hq3u, hk64, by rw [hp3u]; omega, by rw [hp3v]; exact hPo, by rw [hq3v]; exact hQo,
-    by rw [hp3v]; omega, by rw [hq3v]; omega, by rw [hvn, hp3v, hq3v]; exact hb11t.symm, hp0,
+    by rw [hp3v]; omega, by rw [hq3v]; omega, by rw [hvn, hp3v, hq3v]; exact hn.symm, hp0,
     by rw [hq3v]; exact hq0, by rw [hpmv, hp3v], by rw [hq3v]; exact hqmv, by rw [hdp1u]; omega, by rw [hdq1u]; omega,
-    by rw [hIQK, hp3v]; exact hb12t, by rw [himv', hIQK, hp3v], ?_⟩,
+    by rw [hIQK, hp3v]; exact hlt, by rw [himv', hIQK, hp3v], ?_⟩,
     hvn, hve, hp3u, hp3v, hq3v, rfl, hDP1, hDQ1, hIQK,
-    ⟨hb11t.symm, h9a.symm, by rw [← h9a]; exact h9b, h10a.symm, by rw [← h10a]; exact h10b, hb12t, hinv⟩, hE33⟩
+    ⟨hpublic, hmin, hPo, hQo, hPs1, hq2', hPs2, hQs2, hds,
+      hn.symm, h9a.symm, by rw [← h9a]; exact h9b, h10a.symm, by rw [← h10a]; exact h10b, hlt, hinv⟩⟩
   -- pyca/verified-garbage's CRT values, where `IfmaCrt::new` set them up.
   dsimp only [IfmaCrtInv]
   rcases hic with hw0 | ⟨hck, hw3, hwp, hnw, hpre, hpp, hqq, hvg⟩

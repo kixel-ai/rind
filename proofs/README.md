@@ -4016,11 +4016,16 @@ with `private_op_spec` remains open. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
 picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
-`Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that a key
-`RsaPrivateKey::new` returns meets `PrivKeyInv`, holds the components it was
-given, and that those meet RFC 8017's relations (`CrtRelations`): everything
-aws-lc's `RSA_check_key` checks but the primes' primality, with an exponent
-below 2^33 (`PrivKeyLoaded`). Where
+`Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
+`RsaPrivateKey::new` accepts exactly `PrivKeyOk` and returns a key meeting
+`PrivKeyInv` that holds the supplied components (`PrivKeyLoaded`).
+The public key must meet `KeyOk`, with the modulus at least 2047 bits.
+Both primes must be odd, p of 1017 to 4096 bits (128 to 512 bytes), q of
+2 to 4096 bits, and d of at most 8192 bits. The components must meet
+RFC 8017's `CrtRelations`, which imply the reduced exponents and inverse
+fit their primes. Primality is unchecked. Unequal widths work because the
+exponent checks use each prime's own width and the CRT uses the wider one.
+Where
 `IfmaCrt::new` sets VG's CRT up, its values are
 `VG.Spec.Rsa.privatePrecompute`'s (`IfmaCrtInv`). It holds given that
 `HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA
@@ -4033,20 +4038,13 @@ RSA key pairs loaded on x86_64, in `Rind/X86_64/RsaLoad.lean`:
 `rsa_key_pair_from_pkcs8_spec` and `rsa_key_pair_from_pkcs1_spec` prove
 that `KeyPair::from_pkcs8` and `from_pkcs1`, as `RsaDispatch.lean` models
 them over the translated `SigningKey::from_pkcs8_der`, `from_pkcs1_der`, and
-`SigningKey::public_key`, return, refuse DER that `pkcs8PrivateComponents`
-or `privateComponents` does not decode, and otherwise, if they load, hold
-the key pair the decoded integers are (`RsaKeyPairOf`: a private key
-meeting `PrivKeyInv` that holds the integers read big-endian at the wider
-prime's width, which meet `CrtRelations`, and its own public key (N, E),
-`KeyLoaded`), whose (N, E) meets `KeyOk` with E in at most eight bytes
-(`KeyPairLoad`, `RsaKeyPairOfV`).
-`rsa_key_pair_from_components_spec` proves the same
-of `KeyPair::from_components` for the integers it is given. None states
-which decoded keys load: neither the integer reads' refusals in
-`SigningKey::from_unsigned` (a modulus of `2^8192` or more, an exponent
-over eight bytes, a component wider than its words) nor
-`RsaPrivateKey::new`'s, which `rsa_private_key_new_spec` does not
-characterise. Below them, `signing_key_from_unsigned_spec`,
+`SigningKey::public_key`, return and load exactly when `pkcs8PrivateComponents` or `privateComponents`
+respectively decodes the DER and the decoded integers meet `CanLoad`
+(`KeyPairLoad`). The exponent must occupy at most eight bytes, and the
+big-endian values must meet `PrivKeyOk`. The returned key pair holds those
+integers, with its own public key (N, E) (`RsaKeyPairOfV`).
+`rsa_key_pair_from_components_spec` also identifies the key pair when
+`KeyPair::from_components` succeeds. Below them, `signing_key_from_unsigned_spec`,
 `signing_key_from_components_spec`, `signing_key_from_pkcs8_der_spec`, and
 `signing_key_from_pkcs1_der_spec` prove `SigningKey`'s loaders, over
 `from_secret_bytes_any_spec` and `posint_from_bytes_any_spec`, which read
@@ -4055,9 +4053,9 @@ They assume `Runs`, the entry guard, and `IfmaCheckReturns`; the DER key
 pairs' theorems assume `LinuxBuild` for `bn_mulx4x_mont` when the CPU has
 BMI2 and ADX. This and `Runs` give `MontProducts` at every width through
 `mont_products`.
-`rsa2048_key_pair_from_pkcs1_spec` drops `LinuxBuild` for DER whose decoded
-primes have 1024 bits, on a CPU with BMI2 and ADX, whose products at their
-16 words are s2n-bignum's Karatsuba routines.
+`rsa2048_key_pair_from_pkcs1_spec` and `rsa2048_key_pair_from_pkcs8_spec`
+drop `LinuxBuild` for DER whose decoded primes have 1024 bits, on a CPU
+with BMI2 and ADX, whose products at their 16 words are s2n-bignum's Karatsuba routines.
 
 RSASSA-PKCS1-v1_5 and RSASSA-PSS signing with SHA-256 on x86_64, from the
 signature API's `rsa::KeyPair` to the private operation, in
