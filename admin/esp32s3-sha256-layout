@@ -45,8 +45,6 @@ done
 
 # `nix develop .#esp32s3` sets these.
 need='run this in nix develop .#esp32s3'
-rustc=${RIND_ESP_RUSTC:?$need}
-cargo=${RIND_ESP_CARGO:?$need}
 xtensa_bin=${RIND_XTENSA_BIN:?$need}
 objdump=$xtensa_bin/xtensa-esp32s3-elf-objdump
 readelf=$xtensa_bin/xtensa-esp32s3-elf-readelf
@@ -74,6 +72,10 @@ if [ -n "$image" ]; then
   printf 'esp32s3-sha256-layout: image ok\n'
   exit 0
 fi
+
+# Only the build needs rustc and cargo; an image check needs only binutils.
+rustc=${RIND_ESP_RUSTC:?$need}
+cargo=${RIND_ESP_CARGO:?$need}
 
 # The probe below sets `asm_experimental_arch` in its own crate and
 # compiles the two SHA-256 files outside rind. These lines are what keep
