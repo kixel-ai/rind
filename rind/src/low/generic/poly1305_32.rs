@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! Poly1305 in five 26-bit limbs held in `u32`s, for the portable backend on
-//! the 32-bit cores build.rs selects it for (`rind_poly1305_32`). Each limb
+//! the 32-bit cores build.rs selects it for (`rind_poly1305_32`), and for
+//! `aead::Sealer` on other 32-bit targets without NEON. Each limb
 //! product is one 32x32->64-bit multiply, which a 32-bit core does in one or
 //! two instructions (`mull` and `muluh` on Xtensa), where HACL*'s 26-bit
 //! limbs, which `portable::mac_poly1305` keeps in `u64`s, take 64-bit
