@@ -50,7 +50,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does; drops are ignored | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
-| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 6979's, RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run |
+| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 6979's, RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the Vale, SAW, and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
@@ -2409,7 +2409,7 @@ into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
 `Rind/X86_64/Kdf/FunsExternal.lean`'s `new` wrappers turn a model's refusal into the panic its `expect` makes, so
 each conversion panics exactly where its `expect` does.
 
-HPKE's (RFC 9180) key schedule, in `Rind/X86_64/Hpke.lean` on x86_64 and
+HPKE's key schedule (RFC 9180), in `Rind/X86_64/Hpke.lean` on x86_64 and
 aarch64 (`admin/prove` writes the aarch64 file), against `Rind/HpkeSpec.lean`,
 RFC 9180's labeled functions transliterated over HKDF's spec, with its
 known-answer tests from RFC 9180's A.1.1 in `Rind/HpkeSpecTest.lean`. The
@@ -2425,10 +2425,11 @@ taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
   the exporter of `exporter_secret`;
 - `kdf.schedule_spec`: base mode's `KeySchedule` yields the AEAD key of the
   suite's `Nk` bytes, the 12-byte `base_nonce`, sequence number zero, and the
-  exporter of `exporter_secret`, assuming the AEAD model accepts every key of
-  its algorithm's `key_len` (at most 32 bytes), which this file does not
-  discharge per AEAD;
-- `kdf.exporter_export_spec`: `Context::export`'s `Exporter::export` is
+  exporter of `exporter_secret`. `HpkeAead.key_spec` applies the key setup
+  proofs in `HkdfAead.lean` for AES-128-GCM and AES-256-GCM under
+  `RunsAesGcm`, and for ChaCha20-Poly1305. The resulting key satisfies
+  `KeyReady` or `ChaChaKeyHolds` for those exact bytes;
+- `kdf.exporter_export_spec`: `Exporter::export` computes
   RFC 9180's `LabeledExpand(exporter_secret, "sec", exporter_context, L)`,
   and refuses an `L` over `255 * Nh`.
 
@@ -4729,6 +4730,8 @@ Beyond Lean's kernel:
   compiled checker accepted a SAT solver's certificate.
 - That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321, RFC 2104,
   RFC 5869, and RFC 8018.
+- That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1
+  and 5.3 for base mode and secret export.
 - **HOL Light X25519 definition equivalence.** For the little-endian
   numbers of the scalar and coordinate, HOL Light's
   [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608) and Lean's

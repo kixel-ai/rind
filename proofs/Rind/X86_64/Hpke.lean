@@ -1,8 +1,8 @@
 module
-public import Rind.X86_64.Hkdf
+public import Rind.X86_64.HkdfAead
 public import Rind.HpkeSpec
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.hpke
+open Aeneas Aeneas.Std Result rind.spec rind.spec.hpke rind.vale
 
 /-!
 # HPKE's key schedule, `high::hpke`
@@ -16,7 +16,7 @@ mode's `KeySchedule` (`KeySchedule::new` and `KeySchedule::exporter`, and
 second Aeneas pass, with HKDF; the KEMs' agreement and the AEAD are the first
 pass's, opaque there. Every input the caller passes is taken to be at most
 2^56 bytes, far below the hashes' 2^61-byte limit. `admin/prove` writes the
-aarch64 proof from this file by renaming the target.
+aarch64 proof from this file, specializing `RunsAesGcm` to the AES variant.
 -/
 
 namespace rind.x86_64.kdf
@@ -42,17 +42,6 @@ theorem bv_to_be_bytes_u16 (x : U16) :
 theorem length_toBE16 (x : U16) :
     (x.bv.toBEBytes.map (@UScalar.mk UScalarTy.U8)).length = 2 := by
   simp [BitVec.toBEBytes_length]
-
-
-
-theorem bv_length' (l : List U8) : (bv l).length = l.length := by simp [bv]
-
-/-- Writing `b` into `s` at `i`, inside `s`. -/
-theorem setSlice!_eq {α : Type} (s b : List α) (i : Nat) (h : i + b.length ≤ s.length) :
-    s.setSlice! i b = s.take i ++ b ++ s.drop (i + b.length) := by
-  unfold List.setSlice!
-  have : min b.length (s.length - i) = b.length := by omega
-  simp only [this, List.take_length]
 
 /-- Taking the written prefix after writing `b` into `X` at `i`. -/
 theorem take_set (X b : List U8) (i n : Nat) (hn : n = i + b.length) (h : n ≤ X.length) :
@@ -275,8 +264,8 @@ theorem labeled_expand_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : L
       simp only [parts, infoBytes, Array.val_to_slice, Array.make_val, List.flatMap_cons,
         List.flatMap_nil, List.append_nil, bv_append, hbe, version_bv, List.append_assoc]
     have hplen : (infoBytes parts).length ≤ 19 + 3 * 2 ^ 56 := by
-      rw [← bv_length', hparts]
-      simp only [List.length_append, bv_length', version, ascii, i2osp2, List.length_map]
+      rw [← bv_length, hparts]
+      simp only [List.length_append, bv_length, version, ascii, i2osp2, List.length_map]
       simp only [Slice.length] at hsid hlab hinfo htail
       simp; omega
     apply WP.spec_mono (prk_fill_spec a hr prk k hk parts (by omega) out)
@@ -410,8 +399,8 @@ theorem shared_secret_dh_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (kem :
     rw [h3]; rfl
   have hl2 : r2.length = tagLen a := by rw [h2, hb2, hnv]
   rw [hS]
-  refine ⟨rfl, by rw [bv_length', hnv]; exact hl2.symm, by rw [bv_length']; have := hl2; simp only [Slice.length] at this; omega, ?_⟩
-  rw [hb3, bv_length']
+  refine ⟨rfl, by rw [bv_length, hnv]; exact hl2.symm, by rw [bv_length]; have := hl2; simp only [Slice.length] at this; omega, ?_⟩
+  rw [hb3, bv_length]
   simp only [Array.repeat_val]
   rw [setSlice!_eq _ _ _ (by simp [Slice.length] at hl2 ⊢; omega)]
   simp [Slice.length] at hl2 ⊢
@@ -428,8 +417,8 @@ theorem shared_secret_kem_spec (kem : high.hpke.Kem) (secret : Slice U8)
     (by simp [Slice.length] at hb2 ⊢; omega))
   rintro s1 rfl
   simp only [WP.spec_ok]
-  refine ⟨rfl, by simp [bv_length'], by rw [bv_length']; exact hs, ?_⟩
-  rw [hb3, bv_length']
+  refine ⟨rfl, by simp [bv_length], by rw [bv_length]; exact hs, ?_⟩
+  rw [hb3, bv_length]
   simp only [Array.repeat_val]
   rw [setSlice!_eq _ _ _ (by simp [Slice.length] at hs ⊢; omega)]
   simp
@@ -522,10 +511,10 @@ theorem key_schedule_new_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sid :
   have hctx : keyScheduleContext (hmacOf a) sid (bv info.val) = bv ([0#u8] ++ p.val ++ q.val) := by
     rw [keyScheduleContext, bv_append, bv_append, hpb, hqb, hd1, hd2]; rfl
   have hlen : (keyScheduleContext (hmacOf a) sid (bv info.val)).length = 1 + tagLen a + tagLen a := by
-    rw [hctx, bv_length']; simp [Slice.length] at hpl hql ⊢; omega
+    rw [hctx, bv_length]; simp [Slice.length] at hpl hql ⊢; omega
   refine ⟨?_, by omega, ?_, hprk⟩
   · rw [hlen, hcl, hst]; simp [Slice.length] at hpl hql ⊢; omega
-  · rw [hctx, bv_length']
+  · rw [hctx, bv_length]
     congr 1
     rw [hback1, hs8, hback, hs6, hc1]
     have hp' : p.val.length = tagLen a := by simpa [Slice.length] using hpl
@@ -595,25 +584,36 @@ theorem exporter_schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (kdf 
   exact key_schedule_exporter_spec a hr _ l hl (by simp [hpkeSuiteId, labelHpke, ascii, i2osp2])
     ss _ ks hks
 
-/-- `k` is the key `aead::Key::new` makes of `key` under `algorithm`. -/
-def AeadKeyOf (algorithm : aead.Algorithm) (key : List Byte) (k : aead.Key) : Prop :=
-  ∃ s : Slice U8, bv s.val = key ∧ rind.x86_64.aead.Key.new algorithm s = ok (.Ok k)
+/-- The suite's AEAD and the key invariant its seal and open proofs consume. -/
+inductive HpkeAead : aead.Algorithm → (List Byte → aead.Key → Prop) → Prop where
+  | aes (alg : Algorithm) (h : RunsAesGcm) (algorithm : aead.Algorithm)
+      (halg : (algorithm = aead.AES_128_GCM ∧ alg = .AES_128) ∨
+        (algorithm = aead.AES_256_GCM ∧ alg = .AES_256)) :
+      HpkeAead algorithm (KeyReady alg)
+  | chacha : HpkeAead aead.CHACHA20_POLY1305 ChaChaKeyHolds
 
-/-- `schedule` is base mode's `KeySchedule` for a suite: the context's AEAD
-key is the one `aead::Key::new` makes of the `Nk` bytes of `key`, its base
-nonce is `base_nonce`, its sequence number starts at zero, and its exporter
-exports from `exporter_secret`. It assumes the AEAD's `Key::new` takes a key
-of its own length, as its own theorems show. -/
+/-- Each HPKE key fits the schedule's buffer and keys its AEAD. -/
+theorem HpkeAead.key_spec {algorithm : aead.Algorithm} {holds : List Byte → aead.Key → Prop}
+    (haead : HpkeAead algorithm holds) :
+    (rind.x86_64.aead.Algorithm.key_len algorithm).val ≤ 32 ∧
+    ∀ key : Slice U8, key.length = (rind.x86_64.aead.Algorithm.key_len algorithm).val →
+      aead.Key.new algorithm key ⦃ r => ∃ k, r = .Ok k ∧ holds (bv key.val) k ⦄ := by
+  cases haead with
+  | aes alg h algorithm halg =>
+    rcases halg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact ⟨by decide, aead_key_new_spec .AES_128 h _ (.inl ⟨rfl, rfl⟩)⟩
+    · exact ⟨by decide, aead_key_new_spec .AES_256 h _ (.inr (.inr ⟨rfl, rfl⟩))⟩
+  | chacha => exact ⟨by decide, aead_key_new_chacha20_poly1305_spec⟩
+
+/-- Base mode's `KeySchedule` initializes the suite's AEAD with the derived key,
+sets the base nonce and sequence number, and keys the exporter. -/
 theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.hpke.Suite)
     (ha : suite.kdf.hkdf = a) (kem : high.hpke.Kem) (ss : List Byte)
     (sh : high.hpke.SharedSecret) (hss : SharedSecretOf kem ss sh) (info : Slice U8)
     (hinfo : info.length ≤ 2 ^ 56)
-    (hnk : (rind.x86_64.aead.Algorithm.key_len suite.aead.algorithm).val ≤ 32)
-    (hnew : ∀ key : Slice U8,
-      key.length = (rind.x86_64.aead.Algorithm.key_len suite.aead.algorithm).val →
-      ∃ k, rind.x86_64.aead.Key.new suite.aead.algorithm key = ok (.Ok k)) :
+    {holds : List Byte → aead.Key → Prop} (haead : HpkeAead suite.aead.algorithm holds) :
     high.hpke.schedule suite sh info ⦃ r =>
-      AeadKeyOf suite.aead.algorithm
+      holds
         (scheduleKey (hmacOf a) (tagLen a) (hpkeSuiteId kem.id.val suite.kdf.id.val suite.aead.id.val)
           ss (bv info.val) (rind.x86_64.aead.Algorithm.key_len suite.aead.algorithm).val) r.1.key ∧
       bv r.1.base_nonce.val = scheduleBaseNonce (hmacOf a) (tagLen a)
@@ -624,7 +624,7 @@ theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.
           (hpkeSuiteId kem.id.val suite.kdf.id.val suite.aead.id.val) ss (bv info.val)) r.2 ⦄ := by
   have h64 := tagLen_le_64 a
   have hpos := tagLen_pos a
-  have h12 : 12 ≤ 255 * tagLen a := by omega
+  obtain ⟨hnk, hnew⟩ := haead.key_spec
   unfold high.hpke.schedule
   rw [hss.1]
   apply WP.spec_bind (labels_hpke_spec kem suite.kdf suite.aead.id)
@@ -659,16 +659,17 @@ theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.
   simp only at h21 h22 h23
   subst h21
   simp only [Std.uncurry_apply_pair, bind_ok]
-  obtain ⟨k, hk⟩ := hnew key2 (by rw [h2, hk2])
-  simp only [aead.Key.new, hk, bind_ok]
+  apply WP.spec_bind (hnew key2 (by rw [h2, hk2]))
+  rintro _ ⟨k, rfl, hk⟩
+  simp only [core.result.Result.expect, bind_ok]
   apply WP.spec_bind (key_schedule_exporter_spec a hr _ l hl
     (by simp [hpkeSuiteId, labelHpke, ascii, i2osp2]) ss _ ks hks)
   intro ex hex
   simp only [WP.spec_ok]
-  refine ⟨⟨key2, ?_, hk⟩, ?_, trivial, hex⟩
-  · rw [h3, lit_key, lit_empty, hcb, hk2, List.append_nil]; rfl
-  · rw [show (Array.from_slice (Array.repeat 12#usize 0#u8) nonce2).val = nonce2.val by
-      simp [Array.from_slice, h22]]
-    rw [h23, lit_base_nonce, lit_empty, hcb, hl12, List.append_nil]; rfl
+  rw [h3, lit_key, lit_empty, hcb, hk2, List.append_nil] at hk
+  refine ⟨hk, ?_, trivial, hex⟩
+  rw [show (Array.from_slice (Array.repeat 12#usize 0#u8) nonce2).val = nonce2.val by
+    simp [Array.from_slice, h22]]
+  rw [h23, lit_base_nonce, lit_empty, hcb, hl12, List.append_nil]; rfl
 
 end rind.x86_64.kdf

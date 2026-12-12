@@ -6,9 +6,8 @@ public import Rind.HashSpec
 # What HPKE's key schedule computes
 
 RFC 9180's `LabeledExtract` and `LabeledExpand` (section 4), a DHKEM's
-`ExtractAndExpand` (section 4.1), base mode's `KeySchedule` (section 5.1), its
-`ComputeNonce` (section 5.2), and `Export` (section 5.3), transliterated over
-HKDF with any PRF, as `Rind.HashSpec` states it. Labels are their ASCII
+`ExtractAndExpand` (section 4.1), base mode's `KeySchedule` (section 5.1), and
+`Export` (section 5.3), transliterated over HKDF with any PRF, as `Rind.HashSpec` states it. Labels are their ASCII
 bytes, and `I2OSP(n, 2)` the two big-endian bytes of `n`.
 -/
 
@@ -96,10 +95,5 @@ def secretExport (suiteId exporterSecret exporterContext : List Byte) (L : Nat) 
   labeledExpand prf hashLen suiteId exporterSecret labelSec exporterContext L
 
 end
-
-/-- `ComputeNonce(seq)` (section 5.2): the base nonce XOR `I2OSP(seq, Nn)`. -/
-def computeNonce (baseNonce : List Byte) (seq : Nat) : List Byte :=
-  List.zipWith (· ^^^ ·) baseNonce
-    ((List.range baseNonce.length).reverse.map fun i => BitVec.ofNat 8 (seq / 256 ^ i))
 
 end rind.spec.hpke
