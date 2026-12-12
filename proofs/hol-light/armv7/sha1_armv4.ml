@@ -3020,9 +3020,9 @@ let sha1_from_region dth =
     `!i j. i < n /\ j < 16
             ==> read (memory :> bytes32 (word_add data (word (64 * i + 4 * j)))) s =
                 word_bytereverse (EL j (m i))` in
-  let hyp' = list_mk_conj (filter (fun t -> not (vfree_in d t)) (conjuncts hyp)) in
+  let hyp' = list_mk_conj (filter (fun t -> not (vfree_in d t)) (striplist dest_conj hyp)) in
   let reads' = list_mk_conj
-    (filter (fun t -> not (vfree_in d t)) (conjuncts reads) @ [input]) in
+    (filter (fun t -> not (vfree_in d t)) (striplist dest_conj reads) @ [input]) in
   let goal = list_mk_forall (filter ((<>) d) vars,
     mk_imp (hyp',list_mk_comb (ensures_const,[step;mk_abs (s,reads');post;frame]))) in
   prove (goal,

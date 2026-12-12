@@ -486,8 +486,9 @@ rind_static() {
             LC_ALL=C sort >"${dest%.*}.symbols"
         if [[ $arch == armv7 ]]; then
             local alignment
-            alignment=$("$tools/llvm-readelf" -SW "$obj" | awk -v s="$section" '
-                sub(/^ *\[ *[0-9]+\] +/, "") && $1 == s { print $NF }')
+            alignment=$("$tools/llvm-readobj" --sections "$obj" | awk -v s="$section" '
+                $1 == "Name:" { section = $2 }
+                section == s && $1 == "AddressAlignment:" { print $2 }')
             if [[ ! $alignment =~ ^[1-9][0-9]*$ ]] || ((alignment & (alignment - 1))); then
                 echo "admin/prove: missing or invalid ELF alignment for $section in $obj" >&2
                 return 1
