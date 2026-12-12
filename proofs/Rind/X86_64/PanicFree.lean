@@ -268,19 +268,21 @@ theorem rsa_signature_from_spki_panic_free (h : Runs) (hheld : low.entry.Entry.a
   .of_spec (rsa_signature_from_spki_load_spec h hheld der)
 
 theorem rsa_key_pair_from_pkcs8_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hlinux : LinuxBuild) (der : Slice U8) :
+    (hifma : IfmaCheckReturns)
+    (hlinux : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild) (der : Slice U8) :
     PanicFree (high.signature.rsa.KeyPair.from_pkcs8 der) :=
   .of_spec (rsa_key_pair_from_pkcs8_spec h hheld hifma hlinux der)
 
 theorem rsa_key_pair_from_pkcs1_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (hifma : IfmaCheckReturns) (hlinux : LinuxBuild) (der : Slice U8) :
+    (hifma : IfmaCheckReturns)
+    (hlinux : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild) (der : Slice U8) :
     PanicFree (high.signature.rsa.KeyPair.from_pkcs1 der) :=
   .of_spec (rsa_key_pair_from_pkcs1_spec h hheld hifma hlinux der)
 
 /-- PKCS#1 v1.5 and PSS verification with SHA-256 never panic on a loaded
 key, of any size `KeyLoaded` allows, whatever the signature. -/
 theorem rsa_sha256_verify_panic_free (h : Runs) (hb : Sha256Blocks) (o : Option low.x86_64.cpu.HaveBmi2Adx)
-    (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (hlinux : LinuxBuild) (hifma : IfmaCheckReturns)
+    (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
     (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
     (message signature : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message signature) ∧
@@ -294,7 +296,7 @@ theorem rsa_sha256_verify_panic_free (h : Runs) (hb : Sha256Blocks) (o : Option 
 with any key it returns. -/
 theorem rsa_spki_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hb : Sha256Blocks) (o : Option low.x86_64.cpu.HaveBmi2Adx)
-    (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (hlinux : LinuxBuild) (hifma : IfmaCheckReturns)
+    (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
     (der : Slice U8) :
     high.signature.rsa.PublicKey.from_spki der ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ message signature : Slice U8, message.length ≤ maxInput →
@@ -312,7 +314,7 @@ theorem rsa_spki_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_he
 /-- As `rsa_spki_verify_panic_free`, for `PublicKey::new`'s PKCS#1 DER. -/
 theorem rsa_pkcs1_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hb : Sha256Blocks) (o : Option low.x86_64.cpu.HaveBmi2Adx)
-    (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (hlinux : LinuxBuild) (hifma : IfmaCheckReturns)
+    (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
     (der : Slice U8) :
     high.signature.rsa.PublicKey.new der ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ message signature : Slice U8, message.length ≤ maxInput →

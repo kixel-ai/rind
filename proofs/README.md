@@ -3937,8 +3937,8 @@ where aws-lc's dual RSAZ does not run (`NoRsazPair`), given `MontProducts` at
 the primes' width. `private_op_rsa2048_spec` discharges the products, by
 s2n-bignum's Karatsuba routines at 16 and 32 words, and the dual RSAZ for
 RSA-2048; RSA-4096's fault check's products at its 64-word modulus follow
-from `mont_products` given `LinuxBuild` and that `HaveBmi2Adx.check`
-returns. Composing those products
+from `mont_products` given that `HaveBmi2Adx.check` returns, and
+`LinuxBuild` if it finds BMI2 and ADX. Composing those products
 with `private_op_spec` remains open. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
