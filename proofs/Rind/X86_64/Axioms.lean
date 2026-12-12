@@ -55,6 +55,7 @@ public import Rind.X86_64.KeyLoad
 public import Rind.X86_64.EcdsaPublicKey
 public import Rind.X86_64.PointSelect
 public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.MlKemCompressCt
 public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
 public import Rind.X86_64.MlKemPortableBytes
@@ -67,6 +68,7 @@ public import Rind.X86_64.MlKemSample8x
 public import Rind.X86_64.XWing
 public import Rind.X86_64.Sha256x8
 public import Rind.X86_64.Shake8Avx512
+public import Rind.X86_64.MlDsaCt
 public import Rind.X86_64.MlDsaRoutines
 public import Rind.X86_64.MlDsaVerifyFips
 public import Rind.X86_64.MlDsaApi
@@ -4948,6 +4950,22 @@ change to the trust base.
 #guard_msgs in
 #print axioms vg_ecdh_p256_ifma_ct
 
+/-- info: 'rind.x86_64.MlKemCompress.d4_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d4_constant_time
+
+/-- info: 'rind.x86_64.MlKemCompress.d5_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d5_constant_time
+
+/-- info: 'rind.x86_64.MlKemCompress.d10_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d10_constant_time
+
+/-- info: 'rind.x86_64.MlKemCompress.d11_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d11_constant_time
+
 /-- info: 'rind.x86_64.MlKemCoding.decompress_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCoding.decompress_spec
@@ -6130,6 +6148,34 @@ change to the trust base.
  vg_x25519_exchange_spec] -/
 #guard_msgs in
 #print axioms XWing.xwing_decapsulate
+
+/-- info: 'rind.x86_64.MlDsaCt.ntt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.ntt_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.intt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.intt_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.reduce_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.reduce_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.pointwise_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.pointwise_acc_l4_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_acc_l4_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.pointwise_acc_l5_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_acc_l5_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.pointwise_acc_l7_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_acc_l7_ct
 
 /-- info: 'rind.x86_64.MlDsaRoutines.decompose32_spec' depends on axioms: [propext,
  Classical.choice,

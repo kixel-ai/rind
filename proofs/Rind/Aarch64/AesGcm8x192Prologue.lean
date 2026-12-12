@@ -12,6 +12,8 @@ set_option linter.unusedSimpArgs false
 
 set_option pp.maxSteps 300
 
+private theorem movi_zero : ofVBytes (fun _ => 0) = 0 := by decide
+
 /-- The enc prologue computes the entry condition and the first keystream. -/
 theorem encPrologue_ok {s : S} {n c : Nat} {nonce : BitVec 96} {k : Nat → BitVec 128} {tag : BitVec 128}
     (pre : Initial s n nonce c k tag) :
@@ -40,7 +42,7 @@ theorem encPrologue_ok {s : S} {n c : Nat} {nonce : BitVec 96} {k : Nat → BitV
   · rw [execBlock_acc]
     a64_run [AesGcm8x192.encPrologue, AesGcm8x192.vop, VG.AArch64.addr, Rind.AArch64.ldQ,
       Rind.AArch64.ldVecs, Rind.AArch64.advance, Nat.reduceLeDiff, eq_self_iff_true, ite_true, pre.bytes, pre.bits,
-      show (3 : Fin 64).val = 3 by rfl, bytes_of_bits pre.bound, group_bytes pre.pos pre.bound, pre.ctr, pre.xi, inc]
+      show (3 : Fin 64).val = 3 by rfl, bytes_of_bits pre.bound, group_bytes pre.pos pre.bound, pre.ctr, pre.xi, movi_zero, inc]
     rfl
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
@@ -91,7 +93,7 @@ theorem decPrologue_ok {s : S} {n c : Nat} {nonce : BitVec 96} {k : Nat → BitV
   · rw [execBlock_acc]
     a64_run [AesGcm8x192.decPrologue, AesGcm8x192.vop, VG.AArch64.addr, Rind.AArch64.ldQ,
       Rind.AArch64.ldVecs, Rind.AArch64.advance, Nat.reduceLeDiff, eq_self_iff_true, ite_true, pre.bytes, pre.bits,
-      show (3 : Fin 64).val = 3 by rfl, bytes_of_bits pre.bound, group_bytes pre.pos pre.bound, pre.ctr, pre.xi, inc]
+      show (3 : Fin 64).val = 3 by rfl, bytes_of_bits pre.bound, group_bytes pre.pos pre.bound, pre.ctr, pre.xi, movi_zero, inc]
     rfl
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi

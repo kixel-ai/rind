@@ -54,7 +54,7 @@ theorem gt_cmp (s : VG.AArch64.State) (n k : Nat) (hn : n < 2 ^ 62) (hk : k < 2 
       decide_eq_decide]
   omega
 
-/-- LDR uses the numeric literal and ST1 the explicit offset. -/
-theorem post_16 (a : Addr) : a + 16 = a + BitVec.ofNat 64 16 := rfl
+/-- LDR widens the post-index immediate and ST1 uses the explicit offset. -/
+theorem post_16 : (16 : BitVec 8).setWidth 64 = BitVec.ofNat 64 16 := rfl
 
 end rind.aarch64.gcm8x192
