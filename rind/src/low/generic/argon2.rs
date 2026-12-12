@@ -11,7 +11,6 @@ use alloc::vec::Vec;
 use core::mem::MaybeUninit;
 
 use crate::Error;
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 use crate::low::Argon2Kernel;
 use crate::low::zero_bytes;
 
@@ -106,6 +105,14 @@ impl Argon2Memory {
         // SAFETY: the block lies in the lane's reservation, since `set`
         // counts no further than `lane_len`, and is set.
         unsafe { &*self.lanes[lane].as_ptr().add(column) }
+    }
+
+    /// Hints that block `column` of `lane` will be read soon. Changes
+    /// nothing, so it may name a block not yet set.
+    pub(crate) fn prefetch(&self, g: Argon2Kernel, (lane, column): (u32, usize)) {
+        if let Some(lane) = self.lanes.get(lane as usize) {
+            g.prefetch(lane.as_ptr().wrapping_add(column));
+        }
     }
 
     /// Sets block `column` of `lane` to G of the block before it, wrapping
@@ -222,6 +229,10 @@ impl Argon2Kernel {
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
         argon2_compress(x, y, out)
     }
+
+    /// Prefetches nothing: portable Rust has no hint.
+    #[inline(always)]
+    pub(in crate::low) fn prefetch(self, _block: *const Argon2Block) {}
 }
 
 /// Writes G(`x`, `y`) to `out`.
