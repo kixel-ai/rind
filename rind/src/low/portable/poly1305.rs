@@ -32,6 +32,10 @@ pub(crate) use crate::low::generic::poly1305_32::Poly1305;
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 pub(crate) struct Hacl([state_t; 1]);
 
+// All zeroes is a valid state: `state_t` holds only integers.
+#[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
+impl crate::low::Zeroable for Hacl {}
+
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 impl Hacl {
     pub(crate) fn new(key: &[u8; 32]) -> Self {

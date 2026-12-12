@@ -72,6 +72,7 @@ impl<const N: usize> Blockwise<N> {
     // Only Poly1305 uses it.
     #[cfg(any(
         rind_backend = "x86_64",
+        rind_backend = "aarch64",
         all(rind_backend = "portable", target_pointer_width = "64"),
         rind_poly1305_32,
         test
@@ -96,6 +97,7 @@ impl<const N: usize> Blockwise<N> {
     // Only Poly1305 uses it.
     #[cfg(any(
         rind_backend = "x86_64",
+        rind_backend = "aarch64",
         all(rind_backend = "portable", target_pointer_width = "64"),
         rind_poly1305_32,
         test
@@ -112,6 +114,7 @@ impl<const N: usize> Blockwise<N> {
     // Only Poly1305's tail reads it.
     #[cfg(any(
         rind_backend = "x86_64",
+        rind_backend = "aarch64",
         all(rind_backend = "portable", target_pointer_width = "64"),
         rind_poly1305_32,
         test
@@ -132,6 +135,7 @@ impl<const N: usize> Blockwise<N> {
     // Only Poly1305 uses it.
     #[cfg(any(
         rind_backend = "x86_64",
+        rind_backend = "aarch64",
         all(rind_backend = "portable", target_pointer_width = "64"),
         rind_poly1305_32,
         test

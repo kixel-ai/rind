@@ -159,12 +159,13 @@ mod generic {
     // that multiply ends early, is missing, or is a library call (build.rs).
     #[cfg(any(all(rind_poly1305_32, rind_mul16), test))]
     pub(crate) mod mul16;
-    // x86_64's separate-pass Poly1305 and the 64-bit portable backend's.
-    // aarch64 runs Poly1305 only in aws-lc's one-pass ChaCha20-Poly1305,
-    // whose tests check it against this, as every backend's tests check
-    // `poly1305_32`.
+    // x86_64's and aarch64's separate-pass Poly1305, which sealing in
+    // pieces runs (aarch64 seals whole messages in aws-lc's one-pass
+    // ChaCha20-Poly1305, whose tests check it against this), and the 64-bit
+    // portable backend's. Every backend's tests check `poly1305_32`.
     #[cfg(any(
         rind_backend = "x86_64",
+        rind_backend = "aarch64",
         all(
             rind_backend = "portable",
             target_pointer_width = "64",
@@ -329,12 +330,14 @@ pub(crate) use generic::keccak4x::{
 };
 pub(crate) use generic::md5::md5_compress_blocks;
 pub(crate) use generic::naf::public_naf;
-#[cfg(any(rind_backend = "x86_64", all(rind_backend = "aarch64", test)))]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(crate) use generic::poly1305;
 pub(crate) use generic::reuse_cache::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub(crate) use generic::wait_once::WaitOnce;
-pub(crate) use generic::zeroise::{Zeroable, ZeroableBox, ZeroableRef, zeroise, zeroise_value};
+pub(crate) use generic::zeroise::{
+    Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, zeroise, zeroise_value,
+};
 pub(crate) use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]
 pub(crate) use portable::poly1305;

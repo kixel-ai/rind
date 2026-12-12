@@ -8,10 +8,15 @@ use super::cpu::HaveNeon;
 use super::poly1305_arm::Poly1305Neon;
 use crate::low::portable::poly1305::Hacl;
 
+// All zeroes is the `Neon` variant, discriminant 0, of an all-zero
+// `Poly1305Neon`, which `Zeroable` requires to be valid.
+#[repr(u8)]
 pub(crate) enum Poly1305 {
     Neon(Poly1305Neon),
     Portable(Hacl),
 }
+
+impl crate::low::Zeroable for Poly1305 {}
 
 impl Poly1305 {
     pub(crate) fn new(key: &[u8; 32]) -> Self {
