@@ -228,7 +228,7 @@ jobs:
       - name: ctgrind tests
         run: |
           nix develop ".#ctgrind-$SHELL_NAME" --command sh -c \
-            'admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release --partition "count:$PART/3"'
+            "admin/ctgrind unit --target \"\$RIND_QEMU_TARGET\" --release --partition count:$PART/3"
         env:
           SHELL_NAME: ${{ matrix.shell }}
           PART: ${{ matrix.part }}
