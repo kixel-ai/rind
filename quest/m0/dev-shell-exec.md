@@ -2,7 +2,7 @@
 
 ## Goal
 
-Route `sh/dispatch.sh` and `justfile`'s named Nix subshell invocations (`ctgrind`, `msrv`, `msrv-*`, `aarch64`, `armv7`, `ct-vartime`, `wasm`, `miri`, `openssl`, `site`), as well as the documented agent/developer entry points for `.#prove`, `.#hol-light`, `.#vg`, `.#bench`, and `admin/ct-*` (`admin/prove`, `proofs/README.md`, `CONTRIBUTING.md`, and `admin/` headers), through a shared `sh/subshell.sh` wrapper that invokes `dev-shell-exec <subshell> -- <cmd...>` when installed and transparently falls back to `nix develop .#<subshell> --command <cmd...>` otherwise, eliminating repeated Nix flake evaluations on workstations and agent hosts.
+Route `sh/dispatch.sh` and `justfile`'s named Nix subshell invocations (`ctgrind`, `msrv`, `msrv-*`, `aarch64`, `armv7`, `ct-vartime`, `wasm`, `miri`, `site`), as well as the documented agent/developer entry points for `.#prove`, `.#hol-light`, `.#vg`, `.#bench`, and `admin/ct-*` (`admin/prove`, `proofs/README.md`, `CONTRIBUTING.md`, and `admin/` headers), through a shared `sh/subshell.sh` wrapper that invokes `dev-shell-exec <subshell> -- <cmd...>` when installed and transparently falls back to `nix develop .#<subshell> --command <cmd...>` otherwise, eliminating repeated Nix flake evaluations on workstations and agent hosts.
 
 Non-goals: adding a persistent Lean 4 LSP daemon (`lean-server-pool` / `lean-check`), changing HOL Light per-unit batching ([kixel-ai/rind#1716](https://github.com/kixel-ai/rind/pull/1716)), duplicating `quest.toml` task caching (quest-task-cache), or changing hosted GitHub Actions workflows (which lack `dotfiles`'s `dev-shell-exec` and stay on `nix develop`).
 

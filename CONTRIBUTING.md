@@ -62,7 +62,7 @@ passing task's result on this host, keyed on what it reads, so a rerun on
 unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
 the cross, MSRV, wasm, no-std, adapter-API, constant-time, structure, Python,
-OpenSSL, patch, and `admin/build-cost` fixture tasks among them. The
+patch, and `admin/build-cost` fixture tasks among them. The
 full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
 scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
@@ -85,8 +85,7 @@ Each crate's integration test files are modules of one binary,
 dependencies again. A file keeps a `tests/NAME.rs` binary of its own when it
 is its crate's only one, or when it cannot share a process with the others:
 it installs a `#[global_allocator]` or a process-wide default, forks while no
-other test may run, or changes a library's global state, as rind-openssl's
-secure heap test does. An adapter's constant-time checks are `tests/it`'s
+other test may run, or changes a library's global state. An adapter's constant-time checks are `tests/it`'s
 `ctgrind` module, whose marks are no-ops outside valgrind; `admin/ctgrind`
 runs that module alone.
 
@@ -203,7 +202,7 @@ A PR that adds such a workaround adds its entry there and names the entry in the
 # Releases
 
 `just ci` runs `sh/semver.sh` over each published crate a PR changes ([STABILITY.md](STABILITY.md#checked-before-every-release)): a breaking change to `rind` needs `!` in the PR title, and an adapter's needs `!` with the adapter's name as the scope, as in `fix(rind-ring)!:`, or a move to its upstream's next breaking release.
-A PR with any `!` also sets the next version of every adapter it changes by hand (its next patch, or its upstream's next breaking release), rind-openssl included, even when the adapter only follows a rind rename; a version already newer than the adapter's latest release tag stands.
+A PR with any `!` also sets the next version of every adapter it changes by hand (its next patch, or its upstream's next breaking release), even when the adapter only follows a rind rename; a version already newer than the adapter's latest release tag stands.
 
 release-plz opens a release PR from `main`, and publishing happens only when that PR merges.
 release-plz manages crate versions, with the manual bumps described below.
@@ -212,7 +211,6 @@ Release-plz regenerates the notes from commit titles on every run, so a correcti
 Delete an entry once its release ships.
 It creates a GitHub Release for each tag it pushes, with its changelog entry as the body, and only rind's marked latest.
 If creating one fails, the release job stops there and alerts, leaving later crates and pyrind's PyPI upload undone. Rerun the failed `Release` run, which finishes them but skips the tag already pushed, then create that tag's Release by hand with `gh release create <tag> --verify-tag --latest=false --title <tag> --notes-file <its CHANGELOG.md entry>`, passing `--latest` for rind's.
-A `rind-openssl-v*` tag without its Release fails only the run's `Find an unattached rind-openssl release` job; once the Release exists, rerun that run's failed jobs, which attach its prebuilt libraries (`sh/openssl-unreleased.sh`).
 A rerun uses the workflow and scripts as of the release's commit, so when one of them caused the failure, land the fix, then run `gh workflow run release.yml --ref main -f before=<the release commit's parent>`. That run uploads whatever pyrind and pyrind-cryptography release PyPI lacks (`sh/pypi-unpublished.sh`) and publishes any crate the release left undone.
 The publish job hashes the `cargo package` archive and uses that digest to check the crates.io download immediately after Cargo succeeds. It attests the verified archives in the same job, including on a partial release. A missing attestation fails the job after release-plz has finished creating tags and GitHub Releases for its successful publishes.
 Rerunning the job cannot sign a crate an earlier attempt published, since release-plz skips that version and the publisher's digest stayed in that attempt's runner, so the rerun passes with it unsigned.
@@ -229,15 +227,14 @@ Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `
 
 Each published `rind-<consumer>` adapter's version begins with the breaking part of the upstream version it adapts (major.minor below 1.0, major from 1.0 on), so rind-rustls 0.23.x adapts rustls 0.23; the rest of the version is the adapter's own.
 `sh/adapter-versions.sh`, in `just ci`, fails when the two drift.
-rind-openssl, unpublished, declares OpenSSL 3 as its upstream, so the same check keeps its major at 3, the provider ABI its libraries load into: a `!` PR that changes it sets its next 3.x version by hand, which release-plz then releases as is.
 An adapter's API is its upstream's, so it changes only with upstream's; the PR that moves an adapter to upstream's next breaking release sets the adapter's version to match.
 release-plz cannot cap a bump: a breaking change it finds in an adapter, by cargo-semver-checks or a `!` commit that touches the adapter's files, makes its release PR propose the next breaking version, which that check then fails. `sh/semver.sh` catches the `!` in the PR that carries it.
 A change that restores upstream's API fixes a bug: set its patch version by hand, and the maintainer yanks the divergent releases if needed. Hold or revert any other breaking change.
 A version set by hand ahead of the published one is kept as is, and the next release PR publishes it.
 
 A `Cargo.lock` update that changes the production dependencies of `rind-python`
-or `rind-openssl` needs a stable version in the affected
-`Cargo.toml` ahead of its latest release. Keep an already pending version, and
+needs a stable version in its `Cargo.toml` ahead of its latest release. Keep
+an already pending version, and
 use the planned version from an open release PR when it proposes a larger bump.
 For a dependency fix alone with no release planned, set the next patch version.
 Run `cargo update --workspace` after editing versions. The merge queue checks
