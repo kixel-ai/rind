@@ -2186,8 +2186,9 @@ translated loop over `vpaes_encrypt` (`neon_cbc_encrypt_vale`). CBC
 decryption is proven on the crypto extension alone, whose schedule comes
 from `AesHwDecKey::new`: NEON's `vpaes_set_decrypt_key`,
 `vpaes_decrypt_key_to_bsaes`, `vpaes_decrypt`, and `bsaes_cbc_encrypt` have
-no proof yet. The constructor theorems assume `RunsAesAsm`, that the entry
-guard passes and the CPU checks find the crypto extension, or else NEON, and
+no proof yet. The encryption-key constructor theorems assume `RunsAesAsm`,
+that the entry guard passes and the CPU checks find the crypto extension, or
+else NEON, while `mode_dec_key_new` still assumes the crypto extension, and
 the CBC theorems require the buffer's byte length to fit in the target's
 32-bit address space.
 
