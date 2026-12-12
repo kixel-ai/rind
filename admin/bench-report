@@ -35,7 +35,8 @@ overview SVGs the README shows, and benchmarks/report.json, the same
 report as data for the site's benchmarks page, from benchmarks/data, the verified code in
 benchmarks/verified.toml, and the decision on each gap in
 benchmarks/gaps.toml, first importing each measured host of a collection
-given by `--from`. It fails on a gap over 10% without a
+given by `--from`, recording as its `main` the newest commit on origin/main
+its timed commit contains. It fails on a gap over 10% without a
 decision, or a decision that covers no gap the data measures. `--check` fails if they are out of
 date instead.
 
@@ -1883,6 +1884,7 @@ def load_verified(path=VERIFIED):
     return entries
 
 
+@functools.cache
 def _git_commit(rev):
     """Whether `rev` names a commit in this checkout."""
     return (
@@ -1895,13 +1897,23 @@ def _git_commit(rev):
     )
 
 
+def measured_since(since, host):
+    """Whether a host's results ran code from `since` on, judged by `main`,
+    the newest commit on main the timed one contains, which `render --from`
+    records: a refresh times a commit on its own branch, which leaves the
+    history once that branch is squash-merged and deleted, so judging by it
+    would make the marks depend on which branches a checkout still has."""
+    main = host.get("main", "")
+    if not _git_commit(main):
+        fail(f"{host.get('host', 'a host')}: main {main!r} is no commit this checkout has; fetch its full history")
+    return _is_ancestor(since, main)
+
+
 @functools.cache
-def measured_since(since, commit):
-    """Whether a result measured at `commit` ran code from `since` on: a
-    commit this checkout lacks did not."""
+def _is_ancestor(ancestor, commit):
     return (
         subprocess.run(
-            ["git", "-C", ROOT, "merge-base", "--is-ancestor", since, commit],
+            ["git", "-C", ROOT, "merge-base", "--is-ancestor", ancestor, commit],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         ).returncode
@@ -1929,7 +1941,7 @@ def proof_for(verified, library, row, host, any_os=False):
         if not all(cpuid.get(f.removeprefix("!")) == (0 if f.startswith("!") else 1) for f in e.get("cpu", [])):
             continue
         # A result measured before the code the proof covers ran other code.
-        if "since" in e and not measured_since(e["since"], host.get("commit", "")):
+        if "since" in e and not measured_since(e["since"], host):
             continue
         # A proof audited at one revision says nothing of another a host times.
         versions = host.get("libraries", {}).get(library, {}).values()
@@ -3227,11 +3239,29 @@ def import_hosts(directory):
             continue
         if "match" in host:
             fail(f"{path} times only the rows matching {host['match']!r}, so it cannot replace the host's data")
-        measured.append((name, path))
+        measured.append((name, with_main(host)))
     # Only once every host passes, so a refused collection changes nothing.
     os.makedirs(DATA_DIR, exist_ok=True)
-    for name, path in measured:
-        shutil.copy(path, os.path.join(DATA_DIR, f"{name}.json"))
+    for name, host in measured:
+        with open(os.path.join(DATA_DIR, f"{name}.json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump(host, f, indent=1)
+            f.write("\n")
+
+
+def with_main(host):
+    """A host's results with `main` after `commit`: the newest commit on
+    origin/main the timed commit contains, which `measured_since` judges by."""
+    try:
+        main = output(["git", "-C", ROOT, "merge-base", host["commit"], "origin/main"])
+    except subprocess.CalledProcessError as e:
+        fail(f"{host['host']}: no merge base of {host['commit']} and origin/main: {e.stderr.strip()}")
+    out = {}
+    for key, value in host.items():
+        if key != "main":
+            out[key] = value
+        if key == "commit":
+            out["main"] = main
+    return out
 
 
 def render(args):

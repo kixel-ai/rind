@@ -54,9 +54,9 @@
 #               build holds the bytes the proof is of. For rind's x86_64
 #               rows it checks the Linux routines against the Apple build,
 #               including their relocations and the constants they read.
-#   since       optional: the commit the proven code first ran at; a result
-#               measured at a commit that does not descend from it, or one
-#               this checkout lacks, gets no ✓
+#   since       optional: the commit on main the proven code first ran at; a
+#               result whose `main`, the newest commit on main its timed
+#               commit contains, does not descend from it gets no ✓
 #   proof       whose proof, of which routines, and any restriction
 #   revision    optional: the library revision the proof was audited at, as
 #               benchmarks/data records it, such as a git SHA's prefix;
