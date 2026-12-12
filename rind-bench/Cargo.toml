@@ -15,8 +15,6 @@ argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 aws-lc-rs = { version = "1.19", features = ["non-fips"], default-features = false }
 # For XChaCha20-Poly1305, which aws-lc-rs does not expose.
 aws-lc-sys = { version = "0.47", default-features = false }
-# rind's fork: UPSTREAM.md's Forks, "blind-rsa-signatures".
-blind-rsa-signatures = { path = "../thirdparty/blind-rsa-signatures" }
 chacha20poly1305 = "0.11"
 ed25519-dalek = { version = "3", features = ["alloc", "pkcs8", "rand_core"] }
 fips205 = "0.5"
@@ -44,7 +42,7 @@ md5 = { package = "md-5", version = "0.11" }
 ml-dsa = "0.1"
 ml-kem = { version = "0.3", features = ["getrandom"] }
 p256 = { version = "0.14", features = ["ecdh", "getrandom"] }
-p384 = { version = "0.14", features = ["ecdh", "getrandom", "oprf"] }
+p384 = { version = "0.14", features = ["ecdh", "getrandom"] }
 p521 = { version = "0.14", features = ["ecdh", "getrandom"] }
 proptest = "1.5.0"
 ring = "0.17"
@@ -58,13 +56,9 @@ sha1 = "0.11"
 sha2 = "0.11"
 sha3 = "0.12"
 slh-dsa = "=0.2.0-rc.5"
-spake2plus = "0.1"
 # The benchmark harness tracks the runner's swole pin in flake.lock so the
 # harness and runner move together.
 swole = { git = "https://github.com/kixel-ai/swole", rev = "80e06eb967c0a7833a9a289ebac687eb301f1b91" }
-# The release on RustCrypto's current curves; 0.5 is on the previous ones.
-voprf = { version = "=0.6.0-pre.2", default-features = false, features = ["ristretto255-ciphersuite"] }
-vrf-rfc9381 = { version = "0.0.7", features = ["edwards25519", "p256"] }
 # Pin pyca/verified-garbage to the revision in admin/import-vg so benchmarks
 # compare against the same source revision as rind's imported assembly.
 # `cpu-features-env` lets weekly benchmarks apply each tier's CPU feature
@@ -200,24 +194,4 @@ harness = false
 
 [[bench]]
 name = "hpke"
-harness = false
-
-[[bench]]
-name = "vrf"
-harness = false
-
-[[bench]]
-name = "blind_rsa"
-harness = false
-
-[[bench]]
-name = "frost"
-harness = false
-
-[[bench]]
-name = "oprf"
-harness = false
-
-[[bench]]
-name = "spake2plus"
 harness = false

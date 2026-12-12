@@ -123,21 +123,6 @@ fn rsa_oaep() {
 }
 
 #[test]
-fn blind_rsa() {
-    use rind::blind_rsa::*;
-    let key = KeyPair::from_pkcs8(
-        &RSABSSA_SHA384_PSS_RANDOMIZED,
-        include_bytes!("../src/high/rsa/rsa8192.pkcs8.der"),
-    )
-    .unwrap();
-    // The client's blinding holds the blind's inverse and the message's
-    // random prefix.
-    let (_, blinding) = key.public_key().blind(b"message").unwrap();
-    check_zeroed_on_drop(Box::pin(blinding));
-    check_zeroed_on_drop(Box::pin(key));
-}
-
-#[test]
 fn ecdsa() {
     use rind::ecdsa::{KeyPair, sign};
     for (algorithm, pkcs8) in [
@@ -294,82 +279,6 @@ fn ecdh() {
 }
 
 #[test]
-fn oprf() {
-    use rind::oprf::*;
-    for suite in [
-        &RISTRETTO255_SHA512,
-        &P256_SHA256,
-        &P384_SHA384,
-        &P521_SHA512,
-    ] {
-        let key = ServerKey::generate(suite).unwrap();
-        let (blind, _) = Blind::new(suite, b"input").unwrap();
-        check_zeroed_on_drop(Box::pin(key.evaluate(b"input").unwrap()));
-        check_zeroed_on_drop(Box::pin(key.to_scalar()));
-        check_zeroed_on_drop(Box::pin(blind));
-        check_zeroed_on_drop(Box::pin(key));
-
-        let key = voprf::ServerKey::generate(suite).unwrap();
-        let (blind, _) = voprf::Blind::new(suite, b"input").unwrap();
-        check_zeroed_on_drop(Box::pin(key.to_scalar()));
-        check_zeroed_on_drop(Box::pin(blind));
-        check_zeroed_on_drop(Box::pin(key));
-    }
-}
-
-#[test]
-fn opaque() {
-    use rind::opaque::*;
-    // Each suite with its record's length.
-    for (suite, record_len) in [
-        (&RISTRETTO255_SHA512_ARGON2ID, 192),
-        (&P256_SHA256_ARGON2ID, 129),
-    ] {
-        let setup = ServerSetup::generate(suite).unwrap();
-        check_zeroed_on_drop(Box::pin(setup.to_bytes()));
-        let (registration, _) = ClientRegistration::start(suite, b"password").unwrap();
-        check_zeroed_on_drop(Box::pin(registration));
-        // A record whose client key is the server's, so no Argon2id runs.
-        let mut record = setup.public_key().to_vec();
-        record.resize(record_len, 0xa5);
-        let record = RegistrationRecord::new(suite, &record).unwrap();
-        let (client, ke1) = ClientLogin::start(suite, b"password").unwrap();
-        let credential = Credential {
-            identifier: b"user",
-            record: Some(&record),
-        };
-        let (server, _) = setup.login(&ke1, &credential, &Session::default()).unwrap();
-        check_zeroed_on_drop(Box::pin(client));
-        check_zeroed_on_drop(Box::pin(server));
-        check_zeroed_on_drop(Box::pin(record));
-        check_zeroed_on_drop(Box::pin(setup));
-    }
-}
-
-#[test]
-fn frost() {
-    use rind::frost::*;
-    for suite in [&ED25519_SHA512, &RISTRETTO255_SHA512, &P256_SHA256] {
-        let (mut shares, _) = deal(suite, 2, 3).unwrap();
-        let share = shares.pop().unwrap();
-        let (nonces, _) = SigningNonces::commit(&share).unwrap();
-        check_zeroed_on_drop(Box::pin(share.to_scalar()));
-        check_zeroed_on_drop(Box::pin(nonces));
-        check_zeroed_on_drop(Box::pin(share));
-    }
-}
-
-#[test]
-fn vrf() {
-    use rind::vrf::*;
-    for algorithm in [&ECVRF_EDWARDS25519_SHA512_TAI, &ECVRF_P256_SHA256_TAI] {
-        let key = KeyPair::generate(algorithm).unwrap();
-        check_zeroed_on_drop(Box::pin(key.to_seed()));
-        check_zeroed_on_drop(Box::pin(key));
-    }
-}
-
-#[test]
 fn mlkem() {
     use rind::kem::*;
     fn check<A: Algorithm>() {
@@ -496,68 +405,6 @@ fn hmac() {
         check_zeroed_on_drop(Box::pin(ctx));
         check_zeroed_on_drop(Box::pin(key));
     }
-}
-
-#[test]
-fn spake2plus() {
-    use rind::spake2plus::*;
-
-    let w0 = [0xff; 32];
-    let w1 = [0xee; 32];
-    check_zeroed_on_drop(Box::pin(ProverSecrets::new(&w0, &w1).unwrap()));
-    check_zeroed_on_drop(Box::pin(VerifierRecord::from_w1(&w0, &w1).unwrap()));
-
-    let (share_p, prover) = ProverSecrets::new(&w0, &w1)
-        .unwrap()
-        .start(
-            &RFC9383,
-            &Session {
-                context: b"context",
-                id_prover: b"prover",
-                id_verifier: b"verifier",
-            },
-        )
-        .unwrap();
-    let (_, _, verifier) = VerifierRecord::from_w1(&w0, &w1)
-        .unwrap()
-        .start(
-            &RFC9383,
-            &Session {
-                context: b"context",
-                id_prover: b"prover",
-                id_verifier: b"verifier",
-            },
-            &share_p,
-        )
-        .unwrap();
-    check_zeroed_on_drop(Box::pin(prover));
-    check_zeroed_on_drop(Box::pin(verifier));
-
-    let (share_p, prover) = ProverSecrets::new(&w0, &w1)
-        .unwrap()
-        .start(
-            &RFC9383,
-            &Session {
-                context: b"context",
-                id_prover: b"prover",
-                id_verifier: b"verifier",
-            },
-        )
-        .unwrap();
-    let (share_v, confirm_v, _) = VerifierRecord::from_w1(&w0, &w1)
-        .unwrap()
-        .start(
-            &RFC9383,
-            &Session {
-                context: b"context",
-                id_prover: b"prover",
-                id_verifier: b"verifier",
-            },
-            &share_p,
-        )
-        .unwrap();
-    let (_, key) = prover.finish(&share_v, &confirm_v).unwrap();
-    check_zeroed_on_drop(Box::pin(key));
 }
 
 #[test]

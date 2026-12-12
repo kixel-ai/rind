@@ -309,31 +309,6 @@ SECTIONS = [
             "hpke-x25519-aes128-gcm-open/{lib}/1350B",
         ],
     ),
-    (
-        "Blind RSA",
-        [
-            "blind-rsa2048-blind/{lib}",
-            "blind-rsa2048-sign/{lib}",
-            "blind-rsa2048-finalize/{lib}",
-            "blind-rsa2048-verify/{lib}",
-        ],
-    ),
-    (
-        "OPRF",
-        [
-            f"{mode}-{group}-{step}/{{lib}}"
-            for mode, group in [("oprf", "ristretto255"), ("voprf", "p384")]
-            for step in ["blind", "evaluate", "finalize"]
-        ],
-    ),
-    (
-        "VRF",
-        [f"vrf-{curve}-{step}/{{lib}}" for curve in ["edwards25519", "p256"] for step in ["prove", "verify"]],
-    ),
-    (
-        "SPAKE2+",
-        [f"spake2plus-p256-{side}-{step}/{{lib}}" for step in ["start", "finish"] for side in ["prover", "verifier"]],
-    ),
     ("Argon2id", ["argon2id-16MiB-t1-p1/{lib}", "argon2id-64MiB-t3-p4/{lib}"]),
     (
         "SLH-DSA",
@@ -409,12 +384,8 @@ CRATES = {
         "x-wing",
         "ed25519-dalek",
         "x25519-dalek",
-        # Protocols, each on RustCrypto's primitives.
+        # HPKE, on RustCrypto's primitives.
         "hpke",
-        "blind-rsa-signatures",
-        "voprf",
-        "vrf-rfc9381",
-        "spake2plus",
         "argon2",
         "slh-dsa",
     ],
@@ -1021,14 +992,9 @@ def os_name():
 def bench_versions(lock):
     """Each package's version that rind-bench builds, from a Cargo.lock's
     text, with the commit of one from git, such as verified-garbage, whose
-    version never changes, and the directory of a fork rind vendors, such as
-    blind-rsa-signatures, whose crates.io release differs: the one rind-bench
-    names, or every one it reaches. A workspace crate's entry also lists its
-    dev-dependencies, so the walk passes through none but rind-bench."""
-    forks = {}
-    for path in tomllib.loads(open(os.path.join(ROOT, "Cargo.toml")).read())["workspace"].get("exclude", []):
-        with open(os.path.join(ROOT, path, "Cargo.toml"), "rb") as f:
-            forks[tomllib.load(f)["package"]["name"]] = path
+    version never changes: the one rind-bench names, or every one it reaches.
+    A workspace crate's entry also lists its dev-dependencies, so the walk
+    passes through none but rind-bench."""
     packages = tomllib.loads(lock)["package"]
     by_name = {}
     for p in packages:
@@ -1045,8 +1011,6 @@ def bench_versions(lock):
         commit = re.search(r"^git\+[^#]*#([0-9a-f]+)$", p.get("source", ""))
         if commit:
             return f"{p['version']} ({commit[1][:8]})"
-        if "source" not in p and p["name"] in forks:
-            return f"{p['version']} (rind's fork in `{forks[p['name']]}`)"
         return p["version"]
 
     (bench,) = by_name["rind-bench"]
@@ -1535,24 +1499,6 @@ NAMES = {
     "hpke-x25519-setup-recipient": "HPKE X25519 recipient setup",
     "hpke-x25519-aes128-gcm-seal": "HPKE AES-128-GCM seal",
     "hpke-x25519-aes128-gcm-open": "HPKE AES-128-GCM open",
-    "blind-rsa2048-blind": "Blind RSA-2048 blind",
-    "blind-rsa2048-sign": "Blind RSA-2048 sign",
-    "blind-rsa2048-finalize": "Blind RSA-2048 finalize",
-    "blind-rsa2048-verify": "Blind RSA-2048 verify",
-    "oprf-ristretto255-blind": "OPRF ristretto255 blind",
-    "oprf-ristretto255-evaluate": "OPRF ristretto255 evaluate",
-    "oprf-ristretto255-finalize": "OPRF ristretto255 finalize",
-    "voprf-p384-blind": "VOPRF P-384 blind",
-    "voprf-p384-evaluate": "VOPRF P-384 evaluate",
-    "voprf-p384-finalize": "VOPRF P-384 finalize",
-    "vrf-edwards25519-prove": "ECVRF edwards25519 prove",
-    "vrf-edwards25519-verify": "ECVRF edwards25519 verify",
-    "vrf-p256-prove": "ECVRF P-256 prove",
-    "vrf-p256-verify": "ECVRF P-256 verify",
-    "spake2plus-p256-prover-start": "SPAKE2+ P-256 prover share",
-    "spake2plus-p256-verifier-start": "SPAKE2+ P-256 verifier share and confirmation",
-    "spake2plus-p256-prover-finish": "SPAKE2+ P-256 prover confirmation and key",
-    "spake2plus-p256-verifier-finish": "SPAKE2+ P-256 verifier key",
     "argon2id-16MiB-t1-p1": "Argon2id 16 MiB t=1 p=1",
     "argon2id-64MiB-t3-p4": "Argon2id 64 MiB t=3 p=4",
     **{
@@ -1609,10 +1555,6 @@ ALGORITHMS = [
     ("X-Wing", r"xwing-"),
     ("ML-DSA", r"mldsa\d+-"),
     ("HPKE", r"hpke-"),
-    ("Blind RSA", r"blind-rsa\d+-"),
-    ("OPRF", r"v?oprf-"),
-    ("VRF", r"vrf-"),
-    ("SPAKE2+", r"spake2plus-"),
     ("Argon2id", r"argon2id-"),
     ("SLH-DSA", r"slhdsa-"),
 ]
@@ -1679,8 +1621,7 @@ TIERS = [
 ]
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
-# for Argon2id, SLH-DSA, the protocols, and X-Wing, which neither of the
-# others offers.
+# for Argon2id, SLH-DSA, and X-Wing, which neither of the others offers.
 BASELINES = ["aws-lc-rs", "ring", "rustcrypto"]
 
 # Libraries the weekly bench also times, which the tier tables rank rind
@@ -1721,10 +1662,6 @@ TIER_ROWS = [
     ("rind-rustls handshakes", r"rustls-(full|resumed)-"),
     ("rind-rustls 1 MB transfer", r"rustls-bulk/"),
     ("rind-rustls small records", r"rustls-records/"),
-    ("Blind RSA", r"blind-rsa\d+-"),
-    ("OPRF, VOPRF", r"v?oprf-"),
-    ("ECVRF", r"vrf-"),
-    ("SPAKE2+", r"spake2plus-"),
     ("Argon2id", r"argon2id-"),
     ("SLH-DSA", r"slhdsa-"),
 ]
@@ -1732,7 +1669,6 @@ TIER_ROWS = [
 # The weekly benchmarks no CPU-tier row ranks, and why. Every other
 # benchmark must match a row, so a new one cannot go unwatched.
 UNRANKED = [
-    (r"frost-", "FROST has no comparison library in the benchmark"),
     (r"rsa\d+-key-generation", "RSA key generation: its time varies too much from run to run to rank"),
     (
         r"rsa\d+-load-(spki|pkcs8)/",
@@ -3130,8 +3066,8 @@ def report(hosts, tiers, verified, gaps):
             "such build, and verified-garbage runs its assembly there, so both sit that tier out.",
             "",
             "The table gives rind's time over the fastest of aws-lc-rs, ring, and verified-garbage for each "
-            "benchmark. Ring sits out tiers that deny a feature, since it can't be denied one. Argon2id, "
-            "SLH-DSA, and the protocols, which neither aws-lc-rs nor ring offers, are timed against RustCrypto "
+            "benchmark. Ring sits out tiers that deny a feature, since it can't be denied one. Argon2id and "
+            "SLH-DSA, which neither aws-lc-rs nor ring offers, are timed against RustCrypto "
             "instead, on the x86_64, aarch64, and armv7 columns alone, since RustCrypto's CPU detection can't be "
             "denied a feature. Known gaps "
             "compares a tier against aws-lc-rs, ring, and RustCrypto. A benchmark where only verified-garbage beats "

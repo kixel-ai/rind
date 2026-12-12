@@ -36,12 +36,6 @@ the revision `admin/sync-vectors` pins. `hpke-pq/test-vectors.json` holds
 one per line, from its repository at the revision `admin/sync-vectors` pins.
 They are IETF contributions, under [BCP 78].
 
-`rfc9380/` holds [RFC 9380]'s hash-to-curve vectors, its Appendix J and K,
-from the CFRG draft's `poc/vectors` at the revision `admin/sync-vectors`
-pins: the `expand_message_xmd` files and the P-256, P-384, and P-521
-`_RO_` suites, named without the colons Windows cannot check out. They are
-IETF contributions too.
-
 `rfc9909/` holds [RFC 9909]'s appendix C examples, an SLH-DSA-SHA2-128s
 public key, private key, and self-signed certificate, decoded from the RFC's
 PEM to DER by hand, since no repository publishes them. They too are IETF
@@ -52,22 +46,6 @@ contributions, under [BCP 78].
 CFRG draft's repository holds stale ones. They are IETF contributions, under
 [BCP 78].
 
-`rfc9497/allVectors.json` holds [RFC 9497]'s OPRF vectors, its Appendix A,
-from the CFRG draft's `poc/vectors` at the revision `admin/sync-vectors`
-pins: the OPRF and VOPRF modes of the ristretto255, P-256, P-384, and P-521
-suites, without decaf448 and the POPRF mode, which rind does not offer.
-They are IETF contributions, under [BCP 78].
-
-`rfc9591/` holds [RFC 9591]'s FROST vectors, its Appendix E, from the CFRG
-draft's `poc` at the revision `admin/sync-vectors` pins: the Ed25519,
-ristretto255, and P-256 suites, without Ed448 and secp256k1, which rind does
-not offer. They are IETF contributions, under [BCP 78].
-
-`rfc9807/vectors.json` holds [RFC 9807]'s OPAQUE vectors, its Appendix C,
-from the CFRG draft's `poc/vectors` at the revision `admin/sync-vectors`
-pins: the ristretto255 and P-256 configurations, real and fake, without
-curve25519's, which rind does not offer. They are IETF contributions, under
-[BCP 78].
 
 [aws-lc]: https://github.com/aws/aws-lc
 [Wycheproof]: https://github.com/C2SP/wycheproof
@@ -76,13 +54,9 @@ curve25519's, which rind does not offer. They are IETF contributions, under
 [CCTV]: https://github.com/C2SP/CCTV
 [BoringSSL]: https://boringssl.googlesource.com/boringssl
 [RFC 9180]: https://www.rfc-editor.org/rfc/rfc9180.html
-[RFC 9380]: https://www.rfc-editor.org/rfc/rfc9380.html
 [RFC 9909]: https://www.rfc-editor.org/rfc/rfc9909.html
 [hpkewg/hpke]: https://github.com/hpkewg/hpke
 [RFC 9474]: https://www.rfc-editor.org/rfc/rfc9474.html
-[RFC 9497]: https://www.rfc-editor.org/rfc/rfc9497.html
-[RFC 9591]: https://www.rfc-editor.org/rfc/rfc9591.html
-[RFC 9807]: https://www.rfc-editor.org/rfc/rfc9807.html
 [blind-rsa-signatures]: https://github.com/jedisct1/rust-blind-rsa-signatures
 [draft-connolly-cfrg-xwing-kem]: https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/
 [draft-ietf-hpke-pq]: https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/

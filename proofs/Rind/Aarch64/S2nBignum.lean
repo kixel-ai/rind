@@ -104,32 +104,6 @@ theorem bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
       wordsNat r.val = wordsNat x.val % n25519 ⦄ :=
   bignum_mod_n25519_spec_generated z x
 
-/-- `BIGNUM_ADD_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p25519.ml#L118 -/
-@[step]
-theorem bignum_add_p25519_spec (z x y : Std.Array U64 4#usize) :
-    low.aarch64.bignum_add_p25519.bignum_add_p25519 z x y ⦃ r =>
-      wordsNat x.val < p25519 → wordsNat y.val < p25519 →
-      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p25519 ⦄ :=
-  WP.spec_mono (bignum_add_p25519_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
-
-/-- `BIGNUM_SUB_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sub_p25519.ml#L109 -/
-@[step]
-theorem bignum_sub_p25519_spec (z x y : Std.Array U64 4#usize) :
-    low.aarch64.bignum_sub_p25519.bignum_sub_p25519 z x y ⦃ r =>
-      wordsNat x.val < p25519 → wordsNat y.val < p25519 →
-      (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % p25519 ⦄ :=
-  WP.spec_mono (bignum_sub_p25519_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
-
-/-- `BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sqr_p25519_alt.ml#L257 -/
-@[step]
-theorem bignum_sqr_p25519_spec (z x : Std.Array U64 4#usize) :
-    low.aarch64.bignum_sqr_p25519.bignum_sqr_p25519 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ :=
-  bignum_sqr_p25519_spec_generated z x
-
 /-- `BIGNUM_ADD_P521_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p521.ml#L157 -/
 @[step]
@@ -664,17 +638,6 @@ theorem bignum_modsub_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.le
       r.length = z.length ∧
         (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄ :=
   bignum_modsub_unchecked_spec_generated z x y m hx hy hm ha hb
-
-/-- `bignum_modsub_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
-@[step]
-theorem bignum_modsub_spec (z x y m : Slice U64) (hx : x.length = z.length)
-    (hy : y.length = z.length) (hm : m.length = z.length)
-    (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
-    low.aarch64.bignum_modsub.bignum_modsub z x y m ⦃ r =>
-      r.length = z.length ∧
-        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄ := by
-  unfold low.aarch64.bignum_modsub.bignum_modsub
-  step*
 
 /-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1248 bytes,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459 -/

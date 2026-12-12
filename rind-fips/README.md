@@ -77,7 +77,7 @@ These are in `rind` but not here, since FIPS 140-3 does not approve them:
 - X25519, ChaCha20-Poly1305, XChaCha20-Poly1305, and ChaCha20
 - MD5 and SHA-1 hashing; SHA-1 remains for HMAC, HKDF, PBKDF2, and
   verifying legacy signatures
-- HPKE, RSA-OAEP, RSA blind signatures, and ECVRF
+- HPKE and RSA-OAEP
 - RSA-PSS with a salt of another length than the hash's (`rsa::PssSaltLength`),
   or verification of any salt length (`rsa::verify::PSS_*_ANY_SALT`)
 - AES-GCM sealing with a caller's nonce (`aead::Key` and `aead::gcm::Key`

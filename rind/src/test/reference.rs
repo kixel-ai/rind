@@ -10,8 +10,8 @@
 //! RustCrypto's `sha2`. It is slow, not constant time, and refuses nothing but what the
 //! standards refuse.
 //!
-//! `rind`'s unit tests, `tests/crosschecks_curves.rs`, and the fuzz targets
-//! include this file, so it names nothing in any of them.
+//! `tests/crosschecks_curves.rs` and the fuzz targets include this file, so
+//! it names nothing in either.
 
 #![allow(dead_code, reason = "each crate that includes it uses part of it")]
 
@@ -74,11 +74,6 @@ impl Field {
         self.mul(x, &self.inv(y))
     }
 
-    fn is_square(&self, x: &BigUint) -> bool {
-        let legendre = self.pow(x, &((&self.p - 1u32) >> 1));
-        legendre <= BigUint::from(1u32)
-    }
-
     /// A square root of `x`, for `p` = 3 mod 4, if it has one.
     fn sqrt_3_mod_4(&self, x: &BigUint) -> Option<BigUint> {
         let root = self.pow(x, &((&self.p + 1u32) >> 2));
@@ -94,8 +89,7 @@ pub(crate) type Point = Option<(BigUint, BigUint)>;
 type Jacobian = (BigUint, BigUint, BigUint);
 
 /// A NIST prime curve, y^2 = x^3 - 3x + b, with its base point's prime order
-/// `n`, cofactor 1, and its RFC 9380 suite: the SSWU map's `z` and the hash
-/// that `expand_message_xmd` runs.
+/// `n` and cofactor 1.
 pub(crate) struct Weierstrass {
     pub(crate) field: Field,
     pub(crate) b: BigUint,
@@ -103,26 +97,13 @@ pub(crate) struct Weierstrass {
     pub(crate) g: (BigUint, BigUint),
     /// The length of an encoded field element or scalar.
     pub(crate) len: usize,
-    /// RFC 9380's `L`, the bytes hashed to each field element or scalar.
-    pub(crate) l: usize,
-    z: BigUint,
-    hash: fn(&[u8]) -> Vec<u8>,
-    hash_block: usize,
-}
-
-fn sha256(data: &[u8]) -> Vec<u8> {
-    sha2::Sha256::digest(data).to_vec()
-}
-
-fn sha384(data: &[u8]) -> Vec<u8> {
-    sha2::Sha384::digest(data).to_vec()
 }
 
 fn sha512(data: &[u8]) -> Vec<u8> {
     sha2::Sha512::digest(data).to_vec()
 }
 
-/// SEC 2's secp256r1, with RFC 9380's P256_XMD:SHA-256_SSWU_RO_.
+/// SEC 2's secp256r1.
 pub(crate) fn p256() -> Weierstrass {
     let p = hex("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff");
     Weierstrass {
@@ -133,15 +114,11 @@ pub(crate) fn p256() -> Weierstrass {
             hex("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5"),
         ),
         len: 32,
-        l: 48,
-        z: &p - 10u32,
-        hash: sha256,
-        hash_block: 64,
         field: Field { p },
     }
 }
 
-/// SEC 2's secp384r1, with RFC 9380's P384_XMD:SHA-384_SSWU_RO_.
+/// SEC 2's secp384r1.
 pub(crate) fn p384() -> Weierstrass {
     let p = hex(
         "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff",
@@ -162,15 +139,11 @@ pub(crate) fn p384() -> Weierstrass {
             ),
         ),
         len: 48,
-        l: 72,
-        z: &p - 12u32,
-        hash: sha384,
-        hash_block: 128,
         field: Field { p },
     }
 }
 
-/// SEC 2's secp521r1, with RFC 9380's P521_XMD:SHA-512_SSWU_RO_.
+/// SEC 2's secp521r1.
 pub(crate) fn p521() -> Weierstrass {
     let p = (BigUint::from(1u32) << 521u32) - 1u32;
     Weierstrass {
@@ -189,10 +162,6 @@ pub(crate) fn p521() -> Weierstrass {
             ),
         ),
         len: 66,
-        l: 98,
-        z: &p - 4u32,
-        hash: sha512,
-        hash_block: 128,
         field: Field { p },
     }
 }
@@ -417,113 +386,9 @@ impl Weierstrass {
         let point = self.add(&self.mul(&u1, &self.base()), &self.mul(&u2, &Some(q)));
         point.is_some_and(|(x, _)| x % &self.n == r)
     }
-
-    /// RFC 9380's `expand_message_xmd` over this suite's hash, or `None`
-    /// where it refuses the lengths, or for an empty DST.
-    pub(crate) fn expand_message_xmd(&self, msg: &[u8], dst: &[u8], len: usize) -> Option<Vec<u8>> {
-        if dst.is_empty() {
-            return None;
-        }
-        let oversize;
-        let dst = match dst.len() > 255 {
-            true => {
-                oversize = (self.hash)(&[b"H2C-OVERSIZE-DST-", dst].concat());
-                &oversize[..]
-            }
-            false => dst,
-        };
-        let b_len = (self.hash)(b"").len();
-        let ell = len.div_ceil(b_len);
-        if ell > 255 || len > 65535 {
-            return None;
-        }
-        let dst_prime = [dst, &[dst.len() as u8]].concat();
-        let msg_prime = [
-            &vec![0u8; self.hash_block][..],
-            msg,
-            &(len as u16).to_be_bytes(),
-            &[0],
-            &dst_prime,
-        ]
-        .concat();
-        let b0 = (self.hash)(&msg_prime);
-        let mut b = (self.hash)(&[&b0[..], &[1], &dst_prime].concat());
-        let mut out = b.clone();
-        for i in 2..=ell {
-            let xored: Vec<u8> = b0.iter().zip(&b).map(|(x, y)| x ^ y).collect();
-            b = (self.hash)(&[&xored[..], &[i as u8], &dst_prime].concat());
-            out.extend(&b);
-        }
-        out.truncate(len);
-        Some(out)
-    }
-
-    /// RFC 9380's `hash_to_field`: `count` elements modulo `modulus`.
-    fn hash_to_field(
-        &self,
-        msg: &[u8],
-        dst: &[u8],
-        count: usize,
-        modulus: &BigUint,
-    ) -> Option<Vec<BigUint>> {
-        let uniform = self.expand_message_xmd(msg, dst, count * self.l)?;
-        Some(
-            uniform
-                .chunks(self.l)
-                .map(|chunk| BigUint::from_bytes_be(chunk) % modulus)
-                .collect(),
-        )
-    }
-
-    /// RFC 9380 section 6.6.2's simplified SWU map, as its straight-line
-    /// description writes it.
-    fn map_to_curve(&self, u: &BigUint) -> (BigUint, BigUint) {
-        let f = &self.field;
-        let a = self.a();
-        let zu2 = f.mul(&self.z, &f.mul(u, u));
-        let tv1 = f.inv(&f.add(&f.mul(&zu2, &zu2), &zu2));
-        let x1 = match tv1 == BigUint::ZERO {
-            true => f.div(&self.b, &f.mul(&self.z, &a)),
-            false => f.mul(
-                &f.div(&f.neg(&self.b), &a),
-                &f.add(&BigUint::from(1u32), &tv1),
-            ),
-        };
-        let gx1 = self.rhs(&x1);
-        let (x, y) = match f.is_square(&gx1) {
-            true => (x1, f.sqrt_3_mod_4(&gx1).unwrap()),
-            false => {
-                let x2 = f.mul(&zu2, &x1);
-                let y2 = f.sqrt_3_mod_4(&self.rhs(&x2)).unwrap();
-                (x2, y2)
-            }
-        };
-        match u.bit(0) == y.bit(0) {
-            true => (x, y),
-            false => (x, f.neg(&y)),
-        }
-    }
-
-    /// RFC 9380's `hash_to_curve`, encoded uncompressed, or `None` where
-    /// `expand_message_xmd` refuses or the two mapped points cancel.
-    pub(crate) fn hash_to_curve(&self, msg: &[u8], dst: &[u8]) -> Option<Vec<u8>> {
-        let u = self.hash_to_field(msg, dst, 2, &self.field.p)?;
-        let point = self.add(
-            &Some(self.map_to_curve(&u[0])),
-            &Some(self.map_to_curve(&u[1])),
-        );
-        point.is_some().then(|| self.encode(&point))
-    }
-
-    /// RFC 9497's `HashToScalar`: `hash_to_field` modulo `n`, big-endian.
-    pub(crate) fn hash_to_scalar(&self, msg: &[u8], dst: &[u8]) -> Option<Vec<u8>> {
-        let scalar = self.hash_to_field(msg, dst, 1, &self.n)?;
-        Some(be_bytes(&scalar[0], self.len))
-    }
 }
 
-/// edwards25519, -x^2 + y^2 = 1 + d x^2 y^2 over 2^255 - 19, from RFC 8032,
-/// and ristretto255 over it, from RFC 9496.
+/// edwards25519, -x^2 + y^2 = 1 + d x^2 y^2 over 2^255 - 19, from RFC 8032.
 pub(crate) struct Edwards {
     pub(crate) field: Field,
     d: BigUint,
@@ -642,173 +507,5 @@ impl Edwards {
             x = f.neg(&x);
         }
         Some((x, y))
-    }
-
-    fn is_negative(x: &BigUint) -> bool {
-        x.bit(0)
-    }
-
-    fn abs(&self, x: &BigUint) -> BigUint {
-        match Self::is_negative(x) {
-            true => self.field.neg(x),
-            false => x.clone(),
-        }
-    }
-
-    /// RFC 9496 section 4.2's `SQRT_RATIO_M1`.
-    fn sqrt_ratio_m1(&self, u: &BigUint, v: &BigUint) -> (bool, BigUint) {
-        let f = &self.field;
-        let v3 = f.mul(&f.mul(v, v), v);
-        let v7 = f.mul(&f.mul(&v3, &v3), v);
-        let r = f.mul(
-            &f.mul(u, &v3),
-            &f.pow(&f.mul(u, &v7), &((&f.p - 5u32) >> 3)),
-        );
-        let check = f.mul(v, &f.mul(&r, &r));
-        let u_neg = f.neg(u);
-        let correct_sign = check == f.reduce(u);
-        let flipped_sign = check == u_neg;
-        let flipped_sign_i = check == f.mul(&u_neg, &self.sqrt_m1);
-        let r = match flipped_sign || flipped_sign_i {
-            true => f.mul(&self.sqrt_m1, &r),
-            false => r,
-        };
-        (correct_sign || flipped_sign, self.abs(&r))
-    }
-
-    /// RFC 9496's `ONE_MINUS_D_SQ`, `D_MINUS_ONE_SQ`, `SQRT_AD_MINUS_ONE`,
-    /// and `INVSQRT_A_MINUS_D`. The two roots are the RFC's, which pick a
-    /// sign no definition gives, so each is checked against its square.
-    fn ristretto_constants(&self) -> [BigUint; 4] {
-        let f = &self.field;
-        let one = BigUint::from(1u32);
-        let sqrt_ad_minus_one =
-            dec("25063068953384623474111414158702152701244531502492656460079210482610430750235");
-        let invsqrt_a_minus_d =
-            dec("54469307008909316920995813868745141605393597292927456921205312896311721017578");
-        let minus_one = f.neg(&one);
-        assert_eq!(
-            f.mul(&sqrt_ad_minus_one, &sqrt_ad_minus_one),
-            f.sub(&f.mul(&minus_one, &self.d), &one)
-        );
-        assert_eq!(
-            f.mul(
-                &f.mul(&invsqrt_a_minus_d, &invsqrt_a_minus_d),
-                &f.sub(&minus_one, &self.d)
-            ),
-            one
-        );
-        [
-            f.sub(&one, &f.mul(&self.d, &self.d)),
-            f.mul(&f.sub(&self.d, &one), &f.sub(&self.d, &one)),
-            sqrt_ad_minus_one,
-            invsqrt_a_minus_d,
-        ]
-    }
-
-    /// RFC 9496 section 4.3.1's decoding, to an affine representative.
-    pub(crate) fn ristretto_decode(&self, bytes: &[u8; 32]) -> Option<EdPoint> {
-        let f = &self.field;
-        let s = BigUint::from_bytes_le(bytes);
-        if s >= f.p || Self::is_negative(&s) {
-            return None;
-        }
-        let one = BigUint::from(1u32);
-        let ss = f.mul(&s, &s);
-        let u1 = f.sub(&one, &ss);
-        let u2 = f.add(&one, &ss);
-        let u2_sqr = f.mul(&u2, &u2);
-        let v = f.sub(&f.neg(&f.mul(&self.d, &f.mul(&u1, &u1))), &u2_sqr);
-        let (was_square, invsqrt) = self.sqrt_ratio_m1(&one, &f.mul(&v, &u2_sqr));
-        let den_x = f.mul(&invsqrt, &u2);
-        let den_y = f.mul(&f.mul(&invsqrt, &den_x), &v);
-        let x = self.abs(&f.mul(&f.add(&s, &s), &den_x));
-        let y = f.mul(&u1, &den_y);
-        let t = f.mul(&x, &y);
-        (was_square && !Self::is_negative(&t) && y != BigUint::ZERO).then_some((x, y))
-    }
-
-    /// RFC 9496 section 4.3.2's encoding of an affine point, `z = 1`.
-    pub(crate) fn ristretto_encode(&self, (x0, y0): &EdPoint) -> [u8; 32] {
-        let f = &self.field;
-        let [_, _, _, invsqrt_a_minus_d] = self.ristretto_constants();
-        let one = BigUint::from(1u32);
-        let t0 = f.mul(x0, y0);
-        let u1 = f.mul(&f.add(&one, y0), &f.sub(&one, y0));
-        let u2 = f.mul(x0, y0);
-        let (_, invsqrt) = self.sqrt_ratio_m1(&one, &f.mul(&u1, &f.mul(&u2, &u2)));
-        let den1 = f.mul(&invsqrt, &u1);
-        let den2 = f.mul(&invsqrt, &u2);
-        let z_inv = f.mul(&f.mul(&den1, &den2), &t0);
-        let rotate = Self::is_negative(&f.mul(&t0, &z_inv));
-        let (x, y, den_inv) = match rotate {
-            true => (
-                f.mul(y0, &self.sqrt_m1),
-                f.mul(x0, &self.sqrt_m1),
-                f.mul(&den1, &invsqrt_a_minus_d),
-            ),
-            false => (x0.clone(), y0.clone(), den2),
-        };
-        let y = match Self::is_negative(&f.mul(&x, &z_inv)) {
-            true => f.neg(&y),
-            false => y,
-        };
-        let s = self.abs(&f.mul(&den_inv, &f.sub(&one, &y)));
-        let mut out = [0u8; 32];
-        let bytes = s.to_bytes_le();
-        out[..bytes.len()].copy_from_slice(&bytes);
-        out
-    }
-
-    /// RFC 9496 section 4.3.4's `MAP`, to an affine point.
-    fn ristretto_map(&self, t: &BigUint) -> EdPoint {
-        let f = &self.field;
-        let [one_minus_d_sq, d_minus_one_sq, sqrt_ad_minus_one, _] = self.ristretto_constants();
-        let one = BigUint::from(1u32);
-        let r = f.mul(&self.sqrt_m1, &f.mul(t, t));
-        let u = f.mul(&f.add(&r, &one), &one_minus_d_sq);
-        let v = f.mul(
-            &f.sub(&f.neg(&one), &f.mul(&r, &self.d)),
-            &f.add(&r, &self.d),
-        );
-        let (was_square, s) = self.sqrt_ratio_m1(&u, &v);
-        let (s, c) = match was_square {
-            true => (s, f.neg(&one)),
-            false => (f.neg(&self.abs(&f.mul(&s, t))), r.clone()),
-        };
-        let n = f.sub(&f.mul(&f.mul(&c, &f.sub(&r, &one)), &d_minus_one_sq), &v);
-        let w0 = f.mul(&f.add(&s, &s), &v);
-        let w1 = f.mul(&n, &sqrt_ad_minus_one);
-        let w2 = f.sub(&one, &f.mul(&s, &s));
-        let w3 = f.add(&one, &f.mul(&s, &s));
-        // (w0 w3 : w2 w1 : w1 w3), as an affine point.
-        let z = f.mul(&w1, &w3);
-        (f.div(&f.mul(&w0, &w3), &z), f.div(&f.mul(&w2, &w1), &z))
-    }
-
-    /// RFC 9496 section 4.3.4's element from 64 uniform bytes.
-    pub(crate) fn ristretto_from_uniform_bytes(&self, bytes: &[u8; 64]) -> EdPoint {
-        let half = |half: &[u8]| {
-            let mut t = <[u8; 32]>::try_from(half).unwrap();
-            t[31] &= 0x7f;
-            BigUint::from_bytes_le(&t) % &self.field.p
-        };
-        self.add(
-            &self.ristretto_map(&half(&bytes[..32])),
-            &self.ristretto_map(&half(&bytes[32..])),
-        )
-    }
-
-    /// A scalar from 64 uniform bytes: their little-endian value modulo `l`.
-    pub(crate) fn scalar_from_uniform_bytes(&self, bytes: &[u8; 64]) -> BigUint {
-        BigUint::from_bytes_le(bytes) % &self.l
-    }
-
-    /// A scalar's 32-byte little-endian encoding.
-    pub(crate) fn scalar_bytes(x: &BigUint) -> [u8; 32] {
-        let mut out = [0u8; 32];
-        let bytes = x.to_bytes_le();
-        out[..bytes.len()].copy_from_slice(&bytes);
-        out
     }
 }

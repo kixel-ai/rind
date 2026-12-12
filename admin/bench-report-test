@@ -478,30 +478,28 @@ class Verified(unittest.TestCase):
         table = br.load_verified()
         for sha3, status in [(1, "full"), (0, "full")]:
             h = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": sha3}}}
-            for row in ["sha512/16KB", "hmac-sha512/1350B", "ed25519-sign", "vrf-edwards25519-verify", "oprf-ristretto255-blind"]:
+            for row in ["sha512/16KB", "hmac-sha512/1350B", "ed25519-sign", "ed25519-verify"]:
                 with self.subTest(sha3=sha3, row=row):
                     self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
     def test_avx2_port_earns_its_tick_only_when_measured_since_its_proof(self):
         avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1) | {"avx512ifma": 0, "avxifma": 0}
-        verify = ["ed25519-verify", "vrf-edwards25519-verify"]
-        oprf = ["oprf-ristretto255-evaluate"]
+        verify = ["ed25519-verify"]
         # kixel-ai/rind#1583, which landed the port's proven form, and its parent.
         proven = "8eda2eee025a0c9c404a486a305ddb023ea20c61"
         table = br.load_verified()
-        # Which rows earn the ✓ at any commit, and which only from the proof on;
-        # off the port, the OPRF multiplies on its unproven constant-time AVX2 port.
+        # Which rows earn the ✓ at any commit, and which only from the proof on.
         for cpu, always, since in [
-            ({"adx": 1, "zen3": 0}, verify + oprf, []),
-            ({"adx": 1, "intel": 1}, verify + oprf, []),
-            ({"adx": 1, "intel": 1, "coffee_lake_u0": 0}, verify + oprf, []),
+            ({"adx": 1, "zen3": 0}, verify, []),
+            ({"adx": 1, "intel": 1}, verify, []),
+            ({"adx": 1, "intel": 1, "coffee_lake_u0": 0}, verify, []),
             ({"adx": 0}, [], verify),
             ({"adx": 1, "zen3": 1}, [], verify),
-            ({"adx": 1, "intel": 1, "coffee_lake_u0": 1}, [], verify + oprf),
+            ({"adx": 1, "intel": 1, "coffee_lake_u0": 1}, [], verify),
         ]:
             for commit, earning in [(f"{proven}^", always), (proven, always + since), ("HEAD", always + since)]:
                 h = {"commit": commit, "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": avx2 | cpu}}
-                for row in verify + oprf:
+                for row in verify:
                     with self.subTest(cpu=cpu, commit=commit, row=row):
                         e = br.proof_for(table, "rind", row, h)
                         self.assertEqual(e is not None and br.status_of(e) == "full", row in earning)

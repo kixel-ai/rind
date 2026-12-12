@@ -6,8 +6,8 @@ from driver import (
 )
 from parse import parse_file
 
-# The field and point routines ristretto255 builds on, beyond those
-# driver.ed25519.py imports.
+# The field and point routines Ed25519's multi-scalar multiplication builds
+# on, beyond those driver.ed25519.py imports.
 
 FE = "&[u64; 4]"
 FE_MUT = "&mut [u64; 4]"
@@ -15,12 +15,7 @@ FE_MUT = "&mut [u64; 4]"
 # name: (arguments, whether s2n-bignum has an `_alt` form, which x86_64 runs
 # without BMI2 and ADX and aarch64 runs always, as for Ed25519)
 ROUTINES = {
-    # Returns the Legendre symbol, -1 as `u64::MAX`.
-    "bignum_invsqrt_p25519": ([("z", FE_MUT), ("x", FE)], True),
-    "bignum_add_p25519": ([("z", FE_MUT), ("x", FE), ("y", FE)], False),
-    "bignum_sub_p25519": ([("z", FE_MUT), ("x", FE), ("y", FE)], False),
     "bignum_mul_p25519": ([("z", FE_MUT), ("x", FE), ("y", FE)], True),
-    "bignum_sqr_p25519": ([("z", FE_MUT), ("x", FE)], True),
     "edwards25519_epadd": (
         [("p3", "&mut [u64; 16]"), ("p1", "&[u64; 16]"), ("p2", "&[u64; 16]")],
         True,
@@ -39,23 +34,13 @@ def emit(arch, source, symbol, rust_name, args, output_path):
         for name, ty in args
     ]
     decl = f"fn {rust_name}(" + ", ".join(f"{name}: {ty}" for name, ty in args) + ")"
-    extra = {}
-    if rust_name.startswith("bignum_invsqrt_p25519"):
-        # The result comes back in the first argument's register on aarch64.
-        if arch is Architecture_aarch64:
-            parameter_map[0] = ("inout", "z.as_mut_ptr() => ret")
-        else:
-            extra["return_map"] = ("out", "ret")
-        extra["return_value"] = ("u64", "ret", "ret")
-        extra["hoist"] = ["proc", f"L{symbol}_nsqr_p25519", "ret"]
-        decl += " -> u64"
 
     with (
         open(source) as input,
         generated(output_path) as output,
     ):
         d = RustDriver(output, arch)
-        d.emit_rust_function(symbol, parameter_map=parameter_map, rust_decl=decl, **extra)
+        d.emit_rust_function(symbol, parameter_map=parameter_map, rust_decl=decl)
         parse_file(input, d)
 
 

@@ -98,9 +98,6 @@ def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
   | .MismatchedSec1Curve => .MismatchedSec1Curve
   | .MismatchedSec1PublicKey => .MismatchedSec1PublicKey
   | .MismatchedSpkiAlgorithm => .MismatchedSpkiAlgorithm
-  | .DuplicateIdentifier => .DuplicateIdentifier
-  | .UnknownIdentifier => .UnknownIdentifier
-  | .MismatchedCommitments => .MismatchedCommitments
   | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
   | .UnsupportedCurve => .UnsupportedCurve
   | .X25519CannotSign => .X25519CannotSign

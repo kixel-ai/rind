@@ -9,7 +9,6 @@ use crate::error::{Error, KeyFormatError};
 use crate::low;
 use crate::mid::rng::{RandomSource, SystemRandom};
 
-pub(crate) mod hash_to_curve;
 mod precomp;
 
 /// A P-384 public key.
@@ -345,69 +344,6 @@ impl StaticPrivateKey {
 /// It is not wiped on drop: `agreement::SharedSecret` wipes it.
 pub(crate) struct SharedSecret(pub(crate) [u8; FieldElement::BYTES]);
 
-/// A P-384 point other than infinity, for protocols built on the group,
-/// such as the OPRF.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Point(AffineMontPoint);
-
-// Plain words, so all zeroes is a value it can hold.
-impl low::Zeroable for Point {}
-
-impl Point {
-    /// The length of an X9.62 compressed point.
-    pub(crate) const COMPRESSED_BYTES: usize = 1 + FieldElement::BYTES;
-
-    /// Decodes an X9.62 compressed point, as [`PublicKey::decompress`] does,
-    /// or `None`.
-    ///
-    /// Only public encodings are decoded: whether one decodes is public.
-    pub(crate) fn from_compressed(bytes: &[u8]) -> Option<Self> {
-        match AffineMontPoint::from_x962_compressed(bytes) {
-            Ok(point) => Some(Self(point)),
-            Err(_) => None,
-        }
-    }
-
-    /// The X9.62 compressed encoding, in constant time.
-    pub(crate) fn to_compressed(self) -> [u8; Self::COMPRESSED_BYTES] {
-        let mut r = [0u8; Self::COMPRESSED_BYTES];
-        r[0] = 0x02 | (self.0.y().demont().0[0] & 1) as u8;
-        r[1..].copy_from_slice(&util::u64x6_to_big_endian(&self.0.x().demont().0));
-        r
-    }
-
-    /// `scalar * G`, in constant time, for a scalar from 1 to n - 1.
-    pub(crate) fn mul_base(scalar: &Scalar) -> Self {
-        Self(JacobianMontPoint::base_multiply(scalar).as_affine())
-    }
-
-    /// `scalar * self`, in constant time, for a scalar from 1 to n - 1.
-    pub(crate) fn mul(&self, scalar: &Scalar) -> Self {
-        Self(JacobianMontPoint::multiply(scalar, &self.0).as_affine())
-    }
-
-    /// `g * G + p * self` for public scalars, or `None` at infinity.
-    pub(crate) fn public_mul_base_add(&self, g: &Scalar, p: &Scalar) -> Option<Self> {
-        let odd_multiples = self.0.public_odd_multiples();
-        let sum = JacobianMontPoint::public_twin_multiply(g, p, &odd_multiples, None);
-        (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
-    }
-
-    /// The sum of `scalar * point` over `terms`, for public scalars and
-    /// points, or `None` at infinity.
-    pub(crate) fn public_mul_sum<'a>(
-        terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
-    ) -> Option<Self> {
-        crate::mid::sum_passes::<JacobianMontPoint>(terms.into_iter())
-    }
-}
-
-impl From<PublicKey> for Point {
-    fn from(key: PublicKey) -> Self {
-        Self(key.point)
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default)]
 struct AffineMontPoint {
     xy: [u64; 12],
@@ -676,16 +612,12 @@ impl AffineMontPoint {
     }
 }
 
-crate::mid::nist_sum_pass!(JacobianMontPoint, AffineMontPoint, 6);
-
 #[derive(Clone, Copy, Debug)]
 struct JacobianMontPoint {
     xyz: [u64; 18],
 }
 
 impl JacobianMontPoint {
-    crate::mid::public_straus!(AffineMontPoint, 6, 385);
-
     const X: Range<usize> = 0..6;
     const Y: Range<usize> = 6..12;
     const XY: Range<usize> = 0..12;
@@ -1189,17 +1121,17 @@ impl Scalar {
         )
     }
 
-    /// Reads a big-endian scalar of exactly 48 bytes, or `None` unless it
-    /// is below n. Zero is accepted.
-    ///
-    /// Whether it is below n is public; the value stays secret.
-    pub(crate) fn from_bytes_below_n(bytes: &[u8; Self::BYTES]) -> Option<Self> {
-        let full = Self(util::big_endian_to_u64x6(bytes));
-        low::ct::into_public(full.reduce_mod_n().private_eq(&full)).then_some(full)
+    /// `n - self mod n`.
+    #[cfg(all(test, any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+    pub(crate) fn neg(&self) -> Self {
+        let mut r = Self::default();
+        low::bignum_modsub(&mut r.0, &[0; 6], &self.0, &CURVE_ORDER);
+        r
     }
 
     /// A uniformly random scalar from 1 to n - 1, from the system's random
     /// source.
+    #[cfg(all(test, any(rind_backend = "x86_64", rind_backend = "aarch64")))]
     pub(crate) fn random() -> Result<Self, Error> {
         Self::random_from(&mut SystemRandom)
     }
@@ -1208,6 +1140,7 @@ impl Scalar {
     /// translate its `dyn RandomSource`. Taking the source rather than naming
     /// `SystemRandom` threads its state through the draws, so the proofs
     /// cover a retry's fresh bytes.
+    #[cfg(all(test, any(rind_backend = "x86_64", rind_backend = "aarch64")))]
     fn random_from(rng: &mut impl RandomSource) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
         for _ in 0..64 {
@@ -1220,21 +1153,6 @@ impl Scalar {
         }
 
         Err(Error::RngFailed)
-    }
-
-    /// `n - self mod n`.
-    pub(crate) fn neg(&self) -> Self {
-        let mut r = Self::default();
-        low::bignum_modsub(&mut r.0, &[0; 6], &self.0, &CURVE_ORDER);
-        r
-    }
-
-    /// `self * other + addend mod n`.
-    pub(crate) fn mul_add(&self, other: &Self, addend: &Self) -> Self {
-        self.as_mont()
-            .mont_mul(&other.as_mont())
-            .demont()
-            .add(addend)
     }
 
     fn into_range_check(self) -> Result<Self, Error> {

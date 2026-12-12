@@ -111,34 +111,6 @@ theorem = "BIGNUM_MOD_N25519_SUBROUTINE_CORRECT"
 core = "BIGNUM_MOD_N25519_CORRECT"
 
 [[axiom]]
-name = "bignum_add_p25519_spec_generated"
-wrapper = "rind::low::x86_64::bignum_add_p25519::bignum_add_p25519"
-file = "x86/proofs/bignum_add_p25519.ml"
-theorem = "BIGNUM_ADD_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_ADD_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sub_p25519_spec_generated"
-wrapper = "rind::low::x86_64::bignum_sub_p25519::bignum_sub_p25519"
-file = "x86/proofs/bignum_sub_p25519.ml"
-theorem = "BIGNUM_SUB_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_SUB_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sqr_p25519_spec_generated"
-wrapper = "rind::low::x86_64::bignum_sqr_p25519::bignum_sqr_p25519"
-file = "x86/proofs/bignum_sqr_p25519.ml"
-theorem = "BIGNUM_SQR_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_SQR_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sqr_p25519_alt_spec_generated"
-wrapper = "rind::low::x86_64::bignum_sqr_p25519_alt::bignum_sqr_p25519_alt"
-file = "x86/proofs/bignum_sqr_p25519_alt.ml"
-theorem = "BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT"
-core = "BIGNUM_SQR_P25519_ALT_CORRECT"
-
-[[axiom]]
 name = "bignum_add_p521_spec_generated"
 wrapper = "rind::low::x86_64::bignum_add_p521::bignum_add_p521"
 file = "x86/proofs/bignum_add_p521.ml"

@@ -25,10 +25,8 @@ shape the second.
   formal-verification trusted computing base (what a proof assumes rather than
   proves).
 - **Phase 2** is the rest of what rind publishes: ML-DSA, SLH-DSA,
-  Argon2id, ristretto255, hash-to-curve, the protocols (OPRF, FROST,
-  SPAKE2+, OPAQUE, ECVRF, blind RSA), the other adapters, and the
-  bindings (`rind-python` and `rind-openssl`), which add `unsafe`
-  and a C ABI. `rind-fips` is in it only once it is published.
+  Argon2id, PBKDF2, the other adapters, and the bindings (`rind-python` and
+  `rind-openssl`), which add `unsafe` and a C ABI. `rind-fips` is in it only once it is published.
 
 The ML-DSA and SLH-DSA PKCS#8 loaders are in Phase 1: `rind-rustls` enables
 rind's `ml-dsa` feature and loads every PKCS#8 key through rind, so a hostile
@@ -46,7 +44,7 @@ backs rustls's HPKE trait with rind's `hpke` module, which a client using
 Encrypted ClientHello runs.
 
 Phase 1 comes first because a flaw there reaches every user, and because Phase
-2's protocols and bindings call Phase 1's code: an auditor who has read it
+2's algorithms and bindings call Phase 1's code: an auditor who has read it
 reads them faster.
 
 ### Inventory
@@ -196,7 +194,7 @@ error, never a panic or an unbounded cost; secret-dependent code is constant
 time; results are correct; and keys, keyed state, and heap scratch derived
 from a private key are wiped. A finding against any of the four is a finding.
 The constant-time rule has one exception: Argon2id's data-dependent addressing
-after the first half of its first pass, which RFC 9106 and RFC 9807 accept.
+after the first half of its first pass, which RFC 9106 specifies.
 rind declassifies each such index, so ctgrind checks the rest of Argon2id.
 
 Outside it, as AUDIT.md lists: fault injection, power and electromagnetic
@@ -221,7 +219,7 @@ by property.
 | Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([AUDIT.md's table](AUDIT.md#unsafe)). |
 | Constant time | valgrind, SDE, qemu, BINSEC, and `ct-vartime` over the paths each can run; s2n-bignum's `_SAFE` theorems for the routines it proves; a Lean trace proof for aarch64 NEON GHASH called from BINSEC | Whatever no tool reaches: wasm; macOS, iOS, Windows, and Android builds; every secret the tests do not mark; the `Mcdt` and DIT handling around the multiplier and the Apple speculation barrier. |
 | Memory safety | `unsafe` confined to `low` and the bindings; Miri and sanitizers on the portable backend and Rust code; guard pages on kernels | Assembly, which none of the dynamic tools instrument; the C ABIs of the bindings. |
-| Hostile input | Wycheproof and fuzzing against aws-lc-rs, adapter fuzz targets that edit handshakes in flight | Cost bounds "by design": that no parser, loop, or allocation scales with attacker-chosen length beyond what the API documents; the protocols whose only oracles are other Rust crates, not aws-lc (ECVRF, OPRF, blind RSA, SPAKE2+, FROST, OPAQUE). |
+| Hostile input | Wycheproof and fuzzing against aws-lc-rs, adapter fuzz targets that edit handshakes in flight | Cost bounds "by design": that no parser, loop, or allocation scales with attacker-chosen length beyond what the API documents. |
 | Wiping | `rind/tests/zeroing.rs` and `heap_scratch.rs` over the values they drop and the blocks they free | That every key type, and every heap scratch derived from a private key, is covered; that the wipe survives the optimizer in builds CI does not make. |
 | API misuse resistance | Types make some misuse a compile error; `admin/adapter-api` checks the adapters' public items against upstream | Whether a caller can still do the unsafe thing by the API's intended route: nonce handling, key reuse, error types that distinguish what they should not (oracles in RSA, ECDSA, and AEAD failures). |
 | Randomness | Random bytes have neither vectors nor a differential test | The `getrandom` use, behavior across `fork`, and the FIPS build's DRBG (`rind/src/fips_rng.rs`). |
@@ -295,8 +293,8 @@ For both phases:
 - Performance.
 
 Phase 1 also leaves out Phase 2's code, apart from the PKCS#8 loaders above:
-the ML-DSA signing and verifying kernels, Argon2id, ristretto255, hash-to-curve, the
-protocols other than HPKE, the other adapters, and the bindings.
+the ML-DSA signing and verifying kernels, Argon2id, PBKDF2, the other
+adapters, and the bindings.
 
 ## What an engagement delivers
 

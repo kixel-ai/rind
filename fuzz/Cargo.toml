@@ -73,27 +73,6 @@ p521 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa"
 # and the portable backend where every crate covering a curve runs rind's.
 num-bigint = "0.5"
 hpke-rs = { version = "0.8", default-features = false, features = ["draft-ietf-hpke-pq", "hazmat", "libcrux", "rustcrypto", "std"] }
-# rind's fork: UPSTREAM.md's Forks, "blind-rsa-signatures".
-blind-rsa-signatures = { path = "../thirdparty/blind-rsa-signatures", default-features = false }
-akd_core = { version = "0.13", default-features = false, features = ["vrf"] }
-vrf-rfc9381 = { version = "0.0.7", default-features = false, features = ["p256"] }
-voprf = { version = "0.5", default-features = false, features = ["alloc", "ristretto255-ciphersuite"] }
-p256-voprf = { package = "p256", version = "0.13", default-features = false, features = ["hash2curve", "voprf"] }
-p384-voprf = { package = "p384", version = "0.13", default-features = false, features = ["hash2curve", "voprf"] }
-p521-voprf = { package = "p521", version = "0.13.3", default-features = false, features = ["hash2curve", "voprf"] }
-rand_core-voprf = { package = "rand_core", version = "0.6", features = ["getrandom"] }
-# RFC 9807's OPAQUE, which aws-lc-rs does not offer, with the SHA-2 its
-# suites name.
-opaque-ke = { version = "4.0.1", default-features = false, features = ["ristretto255"] }
-sha2-opaque = { package = "sha2", version = "0.10", default-features = false }
-# SPAKE2+, which aws-lc-rs does not offer; `test-utils` takes the ephemeral
-# scalars the fuzzer writes.
-pakery-crypto = { version = "0.6.2", default-features = false, features = ["std", "p256"] }
-pakery-spake2plus = { version = "0.6.2", default-features = false, features = ["std", "test-utils"] }
-# RFC 9591's FROST, which aws-lc-rs does not offer.
-frost-ed25519 = { version = "3", default-features = false }
-frost-ristretto255 = { version = "3", default-features = false }
-frost-p256 = { version = "3", default-features = false }
 # X-Wing, which aws-lc-rs lacks.
 x-wing = { version = "0.1.1", default-features = false }
 
@@ -237,27 +216,6 @@ doc = false
 bench = false
 
 [[bin]]
-name = "blind_rsa"
-path = "fuzzer/blind_rsa.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "oprf"
-path = "fuzzer/oprf.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "vrf"
-path = "fuzzer/vrf.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "oaep"
 path = "fuzzer/oaep.rs"
 test = false
@@ -302,27 +260,6 @@ bench = false
 [[bin]]
 name = "python"
 path = "fuzzer/python.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "spake2plus"
-path = "fuzzer/spake2plus.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "frost"
-path = "fuzzer/frost.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "opaque"
-path = "fuzzer/opaque.rs"
 test = false
 doc = false
 bench = false

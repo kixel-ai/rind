@@ -44,7 +44,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does; drops are ignored | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
-| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 6979's, RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run |
+| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the Vale, SAW, and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
@@ -82,7 +82,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements | `Aarch64/Generated/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, whose committed statements `admin/prove hol-light` checks against the proven theorems; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its assembly, generated from their statements | `X86_64/Generated/S2nBignum` | published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, Rust bindings, and frame check are trusted, and fails on any difference |
-| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
+| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP256Ct`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
@@ -102,10 +102,9 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
-- `Rind`: `FrostSort`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
+- `Rind`: `ReuseCache`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
-- `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
 The hand models [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md)
@@ -130,8 +129,7 @@ into a side branch
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
 literal for Lean to elaborate; `ReuseCache` on atomics and `UnsafeCell`, and
 the `Held` hypothesis on `Cell`, which Aeneas models as pure
-([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
-iterator adapters and `FrostSort` on the standard library's sort, and
+([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
 ones) on the other standard-library items, which Aeneas's library has no
 model of. The ECDSA theorems' `Drbg` hypothesis is opaque by
@@ -1844,7 +1842,7 @@ with the generator multiplication's Jacobian result, without encoding it:
 - `p256_ecdsa_public_key_new` (in `Rind/X86_64/EcdsaPublicKey.lean`): a
   public key is refused unless it is a 65-byte uncompressed point whose
   coordinates are below p and on the curve, a compressed point SEC 1's
-  decompression takes (`OprfP256.decompress`), or a hybrid point whose prefix
+  decompression takes (`P256Decompress.decompress`), or a hybrid point whose prefix
   agrees with its y's parity and whose uncompressed form is such a point
   (`P256.sec1Outcome`), and otherwise its `verify` accepts exactly the
   signatures ECDSA verifies with that point: 64 bytes, r and s in [1, n), and the x-coordinate of
@@ -1948,8 +1946,8 @@ writes for aarch64:
 P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P521.lean`, which `admin/prove` also
 writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
-`Rind/<Arch>/NistKeys.lean`'s conversion of its Jacobian result to affine
-coordinates:
+`Rind/X86_64/P521Msm.lean`'s `Swu.as_affine_spec`, the conversion of its
+Jacobian result to affine coordinates:
 
 - `p521_agree`: a peer key is refused unless it is a 133-byte uncompressed
   point whose coordinates are below p and on the curve, and otherwise the
@@ -2379,137 +2377,6 @@ every block of every lane set.
 against independently enumerated reference areas and simulates the prefix
 lengths on small legal matrices. The Argon2id known-answer tests exercise the
 Rust traversal and memory wrapper together.
-
-`Rind/Xmd/Model.lean` quotes the shared hash-to-curve expansion and its
-three SHA-2 implementations. `Rind/Xmd/Refinement.lean` proves that the
-model's streaming updates and chunk writes give the RFC 9380 result in
-`Rind/Xmd/Rfc.lean`. The per-target `Xmd.lean` applies that result to
-the translated SHA-256, SHA-384, and SHA-512 contexts on x86_64 and aarch64,
-under their SHA block routine and framed input length preconditions.
-The spec tests check Appendix K, including the long DST, and the P-384
-field values from Appendix J.
-
-On both targets, `NistSuites` composes the expansion with the two big-endian
-reductions, signed SWU maps, and complete addition for P-256, P-384 and P-521.
-`NistKeys` connects each resulting point to its public-key limbs and the error
-returned at infinity. `NistScalars` proves the reduction modulo each group order.
-`Ristretto255` checks the RFC 9496 codec, equality, MAP, uniform derivation,
-addition and fixed-base multiplication. `RistrettoHash` connects the OPRF
-group and scalar derivations to SHA-512 XMD. `RistrettoRadix` and `RistrettoMul`
-verify signed-window recoding and variable-base multiplication. When x86_64
-selects the AVX2 kernel, its signed-digit multiplication contract is an
-assumed hypothesis (OPRF/VRF/ristretto255 are scheduled for removal by
-[remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md)).
-
-`vrf_split_proof` in `Rind/X86_64/Vrf.lean` verifies the byte split used by
-both ECVRF ciphersuites. It accepts exactly `ptLen + 16 + 32` bytes and
-returns the `Gamma`, challenge, and response encodings in wire order.
-`vrf_edwards_response` and `vrf_p256_response` prove the response decoders
-accept exactly integers below the corresponding group order, in each suite's
-byte order. `vrf_edwards_challenge` proves that the 16-byte Edwards25519
-challenge decodes to its little-endian integer. `admin/prove` checks these
-theorems against the x86_64 and aarch64 translations.
-[RFC 9381 §5.4.4](https://www.rfc-editor.org/rfc/rfc9381#section-5.4.4)
-
-ECVRF-EDWARDS25519-SHA512-TAI is proven end to end on both targets, against
-`Rind/Vrf.lean`'s statement of RFC 9381 section 5 in `Rind.Ed25519`'s group.
-`Rind/X86_64/VrfEdwards.lean`, which `admin/prove` also writes for aarch64,
-proves `KeyPair::from_seed`, `PublicKey::new` (it accepts exactly the keys
-section 5.4.5's `ECVRF_validate_key` does, through `Rind/Ed25519Torsion.lean`'s
-proof that libsodium's small-order list is the 8-torsion), encode-to-curve's
-try-and-increment, `prove` (its proof is `ECVRF_prove`'s, and its output
-`ECVRF_proof_to_hash` of that proof), and `verify` (its output is
-`ECVRF_verify`'s, and it fails exactly where that does).
-`Rind/X86_64/Edwards25519Point.lean` proves the `mid::edwards25519` point
-operations they call, and `Rind/Iter.lean` the iterator adapters the Rust uses
-(`find_map` over a counter, and an array's `into_iter`). On x86_64, `prove`
-takes `MulAvx2`, the AVX2 multiplication's contract that `RistrettoMul` also
-takes, and `verify` takes Ed25519 verification's `MsmRuns`.
-
-ECVRF-P256-SHA256-TAI is proven end to end on both targets.
-`Rind/X86_64/VrfP256.lean`, which `admin/prove` also writes for aarch64, states
-RFC 9381 section 5 in Mathlib's group of P-256's points, beside
-`OprfP256.lean`, whose group and encoding theorems it builds on. It proves
-`KeyPair::from_seed`, `PublicKey::new` (it accepts exactly the 33-byte strings
-that decompress to a point, which is all section 5.4.5's `ECVRF_validate_key`
-asks of a cofactor-1 curve), encode-to-curve's try-and-increment, `prove` (its
-proof is `ECVRF_prove`'s, and its output `ECVRF_proof_to_hash` of that proof),
-and `verify` (its output is `ECVRF_verify`'s, and it fails exactly where that
-does, a `U` or `V` at infinity included, which section 5.5's
-`point_to_string` hashes as SEC 1's one-byte 0x00 rather than the suite's 33
-bytes). The nonce
-is RFC 6979's: `Rind/Rfc6979.lean` states SP 800-90A's HMAC_DRBG over any PRF
-and RFC 6979 section 3.2's candidates. `hmac_drbg::State` holds the key and
-value. ECVRF's `State::generate` computes the candidates; ECDSA's opaque
-`Rfc6979` wrapper reorders that loop, deferring the closing update to the next
-draw.
-`prove` and the nonce are proven correct whenever they return, as RFC 6979's
-retry has no bound.
-[RFC 9381 §5](https://www.rfc-editor.org/rfc/rfc9381#section-5)
-[RFC 6979 §3.2](https://www.rfc-editor.org/rfc/rfc6979#section-3.2)
-
-OPRF and VOPRF are proven over any group meeting `Rind/X86_64/OprfGroup.lean`'s
-`Lawful` contract, against `Rind/Oprf.lean`'s statement of RFC 9497: key
-derivation, blinding, evaluation, finalization, batch decoding, composite
-weights, and the DLEQ proof's generation and verification.
-`Rind/X86_64/OprfRistretto.lean`, `OprfP256.lean`, and `OprfP384.lean`, which
-`admin/prove` also writes for aarch64, show that ristretto255-SHA512,
-P256-SHA256, and P384-SHA384 meet the contract, the NIST suites in Mathlib's
-groups of the curves' points, so their public APIs are proven end to end: the
-OPRF's `ServerKey::derive`, `blind_evaluate`, `evaluate`, `Blind::new`, and
-`Blind::finalize`, and the VOPRF's `ServerKey::derive`, `blind_evaluate`,
-`evaluate`, `PublicKey::new`, `Blind::new`, `finalize_batch`, and `finalize`.
-The scalars they draw come from each suite's `random_from`, which takes its
-source as an argument, so its theorem holds for any source, threading the
-source's state through up to 64 draws: `OprfGroup.lean`'s `FirstDraw` says
-it returns the first draw in range, a failed fill's error, or `RngFailed`
-once 64 draws are refused. The public theorems draw from the system source,
-assuming its `getrandom::fill` returns, and state `Sampled`, which
-`FirstDraw` then implies: `RngFailed` or the result for some scalar in
-range. The translation's system source gives the same draw from every state,
-so those theorems cannot show a refused draw followed by one in range;
-`random_from`'s theorem covers that for any source. On x86_64, ristretto255's suite
-takes `MulAvx2` and `MsmRuns`. P521-SHA512 is unproven (OPRF is scheduled for
-removal by [remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md)).
-[RFC 9497](https://www.rfc-editor.org/rfc/rfc9497)
-
-FROST is proven over any group meeting `Rind/X86_64/FrostGroup.lean`'s `Lawful`
-contract, against `Rind/Frost.lean`'s statement of RFC 9591, which takes the
-dealer's coefficients and the nonces' random bytes as arguments: Appendix C's
-trusted dealer and VSS verification, section 5.1's commitment, the binding
-factors and group commitment of sections 4.4 and 4.5, section 5.2's signing,
-section 5.3's aggregation, section 5.4's share verification, and Appendix B's
-verification. `Rind/X86_64/FrostApi.lean` proves the public API over the
-contract, with `Rind/FrostSort.lean`'s model of the sort of a signing
-package's commitments. `Rind/X86_64/FrostP256.lean`, `FrostRistretto.lean`, and
-`FrostEd25519.lean`, which `admin/prove` also writes for aarch64, show that
-P256-SHA256, ristretto255-SHA512, and Ed25519-SHA512 meet it, in Mathlib's
-group of P-256's points and edwards25519's subgroup of order L, so each
-suite's `SigningPackage::new`, `SigningNonces::sign`,
-`SigningPackage::verify_share`, `SigningPackage::aggregate`,
-`PublicKey::new`, `VssCommitment::new`, `SigningShare::from_scalar`, and
-`PublicKey::verify` are proven, as are `Commitments::new` and
-`SignatureShare::new`, which decode a peer's commitments and signature share
-into the `ComRep` and `SigShareRep` forms that `SigningPackage::new`,
-`verify_share`, and `aggregate` take, and the dealer and nonce commitment
-(`deal_with`, `commit_with`) that `deal` and `SigningNonces::commit` run on
-the randomness they draw. Ed25519-SHA512's `PublicKey::verify` is RFC 8032's
-verification, by which section 6.1 has this suite's signatures verified, on
-CPUs without AVX-512 IFMA or AVX-IFMA (`NoCurveIfma`, `NoAvxIfma`). On x86_64,
-the ristretto255 suite's signing and verification proofs take `MsmRuns`, and
-the Ed25519 suite's also `MulAvx2`.
-The wire decoders, `PublicKey::new`, `VssCommitment::new`,
-`Commitments::new`, and `SignatureShare::new`, are proven over
-`FrostGroup.lean`'s `DecodeLawful`, the part of `Lawful` that decoding needs,
-and `SigningShare::from_scalar` over `VssLawful`, which adds what Appendix
-C.2's `vss_verify` needs, so none of them takes a hashing hypothesis
-(`Sha256Blocks`, `RunsSha512`). The decoders take `Runs`, ristretto255's also
-that the entry is held, and on x86_64 Ed25519's also `MulAvx2`, since its
-decoder checks a point's order by multiplying it; on x86_64 `from_scalar`
-also takes `MsmRuns` for ristretto255 and Ed25519, whose VSS check sums the
-commitment's terms. Dropping a premise is a statement about the proof, not a
-run on a CPU without those extensions.
-[RFC 9591](https://www.rfc-editor.org/rfc/rfc9591)
 
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
 (`Algorithm`'s `generate` and `load`, and `Keyed`'s `Ops`), and `HeaderProtectionKey` each
@@ -4419,28 +4286,18 @@ beyond Lean's own.
   dispatch between it and `Rind/X86_64/Ed25519Msm.lean`'s loop.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
   writes a scalar's width-2, width-5, width-6, or width-8 non-adjacent form,
-  for any number of words, which P-256's and P-384's ECDSA verification, the
-  NIST curves' public sums, and Ed25519's multi-scalar multiplication read;
+  for any number of words, which P-256's and P-384's ECDSA verification and
+  Ed25519's multi-scalar multiplication read;
   `Rind/X86_64/Ed25519Msm.lean`: that multiplication, its static tables
-  included, and `edwards25519_sum`, the shared-doubling sum of any number of
-  public point products.
-- `Rind/X86_64/Ed25519Sum.lean`, on both targets: that Edwards25519's and
-  ristretto255's `public_mul_sum` return each point times its scalar, summed,
-  in extended coordinates, over the terms of any iterator that yields them and
-  then `None` without changing state (`Yields`), on x86_64 for scalars below
-  2^255, as every `Scalar` is, through `sum_passes`'s passes of `public_msm`
-  and `edwards25519_sum`.
-- `Rind/X86_64/P256Sum.lean`, `Rind/X86_64/P384Sum.lean`, which `admin/prove`
-  writes from it, and `Rind/X86_64/P521Msm.lean`, on both targets: that each
-  NIST curve's `public_sum` returns each point times its scalar, summed, in
-  Mathlib's group of the curve's points, and `public_mul_sum_spec` that
-  `public_mul_sum` does so over the terms of any iterator meeting `Yields`,
-  through `sum_passes`'s
-  passes, each returning the sum in affine coordinates or `None` at infinity.
-  P-521's file also proves its point operations over s2n-bignum's routines.
-  `Rind/<Arch>/NistKeys.lean` proves that P-521's `JacobianPoint::as_affine`
-  returns the reduced affine coordinates of a finite point and `(0, 0)` at
-  infinity.
+  included.
+- `Rind/X86_64/P521Msm.lean`, on both targets: P-521's point operations over
+  s2n-bignum's routines, and `Swu.as_affine_spec`, that
+  `JacobianPoint::as_affine` returns the reduced affine coordinates of a
+  finite point and `(0, 0)` at infinity. `Rind/X86_64/NistField.lean`, on
+  both targets: each NIST curve's field operations on the limb arrays that
+  hold its elements, Montgomery forms on P-256 and P-384 and reduced values
+  on P-521, in `P256.Swu`, `P384.Swu`, and `P521.Swu`;
+  `Rind/X86_64/NistBytes.lean`: P-521's big-endian reads.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
   P-256 agreement and key generation proofs, on both targets.
@@ -4472,7 +4329,10 @@ beyond Lean's own.
   `Rind/Der/Keys.lean`'s decoders.
 - `Rind/X86_64/EcdsaPublicKey.lean`, on both targets: the signature API's
   P-256, P-384, and P-521 `ecdsa::PublicKey::new` of every SEC 1 point form, over
-  `sec1::hybrid` and each curve's `PublicKey::decompress`.
+  `sec1::hybrid` and each curve's `PublicKey::decompress`;
+  `Rind/X86_64/P256Decompress.lean` and `Rind/X86_64/P384Decompress.lean`, on
+  both targets: that `from_x962_compressed` returns the point SEC 1's
+  decompression names, or an error when there is none.
 
 ## Trust base
 

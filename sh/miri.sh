@@ -34,12 +34,6 @@ slow=(
     high::agreement::tests::wycheproof_p521
     high::agreement::tests::wycheproof_x25519
     high::agreement::tests::wycheproof_x25519_pkcs8
-    high::blind_rsa::tests::finalize_refuses_bad_replies
-    high::blind_rsa::tests::generated_keys_round_trip
-    high::blind_rsa::tests::rfc9474_vectors
-    high::blind_rsa::tests::round_trip
-    high::blind_rsa::tests::signatures_are_bound_to_their_variant
-    high::blind_rsa::tests::stays_secret
     high::curve::tests::cavp_keypair
     high::digest::tests::cavp
     high::ecdsa::tests::aws_lc_sign
@@ -49,9 +43,6 @@ slow=(
     high::ecdsa::tests::rfc6979_p521_test_vectors
     high::ecdsa::tests::rfc6979_test_vectors
     high::ecdsa::tests::smoke_test_loading_keys
-    high::frost::tests::any_threshold_signs
-    high::frost::tests::bad_shares_are_identified
-    high::frost::tests::refuses_altered_signatures
     high::hmac::tests::cavp
     high::hmac_drbg::tests::cavp
     high::hpke::tests::derives_from_any_length
@@ -74,22 +65,6 @@ slow=(
     high::oaep::tests::every_failure_is_the_same
     high::oaep::tests::round_trip
     high::oaep::tests::stays_secret
-    high::opaque::tests::context_mismatch_fails_both_sides
-    high::opaque::tests::refuses_bad_sessions_and_passwords
-    high::opaque::tests::refuses_other_suites
-    high::opaque::tests::refuses_tampered_messages
-    high::opaque::tests::refuses_wrong_password_and_sessions
-    high::opaque::tests::rfc9807_vectors
-    high::opaque::tests::round_trip
-    high::opaque::tests::setup_encoding
-    high::opaque::tests::stays_secret
-    high::opaque::tests::unknown_account_is_refused
-    high::oprf::tests::rfc9497_oprf_vectors
-    high::oprf::tests::stays_secret
-    high::oprf::voprf::tests::refuses_altered_proofs
-    high::oprf::voprf::tests::refuses_bad_batches
-    high::oprf::voprf::tests::rfc9497_voprf_vectors
-    high::oprf::voprf::tests::stays_secret
     high::pbkdf2::tests::vg_matches_rind
     high::rsa::tests::key_generation_known_answer
     high::rsa::tests::loads_d_above_lcm
@@ -121,11 +96,6 @@ slow=(
     high::signature::tests::post_quantum_clones_verify
     high::signature::tests::rsa_public_key_components
     high::signature::tests::slh_dsa_rfc9909
-    high::spake2plus::tests::connectedhomeip
-    high::spake2plus::tests::draft01
-    high::spake2plus::tests::exceptional_peer_share_follows_rfc9383
-    high::spake2plus::tests::zero_residue_fails_closed
-    high::vrf::tests::refuses_altered_proofs
     low::generic::ct_equal::tests::matches_eq
     low::generic::mul16::tests::matches_the_wide_product
     low::generic::poly1305_32::tests::add_s_split_matches_wide
@@ -218,7 +188,6 @@ replayed=(
     low::generic::limb64::safegcd::tests::gcd_one
     low::generic::limb64::safegcd::tests::inverse
     low::generic::naf::tests::naf
-    mid::p521::hash_to_curve::tests::crosscheck
 )
 rm -rf "$RIND_REPLAY"
 mkdir -p "$RIND_REPLAY"

@@ -6,7 +6,7 @@ Argon2id (RFC 9106) and its streaming BLAKE2b (`rind/src/mid/blake2b.rs`, `rind/
 
 ## Plan
 
-Rescoped 2026-12-11 (maintainer, `/quest-plan`): ✅ drop SPAKE2+ and OPAQUE from this quest because [remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md) removes both from `rind`, keeping Argon2id and BLAKE2b.
+Rescoped 2026-12-11 (maintainer, `/quest-plan`): ✅ drop SPAKE2+ and OPAQUE from this quest because the niche-protocol removal (kixel-ai/rind#1813) removes both from `rind`, keeping Argon2id and BLAKE2b.
 
 - **Argon2id and BLAKE2b (`rind/src/mid/blake2b.rs`, `rind/src/mid/argon2.rs`, `rind/src/high/argon2.rs`)**:
   - Prove streaming BLAKE2b retains even a full final block for its final flag. Derive `H_0` using the requested memory cost in its transcript and the rounded cost in the matrix. Prove `H'` for both the single digest and the chain of 32-byte prefixes followed by a variable-length digest.

@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.P384Signature
-public import Rind.X86_64.OprfP256
-public import Rind.X86_64.OprfP384
+public import Rind.X86_64.P256Decompress
+public import Rind.X86_64.P384Decompress
 public import Rind.X86_64.P521Signature
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -13,8 +13,8 @@ open Aeneas Aeneas.Std Result rind.spec
 `Rind.X86_64.EcdsaDispatch` models it: an uncompressed point as it is, a
 hybrid one as `sec1::hybrid` rewrites it, and a compressed one as the curve's
 `PublicKey::decompress` writes it, which is SEC 1's decompression,
-`OprfP256.decompress`, `OprfP384.decompress`, and `P521.decompress`. The
-`p256_ecdsa_public_key_new`, `p384_ecdsa_public_key_new`, and
+`P256Decompress.decompress`, `P384Decompress.decompress`, and
+`P521.decompress`. The `p256_ecdsa_public_key_new`, `p384_ecdsa_public_key_new`, and
 `p521_ecdsa_public_key_new` theorems state the key it gives for each form,
 from `Rind.X86_64.P256Signature`'s, `Rind.X86_64.P384Signature`'s, and
 `Rind.X86_64.P521Signature`'s theorems of what it parses once the point is
@@ -117,15 +117,15 @@ theorem hybrid_spec (b out : Slice U8) :
 
 namespace P256
 
-open OprfP256 in
+open P256Decompress in
 /-- SEC 1's decompression names a point of the curve, not zero. -/
-theorem decompress_some {b : List U8} {X : OprfP256.C} (h : OprfP256.decompress b = some X) :
+theorem decompress_some {b : List U8} {X : P256Decompress.C} (h : P256Decompress.decompress b = some X) :
     ∃ c, nist.fromM X = some c := by
   rcases b with _ | ⟨t, xs⟩
-  · simp [OprfP256.decompress] at h
+  · simp [P256Decompress.decompress] at h
   by_cases hc : xs.length = 32 ∧ (t.val = 2 ∨ t.val = 3) ∧ beNat xs < p256
   swap
-  · dsimp only [OprfP256.decompress] at h
+  · dsimp only [P256Decompress.decompress] at h
     rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
     cases h
   obtain ⟨hxl, htag, hlt⟩ := hc
@@ -144,15 +144,15 @@ theorem decompress_some {b : List U8} {X : OprfP256.C} (h : OprfP256.decompress 
 uncompressed point SEC 1's decompression gives, or an error if none. -/
 theorem decompress_spec (h : Runs) (hheld : Held) (b out : Slice U8) (hout : 65 ≤ out.length) :
     mid.p256.PublicKey.decompress b out ⦃ p =>
-      match OprfP256.decompress b.val with
+      match P256Decompress.decompress b.val with
       | some X => ∃ u : Slice U8, p.1 = .Ok u ∧ u.val.head? = some 4#u8 ∧ u.length = 65 ∧
           nist.fromM X = some (x962Coords u.val)
       | none => ∃ e, p.1 = .Err e ⦄ := by
   unfold mid.p256.PublicKey.decompress mid.p256.Affine.from_compressed
   rw [hheld]
   step with new_public_spec h
-  step with OprfP256.from_x962_compressed_spec h b as ⟨r, hr⟩
-  unfold OprfP256.Decoded at hr
+  step with P256Decompress.from_x962_compressed_spec h b as ⟨r, hr⟩
+  unfold P256Decompress.Decoded at hr
   split at hr
   · rename_i X hX
     obtain ⟨pt, rfl, hpt⟩ := hr
@@ -201,7 +201,7 @@ def sec1Outcome {α : Type} (bytes : List U8) (good : nist.Point → α → Prop
   | t :: rest =>
     if t = 4#u8 then x962Outcome bytes (good (some (x962Coords bytes))) r
     else if t = 2#u8 ∨ t = 3#u8 then
-      match OprfP256.decompress bytes with
+      match P256Decompress.decompress bytes with
       | some X => ∃ a, r = .Ok a ∧ good (nist.fromM X) a
       | none => ∃ e, r = .Err e
     else if t = 6#u8 ∨ t = 7#u8 then
@@ -306,15 +306,15 @@ theorem p256_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held
 
 namespace P384
 
-open OprfP384 in
+open P384Decompress in
 /-- SEC 1's decompression names a point of the curve, not zero. -/
-theorem decompress_some {b : List U8} {X : OprfP384.C} (h : OprfP384.decompress b = some X) :
+theorem decompress_some {b : List U8} {X : P384Decompress.C} (h : P384Decompress.decompress b = some X) :
     ∃ c, nist.fromM X = some c := by
   rcases b with _ | ⟨t, xs⟩
-  · simp [OprfP384.decompress] at h
+  · simp [P384Decompress.decompress] at h
   by_cases hc : xs.length = 48 ∧ (t.val = 2 ∨ t.val = 3) ∧ beNat xs < p384
   swap
-  · dsimp only [OprfP384.decompress] at h
+  · dsimp only [P384Decompress.decompress] at h
     rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
     cases h
   obtain ⟨hxl, htag, hlt⟩ := hc
@@ -333,14 +333,14 @@ theorem decompress_some {b : List U8} {X : OprfP384.C} (h : OprfP384.decompress 
 uncompressed point SEC 1's decompression gives, or an error if none. -/
 theorem decompress_spec (h : Runs) (b out : Slice U8) (hout : 97 ≤ out.length) :
     mid.p384.PublicKey.decompress b out ⦃ p =>
-      match OprfP384.decompress b.val with
+      match P384Decompress.decompress b.val with
       | some X => ∃ u : Slice U8, p.1 = .Ok u ∧ u.val.head? = some 4#u8 ∧ u.length = 97 ∧
           nist.fromM X = some (p384Coords u.val)
       | none => ∃ e, p.1 = .Err e ⦄ := by
   unfold mid.p384.PublicKey.decompress
   step with new_public_spec h
-  step with OprfP384.from_x962_compressed_spec h b as ⟨r, hr⟩
-  unfold OprfP384.Decoded at hr
+  step with P384Decompress.from_x962_compressed_spec h b as ⟨r, hr⟩
+  unfold P384Decompress.Decoded at hr
   split at hr
   · rename_i X hX
     obtain ⟨pt, rfl, hpt⟩ := hr
@@ -388,7 +388,7 @@ def sec1Outcome {α : Type} (bytes : List U8) (good : nist.Point → α → Prop
   | t :: rest =>
     if t = 4#u8 then x962Outcome bytes (good (some (p384Coords bytes))) r
     else if t = 2#u8 ∨ t = 3#u8 then
-      match OprfP384.decompress bytes with
+      match P384Decompress.decompress bytes with
       | some X => ∃ a, r = .Ok a ∧ good (nist.fromM X) a
       | none => ∃ e, r = .Err e
     else if t = 6#u8 ∨ t = 7#u8 then
