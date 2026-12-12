@@ -6,7 +6,6 @@ members = [
   "rind-aws-lc-rs",
   "rind-bench",
   "rind-cpuid",
-  "rind-dart",
   "rind-timing",
   "rind-dimpl",
   "rind-fips",
