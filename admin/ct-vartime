@@ -47,11 +47,21 @@
 # one inside must not. It also adds a `match` under the mitigation whose
 # arms multiply, whose jump table the scan must follow, and find nothing.
 #
-# `thumbv6m` multiplies 64-bit values through `__aeabi_lmul`, which holds
-# nothing VARTIME refuses, so the scan reads that routine too
-# (SOFT_MULTIPLY): it must hold no conditional branch. rind refuses to build
-# on 32-bit RISC-V without the M extension, whose `__mulsi3` loops over an
-# operand's bits.
+# `thumbv6m` calls the compiler's routines for what ARMv6-M has no
+# instruction for, which hold nothing VARTIME refuses, so the scan reads
+# every one rind calls there too (`check_routines`). A 64-bit multiply,
+# `__aeabi_lmul`, must hold no conditional branch (SOFT_MULTIPLY). A 64-bit
+# shift by a count that is not a constant, `__aeabi_llsl`, `__aeabi_llsr`, or
+# `__aeabi_lasr`, tests whether the count is zero or 32 or more, so the
+# secret-branch proof below must find no branch on the value shifted (SHIFTS);
+# the count is public wherever rind calls one, as PLATFORMS.md says. A count
+# of leading or trailing zeros, `__clzsi2` and its kin, branches on its
+# operand, so HELPERS reports each call, and must find the one planted, and
+# its caller fails unless listed public; the proof must reject `__clzsi2`
+# with its operand secret. Any other
+# routine, but the memory routines (MEMORY), which branch on addresses and
+# lengths, fails until it has a rule. rind refuses to build on 32-bit RISC-V
+# without the M extension, whose `__mulsi3` loops over an operand's bits.
 #
 # The `+mul16` targets build the 26-bit Poly1305
 # (`rind/src/low/generic/poly1305_32.rs`) with `--cfg rind_poly1305_32`, on
@@ -323,7 +333,9 @@ SAMPLES = {
 
 # The compiler's division routines, which run in variable time whether or
 # not they use a divide instruction, and its floating-point arithmetic, which
-# a core without those instructions calls and which branches on its operands.
+# a core without those instructions calls and which branches on its operands,
+# and its bit counts, which a core without a count-leading-zeros instruction,
+# such as ARMv6-M, calls, and which branch on their operand.
 # A call to one is the operation, so the scan reports the caller and goes no
 # further.
 HELPERS = re.compile(
@@ -331,12 +343,25 @@ HELPERS = re.compile(
     r"|__aeabi_c?[fd](r?sub|add|mul|div|r?cmp\w+|2\w+)|__aeabi_u?[il]2[fd]"
     r"|__(add|sub|mul|div|pow\w|eq|ne|lt|le|gt|ge|unord|cmp)[sdt]f[23]"
     r"|__(fix|fixuns|float|floatun|extend|trunc)[sdt][if][sdt][if]2?"
+    r"|__(clz|ctz|ffs|popcount|parity)[sdt]i2"
 )
 HELPERS_SAMPLES = (
     "__aeabi_uidiv __aeabi_uldivmod __udivti3 __udivmoddi4 __aeabi_dmul __aeabi_fcmplt __aeabi_cdcmple"
-    " __aeabi_d2iz __aeabi_ui2d __muldf3 __unordsf2 __fixunsdfsi __floatundidf __extendsfdf2",
-    "__aeabi_lmul __mulsi3 __muldi3 __multi3 __aeabi_memcpy __aeabi_llsl __ashldi3 __clzsi2",
+    " __aeabi_d2iz __aeabi_ui2d __muldf3 __unordsf2 __fixunsdfsi __floatundidf __extendsfdf2"
+    " __clzsi2 __clzdi2 __ctzsi2 __ffsdi2 __popcountsi2 __paritydi2",
+    "__aeabi_lmul __mulsi3 __muldi3 __multi3 __aeabi_memcpy __aeabi_llsl __ashldi3 __aeabi_lasr",
 )
+# The memory routines, which branch on the addresses and lengths they take,
+# as the C library's do, and which the scan does not read.
+MEMORY = re.compile(r"__aeabi_mem\w+|mem(cpy|move|set|cmp)|bcmp")
+# Every other compiler routine `check_routines` reads, by its name.
+ROUTINE = re.compile(r"__aeabi_\w+|__[a-z]+[sdt][if]\d")
+# The 64-bit shifts by a count that is not a constant, whose count, in r2, the
+# secret-branch proof takes as public, and the value, in r0 and r1, as secret.
+SHIFTS = {"__aeabi_llsl", "__aeabi_llsr", "__aeabi_lasr"}
+SHIFT_SECRETS = {"a0", "a1"}
+# A routine the proof must reject with its operand, in r0, secret.
+OPERAND_BRANCH = "__clzsi2"
 
 # What the `+mul16` targets refuse: A32 and T32's 32x32->64-bit multiplies,
 # which a Cortex-M3 ends early on small operands (Arm DDI 0337, "Cortex-M3
@@ -401,6 +426,7 @@ PLANTED = {
         t for t in TARGETS if not t.startswith(("arm", "thumb", "i686", "riscv32"))
     ],
     "rind::low::vartime_planted::planted_float": TARGETS,
+    "rind::low::vartime_planted::planted_leading_zeros": ["thumbv6m-none-eabi"],
     "rind::low::vartime_planted::planted_mcdt": ["x86_64-unknown-linux-gnu"],
     "rind::low::vartime_planted::planted_mcdt_before": ["x86_64-unknown-linux-gnu"],
     "rind::low::vartime_planted::planted_mcdt_after": ["x86_64-unknown-linux-gnu"],
@@ -1344,8 +1370,9 @@ def secret_branch_offsets(insns, entry_secret=False):
     a call, a secret stored there makes every slot secret. A call returns a
     secret in every register the callee may write, and makes every slot
     secret when it may reach the frame's address. With `entry_secret` the
-    arguments, in a0 to a7 and on the stack, are secret; otherwise they are
-    public, as `blocks`' pointers, count, and flag are.
+    arguments, in a0 to a7 and on the stack, are secret, or with a set of
+    those registers, those alone; otherwise they are public, as `blocks`'
+    pointers, count, and flag are.
 
     Raises Unproven on an instruction it does not model, a jump that leaves
     the instructions, or a taint that does not settle.
@@ -1461,7 +1488,10 @@ def secret_branch_offsets(insns, entry_secret=False):
             state.add("&" + rd)
         return state
 
-    entry = {"a{}".format(n) for n in range(8)} | slots if entry_secret else set()
+    if entry_secret is True:
+        entry = {"a{}".format(n) for n in range(8)} | slots
+    else:
+        entry = set(entry_secret or ())
 
     def incoming(i):
         merged = set(entry) if i == 0 else set()
@@ -1867,28 +1897,64 @@ def check_mul16(objects, target):
     )
 
 
-def check_soft_multiply(objects, target, starts):
-    """Reads the multiply routines a SOFT_MULTIPLY target calls from `starts`:
-    its report's lines, and whether it failed. One that branches takes a time
-    that follows its operands, and fails; so does finding none to read."""
+def check_routines(objects, target, starts):
+    """Reads the compiler routines a SOFT_MULTIPLY target calls from
+    `starts`, but HELPERS and MEMORY: its report's lines, and whether it
+    failed. A multiply routine that branches takes a time that follows its
+    operands, and fails, as does finding none to read; a shift that branches
+    on the value it shifts fails; so does a routine with no rule, and a proof
+    that does not reject OPERAND_BRANCH."""
     branch = SOFT_MULTIPLY[target]
     nothing = re.compile(r"(?!)")
-    callers, _, _, _, _ = scan(objects, starts, nothing, helpers=MUL_HELPERS)
-    routines = sorted({what.removeprefix("calls ") for counts in callers.values() for what in counts})
-    if not routines:
+    callers, paths, _, _, _ = scan(objects, starts, nothing, helpers=ROUTINE)
+    routines = sorted({
+        what.removeprefix("calls ") for counts in callers.values() for what in counts
+        if not HELPERS.fullmatch(what.removeprefix("calls ")) and not MEMORY.fullmatch(what.removeprefix("calls "))
+    })
+    if not any(MUL_HELPERS.fullmatch(routine) for routine in routines):
         return ["FAIL {}: no multiply routine found to read".format(target)], True
     lines = []
     failed = False
     for routine in routines:
         node = objects.defined.get(routine)
         if node is None or not objects.insns.get(node):
-            return ["FAIL {}: no instructions for the multiply check".format(routine)], True
-        found, _, _, _, _ = scan(objects, [node], branch)
-        if found:
-            lines.append("FAIL {}: {} branches on its operands".format(target, routine))
+            lines.append("FAIL {}: no instructions to read".format(routine))
             failed = True
+        elif MUL_HELPERS.fullmatch(routine):
+            found, _, _, _, _ = scan(objects, [node], branch)
+            if found:
+                lines.append("FAIL {}: {} branches on its operands".format(target, routine))
+                failed = True
+            else:
+                lines.append("ok   {}: no conditional branch".format(routine))
+        elif routine in SHIFTS:
+            try:
+                found = thumb1_secret_branches(objects.insns[node], entry_secret=SHIFT_SECRETS)
+            except Unproven as e:
+                lines.append("FAIL {}: {}".format(routine, e))
+                failed = True
+                continue
+            if found:
+                lines.append("FAIL {}: {} branches on the value it shifts: {}".format(target, routine, "; ".join(found)))
+                failed = True
+            else:
+                lines.append("ok   {}: branches on its count alone".format(routine))
         else:
-            lines.append("ok   {}: no conditional branch".format(routine))
+            callers_of = sorted(f for f, counts in callers.items() if "calls " + routine in counts)
+            lines.append("FAIL {}: calls {}, which the scan has no rule to read".format(callers_of[0], routine))
+            for caller in paths[callers_of[0]][:12]:
+                lines.append("       from " + caller)
+            failed = True
+    node = objects.defined.get(OPERAND_BRANCH)
+    try:
+        found = thumb1_secret_branches(objects.insns.get(node, []), entry_secret={"a0"})
+    except Unproven:
+        found = None
+    if not found:
+        lines.append("FAIL {}: its branch on its operand was not rejected".format(OPERAND_BRANCH))
+        failed = True
+    else:
+        lines.append("ok   control {}: {}".format(OPERAND_BRANCH, found[0]))
     return lines, failed
 
 
@@ -1951,7 +2017,7 @@ def check(tool, target, rind, others, public):
         lines.append("FAIL {}: listed public, but holds nothing the scan refuses".format(function))
         failed = True
     if target in SOFT_MULTIPLY:
-        more, more_failed = check_soft_multiply(objects, target, starts)
+        more, more_failed = check_routines(objects, target, starts)
         lines += more
         failed |= more_failed
     return lines, failed

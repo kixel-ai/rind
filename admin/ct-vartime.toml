@@ -156,7 +156,6 @@ why = "Divides a buffer's length by the size of an element, block, or row, to co
 "<rind::mid::sha3::Shake<136>>::read" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<104, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<136, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
-"<rind::mid::sha3::Sponge<168, 31>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<72, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P256>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P384>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
@@ -173,3 +172,27 @@ why = "Divides a buffer's length by the size of an element, block, or row, to co
 "rind::mid::mldsa::sign_internal::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "rind::mid::mldsa::verify_internal::<rind::mid::mldsa::MlDsa65>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "rind::mid::mldsa::verify_internal::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+
+# `thumbv6m` has no count-leading-zeros instruction, so LLVM calls
+# `__clzsi2`, which branches on its operand, for `leading_zeros` and `ilog2`.
+[[public]]
+why = "Counts the leading zeros of the top word of a public RSA modulus, to shift it as division needs, for `PosInt::pub_montifier`."
+[public.functions]
+"<rind::low::posint::PosInt<128>>::pub_montifier" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
+"rind::low::posint::mul_word_mod" = { "thumbv6m-none-eabi" = "calls __clzsi2 x6" }
+"<rind::mid::rsa_pub::RsaPublicKey>::public_op" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
+
+[[public]]
+why = "Counts the leading zeros of a prime's top word, which gives only its length in bits, which RSA reveals and `reduce_even` makes public. `__clzsi2`'s branches follow only where its operand's top bit is, so they reveal that count and nothing more."
+[public.functions]
+"<rind::low::posint::PosInt<128>>::reduce_even::<64>" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
+
+[[public]]
+why = "Takes `ilog2` of the modulus's length in bits, a limb's bits times its count of limbs, which is public, to count the squarings."
+[public.functions]
+"rind::low::generic::limb32::mont::bignum_montifier" = { "thumbv6m-none-eabi" = "calls __clzsi2" }
+
+[[public]]
+why = "Sorts FROST's commitments by participant identifier, which is public, and takes `ilog2` of their public count to bound the sort's recursion."
+[public.functions]
+"core::slice::sort::unstable::ipnsort::<rind::high::frost::Commitments, <[rind::high::frost::Commitments]>::sort_unstable_by_key<rind::high::frost::Identifier, <rind::high::frost::Commitments>::identifier>::{closure#0}>" = { "thumbv6m-none-eabi" = "calls __clzsi2" }

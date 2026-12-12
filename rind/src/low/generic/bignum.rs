@@ -47,10 +47,52 @@ pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
 pub(crate) fn bignum_bitsize(x: &[u64]) -> usize {
     let mut bits = 0;
     for i in 0..x.len() {
-        let here = (i as u64 * 64 + 64).wrapping_sub(u64::from(x[i].leading_zeros()));
+        let here = (i as u64 * 64).wrapping_add(word_bits(x[i]));
         bits = select(nonzero(x[i]), here, bits);
     }
     bits as usize
+}
+
+/// How many bits `x` takes, `64 - x.leading_zeros()`, and zero for zero.
+///
+/// Not `leading_zeros` itself: a core without a count-leading-zeros
+/// instruction, such as ARMv6-M, calls the compiler's `__clzsi2` for it,
+/// which branches on its operand. So a binary search over halves of the
+/// word, each step a select by mask.
+pub(super) fn word_bits(x: u64) -> u64 {
+    let mut x = x;
+    let mut bits = 0;
+    let high = nonzero(x >> 32);
+    bits |= mask(high) & 32;
+    x = select(high, x >> 32, x);
+    let high = nonzero(x >> 16);
+    bits |= mask(high) & 16;
+    x = select(high, x >> 16, x);
+    let high = nonzero(x >> 8);
+    bits |= mask(high) & 8;
+    x = select(high, x >> 8, x);
+    let high = nonzero(x >> 4);
+    bits |= mask(high) & 4;
+    x = select(high, x >> 4, x);
+    let high = nonzero(x >> 2);
+    bits |= mask(high) & 2;
+    x = select(high, x >> 2, x);
+    let high = nonzero(x >> 1);
+    bits |= mask(high) & 1;
+    x = select(high, x >> 1, x);
+    // What is left of x is its top bit, zero only when x was zero: the one
+    // bit the steps above have not counted. Added, not ored: the last step
+    // may have set bit 0 of `bits`.
+    bits.wrapping_add(x)
+}
+
+/// How many zeros end `x`, `x.trailing_zeros()`, and 64 for zero.
+///
+/// The bits below `x`'s lowest one are those set in both `!x` and `x - 1`,
+/// so their length is the count, without the compiler's `__ctzsi2`, which
+/// branches on its operand as `__clzsi2` does.
+pub(super) fn word_trailing_zeros(x: u64) -> u64 {
+    word_bits(!x & x.wrapping_sub(1))
 }
 
 /// Compare bignums, x < y
@@ -107,7 +149,7 @@ pub(crate) fn bignum_copy_row_from_table(
 pub(crate) fn bignum_ctz(x: &[u64]) -> usize {
     let mut zeros = 64 * x.len() as u64;
     for (i, w) in x.iter().enumerate().rev() {
-        let here = (i as u64 * 64).wrapping_add(u64::from(w.trailing_zeros()));
+        let here = (i as u64 * 64).wrapping_add(word_trailing_zeros(*w));
         zeros = select(nonzero(*w), here, zeros);
     }
     zeros as usize
@@ -396,5 +438,112 @@ pub(super) mod tests {
     #[test]
     fn nonzero_at_the_top_bit() {
         assert_eq!((nonzero(0), nonzero(1), nonzero(1 << 63)), (0, 1, 1));
+    }
+}
+
+/// Checks the word bit scans against `leading_zeros` and `trailing_zeros`,
+/// and the bignum scans built on them against the same, on every backend.
+///
+/// The values are marked secret, so under `admin/ctgrind` these also check
+/// each scan is constant time in them.
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod scan_tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::low::ct::{into_public, into_secret};
+
+    fn check_word(x: u64) {
+        assert_eq!(
+            into_public(word_bits(into_secret(x))),
+            64 - u64::from(x.leading_zeros()),
+            "{x:#x}"
+        );
+        assert_eq!(
+            into_public(word_trailing_zeros(into_secret(x))),
+            u64::from(x.trailing_zeros()),
+            "{x:#x}"
+        );
+    }
+
+    /// Zero, one, all ones, each single bit, and each run of ones from the
+    /// bottom and from the top, with each bit's neighbours.
+    #[test]
+    fn word_scans_at_every_bit() {
+        check_word(0);
+        check_word(1);
+        check_word(u64::MAX);
+        for k in 0..64 {
+            let bit = 1u64 << k;
+            check_word(bit);
+            check_word(bit - 1);
+            check_word(!(bit - 1));
+            check_word(bit | 1);
+            check_word(bit | 1 << 63);
+            check_word(!bit);
+        }
+    }
+
+    /// The bit length and the trailing zero count of `x` in words, by
+    /// `leading_zeros` and `trailing_zeros`.
+    fn reference(x: &[u64]) -> (usize, usize) {
+        let top = x.iter().rposition(|&w| w != 0);
+        let bits = top.map_or(0, |i| 64 * i + 64 - x[i].leading_zeros() as usize);
+        let bottom = x.iter().position(|&w| w != 0);
+        let zeros = bottom.map_or(64 * x.len(), |i| 64 * i + x[i].trailing_zeros() as usize);
+        (bits, zeros)
+    }
+
+    fn check_words(x: &[u64]) {
+        let mut secret = x.to_vec();
+        crate::low::ct::secret_slice(&mut secret);
+        let got = (
+            into_public(bignum_bitsize(&secret)),
+            into_public(bignum_ctz(&secret)),
+        );
+        assert_eq!(got, reference(x), "{x:x?}");
+    }
+
+    /// Each single bit set in up to three words, and the empty and zero
+    /// values.
+    #[test]
+    fn bignum_scans_at_every_bit() {
+        check_words(&[]);
+        for k in 1..=3 {
+            check_words(&vec![0; k]);
+            check_words(&vec![u64::MAX; k]);
+            for bit in 0..64 * k {
+                let mut x = vec![0; k];
+                x[bit / 64] = 1 << (bit % 64);
+                check_words(&x);
+            }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn word_scans(x in any::<u64>(), shift in 0..64u32) {
+            check_word(x);
+            check_word(x >> shift);
+            check_word(x << shift);
+        }
+
+        #[test]
+        fn bignum_scans(x in prop::collection::vec(any::<u64>(), 0..6), shift in 0..64u32, zero in any::<prop::sample::Index>()) {
+            check_words(&x);
+            // A value with zero words below and above, and a word with
+            // zero bits at either end.
+            let mut x = x;
+            if !x.is_empty() {
+                let i = zero.index(x.len());
+                x[i] = x[i] >> shift << shift;
+                x[0] = 0;
+                if let Some(top) = x.last_mut() {
+                    *top >>= shift;
+                }
+            }
+            check_words(&x);
+        }
     }
 }

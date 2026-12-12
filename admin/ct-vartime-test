@@ -322,25 +322,85 @@ class Mul16(unittest.TestCase):
             with self.assertRaisesRegex(cv.Unproven, "^" + re.escape(why) + "$"):
                 branches(text)
 
-    def test_soft_multiply(self):
-        """A multiply routine that branches fails `thumbv6m`'s row, as does
-        finding none to read."""
-        def check(body, calls=True):
-            start, mul = ("a.o", ".text.f"), ("b.o", ".text.mul")
+    def test_routines(self):
+        """`thumbv6m`'s row reads each compiler routine rind calls: a multiply
+        routine that branches fails, as does finding none to read; a shift
+        that branches on the value it shifts, not its count, fails; a
+        routine with no rule fails; and the proof must reject `__clzsi2`'s
+        branch on its operand. The shift and `__clzsi2` are compiler-builtins'
+        own, as `llvm-objdump` prints them."""
+        llsl = """
+            0: push {r4, r5, r7, lr}
+            2: add r7, sp, #0x8
+            4: lsls r3, r2, #0x1a
+            6: bmi 0x22 <__aeabi_llsl+0x22> @ imm = #0x18
+            8: cmp r2, #0x0
+            a: beq 0x20 <__aeabi_llsl+0x20> @ imm = #0x12
+            c: movs r3, #0x1f
+            e: rsbs r4, r2, #0
+            10: ands r2, r3
+            12: mov r5, r1
+            14: lsls r5, r2
+            16: ands r4, r3
+            18: mov r1, r0
+            1a: lsrs r1, r4
+            1c: orrs r1, r5
+            1e: lsls r0, r2
+            20: pop {r4, r5, r7, pc}
+            22: movs r1, #0x1f
+            24: ands r2, r1
+            26: mov r1, r0
+            28: lsls r1, r2
+            2a: movs r0, #0x0
+            2c: pop {r4, r5, r7, pc}
+        """
+        clz = """
+            0: push {r7, lr}
+            2: add r7, sp, #0x0
+            4: movs r2, #0x10
+            6: movs r1, #0x20
+            8: lsrs r3, r0, #0x10
+            a: cmp r3, #0x0
+            c: beq 0x10 <__clzsi2+0x10> @ imm = #0x0
+            e: mov r0, r3
+            10: subs r0, r1, r0
+            12: pop {r7, pc}
+        """
+        mul = "muls r0, r1, r0\nbx lr"
+
+        def check(bodies, calls=None):
+            start = ("a.o", ".text.f")
             o = object.__new__(cv.Objects)
             o.names, o.entries, o.local = {}, {}, {}
-            name = "__aeabi_lmul"
-            o.labels = {start: [(0, "f")], mul: [(0, name)]}
-            o.insns = {start: [(0, "nop", "")], mul: fixture_insns(body)}
-            o.relocs = {start: [(0, name)] if calls else []}
-            o.defined = {name: mul}
-            lines, failed = cv.check_soft_multiply(o, "thumbv6m-none-eabi", [start])
+            bodies = {"__clzsi2": clz, **bodies}
+            nodes = {name: ("b.o", ".text." + name) for name in bodies}
+            o.labels = {start: [(0, "f")], **{node: [(0, name)] for name, node in nodes.items()}}
+            o.insns = {start: [(0, "nop", "")], **{nodes[name]: fixture_insns(body) for name, body in bodies.items()}}
+            called = [name for name in bodies if name != "__clzsi2"] if calls is None else calls
+            o.relocs = {start: [(0, name) for name in called]}
+            o.defined = nodes
+            lines, failed = cv.check_routines(o, "thumbv6m-none-eabi", [start])
             return "\n".join(lines), failed
 
-        assert check("muls r0, r1, r0\nbx lr") == ("ok   __aeabi_lmul: no conditional branch", False)
-        report, failed = check("cmp r0, #0x0\nbeq 0x0\nbx lr")
+        report, failed = check({"__aeabi_lmul": mul, "__aeabi_llsl": llsl})
+        assert not failed, report
+        assert "ok   __aeabi_lmul: no conditional branch" in report, report
+        assert "ok   __aeabi_llsl: branches on its count alone" in report, report
+        assert "ok   control __clzsi2: beq 0x10 <__clzsi2+0x10>" in report, report
+        report, failed = check({"__aeabi_lmul": "cmp r0, #0x0\nbeq 0x0\nbx lr"})
         assert failed and "__aeabi_lmul branches on its operands" in report, report
-        assert check("muls r0, r1, r0\nbx lr", calls=False)[1]
+        assert check({"__aeabi_lmul": mul}, calls=[])[1]
+        # A shift that tests the value's low word, not the count.
+        report, failed = check({"__aeabi_lmul": mul, "__aeabi_llsr": "cmp r0, #0x0\nbeq 0x8\nbx lr"})
+        assert failed and "__aeabi_llsr branches on the value it shifts: beq 0x8" in report, report
+        # A routine with no rule; the division and memory routines have theirs.
+        report, failed = check({"__aeabi_lmul": mul, "__aeabi_lcmp": "bx lr"})
+        assert failed and "FAIL f: calls __aeabi_lcmp, which the scan has no rule to read" in report, report
+        report, failed = check({"__aeabi_lmul": mul, "__aeabi_uidiv": "bx lr", "__aeabi_memcpy4": "bx lr"})
+        assert not failed, report
+        # The control, if the proof stopped seeing it.
+        report, failed = check({"__aeabi_lmul": mul, "__clzsi2": "subs r0, r1, r0\nbx lr"})
+        assert failed and "__clzsi2: its branch on its operand was not rejected" in report, report
 
     def test_secret_branch_budget(self):
         """A taint still moving when the step budget runs out fails the proof

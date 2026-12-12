@@ -286,12 +286,22 @@ this one faster there, so the cores below keep their exposure:
 - `thumbv6m`: Arm's Cortex-M0, M0+, and M1 take the same time for every `muls`,
   however many cycles the chip's multiplier was built with, and
   `__aeabi_lmul`, which multiplies to 64 bits with them, holds no branch, as
-  `admin/ct-vartime` checks. But ARMv6-M has no conditional move, so LLVM may
-  lower a select on a secret to a branch, and nothing checks rind for that
-  there outside the 26-bit Poly1305. Nor does anything read the other
-  compiler routines rind's code calls there, such as `__clzsi2` and the
-  64-bit shifts `__aeabi_llsl` and `__aeabi_llsr`, whose generic versions
-  branch on their operands.
+  `admin/ct-vartime` checks. It reads every other compiler routine rind's
+  code calls there too. ARMv6-M has no count-leading-zeros instruction, so
+  `leading_zeros` and `ilog2` call `__clzsi2`, which branches on its operand:
+  the scan fails on each call from rind's code unless `admin/ct-vartime.toml`
+  lists its operand as public, and RSA's bit lengths and trailing zero
+  counts of secret words (`low::generic::bignum`) count with masked selects
+  instead. A 64-bit shift by a count that is not a constant calls
+  `__aeabi_llsl` or `__aeabi_llsr`, which branch on the count, whether it is
+  zero or 32 or more, and, as the scan proves, never on the value shifted.
+  Every count rind passes them is public: a loop's position in a secret, such
+  as a window's bit in a scalar or a byte's in a word, a length, or a bit of
+  a public exponent; the one taken from a secret, `PosInt::reduce_even`'s,
+  is a prime's length, which RSA reveals. Nothing checks that of new code.
+  ARMv6-M has no conditional move either, so LLVM may lower a select on a
+  secret to a branch, and nothing checks rind for that there outside the
+  26-bit Poly1305.
 - Xtensa: Cadence and Espressif publish no instruction timing for the
   ESP32-S3's LX7, so rind cannot say whether its `mull` and `muluh` take the
   same time for every operand. The 26-bit Poly1305 runs there on them, and

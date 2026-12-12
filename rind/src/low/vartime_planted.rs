@@ -4,6 +4,7 @@
 //! finds nothing fails, and for the x86_64 backend one under Intel's MXCSR
 //! mitigation that it must not, and two beside it that it must. Only that scan builds with `--cfg rind_vartime_planted`.
 //! One more switches through a jump table under the mitigation, which the scan must follow.
+//! One more counts leading zeros, which `thumbv6m` calls a branching routine for.
 //! The rest are the multiplies and the branch the 26-bit Poly1305's scans must
 //! refuse where build.rs sets `rind_mul16`.
 
@@ -22,6 +23,12 @@ fn planted_wide_division(secret: u128, by: u128) -> u128 {
 /// A floating-point multiply, which is slow for a subnormal operand.
 fn planted_float(secret: f64, by: f64) -> f64 {
     secret * by
+}
+
+/// A count of leading zeros, which on a core without the instruction, such as
+/// ARMv6-M, calls the compiler's `__clzsi2`, which branches on its operand.
+fn planted_leading_zeros(secret: u32) -> u32 {
+    secret.leading_zeros()
 }
 
 /// A 32x32->64-bit multiply, `umull` on 32-bit ARM, which a Cortex-M3 ends
@@ -131,6 +138,8 @@ static DIVISION: fn(u64, u64) -> u64 = planted_division;
 static WIDE_DIVISION: fn(u128, u128) -> u128 = planted_wide_division;
 #[used]
 static FLOAT: fn(f64, f64) -> f64 = planted_float;
+#[used]
+static LEADING_ZEROS: fn(u32) -> u32 = planted_leading_zeros;
 #[used]
 static LONG_MULTIPLY: fn(u32, u32) -> u64 = planted_long_multiply;
 #[used]

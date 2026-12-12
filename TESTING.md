@@ -468,9 +468,11 @@ not list as taking only public operands. On the x86_64 backend it also fails
 on a multiply Intel's MXCSR configuration dependent timing affects that any
 function rind exports reaches on a path that has not entered `rind::low::Mcdt`,
 Intel's mitigation, or has left it.
-On `thumbv6m-none-eabi`, whose 64-bit multiplies call `__aeabi_lmul`, it
-reads that routine too, which must hold no branch; it does not read the
-other compiler routines rind calls there ([PLATFORMS.md](PLATFORMS.md)).
+On `thumbv6m-none-eabi` it reads each compiler routine rind calls there,
+but the division and memory routines: `__aeabi_lmul` must hold no branch,
+the 64-bit shifts must branch on nothing but their count, and a call to
+`__clzsi2` or another bit count, which branches on its operand, fails unless
+listed public ([PLATFORMS.md](PLATFORMS.md)).
 That target has no run of ctgrind or the trace checks, so nothing checks it
 for a branch or an index on a secret outside the 26-bit Poly1305. rind
 refuses to build on 32-bit RISC-V without the M extension, whose multiply
