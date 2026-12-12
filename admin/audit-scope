@@ -17,7 +17,7 @@
 # `admin/regenerate` fails if it differs from what the importer writes. The
 # `.s` files under `HAND_ASM` are rind's own, so an auditor reads them.
 
-import pathlib, re, subprocess, sys
+import importlib.machinery, importlib.util, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -211,15 +211,21 @@ def scan():
 
 
 def lean_trust():
-    """The Lean `axiom` and `sorry` counts, which the ledger in proofs/README.md must list."""
+    """The Lean `axiom` and `sorry` counts, which the ledger in proofs/README.md must list.
+
+    Both scan the text with comments and strings masked, as `admin/ledger` does,
+    so a doc comment that names `sorry` counts as none."""
+    loader = importlib.machinery.SourceFileLoader("ledger", str(ROOT / "admin" / "ledger"))
+    ledger = importlib.util.module_from_spec(importlib.util.spec_from_loader("ledger", loader))
+    loader.exec_module(ledger)
     axioms = files_with = sorries = 0
     for f in tracked():
         if f.startswith("proofs/") and f.endswith(".lean"):
-            text = (ROOT / f).read_text()
+            text = ledger.strip((ROOT / f).read_text())
             n = len(AXIOM.findall(text))
             axioms += n
             files_with += bool(n)
-            sorries += len(re.findall(r"^[^-\n]*\bsorry\b", text, re.M))
+            sorries += len(re.findall(r"\bsorry\b", text))
     return f"Lean `axiom` declarations: {axioms} in {files_with} files. `sorry`: {sorries}."
 
 

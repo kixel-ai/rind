@@ -49,7 +49,7 @@ reads them faster.
 
 ### Inventory
 
-Counts come from `admin/audit-scope table` at `4f4909ef`, excluding removed
+Counts come from `admin/audit-scope table` at `b240e961`, excluding removed
 packages. They count physical lines of tracked files. Rerun the command
 at the commit the audit names.
 `admin/audit-scope files [1|2]` prints every file in a phase with its area,
@@ -80,43 +80,44 @@ is authoritative.
 
 | Area | Files | Hand-written lines | Generated lines |
 |---|---:|---:|---:|
-| HOL Light: rind's proofs of its own assembly | 18 | 23,357 | 0 |
-| HOL Light: rind-authored models and specs in its s2n-bignum fork | 10 | 4,429 | 0 |
-| Lean TCB: files that state axioms | 25 | 5,913 | 0 |
-| Lean TCB: hand models, ISA models, and transliterated specs | 136 | 37,651 | 0 |
-| Lean: proofs and Aeneas glue (machine-checked) | 129 | 52,436 | 0 |
-| `high`: HPKE, for `rind-rustls`'s Encrypted ClientHello | 1 | 1,792 | 0 |
-| `high`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 562 | 0 |
-| `high`: keys, signatures, encodings, and hashing | 26 | 16,019 | 0 |
-| `low/aarch64` | 280 | 6,462 | 206,151 |
-| `low/aarch64`: ML-DSA kernels key loading reaches | 11 | 1,100 | 3,133 |
-| `low/arm` | 31 | 2,716 | 15,599 |
-| `low/generic` | 40 | 11,379 | 0 |
-| `low/generic`: ML-DSA kernels key loading reaches | 1 | 632 | 0 |
-| `low/portable` | 12 | 1,106 | 0 |
-| `low/x86_64` | 449 | 15,596 | 408,678 |
-| `low/x86_64`: ML-DSA kernels key loading reaches | 14 | 827 | 9,557 |
-| `low` shared files | 15 | 5,297 | 0 |
-| `mid`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 3,035 | 0 |
-| `mid`: primitives and constructions | 34 | 16,008 | 42,161 |
-| `rind-rustls`: the TLS provider | 13 | 3,600 | 0 |
-| `rind` crate root: public API and errors | 7 | 2,641 | 0 |
-| **Total** | **1,256** | **212,558** | **685,279** |
+| HOL Light: rind's proofs of its own assembly | 74 | 90,778 | 0 |
+| HOL Light: rind-authored models and specs in its s2n-bignum fork | 11 | 6,474 | 0 |
+| Lean TCB: files that state axioms | 54 | 12,474 | 0 |
+| Lean TCB: hand models, ISA models, and transliterated specs | 629 | 167,648 | 0 |
+| Lean: proofs and Aeneas glue (machine-checked) | 640 | 246,166 | 0 |
+| `high`: HPKE, for `rind-rustls`'s Encrypted ClientHello | 1 | 2,467 | 0 |
+| `high`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 688 | 0 |
+| `high`: keys, signatures, encodings, and hashing | 26 | 17,677 | 0 |
+| `low/aarch64` | 303 | 14,397 | 192,537 |
+| `low/aarch64`: ML-DSA kernels key loading reaches | 11 | 1,102 | 3,208 |
+| `low/arm` | 31 | 3,061 | 15,600 |
+| `low/generic` | 61 | 14,123 | 45,751 |
+| `low/generic`: ML-DSA kernels key loading reaches | 1 | 692 | 0 |
+| `low/portable` | 13 | 1,961 | 0 |
+| `low/x86_64` | 495 | 20,652 | 413,285 |
+| `low/x86_64`: ML-DSA kernels key loading reaches | 14 | 841 | 9,613 |
+| `low` shared files | 15 | 6,382 | 0 |
+| `mid`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 3,824 | 0 |
+| `mid`: primitives and constructions | 37 | 16,461 | 42,138 |
+| `rind-rustls`: the TLS provider | 14 | 4,422 | 0 |
+| `rind` build script: backend and limb-width selection | 1 | 277 | 0 |
+| `rind` crate root: public API and errors | 7 | 2,576 | 0 |
+| **Total** | **2,442** | **635,143** | **722,132** |
 
-Lean `axiom` declarations: 173 in 25 files. `sorry`: 0.
+Lean `axiom` declarations: 385 in 53 files. `sorry`: 0.
 
 **Phase 2: follow-on**
 
 | Area | Files | Hand-written lines | Generated lines |
 |---|---:|---:|---:|
-| `high`: protocols (OPRF, FROST, SPAKE2+, VRF, blind RSA, KDFs) | 12 | 9,667 | 0 |
-| `low/aarch64`: ML-DSA signing and verifying, and Argon2, kernels | 7 | 0 | 1,041 |
-| `low/generic`: ML-DSA signing and verifying, and Argon2, kernels | 1 | 255 | 0 |
-| `low/x86_64`: ML-DSA signing and verifying, and Argon2, kernels | 8 | 225 | 2,272 |
-| `mid`: KDF, hash-to-curve, and ristretto255 | 10 | 2,978 | 0 |
-| `rind-python`: Python bindings and the `cryptography` drop-in | 48 | 5,382 | 0 |
-| other `rind-<consumer>` adapters | 60 | 13,092 | 0 |
-| **Total** | **146** | **31,599** | **3,313** |
+| `high`: KDFs and HMAC_DRBG | 3 | 1,155 | 0 |
+| `low/aarch64`: ML-DSA signing and verifying, and Argon2, kernels | 8 | 552 | 1,076 |
+| `low/generic`: ML-DSA signing and verifying, and Argon2, kernels | 1 | 381 | 0 |
+| `low/x86_64`: ML-DSA signing and verifying, and Argon2, kernels | 10 | 795 | 2,311 |
+| `mid`: KDFs | 3 | 1,049 | 0 |
+| `rind-python`: Python bindings and the `cryptography` drop-in | 49 | 5,547 | 0 |
+| other `rind-<consumer>` adapters | 76 | 16,508 | 0 |
+| **Total** | **150** | **25,987** | **3,387** |
 
 ### Phase 1 in more detail
 
