@@ -369,6 +369,20 @@ paths = [
 ]
 run = "sh/dispatch.sh task vartime"
 
+# The ESP32-S3's 26-bit Poly1305 for variable-time instructions, routines, and
+# branches on secrets, on both of its targets (`vartime` runs only the scan's
+# self-test, as the esp toolchain is no part of its dev shell). It builds rind
+# with the esp toolchain, which sh/esp-toolchain.sh installs under
+# ~/.espressif once, so the pass is not kept. A change to the Poly1305 or to
+# the scan runs it in the merge queue; the weekly esp32s3-sha256-layout
+# workflow runs it on main.
+[tests.esp32s3-poly1305]
+tier = "pr"
+os = ["linux"]
+paths = ["rind/src/low/generic/poly1305_32.rs", "admin/esp32s3-poly1305"]
+cache = false
+run = "sh/dispatch.sh task esp32s3-poly1305"
+
 # pyrind's Python tests and type stubs, against its built wheel, and
 # pyrind-cryptography's, with pyjwt's and joserfc's suites. rind's own changes
 # reach them in the nightly wheels workflow instead.
