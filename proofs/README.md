@@ -1063,8 +1063,11 @@ constants meet its hypotheses, over `unpack_eta_spec`, `BitUnpack(·, η, η)`
 `public_key_from_secret`.
 
 On both targets, `MlDsaPkcs8.lean` proves what `KeyPair::from_pkcs8` returns
-for all three parameter sets, with the same rejection-sampling caveat as
-the underlying loaders. `Rind/Der/Keys.lean` proves the shared decoder reads
+for all three parameter sets. It proves the loader returns whenever the
+required sampling finishes. Malformed DER and a wrong length for the seed
+or standalone expanded key require no sampling. When both fields are present,
+the loader checks the expansion's length and contents after key generation.
+`Rind/Der/Keys.lean` proves the shared decoder reads
 only DER for RFC 9881's seed, expanded key, or sequence of both inside RFC
 5958's OneAsymmetricKey. It requires the parameter set's OID and absent
 parameters. Attributes remain opaque. `HasOid` links the quote-checked
@@ -1879,20 +1882,21 @@ linking them, with the curve OIDs `Rind/Der/Oid.lean` evaluates, and
 `rsa::private_components` and `pkcs8_private_components`, which read an RSA
 private key's integers from PKCS#1 and PKCS#8 for `SigningKey::from_pkcs1_der`
 and `from_pkcs8_der`, both of which x86_64's translation reaches, its
-`FunsExternal.lean` linking them.
+`FunsExternal.lean` linking them. The two ML-DSA targets also link
+`ml_dsa::decode_pkcs8` for RFC 9881 private keys.
 `Rind/Der/Keys.lean` states each as a pure reader over the input
 (`decodeSec1`, `decodeSec1Pkcs8`, `pkcs1Components`, `spkiComponents`,
-`privateComponents`, `pkcs8PrivateComponents`) with a total-correctness spec
+`privateComponents`, `pkcs8PrivateComponents`, `decodeMlDsa`) with a total-correctness spec
 (`sec1_decode_spec`, `sec1_decode_pkcs8_spec`, `pkcs1_components_spec`,
 `spki_components_spec`, `private_components_spec`,
-`pkcs8_private_components_spec`), so no input panics or
+`pkcs8_private_components_spec`, `ml_dsa_decode_pkcs8_spec`), so no input panics or
 diverges, and its work is a fixed number of steps over the input, the only
 loops `ObjectId::is_one_of`'s over the algorithms its caller names and
 `Integer::into_usize`'s over at most a usize's bytes. It then states DER of
 each container as an encoder and proves that whatever the readers accept is
 that encoding of the container they parse, whose fields hold what they return
 (`decodeSec1_der`, `decodeSec1Pkcs8_der`, `pkcs1Components_der`,
-`readSpki_der`, `privateComponents_der`, `pkcs8PrivateComponents_der`):
+`readSpki_der`, `privateComponents_der`, `pkcs8PrivateComponents_der`, `decodeMlDsa_der`):
 minimal lengths and INTEGERs, no trailing octets at any
 level, a BIT STRING with no unused bits, an empty NULL, and the algorithm,
 its parameters, and the curve compared whole. A PKCS#8 document's

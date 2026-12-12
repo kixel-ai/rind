@@ -19,9 +19,9 @@ impl<'a> Key<'a> {
     ///
     /// Any `attributes` are skipped, as aws-lc and ring do.
     ///
-    /// The caller must then  validate and process the `private_key()` value.
+    /// The caller must then validate and process the private key.
     ///
-    /// The caller may also validate and cross-check the `public_key()`, if present,
+    /// The caller may also validate and cross-check any supplied public key
     /// against the public key calculated from the private key.
     pub(crate) fn decode(
         slice: &'a [u8],

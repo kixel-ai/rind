@@ -4,8 +4,9 @@
 
 Prove `rind::ml_dsa::PublicKey::from_spki` on x86_64 (AVX2+) and aarch64 for
 ML-DSA-44, -65 and -87. The [streaming and PKCS#8 proof](https://github.com/kixel-ai/rind/pull/1799)
-covers private keys. This separate public entry point combines an RFC 9881
-algorithm identifier with the raw key parser.
+covers private keys. The aws-lc-rs adapter and the FIPS module both use
+`from_spki` to load verification keys. The proof should show that the key
+and RFC 9881 algorithm identifier those callers accept agree.
 
 ## Plan
 
