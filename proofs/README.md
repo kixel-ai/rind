@@ -1205,9 +1205,11 @@ one to four registers, aws-lc's frame of `x29` and `x30`, and the rest of
 what aws-lc's NEON ChaCha20-Poly1305 uses (LD4R, CMP, SUBS, and ADDS of an
 immediate, AND of a bit mask, ADC of the zero register, NEG, MOV between
 registers, post-index LDP, byte loads and stores, UMOV of a byte, and STP
-and LDP of `d` registers through `sp`), and what the main loops of aws-lc's
-eight-way AES-192-GCM kernels use (LDP and STP of `q` registers, LDR of a
-`d` register, and CMP of two registers). For mlkem-native it also models
+and LDP of `d` registers through `sp`), and what aws-lc's eight-way
+AES-192-GCM kernels use (LDP and STP of `q` registers, LDR of a `d` register,
+post-indexed LDR of a `q` register, CMP of two registers, MOVI of zero to
+eight or sixteen bytes, EOR of eight bytes, LSRV, ADD with LSR, and MVN,
+STP through `sp` and CSEL with `xzr`). For mlkem-native it also models
 LD2, 8-byte ST1, MOVI of a byte and SQRDMULH of 32-bit lanes, and accepts
 negative offsets for LDP of `q` registers. Its branches are VG's CBZ and CBNZ
 and B.cond on the flags, and it lays an `ite` out as a branch to the `then`
@@ -1224,11 +1226,6 @@ the static's `.rodata`, and the static's bytes. `admin/prove vg` cosimulates
 each distinct instruction and branch condition of those programs
 (`Cosim/Rind.lean`, `--rind`) as it does VG's, comparing `x29` too, but for
 the `adrp` and `add` the linker fills and the final `ret`, as VG's are not.
-A loop rind proves ahead of its function is in `provenLoops` with that
-function's Rust path. `rind-asm` lays out its body and closing branch.
-`admin/prove lean` fails unless the function's `.text` holds those words in
-a row and has no relocations, since a relocated word's immediate is zero until
-link time, and `admin/prove vg` cosimulates its instructions and branch condition.
 On both targets, `rind-asm` also prints the bytes of each `provenBlocks` entry.
 The release check matches the whole inline block and the cosimulation
 includes its instructions and branch conditions.
@@ -1517,9 +1514,8 @@ none, do not.
 - `Rind/Aarch64/AesGcm8x192Loop.lean`: `encLoop_ok` and `decLoop_ok`, one
   iteration of the main loops of aws-lc's eight-way AES-192-GCM kernels,
   `low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192` and `aesv8_gcm_8x_dec_192`,
-  whose bodies `RindIsa/AArch64/AesGcm8x192.lean` transcribes and
-  `provenLoops` lists with their closing branches. From a state `LoopPre`
-  holds of (the thirteen lane round keys at `x11`, s2n-bignum's `htable8` of the twisted GHASH key at
+  whose programs `RindIsa/AArch64/AesGcm8x192.lean` transcribes. From a state
+  `LoopPre` holds of (the thirteen lane round keys at `x11`, s2n-bignum's `htable8` of the twisted GHASH key at
   `x6`, the reduction constant at `x10`, counter blocks `c` to `c + 4` in
   `v0` to `v4` and `c + 5` in `v30` reversed by words, the counter's step in
   `v31`, the eight blocks at `x0` readable and the eight at `x2` writable),
@@ -1552,10 +1548,23 @@ none, do not.
   `2^64`): the buffer's first `m + 1` groups hold their AES-192 CTR outputs
   (`memAfter`), `v19` the GHASH of every group it hashed (`accAfter`),
   and `v8`–`v15` hold the last group's ciphertext for the next GHASH step.
-  `LoopInv` holds at iteration `m + 1`. The
-  kernels' entry, prepretail, and tails are not yet proven, nor are the
-  whole functions programs of the model: [the
-  quest](/quest/m2/verified/aes-gcm-aarch64-192.md) says what remains.
+  `LoopInv` holds at iteration `m + 1`. The comparison is unsigned so a
+  non-wrapping buffer may span address `2^63`.
+
+- `Rind/Aarch64/AesGcm8x192Frame.lean` proves the save and restore of
+  the 80-byte frame. `AesGcm8x192Prologue.lean` proves the initial counter
+  streams and the address of the first tail byte for both directions.
+  `AesGcm8x192First.lean` and `AesGcm8x192Delayed.lean` prove the first
+  eight stores, how many groups the main loop runs and how its delayed
+  GHASH consumes ciphertext. `AesGcm8x192Memory.lean` relates those stores
+  to the blockwise output. `AesGcm8x192Last.lean` proves the final block
+  from the accumulated products, including the counter and tag stores.
+
+- `Rind/Aarch64/AesGcm8x192Asm.lean` checks both complete programs for
+  constant time. The public inputs are the pointers and bit count in
+  `x0`–`x6` and the stack pointer. [The
+  quest](/quest/m2/verified/aes-gcm-aarch64-192.md) tracks the remaining
+  functional proof.
 
 - `Rind/X86_64/Taint.lean`: `constantTime_of_check`, the same check for
   rind's x86_64 model. It tracks CF apart from ZF, SF, and OF, since `dec`

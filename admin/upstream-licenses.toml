@@ -13,6 +13,7 @@ imported = [
   "rind/src/low/*/vg/*.rs",
   "rind/src/low/x86_64/avx_ifma/vg_*.rs",
   "rind/src/low/*/chacha20poly1305/*.s",
+  "rind/src/low/aarch64/aes_gcm/*.s",
   "rind/src/low/x86_64/aes_gcm_vaes/*.s",
 ]
 
@@ -537,8 +538,7 @@ license = "Apache-2.0"
 copyright = ["Copyright 2020-2022 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
   "proofs/verified-garbage/RindIsa/AArch64/AesGcm8x192.lean",
-  "rind/src/low/aarch64/aws_lc/aesv8_gcm_8x_dec_192.*.s",
-  "rind/src/low/aarch64/aws_lc/aesv8_gcm_8x_enc_192.*.s",
+  "rind/src/low/aarch64/aes_gcm/*192.*.s",
 ]
 
 [[source]]
