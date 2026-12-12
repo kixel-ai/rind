@@ -17,6 +17,8 @@ open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaComputeT
 
 open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack

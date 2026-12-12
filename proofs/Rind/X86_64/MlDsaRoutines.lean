@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.MlDsa.Funs
 public import Rind.X86_64.Generated.S2nMlDsa
 public import Rind.Loop
 public import Rind.X86_64.MlDsaTables
@@ -43,7 +43,7 @@ the rejection samplers, whose portable loops finish what a routine leaves: each
 spec takes AVX2 as a hypothesis.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa
+open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaRoutines
 

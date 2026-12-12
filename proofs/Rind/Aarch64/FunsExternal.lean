@@ -90,93 +90,6 @@ def high.frost.sorted (commitments : Slice high.frost.Commitments) :
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
-opaque low.aarch64.mldsa_decompose_32.mldsa_decompose_32 :
-  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
-
-opaque low.aarch64.mldsa_decompose_88.mldsa_decompose_88 :
-  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
-
-opaque low.aarch64.mldsa_poly_use_hint_32.mldsa_poly_use_hint_32 :
-  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_poly_use_hint_88.mldsa_poly_use_hint_88 :
-  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 :
-  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 4#usize →
-    Array low.generic.mldsa_poly.MldsaPoly 4#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 :
-  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 5#usize →
-    Array low.generic.mldsa_poly.MldsaPoly 5#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 :
-  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 7#usize →
-    Array low.generic.mldsa_poly.MldsaPoly 7#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_ntt.mldsa_ntt :
-  Array I32 256#usize → Array I32 144#usize → Array I32 384#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_intt.mldsa_intt :
-  Array I32 256#usize → Array I32 384#usize → Array I32 160#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_pointwise.mldsa_pointwise :
-  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_caddq.mldsa_caddq : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_chknorm.mldsa_chknorm : Array I32 256#usize → U64 → Result U64
-
-opaque low.aarch64.mldsa_polyz_unpack_17.mldsa_polyz_unpack_17 :
-  Array I32 256#usize → Array U8 576#usize → Array U8 64#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_polyz_unpack_19.mldsa_polyz_unpack_19 :
-  Array I32 256#usize → Array U8 640#usize → Array U8 64#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_rej_uniform_vartime.mldsa_rej_uniform_vartime_unchecked :
-  Array I32 256#usize → Slice U8 → Array U8 256#usize → Result (U64 × Array I32 256#usize)
-
-opaque low.aarch64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime :
-  Array I32 256#usize → Array U8 136#usize → Array I8 4096#usize → Result (U64 × Array I32 256#usize)
-
-opaque low.aarch64.mldsa_rej_uniform_eta4_vartime.mldsa_rej_uniform_eta4_vartime :
-  Array I32 256#usize → Array U8 272#usize → Array I8 4096#usize → Result (U64 × Array I32 256#usize)
-
-/-! The portable multiply-accumulate, which ML-DSA's dispatch reaches for no
-parameter set: their rows number 4, 5, or 7. -/
-
-opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
-  Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
-    Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
-
-/-- Which of ML-DSA's `Params` bounds on its three arrays is the one on `T`. -/
-class mid.mldsa.Params.ByteArrayOf (Self PK SK Sig T : Type _) where
-  /-- The bound on `T`. -/
-  get : mid.mldsa.Params Self PK SK Sig → mid.util.ByteArray T
-
-/-- The public key's bound. -/
-instance mid.mldsa.Params.ByteArrayOf.publicKey {Self PK SK Sig : Type _} :
-    mid.mldsa.Params.ByteArrayOf Self PK SK Sig PK := ⟨(·.utilByteArrayPublicKeyInst)⟩
-
-/-- The private key's bound. -/
-instance mid.mldsa.Params.ByteArrayOf.secretKey {Self PK SK Sig : Type _} :
-    mid.mldsa.Params.ByteArrayOf Self PK SK Sig SK := ⟨(·.utilByteArraySecretKeyInst)⟩
-
-/-- The signature's bound. -/
-instance mid.mldsa.Params.ByteArrayOf.signature {Self PK SK Sig : Type _} :
-    mid.mldsa.Params.ByteArrayOf Self PK SK Sig Sig := ⟨(·.utilByteArraySignatureInst)⟩
-
-/-- ML-DSA's `Params` bound on the array of type `T`, by the name Aeneas gives
-all three of its `ByteArray` bounds, which `admin/prove` renames apart in
-`Types.lean`. Rust picks the bound by the array's type, and so does this:
-the translation's functions take the three types as distinct variables, so
-exactly one instance of `ByteArrayOf` applies to each use. See UPSTREAM.md,
-"Aeneas emits duplicate trait-clause fields". -/
-abbrev mid.mldsa.Params.utilByteArrayInst {Self PK SK Sig T : Type _}
-    [b : mid.mldsa.Params.ByteArrayOf Self PK SK Sig T]
-    (self : mid.mldsa.Params Self PK SK Sig) : mid.util.ByteArray T :=
-  b.get self
-
 /-- Which of SLH-DSA's `Params` bounds on its two arrays is the one on `T`. -/
 class mid.slhdsa.Params.ByteArrayOf (Self PK SK T : Type _) where
   /-- The bound on `T`. -/
@@ -196,11 +109,6 @@ abbrev mid.slhdsa.Params.utilByteArrayInst {Self PK SK T : Type _}
     [b : mid.slhdsa.Params.ByteArrayOf Self PK SK T]
     (self : mid.slhdsa.Params Self PK SK) : mid.util.ByteArray T :=
   b.get self
-
-/-- ML-KEM's sampler's table, too long a literal for Lean to elaborate, which
-ML-DSA's bounded samplers also take: `admin/prove` checks its text is
-s2n-bignum's. -/
-opaque low.aarch64.mlkem.MLKEM_REJ_UNIFORM_TABLE : Result (Array I8 4096#usize)
 
 opaque low.aarch64.curve25519_x25519base.curve25519_x25519base
   :

@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Funs
+public import Rind.Aarch64.MlDsa.Funs
 public import Rind.Loop
 public import Rind.Aarch64.MlDsaTables
 public import Rind.MlDsaRounding
@@ -22,7 +22,7 @@ polynomial beside the destination. Aeneas gives both the same initial value.
 `admin/prove bytes` checks each rounding block against its HOL Light object.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa
+open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa rind.aarch64.mldsa
 
 namespace rind.aarch64.MlDsaRoutines
 
