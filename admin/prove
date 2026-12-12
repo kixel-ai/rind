@@ -2233,7 +2233,7 @@ routine_layout() {
 # the prove workflow's `bytes` job reads to save the entries on hosted
 # runners, which have no artifact cache.
 hol_axioms() {
-    local dir=$out/hol-axioms root=$PWD system common source name stmt i pid slots tokens status start begin=$SECONDS
+    local dir=$out/hol-axioms root=$PWD system common source name stmt i pid slots status start begin=$SECONDS
     local names=() keys=() pids=() failed=0
     # The generator cites upstream's proof files, and the fork's where its
     # RIND.md lists them, which `hol_light_fork` checks, so the fork may
@@ -2273,14 +2273,12 @@ hol_axioms() {
     # Each printer works in its own directory, since each writes
     # `statements.json` to its working directory, and holds one of the
     # tokens in the pipe `slots` while it compiles and runs. A compile peaks
-    # near 4 GiB and a run near 2 GiB, so there is a token per 5 GiB of
-    # memory, up to one per CPU: three on a hosted runner's 16 GiB.
+    # near 4 GiB and a run near 2 GiB, so a token takes 4 GiB of the run's
+    # memory budget: three on a hosted runner's 16 GiB.
     mkfifo "$dir/slots"
     exec {slots}<>"$dir/slots"
     rm "$dir/slots"
-    tokens=$(($(getconf _PHYS_PAGES) * $(getconf PAGE_SIZE) / (5 << 30)))
-    tokens=$((tokens < 1 ? 1 : tokens > $(nproc) ? $(nproc) : tokens))
-    for ((i = 0; i < tokens; i++)); do
+    for ((i = $(jobs_fitting 4 0); i > 0; i--)); do
         echo >&"$slots"
     done
     for i in "${!names[@]}"; do
