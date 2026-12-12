@@ -10,6 +10,8 @@ Non-goals: changing merge-queue runner groups, changing `CHECK_QUEUE=1` test sco
 
 Settled 2026-12-10 (maintainer, [kixel-ai/rind#1750](https://github.com/kixel-ai/rind/pull/1750)): sequenced after the post-[kixel-ai/rind#1746](https://github.com/kixel-ai/rind/pull/1746) local-mbx write window, now [measured](https://github.com/kixel-ai/rind/pull/1746#issuecomment-7648731928); provision `mbx` and its cache configuration on `public-linux-arm64` in `kixel-ai/dotfiles` before enabling the ARM workflow steps.
 
+Decided 2026-12-12 (maintainer, /quest-run): Phase 1 proceeds now, independent of [queue-cold-targets](/quest/m0/dev-speed/queue-cold-targets.md) ([kixel-ai/rind#1840](https://github.com/kixel-ai/rind/pull/1840#issuecomment-7657806101)); remote hits still cut the compile time of the third of builds that start cold, and queue-cold-targets fixes that rewrite separately.
+
 Verified state on `main`, in `jdx/mr-boxington-action` v1.7.4 (`b3ef673bd77c5426927fe8836c6185cdae04c2dd`), and in `kixel-ai/dotfiles`:
 
 - `build` (`.github/workflows/queue-build.yml`) invokes `jdx/mr-boxington-action` with `backend: local` and no `version`, so it runs the `mbx` the slot puts on `PATH`; every live x86_64 `public` slot on `fedora`, `desktop` and `nixos` resolved `mbx 2.0.0` from its `Runner.Listener` `PATH` on 2026-12-11 ([kixel-ai/dotfiles#811](https://github.com/kixel-ai/dotfiles/pull/811)).
@@ -28,9 +30,3 @@ Implementation guidance (two-phase rollout):
 
 - [rind's release checks run in about 20 minutes on our runners](/quest/m1/release-checks-speed.md) - settles shared `public` remote `mbx` cache for `rind`
 - [Measure CI and the thinner merge gate after ci-speed's changes](/quest/m1/ci-speed.md) - measures PR wait times and merge-gate compute
-
-## Waiting
-
-- Maintainer: should Phase 1 (x86_64 `Build` to `backend: remote`) proceed now that the local-mbx write window is [measured](https://github.com/kixel-ai/rind/pull/1746#issuecomment-7648731928)? About a third of post-#1746 builds start from a cold target and write 3-6 GB, and remote hits cut compile time, not that rewrite.
-  - Proceed with Phase 1 (Recommended) - remote hits still cut the compile time of those cold builds, and [queue-cold-targets](/quest/m0/dev-speed/queue-cold-targets.md) fixes the rewrite independently
-  - Wait for [queue-cold-targets](/quest/m0/dev-speed/queue-cold-targets.md) first - isolates the remote cache's effect from the cold-target noise, but delays Phase 1
