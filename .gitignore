@@ -198,6 +198,7 @@ proofs/Rind/Aarch64/MlKemDecapKey.lean
 proofs/Rind/Aarch64/MlKemApi.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/HkdfAead.lean
+proofs/Rind/Aarch64/Hpke.lean
 proofs/Rind/Armv7/QuicDispatch.lean
 proofs/Rind/Armv7/Dispatch.lean
 proofs/Rind/Armv7/P256Dispatch.lean
