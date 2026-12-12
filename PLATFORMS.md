@@ -282,9 +282,11 @@ this one faster there, so the cores below keep their exposure:
   code calls there too. ARMv6-M has no count-leading-zeros instruction, so
   `leading_zeros` and `ilog2` call `__clzsi2`, which branches on its operand:
   the scan fails on each call from rind's code unless `admin/ct-vartime.toml`
-  lists its operand as public, and RSA's bit lengths and trailing zero
-  counts of secret words (`low::generic::bignum`) count with masked selects
-  instead. A 64-bit shift by a count that is not a constant calls
+  lists its operand as public. RSA's bit lengths and trailing zero counts
+  of secret words (`low::generic::bignum`, and `PosInt::reduce_even` on
+  this backend) call neither: a bit length is a binary search of masked
+  selects, and a trailing zero count a population count, which LLVM
+  expands there without a routine. A 64-bit shift by a count that is not a constant calls
   `__aeabi_llsl` or `__aeabi_llsr`, which branch on the count, whether it is
   zero or 32 or more, and, as the scan proves, never on the value shifted.
   Every count rind passes them is public: a loop's position in a secret, such
