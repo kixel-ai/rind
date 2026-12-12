@@ -366,18 +366,9 @@ encapsulation, and decapsulation. `tests/it/zeroing.rs` checks both key types.
 
 ## Bindings
 
-Each binding's FFI boundary gets a fuzz target that calls it as its foreign
-caller would, within the boundary's contract (every pointer valid for its
-length, every handle live and of its type, which the caller's own side
-guarantees) and with everything else hostile: lengths from zero (as a null
-pointer) up, output buffers too short, exact, and long, unknown algorithm
-ids, sources, and export kinds, and malformed or tampered keys from rind's
-test keys. AddressSanitizer catches an access outside a buffer,
-LeakSanitizer a leaked handle, and a panic aborts across the boundary.
+The binding fuzz targets call each foreign interface with malformed inputs.
+AddressSanitizer checks for out-of-bounds accesses and LeakSanitizer for leaks.
 
-- `fuzz::dart` drives rind-dart's C ABI, a sequence of calls on live
-  handles of every type, each of whose answers must match the same call
-  on rind.
 - `fuzz::python` embeds CPython and calls pyrind's native module, `_rind`,
   as `fuzz/fuzzer/python.py` directs: every export it finds, with arguments
   of every Python type and buffer shape, including the objects and bytes
@@ -395,20 +386,19 @@ LeakSanitizer a leaked handle, and a panic aborts across the boundary.
   refuses, and give rind's bytes and verdicts where both accept. The module
   loads from beside the target, or from the build's output.
 
-`cargo fuzz run dart`, `python`, or `fips` runs one locally. `fuzz.yml`
-fuzzes them weekly with the rest; it replays `fips` only on the tiers that
-keep the module's required CPU features, `python` not under SDE, neither on
-armv7, where they do not build, and none on the portable backend, which a
-binding reaches only as its twin does.
+Run `cargo fuzz run python` or `cargo fuzz run fips` locally. `fuzz.yml`
+fuzzes both weekly. It replays `fips` only on tiers that keep the module's
+required CPU features and skips `python` under SDE. It skips both targets
+on the portable backend and on armv7, where neither builds.
 
-Binding fuzz targets: `fuzz::dart`, `fuzz::python`, `fuzz::fips`.
+Binding fuzz targets: `fuzz::python`, `fuzz::fips`.
 
 ## Coverage
 
 `nix develop .#coverage --command admin/coverage [TIER]` measures how much of
 the published code its own tests run on one tier: the `rind` crate and its
-adapters under `cargo test`, and on the native tier also rind-dart under
-`dart test` and pyrind under `sh/python.sh test`, leaving out the tools
+adapters under `cargo test`, and on the native tier also pyrind under
+`sh/python.sh test`, leaving out the tools
 (rind-bench, rind-cpuid, rind-timing, and the fuzzer). The native tier runs
 the suites as the nightly jobs do, with `SLOW_TESTS=1`, and again under each
 CPU tier `build.yml` tests (on x86_64, under Intel SDE too), so a plain
@@ -538,7 +528,7 @@ ESP32-S3 SHA-256 layout and Poly1305 checks on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `build`, `sanitizers`, `coverage`, `lints`, `prove`,
-`python`, `dart-libraries`, `openssl-libraries`, and `regenerate` run daily, and `Check` runs
+`python`, `openssl-libraries`, and `regenerate` run daily, and `Check` runs
 `just ci --all` on main's head daily as the backstop for the local `just ci`'s
 and the merge queue's diff-scoped gate, and the one run of the `quest.toml`
 tasks, `rs-extended` among them, that the merge queue leaves out. OpenSSF `Scorecard` scores main on Monday and whenever branch

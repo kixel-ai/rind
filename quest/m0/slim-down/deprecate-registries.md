@@ -28,7 +28,6 @@ Because crates.io and PyPI require trusted publishing through `release.yml` on `
 
 ## Related
 
-- [Remove rind-dart and rind_cryptography](/quest/m0/slim-down/remove-dart.md) - removes Dart binding from the repo
 - [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - removes Python binding from the repo
 - [Remove rind-openssl](/quest/m0/slim-down/remove-openssl.md) - removes OpenSSL provider from the repo
 - [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - removes unused Rust adapters from the repo

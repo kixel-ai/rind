@@ -169,7 +169,6 @@ Each crate's README shows its setup.
 | [rind-digest][], [rind-aead][], [rind-signature][] | [RustCrypto](https://github.com/RustCrypto)'s `digest`, `aead`, and `signature` traits |
 | [rind-kem][] | RustCrypto's `kem` traits for ML-KEM |
 | [rind-openssl][] | an OpenSSL 3 provider for X25519, Ed25519, ML-KEM, and ML-DSA, and optionally ECDSA and ECDH (built from source) |
-| [rind-dart][], [rind_cryptography][] | Dart and Flutter, with rind's API or the `cryptography` package's |
 | [rind-python][], [pyrind-cryptography][] | Python, with rind's API or pyca/cryptography's `hazmat` API |
 
 ## Before you depend on it
@@ -310,8 +309,6 @@ from other projects keeps its source's license, which [LICENSE] lists.
 [rind-aead]: https://github.com/kixel-ai/rind/tree/main/rind-aead
 [rind-kem]: https://github.com/kixel-ai/rind/tree/main/rind-kem
 [rind-signature]: https://github.com/kixel-ai/rind/tree/main/rind-signature
-[rind-dart]: https://github.com/kixel-ai/rind/tree/main/rind-dart
-[rind_cryptography]: https://github.com/kixel-ai/rind/tree/main/rind-dart/cryptography
 [rind-python]: https://github.com/kixel-ai/rind/tree/main/rind-python
 [pyrind-cryptography]: https://github.com/kixel-ai/rind/tree/main/rind-python/cryptography
 [quests]: https://github.com/kixel-ai/rind/blob/main/quest/README.md

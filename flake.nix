@@ -833,16 +833,6 @@
               ];
             };
 
-            # The `dart` module of `just ci` runs rind-dart's Dart package
-            # in it. Its own shell, since the SDK would add over 200 MB to
-            # the closure every CI job downloads.
-            dart = mkDevShell {
-              packages = [
-                rust-toolchain
-                pkgs.dart
-              ];
-            };
-
             # `coverage.yml` runs `admin/coverage` in it. On x86_64 Linux it
             # adds `sde`, for the pass that covers the AVX-512 paths, and on
             # Linux the armv7 shell's toolchain, for the armv7 tier.
@@ -859,8 +849,6 @@
                 pkgs.cmake
                 pkgs.pkg-config
                 pkgs.openssl
-                # rind-dart's tests.
-                pkgs.dart
                 pkgs.git
               ]
               ++ python-shell.packages
