@@ -13,12 +13,22 @@ use crate::low::x86_64::ghash_nohw::NohwTable;
 use crate::low::x86_64::ghash_ssse3_x86_64::Ssse3Table;
 use crate::low::x86_64::vpaes_x86_64::VpaesKey;
 
-// Key length and the lengths where Zen 5 dispatch alternates, first to VAES.
-const ZEN5_EDGES: [(usize, &[usize], &[usize]); 3] = [
-    (16, &[512, 640, 768, 896, 1024], &[257, 449, 513]),
-    (24, &[256, 384, 512, 640, 768], &[257]),
-    (32, &[256, 449, 512, 705, 768], &[256]),
-];
+// Separate the key sizes so nextest can schedule the ctgrind work
+// independently. Each includes the Zen 5 seal and open crossovers.
+#[test]
+fn paths_match_128() {
+    paths_match(16, &[512, 640, 768, 896, 1024], &[257, 449, 513]);
+}
+
+#[test]
+fn paths_match_192() {
+    paths_match(24, &[256, 384, 512, 640, 768], &[257]);
+}
+
+#[test]
+fn paths_match_256() {
+    paths_match(32, &[256, 449, 512, 705, 768], &[256]);
+}
 
 // Every other test sees only the path the CPU picks, so the slower ones are
 // checked against it here, under a key `admin/ctgrind` keeps secret: the
@@ -35,114 +45,111 @@ const ZEN5_EDGES: [(usize, &[usize], &[usize]); 3] = [
 // or none, and from 2 KB, each count of the 0 to 3 whole vectors the
 // AVX-512 kernels' tail takes after their 256-byte loop, with a partial
 // vector and without.
-#[test]
-fn paths_match() {
+fn paths_match(key_len: usize, seals: &[usize], opens: &[usize]) {
     let bytes = |n: usize, seed: u32| -> Vec<u8> {
         (0..n as u32)
             .map(|i| (i.wrapping_add(seed).wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect()
     };
-    for (key_len, seals, opens) in ZEN5_EDGES {
-        let mut key = bytes(key_len, 1);
-        ct::secret_slice(&mut key);
-        let fast = AesKey::new(&key);
-        let h = fast.encrypt_block(&[0; 16]);
-        let fast_table = GhashTable::new(u128::from_be_bytes(h));
-        let mut zen5_edges = Vec::new();
-        let mut slow = vec![(
-            AesKey::Nohw(NohwKey::new(&key)),
-            GhashTable::Nohw(NohwTable::new(&h)),
-        )];
-        if let Some(token) = HaveSsse3::check() {
-            slow.push((
-                AesKey::Vpaes(VpaesKey::new(&key, token)),
-                GhashTable::Ssse3(Ssse3Table::new(&h, token)),
-            ));
+    let mut key = bytes(key_len, 1);
+    ct::secret_slice(&mut key);
+    let fast = AesKey::new(&key);
+    let h = fast.encrypt_block(&[0; 16]);
+    let fast_table = GhashTable::new(u128::from_be_bytes(h));
+    let mut zen5_edges = Vec::new();
+    let mut slow = vec![(
+        AesKey::Nohw(NohwKey::new(&key)),
+        GhashTable::Nohw(NohwTable::new(&h)),
+    )];
+    if let Some(token) = HaveSsse3::check() {
+        slow.push((
+            AesKey::Vpaes(VpaesKey::new(&key, token)),
+            GhashTable::Ssse3(Ssse3Table::new(&h, token)),
+        ));
+    }
+    if let Some(hw) = HaveAesHardware::check() {
+        let clmul = ClmulTable::new(u128::from_be_bytes(h), hw);
+        slow.push((AesKey::new(&key), GhashTable::Clmul(clmul)));
+        if let Some(token) = HaveAvxMovbeForAesGcm::check() {
+            let h = u128::from_be_bytes(h);
+            let clmul = ClmulTable::new(h, hw);
+            let kernel = AvxKernel::new(clmul.clmul(), h, token);
+            slow.push((AesKey::new(&key), GhashTable::Avx(clmul, kernel)));
         }
-        if let Some(hw) = HaveAesHardware::check() {
-            let clmul = ClmulTable::new(u128::from_be_bytes(h), hw);
-            slow.push((AesKey::new(&key), GhashTable::Clmul(clmul)));
-            if let Some(token) = HaveAvxMovbeForAesGcm::check() {
-                let h = u128::from_be_bytes(h);
-                let clmul = ClmulTable::new(h, hw);
-                let kernel = AvxKernel::new(clmul.clmul(), h, token);
-                slow.push((AesKey::new(&key), GhashTable::Avx(clmul, kernel)));
-            }
-            if let Some(token) = HaveAvx512ForAesGcm::check() {
-                zen5_edges.extend_from_slice(seals);
-                zen5_edges.extend_from_slice(opens);
-                for zen5 in [false, true] {
-                    let mut table = GhashTableAvx512::new(u128::from_be_bytes(h), token);
-                    table.zen5 = zen5;
-                    table.vg = zen5.then(|| LazyVgKey::with(token.vg_anywhere()));
-                    slow.push((AesKey::new(&key), GhashTable::Avx512(table)));
-                }
+        if let Some(token) = HaveAvx512ForAesGcm::check() {
+            zen5_edges.extend_from_slice(seals);
+            zen5_edges.extend_from_slice(opens);
+            for zen5 in [false, true] {
+                let mut table = GhashTableAvx512::new(u128::from_be_bytes(h), token);
+                table.zen5 = zen5;
+                table.vg = zen5.then(|| LazyVgKey::with(token.vg_anywhere()));
+                slow.push((AesKey::new(&key), GhashTable::Avx512(table)));
             }
         }
+    }
 
-        // Around where the AVX and VAES-AVX2 tiers hand over between
-        // Vale's AES-GCM and their own paths, and the AVX-512 tier
-        // between by-16, rind's copies of BoringSSL's 512-bit kernels, and VG's.
-        let crossovers = [
-            AVX_VALE_SEAL_FROM,
-            VAES_AVX2_VALE_OPEN_BELOW,
-            VAES_AVX2_VALE_SEAL_BELOW,
-            AVX512_KERNEL_MINIMUM_CIPHER_LEN,
-            VG_FROM,
-        ]
-        .into_iter()
-        .chain(zen5_edges)
-        .flat_map(|n| [n.saturating_sub(1), n, n + 1]);
-        let mut msg_lens = vec![
-            0, 1, 15, 16, 17, 31, 32, 33, 47, 48, 49, 63, 64, 65, 95, 96, 97, 112, 127, 128, 129,
-            255, 256, 257, 287, 288, 289, 304, 320, 336, 368, 1000, 2048, 2049, 2112, 2120, 2176,
-            2240, 5000,
-        ];
-        // A TLS record's 16 KB, and a partial block, on VG's side.
-        msg_lens.push(16384 + 17);
-        msg_lens.extend(crossovers);
-        msg_lens.sort_unstable();
-        msg_lens.dedup();
+    // Around where the AVX and VAES-AVX2 tiers hand over between
+    // Vale's AES-GCM and their own paths, and the AVX-512 tier
+    // between by-16, rind's copies of BoringSSL's 512-bit kernels, and VG's.
+    let crossovers = [
+        AVX_VALE_SEAL_FROM,
+        VAES_AVX2_VALE_OPEN_BELOW,
+        VAES_AVX2_VALE_SEAL_BELOW,
+        AVX512_KERNEL_MINIMUM_CIPHER_LEN,
+        VG_FROM,
+    ]
+    .into_iter()
+    .chain(zen5_edges)
+    .flat_map(|n| [n.saturating_sub(1), n, n + 1]);
+    let mut msg_lens = vec![
+        0, 1, 15, 16, 17, 31, 32, 33, 47, 48, 49, 63, 64, 65, 95, 96, 97, 112, 127, 128, 129, 255,
+        256, 257, 287, 288, 289, 304, 320, 336, 368, 1000, 2048, 2049, 2112, 2120, 2176, 2240,
+        5000,
+    ];
+    // A TLS record's 16 KB, and a partial block, on VG's side.
+    msg_lens.push(16384 + 17);
+    msg_lens.extend(crossovers);
+    msg_lens.sort_unstable();
+    msg_lens.dedup();
 
-        for &msg_len in &msg_lens {
-            // Only short messages can reach the fused path's eight-block
-            // cutoff. Exercise both sides without multiplying bulk tests.
-            let short = if msg_len <= 65 {
-                &[5, 48, 49, 112, 113][..]
-            } else {
-                &[]
-            };
-            for aad_len in [0, 1, 13, 16, 17, 32]
-                .into_iter()
-                .chain(short.iter().copied())
-            {
-                let nonce = bytes(12, msg_len as u32).try_into().unwrap();
-                let aad = bytes(aad_len, 2);
-                let plain = bytes(msg_len, 3);
+    for &msg_len in &msg_lens {
+        // Only short messages can reach the fused path's eight-block
+        // cutoff. Exercise both sides without multiplying bulk tests.
+        let short = if msg_len <= 65 {
+            &[5, 48, 49, 112, 113][..]
+        } else {
+            &[]
+        };
+        for aad_len in [0, 1, 13, 16, 17, 32]
+            .into_iter()
+            .chain(short.iter().copied())
+        {
+            let nonce = bytes(12, msg_len as u32).try_into().unwrap();
+            let aad = bytes(aad_len, 2);
+            let plain = bytes(msg_len, 3);
 
-                let mut want = plain.clone();
-                let want_tag = ct::into_public(seal(&fast, &fast_table, &nonce, &aad, &mut want));
-                ct::public_slice(&mut want);
-                for (key, table) in &slow {
-                    let mut got = plain.clone();
-                    let tag = ct::into_public(seal(key, table, &nonce, &aad, &mut got));
-                    ct::public_slice(&mut got);
-                    let what = format!("{key_len} {aad_len} {msg_len}");
-                    assert_eq!(got, want, "{what}");
-                    assert_eq!(tag, want_tag, "{what}");
+            let mut want = plain.clone();
+            let want_tag = ct::into_public(seal(&fast, &fast_table, &nonce, &aad, &mut want));
+            ct::public_slice(&mut want);
+            for (key, table) in &slow {
+                let mut got = plain.clone();
+                let tag = ct::into_public(seal(key, table, &nonce, &aad, &mut got));
+                ct::public_slice(&mut got);
+                let what = format!("{key_len} {aad_len} {msg_len}");
+                assert_eq!(got, want, "{what}");
+                assert_eq!(tag, want_tag, "{what}");
 
-                    let valid = open(key, table, &nonce, &aad, &mut got, &want_tag);
-                    ct::public_slice(&mut got);
-                    assert!(ct::into_public(valid), "{what}");
-                    assert_eq!(got, plain, "{what}");
+                let valid = open(key, table, &nonce, &aad, &mut got, &want_tag);
+                ct::public_slice(&mut got);
+                assert!(ct::into_public(valid), "{what}");
+                assert_eq!(got, plain, "{what}");
 
-                    for byte in [0, 15] {
-                        let mut wrong = want_tag;
-                        wrong[byte] ^= 1;
-                        let mut got = want.clone();
-                        let valid = open(key, table, &nonce, &aad, &mut got, &wrong);
-                        assert!(!ct::into_public(valid), "{what}, byte {byte}");
-                    }
+                for byte in [0, 15] {
+                    let mut wrong = want_tag;
+                    wrong[byte] ^= 1;
+                    let mut got = want.clone();
+                    let valid = open(key, table, &nonce, &aad, &mut got, &wrong);
+                    assert!(!ct::into_public(valid), "{what}, byte {byte}");
                 }
             }
         }
