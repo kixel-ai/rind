@@ -106,6 +106,11 @@ GROUPS = [
         "rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits",
     ),
     (
+        r"Aarch64/AesGcm192\.lean",
+        "rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64)",
+        "rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits",
+    ),
+    (
         r"Aarch64/RsaMont\.lean",
         "rind's combined HOL Light theorem for the aarch64 Montgomery product",
         "`BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and `admin/apple-bytes` compares Apple's copy. Lean trusts the address bounds on both",

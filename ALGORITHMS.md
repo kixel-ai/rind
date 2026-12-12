@@ -1315,14 +1315,13 @@ SHA3 denied, and 0.85-0.95x aws-lc-rs's AES-192-GCM from 1200 bytes. The check
 for them costs every key size 1 to 4 ns on messages up to 128 bytes,
 measuring 1.01-1.10x of before there; AES-128 and AES-256 keys never run
 them.
-`proofs/Rind/Aarch64/AesGcm8x192MainLoop.lean` proves the functional
-correctness of both eight-way main loops on rind's AArch64 model.
-`AesGcm8x192Asm.lean` proves both complete kernels constant-time.
+`proofs/Rind/Aarch64/AesGcm8x192Kernel.lean` proves both complete kernels
+compute AES-192 CTR and GHASH over their whole blocks in place on rind's
+AArch64 model, and `AesGcm8x192Asm.lean` proves them constant-time.
 The copies in `low/aarch64/aes_gcm/` compare pointers unsigned, have a
 separate tail for each block count and join at one return. This lets
 `admin/prove lean` match both programs to the whole functions, with
-`admin/apple-bytes` checking Apple's builds. The rest of the functional
-proof is pending. Valgrind hides SHA3 from
+`admin/apple-bytes` checking Apple's builds. Valgrind hides SHA3 from
 `admin/ctgrind`, so `admin/ct-qemu` checks them, and the eight-way kernels,
 under qemu-aarch64.
 AES-NI and ARMv8 expand an AES-192 key six words per vector step, with the

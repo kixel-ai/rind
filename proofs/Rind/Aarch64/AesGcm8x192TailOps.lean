@@ -65,29 +65,4 @@ theorem tail_reduce (h m l : BitVec 128) :
   simp only [reduceModel, c64, clmul_c]
   ac_rfl
 
-/-- Straight-line pieces and their public length tests. Other forms, in
-particular loops, are outside the tail. -/
-def path : Prog I → S → Option (S × List Leak)
-  | .block is, s => execBlock I is s
-  | .seq a b, s => (path a s).bind fun p => (path b p.1).map fun q => (q.1, p.2 ++ q.2)
-  | .ite c a b, s => (I.eval c s).bind fun v =>
-    (if v then path a s else path b s).map fun p => (p.1, .branch v :: p.2)
-  | _, _ => none
-
-theorem path_sound {p : Prog I} {s s' : S} {t : List Leak} (h : path p s = some (s', t)) :
-    Exec I p s t s' := by
-  induction p generalizing s s' t with
-  | block is => exact Exec.block h
-  | seq a b ia ib =>
-    simp only [path, Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.mk.injEq] at h
-    obtain ⟨⟨s₁, t₁⟩, ha, ⟨s₂, t₂⟩, hb, rfl, rfl⟩ := h
-    exact Exec.seq (ia ha) (ib hb)
-  | ite c a b ia ib =>
-    simp only [path, Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.mk.injEq] at h
-    obtain ⟨v, hv, ⟨s₁, t₁⟩, he, rfl, rfl⟩ := h
-    cases v
-    · exact Exec.iteF hv (ib he)
-    · exact Exec.iteT hv (ia he)
-  | _ => simp [path] at h
-
 end rind.aarch64.gcm8x192
