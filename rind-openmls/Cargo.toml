@@ -20,6 +20,7 @@ all-features = true
 # (sh/adapter-versions.sh).
 [package.metadata.rind]
 upstream = "0.6"
+role = "adapter"
 
 # openmls_rust_crypto's features that rind backs. The draft features it also
 # has, `draft-ietf-mls-pq-ciphersuites`, `targeted-messages-draft`, and

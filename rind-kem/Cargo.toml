@@ -10,6 +10,9 @@ categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
 
+[package.metadata.rind]
+role = "adapter"
+
 # `ml-kem`'s feature names: `getrandom` is kem's, for `Generate::generate` and
 # `encapsulate` without an RNG argument; `hazmat` documents
 # `encapsulate_deterministic`.

@@ -14,6 +14,9 @@ build = "build.rs"
 [package.metadata]
 cargo-fuzz = true
 
+[package.metadata.rind]
+role = "internal"
+
 [lints.rust]
 # Set by cargo fuzz.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }

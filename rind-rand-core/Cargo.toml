@@ -10,6 +10,9 @@ categories = ["cryptography", "no-std"]
 rust-version.workspace = true
 readme = "README.md"
 
+[package.metadata.rind]
+role = "adapter"
+
 [dependencies]
 rand_core = "0.10"
 rind = { version = "0.6.0", path = "../rind", default-features = false }

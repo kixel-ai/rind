@@ -1,28 +1,28 @@
 [workspace]
 resolver = "2"
 members = [
+  "admin/spec-tests",
+  "admin/wasm-fixture",
+  "fuzz",
   "rind",
+  "rind-aead",
   "rind-aws-lc-rs",
   "rind-bench",
   "rind-cpuid",
-  "rind-timing",
+  "rind-digest",
   "rind-dimpl",
+  "rind-jsonwebtoken",
+  "rind-kem",
   "rind-object-store",
   "rind-openmls",
+  "rind-python",
   "rind-rand-core",
   "rind-rcgen",
   "rind-ring",
-  "rind-digest",
-  "rind-aead",
-  "rind-kem",
-  "rind-signature",
   "rind-rustls",
+  "rind-signature",
   "rind-str0m",
-  "rind-jsonwebtoken",
-  "rind-python",
-  "fuzz",
-  "admin/spec-tests",
-  "admin/wasm-fixture"
+  "rind-timing"
 ]
 # Vendored upstream forks, which members take as path dependencies.
 exclude = ["thirdparty/blind-rsa-signatures"]

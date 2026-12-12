@@ -4,6 +4,9 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
+[package.metadata.rind]
+role = "internal"
+
 # Tests the Lean specs the proofs trust, compiled as `proofs/`'s `spec-server`,
 # against the published vectors and against rind: `admin/prove spec-tests` runs it.
 [dependencies]

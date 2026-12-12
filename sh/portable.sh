@@ -13,8 +13,10 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# The bench and fuzz crates compare against other libraries, not backends.
-packages=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-kem -p rind-signature -p rind-dimpl -p rind-openmls)
+# The bench and fuzz crates compare against other libraries, not backends,
+# so these are rind and its adapters (sh/crates.sh).
+list=$(sh/crates.sh)
+read -ra packages <<<"$list"
 
 # The explicit target keeps these builds apart from the host's, whose flags
 # differ.

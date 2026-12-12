@@ -11,6 +11,9 @@ readme = "README.md"
 # crates.io.
 publish = false
 
+[package.metadata.rind]
+role = "binding"
+
 [lib]
 name = "_rind"
 # The rlib is for `fuzz/fuzzer/python.rs`, which embeds CPython to call the
