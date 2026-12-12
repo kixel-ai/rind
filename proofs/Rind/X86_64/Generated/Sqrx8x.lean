@@ -18,6 +18,5 @@ axiom rind.x86_64.sqrx8x_spec_generated :
                       rind.spec.wordsNat (↑r : List Aeneas.Std.U64) < rind.spec.wordsNat (↑m : List Aeneas.Std.U64) ∧
                         rind.spec.wordsNat (↑r : List Aeneas.Std.U64) * 2 ^ (64 * m.length) %
                             rind.spec.wordsNat (↑m : List Aeneas.Std.U64) =
-                          rind.spec.wordsNat (↑x : List Aeneas.Std.U64) *
-                              rind.spec.wordsNat (↑x : List Aeneas.Std.U64) %
+                          rind.spec.wordsNat (↑x : List Aeneas.Std.U64) * rind.spec.wordsNat (↑x : List Aeneas.Std.U64) %
                             rind.spec.wordsNat (↑m : List Aeneas.Std.U64)
