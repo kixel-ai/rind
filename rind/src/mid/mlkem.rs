@@ -907,7 +907,8 @@ impl<P: Params> Decoded<P> {
 
     /// A zero decoded form on the heap, for its owner to fill in place:
     /// built on the stack and moved, its 6 KiB (for ML-KEM-768) cost a
-    /// measurable copy.
+    /// measurable copy. Release builds lower this to an allocation and a
+    /// fill, with no copy.
     fn boxed() -> Box<Self> {
         Box::new(Self {
             t_hat_coeffs: Coeffs::<P::Vector, Ntt>::zero(),

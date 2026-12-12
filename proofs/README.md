@@ -2825,10 +2825,12 @@ on no axiom:
   stands for the same element as 3328 but does not meet it;
 - `sample_cbd2_spec`, `sample_cbd3_spec`: `mid::mlkem::sample_cbd2` and
   `sample_cbd3` write FIPS 203's `SamplePolyCBD_2` and `SamplePolyCBD_3` of
-  their bytes, each coefficient in `[-η, η]` (`Holds (-η) η`). Each sums the
-  bits of a field of its word at once with masked adds, which `cbd2_field`
-  and `cbd3_field` show carry nothing from one field into the next, by
-  arithmetic rather than `bv_decide`.
+  their bytes, each coefficient in `[-η, η]` (`Holds (-η) η`). Each sums
+  bits with masked adds: `sample_cbd2` adds a byte's even bits to its odd
+  bits, which `cbd2_byte` checks for all 256 bytes by `decide`, and
+  `sample_cbd3` sums each field of a word at once, which `cbd3_field` shows
+  carries nothing into the next field, by arithmetic rather than
+  `bv_decide`.
 
 `Rind/X86_64/MlKemGeneric.lean` proves that `low::generic::mlkem::compress`
 writes FIPS 203's `ByteEncode_D(Compress_D(f))` for `D = 4, 5, 10, 11` and
