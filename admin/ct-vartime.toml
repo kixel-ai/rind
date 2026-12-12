@@ -137,7 +137,7 @@ why = "Reduces the exponent's top bit index by the window width. The index is 64
 [[public]]
 why = "Divides by a limb's bits, and the divstep bound's numerator by its denominator, to count limbs and batches from the modulus's length in words, which is public."
 [public.functions]
-"rind::low::generic::limb32::safegcd::bignum_coprime" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x6" }
+"rind::low::generic::limb32::safegcd::bignum_coprime" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x5" }
 "rind::low::generic::limb32::safegcd::bignum_modinv" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x3" }
 
 [[public]]
@@ -159,6 +159,7 @@ why = "Divides a buffer's length by the size of an element, block, or row, to co
 "<rind::mid::sha3::Shake<136>>::read" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<104, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<136, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
+"<rind::mid::sha3::Sponge<168, 31>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<72, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P256>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P384>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
@@ -184,11 +185,6 @@ why = "Counts the leading zeros of the top word of a public RSA modulus, to shif
 "<rind::low::posint::PosInt<128>>::pub_montifier" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
 "rind::low::posint::mul_word_mod" = { "thumbv6m-none-eabi" = "calls __clzsi2 x6" }
 "<rind::mid::rsa_pub::RsaPublicKey>::public_op" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
-
-[[public]]
-why = "Counts the leading zeros of a prime's top word, which gives only its length in bits, which RSA reveals and `reduce_even` makes public. `__clzsi2`'s branches follow only where its operand's top bit is, so they reveal that count and nothing more."
-[public.functions]
-"<rind::low::posint::PosInt<128>>::reduce_even::<64>" = { "thumbv6m-none-eabi" = "calls __clzsi2 x2" }
 
 [[public]]
 why = "Takes `ilog2` of the modulus's length in bits, a limb's bits times its count of limbs, which is public, to count the squarings."
