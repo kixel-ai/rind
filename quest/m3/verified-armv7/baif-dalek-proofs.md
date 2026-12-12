@@ -15,10 +15,6 @@ Decided 2026-12-04 (maintainer, `/quest-plan`): ✅ treat BAIF the same way as V
 - **Audit BAIF's own axioms:** BAIF's proofs rest on axioms for `alloc`, `subtle`, and `zeroize` helpers that `curve25519-dalek` calls. Pin every one of those axioms via `#guard_msgs` and list them explicitly in `admin/ledger` and `proofs/README.md`'s TCB & Axiom Ledger (replacing any that Aeneas's stdlib now translates with concrete definitions where straightforward).
 - **Docs:** Update `proofs/README.md`, `ALGORITHMS.md`, `AUDIT.md`, and `benchmarks/verified.toml`'s `armv7` X25519 and Ed25519 entries to state that rind vendors and checks the dalek proof closure itself.
 
-## Required
-
-- [Independent external Lean kernels re-check every proof](/quest/m1/external-lean-kernels.md) - replays the vendored dalek proofs through `nanoda_bin` and `con-ron`
-
 ## Related
 
 - [pyca/verified-garbage's proofs are vendored and checked by rind](/quest/m1/vg-proofs/README.md) - sibling epic applying the same copy-and-check bar to VG on hot tiers

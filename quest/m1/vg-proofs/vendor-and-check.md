@@ -16,10 +16,6 @@ Decided 2026-12-04 (maintainer, `/quest-plan`): ✅ vendor VG's transitive Lean 
   - Because `leanexport` (and therefore `nanoda_bin` and `con-ron`) follows a theorem's full transitive dependency closure into `VerifiedGarbage.*`, simply excluding `VerifiedGarbage.*` from `lean`'s replay roots would still leave the expensive VG proof export and check inside `lean` once `Vg*Ct.lean` imports VG theorems directly. Instead, move the VG-dependent rind proof groups (the target groups importing VG proof artifacts directly) into the dedicated `vg-proofs` job alongside `VerifiedGarbage.*`, preserving the full dependency closure for `kernel-replay.lean`, `nanoda_bin`, and `con-ron` there while `lean` checks the remaining non-VG groups.
 - **Keep cosimulation and byte checks:** Keep `admin/prove vg` (`admin/vg-bytes` and hardware/SDE/QEMU instruction cosimulation) unchanged: checking VG's Lean proofs removes trust in VG's CI and proofs, while `admin/prove vg` continues to check VG's ISA models and emitted bytes against real CPUs.
 
-## Required
-
-- [Independent external Lean kernels re-check every proof](/quest/m1/external-lean-kernels.md) - replays VG's vendored proofs through `nanoda_bin` and `con-ron` alongside Lean's C++ kernel
-
 ## Related
 
 - [Bridge VG claims directly from checked vendored theorems](/quest/m1/vg-proofs/bridge-from-checked.md) - consumes the vendored checked VG artifacts to retire hand-restated VG axioms

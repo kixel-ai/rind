@@ -4,7 +4,9 @@
 # waits for a run of the prove workflow on main whose inputs are the release
 # commit's, and fails unless one passed. Such a run checked the bytes, every
 # HOL Light and Lean proof main had not passed on the same inputs, and the
-# cosimulation: what the release's proofs rest on. The nightly's model and
+# cosimulation: what the release's proofs rest on. A push's run checks the
+# Lean proofs with `admin/prove --fast`, without the external kernels, which
+# the release PR's `just release-check` dispatch runs. The nightly's model and
 # spec tests (`vg`, `neon`, `spec-tests`) are left to `just release-check`.
 # release.yml runs this before publishing.
 #

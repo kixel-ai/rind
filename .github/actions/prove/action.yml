@@ -45,16 +45,18 @@ runs:
 
     # A key that differs from the one `keys` looked up would save an entry no
     # lookup finds, so every push to main would check it again without turning red.
+    # A push checks `lean` with `--fast`, which skips the external kernels
+    # and keys its pass `lean-fast-<hash>`, which the job's key step looked up.
     - name: Check
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
         CHECK: ${{ inputs.check }}
         LOOKED_UP: ${{ inputs.key }}
-        FAST: ${{ steps.prefix.outcome == 'success' && '--fast' || '' }}
+        FAST: ${{ (steps.prefix.outcome == 'success' || (github.event_name == 'push' && inputs.check == 'lean')) && '--fast' || '' }}
       run: |
         if [[ $CHECK == lean ]]; then
-          nix develop .#prove --command admin/prove lean
+          nix develop .#prove --command admin/prove $FAST lean
         else
           nix develop .#hol-light --command admin/prove $FAST $CHECK
         fi

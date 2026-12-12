@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Exercise `admin/external-kernels`' memory cap and its resource-limit splits,
+without Lean or either kernel."""
+
+import importlib.machinery
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+LOADER = importlib.machinery.SourceFileLoader("external_kernels", str(ROOT / "admin/external-kernels"))
+EK = importlib.util.module_from_spec(importlib.util.spec_from_loader(LOADER.name, LOADER))
+LOADER.exec_module(EK)
+
+# Holds 256 MiB it wrote, so every page is resident, until killed.
+HOG = "import time; b = b'x' * (256 << 20); time.sleep(60)"
+# `admin/prove` skips the external kernels on Windows, which has neither the
+# helper's `fork` nor `os.sysconf`.
+UNIX = hasattr(os, "fork")
+
+
+@unittest.skipUnless(UNIX, "the external kernels run only on Linux and macOS")
+@mock.patch.dict(os.environ, {"RIND_PROVE_EXTERNAL_KERNELS_MEMORY": "64M"})
+class CapTests(unittest.TestCase):
+    def test_kills_a_step_past_the_cap(self):
+        with self.assertRaisesRegex(EK.ResourceLimit, "the 64M memory cap"):
+            EK.run("hog", [sys.executable, "-c", HOG])
+
+    def test_counts_the_steps_children(self):
+        # As `leanexport` runs `lean`: the child is the one that grows.
+        parent = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {HOG!r}])"
+        with self.assertRaisesRegex(EK.ResourceLimit, "the 64M memory cap"):
+            EK.run("parent", [sys.executable, "-c", parent])
+
+    def test_passes_a_step_under_the_cap(self):
+        self.assertEqual(EK.run("small", [sys.executable, "-c", "print('ok')"]), (0, "ok\n"))
+
+    def test_stopping_the_helper_stops_the_step(self):
+        # The step runs in its own process group, which Ctrl-C or a SIGTERM
+        # to the caller's group does not reach.
+        step = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+        env = {**os.environ, "EXTERNAL_KERNELS_CAP_KIB": str(1 << 30), "EXTERNAL_KERNELS_RSS_FD": "2"}
+        helper = subprocess.Popen([sys.executable, "-I", "-c", EK.PEAK, sys.executable, "-c", step], stdout=subprocess.PIPE, env=env)
+        child = int(helper.stdout.readline())
+        helper.terminate()
+        helper.wait()
+        helper.stdout.close()
+        with self.assertRaises(ProcessLookupError):
+            os.kill(child, 0)
+
+
+@unittest.skipUnless(UNIX, "the external kernels run only on Linux and macOS")
+class SplitTests(unittest.TestCase):
+    """A fake export declares its roots; each kernel in `stops` reaches a
+    resource limit on an export of at least `least` roots."""
+
+    def check(self, roots, stops, batch="2000", least=2):
+        exported, checked = {}, {"nanoda_bin": [], "con-ron": []}
+
+        def export(modules, batch_roots, path):
+            exported[path] = list(batch_roots)
+
+        def audit(path):
+            return {(r,) for r in exported[path]}, set()
+
+        def kernel(name, ok):
+            def run(path, permitted, label):
+                if name in stops and len(exported[path]) >= least:
+                    raise EK.ResourceLimit(f"{name} stopped")
+                checked[name].append(exported[path])
+                return 0, ok
+
+            return run
+
+        with tempfile.TemporaryDirectory() as dir, mock.patch.multiple(
+            EK,
+            export=export,
+            audit=audit,
+            nanoda=kernel("nanoda_bin", "Checked 1 declarations with no errors"),
+            con_ron=kernel("con-ron", "con-ron: accepted 1 declarations (--verified)"),
+        ), mock.patch.dict(os.environ, {"RIND_PROVE_EXTERNAL_KERNELS_BATCH": batch}):
+            g = EK.Group(Path(dir) / "0.json", Path(dir))
+            g.check(["M"], roots, "0")
+        return g, checked
+
+    def test_the_other_kernel_checks_the_batch_whole(self):
+        g, checked = self.check(["a", "b", "c", "d"], {"nanoda_bin"})
+        self.assertEqual(g.failures, [])
+        self.assertEqual(checked["con-ron"], [["a", "b", "c", "d"]])
+        self.assertEqual(sorted(checked["nanoda_bin"]), [["a"], ["b"], ["c"], ["d"]])
+        self.assertEqual(g.declared, {("a",), ("b",), ("c",), ("d",)})
+
+    def test_each_batch_reaches_both_kernels(self):
+        g, checked = self.check(["a", "b", "c", "d", "e"], {"con-ron"}, batch="2")
+        self.assertEqual(g.failures, [])
+        self.assertEqual(checked["nanoda_bin"], [["a", "b"], ["c", "d"], ["e"]])
+        self.assertEqual(sorted(checked["con-ron"]), [["a"], ["b"], ["c"], ["d"], ["e"]])
+
+    def test_no_roots_export_nothing(self):
+        g, checked = self.check([], {"nanoda_bin"})
+        self.assertEqual((g.exports, g.failures, checked), (0, [], {"nanoda_bin": [], "con-ron": []}))
+
+    def test_a_single_root_at_the_limit_fails_the_group(self):
+        g, checked = self.check(["a", "b"], {"nanoda_bin"}, least=1)
+        self.assertEqual(checked["con-ron"], [["a", "b"]])
+        self.assertEqual(checked["nanoda_bin"], [])
+        self.assertEqual(len(g.failures), 2)
+        self.assertTrue(all("on the single root" in f for f in g.failures))
+
+
+class NameTests(unittest.TestCase):
+    def test_a_fallback_root_reads_back_as_its_name(self):
+        # `leanexport` reads a root as a name literal, whose components
+        # `parse_name` splits the same way.
+        for name in [("Dotted.T", "f", "eq_1"), ("_private", "Rind", 0, "x"), ("a b", "match_1")]:
+            self.assertEqual(EK.parse_name(EK.lean_name(name)), name)
+        self.assertEqual(EK.lean_name(("Dotted.T", "f")), "«Dotted.T».«f»")
+
+
+if __name__ == "__main__":
+    unittest.main()

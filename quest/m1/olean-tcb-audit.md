@@ -34,5 +34,4 @@ Decided 2026-12-08 (maintainer, `/quest-plan`): ✅ enforce strict rules on `pro
 
 ## Related
 
-- [Independent external Lean kernels re-check every proof](/quest/m1/external-lean-kernels.md) - checks proof terms across independent kernels; this quest closes the compiler-override seam that kernels cannot see
 - [Compiled Lean spec-server runs as a differential fuzzer oracle](/quest/m2/confidence/lean-spec-fuzzer.md) - relies on `spec-server` executing the same definitions the kernel proves

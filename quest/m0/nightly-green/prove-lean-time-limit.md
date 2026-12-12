@@ -2,7 +2,7 @@
 
 ## Goal
 
-`.github/workflows/prove.yml`'s hosted `lean` job completes reliably and quickly within `ubuntu-24.04`'s 90-minute and 16 GiB RAM limits on `main` pushes and scheduled runs by adding a `--fast` proof-driver mode to `admin/prove`, eliminating duplicate Charon/Aeneas translation on push misses, and caching Lake `.olean`s and translations on hosted runners, while keeping strict verification (fresh-kernel replay and future external Rust kernels) mandatory on release gates, `workflow_dispatch`, and weekly `mode: full` runs (plus pre-`one-nightly` `schedule` runs).
+`.github/workflows/prove.yml`'s hosted `lean` job completes reliably and quickly within `ubuntu-24.04`'s 90-minute and 16 GiB RAM limits on `main` pushes and scheduled runs by adding a `--fast` proof-driver mode to `admin/prove`, eliminating duplicate Charon/Aeneas translation on push misses, and caching Lake `.olean`s and translations on hosted runners, while keeping strict verification (fresh-kernel replay and the external Rust kernels) mandatory on release gates, `workflow_dispatch`, and weekly `mode: full` runs (plus pre-`one-nightly` `schedule` runs).
 
 Non-goals: weakening release-gate soundness, moving async `main` runs off hosted `ubuntu-24.04` onto self-hosted runners, or duplicating already-landed work ([kixel-ai/rind#1172](https://github.com/kixel-ai/rind/pull/1172) for scoped `admin/prove lean <Module>` and [kixel-ai/rind#1182](https://github.com/kixel-ai/rind/pull/1182) for split Aeneas extractions) or open PR [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543) (external Lean kernels).
 
@@ -22,8 +22,8 @@ Baseline (hosted 4-core / 16 GiB `ubuntu-24.04`, [run 47957956966](https://githu
 Approach:
 
 1. **`--fast` mode in `admin/prove`:**
-   - Add `--fast` to `admin/prove` (leaving bare `admin/prove` and `admin/prove lean` strict by default).
-   - Under `--fast`, `admin/prove lean` still runs all quote checks, `rind_isa`, `admin/lean-modules`, `dalek` (via cache when `Cargo.lock` and `proofs/elliptic-curve` are unchanged), `lake build` (Lean's built-in C++ kernel still checks every changed module during elaboration), `test-hol-axioms.lean`, and `SimdVectors.lean`, but skips `kernel_replay` (and future external Rust kernels from [external-lean-kernels](/quest/m1/external-lean-kernels.md)).
+   - [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543) already added `admin/prove --fast lean` (and `--fast key lean`), which skips only the external kernels and keys its pass `lean-fast-<hash>`; `prove.yml`'s `lean` job passes it on push. Extend it to the rest below, leaving bare `admin/prove` and `admin/prove lean` strict by default.
+   - Under `--fast`, `admin/prove lean` still runs all quote checks, `rind_isa`, `admin/lean-modules`, `dalek` (via cache when `Cargo.lock` and `proofs/elliptic-curve` are unchanged), `lake build` (Lean's built-in C++ kernel still checks every changed module during elaboration), `test-hol-axioms.lean`, and `SimdVectors.lean`, but skips `kernel_replay` (and the external Rust kernels `admin/external-kernels` runs).
    - Document `--fast` in `admin/prove`'s usage header, `CONTRIBUTING.md`, and `proofs/README.md` for local iteration.
 2. **Eliminate duplicate translation + add hosted `actions/cache`:**
    - Stop `prove.yml`'s `lean` job from running Charon/Aeneas and `rind_isa` twice on push cache misses (compute the key once, or pass the prepared translations/key directly into the prove step when the key misses).
@@ -31,7 +31,7 @@ Approach:
    - On strict runs, confirm the `lean` job's `LEAN_NUM_THREADS: "4"` replay neither OOMs nor times out on `ubuntu-24.04` (locally, one worker peaked at 14 GiB in 54 min and four at 22.6 GiB in 32 min, while the runner's memory sizing alone would pick one), measuring wall time and peak RSS, or move strict replay to a larger runner.
 3. **Key strict vs fast on workflow mode and keep release gates strictly verified:**
    - Select fast vs strict by mode rather than hardcoding the `schedule` event (coordinate `prove.yml`'s `inputs.mode` with [one-nightly](/quest/m0/nightly-green/one-nightly.md) so whichever lands first defines `mode: push | strict | full` and the second reuses it): before `one-nightly` lands, `push` runs `--fast` while `schedule` and `workflow_dispatch` (including `just release-check`) run strict uncached; once `one-nightly` lands, scheduled 6-hour batches invoke `prove.yml` with `mode: push` (`--fast`), weekly runs invoke `mode: full` (strict uncached, reading no verdict cache), and `release-checks.yml` requires strict verdicts (`lean-<hash>`, reusing matching strict cache hits per [speed](/quest/m1/release-checks-speed.md) and running strict verification on any miss).
-   - Separate `--fast` pass keys (`lean-fast-<hash>`) from strict pass keys (`lean-<hash>`): a `--fast` run skips if either `lean-<hash>` or `lean-fast-<hash>` hit, runs `--fast` on a miss, and saves `lean-fast-<hash>`. A strict release-gate run skips ONLY on `lean-<hash>` (never `lean-fast-<hash>`), runs strict mode on a miss, and saves `lean-<hash>`. Weekly `mode: full` runs read no verdict cache and save fresh `lean-<hash>` on `main`.
+   - Separate `--fast` pass keys (`lean-fast-<hash>`) from strict pass keys (`lean-<hash>`), which that PR did for push runs, which look up only `lean-fast-<hash>`: a `--fast` run skips if either `lean-<hash>` or `lean-fast-<hash>` hit, runs `--fast` on a miss, and saves `lean-fast-<hash>`. A strict release-gate run skips ONLY on `lean-<hash>` (never `lean-fast-<hash>`), runs strict mode on a miss, and saves `lean-<hash>`. Weekly `mode: full` runs read no verdict cache and save fresh `lean-<hash>` on `main`.
    - Update `sh/release-proved.sh` (until [release-gate](/quest/m0/release-checks/release-gate.md) deletes it) so a release never publishes on a `--fast` push pass alone without strict `kernel-replay` verification (requiring a strict `prove.yml` run on `main`, or accepting a passing `release-check` strict dispatch / running `kernel-replay` before publish).
 4. **Validation:**
    - Measure before/after wall time and peak RSS on dispatched hosted `ubuntu-24.04` runs for both `--fast` (warm incremental and cold) and strict (`mode: full` / `workflow_dispatch`) modes, and verify `sh/release-proved.sh` rejects a `--fast`-only pass.
@@ -43,6 +43,5 @@ Approach:
 ## Related
 
 - [proof-speed](/quest/m0/proof-speed/README.md) - overarching proof speedup epic
-- [external-lean-kernels](/quest/m1/external-lean-kernels.md) - runs `nanoda_bin` and `con-ron` alongside `kernel-replay` in strict mode only
 - [release-checks](/quest/m0/release-checks/README.md) - self-hosted release verification suite
 - [one-nightly](/quest/m0/nightly-green/one-nightly.md) - folds `prove` into the unified scheduled batch

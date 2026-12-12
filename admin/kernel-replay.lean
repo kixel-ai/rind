@@ -22,6 +22,11 @@ group's modules replay in chunks, in parallel, as many as `lean -j` allows,
 which `admin/prove` sizes by memory (`lean --run` ignores
 `LEAN_NUM_THREADS`); a chunk adds the declarations it imports from other
 chunks without checking them, since their own chunks check them.
+
+Given `--roots=<dir>` first, it also writes `<dir>/<n>.json` for the `n`th
+group, for `admin/external-kernels`: the group's leaves, which import every
+module it replays, the declarations of those modules an external kernel must
+check, and the fewest of them as roots whose export holds the rest.
 -/
 
 open Lean
@@ -129,6 +134,35 @@ unsafe def replayChunk (mods : Std.HashMap Name Replayed) (base : Kernel.Environ
   catch e =>
     throw <| IO.userError s!"kernel-replay: the kernel rejects a declaration of one of {chunk}: {e}"
 
+/-- The components of `n`, as JSON, so a reader can compare names without
+parsing Lean's escapes. -/
+def nameJson : Name → Array Json
+  | .anonymous => #[]
+  | .str p s => (nameJson p).push s
+  | .num p i => (nameJson p).push i
+
+/-- What `admin/external-kernels` exports of the modules `order` of a group
+whose leaves are `leaves`: every declaration of theirs an external kernel can
+check, all but unsafe and partial definitions, which no kernel checks, and
+axioms, which one checks where a declaration uses one; and as roots for
+`leanexport`, those of them no other uses, but constructors and recursors,
+which their inductive's export holds, so the export of the roots holds all. -/
+def exportRoots (mods : Std.HashMap Name Replayed) (leaves order : Array Name) : Json := Id.run do
+  let decls := order.flatMap fun m => mods[m]!.constants.filter fun (_, ci) =>
+    match ci with
+    | .axiomInfo _ => false
+    | .defnInfo i => i.safety == .safe
+    | _ => !ci.isUnsafe
+  let used := decls.foldl (init := ({} : NameSet)) fun s (_, ci) =>
+    ci.getUsedConstantsAsSet.foldl NameSet.insert s
+  let roots := decls.filterMap fun (n, ci) => match ci with
+    | .ctorInfo _ | .recInfo _ => none
+    | _ => if used.contains n then none else some (toString n)
+  return Json.mkObj [
+    ("modules", toJson (leaves.map toString)),
+    ("roots", toJson roots),
+    ("declarations", toJson (decls.map fun (n, _) => nameJson n))]
+
 /-- Lean 4.36's `findOLean` caches each package's root, keyed by a name it
 may read from an imported `.olean`, so freeing those regions would leave the
 cache reading freed memory. While they are still mapped, this replaces its
@@ -142,6 +176,9 @@ unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   -- The Lake workspace, `proofs/`, whose own builds are this repository's.
   let root := (← IO.FS.realPath (← IO.currentDir)).toString
+  let (rootsDir, args) := match args with
+    | a :: rest => if a.startsWith "--roots=" then (some (a.drop 8).toString, rest) else (none, args)
+    | [] => (none, args)
   -- `@<file>` stands for the modules its lines name, since Windows caps a
   -- command line at 32,767 characters and the proofs' modules take more.
   let mut names : Array Name := #[]
@@ -152,7 +189,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     else
       names := names.push arg.toName
   if names.isEmpty || names.any (·.isAnonymous) then
-    throw <| IO.userError "usage: kernel-replay (<module> | @<file of modules>)..."
+    throw <| IO.userError "usage: kernel-replay [--roots=<dir>] (<module> | @<file of modules>)..."
   let mut mods : Std.HashMap Name Replayed := {}
   for m in names do
     mods := mods.insert m (← readModule m)
@@ -177,10 +214,12 @@ unsafe def main (args : List String) : IO UInt32 := do
     | none => groups := groups.push (#[leaf], add {})
   let mut done : NameSet := {}
   let mut failed := false
-  for (ls, _) in groups do
+  for (ls, _) in groups, n in [0:groups.size] do
     let members := postorder mods ls
     let order := members.filter (!done.contains ·)
     done := order.foldl NameSet.insert done
+    if let some dir := rootsDir then
+      IO.FS.writeFile s!"{dir}/{n}.json" (exportRoots mods ls order).compress
     -- What the group's modules import from outside the arguments.
     let mut imports : Array Import := #[]
     let mut seen : NameSet := {}

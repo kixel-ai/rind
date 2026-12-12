@@ -483,7 +483,8 @@ provides what the `prove` dev shell does, Charon and Aeneas from
 kixel-ai/aeneas's Windows builds of the pinned releases
 ([UPSTREAM.md](UPSTREAM.md#charon-and-aeneas)). It writes the same
 translations as Linux and runs the intrinsic vectors, so it runs every Lean
-check, `dalek` too. Like macOS, it computes no cache key, which only the
+check, `dalek` too, but the external kernels (`nanoda_bin` and `con-ron`),
+which `admin/windows-shell` does not provide. Like macOS, it computes no cache key, which only the
 `prove` workflow on Linux reads. The HOL Light proofs, `vg`, the
 cosimulation, and `bytes` are not run on Windows.
 

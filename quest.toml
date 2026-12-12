@@ -195,6 +195,8 @@ inputs = [
   "admin/assembly-wrapper-bindings",
   "admin/check-quote-test",
   "admin/check-quote.sh",
+  "admin/external-kernels",
+  "admin/external-kernels-test",
   "admin/import-hacl",
   "admin/import-proof-quotes",
   "admin/lean-modules",
