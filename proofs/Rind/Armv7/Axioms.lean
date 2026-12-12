@@ -1,4 +1,5 @@
 module
+public import Rind.Armv7.Md5
 public import Rind.Armv7.ChaCha20
 public import Rind.Armv7.ChaCha20Api
 public import Rind.Armv7.ChaCha20Cipher
@@ -8,6 +9,7 @@ public import Rind.Armv7.XChaCha20Poly1305
 public import Rind.Armv7.HaclPoly1305Buffer
 public import Rind.Armv7.X25519
 public import Rind.Armv7.Ed25519
+public import Rind.Armv7.PanicFree
 public import Rind.Armv7.AesNohwKey
 public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
@@ -32,7 +34,11 @@ SHA-256 dispatch on `Rind.Armv7.Sha256Entry`'s of
 The public digest proofs use the same restatements, and HMAC's over SHA-1
 and SHA-256 use both hashes', its `verify` the constant-time compares' too.
 The AES and GHASH
-axioms are below. A change here is a change to the trust base.
+axioms are below.
+MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
+the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
+its entry checks.
+A change here is a change to the trust base.
 -/
 
 /-- info: 'rind.armv7.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -234,8 +240,8 @@ axioms are below. A change here is a change to the trust base.
 /-- info: 'rind.armv7.verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
  sha1_block_data_order_hw_spec,
  sha1_block_data_order_neon_spec,
  sha1_block_data_order_nohw_spec,
@@ -261,7 +267,7 @@ axioms are below. A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  dalek_mul_clamped_spec,
- ladder_neon_spec] -/
+ ladder_neon_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_agree
 
@@ -341,8 +347,9 @@ The bitsliced AES's theorems rest on Lean's own axioms and on the ones
 accepted a SAT solver's certificate for one bit-vector identity of the S-box
 circuit, a round step, a key schedule step, the batch layout, or a counter or
 GHASH step. `#bv_axioms` fails on any other but the ones it names after the
-theorem: AES-GCM's tag check also rests on `Rind.Armv7.CtEqual`'s
-restatement of rind's HOL Light proofs of its constant-time compares. So do
+theorem: AES-GCM's tag check also rests on the axioms
+`Rind.Armv7.Generated.HolLight` generates from rind's HOL Light proofs of
+its constant-time compares. So do
 the AEAD API's and the custom-IV key's theorems above `AesGcm`. `AesGcm::new`
 and the theorems that key through it also rest on the crypto extension's and
 NEON's axioms below.
@@ -374,23 +381,23 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
   ghashv8_table_ghash_spec neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
   neon_ctr32_vpaes_spec neon_table_new_spec neon_table_ghash_spec
 #bv_axioms aes_gcm_encrypt_spec
-#bv_axioms aes_gcm_decrypt_spec ct_compare_16_spec ct_compare_bytes_spec
+#bv_axioms aes_gcm_decrypt_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 #bv_axioms aes_gcm_encrypt_any_spec
-#bv_axioms aes_gcm_decrypt_any_spec ct_compare_16_spec ct_compare_bytes_spec
+#bv_axioms aes_gcm_decrypt_any_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 #bv_axioms aes_gcm_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
   ghashv8_table_ghash_spec neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
   neon_ctr32_vpaes_spec neon_table_new_spec neon_table_ghash_spec
 #bv_axioms aes_gcm_seal
 #bv_axioms aes_gcm_seal_append_tag
-#bv_axioms aes_gcm_open_separate_tag ct_compare_16_spec ct_compare_bytes_spec
-#bv_axioms aes_gcm_open ct_compare_16_spec ct_compare_bytes_spec
+#bv_axioms aes_gcm_open_separate_tag ct_compare_16_spec_generated ct_compare_bytes_spec_generated
+#bv_axioms aes_gcm_open ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 #bv_axioms gcm_key_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
   ghashv8_table_ghash_spec neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
   neon_ctr32_vpaes_spec neon_table_new_spec neon_table_ghash_spec
 #bv_axioms gcm_key_seal
 #bv_axioms gcm_key_seal_append_tag
-#bv_axioms gcm_key_open_separate_tag ct_compare_16_spec ct_compare_bytes_spec
-#bv_axioms gcm_key_open ct_compare_16_spec ct_compare_bytes_spec
+#bv_axioms gcm_key_open_separate_tag ct_compare_16_spec_generated ct_compare_bytes_spec_generated
+#bv_axioms gcm_key_open ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-!
 NEON GHASH's theorems also rest on `Rind.Armv7.GhashNeon`'s restatements of
@@ -442,21 +449,24 @@ proven Vale's with none.
 #bv_axioms hw_partsFor aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_ghash_spec
 #bv_axioms hw_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec ghashv8_table_new_spec
 
-/-! The AES block and modes APIs compose the same crypto-extension
-contracts with the decryption schedule, inverse block cipher, and CBC
-contracts. -/
-#bv_axioms aes_new aes_hw_key_new_spec
-#bv_axioms aes_encrypt_block aes_hw_encrypt_block_spec
-#bv_axioms aes_header_new aes_hw_key_new_spec
-#bv_axioms aes_header_mask aes_hw_encrypt_block_spec
-#bv_axioms mode_key_new aes_hw_key_new_spec
+/-! The AES block and modes APIs compose the same crypto-extension and NEON
+contracts with the crypto extension's decryption schedule, inverse block
+cipher, and CBC contracts. NEON's CBC encryption is its translated loop over
+the block contract, and `ctr_blocks_spec` takes the key's counter mode as a
+premise. -/
+#bv_axioms aes_new aes_hw_key_new_spec neon_key_new_spec
+#bv_axioms aes_encrypt_block aes_hw_encrypt_block_spec neon_encrypt_block_spec
+#bv_axioms aes_header_new aes_hw_key_new_spec neon_key_new_spec
+#bv_axioms aes_header_mask aes_hw_encrypt_block_spec neon_encrypt_block_spec
+#bv_axioms mode_key_new aes_hw_key_new_spec neon_key_new_spec
 #bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec
 #bv_axioms mode_decrypt_block aes_hw_decrypt_block_spec
 #bv_axioms aes_hw_dec_key_new_vale aes_hw_dec_key_new_spec
 #bv_axioms aes_hw_decrypt_block_vale aes_hw_decrypt_block_spec
-#bv_axioms ctr_blocks_spec aes_hw_ctr32_spec
-#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_spec
-#bv_axioms aes_cbc_encrypt_spec aes_hw_cbc_encrypt_spec
+#bv_axioms ctr_blocks_spec
+#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_spec neon_ctr32_bsaes_spec neon_ctr32_vpaes_spec
+#bv_axioms neon_cbc_encrypt_vale neon_encrypt_block_spec
+#bv_axioms aes_cbc_encrypt_spec aes_hw_cbc_encrypt_spec neon_encrypt_block_spec
 #bv_axioms aes_cbc_decrypt_spec aes_hw_cbc_decrypt_spec
 
 /-! The constructor, streaming updates, and finalizer use the armv7 HOL
@@ -478,9 +488,9 @@ the constant-time compares'. -/
 #bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec
 #bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
-  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
+  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 #bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
-  poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
+  poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-! `cipher::ChaCha20` rests on the two ChaCha20 contracts alone, and
 XChaCha20-Poly1305's theorems on what ChaCha20-Poly1305's do: HChaCha20 is
@@ -493,4 +503,151 @@ HACL*'s Rust, proven with no axiom. -/
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha.nohw_spec chacha.neon_spec
   poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
 #bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
-  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
+  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
+
+/-- info: 'rind.armv7.x25519_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ dalek_mul_clamped_spec,
+ ladder_neon_spec_generated] -/
+#guard_msgs in
+#print axioms x25519_agree_panic_free
+
+/-- info: 'rind.armv7.ed25519_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ dalek_compress_spec,
+ dalek_decompress_spec,
+ dalek_from_bytes_mod_order_wide_spec,
+ dalek_from_canonical_bytes_spec,
+ dalek_neg_spec,
+ dalek_vartime_double_scalar_mul_basepoint_spec,
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms ed25519_verify_panic_free
+
+/-- info: 'rind.armv7.aes_gcm_open_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#print axioms aes_gcm_open_panic_free
+
+/-- info: 'rind.armv7.aes_gcm_open_separate_tag_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#print axioms aes_gcm_open_separate_tag_panic_free
+
+/-- info: 'rind.armv7.gcm_key_open_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#print axioms gcm_key_open_panic_free
+
+/-- info: 'rind.armv7.gcm_key_open_separate_tag_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#print axioms gcm_key_open_separate_tag_panic_free
+
+/-- info: 'rind.armv7.chacha20_poly1305_open_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ chacha.neon_spec,
+ chacha.nohw_spec,
+ poly1305.addmulmod_spec,
+ poly1305.neon2_blocks_spec,
+ poly1305.square_spec,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.carry_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.decode_value._native.bv_decide.ax_1_9,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.mask_val._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.outputWords_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.remove_pad_bit._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_bound._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_packed._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.wordBytes_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_13,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_open_panic_free
+
+/-- info: 'rind.armv7.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ chacha.neon_spec,
+ chacha.nohw_spec,
+ poly1305.addmulmod_spec,
+ poly1305.neon2_blocks_spec,
+ poly1305.square_spec,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.carry_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.decode_value._native.bv_decide.ax_1_9,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.mask_val._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.outputWords_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.remove_pad_bit._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_bound._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_packed._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.wordBytes_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_13,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_open_separate_tag_panic_free
+
+/-- info: 'rind.armv7.randomized_nonce_key_open_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ chacha.neon_spec,
+ chacha.nohw_spec,
+ poly1305.addmulmod_spec,
+ poly1305.neon2_blocks_spec,
+ poly1305.square_spec,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.carry_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.decode_value._native.bv_decide.ax_1_9,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.mask_val._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.outputWords_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.remove_pad_bit._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_bound._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_packed._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.wordBytes_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_13,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
+#guard_msgs in
+#print axioms randomized_nonce_key_open_panic_free
+
+/-- info: 'rind.armv7.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_digest_api_spec
+
+/-- info: 'rind.armv7.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_context_spec

@@ -21,6 +21,7 @@ skip = { fips = "builds AWS-LC's FIPS module; rind has no validated FIPS module"
 rind = { version = "0.6.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
 # 0.23.33 adds multipath QUIC's per-path packet protection.
 rustls = { version = "0.23.33", default-features = false }
+zeroize = { version = "1.9", default-features = false }
 
 [dev-dependencies]
 env_logger = "0.11"
@@ -39,7 +40,7 @@ http-body-util = "0.1"
 hyper = { version = "1", default-features = false }
 hyper-rustls = { version = "0.27", default-features = false, features = ["native-tokio", "http1", "tls12", "logging"] }
 hyper-util = { version = "0.1", default-features = false, features = ["server-auto"] }
-rustls = { version = "0.23.36", default-features = false, features = ["aws-lc-rs", "ring"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws-lc-rs", "ring"] }
 tokio = { version = "1.0", features = ["io-std", "macros", "net", "rt-multi-thread"] }
 tokio-rustls = { version = "0.26", default-features = false }
 

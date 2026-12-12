@@ -1,6 +1,11 @@
 {
   description = "rind - fast, formally verified cryptography for MoQ";
 
+  nixConfig = {
+    extra-substituters = [ "https://nix.kixel.quest" ];
+    extra-trusted-public-keys = [ "nix.kixel.quest-2:VxG5pPqlpBKsAoH+pudaBvTehL5DRBbkMtblKZnK8qY=" ];
+  };
+
   inputs = {
     # quest's nixpkgs, so every repository's dev shell gets the same C compiler and mbx
     # shares build scripts, proc-macros, and the crates built on them across repositories.
@@ -21,7 +26,7 @@
     # native rows and the benchmark report's hosts. Bumping the rev can move
     # every count, and a new Valgrind starts new series: keep its nixpkgs, not
     # ours. rind-bench/Cargo.toml pins its `swole` harness: move both together.
-    swole.url = "github:kixel-ai/swole/80e06eb967c0a7833a9a289ebac687eb301f1b91";
+    swole.url = "github:kixel-ai/swole/123c9e7f25515c13e8a911a6f2648db0c7ef8a64";
   };
 
   outputs =
@@ -197,37 +202,6 @@
               };
             };
 
-          # aws-lc's ACVP client, of the aws-lc release nixpkgs pins. Its
-          # `-json` mode answers vector sets offline through a module wrapper,
-          # as `rind-acvp`'s tests run it on rind's FIPS module.
-          acvptool = pkgs.buildGoModule {
-            pname = "acvptool";
-            inherit (pkgs.aws-lc) version src;
-            subPackages = [ "util/fipstools/acvp/acvptool" ];
-            vendorHash = "sha256-495bUr3Cuo7kuhuNLMVhrVg9NXTAXyFmnXRmBrCHovA=";
-            # It forwards ML-DSA's `externalMu` from external-interface groups
-            # too, which a wrapper then reads as the internal interface.
-            # See UPSTREAM.md, "acvptool sends ML-DSA's externalMu for the
-            # external interface".
-            postPatch = ''
-              file=util/fipstools/acvp/acvptool/subprocess/ml_dsa.go
-              substituteInPlace $file --replace-fail \
-                'boolToBytes(group.ExternalMu))' \
-                'boolToBytes(internalOnly(group.SignatureInterface, group.ExternalMu)))'
-              cat >>$file <<'EOF'
-
-              // internalOnly is externalMu for the internal interface, the only
-              // one it applies to, and absent for the external one.
-              func internalOnly(signatureInterface string, externalMu *bool) *bool {
-              	if !strings.EqualFold(signatureInterface, "internal") {
-              		return nil
-              	}
-              	return externalMu
-              }
-              EOF
-            '';
-          };
-
           # The tracer `admin/ct-qemu` loads into qemu-arm or qemu-aarch64,
           # built against the plugin API of the qemu-user its shells run.
           ct-qemu-plugin = pkgs.stdenv.mkDerivation {
@@ -241,28 +215,6 @@
                 $(pkg-config --cflags glib-2.0) -o ct-qemu-plugin.so $src
             '';
             installPhase = "install -D ct-qemu-plugin.so $out/lib/ct-qemu-plugin.so";
-          };
-
-          # OpenSSL's `evp_test` and its X25519, Ed25519, ML-KEM, ML-DSA, ECDSA,
-          # and ECDH data, from the source of the OpenSSL the dev shell has.
-          # `sh/openssl.sh` runs them with rind-openssl loaded and preferred.
-          # A static build, so the test runs the library it was built with,
-          # and the default provider inside it.
-          openssl-evp-test = pkgs.stdenv.mkDerivation {
-            pname = "openssl-evp-test";
-            inherit (pkgs.openssl) version src;
-            nativeBuildInputs = [ pkgs.perl ];
-            configurePhase = "perl Configure no-shared no-docs";
-            # Naming the target skips the headers `make` generates first.
-            buildPhase = ''
-              make -j$NIX_BUILD_CORES build_generated
-              make -j$NIX_BUILD_CORES test/evp_test
-            '';
-            installPhase = ''
-              install -D test/evp_test $out/bin/evp_test
-              install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_{ecx,ecx_sigalg,ecx_kem,mismatch_ecx,ecc,ecdh,ecdsa,ecdsa_sigalg,mismatch}.txt
-              install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_ml_{kem,dsa}_*.txt
-            '';
           };
 
           # Intel SDE, which `x86-cpu.yml`, `coverage.yml`, `admin/x86-cpu`,
@@ -494,6 +446,63 @@
             else
               aeneas-linux;
 
+          # The ESP32-S3 toolchain the board image builds with, which
+          # `devShells.esp32s3` holds for admin/esp32s3-poly1305 and
+          # admin/esp32s3-sha256-layout: esp-rs's rustc 1.97.0.0 (8ea53bcd7)
+          # with its cargo, host std, and the rust-src `-Z build-std` compiles
+          # core from, and Espressif's xtensa-esp-elf binutils and gcc. Both
+          # ship x86_64 Linux binaries, patched here to Nix's loader. Bump
+          # the versions and the three hashes together.
+          esp-rust-version = "1.97.0.0";
+          esp-rust = pkgs.stdenv.mkDerivation {
+            pname = "esp-rust";
+            version = esp-rust-version;
+            srcs = [
+              (pkgs.fetchurl {
+                url = "https://github.com/esp-rs/rust-build/releases/download/v${esp-rust-version}/rust-${esp-rust-version}-x86_64-unknown-linux-gnu.tar.xz";
+                hash = "sha256-qZv+5pIh6f9thjiPaBHuaIzUBeagQAo80XhOjUY+nZk=";
+              })
+              (pkgs.fetchurl {
+                url = "https://github.com/esp-rs/rust-build/releases/download/v${esp-rust-version}/rust-src-${esp-rust-version}.tar.xz";
+                hash = "sha256-Vo1oi5+PMy7E0EZXVE+tI+mc4R6ebPWDWXnmiijGi3M=";
+              })
+            ];
+            sourceRoot = ".";
+            nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+            buildInputs = [
+              pkgs.stdenv.cc.cc.lib
+              pkgs.zlib
+            ];
+            # Stripping would rewrite the std rlibs' objects.
+            dontStrip = true;
+            # The installer's layout, merged: rustc's sysroot is the
+            # directory above its binary, so std and rust-src go beside it.
+            installPhase = ''
+              mkdir -p $out/lib/rustlib/src
+              for component in rustc cargo rust-std-x86_64-unknown-linux-gnu; do
+                cp -r rust-nightly-x86_64-unknown-linux-gnu/$component/. $out/
+              done
+              rm $out/manifest.in
+              cp -r rust-src-nightly/rust-src/lib/rustlib/src/rust $out/lib/rustlib/src/
+            '';
+          };
+          esp-xtensa = pkgs.stdenv.mkDerivation rec {
+            pname = "xtensa-esp-elf";
+            version = "16.1.0_20260609";
+            src = pkgs.fetchurl {
+              url = "https://github.com/espressif/crosstool-NG/releases/download/esp-${version}/xtensa-esp-elf-${version}-x86_64-linux-gnu.tar.xz";
+              hash = "sha256-9wh1Lrs1yrIfGEsldBFO0Rh2GdsO24pLqRPAbKL6Z14=";
+            };
+            nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+            buildInputs = [
+              pkgs.stdenv.cc.cc.lib
+              pkgs.zlib
+            ];
+            # The host's strip would damage the Xtensa libraries.
+            dontStrip = true;
+            installPhase = "cp -r . $out";
+          };
+
           # HOL Light at the commit s2n-bignum's CI checks the fork's base
           # with, `HOLLIGHT_COMMIT` in its
           # `.github/actions/setup-hol-light/action.yml`: the
@@ -717,8 +726,8 @@
                   cargo-nextest
                   cargo-semver-checks
                   # Linters used by `just check` and `just fix`, which skip a
-                  # module whose tools aren't on $PATH. CI sets CI_STRICT=1, which
-                  # turns that skip into an error (see sh/dispatch.sh).
+                  # module whose tools aren't on $PATH; `just ci`'s tasks fail
+                  # instead (see sh/dispatch.sh).
                   shellcheck
                   actionlint
                   # sh/alert.sh reads the workflows.
@@ -728,8 +737,9 @@
                   rustfmt-unstable
                   quest-cli
                   release-plz
-                  # rind-acvp's tests answer ACVP's vector sets through it.
-                  acvptool
+                  # admin/translation-cache-test, which the ledger module runs,
+                  # locks as admin/prove does.
+                  flock
                 ]
                 ++ python-shell.packages
                 ++ pkgs.lib.optionals (!pkgs.stdenv.hostPlatform.isDarwin) [
@@ -828,16 +838,6 @@
               ];
             };
 
-            # The `dart` module of `just ci` runs rind-dart's Dart package
-            # in it. Its own shell, since the SDK would add over 200 MB to
-            # the closure every CI job downloads.
-            dart = mkDevShell {
-              packages = [
-                rust-toolchain
-                pkgs.dart
-              ];
-            };
-
             # `coverage.yml` runs `admin/coverage` in it. On x86_64 Linux it
             # adds `sde`, for the pass that covers the AVX-512 paths, and on
             # Linux the armv7 shell's toolchain, for the armv7 tier.
@@ -853,9 +853,6 @@
                 # aws-lc-rs builds C.
                 pkgs.cmake
                 pkgs.pkg-config
-                pkgs.openssl
-                # rind-dart's tests.
-                pkgs.dart
                 pkgs.git
               ]
               ++ python-shell.packages
@@ -892,16 +889,6 @@
                   BUN_CHROME_PATH = pkgs.lib.getExe pkgs.chromium;
                 };
               };
-
-            # `just ci` runs `sh/openssl.sh` in it, which builds rind-openssl
-            # and runs OpenSSL's `evp_test` with it.
-            openssl = mkDevShell {
-              packages = [
-                rust-toolchain
-                pkgs.jq
-              ];
-              env.OPENSSL_EVP_TEST = openssl-evp-test;
-            };
 
             # `admin/prove` and the prove workflow run in it. Lake fetches the
             # Lean toolchain that `proofs/lean-toolchain` names, whose bundled
@@ -996,25 +983,11 @@
                 rust-stable.minimal
                 pkgs.valgrind
                 pkgs.cargo-nextest
-                # crabgrind finds valgrind's headers through it, and
-                # rind-openssl's tests OpenSSL's.
+                # crabgrind finds valgrind's headers through it.
                 pkgs.pkg-config
-                pkgs.openssl
               ];
 
               env.LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
-            };
-
-            # build.yml's nightly ACVP job answers ACVP's sets in it, with
-            # the large-data hash tests, on x86_64 and aarch64.
-            acvp = mkDevShell {
-              packages = [
-                rust-stable.minimal
-                acvptool
-                pkgs.cargo-nextest
-                # The aws-lc-rs dev-dependency builds C.
-                pkgs.cmake
-              ];
             };
 
             # `just wasm` runs the portable backend's tests on wasm32-wasip2
@@ -1193,6 +1166,20 @@
           # `rind-cpuid` under `sde` in it, and `admin/ct-sde` traces them.
           # SDE runs only on x86_64.
           // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+            # admin/esp32s3-poly1305 and admin/esp32s3-sha256-layout run in
+            # it, in quest.toml's `esp32s3-poly1305` and the weekly
+            # esp32s3-sha256-layout workflow: the esp toolchain above, which
+            # they find by these variables, and the Python they run. Its
+            # releases are x86_64 Linux builds, so the shell is too.
+            esp32s3 = mkDevShell {
+              packages = [ pkgs.python3 ];
+              env = {
+                RIND_ESP_RUSTC = "${esp-rust}/bin/rustc";
+                RIND_ESP_CARGO = "${esp-rust}/bin/cargo";
+                RIND_XTENSA_BIN = "${esp-xtensa}/bin";
+              };
+            };
+
             sde = mkDevShell {
               packages = with pkgs; [
                 rust-stable.minimal
@@ -1202,9 +1189,6 @@
                 openssl
                 python3
                 sde
-                # x86-cpu.yml answers ACVP's sets on Diamond Rapids with it.
-                acvptool
-                cargo-nextest
                 # `admin/ct-sde` runs SDE without ASLR by its `setarch`.
                 util-linux
               ];

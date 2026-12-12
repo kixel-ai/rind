@@ -47,17 +47,13 @@ Measured job times: median and maximum minutes over successful scheduled runs on
 | `musl (x86_64)`, `musl (aarch64)` (build) | ubuntu-latest, -arm | 15, 12 / 19 | no | `public` |
 | `qemu (loongarch64)` (build) | ubuntu-latest | 14 / 19 | qemu | signal |
 | `qemu (i686)` (build) | ubuntu-latest | 14 / 17 | no (runs natively) | `public` |
-| `acvp` (build) | ubuntu-24.04, -arm | 14, 8 / 16 | no | `public` |
-| `dart-ios` (build) | macos-latest | 14 / 15 | simulator | hosted macOS |
 | `wasm` (build) | ubuntu-latest | 13 / 19 | wasmtime and Node, not CPU emulation | `public` |
 | `portable` (build) | ubuntu-latest | 12 / 18 | no | `public` |
 | `android (x86_64-linux-android)` (build) | ubuntu-latest | 10 to 11 / 11 | `cross` image | native on `public` x86_64 |
-| `dart-android` (build) | ubuntu-latest | 1 to 8 | Android emulator, its armv7 APK under ARM translation | signal until a native replacement exists |
-| `dart` rows (build) | various | 1 to 8 | no | `public` or hosted per OS |
 | `tsan` (sanitizers) | ubuntu-latest | 6 / 7 | no | `public` |
 | `openmls` (build) | ubuntu-latest | 6 / 7 | no | interop, signal |
 | `python` wheels and sdist | various | 2 to 6 / 10 | armv7 wheel's tests under qemu-user | `public`; the armv7 wheel's test on `public-aarch32` |
-| `quality lints`, `regenerate`, `openssl-libraries` | various | 2 to 5 / 6 | no | `public` |
+| `quality lints`, `regenerate` | various | 2 to 5 / 6 | no | `public` |
 | `prove` keyed checks | ubuntu-24.04 | `hol-light-aarch64` 80 / 109, `hol-light-x86_64` 60 / 110, `lean` 39 / 63, `cosim` 38 / 43, `hol-light-armv7` 20 / 33 | `cosim` runs s2n-bignum's simulator | Quest's task cache, so a candidate reruns only a check whose inputs changed since a batch passed it |
 | `coverage`, `spec-tests`, `vg`, `neon` | ubuntu-24.04, -arm | `measure (native)` 136 / 153, `spec-tests` rows 27 to 34 | no | signal |
 
