@@ -4,6 +4,7 @@
 #        admin/test-scope units CARGO_ARGS...
 #        admin/test-scope check [--workspace | -p PACKAGE ...]
 #        admin/test-scope adapters CHANGED_FILE MERGE_BASE
+#        admin/test-scope selections
 #
 # Scopes `just check`'s rind tests to the primitive families a diff touches,
 # by the map in admin/test-scope.toml.
@@ -28,9 +29,14 @@
 # the scoping `args` applies, so nothing when any changed path under rind/ is
 # not Rust source. A crate's families are those of the [modules] the rind
 # paths its Rust files name, so a crate that starts calling another family is
-# tested for it; every family for one the map's `broad` lists, one renaming
-# rind, or one naming a path [modules] lacks. It first fails unless [modules]
-# lists every name rind exports.
+# tested for it; every family for one the map's `broad` lists or one naming a
+# path [modules] lacks. It first fails unless [modules] lists every name rind
+# exports.
+#
+# `selections` fails unless sh/select.sh selects the crates SELECTIONS
+# expects. A crate edit can change the families derived for it, so `just ci`
+# and the merge queue run it on every change to a crate, where `check`, which
+# builds rind's tests, runs only on a change to the map or its tests.
 #
 # `check` fails unless the map covers every test and file, and sh/select.sh
 # selects the crates SELECTIONS expects: every test under
@@ -284,16 +290,14 @@ def public_paths(families):
 
 
 def workspace():
-    """Each workspace crate's directory, by name, the names of those depending
-    on rind, and of those among them that rename it, whose paths RIND_PATH
-    cannot follow."""
+    """Each workspace crate's directory, by name, and the names of those depending on rind."""
     metadata = json.loads(subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
         cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True,
     ).stdout)
     dirs = {p["name"]: pathlib.Path(p["manifest_path"]).parent.relative_to(ROOT) for p in metadata["packages"]}
-    edges = [(p["name"], d) for p in metadata["packages"] for d in p["dependencies"] if d["name"] == "rind" and d.get("path")]
-    return dirs, {name for name, _ in edges}, {name for name, d in edges if d.get("rename")}
+    dependents = {p["name"] for p in metadata["packages"] if any(d["name"] == "rind" and d.get("path") for d in p["dependencies"])}
+    return dirs, dependents
 
 
 def load_reach(families):
@@ -318,11 +322,11 @@ def load_reach(families):
     for name, lower in sorted(paths.items()):
         if name in modules and WILDCARD not in modules[name] and (lost := lower - set(modules[name])):
             errors.append(f"[modules] '{name}' re-exports code of {sorted(lost)}, which it does not list")
-    dirs, dependents, renamed = workspace()
+    dirs, dependents = workspace()
     for name in sorted(set(broad) - dependents):
         errors.append(f"broad names {name}, which is no workspace crate depending on rind")
     nested = {d for d in dirs.values() if d != pathlib.Path(".")}
-    reach = {name: {WILDCARD} for name in dependents & (set(broad) | renamed)}
+    reach = {name: {WILDCARD} for name in dependents & set(broad)}
     for name in sorted(dependents - set(reach)):
         crate = dirs[name]
         files = git("ls-files", "--cached", "--others", "--exclude-standard", "--", f"{crate}/*.rs").splitlines()
@@ -560,6 +564,10 @@ def main():
             args_command(changed_file, merge_base)
         case ["adapters", changed_file, merge_base]:
             adapters_command(changed_file, merge_base)
+        case ["selections"]:
+            load_reach(load()[0])
+            if errors := selection_errors():
+                sys.exit("\n".join(f"error: {e}" for e in errors))
         case ["units", *cargo_args] if cargo_args:
             units_command(cargo_args)
         case ["check", *cargo_args]:
@@ -573,7 +581,7 @@ def main():
             ]
             check_command(packages)
         case _:
-            sys.exit("usage: admin/test-scope args CHANGED_FILE MERGE_BASE | adapters CHANGED_FILE MERGE_BASE | units CARGO_ARGS... | check [--workspace | -p PACKAGE ...]")
+            sys.exit("usage: admin/test-scope args CHANGED_FILE MERGE_BASE | adapters CHANGED_FILE MERGE_BASE | selections | units CARGO_ARGS... | check [--workspace | -p PACKAGE ...]")
 
 
 if __name__ == "__main__":
