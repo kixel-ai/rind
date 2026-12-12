@@ -4,25 +4,6 @@
 use super::chacha20::check_counter;
 use crate::Error;
 use crate::low::chacha20::ChaCha20;
-// HACL*'s Poly1305, which 32-bit targets without a faster one run, refuses
-// more than 2^32 - 1 bytes in all, which a message sealed in pieces can pass.
-#[cfg(not(any(
-    rind_backend = "arm",
-    all(
-        rind_backend = "portable",
-        target_pointer_width = "32",
-        not(rind_poly1305_32)
-    )
-)))]
-use crate::low::poly1305::Poly1305;
-#[cfg(any(
-    rind_backend = "arm",
-    all(
-        rind_backend = "portable",
-        target_pointer_width = "32",
-        not(rind_poly1305_32)
-    )
-))]
 use crate::low::poly1305::Unbounded as Poly1305;
 use crate::low::{self, Entry, Zeroable, ZeroableBorrow, zeroise};
 

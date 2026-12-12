@@ -3,6 +3,11 @@
 // Originally from cifra, but later adopting the 64x64
 // multiplication layout from aws-lc.
 
+/// Poly1305 over any length, for a message sealed in pieces: this one has no
+/// cap.
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+pub(crate) use Poly1305 as Unbounded;
+
 use super::blockwise::Blockwise;
 use crate::low::ct;
 
