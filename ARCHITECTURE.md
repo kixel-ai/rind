@@ -31,8 +31,8 @@ run time. [MIGRATING.md][migrating] maps each ring and aws-lc-rs item to it.
   capacity, such as `encoding::Pkcs8`, rather than caller buffers or
   allocations. Keys wipe their secrets on drop, and
   their `Debug` shows only their algorithm.
-- No call takes a random source: rind draws from the system's when it needs
-  one, and `rand::fill` gives callers the same. Every draw goes through
+- No call takes a random source: rind draws from the system's by default when
+  it needs one, and `rand::fill` gives callers the same. Every draw goes through
   `mid::rng`, which calls getrandom, so an application supplies its own
   source through getrandom's backends, as the README's
   [Supplying randomness](README.md#supplying-randomness) shows.

@@ -227,8 +227,8 @@ the whole build, and rind then makes no system call for randomness of its
 own.
 
 - To draw from a JavaScript host's Web Crypto (`crypto.getRandomValues`,
-  in the browser or Node, on `wasm32-unknown-unknown`), turn on getrandom's
-  `wasm_js` feature:
+  in the browser or Node 19 or later, on `wasm32-unknown-unknown`), turn on
+  getrandom's `wasm_js` feature:
   `getrandom = { version = "0.4", features = ["wasm_js"] }`.
 - To draw from the application's own source, on any target, use getrandom's
   custom backend, which calls a function the application defines. Set its
@@ -239,13 +239,16 @@ own.
   rustflags = ['--cfg', 'getrandom_backend="custom"']
   ```
 
-  Cargo reads rustflags from one place only: `RUSTFLAGS`, then a
-  `[target]` table's, then `[build]`'s, so a `RUSTFLAGS` set in CI drops
-  this cfg, and getrandom quietly draws from the operating system again.
+  Cargo reads rustflags from one place only: `CARGO_ENCODED_RUSTFLAGS`,
+  then `RUSTFLAGS`, then a `[target]` table's, then `[build]`'s, so either
+  variable set in CI drops this cfg, and getrandom quietly draws from the
+  operating system again.
   Put the cfg wherever the build takes its flags from.
 
-  Then, with `getrandom = "0.4"` as a dependency, define the function once,
-  in the binary:
+  Then, with `getrandom = "0.4.4"` as a dependency (earlier 0.4 releases
+  fail to compile on `wasm32-unknown-unknown` when `wasm_js` is also on, as
+  `rind-ring`'s `wasm32_unknown_unknown_js` feature turns it on), define the
+  function once, in the binary:
 
   ```rust
   #[unsafe(no_mangle)]
