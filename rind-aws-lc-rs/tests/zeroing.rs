@@ -14,7 +14,7 @@ use rind_aws_lc_rs::encoding::{
     Pkcs8V2Der,
 };
 use rind_aws_lc_rs::signature::KeyPair as _;
-use rind_aws_lc_rs::{agreement, cipher, kem, rsa, signature};
+use rind_aws_lc_rs::{agreement, cipher, kem, rsa, signature, tls_prf};
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;
@@ -25,12 +25,7 @@ const NEEDLE_LEN: usize = 16;
 /// Counts the blocks freed while `drop` runs that still hold the first
 /// bytes of `secret`.
 fn leaks(secret: &[u8], drop: impl FnOnce()) -> usize {
-    let needle = &secret[..NEEDLE_LEN];
-    let ((), blocks) = freed::freed(drop);
-    blocks
-        .iter()
-        .filter(|block| block.windows(NEEDLE_LEN).any(|w| w == needle))
-        .count()
+    freed::leaks(&[&secret[..NEEDLE_LEN]], drop)
 }
 
 /// Bytes unlikely to appear anywhere else.
@@ -44,6 +39,20 @@ fn detects_a_leak() {
     let secret: [u8; 32] = distinct(1);
     let copy = secret.to_vec();
     assert_eq!(leaks(&secret, || drop(copy)), 1);
+}
+
+#[test]
+fn tls_prf() {
+    let premaster: [u8; 32] = distinct(11);
+    let secret = tls_prf::Secret::new(&tls_prf::P_SHA256, &premaster).unwrap();
+    let (derived, freed) = freed::freed(|| {
+        secret
+            .derive(b"extended master secret", &[7; 32], 48)
+            .unwrap()
+    });
+    assert!(freed.iter().any(|block| block.as_slice() == [0; 32]));
+    let ((), freed) = freed::freed(|| drop(derived));
+    assert!(freed.iter().any(|block| block.as_slice() == [0; 48]));
 }
 
 /// A decrypting key's PKCS#8 copy, with every algorithm's key cached and the
@@ -147,6 +156,23 @@ fn kem() {
     secret.copy_from_slice(sent.as_ref());
     assert_eq!(received.as_ref(), secret);
     assert_eq!(leaks(&secret, || drop((sent, received))), 0);
+}
+
+/// A decapsulation key's saved bytes, and the key loaded from them.
+#[test]
+fn kem_key_bytes() {
+    let bytes = kem::DecapsulationKey::generate(&kem::ML_KEM_768)
+        .unwrap()
+        .key_bytes()
+        .unwrap();
+    let secret: [u8; NEEDLE_LEN] = bytes.as_ref()[..NEEDLE_LEN].try_into().unwrap();
+    let leaked = leaks(&secret, || {
+        let key = kem::DecapsulationKey::new(&kem::ML_KEM_768, bytes.as_ref()).unwrap();
+        let saved = key.key_bytes().unwrap();
+        assert_eq!(saved.as_ref(), bytes.as_ref());
+        drop((key, saved, bytes));
+    });
+    assert_eq!(leaked, 0);
 }
 
 /// A smaller set's decapsulation key leaves no stale stack bytes on the heap:

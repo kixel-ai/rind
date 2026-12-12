@@ -233,6 +233,12 @@ struct Padded {
 /// made a one-block SHA-256 twice as slow on Arrow Lake.
 // Inline, so the words reach the block in registers: through memory, a
 // one-block SHA-256 measured 7.7% slower.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "16 * (len / 16) <= len, part holds at least 8 bytes where it is split, and tail is in memory, so len + 9 fits"
+)]
 #[inline(always)]
 fn padded(tail: &[u8], length: [u8; 8]) -> Padded {
     let lanes = tail.len() / 16;
@@ -263,6 +269,10 @@ fn padded(tail: &[u8], length: [u8; 8]) -> Padded {
 
 /// `part`, under 8 bytes, then the 0x80 that ends a message, as a
 /// little-endian word.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "part is under 8 bytes, so every shift is under 64 and shift reaches at most 48"
+)]
 #[inline(always)]
 fn ended(part: &[u8]) -> u64 {
     let mut word = 0x80 << (8 * part.len());
@@ -561,6 +571,10 @@ static K256: Table = Table(include!("aws_lc/sha256-x86_64.K256.rs"));
 // from its registers.
 
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_sha256_a2")
+)]
 unsafe extern "sysv64" fn sha256_block_data_order_avx2(
     state: *mut [u32; 8],
     data: *const u8,
@@ -574,6 +588,7 @@ unsafe extern "sysv64" fn sha256_block_data_order_avx2(
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
+        ".p2align 6",
         include_str!("openssl/sha256_block_data_order_avx2.apple.s"),
         K256 = sym K256,
         options(att_syntax),
@@ -641,6 +656,7 @@ unsafe extern "sysv64" fn sha256_block_data_order_nohw(
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::x86_64::cpu::{HaveAvx, HaveAvx2, HaveSha256, HaveSsse3};
@@ -660,10 +676,10 @@ mod tests {
     fn paths_match_generic() {
         let (ssse3, avx, avx2) = (HaveSsse3::check(), HaveAvx::check(), HaveAvx2::check());
         let sha = HaveSha256::check();
-        let blocks: Vec<u8> = (0..5 * 64u32)
+        let mut blocks: Vec<u8> = (0..5 * 64u32)
             .map(|i| (i.wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect();
-        ct::secret_slice(&blocks);
+        ct::secret_slice(&mut blocks);
         for n in 0..=5 {
             let mut wanted = START;
             let blocks = &blocks[..n * 64];

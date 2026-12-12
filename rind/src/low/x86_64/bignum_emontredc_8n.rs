@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -19,18 +24,33 @@ use crate::low::macros::*;
 // Microsoft x64 ABI:   RCX = k, RDX = z, R8 = m, R9 = w, returns RAX
 // ----------------------------------------------------------------------------
 
-// Transliterated from s2n-bignum's x86/fastmul/bignum_emontredc_8n.S.
 /// Extended Montgomery reduce in 8-digit blocks, results in input-output buffer
 ///
 /// Inputs z[2*k], m[k], w; outputs function return (extra result bit) and z[2*k]
 ///
 /// Functionally equivalent to bignum_emontredc (see that file for more detail).
 /// But in general assumes that the input k is a multiple of 8.
-#[inline(never)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "a u64 slice is at most isize::MAX / 8 words long, so sums and small multiples of lengths fit in usize"
+)]
 pub(crate) fn bignum_emontredc_8n(z: &mut [u64], m: &[u64], w: u64) -> u64 {
-    let ret: u64;
     assert!(z.len() == m.len() * 2);
     assert!(m.len().is_multiple_of(8));
+    // SAFETY: the arguments passed the assertions `bignum_emontredc_8n_unchecked` needs.
+    unsafe { bignum_emontredc_8n_unchecked(z, m, w) }
+}
+
+// Transliterated from s2n-bignum's x86/fastmul/bignum_emontredc_8n.S.
+/// `bignum_emontredc_8n` without its assertions: the `asm!` block alone, which
+/// `admin/prove` leaves opaque while it translates the checks.
+///
+/// # Safety
+///
+/// The arguments pass `bignum_emontredc_8n`'s assertions.
+#[inline(never)]
+unsafe fn bignum_emontredc_8n_unchecked(z: &mut [u64], m: &[u64], w: u64) -> u64 {
+    let ret: u64;
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -601,5 +621,8 @@ fn abi() {
     {
         return;
     }
-    crate::low::abi::call!(bignum_emontredc_8n, &mut [0; 16], &[u64::MAX; 8], 1);
+    // SAFETY: the arguments pass `bignum_emontredc_8n`'s assertions.
+    unsafe {
+        crate::low::abi::call!(unsafe bignum_emontredc_8n_unchecked, &mut [0; 16], &[u64::MAX; 8], 1);
+    }
 }

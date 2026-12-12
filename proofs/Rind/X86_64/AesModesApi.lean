@@ -1,5 +1,9 @@
-import Rind.X86_64.AesModesLow
-import Rind.AesModesBytes
+module
+public import Rind.X86_64.AesModesLow
+public import Rind.AesModesBytes
+import all Aeneas.Std.Alloc.Vec.IntoIter -- Unfold iterToList for the CBC buffer.
+import all Aeneas.Std.Scalar.SaturatingOps -- Reduce the subtraction in the CTR counter bound.
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-!
@@ -8,9 +12,9 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 The public CTR and CBC APIs, from `Rind.X86_64.AesModesLow`'s theorems about
 the low-level modes alone: `expand_key_mode_spec`, `dec_key_new_mode_spec`,
 `aes_ctr_apply_spec`, `aes_cbc_encrypt_spec`, and `aes_cbc_decrypt_spec`, and
-the predicates `ModeKeyIs` and `ModeDecKeyIs`. `admin/prove` writes the
-aarch64 copy of this file, whose `Rind.Aarch64.AesModesLow` proves the same
-names on that target.
+the predicates `ModeKeyIs` and `ModeDecKeyIs`. `admin/prove`
+writes the aarch64 copy of this file, whose `Rind.Aarch64.AesModesLow` proves
+the same names on that target.
 -/
 
 namespace rind.x86_64
@@ -92,14 +96,14 @@ theorem cbc_encrypt_low (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_6
 `cbc_encrypt_low`. -/
 theorem cbc_decrypt_low (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesDecKey)
     (hk : ModeDecKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
-    (hn : 16 * blocks.length ≤ Usize.max) :
+    (hn : 16 * blocks.length ≤ Usize.max / 2) :
     low.x86_64.aes_cbc.decrypt k iv blocks ⦃ r => r.length = blocks.length ∧
       bvs (r.val.flatMap (·.val)) = cbcDecrypt alg key (bvs iv.val) (bvs (blocks.val.flatMap (·.val))) ⦄ := by
   have h : low.x86_64.aes_cbc.decrypt k iv blocks ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
         cbcDecrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
     first
-    | exact aes_cbc_decrypt_spec alg key k hk iv blocks hn
+    | exact aes_cbc_decrypt_spec alg key k hk iv blocks (by omega)
     | exact aes_cbc_decrypt_spec alg key k hk iv blocks
   apply WP.spec_mono h
   intro r hr
@@ -134,6 +138,13 @@ theorem aes_cbc_encrypting_key_new_spec (h : RunsAesHw) (alg : Algorithm) (algor
       simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
     simp only [hne, ite_true, ite_eq_right hk, WP.spec_ok]
 
+/-- `expand_dec_key` of a key of `alg`'s length holds the inverse cipher's round keys of its bytes. -/
+theorem expand_dec_key_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
+    (hk : key.length = 4 * nk alg) :
+    mid.aes.expand_dec_key key ⦃ k => ModeDecKeyIs alg (bvs key.val) k ⦄ := by
+  rw [expand_dec_key_eq key (by cases alg <;> simp only [nk] at hk <;> omega)]
+  exact dec_key_new_mode_spec h alg key hk
+
 /-- A CBC decryption key is refused unless it is the algorithm's length, and
 otherwise holds the inverse cipher's round keys of its bytes. -/
 theorem aes_cbc_decrypting_key_new_spec (h : RunsAesHw) (alg : Algorithm) (algorithm : cipher.Algorithm)
@@ -148,12 +159,9 @@ theorem aes_cbc_decrypting_key_new_spec (h : RunsAesHw) (alg : Algorithm) (algor
   · have hne : ¬ (Slice.len key != algorithm.key_len) = true := by
       simp only [bne_iff_ne, ne_eq, not_not]; scalar_tac
     simp only [hne, ite_eq_left hk]
-    have hnk : nk alg ≤ 8 := by cases alg <;> decide
-    step*
-    · simp only [copy_key1_post, low.ct.secret_slice, bind_ok]
-      apply WP.spec_bind (dec_key_new_mode_spec h alg key hk)
-      intro adk hadk
-      exact (WP.spec_ok _).2 ⟨_, rfl, hadk⟩
+    apply WP.spec_bind (expand_dec_key_spec h alg key hk)
+    intro adk hadk
+    exact (WP.spec_ok _).2 ⟨_, rfl, hadk⟩
   · have hne : (Slice.len key != algorithm.key_len) = true := by
       simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
     simp only [hne, ite_true, ite_eq_right hk, WP.spec_ok]
@@ -239,10 +247,12 @@ theorem aes_cbc_encrypt_blocks_spec (h : RunsAesHw) (alg : Algorithm) (key : Lis
     simp only [hd, h16, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, hid']
 
 /-- CBC decryption of whole blocks: refused unless the buffer is whole
-blocks, and otherwise SP 800-38A's CBC decryption of it. -/
+blocks, and otherwise SP 800-38A's CBC decryption of it. `hobj` is Rust's
+bound on any object, `isize::MAX` bytes, which x86_64's VAES routine needs to
+fit beside its other buffers. -/
 theorem aes_cbc_decrypt_blocks_spec (h : RunsAesHw) (alg : Algorithm) (key : List (BitVec 8))
     (k : mid.aes_cbc.AesCbcDecryptingKey) (hk : ModeDecKeyIs alg key k.key) (iv : Std.Array U8 16#usize)
-    (in_out : Slice U8) :
+    (in_out : Slice U8) (hobj : in_out.length ≤ Usize.max / 2) :
     k.decrypt_blocks iv in_out ⦃ r =>
       if in_out.length % 16 = 0 then
         r.1 = .Ok () ∧ bvs r.2.val = cbcDecrypt alg key (bvs iv.val) (bvs in_out.val)
@@ -263,7 +273,7 @@ theorem aes_cbc_decrypt_blocks_spec (h : RunsAesHw) (alg : Algorithm) (key : Lis
     have hd : decide (rest.val.length = 0) = true := decide_eq_true (by omega)
     simp only [hd, h16, ↓reduceIte]
     apply WP.spec_bind (cbc_decrypt_low alg key k.key hk iv blocks
-      (by show 16 * blocks.val.length ≤ Usize.max; omega))
+      (by have : in_out.val.length ≤ Usize.max / 2 := hobj; show 16 * blocks.val.length ≤ Usize.max / 2; omega))
     rintro blocks1 ⟨hl1, hdec⟩
     have hl1' : blocks1.val.length = blocks.val.length := hl1
     refine (WP.spec_ok _).2 ⟨rfl, ?_⟩
@@ -275,11 +285,6 @@ theorem aes_cbc_decrypt_blocks_spec (h : RunsAesHw) (alg : Algorithm) (key : Lis
     simp only [hd, h16, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, hid']
 
 /-! ## The PKCS#7 check -/
-
-theorem setSlice!_zero {α : Type _} (s s' : List α) (h : s'.length ≤ s.length) :
-    s.setSlice! 0 s' = s' ++ s.drop s'.length := by
-  simp only [List.setSlice!, List.take_zero, List.nil_append, Nat.sub_zero, Nat.min_eq_left h,
-    List.take_length, Nat.zero_add]
 
 /-- PKCS#7 unpadding of bytes ending in a 16-byte block reads only that block. -/
 theorem pkcs7Unpad_last (pre l : List (BitVec 8)) (h16 : l.length = 16) :
@@ -431,10 +436,11 @@ theorem decrypt_loop_spec (last : Std.Array U8 16#usize) (pad bad : U8) :
 /-- CBC decryption with PKCS#7 padding. A buffer of whole blocks, at least
 one, decrypts; if its padding is good, the result is the message, and the
 buffer holds the decryption with the message part written back; if not,
-decryption fails and the buffer is zeroed. Any other buffer fails unchanged. -/
+decryption fails and the buffer is zeroed. Any other buffer fails unchanged.
+`hobj` is as in `aes_cbc_decrypt_blocks_spec`. -/
 theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAesHw) (alg : Algorithm) (key : List (BitVec 8))
     (k : mid.aes_cbc.AesCbcDecryptingKey) (hk : ModeDecKeyIs alg key k.key) (iv : Std.Array U8 16#usize)
-    (in_out : Slice U8) :
+    (in_out : Slice U8) (hobj : in_out.length ≤ Usize.max / 2) :
     k.decrypt iv in_out ⦃ r back =>
       if in_out.length % 16 = 0 ∧ in_out.length ≠ 0 then
         (∀ m, pkcs7Unpad (cbcDecrypt alg key (bvs iv.val) (bvs in_out.val)) = some m →
@@ -471,7 +477,7 @@ theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAesHw) (alg : Algorithm) (k
   have hd0 : decide (blocks.val.length = 0) = false := decide_eq_false (by omega)
   simp only [hd0, Bool.false_eq_true, ↓reduceIte]
   apply WP.spec_bind (cbc_decrypt_low alg key k.key hk iv blocks
-    (by show 16 * blocks.val.length ≤ Usize.max; omega))
+    (by have : in_out.val.length ≤ Usize.max / 2 := hobj; show 16 * blocks.val.length ≤ Usize.max / 2; omega))
   rintro blocks1 ⟨hl1, hdec⟩
   have hl1' : blocks1.val.length = blocks.val.length := hl1
   rw [hf', List.take_of_length_le (by omega)] at hdec
@@ -548,7 +554,7 @@ theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAesHw) (alg : Algorithm) (k
         length_flatMap16]
     · simp only [Slice.length] at hs'
       show bvs (imb s').val = _
-      rw [himb, setSlice!_zero _ _ (by rw [hol, hs', hsl]; show len.val ≤ _; omega), ← hbo]
+      rw [himb, spec.setSlice!_zero _ _ (by rw [hol, hs', hsl]; show len.val ≤ _; omega), ← hbo]
       simp only [bvs, List.map_append, List.map_drop, List.length_take, List.length_map,
         length_flatMap16]
       congr 2
@@ -970,7 +976,8 @@ theorem sat_cast_val (x : Usize) :
 counter covers without carrying: each XORs CTR's keystream for its offset
 into the buffer, which `back` writes after what came before. -/
 theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m : Nat) (hm : m ≤ 128)
-    (ak : low.x86_64.aes.AesKey) (hak : ModeKeyIs alg key ak) (counter_mask word_mask : U128)
+    (ak : low.x86_64.aes.AesKey) (hak : ModeKeyIs alg key ak)
+    (counter_mask word_mask : U128)
     (hcm : counter_mask.val = 2 ^ m - 1) (hwm : word_mask.val = 2 ^ min m 32 - 1)
     (t0 data : List (BitVec 8)) (N : Nat) (hN : data.length = N)
     (back : Slice U8 → Slice U8) (block : U128) (rest : Slice U8)

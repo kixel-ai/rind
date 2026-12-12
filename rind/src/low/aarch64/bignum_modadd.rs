@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -66,7 +71,6 @@ macro_rules! c {
     };
 }
 
-// Transliterated from s2n-bignum's arm/generic/bignum_modadd.S.
 /// Add modulo m, z := (x + y) mod m, assuming x and y reduced
 ///
 /// Inputs x[k], y[k], m[k]; output z[k]
@@ -74,6 +78,19 @@ pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     assert!(z.len() == x.len());
     assert!(z.len() == y.len());
     assert!(z.len() == m.len());
+    // SAFETY: the arguments passed the assertions `bignum_modadd_unchecked` needs.
+    unsafe { bignum_modadd_unchecked(z, x, y, m) }
+}
+
+// Transliterated from s2n-bignum's arm/generic/bignum_modadd.S.
+/// `bignum_modadd` without its assertions: the `asm!` block alone, which
+/// `admin/prove` leaves opaque while it translates the checks.
+///
+/// # Safety
+///
+/// The arguments pass `bignum_modadd`'s assertions.
+#[inline(never)]
+unsafe fn bignum_modadd_unchecked(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -142,5 +159,8 @@ pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
-    crate::low::abi::call!(bignum_modadd, &mut [0; 4], &[1; 4], &[2; 4], &[u64::MAX; 4]);
+    // SAFETY: the arguments pass `bignum_modadd`'s assertions.
+    unsafe {
+        crate::low::abi::call!(unsafe bignum_modadd_unchecked, &mut [0; 4], &[1; 4], &[2; 4], &[u64::MAX; 4]);
+    }
 }

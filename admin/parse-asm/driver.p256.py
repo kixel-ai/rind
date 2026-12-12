@@ -256,8 +256,6 @@ if __name__ == "__main__":
                 "z.len() == y.len()",
                 "z.len() == m.len()",
             ],
-            # `PosInt::reduce_even` calls it once or twice per bit.
-            allow_inline=True,
         )
         parse_file(input, d)
 
@@ -827,8 +825,6 @@ if __name__ == "__main__":
                 "z.len() == y.len()",
                 "z.len() == m.len()",
             ],
-            # `PosInt::reduce_even` calls it once or twice per bit.
-            allow_inline=True,
         )
         parse_file(input, d)
 
@@ -896,6 +892,7 @@ if __name__ == "__main__":
                 "z.len() == x.len()",
                 "z.len() == m.len()",
             ],
+            extra_clobbers=("x12", "x13"),
         )
         parse_file(input, d)
 
@@ -934,6 +931,8 @@ if __name__ == "__main__":
             ],
             hoist=["proc", "Lp256_scalarmul_alt_local_p256_montjmixadd", "ret"],
             rust_decl="fn p256_scalarmul(res: &mut [u64; 8], scalar: &[u64; 4], point: &[u64; 8])",
+            # The AArch64 core theorem's frame permits every vector register the ABI does.
+            extra_clobbers=tuple(f"v{n}" for n in range(32)),
         )
         parse_file(input, d)
 

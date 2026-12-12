@@ -1,23 +1,30 @@
-// SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+// Copyright (c) The mlkem-native project authors
+// SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
 
 //! ML-KEM's ciphertext compression with mlkem-native's AVX2 routines, which
 //! `admin/import-aws-lc` takes from aws-lc's copy. mlkem-native's HOL Light
-//! proofs cover them, as it builds them.
+//! proofs cover them, at the revision `admin/import-mlkem-native` pins, which
+//! ends them with the same `vzeroupper`; `admin/prove bytes` checks this
+//! build's code and the table statics below, from mlkem-native's
+//! `mlkem/native/x86_64/src/compress_consts.c` in the same aws-lc checkout,
+//! are the ones those proofs list,
+//! and `admin/prove lean` that ML-KEM-768's wrappers, which
+//! `proofs/Rind/X86_64/MlKemRoutines.lean` quotes, pass their own.
+
+use crate::low::generic::mlkem::MlkemPoly;
 
 /// `ByteEncode_4(Compress_4(a))`, for `a` in `[0, Q)`.
-pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &[i16; 256]) {
-    assert!((a.as_ptr() as usize).is_multiple_of(32));
-    // SAFETY: `r` and `a` are the sizes the routine writes and reads, `a` and
-    // the table are 32-byte aligned for its aligned loads, and `super::mlkem`
-    // calls this only with AVX2.
+pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
+    // SAFETY: `r` and `a` are the sizes the routine writes and reads, `a`'s
+    // type and the table's make them 32-byte aligned for its aligned loads,
+    // and `super::mlkem` calls this only with AVX2.
     unsafe {
         asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d4_avx2_asm(r, a, &COMPRESS_D4_DATA))
     }
 }
 
 /// `ByteEncode_5(Compress_5(a))`, for `a` in `[0, Q)`.
-pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &[i16; 256]) {
-    assert!((a.as_ptr() as usize).is_multiple_of(32));
+pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
     // SAFETY: as for `mlkem_compress_d4`.
     unsafe {
         asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d5_avx2_asm(r, a, &COMPRESS_D5_DATA))
@@ -25,8 +32,7 @@ pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &[i16; 256]) {
 }
 
 /// `ByteEncode_10(Compress_10(a))`, for `a` in `[0, Q)`.
-pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &[i16; 256]) {
-    assert!((a.as_ptr() as usize).is_multiple_of(32));
+pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
     // SAFETY: as for `mlkem_compress_d4`.
     unsafe {
         asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d10_avx2_asm(r, a, &COMPRESS_D10_DATA))
@@ -34,8 +40,7 @@ pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &[i16; 256]) {
 }
 
 /// `ByteEncode_11(Compress_11(a))`, for `a` in `[0, Q)`.
-pub(crate) fn mlkem_compress_d11(r: &mut [u8; 352], a: &[i16; 256]) {
-    assert!((a.as_ptr() as usize).is_multiple_of(32));
+pub(crate) fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
     // SAFETY: as for `mlkem_compress_d4`.
     unsafe {
         asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d11_avx2_asm(r, a, &COMPRESS_D11_DATA))
@@ -79,7 +84,7 @@ macro_rules! compress_routine {
         #[unsafe(naked)]
         unsafe extern "sysv64" fn $name(
             r: *mut [u8; $out],
-            a: *const [i16; 256],
+            a: *const MlkemPoly,
             data: *const Table<$table>,
         ) {
             #[cfg(not(target_vendor = "apple"))]

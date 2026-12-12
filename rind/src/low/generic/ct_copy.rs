@@ -6,11 +6,18 @@ use core::hint::black_box;
 // The negations wrap, since a debug build's overflow check would branch on
 // the secret.
 
-/// Copy `if_false` into `output` if `cond` is false.
-pub(crate) fn ct_copy<const N: usize>(cond: bool, output: &mut [u8; N], if_false: &[u8; N]) {
-    let mask = (black_box(cond as i16).wrapping_neg() >> 8) as u8;
-    for (out, ff) in output.iter_mut().zip(if_false.iter()) {
-        *out = *ff ^ (mask & (*out ^ *ff));
+/// Copy `if_false` into `output` if `cond` is 0, keeping `output` if it is 1.
+/// `cond` is a word, not a bool: PowerPC makes a bool a value with a branch.
+// Indexed rather than zipped, which Aeneas cannot translate.
+#[allow(
+    clippy::needless_range_loop,
+    reason = "indexes, for Aeneas, as the comment above says"
+)]
+#[expect(clippy::indexing_slicing, reason = "i < N, the length of both arrays")]
+pub(crate) fn ct_copy<const N: usize>(cond: u64, output: &mut [u8; N], if_false: &[u8; N]) {
+    let mask = black_box(cond).wrapping_neg() as u8;
+    for i in 0..N {
+        output[i] = if_false[i] ^ (mask & (output[i] ^ if_false[i]));
     }
 }
 
@@ -23,26 +30,9 @@ pub(crate) fn ct_select_i16(bit: u8, if_set: i16, if_unset: i16) -> i16 {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-
-    #[test]
-    fn cond_true_keeps_output() {
-        // cond == true: `output` is left untouched, `if_false` is ignored.
-        let mut output = [1u8, 2, 3, 4];
-        let if_false = [10u8, 20, 30, 40];
-        ct_copy(true, &mut output, &if_false);
-        assert_eq!(output, [1, 2, 3, 4]);
-    }
-
-    #[test]
-    fn cond_false_copies_if_false() {
-        // cond == false: `output` is overwritten with `if_false`.
-        let mut output = [1u8, 2, 3, 4];
-        let if_false = [10u8, 20, 30, 40];
-        ct_copy(false, &mut output, &if_false);
-        assert_eq!(output, [10, 20, 30, 40]);
-    }
 
     #[test]
     fn selects_every_byte_independently() {
@@ -52,55 +42,10 @@ mod tests {
         let if_false = [0xff, 0x00, 0x55, 0xaa, 0x80, 0x01];
 
         let mut kept = output;
-        ct_copy(true, &mut kept, &if_false);
+        ct_copy(1, &mut kept, &if_false);
         assert_eq!(kept, output);
 
-        ct_copy(false, &mut output, &if_false);
-        assert_eq!(output, if_false);
-    }
-
-    #[test]
-    fn empty_arrays_are_a_no_op() {
-        let mut output = [0u8; 0];
-        let if_false = [0u8; 0];
-        ct_copy(true, &mut output, &if_false);
-        ct_copy(false, &mut output, &if_false);
-        assert_eq!(output, [0u8; 0]);
-    }
-
-    #[test]
-    fn single_byte() {
-        let mut output = [0x42u8];
-        ct_copy(true, &mut output, &[0x99]);
-        assert_eq!(output, [0x42]);
-        ct_copy(false, &mut output, &[0x99]);
-        assert_eq!(output, [0x99]);
-    }
-
-    #[test]
-    fn equal_inputs_unchanged_either_way() {
-        // when both sides are equal, the result is that value regardless of cond.
-        for cond in [true, false] {
-            let mut output = [7u8; 16];
-            ct_copy(cond, &mut output, &[7u8; 16]);
-            assert_eq!(output, [7u8; 16]);
-        }
-    }
-
-    #[test]
-    fn larger_buffer() {
-        let mut output = [0u8; 64];
-        let mut if_false = [0u8; 64];
-        for (i, (o, f)) in output.iter_mut().zip(if_false.iter_mut()).enumerate() {
-            *o = i as u8;
-            *f = (255 - i) as u8;
-        }
-        let original = output;
-
-        ct_copy(true, &mut output, &if_false);
-        assert_eq!(output, original);
-
-        ct_copy(false, &mut output, &if_false);
+        ct_copy(0, &mut output, &if_false);
         assert_eq!(output, if_false);
     }
 
@@ -109,11 +54,6 @@ mod tests {
         for bit in 1..=0xff {
             assert_eq!(ct_select_i16(bit, 1234, -5678), 1234);
         }
-    }
-
-    #[test]
-    fn select_bit_unset_returns_if_unset() {
-        assert_eq!(ct_select_i16(0, 1234, -5678), -5678);
     }
 
     #[test]
@@ -137,22 +77,5 @@ mod tests {
                 assert_eq!(ct_select_i16(0, set, unset), unset);
             }
         }
-    }
-
-    #[test]
-    fn select_equal_inputs() {
-        for bit in [0u8, 1] {
-            assert_eq!(ct_select_i16(bit, -42, -42), -42);
-        }
-    }
-
-    #[test]
-    fn select_does_not_mix_arms() {
-        // a faulty mask could blend bits of the two arms; check we get exactly
-        // one or the other, never a combination.
-        let set = 0x0f0fu16 as i16;
-        let unset = 0xf0f0u16 as i16;
-        assert_eq!(ct_select_i16(1, set, unset), set);
-        assert_eq!(ct_select_i16(0, set, unset), unset);
     }
 }

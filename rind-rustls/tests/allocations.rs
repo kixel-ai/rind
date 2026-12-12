@@ -5,7 +5,9 @@
 //! RSA certificates are not pinned. ML-KEM-768's own allocations vary with
 //! the CPU, since pyca/verified-garbage's routines keep no decoded matrix, so
 //! the pinned count leaves them out.
-#![cfg(target_arch = "x86_64")]
+//! The count is pinned with `tls12`: a provider without the TLS 1.2 suites
+//! makes fewer, though no TLS 1.2 handshake runs.
+#![cfg(all(target_arch = "x86_64", feature = "tls12"))]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -136,10 +138,10 @@ fn mlkem768() -> u64 {
 /// Each key type's allocations per handshake over rind-rustls's default
 /// provider, which leads with X25519MLKEM768, less [`mlkem768`]'s.
 const EXPECTED: [(&str, u64); 4] = [
-    ("ecdsa-p256", 245),
-    ("ecdsa-p384", 249),
-    ("ecdsa-p521", 253),
-    ("ed25519", 245),
+    ("ecdsa-p256", 207),
+    ("ecdsa-p384", 211),
+    ("ecdsa-p521", 215),
+    ("ed25519", 207),
 ];
 
 #[test]

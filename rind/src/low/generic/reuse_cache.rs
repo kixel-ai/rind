@@ -17,7 +17,8 @@ const READY: u32 = 3;
 /// A public value its owner builds once and keeps: on the first use that
 /// needs it, or on the second use, so an owner used once never pays for it.
 ///
-/// No use waits: one built on another thread is not there yet.
+/// No use waits: one built on another thread is not there yet. A value every
+/// use must borrow is kept in `WaitOnce` instead, which waits.
 pub(crate) struct ReuseCache<T> {
     state: AtomicU32,
     value: UnsafeCell<T>,
@@ -114,6 +115,7 @@ impl<T: Copy + Default + fmt::Debug> fmt::Debug for ReuseCache<T> {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

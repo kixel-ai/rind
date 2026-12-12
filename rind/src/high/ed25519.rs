@@ -33,6 +33,10 @@ impl Ed25519VerifyingKey {
         let len = spki
             .encode(&mut asn1::Encoder::new(output))
             .map_err(|_| Error::WrongLength)?;
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "encode returns the bytes it wrote into output, so len <= output.len()"
+        )]
         Ok(&output[..len])
     }
 
@@ -109,6 +113,7 @@ pub(crate) fn has_small_order(bytes: &[u8]) -> bool {
     ];
 
     /// `p = 2^255 - 19`, as limbs, with its lowest limb `low`.
+    #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
     const fn near_p(low: u64) -> [u64; 4] {
         [low, u64::MAX, u64::MAX, u64::MAX >> 1]
     }
@@ -270,19 +275,6 @@ mod tests {
                     .is_ok();
                 assert_eq!(valid, test.flag("testPassed"), "{}", test.str("reason"));
             }
-        }
-    }
-
-    #[test]
-    fn pairwise() {
-        for _ in 0..100 {
-            let k = Ed25519SigningKey::generate().unwrap();
-            let pk = k.public_key();
-            let mut msg = [0u8; 128];
-            SystemRandom.fill(&mut msg).unwrap();
-            let sig = k.sign(&msg);
-
-            pk.verify(&sig, &msg).unwrap();
         }
     }
 

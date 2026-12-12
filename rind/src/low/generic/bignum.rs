@@ -2,16 +2,15 @@
 
 //! The s2n-bignum routines `low::PosInt` uses that need no multiplication,
 //! with their contracts, in portable Rust for armv7 and the portable
-//! backend; `mont` has those that multiply.
+//! backend; `mont` has those that multiply, and `safegcd` inversion and
+//! coprimality.
 //!
 //! Each runs in time that depends only on its lengths, never on its values:
 //! loops run a count fixed by those, and selects are masks. Arithmetic on
 //! values wraps, though the bounds rule out overflow, since a debug build's
 //! overflow check would branch on them.
-//!
-//! The algorithms are the textbook ones, each stated with its bound where
-//! it is defined: Stein's binary gcd and inversion (HAC 14.54 and 14.61)
-//! rearranged to run a fixed number of steps.
+
+use crate::low::ct::opaque;
 
 /// The widest value any of these takes: an 8192-bit modulus.
 pub(super) const MAX_WORDS: usize = 128;
@@ -24,12 +23,9 @@ pub(super) const MAX_WORDS: usize = 128;
 pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
     let mut carry = 0;
     for (i, z) in z.iter_mut().enumerate() {
-        let (sum, c1) = word(x, i).overflowing_add(word(y, i));
-        let (sum, c2) = sum.overflowing_add(carry);
-        *z = sum;
-        carry = u64::from(c1 | c2);
+        (*z, carry) = add_carry(word(x, i), word(y, i), carry);
     }
-    carry
+    opaque(carry)
 }
 
 /// Return size of bignum in bits
@@ -37,11 +33,21 @@ pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
 /// Input x[k]; output function return
 ///
 /// In the case of a zero bignum as input the result is 0
+// Indexed rather than enumerated, which Aeneas cannot translate.
+#[allow(
+    clippy::needless_range_loop,
+    reason = "indexes, for Aeneas, as the comment above says"
+)]
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "i < x.len(), and a slice of words is shorter than 2^61, so 64 * i + 64 fits in u64"
+)]
 pub(crate) fn bignum_bitsize(x: &[u64]) -> usize {
     let mut bits = 0;
-    for (i, w) in x.iter().enumerate() {
-        let here = (i as u64 * 64 + 64).wrapping_sub(u64::from(w.leading_zeros()));
-        bits = select(nonzero(*w), here, bits);
+    for i in 0..x.len() {
+        let here = (i as u64 * 64).wrapping_add(word_bits(x[i]));
+        bits = select(nonzero(x[i]), here, bits);
     }
     bits as usize
 }
@@ -52,48 +58,19 @@ pub(crate) fn bignum_bitsize(x: &[u64]) -> usize {
 pub(crate) fn bignum_cmp_lt(x: &[u64], y: &[u64]) -> u64 {
     let mut borrow = 0;
     for i in 0..x.len().max(y.len()) {
-        let (diff, b1) = word(x, i).overflowing_sub(word(y, i));
-        let (_, b2) = diff.overflowing_sub(borrow);
-        borrow = u64::from(b1 | b2);
+        (_, borrow) = sub_borrow(word(x, i), word(y, i), borrow);
     }
-    borrow
-}
-
-/// Test bignums for coprimality, gcd(x,y) = 1
-///
-/// Inputs x[m], y[n]; output function return; temporary buffer t[>=2*max(m,n)]
-pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> bool {
-    let w = x.len().max(y.len());
-    let (a, rest) = t.split_at_mut(w);
-    let b = &mut rest[..w];
-
-    // One of x and y must be odd, or 2 divides both. The odd one is `a`,
-    // which stays odd: where `b` is odd, each step swaps them if `b` is the
-    // smaller and subtracts `a` from `b`, then it halves `b`. Each step
-    // lowers log2(a) + log2(b) by at least one until `b` is zero, so 64(m + n)
-    // steps leave the gcd in `a`.
-    let x_odd = word(x, 0) & 1;
-    let y_odd = word(y, 0) & 1;
-    for i in 0..w {
-        a[i] = select(x_odd, word(x, i), word(y, i));
-        b[i] = select(x_odd, word(y, i), word(x, i));
-    }
-    for _ in 0..64 * (x.len() + y.len()) {
-        let odd = b[0] & 1;
-        cswap(a, b, mask(odd & bignum_cmp_lt(b, a)));
-        gcd_step(a, b, odd);
-    }
-
-    let mut not_one = word(a, 0) ^ 1;
-    for w in a.iter().skip(1) {
-        not_one |= w;
-    }
-    (nonzero(not_one) ^ 1) & (x_odd | y_odd) == 1
+    opaque(borrow)
 }
 
 /// Given table: uint64_t[height*width], copy table[idx*width...(idx+1)*width-1]
 ///
 /// into z[0..width-1], reading every row.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "callers pass z at least width words long and a table of height rows of width words, so row * width + width <= table.len()"
+)]
 pub(crate) fn bignum_copy_row_from_table(
     z: &mut [u64],
     table: &[u64],
@@ -120,10 +97,14 @@ pub(crate) fn bignum_copy_row_from_table(
 /// Input x[k]; output function return
 ///
 /// In the case of a zero bignum as input the result is 64 * k
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "a slice of words is shorter than 2^61, so 64 times its length fits in u64"
+)]
 pub(crate) fn bignum_ctz(x: &[u64]) -> usize {
     let mut zeros = 64 * x.len() as u64;
     for (i, w) in x.iter().enumerate().rev() {
-        let here = (i as u64 * 64).wrapping_add(u64::from(w.trailing_zeros()));
+        let here = (i as u64 * 64).wrapping_add(word_ctz(*w));
         zeros = select(nonzero(*w), here, zeros);
     }
     zeros as usize
@@ -134,6 +115,10 @@ pub(crate) fn bignum_ctz(x: &[u64]) -> usize {
 /// Input x[k]; output function return
 ///
 /// In the case of a zero bignum as input the result is 0
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "i < x.len(), shorter than 2^61, so i + 1 fits in u64"
+)]
 pub(crate) fn bignum_digitsize(x: &[u64]) -> usize {
     let mut digits = 0;
     for (i, w) in x.iter().enumerate() {
@@ -151,38 +136,6 @@ pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     sub_masked(z, m, mask(carry | (below ^ 1)));
 }
 
-/// Invert modulo m, z = (1/a) mod b, assuming b is an odd number > 1, coprime a
-///
-/// Inputs a[k], b[k]; output z[k]; temporary buffer t[>=3*k]
-///
-/// `_t` is s2n-bignum's scratch space, which this does not need.
-pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
-    let k = b.len();
-    let mut x = [0; MAX_WORDS];
-    let x = &mut x[..k];
-    x.copy_from_slice(a);
-    let mut y = [0; MAX_WORDS];
-    let y = &mut y[..k];
-    y.copy_from_slice(b);
-    let mut u = [0; MAX_WORDS];
-    let u = &mut u[..k];
-    u[0] = 1;
-    let v = z;
-    v.fill(0);
-
-    // `bignum_coprime`'s steps, with `y` odd, keeping u * a = x and
-    // v * a = y (mod b). Once x is zero, y is gcd(a, b) = 1, so v = 1/a.
-    for _ in 0..128 * k {
-        let odd = x[0] & 1;
-        let swap = mask(odd & bignum_cmp_lt(x, y));
-        cswap(x, y, swap);
-        cswap(u, v, swap);
-        gcd_step(y, x, odd);
-        mod_sub_masked(u, v, b, mask(odd));
-        mod_halve(u, b);
-    }
-}
-
 /// Subtract modulo m, z := (x - y) mod m, assuming x and y reduced
 ///
 /// Inputs x[k], y[k], m[k]; output z[k]
@@ -196,6 +149,10 @@ pub(crate) fn bignum_modsub(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
 /// Input x[k]; output z[k]
 ///
 /// For one word, as `PosInt` takes it, and an odd x.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "z and x are one word each, asserted above"
+)]
 pub(crate) fn bignum_negmodinv(z: &mut [u64], x: &[u64]) {
     assert!(z.len() == 1 && x.len() == 1);
     // Correct to 5 bits, then Newton's iteration doubles that each time.
@@ -215,62 +172,105 @@ pub(crate) fn bignum_optsub(z: &mut [u64], x: &[u64], y: &[u64], p: u64) {
     sub_masked(z, y, mask(nonzero(p)));
 }
 
-/// One step of the binary gcd, for an odd `a`: where `subtract` is one,
-/// `b := b - a`, which must not go negative; then `b := b / 2`.
-fn gcd_step(a: &[u64], b: &mut [u64], subtract: u64) {
-    sub_masked(b, a, mask(subtract));
-    for i in 0..b.len() {
-        b[i] = b[i] >> 1 | word(b, i + 1) << 63;
-    }
-}
-
-/// Swaps `x` and `y` where `swap` is all ones.
-fn cswap(x: &mut [u64], y: &mut [u64], swap: u64) {
-    for (x, y) in x.iter_mut().zip(y) {
-        let t = (*x ^ *y) & swap;
-        *x ^= t;
-        *y ^= t;
-    }
-}
-
 /// `x := x - y mod m` where `keep` is all ones, for `x` and `y` below `m`.
 fn mod_sub_masked(x: &mut [u64], y: &[u64], m: &[u64], keep: u64) {
     let borrow = sub_masked(x, y, keep);
     add_masked(x, m, mask(borrow));
 }
 
-/// `x := x / 2 mod m`, for `x` below the odd `m`: adds `m` to an odd `x`
-/// first, keeping the carry as the sum's top bit.
-fn mod_halve(x: &mut [u64], m: &[u64]) {
-    let carry = add_masked(x, m, mask(x[0] & 1));
-    for i in 0..x.len() {
-        let above = x.get(i + 1).copied().unwrap_or(carry);
-        x[i] = x[i] >> 1 | above << 63;
-    }
-}
-
 /// `x := x + y` where `keep` is all ones, returning the carry.
 fn add_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
     let mut carry = 0;
     for (x, y) in x.iter_mut().zip(y) {
-        let (sum, c1) = x.overflowing_add(y & keep);
-        let (sum, c2) = sum.overflowing_add(carry);
-        *x = sum;
-        carry = u64::from(c1 | c2);
+        (*x, carry) = add_carry(*x, y & keep, carry);
     }
-    carry
+    opaque(carry)
 }
 
 /// `x := x - y` where `keep` is all ones, returning the borrow.
 fn sub_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
     let mut borrow = 0;
     for (x, y) in x.iter_mut().zip(y) {
-        let (diff, b1) = x.overflowing_sub(y & keep);
-        let (diff, b2) = diff.overflowing_sub(borrow);
-        *x = diff;
-        borrow = u64::from(b1 | b2);
+        (*x, borrow) = sub_borrow(*x, y & keep, borrow);
     }
-    borrow
+    opaque(borrow)
+}
+
+/// The bits `w` takes, 64 less its leading zeros: one more than the highest
+/// set bit's index. `leading_zeros` branches where the CPU counts none: on
+/// zero on riscv64 without Zbb, and on 32-bit PowerPC on whether the high
+/// half is zero. A binary search instead, keeping the high half of what is
+/// left wherever it is nonzero, so that 0 or 1 is left after the last
+/// halving; not smearing the top bit down and counting ones, since Aeneas
+/// translates no `count_ones`.
+fn word_bits(w: u64) -> u64 {
+    let mut left = w;
+    let mut bits = 0;
+    for half in [32, 16, 8, 4, 2, 1] {
+        let high = nonzero(left >> half);
+        // Each half is a distinct power of two, so or-ing them adds them.
+        bits |= half & mask(high);
+        left = select(high, left >> half, left);
+    }
+    bits.wrapping_add(left)
+}
+
+/// `w`'s trailing zeros, 64 for zero, without `trailing_zeros`, which
+/// branches on zero where the CPU counts no trailing zeros: the ones below
+/// its lowest set bit. The barrier keeps the compiler from folding the count
+/// back into `trailing_zeros`.
+fn word_ctz(w: u64) -> u64 {
+    u64::from((w & opaque(w.wrapping_neg())).wrapping_sub(1).count_ones())
+}
+
+/// Single-word reciprocal, underestimate of floor(2^128 / a) - 2^64
+///
+/// Input a; output function return
+///
+/// For `a`'s top bit set, `2^64 + x` is `ceil(2^128 / a) - 1`.
+///
+/// s2n-bignum's x86 routine, an instruction at a time, so its HOL Light
+/// proof is this function's correctness argument: a table-free first
+/// approximation refined by three Newton steps, then one exact correction.
+/// It multiplies 64 bits by 64 into 128 twice, which the 32-bit targets
+/// this runs on take as a few multiplies each, once per divisor.
+pub(crate) fn word_recip(a: u64) -> u64 {
+    // b overestimates a / 2^16 and x underestimates 2^64 / b, to ~2 bits.
+    let b = (a >> 16).wrapping_add(1);
+    let mut x = (0x1_FFFF_FFFF_FFFF ^ (a >> 16)) >> 32;
+
+    // With x = 2^64 / b * (1 - e) and c = 2^15 * e, x * (1 + e + e^2 + e^3 +
+    // e^4), accurate to ~10 bits.
+    let d = b.wrapping_mul(x).wrapping_neg();
+    let t = (d >> 49).wrapping_mul(d >> 49);
+    let d = (d >> 34).wrapping_add(t);
+    let t = ((t | 0x4000_0000).wrapping_mul(d) >> 30).wrapping_mul(x);
+    x = (x << 30).wrapping_add(t) >> 30;
+
+    // Two 64-bit Newton steps, scaling x up by 16 and then 31 bits.
+    let d = (b.wrapping_mul(x).wrapping_neg() >> 24).wrapping_mul(x) >> 24;
+    x = (x << 16).wrapping_add(d);
+    let d = (b.wrapping_mul(x).wrapping_neg() >> 32).wrapping_mul(x) >> 17;
+    x = (x << 31).wrapping_add(d);
+
+    // A full-size Newton step on a * x =~= 2^127, complementing rather than
+    // negating the product's bits, then dropping x's known top bit.
+    let product = u128::from(a).wrapping_mul(u128::from(x));
+    let l = !((product >> 60) as u64);
+    let l = l.wrapping_mul(x >> 33) >> 33;
+    x = (x << 1).wrapping_add(l);
+
+    // x + 1, unless that wraps at a = 2^63, where it stays; then x or x + 1,
+    // whichever (2^64 + x + 1) * a is below 2^128 for. `a` is secret, as an
+    // RSA prime's top word, so each flag is a hidden word, the carry from
+    // top bits as `add_carry` takes it on a 32-bit target: an
+    // `overflowing_add` flag subtracted could become a select, and so a
+    // branch where the CPU has no conditional move.
+    let plus = x.wrapping_add(1);
+    let plus = plus.wrapping_sub(crate::low::ct::is_zero(plus));
+    let high = (u128::from(a).wrapping_mul(u128::from(plus)) >> 64) as u64;
+    let sum = high.wrapping_add(a);
+    plus.wrapping_sub(opaque(((high & a) | ((high | a) & !sum)) >> 63))
 }
 
 /// The `i`th word of `x`, or zero beyond its length.
@@ -280,7 +280,54 @@ pub(super) fn word(x: &[u64], i: usize) -> u64 {
 
 /// One if `x` is nonzero, zero if not.
 pub(super) fn nonzero(x: u64) -> u64 {
-    (x | x.wrapping_neg()) >> 63
+    opaque((x | opaque(x.wrapping_neg())) >> 63)
+}
+
+/// `x + y + carry`, where `carry` is 0 or 1, and its carry out, 0 or 1.
+///
+/// On a 64-bit target a word is one register, and the carry comes from
+/// `overflowing_add`'s flags, which LLVM keeps branch-free inside the chain
+/// (ctgrind checks riscv64, s390x, and powerpc64); each chain hides the carry
+/// it returns, since LLVM can turn a flag it sees reach a select into a
+/// branch where the CPU has no conditional move, as on powerpc64. Taking it
+/// from top bits there too would cost a word five more instructions.
+#[cfg(target_pointer_width = "64")]
+#[inline(always)]
+fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
+    let (sum, c1) = x.overflowing_add(y);
+    let (sum, c2) = sum.overflowing_add(carry);
+    (sum, u64::from(c1 | c2))
+}
+
+/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, 0 or 1, as
+/// `add_carry` computes its carry.
+#[cfg(target_pointer_width = "64")]
+#[inline(always)]
+fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
+    let (diff, b1) = x.overflowing_sub(y);
+    let (diff, b2) = diff.overflowing_sub(borrow);
+    (diff, u64::from(b1 | b2))
+}
+
+/// `x + y + carry`, where `carry` is 0 or 1, and its carry out, from the top
+/// bits of the operands and the sum (Hacker's Delight 2-13), hidden. Where a
+/// word takes two registers, a flag is a two-register comparison, which LLVM
+/// lowers with a branch where the CPU has no conditional move, as on 32-bit
+/// PowerPC.
+#[cfg(not(target_pointer_width = "64"))]
+#[inline(always)]
+fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
+    let sum = x.wrapping_add(y).wrapping_add(carry);
+    (sum, opaque(((x & y) | ((x | y) & !sum)) >> 63))
+}
+
+/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, as
+/// `add_carry` computes its carry.
+#[cfg(not(target_pointer_width = "64"))]
+#[inline(always)]
+fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
+    let diff = x.wrapping_sub(y).wrapping_sub(borrow);
+    (diff, opaque(((!x & y) | (!(x ^ y) & diff)) >> 63))
 }
 
 /// `x` where `bit` is one, `y` where it is zero.
@@ -288,17 +335,18 @@ pub(super) fn select(bit: u64, x: u64, y: u64) -> u64 {
     y ^ ((x ^ y) & mask(bit))
 }
 
-/// All ones for one and zero for zero, through `black_box` so the compiler
-/// cannot turn the select it feeds into a branch.
+/// All ones for one and zero for zero, hidden so the compiler cannot turn the
+/// select it feeds into a branch.
 fn mask(bit: u64) -> u64 {
-    core::hint::black_box(0u64.wrapping_sub(bit))
+    opaque(0u64.wrapping_sub(bit))
 }
 
 /// Checks each routine against s2n-bignum's, word for word.
 ///
 /// The values are marked secret, so under `admin/ctgrind` these also check
 /// each routine is constant time in them.
-#[cfg(all(test, any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+#[cfg(test)]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(super) mod tests {
     use proptest::prelude::*;
@@ -333,15 +381,16 @@ pub(super) mod tests {
 
     /// A copy of `x` whose words, but not length, are secret.
     pub(in super::super) fn secret(x: &[u64]) -> Vec<u64> {
-        let x = x.to_vec();
-        secret_slice(&x);
+        let mut x = x.to_vec();
+        secret_slice(&mut x);
         x
     }
 
     /// `x`'s words, made public to compare.
     pub(in super::super) fn public(x: &[u64]) -> Vec<u64> {
-        public_slice(x);
-        x.to_vec()
+        let mut x = x.to_vec();
+        public_slice(&mut x);
+        x
     }
 
     // The reference results are public but marked so anyway: memcheck can
@@ -398,60 +447,31 @@ pub(super) mod tests {
             low::bignum_negmodinv(&mut theirs, &m[..1]);
             prop_assert_eq!(into_public(ours), into_public(theirs));
         }
+    }
 
+    proptest! {
         #[test]
-        fn gcd(x in words(0, 6), y in words(0, 6), (m, a, _) in modulus(20)) {
-            let w = x.len().max(y.len());
-            let ours = bignum_coprime(&secret(&x), &secret(&y), &mut vec![0; 2 * w]);
-            let theirs = low::bignum_coprime(&x, &y, &mut vec![0; 2 * w]);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
+        fn reciprocal(a in any::<u64>()) {
+            let a = a | 1 << 63;
+            // The closed form, not `low::word_recip`, which on the portable
+            // and arm backends is this function.
+            let want = (u128::MAX / u128::from(a) - (1 << 64)) as u64;
+            prop_assert_eq!(into_public(word_recip(into_secret(a))), want);
+        }
+    }
 
-            let k = m.len();
-            if low::bignum_coprime(&a, &m, &mut vec![0; 2 * k]) {
-                let (mut ours, mut theirs) = (vec![0; k], vec![0; k]);
-                bignum_modinv(&mut ours, &secret(&a), &secret(&m), &mut []);
-                low::bignum_modinv(&mut theirs, &a, &m, &mut vec![0; 3 * k]);
-                prop_assert_eq!(public(&ours), theirs);
+    /// Every word one bit long, from the lowest to the highest, with each
+    /// set of bits below its top one that tests the search's halves.
+    #[test]
+    fn word_bits_is_64_less_leading_zeros() {
+        assert_eq!(word_bits(0), 0);
+        for top in 0..64 {
+            let bit = 1u64 << top;
+            for below in [0, 1, bit >> 1, bit - 1, 0x5555_5555_5555_5555 & (bit - 1)] {
+                let w = bit | below;
+                assert_eq!(word_bits(w), u64::from(64 - w.leading_zeros()), "{w:#x}");
             }
         }
-    }
-
-    /// 3 against 2^(64k - 1) and 3 * 2^(64k - 2), which set the gcd only
-    /// after a step per bit of the wider, and inverses of 1 and -1, up to the
-    /// widest the buffers hold.
-    #[test]
-    fn long_gcd() {
-        for k in [1, 2, 20, MAX_WORDS] {
-            let mut top = vec![0; k];
-            top[k - 1] = 1 << 63;
-            let t = &mut vec![0; 2 * k];
-            assert!(bignum_coprime(&[3], &top, t));
-            assert!(bignum_coprime(&top, &[3], t));
-            top[k - 1] = 3 << 62;
-            assert!(!bignum_coprime(&[3], &top, t));
-
-            let full = vec![u64::MAX; k];
-            let mut one = vec![0; k];
-            one[0] = 1;
-            let mut z = vec![0; k];
-            bignum_modinv(&mut z, &one, &full, &mut []);
-            assert_eq!(z, one);
-            let mut minus_one = full.clone();
-            minus_one[0] -= 1;
-            bignum_modinv(&mut z, &minus_one, &full, &mut []);
-            assert_eq!(z, minus_one);
-        }
-    }
-
-    /// The widest values, which the fixed buffers must hold.
-    #[test]
-    fn widest() {
-        let m = [u64::MAX; MAX_WORDS];
-        let x = [u64::MAX - 1; MAX_WORDS];
-        let (mut ours, mut theirs) = ([0; MAX_WORDS], [0; MAX_WORDS]);
-        bignum_modinv(&mut ours, &x, &m, &mut []);
-        low::bignum_modinv(&mut theirs, &x, &m, &mut [0; MAX_WORDS * 3]);
-        assert_eq!(ours, theirs);
     }
 
     // Only the top bit set is where an exclusive or of `x` and `-x` would

@@ -1,4 +1,6 @@
 #!/usr/bin/bash
+# Every Rust file under rind/src names its license, and every LICENSE a package
+# ships equals the root's. `scan-license fix` rewrites the copies.
 
 set -e
 
@@ -8,10 +10,22 @@ for f in $(find rind/src/ -name *.rs -exec grep -L "SPDX-License-Identifier:" {}
   bad=1
 done
 
-# pyrind's wheels ship rind's code, so they carry rind's whole license.
-if ! cmp -s rind/LICENSE rind-python/LICENSE; then
-  echo "rind-python/LICENSE must be a copy of rind/LICENSE"
-  bad=1
-fi
+# pyrind ships a copy of the root license. The published crates ship
+# symlinks. Name each required file so a missing one fails the check.
+files=(rind-python/LICENSE rind*/LICENSE)
+for manifest in rind*/Cargo.toml; do
+  grep -Eq '^publish *= *(false|\[\])' "$manifest" || files+=("${manifest%Cargo.toml}LICENSE")
+done
+for f in $(printf '%s\n' "${files[@]}" | sort -u); do
+  cmp -s LICENSE "$f" && continue
+  if [[ ${1-} == fix && $f != rind-python/LICENSE ]]; then
+    ln -sfn ../LICENSE "$f"
+  elif [[ ${1-} == fix && ! -L $f ]]; then
+    cp LICENSE "$f"
+  else
+    echo "$f must equal LICENSE (bash admin/scan-license fix recreates it)"
+    bad=1
+  fi
+done
 
 exit $bad

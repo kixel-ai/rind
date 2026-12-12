@@ -7,6 +7,7 @@ import os
 import pathlib
 import unittest
 
+from cryptography import exceptions as pyca_exceptions
 from cryptography.hazmat.primitives import hashes as pyca_hashes
 from cryptography.hazmat.primitives import hmac as pyca_hmac
 from cryptography.hazmat.primitives import keywrap as pyca_keywrap
@@ -43,6 +44,8 @@ ENC = serialization.Encoding
 PRIV = serialization.PrivateFormat
 PUB = serialization.PublicFormat
 NONE = serialization.NoEncryption()
+# What pyca refuses as a buffer, where `bytes(...)` would coerce the first two.
+NOT_BUFFERS = (16, [0] * 16, "a" * 16)
 
 
 def ours(name):
@@ -198,8 +201,55 @@ class Kdfs(unittest.TestCase):
         buffer = bytearray(32)
         self.assertEqual(hkdf.HKDF(hashes.SHA256(), 32, None, None).derive_into(b"k", buffer), 32)
         self.assertEqual(bytes(buffer), pyca_hkdf.HKDF(pyca_hashes.SHA256(), 32, None, None).derive(b"k"))
+        kdf = hkdf.HKDF(hashes.SHA256(), 32, None, None)
         with self.assertRaises(ValueError):
-            hkdf.HKDF(hashes.SHA256(), 32, None, None).derive_into(b"k", bytearray(31))
+            kdf.derive_into(b"k", bytearray(31))
+        self.assertEqual(kdf.derive_into(b"k", buffer), 32)
+
+    def test_derive_into_readonly_buffer_allows_retry(self):
+        cases = (
+            (hkdf.HKDF, pyca_hkdf.HKDF, (None, None)),
+            (hkdf.HKDFExpand, pyca_hkdf.HKDFExpand, (None,)),
+            (pbkdf2.PBKDF2HMAC, pyca_pbkdf2.PBKDF2HMAC, (b"salt", 10)),
+            (concatkdf.ConcatKDFHash, pyca_concatkdf.ConcatKDFHash, (None,)),
+            (concatkdf.ConcatKDFHMAC, pyca_concatkdf.ConcatKDFHMAC, (None, None)),
+            (x963kdf.X963KDF, pyca_x963kdf.X963KDF, (None,)),
+        )
+        for our_class, their_class, args in cases:
+            with self.subTest(kdf=our_class.__name__):
+                kdf = our_class(hashes.SHA256(), 32, *args)
+                pyca = their_class(pyca_hashes.SHA256(), 32, *args)
+                actual, expected = bytearray(32), bytearray(32)
+                for context, buffer in ((pyca, expected), (kdf, actual)):
+                    with self.assertRaises(TypeError):
+                        context.derive_into(b"k", bytes(32))
+                    self.assertEqual(context.derive_into(b"k", buffer), 32)
+                self.assertEqual(actual, expected)
+
+
+    def test_non_buffer_key_material_allows_retry(self):
+        cases = (
+            (hkdf.HKDF, pyca_hkdf.HKDF, (None, None)),
+            (hkdf.HKDFExpand, pyca_hkdf.HKDFExpand, (None,)),
+            (pbkdf2.PBKDF2HMAC, pyca_pbkdf2.PBKDF2HMAC, (b"salt", 10)),
+            (concatkdf.ConcatKDFHash, pyca_concatkdf.ConcatKDFHash, (None,)),
+            (concatkdf.ConcatKDFHMAC, pyca_concatkdf.ConcatKDFHMAC, (None, None)),
+            (x963kdf.X963KDF, pyca_x963kdf.X963KDF, (None,)),
+        )
+        for our_class, their_class, args in cases:
+            for bad in NOT_BUFFERS:
+                with self.subTest(kdf=our_class.__name__, key_material=bad):
+                    kdf = our_class(hashes.SHA256(), 32, *args)
+                    pyca = their_class(pyca_hashes.SHA256(), 32, *args)
+                    for context in (pyca, kdf):
+                        with self.assertRaises(TypeError):
+                            context.derive(bad)
+                    self.assertEqual(kdf.derive(b"k"), pyca.derive(b"k"))
+            for buffer in (bytearray(b"k"), memoryview(b"k")):
+                with self.subTest(kdf=our_class.__name__, key_material=type(buffer).__name__):
+                    kdf = our_class(hashes.SHA256(), 32, *args)
+                    pyca = their_class(pyca_hashes.SHA256(), 32, *args)
+                    self.assertEqual(kdf.derive(buffer), pyca.derive(buffer))
 
 
 class Aeads(unittest.TestCase):
@@ -247,10 +297,24 @@ class Ciphers(unittest.TestCase):
             self.assertEqual(b"".join(encryptor.update(piece) for piece in chunks(data)) + encryptor.finalize(), expected)
             decryptor = Cipher(algorithms.AES(key), modes.CBC(iv)).decryptor()
             self.assertEqual(b"".join(decryptor.update(piece) for piece in chunks(expected)) + decryptor.finalize(), data)
-        partial = Cipher(algorithms.AES(bytes(16)), modes.CBC(bytes(16))).encryptor()
-        partial.update(bytes(17))
-        with self.assertRaises(ValueError):
-            partial.finalize()
+
+    def test_cbc_partial_block_allows_retry(self):
+        key = iv = bytes(16)
+        data = bytes(range(32))
+        cipher = Cipher(algorithms.AES(key), modes.CBC(iv))
+        pyca = PycaCipher(pyca_algorithms.AES(key), pyca_modes.CBC(iv))
+        for method in ("encryptor", "decryptor"):
+            with self.subTest(method=method):
+                actual = getattr(cipher, method)()
+                expected = getattr(pyca, method)()
+                self.assertEqual(actual.update(data[:17]), expected.update(data[:17]))
+                for context in (expected, actual):
+                    with self.assertRaises(ValueError):
+                        context.finalize()
+                self.assertEqual(actual.update(data[17:]), expected.update(data[17:]))
+                self.assertEqual(actual.finalize(), expected.finalize())
+                with self.assertRaises(exceptions.AlreadyFinalized):
+                    actual.finalize()
 
     def test_gcm_matches_pyca(self):
         key, iv, data, aad = os.urandom(32), os.urandom(12), os.urandom(50), os.urandom(9)
@@ -266,10 +330,100 @@ class Ciphers(unittest.TestCase):
         decryptor = Cipher(algorithms.AES(key), modes.GCM(iv, pyca.tag)).decryptor()
         decryptor.authenticate_additional_data(aad)
         self.assertEqual(decryptor.update(expected) + decryptor.finalize(), data)
-        decryptor = Cipher(algorithms.AES(key), modes.GCM(iv)).decryptor()
-        decryptor.update(expected)
-        with self.assertRaises(exceptions.InvalidTag):
-            decryptor.finalize_with_tag(bytes(16))
+
+    def test_gcm_releases_chunks_on_terminal_finalization(self):
+        key, iv, data, aad = bytes(16), bytes(12), b"message", b"associated data"
+        cipher = Cipher(algorithms.AES(key), modes.GCM(iv))
+        encryptor = cipher.encryptor()
+        encryptor.authenticate_additional_data(aad)
+        encryptor.update(data)
+        ciphertext = encryptor.finalize()
+        tag = encryptor.tag
+        self.assertEqual((encryptor._data, encryptor._aad), ([], []))
+
+        for supplied_tag, error in (
+            (tag, None),
+            (bytes([tag[0] ^ 1]) + tag[1:], exceptions.InvalidTag),
+            (tag[:-1], exceptions.UnsupportedAlgorithm),
+        ):
+            with self.subTest(error=error):
+                decryptor = Cipher(algorithms.AES(key), modes.GCM(iv, min_tag_length=15)).decryptor()
+                decryptor.authenticate_additional_data(aad)
+                decryptor.update(ciphertext)
+                with self.assertRaises(ValueError):
+                    decryptor.finalize()
+                with self.assertRaises(ValueError):
+                    decryptor.finalize_with_tag(b"")
+                self.assertEqual((decryptor._data, decryptor._aad), ([ciphertext], [aad]))
+                if error is None:
+                    self.assertEqual(decryptor.finalize_with_tag(supplied_tag), data)
+                else:
+                    with self.assertRaises(error):
+                        decryptor.finalize_with_tag(supplied_tag)
+                self.assertEqual((decryptor._data, decryptor._aad), ([], []))
+                with self.assertRaises(exceptions.AlreadyFinalized):
+                    decryptor.finalize_with_tag(tag)
+
+    def test_non_buffer_data_leaves_context_unchanged(self):
+        key, iv, data, aad = os.urandom(16), os.urandom(16), os.urandom(32), os.urandom(9)
+
+        def encryptors(gcm):
+            ours = modes.GCM(iv[:12]) if gcm else modes.CBC(iv)
+            theirs = pyca_modes.GCM(iv[:12]) if gcm else pyca_modes.CBC(iv)
+            return Cipher(algorithms.AES(key), ours).encryptor(), PycaCipher(pyca_algorithms.AES(key), theirs).encryptor()
+
+        def finish(context, pieces):
+            return b"".join(context.update(piece) for piece in pieces) + context.finalize()
+
+        for gcm, inputs in itertools.product((False, True), (*NOT_BUFFERS, "buffers")):
+            with self.subTest(gcm=gcm, data=inputs):
+                actual, expected = encryptors(gcm)
+                pieces, aad_piece = (data,), aad
+                for context in (expected, actual):
+                    if inputs == "buffers":
+                        pieces, aad_piece = (bytearray(data[:16]), memoryview(data[16:])), bytearray(aad)
+                    else:
+                        calls = [context.update, lambda bad: context.update_into(bad, bytearray(64))]
+                        if gcm:
+                            calls.append(context.authenticate_additional_data)
+                        for call in calls:
+                            with self.assertRaises(TypeError):
+                                call(inputs)
+                    if gcm:
+                        context.authenticate_additional_data(aad_piece)
+                self.assertEqual(finish(actual, pieces), finish(expected, pieces))
+                if gcm:
+                    self.assertEqual(actual.tag, expected.tag)
+
+    def test_gcm_decryptor_refuses_a_second_or_non_bytes_tag(self):
+        key, iv, data = os.urandom(16), os.urandom(12), os.urandom(20)
+        encryptor = PycaCipher(pyca_algorithms.AES(key), pyca_modes.GCM(iv)).encryptor()
+        ciphertext = encryptor.update(data) + encryptor.finalize()
+        tag = encryptor.tag
+        wrong = bytes([tag[0] ^ 1]) + tag[1:]
+        cases = [(t, tag, ValueError) for t in (tag, wrong, b"")]
+        cases += [(t, tag, TypeError) for t in (*NOT_BUFFERS, bytearray(tag), memoryview(tag))]
+        cases += [(t, None, TypeError) for t in (*NOT_BUFFERS, bytearray(tag), memoryview(tag))]
+        for second, first, error in cases:
+            with self.subTest(constructed_with_tag=first is not None, tag=second):
+                actual = Cipher(algorithms.AES(key), modes.GCM(iv, first)).decryptor()
+                expected = PycaCipher(pyca_algorithms.AES(key), pyca_modes.GCM(iv, first)).decryptor()
+                for context, finalized in ((expected, pyca_exceptions.AlreadyFinalized), (actual, exceptions.AlreadyFinalized)):
+                    out = context.update(ciphertext)
+                    with self.assertRaises(error):
+                        context.finalize_with_tag(second)
+                    # The refusal leaves the context open, so the right tag still finishes it.
+                    out += context.finalize() if first else context.finalize_with_tag(tag)
+                    self.assertEqual(out, data)
+                    with self.assertRaises(finalized):
+                        context.finalize_with_tag(tag)
+                    with self.assertRaises(finalized):
+                        context.finalize()
+        for tag_buffer in (bytearray(tag), memoryview(tag)):
+            with self.subTest(constructor_tag=type(tag_buffer).__name__):
+                for gcm in (modes.GCM, pyca_modes.GCM):
+                    with self.assertRaises(TypeError):
+                        gcm(iv, tag_buffer)
 
     def test_update_into_refuses_a_buffer_before_advancing(self):
         key, iv, data = os.urandom(16), os.urandom(16), os.urandom(32)

@@ -3,6 +3,7 @@
 //! SLH-DSA's public API: key pairs and public keys whose parameter set is a
 //! type.
 
+use alloc::boxed::Box;
 use core::fmt;
 use core::marker::PhantomData;
 
@@ -11,12 +12,12 @@ use crate::error::{Error, KeyFormatError};
 use crate::high::asn1;
 use crate::high::{pkcs8, spki};
 use crate::low;
-use crate::mid::mldsa::Array;
 use crate::mid::slhdsa::{
     self, Params, SlhDsaSha2_128f, SlhDsaSha2_128s, SlhDsaSha2_192f, SlhDsaSha2_192s,
     SlhDsaSha2_256f, SlhDsaSha2_256s, SlhDsaShake128f, SlhDsaShake128s, SlhDsaShake192f,
     SlhDsaShake192s, SlhDsaShake256f, SlhDsaShake256s,
 };
+use crate::mid::util::ByteArray;
 
 /// Pure SLH-DSA's message prefix with the empty context, as X.509 signs:
 /// `0 || len(context)`.
@@ -149,7 +150,10 @@ impl<P: ParameterSet> KeyPair<P> {
 
     /// Generates a key pair from the system random source.
     pub fn generate() -> Result<Self, Error> {
-        slhdsa::KeyPair::generate().map(Self::from_pair)
+        // Not `.map(Self::from_pair)`: see UPSTREAM.md, "Aeneas names a
+        // function item's impl after a type parameter".
+        let pair = slhdsa::KeyPair::generate()?;
+        Ok(Self::from_pair(pair))
     }
 
     /// Loads a PKCS#8 SLH-DSA key (RFC 9909), refused if it carries a public
@@ -173,17 +177,17 @@ impl<P: ParameterSet> KeyPair<P> {
     /// Encodes the private key as PKCS#8 v1 (RFC 9909).
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let _entry = low::Entry::new_secret();
-        let pkcs8 = Pkcs8(Buffer::encode(|output| {
-            pkcs8::Key::construct(
+        Pkcs8(Buffer::encode(|output| {
+            let bytes = pkcs8::Key::construct(
                 self.pair.secret_key().as_ref(),
                 None,
                 P::ALGORITHM.oid.clone(),
                 None,
             )
-            .encode(output)
-        }));
-        low::ct::public_slice(pkcs8.as_ref());
-        pkcs8
+            .encode(output)?;
+            low::ct::public_slice(bytes);
+            Ok(bytes)
+        }))
     }
 
     /// Returns the public key, which verifies what this key pair signs.
@@ -199,16 +203,18 @@ impl<P: ParameterSet> KeyPair<P> {
     }
 }
 
+impl<P: ParameterSet> KeyPair<P> {
+    /// The parameter set's OID.
+    pub(crate) const fn oid() -> &'static asn1::ObjectId {
+        P::ALGORITHM.oid
+    }
+}
+
 #[cfg(test)]
 impl<P: ParameterSet> KeyPair<P> {
     /// The key pair the mid layer holds.
     pub(crate) fn inner(&self) -> &slhdsa::KeyPair<P> {
         &self.pair
-    }
-
-    /// The parameter set's OID.
-    pub(crate) fn oid() -> &'static asn1::ObjectId {
-        P::ALGORITHM.oid
     }
 }
 

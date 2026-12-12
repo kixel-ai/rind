@@ -1,6 +1,8 @@
-import Rind.AesKw
-import Rind.X86_64.AesCipher
-import Rind.X86_64.CtEqual
+module
+public import Rind.AesKw
+public import Rind.X86_64.AesCipher
+public import Rind.X86_64.CtEqual
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.x86_64
@@ -53,11 +55,11 @@ theorem dec_bytes {alg : Algorithm} {key : List (BitVec 8)} {k : low.x86_64.aes.
   obtain ⟨hwk, rfl, hwk_is⟩ := hk
   rw [hw_decrypt_block_spec hwk alg _ hwk_is b, WP.spec_ok, store_bytes]; rfl
 
-/-- `mid::aes::expand_key` passes `AesKey::new` its key unchanged. -/
-theorem expand_key_eq (key : Slice U8) (hk : key.length ≤ 32) :
-    mid.aes.expand_key key = low.x86_64.aes.AesKey.new key := by
-  have h1 : (Slice.len key).val ≤ (Std.Array.repeat 32#usize 0#u8).to_slice.length := by simpa using hk
-  simp only [mid.aes.expand_key, core.array.Array.index_mut, core.ops.index.IndexMutSlice,
+/-- `expand_copy` passes `AesKey::new` its key unchanged. -/
+theorem expand_copy_eq (n : Usize) (key : Slice U8) (hn : n.val ≤ 32) (hk : key.length = n.val) :
+    mid.aes.expand_copy n key = low.x86_64.aes.AesKey.new key := by
+  have h1 : n.val ≤ (Std.Array.repeat 32#usize 0#u8).to_slice.length := by simpa using hn
+  simp only [mid.aes.expand_copy, core.array.Array.index_mut, core.ops.index.IndexMutSlice,
     core.slice.index.Slice.index_mut, core.slice.index.SliceIndexRangeToUsizeSlice,
     core.slice.index.SliceIndexRangeToUsizeSlice.index_mut, h1, ite_true, bind_ok,
     core.slice.Slice.copy_from_slice, low.ct.secret_slice]
@@ -65,11 +67,19 @@ theorem expand_key_eq (key : Slice U8) (hk : key.length ≤ 32) :
   split
   · simp only [bind_ok]
   · rename_i hne
-    exact absurd (by apply UScalar.eq_of_val_eq; simpa [List.slice] using hk) hne
+    exact absurd (by apply UScalar.eq_of_val_eq; simpa [List.slice, hn] using hk.symm) hne
+
+/-- `mid::aes::expand_key` passes `AesKey::new` its key unchanged. -/
+theorem expand_key_eq (key : Slice U8) (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) :
+    mid.aes.expand_key key = low.x86_64.aes.AesKey.new key := by
+  rcases hk with hk | hk | hk
+  · rw [expand_key_16_eq key hk]; exact expand_copy_eq _ key (by simp) (by simpa using hk)
+  · rw [expand_key_24_eq key hk]; exact expand_copy_eq _ key (by simp) (by simpa using hk)
+  · rw [expand_key_32_eq key hk]; exact expand_copy_eq _ key (by simp) (by simpa using hk)
 
 theorem aes_key_new_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
     low.x86_64.aes.AesKey.new key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
-  rw [← expand_key_eq key (by cases alg <;> simp [nk] at hk ⊢ <;> omega)]
+  rw [← expand_key_eq key (by cases alg <;> simp only [nk] at hk <;> omega)]
   have hl : (bvs key.val).length = 4 * nk alg := by simp [bvs, hk]
   cases alg
   · exact WP.spec_mono (expand_key128_spec h key (by simpa [nk] using hk))
@@ -113,6 +123,7 @@ theorem kek_new_spec (h : RunsAesHw) (alg : Algorithm) (algorithm : cipher.Algor
     have ht := rind.spec.take_setSlice! (Std.Array.repeat 32#usize 0#u8).val key.val 0
       (by simp only [Slice.length] at hk; simp; omega)
     simp only [Nat.zero_add, List.take_zero, List.nil_append] at ht
+    rw [to_slice_mut_back_post, Array.from_slice_val _ _ (by rw [s2_post]; simp), s2_post]
     simp only [s_post2, s1_post, Slice.len_val, ht]
   · have hne : (Slice.len key != algorithm.key_len) = true := by
       simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
@@ -827,15 +838,19 @@ theorem u64_eq_bv (x y : U64) : x = y ↔ x.bv = y.bv := by
   · rintro rfl; rfl
   · intro h; cases x; cases y; simp_all
 
-theorem or_flag_zero (x : U64) (b : Bool) :
-    (x ||| core.convert.num.FromU64Bool.from (decide ¬b = true) = 0#u64) ↔ (x.bv = 0#64 ∧ b = true) := by
+theorem or_word_zero (x w : U64) (P : Prop) [Decidable P] (hw : w.val = if P then 1 else 0) :
+    (x ||| (w ^^^ 1#u64) = 0#u64) ↔ (x.bv = 0#64 ∧ P) := by
   rw [u64_eq_bv]
-  cases b
-  · change (x.bv ||| 1#64 = 0#64) ↔ _
+  by_cases hp : P
+  · have hw1 : w = 1#u64 := by apply UScalar.eq_of_val_eq; simp only [hw, hp, ↓reduceIte]; rfl
+    subst hw1
+    change (x.bv ||| 0#64 = 0#64) ↔ _
+    simp only [BitVec.or_zero, hp, and_true]
+  · have hw0 : w = 0#u64 := by apply UScalar.eq_of_val_eq; simp only [hw, hp, ↓reduceIte]; rfl
+    subst hw0
+    change (x.bv ||| 1#64 = 0#64) ↔ _
     rw [BitVec.or_eq_zero_iff]
-    simp
-  · change (x.bv ||| 0#64 = 0#64) ↔ _
-    simp only [BitVec.or_zero, and_true]
+    simp [hp]
 
 theorem msb_sub_iff (j : Nat) (c : U64) (hj : j < 2 ^ 63) (hc : c.val < 2 ^ 63) :
     (BitVec.ofNat 64 j - c.bv).msb = false ↔ c.val ≤ j := by
@@ -988,7 +1003,7 @@ theorem kek_unwrap_padded_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_h
     step with unwrap_padded_loop_spec key1 claimed { start := i12, «end» := Slice.len key1 } bad
       (by simp only [hkl]) (by simp only; omega) as ⟨bad1, hbad1⟩
     step as ⟨s2, hs2⟩
-    step with ct_equal_spec hheld as ⟨b1, hb1⟩
+    step with ct_equal_word_spec hheld as ⟨w1, hw1⟩
     simp only [low.ct.into_public, bind_ok]
     -- the claimed length
     have hav : bvs a.val = (bvs aiv.val).drop 4 := by
@@ -1004,9 +1019,12 @@ theorem kek_unwrap_padded_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_h
       rw [u64_bv_zero, hbad, core.num.U64.wrapping_sub_val_eq, cast_u64, hkl, Nat.shiftRight_eq_div_pow]
       simp only [UScalar.size, UScalarTy.numBits]
       omega
-    have hb1' : b1 = true ↔ (bvs aiv.val).take 4 = icv2 := by
-      rw [hb1, decide_eq_true_iff, ← bvs_AIV, ← Std.Array.val_to_slice, ← bvs_inj, hs2]
-      simp [bvs, List.map_take]
+    have hw1' : w1.val = if (bvs aiv.val).take 4 = icv2 then 1 else 0 := by
+      have hiv : s2.val = (Std.Array.to_slice mid.aes_kw.AIV).val ↔ (bvs aiv.val).take 4 = icv2 := by
+        rw [← bvs_AIV, ← Std.Array.val_to_slice, ← bvs_inj, hs2]
+        simp [bvs, List.map_take]
+      rw [hw1]
+      exact if_congr hiv rfl rfl
     have hpad : key1.length - 8 < claimed.val → claimed.val ≤ key1.length →
         (PadZero key1 claimed i12.val ↔ ∀ b ∈ (bvs key1.val).drop claimed.val, b = 0#8) := by
       intro h1 h2
@@ -1019,11 +1037,11 @@ theorem kek_unwrap_padded_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_h
       · intro hz j _ hj hmsb
         exact hz j ((msb_sub_iff j claimed (by omega) (by omega)).1 hmsb) (by rw [hbl]; exact hj)
     have hn : (bvs wrapped.val).length / 8 - 1 = key1.length / 8 := by rw [hwl]; omega
-    have hcond : (bad1 ||| core.convert.num.FromU64Bool.from (decide ¬b1 = true) = 0#u64) ↔
+    have hcond : (bad1 ||| (w1 ^^^ 1#u64) = 0#u64) ↔
         ((bvs aiv.val).take 4 = icv2 ∧ 8 * ((bvs wrapped.val).length / 8 - 1 - 1) < ofBe ((bvs aiv.val).drop 4) ∧
           ofBe ((bvs aiv.val).drop 4) ≤ 8 * ((bvs wrapped.val).length / 8 - 1) ∧
           ∀ b ∈ (bvs key1.val).drop (ofBe ((bvs aiv.val).drop 4)), b = 0) := by
-      rw [or_flag_zero, hbad1, hb1', hn, ← hm]
+      rw [or_word_zero bad1 w1 _ hw1', hbad1, hn, ← hm]
       constructor
       · rintro ⟨⟨hz, hp⟩, hi⟩
         obtain ⟨h1, h2⟩ := hbadz.1 hz

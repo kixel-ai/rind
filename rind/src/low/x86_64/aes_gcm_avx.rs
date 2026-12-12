@@ -24,31 +24,36 @@
 //!   [`HwKey`] holds them;
 //! - the eight GHASH key powers are H, H^2, E_K(0) byte-reversed, H^3, H^4,
 //!   zero, H^5, and H^6, each H^n as Vale's `gf128_power h n` (`shift_key_1`
-//!   of H^n), the form [`ClmulTable`] holds.
+//!   of H^n), the form [`Clmul`] holds.
 
 use core::arch::x86_64::__m128i;
 
 use super::aes::HwKey;
 use super::cpu::HaveAvxMovbeForAesGcm;
-use super::ghash::{self, ClmulTable};
+use super::ghash::{self, Clmul};
 
 /// The routines with the GHASH key powers they read.
+#[derive(Clone)]
 pub(crate) struct AvxKernel {
     hkeys: [__m128i; 8],
     token: HaveAvxMovbeForAesGcm,
 }
 
 impl AvxKernel {
-    /// The kernel for the GHASH key `h`, whose powers `table` holds.
-    pub(crate) fn new(table: &ClmulTable, h: u128, token: HaveAvxMovbeForAesGcm) -> Self {
+    /// The kernel for the GHASH key `h`, whose powers `clmul` holds.
+    pub(crate) fn new(clmul: Clmul<'_>, h: u128, token: HaveAvxMovbeForAesGcm) -> Self {
         Self {
-            hkeys: table.vale_hkeys(h),
+            hkeys: clmul.vale_hkeys(h),
             token,
         }
     }
 
     /// Encrypts `inout` in place under `nonce`, and returns its tag. `aad`
     /// and `inout` are each shorter than 2^32 bytes.
+    // Inlined, with `cipher`, into the AEAD's seal and open: left to LLVM,
+    // unrelated changes elsewhere in the crate flip whether it inlines, which
+    // costs a message of up to 128 bytes about 35 instructions.
+    #[inline(always)]
     pub(crate) fn seal(
         &self,
         key: &HwKey,
@@ -63,6 +68,8 @@ impl AvxKernel {
 
     /// Decrypts `inout` in place under `nonce`, and returns whether `tag` is
     /// its tag. `aad` and `inout` are each shorter than 2^32 bytes.
+    // As `seal`.
+    #[inline(always)]
     pub(crate) fn open(
         &self,
         key: &HwKey,
@@ -77,6 +84,12 @@ impl AvxKernel {
 
     /// Runs the encrypting or decrypting routine, which writes the tag to, or
     /// checks it against, `tag`, and returns the decrypting one's result.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "len / 16 * 16 <= len, so aad_whole indexes aad and the split is in bounds"
+    )]
+    #[inline(always)]
     fn cipher<const ENC: bool>(
         &self,
         key: &HwKey,
@@ -170,6 +183,10 @@ struct Buffers<'a> {
 
 /// Runs the encrypting or decrypting routine for `key`'s size, in place on
 /// `b`'s blocks, and returns the decrypting one's result.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "six is a multiple of 6 at most blocks.len() / 16, so the subtraction and six * 16 stay in blocks"
+)]
 #[inline(always)]
 fn aead<const ENC: bool>(
     key: &HwKey,
@@ -220,8 +237,9 @@ fn aead<const ENC: bool>(
 /// Declares a routine as a naked function over Vale's text. Each takes the
 /// System V ABI on every OS, since its text is Vale's ELF and Mach-O flavors.
 macro_rules! routine {
-    ($name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)?) => {
+    ($name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)? $(, $suffix:literal)?) => {
         #[unsafe(naked)]
+        $(#[cfg_attr(target_vendor = "apple", unsafe(link_section = concat!("__TEXT,__text_", $suffix)))])?
         unsafe extern "sysv64" fn $name($($arg: $ty),*) $(-> $ret)? {
             #[cfg(not(target_vendor = "apple"))]
             core::arch::naked_asm!(
@@ -253,7 +271,7 @@ routine!(compute_iv_stdcall(
     j0: *mut u8,
     extra: *const u8,
     hkeys: *const u8
-));
+), "gcm_iv");
 
 /// The AEAD routines' arguments: the AAD, its length and whole blocks, the
 /// round keys, the counter block, the GHASH key powers, and the AAD's
@@ -281,7 +299,7 @@ type Aead = unsafe extern "sysv64" fn(
 ) -> u64;
 
 macro_rules! aead {
-    ($($name:ident),*) => {$(
+    ($($name:ident => $suffix:literal),*) => {$(
         routine!($name(
             aad: *const u8,
             aad_len: u64,
@@ -300,15 +318,15 @@ macro_rules! aead {
             len: u64,
             scratch: *mut u8,
             tag: *mut u8
-        ) -> u64);
+        ) -> u64, $suffix);
     )*};
 }
 
 aead!(
-    gcm128_encrypt_opt,
-    gcm256_encrypt_opt,
-    gcm128_decrypt_opt,
-    gcm256_decrypt_opt
+    gcm128_encrypt_opt => "gcm128_en",
+    gcm256_encrypt_opt => "gcm256_en",
+    gcm128_decrypt_opt => "gcm128_de",
+    gcm256_decrypt_opt => "gcm256_de"
 );
 
 #[cfg(test)]
@@ -318,6 +336,7 @@ mod tests {
     use crate::low::x86_64::adx_mux::tests::Rng;
     use crate::low::x86_64::aes::AesKey;
     use crate::low::x86_64::cpu::HaveAesHardware;
+    use crate::low::x86_64::ghash::ClmulTable;
 
     // rind's round keys and GHASH key powers are the bytes Vale's own setup
     // writes, the layout its proof assumes: for each key size, the all-zero
@@ -364,7 +383,7 @@ mod tests {
                 assert_eq!(ours, &vale_keys[..round_keys_len], "{key:02x?}");
 
                 let h = u128::from_be_bytes(hw_key.encrypt_block(&[0; 16]));
-                let kernel = AvxKernel::new(&ClmulTable::new(h, hw), h, token);
+                let kernel = AvxKernel::new(ClmulTable::new(h, hw).clmul(), h, token);
                 // SAFETY: any eight vectors are 128 bytes.
                 let ours = unsafe { core::mem::transmute::<[__m128i; 8], [u8; 128]>(kernel.hkeys) };
                 assert_eq!(ours, vale_hkeys, "{key:02x?}");

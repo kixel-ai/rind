@@ -39,8 +39,9 @@ pub struct Signature {
     len: usize,
 }
 
-// The longest is a P-384 ASN.1 signature: a SEQUENCE, whose length takes two
-// bytes, of two INTEGERs, each with a tag, a length, and a sign byte.
+// ring's capacity, for a P-384 ASN.1 signature: a SEQUENCE, with two bytes
+// allowed for its length, of two INTEGERs, each with a tag, a length, and a
+// sign byte. The longest DER encoding needs one length byte, so 104 bytes.
 const MAX_LEN: usize = 3 + 2 * (3 + 48);
 
 impl Signature {
@@ -220,7 +221,13 @@ impl VerificationAlgorithm for EcdsaVerificationAlgorithm {
         msg: untrusted::Input<'_>,
         signature: untrusted::Input<'_>,
     ) -> Result<(), error::Unspecified> {
-        let key = rind::ecdsa::PublicKey::new(self.rind, public_key.as_slice_less_safe());
+        let public_key = public_key.as_slice_less_safe();
+        // ring takes the point uncompressed only, where rind also takes it
+        // compressed or hybrid.
+        if public_key.first() != Some(&0x04) {
+            return Err(error::Unspecified);
+        }
+        let key = rind::ecdsa::PublicKey::new(self.rind, public_key);
         verified(
             key.and_then(|key| {
                 key.verify(msg.as_slice_less_safe(), signature.as_slice_less_safe())
@@ -350,7 +357,7 @@ impl EcdsaKeyPair {
         let key =
             rind::ecdsa::KeyPair::from_pkcs8(alg.rind, pkcs8).map_err(error::KeyRejected::rind)?;
         // ring requires the public key, uncompressed, where rind also takes
-        // it compressed.
+        // it compressed or hybrid.
         match der::ecdsa_pkcs8_public_key(pkcs8) == Some(key.public_key().as_ref()) {
             true => Ok(Self::new(key)),
             false => Err(error::KeyRejected::invalid_encoding()),
@@ -369,7 +376,7 @@ impl EcdsaKeyPair {
         let key =
             rind::ecdsa::KeyPair::from_scalar_and_public_key(alg.rind, private_key, public_key)
                 .map_err(error::KeyRejected::rind)?;
-        // rind also takes the point compressed, which ring refuses.
+        // rind also takes the point compressed or hybrid, which ring refuses.
         match key.public_key().as_ref() == public_key {
             true => Ok(Self::new(key)),
             false => Err(error::KeyRejected::inconsistent_components()),
@@ -532,5 +539,22 @@ impl fmt::Debug for Ed25519KeyPair {
         f.debug_struct("Ed25519KeyPair")
             .field("public_key", &self.public_key)
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Signature;
+
+    #[test]
+    fn signature_buffer_holds_105_bytes() {
+        // ring's capacity, which allows a two-byte SEQUENCE length that P-384's
+        // longest DER signature (104 bytes) never needs. `Signature::new`
+        // checks only capacity.
+        let longest = [0x30; 105];
+        assert!(Signature::new(&longest).is_ok());
+        let mut longer = longest.to_vec();
+        longer.push(0x30);
+        assert!(Signature::new(&longer).is_err());
     }
 }

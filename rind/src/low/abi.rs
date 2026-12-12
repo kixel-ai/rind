@@ -25,7 +25,8 @@ use std::sync::{Mutex, PoisonError};
 type Word = usize;
 
 /// More words than any routine takes. x86_64 passes those past its argument
-/// registers on the stack; aarch64 and armv7 routines need none there.
+/// registers on the stack, and aarch64 those past its eight; armv7 routines need
+/// none there.
 const MAX_WORDS: usize = 20;
 
 /// The words of a call's arguments, in order.
@@ -124,7 +125,7 @@ narrow_args!(u64);
 pub(crate) trait Ret {
     /// Calls the routine through `call` with `words`, its arguments, and
     /// returns what it returned.
-    fn returned(words: Words, call: impl FnOnce(&Words) -> Word) -> Self;
+    fn returned(words: Words, call: impl FnOnce(&Words) -> arch::Returned) -> Self;
 }
 
 /// A return value the routine leaves in the return register.
@@ -134,8 +135,17 @@ trait InRegister {
 }
 
 impl<T: InRegister> Ret for T {
-    fn returned(words: Words, call: impl FnOnce(&Words) -> Word) -> Self {
-        T::from_word(call(&words))
+    fn returned(words: Words, call: impl FnOnce(&Words) -> arch::Returned) -> Self {
+        T::from_word(arch::return_register(call(&words)))
+    }
+}
+
+/// Two words, which the System V ABI returns in `rax` and `rdx`: only for
+/// `extern "sysv64"` routines, since Win64 returns them in `xmm0`.
+#[cfg(target_arch = "x86_64")]
+impl Ret for u128 {
+    fn returned(words: Words, call: impl FnOnce(&Words) -> Self) -> Self {
+        call(&words)
     }
 }
 
@@ -143,7 +153,7 @@ impl<T: InRegister> Ret for T {
 /// passed before the arguments.
 #[cfg(target_arch = "x86_64")]
 impl Ret for [u8; 32] {
-    fn returned(words: Words, call: impl FnOnce(&Words) -> Word) -> Self {
+    fn returned(words: Words, call: impl FnOnce(&Words) -> arch::Returned) -> Self {
         let mut out = [0; 32];
         let mut all = Words {
             words: [0; MAX_WORDS],
@@ -278,7 +288,7 @@ macro_rules! call {
     };
     (@call $fty:ty, $f:expr $(, $arg:expr)*) => {{
         // `asm_call!` passes a function pointer field in parentheses.
-        #[allow(unused_parens)]
+        #[allow(unused_parens, reason = "`asm_call!` passes a function pointer field in parentheses")]
         let f: $fty = $f;
         $crate::low::abi::Routine::call(
             f,
@@ -342,13 +352,7 @@ unsafe impl Sync for Shared {}
 
 static STATE: Shared = Shared(UnsafeCell::new(State::CANARIES));
 
-/// Holds the lock every checked call runs under, so a test can fork with no
-/// other thread inside one: the child would inherit the lock held forever.
-pub(crate) fn hold() -> std::sync::MutexGuard<'static, ()> {
-    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn run(conv: Convention, f: Word, words: &Words, name: &str) -> Word {
+fn run(conv: Convention, f: Word, words: &Words, name: &str) -> arch::Returned {
     let (ret, after) = {
         let _held = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         // SAFETY: `_held` gives this thread sole use of `STATE`, which the
@@ -361,7 +365,7 @@ fn run(conv: Convention, f: Word, words: &Words, name: &str) -> Word {
         }
     };
 
-    let mut broken = State::canaries().changed(&after, conv);
+    let mut broken = State::canaries().changed(&after, conv, name);
     if after.sp_after != after.sp_before {
         broken.push(format!(
             "the stack pointer: {:#x} before, {:#x} after",
@@ -478,7 +482,7 @@ mod arch {
             s
         };
 
-        pub(super) fn changed(&self, after: &Self, conv: Convention) -> Vec<String> {
+        pub(super) fn changed(&self, after: &Self, conv: Convention, _: &str) -> Vec<String> {
             let mut broken = Vec::new();
             match conv {
                 Convention::SysV => compare(&mut broken, &GPR[..6], &self.gpr, &after.gpr),
@@ -497,9 +501,18 @@ mod arch {
         }
     }
 
+    /// What a routine leaves in `rax` and, above it, `rdx`, which the
+    /// trampolines leave as it did.
+    pub(super) type Returned = u128;
+
+    /// `rax`, the register a routine returns a word in.
+    pub(super) fn return_register(r: Returned) -> Word {
+        r as Word
+    }
+
     /// The trampolines' own convention is the same on every OS, unlike
     /// `extern "C"`, which on Windows also preserves what they canary.
-    pub(super) type Trampoline = unsafe extern "sysv64" fn(Word, *const Word, Word) -> Word;
+    pub(super) type Trampoline = unsafe extern "sysv64" fn(Word, *const Word, Word) -> Returned;
 
     pub(super) fn trampoline(conv: Convention) -> Trampoline {
         match conv {
@@ -515,7 +528,7 @@ mod arch {
     // flags, and return what the routine did.
 
     #[unsafe(naked)]
-    unsafe extern "sysv64" fn sysv(f: Word, args: *const Word, len: Word) -> Word {
+    unsafe extern "sysv64" fn sysv(f: Word, args: *const Word, len: Word) -> Returned {
         core::arch::naked_asm!(
             "push rbp",
             "push rbx",
@@ -584,7 +597,7 @@ mod arch {
     }
 
     #[unsafe(naked)]
-    unsafe extern "sysv64" fn win64(f: Word, args: *const Word, len: Word) -> Word {
+    unsafe extern "sysv64" fn win64(f: Word, args: *const Word, len: Word) -> Returned {
         core::arch::naked_asm!(
             "push rbp",
             "push rbx",
@@ -731,10 +744,10 @@ mod arch {
             s
         };
 
-        pub(super) fn changed(&self, after: &Self, _: Convention) -> Vec<String> {
+        pub(super) fn changed(&self, after: &Self, _: Convention, name: &str) -> Vec<String> {
             let mut broken = Vec::new();
             compare(&mut broken, &X, &self.x, &after.x);
-            if X18_CANARY {
+            if X18_CANARY && !COMPILED.contains(&name) {
                 compare(&mut broken, &["x18"], &[self.x18], &[after.x18]);
             }
             compare(&mut broken, &D, &self.d, &after.d);
@@ -745,6 +758,19 @@ mod arch {
     /// Only Linux lets the trampoline write x18; elsewhere it holds the
     /// thread's TEB, the shadow call stack, or what the kernel puts there.
     const X18_CANARY: bool = cfg!(target_os = "linux");
+
+    /// The harness's own tests' plain Rust functions, whose compiled code
+    /// Linux lets use x18, as rustc's does under AddressSanitizer. The x18
+    /// rule is for rind's assembly, which no compiler checks.
+    const COMPILED: &[&str] = &["c_words", "rust_words", "c_stack_words"];
+
+    /// What a routine leaves in `x0`.
+    pub(super) type Returned = Word;
+
+    /// `x0`, the register a routine returns a word in.
+    pub(super) fn return_register(r: Returned) -> Word {
+        r
+    }
 
     pub(super) type Trampoline = unsafe extern "C" fn(Word, *const Word, Word) -> Word;
 
@@ -778,14 +804,15 @@ mod arch {
         };
     }
 
-    // Saves what the ABI preserves, records the stack pointer, loads the
-    // arguments, which all fit in registers, and the canaries, calls,
+    // Saves what the ABI preserves, records the frame, loads the arguments,
+    // the words past eight onto the stack, and the canaries, records the
+    // stack pointer, calls,
     // records the registers and stack pointer, restores the stack pointer
     // from `STATE`, and returns what the routine did.
     #[unsafe(naked)]
     unsafe extern "C" fn c(f: Word, args: *const Word, len: Word) -> Word {
         core::arch::naked_asm!(
-            "cmp x2, #8",
+            "cmp x2, #20",
             "b.hi 9f",
             "stp x29, x30, [sp, #-176]!",
             "mov x29, sp",
@@ -802,9 +829,28 @@ mod arch {
             state_address!(),
             "mov x9, sp",
             "str x9, [x16, #{frame}]",
-            "str x9, [x16, #{sp_before}]",
             "mov x10, x0",
             "mov x11, x1",
+            // The words past the eighth go on the stack, in the 8-byte slots
+            // that both the AAPCS64 and Apple's layout give a pointer or a
+            // 64-bit integer, `sp` kept 16-byte aligned. Apple packs a
+            // narrower argument at its own size, so no routine here may take
+            // one past the eighth word.
+            "subs x12, x2, #8",
+            "b.ls 7f",
+            "add x13, x12, #1",
+            "and x13, x13, #-2",
+            "sub sp, sp, x13, lsl #3",
+            "add x14, x11, #64",
+            "mov x15, sp",
+            "6:",
+            "ldr x9, [x14], #8",
+            "str x9, [x15], #8",
+            "subs x12, x12, #1",
+            "b.ne 6b",
+            "7:",
+            "mov x9, sp",
+            "str x9, [x16, #{sp_before}]",
             "ldp x19, x20, [x16, #({x} + 0)]",
             "ldp x21, x22, [x16, #({x} + 16)]",
             "ldp x23, x24, [x16, #({x} + 32)]",
@@ -849,8 +895,7 @@ mod arch {
             "ldp x19, x20, [sp, #16]",
             "ldp x29, x30, [sp], #176",
             "ret",
-            // More than eight words would go on the stack, which no routine
-            // needs and Apple lays out differently.
+            // More words than `MAX_WORDS`.
             "9:",
             "brk #1",
             state = sym STATE,
@@ -869,6 +914,7 @@ mod arch {
 mod arch;
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
 
     /// Runs `f` and returns its panic message, failing if it did not panic.
@@ -880,7 +926,10 @@ mod tests {
             .unwrap_or_default()
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "eight words, the most an aarch64 routine takes in registers, to check every argument arrives"
+    )]
     extern "C" fn c_words(
         a: usize,
         b: usize,
@@ -897,7 +946,7 @@ mod tests {
             .fold(0, |acc, (i, w)| acc ^ w.rotate_left(i as u32 * 7))
     }
 
-    // Eight words, the most an aarch64 routine takes, with the last slice
+    // Eight words, the most an aarch64 routine takes in registers, with the last slice
     // straddling x86_64's argument registers and the stack.
     #[inline(never)]
     fn rust_words(z: &mut [usize; 2], p: usize, x: &[u32], y: &[u32], m: &[u32]) -> bool {
@@ -915,6 +964,43 @@ mod tests {
         assert_eq!(called, c_words(a, b, c, d, e, f, g, h));
     }
 
+    #[cfg(target_arch = "aarch64")]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "eleven words, the most an aarch64 routine takes with three on the stack"
+    )]
+    extern "C" fn c_stack_words(
+        a: usize,
+        b: usize,
+        c: usize,
+        d: usize,
+        e: usize,
+        f: usize,
+        g: usize,
+        h: usize,
+        i: usize,
+        j: usize,
+        k: usize,
+    ) -> usize {
+        [a, b, c, d, e, f, g, h, i, j, k]
+            .iter()
+            .enumerate()
+            .fold(0, |acc, (n, w)| acc ^ w.rotate_left(n as u32 * 5))
+    }
+
+    // The words past the eighth, which an aarch64 routine reads from the stack,
+    // arrive in order, with an even count and an odd one.
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    fn c_abi_stack_arguments_arrive() {
+        let [a, b, c, d, e, f, g, h, i, j, k] =
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(|w: usize| w.wrapping_mul(0x0101_0101));
+        // SAFETY: `c_stack_words` is safe to call.
+        let called =
+            unsafe { call!(unsafe extern "C" c_stack_words, a, b, c, d, e, f, g, h, i, j, k) };
+        assert_eq!(called, c_stack_words(a, b, c, d, e, f, g, h, i, j, k));
+    }
+
     #[test]
     fn rust_abi_arguments_arrive() {
         let mut z = [0; 2];
@@ -928,6 +1014,8 @@ mod tests {
         ("x86_64/aes_gcm_avx.rs", "gcm128_decrypt_opt", DISPATCHED),
         ("x86_64/aes_gcm_avx.rs", "gcm256_encrypt_opt", DISPATCHED),
         ("x86_64/aes_gcm_avx.rs", "gcm256_decrypt_opt", DISPATCHED),
+        ("x86_64/rsa_ifma.rs", "crt_vg", DISPATCHED),
+        ("x86_64/rsa_ifma.rs", "crt_vg512", DISPATCHED),
         (
             "x86_64/rsaz_avx512.rs",
             "rsaz_amm52x20_x2_ifma256",
@@ -969,6 +1057,11 @@ mod tests {
             "one `aese` on registers the compiler allocates, which no ABI governs",
         ),
         (
+            "aarch64/argon2.rs",
+            "blamka2_umlal",
+            "four `umlal`/`umlal2` on registers the compiler allocates, which no ABI governs",
+        ),
+        (
             "x86_64/sha256.rs",
             "finish_padded",
             "always inlined into `sha256_finish_shaext`, whose harness call covers it",
@@ -977,6 +1070,11 @@ mod tests {
             "arm/ct_qemu.rs",
             "traced",
             "test-only hints, which touch no register",
+        ),
+        (
+            "arm/keccak1600_armv4.rs",
+            "keccak_f1600_neon_regs",
+            "an entry on registers that only `keccak_f1600_neon`, whose harness call covers it, reaches",
         ),
     ];
 
@@ -1033,19 +1131,26 @@ mod tests {
                     continue;
                 }
                 let args = text[at + name.len() + 1..].trim_start();
-                let args = args[1..].trim_start();
+                let args = skip_trivia(&args[1..]);
                 if lists {
                     let list = &args[..args.find(')').unwrap()];
-                    names.extend(list.split(',').map(ident));
+                    names.extend(list.split(',').map(|name| ident(skip_trivia(name))));
                 } else {
                     names.push(ident(args.strip_prefix("fn ").unwrap_or(args)));
                 }
             }
         }
 
+        // A `global_asm!`'s `sym` operand names the routine it defines, not
+        // an internal entry.
+        let blocks: Vec<&str> = text
+            .match_indices("asm!(")
+            .filter(|&(at, _)| !text[..at].ends_with("global_"))
+            .map(|(at, _)| parenthesized(&text[at + 4..]))
+            .collect();
         names.retain(|name| {
             !name.is_empty()
-                && !text.contains(&format!("sym {name}"))
+                && !blocks.iter().any(|b| b.contains(&format!("sym {name}")))
                 && !text.contains(&format!("{name} = {name}"))
         });
         names.sort();
@@ -1158,11 +1263,110 @@ mod tests {
         panic!("unclosed brace")
     }
 
+    /// `text` past leading whitespace, `//` comments (doc comments too), and
+    /// `#[...]` attributes, which may precede a macro invocation's first
+    /// argument.
+    fn skip_trivia(mut text: &str) -> &str {
+        loop {
+            text = text.trim_start();
+            if text.starts_with("//") {
+                text = text.find('\n').map_or("", |at| &text[at..]);
+            } else if text.starts_with("#[") {
+                let mut depth = 0;
+                let end = text
+                    .char_indices()
+                    .skip(1)
+                    .find(|&(_, c)| {
+                        depth += i32::from(c == '[') - i32::from(c == ']');
+                        depth == 0
+                    })
+                    .expect("unclosed attribute")
+                    .0;
+                text = &text[end + 1..];
+            } else {
+                return text;
+            }
+        }
+    }
+
     fn ident(text: &str) -> String {
         text.trim_start()
             .chars()
             .take_while(|c| c.is_alphanumeric() || *c == '_')
             .collect()
+    }
+
+    const ROUTINE_MACRO: &str = r#"
+macro_rules! routine {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        unsafe extern "sysv64" fn $name() {
+            core::arch::naked_asm!("ret");
+        }
+    };
+}
+"#;
+
+    // A doc comment, line comment, or attribute before the name must not
+    // hide the routine from the inventory.
+    #[test]
+    fn routines_skip_comments_and_attributes_in_a_macro_invocation() {
+        let text = format!(
+            "{ROUTINE_MACRO}
+routine!(plain);
+routine!(
+    /// Documented.
+    /// Twice.
+    documented
+);
+routine!(
+    // Commented.
+    #[cfg(any(a, b))]
+    #[inline(never)]
+    attributed
+);
+routine!(#[cfg(a)] fn spelled);
+"
+        );
+        assert_eq!(
+            routines(&text),
+            ["attributed", "documented", "plain", "spelled"]
+        );
+    }
+
+    // The four ChaCha20-Poly1305 routines carry doc comments inside their
+    // `routine!` calls.
+    #[test]
+    fn routines_inventory_the_x86_64_chacha20poly1305_routines() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/low/x86_64/chacha20poly1305.rs");
+        let text = std::fs::read_to_string(path).unwrap();
+        let found = routines(&text);
+        for name in ["seal_avx2", "open_avx2", "seal_sse", "open_sse"] {
+            assert!(found.iter().any(|f| f == name), "{name} not inventoried");
+        }
+    }
+
+    // A routine the inventory finds but no `asm_call!` exercises is the
+    // failure `every_routine_has_a_harness_call` reports.
+    #[test]
+    fn an_inventoried_routine_without_a_harness_call_is_reported() {
+        let text = format!(
+            "{ROUTINE_MACRO}
+routine!(
+    /// Never called.
+    orphan
+);
+routine!(called);
+fn test() {{ asm_call!(called, ()); }}
+"
+        );
+        let calls = harness_calls(&text);
+        let uncalled: Vec<_> = routines(&text)
+            .into_iter()
+            .filter(|name| !calls.contains(name))
+            .collect();
+        assert_eq!(uncalled, ["orphan"]);
     }
 
     // Scans every backend's sources, wherever it runs, so a routine added

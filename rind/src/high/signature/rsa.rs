@@ -82,6 +82,10 @@ impl RsaScheme {
     /// The smallest modulus whose PSS encoding fits the salt, if over
     /// `min_bits`: RFC 8017 section 9.1.1 needs `ceil((bits - 1) / 8)`
     /// bytes for the hash, the salt, and two more.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "a hash is at most 64 bytes and a salt at most 2^16 - 1, so fits stays under 2^20"
+    )]
     const fn min_bits(self, min_bits: usize) -> usize {
         let salt = match self.padding {
             RsaPadding::Pkcs1 => return min_bits,
@@ -166,6 +170,22 @@ impl fmt::Debug for VerificationAlgorithm {
 }
 
 impl VerificationAlgorithm {
+    /// This algorithm with its modulus floor counted in whole bytes, as ring
+    /// does: a modulus a bit short of the floor, such as 2047 bits for a
+    /// floor of 2048, still verifies as long as it fills the floor's bytes.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "every algorithm floor is 1024 bits or more, so the subtraction does not wrap"
+    )]
+    pub const fn floor_in_bytes(&self) -> Self {
+        Self {
+            verification: self.verification,
+            // The fewest bits that still round up to the floor's bytes.
+            min_bits: 8 * self.min_bits.div_ceil(8) - 7,
+            verify: self.verify,
+        }
+    }
+
     /// RSASSA-PSS with SHA-256, MGF1-SHA-256, and a salt of `salt_length`,
     /// for moduli of 2048 to 8192 bits long enough for it.
     pub const fn pss_sha256(salt_length: PssSaltLength) -> Self {
@@ -189,6 +209,7 @@ const fn verification(scheme: RsaScheme, min_bits: usize) -> VerificationAlgorit
     algorithm(RsaVerification::Scheme(scheme), scheme.min_bits(min_bits))
 }
 
+#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn sha1_verification(min_bits: usize) -> VerificationAlgorithm {
     algorithm(RsaVerification::Pkcs1Sha1, min_bits)
 }
@@ -270,7 +291,38 @@ pub struct PublicKeyComponents<B> {
     pub e: B,
 }
 
-/// An RSA public key, with a modulus of 1024 to 8192 bits, which verifies
+/// An RSA private key as its big-endian integers, as a JWK carries them,
+/// rather than DER.
+#[derive(Clone, Copy)]
+pub struct KeyPairComponents<B> {
+    /// The modulus and public exponent, without leading zero bytes.
+    pub public_key: PublicKeyComponents<B>,
+    /// The private exponent.
+    pub d: B,
+    /// The first prime factor of the modulus.
+    pub p: B,
+    /// The second prime factor of the modulus.
+    pub q: B,
+    /// `d` mod `p - 1`.
+    pub dp: B,
+    /// `d` mod `q - 1`.
+    pub dq: B,
+    /// The inverse of `q` mod `p`.
+    pub qi: B,
+}
+
+impl<B> fmt::Debug for KeyPairComponents<B>
+where
+    PublicKeyComponents<B>: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeyPairComponents")
+            .field("public_key", &self.public_key)
+            .finish_non_exhaustive()
+    }
+}
+
+/// An RSA public key, with a modulus of 1017 to 8192 bits, which verifies
 /// with any [`VerificationAlgorithm`] whose floor it meets.
 ///
 /// Its bytes are its PKCS#1 `RSAPublicKey` DER, however it was loaded.
@@ -285,10 +337,23 @@ pub struct PublicKey {
 // armv7, 4 on i686), so a key pair's padding falls inside this value, which
 // `KeyPair`'s drop wipes whole, rather than after it, where
 // `tests/zeroing.rs` finds stale bytes.
-#[derive(Clone, Copy)]
-struct RsaPublicKeyDer(Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>, [u64; 0]);
+#[derive(Clone)]
+struct RsaPublicKeyDer(Pkcs1Der, [u64; 0]);
 
-// Words, bytes, and lengths, all valid at zero.
+/// The PKCS#1 DER, encoded on its first use rather than at load, so loading
+/// a key runs no ASN.1 encoder. A use racing another thread's encoding waits
+/// for it: see `WaitOnce`. Only targets where that thread always runs again
+/// do this (`rind_lazy_der`, set by build.rs).
+#[cfg(rind_lazy_der)]
+type Pkcs1Der = low::WaitOnce<Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>>;
+/// The PKCS#1 DER, encoded at load: without compare-and-swap no use could
+/// be the one to encode it later, and on bare metal or a real-time OS a use
+/// waiting for another's encoding could wait forever.
+#[cfg(not(rind_lazy_der))]
+type Pkcs1Der = Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>;
+
+// Words, bytes, lengths, and the encoding's state, all valid at zero: a wiped
+// encoding is one not yet made.
 impl Zeroable for PublicKey {}
 
 impl PublicKey {
@@ -315,10 +380,26 @@ impl PublicKey {
     }
 
     fn from_key(key: rsa::VerifyingKey) -> Result<Self, Error> {
+        #[cfg(rind_lazy_der)]
+        let encoding = low::WaitOnce::new(Buffer::new());
+        #[cfg(not(rind_lazy_der))]
+        let encoding = Buffer::write(|output| key.to_pkcs1_der(output))?;
         Ok(Self {
-            encoding: RsaPublicKeyDer(Buffer::write(|output| key.to_pkcs1_der(output))?, []),
+            encoding: RsaPublicKeyDer(encoding, []),
             key,
         })
+    }
+
+    /// The PKCS#1 DER, encoded now if no use has yet.
+    fn pkcs1_der(&self) -> &Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }> {
+        #[cfg(rind_lazy_der)]
+        let der = self
+            .encoding
+            .0
+            .get_or_build(|| Buffer::encode(|output| self.key.to_pkcs1_der(output)));
+        #[cfg(not(rind_lazy_der))]
+        let der = &self.encoding.0;
+        der
     }
 
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming
@@ -331,6 +412,12 @@ impl PublicKey {
     /// so a caller can refuse a small key before it verifies anything.
     pub fn modulus_len(&self) -> usize {
         self.key.modulus_len_bits().div_ceil(8)
+    }
+
+    /// The modulus's length in bits, for a caller that enforces its own floor,
+    /// such as one mirroring a library that refuses a key under 2048 bits.
+    pub fn modulus_bits(&self) -> usize {
+        self.key.modulus_len_bits()
     }
 
     /// Verifies `signature` over `message` with `algorithm`, refusing a
@@ -349,18 +436,9 @@ impl PublicKey {
     }
 }
 
-#[cfg(any(test, rind_fips))]
-impl PublicKey {
-    /// The modulus length in bits: what the FIPS module checks against
-    /// FIPS 186-5's sizes.
-    pub(crate) fn modulus_bits(&self) -> usize {
-        self.key.modulus_len_bits()
-    }
-}
-
 impl AsRef<[u8]> for PublicKey {
     fn as_ref(&self) -> &[u8] {
-        self.encoding.0.as_ref()
+        self.pkcs1_der().as_ref()
     }
 }
 
@@ -386,7 +464,7 @@ impl fmt::Debug for Signature {
     }
 }
 
-/// A two-prime RSA private key, with a modulus of 2048 to 8192 bits, and its
+/// A two-prime RSA private key, with a modulus of 2047 to 8192 bits, and its
 /// public key.
 pub struct KeyPair {
     key: rsa::SigningKey,
@@ -414,6 +492,23 @@ impl KeyPair {
         Self::new(rsa::SigningKey::from_pkcs1_der(der)?)
     }
 
+    /// Loads a private key from its big-endian integers, as a JWK carries
+    /// them, refusing one whose integers disagree.
+    pub fn from_components(
+        components: &KeyPairComponents<impl AsRef<[u8]>>,
+    ) -> Result<Self, Error> {
+        Self::new(rsa::SigningKey::from_components(&rsa::Components {
+            n: components.public_key.n.as_ref(),
+            e: components.public_key.e.as_ref(),
+            d: components.d.as_ref(),
+            p: components.p.as_ref(),
+            q: components.q.as_ref(),
+            dp: components.dp.as_ref(),
+            dq: components.dq.as_ref(),
+            qi: components.qi.as_ref(),
+        })?)
+    }
+
     fn new(key: rsa::SigningKey) -> Result<Self, Error> {
         let public = PublicKey::from_key(key.public_key())?;
         Ok(Self { key, public })
@@ -422,6 +517,15 @@ impl KeyPair {
     /// Returns the public key, which verifies what this key pair signs.
     pub fn public_key(&self) -> &PublicKey {
         &self.public
+    }
+
+    /// The bit lengths of the primes `p` and `q`, for a loader that sizes
+    /// keys by them, as ring does.
+    ///
+    /// Loading a key already reveals them, as aws-lc treats them as public,
+    /// and the encoding's framing shows their byte lengths.
+    pub fn prime_bits(&self) -> [usize; 2] {
+        self.key.prime_bits()
     }
 
     /// Signs `message` with `algorithm`, as long as the modulus.
@@ -536,5 +640,92 @@ pub(crate) mod verify {
         /// RSASSA-PKCS1-v1_5 with SHA-384, for moduli of 3072 to 8192 bits.
         pub static PKCS1_3072_SHA384: VerificationAlgorithm =
             verification(PKCS1_SHA384_SCHEME, 3072);
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+
+    /// RsaDispatch.lean's hand model of `from_key` encodes nothing, which
+    /// holds only where build.rs sets `rind_lazy_der`, as it must for the
+    /// x86_64 Linux build `admin/prove` translates.
+    #[test]
+    #[cfg(all(target_arch = "x86_64", target_os = "linux", target_env = "gnu"))]
+    fn proven_build_encodes_lazily() {
+        const { assert!(cfg!(rind_lazy_der)) };
+    }
+
+    /// The PKCS#1 DER `rsa::VerifyingKey::to_pkcs1_der` writes.
+    fn encoder_output(key: &rsa::VerifyingKey) -> Vec<u8> {
+        let mut buffer = [0u8; rsa::MAX_PUBLIC_KEY_LEN];
+        key.to_pkcs1_der(&mut buffer).unwrap().to_vec()
+    }
+
+    const PKCS8: &[(&str, &[u8])] = &[
+        ("rsa2048", include_bytes!("../rsa/rsa2048.pkcs8.der")),
+        ("rsa3072", include_bytes!("../rsa/rsa3072.pkcs8.der")),
+        ("rsa4096", include_bytes!("../rsa/rsa4096.pkcs8.der")),
+        ("rsa8192", include_bytes!("../rsa/rsa8192.pkcs8.der")),
+    ];
+
+    /// aws-lc's PKCS#1 encoding of each key pair's public key, which rind's
+    /// adapters hand out as `public_key().as_ref()`.
+    #[test]
+    #[cfg(not(any(miri, target_family = "wasm")))]
+    fn lazy_encoding_matches_aws_lc() {
+        use aws_lc_rs::signature::KeyPair as _;
+        const PKCS1: &[(&str, &[u8])] = &[
+            ("rsa2048", include_bytes!("../rsa/rsa2048.der")),
+            ("rsa3072", include_bytes!("../rsa/rsa3072.der")),
+            ("rsa4096", include_bytes!("../rsa/rsa4096.der")),
+        ];
+        for (name, der) in PKCS8 {
+            let theirs = aws_lc_rs::rsa::KeyPair::from_pkcs8(der).unwrap();
+            let ours = KeyPair::from_pkcs8(der).unwrap();
+            // A clone taken before the first read encodes its own.
+            let unread = ours.public_key().clone();
+            assert_eq!(
+                ours.public_key().as_ref(),
+                theirs.public_key().as_ref(),
+                "{name}"
+            );
+            assert_eq!(unread.as_ref(), theirs.public_key().as_ref(), "{name}");
+        }
+        for (name, der) in PKCS1 {
+            let theirs = aws_lc_rs::rsa::KeyPair::from_der(der).unwrap();
+            let ours = KeyPair::from_pkcs1(der).unwrap();
+            assert_eq!(
+                ours.public_key().as_ref(),
+                theirs.public_key().as_ref(),
+                "{name}"
+            );
+        }
+    }
+
+    /// Many threads reading one fresh key's encoding all borrow the same
+    /// bytes, the encoder's.
+    #[test]
+    // wasm32-wasip2 cannot spawn threads.
+    #[cfg(not(target_family = "wasm"))]
+    fn lazy_encoding_is_shared_across_threads() {
+        let threads = if cfg!(miri) { 3 } else { 16 };
+        for (name, der) in &PKCS8[..1] {
+            let pair = KeyPair::from_pkcs8(der).unwrap();
+            let expected = encoder_output(&pair.key.public_key());
+            let barrier = std::sync::Barrier::new(threads);
+            std::thread::scope(|s| {
+                for _ in 0..threads {
+                    s.spawn(|| {
+                        barrier.wait();
+                        let first = pair.public_key().as_ref();
+                        assert_eq!(first, &expected[..], "{name}");
+                        assert_eq!(first.as_ptr(), pair.public_key().as_ref().as_ptr());
+                    });
+                }
+            });
+            assert_eq!(pair.public_key().as_ref(), &expected[..], "{name}");
+        }
     }
 }

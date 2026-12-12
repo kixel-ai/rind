@@ -9,6 +9,9 @@ import { read, repoUrl } from "./repo";
 // than the host's; or why there is none.
 export type VerifiedCell = number | { other_os: number } | "unproven" | "untimed" | "refused";
 
+// A proof's mark: ✓ whole code proven, ? proven under an assumption, ◐ part proven.
+export type Status = "full" | "assumed" | "partial";
+
 // A time as the report writes it, its speed bin, and its time over the fastest's.
 export type Cell = [time: string, bin: number, ratio: number] | null;
 
@@ -76,7 +79,8 @@ export interface Tier extends Times {
 export interface Gap {
 	// A host's row, with its label, or a weekly benchmark ID, with none.
 	operations: { id: string; label: string | null }[];
-	on: { name: string; host: boolean }[];
+	// `view` names the host or tier whose table shows the place, or null for one the page has no table for, such as a hybrid host's E-cores.
+	on: { name: string; host: boolean; view: string | null }[];
 	low: number;
 	high: number;
 	fastest: string[];
@@ -88,12 +92,14 @@ export interface Gap {
 export interface Report {
 	schema: 1;
 	slower: number;
-	// What earns a ✓, which BENCHMARKS.md and the verified page both state.
+	// What each mark means, which BENCHMARKS.md and the verified page both state.
 	rule: string;
+	// Each mark's glyph and meaning, strongest first.
+	marks: Record<Status, { glyph: string; meaning: string }>;
 	bins: { to: number | null; label: string; color: string }[];
 	// rind's times that are the fastest or within 10%, and of how many.
 	standing: [number, number];
-	libraries: { id: string; name: string; variant_of: string | null }[];
+	libraries: { id: string; name: string }[];
 	sections: { name: string; operations: { id: string; label: string }[] }[];
 	hosts: Host[];
 	unmeasured: string[];
@@ -113,6 +119,9 @@ export interface Report {
 		operations: string[];
 		platform: string;
 		os?: "linux" | "macos";
+		status: Status;
+		// Why the entry falls short of a ✓, for every status but full.
+		note?: string;
 		proof: string;
 		link: string;
 	}[];
@@ -132,7 +141,7 @@ export const libraries = report.libraries.filter((l) =>
 );
 
 // A CPU a visitor picks: every host at once, one host, or one weekly tier.
-export type Cpu = { id: string; label: string; detail: string } & (
+export type Cpu = { id: string; label: string; detail: string; aliases?: string[] } & (
 	| { kind: "all" }
 	| { kind: "host"; host: Host }
 	| { kind: "tier"; tier: Tier }
@@ -159,7 +168,10 @@ export const cpus: Cpu[] = [
 	all,
 	...report.hosts.map((host): Cpu => ({ id: host.name, label: host.name, detail: cpuName(host.cpu), kind: "host", host })),
 	...tiers.columns.map((tier): Cpu => ({
-		id: `ci-${slug(tier.name)}`,
+		// Keyed by the tier, not its label, which names the AES-GCM tier the
+		// runner drew; the aliases are the label-keyed ids links may still hold.
+		id: `ci-${slug(tier.tier)}`,
+		aliases: tier.tier === "x86_64" ? ["ci-x86-64-avx-512", "ci-x86-64-vaes-avx2"] : [],
 		label: tier.name,
 		detail: cpuName(tier.cpu),
 		kind: "tier",
@@ -170,11 +182,17 @@ if (new Set(cpus.map((c) => c.id)).size !== cpus.length) throw new Error("two CP
 
 // The CPU a gap's place names, if the page shows it.
 export const placeCpu = (place: Gap["on"][number]) =>
-	cpus.find((c) => (place.host ? c.kind === "host" && c.host.name === place.name : c.kind === "tier" && c.tier.tier === place.name));
+	cpus.find((c) => (place.host ? c.kind === "host" && c.host.name === place.view : c.kind === "tier" && c.tier.tier === place.view));
 
 export const commitUrl = (sha: string) => `${repoUrl}/commit/${sha}`;
 export const questUrl = (path: string) => `${repoUrl}/blob/main${path}`;
 export const ratio = (r: number) => `${r.toFixed(2)}×`;
+
+// A proof's mark, by its index in `verified`.
+export const proofMark = (proof: number) => report.marks[report.verified[proof].status];
+
+// A proof's text, then why it falls short of a ✓, if it does.
+export const proofNote = (v: Report["verified"][number]) => (v.note ? ` Not a ✓: ${v.note}.` : "");
 
 // What each library's cell in a row says beyond its time: whether it counts
 // as the fastest, its proof, and rind's gap.
@@ -196,14 +214,11 @@ export function untimed(host: Host): string[] {
 const tierLibraries = tiers.rivals.map(libraryName);
 const tierNames = `${tierLibraries.slice(0, -1).join(", ")}, and ${tierLibraries.at(-1)}`;
 
-// The report's paragraph on what each weekly tier denies, quoted up to where
-// it turns to its own heatmap, which the page draws as a table per tier instead.
+// The report's first CPU tiers paragraph describes what each tier denies.
 const benchmarksMd = lex(read("BENCHMARKS.md"));
 const tierIntro = section(benchmarksMd, "CPU tiers").find((t) => t.type === "paragraph");
 if (!tierIntro) throw new Error("BENCHMARKS.md's CPU tiers section has no paragraph");
-const heatmapStart = tierIntro.raw.indexOf(" Each cell is ");
-if (heatmapStart < 0) throw new Error("BENCHMARKS.md's CPU tiers paragraph no longer says where its cells begin");
-export const tierMarkdown = `${tierIntro.raw.slice(0, heatmapStart).trim()} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}; ring sits out a tier that denies a feature, since it can't be denied one; a benchmark a tier lacks runs the same code as the tier before it, so it isn't timed.`;
+export const tierMarkdown = `${tierIntro.raw.trim()} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out a tier that denies a feature, since it can't be denied one.`;
 
 export const reportUrl = `${repoUrl}/blob/main/BENCHMARKS.md`;
 
@@ -221,7 +236,7 @@ function cellText(t: Times & { proofs?: Host["proofs"] }, r: string, lib: string
 	const m = marks(t, r, lib);
 	const parts = [m.fastest ? `**${cell[0]}**` : cell[0]];
 	if (!m.fastest && t.fastest[r]) parts.push(`(${ratio(cell[2])})`);
-	if (m.proof !== undefined) parts.push("✓");
+	if (m.proof !== undefined) parts.push(proofMark(m.proof).glyph);
 	if (m.gap !== undefined) parts.push(`gap ${m.gap + 1}`);
 	return parts.join(" ");
 }
@@ -301,7 +316,7 @@ function markdown(): string {
 		`# ${title}`,
 		lead,
 		standingLine,
-		`Each cell is the library's time, then its time over the fastest's where it is not the fastest. The fastest is in bold, ✓ marks code a published formal proof covers, and "gap N" names rind's gap in Known gaps. The full report, with its method, is [BENCHMARKS.md](${reportUrl}).`,
+		`Each cell is the library's time, then its time over the fastest's where it is not the fastest. The fastest is in bold, ✓ marks code a published formal proof covers, ? one whose proof rests on an assumption, ◐ one a proof covers only part of, and "gap N" names rind's gap in Known gaps. The full report, with its method, is [BENCHMARKS.md](${reportUrl}).`,
 		"## Hosts",
 		table(
 			["Host", "CPU", "OS", "Measured"],
@@ -320,14 +335,15 @@ function markdown(): string {
 			report.gaps.map((g, i) => [`${i + 1}`, gapOperations(g), gapPlaces(g), gapRatio(g), decision(g)]),
 		),
 		"## Verified code",
-		"A ✓ means a published, machine-checked proof shows that all the code computing the operation, as that library runs it on that host, gives the specified result for every input.",
+		report.rule,
 		table(
-			["Library", "Operations", "Platform", "Proof"],
+			["Mark", "Library", "Operations", "Platform", "Proof"],
 			report.verified.map((v) => [
+				report.marks[v.status].glyph,
 				libraryName(v.library),
 				v.operations.map((o) => `\`${o}\``).join(", "),
 				v.platform,
-				link(v.proof, v.link),
+				`${link(v.proof, v.link)}.${proofNote(v)}`,
 			]),
 		),
 	].join("\n\n")}\n`;
@@ -335,7 +351,7 @@ function markdown(): string {
 
 // The libraries rind is timed against, in prose.
 function others(): string {
-	const names = libraries.filter((l) => l.id !== "rind" && l.variant_of === null).map((l) => l.name);
+	const names = libraries.filter((l) => l.id !== "rind").map((l) => l.name);
 	return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
 }
 

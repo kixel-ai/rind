@@ -4,6 +4,7 @@ import abc
 import hmac as _std_hmac
 
 from pyrind_cryptography.exceptions import AlreadyFinalized, InvalidKey
+from pyrind_cryptography.hazmat.primitives import _keys
 
 
 class KeyDerivationFunction(metaclass=abc.ABCMeta):
@@ -28,6 +29,8 @@ class _OneShot(KeyDerivationFunction):
         raise NotImplementedError
 
     def derive(self, key_material):
+        # Checked before marking it used: pyca leaves a refused call retryable.
+        _keys.check_bytes("key_material", key_material)
         if self._used:
             raise AlreadyFinalized
         self._used = True
@@ -35,6 +38,8 @@ class _OneShot(KeyDerivationFunction):
 
     def derive_into(self, key_material, buffer):
         view = memoryview(buffer).cast("B")
+        if view.readonly:
+            raise TypeError("buffer must be writable")
         if len(view) != self._length:
             raise ValueError(f"buffer must be {self._length} bytes")
         view[:] = self.derive(key_material)

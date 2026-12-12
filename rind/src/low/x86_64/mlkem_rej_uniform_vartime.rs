@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright (c) 2024 The mlkem-native project authors
@@ -41,7 +46,6 @@ use crate::low::macros::*;
 // * Use xmm3 in place of xmm6, so we don't need to save/restore it for Windows
 // * Directly test for null input (buflen = 0), and skip body and return 0
 
-// Transliterated from s2n-bignum's x86/mlkem/mlkem_rej_uniform_VARIABLE_TIME.S.
 /// Uniform rejection sampling for ML-KEM
 ///
 /// Inputs *buf (unsigned bytes), buflen, table (unsigned bytes); output r[256] (signed 16-bit words), return
@@ -59,14 +63,30 @@ use crate::low::macros::*;
 /// constant-time function. The time taken depends not only on the
 /// buffer size "buflen", but also how many elements of the buffer are
 /// needed to provide the 256 entries for the output.
-#[inline(never)]
 pub(crate) fn mlkem_rej_uniform_vartime(
-    r: &mut [i16; 256],
+    r: &mut crate::low::generic::mlkem::MlkemPoly,
+    input: &[u8],
+    table: &[i8; 4096],
+) -> u64 {
+    assert!(input.len().is_multiple_of(12));
+    // SAFETY: the arguments passed the assertions `mlkem_rej_uniform_vartime_unchecked` needs.
+    unsafe { mlkem_rej_uniform_vartime_unchecked(r, input, table) }
+}
+
+// Transliterated from s2n-bignum's x86/mlkem/mlkem_rej_uniform_VARIABLE_TIME.S.
+/// `mlkem_rej_uniform_vartime` without its assertions: the `asm!` block alone, which
+/// `admin/prove` leaves opaque while it translates the checks.
+///
+/// # Safety
+///
+/// The arguments pass `mlkem_rej_uniform_vartime`'s assertions.
+#[inline(never)]
+unsafe fn mlkem_rej_uniform_vartime_unchecked(
+    r: &mut crate::low::generic::mlkem::MlkemPoly,
     input: &[u8],
     table: &[i8; 4096],
 ) -> u64 {
     let ret: u64;
-    assert!(input.len().is_multiple_of(12));
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -130,7 +150,7 @@ pub(crate) fn mlkem_rej_uniform_vartime(
         Q!(Label!("Lmlkem_rej_uniform_VARIABLE_TIME_end", 2) ":"),
         Q!("    add             " "rsp, 0x210"),
 
-        inout("rdi") r.as_mut_ptr() => _,
+        inout("rdi") r.0.as_mut_ptr() => _,
         inout("rsi") input.as_ptr() => _,
         inout("rdx") input.len() => _,
         inout("rcx") table.as_ptr() => _,
@@ -162,10 +182,8 @@ fn abi() {
     {
         return;
     }
-    crate::low::abi::call!(
-        mlkem_rej_uniform_vartime,
-        &mut crate::low::abi::Aligned([0; 256]).0,
-        &[0x55; 168],
-        &super::mlkem::MLKEM_REJ_UNIFORM_TABLE
-    );
+    // SAFETY: the arguments pass `mlkem_rej_uniform_vartime`'s assertions.
+    unsafe {
+        crate::low::abi::call!(unsafe mlkem_rej_uniform_vartime_unchecked, &mut crate::low::generic::mlkem::MlkemPoly([0; 256]), &[0x55; 168], &super::mlkem::MLKEM_REJ_UNIFORM_TABLE);
+    }
 }

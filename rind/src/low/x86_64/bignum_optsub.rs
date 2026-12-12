@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -66,17 +71,28 @@ macro_rules! a {
     };
 }
 
-// Transliterated from s2n-bignum's x86/generic/bignum_optsub.S.
 /// Optionally subtract, z := x - y (if p nonzero) or z := x (if p zero)
 ///
 /// Inputs x[k], p, y[k]; outputs function return (carry-out) and z[k]
 ///
 /// It is assumed that all numbers x, y and z have the same size k digits.
 /// Returns carry-out as per usual subtraction, always 0 if p was zero.
-#[inline(never)]
 pub(crate) fn bignum_optsub(z: &mut [u64], x: &[u64], y: &[u64], p: u64) {
     assert!(z.len() == x.len());
     assert!(z.len() == y.len());
+    // SAFETY: the arguments passed the assertions `bignum_optsub_unchecked` needs.
+    unsafe { bignum_optsub_unchecked(z, x, y, p) }
+}
+
+// Transliterated from s2n-bignum's x86/generic/bignum_optsub.S.
+/// `bignum_optsub` without its assertions: the `asm!` block alone, which
+/// `admin/prove` leaves opaque while it translates the checks.
+///
+/// # Safety
+///
+/// The arguments pass `bignum_optsub`'s assertions.
+#[inline(never)]
+unsafe fn bignum_optsub_unchecked(z: &mut [u64], x: &[u64], y: &[u64], p: u64) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -135,5 +151,8 @@ pub(crate) fn bignum_optsub(z: &mut [u64], x: &[u64], y: &[u64], p: u64) {
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
-    crate::low::abi::call!(bignum_optsub, &mut [0; 4], &[1; 4], &[2; 4], 1);
+    // SAFETY: the arguments pass `bignum_optsub`'s assertions.
+    unsafe {
+        crate::low::abi::call!(unsafe bignum_optsub_unchecked, &mut [0; 4], &[1; 4], &[2; 4], 1);
+    }
 }

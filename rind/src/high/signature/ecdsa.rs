@@ -215,7 +215,10 @@ ecdsa_curve!(P521);
 // `repr(u8)` puts `P256` at tag zero, and every key is plain words beside a
 // `ZeroableRef`, so all-bits-zero is a valid value, as a key pair's wipe
 // needs.
-#[allow(clippy::large_enum_variant)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a boxed key would allocate, and the wipe needs the key inline"
+)]
 #[repr(u8)]
 enum Key {
     P256(EcdsaVerifier<P256>),
@@ -314,6 +317,7 @@ impl fmt::Debug for VerificationAlgorithm {
     }
 }
 
+#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn ecdsa_verification(
     curve: CurveId,
     hash: HashId,
@@ -362,14 +366,15 @@ pub struct PublicKey {
 impl Zeroable for PublicKey {}
 
 impl PublicKey {
-    /// Parses an X9.62 uncompressed point for `algorithm`, refusing a
-    /// malformed key before any signature arrives.
+    /// Parses an X9.62 point for `algorithm`, uncompressed, compressed, or
+    /// hybrid, refusing a malformed key before any signature arrives.
     ///
-    /// A compressed point is refused, which
-    /// [`agreement::PublicKey::new`](crate::agreement::PublicKey::new)
-    /// decompresses, and [`Self::from_spki`] takes inside a
-    /// `SubjectPublicKeyInfo`.
+    /// A compressed or hybrid point is decompressed: the key's bytes are
+    /// always the uncompressed point. A hybrid point whose prefix disagrees
+    /// with the parity of its y is refused.
     pub fn new(algorithm: &VerificationAlgorithm, point: &[u8]) -> Result<Self, Error> {
+        let mut decompressed = [0; MAX_UNCOMPRESSED_PUBLIC_KEY_LEN];
+        let point = sec1::uncompressed(point, algorithm.decompress, &mut decompressed)?;
         Ok(Self {
             key: (algorithm.parse)(point)?,
             algorithm: algorithm.ecdsa,
@@ -381,14 +386,13 @@ impl PublicKey {
     /// DER, refusing one that names another algorithm or curve.
     ///
     /// It names `id-ecPublicKey` and the algorithm's curve, and its point
-    /// may be compressed (RFC 5480), which this decompresses.
+    /// is read as [`Self::new`] reads one: it may be compressed (RFC 5480)
+    /// or hybrid.
     pub fn from_spki(algorithm: &VerificationAlgorithm, der: &[u8]) -> Result<Self, Error> {
         let curve = Some(asn1::Any::ObjectId(curve_oid(algorithm.ecdsa.curve)));
-        let point = spki::decode(der, &[&asn1::oid::id_ecPublicKey], curve)?;
-        let mut decompressed = [0; MAX_UNCOMPRESSED_PUBLIC_KEY_LEN];
         Self::new(
             algorithm,
-            sec1::uncompressed(point, algorithm.decompress, &mut decompressed)?,
+            spki::decode(der, &[&asn1::oid::id_ecPublicKey], curve)?,
         )
     }
 
@@ -527,7 +531,10 @@ pub struct KeyPair {
 
 // `repr(u8)` puts `P256` at tag zero, and every key is plain words beside a
 // `ZeroableRef`, so all-bits-zero is a valid value.
-#[allow(clippy::large_enum_variant)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a boxed key would allocate, and the wipe needs the key inline"
+)]
 #[repr(u8)]
 enum EcdsaKey {
     P256(EcdsaPair<P256>),
@@ -581,8 +588,8 @@ impl KeyPair {
     }
 
     /// Loads a fixed-length big-endian private scalar, refused unless
-    /// `public_key`, an X9.62 uncompressed or compressed point, is its public
-    /// key.
+    /// `public_key`, an X9.62 uncompressed, compressed, or hybrid point, is
+    /// its public key.
     ///
     /// This suits a JWK's `d` and `x`/`y`; prefer [`Self::from_pkcs8`] for
     /// stored keys.

@@ -17,6 +17,15 @@
 //! # }
 //! ```
 
+// Library code never panics by accident: what can fail returns an error, and
+// what cannot states why it holds. Tests may panic (clippy.toml).
+#![warn(
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used
+)]
+#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 use std::sync::Arc;
 
 use object_store::client::{
@@ -25,8 +34,8 @@ use object_store::client::{
 use object_store::{Error, Result};
 use rind::rsa::{KeyPair as RsaKeyPair, sign};
 use rind::{digest, hmac};
-use rustls_pki_types::PrivateKeyDer;
-use rustls_pki_types::pem::PemObject;
+
+mod pem;
 
 // Names the provider, as object_store's own providers do in this field.
 const STORE: &str = "RindCryptoProvider";
@@ -120,13 +129,18 @@ impl Signer for Rs256 {
 
 /// Parses the first private key in `pem`, which must be RSA in PKCS#8 or PKCS#1 form.
 fn rsa_key_from_pem(pem: &[u8]) -> Result<RsaKeyPair> {
-    let key = match PrivateKeyDer::from_pem_slice(pem) {
-        Ok(PrivateKeyDer::Pkcs8(key)) => RsaKeyPair::from_pkcs8(key.secret_pkcs8_der()),
-        Ok(PrivateKeyDer::Pkcs1(key)) => RsaKeyPair::from_pkcs1(key.secret_pkcs1_der()),
-        Ok(_) => return Err(generic("no RSA private key in PEM".into())),
+    let key = match pem::first_key(pem) {
+        Ok(pem::Key::Pkcs8(der)) => RsaKeyPair::from_pkcs8(&der),
+        Ok(pem::Key::Pkcs1(der)) => RsaKeyPair::from_pkcs1(&der),
+        Ok(pem::Key::Sec1) => return Err(generic("no RSA private key in PEM".into())),
         Err(err) => return Err(generic(format!("invalid PEM: {err}"))),
     };
-    key.map_err(|err| generic(format!("invalid RSA private key: {err}")))
+    let key = key.map_err(|err| generic(format!("invalid RSA private key: {err}")))?;
+    // rind loads a 2047-bit modulus, which aws-lc, as object_store uses, refuses.
+    if key.public_key().modulus_bits() < 2048 {
+        return Err(generic("invalid RSA private key: TooSmall".into()));
+    }
+    Ok(key)
 }
 
 fn generic(message: String) -> Error {

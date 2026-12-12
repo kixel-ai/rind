@@ -6,27 +6,18 @@ use core::mem;
 
 use crate::Error;
 
-/// The library's external and internal trait for all
-/// random consumption.
+/// The library's internal trait for all random consumption.
 pub(crate) trait RandomSource {
     fn fill(&mut self, out: &mut [u8]) -> Result<(), Error>;
 }
 
 /// Random generation from the system entropy source via
-/// the `getrandom` crate, or in the FIPS module's build, from its DRBG.
+/// the `getrandom` crate.
 pub(crate) struct SystemRandom;
 
-#[cfg(not(rind_fips))]
 impl RandomSource for SystemRandom {
     fn fill(&mut self, out: &mut [u8]) -> Result<(), Error> {
         getrandom::fill(out).map_err(|_| Error::RngFailed)
-    }
-}
-
-#[cfg(rind_fips)]
-impl RandomSource for SystemRandom {
-    fn fill(&mut self, out: &mut [u8]) -> Result<(), Error> {
-        crate::fips_rng::fill(out)
     }
 }
 

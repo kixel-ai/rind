@@ -1,7 +1,11 @@
-import Rind.X86_64.P384
-import Rind.P384Comb
-import Rind.X86_64.P384Table
-import Rind.X86_64.P384Select
+module
+public import Rind.X86_64.P384
+public import Rind.X86_64.Naf
+public import Rind.P384Comb
+public import Rind.X86_64.P384Table
+public import Rind.X86_64.P384Select
+public import Rind.X86_64.VgP384
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.comb384
 
 /-!
@@ -20,6 +24,10 @@ which `comb_ne` proves for a scalar below n.
 
 The table lookup is rind's AVX2, SSE2, or NEON select, which
 `Rind.X86_64.P384Select` states from its proof.
+Where pyca/verified-garbage's `d·G` runs, as it does on every x86_64 and
+aarch64 CPU, key generation takes it instead, whose contract
+`Rind.X86_64.VgP384` states; each theorem assumes only `RunsP384`, so covers
+both.
 `admin/prove` writes the aarch64 proof from this file by renaming the target.
 -/
 
@@ -28,6 +36,14 @@ set_option exponentiation.threshold 400
 namespace rind.x86_64
 
 /-! ## What the theorems state -/
+
+/-- pyca/verified-garbage's P-384 checks return, whatever they find: they read
+no input. Where `MulBase::check` passes, key generation and ECDSA signing take
+VG's `d·G`, and where `Verify::check` does, verification takes VG's, whose
+contracts `Rind.X86_64.VgP384` states; otherwise rind's own run. The theorems
+cover both. -/
+def RunsP384 : Prop :=
+  (∃ t, low.x86_64.p384_vg.MulBase.check = ok t) ∧ ∃ t, low.x86_64.p384_vg.Verify.check = ok t
 
 /-- `b` is X9.62's uncompressed encoding of `d` times the generator. -/
 def p384PublicKey (d : Nat) (b : List U8) : Prop :=
@@ -205,7 +221,7 @@ theorem add_inplace_affine_spec (_h : Runs) (pt : mid.p384.JacobianMontPoint) (p
   rw [hr]
   refine ⟨fun h0 => by simp [h0], fun h0 P1 P2 h1 h2 hne => ?_⟩
   simp only [h0, ↓reduceIte, jrep]
-  exact ha P1 P2 h1 h2 hne
+  exact (ha P1 P2 h1 h2).1 hne
 
 theorem double_inplace_n_spec (_h : Runs) (iter : core.ops.range.Range Usize) (pt : mid.p384.JacobianMontPoint)
     (P : nist.Point) (hP : jrep P pt) (hle : iter.start.val ≤ iter.end.val) :
@@ -311,11 +327,14 @@ theorem booth_recode_w5_spec (v : U8) (hv : v.val < 64) :
     mid.p384.booth_recode_w5 v ⦃ d s => d.val = boothD v.val ∧ s.val = boothS v.val ⦄ := by
   unfold mid.p384.booth_recode_w5
   step*
+  -- `sign` passes through `black_box`, the value itself.
+  simp only [core.hint.black_box, bind_ok]
+  step*
   have hd : d2.bv = recodeD v.bv := by
-    simp [d2_post, i9_post1, i10_post1, d1_post1, i6_post1, i8_post1, i7_post, d_post, i5_post, i4_post,
-      i3_post, i2_post1, sign_post, i1_post, i_post1, recodeD, UScalar.cast_bv_eq]
-  have hs : i11.bv = recodeS v.bv := by
-    simp [i11_post1, sign_post, i1_post, i_post1, recodeS]
+    simp [d2_post, i11_post1, i10_post1, d1_post1, i9_post1, i8_post, i7_post1, d_post, i6_post, i3_post1,
+      i5_post, i4_post, i2_post, i1_post, i_post1, recodeD, UScalar.cast_bv_eq]
+  have hs : i12.bv = recodeS v.bv := by
+    simp [i12_post1, i2_post, i1_post, i_post1, recodeS]
   have h := recode_ok v.bv (by simpa using hv)
   simp only [UScalar.val, hd, hs]
   exact h
@@ -590,27 +609,6 @@ theorem comb_inner_spec (h : Runs) (X : p384Curve.Point) (hX : nist.fromM X = p3
   · exact ⟨hs, he, hres⟩
 
 
-@[step]
-theorem rev_next_spec (r : core.iter.adapters.rev.Rev (core.ops.range.Range Usize)) :
-    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
-      (core.ops.range.Range.Insts.DoubleEndedIterator core.iter.range.StepUsize) r ⦃ o r' =>
-      r'.iter.start = r.iter.start ∧
-        (if r.iter.start.val < r.iter.end.val then o = some r'.iter.end ∧ r'.iter.end.val + 1 = r.iter.end.val
-          else o = none) ⦄ := by
-  unfold core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
-  simp only [
-    core.ops.range.Range.Insts.CoreIterTraitsDoubleEndedIterator.next_back, core.iter.range.StepUsize,
-    core.iter.range.UScalarStep, core.iter.range.UScalarStep.backward_checked]
-  by_cases hlt : r.iter.start.val < r.iter.end.val
-  · have hb : liftFun2 core.cmp.impls.PartialOrdUsize.lt r.iter.start r.iter.end = ok true := by
-      simp [liftFun2, core.cmp.impls.PartialOrdUsize.lt, hlt]
-    have h1 : (1#usize).val ≤ r.iter.end.val := by simp; omega
-    simp only [hb, bind_ok, ↓reduceIte, h1, ↓reduceDIte, hlt]
-    simp [UScalar.ofNatCore_val_eq]; omega
-  · have hb : liftFun2 core.cmp.impls.PartialOrdUsize.lt r.iter.start r.iter.end = ok false := by
-      simp [liftFun2, core.cmp.impls.PartialOrdUsize.lt, hlt]
-    simp [hb, hlt, WP.spec_ok]
-
 theorem iterate_double (X : p384Curve.Point) (n : Nat) (a : Int) :
     (fun Q => p384Add Q Q)^[n] (gpt X a) = gpt X (2 ^ n * a) := by
   induction n with
@@ -717,7 +715,8 @@ theorem into_range_check_spec (sc : mid.p384.Scalar) :
       else r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
   unfold mid.p384.Scalar.into_range_check mid.p384.Scalar.is_zero
     mid.p384.Scalar.Insts.CoreDefaultDefault.default core.default.DefaultArray.default low.ct.into_public
-  simp only [core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  simp only [core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from, lift,
+    bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
   step as ⟨red, hred⟩
   step as ⟨b, hb⟩
   step as ⟨b1, hb1⟩
@@ -726,15 +725,28 @@ theorem into_range_check_spec (sc : mid.p384.Scalar) :
     rw [hb, hred]; exact decide_eq_decide.mpr (Nat.mod_eq_iff_lt (by omega))
   have hb1v : b1 = decide (wordsNat sc.val = 0) := by
     rw [hb1]; congr 2
+  -- The verdict is a word, 1 exactly when `b` holds and `b1` does not.
+  have hword : core.convert.num.FromU64Bool.from b &&& (core.convert.num.FromU64Bool.from b1 ^^^ 1#u64) =
+      if b && !b1 then 1#u64 else 0#u64 := by
+    cases b <;> cases b1 <;> decide
+  rw [hword]
   subst hbv hb1v
   by_cases hr : 0 < wordsNat sc.val ∧ wordsNat sc.val < n384
   · have h0 : wordsNat sc.val ≠ 0 := by omega
-    simp [hr, h0]
+    simp only [hr, h0, decide_true, decide_false, Bool.not_false, Bool.and_self, ↓reduceIte]
+    split
+    · simp
+    · contradiction
   · simp only [hr, ↓reduceIte]
-    by_cases h0 : wordsNat sc.val = 0
-    · simp [h0]
-    · have : ¬ wordsNat sc.val < n384 := fun h => hr ⟨by omega, h⟩
-      simp [this, h0]
+    have hv : (decide (wordsNat sc.val < n384) && !decide (wordsNat sc.val = 0)) = false := by
+      by_cases h0 : wordsNat sc.val = 0
+      · simp [h0]
+      · have : ¬ wordsNat sc.val < n384 := fun h => hr ⟨by omega, h⟩
+        simp [this]
+    simp only [hv, Bool.false_eq_true, ↓reduceIte]
+    split
+    · contradiction
+    · simp
 
 theorem be_any_size_48_spec (s : Slice U8) (h : s.length = 48) :
     mid.util.big_endian_slice_any_size_to_u64x6 s ⦃ o =>
@@ -746,29 +758,132 @@ theorem be_any_size_48_spec (s : Slice U8) (h : s.length = 48) :
   step as ⟨w, hw⟩
   simp [hw]
 
-theorem from_bytes_checked_spec (bytes : Slice U8) (hl : bytes.length = 48) :
+theorem add_leading_zeroes_6_spec (s : Slice U8) (h : s.length < 48) :
+    mid.util.big_endian_slice_any_size_to_u64x6.add_leading_zeroes s ⦃ w =>
+      wordsNat w.val = beNat s.val ⦄ := by
+  unfold mid.util.big_endian_slice_any_size_to_u64x6.add_leading_zeroes
+  have hsl : s.len.val = s.length := rfl
+  step as ⟨i, hi⟩
+  step as ⟨i2, hi2⟩
+  step with index_mut_from_spec (Array.repeat 48#usize 0#u8) i2 (by scalar_tac) as ⟨d, back, hdl, hback⟩
+  step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 d s
+      (by simp only [Slice.length] at hdl hsl h ⊢; omega)
+    as ⟨d1, hd1⟩
+  step as ⟨w, hw⟩
+  rw [hw, hback d1 (by subst hd1; simp only [Slice.length] at hdl hsl h ⊢; omega), hd1, Array.repeat_val,
+    List.take_replicate]
+  exact beNat_zeros _ _
+
+theorem remove_leading_zeroes_6_spec (s : Slice U8) (h : 48 < s.length) :
+    mid.util.big_endian_slice_any_size_to_u64x6.remove_leading_zeroes_loop s ⦃ o =>
+      if beNat s.val < 2 ^ 384 then ∃ w, o = some w ∧ wordsNat w.val = beNat s.val
+      else o = none ⦄ := by
+  unfold mid.util.big_endian_slice_any_size_to_u64x6.remove_leading_zeroes_loop
+  apply loop.spec_decr_nat (fun x : Slice U8 => x.length)
+    (fun x => 48 < x.length ∧ beNat x.val = beNat s.val)
+  · rintro x ⟨hx, hv⟩
+    unfold mid.util.big_endian_slice_any_size_to_u64x6.remove_leading_zeroes_loop.body
+    rcases hxv : x.val with _ | ⟨b, t⟩
+    · simp [Slice.length, hxv] at hx
+    obtain ⟨r, hr, hrv⟩ : ∃ r : Slice U8,
+        core.slice.Slice.split_first x = ok (some (b, r)) ∧ r.val = t := by
+      unfold core.slice.Slice.split_first; split <;> rename_i h' <;> simp_all
+    have hxl : x.length = t.length + 1 := by simp [Slice.length, hxv]
+    have hrl : r.length = t.length := by simp [Slice.length, hrv]
+    rw [hr]
+    simp only [bind_ok]
+    show (if b = 0#u8 then _ else _) ⦃ _ ⦄
+    by_cases hb : b = 0#u8
+    · have hrz : beNat r.val = beNat s.val := by
+        rw [← hv, hxv, hrv, hb]; exact (beNat_zeros 1 t).symm
+      simp only [hb, ↓reduceIte]
+      by_cases hr32 : r.length = 48
+      · have hl : r.len = 48#usize :=
+          UScalar.eq_of_val_eq (by simpa [Slice.len, Slice.length] using hr32)
+        have hlt : beNat s.val < 2 ^ 384 := by
+          rw [← hrz]; have := beNat_lt r.val; rwa [show r.val.length = 48 from hr32] at this
+        simp only [core.array.TryFromSharedArraySlice.try_from, hl, ↓reduceDIte, bind_ok]
+        step as ⟨w, hw⟩
+        simp only [hlt, ↓reduceIte]
+        exact ⟨w, rfl, by rw [hw, ← hrz]; simp⟩
+      · have hl : ¬ r.len = 48#usize := by
+          intro h'; apply hr32; simpa [Slice.len, Slice.length] using congrArg UScalar.val h'
+        simp only [core.array.TryFromSharedArraySlice.try_from, hl, ↓reduceDIte, bind_ok,
+          WP.spec_ok]
+        exact ⟨⟨by omega, hrz⟩, by omega⟩
+    · simp only [hb, ↓reduceIte, WP.spec_ok]
+      have hge : 2 ^ 384 ≤ beNat s.val := by
+        rw [← hv, hxv]
+        calc 2 ^ 384 = 256 ^ 48 := by norm_num
+          _ ≤ 256 ^ t.length := Nat.pow_le_pow_right (by norm_num) (by omega)
+          _ ≤ beNat (b :: t) := beNat_ge_of_head hb
+      simp only [show ¬ beNat s.val < 2 ^ 384 by omega, ↓reduceIte]
+  · exact ⟨h, rfl⟩
+
+/-- `big_endian_slice_any_size_to_u64x6` of bytes of any length: their
+big-endian value, if it fits 384 bits. -/
+theorem be_any_size_6_spec (s : Slice U8) :
+    mid.util.big_endian_slice_any_size_to_u64x6 s ⦃ o =>
+      if beNat s.val < 2 ^ 384 then ∃ w, o = some w ∧ wordsNat w.val = beNat s.val
+      else o = none ⦄ := by
+  by_cases h32 : s.length = 48
+  · have hlt : beNat s.val < 2 ^ 384 := by
+      have := beNat_lt s.val; rwa [show s.val.length = 48 from h32] at this
+    simp only [hlt, ↓reduceIte]
+    exact be_any_size_48_spec s h32
+  unfold mid.util.big_endian_slice_any_size_to_u64x6
+  have hl : ¬ s.len = 48#usize := by
+    intro h; apply h32; simpa [Slice.len, Slice.length] using congrArg UScalar.val h
+  have hsl : s.len.val = s.length := rfl
+  simp only [core.array.TryFromSharedArraySlice.try_from, hl, ↓reduceDIte, bind_ok]
+  step as ⟨i1, hi1⟩
+  split
+  · rename_i hlt
+    have hs : s.length < 48 := by scalar_tac
+    step with add_leading_zeroes_6_spec s hs as ⟨w, hw⟩
+    have hb : beNat s.val < 2 ^ 384 :=
+      lt_of_lt_of_le (beNat_lt s.val)
+        (by rw [show (2 : Nat) ^ 384 = 256 ^ 48 by norm_num]
+            exact Nat.pow_le_pow_right (by norm_num) (by simp [Slice.length] at hs; omega))
+    simp only [hb, ↓reduceIte]
+    exact ⟨w, rfl, hw⟩
+  · rename_i hge
+    exact remove_leading_zeroes_6_spec s (by scalar_tac)
+
+/-- `Scalar::from_bytes_checked` of big-endian bytes of any length: their
+value, if it is in [1, n). -/
+theorem from_bytes_checked_spec (bytes : Slice U8) :
     mid.p384.Scalar.from_bytes_checked bytes ⦃ r =>
       if 0 < beNat bytes.val ∧ beNat bytes.val < n384 then
         ∃ sc, r = .Ok sc ∧ wordsNat sc.val = beNat bytes.val
       else r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
   unfold mid.p384.Scalar.from_bytes_checked
-  apply WP.spec_bind (be_any_size_48_spec bytes hl)
-  rintro o ⟨w, rfl, hw⟩
-  simp only [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  apply WP.spec_mono (into_range_check_spec w)
-  intro r hr
-  rw [hw] at hr
-  split_ifs at hr ⊢
-  · exact ⟨w, hr, hw⟩
-  · exact hr
+  step with be_any_size_6_spec bytes as ⟨o, ho⟩
+  by_cases hfit : beNat bytes.val < 2 ^ 384
+  · simp only [hfit, ↓reduceIte] at ho
+    obtain ⟨w, rfl, hw⟩ := ho
+    simp only [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    apply WP.spec_mono (into_range_check_spec w)
+    intro r hr
+    rw [hw] at hr
+    split_ifs at hr ⊢
+    · exact ⟨w, hr, hw⟩
+    · exact hr
+  · simp only [hfit, ↓reduceIte] at ho
+    subst ho
+    have hn : n384 < 2 ^ 384 := by unfold n384; decide
+    have hout : ¬ (0 < beNat bytes.val ∧ beNat bytes.val < n384) := fun h => hfit (by omega)
+    simp [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      error.Error.Insts.CoreConvertFromKeyFormatError.from, hout]
 
-theorem from_bytes_spec (bytes : Slice U8) (hl : bytes.length = 48) :
+theorem from_bytes_spec (bytes : Slice U8) :
     mid.p384.PrivateKey.from_bytes bytes ⦃ r =>
       if 0 < beNat bytes.val ∧ beNat bytes.val < n384 then
         ∃ k, r = .Ok k ∧ wordsNat k.scalar.val = beNat bytes.val
       else r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
   unfold mid.p384.PrivateKey.from_bytes
-  step with from_bytes_checked_spec bytes hl as ⟨r, hr⟩
+  step with from_bytes_checked_spec bytes as ⟨r, hr⟩
   split_ifs at hr ⊢
   · obtain ⟨sc, rfl, hsc⟩ := hr
     simp [core.result.Result.map,
@@ -833,18 +948,55 @@ theorem as_bytes_uncompressed_spec (h : Runs) (pt : mid.p384.AffineMontPoint) (h
     simp only [feNat] at fe_post fe1_post fe2_post fe3_post
     rw [fe1_post, fe3_post, fe_post, fe2_post]
 
-theorem public_key_uncompressed_spec (h : Runs) (k : mid.p384.PrivateKey) (x y : Nat)
+/-- `PrivateKey::vg_public_key`: pyca/verified-garbage's public key of a
+scalar below n, which rind checks is on the curve. -/
+theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
+    (hk : wordsNat k.scalar.val < n384) (x y : Nat)
+    (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
+    mid.p384.PrivateKey.vg_public_key k vg ⦃ b =>
+      b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
+  have hk0 : 0 < wordsNat k.scalar.val := by
+    rcases Nat.eq_zero_or_pos (wordsNat k.scalar.val) with h0 | h0
+    · rw [h0] at hq; simp [p384Pow, nist.pow] at hq
+    · exact h0
+  obtain ⟨x', y', hpk, hpow⟩ := vgNist.publicKey_eq vgP384.curve_matches _ hk0 hk
+  change p384Pow p384G _ = _ at hpow
+  rw [hq, Option.some.injEq, Prod.mk.injEq] at hpow
+  obtain ⟨rfl, rfl⟩ := hpow
+  unfold mid.p384.PrivateKey.vg_public_key mid.p384.Scalar.as_bytes low.ct.into_public
+  step with u64x6_to_be_spec k.scalar as ⟨a, ha⟩
+  step with vg_p384_public_key_spec vg a as ⟨o, ho⟩
+  simp only [vgBytes, vgNist.ofBytes_bv, ha, hpk] at ho
+  obtain ⟨out, rfl, hout⟩ := ho
+  obtain ⟨h4, hx, hy⟩ := vgNist.encode_affine vgP384.curve_matches x' y' out.val hout
+  have hxy : p384Coords out.val = (x'.val, y'.val) := Prod.ext hx hy
+  step as ⟨s, hs⟩
+  step with from_x962_spec h s as ⟨r, hr⟩
+  have hsl : s.length = 97 := by simp [hs]
+  have hsv : s.val = out.val := by simp [hs]
+  simp only [hsv, h4, ↓reduceIte, hsl, hxy, hc] at hr
+  obtain ⟨pt, rfl, -⟩ := hr
+  simp only [WP.spec_ok]
+  exact ⟨h4, hxy⟩
+
+theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (x y : Nat)
     (hk : wordsNat k.scalar.val < n384)
     (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
     mid.p384.PrivateKey.public_key_uncompressed k ⦃ b =>
       b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
   unfold mid.p384.PrivateKey.public_key_uncompressed
   step
+  obtain ⟨⟨t, ht⟩, -⟩ := hvg
+  simp only [ht, bind_ok]
+  rcases t with _ | vg
+  swap
+  · exact vg_public_key_spec h vg k hk x y hq hc
+  simp only
   step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
   step with as_bytes_uncompressed_spec h pt hx hy as ⟨b, hb4, hbc⟩
   exact ⟨hb4, hbc.trans (Prod.ext hpx hpy)⟩
 
-theorem encode_public_spec (h : Runs) (k : mid.p384.PrivateKey) (algorithm : high.agreement.Algorithm)
+theorem encode_public_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (algorithm : high.agreement.Algorithm)
     (x y : Nat) (hk : wordsNat k.scalar.val < n384) (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y))
     (hc : p384OnCurve (some (x, y))) :
     high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_public k algorithm ⦃ pk =>
@@ -852,7 +1004,7 @@ theorem encode_public_spec (h : Runs) (k : mid.p384.PrivateKey) (algorithm : hig
         b.length = 97 ∧ b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ ⦄ := by
   unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_public high.agreement.PublicKey.from_encoding
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref low.generic.zeroise.ZeroableRef.new
-  step with public_key_uncompressed_spec h k x y hk hq hc as ⟨a, ha4, hac⟩
+  step with public_key_uncompressed_spec h hvg k x y hk hq hc as ⟨a, ha4, hac⟩
   step as ⟨sl, hsl⟩
   subst hsl
   have hlen : a.to_slice.len.val = 97 := by simp
@@ -880,18 +1032,24 @@ theorem public_key_of_coords (d x y : Nat) (hq : p384Pow p384G d = some (x, y))
   WP.spec_mono hpk fun b ⟨hl, h4, hxy⟩ => ⟨hl, h4, by rw [hq, hxy]⟩
 
 /-- The public key `encode_public` computes for a scalar in [1, n). -/
-theorem encode_public_key_spec (h : Runs) (k : mid.p384.PrivateKey) (algorithm : high.agreement.Algorithm)
+theorem encode_public_key_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (algorithm : high.agreement.Algorithm)
     (hk0 : 0 < wordsNat k.scalar.val) (hk : wordsNat k.scalar.val < n384) :
     high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_public k algorithm ⦃ pk =>
       high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
         p384PublicKey (wordsNat k.scalar.val) b.val ⦄ ⦄ := by
   obtain ⟨x, y, hq, hc⟩ := p384_g_mult _ hk0 hk
-  exact WP.spec_mono (encode_public_spec h k algorithm x y hk hq hc)
+  exact WP.spec_mono (encode_public_spec h hvg k algorithm x y hk hq hc)
     fun pk hpk => public_key_of_coords _ x y hq pk hpk
 
 /-- `p384Agree`'s fields, which the theorems below rewrite to, so `step` finds
 their specs. -/
 theorem p384Agree_random : high.agreement.p384Agree.random = mid.p384.PrivateKey.generate := rfl
+
+/-- The translated `Agree::random` calls `new_random`, which
+`Rind.X86_64.P384Dispatch` models as `generate`, so `p384Agree` replaces only that
+call: a change to the macro's `random` fails here. -/
+theorem p384Agree_translated_random :
+    high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.random = mid.p384.PrivateKey.new_random := rfl
 
 theorem p384Agree_load :
     high.agreement.p384Agree.load = high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.load := rfl
@@ -942,7 +1100,7 @@ theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.er
       simp only [Slice.length, hfrom]; simpa [Slice.length] using hout
     rcases r with _ | e
     · simp only
-      step with from_bytes_spec _ hl as ⟨p, hp⟩
+      step with from_bytes_spec _ as ⟨p, hp⟩
       rw [hfrom] at hp
       split_ifs at hp ⊢ with hr
       · obtain ⟨k, rfl, hk⟩ := hp
@@ -993,7 +1151,7 @@ theorem drawKeygen_err (draws : Nat → core.result.Result Unit getrandom.error.
       · exact ih (i + 1) hr
     · simpa using hr
 
-theorem load_scalar_spec (h : Runs) (algorithm : high.agreement.Algorithm) (b : Slice U8) :
+theorem load_scalar_spec (h : Runs) (hvg : RunsP384) (algorithm : high.agreement.Algorithm) (b : Slice U8) :
     high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.load algorithm (.Scalar b) ⦃ r =>
       if b.length = 48 then
         if 0 < beNat b.val ∧ beNat b.val < n384 then
@@ -1009,13 +1167,13 @@ theorem load_scalar_spec (h : Runs) (algorithm : high.agreement.Algorithm) (b : 
       apply UScalar.eq_of_val_eq
       simpa [Slice.len, Slice.length, mid.p384.Scalar.BYTES] using hl
     simp only [hlen, ↓reduceIte, hl]
-    step with from_bytes_spec b hl as ⟨r, hr⟩
+    step with from_bytes_spec b as ⟨r, hr⟩
     split_ifs at hr ⊢ with hrange
     · obtain ⟨k, rfl, hk⟩ := hr
       step with core.result.Result.Insts.CoreOpsTry.branch_Ok.spec as ⟨cf, hcf⟩
       subst hcf
       simp only
-      step with encode_public_key_spec h k algorithm (hk ▸ hrange.1) (hk ▸ hrange.2) as ⟨pk, hpk⟩
+      step with encode_public_key_spec h hvg k algorithm (hk ▸ hrange.1) (hk ▸ hrange.2) as ⟨pk, hpk⟩
       exact ⟨k, pk, rfl, hk, hk ▸ hpk⟩
     · subst hr
       simp [core.result.Result.Insts.CoreOpsTry.branch,
@@ -1035,7 +1193,7 @@ open P384
 system source whose bytes, read big-endian, are in [1, n), and key generation
 is refused if a draw fails before one is, or none is. The draws themselves are
 outside the functional spec. -/
-theorem p384_generate (h : Runs) (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem p384_generate (h : Runs) (hvg : RunsP384) (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
     (hdraw : ∀ i, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok (draws i))
     (hlen : ∀ i, (draws i).2.length = 48) :
     high.agreement.PrivateKey.generate high.agreement.ECDH_P384 ⦃ key => p384Keygen draws 0 64 key ⦄ := by
@@ -1048,7 +1206,7 @@ theorem p384_generate (h : Runs) (draws : Nat → core.result.Result Unit getran
   rcases r with k | e
   · obtain ⟨hk0, hk, hkey⟩ := drawKeygen_ok draws 64 0 k hr
     simp only [p384Agree_encode_public]
-    step with encode_public_key_spec h k _ hk0 hk as ⟨pk, hpk⟩
+    step with encode_public_key_spec h hvg k _ hk0 hk as ⟨pk, hpk⟩
     step with private_key_spec k pk hpk as ⟨key, hkey'⟩
     exact hkey key hkey'
   · simp only [WP.spec_ok]
@@ -1057,7 +1215,7 @@ theorem p384_generate (h : Runs) (draws : Nat → core.result.Result Unit getran
 /-- A P-384 key loaded from its scalar is refused unless it is 48 bytes and,
 read big-endian, in [1, n), and otherwise is that scalar, as
 `p384_generate`'s is a draw's. -/
-theorem p384_from_scalar (h : Runs) (b : Slice U8) :
+theorem p384_from_scalar (h : Runs) (hvg : RunsP384) (b : Slice U8) :
     high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P384 b ⦃ key =>
       if b.length = 48 then
         if 0 < beNat b.val ∧ beNat b.val < n384 then
@@ -1067,7 +1225,7 @@ theorem p384_from_scalar (h : Runs) (b : Slice U8) :
   unfold high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P384 high.agreement.Algorithm.load
     high.agreement.Keyed.load
   simp only [p384Agree_load]
-  step with load_scalar_spec h _ b as ⟨r, hr⟩
+  step with load_scalar_spec h hvg _ b as ⟨r, hr⟩
   split_ifs at hr ⊢
   · obtain ⟨k, pk, rfl, hk, hpk⟩ := hr
     simp only

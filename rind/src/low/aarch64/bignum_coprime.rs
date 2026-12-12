@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -194,7 +199,6 @@ macro_rules! tt {
     };
 }
 
-// Transliterated from s2n-bignum's arm/generic/bignum_coprime.S.
 /// Test bignums for coprimality, gcd(x,y) = 1
 ///
 /// Inputs x[m], y[n]; output function return; temporary buffer t[>=2*max(m,n)]
@@ -206,10 +210,26 @@ macro_rules! tt {
 /// Here bignum x is m digits long, y is n digits long and the temporary
 /// buffer t needs to be 2 * max(m,n) digits long. The return value is
 /// 1 if coprime(x,y) and 0 otherwise.
-#[inline(never)]
-pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> bool {
-    let ret: u64;
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "a u64 slice is at most isize::MAX / 8 words long, so sums and small multiples of lengths fit in usize"
+)]
+pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> u64 {
     assert!(t.len() >= 2 * core::cmp::max(x.len(), y.len()));
+    // SAFETY: the arguments passed the assertions `bignum_coprime_unchecked` needs.
+    unsafe { bignum_coprime_unchecked(x, y, t) }
+}
+
+// Transliterated from s2n-bignum's arm/generic/bignum_coprime.S.
+/// `bignum_coprime` without its assertions: the `asm!` block alone, which
+/// `admin/prove` leaves opaque while it translates the checks.
+///
+/// # Safety
+///
+/// The arguments pass `bignum_coprime`'s assertions.
+#[inline(never)]
+unsafe fn bignum_coprime_unchecked(x: &[u64], y: &[u64], t: &mut [u64]) -> u64 {
+    let ret: u64;
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -596,12 +616,15 @@ pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> bool {
         out("x9") _,
             )
     };
-    ret > 0
+    ret
 }
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
-    crate::low::abi::call!(bignum_coprime, &[3; 4], &[5; 4], &mut [0; 8]);
+    // SAFETY: the arguments pass `bignum_coprime`'s assertions.
+    unsafe {
+        crate::low::abi::call!(unsafe bignum_coprime_unchecked, &[3; 4], &[5; 4], &mut [0; 8]);
+    }
 }

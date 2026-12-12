@@ -1,4 +1,6 @@
-import Rind.X86_64.AesGcmAead
+module
+public import Rind.X86_64.AesGcmApi
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 /-!
@@ -6,7 +8,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 `AesGcm::encrypt_any` and `decrypt_any`, which `aead::gcm::Key` seals with
 for an IV other than 96 bits, and opens with for such an IV or a tag shorter
-than 16 bytes, on either tier
+than 16 bytes, on every tier
 `AesGcmAead` covers: the counter block is `compute_iv_BE`'s, the GHASH of the
 IV's padded blocks and its bit length unless the IV is 96 bits, the rest is
 `tagged_from`, and a tag of `t` bytes is the first `t` of Vale's, as SP
@@ -18,69 +20,7 @@ local notation "P" => Polynomial (ZMod 2)
 
 namespace rind.x86_64
 
-/-! ## The spec -/
-
-/-- AES-GCM's tag over the ciphertext `cipher`, as `gcm_encrypt_LE_def` and
-`gcm_decrypt_LE_def` compute it. -/
-noncomputable def gcmTag (alg : Algorithm) (key iv cipher auth : List (BitVec 8)) : List (BitVec 8) :=
-  let keyLE := seqNat8ToSeqNat32LE key
-  let hLE := aesEncrypt alg keyLE (mkfour 0 0 0 0)
-  gctrEncrypt (computeIvBE hLE iv) (leQuad32ToBytes (gcmHash hLE auth cipher)) alg keyLE
-
-/-- SP 800-38D's authenticated decryption under a tag of `tag.length` bytes,
-at most 16: `gcm_decrypt_LE`'s plaintext, and whether `tag` is the first
-bytes of the tag, `MSB_t` of it. -/
-noncomputable def gcmDecryptTrunc (alg : Algorithm) (key iv cipher auth tag : List (BitVec 8)) :
-    List (BitVec 8) × Bool :=
-  ((gcmDecrypt alg key iv cipher auth tag).1, (gcmTag alg key iv cipher auth).take tag.length == tag)
-
-theorem gcmEncrypt_tag (alg : Algorithm) (key iv plain auth : List (BitVec 8)) :
-    (gcmEncrypt alg key iv plain auth).2 = gcmTag alg key iv (gcmEncrypt alg key iv plain auth).1 auth := rfl
-
-theorem length_gcmTag (alg : Algorithm) (key iv cipher auth : List (BitVec 8)) :
-    (gcmTag alg key iv cipher auth).length = 16 := by
-  rw [gcmTag, length_gctrEncrypt]; simp [leQuad32ToBytes]
-
-/-- A tag of 16 bytes is checked whole, as `gcm_decrypt_LE` does. -/
-theorem gcmDecryptTrunc_full (alg : Algorithm) (key iv cipher auth tag : List (BitVec 8))
-    (h : tag.length = 16) :
-    gcmDecryptTrunc alg key iv cipher auth tag = gcmDecrypt alg key iv cipher auth tag := by
-  rw [gcmDecryptTrunc, h, List.take_of_length_le (by rw [length_gcmTag])]
-  rfl
-
-/-- An IV other than 96 bits hashes as `gcm_hash` does with no AAD. -/
-theorem computeIvBE_other (hLE : Quad32) (iv : List (BitVec 8)) (h : iv.length ≠ 12) :
-    computeIvBE hLE iv = reverseBytesQuad32 (gcmHash hLE [] iv) := by
-  have hz : insertNat64 (mkfour 0 0 0 0) (8 * ([] : List (BitVec 8)).length) 1 = mkfour 0 0 0 0 := by decide
-  rw [computeIvBE, ite_eq_right (by omega), gcmHash, hz]
-  simp [padTo128Bits, leBytesToSeqQuad32, seqNat8ToSeqNat32LE, seqToSeqFourLE]
-
-/-! ## Slices -/
-
-/-- `try_into` of a slice of length `N` to an array holds the slice's bytes. -/
-theorem try_from_len (N : Usize) (s : Slice U8) (h : s.length = N.val) :
-    ∃ a : Std.Array U8 N, core.array.TryFromSharedArraySlice.try_from N s = ok (.Ok a) ∧
-      a.val = s.val := by
-  have hs : s.len = N := by scalar_tac
-  unfold core.array.TryFromSharedArraySlice.try_from
-  rw [dite_eq_left hs]
-  refine ⟨_, rfl, ?_⟩
-  simp [Std.Array.from_val]
-
-/-- `try_into` of a slice of another length fails. -/
-theorem try_from_ne (N : Usize) (s : Slice U8) (h : s.length ≠ N.val) :
-    core.array.TryFromSharedArraySlice.try_from N s = ok (.Err ()) := by
-  have hs : ¬ s.len = N := by intro he; apply h; rw [← he]; scalar_tac
-  unfold core.array.TryFromSharedArraySlice.try_from
-  rw [dite_eq_right hs]
-
 /-! ## The refusals -/
-
-theorem usize_lt (n : Usize) : n.val < 2 ^ 64 := by
-  have := n.hmax
-  rcases System.Platform.numBits_eq with h | h
-  · simp_all [UScalarTy.Usize_numBits_eq]; omega
-  · simp_all [UScalarTy.Usize_numBits_eq]
 
 /-- `check_gcm_iv` refuses an empty IV or one of 2^61 bytes or more. -/
 theorem check_gcm_iv_spec (iv : Slice U8) :
@@ -97,52 +37,13 @@ theorem check_gcm_iv_spec (iv : Slice U8) :
   · rw [ite_eq_left (Or.inr (by scalar_tac))]
   · rw [ite_eq_right (by simp_all)]
 
-/-- From block 2, past the tag's, the 32-bit block counter covers 2^36 - 32
-bytes. -/
-theorem gcm_check_counter_spec (len : Usize) :
-    mid.aes.check_counter 2#u32 len ⦃ r =>
-      r = if len.val ≤ 2 ^ 36 - 32 then .Ok () else .Err .WrongLength ⦄ := by
-  unfold mid.aes.check_counter core.num.Usize.div_ceil
-  simp only [lift, bind_ok, show ¬ (16#usize : Usize).val = 0 by decide, ↓reduceDIte]
-  have h1 : (core.convert.num.FromU64U32.from 2#u32 : U64).val = 2 := rfl
-  have hb := usize_lt len
-  have hm : (len.val + 16 - 1) / 16 % 2 ^ UScalarTy.U64.numBits = (len.val + 15) / 16 := by
-    rw [UScalarTy.U64_numBits_eq]; apply Nat.mod_eq_of_lt; omega
-  step*
-  all_goals simp only [h1, UScalar.cast_val_eq, UScalar.ofNatCore_val_eq] at *
-  all_goals simp only [hm] at *
-  all_goals first
-    | scalar_tac
-    | (have h4 : i4.val = 2 ^ 32 := by rw [i4_post]; simp [Nat.shiftLeft_eq, U64.size, U64.numBits]
-       first
-        | (rw [ite_eq_right (by intro; scalar_tac)])
-        | (rw [ite_eq_left (by scalar_tac)]))
-
-/-- `check_gcm_lengths` refuses AAD of 2^61 bytes or more, and messages past
-2^36 - 32 bytes. -/
-theorem check_gcm_lengths_eq (aad msg : Usize) :
-    mid.aes.check_gcm_lengths aad msg ⦃ r =>
-      r = if 2 ^ 61 ≤ aad.val ∨ 2 ^ 36 - 32 < msg.val then .Err .WrongLength else .Ok () ⦄ := by
-  have hb := usize_lt aad
-  unfold mid.aes.check_gcm_lengths
-  step*
-  all_goals
-    have hc : i.val = aad.val := by
-      rw [i_post, UScalar.cast_val_eq, UScalarTy.U64_numBits_eq, Nat.mod_eq_of_lt hb]
-    have h2 : i1.val = 2 ^ 61 := by rw [i1_post]; simp [Nat.shiftLeft_eq, U64.size, U64.numBits]
-  · rw [ite_eq_left (Or.inl (by scalar_tac))]
-  · apply WP.spec_mono (gcm_check_counter_spec msg)
-    rintro r rfl
-    by_cases hm : msg.val ≤ 2 ^ 36 - 32
-    · rw [ite_eq_left hm, ite_eq_right (by scalar_tac)]
-    · rw [ite_eq_right hm, ite_eq_left (Or.inr (by omega))]
-
 /-! ## The counter block -/
 
-/-- `initial_counter` on a table that hashes by PCLMULQDQ is `compute_iv_BE`'s
-counter block, as `by8` loads it. -/
+/-- `initial_counter` on a table that hashes as GHASH, and whose lengths block
+PCLMULQDQ hashes, is `compute_iv_BE`'s counter block, as `by8` loads it. -/
 theorem initial_counter_spec (hLE : Quad32) (table : low.x86_64.ghash.GhashTable)
-    (t : low.x86_64.ghash.ClmulTable) (hg : ClmulOf table t) (ht : TableFor (polyLE hLE) t)
+    (t : low.x86_64.ghash.Clmul) (hg : ClmulOf table t ∨ ∃ a, table = .Avx512 a ∧ a.vaes.lowPowers = t)
+    (hgh : GhashOf (polyLE hLE) table) (ht : TableFor (polyLE hLE) t)
     (iv : Slice U8) (hiv : iv.length < 2 ^ 61) :
     low.x86_64.aes_gcm.initial_counter table iv ⦃ y0 =>
       loadBytes y0.val = reverseBytesQuad32 (computeIvBE hLE (bvs iv.val)) ⦄ := by
@@ -153,10 +54,10 @@ theorem initial_counter_spec (hLE : Quad32) (table : low.x86_64.ghash.GhashTable
     simp only [ha, bind_ok, hcb, WP.spec_ok]
     rw [hy, hav]
   · rw [try_from_ne 12#usize iv h12, bind_ok]
-    obtain ⟨y, hy, hyp⟩ := clmul_add_spec (polyLE hLE) (small_toPoly _) t ht iv.val 0
+    obtain ⟨y, hy, hyp⟩ := hgh 0 iv.val
     simp only [low.x86_64.ghash.Ghash.new, low.x86_64.ghash.zero, core.core_arch.x86.sse2._mm_setzero_si128,
-      bind_ok, low.x86_64.ghash.Ghash.add, addBytes_clmul ⟨table, 0⟩ t hg, hy]
-    apply WP.spec_bind (add_lengths_spec ⟨table, y⟩ t (polyLE hLE) (small_toPoly _) ht (.inl hg) 0#usize iv.len
+      bind_ok, low.x86_64.ghash.Ghash.add, hy]
+    apply WP.spec_bind (add_lengths_spec ⟨table, y⟩ t (polyLE hLE) (small_toPoly _) ht hg 0#usize iv.len
       (by rw [Slice.len_val]; exact hiv))
     rintro g' ⟨-, hg'⟩
     simp only [low.x86_64.ghash.Ghash.tag, byte_reverse_eq, core.core_arch.x86.sse2._mm_xor_si128, load_zero,
@@ -172,6 +73,27 @@ theorem initial_counter_spec (hLE : Quad32) (table : low.x86_64.ghash.GhashTable
     exact this
 
 /-! ## `encrypt_any` and `decrypt_any` -/
+
+/-- On every tier, `tagged_from` ciphers the message from the counter after
+`j0` and computes the tag from `j0`, for either direction, and the table
+hashes as GHASH under the key; its PCLMULQDQ powers are what
+`initial_counter` takes. -/
+theorem GcmReady.tagged {alg : Algorithm} {kw : List (BitVec 32)} {g : mid.aes_gcm.AesGcm}
+    (hg : GcmReady alg kw g) :
+    ∃ hk t, g.key = .Hw hk ∧ HwKeyIs alg kw hk ∧ TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t ∧
+      (ClmulOf g.gh t ∨ ∃ a, g.gh = .Avx512 a ∧ a.vaes.lowPowers = t) ∧
+      GhashOf (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) g.gh ∧
+      ∀ (ENC : Bool) (j0 : Quad32) (y0 : Std.Array U8 16#usize), loadBytes y0.val = reverseBytesQuad32 j0 →
+        ∀ aad inout : Slice U8, inout.length < 2 ^ 61 →
+        low.x86_64.aes_gcm.tagged_from ENC (.Hw hk) g.gh y0 aad inout ⦃ r =>
+          r.2.length = inout.length ∧
+          bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
+          bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0))
+            (bvs aad.val) (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
+  rcases hg with ⟨hk, t, hkey, hhk, hgt, ht, -⟩ | hg
+  · exact ⟨hk, t, hkey, hhk, ht, .inl hgt.clmulOf, hgt.clmulOf.ghashOf (small_toPoly _) ht,
+      fun ENC j0 y0 hy aad inout hin => tagged_from_spec ENC hk alg kw hhk t ht _ hgt j0 y0 hy aad inout hin⟩
+  · exact hg.tagged
 
 /-- A slice of `tag` up to `n`, at most 16, is its first `n` bytes. -/
 theorem index_tag (tag : Std.Array U8 16#usize) (n : Usize) (hn : n.val ≤ 16) :
@@ -200,9 +122,10 @@ theorem aes_gcm_encrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
         r.1 = .Ok () ∧ r.2.1.length = inout.length ∧ r.2.2.length = tag_out.length ∧
           bvs r.2.1.val = out.1 ∧ bvs r.2.2.val = out.2.take tag_out.length ⦄ := by
   obtain ⟨e, he⟩ := he
-  obtain ⟨hk, t, hkey, hhk, hgt, ht, -⟩ := hg
+  obtain ⟨hk, t, hkey, hhk, ht, hcl, hgh, htag⟩ := hg.tagged
+  clear hg
   obtain ⟨key, gh⟩ := g
-  simp only at hkey hgt
+  simp only at hkey hcl hgh htag
   subst hkey
   unfold mid.aes_gcm.AesGcm.encrypt_any
   rw [he, bind_ok]
@@ -224,9 +147,9 @@ theorem aes_gcm_encrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     exact (WP.spec_ok _).2 (by simp_all)
   simp only [hl, ite_false, bind_ok]
   have hiv' : iv.length < 2 ^ 61 := by omega
-  apply WP.spec_bind (initial_counter_spec (aesEncrypt alg kw (mkfour 0 0 0 0)) gh t hgt.clmulOf ht iv hiv')
+  apply WP.spec_bind (initial_counter_spec (aesEncrypt alg kw (mkfour 0 0 0 0)) gh t hcl hgh ht iv hiv')
   intro y0 hy
-  apply WP.spec_bind (tagged_from_spec true hk alg kw hhk t ht gh hgt _ y0 hy aad inout (by omega))
+  apply WP.spec_bind (htag true _ y0 hy aad inout (by omega))
   rintro ⟨tag, out⟩ ⟨hlen, hout, htag⟩
   simp only [ite_true] at htag
   apply WP.spec_bind (index_tag tag tag_out.len (by rw [Slice.len_val]; exact htl))
@@ -258,9 +181,10 @@ theorem aes_gcm_decrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
         if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
   obtain ⟨e, he⟩ := he
-  obtain ⟨hk, t, hkey, hhk, hgt, ht, -⟩ := hg
+  obtain ⟨hk, t, hkey, hhk, ht, hcl, hgh, htag⟩ := hg.tagged
+  clear hg
   obtain ⟨key, gh⟩ := g
-  simp only at hkey hgt
+  simp only at hkey hcl hgh htag
   subst hkey
   unfold mid.aes_gcm.AesGcm.decrypt_any
   rw [he, bind_ok]
@@ -282,9 +206,9 @@ theorem aes_gcm_decrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     exact (WP.spec_ok _).2 (by simp_all)
   simp only [hl, ite_false, bind_ok]
   have hiv' : iv.length < 2 ^ 61 := by omega
-  apply WP.spec_bind (initial_counter_spec (aesEncrypt alg kw (mkfour 0 0 0 0)) gh t hgt.clmulOf ht iv hiv')
+  apply WP.spec_bind (initial_counter_spec (aesEncrypt alg kw (mkfour 0 0 0 0)) gh t hcl hgh ht iv hiv')
   intro y0 hy
-  apply WP.spec_bind (tagged_from_spec false hk alg kw hhk t ht gh hgt _ y0 hy aad inout (by omega))
+  apply WP.spec_bind (htag false _ y0 hy aad inout (by omega))
   rintro ⟨want, out⟩ ⟨hlen, hout, htag⟩
   simp only [Bool.false_eq_true, ite_false] at htag
   apply WP.spec_bind (index_tag want tag.len (by rw [Slice.len_val]; exact htl))

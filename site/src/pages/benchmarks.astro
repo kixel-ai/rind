@@ -15,6 +15,7 @@ import {
 	placeCpu,
 	libraries,
 	libraryName,
+	proofNote,
 	questUrl,
 	report,
 	reportUrl,
@@ -63,7 +64,7 @@ const list = new Intl.ListFormat("en");
 
 	<main>
 		<section class="bench" id="times" aria-label="Times">
-			<Picker client:load groups={groups.map((g) => ({ label: g.label, cpus: g.cpus.map(({ id, label, detail }) => ({ id, label, detail })) }))} libraries={libraries.map((l) => ({ id: l.id, name: l.name }))} />
+			<Picker client:load groups={groups.map((g) => ({ label: g.label, cpus: g.cpus.map(({ id, label, detail, aliases }) => ({ id, label, detail, aliases })) }))} libraries={libraries.map((l) => ({ id: l.id, name: l.name }))} />
 
 			<ul class="legend" aria-label="Time over the fastest library's">
 				{report.bins.map((b, i) => <li><i class={`b${i}`} />{b.label}</li>)}
@@ -213,13 +214,13 @@ const list = new Intl.ListFormat("en");
 		<section>
 			<h2 id="verified-code">Verified code</h2>
 			<p>
-				A ✓ means a published, machine-checked proof shows that all the code computing the operation, as that
-				library runs it on that host, gives the specified result for every input. <a href={`${reportUrl}#verified-code`}>BENCHMARKS.md</a> says what that leaves out.
+				{report.rule} <a href={`${reportUrl}#verified-code`}>BENCHMARKS.md</a> holds the same table.
 			</p>
 			<div class="scroll">
 				<table class="plain">
 					<thead>
 						<tr>
+							<th>Mark</th>
 							<th>Library</th>
 							<th>Operations</th>
 							<th>Platform</th>
@@ -230,10 +231,15 @@ const list = new Intl.ListFormat("en");
 						{
 							report.verified.map((v, i) => (
 								<tr id={`proof-${i + 1}`}>
+									<td>
+										<span role="img" aria-label={report.marks[v.status].meaning} title={report.marks[v.status].meaning}>
+											{report.marks[v.status].glyph}
+										</span>
+									</td>
 									<td>{libraryName(v.library)}</td>
 									<td>{v.operations.map((o, j) => <>{j > 0 && ", "}<code>{o}</code></>)}</td>
 									<td>{v.platform}</td>
-									<td><a href={v.link}>{v.proof}</a></td>
+									<td><a href={v.link}>{v.proof}</a>.{proofNote(v)}</td>
 								</tr>
 							))
 						}
@@ -245,8 +251,7 @@ const list = new Intl.ListFormat("en");
 		<section>
 			<h2>How these are measured</h2>
 			<p>
-				Times are criterion's estimates. Each host builds with the pinned toolchain in the Nix dev shell and runs the
-				benchmarks only when idle; the weekly <code>bench</code> workflow times the CPU tiers on GitHub's runners.
+				Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host times the benchmarks only when idle; a host that CI runners and agent sessions share times them on two whole cores kept free of that work for the run. The weekly <code>bench</code> workflow times the CPU tiers on GitHub's runners.
 				<a href={reportUrl}>BENCHMARKS.md</a> is the full report, with the method, and this page is drawn from the same
 				data in the same commit.
 			</p>
@@ -327,6 +332,8 @@ const list = new Intl.ListFormat("en");
 		color: var(--accent);
 		text-decoration: underline;
 		cursor: pointer;
+		/* One line, so a place is one box to click. */
+		white-space: nowrap;
 	}
 	tr:target {
 		background: var(--surface);

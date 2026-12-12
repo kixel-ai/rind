@@ -15,6 +15,8 @@ const CIPHERSUITES: [Ciphersuite; 3] = [
 ];
 
 /// OpenMLS's cryptography and randomness on rind.
+///
+/// `Clone` needs the `test-utils` feature, as upstream's does.
 #[derive(Debug, Default)]
 #[cfg_attr(feature = "test-utils", derive(Clone))]
 pub struct RustCrypto {
@@ -64,7 +66,7 @@ impl OpenMlsCrypto for RustCrypto {
         okm_len: usize,
     ) -> Result<SecretVLBytes, CryptoError> {
         let hash_len = hash_type.size();
-        if prk.len() < hash_len || okm_len > 255 * hash_len {
+        if prk.len() < hash_len || hash_len.checked_mul(255).is_none_or(|max| okm_len > max) {
             return Err(CryptoError::HkdfOutputLengthInvalid);
         }
         let mut okm = vec![0; okm_len];
@@ -150,22 +152,12 @@ impl OpenMlsCrypto for RustCrypto {
             }
             _ => {
                 let (algorithm, _) = ecdsa(alg)?;
-                // openmls_rust_crypto takes a compressed point too, which rind
-                // decompresses only inside a `SubjectPublicKeyInfo`:
-                // SEQUENCE { SEQUENCE { id-ecPublicKey, curve }, BIT STRING point }.
-                if pk.len() > MAX_POINT_LEN {
+                // RustCrypto, and so openmls_rust_crypto, takes no hybrid
+                // point (`0x06`/`0x07`), which rind reads.
+                if matches!(pk.first(), Some(0x06 | 0x07)) {
                     return Err(CryptoError::CryptoLibraryError);
                 }
-                let id_len = EC_PUBLIC_KEY.len() + algorithm.curve.len();
-                let spki = [
-                    &[0x30, (5 + id_len + pk.len()) as u8, 0x30, id_len as u8],
-                    &EC_PUBLIC_KEY[..],
-                    algorithm.curve,
-                    &[0x03, 1 + pk.len() as u8, 0x00],
-                    pk,
-                ]
-                .concat();
-                ecdsa::PublicKey::from_spki(algorithm.verification, &spki)
+                ecdsa::PublicKey::new(algorithm.verification, pk)
                     .map(|key| key.verify(data, signature))
             }
         };
@@ -174,6 +166,11 @@ impl OpenMlsCrypto for RustCrypto {
             .map_err(|_| CryptoError::InvalidSignature)
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        reason = "`ecdsa` gives a scalar_len of at most MAX_SCALAR_LEN, so the SEC1 encoding fits sec1 and its lengths fit in a byte, and key.len() == scalar_len was checked"
+    )]
     fn sign(&self, alg: SignatureScheme, data: &[u8], key: &[u8]) -> Result<Vec<u8>, CryptoError> {
         if alg == SignatureScheme::ED25519 {
             let key =
@@ -239,8 +236,11 @@ impl OpenMlsCrypto for RustCrypto {
     ) -> Result<Vec<u8>, CryptoError> {
         let (kem, suite) = hpke_suite(&config)?;
         let suite = suite.ok_or(CryptoError::UnsupportedAeadAlgorithm)?;
+        if hybrid_enc(&config, input.kem_output.as_slice()) {
+            return Err(CryptoError::HpkeDecryptionError);
+        }
         let open = || {
-            let sk_r = hpke::PrivateKey::from_scalar(kem, sk_r)?;
+            let sk_r = hpke::PrivateKey::from_bytes(kem, sk_r)?;
             let mut recipient =
                 hpke::Recipient::new(suite, &sk_r, input.kem_output.as_slice(), info)?;
             let mut plaintext = input.ciphertext.as_slice().to_vec();
@@ -285,8 +285,11 @@ impl OpenMlsCrypto for RustCrypto {
         exporter_length: usize,
     ) -> Result<ExporterSecret, CryptoError> {
         let (kem, suite) = hpke_suite(&config)?;
-        let sk_r = hpke::PrivateKey::from_scalar(kem, sk_r)
-            .map_err(|_| CryptoError::ReceiverSetupError)?;
+        if hybrid_enc(&config, enc) {
+            return Err(CryptoError::ReceiverSetupError);
+        }
+        let sk_r =
+            hpke::PrivateKey::from_bytes(kem, sk_r).map_err(|_| CryptoError::ReceiverSetupError)?;
         let mut secret = exporter_buffer(&config, exporter_length)?;
         match suite {
             Some(suite) => hpke::Recipient::new(suite, &sk_r, enc, info)
@@ -310,7 +313,7 @@ impl OpenMlsCrypto for RustCrypto {
         let key =
             hpke::PrivateKey::derive(kem, ikm).map_err(|_| CryptoError::CryptoLibraryError)?;
         Ok(HpkeKeyPair {
-            private: key.to_scalar().as_ref().into(),
+            private: key.to_bytes().as_ref().into(),
             public: key.public_key().as_ref().to_vec(),
         })
     }
@@ -356,34 +359,24 @@ impl std::error::Error for RandError {}
 /// The longest ECDSA scalar, P-384's.
 const MAX_SCALAR_LEN: usize = 48;
 
-/// The longest ECDSA public key, P-384's uncompressed point.
-const MAX_POINT_LEN: usize = 1 + 2 * MAX_SCALAR_LEN;
-
-/// The DER of `id-ecPublicKey`'s OID.
-const EC_PUBLIC_KEY: [u8; 9] = [0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
-
 struct Ecdsa {
     signing: &'static ecdsa::SigningAlgorithm,
     verification: &'static ecdsa::VerificationAlgorithm,
-    /// The DER of the curve's OID.
-    curve: &'static [u8],
 }
 
 /// Returns the ECDSA algorithms for `alg`, with DER signatures as MLS
 /// carries them, and its scalar's length. P-521, like openmls_rust_crypto,
 /// is unsupported.
 fn ecdsa(alg: SignatureScheme) -> Result<(Ecdsa, usize), CryptoError> {
-    let (signing, verification, curve, scalar_len): (_, _, &[u8], _) = match alg {
+    let (signing, verification, scalar_len) = match alg {
         SignatureScheme::ECDSA_SECP256R1_SHA256 => (
             &ecdsa::sign::P256_SHA256_ASN1,
             &ecdsa::verify::P256_SHA256_ASN1,
-            &[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07],
             32,
         ),
         SignatureScheme::ECDSA_SECP384R1_SHA384 => (
             &ecdsa::sign::P384_SHA384_ASN1,
             &ecdsa::verify::P384_SHA384_ASN1,
-            &[0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x22],
             48,
         ),
         _ => return Err(CryptoError::UnsupportedSignatureScheme),
@@ -392,7 +385,6 @@ fn ecdsa(alg: SignatureScheme) -> Result<(Ecdsa, usize), CryptoError> {
         Ecdsa {
             signing,
             verification,
-            curve,
         },
         scalar_len,
     ))
@@ -434,12 +426,12 @@ fn aead_key(
 /// Returns a buffer for an export of `len` bytes, refusing one longer than
 /// RFC 9180 allows, 255 of the KDF's hash outputs, before allocating it.
 fn exporter_buffer(config: &HpkeConfig, len: usize) -> Result<Vec<u8>, CryptoError> {
-    let hash_len = match config.1 {
-        HpkeKdfType::HkdfSha256 => 32,
-        HpkeKdfType::HkdfSha384 => 48,
-        HpkeKdfType::HkdfSha512 => 64,
+    let max_len = match config.1 {
+        HpkeKdfType::HkdfSha256 => 255 * 32,
+        HpkeKdfType::HkdfSha384 => 255 * 48,
+        HpkeKdfType::HkdfSha512 => 255 * 64,
     };
-    if len > 255 * hash_len {
+    if len > max_len {
         return Err(CryptoError::ExporterError);
     }
     Ok(vec![0; len])
@@ -451,6 +443,13 @@ fn hpke_kdf(kdf: HpkeKdfType) -> &'static hpke::Kdf {
         HpkeKdfType::HkdfSha384 => &hpke::HKDF_SHA384,
         HpkeKdfType::HkdfSha512 => &hpke::HKDF_SHA512,
     }
+}
+
+/// Whether `enc` is an X9.62 hybrid point (`0x06`/`0x07`) on a NIST KEM.
+/// rind's HPKE takes one as aws-lc-rs does, but RustCrypto, which
+/// openmls_rust_crypto uses, refuses it; X25519's `enc` has no tag byte.
+fn hybrid_enc(config: &HpkeConfig, enc: &[u8]) -> bool {
+    config.0 != HpkeKemType::DhKem25519 && matches!(enc.first(), Some(0x06 | 0x07))
 }
 
 /// Returns `config`'s KEM, and its suite unless its AEAD is export-only.

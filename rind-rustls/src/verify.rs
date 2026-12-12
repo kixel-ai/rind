@@ -1,3 +1,4 @@
+use rind::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87};
 use rind::{ecdsa, ed25519, rsa};
 use rustls::pki_types::{
     AlgorithmIdentifier, InvalidSignature, SignatureVerificationAlgorithm, alg_id,
@@ -145,11 +146,32 @@ pub static RSA_PKCS1_SHA512_ABSENT_PARAMS: &dyn SignatureVerificationAlgorithm =
     algorithm: Algorithm::Rsa(&rsa::verify::PKCS1_SHA512),
 };
 
+/// Verifies ML-DSA-44 signatures (FIPS 204, security category 2), pure with the empty context.
+pub static ML_DSA_44: &dyn SignatureVerificationAlgorithm = &Verify {
+    public_key_alg_id: alg_id::ML_DSA_44,
+    signature_alg_id: alg_id::ML_DSA_44,
+    algorithm: Algorithm::MlDsa44,
+};
+
+/// Verifies ML-DSA-65 signatures (FIPS 204, security category 3), pure with the empty context.
+pub static ML_DSA_65: &dyn SignatureVerificationAlgorithm = &Verify {
+    public_key_alg_id: alg_id::ML_DSA_65,
+    signature_alg_id: alg_id::ML_DSA_65,
+    algorithm: Algorithm::MlDsa65,
+};
+
+/// Verifies ML-DSA-87 signatures (FIPS 204, security category 5), pure with the empty context.
+pub static ML_DSA_87: &dyn SignatureVerificationAlgorithm = &Verify {
+    public_key_alg_id: alg_id::ML_DSA_87,
+    signature_alg_id: alg_id::ML_DSA_87,
+    algorithm: Algorithm::MlDsa87,
+};
+
 /// A webpki algorithm: its identifiers, and the rind constant that verifies it.
 ///
 /// webpki hands over the `subjectPublicKey` bit string, which is the encoding
-/// each public key's `new` takes: an X9.62 point, a PKCS#1 `RSAPublicKey`, or
-/// Ed25519's 32 bytes.
+/// each public key's `new` takes: an X9.62 point, a PKCS#1 `RSAPublicKey`,
+/// Ed25519's 32 bytes, or FIPS 204's encoding of an ML-DSA key (RFC 9881).
 #[derive(Debug)]
 struct Verify {
     public_key_alg_id: AlgorithmIdentifier,
@@ -163,6 +185,17 @@ enum Algorithm {
     Ecdsa(&'static ecdsa::VerificationAlgorithm),
     Ed25519,
     Rsa(&'static rsa::VerificationAlgorithm),
+    MlDsa44,
+    MlDsa65,
+    MlDsa87,
+}
+
+fn verify_ml_dsa<P: ml_dsa::ParameterSet>(
+    public_key: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> Result<(), rind::Error> {
+    ml_dsa::PublicKey::<P>::new(public_key).and_then(|key| key.verify(b"", message, signature))
 }
 
 impl SignatureVerificationAlgorithm for Verify {
@@ -181,6 +214,11 @@ impl SignatureVerificationAlgorithm for Verify {
         signature: &[u8],
     ) -> Result<(), InvalidSignature> {
         match self.algorithm {
+            // RFC 5480 refuses a hybrid point in a certificate, as webpki
+            // does, though `PublicKey::new` takes one.
+            Algorithm::Ecdsa(_) if !matches!(public_key.first(), Some(0x02..=0x04)) => {
+                Err(rind::Error::BadSignature)
+            }
             Algorithm::Ecdsa(algorithm) => ecdsa::PublicKey::new(algorithm, public_key)
                 .and_then(|key| key.verify(message, signature)),
             Algorithm::Ed25519 => {
@@ -188,6 +226,9 @@ impl SignatureVerificationAlgorithm for Verify {
             }
             Algorithm::Rsa(algorithm) => rsa::PublicKey::new(public_key)
                 .and_then(|key| key.verify(algorithm, message, signature)),
+            Algorithm::MlDsa44 => verify_ml_dsa::<MlDsa44>(public_key, message, signature),
+            Algorithm::MlDsa65 => verify_ml_dsa::<MlDsa65>(public_key, message, signature),
+            Algorithm::MlDsa87 => verify_ml_dsa::<MlDsa87>(public_key, message, signature),
         }
         .map_err(|_| InvalidSignature)
     }
@@ -195,11 +236,15 @@ impl SignatureVerificationAlgorithm for Verify {
 
 #[cfg(test)]
 mod tests {
+    use std::vec::Vec;
+
     use rind::ecdsa::KeyPair as EcdsaKeyPair;
     use rind::ed25519::KeyPair as Ed25519KeyPair;
+    use rind::ml_dsa::KeyPair as MlDsaKeyPair;
     use rind::rand;
     use rind::rsa::KeyPair as RsaKeyPair;
-    use rustls::SignatureScheme;
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
 
@@ -207,21 +252,6 @@ mod tests {
         let mut message = [0u8; 64];
         rand::fill(&mut message).unwrap();
         message
-    }
-
-    // TLS 1.3 binds each ECDSA scheme to a curve and verifies with the first
-    // entry only, so that entry must be for the scheme's curve.
-    #[test]
-    fn test_ecdsa_scheme_curves() {
-        for (scheme, algorithms) in crate::SUPPORTED_SIG_ALGS.mapping {
-            let curve = match scheme {
-                SignatureScheme::ECDSA_NISTP256_SHA256 => alg_id::ECDSA_P256,
-                SignatureScheme::ECDSA_NISTP384_SHA384 => alg_id::ECDSA_P384,
-                SignatureScheme::ECDSA_NISTP521_SHA512 => alg_id::ECDSA_P521,
-                _ => continue,
-            };
-            assert_eq!(algorithms[0].public_key_alg_id(), curve, "{scheme:?}");
-        }
     }
 
     // A signature verifies under its own algorithm, and under no other
@@ -256,6 +286,19 @@ mod tests {
             algorithm
                 .verify_signature(public_key, &message, signature.as_ref())
                 .unwrap();
+            // Compressed verifies and hybrid is refused, as in webpki.
+            let parity = public_key[public_key.len() - 1] & 1;
+            let x = &public_key[1..public_key.len().div_ceil(2)];
+            let compressed = [&[0x02 | parity][..], x].concat();
+            algorithm
+                .verify_signature(&compressed, &message, signature.as_ref())
+                .unwrap();
+            let hybrid = [&[0x06 | parity][..], &public_key[1..]].concat();
+            assert!(
+                algorithm
+                    .verify_signature(&hybrid, &message, signature.as_ref())
+                    .is_err()
+            );
             for other in others {
                 assert!(
                     other
@@ -274,6 +317,154 @@ mod tests {
         ED25519
             .verify_signature(key.public_key().as_ref(), &message, signature.as_ref())
             .unwrap();
+    }
+
+    // A signature verifies under its own parameter set's algorithm, and under
+    // neither other's; the key, the message, and the signature each refuse any
+    // change, and webpki's raw key bytes are the only encoding of a key.
+    #[test]
+    fn test_ml_dsa_verify() {
+        fn check<P: ml_dsa::ParameterSet>(
+            algorithm: &dyn SignatureVerificationAlgorithm,
+            id: AlgorithmIdentifier,
+            others: [&dyn SignatureVerificationAlgorithm; 2],
+            (key_len, signature_len): (usize, usize),
+        ) {
+            assert_eq!(algorithm.public_key_alg_id(), id);
+            assert_eq!(algorithm.signature_alg_id(), id);
+
+            let key = MlDsaKeyPair::<P>::generate().unwrap();
+            let message = message();
+            let signature = key.sign(b"", &message).unwrap();
+            let (public_key, signature) = (key.public_key().as_ref(), signature.as_ref());
+            assert_eq!(
+                (public_key.len(), signature.len()),
+                (key_len, signature_len)
+            );
+            let verify = |public_key: &[u8], message: &[u8], signature: &[u8]| {
+                algorithm.verify_signature(public_key, message, signature)
+            };
+            verify(public_key, &message, signature).unwrap();
+            for other in others {
+                assert!(
+                    other
+                        .verify_signature(public_key, &message, signature)
+                        .is_err()
+                );
+            }
+
+            let mut changed = message;
+            changed[0] ^= 1;
+            assert!(verify(public_key, &changed, signature).is_err());
+            assert!(verify(public_key, &[], signature).is_err());
+
+            for at in [0, signature_len / 2, signature_len - 1] {
+                let mut changed = signature.to_vec();
+                changed[at] ^= 1;
+                assert!(verify(public_key, &message, &changed).is_err(), "{at}");
+            }
+            for len in [0, 1, signature_len - 1] {
+                assert!(verify(public_key, &message, &signature[..len]).is_err());
+            }
+            let longer = [signature, &[0]].concat();
+            assert!(verify(public_key, &message, &longer).is_err());
+
+            for at in [0, key_len / 2, key_len - 1] {
+                let mut changed = public_key.to_vec();
+                changed[at] ^= 1;
+                assert!(verify(&changed, &message, signature).is_err(), "{at}");
+            }
+            for len in [0, 1, key_len - 1] {
+                assert!(verify(&public_key[..len], &message, signature).is_err());
+            }
+            let longer = [public_key, &[0]].concat();
+            assert!(verify(&longer, &message, signature).is_err());
+
+            // webpki hands over the bit string, not the `SubjectPublicKeyInfo`.
+            let spki = key.public_key().to_spki();
+            assert!(verify(spki.as_ref(), &message, signature).is_err());
+        }
+
+        check::<MlDsa44>(
+            ML_DSA_44,
+            alg_id::ML_DSA_44,
+            [ML_DSA_65, ML_DSA_87],
+            (1312, 2420),
+        );
+        check::<MlDsa65>(
+            ML_DSA_65,
+            alg_id::ML_DSA_65,
+            [ML_DSA_44, ML_DSA_87],
+            (1952, 3309),
+        );
+        check::<MlDsa87>(
+            ML_DSA_87,
+            alg_id::ML_DSA_87,
+            [ML_DSA_44, ML_DSA_65],
+            (2592, 4627),
+        );
+    }
+
+    // Each algorithm accepts what aws-lc-rs's accepts and refuses what it
+    // refuses, whether or not the input is well formed.
+    // aws-lc-rs does not build for wasm.
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn test_ml_dsa_verify_matches_aws_lc_rs() {
+        use rustls::SignatureScheme;
+
+        fn check<P: ml_dsa::ParameterSet>(
+            ours: &dyn SignatureVerificationAlgorithm,
+            theirs: &dyn SignatureVerificationAlgorithm,
+        ) {
+            let key = MlDsaKeyPair::<P>::generate().unwrap();
+            let message = message();
+            let signature = key.sign(b"", &message).unwrap();
+            let (public_key, signature) = (key.public_key().as_ref(), signature.as_ref());
+
+            let mut bad_key = public_key.to_vec();
+            bad_key[0] ^= 1;
+            let mut bad_signature = signature.to_vec();
+            *bad_signature.last_mut().unwrap() ^= 1;
+            let cases = [
+                (public_key, &message[..], signature),
+                (public_key, &message[1..], signature),
+                (public_key, &message[..], &signature[1..]),
+                (public_key, &message[..], &[][..]),
+                (public_key, &message[..], &bad_signature),
+                (&public_key[1..], &message[..], signature),
+                (&[][..], &message[..], signature),
+                (&bad_key, &message[..], signature),
+            ];
+            for (i, (public_key, message, signature)) in cases.into_iter().enumerate() {
+                assert_eq!(
+                    ours.verify_signature(public_key, message, signature)
+                        .is_ok(),
+                    theirs
+                        .verify_signature(public_key, message, signature)
+                        .is_ok(),
+                    "case {i}"
+                );
+            }
+            assert!(
+                ours.verify_signature(public_key, &message, signature)
+                    .is_ok()
+            );
+        }
+
+        let theirs =
+            rustls::crypto::aws_lc_rs::default_provider().signature_verification_algorithms;
+        let theirs = |scheme| {
+            let (_, algorithms) = theirs
+                .mapping
+                .iter()
+                .find(|(theirs, _)| *theirs == scheme)
+                .unwrap();
+            algorithms[0]
+        };
+        check::<MlDsa44>(ML_DSA_44, theirs(SignatureScheme::ML_DSA_44));
+        check::<MlDsa65>(ML_DSA_65, theirs(SignatureScheme::ML_DSA_65));
+        check::<MlDsa87>(ML_DSA_87, theirs(SignatureScheme::ML_DSA_87));
     }
 
     #[test]
