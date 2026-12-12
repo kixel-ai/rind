@@ -1945,7 +1945,7 @@ and `from_pkcs8_der`, both of which x86_64's translation reaches, its
 `ml_dsa::decode_pkcs8` and `decode_spki` for RFC 9881 private and public keys.
 `Rind/Der/Keys.lean` states each as a pure reader over the input
 (`decodeSec1`, `decodeSec1Pkcs8`, `pkcs1Components`, `spkiComponents`,
-`privateComponents`, `pkcs8PrivateComponents`, `decodeMlDsa`) with a total-correctness spec
+`privateComponents`, `pkcs8PrivateComponents`, `decodeMlDsa`, `decodeSpki`) with a total-correctness spec
 (`sec1_decode_spec`, `sec1_decode_pkcs8_spec`, `pkcs1_components_spec`,
 `spki_components_spec`, `private_components_spec`,
 `pkcs8_private_components_spec`, `ml_dsa_decode_pkcs8_spec`, `ml_dsa_decode_spki_spec`), so no input panics or
@@ -4128,7 +4128,7 @@ stated within that constructor's post, for every key it returns.
 
 Not covered yet, since no theorem states the entry point:
 `rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, and SLH-DSA
-SPKI and PKCS#8 wrappers, X25519's PKCS#8 loading, RSA and ECDSA
+SPKI and PKCS#8 wrappers, ML-DSA's PKCS#8 wrapper, X25519's PKCS#8 loading, RSA and ECDSA
 verification with the digests no theorem models, HPKE, and aarch64's RSA.
 
 ## The portable backend
