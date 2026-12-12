@@ -3348,10 +3348,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3365,10 +3365,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms kdf.exporter_export_spec
 
@@ -3376,10 +3376,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3389,10 +3389,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
