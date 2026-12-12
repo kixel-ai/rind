@@ -320,7 +320,7 @@ jobs:
             minutes: 25
           - target: i686-linux-android
             expect: ""
-            minutes: 270
+            minutes: 45
           - target: arm-linux-androideabi
             expect: ""
             minutes: 140
@@ -342,6 +342,8 @@ jobs:
       - name: Install cross
         run: cargo install cross --locked --git https://github.com/cross-rs/cross --rev a9301e91f72bba3850460512685f6b16062015ff
 
+      # See UPSTREAM.md, "cross's i686 Android image cannot run its binaries
+      # natively".
       - name: Let i686 run natively
         if: matrix.target == 'i686-linux-android'
         run: sh/cross-i686-seccomp.sh
