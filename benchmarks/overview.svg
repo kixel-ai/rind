@@ -931,8 +931,8 @@
 <g transform="translate(372.1 738.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
 <rect x="386.6" y="737.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ChaCha20-Poly1305 seal, 32 B, rind on desktop: 98 ns, 1.00× the fastest; ◐ partly proven</title></rect>
 <g transform="translate(388.1 738.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
-<rect x="402.6" y="737.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ChaCha20-Poly1305 seal, 32 B, rind on fedora: 144 ns, 1.00× the fastest; ✓ fully proven</title></rect>
-<g transform="translate(404.1 738.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="402.6" y="737.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ChaCha20-Poly1305 seal, 32 B, rind on fedora: 144 ns, 1.00× the fastest; ◐ partly proven</title></rect>
+<g transform="translate(404.1 738.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
 <rect x="418.6" y="737.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ChaCha20-Poly1305 seal, 32 B, rind on kixtop: 151 ns, 1.00× the fastest; ✓ fully proven</title></rect>
 <g transform="translate(420.1 738.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="434.6" y="737.0" width="14.0" height="14.0" rx="2" fill="#74c476"><title>ChaCha20-Poly1305 seal, 32 B, rind on mini: 151 ns, 1.16× the fastest; ✓ fully proven</title></rect>
@@ -1071,8 +1071,8 @@
 <g transform="translate(372.1 824.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
 <rect x="386.6" y="823.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>XChaCha20-Poly1305 seal, 32 B, rind on desktop: 186 ns, 1.00× the fastest; ◐ partly proven</title></rect>
 <g transform="translate(388.1 824.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
-<rect x="402.6" y="823.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>XChaCha20-Poly1305 seal, 32 B, rind on fedora: 261 ns, 1.00× the fastest; ✓ fully proven</title></rect>
-<g transform="translate(404.1 824.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="402.6" y="823.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>XChaCha20-Poly1305 seal, 32 B, rind on fedora: 261 ns, 1.00× the fastest; ◐ partly proven</title></rect>
+<g transform="translate(404.1 824.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
 <rect x="418.6" y="823.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>XChaCha20-Poly1305 seal, 32 B, rind on kixtop: 725 ns, 1.00× the fastest; ✓ fully proven</title></rect>
 <g transform="translate(420.1 824.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="434.6" y="823.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>XChaCha20-Poly1305 seal, 32 B, rind on mini: 903 ns, 1.00× the fastest; ✓ fully proven</title></rect>
@@ -1244,8 +1244,7 @@
 <text x="12.0" y="1006.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">X25519</text>
 <rect x="370.6" y="995.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X25519, rind on nixos: 25.63 µs, 1.00× the fastest; ✓ fully proven</title></rect>
 <g transform="translate(372.1 996.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
-<rect x="386.6" y="995.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X25519, rind on desktop: 16.44 µs, 1.00× the fastest; ✓ fully proven</title></rect>
-<g transform="translate(388.1 996.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="386.6" y="995.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X25519, rind on desktop: 16.44 µs, 1.00× the fastest</title></rect>
 <rect x="402.6" y="995.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X25519, rind on fedora: 12.08 µs, 1.00× the fastest; ✓ fully proven</title></rect>
 <g transform="translate(404.1 996.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="418.6" y="995.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X25519, rind on kixtop: 16.39 µs, 1.00× the fastest; ✓ fully proven</title></rect>
@@ -2578,12 +2577,9 @@
 <text x="12.0" y="1722.0" font-size="12" text-anchor="start" font-weight="bold" fill="#0b0b0b">RSA</text>
 <line x1="12.0" y1="1726.0" x2="1033.6" y2="1726.0" stroke="#c3c2b7"/>
 <text x="12.0" y="1744.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">RSA-2048 PKCS#1 sign</text>
-<rect x="370.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 sign, rind on nixos: 425.31 µs, 1.00× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(372.1 1734.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
-<rect x="386.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 sign, rind on desktop: 348.10 µs, 1.02× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(388.1 1734.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
-<rect x="402.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 sign, rind on fedora: 144.82 µs, 1.00× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(404.1 1734.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
+<rect x="370.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 sign, rind on nixos: 425.31 µs, 1.00× the fastest</title></rect>
+<rect x="386.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 sign, rind on desktop: 348.10 µs, 1.02× the fastest</title></rect>
+<rect x="402.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 sign, rind on fedora: 144.82 µs, 1.00× the fastest</title></rect>
 <rect x="418.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 sign, rind on kixtop: 278.47 µs, 1.01× the fastest</title></rect>
 <rect x="434.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 sign, rind on mini: 256.62 µs, 1.00× the fastest</title></rect>
 <rect x="466.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 sign, ring on nixos: 455.79 µs, 1.07× the fastest</title></rect>
@@ -2612,12 +2608,9 @@
 <rect x="898.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>RSA-2048 PKCS#1 sign, RustCrypto + dalek on kixtop: 1.11 ms, 4.01× the fastest</title></rect>
 <rect x="914.6" y="1733.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>RSA-2048 PKCS#1 sign, RustCrypto + dalek on mini: 984.92 µs, 3.84× the fastest</title></rect>
 <text x="12.0" y="1764.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">RSA-2048 PKCS#1 verify</text>
-<rect x="370.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 verify, rind on nixos: 11.81 µs, 1.00× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(372.1 1754.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
-<rect x="386.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 verify, rind on desktop: 8.66 µs, 1.00× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(388.1 1754.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
-<rect x="402.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 verify, rind on fedora: 5.70 µs, 1.00× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(404.1 1754.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
+<rect x="370.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 verify, rind on nixos: 11.81 µs, 1.00× the fastest</title></rect>
+<rect x="386.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 verify, rind on desktop: 8.66 µs, 1.00× the fastest</title></rect>
+<rect x="402.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 verify, rind on fedora: 5.70 µs, 1.00× the fastest</title></rect>
 <rect x="418.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 verify, rind on kixtop: 8.00 µs, 1.00× the fastest</title></rect>
 <rect x="434.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PKCS#1 verify, rind on mini: 7.48 µs, 1.00× the fastest</title></rect>
 <rect x="466.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>RSA-2048 PKCS#1 verify, ring on nixos: 16.81 µs, 1.42× the fastest</title></rect>
@@ -2646,12 +2639,9 @@
 <rect x="898.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>RSA-2048 PKCS#1 verify, RustCrypto + dalek on kixtop: 31.17 µs, 3.90× the fastest</title></rect>
 <rect x="914.6" y="1753.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>RSA-2048 PKCS#1 verify, RustCrypto + dalek on mini: 28.92 µs, 3.87× the fastest</title></rect>
 <text x="12.0" y="1784.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">RSA-2048 PSS sign</text>
-<rect x="370.6" y="1773.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS sign, rind on nixos: 425.37 µs, 1.00× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(372.1 1774.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
-<rect x="386.6" y="1773.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS sign, rind on desktop: 349.60 µs, 1.02× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(388.1 1774.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
-<rect x="402.6" y="1773.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS sign, rind on fedora: 144.66 µs, 1.00× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(404.1 1774.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
+<rect x="370.6" y="1773.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS sign, rind on nixos: 425.37 µs, 1.00× the fastest</title></rect>
+<rect x="386.6" y="1773.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS sign, rind on desktop: 349.60 µs, 1.02× the fastest</title></rect>
+<rect x="402.6" y="1773.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS sign, rind on fedora: 144.66 µs, 1.00× the fastest</title></rect>
 <rect x="418.6" y="1773.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS sign, rind on kixtop: 273.61 µs, 1.00× the fastest</title></rect>
 <rect x="434.6" y="1773.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS sign, rind on mini: 257.14 µs, 1.00× the fastest</title></rect>
 <rect x="466.6" y="1773.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS sign, ring on nixos: 457.17 µs, 1.07× the fastest</title></rect>
@@ -2690,12 +2680,9 @@
 <rect x="1010.6" y="1773.0" width="14.0" height="14.0" rx="2" fill="#a50f15"><title>RSA-2048 PSS sign, libcrux on mini: 4.15 ms, 16.13× the fastest; ✓ fully proven</title></rect>
 <g transform="translate(1012.1 1774.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#ffffff"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#a50f15" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <text x="12.0" y="1804.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">RSA-2048 PSS verify</text>
-<rect x="370.6" y="1793.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS verify, rind on nixos: 12.14 µs, 1.00× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(372.1 1794.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
-<rect x="386.6" y="1793.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS verify, rind on desktop: 8.94 µs, 1.00× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(388.1 1794.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
-<rect x="402.6" y="1793.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS verify, rind on fedora: 6.00 µs, 1.00× the fastest; ◐ partly proven</title></rect>
-<g transform="translate(404.1 1794.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 V11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="none" stroke="#0b0b0b" stroke-width="1.1" stroke-linejoin="round"/></g>
+<rect x="370.6" y="1793.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS verify, rind on nixos: 12.14 µs, 1.00× the fastest</title></rect>
+<rect x="386.6" y="1793.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS verify, rind on desktop: 8.94 µs, 1.00× the fastest</title></rect>
+<rect x="402.6" y="1793.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS verify, rind on fedora: 6.00 µs, 1.00× the fastest</title></rect>
 <rect x="418.6" y="1793.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS verify, rind on kixtop: 8.30 µs, 1.00× the fastest</title></rect>
 <rect x="434.6" y="1793.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>RSA-2048 PSS verify, rind on mini: 7.80 µs, 1.00× the fastest</title></rect>
 <rect x="466.6" y="1793.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>RSA-2048 PSS verify, ring on nixos: 17.30 µs, 1.42× the fastest</title></rect>
@@ -2774,16 +2761,16 @@
 <rect x="994.6" y="1879.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>ML-KEM-768 key generation, libcrux on kixtop: 12.15 µs, 2.00× the fastest</title></rect>
 <rect x="1010.6" y="1879.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>ML-KEM-768 key generation, libcrux on mini: 11.76 µs, 1.96× the fastest</title></rect>
 <text x="12.0" y="1910.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">ML-KEM-768 encapsulate</text>
-<rect x="370.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ML-KEM-768 encapsulate, rind on nixos: 6.22 µs, 1.00× the fastest; ? proven under an assumption</title></rect>
-<g transform="translate(372.1 1900.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M4.4 4.7 C4.4 2.4 7.6 2.4 7.6 4.5 C7.6 5.9 6 5.9 6 7.3" fill="none" stroke="#1a9641" stroke-width="1.5" stroke-linecap="round"/><circle cx="6" cy="9.3" r="0.85" fill="#1a9641"/></g>
-<rect x="386.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ML-KEM-768 encapsulate, rind on desktop: 4.47 µs, 1.00× the fastest; ? proven under an assumption</title></rect>
-<g transform="translate(388.1 1900.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M4.4 4.7 C4.4 2.4 7.6 2.4 7.6 4.5 C7.6 5.9 6 5.9 6 7.3" fill="none" stroke="#1a9641" stroke-width="1.5" stroke-linecap="round"/><circle cx="6" cy="9.3" r="0.85" fill="#1a9641"/></g>
+<rect x="370.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ML-KEM-768 encapsulate, rind on nixos: 6.22 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(372.1 1900.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="386.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ML-KEM-768 encapsulate, rind on desktop: 4.47 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(388.1 1900.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="402.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ML-KEM-768 encapsulate, rind on fedora: 4.10 µs, 1.00× the fastest; ? proven under an assumption</title></rect>
 <g transform="translate(404.1 1900.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M4.4 4.7 C4.4 2.4 7.6 2.4 7.6 4.5 C7.6 5.9 6 5.9 6 7.3" fill="none" stroke="#1a9641" stroke-width="1.5" stroke-linecap="round"/><circle cx="6" cy="9.3" r="0.85" fill="#1a9641"/></g>
-<rect x="418.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ML-KEM-768 encapsulate, rind on kixtop: 4.99 µs, 1.00× the fastest; ? proven under an assumption</title></rect>
-<g transform="translate(420.1 1900.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M4.4 4.7 C4.4 2.4 7.6 2.4 7.6 4.5 C7.6 5.9 6 5.9 6 7.3" fill="none" stroke="#1a9641" stroke-width="1.5" stroke-linecap="round"/><circle cx="6" cy="9.3" r="0.85" fill="#1a9641"/></g>
-<rect x="434.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ML-KEM-768 encapsulate, rind on mini: 4.88 µs, 1.00× the fastest; ? proven under an assumption</title></rect>
-<g transform="translate(436.1 1900.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M4.4 4.7 C4.4 2.4 7.6 2.4 7.6 4.5 C7.6 5.9 6 5.9 6 7.3" fill="none" stroke="#1a9641" stroke-width="1.5" stroke-linecap="round"/><circle cx="6" cy="9.3" r="0.85" fill="#1a9641"/></g>
+<rect x="418.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ML-KEM-768 encapsulate, rind on kixtop: 4.99 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(420.1 1900.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="434.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>ML-KEM-768 encapsulate, rind on mini: 4.88 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(436.1 1900.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="562.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>ML-KEM-768 encapsulate, aws-lc-rs on nixos: 10.13 µs, 1.63× the fastest</title></rect>
 <rect x="578.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>ML-KEM-768 encapsulate, aws-lc-rs on desktop: 8.86 µs, 1.98× the fastest</title></rect>
 <rect x="594.6" y="1899.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>ML-KEM-768 encapsulate, aws-lc-rs on fedora: 10.58 µs, 2.58× the fastest</title></rect>
@@ -2974,11 +2961,15 @@
 <text x="12.0" y="2074.0" font-size="12" text-anchor="start" font-weight="bold" fill="#0b0b0b">X-Wing</text>
 <line x1="12.0" y1="2078.0" x2="1033.6" y2="2078.0" stroke="#c3c2b7"/>
 <text x="12.0" y="2096.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">X-Wing key generation</text>
-<rect x="370.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing key generation, rind on nixos: 13.56 µs, 1.00× the fastest</title></rect>
-<rect x="386.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing key generation, rind on desktop: 10.11 µs, 1.00× the fastest</title></rect>
+<rect x="370.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing key generation, rind on nixos: 13.56 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(372.1 2086.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="386.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing key generation, rind on desktop: 10.11 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(388.1 2086.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="402.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing key generation, rind on fedora: 7.22 µs, 1.00× the fastest</title></rect>
-<rect x="418.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing key generation, rind on kixtop: 10.42 µs, 1.00× the fastest</title></rect>
-<rect x="434.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing key generation, rind on mini: 10.28 µs, 1.00× the fastest</title></rect>
+<rect x="418.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing key generation, rind on kixtop: 10.42 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(420.1 2086.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="434.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing key generation, rind on mini: 10.28 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(436.1 2086.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="850.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>X-Wing key generation, RustCrypto + dalek on nixos: 76.40 µs, 5.63× the fastest</title></rect>
 <rect x="866.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>X-Wing key generation, RustCrypto + dalek on desktop: 50.61 µs, 5.01× the fastest</title></rect>
 <rect x="882.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>X-Wing key generation, RustCrypto + dalek on fedora: 50.88 µs, 7.04× the fastest</title></rect>
@@ -2990,11 +2981,14 @@
 <rect x="994.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>X-Wing key generation, libcrux on kixtop: 30.96 µs, 2.97× the fastest</title></rect>
 <rect x="1010.6" y="2085.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>X-Wing key generation, libcrux on mini: 28.63 µs, 2.79× the fastest</title></rect>
 <text x="12.0" y="2116.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">X-Wing encapsulate</text>
-<rect x="370.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing encapsulate, rind on nixos: 32.07 µs, 1.00× the fastest</title></rect>
+<rect x="370.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing encapsulate, rind on nixos: 32.07 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(372.1 2106.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="386.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing encapsulate, rind on desktop: 21.39 µs, 1.00× the fastest</title></rect>
 <rect x="402.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing encapsulate, rind on fedora: 16.09 µs, 1.00× the fastest</title></rect>
-<rect x="418.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing encapsulate, rind on kixtop: 21.20 µs, 1.00× the fastest</title></rect>
-<rect x="434.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing encapsulate, rind on mini: 20.26 µs, 1.00× the fastest</title></rect>
+<rect x="418.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing encapsulate, rind on kixtop: 21.20 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(420.1 2106.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="434.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing encapsulate, rind on mini: 20.26 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(436.1 2106.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="850.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>X-Wing encapsulate, RustCrypto + dalek on nixos: 126.40 µs, 3.94× the fastest</title></rect>
 <rect x="866.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>X-Wing encapsulate, RustCrypto + dalek on desktop: 77.38 µs, 3.62× the fastest</title></rect>
 <rect x="882.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>X-Wing encapsulate, RustCrypto + dalek on fedora: 79.57 µs, 4.94× the fastest</title></rect>
@@ -3006,11 +3000,14 @@
 <rect x="994.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>X-Wing encapsulate, libcrux on kixtop: 48.22 µs, 2.27× the fastest</title></rect>
 <rect x="1010.6" y="2105.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>X-Wing encapsulate, libcrux on mini: 44.10 µs, 2.18× the fastest</title></rect>
 <text x="12.0" y="2136.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">X-Wing decapsulate</text>
-<rect x="370.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing decapsulate, rind on nixos: 26.17 µs, 1.00× the fastest</title></rect>
+<rect x="370.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing decapsulate, rind on nixos: 26.17 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(372.1 2126.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="386.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing decapsulate, rind on desktop: 17.32 µs, 1.00× the fastest</title></rect>
 <rect x="402.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing decapsulate, rind on fedora: 14.09 µs, 1.00× the fastest</title></rect>
-<rect x="418.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing decapsulate, rind on kixtop: 16.54 µs, 1.00× the fastest</title></rect>
-<rect x="434.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing decapsulate, rind on mini: 15.52 µs, 1.00× the fastest</title></rect>
+<rect x="418.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing decapsulate, rind on kixtop: 16.54 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(420.1 2126.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="434.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>X-Wing decapsulate, rind on mini: 15.52 µs, 1.00× the fastest; ✓ fully proven</title></rect>
+<g transform="translate(436.1 2126.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#1a9641" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="850.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>X-Wing decapsulate, RustCrypto + dalek on nixos: 207.16 µs, 7.92× the fastest</title></rect>
 <rect x="866.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>X-Wing decapsulate, RustCrypto + dalek on desktop: 131.10 µs, 7.57× the fastest</title></rect>
 <rect x="882.6" y="2125.0" width="14.0" height="14.0" rx="2" fill="#a50f15"><title>X-Wing decapsulate, RustCrypto + dalek on fedora: 131.37 µs, 9.33× the fastest</title></rect>

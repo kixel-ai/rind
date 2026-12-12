@@ -144,12 +144,12 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | HKDF-SHA384 expand | **313 ns** ✓ | 437 ns | 798 ns | - | 2.70 µs | 403 ns | 1.01 µs |
 | HKDF-SHA512 extract and expand | **1.11 µs** ✓ | 1.61 µs | 1.59 µs | - | 3.96 µs | 1.55 µs | 1.99 µs |
 | HKDF-SHA512 expand | **296 ns** ✓ | 439 ns | 788 ns | - | 2.68 µs | 404 ns | 1.01 µs |
-| RSA-2048 PKCS#1 sign | **425.31 µs** ◐ | 455.79 µs | 460.47 µs | 440.02 µs | 462.97 µs | 1.89 ms | - |
-| RSA-2048 PKCS#1 verify | **11.81 µs** ◐ | 16.81 µs | 14.69 µs | 18.82 µs | 22.43 µs | 50.97 µs | - |
-| RSA-2048 PSS sign | **425.37 µs** ◐ | 457.17 µs | 460.07 µs | 439.99 µs | 466.15 µs | 1.90 ms | 5.25 ms ✓ |
-| RSA-2048 PSS verify | **12.14 µs** ◐ | 17.30 µs | 15.21 µs | 19.36 µs | 23.50 µs | 59.84 µs | 314.63 µs ✓ |
+| RSA-2048 PKCS#1 sign | **425.31 µs** | 455.79 µs | 460.47 µs | 440.02 µs | 462.97 µs | 1.89 ms | - |
+| RSA-2048 PKCS#1 verify | **11.81 µs** | 16.81 µs | 14.69 µs | 18.82 µs | 22.43 µs | 50.97 µs | - |
+| RSA-2048 PSS sign | **425.37 µs** | 457.17 µs | 460.07 µs | 439.99 µs | 466.15 µs | 1.90 ms | 5.25 ms ✓ |
+| RSA-2048 PSS verify | **12.14 µs** | 17.30 µs | 15.21 µs | 19.36 µs | 23.50 µs | 59.84 µs | 314.63 µs ✓ |
 | ML-KEM-768 key generation | **7.49 µs** ✓ | - | 9.83 µs | 9.24 µs | 27.96 µs | 62.48 µs | 18.61 µs |
-| ML-KEM-768 encapsulate | **6.22 µs** ? | - | 10.13 µs | 11.07 µs | 29.38 µs | 72.71 µs | 16.37 µs |
+| ML-KEM-768 encapsulate | **6.22 µs** ✓ | - | 10.13 µs | 11.07 µs | 29.38 µs | 72.71 µs | 16.37 µs |
 | ML-KEM-768 decapsulate | **6.33 µs** ✓ | - | 12.26 µs | 7.94 µs | 24.36 µs | 94.86 µs | 17.26 µs |
 | ML-KEM-1024 key generation | **12.80 µs** ✓ | - | 13.88 µs | - | - | - | 25.85 µs |
 | ML-KEM-1024 encapsulate | **12.83 µs** ? | - | 14.46 µs | - | - | - | 22.59 µs |
@@ -157,9 +157,9 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ML-KEM-512 key generation | **5.37 µs** ✓ | - | 6.23 µs | - | - | - | 14.09 µs |
 | ML-KEM-512 encapsulate | **5.84 µs** ? | - | 6.63 µs | - | - | - | 12.52 µs |
 | ML-KEM-512 decapsulate | **5.18 µs** ✓ | - | 8.07 µs | - | - | - | 12.80 µs |
-| X-Wing key generation | **13.56 µs** | - | - | - | - | 76.40 µs | 52.23 µs |
-| X-Wing encapsulate | **32.07 µs** | - | - | - | - | 126.40 µs | 86.76 µs |
-| X-Wing decapsulate | **26.17 µs** | - | - | - | - | 207.16 µs | 102.94 µs |
+| X-Wing key generation | **13.56 µs** ✓ | - | - | - | - | 76.40 µs | 52.23 µs |
+| X-Wing encapsulate | **32.07 µs** ✓ | - | - | - | - | 126.40 µs | 86.76 µs |
+| X-Wing decapsulate | **26.17 µs** ✓ | - | - | - | - | 207.16 µs | 102.94 µs |
 | ML-DSA-65 key generation | **30.32 µs** ✓ | - | 35.90 µs | - | 142.09 µs | 274.21 µs | 48.15 µs |
 | ML-DSA-65 sign | **58.88 µs** ✓ | - | 99.10 µs | - | 646.19 µs | 931.82 µs | 119.15 µs |
 | ML-DSA-65 verify | **6.54 µs** ✓ | - | 32.26 µs | - | 142.83 µs | 112.22 µs | 51.29 µs |
@@ -259,7 +259,7 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | AES-128 header protection | **2 ns** ✓ | 4 ns | 4 ns | - | - | - | - |
 | AES-256 header protection | **2 ns** ✓ | 6 ns | 4 ns | - | - | - | - |
 | ChaCha20 header protection | **60 ns** ✓ | 62 ns | 69 ns | - | - | - | - |
-| X25519 | **16.44 µs** ✓ | 35.70 µs | 19.73 µs ◐ | 34.15 µs | 18.46 µs ◐ | 35.52 µs | 43.26 µs ✓ |
+| X25519 | **16.44 µs** | 35.70 µs | 19.73 µs ◐ | 34.15 µs | 18.46 µs ◐ | 35.52 µs | 43.26 µs ✓ |
 | P-256 ECDH | **27.99 µs** ✓ | 34.32 µs | 32.61 µs | 53.29 µs | 33.89 µs | 126.46 µs | 171.51 µs ✓ |
 | Ed25519 sign | **4.31 µs** ✓ | 13.32 µs | 4.58 µs ◐ | 13.79 µs | 4.40 µs ◐ | 9.43 µs | 29.10 µs ✓ |
 | Ed25519 verify | **13.80 µs** ✓ | 26.47 µs | 21.89 µs ◐ | 45.51 µs | 19.46 µs ◐ | 22.09 µs | 43.16 µs ✓ |
@@ -292,12 +292,12 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | HKDF-SHA384 expand | **245 ns** ✓ | 302 ns | 504 ns | 1.63 µs | - | 249 ns | 645 ns |
 | HKDF-SHA512 extract and expand | **870 ns** ✓ | 1.08 µs | 1.04 µs | 2.46 µs | - | 934 ns | 1.30 µs |
 | HKDF-SHA512 expand | **235 ns** ✓ | 297 ns | 504 ns | 1.62 µs | - | 247 ns | 650 ns |
-| RSA-2048 PKCS#1 sign | 348.10 µs ◐ | **342.83 µs** | 347.05 µs | 382.88 µs | 342.91 µs | 1.04 ms | - |
-| RSA-2048 PKCS#1 verify | **8.66 µs** ◐ | 12.79 µs | 10.96 µs | 15.85 µs | 14.17 µs | 28.05 µs | - |
-| RSA-2048 PSS sign | 349.60 µs ◐ | **344.19 µs** | 347.88 µs | 420.38 µs | 348.61 µs | 1.04 ms | 3.84 ms ✓ |
-| RSA-2048 PSS verify | **8.94 µs** ◐ | 13.35 µs | 11.44 µs | 16.55 µs | 14.54 µs | 34.40 µs | 267.87 µs ✓ |
+| RSA-2048 PKCS#1 sign | 348.10 µs | **342.83 µs** | 347.05 µs | 382.88 µs | 342.91 µs | 1.04 ms | - |
+| RSA-2048 PKCS#1 verify | **8.66 µs** | 12.79 µs | 10.96 µs | 15.85 µs | 14.17 µs | 28.05 µs | - |
+| RSA-2048 PSS sign | 349.60 µs | **344.19 µs** | 347.88 µs | 420.38 µs | 348.61 µs | 1.04 ms | 3.84 ms ✓ |
+| RSA-2048 PSS verify | **8.94 µs** | 13.35 µs | 11.44 µs | 16.55 µs | 14.54 µs | 34.40 µs | 267.87 µs ✓ |
 | ML-KEM-768 key generation | **5.83 µs** ✓ | - | 8.38 µs | 20.06 µs | 7.54 µs | 40.80 µs | 15.14 µs |
-| ML-KEM-768 encapsulate | **4.47 µs** ? | - | 8.86 µs | 19.16 µs | 9.13 µs | 42.20 µs | 13.12 µs |
+| ML-KEM-768 encapsulate | **4.47 µs** ✓ | - | 8.86 µs | 19.16 µs | 9.13 µs | 42.20 µs | 13.12 µs |
 | ML-KEM-768 decapsulate | **4.62 µs** ✓ | - | 9.10 µs | 16.20 µs | 6.67 µs | 54.96 µs | 13.67 µs |
 | ML-KEM-1024 key generation | **9.77 µs** ✓ | - | 11.33 µs | - | - | - | 19.90 µs |
 | ML-KEM-1024 encapsulate | **9.76 µs** ? | - | 12.06 µs | - | - | - | 17.68 µs |
@@ -305,7 +305,7 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ML-KEM-512 key generation | **3.92 µs** ✓ | - | 5.81 µs | - | - | - | 11.64 µs |
 | ML-KEM-512 encapsulate | **4.35 µs** ? | - | 6.31 µs | - | - | - | 9.89 µs |
 | ML-KEM-512 decapsulate | **3.74 µs** ✓ | - | 6.04 µs | - | - | - | 10.21 µs |
-| X-Wing key generation | **10.11 µs** | - | - | - | - | 50.61 µs | 37.18 µs |
+| X-Wing key generation | **10.11 µs** ✓ | - | - | - | - | 50.61 µs | 37.18 µs |
 | X-Wing encapsulate | **21.39 µs** | - | - | - | - | 77.38 µs | 57.33 µs |
 | X-Wing decapsulate | **17.32 µs** | - | - | - | - | 131.10 µs | 74.10 µs |
 | ML-DSA-65 key generation | **22.90 µs** ✓ | - | 28.14 µs | 96.26 µs | - | 148.68 µs | 41.82 µs |
@@ -398,10 +398,10 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | AES-256-GCM open, 32 B | **32 ns** ✓ | 55 ns | 69 ns | 54 ns | 67 ns | 134 ns | 329 ns |
 | AES-256-GCM open, 1350 B | **95 ns** ✓ | 138 ns | 147 ns | 156 ns | 180 ns | 463 ns | 3.62 µs |
 | AES-256-GCM open, 16 KB | **622 ns** ✓ | 696 ns | 718 ns | 770 ns | 1.26 µs | 3.94 µs | 40.56 µs |
-| ChaCha20-Poly1305 seal, 32 B | **144 ns** ✓ | 151 ns | 290 ns | 292 ns | 148 ns | 1.05 µs | 159 ns ✓ |
+| ChaCha20-Poly1305 seal, 32 B | **144 ns** ◐ | 151 ns | 290 ns | 292 ns | 148 ns | 1.05 µs | 159 ns ✓ |
 | ChaCha20-Poly1305 seal, 1350 B | **417 ns** ✓ | 526 ns | 657 ns | 1.19 µs | 518 ns | 1.98 µs | 1.68 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | 2.87 µs ✓ | 4.77 µs | **2.73 µs** | 9.39 µs | 4.75 µs | 11.32 µs | 18.54 µs ✓ |
-| XChaCha20-Poly1305 seal, 32 B | **261 ns** ✓ | 269 ns | - | 476 ns | - | 1.15 µs | 270 ns ◐ |
+| XChaCha20-Poly1305 seal, 32 B | **261 ns** ◐ | 269 ns | - | 476 ns | - | 1.15 µs | 270 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **540 ns** ✓ | 642 ns | - | 1.37 µs | - | 2.08 µs | 1.79 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **3.00 µs** ✓ | 4.90 µs | - | 9.47 µs | - | 11.38 µs | 18.58 µs ◐ |
 | AES-128 header protection | **3 ns** ✓ | 5 ns | - | - | 6 ns | - | - |
@@ -438,10 +438,10 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | HKDF-SHA384 expand | **225 ns** ✓ | 545 ns | 1.93 µs | - | 308 ns | 264 ns | 636 ns |
 | HKDF-SHA512 extract and expand | **890 ns** ✓ | 1.12 µs | 2.81 µs | - | 1.18 µs | 1.01 µs | 1.31 µs |
 | HKDF-SHA512 expand | **218 ns** ✓ | 540 ns | 1.90 µs | - | 307 ns | 264 ns | 695 ns |
-| RSA-2048 PKCS#1 sign | **144.82 µs** ◐ | 167.03 µs | 166.07 µs | 332.59 µs | 337.79 µs | 1.21 ms | - |
-| RSA-2048 PKCS#1 verify | **5.70 µs** ◐ | 10.77 µs | 16.06 µs | 13.26 µs | 12.46 µs | 32.50 µs | - |
-| RSA-2048 PSS sign | **144.66 µs** ◐ | 165.38 µs | 167.19 µs | 313.01 µs | 344.09 µs | 1.21 ms | 3.95 ms ✓ |
-| RSA-2048 PSS verify | **6.00 µs** ◐ | 11.26 µs | 16.69 µs | 13.70 µs | 13.06 µs | 39.22 µs | 264.20 µs ✓ |
+| RSA-2048 PKCS#1 sign | **144.82 µs** | 167.03 µs | 166.07 µs | 332.59 µs | 337.79 µs | 1.21 ms | - |
+| RSA-2048 PKCS#1 verify | **5.70 µs** | 10.77 µs | 16.06 µs | 13.26 µs | 12.46 µs | 32.50 µs | - |
+| RSA-2048 PSS sign | **144.66 µs** | 165.38 µs | 167.19 µs | 313.01 µs | 344.09 µs | 1.21 ms | 3.95 ms ✓ |
+| RSA-2048 PSS verify | **6.00 µs** | 11.26 µs | 16.69 µs | 13.70 µs | 13.06 µs | 39.22 µs | 264.20 µs ✓ |
 | ML-KEM-768 key generation | **4.88 µs** ? | 10.34 µs | 22.13 µs | 5.06 µs | - | 41.90 µs | 13.94 µs |
 | ML-KEM-768 encapsulate | **4.10 µs** ? | 10.58 µs | 21.64 µs | 5.09 µs | - | 43.57 µs | 11.85 µs |
 | ML-KEM-768 decapsulate | 4.63 µs ? | 12.68 µs | 18.21 µs | **4.39 µs** | - | 56.23 µs | 12.48 µs |
@@ -583,7 +583,7 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | RSA-2048 PSS sign | **273.61 µs** | 279.73 µs | 329.07 µs | 333.82 µs | 1.10 ms | 553.02 µs | 4.50 ms ✓ |
 | RSA-2048 PSS verify | **8.30 µs** | 10.10 µs | 11.37 µs | 17.37 µs | 39.32 µs | 18.72 µs | 295.04 µs ✓ |
 | ML-KEM-768 key generation | 6.40 µs ✓ | 7.41 µs | - | 24.87 µs | 26.42 µs | **6.07 µs** | 12.15 µs |
-| ML-KEM-768 encapsulate | **4.99 µs** ? | 7.88 µs | - | 23.49 µs | 27.37 µs | 6.30 µs | 9.59 µs |
+| ML-KEM-768 encapsulate | **4.99 µs** ✓ | 7.88 µs | - | 23.49 µs | 27.37 µs | 6.30 µs | 9.59 µs |
 | ML-KEM-768 decapsulate | 4.14 µs ✓ | 7.57 µs | - | 24.27 µs | 33.76 µs | **4.10 µs** | 9.55 µs |
 | ML-KEM-1024 key generation | 10.03 µs ✓ | **9.86 µs** | - | - | - | - | 18.35 µs |
 | ML-KEM-1024 encapsulate | **9.40 µs** ? | 10.62 µs | - | - | - | - | 13.38 µs |
@@ -591,9 +591,9 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ML-KEM-512 key generation | **4.10 µs** ✓ | 5.08 µs | - | - | - | - | 6.45 µs |
 | ML-KEM-512 encapsulate | **4.27 µs** ? | 5.66 µs | - | - | - | - | 5.38 µs |
 | ML-KEM-512 decapsulate | **3.21 µs** ✓ | 5.03 µs | - | - | - | - | 5.47 µs |
-| X-Wing key generation | **10.42 µs** | - | - | - | 34.11 µs | - | 30.96 µs |
-| X-Wing encapsulate | **21.20 µs** | - | - | - | 55.09 µs | - | 48.22 µs |
-| X-Wing decapsulate | **16.54 µs** | - | - | - | 84.16 µs | - | 55.33 µs |
+| X-Wing key generation | **10.42 µs** ✓ | - | - | - | 34.11 µs | - | 30.96 µs |
+| X-Wing encapsulate | **21.20 µs** ✓ | - | - | - | 55.09 µs | - | 48.22 µs |
+| X-Wing decapsulate | **16.54 µs** ✓ | - | - | - | 84.16 µs | - | 55.33 µs |
 | ML-DSA-65 key generation | **21.93 µs** ✓ | 23.57 µs | - | 82.02 µs | 130.35 µs | - | 45.75 µs |
 | ML-DSA-65 sign | **38.06 µs** ✓ | 62.54 µs | - | 372.36 µs | 428.37 µs | - | 127.78 µs |
 | ML-DSA-65 verify | **4.24 µs** ✓ | 20.01 µs | - | 72.84 µs | 50.40 µs | - | 35.94 µs |
@@ -741,7 +741,7 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | RSA-2048 PSS sign | **257.14 µs** | 263.70 µs | 302.59 µs | 986.62 µs | 301.42 µs | 508.21 µs | 4.15 ms ✓ |
 | RSA-2048 PSS verify | **7.80 µs** | 9.06 µs | 10.82 µs | 36.33 µs | 15.67 µs | 17.30 µs | 283.66 µs ✓ |
 | ML-KEM-768 key generation | 6.36 µs ✓ | 7.59 µs | - | 25.64 µs | 16.73 µs | **6.00 µs** | 11.76 µs |
-| ML-KEM-768 encapsulate | **4.88 µs** ? | 8.15 µs | - | 26.65 µs | 16.60 µs | 6.24 µs | 9.17 µs |
+| ML-KEM-768 encapsulate | **4.88 µs** ✓ | 8.15 µs | - | 26.65 µs | 16.60 µs | 6.24 µs | 9.17 µs |
 | ML-KEM-768 decapsulate | 3.89 µs ✓ | 7.18 µs | - | 32.15 µs | 13.49 µs | **3.83 µs** | 9.28 µs |
 | ML-KEM-1024 key generation | **9.42 µs** ✓ | 9.93 µs | - | - | - | - | 17.47 µs |
 | ML-KEM-1024 encapsulate | **9.21 µs** ? | 10.62 µs | - | - | - | - | 12.83 µs |
@@ -749,9 +749,9 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ML-KEM-512 key generation | **4.12 µs** ✓ | 5.36 µs | - | - | - | - | 6.34 µs |
 | ML-KEM-512 encapsulate | **4.22 µs** ? | 5.87 µs | - | - | - | - | 5.31 µs |
 | ML-KEM-512 decapsulate | **2.95 µs** ✓ | 4.63 µs | - | - | - | - | 4.99 µs |
-| X-Wing key generation | **10.28 µs** | - | - | 32.78 µs | - | - | 28.63 µs |
-| X-Wing encapsulate | **20.26 µs** | - | - | 53.61 µs | - | - | 44.10 µs |
-| X-Wing decapsulate | **15.52 µs** | - | - | 80.65 µs | - | - | 50.32 µs |
+| X-Wing key generation | **10.28 µs** ✓ | - | - | 32.78 µs | - | - | 28.63 µs |
+| X-Wing encapsulate | **20.26 µs** ✓ | - | - | 53.61 µs | - | - | 44.10 µs |
+| X-Wing decapsulate | **15.52 µs** ✓ | - | - | 80.65 µs | - | - | 50.32 µs |
 | ML-DSA-65 key generation | **21.20 µs** ✓ | 22.86 µs | - | 116.33 µs | 78.12 µs | - | 42.35 µs |
 | ML-DSA-65 sign | **36.09 µs** ✓ | 58.45 µs | - | 365.57 µs | 360.11 µs | - | 117.76 µs |
 | ML-DSA-65 verify | **3.84 µs** ✓ | 18.89 µs | - | 43.11 µs | 69.07 µs | - | 32.41 µs |
@@ -825,7 +825,7 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 
 | Library | Build tools beyond rustc | Lacks, of the 24 algorithms benchmarked | Formally verified |
 |---|---|---|---|
-| rind | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, ML-KEM (some operations), X-Wing (some CPUs, some operations), ML-DSA, OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs); armv7: AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, HMAC (some operations), X25519, Ed25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some operations), ML-KEM (some CPUs, some operations), ML-DSA (some CPUs), OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
+| rind | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, ML-KEM (some CPUs, some operations), X-Wing (some CPUs), ML-DSA, OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs); armv7: AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, HMAC (some operations), X25519, Ed25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF, ML-KEM; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519 (some CPUs), Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some CPUs), ML-KEM (some CPUs, some operations), X-Wing, ML-DSA (some CPUs), OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
 | [ring](https://github.com/briansmith/ring) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, SHA-3, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
 | [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305 (aws-lc has it, through aws-lc-sys), X-Wing, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
 | [OpenSSL](https://github.com/sfackler/rust-openssl) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (OpenSSL has it, but the openssl crate does not), Blind RSA, OPRF, VRF, SPAKE2+ | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
@@ -969,6 +969,76 @@ thread.
 ```rust
 let _dit = rind::cpu::Dit::hold();
 ```
+
+## Supplying randomness
+
+No rind call takes a random source: every random byte rind draws comes from
+[getrandom](https://docs.rs/getrandom/0.4) 0.4's `getrandom::fill`. An
+application that treats its CSPRNG as a port, as a sandbox, a JavaScript
+host, or a hexagonal design does, plugs its source into getrandom once for
+the whole build, and rind then makes no system call for randomness of its
+own.
+
+- To draw from a JavaScript host's Web Crypto (`crypto.getRandomValues`,
+  in the browser or Node 19 or later, on `wasm32-unknown-unknown`), turn on
+  getrandom's `wasm_js` feature:
+  `getrandom = { version = "0.4", features = ["wasm_js"] }`.
+- To draw from the application's own source, on any target, use getrandom's
+  custom backend, which calls a function the application defines. Set its
+  cfg for the whole build, in `.cargo/config.toml` (or as `RUSTFLAGS`):
+
+  ```toml
+  [build]
+  rustflags = ['--cfg', 'getrandom_backend="custom"']
+  ```
+
+  Cargo reads rustflags from one place only: `CARGO_ENCODED_RUSTFLAGS`,
+  then `RUSTFLAGS`, then a `[target]` table's, then `[build]`'s, so either
+  variable set in CI drops this cfg, and getrandom quietly draws from the
+  operating system again.
+  Put the cfg wherever the build takes its flags from.
+
+  Then, with `getrandom = "0.4.4"` as a dependency (earlier 0.4 releases
+  fail to compile on `wasm32-unknown-unknown` when `wasm_js` is also on, as
+  `rind-ring`'s `wasm32_unknown_unknown_js` feature turns it on), define the
+  function once, in the binary:
+
+  ```rust
+  #[unsafe(no_mangle)]
+  unsafe extern "Rust" fn __getrandom_v03_custom(
+      dest: *mut u8,
+      len: usize,
+  ) -> Result<(), getrandom::Error> {
+      // SAFETY: getrandom passes `len` writable bytes, which may be
+      // uninitialized, so they are zeroed before becoming a slice.
+      let buf = unsafe {
+          core::ptr::write_bytes(dest, 0, len);
+          core::slice::from_raw_parts_mut(dest, len)
+      };
+      fill_from_port(buf)
+  }
+
+  // The application's CSPRNG, which must fill all of `buf` or fail.
+  fn fill_from_port(buf: &mut [u8]) -> Result<(), getrandom::Error> {
+      unimplemented!("fill {} bytes from the host", buf.len())
+  }
+  ```
+
+  A build that sets the cfg without defining the function fails to link.
+
+Keys can also come from bytes the application supplies, with no draw at
+all, through constructors such as `ed25519::KeyPair::from_seed`,
+`ml_dsa::KeyPair::from_seed`, `kem::DecapsulationKey::from_seed` (ML-KEM
+and X-Wing), `vrf::KeyPair::from_seed`, `hpke::PrivateKey::derive`,
+`agreement::PrivateKey::from_scalar`, and
+`ecdsa::KeyPair::from_scalar_and_public_key`. ML-KEM can also
+encapsulate from 32 fresh random bytes the caller draws, with
+`kem::Message::from_random_bytes(&mut bytes).encapsulate(&key)` in place of
+`EncapsulationKey::encapsulate`'s own draw. The other calls that need
+fresh randomness, such as signing with ECDSA, ML-DSA, or RSA-PSS,
+encapsulating with X-Wing, or sealing with a random nonce, still draw
+through getrandom: none has a variant taking the nonce or salt from the
+caller, since a reused or biased ECDSA nonce leaks the key.
 
 ## Versions
 
