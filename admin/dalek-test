@@ -70,8 +70,7 @@ class DalekProof(unittest.TestCase):
             shutil.copyfile(ROOT / "admin" / name, admin / name)
         (self.work / "proofs/hol-light").mkdir(parents=True)
         shutil.copyfile(ROOT / "proofs/hol-light/objects.txt", self.work / "proofs/hol-light/objects.txt")
-        # A no-op `flock`, which the default dev shell lacks and this private
-        # directory needs no lock for.
+        # A no-op `flock`, since this private directory needs no lock.
         stubs = self.work / "bin"
         stubs.mkdir()
         for script in (admin / "upstream", admin / "import-dalek", stubs / "flock"):

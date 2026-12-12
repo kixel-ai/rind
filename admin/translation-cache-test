@@ -34,14 +34,19 @@ fail() {
     return 1
 }
 runs() {
-    [[ $(wc -l <"$work/$1.runs") == "$2" ]] || {
+    (($(wc -l <"$work/$1.runs") == $2)) || {
         echo "expected $2 translations of $1, got $(wc -l <"$work/$1.runs")" >&2
         exit 1
     }
 }
-# Whether another process can take the key's lock now.
+# Whether another process can take the key's lock now, on a descriptor as
+# admin/windows/flock requires.
 free() {
-    flock -n "$translations/$1.lock" true
+    local fd status=0
+    exec {fd}>"$translations/$1.lock"
+    flock -n "$fd" || status=$?
+    exec {fd}>&-
+    return "$status"
 }
 
 # Two destinations miss one key: the second waits on the first's lock, then

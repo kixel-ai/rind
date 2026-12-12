@@ -14,7 +14,8 @@
 # its entry; other keys run alongside. The command runs without the lock's
 # descriptor, so a translator that outlives a killed run cannot hold it.
 # Opening the lock truncates it, which renews its mtime against the 14-day
-# sweep.
+# sweep; a sweep that unlinks one as a run opens it costs only a duplicate
+# translation, since publication is a rename.
 cached() {
     local lock status=0
     exec {lock}>"$translations/$1.lock" || return
