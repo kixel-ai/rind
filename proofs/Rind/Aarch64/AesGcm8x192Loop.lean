@@ -34,8 +34,8 @@ namespace rind.aarch64.gcm8x192
 /-- The registers of the eight blocks of data, `v8` to `v15`. -/
 def blockReg (i : Nat) : VReg := [.v8, .v9, .v10, .v11, .v12, .v13, .v14, .v15][i]!
 
-/-- The registers of the counter blocks an iteration starts from, `v0` to `v4`. -/
-def ctrReg (i : Nat) : VReg := [.v0, .v1, .v2, .v3, .v4][i]!
+/-- The keystream registers. An iteration starts with the first five counters here. -/
+def ctrReg (i : Nat) : VReg := [.v0, .v1, .v2, .v3, .v4, .v5, .v6, .v7][i]!
 
 /-- The vector registers an iteration writes: all but `v31`. -/
 def clobbered : List VReg :=
@@ -67,13 +67,11 @@ theorem keystream_eq (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (hrk
     rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by simp_all), Option.getD_some]
   rw [keystream, hk, ctrLane, ← aes192Cipher_eq, aesCtrBlock, wordReversefields8, Nat.add_comm]
 
-/-- What an iteration of either main loop needs of the state it starts in:
+/-- What the main loop and prepretail need to process the next counters and pending group:
 the round keys `k` at `x11`, the table of powers of the twisted key `H` at
 `x6`, the reduction constant at `x10`, counter blocks `c` to `c + 4` in `v0`
-to `v4` and `c + 5` reversed by words in `v30`, the counter's step in `v31`,
-and the eight input blocks at `x0` readable and the eight output blocks at
-`x2` writable. -/
-structure LoopPre (s : S) (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 128) (H : BitVec 128) : Prop where
+to `v4` and `c + 5` reversed by words in `v30`, the counter's step in `v31`. -/
+structure RoundPre (s : S) (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 128) (H : BitVec 128) : Prop where
   keys : ∀ i < 13, s.vg.mem.read (s.vg.gpr .x11 + BitVec.ofNat 64 (16 * i)) 16 = k i
   table : ∀ i < 12, s.vg.mem.read (s.vg.gpr .x6 + BitVec.ofNat 64 (16 * i)) 16 = (htable8 (ghashTwist H))[i]!
   modc : s.vg.mem.read (s.vg.gpr .x10) 8 = 0xc200000000000000#64
@@ -83,6 +81,10 @@ structure LoopPre (s : S) (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 128)
   rkeys : ∀ i < 13, InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .x11 + BitVec.ofNat 64 (16 * i)) 16
   rtable : ∀ i < 12, InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .x6 + BitVec.ofNat 64 (16 * i)) 16
   rmod : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .x10) 8
+
+/-- An iteration also reads and writes eight blocks. The prepretail leaves the buffer alone. -/
+structure LoopPre (s : S) (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 128) (H : BitVec 128)
+    : Prop extends RoundPre s nonce c k H where
   rin : ∀ i < 8, InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .x0 + BitVec.ofNat 64 (16 * i)) 16
   rout : ∀ i < 8, InRegions s.vg.wr (s.vg.gpr .x2 + BitVec.ofNat 64 (16 * i)) 16
 
@@ -328,8 +330,8 @@ theorem agree_of_loopPub {s₁ s₂ : S} (h : LoopPub s₁ s₂) : Agree [] loop
 open rind.aarch64.taint in
 /-- A loop `check` accepts from `loopStart` is constant-time for `LoopPub`. -/
 theorem loop_constant_time {body : List Ins}
-    (h : (check [] (.loop (.block body) (.flags .lt)) loopStart).isSome = true) :
-    ConstantTime I (fun _ => True) LoopPub (.loop (.block body) (.flags .lt)) := by
+    (h : (check [] (.loop (.block body) (.flags .lo)) loopStart).isSome = true) :
+    ConstantTime I (fun _ => True) LoopPub (.loop (.block body) (.flags .lo)) := by
   obtain ⟨_, h⟩ := Option.isSome_iff_exists.mp h
   exact fun s₁ s₂ t₁ t₂ s₁' s₂' p₁ p₂ hp e₁ e₂ =>
     constantTime_of_check h s₁ s₂ t₁ t₂ s₁' s₂' p₁ p₂ (agree_of_loopPub hp) e₁ e₂

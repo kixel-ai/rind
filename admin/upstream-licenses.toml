@@ -535,8 +535,6 @@ copyright = ["Copyright 2020-2022 The OpenSSL Project Authors. All Rights Reserv
 files = [
   "proofs/verified-garbage/RindIsa/AArch64/AesGcm8x192.lean",
   "rind/src/low/aarch64/aes_gcm/*192.*.s",
-  "rind/src/low/aarch64/aws_lc/aesv8_gcm_8x_dec_192.*.s",
-  "rind/src/low/aarch64/aws_lc/aesv8_gcm_8x_enc_192.*.s",
 ]
 
 [[source]]

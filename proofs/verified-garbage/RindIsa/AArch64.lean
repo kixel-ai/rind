@@ -12,7 +12,8 @@ structure forms of LD1 and ST1, LD4R, aws-lc's frame of `x29` and `x30`, a
 frame of `d8`–`d15`, the immediate forms of SUBS, ADDS and AND, the zero
 register as an operand, post- and pre-indexed loads and stores, LDP and STP
 of `q` registers, LDR of a `d` register, CMP of two registers, UMOV of a
-byte, and B.cond. This model is VG's with those added: its state is VG's with `x29`, and its
+byte, the scalar and vector forms below for AES-192-GCM, and B.cond.
+This model is VG's with those added: its state is VG's with `x29`, and its
 instructions are VG's, run by VG's semantics on VG's part of the state, and
 those below, each transcribing the pseudocode of the Arm Architecture
 Reference Manual for A-profile (DDI 0487) the docs cite, in VG's style, so
@@ -101,6 +102,20 @@ inductive Instr
   | stpQPost (t1 t2 : VReg) (n : Reg) (imm : Nat)
   /-- `ldr dt, [xn]` (LDR (immediate, SIMD&FP), 64-bit, unsigned offset 0) -/
   | ldrD (t : VReg) (n : Reg)
+  /-- `ldr qt, [xn], #16` (LDR (immediate, SIMD&FP), 128-bit, post-index). -/
+  | ldrQPost (t : VReg) (n : Reg)
+  /-- `movi vd.16b, #0` (wide) or `movi vd.8b, #0`. -/
+  | moviZero (d : VReg) (wide : Bool)
+  /-- `mvn xd, xzr` (alias of ORN, both operands XZR). -/
+  | mvnZr (d : Reg)
+  /-- `stp xt, xzr, [sp, #off]` (STP, 64-bit, signed offset). -/
+  | stpZr (t : Reg) (off : Nat)
+  /-- `lsr xd, xn, xm` (alias of LSRV, 64-bit). -/
+  | lsrv (d n m : Reg)
+  /-- `add xd, xn, xm, lsr #sh` (ADD (shifted register), 64-bit). -/
+  | addLsr (d n m : Reg) (sh : Fin 64)
+  /-- `csel xd, xn, xzr, cc` (CSEL, 64-bit). -/
+  | cselZr (d n : Reg) (cc : CondCode)
   /-- `cmp xn, xm` (alias of SUBS (shifted register), 64-bit, `Rd = 31`, no shift) -/
   | cmpReg (n m : Reg)
   deriving DecidableEq, Repr
@@ -236,6 +251,16 @@ def advance (g : VG.AArch64.State) (n : Reg) (base : Addr) (cnt : Nat) (post : B
 * "SUBS (shifted register)", 64-bit, `Rd = 31`, no shift: `(-, nzcv) =
   AddWithCarry(X[n], NOT(X[m]), '1')`, VG's `flagsAdd`.
 
+* "LDR (immediate, SIMD&FP)", 128-bit, post-index: `V[t] = Mem[X[n], 16];
+  X[n] = X[n] + 16`. "STP", 64-bit, signed offset with `Rt2 = 31`:
+  `Mem[SP + off, 8] = X[t]; Mem[SP + off + 8, 8] = 0`.
+* "MOVI", `cmode = 1110`, `op = 0`, `imm8 = 0`: replicate the zero byte
+  across the vector. With Q clear the upper half is zeroed too.
+* "ORN", both inputs XZR: `X[d] = 0 OR NOT(0)`. "LSRV": shift right
+  logically by `UInt(X[m]) MOD 64`. "ADD (shifted register)": add the
+  right-shifted second operand. "CSEL": select `X[n]` if the condition
+  holds, zero otherwise.
+
 An access through `sp` faults unless it is 16-byte aligned, as Linux's
 SCTLR_EL1.SA0 makes it (DDI 0487 D1.3.10, "SP alignment checking"), and
 AAPCS64 keeps it (§6.4.5.1, "SP mod 16 = 0"). -/
@@ -347,6 +372,23 @@ def exec : Instr → State → Option State
         { s with vg := g.write .x n (s.vg.gpr n + BitVec.ofNat 64 imm) }
     else none
   | .ldrD t n, s => (s.vg.load (s.vg.gpr n) 8).map fun x => { s with vg := s.vg.setV t (x.setWidth 128) }
+  | .ldrQPost t n, s =>
+    let a := s.vg.gpr n
+    (s.vg.load a 16).map fun x => { s with vg := (s.vg.setV t x).write .x n (a + 16) }
+  | .moviZero d _, s => some { s with vg := s.vg.setV d 0 }
+  | .mvnZr d, s => some { s with vg := s.vg.write .x d (~~~0#64) }
+  | .stpZr t off, s =>
+    if s.vg.sp.toNat % 16 = 0 ∧ off % 8 = 0 ∧ off < 512 then
+      let a := s.vg.sp + BitVec.ofNat 64 off
+      (s.vg.store a 8 (s.vg.gpr t)).bind fun g =>
+        (g.store (a + 8) 8 0).map fun g => { s with vg := g }
+    else none
+  | .lsrv d n m, s =>
+    some { s with vg := s.vg.write .x d (s.vg.gpr n >>> ((s.vg.gpr m).toNat % 64)) }
+  | .addLsr d n m sh, s =>
+    some { s with vg := s.vg.write .x d (s.vg.gpr n + (s.vg.gpr m >>> sh.val)) }
+  | .cselZr d n cc, s =>
+    some { s with vg := s.vg.write .x d (if cc.holds s.vg then s.vg.gpr n else 0) }
   | .cmpReg n m, s => some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (~~~(s.vg.gpr m)) true }
 
 /-- The addresses an instruction accesses: VG's for its own, and for the
@@ -366,13 +408,14 @@ def addrs : Instr → State → List Addr
   | .ldrbPreDec _ n, s => [s.vg.gpr n - 1]
   | .strbPostInc _ n, s => [s.vg.gpr n]
   | .stpDPre _ _ imm, s => [s.vg.sp - BitVec.ofNat 64 imm, s.vg.sp - BitVec.ofNat 64 imm + 8]
-  | .stpD _ _ off, s | .ldpD _ _ off, s =>
+  | .stpZr _ off, s | .stpD _ _ off, s | .ldpD _ _ off, s =>
     [s.vg.sp + BitVec.ofNat 64 off, s.vg.sp + BitVec.ofNat 64 off + 8]
   | .ldpDPost _ _ _, s => [s.vg.sp, s.vg.sp + 8]
   | .ldpQ _ _ n off, s =>
     [s.vg.gpr n + BitVec.ofNat 64 off, s.vg.gpr n + BitVec.ofNat 64 (off + 16)]
   | .ldpQPost _ _ n _, s | .stpQPost _ _ n _, s => [s.vg.gpr n, s.vg.gpr n + BitVec.ofNat 64 16]
-  | .ldrD _ n, s => [s.vg.gpr n]
+  | .ldrQPost _ n, s | .ldrD _ n, s => [s.vg.gpr n]
+  | .moviZero .., _ | .mvnZr .., _ | .lsrv .., _ | .addLsr .., _ | .cselZr .., _
   | .cmpImm .., _ | .subsImm .., _ | .addsImm .., _ | .andImm .., _ | .adcZr .., _ | .neg .., _
   | .movReg .., _ | .umovB .., _ | .cmpReg .., _ => []
 
@@ -490,6 +533,19 @@ def Instr.encode : Instr → Option (List Nat)
   | .stpQPost t1 t2 n imm => qpair 0xAC800000 t1 t2 n imm
   -- LDR (immediate, SIMD&FP), 64-bit, unsigned offset: `11 111 1 01 01 imm12 Rn Rt`, `imm12 = 0`.
   | .ldrD t n => some [0xFD400000 ||| n.index <<< 5 ||| t.index]
+  -- LDR (SIMD&FP), post-index, `imm9 = 16`.
+  | .ldrQPost t n => some [0x3CC10400 ||| n.index <<< 5 ||| t.index]
+  -- MOVI (byte), `cmode = 1110`, `Q` selects 16 or 8 lanes.
+  | .moviZero d wide => some [(if wide then 0x4F00E400 else 0x0F00E400) ||| d.index]
+  | .mvnZr d => some [0xAA200000 ||| Enc.rdnm d.index Enc.r31 Enc.r31]
+  -- STP, signed offset, `imm7 = off / 8`, `Rt2 = Rn = 31`.
+  | .stpZr t off =>
+    if off % 8 = 0 ∧ off < 512 then
+      some [0xA9000000 ||| (off / 8) <<< 15 ||| Enc.r31 <<< 10 ||| Enc.r31 <<< 5 ||| t.index]
+    else none
+  | .lsrv d n m => some [0x9AC02400 ||| Enc.rdnm d.index n.index m.index]
+  | .addLsr d n m sh => some [0x8B400000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
+  | .cselZr d n cc => some [0x9A800000 ||| Enc.cond cc <<< 12 ||| Enc.rdnm d.index n.index Enc.r31]
   -- SUBS (shifted register), 64-bit: `1 1 1 01011 00 0 Rm 000000 Rn Rd`, `Rd = 31`.
   | .cmpReg n m => some [0xEB000000 ||| Enc.rdnm Enc.r31 n.index m.index]
 where

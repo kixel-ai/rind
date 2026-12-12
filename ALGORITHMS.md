@@ -1295,7 +1295,8 @@ registers on that row; AES-CTR and CBC decryption measured 1.08-1.23x it.
 
 AES-192 takes each of these paths with 12 rounds, but for three sources with
 no AES-192: Vale's AES-GCM, so x86_64 runs the by-8 code where Vale would
-run; s2n-bignum's aarch64 AES-GCM kernels, so aarch64 runs aws-lc's by-8
+run; s2n-bignum's aarch64 AES-GCM kernels, so aarch64 runs rind's
+structured copy of aws-lc's by-8
 `aesv8_gcm_8x_enc_192` and `aesv8_gcm_8x_dec_192` past `short`'s lengths on a
 core with SHA3, which aws-lc runs on Apple and Neoverse V cores, and without
 it [verified-garbage]'s `vg_aes_gcm_{seal,open}_with_powers_aes` past
@@ -1308,10 +1309,13 @@ for them costs every key size 1 to 4 ns on messages up to 128 bytes,
 measuring 1.01-1.10x of before there; AES-128 and AES-256 keys never run
 them.
 `proofs/Rind/Aarch64/AesGcm8x192MainLoop.lean` proves the functional
-correctness of both eight-way main loops on rind's AArch64 model, and
-`AesGcm8x192Loop.lean` proves their constant time, for the bytes rind's Linux
-build emits (`admin/apple-bytes` does not yet check Apple's). The rest of each
-kernel still awaits proof. Valgrind hides SHA3 from
+correctness of both eight-way main loops on rind's AArch64 model.
+`AesGcm8x192Asm.lean` proves both complete kernels constant-time.
+The copies in `low/aarch64/aes_gcm/` compare pointers unsigned, have a
+separate tail for each block count and join at one return. This lets
+`admin/prove lean` match both programs to the whole functions, with
+`admin/apple-bytes` checking Apple's builds. The rest of the functional
+proof is pending. Valgrind hides SHA3 from
 `admin/ctgrind`, so `admin/ct-qemu` checks them, and the eight-way kernels,
 under qemu-aarch64.
 AES-NI and ARMv8 expand an AES-192 key six words per vector step, with the

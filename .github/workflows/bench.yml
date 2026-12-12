@@ -37,7 +37,6 @@ jobs:
   # Kixel Quest reads the `kixel-metrics` artifact and bisects a count that
   # moved through the `benchmarks` input.
   instructions:
-    if: inputs.benches != 'aes_gcm'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -148,7 +147,7 @@ jobs:
   # its CMake builder, its default without assembly, only at 0.
   native:
     name: native (${{ matrix.target }}${{ matrix.portable && ', portable' || '' }}${{ matrix.cpu && format(', {0}', matrix.cpu) || '' }})
-    if: inputs.benchmarks == '' && inputs.benches != 'aes_gcm'
+    if: inputs.benchmarks == ''
     strategy:
       fail-fast: false
       matrix:
@@ -514,98 +513,3 @@ jobs:
       - name: Gate
         shell: bash
         run: admin/bench-report gate .tmp/run --previous .tmp/previous | tee -a "$GITHUB_STEP_SUMMARY"
-
-  gcm192:
-    if: github.event_name == 'workflow_dispatch' && inputs.benches == 'aes_gcm'
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Compare the two layouts in place
-        shell: bash
-        run: |
-          lscpu
-          mkdir -p .tmp/gcm192
-          cp rind/src/low/aarch64/aes_gcm/*linux.s .tmp/gcm192/
-          for mode in enc dec; do
-            name=aesv8_gcm_8x_${mode}_192.linux.s
-            sed 's/Lgcm8x/Loriggcm8x/g' "rind/src/low/aarch64/aws_lc/$name" >".tmp/gcm192/$name"
-          done
-          cd .tmp/gcm192
-          cat >Cargo.toml <<'EOF'
-          [workspace]
-
-          [package]
-          name="gcm192"
-          edition="2024"
-          version="0.1.0"
-
-          [[bin]]
-          name="gcm192"
-          path="bench.rs"
-
-          [dependencies]
-          aws-lc-rs = "=1.19.0"
-          EOF
-          cat >bench.rs <<'EOF'
-          use std::time::Instant;
-          use std::hint::black_box;
-          use aws_lc_rs::aead::*;
-          type Kernel=unsafe extern "C" fn(*mut u8,usize,*mut u8,*mut u8,*mut u8,*const u8,*const u8)->usize;
-          macro_rules! routine {
-              ($name:ident,$file:literal,$section:literal) => {
-                  #[unsafe(naked)]
-                  #[cfg_attr(target_vendor="apple",unsafe(link_section=$section))]
-                  unsafe extern "C" fn $name(_: *mut u8,_:usize,_:*mut u8,_:*mut u8,_:*mut u8,_:*const u8,_:*const u8)->usize{
-                      #[cfg(target_vendor="apple")]
-                      core::arch::naked_asm!(".arch_extension aes",include_str!(concat!($file,".apple.s")));
-                      #[cfg(not(target_vendor="apple"))]
-                      core::arch::naked_asm!(".arch_extension aes",include_str!(concat!($file,".linux.s")));
-                  }
-              };
-          }
-          routine!(enc,"enc192","__TEXT,__text_192_enc");
-          routine!(dec,"dec192","__TEXT,__text_192_dec");
-          routine!(orig_enc,"aesv8_gcm_8x_enc_192","__TEXT,__text_orig_enc");
-          routine!(orig_dec,"aesv8_gcm_8x_dec_192","__TEXT,__text_orig_dec");
-          fn run(k: Kernel, x:&mut [u8], state:&mut [u8;32], p:&[u8;400])->usize {
-              let a=x.as_mut_ptr(); let b=state.as_mut_ptr();
-              unsafe{k(a,x.len()*8,a,b,b.add(16),p.as_ptr(),p.as_ptr().add(208))}
-          }
-          fn med(l:&[f64])->f64{let mut t=l.to_vec();t.sort_by(f64::total_cmp);t[t.len()/2]}
-          fn main(){
-           assert!(std::arch::is_aarch64_feature_detected!("sha3"));
-           let p=std::array::from_fn(|i|(i*177+3) as u8);
-           let init=std::array::from_fn(|i|if i>=28{255}else{(i*79+44) as u8});
-           let key=LessSafeKey::new(UnboundKey::new(&AES_192_GCM,&[1;24]).unwrap());
-           for (mode,f,g) in [("enc",enc as Kernel,orig_enc as Kernel),("dec",dec as Kernel,orig_dec as Kernel)]{
-            for n in 0..=1024{
-              let mut a=(0..n*16+32).map(|i|(i*119+11)as u8).collect::<Vec<_>>();
-              let mut b=a.clone();let mut st=init;let mut stb=init;let i=n%16;
-              assert_eq!(run(f,&mut a[i..i+n*16],&mut st,&p),16*n);
-              assert_eq!(run(g,&mut b[i..i+n*16],&mut stb,&p),16*n);
-              assert_eq!(st,stb,"{mode} {n}");assert!(a==b,"{mode} {n}");
-            }
-            println!("{mode} blocks 0..1024 ok. Size bytes, original ns, structured ns, ratio, median absolute deviation, aws-lc-rs AEAD ns");
-            for size in [16,128,256,272,288,304,320,336,352,368,384,512,528,544,560,576,592,608,624,640,1024,1200,4096,16384]{
-             let mut a=vec![0;size];let mut st=init; let r=4_000_000/size;
-             let mut v=[vec![],vec![],vec![]];
-             let mut ct=a.clone(); let tag=key.seal_in_place_separate_tag(Nonce::assume_unique_for_key([2;12]),Aad::empty(),&mut ct).unwrap();
-             ct.extend_from_slice(tag.as_ref());let mut scratch=ct.clone();
-             for j in 0..25{
-              for i in [j%2,1-j%2,2]{
-                let start=Instant::now();
-                if i<2 {let h=[g,f][i];for _ in 0..r { black_box(run(h,&mut a,&mut st,&p));}}
-                else if mode=="enc" {for _ in 0..r {let _ = black_box(key.seal_in_place_separate_tag(Nonce::assume_unique_for_key([2;12]),Aad::empty(),&mut a).unwrap());}}
-                else {for _ in 0..r {scratch.copy_from_slice(&ct);black_box(key.open_in_place(Nonce::assume_unique_for_key([2;12]),Aad::empty(),&mut scratch).unwrap());}}
-                if j!=0 {v[i].push(start.elapsed().as_nanos() as f64 / r as f64);}
-              }
-             }
-             let q=v[0].iter().zip(&v[1]).map(|(o,n)|n/o).collect::<Vec<_>>();let m=med(&q); let mad=med(&q.iter().map(|x|(x-m).abs()).collect::<Vec<_>>());
-             println!("{size:5} {:8.2} {:8.2} {m:.4} {mad:.4} {:8.2}",med(&v[0]),med(&v[1]),med(&v[2]));
-            }
-           }
-          }
-          EOF
-          cargo run --release
