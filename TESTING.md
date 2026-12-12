@@ -50,7 +50,9 @@ A primitive is checked five ways:
   `admin/ct-vartime` scans the release builds for all of them. Where a cell
   cites s2n-bignum's `_SAFE` theorems, they prove the routines they cover
   constant time for every input, including variable-time instructions, and
-  `admin/prove bytes` checks that rind runs the code they are about.
+  `admin/prove bytes` checks that rind runs the code they are about, except
+  x86_64 `bignum_mul_p521`, whose rewrite `admin/prove lean` binds to them
+  through a Lean equivalence proof.
 - **Zeroing**: a `rind/tests/zeroing.rs` test that drops each value owning
   the primitive's secrets and fails on any of its
   bytes left nonzero. It runs on every tier, native runner, and Windows.
