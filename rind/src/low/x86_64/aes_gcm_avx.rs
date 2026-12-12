@@ -237,9 +237,9 @@ fn aead<const ENC: bool>(
 /// Declares a routine as a naked function over Vale's text. Each takes the
 /// System V ABI on every OS, since its text is Vale's ELF and Mach-O flavors.
 macro_rules! routine {
-    ($name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)? $(, $section:literal)?) => {
+    ($name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)? $(, $suffix:literal)?) => {
         #[unsafe(naked)]
-        $(#[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))])?
+        $(#[cfg_attr(target_vendor = "apple", unsafe(link_section = concat!("__TEXT,__text_", $suffix)))])?
         unsafe extern "sysv64" fn $name($($arg: $ty),*) $(-> $ret)? {
             #[cfg(not(target_vendor = "apple"))]
             core::arch::naked_asm!(
@@ -271,7 +271,7 @@ routine!(compute_iv_stdcall(
     j0: *mut u8,
     extra: *const u8,
     hkeys: *const u8
-), "__TEXT,__text_gcm_iv");
+), "gcm_iv");
 
 /// The AEAD routines' arguments: the AAD, its length and whole blocks, the
 /// round keys, the counter block, the GHASH key powers, and the AAD's
@@ -299,7 +299,7 @@ type Aead = unsafe extern "sysv64" fn(
 ) -> u64;
 
 macro_rules! aead {
-    ($($name:ident => $section:literal),*) => {$(
+    ($($name:ident => $suffix:literal),*) => {$(
         routine!($name(
             aad: *const u8,
             aad_len: u64,
@@ -318,15 +318,15 @@ macro_rules! aead {
             len: u64,
             scratch: *mut u8,
             tag: *mut u8
-        ) -> u64, $section);
+        ) -> u64, $suffix);
     )*};
 }
 
 aead!(
-    gcm128_encrypt_opt => "__TEXT,__text_gcm128_en",
-    gcm256_encrypt_opt => "__TEXT,__text_gcm256_en",
-    gcm128_decrypt_opt => "__TEXT,__text_gcm128_de",
-    gcm256_decrypt_opt => "__TEXT,__text_gcm256_de"
+    gcm128_encrypt_opt => "gcm128_en",
+    gcm256_encrypt_opt => "gcm256_en",
+    gcm128_decrypt_opt => "gcm128_de",
+    gcm256_decrypt_opt => "gcm256_de"
 );
 
 #[cfg(test)]
