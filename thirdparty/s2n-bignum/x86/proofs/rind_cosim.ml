@@ -234,17 +234,33 @@ let rind_cosim memop add_assum form =
 
 let rind_cosim_rounds = 20;;
 
+(* RIND_COSIM_SHARD=k/n runs only the rounds whose index is k modulo n, so
+   n processes, each with its own random state, split the rounds between
+   them. *)
+let rind_cosim_shard, rind_cosim_shards =
+  match Sys.getenv_opt "RIND_COSIM_SHARD" with
+  | None -> 0, 1
+  | Some s ->
+      let k, n = Scanf.sscanf s "%u/%u%!" (fun k n -> k, n) in
+      if n < 1 || k >= n then failwith ("RIND_COSIM_SHARD out of range: " ^ s);
+      k, n;;
+
 let rind_cosim_push () =
   rind_cosim_check (cosimulate_instructions (Some 1) 0 (push_form ()));;
 
-for round = 1 to rind_cosim_rounds do
-  do_list (rind_cosim None 0) register_forms;
-  do_list (rind_cosim (Some 0) 32) memory_forms;
-  rind_cosim_push ()
+let rind_cosim_run = ref 0;;
+
+for round = 0 to rind_cosim_rounds - 1 do
+  if round mod rind_cosim_shards = rind_cosim_shard then begin
+    do_list (rind_cosim None 0) register_forms;
+    do_list (rind_cosim (Some 0) 32) memory_forms;
+    rind_cosim_push ();
+    incr rind_cosim_run
+  end
 done;;
 
 let rind_cosim_total =
-  rind_cosim_rounds * (length register_forms + length memory_forms + 1);;
+  !rind_cosim_run * (length register_forms + length memory_forms + 1);;
 
 Printf.printf "cosimulated %d cases, skipped %d the executor lacks a feature for\n"
   (rind_cosim_total - !rind_cosim_skipped) !rind_cosim_skipped;;
