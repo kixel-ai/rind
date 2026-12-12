@@ -147,21 +147,34 @@ impl Geometry {
                 // what filling them in parallel would.
                 let mut group = 0;
                 while group < self.lanes {
-                    let end = self.lanes.min(group.saturating_add(LOCKSTEP as u32));
-                    self.fill_segments(g, memory, pass, slice, group..end);
+                    let end = self.group_end(group);
+                    self.fill_segments(g, memory, pass, slice, group, end);
                     group = end;
                 }
             }
         }
     }
 
-    // Fills the segments of `lanes`, at most `LOCKSTEP` of them, a block of
-    // each in turn, so a lane's next reference, prefetched once its block is
-    // written, loads while the other lanes compress.
+    // The lane after the lockstep group starting at `group`.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "fill passes group < lanes, so lanes - group is positive, and group + LOCKSTEP < lanes fits"
+    )]
+    fn group_end(&self, group: u32) -> u32 {
+        match self.lanes - group > LOCKSTEP as u32 {
+            true => group + LOCKSTEP as u32,
+            false => self.lanes,
+        }
+    }
+
+    // Fills the segments of lanes `group` up to `end`, at most `LOCKSTEP`
+    // of them, a block of each in turn, so a lane's next reference,
+    // prefetched once its block is written, loads while the other lanes
+    // compress.
     #[expect(
         clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
-        reason = "lanes * lane_len is at most memory_kib, a u32; slice < SYNC_POINTS and index < segment_len, so column < lane_len, at least 8; index % ADDRESSES_PER_BLOCK indexes a block's 128 words, and index % ADDRESSES_PER_BLOCK + PREFETCH_AHEAD is checked below 128"
+        reason = "lanes * lane_len is at most memory_kib, a u32; slice < SYNC_POINTS and index < segment_len, so column < lane_len, at least 8; group <= lane < end <= group + LOCKSTEP; and index % ADDRESSES_PER_BLOCK, plus PREFETCH_AHEAD where checked below 128, indexes a block's 128 words"
     )]
     fn fill_segments(
         &self,
@@ -169,19 +182,22 @@ impl Geometry {
         memory: &mut Memory,
         pass: u32,
         slice: usize,
-        lanes: core::ops::Range<u32>,
+        group: u32,
+        end: u32,
     ) {
         // Argon2id takes its first pass's first half of references from a
         // stream that depends only on public values, and the rest from the
         // memory itself.
         let independent = pass == 0 && slice < SYNC_POINTS / 2;
         // Each lane's address stream: its input and current 128 references.
-        let mut streams = [const { (Block::ZERO, Block::ZERO) }; LOCKSTEP];
+        let mut inputs = [Block::ZERO; LOCKSTEP];
+        let mut addresses = [Block::ZERO; LOCKSTEP];
         // The first two blocks of each lane were set from H0.
         let first = if pass == 0 && slice == 0 { 2 } else { 0 };
         if independent {
-            for (lane, (input, addresses)) in lanes.clone().zip(&mut streams) {
-                input.0[..6].copy_from_slice(&[
+            for lane in group..end {
+                let stream = (lane - group) as usize;
+                inputs[stream].0[..6].copy_from_slice(&[
                     pass as u64,
                     lane as u64,
                     slice as u64,
@@ -190,30 +206,29 @@ impl Geometry {
                     ARGON2ID as u64,
                 ]);
                 if first != 0 {
-                    *addresses = next_addresses(g, input);
+                    addresses[stream] = next_addresses(g, &mut inputs[stream]);
                 }
             }
         }
 
         for index in first..self.segment_len {
             let column = slice * self.segment_len + index;
-            for (lane, (input, addresses)) in lanes.clone().zip(&mut streams) {
+            for lane in group..end {
+                let stream = (lane - group) as usize;
                 let random = match independent {
                     true => {
                         let word = index % ADDRESSES_PER_BLOCK;
                         if word == 0 {
-                            *addresses = next_addresses(g, input);
+                            addresses[stream] = next_addresses(g, &mut inputs[stream]);
                         }
-                        // The stream is public, so a lane prefetches a few
-                        // blocks ahead of itself too, which a single lane
-                        // needs.
+                        // The stream is public, so a lane also prefetches a
+                        // few of its own blocks ahead, which one lane needs.
                         let ahead = index + PREFETCH_AHEAD;
                         if word + PREFETCH_AHEAD < ADDRESSES_PER_BLOCK && ahead < self.segment_len {
-                            let word = addresses.0[word + PREFETCH_AHEAD];
-                            let reference = self.reference(pass, slice, lane, ahead, word);
-                            memory.prefetch(g, reference);
+                            let random = addresses[stream].0[word + PREFETCH_AHEAD];
+                            memory.prefetch(g, self.reference(pass, slice, lane, ahead, random));
                         }
-                        addresses.0[word]
+                        addresses[stream].0[word]
                     }
                     false => self.previous_word(memory, lane, column),
                 };
@@ -229,9 +244,8 @@ impl Geometry {
                 // The block just written picks the lane's next reference,
                 // which loads while the group's other lanes compress.
                 if !independent && index + 1 < self.segment_len {
-                    let word = low::ct::into_public(memory.block(lane as usize, column).0[0]);
-                    let reference = self.reference(pass, slice, lane, index + 1, word);
-                    memory.prefetch(g, reference);
+                    let random = self.previous_word(memory, lane, column + 1);
+                    memory.prefetch(g, self.reference(pass, slice, lane, index + 1, random));
                 }
             }
         }
