@@ -26,6 +26,9 @@
 //! call. `--cfg rind_limb="32"` forces 32-bit limbs on a 64-bit target, so
 //! CI checks both widths on x86_64; like `rind_portable`, it is for testing.
 //!
+//! It sets `rind_asm_powerpc` on PowerPC where the compiler takes inline
+//! assembly there, which stable Rust does from 1.95, so `low::ct::opaque`
+//! can hide a value in its register rather than through memory.
 //! It sets `rind_sha256_iram` on ESP-IDF Xtensa, whose portable backend runs
 //! SHA-256 from internal RAM (`low/portable/sha256_iram.rs`). `admin/prove`
 //! forces it on a 32-bit host target, whose Charon build then translates the
@@ -72,8 +75,8 @@
 //!
 //! And it sets `rind_lazy_der` where an RSA public key encodes its PKCS#1
 //! DER on first use, in a `low::WaitOnce`: Unix and Windows targets with
-//! `std` and compare-and-swap, but not ESP-IDF or another real-time OS, and
-//! not the FIPS module. Everywhere else the key encodes it at load.
+//! `std` and compare-and-swap, but not ESP-IDF or another real-time OS.
+//! Everywhere else the key encodes it at load.
 
 use std::env;
 
@@ -85,6 +88,7 @@ fn main() {
 
     println!(r#"cargo::rustc-check-cfg=cfg(rind_limb, values("32", "64"))"#);
     println!("cargo::rustc-check-cfg=cfg(rind_std)");
+    println!("cargo::rustc-check-cfg=cfg(rind_asm_powerpc)");
     println!("cargo::rustc-check-cfg=cfg(rind_lazy_der)");
     println!("cargo::rustc-check-cfg=cfg(rind_sha256_iram)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_32)");
@@ -104,20 +108,23 @@ fn main() {
     // for it, which is safe only where the builder always runs again: a
     // general-purpose OS's threads. Bare metal, whose interrupt handler
     // would wait on the code it interrupted, ESP-IDF, QNX and the other real-time
-    // OSes, whose higher-priority task would wait on a lower one forever, and
-    // the FIPS module, whose child after `fork` inherits no lock a missing
-    // thread would release, encode at load instead.
+    // OSes, whose higher-priority task would wait on a lower one forever,
+    // encode at load instead.
     let family = env::var("CARGO_CFG_TARGET_FAMILY").unwrap_or_default();
     let general_os = family.split(',').any(|f| f == "unix" || f == "windows")
         && !matches!(
             os.as_str(),
             "espidf" | "nuttx" | "nto" | "vxworks" | "rtems" | "horizon" | "vita"
         );
-    if has_std && general_os && target_has_cas() && env::var_os("CARGO_CFG_RIND_FIPS").is_none() {
+    if has_std && general_os && target_has_cas() {
         println!("cargo::rustc-cfg=rind_lazy_der");
     }
 
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("cargo sets the target arch");
+    if matches!(arch.as_str(), "powerpc" | "powerpc64") && rustc_minor() >= 95 {
+        println!("cargo::rustc-cfg=rind_asm_powerpc");
+    }
+
     let little = env::var("CARGO_CFG_TARGET_ENDIAN").is_ok_and(|e| e == "little");
     let forced = env::var_os("CARGO_CFG_RIND_PORTABLE").is_some();
     let enabled = |feature: &str| {
@@ -229,6 +236,21 @@ fn poly1305_half(
         }
         _ => None,
     }
+}
+
+/// The compiler's minor version, as 95 for `rustc 1.95.0`.
+fn rustc_minor() -> u32 {
+    let rustc = env::var_os("RUSTC").expect("cargo sets the compiler");
+    let out = std::process::Command::new(rustc)
+        .arg("--version")
+        .output()
+        .expect("the compiler runs");
+    let version = String::from_utf8(out.stdout).expect("the version is UTF-8");
+    version
+        .split(['.', ' '])
+        .nth(2)
+        .and_then(|minor| minor.parse().ok())
+        .unwrap_or_else(|| panic!("unrecognised compiler version {version:?}"))
 }
 
 /// Whether the 32-bit ARM target's triple names ARMv7 or later, as in
