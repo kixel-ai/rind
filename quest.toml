@@ -205,6 +205,8 @@ inputs = [
   "admin/prove-bytes-test",
   "admin/prove-fork-dependents",
   "admin/prove-fork-dependents-test",
+  "admin/translation-cache-test",
+  "admin/translation-cache.sh",
   "admin/upstream",
   "admin/vg-bytes",
 ]
