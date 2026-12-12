@@ -3,10 +3,11 @@
 	import type { Status } from "../lib/benchmarks";
 	import type { matrix } from "../lib/matrix";
 
-	const { groups, libraries, hosts, proofs, marks, bins }: typeof matrix = $props();
+	const { groups, names, hosts, proofs, marks, bins }: typeof matrix = $props();
 	let ready = $state(false);
 	onMount(() => { ready = true; });
 
+	let scope = $state<"tls" | "all">("tls");
 	let cpu = $state(0);
 	let host = $derived(hosts[cpu]);
 	let expanded = $state<string[]>([]);
@@ -32,7 +33,8 @@
 		return { ratio, bin, status };
 	}
 
-	const sections = $derived(groups.map((g) => ({
+	const filtered = $derived(scope === "tls" ? groups.slice(0, 1) : groups);
+	const sections = $derived(filtered.map((g) => ({
 		name: g.name,
 		families: g.families.map((f) => ({
 			label: f.label,
@@ -50,6 +52,14 @@
 {/snippet}
 
 <figure>
+	<div class="controls">
+		<fieldset class="scope" disabled={!ready}>
+			<legend>Algorithms</legend>
+			<label><input type="radio" name="scope" value="tls" bind:group={scope} />TLS 1.3 ciphers</label>
+			<label><input type="radio" name="scope" value="all" bind:group={scope} />All algorithms</label>
+		</fieldset>
+		<span>Lower is better. Expand a row for individual timings.</span>
+	</div>
 	<fieldset disabled={!ready}>
 		<legend>Processor</legend>
 		{#each hosts as h, i}
@@ -81,14 +91,16 @@
 			<thead>
 				<tr>
 					<th scope="col">Algorithm</th>
-					{#each libraries as lib}
-						<th scope="col" class:rind={lib.id === "rind"}>{lib.id === "rind" ? "Rind" : lib.name}</th>
+					{#each host.libraries as lib}
+						<th scope="col" class:rind={lib === "rind"}>{names[lib]}</th>
 					{/each}
 				</tr>
 			</thead>
 			{#each sections as section (section.name)}
 				<tbody>
-					<tr><th class="category" colspan={libraries.length + 1}><span>{section.name}</span></th></tr>
+					{#if scope === "all"}
+						<tr><th class="category" colspan={host.libraries.length + 1}><span>{section.name}</span></th></tr>
+					{/if}
 					{#each section.families as family (family.label)}
 						{@const open = expanded.includes(family.label)}
 						<tr class="family">
@@ -101,8 +113,8 @@
 									{family.label}
 								</button>
 							</th>
-							{#each libraries as lib}
-								{@const score = summary(family.operations, lib.id)}
+							{#each host.libraries as lib}
+								{@const score = summary(family.operations, lib)}
 								<td>
 									{#if score}
 										<span class="score" data-bin={score.bin}>
@@ -116,14 +128,14 @@
 							{#each family.operations as op (op.id)}
 								<tr class="operation">
 									<th scope="row">{op.label}</th>
-									{#each libraries as lib}
-										{@const cell = measurement(op.id, lib.id)}
+									{#each host.libraries as lib}
+										{@const cell = measurement(op.id, lib)}
 										<td>
 											{#if cell}
 												<span class="time" title={`${cell.ratio.toFixed(2)}×`} data-bin={cell.bin}>
 													{cell.time}
 													{#if cell.proof}
-														<a href={cell.proof.href} aria-label={`${op.label}, ${lib.name}, ${marks[cell.proof.status].meaning}. See proof`}>
+														<a href={cell.proof.href} aria-label={`${op.label}, ${names[lib]}, ${marks[cell.proof.status].meaning}. See proof`}>
 															{@render mark(cell.proof.status)}
 														</a>
 													{/if}
@@ -140,14 +152,41 @@
 		</table>
 	</div>
 	<small>
-		Measured {host.date} on {host.cpu}. Each cell gives the geometric mean of the measured time ratios.
-		A ✓ covers every measured operation in a cell. Unmarked times have no recorded proof.
+		Measured {host.date} on {host.cpu}. Columns follow TLS 1.3 cipher speed on this CPU.
+		Each score is the geometric mean of time relative to the fastest implementation for each operation and size.
+		A ✓ covers every measurement in the cell.
 		<a href={`/benchmarks?cpu=${host.name}`}>See this CPU’s report</a>
 	</small>
 </figure>
 
 <style>
-	figure { margin: 2rem 0 0; }
+	figure { margin: 1.6rem 0 0; }
+	.controls {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.8rem 1.4rem;
+		margin-bottom: 1rem;
+		color: var(--muted);
+		font-size: 0.94rem;
+	}
+	.scope {
+		background: transparent;
+		padding: 0;
+		gap: 1.6rem;
+	}
+	.scope label {
+		padding-inline: 0;
+		border-radius: 0;
+		border-bottom: 2px solid transparent;
+		font-weight: 630;
+		font-size: 1.05rem;
+	}
+	.scope label:has(:checked) {
+		color: var(--accent);
+		background: transparent;
+		border-color: currentColor;
+	}
 	fieldset {
 		display: flex;
 		flex-wrap: wrap;
@@ -229,7 +268,7 @@
 	button:hover { text-decoration: underline; text-underline-offset: 3px; }
 	table {
 		width: 100%;
-		min-width: 66rem;
+		min-width: 60rem;
 		border-spacing: 0;
 		table-layout: fixed;
 		line-height: 1.24;
@@ -311,11 +350,14 @@
 		button:focus-visible { outline-offset: -2px; }
 	}
 	@media (max-width: 48rem) {
+		.scope { gap: 1.2rem; }
+		.scope label { font-size: 0.91rem; }
+		.controls { font-size: 0.86rem; }
 		label { font-size: 0.82rem; padding-inline: 0.38rem; }
 		figcaption { gap: 0.5rem 1rem; font-size: 0.8rem; }
 		th:first-child { width: 8rem; }
 		.family button { font-size: 0.8rem; overflow-wrap: anywhere; gap: 0.1rem; }
 		.operation th { padding-left: 0.25rem; overflow-wrap: anywhere; }
-		table { min-width: 62rem; }
+		table { min-width: 55rem; }
 	}
 </style>

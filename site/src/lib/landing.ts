@@ -58,6 +58,9 @@ export const comparison = benchmarks
 	.slice(0, benchmarks.findIndex((t) => t.type === "html" && t.raw.startsWith("<details>")))
 	.filter((t) => t.type === "paragraph" || t.type === "table");
 
+// The same measured speedups and sample size appear above both comparisons.
+export const performance = comparison.slice(0, 2);
+
 export const footer = [
 	{ label: "GitHub", href: repoUrl },
 	{ label: "crates.io", href: "https://crates.io/crates/rind" },

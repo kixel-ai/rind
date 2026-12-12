@@ -2,7 +2,7 @@
 // and fails if the policy refuses anything, a request fails, or a copy button
 // does not put its code block on the clipboard.
 import path from "node:path";
-import { cpus, libraries, report } from "../src/lib/benchmarks";
+import { cpus, libraries, libraryName, report } from "../src/lib/benchmarks";
 import { pages } from "../src/lib/pages";
 
 const dist = path.resolve("dist");
@@ -168,29 +168,32 @@ async function timings() {
 			throw new Error(`matrix shows ${JSON.stringify(row)}, expected ${JSON.stringify(expected)}`);
 		}
 	};
-	const libs = report.libraries.filter((l) => report.hosts.some((h) => h.libraries.includes(l.id)));
-	const [header] = await read("figure thead tr");
-	compare(header, ["Algorithm", ...libs.map((l) => l.id === "rind" ? "Rind" : l.name)]);
 	const button = "figure figcaption button";
 	const operations = report.sections.flatMap((s) => s.operations);
+	const toggle = (scope: string) => tab.evaluate(`document.querySelector('figure input[value="${scope}"]').click()`);
 	for (const [i, host] of report.hosts.entries()) {
-		await tab.evaluate(`document.querySelectorAll("figure label")[${i}].click()`);
-		// AES-GCM includes both key sizes, both directions and every message
-		// size. Calculate its geometric mean independently from the product.
-		const aes = operations.filter((o) => /^aes(128|256)-gcm/.test(o.id) && host.times[o.id]);
-		const [family] = await read("figure tr.family");
+		await tab.evaluate(`document.querySelectorAll("figure input[name=processor]")[${i}].click()`);
+		const families = await read("figure tr.family");
+		compare(families.map((row) => row[0]), ["AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305"]);
+		// The report ranks the unrounded samples. The order can change with the CPU.
+		const [header] = await read("figure thead tr");
+		compare(header, ["Algorithm", ...host.libraries.map((id) => id === "rind" ? "Rind" : libraryName(id))]);
+		// Calculate the mean independently from the product.
+		const aes = operations.filter((o) => /^aes128-gcm/.test(o.id) && host.times[o.id]);
+		const [family] = families;
 		const ratios = aes.flatMap((o) => {
 			const time = host.times[o.id][host.libraries.indexOf("rind")];
 			return time ? [time[2]] : [];
 		});
 		const mean = Math.pow(ratios.reduce((a, b) => a * b, 1), 1 / ratios.length);
-		compare([family[0], family[1].split(" ")[0]], ["AES-GCM", mean.toFixed(2) + "×"]);
+		compare([family[0], family[1 + host.libraries.indexOf("rind")].split(" ")[0]], ["AES-128-GCM", mean.toFixed(2) + "×"]);
 		await tab.evaluate('document.querySelector("figure tr.family button").click()');
-		if ((await read("figure tr.operation")).length !== aes.length) throw new Error("wrong AES-GCM rows");
+		if ((await read("figure tr.operation")).length !== aes.length) throw new Error("wrong AES-128-GCM rows");
+		await toggle("all");
 		await tab.evaluate(`document.querySelector("${button}").click()`);
 		const rows = await read("figure tr.operation");
-		const expected = operations.filter((o) => o.id in host.times).map((o) => [o.label, ...libs.map(({ id }) => {
-			const time = host.times[o.id][host.libraries.indexOf(id)];
+		const expected = operations.filter((o) => o.id in host.times).map((o) => [o.label, ...host.libraries.map((id, index) => {
+			const time = host.times[o.id][index];
 			if (!time) return "–";
 			const proof = host.proofs[o.id]?.[id];
 			return time[0] + (proof === undefined ? "" : " " + report.marks[report.verified[proof].status].glyph);
@@ -200,6 +203,7 @@ async function timings() {
 		expected.sort().forEach((row, index) => compare(rows[index], row));
 		await tab.evaluate(`document.querySelector("${button}").click()`);
 		if ((await read("figure tr.operation")).length) throw new Error("timings remained expanded");
+		await toggle("tls");
 	}
 }
 
@@ -207,9 +211,15 @@ async function timings() {
 // the address: only the picked CPU's view, and only the picked libraries'
 // columns, are displayed.
 async function picks(base: string) {
-	const [first, second] = cpus.filter((c) => c.kind === "host").map((c) => c.id);
+	const [first, second] = report.hosts.map((h) => h.name);
 	const shown = ["rind", "aws-lc-rs"];
 	const more = [...shown, "ring"];
+	const query = (ids: string[]) => libraries.map((l) => l.id).filter((id) => ids.includes(id)).join(",");
+	const selection = (cpu: string, ids: string[]) => {
+		const host = report.hosts.find((h) => h.name === cpu);
+		if (!host) throw new Error(`unknown benchmark host ${cpu}`);
+		return { views: [`view-${cpu}`], libs: host.libraries.filter((id) => ids.includes(id)), search: `?cpu=${cpu}&libs=${query(ids)}` };
+	};
 	for (const id of more) if (!libraries.some((l) => l.id === id)) throw new Error(`the benchmarks page has no library ${id}`);
 	const displayed = `({
 		views: [...document.querySelectorAll(".view")].filter((v) => getComputedStyle(v).display !== "none").map((v) => v.id),
@@ -223,27 +233,27 @@ async function picks(base: string) {
 			throw new Error(`the benchmarks page shows ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
 		}
 	};
-	await tab.navigate(`${base}?cpu=${first}&libs=${shown.join(",")}`);
+	await tab.navigate(`${base}?cpu=${first}&libs=${query(shown)}`);
 	await tab.evaluate(hydrated, "the picker hydrating");
-	await expect({ views: [`view-${first}`], libs: shown, search: `?cpu=${first}&libs=${shown.join(",")}` });
+	await expect(selection(first, shown));
 	// Back within the page restores the controls with the address: an in-page
 	// link pushes an entry, a pick rewrites that entry, and Back returns to the
 	// earlier one.
 	await tab.evaluate(`location.hash = "times"`);
 	await tab.scrollTo(`#cpu-${second}`);
 	await tab.click(`#cpu-${second}`);
-	await expect({ views: [`view-${second}`], libs: shown, search: `?cpu=${second}&libs=${shown.join(",")}` });
+	await expect(selection(second, shown));
 	await tab.evaluate(`new Promise((resolve) => {
 		addEventListener("popstate", () => setTimeout(resolve, 100), { once: true });
 		history.back();
 	})`, "popstate after history.back()");
-	await expect({ views: [`view-${first}`], libs: shown, search: `?cpu=${first}&libs=${shown.join(",")}` });
+	await expect(selection(first, shown));
 	await tab.scrollTo(`#cpu-${second}`);
 	await tab.click(`#cpu-${second}`);
-	await expect({ views: [`view-${second}`], libs: shown, search: `?cpu=${second}&libs=${shown.join(",")}` });
+	await expect(selection(second, shown));
 	await tab.scrollTo("#lib-ring");
 	await tab.click("#lib-ring");
-	await expect({ views: [`view-${second}`], libs: more, search: `?cpu=${second}&libs=${more.join(",")}` });
+	await expect(selection(second, more));
 
 	// A gap's place picks its CPU in place, keeping the libraries.
 	const id = await tab.evaluate(
@@ -255,13 +265,13 @@ async function picks(base: string) {
 	const place = `.gaps label[for="cpu-${target.id}"]`;
 	await tab.scrollTo(place);
 	await tab.click(place);
-	await expect({ views: [`view-${target.id}`], libs: timed, search: `?cpu=${target.id}&libs=${more.join(",")}` });
+	await expect({ views: [`view-${target.id}`], libs: timed, search: `?cpu=${target.id}&libs=${query(more)}` });
 	// And from the keyboard: Enter on the place picks it again after another pick.
 	await tab.click(`#cpu-${second}`);
 	await tab.evaluate(`document.querySelector(${JSON.stringify(place)}).focus()`);
 	await tab.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
 	await tab.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-	await expect({ views: [`view-${target.id}`], libs: timed, search: `?cpu=${target.id}&libs=${more.join(",")}` });
+	await expect({ views: [`view-${target.id}`], libs: timed, search: `?cpu=${target.id}&libs=${query(more)}` });
 	const name = await tab.evaluate(`document.querySelector("#cpu-${target.id}").getAttribute("aria-label")`);
 	if (typeof name !== "string" || name.length === 0) throw new Error(`#cpu-${target.id} has no accessible name of its own`);
 

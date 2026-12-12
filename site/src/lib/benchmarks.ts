@@ -191,8 +191,8 @@ export const ratio = (r: number) => `${r.toFixed(2)}×`;
 // A proof's mark, by its index in `verified`.
 export const proofMark = (proof: number) => report.marks[report.verified[proof].status];
 
-// A proof's text, then why it falls short of a ✓, if it does.
-export const proofNote = (v: Report["verified"][number]) => (v.note ? ` Not a ✓: ${v.note}.` : "");
+// The anchor of a proof on the verified page.
+export const proofId = (index: number) => `proof-${index + 1}`;
 
 // What each library's cell in a row says beyond its time: whether it counts
 // as the fastest, its proof, and rind's gap.
@@ -210,7 +210,7 @@ export function untimed(host: Host): string[] {
 	return report.sections.flatMap((s) => s.operations.filter((o) => !(o.id in host.times)).map((o) => o.label));
 }
 
-// The libraries any weekly tier's fastest is drawn from, in prose; the portable tier leaves verified-garbage out, as the paragraph quoted below says.
+// The public libraries ranked on weekly CPU tiers.
 const tierLibraries = tiers.rivals.map(libraryName);
 const tierNames = `${tierLibraries.slice(0, -1).join(", ")}, and ${tierLibraries.at(-1)}`;
 
@@ -236,7 +236,7 @@ function cellText(t: Times & { proofs?: Host["proofs"] }, r: string, lib: string
 	const m = marks(t, r, lib);
 	const parts = [m.fastest ? `**${cell[0]}**` : cell[0]];
 	if (!m.fastest && t.fastest[r]) parts.push(`(${ratio(cell[2])})`);
-	if (m.proof !== undefined) parts.push(proofMark(m.proof).glyph);
+	if (m.proof !== undefined) parts.push(link(proofMark(m.proof).glyph, `/verified#${proofId(m.proof)}`));
 	if (m.gap !== undefined) parts.push(`gap ${m.gap + 1}`);
 	return parts.join(" ");
 }
@@ -263,7 +263,7 @@ export const gapRatio = (g: Gap) =>
 	`${ratio(g.low)}${g.high - g.low >= 0.005 ? ` to ${ratio(g.high)}` : ""} (${g.fastest.join(", ")})`;
 
 export const title = "Benchmarks";
-export const lead = `Compare native implementations on ${report.hosts.length} benchmark machines and ${tiers.columns.length} CPU configurations on GitHub runners. Pick a CPU for individual times. Bold marks the fastest result.`;
+export const lead = `Compare native implementations on ${report.hosts.length} benchmark machines and ${tiers.columns.length} CPU configurations on GitHub runners. Columns follow TLS 1.3 cipher speed. Pick a CPU for individual times. Bold marks the fastest result.`;
 
 function markdown(): string {
 	const hosts = report.hosts.flatMap((h) => {
@@ -333,17 +333,7 @@ function markdown(): string {
 			report.gaps.map((g, i) => [`${i + 1}`, gapOperations(g), gapPlaces(g), gapRatio(g), decision(g)]),
 		),
 		"## Verified code",
-		report.rule,
-		table(
-			["Mark", "Library", "Operations", "Platform", "Proof"],
-			report.verified.map((v) => [
-				report.marks[v.status].glyph,
-				libraryName(v.library),
-				v.operations.map((o) => `\`${o}\``).join(", "),
-				v.platform,
-				`${link(v.proof, v.link)}.${proofNote(v)}`,
-			]),
-		),
+		"[Browse the proofs and assumptions by CPU](/verified).",
 	].join("\n\n")}\n`;
 }
 

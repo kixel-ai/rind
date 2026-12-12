@@ -73,8 +73,8 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 
 		<section id="benchmarks">
 			<div class="label">Benchmarks</div>
-			<h2>Speed and proof, side by side.</h2>
-			<p>Lower is better. 1× is the best time on this CPU. Expand a row to see the timings.</p>
+			<h2>How fast is Rind?</h2>
+			<div class="performance" set:html={html(landing.performance)} />
 			<Matrix client:load {...matrix} />
 			<nav class="links" aria-label="Performance">
 				<a href="/benchmarks">Full report <span aria-hidden="true">→</span></a>
@@ -307,6 +307,15 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		flex: none;
 	}
 	#benchmarks, #algorithms { display: block; }
+	.performance :global(p) { margin: 0.55rem 0; }
+	.performance :global(p:first-child) {
+		margin-top: 1.1rem;
+		color: var(--fg);
+		font-size: clamp(1.18rem, 2.1vw, 1.65rem);
+		letter-spacing: -0.03em;
+		line-height: 1.34;
+	}
+	.performance :global(strong) { color: var(--accent); }
 	#algorithms dl {
 		margin-top: 1.8rem;
 		display: grid;

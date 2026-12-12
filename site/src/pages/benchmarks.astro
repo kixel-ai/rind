@@ -15,7 +15,6 @@ import {
 	placeCpu,
 	libraries,
 	libraryName,
-	proofNote,
 	questUrl,
 	report,
 	reportUrl,
@@ -211,38 +210,9 @@ const list = new Intl.ListFormat("en");
 		<section>
 			<h2 id="verified-code">Verified code</h2>
 			<p>
-				{report.rule} <a href={`${reportUrl}#verified-code`}>BENCHMARKS.md</a> holds the same table.
+				Follow a proof mark in any CPU table to see exactly what it covers.
+				<a href="/verified">Browse the proofs and assumptions by CPU</a>.
 			</p>
-			<div class="scroll">
-				<table class="plain">
-					<thead>
-						<tr>
-							<th>Mark</th>
-							<th>Library</th>
-							<th>Operations</th>
-							<th>Platform</th>
-							<th>Proof</th>
-						</tr>
-					</thead>
-					<tbody>
-						{
-							report.verified.map((v, i) => (
-								<tr id={`proof-${i + 1}`}>
-									<td>
-										<span role="img" aria-label={report.marks[v.status].meaning} title={report.marks[v.status].meaning}>
-											{report.marks[v.status].glyph}
-										</span>
-									</td>
-									<td>{libraryName(v.library)}</td>
-									<td>{v.operations.map((o, j) => <>{j > 0 && ", "}<code>{o}</code></>)}</td>
-									<td>{v.platform}</td>
-									<td><a href={v.link}>{v.proof}</a>.{proofNote(v)}</td>
-								</tr>
-							))
-						}
-					</tbody>
-				</table>
-			</div>
 		</section>
 
 		<section>

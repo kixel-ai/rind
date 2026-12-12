@@ -1,12 +1,13 @@
-// The homepage groups related operations, like the comparison in MoQ's
-// verified-garbage post. Every measured operation must have exactly one row.
-import { cpuName, report } from "./benchmarks";
-import { proofId } from "./verified";
+// Every measured operation must have exactly one row.
+import { cpuName, proofId, report } from "./benchmarks";
 
 const sections: Record<string, Record<string, RegExp>> = {
-	"Symmetric encryption": {
-		"AES-GCM": /^aes\d+-gcm/,
+	"TLS 1.3 ciphers": {
+		"AES-128-GCM": /^aes128-gcm/,
+		"AES-256-GCM": /^aes256-gcm/,
 		"ChaCha20-Poly1305": /^chacha20poly1305\//,
+	},
+	"Other symmetric encryption": {
 		"XChaCha20-Poly1305": /^xchacha20poly1305\//,
 		"QUIC headers": /^quic-header-protection\//,
 	},
@@ -68,7 +69,7 @@ for (const op of timed) {
 // compiler versions, build costs and gap decisions on the detailed pages.
 export const matrix = {
 	groups,
-	libraries: report.libraries.filter((l) => report.hosts.some((h) => h.libraries.includes(l.id))),
+	names: Object.fromEntries(report.libraries.map(({ id, name }) => [id, id === "rind" ? "Rind" : name])),
 	hosts: report.hosts.map(({ name, cpu, date, libraries, times, proofs }) => ({
 		name, cpu: cpuName(cpu), date, libraries, times, proofs,
 	})),

@@ -4,7 +4,7 @@
 // benchmarks/report.json, beside the benchmarks page's data, so the rule is
 // written once, in Python, and the page only draws it.
 import type { Host as ReportHost, VerifiedCell as Cell, Status } from "./benchmarks";
-import { report } from "./benchmarks";
+import { proofId, report } from "./benchmarks";
 import { link } from "./markdown";
 import { repoUrl } from "./repo";
 
@@ -62,8 +62,7 @@ export const proofs: Proof[] = report.verified.map((p) => ({ ...p, library: name
 
 export const osName = { linux: "Linux", macos: "macOS" } as const;
 
-// The anchor of a proof on the page.
-export const proofId = (index: number) => `proof-${index + 1}`;
+export { proofId };
 
 export interface Shown {
 	// What the cell says: a proof's mark only where it covers the operation here.
