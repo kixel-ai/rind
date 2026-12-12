@@ -11,6 +11,7 @@ use alloc::vec::Vec;
 use core::mem::MaybeUninit;
 
 use crate::Error;
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 use crate::low::Argon2Kernel;
 use crate::low::zero_bytes;
 

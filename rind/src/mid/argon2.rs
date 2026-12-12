@@ -158,7 +158,7 @@ impl Geometry {
     // The lane after the lockstep group starting at `group`.
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "fill passes group < lanes, so lanes - group is positive, and group + LOCKSTEP < lanes fits"
+        reason = "fill passes group < lanes, so lanes - group is positive, and group + LOCKSTEP < lanes where taken"
     )]
     fn group_end(&self, group: u32) -> u32 {
         match self.lanes - group > LOCKSTEP as u32 {
@@ -190,12 +190,15 @@ impl Geometry {
         // memory itself.
         let independent = pass == 0 && slice < SYNC_POINTS / 2;
         // Each lane's address stream: its input and current 128 references.
-        let mut inputs = [Block::ZERO; LOCKSTEP];
-        let mut addresses = [Block::ZERO; LOCKSTEP];
+        // Spelled out, since Aeneas translates no repeat of a constant.
+        let mut inputs: [Block; LOCKSTEP] = [Block::ZERO, Block::ZERO, Block::ZERO, Block::ZERO];
+        let mut addresses: [Block; LOCKSTEP] = [Block::ZERO, Block::ZERO, Block::ZERO, Block::ZERO];
         // The first two blocks of each lane were set from H0.
         let first = if pass == 0 && slice == 0 { 2 } else { 0 };
-        if independent {
-            for lane in group..end {
+        // A branch inside the loop rather than around it, so Aeneas
+        // translates the fill below once.
+        for lane in group..end {
+            if independent {
                 let stream = (lane - group) as usize;
                 inputs[stream].0[..6].copy_from_slice(&[
                     pass as u64,

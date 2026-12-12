@@ -14,7 +14,8 @@ the translation runs. The memory's `MaybeUninit` reservations and raw-pointer
 reads become a count of set blocks per lane and a function from lane and
 column to contents. Each assertion fails the model as it panics the Rust, so
 a traversal that succeeds met every assertion `compress`, `block`, and `push`
-make. `prefetch` only hints at a read, so it is a no-op. The compression G and the seed hash H' never panic, and their values
+make. `prefetch` only hints at a read, so it is a no-op. The compression G
+and the seed hash H' never panic, and their values
 are opaque: no theorem here depends on a block's contents. That G never
 panics is assumed, not quoted: each target's `Argon2Kernel::compress` is
 opaque. The quote opens with all of `argon2id`, which `traversal_spec`
