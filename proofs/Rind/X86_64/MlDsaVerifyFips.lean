@@ -17,7 +17,7 @@ namespace rind.x86_64
 
 namespace MlDsaVerifyFips
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaHints MlDsaW1 MlDsaVerify
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaHints MlDsaW1 MlDsaVerify
 
 /-! ## `‖z‖∞` -/
 

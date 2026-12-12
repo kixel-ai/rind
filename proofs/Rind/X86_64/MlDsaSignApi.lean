@@ -24,7 +24,7 @@ open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
-open MlKemCoding MlDsaRoutines MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
+open rind.Loop MlDsaRoutines MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaSignFips
 
 namespace MlDsaSignApi

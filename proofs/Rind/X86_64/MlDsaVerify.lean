@@ -20,7 +20,7 @@ namespace rind.x86_64
 
 namespace MlDsaVerify
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaHints MlDsaW1
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaHints MlDsaW1
 open rind.spec.s2n.mldsa Fin.CommRing
 
 /-! ## `sub` -/

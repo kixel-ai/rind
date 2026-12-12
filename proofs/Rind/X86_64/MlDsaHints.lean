@@ -17,7 +17,7 @@ namespace rind.x86_64
 
 namespace MlDsaHints
 
-open MlKemCoding MlDsaRoutines MlDsaPack
+open rind.Loop MlDsaRoutines MlDsaPack
 
 /-- A counted loop whose start may pass its end, which then stops at once. -/
 theorem range_loop_gen {σ τ : Type} (e : ℕ) (inv : ℕ → σ → Prop) (post : τ → Prop)

@@ -19,7 +19,7 @@ namespace rind.x86_64
 
 namespace MlDsaComputeT
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack
 open Fin.CommRing rind.spec.s2n.mldsa
 
 theorem setSlice!_split {α : Type} (s s' : List α) (i : Nat) (h : i + s'.length ≤ s.length) :

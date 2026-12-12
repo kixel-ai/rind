@@ -16,7 +16,7 @@ namespace rind.x86_64
 
 namespace MlDsaW1
 
-open MlKemCoding MlDsaRoutines MlDsaPack
+open rind.Loop MlDsaRoutines MlDsaPack
 
 /-- rind's polynomial `a` holds `w`, whose coefficients are below `2 ^ W`. -/
 def Holds (a : low.generic.mldsa_poly.MldsaPoly) (w : Vector ℕ 256) (W : ℕ) : Prop :=

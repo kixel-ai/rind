@@ -4,6 +4,7 @@ public import Rind.Aarch64.Sha256x4
 public import Rind.Aarch64.Sha
 public import Rind.Aarch64.ShaBlocks
 import Rind.Bytes
+import Rind.GcmSpec
 @[expose] public section
 
 /-! SLH-DSA's multilane glue on aarch64, which Aeneas cannot translate: the

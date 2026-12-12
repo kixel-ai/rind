@@ -41,12 +41,12 @@ LINK = "proofs/README.md#tcb--axiom-ledger"
 # The first group that matches a file takes it.
 GROUPS = [
     (
-        r"Aarch64/Generated/S2nBignum\.lean",
+        r"Aarch64/Generated/S2n[A-Za-z0-9]*\.lean",
         "s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements",
         "published proofs, and rind's in `proofs/hol-light/`, whose committed statements `admin/prove hol-light` checks against the proven theorems; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about",
     ),
     (
-        r"X86_64/Generated/S2nBignum\.lean",
+        r"X86_64/Generated/S2n[A-Za-z0-9]*\.lean",
         "s2n-bignum's HOL Light theorems of its assembly, generated from their statements",
         "published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about",
     ),
@@ -56,7 +56,7 @@ GROUPS = [
         "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, Rust bindings, and frame check are trusted, and fails on any difference",
     ),
     (
-        r"(X86_64|Aarch64)/(S2nBignum|S2nInvSqrt|MlDsaRoutines)\.lean",
+        r"(X86_64|Aarch64)/(S2n[A-Za-z0-9]*|MlDsaRoutines)\.lean",
         "s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs",
         "published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about",
     ),

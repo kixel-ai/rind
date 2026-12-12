@@ -20,7 +20,7 @@ namespace rind.x86_64
 
 namespace MlDsaExpand
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaBall
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaBall
 
 /-! ## Candidates -/
 

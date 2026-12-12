@@ -834,7 +834,13 @@ def main():
     # `check` makes, which reads the files back through `committed()`.
     files = ha.generate(stmts, base)
     for (arch, name), want in LENGTH_HYPOTHESES.items():
-        text = files[os.path.join(arch, "Generated", "S2nBignum.lean")]
+        prefix = os.path.join(arch, "Generated") + os.sep
+        matches = [t for rel, t in files.items() if rel.startswith(prefix) and f"axiom {name} " in t]
+        if len(matches) != 1:
+            print(f"admin/test-hol-axioms: {arch}'s {name} matched {len(matches)} generated files", file=sys.stderr)
+            failed = True
+            continue
+        text = matches[0]
         block = text[text.index(f"axiom {name} ") :]
         block = block[: block.index("\n\n")]
         hyps = [line.strip() for line in block.split("\n") if line.endswith("→") and ".length" in line]

@@ -3,7 +3,7 @@ public import Rind.X86_64.Generated.Mul4x
 public import Rind.X86_64.Generated.Mulx4x
 public import Rind.X86_64.Generated.Sqr8x
 public import Rind.X86_64.Generated.Sqrx8x
-public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.S2nRsa
 public import Rind.RsaLemmas
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa

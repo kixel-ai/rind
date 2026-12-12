@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.AesGcmComposed
-public import Rind.Aarch64.S2nBignum
+public import Rind.Aarch64.S2nAesGcm
 public import Rind.Aarch64.AesModesLow
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial

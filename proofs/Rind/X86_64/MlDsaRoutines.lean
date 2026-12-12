@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Funs
-public import Rind.X86_64.Generated.S2nBignum
-public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.Generated.S2nMlDsa
+public import Rind.Loop
 public import Rind.X86_64.MlDsaTables
 public import Rind.MlDsaRounding
 public import Rind.MlKemPacking

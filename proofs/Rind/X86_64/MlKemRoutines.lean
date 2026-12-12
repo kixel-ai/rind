@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Generated.S2nBignum
+public import Rind.X86_64.Generated.S2nMlKem
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemTables
 public import Rind.S2nMlKem

@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.MlDsaRoutines
-public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.Blockwise
+public import Rind.Loop
 public import Rind.MlDsaCoding
 @[expose] public section
 
@@ -23,7 +24,7 @@ namespace rind.x86_64
 
 namespace MlDsaPack
 
-open MlKemCoding MlDsaRoutines
+open rind.Loop MlDsaRoutines
 
 /-! ## Coefficient order -/
 

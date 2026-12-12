@@ -21,7 +21,7 @@ parameter set's `Params` impl.
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack MlDsaComputeT MlDsaExpand MlDsaExpandS
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack MlDsaComputeT MlDsaExpand MlDsaExpandS
 open MlDsaBall MlDsaVerifyFips
 open Fin.CommRing rind.spec.s2n.mldsa
 

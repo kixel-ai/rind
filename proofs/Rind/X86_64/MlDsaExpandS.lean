@@ -20,7 +20,7 @@ namespace rind.x86_64
 
 namespace MlDsaExpandS
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand
 
 /-- `r` holds the first `ctr` of `W`, all of them up to 256. -/
 def FilledZ (W : List ℤ) (r : Coeffs) (ctr : ℕ) : Prop :=

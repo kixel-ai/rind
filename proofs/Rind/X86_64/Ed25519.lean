@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.S2nCurve25519
 public import Rind.X86_64.Sha512
 public import Rind.X86_64.X25519
 public import Rind.Ed25519Group

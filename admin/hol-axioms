@@ -2297,7 +2297,6 @@ def generate(stmts, m=None):
     changed, base = changed_files()
     files = {}
     for arch, (lean_dir, _) in ARCH.items():
-        axioms, checks, imports = [], [], set()
         # A family the target translates on its own declares its wrappers in
         # its own module, which `Funs` does not import.
         family = {}
@@ -2305,49 +2304,54 @@ def generate(stmts, m=None):
             module = "Rind." + os.path.relpath(path, os.path.join(ROOT, "proofs", "Rind"))[: -len(".lean")].replace(os.sep, ".")
             for name in re.findall(r"^opaque (\S+)", open(path).read(), re.M):
                 family[name] = module
+        groups = {}
         for entry in m["axiom"]:
             if entry_arch(entry) != arch:
                 continue
+            mod_name = entry.get("module", "S2nBignum")
+            if not re.fullmatch(r"[A-Za-z0-9_]+", mod_name):
+                raise Untranslatable(f"{entry['name']}: invalid module name {mod_name}")
             try:
                 ax = Axiom(entry, stmts, vocabulary(m, arch), arch, unchecked, changed, base, prove_bytes)
                 ax.lean = ax.render()
             except Untranslatable as e:
                 raise Untranslatable(f"{entry['name']}: {e}")
+            axioms, checks, imports = groups.setdefault(mod_name, ([], [], set()))
             axioms.append(ax)
             checks += [v for v in ax.checks if v not in checks]
             imports |= ax.imports
             if ax.wrapper.lean in family:
                 imports.add(family[ax.wrapper.lean])
-        if not axioms:
-            continue
-        out = [
-            "module",
-            f"{HEADER}admin/hol-axioms{'-' + arch if arch != 'x86_64' else ''}.toml cites.",
-            "-- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.",
-            "",
-            f"public import Rind.{lean_dir}.Funs",
-            *([f"public import Rind.{lean_dir}.LinuxBuild"] if any(a.linux for a in axioms) else []),
-            *(f"public import {i}" for i in sorted({"Rind.Spec"} | imports | {v["import"] for v in checks if "import" in v})),
-            "@[expose] public section",
-            "open Aeneas Aeneas.Std",
-            "",
-            f"namespace rind.{arch}",
-            "",
-        ]
-        for v in checks:
-            if v.get("numeral"):
-                d = stmts.get(statement_key(arch, "definition", v["hol"]))
-                a = d and app(d, "=", 2)
-                n = definition_numeral(a[1]) if a and is_const(a[0], v["hol"]) else None
-                if n is None:
-                    raise Untranslatable(f"{v['hol']} has no definition as a numeral")
-                out += [f"/-- `{v['hol']}`: {v['why']}. -/", f"example : {v['lean']} = {n} := by decide", ""]
-            elif "check" in v:
-                out += [f"/-- `{v['shape']}`: {v['why']}. -/", f"example : {v['checks']} := {v['check']}", ""]
-        for ax in axioms:
-            out += [ax.lean, ""]
-        out.append(f"end rind.{arch}")
-        files[f"{lean_dir}/Generated/S2nBignum.lean"] = "\n".join(out) + "\n"
+        for mod_name, (axioms, checks, imports) in groups.items():
+            needs_base_funs = any(ax.wrapper.lean not in family for ax in axioms)
+            out = [
+                "module",
+                f"{HEADER}admin/hol-axioms{'-' + arch if arch != 'x86_64' else ''}.toml cites.",
+                "-- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.",
+                "",
+                *([f"public import Rind.{lean_dir}.Funs"] if needs_base_funs else []),
+                *([f"public import Rind.{lean_dir}.LinuxBuild"] if any(a.linux for a in axioms) else []),
+                *(f"public import {i}" for i in sorted({"Rind.Spec"} | imports | {v["import"] for v in checks if "import" in v})),
+                "@[expose] public section",
+                "open Aeneas Aeneas.Std",
+                "",
+                f"namespace rind.{arch}",
+                "",
+            ]
+            for v in checks:
+                if v.get("numeral"):
+                    d = stmts.get(statement_key(arch, "definition", v["hol"]))
+                    a = d and app(d, "=", 2)
+                    n = definition_numeral(a[1]) if a and is_const(a[0], v["hol"]) else None
+                    if n is None:
+                        raise Untranslatable(f"{v['hol']} has no definition as a numeral")
+                    out += [f"/-- `{v['hol']}`: {v['why']}. -/", f"example : {v['lean']} = {n} := by decide", ""]
+                elif "check" in v:
+                    out += [f"/-- `{v['shape']}`: {v['why']}. -/", f"example : {v['checks']} := {v['check']}", ""]
+            for ax in axioms:
+                out += [ax.lean, ""]
+            out.append(f"end rind.{arch}")
+            files[f"{lean_dir}/Generated/{mod_name}.lean"] = "\n".join(out) + "\n"
     for arch in RIND_ONLY:
         entries = [e for e in m["axiom"] if entry_arch(e) == arch]
         if entries:

@@ -1,6 +1,8 @@
 module
 public import Rind.Aarch64.RistrettoMul
 public import Rind.Aarch64.Generated.S2nBignum
+public import Rind.Aarch64.Generated.S2nCurve25519
+public import Rind.Aarch64.Generated.S2nNist
 public import Rind.Aarch64.NistKeys
 public import Rind.Aarch64.NistSuites
 public import Rind.Aarch64.NistScalars

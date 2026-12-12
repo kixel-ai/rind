@@ -18,7 +18,7 @@ namespace rind.x86_64
 
 namespace MlDsaBall
 
-open MlKemCoding MlDsaRoutines MlDsaPack
+open rind.Loop MlDsaRoutines MlDsaPack
 
 /-- A loop runs to its end when each turn that continues lowers `B - n` for a
 ghost count `n` the invariant ties to its state. -/

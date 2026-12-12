@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.PointSelect
-public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.S2nRsa
 public import Rind.RsaLemmas
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa

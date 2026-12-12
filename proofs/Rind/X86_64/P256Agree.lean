@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.S2nNist
 public import Rind.X86_64.VgP256
 public import Rind.X86_64.Dispatch
 public import Rind.Bytes

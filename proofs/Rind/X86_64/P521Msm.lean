@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.S2nNist
 public import Rind.X86_64.Naf
 public import Rind.X86_64.NistKeys
 public import Rind.RsaLemmas

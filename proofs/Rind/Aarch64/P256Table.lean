@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.S2nBignum
+public import Rind.Aarch64.S2nNist
 public import Rind.P256Group
 @[expose] public section
 open Aeneas Aeneas.Std rind.spec

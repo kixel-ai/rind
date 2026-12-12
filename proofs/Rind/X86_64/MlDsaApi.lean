@@ -123,7 +123,7 @@ namespace rind.x86_64
 
 namespace MlDsaApi
 
-open MlKemCoding MlDsaVerify MlDsaVerifyFips
+open rind.Loop MlDsaVerify MlDsaVerifyFips
 
 /-- The translation's name for `Params`'s bound on the public key's array. -/
 theorem utilByteArrayInst_publicKey {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) :

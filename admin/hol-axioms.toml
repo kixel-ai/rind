@@ -5,6 +5,8 @@
 # Each `[[axiom]]` is one generated axiom about one opaque Rust wrapper:
 # - `name`: the axiom's name, in the target's namespace. The hand-written
 #   statement it replaces stays a theorem under the old name, proven from it.
+# - `module`: optional generated module stem under `Generated/` (default
+#   `S2nBignum`), so each algorithm family imports only its own axioms.
 # - `wrapper`: the Rust function, whose `asm!` block the theorem is about: for
 #   a routine whose slices' lengths are related, the `<name>_unchecked` routine
 #   its checking wrapper calls, whose read of one slice at another's length
@@ -35,6 +37,7 @@
 
 [[axiom]]
 name = "curve25519_x25519_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::curve25519_x25519::curve25519_x25519"
 file = "x86/proofs/curve25519_x25519.ml"
 theorem = "CURVE25519_X25519_SUBROUTINE_CORRECT"
@@ -42,6 +45,7 @@ core = "CURVE25519_X25519_CORRECT"
 
 [[axiom]]
 name = "curve25519_x25519_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::curve25519_x25519_alt::curve25519_x25519_alt"
 file = "x86/proofs/curve25519_x25519_alt.ml"
 theorem = "CURVE25519_X25519_ALT_SUBROUTINE_CORRECT"
@@ -49,6 +53,7 @@ core = "CURVE25519_X25519_ALT_CORRECT"
 
 [[axiom]]
 name = "curve25519_x25519base_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::curve25519_x25519base::curve25519_x25519base"
 file = "x86/proofs/curve25519_x25519base.ml"
 theorem = "CURVE25519_X25519BASE_SUBROUTINE_CORRECT"
@@ -56,6 +61,7 @@ core = "CURVE25519_X25519BASE_CORRECT"
 
 [[axiom]]
 name = "curve25519_x25519base_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::curve25519_x25519base_alt::curve25519_x25519base_alt"
 file = "x86/proofs/curve25519_x25519base_alt.ml"
 theorem = "CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT"
@@ -63,6 +69,7 @@ core = "CURVE25519_X25519BASE_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_montmul_p256_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_montmul_p256::bignum_montmul_p256"
 file = "x86/proofs/bignum_montmul_p256.ml"
 theorem = "BIGNUM_MONTMUL_P256_SUBROUTINE_CORRECT"
@@ -77,6 +84,7 @@ core = "BIGNUM_EQ_CORRECT"
 
 [[axiom]]
 name = "edwards25519_decode_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::edwards25519_decode::edwards25519_decode"
 file = "x86/proofs/edwards25519_decode.ml"
 theorem = "EDWARDS25519_DECODE_SUBROUTINE_CORRECT"
@@ -84,6 +92,7 @@ core = "EDWARDS25519_DECODE_CORRECT"
 
 [[axiom]]
 name = "bignum_madd_n25519_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_madd_n25519::bignum_madd_n25519"
 file = "x86/proofs/bignum_madd_n25519.ml"
 theorem = "BIGNUM_MADD_N25519_SUBROUTINE_CORRECT"
@@ -91,6 +100,7 @@ core = "BIGNUM_MADD_N25519_CORRECT"
 
 [[axiom]]
 name = "edwards25519_decode_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::edwards25519_decode_alt::edwards25519_decode_alt"
 file = "x86/proofs/edwards25519_decode_alt.ml"
 theorem = "EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT"
@@ -98,6 +108,7 @@ core = "EDWARDS25519_DECODE_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_madd_n25519_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_madd_n25519_alt::bignum_madd_n25519_alt"
 file = "x86/proofs/bignum_madd_n25519_alt.ml"
 theorem = "BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT"
@@ -105,6 +116,7 @@ core = "BIGNUM_MADD_N25519_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_mod_n25519_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_mod_n25519::bignum_mod_n25519"
 file = "x86/proofs/bignum_mod_n25519.ml"
 theorem = "BIGNUM_MOD_N25519_SUBROUTINE_CORRECT"
@@ -112,6 +124,7 @@ core = "BIGNUM_MOD_N25519_CORRECT"
 
 [[axiom]]
 name = "bignum_add_p25519_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_add_p25519::bignum_add_p25519"
 file = "x86/proofs/bignum_add_p25519.ml"
 theorem = "BIGNUM_ADD_P25519_SUBROUTINE_CORRECT"
@@ -119,6 +132,7 @@ core = "BIGNUM_ADD_P25519_CORRECT"
 
 [[axiom]]
 name = "bignum_sub_p25519_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_sub_p25519::bignum_sub_p25519"
 file = "x86/proofs/bignum_sub_p25519.ml"
 theorem = "BIGNUM_SUB_P25519_SUBROUTINE_CORRECT"
@@ -126,6 +140,7 @@ core = "BIGNUM_SUB_P25519_CORRECT"
 
 [[axiom]]
 name = "bignum_sqr_p25519_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_sqr_p25519::bignum_sqr_p25519"
 file = "x86/proofs/bignum_sqr_p25519.ml"
 theorem = "BIGNUM_SQR_P25519_SUBROUTINE_CORRECT"
@@ -133,6 +148,7 @@ core = "BIGNUM_SQR_P25519_CORRECT"
 
 [[axiom]]
 name = "bignum_sqr_p25519_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_sqr_p25519_alt::bignum_sqr_p25519_alt"
 file = "x86/proofs/bignum_sqr_p25519_alt.ml"
 theorem = "BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT"
@@ -140,6 +156,7 @@ core = "BIGNUM_SQR_P25519_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_add_p521_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_add_p521::bignum_add_p521"
 file = "x86/proofs/bignum_add_p521.ml"
 theorem = "BIGNUM_ADD_P521_SUBROUTINE_CORRECT"
@@ -147,6 +164,7 @@ core = "BIGNUM_ADD_P521_CORRECT"
 
 [[axiom]]
 name = "bignum_neg_p521_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_neg_p521::bignum_neg_p521"
 file = "x86/proofs/bignum_neg_p521.ml"
 theorem = "BIGNUM_NEG_P521_SUBROUTINE_CORRECT"
@@ -154,6 +172,7 @@ core = "BIGNUM_NEG_P521_CORRECT"
 
 [[axiom]]
 name = "bignum_inv_p521_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_inv_p521::bignum_inv_p521"
 file = "x86/proofs/bignum_inv_p521.ml"
 theorem = "BIGNUM_INV_P521_SUBROUTINE_CORRECT"
@@ -161,6 +180,7 @@ core = "BIGNUM_INV_P521_CORRECT"
 
 [[axiom]]
 name = "bignum_mul_p521_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521"
 file = "x86/proofs/bignum_mul_p521.ml"
 theorem = "BIGNUM_MUL_P521_SUBROUTINE_CORRECT"
@@ -168,6 +188,7 @@ core = "BIGNUM_MUL_P521_CORRECT"
 
 [[axiom]]
 name = "bignum_mul_p521_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_mul_p521_alt::bignum_mul_p521_alt"
 file = "x86/proofs/bignum_mul_p521_alt.ml"
 theorem = "BIGNUM_MUL_P521_ALT_SUBROUTINE_CORRECT"
@@ -175,6 +196,7 @@ core = "BIGNUM_MUL_P521_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_sqr_p521_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_sqr_p521::bignum_sqr_p521"
 file = "x86/proofs/bignum_sqr_p521.ml"
 theorem = "BIGNUM_SQR_P521_SUBROUTINE_CORRECT"
@@ -182,6 +204,7 @@ core = "BIGNUM_SQR_P521_CORRECT"
 
 [[axiom]]
 name = "bignum_sqr_p521_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_sqr_p521_alt::bignum_sqr_p521_alt"
 file = "x86/proofs/bignum_sqr_p521_alt.ml"
 theorem = "BIGNUM_SQR_P521_ALT_SUBROUTINE_CORRECT"
@@ -189,6 +212,7 @@ core = "BIGNUM_SQR_P521_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_mod_n521_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_mod_n521::bignum_mod_n521"
 file = "x86/proofs/bignum_mod_n521_9.ml"
 theorem = "BIGNUM_MOD_N521_9_SUBROUTINE_CORRECT"
@@ -196,6 +220,7 @@ core = "BIGNUM_MOD_N521_9_CORRECT"
 
 [[axiom]]
 name = "bignum_mod_n521_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_mod_n521_alt::bignum_mod_n521_alt"
 file = "x86/proofs/bignum_mod_n521_9_alt.ml"
 theorem = "BIGNUM_MOD_N521_9_ALT_SUBROUTINE_CORRECT"
@@ -203,6 +228,7 @@ core = "BIGNUM_MOD_N521_9_ALT_CORRECT"
 
 [[axiom]]
 name = "p521_jadd_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p521_jadd::p521_jadd"
 file = "x86/proofs/p521_jadd.ml"
 theorem = "P521_JADD_SUBROUTINE_CORRECT"
@@ -210,6 +236,7 @@ core = "P521_JADD_CORRECT"
 
 [[axiom]]
 name = "p521_jadd_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p521_jadd_alt::p521_jadd_alt"
 file = "x86/proofs/p521_jadd_alt.ml"
 theorem = "P521_JADD_ALT_SUBROUTINE_CORRECT"
@@ -217,6 +244,7 @@ core = "P521_JADD_ALT_CORRECT"
 
 [[axiom]]
 name = "p521_jdouble_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p521_jdouble::p521_jdouble"
 file = "x86/proofs/p521_jdouble.ml"
 theorem = "P521_JDOUBLE_SUBROUTINE_CORRECT"
@@ -224,6 +252,7 @@ core = "P521_JDOUBLE_CORRECT"
 
 [[axiom]]
 name = "p521_jdouble_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p521_jdouble_alt::p521_jdouble_alt"
 file = "x86/proofs/p521_jdouble_alt.ml"
 theorem = "P521_JDOUBLE_ALT_SUBROUTINE_CORRECT"
@@ -231,6 +260,7 @@ core = "P521_JDOUBLE_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_neg_p25519_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_neg_p25519::bignum_neg_p25519"
 file = "x86/proofs/bignum_neg_p25519.ml"
 theorem = "BIGNUM_NEG_P25519_SUBROUTINE_CORRECT"
@@ -238,6 +268,7 @@ core = "BIGNUM_NEG_P25519_CORRECT"
 
 [[axiom]]
 name = "bignum_mul_p25519_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_mul_p25519::bignum_mul_p25519"
 file = "x86/proofs/bignum_mul_p25519.ml"
 theorem = "BIGNUM_MUL_P25519_SUBROUTINE_CORRECT"
@@ -245,6 +276,7 @@ core = "BIGNUM_MUL_P25519_CORRECT"
 
 [[axiom]]
 name = "bignum_mul_p25519_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_mul_p25519_alt::bignum_mul_p25519_alt"
 file = "x86/proofs/bignum_mul_p25519_alt.ml"
 theorem = "BIGNUM_MUL_P25519_ALT_SUBROUTINE_CORRECT"
@@ -252,6 +284,7 @@ core = "BIGNUM_MUL_P25519_ALT_CORRECT"
 
 [[axiom]]
 name = "edwards25519_epadd_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::edwards25519_epadd::edwards25519_epadd"
 file = "x86/proofs/edwards25519_epadd.ml"
 theorem = "EDWARDS25519_EPADD_SUBROUTINE_CORRECT"
@@ -259,6 +292,7 @@ core = "EDWARDS25519_EPADD_CORRECT"
 
 [[axiom]]
 name = "edwards25519_epadd_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::edwards25519_epadd_alt::edwards25519_epadd_alt"
 file = "x86/proofs/edwards25519_epadd_alt.ml"
 theorem = "EDWARDS25519_EPADD_ALT_SUBROUTINE_CORRECT"
@@ -266,6 +300,7 @@ core = "EDWARDS25519_EPADD_ALT_CORRECT"
 
 [[axiom]]
 name = "edwards25519_epdouble_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::edwards25519_epdouble::edwards25519_epdouble"
 file = "x86/proofs/edwards25519_epdouble.ml"
 theorem = "EDWARDS25519_EPDOUBLE_SUBROUTINE_CORRECT"
@@ -273,6 +308,7 @@ core = "EDWARDS25519_EPDOUBLE_CORRECT"
 
 [[axiom]]
 name = "edwards25519_epdouble_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::edwards25519_epdouble_alt::edwards25519_epdouble_alt"
 file = "x86/proofs/edwards25519_epdouble_alt.ml"
 theorem = "EDWARDS25519_EPDOUBLE_ALT_SUBROUTINE_CORRECT"
@@ -280,6 +316,7 @@ core = "EDWARDS25519_EPDOUBLE_ALT_CORRECT"
 
 [[axiom]]
 name = "edwards25519_pdouble_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::edwards25519_pdouble::edwards25519_pdouble"
 file = "x86/proofs/edwards25519_pdouble.ml"
 theorem = "EDWARDS25519_PDOUBLE_SUBROUTINE_CORRECT"
@@ -287,6 +324,7 @@ core = "EDWARDS25519_PDOUBLE_CORRECT"
 
 [[axiom]]
 name = "edwards25519_pdouble_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::edwards25519_pdouble_alt::edwards25519_pdouble_alt"
 file = "x86/proofs/edwards25519_pdouble_alt.ml"
 theorem = "EDWARDS25519_PDOUBLE_ALT_SUBROUTINE_CORRECT"
@@ -294,6 +332,7 @@ core = "EDWARDS25519_PDOUBLE_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_tomont_p256_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_tomont_p256::bignum_tomont_p256"
 file = "x86/proofs/bignum_tomont_p256.ml"
 theorem = "BIGNUM_TOMONT_P256_SUBROUTINE_CORRECT"
@@ -301,6 +340,7 @@ core = "BIGNUM_TOMONT_P256_CORRECT"
 
 [[axiom]]
 name = "bignum_tomont_p256_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_tomont_p256_alt::bignum_tomont_p256_alt"
 file = "x86/proofs/bignum_tomont_p256_alt.ml"
 theorem = "BIGNUM_TOMONT_P256_ALT_SUBROUTINE_CORRECT"
@@ -308,6 +348,7 @@ core = "BIGNUM_TOMONT_P256_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_demont_p256_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_demont_p256::bignum_demont_p256"
 file = "x86/proofs/bignum_demont_p256.ml"
 theorem = "BIGNUM_DEMONT_P256_SUBROUTINE_CORRECT"
@@ -315,6 +356,7 @@ core = "BIGNUM_DEMONT_P256_CORRECT"
 
 [[axiom]]
 name = "bignum_demont_p256_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_demont_p256_alt::bignum_demont_p256_alt"
 file = "x86/proofs/bignum_demont_p256_alt.ml"
 theorem = "BIGNUM_DEMONT_P256_ALT_SUBROUTINE_CORRECT"
@@ -322,6 +364,7 @@ core = "BIGNUM_DEMONT_P256_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_add_p256_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_add_p256::bignum_add_p256"
 file = "x86/proofs/bignum_add_p256.ml"
 theorem = "BIGNUM_ADD_P256_SUBROUTINE_CORRECT"
@@ -329,6 +372,7 @@ core = "BIGNUM_ADD_P256_CORRECT"
 
 [[axiom]]
 name = "bignum_montmul_p256_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_montmul_p256_alt::bignum_montmul_p256_alt"
 file = "x86/proofs/bignum_montmul_p256_alt.ml"
 theorem = "BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT"
@@ -336,6 +380,7 @@ core = "BIGNUM_MONTMUL_P256_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_montsqr_p256_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_montsqr_p256::bignum_montsqr_p256"
 file = "x86/proofs/bignum_montsqr_p256.ml"
 theorem = "BIGNUM_MONTSQR_P256_SUBROUTINE_CORRECT"
@@ -343,6 +388,7 @@ core = "BIGNUM_MONTSQR_P256_CORRECT"
 
 [[axiom]]
 name = "bignum_montsqr_p256_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_montsqr_p256_alt::bignum_montsqr_p256_alt"
 file = "x86/proofs/bignum_montsqr_p256_alt.ml"
 theorem = "BIGNUM_MONTSQR_P256_ALT_SUBROUTINE_CORRECT"
@@ -350,6 +396,7 @@ core = "BIGNUM_MONTSQR_P256_ALT_CORRECT"
 
 [[axiom]]
 name = "p256_scalarmul_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_scalarmul::p256_scalarmul"
 file = "x86/proofs/p256_scalarmul.ml"
 theorem = "P256_SCALARMUL_SUBROUTINE_CORRECT"
@@ -357,6 +404,7 @@ core = "P256_SCALARMUL_CORRECT"
 
 [[axiom]]
 name = "p256_scalarmul_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_scalarmul_alt::p256_scalarmul_alt"
 file = "x86/proofs/p256_scalarmul_alt.ml"
 theorem = "P256_SCALARMUL_ALT_SUBROUTINE_CORRECT"
@@ -364,6 +412,7 @@ core = "P256_SCALARMUL_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_mod_n256_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_mod_n256::bignum_mod_n256"
 file = "x86/proofs/bignum_mod_n256_4.ml"
 theorem = "BIGNUM_MOD_N256_4_SUBROUTINE_CORRECT"
@@ -371,6 +420,7 @@ core = "BIGNUM_MOD_N256_4_CORRECT"
 
 [[axiom]]
 name = "bignum_inv_p256_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_inv_p256::bignum_inv_p256"
 file = "x86/proofs/bignum_inv_p256.ml"
 theorem = "BIGNUM_INV_P256_SUBROUTINE_CORRECT"
@@ -378,6 +428,7 @@ core = "BIGNUM_INV_P256_CORRECT"
 
 [[axiom]]
 name = "bignum_neg_p256_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_neg_p256::bignum_neg_p256"
 file = "x86/proofs/bignum_neg_p256.ml"
 theorem = "BIGNUM_NEG_P256_SUBROUTINE_CORRECT"
@@ -385,6 +436,7 @@ core = "BIGNUM_NEG_P256_CORRECT"
 
 [[axiom]]
 name = "p256_montjadd_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_montjadd::p256_montjadd"
 file = "x86/proofs/p256_montjadd.ml"
 theorem = "P256_MONTJADD_SUBROUTINE_CORRECT"
@@ -392,6 +444,7 @@ core = "P256_MONTJADD_CORRECT"
 
 [[axiom]]
 name = "p256_montjadd_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_montjadd_alt::p256_montjadd_alt"
 file = "x86/proofs/p256_montjadd_alt.ml"
 theorem = "P256_MONTJADD_ALT_SUBROUTINE_CORRECT"
@@ -399,6 +452,7 @@ core = "P256_MONTJADD_ALT_CORRECT"
 
 [[axiom]]
 name = "p256_montjdouble_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_montjdouble::p256_montjdouble"
 file = "x86/proofs/p256_montjdouble.ml"
 theorem = "P256_MONTJDOUBLE_SUBROUTINE_CORRECT"
@@ -406,6 +460,7 @@ core = "P256_MONTJDOUBLE_CORRECT"
 
 [[axiom]]
 name = "p256_montjdouble_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_montjdouble_alt::p256_montjdouble_alt"
 file = "x86/proofs/p256_montjdouble_alt.ml"
 theorem = "P256_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT"
@@ -413,6 +468,7 @@ core = "P256_MONTJDOUBLE_ALT_CORRECT"
 
 [[axiom]]
 name = "p256_montjmixadd_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd"
 file = "x86/proofs/p256_montjmixadd.ml"
 theorem = "P256_MONTJMIXADD_SUBROUTINE_CORRECT"
@@ -420,6 +476,7 @@ core = "P256_MONTJMIXADD_CORRECT"
 
 [[axiom]]
 name = "p256_montjmixadd_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt"
 file = "x86/proofs/p256_montjmixadd_alt.ml"
 theorem = "P256_MONTJMIXADD_ALT_SUBROUTINE_CORRECT"
@@ -427,6 +484,7 @@ core = "P256_MONTJMIXADD_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_tomont_p384_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_tomont_p384::bignum_tomont_p384"
 file = "x86/proofs/bignum_tomont_p384.ml"
 theorem = "BIGNUM_TOMONT_P384_SUBROUTINE_CORRECT"
@@ -434,6 +492,7 @@ core = "BIGNUM_TOMONT_P384_CORRECT"
 
 [[axiom]]
 name = "bignum_tomont_p384_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_tomont_p384_alt::bignum_tomont_p384_alt"
 file = "x86/proofs/bignum_tomont_p384_alt.ml"
 theorem = "BIGNUM_TOMONT_P384_ALT_SUBROUTINE_CORRECT"
@@ -441,6 +500,7 @@ core = "BIGNUM_TOMONT_P384_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_demont_p384_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_demont_p384::bignum_demont_p384"
 file = "x86/proofs/bignum_demont_p384.ml"
 theorem = "BIGNUM_DEMONT_P384_SUBROUTINE_CORRECT"
@@ -448,6 +508,7 @@ core = "BIGNUM_DEMONT_P384_CORRECT"
 
 [[axiom]]
 name = "bignum_demont_p384_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_demont_p384_alt::bignum_demont_p384_alt"
 file = "x86/proofs/bignum_demont_p384_alt.ml"
 theorem = "BIGNUM_DEMONT_P384_ALT_SUBROUTINE_CORRECT"
@@ -455,6 +516,7 @@ core = "BIGNUM_DEMONT_P384_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_add_p384_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_add_p384::bignum_add_p384"
 file = "x86/proofs/bignum_add_p384.ml"
 theorem = "BIGNUM_ADD_P384_SUBROUTINE_CORRECT"
@@ -462,6 +524,7 @@ core = "BIGNUM_ADD_P384_CORRECT"
 
 [[axiom]]
 name = "bignum_montmul_p384_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_montmul_p384::bignum_montmul_p384"
 file = "x86/proofs/bignum_montmul_p384.ml"
 theorem = "BIGNUM_MONTMUL_P384_SUBROUTINE_CORRECT"
@@ -469,6 +532,7 @@ core = "BIGNUM_MONTMUL_P384_CORRECT"
 
 [[axiom]]
 name = "bignum_montmul_p384_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_montmul_p384_alt::bignum_montmul_p384_alt"
 file = "x86/proofs/bignum_montmul_p384_alt.ml"
 theorem = "BIGNUM_MONTMUL_P384_ALT_SUBROUTINE_CORRECT"
@@ -476,6 +540,7 @@ core = "BIGNUM_MONTMUL_P384_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_montsqr_p384_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_montsqr_p384::bignum_montsqr_p384"
 file = "x86/proofs/bignum_montsqr_p384.ml"
 theorem = "BIGNUM_MONTSQR_P384_SUBROUTINE_CORRECT"
@@ -483,6 +548,7 @@ core = "BIGNUM_MONTSQR_P384_CORRECT"
 
 [[axiom]]
 name = "bignum_montsqr_p384_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_montsqr_p384_alt::bignum_montsqr_p384_alt"
 file = "x86/proofs/bignum_montsqr_p384_alt.ml"
 theorem = "BIGNUM_MONTSQR_P384_ALT_SUBROUTINE_CORRECT"
@@ -490,6 +556,7 @@ core = "BIGNUM_MONTSQR_P384_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_inv_p384_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_inv_p384::bignum_inv_p384"
 file = "x86/proofs/bignum_inv_p384.ml"
 theorem = "BIGNUM_INV_P384_SUBROUTINE_CORRECT"
@@ -497,6 +564,7 @@ core = "BIGNUM_INV_P384_CORRECT"
 
 [[axiom]]
 name = "p384_montjscalarmul_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p384_montjscalarmul::p384_montjscalarmul"
 file = "x86/proofs/p384_montjscalarmul.ml"
 theorem = "P384_MONTJSCALARMUL_SUBROUTINE_CORRECT"
@@ -504,6 +572,7 @@ core = "P384_MONTJSCALARMUL_CORRECT"
 
 [[axiom]]
 name = "p384_montjscalarmul_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p384_montjscalarmul_alt::p384_montjscalarmul_alt"
 file = "x86/proofs/p384_montjscalarmul_alt.ml"
 theorem = "P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT"
@@ -511,6 +580,7 @@ core = "P384_MONTJSCALARMUL_ALT_CORRECT"
 
 [[axiom]]
 name = "p384_montjadd_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p384_montjadd::p384_montjadd"
 file = "x86/proofs/p384_montjadd.ml"
 theorem = "P384_MONTJADD_SUBROUTINE_CORRECT"
@@ -518,6 +588,7 @@ core = "P384_MONTJADD_CORRECT"
 
 [[axiom]]
 name = "p384_montjadd_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p384_montjadd_alt::p384_montjadd_alt"
 file = "x86/proofs/p384_montjadd_alt.ml"
 theorem = "P384_MONTJADD_ALT_SUBROUTINE_CORRECT"
@@ -525,6 +596,7 @@ core = "P384_MONTJADD_ALT_CORRECT"
 
 [[axiom]]
 name = "p384_montjdouble_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p384_montjdouble::p384_montjdouble"
 file = "x86/proofs/p384_montjdouble.ml"
 theorem = "P384_MONTJDOUBLE_SUBROUTINE_CORRECT"
@@ -532,6 +604,7 @@ core = "P384_MONTJDOUBLE_CORRECT"
 
 [[axiom]]
 name = "p384_montjdouble_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p384_montjdouble_alt::p384_montjdouble_alt"
 file = "x86/proofs/p384_montjdouble_alt.ml"
 theorem = "P384_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT"
@@ -539,6 +612,7 @@ core = "P384_MONTJDOUBLE_ALT_CORRECT"
 
 [[axiom]]
 name = "p384_montjmixadd_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p384_montjmixadd::p384_montjmixadd"
 file = "x86/proofs/p384_montjmixadd.ml"
 theorem = "P384_MONTJMIXADD_SUBROUTINE_CORRECT"
@@ -546,6 +620,7 @@ core = "P384_MONTJMIXADD_CORRECT"
 
 [[axiom]]
 name = "p384_montjmixadd_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt"
 file = "x86/proofs/p384_montjmixadd_alt.ml"
 theorem = "P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT"
@@ -553,6 +628,7 @@ core = "P384_MONTJMIXADD_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_neg_p384_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_neg_p384::bignum_neg_p384"
 file = "x86/proofs/bignum_neg_p384.ml"
 theorem = "BIGNUM_NEG_P384_SUBROUTINE_CORRECT"
@@ -560,6 +636,7 @@ core = "BIGNUM_NEG_P384_CORRECT"
 
 [[axiom]]
 name = "bignum_mod_n384_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_mod_n384::bignum_mod_n384"
 file = "x86/proofs/bignum_mod_n384_6.ml"
 theorem = "BIGNUM_MOD_N384_6_SUBROUTINE_CORRECT"
@@ -567,6 +644,7 @@ core = "BIGNUM_MOD_N384_6_CORRECT"
 
 [[axiom]]
 name = "bignum_bitsize_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_bitsize::bignum_bitsize"
 file = "x86/proofs/bignum_bitsize.ml"
 theorem = "BIGNUM_BITSIZE_SUBROUTINE_CORRECT"
@@ -574,6 +652,7 @@ core = "BIGNUM_BITSIZE_CORRECT"
 
 [[axiom]]
 name = "bignum_digitsize_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_digitsize::bignum_digitsize"
 file = "x86/proofs/bignum_digitsize.ml"
 theorem = "BIGNUM_DIGITSIZE_SUBROUTINE_CORRECT"
@@ -581,6 +660,7 @@ core = "BIGNUM_DIGITSIZE_CORRECT"
 
 [[axiom]]
 name = "p521_jmixadd_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p521_jmixadd::p521_jmixadd"
 file = "x86/proofs/p521_jmixadd.ml"
 theorem = "P521_JMIXADD_SUBROUTINE_CORRECT"
@@ -588,6 +668,7 @@ core = "P521_JMIXADD_CORRECT"
 
 [[axiom]]
 name = "p521_jmixadd_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p521_jmixadd_alt::p521_jmixadd_alt"
 file = "x86/proofs/p521_jmixadd_alt.ml"
 theorem = "P521_JMIXADD_ALT_SUBROUTINE_CORRECT"
@@ -595,6 +676,7 @@ core = "P521_JMIXADD_ALT_CORRECT"
 
 [[axiom]]
 name = "mlkem_reduce_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_reduce::mlkem_reduce"
 file = "x86/proofs/mlkem_reduce.ml"
 theorem = "MLKEM_REDUCE_SUBROUTINE_CORRECT"
@@ -611,6 +693,7 @@ core = "BIGNUM_LT_CORRECT"
 
 [[axiom]]
 name = "bignum_add_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_add::bignum_add"
 file = "x86/proofs/bignum_add.ml"
 theorem = "BIGNUM_ADD_SUBROUTINE_CORRECT"
@@ -618,6 +701,7 @@ core = "BIGNUM_ADD_CORRECT"
 
 [[axiom]]
 name = "mlkem_tomont_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_tomont::mlkem_tomont"
 file = "x86/proofs/mlkem_tomont.ml"
 theorem = "MLKEM_TOMONT_SUBROUTINE_CORRECT"
@@ -625,6 +709,7 @@ core = "MLKEM_TOMONT_CORRECT"
 
 [[axiom]]
 name = "mlkem_basemul_k2_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_basemul_k2::mlkem_basemul_k2"
 file = "x86/proofs/mlkem_basemul_k2.ml"
 theorem = "MLKEM_BASEMUL_K2_SUBROUTINE_CORRECT"
@@ -632,6 +717,7 @@ core = "MLKEM_BASEMUL_K2_CORRECT"
 
 [[axiom]]
 name = "mlkem_basemul_k3_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_basemul_k3::mlkem_basemul_k3"
 file = "x86/proofs/mlkem_basemul_k3.ml"
 theorem = "MLKEM_BASEMUL_K3_SUBROUTINE_CORRECT"
@@ -639,6 +725,7 @@ core = "MLKEM_BASEMUL_K3_CORRECT"
 
 [[axiom]]
 name = "mlkem_basemul_k4_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_basemul_k4::mlkem_basemul_k4"
 file = "x86/proofs/mlkem_basemul_k4.ml"
 theorem = "MLKEM_BASEMUL_K4_SUBROUTINE_CORRECT"
@@ -646,6 +733,7 @@ core = "MLKEM_BASEMUL_K4_CORRECT"
 
 [[axiom]]
 name = "mlkem_frombytes_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_frombytes::mlkem_frombytes"
 file = "x86/proofs/mlkem_frombytes.ml"
 theorem = "MLKEM_FROMBYTES_SUBROUTINE_CORRECT"
@@ -653,6 +741,7 @@ core = "MLKEM_FROMBYTES_CORRECT"
 
 [[axiom]]
 name = "mlkem_unpack_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_unpack::mlkem_unpack"
 file = "x86/proofs/mlkem_unpack.ml"
 theorem = "MLKEM_UNPACK_SUBROUTINE_CORRECT"
@@ -660,6 +749,7 @@ core = "MLKEM_UNPACK_CORRECT"
 
 [[axiom]]
 name = "mldsa_nttunpack_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_nttunpack::mldsa_nttunpack"
 file = "x86/proofs/mldsa_nttunpack.ml"
 theorem = "MLDSA_NTTUNPACK_SUBROUTINE_CORRECT"
@@ -667,6 +757,7 @@ core = "MLDSA_NTTUNPACK_CORRECT"
 
 [[axiom]]
 name = "mldsa_polyz_unpack_17_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_polyz_unpack_17::mldsa_polyz_unpack_17"
 file = "x86/proofs/mldsa_polyz_unpack_17.ml"
 theorem = "MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT"
@@ -674,6 +765,7 @@ core = "MLDSA_POLYZ_UNPACK_17_CORRECT"
 
 [[axiom]]
 name = "mldsa_polyz_unpack_19_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_polyz_unpack_19::mldsa_polyz_unpack_19"
 file = "x86/proofs/mldsa_polyz_unpack_19.ml"
 theorem = "MLDSA_POLYZ_UNPACK_19_SUBROUTINE_CORRECT"
@@ -681,6 +773,7 @@ core = "MLDSA_POLYZ_UNPACK_19_CORRECT"
 
 [[axiom]]
 name = "word_recip_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::word_recip::word_recip"
 file = "x86/proofs/word_recip.ml"
 theorem = "WORD_RECIP_SUBROUTINE_CORRECT"

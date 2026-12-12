@@ -1,4 +1,4 @@
-import Rind.X86_64.S2nBignum
+import Rind.X86_64.S2nNist
 open Aeneas Aeneas.Std rind.spec
 
 /-! `admin/prove lean` checks this file: a hand-written statement that says
