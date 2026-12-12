@@ -258,7 +258,7 @@ final class PublicKey extends _Handle {
 final class KeyPair extends _Handle {
   KeyPair._(Pointer<Void> pointer) : super(pointer, _keyPairFinalizer);
 
-  static Pointer<Void> _parse(int source, Uint8List der) => nativeCopy(
+  static Pointer<Void> _parse(int source, Uint8List der) => nativeSecretCopy(
     der,
     (bytes) =>
         newHandle((out) => _keyPairNew(source, 0, bytes, der.length, out)),
@@ -334,7 +334,7 @@ const oaepSha1 = OaepAlgorithm._(100, 'RSA-OAEP-SHA1');
 final class DecryptingKey extends _Handle {
   DecryptingKey._(this.algorithm, int source, int size, Uint8List der)
     : super(
-        nativeCopy(
+        nativeSecretCopy(
           der,
           (bytes) => newHandle(
             (out) => _decryptingKeyNew(

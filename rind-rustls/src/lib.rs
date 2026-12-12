@@ -35,6 +35,7 @@ use rustls::SupportedCipherSuite;
 use rustls::crypto::{CryptoProvider, KeyProvider, SupportedKxGroup, WebPkiSupportedAlgorithms};
 use rustls::pki_types::PrivateKeyDer;
 use rustls::sign::SigningKey;
+use zeroize::Zeroizing;
 
 mod aead;
 mod hash;
@@ -232,6 +233,8 @@ impl KeyProvider for Rind {
         &self,
         key_der: PrivateKeyDer<'static>,
     ) -> Result<Arc<dyn SigningKey>, rustls::Error> {
+        // Owned DER is wiped on drop, loaded or not, as aws-lc-rs's provider does.
+        let key_der = Zeroizing::new(key_der);
         sign::any_supported_type(&key_der)
     }
 }

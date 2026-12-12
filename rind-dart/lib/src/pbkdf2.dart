@@ -48,22 +48,24 @@ final class Pbkdf2Secret extends _Handle {
   /// PBKDF2 allows.
   Uint8List derive(int iterations, Uint8List salt, int length) {
     _checkIterations(iterations);
-    // Checked before allocating, which would throw a RangeError instead.
-    if (length < 0) throw const RindException(RindError.wrongLength);
+    // Checked before allocating, which would throw a RangeError for a
+    // negative length and narrow one past what a 32-bit target's C ABI
+    // returns.
+    if (length < 0 || (sizeOf<IntPtr>() == 4 && length > 0x7fffffff)) {
+      throw const RindException(RindError.wrongLength);
+    }
     return nativeCopy(salt, (saltPointer) {
-      return nativeCopy(Uint8List(length), (out) {
-        check(
-          _pbkdf2Derive(
-            _pointer,
-            iterations,
-            saltPointer,
-            salt.length,
-            out,
-            length,
-          ),
-        );
-        return Uint8List.fromList(out.asTypedList(length));
-      });
+      return nativeSecretOutput(
+        length,
+        (out) => _pbkdf2Derive(
+          _pointer,
+          iterations,
+          saltPointer,
+          salt.length,
+          out,
+          length,
+        ),
+      );
     });
   }
 
@@ -75,7 +77,7 @@ final class Pbkdf2Secret extends _Handle {
   void verify(int iterations, Uint8List salt, Uint8List previouslyDerived) {
     _checkIterations(iterations);
     nativeCopy(salt, (saltPointer) {
-      nativeCopy(previouslyDerived, (previous) {
+      nativeSecretCopy(previouslyDerived, (previous) {
         check(
           _pbkdf2Verify(
             _pointer,
