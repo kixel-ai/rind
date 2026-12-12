@@ -109,6 +109,7 @@ proofs/Rind/Aarch64/MlDsaSignFips.lean
 proofs/Rind/Aarch64/MlDsaSignApi.lean
 proofs/Rind/Aarch64/MlDsaStream.lean
 proofs/Rind/Aarch64/MlDsaPkcs8.lean
+proofs/Rind/Aarch64/MlDsaSpki.lean
 proofs/Rind/Aarch64/SlhDsaAddress.lean
 proofs/Rind/Aarch64/SlhDsaDigits.lean
 proofs/Rind/Aarch64/SlhDsaHash.lean

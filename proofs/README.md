@@ -1103,6 +1103,16 @@ applies `SkValid` when the seed is absent, and checks any v2 public key
 against the derived one. All successes establish `Valid`, preserving the
 seed exactly when present.
 
+On both targets, `MlDsaSpki.lean` proves what `PublicKey::from_spki` returns
+for all three parameter sets (`from_spki_44`, `from_spki_65`, `from_spki_87`),
+with no sampling, so it always returns. It refuses malformed DER, another
+algorithm, present parameters, and a key of the wrong length (`Loads`). A key
+it returns is the SPKI's bytes, whose DER is exactly a `SubjectPublicKeyInfo`
+naming the parameter set's OID with absent parameters around them
+(`loads_der`, over `Rind/Der/Keys.lean`'s `decodeSpki_der`). Its `tr` and
+expansion cache meet the key hypotheses of `MlDsaApi`'s `verify_*`
+(`holds_verifies`).
+
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and
@@ -1932,20 +1942,20 @@ linking them, with the curve OIDs `Rind/Der/Oid.lean` evaluates, and
 private key's integers from PKCS#1 and PKCS#8 for `SigningKey::from_pkcs1_der`
 and `from_pkcs8_der`, both of which x86_64's translation reaches, its
 `FunsExternal.lean` linking them. The two ML-DSA targets also link
-`ml_dsa::decode_pkcs8` for RFC 9881 private keys.
+`ml_dsa::decode_pkcs8` and `decode_spki` for RFC 9881 private and public keys.
 `Rind/Der/Keys.lean` states each as a pure reader over the input
 (`decodeSec1`, `decodeSec1Pkcs8`, `pkcs1Components`, `spkiComponents`,
 `privateComponents`, `pkcs8PrivateComponents`, `decodeMlDsa`) with a total-correctness spec
 (`sec1_decode_spec`, `sec1_decode_pkcs8_spec`, `pkcs1_components_spec`,
 `spki_components_spec`, `private_components_spec`,
-`pkcs8_private_components_spec`, `ml_dsa_decode_pkcs8_spec`), so no input panics or
+`pkcs8_private_components_spec`, `ml_dsa_decode_pkcs8_spec`, `ml_dsa_decode_spki_spec`), so no input panics or
 diverges, and its work is a fixed number of steps over the input, the only
 loops `ObjectId::is_one_of`'s over the algorithms its caller names and
 `Integer::into_usize`'s over at most a usize's bytes. It then states DER of
 each container as an encoder and proves that whatever the readers accept is
 that encoding of the container they parse, whose fields hold what they return
 (`decodeSec1_der`, `decodeSec1Pkcs8_der`, `pkcs1Components_der`,
-`readSpki_der`, `privateComponents_der`, `pkcs8PrivateComponents_der`, `decodeMlDsa_der`):
+`readSpki_der`, `decodeSpki_der`, `privateComponents_der`, `pkcs8PrivateComponents_der`, `decodeMlDsa_der`):
 minimal lengths and INTEGERs, no trailing octets at any
 level, a BIT STRING with no unused bits, an empty NULL, and the algorithm,
 its parameters, and the curve compared whole. A PKCS#8 document's
@@ -4105,7 +4115,7 @@ stated within that constructor's post, for every key it returns.
   `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation
   returning are hypotheses until
   `quest/m2/verified/aeneas-fn-pointers.md` lands; ML-DSA public
-  keys, verification, and expanded secret keys; and SLH-DSA verification;
+  keys, alone and from SPKI, verification, and expanded secret keys; and SLH-DSA verification;
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
   IFMA sections, which aarch64 has no proof of yet, and
   `Rind/Aarch64/XWingNoSha3.lean` adds X-Wing's seed import, encapsulation
@@ -4117,8 +4127,8 @@ stated within that constructor's post, for every key it returns.
   XChaCha20-Poly1305 opening.
 
 Not covered yet, since no theorem states the entry point:
-`rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, ML-DSA, and
-SLH-DSA SPKI and PKCS#8 wrappers, X25519's PKCS#8 loading, RSA and ECDSA
+`rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, and SLH-DSA
+SPKI and PKCS#8 wrappers, X25519's PKCS#8 loading, RSA and ECDSA
 verification with the digests no theorem models, HPKE, and aarch64's RSA.
 
 ## The portable backend

@@ -27,6 +27,7 @@ public import Rind.X86_64.MlKemApi
 public import Rind.X86_64.XWing
 public import Rind.X86_64.MlDsaApi
 public import Rind.X86_64.MlDsaLoad
+public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaApi
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -514,6 +515,14 @@ theorem mldsa_public_key_new_panic_free (h : RunsSha3) (hent : ∃ e, low.entry.
     (hB : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst) (bytes : Slice U8) :
     PanicFree (high.signature.ml_dsa.PublicKey.new P bytes) :=
   .of_spec (MlDsaApi.new_spec h hent P hB bytes)
+
+theorem mldsa_public_key_from_spki_panic_free (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X : Type} {n m s : Usize}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
+    (hB : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
+    (oid : rind.der.high.asn1.ObjectId) (ho : MlDsaPkcs8.HasOid P (ok oid)) (der : Slice U8) :
+    PanicFree (high.signature.ml_dsa.PublicKey.from_spki P der) :=
+  .of_spec (MlDsaSpki.from_spki_spec h hent P hB oid ho der)
 
 theorem mldsa44_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)

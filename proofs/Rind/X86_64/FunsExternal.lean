@@ -1671,6 +1671,14 @@ def mlDsaOfDer : rind.der.high.asn1.pkix.MlDsaPrivateKey → high.asn1.pkix.MlDs
   | .ExpandedKey sk => .ExpandedKey ⟨sk.octets⟩
   | .Both k => .Both ⟨⟨k.seed.octets⟩, ⟨k.expandedKey.octets⟩⟩
 
+/-- ML-DSA links the target-independent SPKI decoder. -/
+def high.signature.ml_dsa.decode_spki (der : Slice Std.U8) (oid : high.asn1.ObjectId) :
+    Result (core.result.Result (Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.signature.ml_dsa.decode_spki der (oidToDer oid)
+  match r with
+  | .Ok k => ok (.Ok k)
+  | .Err e => ok (.Err (errOfDer e))
+
 /-- ML-DSA links the target-independent PKCS#8 decoder. -/
 def high.signature.ml_dsa.decode_pkcs8 (der : Slice Std.U8) (oid : high.asn1.ObjectId) :
     Result (core.result.Result (high.asn1.pkix.MlDsaPrivateKey × Option (Slice Std.U8)) error.Error) := do
