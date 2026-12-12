@@ -451,7 +451,7 @@ on the widening multiply and does not pass `rind_mul16`, so these rows are
 the scan of that path.
 `admin/esp32s3-poly1305` is the ESP32-S3's row, which runs the 26-bit
 Poly1305, since rustc's LLVM cannot disassemble Xtensa: with the esp
-toolchain (`sh/esp-toolchain.sh` installs it) it builds rind for
+toolchain (`nix develop .#esp32s3`, which `flake.nix` pins) it builds rind for
 `xtensa-esp32s3-none-elf` and for `xtensa-esp32s3-espidf`, the target
 firmware ships and the boards timed, at opt-level 3, s, and z, and fails on a
 division, floating-point arithmetic, or a call to a multiply, division, or
@@ -460,11 +460,14 @@ floating-point routine in `Poly1305::blocks`, `finish`, and
 loads it), on any branch in `tag`, and on a branch in `blocks` on a
 value loaded from memory other than the stack, such as the carry of a
 `u64` add, which LLVM emits there as a branch, followed through stores by
-registers derived from `a1` and around `loop`s. It must reject what
+registers derived from `a1` and around `loop`s, and on an indirect jump
+there, which it cannot follow. It must reject what
 `rind/src/low/vartime_planted.rs` plants for each of those. The `vartime` task
-runs only its self-test; a change to `poly1305_32.rs` or the script runs the
+runs only its self-test; a change to `poly1305_32.rs`, the helpers it
+inlines, the planted fixtures, the cfg that selects it, or the script runs the
 scan as the `esp32s3-poly1305` task, in the merge queue, and the weekly
-`esp32s3-sha256-layout` workflow runs it on main.
+`esp32s3-sha256-layout` workflow runs it on main, which is why check.yml's
+nightly `--all` run skips it.
 The weekly `ctgrind` workflow's `profile` job reruns the valgrind suites and
 BINSEC on x86_64 as consumers often build rind: with thin LTO, and at
 `opt-level = "z"` with fat LTO and one codegen unit, where LLVM divides by a

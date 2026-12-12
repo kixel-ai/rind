@@ -15,8 +15,9 @@
 # opt-level 0 is not a cache-off promise.
 #
 # Needs the esp rustc the board image uses (1.97.0.0, 8ea53bcd7) and the
-# xtensa-esp-elf binutils. Defaults are under $HOME/.espressif, which is
-# where .github/workflows/esp32s3-sha256-layout.yml installs them.
+# xtensa-esp-elf binutils, which flake.nix pins: run it in
+# `nix develop .#esp32s3` (x86_64 Linux), as
+# .github/workflows/esp32s3-sha256-layout.yml does.
 #
 #   admin/esp32s3-sha256-layout
 #   admin/esp32s3-sha256-layout --image path/to/sha2.elf --map path/to/sha2.map
@@ -42,10 +43,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-esp=${RIND_ESP_ROOT:-"$HOME/.espressif"}
-rustc=${RIND_ESP_RUSTC:-"$esp/rust-nightly-x86_64-unknown-linux-gnu/rustc/bin/rustc"}
-cargo=${RIND_ESP_CARGO:-"$esp/rust-nightly-x86_64-unknown-linux-gnu/cargo/bin/cargo"}
-xtensa_bin=${RIND_XTENSA_BIN:-"$esp/xtensa-esp-elf/bin"}
+# `nix develop .#esp32s3` sets these.
+need='run this in nix develop .#esp32s3'
+rustc=${RIND_ESP_RUSTC:?$need}
+cargo=${RIND_ESP_CARGO:?$need}
+xtensa_bin=${RIND_XTENSA_BIN:?$need}
 objdump=$xtensa_bin/xtensa-esp32s3-elf-objdump
 readelf=$xtensa_bin/xtensa-esp32s3-elf-readelf
 nm=$xtensa_bin/xtensa-esp32s3-elf-nm
@@ -95,7 +97,7 @@ grep -F 'all(rind_backend = "portable", not(rind_sha256_iram))' \
 
 for tool in "$rustc" "$cargo" "$objdump" "$readelf" "$nm" "$ar" "$gcc" "$ld" "$py"; do
   if [ ! -e "$tool" ]; then
-    printf 'missing %s\ninstall the toolchain as .github/workflows/esp32s3-sha256-layout.yml does\n' "$tool" >&2
+    printf 'missing %s\nrun this in nix develop .#esp32s3\n' "$tool" >&2
     exit 1
   fi
 done
