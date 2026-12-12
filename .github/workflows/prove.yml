@@ -516,6 +516,12 @@ jobs:
           mkdir -p ~/.cache/rind/translations
           find ~/.cache/rind/translations -name '*.tar.gz' | sort >"$RUNNER_TEMP/translations"
 
+      # TEMPORARY: peak memory in use for the PR's measurement.
+      - name: Sample memory
+        run: |
+          # shellcheck disable=SC2016
+          nohup bash -c 'peak=0; while :; do u=$(awk "/MemTotal/{t=\$2} /MemAvailable/{a=\$2} END{print int((t-a)/1024)}" /proc/meminfo); if ((u > peak)); then peak=$u; echo "$peak MiB at $(date -u +%T)" >"$RUNNER_TEMP/peak"; fi; sleep 2; done' >/dev/null 2>&1 &
+
       - uses: ./.github/actions/prove
         with:
           check: lean
@@ -537,6 +543,10 @@ jobs:
           if [[ -n $built || -n $translated ]]; then
             echo "key=lake-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
           fi
+
+      - name: Peak memory
+        if: always()
+        run: cat "$RUNNER_TEMP/peak"; free -m
 
       - name: Save the Lean builds
         if: always() && steps.builds.outputs.key != ''
