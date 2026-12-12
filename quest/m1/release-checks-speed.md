@@ -35,8 +35,8 @@ Measured job times: median and maximum minutes over successful scheduled runs on
 | `build (windows-11-arm)` (build) | windows-11-arm | 36 / 37 | no | hosted (no self-hosted Windows on Arm); shard |
 | `build (ubuntu-latest, nightly)` (build) | ubuntu-latest | 36 / 40 | no | `public`; shard |
 | `build (macos-latest)` (build) | macos-latest | 34 / 36 | no | hosted macOS; shard |
-| `qemu (riscv64)` (build) | ubuntu-latest | 25 / 43 or less | qemu | signal |
 | `armv7` (build) | ubuntu-24.04-arm | 27 / 30 | partly (qemu tiers) | `public-aarch32`, every tier native |
+| `qemu (riscv64)` (build) | ubuntu-latest | 25 / 43 or less | qemu | signal |
 | `android (aarch64-linux-android)` (build) | ubuntu-latest | 20 to 24 / 25 | qemu-user | `public-aarch32` |
 | `build (ubuntu-24.04-arm)` (build) | ubuntu-24.04-arm | 23 / 28 | no | `public` aarch64 or hosted arm |
 | `qemu (s390x)` (build) | ubuntu-latest | 22 / 27 | qemu | IBM actionspz s390x, native |

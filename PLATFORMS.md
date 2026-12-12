@@ -281,7 +281,7 @@ runs it, also branch in X25519's ladder, on each scalar bit's test against
 `Option`'s niche, which `opt-level = 3` folds away, as rind's own workspace
 builds it (`Cargo.toml`).
 rind's own portable code compiles without a secret branch on `powerpc`,
-`powerpc64`, `riscv64gc`, and `s390x`, as ctgrind checks under qemu in release
+`riscv64gc`, and `s390x`, as ctgrind checks under qemu in release
 and debug builds, though only from Rust 1.95 on PowerPC, whose inline assembly
 rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
 which LLVM honors only as a hint.
