@@ -372,4 +372,173 @@ theorem kek_unwrap_panic_free (h : RunsAesHw) (hheld : low.entry.Entry.assert_he
 
 end
 
+/-! ## ML-KEM keys, ciphertexts, and decapsulation -/
+
+section
+open Spec Spec.MLKEM rind.spec.mlkem rind.x86_64.mlkem
+open MlKemApi MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemSample MlKemKeygen MlKemKem MlKemDecapKey
+open scoped Spec.Notations
+
+theorem mlkem_ciphertext_new_panic_free (ps : ParameterSet) (bytes : Slice U8) :
+    PanicFree (high.kem.Ciphertext.new (alg ps) bytes) :=
+  .of_spec (ciphertext_new_spec ps bytes)
+
+/-- `EncapsulationKey::new` never panics: it returns, or diverges only where
+FIPS 203's `SampleNTT` would. -/
+theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
+    (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
+    PanicFree (high.kem.EncapsulationKey.new (alg ps) bytes) := by
+  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 ps h8x hv bytes
+  refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
+  intro hvg hl hkc
+  by_contra hH
+  exact hpf (.of_dspec (h2 hvg hl hkc hH))
+
+/-- `DecapsulationKey::new` never panics: it returns, or diverges only where
+FIPS 203's `SampleNTT` would. A key it returns meets `KeyHolds` and has a
+decoded public key, which `mlkem_decapsulate_panic_free` takes. -/
+theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
+    (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
+    PanicFree (high.kem.DecapsulationKey.new (params ps) bytes) := by
+  obtain ⟨h1, h2⟩ := new_fips h hs h3 ps h8x hv bytes
+  refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
+  intro hl hacc
+  by_contra hH
+  exact hpf (.of_dspec (h2 hl hacc hH))
+
+/-- Decapsulating any ciphertext never panics, with a key that holds `D` and
+has its public key decoded, as `DecapsulationKey::new` leaves it. -/
+theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
+    (sk : high.kem.DecapsulationKey (alg ps)) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
+    (hdec : sk.key.ek_pke.decoded.isSome ∨ sk.public.key.decoded.isSome) (c : high.kem.Ciphertext (alg ps)) :
+    PanicFree (high.kem.DecapsulationKey.decapsulate (alg ps) sk c) := by
+  have none_none : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → False := by
+    intro h1 h2
+    rcases hdec with hd | hd <;> simp_all
+  exact .of_spec ((decapsulate_fips h hs h3 ps sk (fun h1 h2 => (none_none h1 h2).elim)
+    (fun h1 h2 => (none_none h1 h2).elim) D hk c).1 (fun h1 h2 => (none_none h1 h2).elim))
+
+end
+
+/-! ## X-Wing -/
+
+section
+open Spec Spec.MLKEM rind.spec.xwing rind.x86_64.mlkem XWing
+open scoped Spec.Notations
+
+theorem xwing_ciphertext_new_panic_free (M : mid.xwing.MlKem768) (s : Slice U8) :
+    PanicFree (high.kem.Ciphertext.new (high.kem.xwing M) s) :=
+  .of_spec (ciphertext_new M s)
+
+/-- `EncapsulationKey::new` never panics, given the ML-KEM-768 model's
+`from_bytes` returns. -/
+theorem xwing_encapsulation_key_new_panic_free (M : mid.xwing.MlKem768) (h : Runs)
+    (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (input : Slice U8)
+    (hfb : ∀ (_ : input.length = 1216) (b : Std.Array U8 1184#usize),
+      b.val = input.val.take 1184 → FromBytesHolds M EkHolds b) :
+    PanicFree (high.kem.EncapsulationKey.new (high.kem.xwing M) input) :=
+  .of_spec (encapsulation_key_new (M := M) (EkHolds := EkHolds) (h := h) (input := input) (hfb := hfb))
+
+/-- Decapsulating any ciphertext never panics, with a key its seed expands to. -/
+theorem xwing_decapsulate_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
+    (M : mid.xwing.MlKem768) (h : Runs) (h3 : RunsSha3) (hi : CurveIfmaLadder o)
+    (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop) (CtHolds : M.Ciphertext → 𝔹 1088 → Prop)
+    (hc : CiphertextHolds M CtHolds) (hd : DecapsHolds M DkHolds CtHolds) (key : mid.xwing.DecapKey M)
+    (sk : 𝔹 32) (hk : Expands M (cpuX25519Base o) DkHolds key sk) (c : mid.xwing.Ciphertext) :
+    PanicFree (high.kem.XWing.decapsulate M key c) :=
+  .of_spec (xwing_decapsulate M h h3 hi DkHolds CtHolds hc hd key sk hk c)
+
+end
+
+/-! ## ML-DSA -/
+
+section
+open VG.Spec.MlDsa rind.spec.mldsa MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi
+
+theorem mldsa_public_key_new_panic_free (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X SK Sig : Type} {n : Usize} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) SK Sig)
+    (hB : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst) (bytes : Slice U8) :
+    PanicFree (high.signature.ml_dsa.PublicKey.new P bytes) :=
+  .of_spec (MlDsaApi.new_spec h hent P hB bytes)
+
+theorem mldsa44_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) SK Sig)
+    (hP : Is44 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
+    (key : mid.mldsa.PublicKey X (Std.Array U8 1312#usize) SK Sig)
+    (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
+    PanicFree (high.signature.ml_dsa.PublicKey.verify P key ctx msg sig) :=
+  .of_dspec (verify_44_returns havx h hmcdt hent P hP hI key htr hown ctx msg sig)
+
+theorem mldsa65_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) SK Sig)
+    (hP : Is65 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
+    (key : mid.mldsa.PublicKey X (Std.Array U8 1952#usize) SK Sig)
+    (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
+    PanicFree (high.signature.ml_dsa.PublicKey.verify P key ctx msg sig) :=
+  .of_dspec (verify_65_returns havx h hmcdt hent P hP hI key htr hown ctx msg sig)
+
+theorem mldsa87_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) SK Sig)
+    (hP : Is87 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
+    (key : mid.mldsa.PublicKey X (Std.Array U8 2592#usize) SK Sig)
+    (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
+    PanicFree (high.signature.ml_dsa.PublicKey.verify P key ctx msg sig) :=
+  .of_dspec (verify_87_returns havx h hmcdt hent P hP hI key htr hown ctx msg sig)
+
+end
+
+section
+open VG.Spec.MlDsa rind.spec.mldsa MlDsaLoad MlDsaKeyPair MlDsaApi MlDsaKeygen MlDsaVerifyFips
+
+theorem mldsa44_from_secret_key_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) Sig)
+    (hP : Is44 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
+    (sk : Slice U8) :
+    PanicFree (mid.mldsa.KeyPair.from_secret_key P sk) :=
+  .of_dspec (from_secret_key_44_returns havx h hmcdt hent P hP hpk hI hL sk)
+
+theorem mldsa65_from_secret_key_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) Sig)
+    (hP : Is65 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
+    (sk : Slice U8) :
+    PanicFree (mid.mldsa.KeyPair.from_secret_key P sk) :=
+  .of_dspec (from_secret_key_65_returns havx h hmcdt hent P hP hpk hI hL sk)
+
+theorem mldsa87_from_secret_key_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    {X Sig : Type} (P : mid.mldsa.Params X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) Sig)
+    (hP : Is87 P) (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hL : IsLoad P)
+    (sk : Slice U8) :
+    PanicFree (mid.mldsa.KeyPair.from_secret_key P sk) :=
+  .of_dspec (from_secret_key_87_returns havx h hmcdt hent P hP hpk hI hL sk)
+
+end
+
+/-! ## SLH-DSA -/
+
+section
+open rind.spec.slhdsa mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage
+  SlhDsaGlue SlhDsaApi
+
+/-- Verification never panics for any public key bytes and signature, with
+the message within the hash's input bound less the prefix SLH-DSA hashes. -/
+theorem slhdsa_verify_panic_free (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
+    (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X SK : Type} {mp : Usize} (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) SK)
+    (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
+    (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst)
+    (pk : Std.Array U8 mp) (message signature : Slice U8) (hmsg : message.length ≤ maxInput - 98) :
+    PanicFree (high.signature.slh_dsa.PublicKey.verify inst pk message signature) :=
+  .of_spec (api_verify_spec hb h512 h3 hent inst P hP hc hg hpk pk message signature hmsg)
+
+end
+
 end rind.x86_64
