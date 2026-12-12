@@ -119,6 +119,10 @@ pub(crate) fn initial_counter(table: &GhashTable, iv: &[u8]) -> [u8; 16] {
 
 /// Encrypts (if `ENC`) or decrypts `cipher_inout` in place from the counter
 /// block `y0`, and returns its tag.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "each slice length rounded up to blocks is at most 2^60, so their sum plus one fits in usize"
+)]
 #[inline(always)]
 pub(crate) fn tagged_from<const ENC: bool>(
     key: &AesKey,
@@ -127,12 +131,105 @@ pub(crate) fn tagged_from<const ENC: bool>(
     aad: &[u8],
     cipher_inout: &mut [u8],
 ) -> [u8; 16] {
+    if cipher_inout.len() <= 64
+        && aad.len().div_ceil(16) + cipher_inout.len().div_ceil(16) + 1 <= 8
+        && let (AesKey::Hw(key), Some(table)) = (key, table.clmul())
+    {
+        // SAFETY: HwKey and Clmul prove AES-NI, SSSE3 and PCLMULQDQ.
+        return unsafe { short::<ENC>(key, table, &y0, aad, cipher_inout) };
+    }
     let mut ghash = Ghash::new(table);
     cipher::<ENC>(key, &mut ghash, &y0, aad, cipher_inout);
     ghash.add_lengths(aad.len(), cipher_inout.len());
 
     // Last, so its AES overlaps the GHASH before it.
     ghash.tag(&key.encrypt_block(&y0))
+}
+
+/// Round the tag mask and independent counters together. The by-8 tail
+/// discards the mask, so its rounds disappear when this is inlined.
+#[inline]
+#[target_feature(enable = "aes,ssse3")]
+fn streams<const N: usize>(
+    key: &HwKey,
+    counter: &mut Counter,
+    y0: &[u8; 16],
+) -> (__m128i, [__m128i; N]) {
+    let (first, rounds, last) = key.round_keys();
+    // SAFETY: y0 holds one complete counter block.
+    let mut mask = _mm_xor_si128(unsafe { _mm_loadu_si128(y0.as_ptr().cast()) }, first);
+    let mut stream: [__m128i; N] = core::array::from_fn(|_| _mm_xor_si128(counter.next(), first));
+    for rk in rounds {
+        mask = _mm_aesenc_si128(mask, *rk);
+        for block in &mut stream {
+            *block = _mm_aesenc_si128(*block, *rk);
+        }
+    }
+    let mask = _mm_aesenclast_si128(mask, last);
+
+    (mask, stream.map(|v| _mm_aesenclast_si128(v, last)))
+}
+
+/// Encrypt the mask and up to four counters in parallel. Packing the two
+/// independently padded inputs and lengths into one GHASH tail lets
+/// Clmul::add_tail use one reduction for the entire record.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "tagged_from admits at most four message blocks and eight total, lengths included"
+)]
+#[target_feature(enable = "aes,ssse3,pclmulqdq")]
+fn short<const ENC: bool>(
+    key: &HwKey,
+    table: Clmul<'_>,
+    y0: &[u8; 16],
+    aad: &[u8],
+    msg: &mut [u8],
+) -> [u8; 16] {
+    let (mask, stream) = streams::<4>(key, &mut Counter::new(y0), y0);
+    let mut auth = [[0u8; 16]; 8];
+    let a = aad.len().div_ceil(16);
+    let n = a + msg.len().div_ceil(16);
+    for (chunk, dst) in aad.chunks(16).zip(&mut auth) {
+        if let Ok(block) = <&[u8; 16]>::try_from(chunk) {
+            *dst = *block;
+        } else {
+            // SAFETY: dst holds a full block, and chunk is shorter than one.
+            unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ghash::load_partial(chunk)) };
+        }
+    }
+    for ((chunk, dst), k) in msg.chunks_mut(16).zip(&mut auth[a..n]).zip(stream) {
+        let ct = if chunk.len() == 16 {
+            // SAFETY: chunk holds one readable and writable block.
+            unsafe {
+                let p = _mm_loadu_si128(chunk.as_ptr().cast());
+                let c = _mm_xor_si128(p, k);
+                _mm_storeu_si128(chunk.as_mut_ptr().cast(), c);
+                if ENC { c } else { p }
+            }
+        } else {
+            let p = ghash::load_partial(chunk);
+            let c = _mm_xor_si128(p, k);
+            ghash::store_partial(chunk, c);
+            if ENC {
+                // Keep only ciphertext, excluding the unused keystream.
+                let keep = _mm_cmpgt_epi8(
+                    _mm_set1_epi8(chunk.len() as i8),
+                    _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+                );
+                _mm_and_si128(c, keep)
+            } else {
+                p
+            }
+        };
+        // SAFETY: dst holds a full writable block.
+        unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ct) };
+    }
+    auth[n] = (((aad.len() as u128 * 8) << 64) | (msg.len() as u128 * 8)).to_be_bytes();
+    let hash = table.add_tail(auth[..=n].as_flattened(), _mm_setzero_si128());
+    let tag = _mm_xor_si128(mask, _mm_shuffle_epi8(hash, BYTESWAP));
+    // SAFETY: all bit patterns of the two 16-byte types are valid.
+    unsafe { mem::transmute(tag) }
 }
 
 /// GCM's first counter block for a 96-bit nonce: the nonce, then 1.
@@ -364,39 +461,18 @@ fn by8<const ENC: bool>(
         ghash.add(cipher_inout);
     }
 
-    {
-        let (blocks_iter, remainder) = cipher_inout.as_chunks_mut::<16>();
-        for block in blocks_iter {
-            let c1 = counter.next();
-
-            let mut c1 = _mm_xor_si128(c1, rk_first);
-
-            for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
+    if !cipher_inout.is_empty() {
+        let (_, stream) = streams::<8>(key, &mut counter, initial_counter);
+        for (chunk, k) in cipher_inout.chunks_mut(16).zip(stream) {
+            if chunk.len() == 16 {
+                // SAFETY: chunk holds a full readable and writable block.
+                unsafe {
+                    let p = _mm_loadu_si128(chunk.as_ptr().cast());
+                    _mm_storeu_si128(chunk.as_mut_ptr().cast(), _mm_xor_si128(p, k));
+                }
+            } else {
+                ghash::store_partial(chunk, _mm_xor_si128(ghash::load_partial(chunk), k));
             }
-
-            let c1 = _mm_aesenclast_si128(c1, rk_last);
-
-            // SAFETY: `block` is 16 bytes due to `as_chunks_mut`
-            let p1 = unsafe { _mm_loadu_si128(block.as_ptr().cast()) };
-            let c1 = _mm_xor_si128(c1, p1);
-
-            // SAFETY: `block` is 16 bytes and writable, due to `as_chunks_mut`
-            unsafe { _mm_storeu_si128(block.as_mut_ptr().cast(), c1) };
-        }
-
-        let cipher_inout = remainder;
-        if !cipher_inout.is_empty() {
-            let c1 = counter.next();
-            let mut c1 = _mm_xor_si128(c1, rk_first);
-
-            for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
-            }
-
-            let c1 = _mm_aesenclast_si128(c1, rk_last);
-            let c1 = _mm_xor_si128(c1, ghash::load_partial(cipher_inout));
-            ghash::store_partial(cipher_inout, c1);
         }
     }
 
@@ -820,8 +896,9 @@ mod tests {
             .chain(zen5_edges)
             .flat_map(|n| [n.saturating_sub(1), n, n + 1]);
             let mut msg_lens = vec![
-                0, 1, 15, 16, 17, 95, 96, 97, 112, 127, 128, 129, 255, 256, 257, 287, 288, 289,
-                304, 320, 336, 368, 1000, 2048, 2049, 2112, 2120, 2176, 2240, 5000,
+                0, 1, 15, 16, 17, 31, 32, 33, 47, 48, 49, 63, 64, 65, 95, 96, 97, 112, 127, 128,
+                129, 255, 256, 257, 287, 288, 289, 304, 320, 336, 368, 1000, 2048, 2049, 2112,
+                2120, 2176, 2240, 5000,
             ];
             // A TLS record's 16 KB, and a partial block, on VG's side.
             msg_lens.push(16384 + 17);
@@ -829,7 +906,7 @@ mod tests {
             msg_lens.sort_unstable();
             msg_lens.dedup();
 
-            for aad_len in [0, 1, 13, 16, 17, 32] {
+            for aad_len in [0, 1, 5, 13, 16, 17, 32, 48, 49, 112, 113] {
                 for &msg_len in &msg_lens {
                     let nonce = bytes(12, msg_len as u32).try_into().unwrap();
                     let aad = bytes(aad_len, 2);
@@ -902,7 +979,7 @@ mod tests {
             for (key, table) in &paths {
                 let starts = [0xffff_ffffu32, 0xffff_fffe, 0xffff_ff00, 0xffff_f000, 7];
                 for start in starts.map(Some).into_iter().chain([None]) {
-                    for msg_len in [16, 17, 100, 128, 300, 1000, 2400, 5000] {
+                    for msg_len in [16, 17, 47, 63, 64, 65, 100, 128, 300, 1000, 2400, 5000] {
                         let y0 = match start {
                             Some(start) => {
                                 let mut y0: [u8; 16] =
@@ -938,7 +1015,8 @@ mod tests {
     // The AVX-512 key setup, by-16 loop, rind's copies of BoringSSL's 512-bit
     // kernels, and VG's AES-GCM with its key preparation, both ways, then
     // through a clone of the key and its prepared context, with a secret key,
-    // nonce, AAD, and message, for `admin/ct-sde`. Each message takes its
+    // nonce, AAD, and message, for `admin/ct-sde`. After a short record
+    // with a partial last block, each long message takes its
     // path's 16-block loop and a masked tail of 12 blocks and 8 bytes, and the
     // AAD the 512-bit GHASH and then a partial block.
     #[test]
@@ -970,6 +1048,7 @@ mod tests {
         // Trace by-16 and the long VAES path before switching to Zen 5's
         // earlier VAES crossover, independently of the emulated CPU.
         avx512.zen5 = false;
+        traced_seal_open(&mut rng, &key, &table, 63);
         traced_seal_open(&mut rng, &key, &table, AVX512_MINIMUM_CIPHER_LEN + 200);
         traced_seal_open(
             &mut rng,
@@ -989,7 +1068,7 @@ mod tests {
     }
 
     // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for
-    // each key size, as `trace_avx512`. The message takes the kernel's 8-block
+    // each key size, as `trace_avx512`. The long message takes the kernel's 8-block
     // loop and a tail of 7 blocks, then a partial block of 8 bytes.
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
@@ -999,6 +1078,7 @@ mod tests {
         for key_len in [16, 24, 32] {
             let (key, table) = traced_key(&mut rng, key_len);
             assert!(matches!(table, GhashTable::VaesAvx2(..)), "VAES-AVX2");
+            traced_seal_open(&mut rng, &key, &table, 63);
             traced_seal_open(&mut rng, &key, &table, len);
         }
     }
@@ -1018,10 +1098,10 @@ mod tests {
     }
 
     /// Seals and opens a secret message of `len` bytes, under a secret nonce
-    /// and 300 bytes of secret AAD, each traced.
+    /// and secret AAD, a QUIC header on the short path.
     fn traced_seal_open(rng: &mut Rng, key: &AesKey, table: &GhashTable, len: usize) {
         let nonce = bytes(rng, 12).try_into().unwrap();
-        let aad = bytes(rng, 300);
+        let aad = bytes(rng, if len <= 64 { 13 } else { 300 });
         let mut msg = bytes(rng, len);
         let tag = ct_sde::traced(|| seal(key, table, &nonce, &aad, &mut msg));
         ct_sde::traced(|| open(key, table, &nonce, &aad, &mut msg, &tag));

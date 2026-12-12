@@ -2,7 +2,7 @@
 
 ## Goal
 
-Replace serial single-block encryption and three separate GHASH reductions on short x86_64 AES-GCM messages (under 256 B) with a fused single-reduction path (VAES+VPCLMULQDQ where available, parallel SSE AES-NI otherwise), dropping Vale from `VaesAvx2` if the fused path beats it on Zen 3 and Arrow Lake, while keeping proofs and constant-time checks intact.
+Replace serial single-block encryption and three separate GHASH reductions on short x86_64 AES-GCM messages (under 256 B) with a fused single-reduction path (parallel SSE AES-NI and PCLMULQDQ), dropping Vale from `VaesAvx2` if the fused path beats it on Zen 3 and Arrow Lake, while keeping proofs and constant-time checks intact.
 
 Non-goals: changing bulk (>= 256 B) kernels or public APIs.
 
@@ -12,18 +12,35 @@ Decided 2026-12-09 (maintainer, `/quest-plan`):
 - ✅ Fused single-reduction short-message AES-GCM under 256 B on x86_64 (rejected: Drop).
 - ✅ Keep Lean proofs green in the same PR so `aes{128,256}-gcm/*` never loses its `✓` in `BENCHMARKS.md` (rejected: land speed first and defer Lean proofs to m4).
 
-Why:
-- On `Avx512` and `VaesAvx2`, `rind/src/low/x86_64/aes_gcm.rs` currently falls back to SSE `by8` below 256 B. Below 128 B, `by8` encrypts blocks one at a time in a serial loop (`blocks_iter`) and executes three separate GHASH passes and GF(2^128) reductions (`ghash.add(aad)`, `ghash.add(cipher_inout)`, `ghash.add_lengths`). On the CPU tiers table in `BENCHMARKS.md`, `quic-64B` and `quic-128B` opens currently sit at 1.00-1.02x.
-- `GhashTable::VaesAvx2` currently keeps a second, 128-byte `AvxKernel` (Vale) solely for `< 256 B` opens.
+Decided 2026-12-12 (maintainer, /quest-run): start with one SSE-encoded
+kernel over the existing `Clmul` view, shared by all IV and tag lengths via
+`tagged_from`. Encrypt Y0 and counters together. Aggregate AAD, ciphertext and
+lengths with the existing `mul!`, `reduce!` and `add_tail`, reducing once per
+eight blocks. Bound entry by the total padded block count including lengths.
+Prefer sharing the tail of `by8` if measurements support that too.
 
-Implementation:
-- Add a one-pass fused short path in `rind/src/low/x86_64/aes_gcm.rs` (mirroring aarch64's `short()` aggregation strategy, with `y0` and counter blocks encrypted in parallel and AAD, ciphertext, and the length block accumulated into one GF(2^128) reduction per group):
-  - On `Avx512`: use VAES and VPCLMULQDQ with masked loads/stores for partial AAD and payload (benchmarking 512-bit ZMM vs 256-bit YMM on `fedora` Zen 5 and CI's Granite Rapids/EPYC runners, keeping whichever wins across sizes without over-fitting).
-  - On `VaesAvx2`: use 256-bit YMM VAES and VPCLMULQDQ for `[y0, ctr+1, ...]` and aggregated GHASH.
-  - On `Clmul` and `Avx` (AES-NI without VAES): parallelize `y0` and counter blocks across XMM registers and fold AAD, ciphertext, and lengths into one PCLMULQDQ reduction. On `Avx`, `by8` currently covers seals under `AVX_VALE_SEAL_FROM` (129 B) while Vale handles opens and longer seals; time the fused SSE path against Vale on `< 256 B` `Avx` opens and seals and update `vale()`'s `Avx` thresholds only where the fused path wins.
-- Measure paired `swole bench` runs at 32 B, 64 B, 128 B, 192 B, and 240 B (with 0 B and 13 B AAD, seal and open, AES-128/192/256) on Zen 5 (`fedora`), Zen 3 (`nixos`), Arrow Lake P- and E-cores (`desktop`), and a non-VAES tier.
-- If the fused path beats Vale's `< 256 B` opens on Zen 3 and Arrow Lake, remove `AvxKernel` from `GhashTable::VaesAvx2` (shrinking `GhashTable` by 128 B) and simplify `vale()` dispatch accordingly.
-- Update `proofs/Rind/X86_64/AesGcm*.lean` (and any new SIMD intrinsic models tested against the CPU), `admin/ctgrind`, `admin/ct-sde` (`ct_sde_aes*_gcm` and `ct_sde_aes_gcm_vaes_avx2`), `paths_match`, `counter_wraps`, and `ALGORITHMS.md` in the same PR.
+- First replace only short uses of `by8` on Clmul, Avx seals below 129 B,
+  VaesAvx2 seals below 256 B and Avx512 below 256 B, including AES-192
+  where Vale has no kernel. Keep bulk and Vale thresholds fixed.
+- Before proofs, compare pinned, interleaved base, candidate and aws-lc-rs
+  on Zen 5 (fedora), Zen 3 (nixos) and Arrow Lake P- and E-cores (desktop).
+  Sweep 1 through 255 B at block boundaries and adjacent lengths, with
+  0, 5, 13 and 16+ B AAD, both directions and all three key sizes. Require
+  at least 5% at QUIC sizes and no slower length per tier and direction.
+  Narrow dispatch or record the refusal in ALGORITHMS.md.
+- Time AES-128 and AES-256 key setup. Remove the second 128-byte
+  `AvxKernel` and its VaesAvx2 theorems only if the candidate beats Vale
+  on short opens on Zen 3 and both Arrow Lake core types.
+- Leave Avx Vale thresholds alone until measured on pre-VAES silicon.
+  Only a measured VAES gap warrants a follow-up for YMM or for lowering
+  the gate on the existing AVX-512 masked `_cipher_avx512` and `_mul_tail`.
+- Keep Lean green in this PR. Update the x86_64 GCM models and proofs,
+  `paths_match`, `counter_wraps`, ctgrind and SDE coverage and ALGORITHMS.md.
+
+The 1.00-1.02x QUIC open rows on the VAES AVX2 runner measure Vale.
+On paths through `by8`, the opportunity is to replace three separate GHASH
+reductions for AAD, ciphertext and lengths with one, and to parallelize
+the serial AES tail.
 
 ## Related
 

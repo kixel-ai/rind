@@ -89,7 +89,7 @@ macro_rules! reduce {
         reduce!(lo, mi, hi)
     }
 
-    fn add_tail(self, bytes: &[u8], current: __m128i) -> __m128i {
+    pub(super) fn add_tail(self, bytes: &[u8], current: __m128i) -> __m128i {
         if bytes.is_empty() {
             return current;
         }
@@ -212,6 +212,79 @@ fn counter_block(nonce: &[u8; 12]) -> [u8; 16] {
     y0
 }
 
+fn streams<const N: usize>(
+    key: &HwKey,
+    counter: &mut Counter,
+    y0: &[u8; 16],
+) -> (__m128i, [__m128i; N]) {
+    let (first, rounds, last) = key.round_keys();
+    // SAFETY: y0 holds one complete counter block.
+    let mut mask = _mm_xor_si128(unsafe { _mm_loadu_si128(y0.as_ptr().cast()) }, first);
+    let mut stream: [__m128i; N] = core::array::from_fn(|_| _mm_xor_si128(counter.next(), first));
+    for rk in rounds {
+        mask = _mm_aesenc_si128(mask, *rk);
+        for block in &mut stream {
+            *block = _mm_aesenc_si128(*block, *rk);
+        }
+    }
+    let mask = _mm_aesenclast_si128(mask, last);
+
+    (mask, stream.map(|v| _mm_aesenclast_si128(v, last)))
+}
+
+fn short<const ENC: bool>(
+    key: &HwKey,
+    table: Clmul<'_>,
+    y0: &[u8; 16],
+    aad: &[u8],
+    msg: &mut [u8],
+) -> [u8; 16] {
+    let (mask, stream) = streams::<4>(key, &mut Counter::new(y0), y0);
+    let mut auth = [[0u8; 16]; 8];
+    let a = aad.len().div_ceil(16);
+    let n = a + msg.len().div_ceil(16);
+    for (chunk, dst) in aad.chunks(16).zip(&mut auth) {
+        if let Ok(block) = <&[u8; 16]>::try_from(chunk) {
+            *dst = *block;
+        } else {
+            // SAFETY: dst holds a full block, and chunk is shorter than one.
+            unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ghash::load_partial(chunk)) };
+        }
+    }
+    for ((chunk, dst), k) in msg.chunks_mut(16).zip(&mut auth[a..n]).zip(stream) {
+        let ct = if chunk.len() == 16 {
+            // SAFETY: chunk holds one readable and writable block.
+            unsafe {
+                let p = _mm_loadu_si128(chunk.as_ptr().cast());
+                let c = _mm_xor_si128(p, k);
+                _mm_storeu_si128(chunk.as_mut_ptr().cast(), c);
+                if ENC { c } else { p }
+            }
+        } else {
+            let p = ghash::load_partial(chunk);
+            let c = _mm_xor_si128(p, k);
+            ghash::store_partial(chunk, c);
+            if ENC {
+                // Keep only ciphertext, excluding the unused keystream.
+                let keep = _mm_cmpgt_epi8(
+                    _mm_set1_epi8(chunk.len() as i8),
+                    _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+                );
+                _mm_and_si128(c, keep)
+            } else {
+                p
+            }
+        };
+        // SAFETY: dst holds a full writable block.
+        unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ct) };
+    }
+    auth[n] = (((aad.len() as u128 * 8) << 64) | (msg.len() as u128 * 8)).to_be_bytes();
+    let hash = table.add_tail(auth[..=n].as_flattened(), _mm_setzero_si128());
+    let tag = _mm_xor_si128(mask, _mm_shuffle_epi8(hash, BYTESWAP));
+    // SAFETY: all bit patterns of the two 16-byte types are valid.
+    unsafe { mem::transmute(tag) }
+}
+
 fn by8<const ENC: bool>(
     key: &HwKey,
     table: Clmul<'_>,
@@ -329,39 +402,18 @@ fn by8<const ENC: bool>(
         ghash.add(cipher_inout);
     }
 
-    {
-        let (blocks_iter, remainder) = cipher_inout.as_chunks_mut::<16>();
-        for block in blocks_iter {
-            let c1 = counter.next();
-
-            let mut c1 = _mm_xor_si128(c1, rk_first);
-
-            for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
+    if !cipher_inout.is_empty() {
+        let (_, stream) = streams::<8>(key, &mut counter, initial_counter);
+        for (chunk, k) in cipher_inout.chunks_mut(16).zip(stream) {
+            if chunk.len() == 16 {
+                // SAFETY: chunk holds a full readable and writable block.
+                unsafe {
+                    let p = _mm_loadu_si128(chunk.as_ptr().cast());
+                    _mm_storeu_si128(chunk.as_mut_ptr().cast(), _mm_xor_si128(p, k));
+                }
+            } else {
+                ghash::store_partial(chunk, _mm_xor_si128(ghash::load_partial(chunk), k));
             }
-
-            let c1 = _mm_aesenclast_si128(c1, rk_last);
-
-            // SAFETY: `block` is 16 bytes due to `as_chunks_mut`
-            let p1 = unsafe { _mm_loadu_si128(block.as_ptr().cast()) };
-            let c1 = _mm_xor_si128(c1, p1);
-
-            // SAFETY: `block` is 16 bytes and writable, due to `as_chunks_mut`
-            unsafe { _mm_storeu_si128(block.as_mut_ptr().cast(), c1) };
-        }
-
-        let cipher_inout = remainder;
-        if !cipher_inout.is_empty() {
-            let c1 = counter.next();
-            let mut c1 = _mm_xor_si128(c1, rk_first);
-
-            for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
-            }
-
-            let c1 = _mm_aesenclast_si128(c1, rk_last);
-            let c1 = _mm_xor_si128(c1, ghash::load_partial(cipher_inout));
-            ghash::store_partial(cipher_inout, c1);
         }
     }
 
@@ -939,6 +991,10 @@ The model departs from the Rust in these ways, and adds no axiom:
 - `ghash::load_partial` is the zero-padded block, and `ghash::store_partial`
   writes the block's first bytes, as `Rind.X86_64.PartialBlock` proves of
   their translations, and `prefetch`, which changes no state, is left out.
+- `short` serializes the independent AES rounds in counter order and omits
+  unused lanes. Its eight-block array is the concatenation of the blocks
+  written, with the lengths in big endian. The caller's bounds justify both
+  the four counter lanes and the array length in `short_spec`.
 - `by8`'s eight blocks of a chunk, independent until `_mul8`, are computed one
   after another, each through all its rounds, and so are `_cipher_avx512`'s
   four vectors of a chunk and of the tail.
@@ -1368,7 +1424,11 @@ def low.x86_64.aes_gcm.ctr_block (counter rk_first : core.core_arch.x86.__m128i)
   let c ← core.core_arch.x86.sse2._mm_xor_si128 k p
   ok (c, counter)
 
-/-- `by8`'s eight blocks of a chunk, in order: each block's output, and the
+/-- `short` serializes the independent AES rounds in counter order and omits
+  unused lanes. Its eight-block array is the concatenation of the blocks
+  written, with the lengths in big endian. The caller's bounds justify both
+  the four counter lanes and the array length in `short_spec`.
+- `by8`'s eight blocks of a chunk, in order: each block's output, and the
 counter after them. -/
 def low.x86_64.aes_gcm.ctr_blocks (rk_first : core.core_arch.x86.__m128i)
     (rks : List core.core_arch.x86.__m128i) (rk_last : core.core_arch.x86.__m128i) :
@@ -1382,6 +1442,49 @@ def low.x86_64.aes_gcm.ctr_blocks (rk_first : core.core_arch.x86.__m128i)
 
 /-- A vector's bytes, as `_mm_storeu_si128` writes them. -/
 def low.x86_64.aes_gcm.bytes (v : core.core_arch.x86.__m128i) : List U8 := (storeBytes v).val
+
+/-- One short input, with the last block padded independently. -/
+def low.x86_64.aes_gcm.packed (b : List U8) : List (BitVec 128) :=
+  let tail := chunksRest 16 b
+  (chunksOf 16 b).map loadBytes ++ if tail = [] then [] else [low.x86_64.ghash.loadPadded tail]
+
+/-- The seal's mask removes the bytes of unused keystream. -/
+def low.x86_64.aes_gcm.keep (c : BitVec 128) (n : Nat) : Result (BitVec 128) := do
+  let size ← core.core_arch.x86.sse2._mm_set1_epi8 ⟨BitVec.ofNat 8 n⟩
+  let indices ← core.core_arch.x86.sse2._mm_setr_epi8 0#i8 1#i8 2#i8 3#i8 4#i8 5#i8 6#i8 7#i8
+    8#i8 9#i8 10#i8 11#i8 12#i8 13#i8 14#i8 15#i8
+  let mask ← core.core_arch.x86.sse2._mm_cmpgt_epi8 size indices
+  core.core_arch.x86.sse2._mm_and_si128 c mask
+
+/-- `short`'s data blocks. Return both the output and the ciphertext blocks
+copied to the authentication buffer. -/
+def low.x86_64.aes_gcm.shortCtr (ENC : Bool) (key : low.x86_64.aes.HwKey)
+    (y0 : Std.Array U8 16#usize) (msg : List U8) : Result (List U8 × List (BitVec 128)) := do
+  let (f, rks, l) := low.x86_64.aes.HwKey.round_keys key
+  let counter ← low.x86_64.aes_gcm.Counter.new y0
+  let (cs, counter) ← low.x86_64.aes_gcm.ctr_blocks f rks l ((chunksOf 16 msg).map loadBytes) counter
+  let tail := chunksRest 16 msg
+  let (last, padded) ← if tail.isEmpty then ok ([], []) else do
+    let (c, _) ← low.x86_64.aes_gcm.ctr_block counter f rks l (low.x86_64.ghash.loadPadded tail)
+    let padded ← if ENC then low.x86_64.aes_gcm.keep c tail.length else ok (low.x86_64.ghash.loadPadded tail)
+    ok ((low.x86_64.aes_gcm.bytes c).take tail.length, [padded])
+  let ciphertext := if ENC then cs else (chunksOf 16 msg).map loadBytes
+  ok (cs.flatMap low.x86_64.aes_gcm.bytes ++ last, ciphertext ++ padded)
+
+/-- `short`: GHASH of the packed blocks in one call, masked with AES of Y0. -/
+def low.x86_64.aes_gcm.short (ENC : Bool) (key : low.x86_64.aes.HwKey)
+    (table : low.x86_64.ghash.Clmul) (y0 : Std.Array U8 16#usize) (aad msg : Slice U8) :
+    Result (Std.Array U8 16#usize × Slice U8) := do
+  let (f, rks, l) := low.x86_64.aes.HwKey.round_keys key
+  let mask ← low.x86_64.aes_gcm.encrypt (loadBytes y0.val) f rks l
+  let (out, ct) ← low.x86_64.aes_gcm.shortCtr ENC key y0 msg.val
+  let lengths := (BitVec.ofNat 128 (8 * aad.length) <<< 64) ||| BitVec.ofNat 128 (8 * msg.length)
+  let auth := low.x86_64.aes_gcm.packed aad.val ++ ct ++ [reverseBytesQuad32 lengths]
+  let hash ← low.x86_64.ghash.Clmul.add_tail table (auth.flatMap low.x86_64.aes_gcm.bytes) 0
+  let shuffle ← low.x86_64.aes_gcm.BYTESWAP
+  let rev ← core.core_arch.x86.ssse3._mm_shuffle_epi8 hash shuffle
+  let tag ← core.core_arch.x86.sse2._mm_xor_si128 mask rev
+  if h : out.length ≤ Usize.max then ok (storeBytes tag, Slice.from out h) else fail .panic
 
 /-- `by8`'s loop over the 128-byte chunks: the counter and hash after them,
 and their output. -/

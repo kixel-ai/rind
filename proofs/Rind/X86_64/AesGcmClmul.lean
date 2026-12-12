@@ -122,6 +122,134 @@ theorem counter_block_eq (hLE : Quad32) (nonce : Std.Array U8 12#usize) :
   rw [← List.map_drop, ← List.map_take] at this
   exact this
 
+/-! ## One GHASH reduction over a short record -/
+
+private theorem packed_eq (b : List U8) :
+    (low.x86_64.aes_gcm.packed b).map reverseBytesQuad32 = padBlocks b := by
+  simp only [low.x86_64.aes_gcm.packed, padBlocks, List.map_append, List.map_map]
+  split <;> rfl
+
+/-- Comparing the byte indices with the length keeps exactly the bytes
+written back by `store_partial`. -/
+private theorem keep_eq (c : BitVec 128) (n : Nat) (hn : n < 16) :
+    low.x86_64.aes_gcm.keep c n =
+      ok (low.x86_64.ghash.loadPadded ((low.x86_64.aes_gcm.bytes c).take n)) := by
+  simp only [low.x86_64.aes_gcm.keep, core.core_arch.x86.sse2._mm_set1_epi8,
+    core.core_arch.x86.sse2._mm_setr_epi8, core.core_arch.x86.sse2._mm_cmpgt_epi8,
+    core.core_arch.x86.sse2._mm_and_si128, bind_ok]
+  congr 1
+  apply eq_of_byte_eq
+  intro i hi
+  have hand (x y : BitVec 128) : byte (x &&& y) i = byte x i &&& byte y i := by
+    apply BitVec.eq_of_getLsbD_eq; intro j hj; simp [byte, hj]
+  rw [hand, byte_ofBytes _ hi, byte_ofBytes _ hi]
+  have indices : byte (leBytesToQuad32 [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]) i =
+      BitVec.ofNat 8 i := by interval_cases i <;> decide
+  rw [indices]
+  have pos (j : Nat) (hj : j < 16) : (BitVec.ofNat 8 j).toInt = (j : Int) := by
+    interval_cases j <;> decide
+  rw [pos n hn, pos i hi, low.x86_64.ghash.loadPadded, loadBytes, byte_leBytesToQuad32 _ hi,
+    List.map_append, List.map_take, bytes_bv, List.map_replicate]
+  have hl : (leQuad32ToBytes c).length = 16 := by simp [leQuad32ToBytes]
+  rw [List.getElem!_eq_getElem?_getD]
+  by_cases h : i < n
+  · rw [ite_eq_left (by omega), List.getElem?_append_left (by simp [hl]; omega),
+      List.getElem?_take_of_lt h, ← List.getElem!_eq_getElem?_getD, leQuad32ToBytes_getElem! _ hi]
+    exact BitVec.and_allOnes _
+  · rw [ite_eq_right (by omega), List.getElem?_append_right (by simp [hl]; omega)]
+    simp [hl, length_bytes, List.getElem?_replicate, show i - n < 16 - n by omega,
+      Nat.min_eq_left (by omega : n ≤ 16)]
+
+private theorem pad_last (c : BitVec 128) (n : Nat) (hn : n < 16) (hne : n ≠ 0) :
+    padBlocks ((low.x86_64.aes_gcm.bytes c).take n) =
+      [reverseBytesQuad32 (low.x86_64.ghash.loadPadded ((low.x86_64.aes_gcm.bytes c).take n))] := by
+  have hl : ((low.x86_64.aes_gcm.bytes c).take n).length = n := by
+    rw [List.length_take, length_bytes, Nat.min_eq_left (by omega)]
+  rw [padBlocks, chunksOf_of_lt (by omega), chunksRest_of_lt (by omega),
+    ite_eq_right (fun h => hne (by rw [← hl, h]; rfl))]
+  rfl
+
+private theorem shortCtr_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
+    (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
+    (hy : loadBytes y0.val = reverseBytesQuad32 j0) (b : List U8) (hb : b.length ≤ 64) :
+    ∃ out ct, low.x86_64.aes_gcm.shortCtr ENC hk y0 b = ok (out, ct) ∧
+      bvs out = gctrEncrypt (inc32 j0 1) (bvs b) alg kw ∧
+      ct.map reverseBytesQuad32 = padBlocks (if ENC then out else b) := by
+  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.round_keys = r := ⟨_, rfl⟩
+  have henc : ∀ c, low.x86_64.aes_gcm.encrypt c f rks l = ok (aesEncrypt alg kw c) := by
+    intro c; have := encrypt_eq hk alg kw hkey c; rw [hrk] at this; exact this
+  have hcn : low.x86_64.aes_gcm.Counter.new y0 = ok (swap (inc32 (inc32 j0 1) 0)) := by
+    rw [inc32_zero]; exact counter_new j0 y0 hy
+  have hout := by8_out (inc32 j0 1) alg kw b
+  rw [chunksOf_of_lt (by omega : b.length < 128), chunksRest_of_lt (by omega : b.length < 128)] at hout
+  have hr := chunksRest_length 16 b
+  have ht : (chunksRest 16 b).length < 16 := by omega
+  simp only [low.x86_64.aes_gcm.shortCtr, hrk, hcn, bind_ok, uncurry_apply_pair, ctr_blocks_eq henc]
+  by_cases h : chunksRest 16 b = []
+  · cases ENC <;>
+      simp only [h, List.isEmpty_nil, ite_true, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ite_false,
+        List.append_nil] <;>
+      refine ⟨_, _, rfl, ?_, ?_⟩
+    · simpa only [blocksAll, List.flatMap_nil, gctrEncryptRecursive, List.nil_append, List.length_nil,
+        Nat.mul_zero, Nat.add_zero, h, List.isEmpty_nil, ite_true, List.append_nil] using hout
+    · simp only [padBlocks, h, ite_true, List.append_nil, List.map_map]; rfl
+    · simpa only [blocksAll, List.flatMap_nil, gctrEncryptRecursive, List.nil_append, List.length_nil,
+        Nat.mul_zero, Nat.add_zero, h, List.isEmpty_nil, ite_true, List.append_nil] using hout
+    · exact (padBlocks_flatMap_bytes _).symm
+  · have he : (chunksRest 16 b).isEmpty = false := by simpa using h
+    cases ENC <;>
+      simp only [he, Bool.false_eq_true, ite_false, ite_true, ctr_block_eq henc, bind_ok,
+        uncurry_apply_pair, keep_eq _ _ ht] <;>
+      refine ⟨_, _, rfl, ?_, ?_⟩
+    · simpa only [blocksAll, List.flatMap_nil, gctrEncryptRecursive, List.nil_append, List.length_nil,
+        Nat.mul_zero, Nat.add_zero, he, Bool.false_eq_true, ite_false] using hout
+    · simp only [padBlocks, h, ite_false, List.map_append, List.map_map]; rfl
+    · simpa only [blocksAll, List.flatMap_nil, gctrEncryptRecursive, List.nil_append, List.length_nil,
+        Nat.mul_zero, Nat.add_zero, he, Bool.false_eq_true, ite_false] using hout
+    · rw [List.map_append, padBlocks_append _ _ (by rw [length_flatMap_bytes]; omega),
+        padBlocks_flatMap_bytes, pad_last _ _ ht (by simpa using h)]
+      rfl
+
+/-- The four counter lanes cover the message and the eight powers cover the
+whole authenticated stream, including both paddings and the length block. -/
+theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
+    (hkey : HwKeyIs alg kw hk) (t : low.x86_64.ghash.Clmul)
+    (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
+    (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad msg : Slice U8) (hm : msg.length ≤ 64)
+    (hs : (aad.length + 15) / 16 + (msg.length + 15) / 16 + 1 ≤ 8) :
+    low.x86_64.aes_gcm.short ENC hk t y0 aad msg ⦃ r =>
+      r.2.length = msg.length ∧
+      bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs msg.val) alg kw ∧
+      bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
+        (bvs (if ENC then r.2.val else msg.val)))) alg kw ⦄ := by
+  obtain ⟨out, ct, hrun, hout, hct⟩ := shortCtr_spec ENC hk alg kw hkey j0 y0 hy msg.val hm
+  have hl : out.length = msg.length := by
+    have := congrArg List.length hout
+    rw [List.length_map, length_gctrEncrypt, List.length_map] at this
+    exact this
+  have hc : (if ENC then out else msg.val).length = msg.length := by split <;> first | exact hl | rfl
+  let lengths := (BitVec.ofNat 128 (8 * aad.length) <<< 64) ||| BitVec.ofNat 128 (8 * msg.length)
+  let auth := low.x86_64.aes_gcm.packed aad.val ++ ct ++ [reverseBytesQuad32 lengths]
+  have ha : auth.map reverseBytesQuad32 =
+      padBlocks aad.val ++ padBlocks (if ENC then out else msg.val) ++ [lengths] := by
+    simp only [auth, List.map_append, packed_eq, hct, List.map_singleton, reverseBytesQuad32_involutive]
+  have hbound : (auth.flatMap low.x86_64.aes_gcm.bytes).length ≤ 128 := by
+    rw [length_flatMap_bytes, ← List.length_map (f := reverseBytesQuad32), ha, List.length_append,
+      List.length_append, length_padBlocks, length_padBlocks, hc, List.length_singleton]
+    simp only [Slice.length] at hs
+    omega
+  obtain ⟨hash, hh, hp⟩ := add_tail_spec _ (small_toPoly _) t ht _ 0 hbound
+  rw [padBlocks_flatMap_bytes, ha, List.map_append, List.map_singleton, ghashPoly_append,
+    ghashPoly_cons, ghashPoly_nil, toPoly_zero] at hp
+  have hhash := gcmHash_eq (aesEncrypt alg kw (mkfour 0 0 0 0)) aad.val (if ENC then out else msg.val) hash (by
+    rw [hc, ← lengths_eq _ _ (by omega)]
+    exact hp)
+  simp only [low.x86_64.aes_gcm.short, encrypt_eq hk alg kw hkey, bind_ok, hrun, uncurry_apply_pair,
+    hh, low.x86_64.aes_gcm.BYTESWAP, shuffle_byteswap, core.core_arch.x86.sse2._mm_xor_si128,
+    dite_eq_left (show out.length ≤ Usize.max by rw [hl]; exact msg.property), WP.spec_ok]
+  refine ⟨hl, hout, ?_⟩
+  rw [Slice.from_val, store_bytes, gctr_block, ← hy, hhash, BitVec.xor_comm]
+
 /-! ## `tagged_from` -/
 
 /-- A GHASH table `cipher` hands to `by8` with `t` at every length. -/
@@ -202,18 +330,31 @@ theorem tagged_from_of_cipher (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
     cases ENC
     · exact hlen.symm
     · rfl
+  have htable : table.clmul = ok (some t) := by
+    rcases hg with (rfl | ⟨k, rfl⟩ | ⟨k1, k2, rfl, rfl⟩) | ⟨k, rfl, rfl⟩ <;>
+      simp only [low.x86_64.ghash.GhashTable.clmul, low.x86_64.ghash.ClmulTable.clmul,
+        low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
   unfold low.x86_64.aes_gcm.tagged_from
-  simp only [low.x86_64.ghash.Ghash.new, low.x86_64.ghash.zero, core.core_arch.x86.sse2._mm_setzero_si128,
-    bind_ok, h8, uncurry_apply_pair]
-  apply WP.spec_bind (add_lengths_spec g t (polyLE hLE) (small_toPoly _) ht
-    (by rw [hgt]; exact hg) _ _
-    (by rw [Slice.len_val, hlen]; exact hin))
-  rintro g' ⟨-, hg'⟩
-  simp only [hw_encrypt_block hk alg kw hkey, bind_ok, low.x86_64.ghash.Ghash.tag, byte_reverse_eq,
-    core.core_arch.x86.sse2._mm_xor_si128, load_store, WP.spec_ok]
-  refine ⟨hlen, hout, ?_⟩
-  rw [store_bytes, gctr_block, ← hy, gcmHash_eq hLE aad.val _ g'.current ?_]
-  rw [hg', hgh, toPoly_zero, Slice.len_val, Slice.len_val, hc]
+  simp only [htable, bind_ok, core.num.Usize.div_ceil, show ¬ (16#usize : Usize).val = 0 by decide,
+    _root_.dite_false]
+  split
+  · rename_i hm
+    step as ⟨total, htotal⟩
+    step as ⟨n, hn⟩
+    split
+    · apply short_spec ENC hk alg kw hkey t ht j0 y0 hy aad inout <;> scalar_tac
+  all_goals
+    simp only [low.x86_64.ghash.Ghash.new, low.x86_64.ghash.zero, core.core_arch.x86.sse2._mm_setzero_si128,
+      bind_ok, h8, uncurry_apply_pair]
+    apply WP.spec_bind (add_lengths_spec g t (polyLE hLE) (small_toPoly _) ht
+      (by rw [hgt]; exact hg) _ _
+      (by rw [Slice.len_val, hlen]; exact hin))
+    rintro g' ⟨-, hg'⟩
+    simp only [hw_encrypt_block hk alg kw hkey, bind_ok, low.x86_64.ghash.Ghash.tag, byte_reverse_eq,
+      core.core_arch.x86.sse2._mm_xor_si128, load_store, WP.spec_ok]
+    refine ⟨hlen, hout, ?_⟩
+    rw [store_bytes, gctr_block, ← hy, gcmHash_eq hLE aad.val _ g'.current ?_]
+    rw [hg', hgh, toPoly_zero, Slice.len_val, Slice.len_val, hc]
 
 private theorem cipher_spec_of_by8 (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
     (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk) (t : low.x86_64.ghash.Clmul)
