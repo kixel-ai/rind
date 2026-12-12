@@ -23,12 +23,7 @@ what counts as a vulnerability. The code under review:
 - The `rind-<consumer>` adapter crates, each offering exactly the API of the
   provider its upstream ships. Each README lists what rind cannot back, and
   `admin/adapter-api` fails on a public item that differs from upstream's.
-- The language bindings: `rind-dart`, a C ABI for Dart's FFI, and
-  `rind-python` (pyrind), on PyO3.
-- `rind-openssl`, an OpenSSL 3 provider: a C ABI that OpenSSL loads, backing
-  X25519, Ed25519, ML-KEM, and ML-DSA, plus ECDSA and ECDH on P-256, P-384,
-  and P-521 when `ec = 1` is set. See the
-  [provider's algorithm list](rind-openssl/README.md#algorithms).
+- `rind-python` (pyrind), the Python bindings built with PyO3.
 
 [ALGORITHMS.md](ALGORITHMS.md) says whose code runs each algorithm on each
 CPU tier, and [PLATFORMS.md](PLATFORMS.md) which CPU features each tier
@@ -119,6 +114,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
 | pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
+| fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' field arithmetic on armv7 and the portable backend |
 | mlkem-native | `4d69d6b0358e` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
 | s2n-bignum | `ff331f43baab` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
@@ -138,7 +134,6 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
 | curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519, Ed25519, ristretto255, and ECVRF's and FROST's edwards25519 arithmetic on armv7 and the portable backend |
-| fiat-crypto | 0.3.0 | `Cargo.lock` | the NIST curves' field arithmetic on armv7 and the portable backend |
 | getrandom | 0.4.3 | `Cargo.lock` | the operating system's random source |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
@@ -266,11 +261,11 @@ establishes, and what it does not:
   big-endian s390x, and 32-bit i686, failing on undefined behavior. It runs
   no assembly, and skips the slow tests `sh/miri.sh` lists.
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
-  ThreadSanitizer run the native backends' tests and rind-fips's module,
+  ThreadSanitizer run the native backends' tests,
   failing on an out-of-bounds or freed access or a data race in Rust code.
 - **Coverage** (`admin/coverage`, nightly on x86_64 and aarch64 Linux,
   macOS, the portable backend, and armv7) fails on a published function no
-  test runs on any tier, under `cargo test`, `dart test`, and pyrind's tests,
+  test runs on any tier, under `cargo test` and pyrind's tests,
   unless `admin/coverage.allow` says why, and on a file whose uncovered
   regions, branches, or monomorphization gaps rise past
   `admin/coverage.baseline`, which leaves out the regions and branches of
@@ -278,9 +273,7 @@ establishes, and what it does not:
   fuzzing doesn't count.
 - **Adapter fuzz targets**, for rind-rustls, rind-dimpl, and rind-str0m,
   feed a hostile peer's bytes and whole handshakes edited in flight, against
-  upstream's aws-lc-rs provider, and rind-openssl's calls its C ABI as
-  OpenSSL does, with parameters and buffers of any shape, against rind's own
-  API. The other adapters have none.
+  upstream's aws-lc-rs provider. The other adapters have none.
 
 ## Where the checks are thinnest
 
@@ -295,7 +288,7 @@ Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as RSAZ, the exponentiation's
-  `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM on macOS, and all of
+  `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
   armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
   `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
@@ -317,9 +310,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   copies of aws-lc's x86_64 seal and open are proven constant-time but not
   correct, and aws-lc-rs's originals check them. Its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels are proven correct and constant-time for
-  the Linux build's bytes through the trusted restatements `avx2_update_spec`
-  and `avx512_update_spec`, whose claim that `VaesKernel::cipher` passes the
-  pointers and length the proofs' `Call` names is the point to read.
+  the Linux build's bytes, which `admin/apple-bytes` also checks in Apple's build.
+  The trusted restatements `avx2_update_spec` and `avx512_update_spec`
+  assume that `VaesKernel::cipher` passes the
+  pointers and length the proofs' `Call` names.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
@@ -350,9 +344,6 @@ Hand-written arithmetic no proof covers, by where it came from:
   are about. On both, ristretto255's differential test compares dalek with
   itself, so beside RFC 9496's and RFC 9497's vectors only the textbook
   reference in `rind/src/test/reference.rs` checks it.
-- **x86_64 P-256's mixed addition on macOS**, aws-lc's: rind's HOL Light
-  proofs check the Linux build's object, and Apple's text can place the
-  routines' helpers at other offsets.
 
 Primitives whose reference is weak: ECVRF, OPRF, VOPRF, blind RSA, SPAKE2+,
 FROST, OPAQUE, and HPKE have no aws-lc-rs counterpart, so their differential
@@ -382,17 +373,15 @@ Constant time is checked by no tool on:
 
 Functions no test runs: the nightly `coverage` workflow fails on a
 published function that no tier runs, unless `admin/coverage.allow` gives
-a reason. It allows the unpublished rind-fips and rind-openssl and rind's
-FIPS code, which only rind-fips runs; the decryption keys' wipes that drop
-glue never reaches; error arms for failures no test can cause; and
-rind-rustls's error builder for a rustls without `std`, which no test builds.
+a reason. It allows the decryption keys' wipes that drop glue never
+reaches; error arms for failures no test can cause; and rind-rustls's error
+builder for a rustls without `std`, which no test builds.
 
 ## `unsafe`
 
-`unsafe` appears only in `low`, the FIPS build's DRBG handle, rind-aws-lc-rs's
-KEM keys, the bindings, rind-openssl, and test code. Every block in `rind`,
-rind-dart, and rind-openssl carries a `SAFETY:` comment, which clippy's
-`undocumented_unsafe_blocks` lint enforces in CI.
+`unsafe` appears only in `low`, rind-aws-lc-rs's KEM keys, the Python
+bindings, and test code. Every block in `rind` carries a `SAFETY:` comment,
+which clippy's `undocumented_unsafe_blocks` lint enforces in CI.
 CI's `admin/audit check` fails when `unsafe` (outside comments and literals)
 appears in an area the table does not name, or an area it names holds none.
 `admin/audit unsafe` prints each area's current count; the table leaves the
@@ -409,16 +398,12 @@ counts out, since nearly every change to `low` moves them:
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid` | a test's call into aws-lc | test code |
 | `rind/src/high/opaque` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
-| `rind/src/fips_rng.rs` | the FIPS build's DRBG handle and its test's `fork` | `SAFETY:` comments |
 | `rind/src/test.rs` | a test helper | `SAFETY:` comments |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
 | `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/it/zeroing.rs` |
 | `rind-kem/src` | a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper | `SAFETY:` comment and `rind-kem/tests/it/zeroing.rs` |
-| `rind-dart` | the C ABI Dart's FFI calls | `SAFETY:` comments, `dart test`, and ctgrind over its exports |
 | `rind-python` | Python's buffer protocol | `SAFETY:` comments |
-| `rind-openssl` | the C ABI OpenSSL's core calls, and the `OSSL_PARAM` arrays it passes | `SAFETY:` comments, `fuzz::openssl`, and OpenSSL's own tests with it loaded |
-| `rind-fips` | the unpublished FIPS module's C ABI | out of scope until published |
 <!-- admin/audit unsafe: end -->
 
 The rest, in each crate's `tests`, the fuzz targets, `admin`, and the
-unpublished ACVP, bench, timing, and cpuid crates, is test code or tooling.
+unpublished bench, timing, and cpuid crates, is test code or tooling.

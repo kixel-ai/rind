@@ -2,7 +2,7 @@
 
 ## Goal
 
-Route `sh/dispatch.sh` and `justfile`'s named Nix subshell invocations (`ctgrind`, `msrv`, `msrv-*`, `aarch64`, `armv7`, `ct-vartime`, `wasm`, `miri`, `dart`, `openssl`, `site`), as well as the documented agent/developer entry points for `.#prove`, `.#hol-light`, `.#vg`, `.#bench`, and `admin/ct-*` (`admin/prove`, `proofs/README.md`, `CONTRIBUTING.md`, and `admin/` headers), through a shared `sh/subshell.sh` wrapper that invokes `dev-shell-exec <subshell> -- <cmd...>` when installed and transparently falls back to `nix develop .#<subshell> --command <cmd...>` otherwise, eliminating repeated Nix flake evaluations on workstations and agent hosts.
+Route `sh/dispatch.sh` and `justfile`'s named Nix subshell invocations (`ctgrind`, `msrv`, `msrv-*`, `aarch64`, `armv7`, `ct-vartime`, `wasm`, `miri`, `site`), as well as the documented agent/developer entry points for `.#prove`, `.#hol-light`, `.#vg`, `.#bench`, and `admin/ct-*` (`admin/prove`, `proofs/README.md`, `CONTRIBUTING.md`, and `admin/` headers), through a shared `sh/subshell.sh` wrapper that invokes `dev-shell-exec <subshell> -- <cmd...>` when installed and transparently falls back to `nix develop .#<subshell> --command <cmd...>` otherwise, eliminating repeated Nix flake evaluations on workstations and agent hosts.
 
 Non-goals: adding a persistent Lean 4 LSP daemon (`lean-server-pool` / `lean-check`), changing HOL Light per-unit batching ([kixel-ai/rind#1716](https://github.com/kixel-ai/rind/pull/1716)), duplicating `quest.toml` task caching (quest-task-cache), or changing hosted GitHub Actions workflows (which lack `dotfiles`'s `dev-shell-exec` and stay on `nix develop`).
 
@@ -22,7 +22,7 @@ Implementation guidance:
    - Add a small bash helper `sh/subshell.sh <subshell> -- <command> [args...]` that validates the `<subshell>` argument and `--` separator, runs `exec dev-shell-exec "$subshell" -- "$@"` when `command -v dev-shell-exec >/dev/null 2>&1` (unless an escape hatch like `RIND_NO_DEV_SHELL_EXEC=1` is set for cold testing), and otherwise runs `exec nix develop ".#$subshell" --command "$@"`.
    - Keep `justfile` recipes as one-line menu entries per its header convention (`sh/subshell.sh armv7 -- sh/armv7.sh`, `sh/subshell.sh "{{SHELL}}" -- sh/qemu.sh`, `sh/subshell.sh wasm -- sh/wasm.sh`, `sh/subshell.sh miri -- sh/miri.sh {{TARGET}}`).
 2. **Switch `sh/dispatch.sh` named-subshell calls:**
-   - Replace all 13 `run nix develop .#<name> --command ...` sites in `sh/dispatch.sh` (`ctgrind` at line 556, `msrv` / `msrv-<ver>` at lines 676, 685, and 691, `aarch64` at line 704, `armv7` at line 712, `ct-vartime` at lines 823, 826, and 827, `dart` at lines 885 and 888, `openssl` at line 886, and `site` at line 887) with `run sh/subshell.sh <name> -- ...`.
+   - Replace every `run nix develop .#<name> --command ...` in `sh/dispatch.sh` with `run sh/subshell.sh <name> -- ...`.
    - Verify caller environment overrides such as `RUSTC_WORKSPACE_WRAPPER=''` (`sh/dispatch.sh:556`) and `mbx` Cargo shims remain intact when executed through `dev-shell-exec` (since `dev-shell-exec` undoes the default shell diff before applying the subshell diff).
    - Mirror the wrapper in `quest.toml` if quest-task-cache has already landed on `main` when this quest starts.
 3. **Wire proof, benchmark, and admin entry points (`admin/`, `proofs/README.md`, `CONTRIBUTING.md`):**

@@ -32,7 +32,6 @@ curve25519-dalek = { version = "5.1", default-features = false }
 arrayvec = "0.7"
 dimpl = { version = "0.9", default-features = false, features = ["aws-lc-rs", "_crypto-common"] }
 rind-dimpl = { path = "../rind-dimpl" }
-rind-openssl = { path = "../rind-openssl" }
 rind-rcgen = { path = "../rind-rcgen" }
 rind-rustls = { path = "../rind-rustls" }
 rind-str0m = { path = "../rind-str0m" }
@@ -100,19 +99,11 @@ x-wing = { version = "0.1.1", default-features = false }
 [dependencies.rind]
 path = "../rind"
 
-# The bindings whose C ABIs the `dart`, `python`, and `fips` targets drive.
-[dependencies.rind-dart]
-path = "../rind-dart"
-
 # CPython, linked only under cargo fuzz, so a workspace build needs no
 # libpython.
 [target.'cfg(all(fuzzing, target_os = "linux", target_env = "gnu", target_pointer_width = "64"))'.dependencies]
 rind-python = { path = "../rind-python" }
 pyo3 = { version = "0.30", features = ["auto-initialize"] }
-
-# The FIPS module builds only here, as rind-fips's build script decides.
-[target.'cfg(all(target_os = "linux", target_env = "gnu", target_endian = "little", target_pointer_width = "64", any(target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
-rind-fips = { path = "../rind-fips" }
 
 [[bin]]
 name = "legacy"
@@ -285,27 +276,6 @@ bench = false
 [[bin]]
 name = "str0m"
 path = "fuzzer/str0m.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "openssl"
-path = "fuzzer/openssl.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "dart"
-path = "fuzzer/dart.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fips"
-path = "fuzzer/fips.rs"
 test = false
 doc = false
 bench = false

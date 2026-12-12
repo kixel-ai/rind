@@ -113,9 +113,8 @@ module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\
 # below), but not an edit there, which changes no mapping.
 module scope '^(admin/test-scope(\.toml)?$|rind/tests/)' \
     tools='python3 cargo cargo-nextest clippy-driver' check
-module dart '^rind-dart/' tools='nix' fix
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
-module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' tools='cargo git python3 tar yq' check
+module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' tools='cargo git python3 tar' check
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
 module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
@@ -235,21 +234,6 @@ names() {
     return 1
 }
 
-# Whether the diff can change the FIPS module or what rind compiles under
-# its cfg: the FIPS crates, rind's build script and FIPS modules, or a rind
-# source file mentioning `rind_fips` before or after the diff (a deleted one
-# counts, as what it held is gone).
-fips_touched() {
-    local path
-    grep -qE '^(rind-(fips|acvp)/|rind/build\.rs$|rind/src/fips)' "$changed" && return 0
-    while IFS= read -r path; do
-        [[ -f "$path" ]] || return 0
-        grep -q rind_fips "$path" && return 0
-        git grep -q rind_fips "$merge_base" -- "$path" && return 0
-    done < <(grep '^rind/src/' "$changed")
-    return 1
-}
-
 # Leaves out the crates depending on rind that a diff to its families'
 # private code does not reach (sh/select.sh --merge-base).
 rs_select() {
@@ -257,33 +241,6 @@ rs_select() {
     [[ -n "$all" ]] || select=(--merge-base "$merge_base")
     select+=(--no-dependents-on-low)
     sh/select.sh "$changed" "$all" "${select[@]}"
-}
-
-# Whether the local loop leaves out rind-fips, which the diff selects without
-# touching FIPS code: its tests, and the module build they take, give way to a
-# check of the module's code under its cfg.
-fips_dropped() {
-    local selected
-    mapfile -t selected < <(rs_select)
-    [[ " ${selected[*]} " == *" -p rind-fips "* ]] && ! fips_touched
-}
-
-rs_packages() {
-    local packages i out
-    # A plain assignment, so a stale admin/test-scope.toml fails the module.
-    out=$(rs_select) || return 1
-    mapfile -t packages < <(printf '%s' "$out")
-    if fips_dropped; then
-        for ((i = 0; i < ${#packages[@]}; i++)); do
-            if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind-fips ]]; then
-                i=$((i + 1))
-            else
-                printf '%s\n' "${packages[i]}"
-            fi
-        done
-    elif ((${#packages[@]})); then
-        printf '%s\n' "${packages[@]}"
-    fi
 }
 
 rs_scope() {
@@ -345,29 +302,6 @@ clippy_wrapper() {
     export RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS
 }
 
-# Whether this host builds the FIPS module, which is not empty only for glibc
-# Linux on x86_64 and aarch64.
-fips_host() {
-    [[ "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]
-}
-
-# The FIPS module's own code compiles only under its cfg, which a workspace
-# build leaves off. Its break build checks, on every call, the stack each
-# service zeroes, and fails each self-test. Its ACVP build adds the
-# deterministic forms rind-acvp answers ACVP with, and rind-acvp compiles only
-# with the `module` feature that builds it; its offline run answers every
-# vector set on each of this CPU's paths, with the dev shell's acvptool.
-fips_checks() {
-    local features
-    for features in '' acvp; do
-        RUSTFLAGS='--cfg rind_fips --cfg rind_cpu_disable' run cargo clippy -p rind-fips-module \
-            --features "$features" --locked --target-dir target/fips-module -- --deny warnings
-    done
-    run cargo nextest run -p rind-fips --features __break_tests --locked --cargo-profile test-fast
-    # rind-acvp has no bench or example, so --tests builds all its targets.
-    run cargo nextest run -p rind-acvp --features module --tests --locked --cargo-profile test-fast
-}
-
 # One module's check, fix, or task, run through `run`.
 step() {
     local listed=$logs/$2.files packages libs target
@@ -381,7 +315,7 @@ step() {
             local rind='' rest=() scoped=() filter='' i out
             # A plain assignment, so a stale admin/test-scope.toml fails the
             # module rather than reading as no packages, the workspace.
-            out=$(rs_packages) || return 1
+            out=$(rs_select) || return 1
             mapfile -t packages < <(printf '%s' "$out")
             for ((i = 0; i < ${#packages[@]}; i++)); do
                 if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind ]]; then
@@ -429,19 +363,6 @@ step() {
             else
                 run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast
             fi
-            fips_host || return 0
-            # The FIPS module's own checks under `--all` or when the FIPS
-            # crates themselves change, not for an edit to this script alone.
-            # Otherwise only the module's code is checked when `fips_dropped`
-            # left out rind-fips's tests; a scoped run, which changes no public
-            # signature, leaves out rind's dependents, rind-fips among them,
-            # with no check in their place.
-            if [[ "$base" == --all ]] || grep -qE '^rind-(fips|acvp)/' "$changed"; then
-                fips_checks
-            elif [[ -z "$filter" ]] && fips_dropped; then
-                RUSTFLAGS='--cfg rind_fips --cfg rind_cpu_disable' run cargo clippy -p rind-fips-module \
-                    --locked --target-dir target/fips-module -- --deny warnings
-            fi
             ;;
         task:format) rustfmt_changed --check ;;
         task:rs)
@@ -470,17 +391,11 @@ step() {
             run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast --profile quest
             mkdir -p "${junit%/*}"
             cp "$report" "$junit"
-            # rind-fips's build script builds rind-fips-module with a cargo of
-            # its own, an edge Cargo's metadata, and so Quest, does not show.
-            # A run of its own, as the report may hold only Quest's crates.
-            if [[ "$units" == *" rind-fips-module "* && "$units" != *" rind-fips "* ]]; then
-                run cargo nextest run -p rind-fips --tests --locked --cargo-profile test-fast
-            fi
             ;;
         task:rs-extended)
             # What `rs` leaves to `just ci` and the nightly run, for the same
-            # crates: the other targets' builds, rind's feature sets, the FIPS
-            # module, the doc tests, and the docs.
+            # crates: the other targets' builds, rind's feature sets, the doc
+            # tests, and the docs.
             local units=" ${QUEST_UNITS:?} " out
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
@@ -516,11 +431,6 @@ step() {
                     run cargo clippy -p rind --features __ctgrind --lib --locked --profile test-fast -- --deny warnings
                 fi
             fi
-            # rind-acvp's answers come from rind's services, so any change to
-            # rind reaches the module's checks here.
-            if [[ "$units" =~ \ rind-(fips|fips-module|acvp)\  ]] && fips_host; then
-                fips_checks
-            fi
             # Doc tests need a library.
             # A plain assignment, so a failed query fails the task rather than
             # reading as no library.
@@ -539,11 +449,6 @@ step() {
             # build never shares, so clippy there would only cost.
             RUSTC_WORKSPACE_WRAPPER='' RUSTDOCFLAGS='--deny warnings' run cargo doc "${libs[@]}" --no-deps --locked --profile test-fast
             ;;
-        task:fips)
-            # The merge queue's check of the FIPS crates' own changes.
-            fips_host || return 0
-            fips_checks
-            ;;
         check:scope)
             # Under the wrapper and warnings `rs` builds rind's tests with,
             # so the two share one build.
@@ -551,7 +456,7 @@ step() {
             clippy_wrapper
             packages=(-p rind)
             if [[ " ${selected[*]} " == *" rs "* ]]; then
-                out=$(rs_packages) || return 1
+                out=$(rs_select) || return 1
                 mapfile -t packages < <(printf '%s' "$out")
                 filter=$(rs_scope "${packages[@]}") || return 1
                 # A scoped rs run selects only rind. A run that selects
@@ -617,10 +522,7 @@ step() {
                 run cargo clippy -p rind --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
                 run cargo clippy -p rind --lib --locked --target armv7-unknown-linux-gnueabihf -- --deny warnings
             fi
-            # The FIPS module's source rides along: its cfg touches only
-            # where randomness comes from, which no backend changes, and
-            # the CPU check, which only the backends it builds on have.
-            CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$portable --cfg rind_fips" \
+            CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$portable" \
                 run cargo clippy -p rind --lib --locked --target x86_64-unknown-linux-gnu -- --deny warnings
             # And on a 32-bit target, whose Poly1305 and GHASH differ.
             CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUSTFLAGS="$portable" \
@@ -792,10 +694,7 @@ step() {
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
         check:py) run sh/python.sh test ;;
-        check:dart) run nix develop .#dart --command sh/dart.sh check ;;
-        check:openssl) run nix develop .#openssl --command sh/openssl.sh ;;
         check:site) run nix develop .#site --command sh/site.sh ;;
-        fix:dart) run nix develop .#dart --command sh/dart.sh fix ;;
         check:gh)
             run actionlint
             # See queue-build.yml: main's copy runs against every group's tree.
@@ -834,7 +733,7 @@ if [[ "$action" == task ]]; then
     logs=$(mktemp -d)
     trap 'rm -rf "$logs" "$changed"' EXIT
     case "$base" in
-        format | rs | rs-extended | fips | wasm-fixture) step task "$base" ;;
+        format | rs | rs-extended | wasm-fixture) step task "$base" ;;
         *) step check "$base" ;;
     esac
     exit

@@ -53,16 +53,6 @@ paths = ["admin/test-scope", "admin/test-scope.toml", "rind/tests/", "sh/select.
 cache = false
 run = "sh/dispatch.sh task scope"
 
-# The FIPS module under its cfg, its break build, and rind-acvp's offline
-# answers, on a change to the FIPS crates themselves. They read rind too, so
-# the pass is not kept; rs-extended runs them on any change to rind.
-[tests.fips]
-tier = "pr"
-os = ["linux"]
-paths = ["rind-fips/", "rind-acvp/"]
-cache = false
-run = "sh/dispatch.sh task fips"
-
 # The fixture's browser build beside every published adapter, whose
 # dependencies only that target enables. It reads every adapter, so the pass
 # is not kept; the nightly `wasm` covers adapter changes.
@@ -233,7 +223,7 @@ inputs = ["admin/check-upstream-license", "admin/scan-license", "admin/upstream-
 run = "sh/dispatch.sh task license"
 
 # The rest of `rs` for the same crates, which `just ci` runs before a PR: the
-# other targets' builds, rind's feature sets, the FIPS module, the doc tests,
+# other targets' builds, rind's feature sets, the doc tests,
 # and the docs. Its ctgrind check enters another dev shell, so the flake is an
 # input.
 [tests.rs-extended]
@@ -369,13 +359,6 @@ paths = [
 ]
 run = "sh/dispatch.sh task vartime"
 
-# rind-dart's Dart package, whose build hook compiles the crate into a target
-# directory of its own.
-[tests.dart]
-tier = "nightly"
-paths = ["rind-dart/"]
-run = "sh/dispatch.sh task dart"
-
 # pyrind's Python tests and type stubs, against its built wheel, and
 # pyrind-cryptography's, with pyjwt's and joserfc's suites. rind's own changes
 # reach them in the nightly wheels workflow instead.
@@ -383,13 +366,6 @@ run = "sh/dispatch.sh task dart"
 tier = "nightly"
 paths = ["rind-python/", "sh/python.sh", "flake.lock"]
 run = "sh/dispatch.sh task py"
-
-# OpenSSL's own tests with rind-openssl loaded, against the OpenSSL the flake
-# pins.
-[tests.openssl]
-tier = "nightly"
-paths = ["rind-openssl/", "sh/openssl.sh", "flake.nix", "flake.lock"]
-run = "sh/dispatch.sh task openssl"
 
 # The fixture builds this checkout's adapters under the rind-patch shims.
 [tests.patch]
