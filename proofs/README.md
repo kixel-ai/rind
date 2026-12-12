@@ -4003,6 +4003,46 @@ dispatch models' quotes, if it builds a digest `Algorithm` outside
 `EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s. RSA's two
 statics are built wholly by quoted code.
 
+### Panic freedom
+
+`Rind/PanicFree.lean` defines `PanicFree m`, that `m` ends in no Aeneas
+failure, `∀ e, m ≠ .fail e`: Aeneas translates every Rust panic, an
+`unwrap`, an out-of-bounds index, an overflow, a division by zero, as one,
+so `PanicFree` allows only a return (`Ok` or `Err`) or a divergence.
+`PanicFree.of_spec` and `PanicFree.of_dspec` derive it from a total or
+partial correctness theorem, so each entry point below takes it from the
+theorem this section states for it, under that theorem's hypotheses: the
+outside facts (`Runs`, `Held`, a CPU check's return), the hand models of
+untranslated dispatch, the invariant its key type's constructors establish,
+and for a message hashed in one call `maxInput`, past which `mid::sha2`
+panics by design. A verifier reachable only through its key's constructor is
+stated within that constructor's post, for every key it returns.
+
+- every target: the DER readers in `Rind/Der/PanicFree.lean`, SEC 1,
+  PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
+- x86_64, in `Rind/X86_64/PanicFree.lean`: EC agreement and ECDSA keys from
+  PKCS#8 and SEC 1 on P-256, P-384, and P-521; ECDSA public keys and fixed
+  and DER verification under them; Ed25519 public keys and verification under
+  them on every CPU tier; X25519 and NIST ECDH with any peer key; RSA public
+  keys from PKCS#1 and SPKI with PKCS#1 v1.5 and PSS SHA-256 verification
+  under them, and RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM, and
+  ChaCha20-Poly1305 opening, and AES-KW and KWP unwrapping; ML-KEM
+  ciphertexts, encapsulation and decapsulation keys, and decapsulation;
+  X-Wing ciphertexts, encapsulation keys, and decapsulation; ML-DSA public
+  keys, verification, and expanded secret keys; and SLH-DSA verification;
+- aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
+  IFMA sections, which aarch64 has no proof of yet;
+- the portable backend, in `Rind/Portable/PanicFree.lean`: RSA public keys
+  and their SHA-256 verification;
+- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement and Ed25519 public
+  keys and verification.
+
+Not covered yet, since no theorem states the entry point:
+`rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, ML-DSA, and
+SLH-DSA SPKI and PKCS#8 wrappers, X25519's PKCS#8 loading, RSA and ECDSA
+verification with the digests no theorem models, HPKE, and aarch64's RSA and
+SHA3-less X-Wing.
+
 ## The portable backend
 
 `admin/prove` translates the portable backend too, under `--cfg

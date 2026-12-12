@@ -53,7 +53,9 @@ rind assumes an attacker who:
   reaches.
 
 rind's defenses are the rules [AGENTS.md](AGENTS.md#required) sets: hostile
-input returns an error, never a panic, and its cost is bounded by design;
+input returns an error, never a panic (which Lean proves of the entry points
+[Panic freedom](proofs/README.md#panic-freedom) lists), and its cost is
+bounded by design;
 secret-dependent code runs in constant time, with the [Argon2id addressing
 exception](SECURITY.md#what-counts); and a key type wipes its whole
 value on drop, with keyed state and heap scratch derived from a private key
