@@ -195,6 +195,13 @@ impl HaveAvx512ForAesGcm {
         const { assert!(AVX512_AES_GCM & VG_AES_GCM == VG_AES_GCM) };
         HaveAvx512ForVgAesGcm(())
     }
+
+    /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
+    /// PCLMULQDQ path run.
+    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
+        const { assert!(AVX512_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
+        HaveAesHardware(())
+    }
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's AVX-512 AES-GCM runs:
@@ -214,12 +221,22 @@ const VG_AES_GCM: u32 =
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveVaesAvx2ForAesGcm(());
 
+/// What the 256-bit VAES AES-GCM kernel runs: the base, VPCLMULQDQ, and VAES.
+const VAES_AVX2_AES_GCM: u32 = AES_GCM_BASE | VPCLMULQDQ | VAES;
+
 impl HaveVaesAvx2ForAesGcm {
     pub(crate) fn check() -> Option<Self> {
-        match has(AES_GCM_BASE | VPCLMULQDQ | VAES) {
+        match has(VAES_AVX2_AES_GCM) {
             true => Some(Self(())),
             false => None,
         }
+    }
+
+    /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
+    /// PCLMULQDQ path run.
+    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
+        const { assert!(VAES_AVX2_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
+        HaveAesHardware(())
     }
 
     /// Vale's AES-GCM, for short messages, runs here too.
@@ -541,9 +558,12 @@ pub(crate) struct HaveAesHardware(());
 
 impl HaveAesHardware {
     pub(crate) fn check() -> Option<Self> {
-        has(AES | PCLMULQDQ | SSSE3 | SSE41).then_some(Self(()))
+        has(AES_HARDWARE).then_some(Self(()))
     }
 }
+
+/// What [`HaveAesHardware`] proves.
+const AES_HARDWARE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41;
 
 /// Proof that the CPU has AVX, which aws-lc's AVX SHA routines use, and the
 /// SSSE3 they also use.
