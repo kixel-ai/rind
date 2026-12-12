@@ -4251,8 +4251,23 @@ translating extract_argon2
 # The AEAD key's conversion from HKDF's output, which the portable backend,
 # having no AEAD model, leaves out.
 aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
-translating extract_kdf x86_64 X86_64 "${aead_key_from[@]}"
-translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" --include crate::mid::pbkdf2_vg \
+# HPKE's key schedule above HKDF, which the portable backend, having no AEAD
+# model, leaves out too: RFC 9180's `LabeledExtract` and `LabeledExpand`, a
+# DHKEM's `ExtractAndExpand`, and base mode's `KeySchedule` and `Export`,
+# which `proofs/Rind/X86_64/Hpke.lean` proves. The schedule starts with
+# the shared secret, so it needs no agreement or SHAKE256 translation.
+hpke=(
+    --start-from crate::high::hpke::SharedSecret::dh
+    --start-from crate::high::hpke::SharedSecret::kem
+    --start-from crate::high::hpke::KeySchedule::new
+    --start-from crate::high::hpke::KeySchedule::exporter
+    --start-from crate::high::hpke::schedule
+    --start-from crate::high::hpke::Exporter::schedule
+    --start-from crate::high::hpke::Exporter::export
+    --opaque crate::high::agreement
+)
+translating extract_kdf x86_64 X86_64 "${aead_key_from[@]}" "${hpke[@]}"
+translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" "${hpke[@]}" --include crate::mid::pbkdf2_vg \
     --include 'crate::mid::sha1::_::BLOCK_SZ' --include 'crate::mid::sha1::_::OUTPUT_SZ' \
     --include 'crate::mid::sha2::_::BLOCK_SZ' --include 'crate::mid::sha2::_::OUTPUT_SZ'
 translating extract_armv7
@@ -4523,12 +4538,14 @@ if translates Aarch64; then
         exit 1
     fi
 fi
-# So does `HkdfAead`, whose AES-GCM proofs are over aarch64's `AesGcmAead`.
-sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
-    s/^public import Rind\.Aarch64\.AesGcmApi$/public import Rind.Aarch64.AesGcmAead/
-    s/(h : RunsAesGcm)/(h : RunsAesGcm alg)/
-    s/(rind\.aarch64\.aes_gcm_new h alg /(rind.aarch64.aes_gcm_new alg h /' \
-    proofs/Rind/X86_64/HkdfAead.lean >proofs/Rind/Aarch64/HkdfAead.lean
+# Both key schedules use aarch64's algorithm-specific AES-GCM precondition.
+for file in HkdfAead Hpke; do
+    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
+        s/^public import Rind\.Aarch64\.AesGcmApi$/public import Rind.Aarch64.AesGcmAead/
+        s/(h : RunsAesGcm)/(h : RunsAesGcm alg)/
+        s/(rind\.aarch64\.aes_gcm_new h alg /(rind.aarch64.aes_gcm_new alg h /' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
 if translates Aarch64; then
     if [[ $(grep -cF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/HkdfAead.lean) != 2 ]] ||
         ! grep -qx 'public import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
