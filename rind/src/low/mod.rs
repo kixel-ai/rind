@@ -317,7 +317,7 @@ pub(crate) use generic::argon2::{Argon2Block, Argon2Memory};
 pub(crate) use generic::blockwise::{Blockwise, UpdateBlocks, pad, sha256_digest, split_tail};
 pub(crate) use generic::chacha20::{chacha20_block, hchacha20};
 pub(crate) use generic::ct_copy::{ct_copy, ct_select_i16};
-pub(crate) use generic::ct_equal::ct_equal;
+pub(crate) use generic::ct_equal::{ct_equal, ct_equal_word};
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(crate) use generic::edwards25519_msm::edwards25519_sum;
 #[cfg(test)]
@@ -443,8 +443,6 @@ cfg_if::cfg_if! {
     if #[cfg(rind_backend = "x86_64")] {
         pub(in crate::low) use x86_64::cpu::{enter_cpu_state, zero_bytes, ct_compare_bytes, ct_compare_16, leave_cpu_state};
         pub(crate) use x86_64::argon2::Argon2Kernel;
-        #[cfg(rind_fips)]
-        pub(crate) use x86_64::cpu::missing_cpu_feature;
         pub(crate) use x86_64::chacha20;
         pub(crate) use x86_64::chacha20poly1305;
         pub(crate) use x86_64::aes::{AesDecKey, AesKey};
@@ -590,8 +588,6 @@ cfg_if::cfg_if! {
     } else if #[cfg(rind_backend = "aarch64")] {
         pub(in crate::low) use aarch64::cpu::{enter_cpu_state, zero_bytes, ct_compare_bytes, ct_compare_16, leave_cpu_state};
         pub(crate) use aarch64::argon2::Argon2Kernel;
-        #[cfg(rind_fips)]
-        pub(crate) use aarch64::cpu::missing_cpu_feature;
         pub(crate) use aarch64::aes::{AesDecKey, AesKey};
         pub(crate) use aarch64::aes_cbc;
         pub(crate) use aarch64::aes_ctr;

@@ -1,5 +1,8 @@
 module
+import Rind.X86_64.Generated.S2nBignum
+public import Rind.X86_64.Md5
 public import Rind.X86_64.RistrettoMul
+public import Rind.X86_64.PanicFree
 public import Rind.X86_64.NistKeys
 public import Rind.X86_64.NistSuites
 public import Rind.X86_64.NistScalars
@@ -54,7 +57,10 @@ public import Rind.X86_64.P521Signature
 public import Rind.X86_64.KeyLoad
 public import Rind.X86_64.EcdsaPublicKey
 public import Rind.X86_64.PointSelect
+public import Rind.X86_64.S2nMlKemCt
+public import Rind.X86_64.S2nKeccakCt
 public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.MlKemCompressCt
 public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
 public import Rind.X86_64.MlKemPortableBytes
@@ -64,9 +70,10 @@ public import Rind.X86_64.MlKemCbd
 public import Rind.X86_64.MlKemRoutines
 public import Rind.X86_64.MlKemApi
 public import Rind.X86_64.MlKemSample8x
-public import Rind.X86_64.XWing
+public import Rind.X86_64.XWingApi
 public import Rind.X86_64.Sha256x8
 public import Rind.X86_64.Shake8Avx512
+public import Rind.X86_64.MlDsaCt
 public import Rind.X86_64.MlDsaRoutines
 public import Rind.X86_64.MlDsaVerifyFips
 public import Rind.X86_64.MlDsaApi
@@ -74,12 +81,16 @@ public import Rind.X86_64.MlDsaKeygen
 public import Rind.X86_64.MlDsaKeyPair
 public import Rind.X86_64.MlDsaSignApi
 public import Rind.X86_64.MlDsaLoad
+public import Rind.X86_64.MlDsaPkcs8
+public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaSign
 @[expose] public section
 open rind.x86_64
 
 /-!
-The axioms each theorem rests on, beyond Lean's own: s2n-bignum's contracts
+The HOL Light contracts below are theorems derived from the axioms in
+`Rind.X86_64.Generated.S2nBignum`. The dependency lists name the generated
+axioms. They include s2n-bignum's contracts
 in `Rind.X86_64.S2nBignum` for X25519, P-256 key generation, ECDH, and
 ECDSA, P-384, Ed25519, RSA verification, signing, key loading, and the
 private operation, and the Keccak-f of SHA-3 and ML-KEM's SHAKE; for the SHA-512
@@ -148,9 +159,10 @@ the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
 proof of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` build's object,
-not Apple's, and so, as `AesModesBuild`, do AES-CTR's and AES-CBC's
-theorems that run a mode. RSA's `mont_products` also takes `LinuxBuild` for
-the Montgomery routines checked against that build.
+whose two tables share one read-only section. RSA's `mont_products` needs
+`LinuxBuild` on CPUs with BMI2 and ADX for `bn_mulx4x_mont` alone.
+`admin/apple-bytes` checks the other Montgomery routines and the AES-CTR
+and AES-CBC routines against Apple's build.
 `Rind.X86_64.ChaCha20Avx2` proves rind's two-block kernel
 over `Rind.X86_64.Simd`'s models of the AVX2 intrinsics, and
 `Rind.X86_64.Keccak8Avx512` rind's eight-way Keccak-f, which SHA-3's and
@@ -159,6 +171,10 @@ SHAKE's theorems take on AVX-512, over its models of the AVX-512 ones and
 `Rind.X86_64.Shake4xAvx2` and `Rind.X86_64.Shake8Avx512` SLH-DSA's four-way
 AVX2 and eight-way AVX-512 SHAKE256 over the same models and the hand models
 there of the four-way kernel's slice compare, row load, and store.
+ML-KEM-768's key check, encapsulation, key generation and decapsulation take
+VG's bounded contracts in `Rind.X86_64.VgMlKem`. `Rind.VgMlKemSpec` proves
+that a successful matrix sample witnesses termination on every entry, so
+the fallback needs no termination assumption.
 ML-KEM-1024's matrix sampling, `MlKemSample8x.sample_ntt_fips`, takes
 `RunsMlKem8x` for the eight-way sampler and `RunsSha3` for the SHA-3 entry
 guard and dispatch. The sampler's AVX-512 body rests on that Keccak-f, those
@@ -174,7 +190,8 @@ on `p256_point_add_affine_spec` in `Rind.X86_64.S2nBignum`, which restates
 rind's HOL Light proofs of aws-lc's mixed addition.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.X86_64.XWingModel`; it takes ML-KEM-768's operations as
-contracts, hypotheses no axiom states.
+contracts, hypotheses no axiom states. `XWingApi` discharges them with
+the ML-KEM proofs above, including both VG selectors and the fallback.
 ML-DSA's key generation, signing, expanded private key loading, and
 verification take the hypothesis `HasAvx2`, that the CPU has AVX2, so that
 each wrapper runs s2n-bignum's routine. Key generation rests on SHA-3's
@@ -207,6 +224,9 @@ glue, which Aeneas cannot translate either, is its models in
 `Rind.X86_64.SlhDsaGlue` (`Glue`), which `admin/prove` quote-checks against
 the Rust. The random draws `KeyPair::generate` and `KeyPair::sign` take are
 hypotheses, outside the functional spec.
+MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
+the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
+its entry checks.
 A change here is a
 change to the trust base.
 -/
@@ -251,7 +271,7 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.encode_to_curve_spec
 
@@ -267,7 +287,7 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.proof_to_hash_spec
 
@@ -282,9 +302,9 @@ change to the trust base.
  compress_avx_spec,
  edwards25519_decode_alt_spec_generated,
  edwards25519_decode_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.from_seed_spec
 
@@ -321,9 +341,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.prove_spec
 
@@ -345,7 +365,7 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.verify_spec
 
@@ -363,18 +383,18 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms VrfP256.encode_to_curve_spec
 
 /-- info: 'rind.x86_64.VrfP256.proof_to_hash_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms VrfP256.proof_to_hash_spec
 
@@ -394,7 +414,7 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_spec] -/
+ p256_point_add_affine_generated] -/
 #guard_msgs in
 #print axioms VrfP256.from_seed_spec
 
@@ -421,26 +441,26 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms VrfP256.prove_spec
 
@@ -453,7 +473,7 @@ change to the trust base.
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modsub_unchecked_spec,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
@@ -462,17 +482,17 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms VrfP256.verify_spec
 
@@ -482,13 +502,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -503,9 +523,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_derive
 
@@ -515,13 +535,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -536,9 +556,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_blind_evaluate
 
@@ -548,13 +568,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -569,9 +589,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_evaluate
 
@@ -581,13 +601,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -602,9 +622,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.blind_finalize
 
@@ -614,13 +634,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -635,9 +655,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.blind_new
 
@@ -647,13 +667,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -668,9 +688,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_derive
 
@@ -680,13 +700,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -701,9 +721,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_blind_evaluate
 
@@ -713,13 +733,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -734,9 +754,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_evaluate
 
@@ -746,13 +766,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -767,9 +787,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.public_key_new
 
@@ -779,13 +799,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -800,9 +820,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_new
 
@@ -812,13 +832,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -833,9 +853,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_finalize_batch
 
@@ -845,13 +865,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -866,9 +886,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_finalize
 
@@ -878,16 +898,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -899,13 +919,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.server_derive
 
@@ -915,16 +935,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -936,13 +956,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.server_blind_evaluate
 
@@ -952,16 +972,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -973,13 +993,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.server_evaluate
 
@@ -989,16 +1009,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -1010,13 +1030,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.blind_finalize
 
@@ -1026,16 +1046,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -1047,13 +1067,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.blind_new
 
@@ -1063,16 +1083,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -1084,13 +1104,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_derive
 
@@ -1100,16 +1120,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -1121,13 +1141,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_blind_evaluate
 
@@ -1137,16 +1157,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -1158,13 +1178,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_evaluate
 
@@ -1174,16 +1194,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -1195,13 +1215,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.public_key_new
 
@@ -1211,16 +1231,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -1232,13 +1252,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_new
 
@@ -1248,16 +1268,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -1269,13 +1289,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_finalize_batch
 
@@ -1285,16 +1305,16 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -1306,13 +1326,13 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_finalize
 
@@ -1322,36 +1342,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.server_derive
 
@@ -1361,36 +1381,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.server_blind_evaluate
 
@@ -1400,36 +1420,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.server_evaluate
 
@@ -1439,36 +1459,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.blind_finalize
 
@@ -1478,36 +1498,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.blind_new
 
@@ -1517,36 +1537,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_server_derive
 
@@ -1556,36 +1576,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_server_blind_evaluate
 
@@ -1595,36 +1615,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_server_evaluate
 
@@ -1634,36 +1654,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.public_key_new
 
@@ -1673,36 +1693,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_blind_new
 
@@ -1712,36 +1732,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_blind_finalize_batch
 
@@ -1751,36 +1771,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_blind_finalize
 
@@ -1790,34 +1810,34 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ p256_point_add_affine_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms FrostP256.deal_with
 
@@ -1827,34 +1847,34 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ p256_point_add_affine_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms FrostP256.commit_with
 
@@ -1864,34 +1884,34 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ p256_point_add_affine_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms FrostP256.package_new
 
@@ -1901,36 +1921,36 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
- finish_padded_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ p256_point_add_affine_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms FrostP256.sign
 
@@ -1940,34 +1960,34 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ p256_point_add_affine_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms FrostP256.verify_share
 
@@ -1977,34 +1997,34 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ p256_point_add_affine_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms FrostP256.aggregate
 
@@ -2014,34 +2034,34 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ p256_point_add_affine_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms FrostP256.verify
 
@@ -2089,14 +2109,14 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2105,11 +2125,11 @@ change to the trust base.
  bignum_tomont_p256_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_spec] -/
+ p256_point_add_affine_generated] -/
 #guard_msgs in
 #print axioms FrostP256.from_scalar
 
@@ -2157,13 +2177,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2178,9 +2198,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.deal_with
 
@@ -2190,13 +2210,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2211,9 +2231,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.commit_with
 
@@ -2223,13 +2243,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2244,9 +2264,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.package_new
 
@@ -2256,13 +2276,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2271,17 +2291,17 @@ change to the trust base.
  bignum_sqr_p25519_spec_generated,
  bignum_sub_p25519_spec_generated,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  edwards25519_epadd_alt_spec_generated,
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_alt_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.sign
 
@@ -2291,13 +2311,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2312,9 +2332,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.verify_share
 
@@ -2324,13 +2344,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2345,9 +2365,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.aggregate
 
@@ -2357,13 +2377,13 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2378,9 +2398,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.verify
 
@@ -2390,8 +2410,8 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2408,8 +2428,8 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2426,8 +2446,8 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
@@ -2443,8 +2463,8 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.from_scalar
 
@@ -2454,8 +2474,8 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2472,8 +2492,8 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2492,8 +2512,8 @@ change to the trust base.
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2509,9 +2529,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.deal_with
 
@@ -2523,8 +2543,8 @@ change to the trust base.
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2540,9 +2560,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.commit_with
 
@@ -2554,8 +2574,8 @@ change to the trust base.
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2571,9 +2591,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.package_new
 
@@ -2585,8 +2605,8 @@ change to the trust base.
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2594,8 +2614,8 @@ change to the trust base.
  bignum_sqr_p25519_alt_spec_generated,
  bignum_sqr_p25519_spec_generated,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  edwards25519_decode_alt_spec_generated,
  edwards25519_decode_spec_generated,
  edwards25519_epadd_alt_spec_generated,
@@ -2604,9 +2624,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.sign
 
@@ -2618,8 +2638,8 @@ change to the trust base.
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2635,9 +2655,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.verify_share
 
@@ -2649,8 +2669,8 @@ change to the trust base.
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_modsub_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2666,9 +2686,9 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.aggregate
 
@@ -2692,7 +2712,7 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.verify
 
@@ -2701,7 +2721,7 @@ change to the trust base.
  Quot.sound,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2724,7 +2744,7 @@ change to the trust base.
  Quot.sound,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2749,7 +2769,7 @@ change to the trust base.
  bignum_eq_spec_generated,
  bignum_madd_n25519_alt_spec_generated,
  bignum_madd_n25519_spec_generated,
- bignum_modsub_unchecked_spec,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2764,8 +2784,8 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.from_scalar
 
@@ -2774,7 +2794,7 @@ change to the trust base.
  Quot.sound,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2797,7 +2817,7 @@ change to the trust base.
  Quot.sound,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec,
+ bignum_modsub_unchecked_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -2883,7 +2903,7 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_generate
@@ -2905,7 +2925,7 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_scalar
@@ -2927,7 +2947,7 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_pkcs8
@@ -2949,7 +2969,7 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_sec1
@@ -3000,9 +3020,9 @@ change to the trust base.
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
@@ -3027,9 +3047,9 @@ change to the trust base.
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
@@ -3054,9 +3074,9 @@ change to the trust base.
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
@@ -3081,9 +3101,9 @@ change to the trust base.
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
@@ -3120,7 +3140,7 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms sha512_family_digest
 
@@ -3128,16 +3148,16 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms sha512_family_context
 
 /-- info: 'rind.x86_64.expand_message_xmd_sha256' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha256
 
@@ -3145,7 +3165,7 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha384
 
@@ -3153,7 +3173,7 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha512
 
@@ -3161,10 +3181,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3174,10 +3194,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms sign_spec
 
@@ -3185,12 +3205,12 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms verify_spec
 
@@ -3198,10 +3218,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms context_with_key_spec
 
@@ -3209,10 +3229,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms context_update_spec'
 
@@ -3220,10 +3240,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms context_sign_spec
 
@@ -3231,10 +3251,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3244,10 +3264,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms kdf.prk_fill_spec
 
@@ -3255,10 +3275,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3268,10 +3288,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3281,10 +3301,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_spec
 
@@ -3292,10 +3312,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_chacha20_poly1305_spec
 
@@ -3303,10 +3323,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms kdf.derive_spec
 
@@ -3314,12 +3334,12 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
 
@@ -3334,7 +3354,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.chacha20_apply_keystream' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha20_ctr32_ssse3_4x_spec,
+ chacha20_ctr32_ssse3_4x_generated,
  vg_chacha20_apply_avx2_spec,
  vg_chacha20_apply_avx512vl_spec,
  vg_chacha20_init_spec] -/
@@ -3392,8 +3412,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.opens' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  vg_chacha20_poly1305_open_ifma_spec] -/
 #guard_msgs in
 #print axioms opens
@@ -3401,7 +3421,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.seals_separate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha20_ctr32_ssse3_4x_spec,
+ chacha20_ctr32_ssse3_4x_generated,
  vg_chacha20_apply_avx2_spec,
  vg_chacha20_apply_avx512vl_spec,
  vg_chacha20_init_spec] -/
@@ -3411,9 +3431,9 @@ change to the trust base.
 /-- info: 'rind.x86_64.opens_separate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha20_ctr32_ssse3_4x_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ chacha20_ctr32_ssse3_4x_generated,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  vg_chacha20_apply_avx2_spec,
  vg_chacha20_apply_avx512vl_spec,
  vg_chacha20_init_spec] -/
@@ -3485,8 +3505,8 @@ change to the trust base.
  avx2_update_spec,
  avx512_update_spec,
  counter_block_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  gcm128_decrypt_opt_spec,
  gcm256_decrypt_opt_spec,
  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
@@ -3500,8 +3520,8 @@ change to the trust base.
  avx2_update_spec,
  avx512_update_spec,
  counter_block_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  gcm128_decrypt_opt_spec,
  gcm256_decrypt_opt_spec,
  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
@@ -3545,8 +3565,8 @@ change to the trust base.
  avx2_update_spec,
  avx512_update_spec,
  counter_block_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  gcm128_decrypt_opt_spec,
  gcm256_decrypt_opt_spec,
  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
@@ -3560,8 +3580,8 @@ change to the trust base.
  avx2_update_spec,
  avx512_update_spec,
  counter_block_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  gcm128_decrypt_opt_spec,
  gcm256_decrypt_opt_spec,
  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
@@ -3573,9 +3593,9 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -3583,9 +3603,9 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
@@ -3596,9 +3616,9 @@ change to the trust base.
  bignum_madd_n25519_spec_generated,
  bignum_mod_n25519_spec_generated,
  compress_avx_spec,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec,
- sha512_block_data_order_avx2_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
@@ -3625,7 +3645,7 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -3649,7 +3669,7 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -3716,7 +3736,7 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_generate
@@ -3738,7 +3758,7 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_scalar_and_public_key
@@ -3760,7 +3780,7 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_pkcs8
@@ -3782,7 +3802,7 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_spec,
+ p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_sec1
@@ -3793,25 +3813,25 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
- p256_point_add_affine_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
+ p256_point_add_affine_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_sign
@@ -3825,30 +3845,30 @@ change to the trust base.
  Quot.sound,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modinv_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_key_pair_verify
@@ -3859,31 +3879,31 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modinv_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new
@@ -3922,31 +3942,31 @@ change to the trust base.
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p256_spec_generated,
  bignum_mod_n256_spec_generated,
- bignum_modinv_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
  bignum_montmul_p256_alt_spec_generated,
  bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p256_alt_spec_generated,
  bignum_montsqr_p256_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_spec,
+ p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_spec,
+ p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new_asn1
@@ -3970,9 +3990,9 @@ change to the trust base.
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
@@ -3997,9 +4017,9 @@ change to the trust base.
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
@@ -4024,9 +4044,9 @@ change to the trust base.
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
@@ -4051,9 +4071,9 @@ change to the trust base.
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
@@ -4065,15 +4085,15 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -4083,11 +4103,11 @@ change to the trust base.
  compress_avx_spec,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
- sha512_block_data_order_avx2_spec,
+ sha512_block_data_order_avx2_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_sign
@@ -4101,14 +4121,14 @@ change to the trust base.
  Quot.sound,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modinv_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_neg_p384_spec_generated,
@@ -4119,11 +4139,11 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
- sha512_block_data_order_avx2_spec,
+ sha512_block_data_order_avx2_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_key_pair_verify
@@ -4134,14 +4154,14 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modinv_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -4153,11 +4173,11 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
- sha512_block_data_order_avx2_spec,
+ sha512_block_data_order_avx2_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new
@@ -4168,14 +4188,14 @@ change to the trust base.
  bignum_add_p384_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
  bignum_mod_n384_spec_generated,
- bignum_modinv_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
  bignum_montmul_p384_alt_spec_generated,
  bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec,
+ bignum_montmul_unchecked_spec_generated,
  bignum_montsqr_p384_alt_spec_generated,
  bignum_montsqr_p384_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -4187,11 +4207,11 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_spec,
+ p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_spec,
+ p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
- sha512_block_data_order_avx2_spec,
+ sha512_block_data_order_avx2_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
@@ -4284,14 +4304,14 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_modinv_unchecked_spec,
- bignum_montmul_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -4303,7 +4323,7 @@ change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_sign
 
@@ -4314,13 +4334,13 @@ change to the trust base.
 /-- info: 'rind.x86_64.p521_ecdsa_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_montmul_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
  bignum_mul_p521_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4333,7 +4353,7 @@ change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_key_pair_verify
 
@@ -4341,13 +4361,13 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_montmul_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -4361,7 +4381,7 @@ change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new
 
@@ -4369,13 +4389,13 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
- bignum_demont_unchecked_spec,
+ bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
- bignum_modinv_unchecked_spec,
- bignum_montmul_unchecked_spec,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -4389,14 +4409,14 @@ change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new_asn1
 
 /-- info: 'rind.x86_64.rsa_signature_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_negmodinv_unchecked_spec,
+ bignum_negmodinv_unchecked_spec_generated,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
 #print axioms rsa_signature_new_spec
@@ -4404,7 +4424,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.rsa_signature_from_spki_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_negmodinv_unchecked_spec,
+ bignum_negmodinv_unchecked_spec_generated,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
 #print axioms rsa_signature_from_spki_spec
@@ -4412,7 +4432,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.rsa_signature_new_load_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_negmodinv_unchecked_spec,
+ bignum_negmodinv_unchecked_spec_generated,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
 #print axioms rsa_signature_new_load_spec
@@ -4420,7 +4440,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.rsa_signature_from_spki_load_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_negmodinv_unchecked_spec,
+ bignum_negmodinv_unchecked_spec_generated,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
 #print axioms rsa_signature_from_spki_load_spec
@@ -4428,7 +4448,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.rsa_signature_from_components_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_negmodinv_unchecked_spec,
+ bignum_negmodinv_unchecked_spec_generated,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
 #print axioms rsa_signature_from_components_spec
@@ -4437,11 +4457,11 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec,
- finish_padded_spec,
+ bignum_negmodinv_unchecked_spec_generated,
  rsa_ifma_public_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha256_verify_spec
 
@@ -4449,13 +4469,13 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
- finish_padded_spec,
+ bignum_negmodinv_unchecked_spec_generated,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  rsa_ifma_public_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms rsa_pss_sha256_verify_spec
 
@@ -4463,12 +4483,12 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_cmp_lt_spec_generated,
- bignum_emontredc_8n_unchecked_spec,
- bignum_kmul_16_32_unchecked_spec,
- bignum_kmul_32_64_unchecked_spec,
- bignum_ksqr_16_32_unchecked_spec,
- bignum_ksqr_32_64_unchecked_spec,
- bignum_optsub_unchecked_spec] -/
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated] -/
 #guard_msgs in
 #print axioms rsa2048_mont_products
 
@@ -4476,15 +4496,15 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_cmp_lt_spec_generated,
- bignum_emontredc_8n_unchecked_spec,
- bignum_kmul_16_32_unchecked_spec,
- bignum_kmul_32_64_unchecked_spec,
- bignum_ksqr_16_32_unchecked_spec,
- bignum_ksqr_32_64_unchecked_spec,
- bignum_optsub_unchecked_spec,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ bn_mul_mont_nohw_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
- nohw_spec,
  sqr8x_spec_generated,
  sqrx8x_spec_generated] -/
 #guard_msgs in
@@ -4495,19 +4515,19 @@ change to the trust base.
  Quot.sound,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_unchecked_spec,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_digitsize_spec_generated,
- bignum_emontredc_8n_unchecked_spec,
+ bignum_emontredc_8n_unchecked_spec_generated,
  bignum_eq_spec_generated,
- bignum_kmul_16_32_unchecked_spec,
- bignum_kmul_32_64_unchecked_spec,
- bignum_ksqr_16_32_unchecked_spec,
- bignum_ksqr_32_64_unchecked_spec,
- bignum_modsub_unchecked_spec,
- bignum_montredc_unchecked_spec,
- bignum_mul_unchecked_spec,
- bignum_negmodinv_unchecked_spec,
- bignum_optsub_unchecked_spec,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  ifma_crt_spec,
  rsa_ifma_public_spec] -/
 #guard_msgs in
@@ -4519,11 +4539,11 @@ change to the trust base.
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec,
- bignum_montredc_unchecked_spec,
- bignum_mul_unchecked_spec,
- bignum_negmodinv_unchecked_spec,
- bignum_optsub_unchecked_spec,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_spec,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -4534,18 +4554,18 @@ change to the trust base.
  Quot.sound,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_unchecked_spec,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_digitsize_spec_generated,
  bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec,
- bignum_montredc_unchecked_spec,
- bignum_mul_unchecked_spec,
- bignum_negmodinv_unchecked_spec,
- finish_padded_spec,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
  ifma_crt_spec,
  rsa_ifma_public_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha256_sign_spec
 
@@ -4554,18 +4574,18 @@ change to the trust base.
  Quot.sound,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_unchecked_spec,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_digitsize_spec_generated,
  bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec,
- bignum_montredc_unchecked_spec,
- bignum_mul_unchecked_spec,
- bignum_negmodinv_unchecked_spec,
- finish_padded_spec,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
  ifma_crt_spec,
  rsa_ifma_public_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms rsa_pss_sha256_sign_spec
 
@@ -4574,24 +4594,24 @@ change to the trust base.
  Quot.sound,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_unchecked_spec,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_digitsize_spec_generated,
- bignum_emontredc_8n_unchecked_spec,
+ bignum_emontredc_8n_unchecked_spec_generated,
  bignum_eq_spec_generated,
- bignum_kmul_16_32_unchecked_spec,
- bignum_kmul_32_64_unchecked_spec,
- bignum_ksqr_16_32_unchecked_spec,
- bignum_ksqr_32_64_unchecked_spec,
- bignum_modsub_unchecked_spec,
- bignum_montredc_unchecked_spec,
- bignum_mul_unchecked_spec,
- bignum_negmodinv_unchecked_spec,
- bignum_optsub_unchecked_spec,
- finish_padded_spec,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  ifma_crt_spec,
  rsa_ifma_public_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms rsa2048_pkcs1_sha256_sign_spec
 
@@ -4600,24 +4620,24 @@ change to the trust base.
  Quot.sound,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_unchecked_spec,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_digitsize_spec_generated,
- bignum_emontredc_8n_unchecked_spec,
+ bignum_emontredc_8n_unchecked_spec_generated,
  bignum_eq_spec_generated,
- bignum_kmul_16_32_unchecked_spec,
- bignum_kmul_32_64_unchecked_spec,
- bignum_ksqr_16_32_unchecked_spec,
- bignum_ksqr_32_64_unchecked_spec,
- bignum_modsub_unchecked_spec,
- bignum_montredc_unchecked_spec,
- bignum_mul_unchecked_spec,
- bignum_negmodinv_unchecked_spec,
- bignum_optsub_unchecked_spec,
- finish_padded_spec,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  ifma_crt_spec,
  rsa_ifma_public_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms rsa2048_pss_sha256_sign_spec
 
@@ -4627,11 +4647,11 @@ change to the trust base.
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec,
- bignum_montredc_unchecked_spec,
- bignum_mul_unchecked_spec,
- bignum_negmodinv_unchecked_spec,
- bignum_optsub_unchecked_spec,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_spec,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -4642,20 +4662,20 @@ change to the trust base.
  Quot.sound,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
- bignum_emontredc_8n_unchecked_spec,
+ bignum_emontredc_8n_unchecked_spec_generated,
  bignum_eq_spec_generated,
- bignum_kmul_16_32_unchecked_spec,
- bignum_kmul_32_64_unchecked_spec,
- bignum_ksqr_16_32_unchecked_spec,
- bignum_ksqr_32_64_unchecked_spec,
- bignum_montifier_unchecked_spec,
- bignum_montredc_unchecked_spec,
- bignum_mul_unchecked_spec,
- bignum_negmodinv_unchecked_spec,
- bignum_optsub_unchecked_spec,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ bn_mul_mont_nohw_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
- nohw_spec,
  rsa_vg_precompute_spec,
  sqr8x_spec_generated,
  sqrx8x_spec_generated,
@@ -4668,20 +4688,20 @@ change to the trust base.
  Quot.sound,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
- bignum_emontredc_8n_unchecked_spec,
+ bignum_emontredc_8n_unchecked_spec_generated,
  bignum_eq_spec_generated,
- bignum_kmul_16_32_unchecked_spec,
- bignum_kmul_32_64_unchecked_spec,
- bignum_ksqr_16_32_unchecked_spec,
- bignum_ksqr_32_64_unchecked_spec,
- bignum_montifier_unchecked_spec,
- bignum_montredc_unchecked_spec,
- bignum_mul_unchecked_spec,
- bignum_negmodinv_unchecked_spec,
- bignum_optsub_unchecked_spec,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ bn_mul_mont_nohw_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
- nohw_spec,
  rsa_vg_precompute_spec,
  sqr8x_spec_generated,
  sqrx8x_spec_generated,
@@ -4694,27 +4714,54 @@ change to the trust base.
  Quot.sound,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
- bignum_emontredc_8n_unchecked_spec,
+ bignum_emontredc_8n_unchecked_spec_generated,
  bignum_eq_spec_generated,
- bignum_kmul_16_32_unchecked_spec,
- bignum_kmul_32_64_unchecked_spec,
- bignum_ksqr_16_32_unchecked_spec,
- bignum_ksqr_32_64_unchecked_spec,
- bignum_montifier_unchecked_spec,
- bignum_montredc_unchecked_spec,
- bignum_mul_unchecked_spec,
- bignum_negmodinv_unchecked_spec,
- bignum_optsub_unchecked_spec,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_spec,
  word_recip_spec_generated] -/
 #guard_msgs in
 #print axioms rsa2048_key_pair_from_pkcs1_spec
 
-/-- info: 'rind.x86_64.sha3_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+/-- info: 'rind.x86_64.rsa2048_key_pair_from_pkcs8_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ rsa_vg_precompute_spec,
+ word_recip_spec_generated] -/
+#guard_msgs in
+#print axioms rsa2048_key_pair_from_pkcs8_spec
+
+/-- info: 'rind.x86_64.sha3_family_digest' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms sha3_family_digest
 
-/-- info: 'rind.x86_64.sha3_family_context' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+/-- info: 'rind.x86_64.sha3_family_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms sha3_family_context
 
@@ -4726,7 +4773,10 @@ change to the trust base.
 #guard_msgs in
 #print axioms sponge_new_spec
 
-/-- info: 'rind.x86_64.sponge_absorb_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+/-- info: 'rind.x86_64.sponge_absorb_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms sponge_absorb_spec
 
@@ -4734,31 +4784,34 @@ change to the trust base.
 #guard_msgs in
 #print axioms sponge_finish_spec
 
-/-- info: 'rind.x86_64.squeezing_squeeze_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+/-- info: 'rind.x86_64.squeezing_squeeze_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms squeezing_squeeze_spec
 
 /-- info: 'rind.x86_64.shake128x4_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms shake128x4_new_spec
 
 /-- info: 'rind.x86_64.shake128x4_squeeze_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms shake128x4_squeeze_spec
 
 /-- info: 'rind.x86_64.shake256_batch_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms shake256_batch_spec
 
@@ -4785,8 +4838,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.kek_unwrap_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_16_generated,
+ ct_compare_bytes_generated] -/
 #guard_msgs in
 #print axioms kek_unwrap_spec
 
@@ -4797,8 +4850,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.kek_unwrap_padded_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_16_generated,
+ ct_compare_bytes_generated] -/
 #guard_msgs in
 #print axioms kek_unwrap_padded_spec
 
@@ -4809,8 +4862,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.kek_unwrap_key_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_16_generated,
+ ct_compare_bytes_generated] -/
 #guard_msgs in
 #print axioms kek_unwrap_key_spec
 
@@ -4825,19 +4878,19 @@ change to the trust base.
 /-- info: 'rind.x86_64.aes_ctr_apply_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- hw_ctr32_spec,
+ aes_hw_ctr32_encrypt_blocks_generated,
  vg_aes_ctr_vaes_spec] -/
 #guard_msgs in
 #print axioms aes_ctr_apply_spec
 
-/-- info: 'rind.x86_64.aes_cbc_encrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_cbc_encrypt_spec] -/
+/-- info: 'rind.x86_64.aes_cbc_encrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_encrypt_generated] -/
 #guard_msgs in
 #print axioms aes_cbc_encrypt_spec
 
 /-- info: 'rind.x86_64.aes_cbc_decrypt_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- hw_cbc_decrypt_spec,
+ hw_decrypt_generated,
  vaes_cbc_decrypt_ffi] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypt_spec
@@ -4849,7 +4902,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.aes_ctr_apply_keystream_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- hw_ctr32_spec,
+ aes_hw_ctr32_encrypt_blocks_generated,
  vg_aes_ctr_vaes_spec] -/
 #guard_msgs in
 #print axioms aes_ctr_apply_keystream_spec
@@ -4869,26 +4922,26 @@ change to the trust base.
 /-- info: 'rind.x86_64.aes_cbc_encrypt_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- hw_cbc_encrypt_spec] -/
+ hw_encrypt_generated] -/
 #guard_msgs in
 #print axioms aes_cbc_encrypt_blocks_spec
 
 /-- info: 'rind.x86_64.aes_cbc_decrypt_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- hw_cbc_decrypt_spec,
+ hw_decrypt_generated,
  vaes_cbc_decrypt_ffi] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypt_blocks_spec
 
-/-- info: 'rind.x86_64.aes_cbc_encrypt_vec_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_cbc_encrypt_spec] -/
+/-- info: 'rind.x86_64.aes_cbc_encrypt_vec_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_encrypt_generated] -/
 #guard_msgs in
 #print axioms aes_cbc_encrypt_vec_spec
 
 /-- info: 'rind.x86_64.aes_cbc_decrypting_key_decrypt_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- hw_cbc_decrypt_spec,
+ hw_decrypt_generated,
  vaes_cbc_decrypt_ffi] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypting_key_decrypt_spec
@@ -4922,7 +4975,7 @@ change to the trust base.
  Quot.sound,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
- p256_point_add_affine_spec] -/
+ p256_point_add_affine_generated] -/
 #guard_msgs in
 #print axioms P256Base.jac_base_multiply_spec
 
@@ -4940,13 +4993,29 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_spec] -/
+ p256_point_add_affine_generated] -/
 #guard_msgs in
 #print axioms P256Base.base_multiply_spec
 
 /-- info: 'rind.x86_64.vg_ecdh_p256_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_ecdh_p256_ifma_ct] -/
 #guard_msgs in
 #print axioms vg_ecdh_p256_ifma_ct
+
+/-- info: 'rind.x86_64.MlKemCompress.d4_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d4_constant_time
+
+/-- info: 'rind.x86_64.MlKemCompress.d5_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d5_constant_time
+
+/-- info: 'rind.x86_64.MlKemCompress.d10_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d10_constant_time
+
+/-- info: 'rind.x86_64.MlKemCompress.d11_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d11_constant_time
 
 /-- info: 'rind.x86_64.MlKemCoding.decompress_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -5035,7 +5104,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_rej_uniform_vartime_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ mlkem_rej_uniform_vartime_unchecked_generated] -/
 #guard_msgs in
 #print axioms MlKemRoutines.mlkem_rej_uniform_vartime_spec
 
@@ -5108,8 +5177,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.MlKemCbd.sample_poly_cbd_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemCbd.sample_poly_cbd_spec
 
@@ -5117,24 +5186,72 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlKemRoutines.q_data_eq
 
+/-- info: 'rind.x86_64.s2n.mlkem_ntt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_ntt_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_intt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_intt_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_basemul_k2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_basemul_k2_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_basemul_k3_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_basemul_k3_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_basemul_k4_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_basemul_k4_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_mulcache_compute_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_mulcache_compute_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_tomont_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_tomont_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_frombytes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_frombytes_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_tobytes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_tobytes_ct
+
+/-- info: 'rind.x86_64.s2n.mlkem_unpack_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.mlkem_unpack_ct
+
+/-- info: 'rind.x86_64.s2n.sha3_keccak4_f1600_alt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.sha3_keccak4_f1600_alt_ct
+
+/-- info: 'rind.x86_64.s2n.sha3_keccak_f1600_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms s2n.sha3_keccak_f1600_ct
+
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_ntt_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlKemRoutines.mlkem_ntt_axiom] -/
+ mlkem_ntt_generated] -/
 #guard_msgs in
 #print axioms MlKemRoutines.mlkem_ntt_spec
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_intt_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlKemRoutines.mlkem_intt_axiom] -/
+ mlkem_intt_generated] -/
 #guard_msgs in
 #print axioms MlKemRoutines.mlkem_intt_spec
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_mulcache_compute_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlKemRoutines.mlkem_mulcache_compute_axiom] -/
+ mlkem_mulcache_compute_generated] -/
 #guard_msgs in
 #print axioms MlKemRoutines.mlkem_mulcache_compute_spec
 
@@ -5169,21 +5286,21 @@ change to the trust base.
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_tobytes_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ mlkem_tobytes_generated] -/
 #guard_msgs in
 #print axioms MlKemRoutines.mlkem_tobytes_spec
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_compress_d10_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlKemRoutines.mlkem_compress_d10_axiom] -/
+ mlkem_compress_d10_generated] -/
 #guard_msgs in
 #print axioms MlKemRoutines.mlkem_compress_d10_spec
 
 /-- info: 'rind.x86_64.MlKemRoutines.mlkem_compress_d4_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlKemRoutines.mlkem_compress_d4_axiom] -/
+ mlkem_compress_d4_generated] -/
 #guard_msgs in
 #print axioms MlKemRoutines.mlkem_compress_d4_spec
 
@@ -5201,10 +5318,10 @@ change to the trust base.
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
  mlkem_frombytes_generated,
- mlkem_reduce_generated,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom] -/
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated] -/
 #guard_msgs in
 #print axioms MlKemPke.kpke_decrypt_fips
 
@@ -5214,16 +5331,16 @@ change to the trust base.
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemEncrypt.kpke_encrypt_fips
 
@@ -5232,10 +5349,10 @@ change to the trust base.
  Quot.sound,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemSample.decoded_new_spec
 
@@ -5245,15 +5362,15 @@ change to the trust base.
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_tomont_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemKeygen.kpke_keygen_fips
 
@@ -5263,60 +5380,60 @@ change to the trust base.
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemKem.encaps_rind_fips
 
 /-- info: 'rind.x86_64.MlKemKem.decaps_rind_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemKem.decaps_rind_fips
 
 /-- info: 'rind.x86_64.MlKemKem.decaps_mitigated_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemKem.decaps_mitigated_fips
 
@@ -5326,20 +5443,20 @@ change to the trust base.
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_encaps_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec] -/
 #guard_msgs in
 #print axioms MlKemKem.encaps_mitigated_fips
 
@@ -5348,12 +5465,12 @@ change to the trust base.
  Quot.sound,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_check_ek_spec,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec] -/
 #guard_msgs in
 #print axioms MlKemKem.parse_mitigated_fips
 
@@ -5362,25 +5479,25 @@ change to the trust base.
  Quot.sound,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.from_bytes_mitigated_fips
 
 /-- info: 'rind.x86_64.MlKemDecapKey.parse_mitigated_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.parse_mitigated_fips
 
@@ -5391,66 +5508,66 @@ change to the trust base.
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
  mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_tomont_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_keygen_spec,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.keygen_mitigated_fips
 
 /-- info: 'rind.x86_64.MlKemDecapKey.decaps_undecoded_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_decaps_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.decaps_undecoded_fips
 
 /-- info: 'rind.x86_64.MlKemDecapKey.decaps_parsed_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_decaps_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.decaps_parsed_fips
 
@@ -5465,16 +5582,16 @@ change to the trust base.
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
  mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_tomont_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_keygen_spec,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec] -/
 #guard_msgs in
 #print axioms MlKemApi.from_seed_fips
 
@@ -5485,56 +5602,56 @@ change to the trust base.
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
  mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_tomont_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_keygen_spec,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec] -/
 #guard_msgs in
 #print axioms MlKemApi.generate_fips
 
 /-- info: 'rind.x86_64.MlKemApi.decapsulate_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_decaps_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec] -/
 #guard_msgs in
 #print axioms MlKemApi.decapsulate_fips
 
 /-- info: 'rind.x86_64.MlKemApi.new_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemApi.new_fips
 
@@ -5543,12 +5660,12 @@ change to the trust base.
  Quot.sound,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_check_ek_spec,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom,
- MlKemRoutines.mlkem_tobytes_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec] -/
 #guard_msgs in
 #print axioms MlKemApi.encapsulation_key_new_fips
 
@@ -5558,20 +5675,20 @@ change to the trust base.
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_encaps_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec] -/
 #guard_msgs in
 #print axioms MlKemApi.encapsulate_fips
 
@@ -5581,27 +5698,27 @@ change to the trust base.
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
  mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
  mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
  mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- vg_mlkem768_encaps_spec,
- MlKemRoutines.mlkem_compress_d10_axiom,
- MlKemRoutines.mlkem_compress_d11_axiom,
- MlKemRoutines.mlkem_compress_d4_axiom,
- MlKemRoutines.mlkem_compress_d5_axiom,
- MlKemRoutines.mlkem_intt_axiom,
- MlKemRoutines.mlkem_mulcache_compute_axiom,
- MlKemRoutines.mlkem_ntt_axiom,
- MlKemRoutines.mlkem_rej_uniform_vartime_unchecked_axiom] -/
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec] -/
 #guard_msgs in
 #print axioms MlKemApi.message_encapsulate_fips
 
 /-- info: 'rind.x86_64.MlKemSample8x.sample_ntt_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha3_keccak_f1600_spec] -/
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlKemSample8x.sample_ntt_fips
 
@@ -5673,13 +5790,13 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms P256.Swu.hash_to_key
 
@@ -5704,7 +5821,7 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms P384.Swu.hash_to_key
 
@@ -5725,7 +5842,7 @@ change to the trust base.
  p521_jadd_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms P521.Swu.hash_to_key
 
@@ -5750,8 +5867,8 @@ change to the trust base.
  bignum_mul_p521_spec_generated,
  bignum_sqr_p521_alt_spec_generated,
  bignum_sqr_p521_spec_generated,
- p521_jscalarmul_alt_spec,
- p521_jscalarmul_spec] -/
+ p521_jscalarmul_alt_spec_generated,
+ p521_jscalarmul_spec_generated] -/
 #guard_msgs in
 #print axioms p521_agree
 
@@ -5853,8 +5970,8 @@ change to the trust base.
  bignum_add_p25519_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -5869,8 +5986,8 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_add_p25519_spec_generated,
- bignum_invsqrt_p25519_alt_spec,
- bignum_invsqrt_p25519_spec,
+ bignum_invsqrt_p25519_alt_spec_generated,
+ bignum_invsqrt_p25519_spec_generated,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
  bignum_mux_unchecked_spec_generated,
@@ -5886,8 +6003,8 @@ change to the trust base.
  Quot.sound,
  bignum_mul_p25519_alt_spec_generated,
  bignum_mul_p25519_spec_generated,
- edwards25519_scalarmulbase_alt_spec,
- edwards25519_scalarmulbase_spec] -/
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated] -/
 #guard_msgs in
 #print axioms ristretto255_mul_base
 
@@ -5914,7 +6031,7 @@ change to the trust base.
  Quot.sound,
  bignum_mod_n25519_spec_generated,
  compress_avx_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms ristretto255_hash_to_scalar
 
@@ -5934,7 +6051,7 @@ change to the trust base.
  compress_avx_spec,
  edwards25519_epadd_alt_spec_generated,
  edwards25519_epadd_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms ristretto255_hash_to_group
 
@@ -5953,13 +6070,13 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- finish_padded_spec,
  p256_montjadd_alt_spec_generated,
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms P256.Swu.hash_to_curve
 
@@ -5967,11 +6084,11 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_montmul_unchecked_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec] -/
+ bignum_modadd_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms P256.hash_to_scalar
 
@@ -5995,7 +6112,7 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms P384.Swu.hash_to_curve
 
@@ -6003,10 +6120,10 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_montmul_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
  compress_avx_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms P384.hash_to_scalar
 
@@ -6026,7 +6143,7 @@ change to the trust base.
  p521_jadd_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms P521.Swu.hash_to_curve
 
@@ -6035,10 +6152,10 @@ change to the trust base.
  Quot.sound,
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
- bignum_modadd_unchecked_spec,
- bignum_montmul_unchecked_spec,
+ bignum_modadd_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
  compress_avx_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms P521.hash_to_scalar
 
@@ -6062,11 +6179,17 @@ change to the trust base.
 #guard_msgs in
 #print axioms affine_or_small_order_spec
 
-/-- info: 'rind.x86_64.XWing.combiner_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+/-- info: 'rind.x86_64.XWing.combiner_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms XWing.combiner_spec
 
-/-- info: 'rind.x86_64.XWing.expand_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+/-- info: 'rind.x86_64.XWing.expand_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms XWing.expand_spec
 
@@ -6075,7 +6198,7 @@ change to the trust base.
  Quot.sound,
  curve25519_x25519base_alt_spec_generated,
  curve25519_x25519base_spec_generated,
- sha3_keccak_f1600_spec,
+ sha3_keccak_f1600_spec_generated,
  vg_x25519_base_spec] -/
 #guard_msgs in
 #print axioms XWing.xwing_generate
@@ -6085,7 +6208,7 @@ change to the trust base.
  Quot.sound,
  curve25519_x25519base_alt_spec_generated,
  curve25519_x25519base_spec_generated,
- sha3_keccak_f1600_spec,
+ sha3_keccak_f1600_spec_generated,
  vg_x25519_base_spec] -/
 #guard_msgs in
 #print axioms XWing.xwing_from_seed
@@ -6110,7 +6233,7 @@ change to the trust base.
  curve25519_x25519_spec_generated,
  curve25519_x25519base_alt_spec_generated,
  curve25519_x25519base_spec_generated,
- sha3_keccak_f1600_spec,
+ sha3_keccak_f1600_spec_generated,
  vg_x25519_base_spec,
  vg_x25519_exchange_spec] -/
 #guard_msgs in
@@ -6126,45 +6249,260 @@ change to the trust base.
  avx_ifma_x25519_spec,
  curve25519_x25519_alt_spec_generated,
  curve25519_x25519_spec_generated,
- sha3_keccak_f1600_spec,
+ sha3_keccak_f1600_spec_generated,
  vg_x25519_exchange_spec] -/
 #guard_msgs in
 #print axioms XWing.xwing_decapsulate
 
+/-- info: 'rind.x86_64.XWingApi.keygen' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms XWingApi.keygen
+
+/-- info: 'rind.x86_64.XWingApi.encapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec,
+ vg_mlkem768_encaps_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms XWingApi.encapsulate
+
+/-- info: 'rind.x86_64.XWingApi.decapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms XWingApi.decapsulate
+
+/-- info: 'rind.x86_64.XWingApi.from_seed' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms XWingApi.from_seed
+
+/-- info: 'rind.x86_64.XWingApi.parse_encapsulation_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_frombytes_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec] -/
+#guard_msgs in
+#print axioms XWingApi.parse_encapsulation_key
+
+/-- info: 'rind.x86_64.XWingApi.from_seed_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms XWingApi.from_seed_panic_free
+
+/-- info: 'rind.x86_64.XWingApi.encapsulation_key_new_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_frombytes_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec] -/
+#guard_msgs in
+#print axioms XWingApi.encapsulation_key_new_panic_free
+
+/-- info: 'rind.x86_64.XWingApi.decapsulate_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms XWingApi.decapsulate_panic_free
+
+/-- info: 'rind.x86_64.MlDsaCt.ntt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.ntt_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.intt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.intt_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.reduce_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.reduce_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.pointwise_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.pointwise_acc_l4_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_acc_l4_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.pointwise_acc_l5_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_acc_l5_ct
+
+/-- info: 'rind.x86_64.MlDsaCt.pointwise_acc_l7_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_acc_l7_ct
+
 /-- info: 'rind.x86_64.MlDsaRoutines.decompose32_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlDsaRoutines.decompose32_axiom] -/
+ mldsa_decompose_32_generated] -/
 #guard_msgs in
 #print axioms MlDsaRoutines.decompose32_spec
 
 /-- info: 'rind.x86_64.MlDsaRoutines.decompose88_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlDsaRoutines.decompose88_axiom] -/
+ mldsa_decompose_88_generated] -/
 #guard_msgs in
 #print axioms MlDsaRoutines.decompose88_spec
 
 /-- info: 'rind.x86_64.MlDsaRoutines.useHint32_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlDsaRoutines.useHint32_axiom] -/
+ mldsa_poly_use_hint_32_generated] -/
 #guard_msgs in
 #print axioms MlDsaRoutines.useHint32_spec
 
 /-- info: 'rind.x86_64.MlDsaRoutines.useHint88_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_poly_use_hint_88_generated] -/
 #guard_msgs in
 #print axioms MlDsaRoutines.useHint88_spec
 
 /-- info: 'rind.x86_64.MlDsaRoutines.pointwiseAcc_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated] -/
 #guard_msgs in
 #print axioms MlDsaRoutines.pointwiseAcc_spec
 
@@ -6175,405 +6513,405 @@ change to the trust base.
 /-- info: 'rind.x86_64.MlDsaKeygen.keygen_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_44
 
 /-- info: 'rind.x86_64.MlDsaKeygen.keygen_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_65
 
 /-- info: 'rind.x86_64.MlDsaKeygen.keygen_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_87
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.from_seed_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_44
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.from_seed_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_65
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.from_seed_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_87
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.generate_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_44
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.generate_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_65
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.generate_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_87
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.from_seed_44_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_44_returns
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.from_seed_65_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_65_returns
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.from_seed_87_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_87_returns
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.generate_44_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_44_returns
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.generate_65_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_65_returns
 
 /-- info: 'rind.x86_64.MlDsaKeyPair.generate_87_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejEta2_axiom,
- MlDsaRoutines.rejEta4_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_87_returns
 
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_44
 
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_65
 
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_87
 
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_44_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_44_returns
 
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_65_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_65_returns
 
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_87_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom] -/
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_87_returns
 
@@ -6581,634 +6919,783 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlDsaLoad.keyGen_loads
 
+/-- info: 'rind.der.decodeMlDsa_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.decodeMlDsa_der
+
+/-- info: 'rind.der.ml_dsa_decode_pkcs8_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.ml_dsa_decode_pkcs8_spec
+
+/-- info: 'rind.x86_64.MlDsaStream.wrong_length' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaStream.wrong_length
+
+/-- info: 'rind.x86_64.MlDsaStream.sign_mu' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaStream.sign_mu
+
+/-- info: 'rind.x86_64.MlDsaStream.verify_mu' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaStream.verify_mu
+
+/-- info: 'rind.x86_64.MlDsaStream.sign_eq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaStream.sign_eq
+
+/-- info: 'rind.x86_64.MlDsaStream.verify_eq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaStream.verify_eq
+
+/-- info: 'rind.x86_64.MlDsaPkcs8.from_pkcs8_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_44
+
+/-- info: 'rind.x86_64.MlDsaPkcs8.from_pkcs8_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_65
+
+/-- info: 'rind.x86_64.MlDsaPkcs8.from_pkcs8_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_87
+
+/-- info: 'rind.der.ml_dsa_decode_spki_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.ml_dsa_decode_spki_spec
+
+/-- info: 'rind.der.decodeSpki_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.decodeSpki_der
+
+/-- info: 'rind.x86_64.MlDsaSpki.from_spki_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_44
+
+/-- info: 'rind.x86_64.MlDsaSpki.from_spki_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_65
+
+/-- info: 'rind.x86_64.MlDsaSpki.from_spki_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_87
+
+/-- info: 'rind.x86_64.MlDsaSpki.loads_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.loads_der
+
+/-- info: 'rind.x86_64.MlDsaSpki.holds_verifies' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.holds_verifies
+
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_44
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_65
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_87
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_44_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_44_returns
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_65_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_65_returns
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_87_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_87_returns
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_44
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_65
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_87
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_44_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_44_returns
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_65_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_65_returns
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_87_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_decompose_32_generated,
+ mldsa_decompose_88_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.decompose32_axiom,
- MlDsaRoutines.decompose88_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom] -/
+ mldsa_reduce_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_87_returns
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_mu_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_44
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_mu_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_65
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_mu_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_87
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_44
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_44_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_44_returns
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_65
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_65_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_65_returns
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_87
 
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_87_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_87_returns
 
 /-- info: 'rind.x86_64.MlDsaApi.verify_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_44
 
 /-- info: 'rind.x86_64.MlDsaApi.verify_44_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_44_returns
 
 /-- info: 'rind.x86_64.MlDsaApi.verify_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_65
 
 /-- info: 'rind.x86_64.MlDsaApi.verify_65_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_65_returns
 
 /-- info: 'rind.x86_64.MlDsaApi.verify_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_87
 
 /-- info: 'rind.x86_64.MlDsaApi.verify_87_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
  mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- MlDsaRoutines.caddq_axiom,
- MlDsaRoutines.chknorm_axiom,
- MlDsaRoutines.intt_axiom,
- MlDsaRoutines.ntt_axiom,
- MlDsaRoutines.pointwiseAccL4_axiom,
- MlDsaRoutines.pointwiseAccL5_axiom,
- MlDsaRoutines.pointwiseAccL7_axiom,
- MlDsaRoutines.pointwise_axiom,
- MlDsaRoutines.reduce_axiom,
- MlDsaRoutines.rejUniform_axiom,
- MlDsaRoutines.useHint32_axiom,
- MlDsaRoutines.useHint88_axiom] -/
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_87_returns
 
-/-- info: 'rind.x86_64.MlDsaApi.new_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+/-- info: 'rind.x86_64.MlDsaApi.new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaApi.new_spec
 
@@ -7216,12 +7703,12 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
@@ -7237,12 +7724,12 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
@@ -7258,12 +7745,12 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
@@ -7279,12 +7766,12 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- finish_padded_spec,
- sha256_compress_blocks_avx2_spec,
- sha256_compress_blocks_shaext_spec,
- sha3_keccak4_f1600_alt_spec,
- sha3_keccak_f1600_spec,
- sha512_block_data_order_avx2_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
@@ -7295,3 +7782,1112 @@ change to the trust base.
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
 #guard_msgs in
 #print axioms SlhDsaSign.from_secret_key_spec
+
+/-! Panic freedom: each hostile-input entry point's `PanicFree` corollary,
+which rests on its total-correctness theorem's axioms and nothing more. -/
+
+/-- info: 'rind.x86_64.p256_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_point_add_affine_generated,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms p256_from_pkcs8_panic_free
+
+/-- info: 'rind.x86_64.p256_from_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_point_add_affine_generated,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms p256_from_sec1_panic_free
+
+/-- info: 'rind.x86_64.p384_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_same_x_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_spec_generated,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms p384_from_pkcs8_panic_free
+
+/-- info: 'rind.x86_64.p384_from_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_same_x_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_spec_generated,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms p384_from_sec1_panic_free
+
+/-- info: 'rind.x86_64.p521_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_from_pkcs8_panic_free
+
+/-- info: 'rind.x86_64.p521_from_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_from_sec1_panic_free
+
+/-- info: 'rind.x86_64.p256_ecdsa_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_point_add_affine_generated,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms p256_ecdsa_from_pkcs8_panic_free
+
+/-- info: 'rind.x86_64.p256_ecdsa_from_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_point_add_affine_generated,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms p256_ecdsa_from_sec1_panic_free
+
+/-- info: 'rind.x86_64.p384_ecdsa_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_same_x_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_spec_generated,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms p384_ecdsa_from_pkcs8_panic_free
+
+/-- info: 'rind.x86_64.p384_ecdsa_from_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_same_x_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_spec_generated,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms p384_ecdsa_from_sec1_panic_free
+
+/-- info: 'rind.x86_64.p521_ecdsa_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_ecdsa_from_pkcs8_panic_free
+
+/-- info: 'rind.x86_64.p521_ecdsa_from_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_ecdsa_from_sec1_panic_free
+
+/-- info: 'rind.x86_64.p256_ecdsa_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_montjadd_alt_spec_generated,
+ p256_montjadd_spec_generated,
+ p256_montjdouble_alt_spec_generated,
+ p256_montjdouble_spec_generated,
+ p256_montjmixadd_alt_same_x_generated,
+ p256_montjmixadd_alt_spec_generated,
+ p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ vg_p256_verify_spec] -/
+#guard_msgs in
+#print axioms p256_ecdsa_verify_panic_free
+
+/-- info: 'rind.x86_64.p256_ecdsa_verify_asn1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_montjadd_alt_spec_generated,
+ p256_montjadd_spec_generated,
+ p256_montjdouble_alt_spec_generated,
+ p256_montjdouble_spec_generated,
+ p256_montjmixadd_alt_same_x_generated,
+ p256_montjmixadd_alt_spec_generated,
+ p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ vg_p256_verify_spec] -/
+#guard_msgs in
+#print axioms p256_ecdsa_verify_asn1_panic_free
+
+/-- info: 'rind.x86_64.p384_ecdsa_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjadd_alt_spec_generated,
+ p384_montjadd_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_same_x_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_p384_verify_spec] -/
+#guard_msgs in
+#print axioms p384_ecdsa_verify_panic_free
+
+/-- info: 'rind.x86_64.p384_ecdsa_verify_asn1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjadd_alt_spec_generated,
+ p384_montjadd_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_same_x_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_p384_verify_spec] -/
+#guard_msgs in
+#print axioms p384_ecdsa_verify_asn1_panic_free
+
+/-- info: 'rind.x86_64.p521_ecdsa_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jadd_alt_spec_generated,
+ p521_jadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
+#guard_msgs in
+#print axioms p521_ecdsa_verify_panic_free
+
+/-- info: 'rind.x86_64.p521_ecdsa_verify_asn1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jadd_alt_spec_generated,
+ p521_jadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
+#guard_msgs in
+#print axioms p521_ecdsa_verify_asn1_panic_free
+
+/-- info: 'rind.x86_64.ed25519_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_madd_n25519_alt_spec_generated,
+ bignum_madd_n25519_spec_generated,
+ bignum_mod_n25519_spec_generated,
+ bignum_mul_p25519_alt_spec_generated,
+ bignum_mul_p25519_spec_generated,
+ bignum_neg_p25519_spec_generated,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec_generated,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_alt_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_alt_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_alt_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ sha512_block_data_order_avx2_generated] -/
+#guard_msgs in
+#print axioms ed25519_verify_panic_free
+
+/-- info: 'rind.x86_64.ed25519_verify_ifma_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_eq_spec_generated,
+ edwards25519_decode_alt_spec_generated,
+ edwards25519_decode_spec_generated,
+ vg_ed25519_verify_spec] -/
+#guard_msgs in
+#print axioms ed25519_verify_ifma_panic_free
+
+/-- info: 'rind.x86_64.ed25519_verify_avx_ifma_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_ed25519_verify_spec,
+ bignum_eq_spec_generated,
+ edwards25519_decode_alt_spec_generated,
+ edwards25519_decode_spec_generated] -/
+#guard_msgs in
+#print axioms ed25519_verify_avx_ifma_panic_free
+
+/-- info: 'rind.x86_64.x25519_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ bignum_eq_spec_generated,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms x25519_agree_panic_free
+
+/-- info: 'rind.x86_64.p256_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_scalarmul_alt_spec_generated,
+ p256_scalarmul_spec_generated,
+ vg_p256_ecdh_spec] -/
+#guard_msgs in
+#print axioms p256_agree_panic_free
+
+/-- info: 'rind.x86_64.p384_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjscalarmul_alt_spec_generated,
+ p384_montjscalarmul_spec_generated] -/
+#guard_msgs in
+#print axioms p384_agree_panic_free
+
+/-- info: 'rind.x86_64.p521_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jscalarmul_alt_spec_generated,
+ p521_jscalarmul_spec_generated] -/
+#guard_msgs in
+#print axioms p521_agree_panic_free
+
+/-- info: 'rind.x86_64.rsa_signature_new_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_vg_precompute_spec] -/
+#guard_msgs in
+#print axioms rsa_signature_new_panic_free
+
+/-- info: 'rind.x86_64.rsa_signature_from_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_vg_precompute_spec] -/
+#guard_msgs in
+#print axioms rsa_signature_from_spki_panic_free
+
+/-- info: 'rind.x86_64.rsa_key_pair_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ bn_mul_mont_nohw_generated,
+ mul4x_spec_generated,
+ mulx4x_spec_generated,
+ rsa_vg_precompute_spec,
+ sqr8x_spec_generated,
+ sqrx8x_spec_generated,
+ word_recip_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_key_pair_from_pkcs8_panic_free
+
+/-- info: 'rind.x86_64.rsa_key_pair_from_pkcs1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ bn_mul_mont_nohw_generated,
+ mul4x_spec_generated,
+ mulx4x_spec_generated,
+ rsa_vg_precompute_spec,
+ sqr8x_spec_generated,
+ sqrx8x_spec_generated,
+ word_recip_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_key_pair_from_pkcs1_panic_free
+
+/-- info: 'rind.x86_64.rsa_sha256_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ bn_mul_mont_nohw_generated,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mul4x_spec_generated,
+ mulx4x_spec_generated,
+ rsa_ifma_public_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sqr8x_spec_generated,
+ sqrx8x_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_sha256_verify_panic_free
+
+/-- info: 'rind.x86_64.rsa_spki_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ bn_mul_mont_nohw_generated,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mul4x_spec_generated,
+ mulx4x_spec_generated,
+ rsa_ifma_public_spec,
+ rsa_vg_precompute_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sqr8x_spec_generated,
+ sqrx8x_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_spki_verify_panic_free
+
+/-- info: 'rind.x86_64.rsa_pkcs1_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ bn_mul_mont_nohw_generated,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mul4x_spec_generated,
+ mulx4x_spec_generated,
+ rsa_ifma_public_spec,
+ rsa_vg_precompute_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sqr8x_spec_generated,
+ sqrx8x_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_verify_panic_free
+
+/-- info: 'rind.x86_64.aes_gcm_open_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ gcm128_decrypt_opt_spec,
+ gcm256_decrypt_opt_spec,
+ vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms aes_gcm_open_panic_free
+
+/-- info: 'rind.x86_64.aes_gcm_open_separate_tag_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ gcm128_decrypt_opt_spec,
+ gcm256_decrypt_opt_spec,
+ vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms aes_gcm_open_separate_tag_panic_free
+
+/-- info: 'rind.x86_64.gcm_key_open_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ gcm128_decrypt_opt_spec,
+ gcm256_decrypt_opt_spec,
+ vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms gcm_key_open_panic_free
+
+/-- info: 'rind.x86_64.gcm_key_open_separate_tag_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ gcm128_decrypt_opt_spec,
+ gcm256_decrypt_opt_spec,
+ vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms gcm_key_open_separate_tag_panic_free
+
+/-- info: 'rind.x86_64.chacha20_poly1305_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_open_panic_free
+
+/-- info: 'rind.x86_64.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_open_separate_tag_panic_free
+
+/-- info: 'rind.x86_64.randomized_nonce_key_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms randomized_nonce_key_open_panic_free
+
+/-- info: 'rind.x86_64.kek_unwrap_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated] -/
+#guard_msgs in
+#print axioms kek_unwrap_panic_free
+
+/-- info: 'rind.x86_64.mlkem_ciphertext_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mlkem_ciphertext_new_panic_free
+
+/-- info: 'rind.x86_64.mlkem_encapsulation_key_new_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_frombytes_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec] -/
+#guard_msgs in
+#print axioms mlkem_encapsulation_key_new_panic_free
+
+/-- info: 'rind.x86_64.mlkem_decapsulation_key_new_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mlkem_frombytes_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms mlkem_decapsulation_key_new_panic_free
+
+/-- info: 'rind.x86_64.mlkem_decapsulate_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec] -/
+#guard_msgs in
+#print axioms mlkem_decapsulate_panic_free
+
+/-- info: 'rind.x86_64.xwing_ciphertext_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms xwing_ciphertext_new_panic_free
+
+/-- info: 'rind.x86_64.xwing_encapsulation_key_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms xwing_encapsulation_key_new_panic_free
+
+/-- info: 'rind.x86_64.xwing_decapsulate_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms xwing_decapsulate_panic_free
+
+/-- info: 'rind.x86_64.mldsa_public_key_new_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa_public_key_new_panic_free
+
+/-- info: 'rind.x86_64.mldsa_public_key_from_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa_public_key_from_spki_panic_free
+
+/-- info: 'rind.x86_64.mldsa44_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa44_verify_panic_free
+
+/-- info: 'rind.x86_64.mldsa65_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa65_verify_panic_free
+
+/-- info: 'rind.x86_64.mldsa87_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_pointwise_generated,
+ mldsa_poly_use_hint_32_generated,
+ mldsa_poly_use_hint_88_generated,
+ mldsa_polyz_unpack_17_generated,
+ mldsa_polyz_unpack_19_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa87_verify_panic_free
+
+/-- info: 'rind.x86_64.mldsa44_from_secret_key_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa44_from_secret_key_panic_free
+
+/-- info: 'rind.x86_64.mldsa65_from_secret_key_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa65_from_secret_key_panic_free
+
+/-- info: 'rind.x86_64.mldsa87_from_secret_key_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_nttunpack_generated,
+ mldsa_pointwise_acc_l4_generated,
+ mldsa_pointwise_acc_l5_generated,
+ mldsa_pointwise_acc_l7_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_vartime_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa87_from_secret_key_panic_free
+
+/-- info: 'rind.x86_64.slhdsa_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+#guard_msgs in
+#print axioms slhdsa_verify_panic_free
+
+/-- info: 'rind.der.ecdsa_sig_from_bytes_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.ecdsa_sig_from_bytes_panic_free
+
+/-- info: 'rind.der.der_to_fixed_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.der_to_fixed_panic_free
+
+/-- info: 'rind.der.decode_rsa_public_key_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.decode_rsa_public_key_panic_free
+
+/-- info: 'rind.der.pkcs8_decode_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.pkcs8_decode_panic_free
+
+/-- info: 'rind.der.sec1_decode_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.sec1_decode_panic_free
+
+/-- info: 'rind.der.sec1_decode_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.sec1_decode_pkcs8_panic_free
+
+/-- info: 'rind.der.spki_decode_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.spki_decode_panic_free
+
+/-- info: 'rind.der.pkcs1_components_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.pkcs1_components_panic_free
+
+/-- info: 'rind.der.spki_components_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.spki_components_panic_free
+
+/-- info: 'rind.der.private_components_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.private_components_panic_free
+
+/-- info: 'rind.der.pkcs8_private_components_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.pkcs8_private_components_panic_free
+
+/-- info: 'rind.x86_64.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_digest_api_spec
+
+/-- info: 'rind.x86_64.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_context_spec
