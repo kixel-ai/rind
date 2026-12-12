@@ -94,12 +94,6 @@ struct VgState(MaybeUninit<[u64; 96]>);
 -/
 @[reducible] def low.aarch64.chacha20.VgState : Type := Std.Array Std.U8 768#usize
 
-/-- MD5's chaining state, which no proof covers. -/
-opaque mid.md5.Md5State : Type
-
-/-- An MD5 context, which no proof covers. -/
-opaque mid.md5.Md5Context : Type
-
 /-- A `&'static T` that a wiped value may hold, as `Rind.Aarch64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T

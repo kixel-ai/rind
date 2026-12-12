@@ -187,7 +187,7 @@ theorem tag_eq (a b c d e : U32) (s : Std.Array U32 4#usize) :
   have shl20 (u : U32) : (u <<< 20#i32) = ok (⟨u.bv <<< (20 : Nat)⟩ : U32) := rfl
   have shl14 (u : U32) : (u <<< 14#i32) = ok (⟨u.bv <<< (14 : Nat)⟩ : U32) := rfl
   have shl8 (u : U32) : (u <<< 8#i32) = ok (⟨u.bv <<< (8 : Nat)⟩ : U32) := rfl
-  simp only [tag, times5, five_0, five_1, five_2, five_3, five_4, low.ct.into_public, low.generic.hide.hide,
+  simp only [tag, times5, five_0, five_1, five_2, five_3, five_4, low.ct.into_public, low.generic.hide.hide, rind.hide,
     shr26, shr31, shr6, shr12, shr18, shl26, shl20, shl14, shl8, lift, bind_ok, MASK]
   rfl
 

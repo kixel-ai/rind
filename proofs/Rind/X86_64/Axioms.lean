@@ -1,5 +1,6 @@
 module
 import Rind.X86_64.Generated.S2nBignum
+public import Rind.X86_64.Md5
 public import Rind.X86_64.RistrettoMul
 public import Rind.X86_64.PanicFree
 public import Rind.X86_64.NistKeys
@@ -69,7 +70,7 @@ public import Rind.X86_64.MlKemCbd
 public import Rind.X86_64.MlKemRoutines
 public import Rind.X86_64.MlKemApi
 public import Rind.X86_64.MlKemSample8x
-public import Rind.X86_64.XWing
+public import Rind.X86_64.XWingApi
 public import Rind.X86_64.Sha256x8
 public import Rind.X86_64.Shake8Avx512
 public import Rind.X86_64.MlDsaCt
@@ -189,7 +190,8 @@ on `p256_point_add_affine_spec` in `Rind.X86_64.S2nBignum`, which restates
 rind's HOL Light proofs of aws-lc's mixed addition.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.X86_64.XWingModel`; it takes ML-KEM-768's operations as
-contracts, hypotheses no axiom states.
+contracts, hypotheses no axiom states. `XWingApi` discharges them with
+the ML-KEM proofs above, including both VG selectors and the fallback.
 ML-DSA's key generation, signing, expanded private key loading, and
 verification take the hypothesis `HasAvx2`, that the CPU has AVX2, so that
 each wrapper runs s2n-bignum's routine. Key generation rests on SHA-3's
@@ -222,6 +224,9 @@ glue, which Aeneas cannot translate either, is its models in
 `Rind.X86_64.SlhDsaGlue` (`Glue`), which `admin/prove` quote-checks against
 the Rust. The random draws `KeyPair::generate` and `KeyPair::sign` take are
 hypotheses, outside the functional spec.
+MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
+the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
+its entry checks.
 A change here is a
 change to the trust base.
 -/
@@ -6249,6 +6254,193 @@ change to the trust base.
 #guard_msgs in
 #print axioms XWing.xwing_decapsulate
 
+/-- info: 'rind.x86_64.XWingApi.keygen' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms XWingApi.keygen
+
+/-- info: 'rind.x86_64.XWingApi.encapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec,
+ vg_mlkem768_encaps_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms XWingApi.encapsulate
+
+/-- info: 'rind.x86_64.XWingApi.decapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms XWingApi.decapsulate
+
+/-- info: 'rind.x86_64.XWingApi.from_seed' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms XWingApi.from_seed
+
+/-- info: 'rind.x86_64.XWingApi.parse_encapsulation_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_frombytes_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec] -/
+#guard_msgs in
+#print axioms XWingApi.parse_encapsulation_key
+
+/-- info: 'rind.x86_64.XWingApi.from_seed_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms XWingApi.from_seed_panic_free
+
+/-- info: 'rind.x86_64.XWingApi.encapsulation_key_new_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_frombytes_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_spec] -/
+#guard_msgs in
+#print axioms XWingApi.encapsulation_key_new_panic_free
+
+/-- info: 'rind.x86_64.XWingApi.decapsulate_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms XWingApi.decapsulate_panic_free
+
 /-- info: 'rind.x86_64.MlDsaCt.ntt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaCt.ntt_ct
@@ -8691,3 +8883,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.der.pkcs8_private_components_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.der.pkcs8_private_components_panic_free
+
+/-- info: 'rind.x86_64.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_digest_api_spec
+
+/-- info: 'rind.x86_64.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_context_spec

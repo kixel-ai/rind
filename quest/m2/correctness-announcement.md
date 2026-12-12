@@ -26,7 +26,6 @@ Decided 2026-11-12 (maintainer, /quest-plan): ✅ announce the site with a new p
 - [Compiled .olean and ledger checks audit compiler overrides and kernel bypasses](/quest/m1/olean-tcb-audit.md) - closes compiler-override seams that kernels cannot see
 - [No pinned theorem rests on hypotheses that cannot hold together](/quest/m1/hypothesis-witnesses.md) - rules out vacuous theorems across pinned proofs
 - [TLS 1.3's post-quantum operations earn the strict ✓](/quest/m1/tls-pq-proofs/README.md) - completes hot-tier TLS PQ proofs
-- [X-Wing is proven on x86_64 and aarch64 with SHA3 instructions](/quest/m1/xwing-tiers.md) - completes hot-tier X-Wing proofs
 - [Every hot-tier post-quantum assembly routine has a Lean constant-time proof](/quest/m1/pq-ct/README.md) - completes PQ assembly constant-time proofs
 - [HPKE (including post-quantum KEMs) is proven](/quest/m1/hpke.md) - proves HPKE on x86_64 and aarch64
 - [ChaCha20-Poly1305 is proven on x86_64](/quest/m1/chacha20-poly1305-x86/README.md) - completes TLS 1.3 ChaCha20-Poly1305 on x86_64

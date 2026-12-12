@@ -2721,11 +2721,8 @@ check_quote FrostSort items rind/src/high/frost.rs 'enum SuiteId {' 'fn compare<
     '    fn split(&self)' 'impl<const N: usize> AsRef<[u8]> for Bytes<N> {' 'fn sorted('
 check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
     'pub(in crate::low) fn ct_compare_16('
-poly1305_items() {
-    items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:'
-    items rind/src/low/generic/poly1305_32_words.rs 'pub(super) fn aligned('
-}
-check_quote Mcu/Poly1305Model poly1305_items
+check_quote Hide items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:' 'pub(crate) fn hide(v:'
+check_quote Mcu/Poly1305Model items rind/src/low/generic/poly1305_32_words.rs 'pub(super) fn aligned('
 check_quote Mcu/Sha256IramModel items rind/src/low/portable/sha256_iram.rs 'struct RoundConstants(' \
     'impl RoundConstants {' 'struct Window(' 'impl Window {' 'struct Blocks<' "impl<'a> Blocks<'a> {"
 check_quote X86_64/SignatureBuffer items rind/src/high/signature.rs 'impl<const N: usize> Buffer<N> {'
@@ -2828,7 +2825,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # padding is translated down to their block functions, which are opaque.
 # SHA-3's sponge is translated down to its Keccak-f routines, which are
 # opaque, from what the digest API, ML-KEM, and ML-DSA call.
-# MD5, which no proof covers, is opaque.
+# MD5's padding and block function, `low::generic::md5`, are translated: its
+# steps' optimiser barrier, `low::generic::hide`, an empty `asm!`, is opaque,
+# and each target's hand model is the identity.
 # P-256's key generation draws through a `dyn RandomSource`, so it is opaque
 # too, and `proofs/Rind/X86_64/P256Dispatch.lean` models it above the
 # translated `PrivateKey::from_bytes`, as `EcdsaDispatch.lean` does for ECDSA,
@@ -2942,8 +2941,8 @@ hashes=(
     --opaque crate::high::digest::SHA3_256
     --opaque crate::high::digest::SHA3_384
     --opaque crate::high::digest::SHA3_512
-    --opaque crate::mid::md5
     --opaque crate::low
+    --include crate::low::generic::md5
     --include crate::low::ct
     --opaque crate::low::ct::opaque_u32
     --opaque crate::low::ct::opaque_u64
@@ -3462,7 +3461,9 @@ translated() {
 # The SHA-1 and SHA-256 digest APIs start at their `Variant` and `Hash` impls,
 # below the function-pointer dispatch. They reach their streaming contexts,
 # padding, and dispatch down to the wrappers `Rind/Armv7/Sha1Entry.lean` and
-# `Sha256Entry.lean` give contracts. HMAC starts at `HmacKey` and `Hmac`,
+# `Sha256Entry.lean` give contracts. MD5's digest API starts at its `Variant`
+# impl and the one-shot `finish_with` and reaches the portable Rust, as on
+# every target. HMAC starts at `HmacKey` and `Hmac`,
 # below its own function-pointer dispatch, as every target's does, and with
 # `Digest::ct_equal`, which `verify` compares tags with.
 # Operations such as the NIST curves use assembly or Rust that this
@@ -3519,6 +3520,8 @@ extract_armv7() {
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha256}' \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha1Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::LegacySha1}' \
+        --start-from '{impl crate::high::digest::Variant for crate::high::digest::Md5Context}' \
+        --start-from crate::mid::md5::Md5State::finish_with \
         --start-from 'crate::high::hmac::HmacKey::_' \
         --start-from 'crate::high::hmac::Hmac::_' \
         --start-from '{impl core::clone::Clone for crate::high::hmac::Hmac<_>}' \
@@ -3526,6 +3529,7 @@ extract_armv7() {
         --opaque crate::high::digest::Ops \
         --opaque crate::high::digest::Algorithm \
         --opaque crate::high::digest::Digest \
+        --opaque crate::high::digest::MD5 \
         --opaque crate::high::digest::SHA1 \
         --opaque crate::high::digest::SHA256 \
         --opaque 'crate::high::digest::_::zeroed' \
@@ -3563,6 +3567,7 @@ extract_armv7() {
         --include crate::low::generic::chacha20 \
         --include crate::low::generic::ct_equal \
         --include crate::low::generic::blockwise \
+        --include crate::low::generic::md5 \
         --include crate::low::generic::ctr \
         --include crate::low::arm::aes \
         --include crate::low::arm::aes_ctr \
@@ -4442,7 +4447,7 @@ sed 's/P-256/P-384/g; s/P256/P384/g; s/p256/p384/g; s/257/385/g; s/ 256 / 384 /
 for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispatch X25519Bytes X25519 P384 P384Table P384Keygen \
     P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
-    Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
+    Blockwise Sha Md5 Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/TypesExternal MlKem/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
@@ -4475,22 +4480,25 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
 # Both targets use the four-way sampler at every rank. Only x86_64 has
 # Probes8x, interleaved keygen or VG key pairs. Portable also has no VG
 # encapsulation, and its RunsSha3 has no CPU checks after the entry guard.
+# X-Wing's API proof has no portable copy.
 mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi)
 for dir in Aarch64 Portable; do
+    files=("${mlkem_copies[@]}")
+    [[ $dir == Portable ]] || files+=(XWingApi)
     edits=()
     if [[ $dir == Portable ]]; then
         edits+=(-e '/-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
             s/low\.x86_64\.mlkem768_vg/low.generic.mlkem768_vg/g
             s/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g')
     fi
-    for file in "${mlkem_copies[@]}"; do
+    for file in "${files[@]}"; do
         sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
             s/ (h8x : Probes8x (k ps))//g
             s/ (h8x : Probes8x k)//g
             s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
-    copies=("${mlkem_copies[@]/#/proofs/Rind/$dir/}")
+    copies=("${files[@]/#/proofs/Rind/$dir/}")
     if translates "$dir" && grep -n 'h8x\|Probes8x\|Sample8x' "${copies[@]/%/.lean}" >&2; then
         echo "admin/prove: $dir's ML-KEM copies still name x86_64's eight-way sampler" >&2
         exit 1
@@ -4591,7 +4599,7 @@ fi
 # x86_64 ones with the target renamed, over its own block functions' contracts
 # in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
 # `CtEqual.lean`.
-for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac \
+for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Md5 Hmac \
     HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3; do
     sed 's/X86_64/Portable/g; s/x86_64/portable/g; s/Rind\.Portable\.AwsLc/Rind.Portable.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
@@ -4609,7 +4617,7 @@ sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.le
 # 32-bit microcontrollers' hash, HMAC, and header-protection proofs and
 # compares' models are the portable backend's with the namespace renamed, over
 # `Rind/Mcu/`'s own block functions' proofs: the Rust paths are the same.
-for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac HmacDispatch VgHmac \
+for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Md5 Hmac HmacDispatch VgHmac \
     HmacApi DigestApi Compare CtEqual; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done
@@ -4650,10 +4658,13 @@ for file in QuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha2
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
-# armv7 translates the SHA-1 and SHA-256 Hash impls and their contexts.
-sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
-    proofs/Rind/X86_64/Sha.lean >proofs/Rind/Armv7/Sha.lean
-# Keep the shared digest dispatch model's SHA-1 and SHA-256 paths and fail outside them.
+# armv7 translates the SHA-1 and SHA-256 Hash impls and their contexts, and
+# MD5, whose proof is every target's.
+for file in Sha Md5; do
+    sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
+# Keep the shared digest dispatch model's SHA-1, SHA-256, and MD5 paths and fail outside them.
 sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
 # HMAC over SHA-1 and SHA-256 is x86_64's proof with the target renamed, over

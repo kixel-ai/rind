@@ -139,6 +139,7 @@ pub const SECTIONS: &[Section] = &[
     ("sha2-sha512", "rest", |run| sha2(run, "sha512")),
     ("sha2-sha512_256", "rest", |run| sha2(run, "sha512_256")),
     ("sha2-sha384", "rest", |run| sha2(run, "sha384")),
+    ("md5", "rest", md5),
     ("aes", "rest", aes),
     ("chacha", "rest", chacha),
     ("kdfs", "rest", kdfs),
@@ -487,6 +488,32 @@ fn sha2(run: &mut Run, only: &str) {
         algs.push(("sha1", &rind::digest::legacy::SHA1));
     }
     random_digests(run, &algs);
+}
+
+/// MD5 on RFC 1321's test suite, then random inputs.
+fn md5(run: &mut Run) {
+    run.source("RFC 1321");
+    for (m, md) in [
+        ("", "d41d8cd98f00b204e9800998ecf8427e"),
+        ("a", "0cc175b9c0f1b6a831c399e269772661"),
+        ("abc", "900150983cd24fb0d6963f7d28e17f72"),
+        ("message digest", "f96b697d7cb7938d525a2f31aaf161d0"),
+        (
+            "abcdefghijklmnopqrstuvwxyz",
+            "c3fcd3d76192e4007dfb496cca67e13b",
+        ),
+        (
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+            "d174ab98d277d9f5a5611c2c9f419d9f",
+        ),
+        (
+            "12345678901234567890123456789012345678901234567890123456789012345678901234567890",
+            "57edf4a22be3c955ac49da2e2107b67a",
+        ),
+    ] {
+        run.check(Vector, "RFC 1321", &["md5", &hex(m.as_bytes())], md);
+    }
+    random_digests(run, &[("md5", &rind::digest::legacy::MD5)]);
 }
 
 fn sha3(run: &mut Run) {
