@@ -334,6 +334,10 @@ jobs:
           check: hol-light armv7
           key: ${{ needs.keys.outputs.hol-light-armv7 }}
 
+  # `admin/prove cosim` runs both campaigns as four shards each on the
+  # runner's four CPUs. On an AVX-512 runner, which also checks the ZMM and
+  # opmask registers, the shards took 13 (AArch32) and 17 (x86) minutes, and
+  # the job 20. Run one after the other on one CPU, they took 37 to 44.
   cosim:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
