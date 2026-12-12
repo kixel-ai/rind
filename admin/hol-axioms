@@ -69,6 +69,9 @@ import sys
 import tomllib
 
 sys.dont_write_bytecode = True
+# A table's definition, such as `mldsa_rej_uniform_table`'s 2048 bytes, is a
+# list that many conses deep, which `term` and `canonical` recurse through.
+sys.setrecursionlimit(1 << 16)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S2N = os.path.join(ROOT, "thirdparty", "s2n-bignum")
@@ -3299,12 +3302,48 @@ def statement_key(arch, kind, name):
     return kind, name if arch == "x86_64" else f"{arch}:{name}"
 
 
+def canonical(t):
+    """`t` with each bound variable named by its binder's depth, and each free
+    variable and type variable by its first occurrence. Two definitions get the
+    same one exactly when HOL Light accepts either as a benign redefinition of
+    the other: they differ only in those names, such as a `genvar` HOL Light
+    numbered by how many it had made. `define` leaves free the variables a
+    clause does not quantify."""
+    tyvars, frees = {}, {}
+
+    def ty(a):
+        if a[0] == "U":
+            return ("U", tyvars.setdefault(a[1], f"'{len(tyvars)}"))
+        return ("T", a[1], tuple(ty(x) for x in a[2]))
+
+    def go(t, bound, depth):
+        match t[0]:
+            case "N":
+                return t
+            case "V":
+                key = (t[1], t[2])
+                name = bound[key] if key in bound else frees.setdefault(key, f"?{len(frees)}")
+                return ("V", name, ty(t[2]))
+            case "C":
+                return ("C", t[1], ty(t[2]))
+            case "A":
+                return ("A", go(t[1], bound, depth), go(t[2], bound, depth))
+            case "L":
+                _, (_, name, vty), body = t
+                v = ("V", f".{depth}", ty(vty))
+                return ("L", v, go(body, {**bound, (name, vty): v[1]}, depth + 1))
+
+    return go(t, {}, 0)
+
+
 def statements(path):
     out = {}
     for line in open(path):
         d = json.loads(line)
         key = statement_key(d.get("arch", "x86_64"), d["kind"], d["name"])
         stmt = d if d["kind"] in ("outside", "block") else term(d["concl"])
+        if d["kind"] == "definition":
+            stmt = canonical(stmt)
         if out.setdefault(key, stmt) != stmt:
             raise Untranslatable(f"conflicting statements for {key[1]}")
     return out
@@ -3481,11 +3520,12 @@ def program(dir):
                             lines.append(f'rind_axiom_block "{routine}" {symbol(routine)}_tmc;;')
                 if session == "mlkem_native":
                     lines += ['end;;', f'open Compressor{i};;']
-            # Each default-session program prints the numeral definitions its
-            # files load; `check` fails when one an axiom uses has none, or
-            # two programs printed different ones.
+            # One session refuses a file that redefines a constant another
+            # file defined differently. Each default-session program prints
+            # the definition of every vocabulary constant its files load, so
+            # `check` refuses programs that disagree, as `statements` reads.
             if not session:
-                for name in dict.fromkeys(v["hol"] for v in vocabulary(m, arch) if v.get("numeral")):
+                for name in dict.fromkeys(v["hol"] for v in vocabulary(m, arch) if "hol" in v):
                     lines.append(f'rind_axiom_definition "{name}";;')
             with open(os.path.join(dir, f"axioms_{arch}_{shard}.ml"), "w") as f:
                 f.write("\n".join(lines) + "\n")
