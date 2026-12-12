@@ -3296,6 +3296,20 @@ def vocabulary(m, arch):
     return m.get("target_vocab", {}).get(arch, []) + [v for v in m["vocab"] if v.get("arch", arch) == arch]
 
 
+def vocabulary_constants(v):
+    """The HOL Light constants a vocabulary entry names, by `hol` or in its
+    shape."""
+    if "hol" in v:
+        yield v["hol"]
+    todo = [v["_shape"]] if "_shape" in v else []
+    while todo:
+        x = todo.pop()
+        if isinstance(x, tuple):
+            todo += reversed(x)
+        elif isinstance(x, str):
+            yield x
+
+
 def entry_arch(entry):
     arch = entry["wrapper"].split("::")[2]
     arch = next((a for a, (_, module) in RIND_ONLY.items() if module == arch), arch)
@@ -3531,10 +3545,11 @@ def program(dir):
                     lines += ['end;;', f'open Compressor{i};;']
             # One session refuses a file that redefines a constant another
             # file defined differently. Each default-session program prints
-            # the definition of every vocabulary constant its files load, so
-            # `check` refuses programs that disagree, as `statements` reads.
+            # the definition of every vocabulary constant its files load,
+            # each shape's included, so `check` refuses programs that
+            # disagree, as `statements` reads.
             if not session:
-                for name in dict.fromkeys(v["hol"] for v in vocabulary(m, arch) if "hol" in v):
+                for name in dict.fromkeys(n for v in vocabulary(m, arch) for n in vocabulary_constants(v)):
                     # An OCaml string, since names such as `/\` hold a backslash.
                     quoted = name.replace("\\", "\\\\").replace('"', '\\"')
                     lines.append(f'rind_axiom_definition "{quoted}";;')
