@@ -366,8 +366,10 @@ encapsulation, and decapsulation. `tests/it/zeroing.rs` checks both key types.
 
 ## Bindings
 
-The binding fuzz targets call each foreign interface with malformed inputs.
-AddressSanitizer checks for out-of-bounds accesses and LeakSanitizer for leaks.
+The binding fuzz targets keep pointers valid and handles live while varying
+input lengths, buffer shapes and key encodings, including empty inputs and
+tampered keys. A panic fails the run. AddressSanitizer checks for out-of-bounds
+accesses and LeakSanitizer for leaks.
 
 - `fuzz::python` embeds CPython and calls pyrind's native module, `_rind`,
   as `fuzz/fuzzer/python.py` directs: every export it finds, with arguments
@@ -388,8 +390,10 @@ AddressSanitizer checks for out-of-bounds accesses and LeakSanitizer for leaks.
 
 Run `cargo fuzz run python` or `cargo fuzz run fips` locally. `fuzz.yml`
 fuzzes both weekly. It replays `fips` only on tiers that keep the module's
-required CPU features and skips `python` under SDE. It skips both targets
-on the portable backend and on armv7, where neither builds.
+required CPU features and skips `python` under SDE. On armv7 it skips both
+targets because they compile to stubs. The portable run skips `python`
+because rind's own targets cover the same backend, and `fips` because the
+module ignores the portable cfg.
 
 Binding fuzz targets: `fuzz::python`, `fuzz::fips`.
 
