@@ -1262,8 +1262,9 @@ function's Rust path. `rind-asm` lays out its body and closing branch.
 a row and has no relocations, since a relocated word's immediate is zero until
 link time, and `admin/prove vg` cosimulates its instructions and branch condition.
 On both targets, `rind-asm` also prints the bytes of each `provenBlocks` entry.
-The release check matches the whole inline block and the cosimulation
-includes its instructions and branch conditions.
+The release check matches the whole relocation-free inline block, excluding
+the compiler's prologue, epilogue and return. The cosimulation includes the
+block's instructions and branch conditions.
 
 `verified-garbage/RindIsa/X86_64.lean` extends VG's x86_64 model the same
 way: its state is VG's with `lo`, the lowest address the stack may reach, and
@@ -1289,8 +1290,13 @@ registers, of a static, and from memory, `vmovdqu8` loads and the opmask
 registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
 `kmovq` alone writes, a masked access leaking its mask with its address,
 `bzhi`, and `vpxord` of `xmm` registers. For mlkem-native it adds `vmovd`,
-`vpextrw`, `vpackuswb`, `vpmaddubsw` and `vpblendvb`. `admin/prove lean` compares
-each x86_64 program's bytes and relocations with the Linux build the same
+`vpextrw`, `vpackuswb`, `vpmaddubsw` and `vpblendvb`. For s2n-bignum's ML-KEM
+and Keccak it adds `endbr64`, `mov` and `and` into `rsp`, `not`, `xchg`, `rol`,
+`vmovsldup`, register `vmovdqu`, loads with `vmovq`, `vpinsrq`, `vpbroadcastq`,
+`vpermd` and `vpermq`, and stores with `vmovq` and `vmovhpd`.
+
+`admin/prove lean` compares each naked x86_64 function's bytes and
+relocations with the Linux build the same
 way, `rind-asm x86_64` printing them: the function must be the whole of its
 own section, and each RIP-relative operand's `R_X86_64_PC32` relocation must
 reach the static it names, with the program's addend, whose bytes must begin
@@ -1302,6 +1308,17 @@ comparison checks; its cases compare the opmask registers too, which the
 runner loads and stores where the CPU has AVX-512, and VG's, whose model has
 none, do not.
 
+- `Rind/X86_64/S2nMlKemCt.lean` and `S2nKeccakCt.lean` prove
+  `VG.ConstantTime` for s2n-bignum's x86_64 ML-KEM NTT and inverse,
+  base products for all three ranks, multiplication cache, conversion to
+  Montgomery form, conversion to and from bytes, unpack, and both scalar
+  and four-way Keccak-f1600. In two fault-free runs the pointers alone
+  determine branches and addresses. No shared inputs need be disjoint.
+  Scalar Keccak spills its loop count just past its 200-byte scratch
+  state. The proof requires that spill to be separate from the caller's
+  mutable state and proves both rounds' stores miss it even as the state
+  pointers swap. BINSEC checks the surrounding Rust in the three
+  `ct_binsec_mlkem` parameter sets and `ct_binsec_digest`.
 - `Rind/X86_64/Mul4xProof.lean`: `bn_mul4x_mont_correct`, that
   `low::x86_64::mont::bn_mul4x_mont`, aws-lc's 4x Montgomery multiplication
   without BMI2 and ADX, run from a state its `Pre` holds of (a width `k`
