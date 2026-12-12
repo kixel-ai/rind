@@ -153,8 +153,8 @@ seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states
 takes them on CPUs without IFMA, and on Zen 4 for short messages, and the AEAD API above it takes the one pass
 as the hypotheses `Seals` and `Opens`. The separate-pass theorems
 `seals_separate` and `opens_separate` take `RunsSeparateSeal` and
-`RunsSeparateOpen` respectively, and both take `Poly1305Mac` as a separate
-hypothesis. Both depend on the ChaCha20 cipher's axioms, and open also on
+`RunsSeparateOpen` respectively, and prove Graviola's scalar Poly1305 they
+run. Both depend on the ChaCha20 cipher's axioms, and open also on
 the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
