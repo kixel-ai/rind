@@ -1165,7 +1165,7 @@ library = "rind"
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
 status = "partial"
-note = "the code rind runs below that glue on CPUs without AVX-512 IFMA, and on Zen 4 for seals under 800 bytes and opens under 512, rind's copies of aws-lc's one-pass routines among it, has no proof"
+note = "rind's copies of aws-lc's one-pass routines, which it runs below that glue on CPUs with SSE4.1 but without AVX-512 IFMA, and on Zen 4 for seals under 800 bytes and opens under 512, have no functional proof; CPUs without SSE4.1 earn a ✓, those with SSSE3 on Linux only"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, given that the seal or open the dispatch runs computes RFC 8439's AEAD"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Api.lean"
 
