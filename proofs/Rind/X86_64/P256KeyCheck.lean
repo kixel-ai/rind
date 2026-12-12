@@ -49,7 +49,7 @@ theorem jacobian_matches (X Y Z a e : Nat) (P : Nat × Nat) (hX : X < p256) (hY 
 
 /-- `StaticPrivateKey::public_key_is_uncompressed`, for a scalar in [1, n)
 and an encoding tagged uncompressed: whether it encodes the scalar times G. -/
-theorem public_key_is_uncompressed_spec (linuxP256 : LinuxBuild) (h : Runs) (k : mid.p256.StaticPrivateKey)
+theorem public_key_is_uncompressed_spec (h : Runs) (k : mid.p256.StaticPrivateKey)
     (hk0 : 0 < scNat k.scalar) (hk : scNat k.scalar < n256) (enc : Slice U8)
     (h4 : enc.val.head? = some 4#u8) :
     mid.p256.StaticPrivateKey.public_key_is_uncompressed k enc ⦃ b =>
@@ -78,7 +78,7 @@ theorem public_key_is_uncompressed_spec (linuxP256 : LinuxBuild) (h : Runs) (k :
   obtain ⟨pk, rfl, hpk⟩ := hr
   simp only
   have hl8 : pk.point.xy.val.length = 8 := pk.point.xy.property
-  step with P256Base.jac_base_multiply_spec linuxP256 (P256Base.runsSelect_of_runs h) k.scalar hk as ⟨prod, hprod⟩
+  step with P256Base.jac_base_multiply_spec (P256Base.runsSelect_of_runs h) k.scalar hk as ⟨prod, hprod⟩
   rw [hq] at hprod
   obtain ⟨hX, hY, hZ, hP⟩ := hprod
   step with jac_z_spec prod as ⟨fz, hfz⟩
@@ -118,7 +118,7 @@ theorem key_check_build_spec (enc : Slice U8) (hl : enc.length = 65) :
   rw [s_post2, s1_post]
   simp [List.setSlice!, Array.repeat, hel]
 
-theorem is_public_key_of (linuxP256 : LinuxBuild) (h : Runs) (key : P256SigningKey) (enc : Slice U8)
+theorem is_public_key_of (h : Runs) (key : P256SigningKey) (enc : Slice U8)
     (hk0 : 0 < scNat key.private_key.scalar) (hk : scNat key.private_key.scalar < n256) (Post : Bool → Prop)
     (hsec1 : (do
       let ep ← high.ecdsa.SigningKey.public_key_uncompressed P256C key
@@ -143,7 +143,7 @@ theorem is_public_key_of (linuxP256 : LinuxBuild) (h : Runs) (key : P256SigningK
   have h4 : enc.val.head? = some 4#u8 := by
     rw [hct, List.head?_cons, ← hi4, hi]; simp [hct]
   simp only [mid.p256.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.public_key_is_uncompressed]
-  step with public_key_is_uncompressed_spec linuxP256 h key.private_key hk0 hk enc h4 as ⟨m, hm⟩
+  step with public_key_is_uncompressed_spec h key.private_key hk0 hk enc h4 as ⟨m, hm⟩
   cases m
   · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
     exact hfast false h4 hm

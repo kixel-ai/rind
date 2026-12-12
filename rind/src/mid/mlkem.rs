@@ -18,7 +18,7 @@ use core::panic::{RefUnwindSafe, UnwindSafe};
 use crate::error::{Error, KeyFormatError};
 use crate::low;
 use crate::{
-    low::{MlkemPoly as Poly, ct_copy, ct_equal, ct_select_i16},
+    low::{MlkemPoly as Poly, ct_copy, ct_equal_word, ct_select_i16},
     mid::{
         rng::{RandomSource, SystemRandom},
         sha3,
@@ -442,9 +442,9 @@ impl<P: Params> DecapKey<P> {
     /// reduced mod q. It decapsulates with rind's arithmetic, since VG's
     /// takes only a key VG generated.
     ///
-    /// The FIPS module's ACVP build tests this check alone; a key from
-    /// outside rind goes through [`Self::parse`].
-    #[cfg(any(test, rind_fips))]
+    /// ACVP's tests check this alone; a key from outside rind goes through
+    /// [`Self::parse`].
+    #[cfg(test)]
     pub(crate) fn from_bytes(dk: &P::DecapKeyBytes) -> Option<Self> {
         let _entry = low::Entry::new_public();
         // Its arithmetic runs multiplies Intel's MXCSR mitigation covers.
@@ -501,7 +501,8 @@ impl<P: Params> DecapKey<P> {
         };
         let (dk_pke, rest) = dk.as_ref().split_at(P::K * 384);
         let (t_hat, _) = rest.split_at(P::K * 384);
-        if !(Self::reduced(t_hat) && low::ct::into_public(Self::reduced(dk_pke))) {
+        // One verdict for both, revealed whole; `t_hat`'s is public anyway.
+        if low::ct::into_public(Self::reduced(t_hat) & Self::reduced(dk_pke)) != 1 {
             return Err(KeyFormatError::MlKemModulus.into());
         }
         match Self::from_bytes_mitigated(dk) {
@@ -510,14 +511,15 @@ impl<P: Params> DecapKey<P> {
         }
     }
 
-    /// Whether every coefficient of the vector whose 12-bit encoding is
+    /// 1 if every coefficient of the vector whose 12-bit encoding is
     /// `bytes` is below q, so that `ByteEncode_12(ByteDecode_12(bytes))` is
-    /// `bytes`, compared in constant time since `bytes` may be secret.
-    fn reduced(bytes: &[u8]) -> bool {
+    /// `bytes`, else 0, compared in constant time since `bytes` may be
+    /// secret, and kept secret for the caller to reveal.
+    fn reduced(bytes: &[u8]) -> u64 {
         let mut encoded = Encoded::<P>::filled([0; 384]);
         encoded.as_mut().as_flattened_mut().copy_from_slice(bytes);
         let decoded = Coeffs::<P::Vector, Ntt>::from_bytes(&encoded);
-        ct_equal(decoded.to_bytes().as_ref().as_flattened(), bytes)
+        ct_equal_word(decoded.to_bytes().as_ref().as_flattened(), bytes)
     }
 
     pub(crate) fn keygen_internal(seed: &[u8; 64]) -> Self {
@@ -622,7 +624,7 @@ impl<P: Params> DecapKey<P> {
         // 9. - 11. if c != c' then K' <- K‾
         // 12. return K'
         ct_copy(
-            ct_equal(c.0.as_ref(), c_prime.0.as_ref()),
+            ct_equal_word(c.0.as_ref(), c_prime.0.as_ref()),
             &mut k_prime.0,
             &k_bar.0,
         );

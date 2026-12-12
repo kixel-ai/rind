@@ -26,6 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 loader = importlib.machinery.SourceFileLoader("hol_axioms", os.path.join(ROOT, "admin", "hol-axioms"))
 spec = importlib.util.spec_from_loader("hol_axioms", loader)
 ha = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = ha
 loader.exec_module(ha)
 
 
@@ -499,6 +500,14 @@ def arm_short_read(stmts):
     stmts[key] = replace(th, read, replace(read, regs[2], regs[0]))
 
 
+def repeated_pointer(stmts):
+    """One target of the P-256 dispatch requires p1 to be disjoint
+    from itself. Its axiom must retain that impossible condition."""
+    key = ("theorem", "ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    stmts[key] = replace(th, range_of(th, "p2"), range_of(th, "p1"))
+
+
 def overrun_tobytes(stmts):
     """Restore the upstream proof's 512-byte stack exclusion for 384 bytes."""
     key = ("theorem", "MLKEM_TOBYTES_SUBROUTINE_CORRECT")
@@ -533,7 +542,22 @@ def unprotected_return(stmts):
     stmts[key] = replace(th, write, replace(write, range_of(write, "z"), range_of(read, "x")))
 
 
+def armv7_widened(theorem, pred, old, new):
+    """ARMv7's `theorem` with the numeral `old` in its first subterm `pred`
+    holds of made `new`."""
+    def mutate(stmts):
+        key = ha.statement_key("armv7", "theorem", theorem)
+        site = find(stmts[key], pred)
+        stmts[key] = replace(stmts[key], site, replace(site, ("N", old), ("N", new)))
+    return mutate
+
+
 CASES = [
+    (
+        "an impossible nonoverlap on one of two P-256 dispatch targets",
+        lambda s, m: repeated_pointer(s),
+        "the two P-256 dispatch targets have different contracts",
+    ),
     (
         "a loose return-slot frame without a core confined to the output",
         lambda s, m: unprotected_return(s),
@@ -553,6 +577,18 @@ CASES = [
         "a decoded block stopping short of the last local return",
         lambda s, m: truncated_block(s),
         "does not cover the proof's instructions",
+    ),
+    (
+        "an ARMv7 prefix compare whose return word is bounded only after the wrapper's `as u8`",
+        lambda s, m: armv7_widened("CT_COMPARE_BYTES_CORRECT",
+                                   lambda t: (a := ha.app(t, "<", 2)) is not None and a[1] == ("N", 256), 256, 257)(s),
+        "must bound the full return word",
+    ),
+    (
+        "an ARMv7 routine reaching below the stack its caller leaves it",
+        lambda s, m: armv7_widened("X25519_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: ha.app(t, "word_sub", 2) is not None, 832, 836)(s),
+        "stack access exceeds the callee's frame",
     ),
     (
         "a theorem citing the wrong routine",

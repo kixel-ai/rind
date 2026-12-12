@@ -3,7 +3,6 @@
 
 module
 public import Rind.X86_64.Funs
-public import Rind.X86_64.LinuxBuild
 public import Rind.S2nSha512
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.HolBindings
@@ -34,7 +33,8 @@ routine itself: its HOL Light proof `SHA512_AVX2_SUBROUTINE_CORRECT`, in
 `proofs/hol-light/x86_64/sha512_block_data_order_avx2.ml` at rind's commit,
 that rind's naked function, as rind's build emits it, computes s2n-bignum's
 `sha512_hash_blocks`, from awslabs/s2n-bignum#420 at 7ef7ba7c, gives the generated
-axiom for the Rust wrapper `compress_avx2` on Linux. `admin/prove` checks
+axiom for the Rust wrapper `compress_avx2`. `admin/apple-bytes` checks the
+Apple build against the Linux build. `admin/prove` checks
 the HOL Light proof against the object code rind's release build emits, its
 instructions, relocations, and the `K512` table they read, on s2n-bignum's
 x86 model with the instructions rind adds to it, which `admin/prove cosim`
@@ -166,14 +166,14 @@ axiom compress_avx_spec (t : low.x86_64.cpu.HaveAvx) (state : Std.Array U64 8#us
 block's `j`th word, read big-endian, is the `j`th word of `m i`, the state's
 eight words, read little-endian, become `sha512_hash_blocks m state n`. -/
 @[step]
-theorem sha512_block_data_order_avx2_spec (t : low.x86_64.cpu.HaveAvx2) (hlinux : LinuxBuild)
+theorem sha512_block_data_order_avx2_spec (t : low.x86_64.cpu.HaveAvx2)
     (state : Std.Array U64 8#usize) (blocks : Slice U8)
     (hm : blocks.length % 128 = 0) (hn : blocks.length ≠ 0) :
     low.x86_64.sha512.compress_avx2 t state blocks ⦃ r =>
       r.val.map (·.bv) = s2n.sha512.hashBlocks
         (fun i => (blockWords ((blocks.val.drop (128 * i)).take 128)).map (·.bv))
         (state.val.map (·.bv)) (blocks.length / 128) ⦄ := by
-  apply WP.spec_mono (sha512_block_data_order_avx2_generated t state blocks hlinux (by omega))
+  apply WP.spec_mono (sha512_block_data_order_avx2_generated t state blocks (by omega))
   intro r h
   rw [shaStateWords _ (s2n.sha512.length_hashBlocks _ _ (by simp) _)] at h
   exact h
@@ -186,7 +186,7 @@ an input. -/
 def RunsSha512 : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
     ((∃ t, low.x86_64.sha512.path = ok (low.x86_64.sha512.Path.Avx t)) ∨
-      LinuxBuild ∧ ∃ t, low.x86_64.sha512.path = ok (low.x86_64.sha512.Path.Avx2 t))
+      ∃ t, low.x86_64.sha512.path = ok (low.x86_64.sha512.Path.Avx2 t))
 
 @[step]
 theorem sha512_new_secret_spec (h : RunsSha512) : low.entry.Entry.new_secret ⦃ _ => True ⦄ := by
@@ -213,12 +213,12 @@ theorem sha512_compress_blocks_spec (h : RunsSha512) (state : Std.Array U64 8#us
   unfold low.x86_64.sha512.sha512_compress_blocks
   step*
   · simp_all [compress_short]
-  · rcases ht with ⟨t, ht⟩ | ⟨hlinux, t, ht⟩
+  · rcases ht with ⟨t, ht⟩ | ⟨t, ht⟩
     · rw [ht]
       step with compress_avx_spec
       simp_all
     · rw [ht]
-      step with sha512_block_data_order_avx2_spec t hlinux as ⟨r, hr⟩
+      step with sha512_block_data_order_avx2_spec as ⟨r, hr⟩
       apply s2n.sha512.map_bv_injective
       rw [hr, ← s2n.sha512.hashBlocks_eq state.val (by simp) blocks.val hm]
 

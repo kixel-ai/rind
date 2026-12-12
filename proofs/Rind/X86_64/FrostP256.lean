@@ -165,9 +165,9 @@ theorem element_from_checked (h : Runs) (X : C) (b : Slice U8) (hb : b.val = sui
   rw [hd] at ho
   exact ho
 
-theorem mul_base (linuxP256 : LinuxBuild) (h : Runs) (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) :
+theorem mul_base (h : Runs) (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) :
     FG.mul_base s ⦃ e => ERep (n • gen) e ⦄ := by
-  have h' := OprfP256.mul_base linuxP256 h n s hs
+  have h' := OprfP256.mul_base h n s hs
   dsimp only [FG, OprfP256.G] at h' ⊢
   unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.mul_base at h'
   unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.mul_base
@@ -361,7 +361,7 @@ noncomputable def decodeLawful (h : Runs) : Frost.DecodeLawful FG suite .P256Sha
   identifier_new := identifier_new h
 
 /-- `P256` meets `VssLawful` against FROST(P-256, SHA-256). -/
-noncomputable def vssLawful (linuxP256 : LinuxBuild) (h : Runs) : Frost.VssLawful FG suite .P256Sha256 where
+noncomputable def vssLawful (h : Runs) : Frost.VssLawful FG suite .P256Sha256 where
   toDecodeLawful := decodeLawful h
   little_ok := by with_unfolding_all rfl
   order_prime := prime_n256
@@ -372,13 +372,13 @@ noncomputable def vssLawful (linuxP256 : LinuxBuild) (h : Runs) : Frost.VssLawfu
   mul_add := mul_add h
   element_from_checked := element_from_checked h
   element_to_bytes := element_to_bytes h
-  mul_base := fun n s hs _ => mul_base linuxP256 h n s hs
+  mul_base := fun n s hs _ => mul_base h n s hs
   public_mul_sum := public_mul_sum h
 
 /-- `P256` meets `Lawful` against FROST(P-256, SHA-256). -/
-noncomputable def lawful (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) :
+noncomputable def lawful (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) :
     Frost.Lawful FG suite .P256Sha256 where
-  toVssLawful := vssLawful linuxP256 h
+  toVssLawful := vssLawful h
   context := high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.CONTEXT
   context_ok := rfl
   context_val := context_val
@@ -425,19 +425,19 @@ open Frost (PkRep ComRep PackRep Sorted ShareRep NoncesRep SigShareRep VssRep Vs
 `ns`, none zero, the group's signing key first, which `deal` draws from the
 system source: the VSS commitment and the shares of identifiers 1 to
 `max_signers`. -/
-theorem deal_with (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (coeffs : Slice mid.p256.Scalar) (ns : List Nat)
+theorem deal_with (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (coeffs : Slice mid.p256.Scalar) (ns : List Nat)
     (hF : List.Forall₂ SRep ns coeffs.val) (hne : ∀ n ∈ ns, n ≠ 0) (h2 : 2 ≤ ns.length)
     (h16 : ns.length < 2 ^ 16) (maxS : U16) :
     high.frost.deal_with FG coeffs maxS ⦃ r =>
       VssRep suite .P256Sha256 (suite.deal ns maxS.val).2 r.2 ∧
       List.Forall₂ (fun d sh => ShareRep suite .P256Sha256 d.1 d.2 ((suite.deal ns maxS.val).2.headD 0) ns.length sh)
         (suite.deal ns maxS.val).1 r.1.val ⦄ :=
-  Frost.deal_with_spec (lawful linuxP256 h h64 sha) coeffs ns hF hne h2 h16 maxS
+  Frost.deal_with_spec (lawful h h64 sha) coeffs ns hF hne h2 h16 maxS
 
 /-- Section 5.1's `commit` by participant `i` with share `sk` and the
 nonces' random bytes, which `SigningNonces::commit` draws from the system
 source: `none` when a nonce is zero. -/
-theorem commit_with (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem commit_with (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (i sk : Nat) (P : suite.E) (t : Nat) (share : high.frost.SigningShare) (hs : ShareRep suite .P256Sha256 i sk P t share)
     (random : Std.Array (Std.Array U8 32#usize) 2#usize) :
     high.frost.SigningNonces.commit_with FG share random ⦃ r =>
@@ -446,12 +446,12 @@ theorem commit_with (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.n
       (suite.nonceGenerate random.val[0]!.val sk ≠ 0 → suite.nonceGenerate random.val[1]!.val sk ≠ 0 →
         ∃ n, r = .Ok (some n) ∧ NoncesRep suite .P256Sha256 i sk P (suite.nonceGenerate random.val[0]!.val sk)
           (suite.nonceGenerate random.val[1]!.val sk) n) ⦄ :=
-  Frost.commit_with_spec (lawful linuxP256 h h64 sha) i sk P t share hs random
+  Frost.commit_with_spec (lawful h h64 sha) i sk P t share hs random
 
 /-- `SigningPackage::new`: the package of section 5.2's signers for the
 group key `P`, sorting their commitments `l` by identifier, the order of
 section 4.3's commitment list. -/
-theorem package_new (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem package_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (P : suite.E) (pk : high.frost.PublicKey) (hpk : PkRep suite .P256Sha256 P pk)
     (l : List (Nat × suite.E × suite.E)) (cs : Slice high.frost.Commitments)
     (hcs : List.Forall₂ (ComRep suite .P256Sha256) l cs.val) (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
@@ -465,12 +465,12 @@ theorem package_new (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.n
           r = .Err (.KeyRejected high.frost.IDENTITY_ERROR)) ∧
         (suite.groupCommitment P (l.mergeSort fun a b => decide (a.1 ≤ b.1)) msg.val ≠ 0 →
           ∃ p, r = .Ok p ∧ PackRep suite .P256Sha256 P (l.mergeSort fun a b => decide (a.1 ≤ b.1)) msg.val p)) ⦄ := by
-  apply Frost.new_spec h (lawful linuxP256 h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+  apply Frost.new_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-- `SigningNonces::sign`: section 5.2's `sign` with participant `i`'s
 share `sk` and the nonces `d` and `e` it committed to, if the package has at
 least the threshold `t` of signers. -/
-theorem sign (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (held : low.entry.Entry.assert_held = ok ())
+theorem sign (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (held : low.entry.Entry.assert_held = ok ())
     (i sk : Nat) (P : suite.E) (t d e : Nat) (n : high.frost.SigningNonces) (hn : NoncesRep suite .P256Sha256 i sk P d e n)
     (share : high.frost.SigningShare) (hs : ShareRep suite .P256Sha256 i sk P t share)
     (l : List (Nat × suite.E × suite.E)) (msg : List U8) (p : high.frost.SigningPackage)
@@ -483,12 +483,12 @@ theorem sign (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits 
           r = .Err (.KeyRejected .MismatchedCommitments)) ∧
         ((i, d • suite.generator, e • suite.generator) ∈ l →
           ∃ z s, suite.sign i sk P d e msg l = some z ∧ r = .Ok s ∧ SigShareRep suite .P256Sha256 i z s)) ⦄ := by
-  apply Frost.sign_spec h held (lawful linuxP256 h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+  apply Frost.sign_spec h held (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-- `SigningPackage::verify_share`: section 5.4's `verify_signature_share`
 of participant `i`'s share `z`, whose public key share the VSS commitment
 `Cs` of the package's group key gives. -/
-theorem verify_share (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (P : suite.E) (l : List (Nat × suite.E × suite.E))
+theorem verify_share (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (P : suite.E) (l : List (Nat × suite.E × suite.E))
     (msg : List U8) (p : high.frost.SigningPackage) (hp : PackRep suite .P256Sha256 P l msg p) (hsort : Sorted suite l)
     (i z : Nat) (share : high.frost.SignatureShare) (hs : SigShareRep suite .P256Sha256 i z share)
     (Cs : List suite.E) (v : high.frost.VssCommitment) (hv : VssRep suite .P256Sha256 Cs v) :
@@ -501,25 +501,25 @@ theorem verify_share (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.
               suite.verifyShare i (suite.publicShare Cs i) c.2.1 c.2.2 z P l msg → r = .Ok ()) ∧
           (¬ (suite.publicShare Cs i ≠ 0 ∧ c.2.1 + ((suite.bindingFactors P l msg).lookup i).getD 0 • c.2.2 ≠ 0 ∧
               suite.verifyShare i (suite.publicShare Cs i) c.2.1 c.2.2 z P l msg) → r = .Err .BadSignature))) ⦄ := by
-  apply Frost.verify_share_spec h (lawful linuxP256 h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+  apply Frost.verify_share_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-- `SigningPackage::aggregate`: section 5.3's `aggregate` of the shares
 `zs`, `(identifier, z)` pairs, if they name the package's signers. -/
-theorem aggregate (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (P : suite.E) (l : List (Nat × suite.E × suite.E))
+theorem aggregate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (P : suite.E) (l : List (Nat × suite.E × suite.E))
     (msg : List U8) (p : high.frost.SigningPackage) (hp : PackRep suite .P256Sha256 P l msg p) (hsort : Sorted suite l)
     (zs : List (Nat × Nat)) (shares : Slice high.frost.SignatureShare)
     (hsh : List.Forall₂ (fun iz s => SigShareRep suite .P256Sha256 iz.1 iz.2 s) zs shares.val) :
     high.frost.SigningPackage.aggregate p shares ⦃ r =>
       (zs.length ≠ l.length → r = .Err .WrongLength) ∧ (zs.length = l.length → AggPost suite P l msg zs r) ⦄ := by
-  apply Frost.aggregate_spec h (lawful linuxP256 h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+  apply Frost.aggregate_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-- `PublicKey::verify` on a prime-order suite: Appendix B's
 `prime_order_verify` of the signature's encoding. -/
-theorem verify (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (P : suite.E)
+theorem verify (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (P : suite.E)
     (pk : high.frost.PublicKey) (hpk : PkRep suite .P256Sha256 P pk) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
     high.frost.PublicKey.verify pk msg sig ⦃ r =>
       (SigOk suite msg.val sig.val P → r = .Ok ()) ∧ (¬ SigOk suite msg.val sig.val P → r = .Err .BadSignature) ⦄ := by
-  apply Frost.verify_spec h (lawful linuxP256 h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+  apply Frost.verify_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-- `PublicKey::new`: section 6's `DeserializeElement` of the bytes. -/
 theorem public_key_new (h : Runs) (bytes : Slice U8) :
@@ -538,13 +538,13 @@ theorem vss_new (h : Runs) (bytes : Slice U8) :
 
 /-- `SigningShare::from_scalar`: participant `i`'s signing share, if the
 scalar passes Appendix C.2's `vss_verify` against the VSS commitment. -/
-theorem from_scalar (linuxP256 : LinuxBuild) (h : Runs) (Cs : List suite.E) (v : high.frost.VssCommitment)
+theorem from_scalar (h : Runs) (Cs : List suite.E) (v : high.frost.VssCommitment)
     (hv : VssRep suite .P256Sha256 Cs v) (i : Nat) (id : high.frost.Identifier) (hid : IdRep suite .P256Sha256 i id) (scalar : Slice U8) :
     high.frost.SigningShare.from_scalar id scalar v ⦃ r =>
       (∀ sk, suite.deserializeScalar scalar.val = some sk → sk ≠ 0 → suite.vssVerify i sk Cs →
         ∃ share, r = .Ok share ∧ ShareRep suite .P256Sha256 i sk (Cs.headD 0) Cs.length share) ∧
       ((¬ ∃ sk, suite.deserializeScalar scalar.val = some sk ∧ sk ≠ 0 ∧ suite.vssVerify i sk Cs) → ∃ e, r = .Err e) ⦄ := by
-  apply Frost.from_scalar_spec h (vssLawful linuxP256 h) <;> first | rfl | decide | assumption | exact fun _ => rfl
+  apply Frost.from_scalar_spec h (vssLawful h) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 /-- `Commitments::new`: participant `c.1`'s commitments `c`, if the bytes
 encode them, in the form `package_new` takes. -/

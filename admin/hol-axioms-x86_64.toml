@@ -251,18 +251,6 @@ file = "x86/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml"
 theorem = "MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT"
 
 [[axiom]]
-name = "mldsa_rej_uniform_eta2_vartime_generated"
-wrapper = "rind::low::x86_64::mldsa_rej_uniform_eta2_vartime::mldsa_rej_uniform_eta2_vartime"
-file = "x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml"
-theorem = "MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT"
-
-[[axiom]]
-name = "mldsa_rej_uniform_eta4_vartime_generated"
-wrapper = "rind::low::x86_64::mldsa_rej_uniform_eta4_vartime::mldsa_rej_uniform_eta4_vartime"
-file = "x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml"
-theorem = "MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT"
-
-[[axiom]]
 name = "sha3_keccak_f1600_spec_generated"
 wrapper = "rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600"
 file = "x86/proofs/sha3_keccak_f1600.ml"
@@ -273,6 +261,20 @@ name = "sha3_keccak4_f1600_spec_generated"
 wrapper = "rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600"
 file = "x86/proofs/sha3_keccak4_f1600_alt.ml"
 theorem = "SHA3_KECCAK4_F1600_ALT_SUBROUTINE_CORRECT"
+
+# Load these last in the default session. Both leave type_invention_error
+# enabled, which rejects the polymorphic shift lemma in keccak_spec.ml.
+[[axiom]]
+name = "mldsa_rej_uniform_eta2_vartime_generated"
+wrapper = "rind::low::x86_64::mldsa_rej_uniform_eta2_vartime::mldsa_rej_uniform_eta2_vartime"
+file = "x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml"
+theorem = "MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT"
+
+[[axiom]]
+name = "mldsa_rej_uniform_eta4_vartime_generated"
+wrapper = "rind::low::x86_64::mldsa_rej_uniform_eta4_vartime::mldsa_rej_uniform_eta4_vartime"
+file = "x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml"
+theorem = "MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "mlkem_compress_d4_generated"

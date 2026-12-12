@@ -1220,24 +1220,6 @@ axiom mldsa_rej_uniform_vartime_generated (r : Std.Array I32 256#usize) (buf : S
       (r'.1.val = (MlDsaRoutines.rejOut buf.val).length) ∧
       (∀ i < (MlDsaRoutines.rejOut buf.val).length, (r'.2.val[i]!).val = ((MlDsaRoutines.rejOut buf.val)[i]! : ℤ)) ⦄
 
-/-- `MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml#L8344.
-Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom mldsa_rej_uniform_eta2_vartime_generated (r : Std.Array I32 256#usize) (buf : Std.Array U8 136#usize) (table : Std.Array U8 2048#usize) :
-    table.val.map (·.val) = rind.x86_64.MlDsaTables.rejUniformTable →
-    low.x86_64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime r buf table ⦃ r' =>
-      (r'.1.val = (MlDsaRoutines.rejEta2Out buf.val).length) ∧
-      (∀ i < (MlDsaRoutines.rejEta2Out buf.val).length, (r'.2.val[i]!).val = (MlDsaRoutines.rejEta2Out buf.val)[i]!) ⦄
-
-/-- `MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml#L7328.
-Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom mldsa_rej_uniform_eta4_vartime_generated (r : Std.Array I32 256#usize) (buf : Std.Array U8 272#usize) (table : Std.Array U8 2048#usize) :
-    table.val.map (·.val) = rind.x86_64.MlDsaTables.rejUniformTable →
-    low.x86_64.mldsa_rej_uniform_eta4_vartime.mldsa_rej_uniform_eta4_vartime r buf table ⦃ r' =>
-      (r'.1.val = (MlDsaRoutines.rejEta4Out buf.val).length) ∧
-      (∀ i < (MlDsaRoutines.rejEta4Out buf.val).length, (r'.2.val[i]!).val = (MlDsaRoutines.rejEta4Out buf.val)[i]!) ⦄
-
 /-- `SHA3_KECCAK_F1600_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/sha3_keccak_f1600.ml#L736.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -1261,6 +1243,24 @@ axiom sha3_keccak4_f1600_spec_generated (a : Std.Array (Std.Array U64 25#usize) 
       (((r.val[1]!).val.map (·.bv)) = (rind.spec.keccak 24 ((a.val[1]!).val.map (·.bv)))) ∧
       (((r.val[2]!).val.map (·.bv)) = (rind.spec.keccak 24 ((a.val[2]!).val.map (·.bv)))) ∧
       (((r.val[3]!).val.map (·.bv)) = (rind.spec.keccak 24 ((a.val[3]!).val.map (·.bv)))) ⦄
+
+/-- `MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml#L8344.
+Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom mldsa_rej_uniform_eta2_vartime_generated (r : Std.Array I32 256#usize) (buf : Std.Array U8 136#usize) (table : Std.Array U8 2048#usize) :
+    table.val.map (·.val) = rind.x86_64.MlDsaTables.rejUniformTable →
+    low.x86_64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime r buf table ⦃ r' =>
+      (r'.1.val = (MlDsaRoutines.rejEta2Out buf.val).length) ∧
+      (∀ i < (MlDsaRoutines.rejEta2Out buf.val).length, (r'.2.val[i]!).val = (MlDsaRoutines.rejEta2Out buf.val)[i]!) ⦄
+
+/-- `MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml#L7328.
+Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom mldsa_rej_uniform_eta4_vartime_generated (r : Std.Array I32 256#usize) (buf : Std.Array U8 272#usize) (table : Std.Array U8 2048#usize) :
+    table.val.map (·.val) = rind.x86_64.MlDsaTables.rejUniformTable →
+    low.x86_64.mldsa_rej_uniform_eta4_vartime.mldsa_rej_uniform_eta4_vartime r buf table ⦃ r' =>
+      (r'.1.val = (MlDsaRoutines.rejEta4Out buf.val).length) ∧
+      (∀ i < (MlDsaRoutines.rejEta4Out buf.val).length, (r'.2.val[i]!).val = (MlDsaRoutines.rejEta4Out buf.val)[i]!) ⦄
 
 /-- `MLKEM_POLY_COMPRESS_D4_SUBROUTINE_CORRECT`,
 https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d4_avx2_asm.ml#L468.
@@ -1300,10 +1300,9 @@ axiom mlkem_compress_d11_generated (r : Std.Array U8 352#usize) (a : Std.Array I
 
 /-- `SHA256_AVX2_SUBROUTINE_CORRECT`,
 proofs/hol-light/x86_64/sha256_block_data_order_avx2.ml#L2940.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, so the axiom takes `LinuxBuild`. -/
+Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom sha256_block_data_order_avx2_generated (state : Std.Array U32 8#usize) (blocks : Slice U8) (token : low.x86_64.cpu.HaveAvx2) :
     blocks.length % 64 = 0 →
-    rind.x86_64.LinuxBuild →
     low.x86_64.sha256.sha256_compress_blocks_avx2 state blocks token ⦃ r =>
       if blocks.length = 0 then r = state else r.val.map (·.bv) = ((List.range 8).map (fun i => (rind.spec.s2n.hashBlocks (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64)) (state.val.map (·.bv)) (blocks.length / 64))[i]!)) ⦄
 
@@ -1323,9 +1322,8 @@ axiom p384_montjmixadd_same_x_generated (p3 p1 : Std.Array U64 18#usize) (p2 : S
 
 /-- `SHA512_AVX2_SUBROUTINE_CORRECT`,
 proofs/hol-light/x86_64/sha512_block_data_order_avx2.ml#L2937.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, so the axiom takes `LinuxBuild`. -/
+Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom sha512_block_data_order_avx2_generated (token : low.x86_64.cpu.HaveAvx2) (state : Std.Array U64 8#usize) (blocks : Slice U8) :
-    rind.x86_64.LinuxBuild →
     0 < (blocks.length / 128) →
     low.x86_64.sha512.compress_avx2 token state blocks ⦃ r =>
       r.val.map (·.bv) = ((List.range 8).map (fun i => (rind.spec.s2n.sha512.hashBlocks (fun i => (rind.spec.blockWords ((blocks.val.drop (128 * i)).take 128)).map (·.bv)) (state.val.map (·.bv)) (blocks.length / 128))[i]!)) ⦄
@@ -1340,9 +1338,8 @@ axiom p256_montjmixadd_alt_same_x_generated (p3 p1 : Std.Array U64 12#usize) (p2
 /-- `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT`,
 proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml#L1896, and `ECP_NISTZ256_POINT_ADD_AFFINEX_SUBROUTINE_CORRECT`,
 proofs/hol-light/x86_64/ecp_nistz256_point_add_affinex.ml#L1530.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, so the axiom takes `LinuxBuild`. -/
+Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom p256_point_add_affine_generated (p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
-    rind.x86_64.LinuxBuild →
     low.x86_64.ecp_nistz256.p256_point_add_affine p1 p2 ⦃ r =>
       (((rind.spec.tripleNat p1.val).1 < rind.spec.p256) ∧ (((rind.spec.tripleNat p1.val).2.1 < rind.spec.p256) ∧ (((rind.spec.tripleNat p1.val).2.2 < rind.spec.p256) ∧ (((rind.spec.pairNat p2.val).1 < rind.spec.p256) ∧ ((rind.spec.pairNat p2.val).2 < rind.spec.p256))))) → (((((rind.spec.pairNat p2.val).1 = 0) ∧ ((rind.spec.pairNat p2.val).2 = 0)) → ((rind.spec.tripleNat r.val) = ((rind.spec.tripleNat p1.val).1, ((rind.spec.tripleNat p1.val).2.1, (rind.spec.tripleNat p1.val).2.2)))) ∧ ((((¬(((rind.spec.pairNat p2.val).1 = 0) ∧ ((rind.spec.pairNat p2.val).2 = 0))) ∧ ((rind.spec.tripleNat p1.val).2.2 = 0)) → ((rind.spec.tripleNat r.val) = ((rind.spec.pairNat p2.val).1, ((rind.spec.pairNat p2.val).2, ((2 ^ 256) % rind.spec.p256))))) ∧ (((¬(((rind.spec.pairNat p2.val).1 = 0) ∧ ((rind.spec.pairNat p2.val).2 = 0))) ∧ (¬((rind.spec.tripleNat p1.val).2.2 = 0))) → (∀ P1, (∀ P2, (((rind.spec.p256Represents P1 ((rind.spec.tripleNat p1.val).1, ((rind.spec.tripleNat p1.val).2.1, (rind.spec.tripleNat p1.val).2.2))) ∧ ((rind.spec.p256Represents2 P2 ((rind.spec.pairNat p2.val).1, (rind.spec.pairNat p2.val).2)) ∧ (¬(P1 = P2)))) → (rind.spec.p256Represents (rind.spec.p256Add P1 P2) (rind.spec.tripleNat r.val)))))))) ⦄
 
@@ -1365,10 +1362,9 @@ axiom mldsa_pointwise_generated (c a b : Std.Array I32 256#usize) (qdata : Std.A
 
 /-- `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`,
 proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml#L1726.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, so the axiom takes `LinuxBuild`. -/
+Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom aes_hw_ctr32_encrypt_blocks_generated (key : low.x86_64.aes.HwKey) (ivec : Std.Array U8 16#usize) (inout : Slice (Std.Array U8 16#usize)) :
     HwSchedule (hwRoundKeys key) (hwRounds key) →
-    rind.x86_64.LinuxBuild →
     (16 * inout.val.length) < (2 ^ 64) →
     low.x86_64.aes_ctr.hw_ctr32 key ivec inout ⦃ r =>
       (r.length = inout.length) ∧
@@ -1384,10 +1380,9 @@ axiom ct_compare_bytes_generated (a b : Slice U8) :
 open Classical in
 /-- `AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT`,
 proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml#L1310.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, so the axiom takes `LinuxBuild`. -/
+Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom hw_encrypt_generated (key : low.x86_64.aes.HwKey) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
     HwSchedule (hwRoundKeys key) (hwRounds key) →
-    rind.x86_64.LinuxBuild →
     (16 * blocks.val.length) < (2 ^ 64) →
     low.x86_64.aes_cbc.hw_encrypt key iv blocks ⦃ r =>
       (r.length = blocks.length) ∧
@@ -1396,10 +1391,9 @@ axiom hw_encrypt_generated (key : low.x86_64.aes.HwKey) (iv : Std.Array U8 16#us
 open Classical in
 /-- `AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT`,
 proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml#L2233.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, so the axiom takes `LinuxBuild`. -/
+Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom hw_decrypt_generated (key : low.x86_64.aes.HwDecKey) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
     HwSchedule (hwDecRoundKeys key) (hwDecRounds key) →
-    rind.x86_64.LinuxBuild →
     (16 * blocks.val.length) < (2 ^ 64) →
     low.x86_64.aes_cbc.hw_decrypt key iv blocks ⦃ r =>
       (r.length = blocks.length) ∧
@@ -1407,13 +1401,12 @@ axiom hw_decrypt_generated (key : low.x86_64.aes.HwDecKey) (iv : Std.Array U8 16
 
 /-- `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT`,
 proofs/hol-light/x86_64/bn_mul_mont_nohw.ml#L1478.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, so the axiom takes `LinuxBuild`. -/
+Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom bn_mul_mont_nohw_generated (z x y m : Slice U64) (n0 : U64) :
     z.val.length = m.val.length →
     x.val.length = m.val.length →
     y.val.length = m.val.length →
     2 ≤ m.val.length →
-    rind.x86_64.LinuxBuild →
     m.val.length < (2 ^ 32) →
     (Nat.ModEq (2 ^ 64)) (((rind.spec.wordsNat m.val) * n0.val) + 1) 0 →
     low.x86_64.mont.nohw z x y m n0 ⦃ r =>

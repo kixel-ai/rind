@@ -663,6 +663,17 @@ def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value
 
+/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
+inline assembly block that hands the compiler back its operand unseen, so the
+value itself, as `core.hint.black_box` is. -/
+def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
+  ok x
+
+/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word: the
+identity. -/
+def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
+  ok x
+
 /-! The entry guard, the data-independent timing guard, and CPU dispatch,
 which read no input. -/
 
@@ -1254,7 +1265,8 @@ opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecke
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which
-`Rind.X86_64.RsaMont` proves on `LinuxBuild`. `nohw_spec` restates rind's
+`Rind.X86_64.RsaMont` proves under `LinuxBuild` only for `bn_mulx4x_mont`.
+`nohw_spec` restates rind's
 HOL Light proof of `bn_mul_mont_nohw`. The other four calls use wrapper
 axioms generated from rind's Lean proofs. -/
 

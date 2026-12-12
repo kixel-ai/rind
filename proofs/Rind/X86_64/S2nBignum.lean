@@ -3,7 +3,6 @@ public import Rind.X86_64.Funs
 import Rind.X86_64.Generated.S2nBignum
 public import Rind.X86_64.VgCurve25519
 public import Rind.Spec
-public import Rind.X86_64.LinuxBuild
 import Rind.HolInverseMod
 public import Rind.Ed25519
 public import Mathlib.Data.Nat.Size
@@ -818,8 +817,9 @@ theorem bignum_mux_spec (p : U64) (z x y : Slice U64) (hx : x.length = z.length)
 
 aws-lc's mixed addition, which rind imports rather than takes from s2n-bignum,
 is proven in HOL Light, of the bytes rind's Linux build emits, in
-`proofs/hol-light/x86_64/`. Apple's text aligns its helpers but not its entry,
-so its calls can reach them at other offsets, which no proof covers. -/
+`proofs/hol-light/x86_64/`. Each Apple routine starts a 32-byte aligned
+section, so its calls reach the helpers at the same offsets. `admin/apple-bytes`
+checks the bytes, relocations and constants. -/
 
 /-- `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT`, in
 `proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml`, and
@@ -836,7 +836,7 @@ and the `POLY` table is too, as its `align(16)` makes it;
 the routine's code, its 200-byte `POLY` table, `p1`, `p2`, and its 544-byte
 frame do not overlap; and the table's rip-relative displacements reach it. -/
 @[step]
-theorem p256_point_add_affine_spec (hlinux : LinuxBuild) (p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+theorem p256_point_add_affine_spec (p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.ecp_nistz256.p256_point_add_affine p1 p2 ⦃ r =>
       (tripleNat p1.val).1 < p256 → (tripleNat p1.val).2.1 < p256 → (tripleNat p1.val).2.2 < p256 →
       (pairNat p2.val).1 < p256 → (pairNat p2.val).2 < p256 →
@@ -846,7 +846,7 @@ theorem p256_point_add_affine_spec (hlinux : LinuxBuild) (p1 : Std.Array U64 12#
         (pairNat p2.val ≠ (0, 0) → (tripleNat p1.val).2.2 ≠ 0 →
           ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
             P1 ≠ P2 → p256Represents (p256Add P1 P2) (tripleNat r.val)) ⦄ := by
-  refine WP.spec_mono (p256_point_add_affine_generated p1 p2 hlinux) ?_
+  refine WP.spec_mono (p256_point_add_affine_generated p1 p2) ?_
   intro r h hx hy hz hu hv
   obtain ⟨zero, affine, add⟩ := h ⟨hx, hy, hz, hu, hv⟩
   have hp : pairNat p2.val = (0, 0) ↔ (pairNat p2.val).1 = 0 ∧ (pairNat p2.val).2 = 0 :=
