@@ -1454,12 +1454,30 @@ none, do not.
   memory and the vector registers as secret, and fails at an address or
   branch condition it cannot show agrees or an instruction it does not know.
 
+- `Rind/Aarch64/GhashNeonInit.lean` proves that `gcm_init_neon` loads
+  the two little-endian words of H, high word first as `NeonTable::new`
+  passes them, and writes s2n-bignum's `ghashTwist H` to the table.
+  The proof limits writes to that 16-byte entry and preserves every
+  general register and all but six scratch vector registers.
+
+- `Rind/Aarch64/GhashNeonProduct.lean` proves that eight byte-lane PMULLs
+  and the shuffles around them compute one 64-bit carry-less product.
+  `GhashNeonReduce.lean` proves the shifts and XORs that reduce the three
+  Karatsuba terms compute the same two folds as Vale's `reduceModel`.
+  `GhashNeonBlock.lean` uses both results to prove one loop iteration.
+  `GhashNeon.lean` proves that, given the twisted key, the static masks,
+  and a nonempty sequence of whole blocks, `gcm_ghash_neon` terminates
+  and writes SP 800-38D's GHASH from the supplied accumulator in network
+  byte order. It changes no other memory. The Rust wrapper handles empty
+  input before the call.
+
 - `Rind/Aarch64/GhashNeonCt.lean` proves that two completed calls to
-  `RindIsa/AArch64/GhashNeon.lean`'s program take the same branches and
-  access the same addresses when the three pointers, byte count, stack
-  pointer and mask address agree. `admin/prove lean` matches that program
-  to the emitted `gcm_ghash_neon`. BINSEC uses the theorem at the call
-  and treats all 16 output bytes as secret.
+  `gcm_init_neon` take the same branches and access the same addresses
+  when the two pointers and stack pointer agree. It proves the same for
+  `gcm_ghash_neon` given the three pointers, byte count, stack pointer
+  and mask address. `admin/prove lean` matches both programs in
+  `RindIsa/AArch64/GhashNeon.lean` to the emitted functions. BINSEC uses
+  the update theorem at the call and treats all 16 output bytes as secret.
 
 - `Rind/Aarch64/ChaCha20Poly1305Asm.lean`: `seal_constant_time` and
   `open_constant_time`, that rind's copy of aws-lc's NEON ChaCha20-Poly1305

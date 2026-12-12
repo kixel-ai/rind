@@ -20,6 +20,26 @@ def masks : List (BitVec 32) :=
 
 def vop (o : VOp) : Instr := .vg (.vop o)
 
+/-- Transform the two words of H into the one table entry read by GHASH. -/
+def init : Prog isa :=
+  .block [
+    .ld1 1 .d2 .v17 .x1 false,
+    .moviB .v19 0xe1,
+    vop (.shift .shl .d2 .v19 .v19 57),
+    vop (.ext .v3 .v17 .v17 8),
+    vop (.shift .ushr .d2 .v18 .v19 63),
+    vop (.dupE .s4 .v17 .v17 1),
+    vop (.ext .v16 .v18 .v19 8),
+    vop (.shift .ushr .d2 .v18 .v3 63),
+    vop (.shift .sshr .s4 .v17 .v17 31),
+    vop (.logic .and .v18 .v18 .v16),
+    vop (.shift .shl .d2 .v3 .v3 1),
+    vop (.ext .v18 .v18 .v18 8),
+    vop (.logic .and .v16 .v16 .v17),
+    vop (.logic .orr .v3 .v3 .v18),
+    vop (.logic .eor .v5 .v3 .v16),
+    .st1 1 .d2 .v5 .x0 false]
+
 /-- One 64-bit carryless product assembled from eight byte-lane PMULLs. -/
 def product (d h x : VReg) : List Instr :=
   [.ext8 .v16 h h 1,
@@ -93,12 +113,18 @@ def block : List Instr :=
    vop (.logic .eor .v0 .v0 .v18),
    .subsImm .x3 .x3 16]
 
+/-- Load the accumulator, key and masks. -/
+def load : List Instr :=
+  [.ld1 1 .b16 .v0 .x0 false, .ld1D .v5 .x1 true, .ld1D .v6 .x1 false,
+    .vg (.adrSym .x9 masksName), .ld1 2 .d2 .v24 .x9 false,
+    vop (.rev .rev64b .v0 .v0), vop (.ext .v0 .v0 .v0 8), .eor8 .v7 .v5 .v6]
+
+/-- Store the accumulator in block byte order. -/
+def store : List Instr :=
+  [vop (.rev .rev64b .v0 .v0), vop (.ext .v0 .v0 .v0 8), .st1 1 .b16 .v0 .x0 false]
+
 /-- Hash blocks until the public byte count reaches zero, then store Xi. -/
 def prog : Prog isa :=
-  .seq (.block [.ld1 1 .b16 .v0 .x0 false, .ld1D .v5 .x1 true, .ld1D .v6 .x1 false,
-    .vg (.adrSym .x9 masksName), .ld1 2 .d2 .v24 .x9 false,
-    vop (.rev .rev64b .v0 .v0), vop (.ext .v0 .v0 .v0 8), .eor8 .v7 .v5 .v6])
-    (.seq (.loop (.block block) (.flags .ne))
-      (.block [vop (.rev .rev64b .v0 .v0), vop (.ext .v0 .v0 .v0 8), .st1 1 .b16 .v0 .x0 false]))
+  .seq (.block load) (.seq (.loop (.block block) (.flags .ne)) (.block store))
 
 end Rind.AArch64.GhashNeon

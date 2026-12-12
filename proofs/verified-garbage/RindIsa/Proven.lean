@@ -43,6 +43,7 @@ def proven : List Proven :=
      prog := MlKemCompress.d10, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d11_aarch64_asm",
      prog := MlKemCompress.d11, statics := [] },
+   { path := "rind::low::aarch64::ghash_neon_armv8::gcm_init_neon", prog := GhashNeon.init, statics := [] },
    { path := "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon", prog := GhashNeon.prog,
      statics := [(GhashNeon.masksName, "rind::low::aarch64::ghash_neon_armv8::MASKS", GhashNeon.masks)] },
    { path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
