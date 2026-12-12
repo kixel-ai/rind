@@ -1,7 +1,8 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.SignatureBuffer
 @[expose] public section
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result rind.x86_64.nist
 
 /-!
 # The signature API's P-256, P-384, and P-521 ECDSA dispatch, modelled by hand

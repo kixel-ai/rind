@@ -1,11 +1,12 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.S2nNist
 public import Rind.X86_64.Naf
 public import Rind.X86_64.NistKeys
 public import Rind.RsaLemmas
 public import Rind.P521Group
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_bounded_spec)
 
 /-!

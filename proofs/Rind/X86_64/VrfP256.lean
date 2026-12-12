@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.OprfP256
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.Pbkdf2
@@ -6,7 +7,7 @@ public import Rind.X86_64.Vrf
 public import Rind.Rfc6979
 public import Rind.Iter
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # ECVRF-P256-SHA256-TAI on x86_64

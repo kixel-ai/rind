@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Generated.S2nBignum
 public import Rind.Spec
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # Shared s2n-bignum contracts on x86_64

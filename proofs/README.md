@@ -110,6 +110,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Rind`: `FrostSort`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesQuicDispatch`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
+- `X86_64/Nist`: `FunsExternal`
 - `X86_64/Rsa`: `AssemblyExternal`
 - `X86_64/SlhDsa`: `AssemblyExternal`
 - `X86_64/Symmetric`: `TypesExternal`

@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.P256Dispatch
 public import Rind.X86_64.P384Dispatch
 public import Rind.X86_64.P521Dispatch
 @[expose] public section
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # The agreement API's dispatch, modelled by hand

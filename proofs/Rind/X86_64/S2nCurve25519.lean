@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.S2nBignum
 public import Rind.X86_64.Generated.S2nCurve25519
 public import Rind.X86_64.VgCurve25519
@@ -6,7 +7,7 @@ public import Rind.X86_64.AvxIfmaCurve25519
 public import Rind.Ed25519
 public import Rind.SpecTest.Ed25519
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 
 /-!
 # s2n-bignum's Curve25519 and Ed25519 contracts on x86_64

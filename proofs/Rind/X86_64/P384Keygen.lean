@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.P384
 public import Rind.X86_64.Naf
 public import Rind.P384Comb
@@ -6,7 +7,7 @@ public import Rind.X86_64.P384Table
 public import Rind.X86_64.P384Select
 public import Rind.X86_64.VgP384
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.comb384
+open Aeneas Aeneas.Std Result rind.spec rind.spec.comb384 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # P-384 key generation, proven from rind's comb to s2n-bignum's contracts

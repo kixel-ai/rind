@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.S2nCurve25519
 public import Rind.X86_64.Sha512
 public import Rind.X86_64.X25519
 public import Rind.Ed25519Group
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 
 /-!
 # Ed25519, proven from rind's signature API to s2n-bignum's contracts

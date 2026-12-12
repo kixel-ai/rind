@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Ed25519Msm
 -- BEGIN mux
@@ -7,7 +8,7 @@ public import Rind.X86_64.Ed25519MsmDispatch
 public import Rind.X86_64.HalfSize
 public import Rind.Ed25519Group
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 
 /-!
 # Ed25519 verification on x86_64, proven to s2n-bignum's contracts

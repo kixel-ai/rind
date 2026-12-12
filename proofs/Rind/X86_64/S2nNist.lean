@@ -1,11 +1,12 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.S2nBignum
 public import Rind.X86_64.Generated.S2nNist
 public import Rind.Nist
 public import Rind.P256Group
 public import Rind.P384Group
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # s2n-bignum's NIST curve (P-256, P-384, P-521) contracts on x86_64

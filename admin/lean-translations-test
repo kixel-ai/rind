@@ -97,6 +97,15 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.RsaMont") == ["Der", "X86_64", "X86_64.Rsa"]
     assert select("Rind.Portable.Mont") == ["Der", "Portable", "Portable.Rsa"]
 
+    # The cross-curve family sits above both curve families, whose
+    # translations it opens, so it selects all three.
+    write(rind / "X86_64/FrostApi.lean", "module\npublic import Rind.X86_64.Curves.Funs\n")
+    write(rind / "X86_64/NistKeys.lean", "module\npublic import Rind.X86_64.Nist.Funs\n")
+    write(rind / "Aarch64/X25519Check.lean", "module\npublic import Rind.Aarch64.Curve25519.Funs\n")
+    assert select("Rind.X86_64.FrostApi") == ["Der", "X86_64", "X86_64.Curve25519", "X86_64.Curves", "X86_64.Nist"]
+    assert select("Rind.X86_64.NistKeys") == ["Der", "X86_64", "X86_64.Nist"]
+    assert select("Rind.Aarch64.X25519Check") == ["Aarch64", "Aarch64.Curve25519", "Der"]
+
     write(rind / "Aarch64/AesKey.lean", "module\npublic import Rind.Aarch64.Symmetric.Funs\n")
     write(rind / "X86_64/Hkdf.lean", "module\npublic import Rind.X86_64.Kdf.Funs\n")
     write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")

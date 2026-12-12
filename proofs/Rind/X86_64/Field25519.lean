@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.S2nInvSqrt
 public import Rind.DalekEdwards
@@ -7,7 +8,7 @@ public import Rind.RistrettoCodec
 public import Proofs.Curve25519.Ristretto.SqrtRatio
 import all ForHumans.Specs.Constants -- Reduce curve25519.p in the limb checks and pow_p58.
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec curve25519
+open Aeneas Aeneas.Std Result rind.spec curve25519 rind.x86_64.curve25519
 
 namespace rind.x86_64.Fe25519
 

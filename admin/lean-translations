@@ -65,6 +65,12 @@ while ((${#stack[@]} > 0)); do
         X86_64.Rsa.*) echo X86_64.Rsa X86_64 Der ;;
         X86_64.Symmetric.*) echo X86_64.Symmetric X86_64 Der ;;
         Aarch64.Symmetric.*) echo Aarch64.Symmetric Aarch64 Der ;;
+        X86_64.Curve25519.*) echo X86_64.Curve25519 X86_64 Der ;;
+        Aarch64.Curve25519.*) echo Aarch64.Curve25519 Aarch64 Der ;;
+        X86_64.Nist.*) echo X86_64.Nist X86_64 Der ;;
+        Aarch64.Nist.*) echo Aarch64.Nist Aarch64 Der ;;
+        X86_64.Curves.*) echo X86_64.Curves X86_64.Curve25519 X86_64.Nist X86_64 Der ;;
+        Aarch64.Curves.*) echo Aarch64.Curves Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
         X86_64.Kdf.*) echo X86_64.Symmetric X86_64 Der ;;
         Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64 Der ;;
         X86_64.*) echo X86_64 Der ;;

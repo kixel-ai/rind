@@ -1,10 +1,8 @@
 module
-public import Rind.RistrettoSelect
 public import Aeneas
 public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
-public import Rind.FrostSort
 public import Rind.X86_64.Types
 public import Rind.X86_64.PointSelectModel
 @[expose] public section
@@ -24,8 +22,6 @@ takes as a hypothesis.
 -/
 
 namespace rind.x86_64
-
-abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
 
 /-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
 three digest implementations write into a 64-byte buffer and return its prefix. -/
@@ -61,30 +57,6 @@ def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T
   rind.publicSum.Ops.sumPasses
     { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
       few := SumPassInst.few, pass := SumPassInst.pass } terms
-
-/-- Whether a commitment's bytes hold an identifier: `Bytes::as_ref` panics
-past the array, and `Commitments::split` short of the identifier's 32 bytes. -/
-def high.frost.Commitments.holdsIdentifier (c : high.frost.Commitments) : Bool :=
-  32 ≤ c.bytes.len.val ∧ c.bytes.len.val ≤ 98
-
-/-- A commitment's identifier's place in `Identifier`'s order: its suite, then
-the integer it encodes, little-endian on the edwards25519 suites. -/
-def high.frost.Commitments.identifierKey (c : high.frost.Commitments) : Nat :=
-  let bytes := (c.bytes.bytes.val.take 32).map (·.val)
-  match c.suite with
-  | .Ed25519Sha512 => rind.frostSort.littleEndian bytes
-  | .Ristretto255Sha512 => 2 ^ 256 + rind.frostSort.littleEndian bytes
-  | .P256Sha256 => 2 * 2 ^ 256 + rind.frostSort.littleEndian bytes.reverse
-
-/-- `frost::sorted`, through `Rind.FrostSort`'s quoted model. -/
-def high.frost.sorted (commitments : Slice high.frost.Commitments) :
-    Result (core.result.Result (alloc.vec.Vec high.frost.Commitments) error.Error) := do
-  let sorted ← rind.frostSort.sorted high.frost.Commitments.holdsIdentifier
-    high.frost.Commitments.identifierKey commitments.val
-  match sorted with
-  | some l =>
-    if h : l.length ≤ Usize.max then ok (.Ok (alloc.vec.Vec.from l h)) else fail .panic
-  | none => ok (.Err (error.Error.KeyRejected error.KeyFormatError.DuplicateIdentifier))
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -594,21 +566,6 @@ opaque low.x86_64.p384_montjadd_alt.p384_montjadd_alt
   Array Std.U64 18#usize → Array Std.U64 18#usize → Array Std.U64 18#usize
     → Result (Array Std.U64 18#usize)
 
-/-- P-256's ECDSA key generation, which the signing theorems model. -/
-opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
-  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
-  T0 → Result ((core.result.Result mid.p256.StaticPrivateKey error.Error) × T0)
-
-/-- P-384's ECDSA key generation, which the signing theorems model. -/
-opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
-  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
-  T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
-
-/-- P-521's ECDSA key generation, which the signing theorems model. -/
-opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
-  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
-  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
-
 /-! P-256's s2n-bignum routines. -/
 
 opaque low.x86_64.bignum_tomont_p256.bignum_tomont_p256
@@ -709,21 +666,6 @@ opaque low.x86_64.bignum_modinv.bignum_modinv_unchecked
 opaque low.x86_64.ecp_nistz256.p256_point_add_affine
   : Array Std.U64 12#usize → Array Std.U64 8#usize → Result (Array Std.U64 12#usize)
 
-/-! The RFC 6979 generator an ECDSA signature draws its nonces from. -/
-
-opaque high.hmac_drbg.Rfc6979.new
-  {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
-  (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State)
-
-opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
-  {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
-  (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State → Slice Std.U8 →
-    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
-    Clause0_Context Clause0_State) × (Slice Std.U8))
-
 /-! `ReuseCache`, the verifying keys' caches of P, ..., 15P and 17P, ...,
 31P, the signing key's of its encoded public key, and ML-DSA's verifying
 key's of its expansion: `Rind.ReuseCache`'s quoted model. -/
@@ -746,12 +688,6 @@ abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
     (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
   rind.reuseCache.clone coredefaultDefaultInst
 
-/-! P-256's key generation, which draws through a `dyn RandomSource`:
-`Rind.X86_64.P256Dispatch` models it. -/
-
-opaque mid.p256.PrivateKey.new_random
-  : Result (core.result.Result mid.p256.PrivateKey error.Error)
-
 /-! Whether the CPU runs pyca/verified-garbage's P-256, which reads no input,
 and its routines behind their Rust wrappers, whose contracts
 `Rind.X86_64.VgP256` states. -/
@@ -773,19 +709,6 @@ opaque low.x86_64.p256_vg.P256.verify
   low.x86_64.p256_vg.P256 → Array Std.U8 65#usize → Array Std.U8 32#usize → Array Std.U8
     64#usize → Result Bool
 
-/-! The other curves, which X25519's results never depend on. -/
-
-opaque mid.p521.PrivateKey.new_random
-  : Result (core.result.Result mid.p521.PrivateKey error.Error)
-
-opaque mid.p384.PrivateKey.new_random
-  : Result (core.result.Result mid.p384.PrivateKey error.Error)
-
-/-! P-521's scalar drawn from the system's random source through a
-`dyn RandomSource`, which its protocols' theorems take as an input. -/
-
-opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
-
 
 /-! MD5, which no proof covers. -/
 
@@ -801,45 +724,6 @@ opaque mid.md5.Md5Context.update : mid.md5.Md5Context → Slice Std.U8 → Resul
 opaque mid.md5.Md5Context.finish : mid.md5.Md5Context → Result (Array Std.U8 16#usize)
 
 opaque mid.md5.Md5Context.Insts.CoreCloneClone.clone : mid.md5.Md5Context → Result mid.md5.Md5Context
-
-/-! Agreement key encodings, and loading on the curves no theorem loads a key
-on, whose DER no proof covers. -/
-
-opaque high.agreement.x25519_from_pkcs8
-  : high.agreement.Algorithm → Slice Std.U8 →
-    Result (core.result.Result (mid.x25519.PrivateKey × high.agreement.PublicKey) error.Error)
-
-opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.x25519.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.p256.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p256.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.p384.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p384.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.p521.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p521.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
 /-! Shared slice bignum routines of s2n-bignum, used by curves and RSA. -/
 
@@ -888,33 +772,11 @@ opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.x25519
 opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.ed25519_verify
   : low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma → Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize → Result Bool
 
-/-- `high::ecdsa::der_to_fixed`, DER ECDSA signatures' decoding, which every
-target runs as the same Rust and so translates once, in `Rind.Der`, where
-`Rind.Der.EcdsaSig` proves it. -/
-def high.ecdsa.der_to_fixed : Slice Std.U8 → Slice Std.U8 → Result (Bool × Slice Std.U8) :=
-  rind.der.high.ecdsa.der_to_fixed
-
 /-! DER key containers' decoding, which every target runs as the same Rust
 and so translates once, in `Rind.Der`, where `Rind.Der.Keys` proves it, as
 `der_to_fixed` is. Its types are that translation's of the same Rust:
 an `ObjectId` and a `Decoded` hold the same fields, and its errors are the
-same enums, mapped variant to variant. `C::oid()` clones the curve's OID,
-which `Rind.Der.Oid` evaluates:
-
-```rust
-    fn oid() -> asn1::ObjectId {
-        asn1::oid::id_prime256v1.clone()
-    }
-
-    fn oid() -> asn1::ObjectId {
-        asn1::oid::secp384r1.clone()
-    }
-
-    fn oid() -> asn1::ObjectId {
-        asn1::oid::secp521r1.clone()
-    }
-
-```
+same enums, mapped variant to variant.
 -/
 
 /-- A `high::asn1::Error` of `Rind.Der`'s, as this translation's. -/
@@ -988,36 +850,6 @@ def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.
     core.result.Result high.sec1.Decoded error.Error
   | .Ok d => .Ok ⟨d.private_key, d.public_key⟩
   | .Err e => .Err (errOfDer e)
-
-/-- `sec1::decode`, `Rind.Der`'s. -/
-def high.sec1.decode (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
-    Result (core.result.Result high.sec1.Decoded error.Error) := do
-  let r ← rind.der.high.sec1.decode der (oidToDer curve)
-  ok (decodedOfDer r)
-
-/-- `sec1::decode_pkcs8`, `Rind.Der`'s. -/
-def high.sec1.decode_pkcs8 (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
-    Result (core.result.Result high.sec1.Decoded error.Error) := do
-  let r ← rind.der.high.sec1.decode_pkcs8 der (oidToDer curve)
-  ok (decodedOfDer r)
-
-/-- `P256::oid`, `Rind.Der`'s `id_prime256v1`; its clone is the identity. -/
-def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
-    Result high.asn1.ObjectId := do
-  let o ← rind.der.high.asn1.oid.id_prime256v1
-  ok (oidOfDer o)
-
-/-- `P384::oid`, `Rind.Der`'s `secp384r1`; its clone is the identity. -/
-def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
-    Result high.asn1.ObjectId := do
-  let o ← rind.der.high.asn1.oid.secp384r1
-  ok (oidOfDer o)
-
-/-- `P521::oid`, `Rind.Der`'s `secp521r1`; its clone is the identity. -/
-def high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
-    Result high.asn1.ObjectId := do
-  let o ← rind.der.high.asn1.oid.secp521r1
-  ok (oidOfDer o)
 
 opaque low.x86_64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)

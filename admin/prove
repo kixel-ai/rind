@@ -2543,12 +2543,15 @@ check_quote X86_64/GatherModel items rind/src/low/x86_64/mont_exp.rs 'fn gather_
 funs_external_items() {
     items rind/src/low/x86_64/sha3_keccak8_f1600.rs 'fn set_row('
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
-    items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
-    items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
-    items <(sed -n '/^impl Curve for P521 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items rind/src/low/x86_64/edwards25519_msm_avx2.rs 'const fn v(' 'fn lanes('
 }
 check_quote X86_64/FunsExternal funs_external_items
+nist_funs_external_items() {
+    items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
+    items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
+    items <(sed -n '/^impl Curve for P521 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
+}
+check_quote X86_64/Nist/FunsExternal nist_funs_external_items
 check_quote X86_64/Rsa/AssemblyExternal items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x('
 slhdsa_assembly_external_items() {
     items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
@@ -2885,7 +2888,276 @@ ed25519=(
     --start-from '{impl core::convert::AsRef for crate::high::signature::ed25519::PublicKey}'
     --start-from '{impl core::convert::AsRef for crate::high::signature::ed25519::Signature}'
 )
+# What the assembly targets' own translations add to `hashes`: everything
+# both curve families below reach, which must have one definition here so a
+# translation opening both, `curves`, and the proofs reading both, resolve each
+# name once. That is the SHA-3 sponge, the signature buffer, X-Wing's
+# combiner, `mid::hash_to_curve`'s XMD impls, the hashes' signature impls, the
+# public sums' pass trait, the SEC1 key check, the system random source, the
+# secrecy markers, NAF recoding, and the errors' conversions and ASN.1's
+# `Debug`, which the RSA family reaches too. Each
+# target adds its bignum wrappers the two share.
 assembly=(
+    --start-from crate::high::signature::Buffer::new
+    "${sha3[@]}"
+    --start-from crate::mid::xwing::combiner
+    --start-from crate::mid::xwing::Ciphertext::from_slice
+    --start-from '{impl crate::mid::hash_to_curve::Xmd for crate::mid::sha2::Sha256Context}'
+    --start-from '{impl crate::mid::hash_to_curve::Xmd for crate::mid::sha2::Sha384Context}'
+    --start-from '{impl crate::mid::hash_to_curve::Xmd for crate::mid::sha2::Sha512Context}'
+    --opaque crate::mid::hash_to_curve::expand_message_xmd
+    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha256}'
+    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha384}'
+    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha512}'
+    --start-from crate::mid::SumPass
+    --start-from crate::high::asn1::ObjectId
+    --start-from '{impl core::clone::Clone for crate::mid::sha2::Sha256Context}'
+    --start-from '{impl core::clone::Clone for crate::mid::sha2::Sha384Context}'
+    --start-from '{impl core::clone::Clone for crate::mid::sha2::Sha512Context}'
+    --include crate::low::generic::zeroise::Zeroable
+    --start-from crate::low::generic::zeroise::Zeroable
+    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}'
+    --start-from crate::high::sec1::is_public_key
+    --start-from crate::high::sec1::Decoded
+    --start-from crate::mid::rng::SystemRandom
+    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}'
+    --start-from crate::low::ct::into_secret
+    --start-from crate::low::ct::secret_slice
+    --start-from crate::low::generic::naf::public_naf
+    --start-from '{impl core::convert::From for crate::error::Error}'
+    --start-from '{impl core::fmt::Debug for crate::high::asn1::Error}'
+    # Enums whose `@[discriminant]` instances would take the names the
+    # symmetric family's `AlgorithmId`s and `Mode` take, since neither
+    # translation imports the other.
+    --start-from crate::high::agreement::AlgorithmId
+    --start-from crate::high::vrf::AlgorithmId
+    --start-from crate::high::oprf::Mode
+)
+# X25519, Ed25519, edwards25519, and ristretto255, each assembly target's
+# family of its own (`extract_family`), down to the curves' wrappers each
+# target adds. The public sums' pass loop stays opaque: Aeneas's `Iterator`
+# lacks the adapters it takes generically, and `Rind/SumPasses.lean` models it
+# through `SumPass`.
+curve25519=(
+    --include crate::high::ed25519
+    --include crate::high::signature::ed25519
+    --include crate::mid::ed25519
+    --include crate::mid::edwards25519
+    --include crate::mid::ristretto255
+    --include crate::mid::x25519
+    --include crate::mid::half_size
+    --include crate::mid::util
+    --include crate::low::generic::naf
+    --include crate::low::generic::edwards25519_msm
+    --include crate::mid::rng
+    --start-from crate::mid::edwards25519::Point::public_mul_sum
+    --start-from crate::mid::ristretto255::Element::public_mul_sum
+    --opaque crate::mid::edwards25519::merge_row
+    --start-from crate::mid::edwards25519::Scalar::from_uniform_bytes
+    --start-from crate::mid::ristretto255::Element::mul_base
+    --start-from crate::mid::ristretto255::Element::mul
+    --start-from crate::mid::ristretto255::Element::from_bytes
+    --start-from crate::mid::ristretto255::Element::to_bytes
+    --start-from crate::mid::ristretto255::Element::from_uniform_bytes
+    --start-from crate::mid::edwards25519::Fe::D
+    --start-from crate::mid::edwards25519::Fe::SQRT_M1
+    --start-from crate::mid::ristretto255::SQRT_AD_MINUS_ONE
+    --start-from crate::mid::ristretto255::INVSQRT_A_MINUS_D
+    --start-from crate::mid::ristretto255::ONE_MINUS_D_SQ
+    --start-from crate::mid::ristretto255::D_MINUS_ONE_SQ
+    "${ed25519[@]}"
+    --start-from crate::low::generic::edwards25519_msm::edwards25519_sum
+    --start-from crate::mid::x25519::PrivateKey::from_array
+    --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked
+    --start-from crate::mid::x25519::PublicKey::from_array
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
+    --start-from crate::mid::edwards25519::Point::from_bytes
+    --start-from crate::mid::edwards25519::Point::mul_by_cofactor
+    --start-from crate::mid::edwards25519::Point::neg
+    --start-from crate::mid::edwards25519::Point::public_mul_base_add
+    --start-from crate::mid::edwards25519::Point::to_bytes
+    --start-from crate::mid::edwards25519::Scalar::ONE
+    --start-from crate::mid::edwards25519::Scalar::from_canonical_bytes
+    --start-from crate::mid::edwards25519::Scalar::invert
+    --start-from crate::mid::edwards25519::Scalar::is_zero
+    --start-from crate::mid::edwards25519::Scalar::mul_add
+    --start-from crate::mid::edwards25519::Scalar::neg
+    --start-from crate::mid::edwards25519::Scalar::random
+    --start-from '{impl core::clone::Clone for crate::mid::edwards25519::Point}'
+    --start-from crate::mid::ristretto255::Element::is_identity
+    --start-from crate::mid::ristretto255::Element::public_mul_base_add
+    --start-from '{impl core::clone::Clone for crate::mid::ristretto255::Element}'
+    --start-from crate::mid::x25519::PrivateKey::diffie_hellman
+    --start-from crate::mid::x25519::PrivateKey::from_bytes
+    --start-from crate::mid::x25519::PrivateKey::new_random
+    --start-from crate::mid::x25519::PrivateKey::public_key
+    --start-from crate::mid::x25519::PublicKey::as_bytes
+    --start-from crate::mid::x25519::PublicKey::try_from_slice
+)
+# P-256, P-384, and P-521 with ECDSA, each assembly target's family of its
+# own, down to the curves' wrappers each target adds.
+nist=(
+    --include crate::high::ecdsa
+    --include crate::high::signature::ecdsa
+    --include crate::high::curve
+    --include crate::high::sec1
+    --include crate::mid::p256
+    --include crate::mid::p384
+    --include crate::mid::p521
+    --include crate::mid::hash_to_curve::Curve
+    --include crate::mid::hash_to_curve::MAX_L
+    --include crate::mid::hash_to_curve::hash_to_curve
+    --include crate::mid::hash_to_curve::map_to_curve
+    --include crate::mid::hash_to_curve::sqrt_ratio
+    --include crate::mid::hash_to_curve::sum
+    --include crate::mid::hash_to_curve::affine_or_small_order
+    --include crate::mid::util
+    --include crate::low::generic::naf
+    --include crate::mid::rng
+    --opaque crate::mid::hash_to_curve::expand_message_xmd
+    --start-from crate::mid::p256::PrivateKey::from_bytes
+    --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed
+    --start-from crate::mid::p256::PublicKey::decompress
+    --start-from crate::mid::p384::PublicKey::decompress
+    --start-from crate::mid::p521::PublicKey::decompress
+    --start-from crate::high::sec1::hybrid
+    --start-from crate::high::ecdsa::VerifyingKey::verify
+    --start-from crate::high::ecdsa::VerifyingKey::verify_asn1
+    --opaque crate::high::ecdsa::der_to_fixed
+    --start-from crate::high::ecdsa::SigningKey::new
+    --start-from crate::high::ecdsa::SigningKey::generate
+    --start-from '{impl core::clone::Clone for crate::high::ecdsa::VerifyingKey<_>}'
+    --start-from '{impl core::clone::Clone for crate::mid::p256::VerifyingKey}'
+    --start-from crate::high::ecdsa::SigningKey::from_private_key_and_public_key
+    --start-from crate::high::ecdsa::SigningKey::from_pkcs8_der
+    --start-from crate::high::ecdsa::SigningKey::from_sec1_der
+    --start-from crate::high::ecdsa::SigningKey::public_key_uncompressed
+    --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}'
+    --start-from crate::high::ecdsa::SigningKey::sign
+    --opaque crate::high::hmac_drbg::Rfc6979
+    --opaque 'crate::high::hmac_drbg::_::new'
+    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::Rfc6979<_>}::fill'
+    --start-from crate::high::ecdsa::hash_to_scalar
+    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P256}'
+    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p256::StaticPrivateKey}'
+    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p256::VerifyingKey}'
+    --start-from '{impl crate::high::curve::Scalar for crate::mid::p256::Scalar}'
+    --start-from crate::mid::p256::StaticPrivateKey::from_bytes
+    --start-from '{impl core::clone::Clone for crate::mid::p384::VerifyingKey}'
+    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P384}'
+    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p384::StaticPrivateKey}'
+    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p384::VerifyingKey}'
+    --start-from '{impl crate::high::curve::Scalar for crate::mid::p384::Scalar}'
+    --start-from crate::mid::p384::StaticPrivateKey::from_bytes
+    --start-from '{impl core::clone::Clone for crate::mid::p521::VerifyingKey}'
+    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P521}'
+    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p521::StaticPrivateKey}'
+    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p521::VerifyingKey}'
+    --start-from '{impl crate::high::curve::Scalar for crate::mid::p521::Scalar}'
+    --start-from crate::mid::p521::StaticPrivateKey::from_bytes
+    --opaque 'crate::high::curve::_::generate_random_key'
+    --opaque 'crate::mid::p256::_::generate'
+    --opaque 'crate::mid::p256::_::new_random'
+    --opaque 'crate::mid::p521::_::random'
+    --start-from crate::mid::p256::Point::public_mul_sum
+    --start-from crate::mid::p384::Point::public_mul_sum
+    --start-from crate::mid::p521::Point::public_mul_sum
+    --start-from crate::mid::p256::Scalar::from_bytes_below_n
+    --start-from crate::mid::p256::hash_to_curve::hash_to_curve
+    --start-from crate::mid::p256::hash_to_curve::hash_to_scalar
+    --start-from crate::mid::p384::hash_to_curve::hash_to_curve
+    --start-from crate::mid::p384::hash_to_curve::hash_to_scalar
+    --start-from crate::mid::p521::hash_to_curve::hash_to_curve
+    --start-from crate::mid::p521::hash_to_curve::hash_to_scalar
+    --start-from crate::high::ecdsa::EncodedPoint::copy_from
+    --start-from '{impl core::convert::AsRef for crate::high::signature::ecdsa::Signature}'
+    --opaque crate::high::sec1::decode
+    --opaque crate::high::sec1::decode_pkcs8
+    --opaque crate::high::sec1::encode
+    --opaque crate::high::sec1::encode_pkcs8
+    --opaque 'crate::mid::p384::_::generate'
+    --opaque 'crate::high::curve::_::oid'
+    --opaque 'crate::mid::p384::_::new_random'
+    --opaque 'crate::mid::p521::_::new_random'
+    --start-from crate::mid::p521::PrivateKey::from_draw
+    --start-from crate::mid::p256::JacobianMontPoint::public_sum_pass
+    --start-from crate::mid::p384::JacobianMontPoint::public_sum_pass
+    --start-from crate::mid::p521::JacobianPoint::public_sum_pass
+    --include 'crate::mid::p521::_::BYTES'
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
+    --start-from crate::mid::p256::Point::COMPRESSED_BYTES
+    --start-from crate::mid::p256::Point::from_compressed
+    --start-from crate::mid::p256::Point::mul
+    --start-from crate::mid::p256::Point::mul_base
+    --start-from crate::mid::p256::Point::public_mul_base_add
+    --start-from crate::mid::p256::Point::to_compressed
+    --start-from crate::mid::p256::PrivateKey::diffie_hellman
+    --start-from crate::mid::p256::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p256::Scalar::mul_add
+    --start-from crate::mid::p256::Scalar::neg
+    --start-from crate::mid::p256::Scalar::random
+    --start-from '{impl core::clone::Clone for crate::mid::p256::Point}'
+    --start-from '{impl core::convert::From for crate::mid::p256::Point}'
+    --start-from crate::mid::p384::Point::COMPRESSED_BYTES
+    --start-from crate::mid::p384::Point::from_compressed
+    --start-from crate::mid::p384::Point::mul
+    --start-from crate::mid::p384::Point::mul_base
+    --start-from crate::mid::p384::Point::public_mul_base_add
+    --start-from crate::mid::p384::Point::to_compressed
+    --start-from crate::mid::p384::PrivateKey::diffie_hellman
+    --start-from crate::mid::p384::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p384::Scalar::mul_add
+    --start-from crate::mid::p384::Scalar::neg
+    --start-from crate::mid::p384::Scalar::from_bytes_below_n
+    --start-from crate::mid::p384::Scalar::random
+    --start-from '{impl core::clone::Clone for crate::mid::p384::Point}'
+    --start-from '{impl core::convert::From for crate::mid::p384::Point}'
+    --start-from crate::mid::p521::Point::COMPRESSED_BYTES
+    --start-from crate::mid::p521::Point::from_compressed
+    --start-from crate::mid::p521::Point::mul
+    --start-from crate::mid::p521::Point::mul_base
+    --start-from crate::mid::p521::Point::public_mul_base_add
+    --start-from crate::mid::p521::Point::to_compressed
+    --start-from crate::mid::p521::PrivateKey::diffie_hellman
+    --start-from crate::mid::p521::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p521::Scalar::mul_add
+    --start-from crate::mid::p521::Scalar::neg
+    --start-from crate::mid::p521::Scalar::from_bytes_below_n
+    --start-from '{impl core::clone::Clone for crate::mid::p521::Point}'
+    --start-from '{impl core::convert::From for crate::mid::p521::Point}'
+)
+# The protocols generic over several curves, a family above both
+# `curve25519` and `nist` on each assembly target: key agreement, OPRF and
+# VOPRF, FROST, and ECVRF. They reach the curves through the two families'
+# translations, whose namespaces `family_lean` opens in this one's, so each
+# name a sibling defines resolves there, and ECVRF's P-256 nonce runs
+# `hmac_drbg`'s state here. The standard library's sort stays opaque;
+# `Rind/FrostSort.lean` models it.
+curves=(
+    --include crate::high::vrf
+    --include crate::high::oprf
+    --include crate::high::frost
+    --include crate::high::agreement
+    --include crate::mid::rng
+    --include crate::high::sec1::Decoded
+    --include crate::mid::x25519::SharedSecret
+    --include crate::mid::p256::SharedSecret
+    --include crate::mid::p384::SharedSecret
+    --include crate::mid::p521::SharedSecret
+    # Constants the siblings translate as values, which this translation
+    # would otherwise read as opaque computations; `family_lean` drops the
+    # copies, and edwards25519's scalar type, which its `ONE` builds. An
+    # inherent impl's items match only through `_`.
+    --include 'crate::mid::p256::_::BYTES'
+    --include 'crate::mid::p384::_::BYTES'
+    --include 'crate::mid::p521::_::BYTES'
+    --include crate::mid::edwards25519::Scalar
+    --include 'crate::mid::edwards25519::_::ONE'
+    --include 'crate::mid::sha2::_::OUTPUT_SZ'
     # The ECVRF suites share the proof framing and use distinct scalar decoders.
     --start-from crate::high::vrf::split_proof
     --start-from crate::high::vrf::edwards25519_challenge
@@ -2916,9 +3188,6 @@ assembly=(
     --start-from crate::high::oprf::voprf::Blind::new
     --start-from crate::high::oprf::voprf::Blind::finalize
     --start-from crate::high::oprf::voprf::Blind::finalize_batch
-    --opaque 'crate::mid::p521::_::random'
-    # FROST in every suite, from the dealer, keys, nonces, and packages. The
-    # standard library's sort stays opaque; `Rind/FrostSort.lean` models it.
     --start-from crate::high::frost::deal
     --start-from crate::high::frost::Identifier::new
     --start-from crate::high::frost::PublicKey::new
@@ -2933,37 +3202,8 @@ assembly=(
     --start-from crate::high::frost::SigningPackage::verify_share
     --start-from crate::high::frost::SignatureShare::new
     --opaque crate::high::frost::sorted
-    # Aeneas's `Iterator` lacks the adapters the public sums' pass loop takes
-    # generically; `Rind/SumPasses.lean` models it through `SumPass`.
-    --opaque crate::mid::sum_passes
-    --start-from crate::mid::p256::Point::public_mul_sum
-    --start-from crate::mid::p384::Point::public_mul_sum
-    --start-from crate::mid::p521::Point::public_mul_sum
-    --start-from crate::mid::edwards25519::Point::public_mul_sum
-    --start-from crate::mid::ristretto255::Element::public_mul_sum
-    --start-from crate::mid::p256::Scalar::from_bytes_below_n
-    --start-from crate::mid::p256::hash_to_curve::hash_to_curve
-    --start-from crate::mid::p256::hash_to_curve::hash_to_scalar
-    --start-from crate::mid::p384::hash_to_curve::hash_to_curve
-    --start-from crate::mid::p384::hash_to_curve::hash_to_scalar
-    --start-from crate::mid::p521::hash_to_curve::hash_to_curve
-    --start-from crate::mid::p521::hash_to_curve::hash_to_scalar
-    --opaque crate::mid::edwards25519::merge_row
-    --opaque crate::mid::hash_to_curve::expand_message_xmd
-    --start-from crate::mid::edwards25519::Scalar::from_uniform_bytes
     --start-from '{impl crate::high::oprf::Group for crate::high::oprf::Ristretto255}::hash_to_group'
     --start-from '{impl crate::high::oprf::Group for crate::high::oprf::Ristretto255}::hash_to_scalar'
-    --start-from crate::mid::ristretto255::Element::mul_base
-    --start-from crate::mid::ristretto255::Element::mul
-    --start-from crate::mid::ristretto255::Element::from_bytes
-    --start-from crate::mid::ristretto255::Element::to_bytes
-    --start-from crate::mid::ristretto255::Element::from_uniform_bytes
-    --start-from crate::mid::edwards25519::Fe::D
-    --start-from crate::mid::edwards25519::Fe::SQRT_M1
-    --start-from crate::mid::ristretto255::SQRT_AD_MINUS_ONE
-    --start-from crate::mid::ristretto255::INVSQRT_A_MINUS_D
-    --start-from crate::mid::ristretto255::ONE_MINUS_D_SQ
-    --start-from crate::mid::ristretto255::D_MINUS_ONE_SQ
     --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}'
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}'
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P384}'
@@ -2972,36 +3212,16 @@ assembly=(
     --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}'
     --start-from crate::high::agreement::PrivateKey
     --start-from crate::high::agreement::AlgorithmId
-    "${ed25519[@]}"
-    --start-from crate::high::signature::Buffer::new
-    --start-from crate::high::ecdsa::EncodedPoint::copy_from
-    --start-from '{impl core::convert::AsRef for crate::high::signature::ecdsa::Signature}'
-    "${sha3[@]}"
     --opaque crate::high::agreement::Algorithm
     --opaque crate::high::agreement::Ops
     --opaque crate::high::agreement::x25519_from_pkcs8
     --opaque crate::high::agreement::x25519_to_pkcs8
-    --opaque crate::high::sec1::decode
-    --opaque crate::high::sec1::decode_pkcs8
-    --opaque crate::high::sec1::encode
-    --opaque crate::high::sec1::encode_pkcs8
     --opaque 'crate::high::agreement::_::encode_pkcs8'
     --opaque 'crate::high::agreement::_::encode_scalar'
-    --opaque 'crate::mid::p384::_::generate'
-    --opaque 'crate::high::curve::_::oid'
-    --opaque 'crate::mid::p384::_::new_random'
-    --opaque 'crate::mid::p521::_::new_random'
-    --start-from crate::mid::p521::PrivateKey::from_draw
-    --start-from crate::low::generic::edwards25519_msm::edwards25519_sum
-    --start-from crate::mid::p256::JacobianMontPoint::public_sum_pass
-    --start-from crate::mid::p384::JacobianMontPoint::public_sum_pass
-    --start-from crate::mid::p521::JacobianPoint::public_sum_pass
-    --include 'crate::mid::p521::_::BYTES'
-    --start-from crate::mid::xwing::combiner
-    --start-from crate::mid::xwing::Ciphertext::from_slice
-    --start-from crate::mid::x25519::PrivateKey::from_array
-    --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked
-    --start-from crate::mid::x25519::PublicKey::from_array
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
+    --include crate::high::hmac_drbg
 )
 # ML-KEM, each target's family of its own: see `extract_family`.
 mlkem=(
@@ -3209,9 +3429,10 @@ aeneas_lean() {
     # default recursion depth of 2048.
     local name=$1 subdir=$2 namespace=$3 recdepth=8192
     # Lean's code generator needs well over 8192 for P-384's 3840-word comb,
-    # which only these two hold: below that the translation still builds, with
-    # the comb and its callers silently noncomputable, and `OprfP384` fails.
-    case $name in x86_64 | aarch64) recdepth=32768 ;; esac
+    # which only the NIST families hold: below that the translation still
+    # builds, with the comb and its callers silently noncomputable, and
+    # `OprfP384` fails.
+    case $name in x86_64-nist | aarch64-nist) recdepth=32768 ;; esac
     aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" -backend lean -split-files -abort-on-error -filter-trait-methods \
         -no-progress-bar -max-recdepth "$recdepth" -subdir "$subdir" -namespace "$namespace"
 }
@@ -3249,16 +3470,20 @@ extract_family() {
 # definition from the namespace above its own, and Lean checks each use
 # there. Shared declarations must match after stripping their doc comments
 # and the explicit slice inequality default proved in `MlKem/FunsExternal`.
+# Each further argument names a sibling family this one is translated above:
+# its declarations are dropped the same way, and its namespace is opened
+# below this family's, so a name the family leaves to it resolves there.
 family_lean() {
     local dir=$1 family=$2 lean file
+    shift 2
     translates "$dir.$family" || return 0
     lean=$out/lean-${dir,,}-${family,,}/Rind/$dir/$family
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed -i 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/Types.lean"
-    python3 - "$lean" "proofs/Rind/$dir" <<'EOF'
+    python3 - "$lean" "proofs/Rind/$dir" "${dir,,}" "$family" "$@" <<'EOF'
 import re, sys
-family, target = sys.argv[1:]
+family, target, arch, name, *siblings = sys.argv[1:]
 # Attributes may wrap or share the keyword's line, and the name may start
 # the next line; a quoted attribute argument may hold `]`, and an unquoted one
 # one level of brackets, as `@[discriminant isize [1]]` does.
@@ -3284,6 +3509,8 @@ def parse_fields(body, sep):
             return None
     return fields
 
+slice_ne = 'core.cmp.PartialEq.ne.trait_default (Slice.Insts.CoreCmpPartialEqSlice cmpPartialEqInst)'
+
 def trait_subset(fam_block, tgt_block):
     # Under `-filter-trait-methods`, Aeneas drops trait methods a family does
     # not reach from its copy of a shared trait structure and its impls. Check
@@ -3304,24 +3531,35 @@ def trait_subset(fam_block, tgt_block):
         if fh != th or not fb or not tb:
             return False
         ff, tf = parse_fields(fb, ' :='), parse_fields(tb, ' :=')
-        return ff is not None and tf is not None and all(tf.get(k) == v for k, v in ff.items())
+        # A family that leaves an impl's associated constant opaque reads it
+        # as a computation where the target's translation has its value. See
+        # UPSTREAM.md, "Aeneas emits slice inequality only when reached", for
+        # the default `ne` a family may spell out.
+        return ff is not None and tf is not None and all(
+            tf.get(k) in (v, f'ok {v}') or (k, k in tf, v) == ('ne', False, slice_ne) for k, v in ff.items())
     return False
 
 def declared(block):
     m = decl.match(without_doc(block))
     return m and m.group(1)
+namespace = f'namespace rind.{arch}.{name.lower()}'
+opens = ' '.join(f'rind.{arch}.{sibling.lower()}' for sibling in siblings)
 for file in ('Types', 'Funs'):
     known = {}
-    for block in open(f'{target}/{file}.lean').read().split('\n\n'):
-        if name := declared(block):
-            known[name] = block
+    for source in [f'{target}/{file}.lean'] + [f'{target}/{sibling}/{file}.lean' for sibling in siblings]:
+        for block in open(source).read().split('\n\n'):
+            if decl_name := declared(block):
+                known[decl_name] = (source, block)
     kept = []
     for block in open(f'{family}/{file}.lean').read().split('\n\n'):
-        name = declared(block)
-        if name in known:
-            if without_doc(block) != without_doc(known[name]) and not trait_subset(block, known[name]):
-                sys.exit(f'admin/prove: {family}/{file}.lean translates {name} otherwise than {target}/{file}.lean')
+        decl_name = declared(block)
+        if decl_name in known:
+            source, other = known[decl_name]
+            if without_doc(block) != without_doc(other) and not trait_subset(block, other):
+                sys.exit(f'admin/prove: {family}/{file}.lean translates {decl_name} otherwise than {source}')
             continue
+        if opens and block.split('\n', 1)[0] == namespace:
+            block = block.replace(namespace, f'{namespace}\nopen {opens}', 1)
         kept.append(block)
     open(f'{family}/{file}.lean', 'w').write('\n\n'.join(kept))
 EOF
@@ -3795,7 +4033,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric Der Argon2 Armv7 Portable Portable.Rsa Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Armv7 Portable Portable.Rsa Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -3868,6 +4106,9 @@ translating extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::maj
 
 translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
+    --start-from crate::low::x86_64::bignum_modinv::bignum_modinv \
+    --start-from crate::low::x86_64::bignum_modsub::bignum_modsub \
+    --start-from crate::low::x86_64::bignum_mux::bignum_mux \
     --start-from crate::mid::sha3::shake128_keygen_row_noise \
     --start-from crate::mid::sha3::shake128_keygen_row_hash \
     --include crate::low::x86_64::sha512::sha512_compress_blocks \
@@ -3875,102 +4116,6 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --include crate::low::x86_64::sha256::Padded \
     --include crate::low::x86_64::sha256::padded \
     --include crate::low::x86_64::sha256::ended \
-    --start-from crate::mid::p256::PrivateKey::from_bytes \
-    --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed \
-    --start-from crate::mid::p256::PublicKey::decompress \
-    --start-from crate::mid::p384::PublicKey::decompress \
-    --start-from crate::mid::p521::PublicKey::decompress \
-    --start-from crate::high::sec1::hybrid \
-    --start-from crate::high::ecdsa::VerifyingKey::verify \
-    --start-from crate::high::ecdsa::VerifyingKey::verify_asn1 \
-    --opaque crate::high::ecdsa::der_to_fixed \
-    --start-from crate::high::ecdsa::SigningKey::new \
-    --start-from crate::high::ecdsa::SigningKey::generate \
-    --start-from '{impl core::clone::Clone for crate::high::ecdsa::VerifyingKey<_>}' \
-    --start-from '{impl core::clone::Clone for crate::mid::p256::VerifyingKey}' \
-    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha256}' \
-    --start-from crate::high::ecdsa::SigningKey::from_private_key_and_public_key \
-    --start-from crate::high::ecdsa::SigningKey::from_pkcs8_der \
-    --start-from crate::high::ecdsa::SigningKey::from_sec1_der \
-    --start-from crate::high::ecdsa::SigningKey::public_key_uncompressed \
-    --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}' \
-    --start-from crate::high::ecdsa::SigningKey::sign \
-    --opaque crate::high::hmac_drbg::Rfc6979 \
-    --opaque 'crate::high::hmac_drbg::_::new' \
-    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::Rfc6979<_>}::fill' \
-    --start-from crate::high::ecdsa::hash_to_scalar \
-    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P256}' \
-    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p256::StaticPrivateKey}' \
-    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p256::VerifyingKey}' \
-    --start-from '{impl crate::high::curve::Scalar for crate::mid::p256::Scalar}' \
-    --start-from crate::mid::p256::StaticPrivateKey::from_bytes \
-    --start-from '{impl core::clone::Clone for crate::mid::p384::VerifyingKey}' \
-    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha384}' \
-    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P384}' \
-    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p384::StaticPrivateKey}' \
-    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p384::VerifyingKey}' \
-    --start-from '{impl crate::high::curve::Scalar for crate::mid::p384::Scalar}' \
-    --start-from crate::mid::p384::StaticPrivateKey::from_bytes \
-    --start-from '{impl core::clone::Clone for crate::mid::p521::VerifyingKey}' \
-    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha512}' \
-    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P521}' \
-    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p521::StaticPrivateKey}' \
-    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p521::VerifyingKey}' \
-    --start-from '{impl crate::high::curve::Scalar for crate::mid::p521::Scalar}' \
-    --start-from crate::mid::p521::StaticPrivateKey::from_bytes \
-    --opaque 'crate::high::curve::_::generate_random_key' \
-    --opaque 'crate::mid::p256::_::generate' \
-    --opaque 'crate::mid::p256::_::new_random' \
-    --include crate::low::x86_64::adx_mux::p256_montjadd \
-    --include crate::low::x86_64::adx_mux::p256_montjdouble \
-    --include crate::low::x86_64::adx_mux::p256_montjmixadd \
-    --include crate::low::x86_64::adx_mux::bignum_demont_p256 \
-    --include crate::low::x86_64::adx_mux::bignum_montmul_p256 \
-    --include crate::low::x86_64::adx_mux::bignum_montsqr_p256 \
-    --include crate::low::x86_64::adx_mux::bignum_tomont_p256 \
-    --include crate::low::x86_64::adx_mux::p256_scalarmul \
-    --include crate::low::x86_64::adx_mux::bignum_demont_p384 \
-    --include crate::low::x86_64::adx_mux::bignum_montmul_p384 \
-    --include crate::low::x86_64::adx_mux::bignum_montsqr_p384 \
-    --include crate::low::x86_64::adx_mux::bignum_tomont_p384 \
-    --include crate::low::x86_64::adx_mux::p384_montjadd \
-    --include crate::low::x86_64::adx_mux::p521_jdouble \
-    --include crate::low::x86_64::adx_mux::p521_jmixadd \
-    --include crate::low::x86_64::adx_mux::bignum_mul_p521 \
-    --include crate::low::x86_64::adx_mux::bignum_sqr_p521 \
-    --include crate::low::x86_64::adx_mux::p384_montjdouble \
-    --include crate::low::x86_64::adx_mux::p384_montjmixadd \
-    --include crate::low::x86_64::adx_mux::p384_montjscalarmul \
-    --include crate::low::x86_64::adx_mux::p521_jscalarmul \
-    --opaque crate::low::x86_64::p384_vg \
-    --include crate::low::x86_64::adx_mux::curve25519_x25519 \
-    --include crate::low::x86_64::adx_mux::curve25519_x25519base \
-    --include 'crate::low::x86_64::curve25519_ifma::_::clone' \
-    --include 'crate::low::x86_64::curve25519_avx_ifma::_::clone' \
-    --include crate::low::x86_64::adx_mux::edwards25519_decode \
-    --include crate::low::x86_64::adx_mux::edwards25519_scalarmulbase \
-    --include crate::low::x86_64::adx_mux::bignum_madd_n25519 \
-    --include crate::low::x86_64::adx_mux::bignum_sqr_p25519 \
-    --include crate::low::x86_64::adx_mux::bignum_invsqrt_p25519 \
-    --include crate::low::x86_64::adx_mux::bignum_mod_n521 \
-    --include crate::low::x86_64::adx_mux::bignum_mul_p521 \
-    --include crate::low::x86_64::adx_mux::bignum_sqr_p521 \
-    --include crate::low::x86_64::adx_mux::p521_jadd \
-    --include crate::low::x86_64::adx_mux::p521_jdouble \
-    --include crate::low::x86_64::adx_mux::bignum_mul_p25519 \
-    --include crate::low::x86_64::adx_mux::edwards25519_msm \
-    --include crate::low::x86_64::adx_mux::edwards25519_mul_avx2 \
-    --include crate::low::x86_64::adx_mux::edwards25519_mul \
-    --include crate::low::x86_64::edwards25519_msm_avx2 \
-    --opaque crate::low::x86_64::edwards25519_msm_avx2::v \
-    --opaque crate::low::x86_64::edwards25519_msm_avx2::lanes \
-    --opaque crate::low::x86_64::edwards25519_msm_avx2::edwards25519_mul \
-    --opaque crate::low::x86_64::edwards25519_msm_avx2::mul \
-    --opaque crate::low::x86_64::edwards25519_msm_avx2::select \
-    --include crate::low::x86_64::adx_mux::edwards25519_epadd \
-    --include crate::low::x86_64::adx_mux::edwards25519_epdouble \
-    --include crate::low::x86_64::adx_mux::edwards25519_pdouble \
-    --include crate::low::generic::edwards25519_msm \
     --include crate::low::x86_64::sha1_mux \
     --opaque crate::low::x86_64::sha1_mux::path \
     --opaque crate::low::x86_64::sha1_mux::sha1_compress_blocks \
@@ -3984,58 +4129,13 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --opaque crate::low::x86_64::sha3_keccak8_f1600::set_row \
     --include crate::low::generic::keccak8
 translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_checking[@]}" \
+    --start-from crate::low::aarch64::bignum_modinv::bignum_modinv \
+    --start-from crate::low::aarch64::bignum_modsub::bignum_modsub \
+    --start-from crate::low::aarch64::bignum_mux::bignum_mux \
     --include crate::low::aarch64::sha512 \
     --opaque crate::low::aarch64::sha512::compress_hw \
     --opaque crate::low::aarch64::sha512::aligned::compress_aligned \
     --opaque crate::low::aarch64::sha512::aligned::is_aligned \
-    --include crate::low::generic::edwards25519_msm \
-    --start-from crate::mid::p256::PrivateKey::from_bytes \
-    --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed \
-    --start-from crate::mid::p256::PublicKey::decompress \
-    --start-from crate::mid::p384::PublicKey::decompress \
-    --start-from crate::mid::p521::PublicKey::decompress \
-    --start-from crate::high::sec1::hybrid \
-    --start-from crate::high::ecdsa::VerifyingKey::verify \
-    --start-from crate::high::ecdsa::VerifyingKey::verify_asn1 \
-    --opaque crate::high::ecdsa::der_to_fixed \
-    --start-from crate::high::ecdsa::SigningKey::new \
-    --start-from crate::high::ecdsa::SigningKey::generate \
-    --start-from '{impl core::clone::Clone for crate::high::ecdsa::VerifyingKey<_>}' \
-    --start-from '{impl core::clone::Clone for crate::mid::p256::VerifyingKey}' \
-    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha256}' \
-    --start-from crate::high::ecdsa::SigningKey::from_private_key_and_public_key \
-    --start-from crate::high::ecdsa::SigningKey::from_pkcs8_der \
-    --start-from crate::high::ecdsa::SigningKey::from_sec1_der \
-    --start-from crate::high::ecdsa::SigningKey::public_key_uncompressed \
-    --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}' \
-    --start-from crate::high::ecdsa::SigningKey::sign \
-    --opaque crate::high::hmac_drbg::Rfc6979 \
-    --opaque 'crate::high::hmac_drbg::_::new' \
-    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::Rfc6979<_>}::fill' \
-    --start-from crate::high::ecdsa::hash_to_scalar \
-    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P256}' \
-    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p256::StaticPrivateKey}' \
-    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p256::VerifyingKey}' \
-    --start-from '{impl crate::high::curve::Scalar for crate::mid::p256::Scalar}' \
-    --start-from crate::mid::p256::StaticPrivateKey::from_bytes \
-    --start-from '{impl core::clone::Clone for crate::mid::p384::VerifyingKey}' \
-    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha384}' \
-    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P384}' \
-    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p384::StaticPrivateKey}' \
-    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p384::VerifyingKey}' \
-    --start-from '{impl crate::high::curve::Scalar for crate::mid::p384::Scalar}' \
-    --start-from crate::mid::p384::StaticPrivateKey::from_bytes \
-    --start-from '{impl core::clone::Clone for crate::mid::p521::VerifyingKey}' \
-    --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha512}' \
-    --start-from '{impl crate::high::curve::Curve for crate::high::curve::P521}' \
-    --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p521::StaticPrivateKey}' \
-    --start-from '{impl crate::high::curve::PublicKey for crate::mid::p521::VerifyingKey}' \
-    --start-from '{impl crate::high::curve::Scalar for crate::mid::p521::Scalar}' \
-    --start-from crate::mid::p521::StaticPrivateKey::from_bytes \
-    --opaque 'crate::high::curve::_::generate_random_key' \
-    --opaque 'crate::mid::p256::_::generate' \
-    --opaque 'crate::mid::p256::_::new_random' \
-    --opaque crate::low::aarch64::p384_vg \
     --include crate::low::aarch64::sha1::sha1_compress_padded \
     --include crate::low::aarch64::sha3_keccak_f1600_mux \
     --include crate::low::aarch64::sha3_keccak4_f1600_mux \
@@ -4244,6 +4344,60 @@ translating extract_family aarch64 Aarch64 Symmetric "${symmetric[@]}" \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
 
+translating extract_family x86_64 X86_64 Curve25519 "${curve25519[@]}" "${x86_64_checking[@]}" \
+    --include crate::low::x86_64::adx_mux::curve25519_x25519 \
+    --include crate::low::x86_64::adx_mux::curve25519_x25519base \
+    --include 'crate::low::x86_64::curve25519_ifma::_::clone' \
+    --include 'crate::low::x86_64::curve25519_avx_ifma::_::clone' \
+    --include crate::low::x86_64::adx_mux::edwards25519_decode \
+    --include crate::low::x86_64::adx_mux::edwards25519_scalarmulbase \
+    --include crate::low::x86_64::adx_mux::bignum_madd_n25519 \
+    --include crate::low::x86_64::adx_mux::bignum_sqr_p25519 \
+    --include crate::low::x86_64::adx_mux::bignum_invsqrt_p25519 \
+    --include crate::low::x86_64::adx_mux::bignum_mul_p25519 \
+    --include crate::low::x86_64::adx_mux::edwards25519_msm \
+    --include crate::low::x86_64::adx_mux::edwards25519_mul_avx2 \
+    --include crate::low::x86_64::adx_mux::edwards25519_mul \
+    --include crate::low::x86_64::edwards25519_msm_avx2 \
+    --opaque crate::low::x86_64::edwards25519_msm_avx2::v \
+    --opaque crate::low::x86_64::edwards25519_msm_avx2::lanes \
+    --opaque crate::low::x86_64::edwards25519_msm_avx2::edwards25519_mul \
+    --opaque crate::low::x86_64::edwards25519_msm_avx2::mul \
+    --opaque crate::low::x86_64::edwards25519_msm_avx2::select \
+    --include crate::low::x86_64::adx_mux::edwards25519_epadd \
+    --include crate::low::x86_64::adx_mux::edwards25519_epdouble \
+    --include crate::low::x86_64::adx_mux::edwards25519_pdouble
+translating extract_family aarch64 Aarch64 Curve25519 "${curve25519[@]}" "${aarch64_checking[@]}"
+translating extract_family x86_64 X86_64 Nist "${nist[@]}" "${x86_64_checking[@]}" \
+    --include crate::low::x86_64::adx_mux::p256_montjadd \
+    --include crate::low::x86_64::adx_mux::p256_montjdouble \
+    --include crate::low::x86_64::adx_mux::p256_montjmixadd \
+    --include crate::low::x86_64::adx_mux::bignum_demont_p256 \
+    --include crate::low::x86_64::adx_mux::bignum_montmul_p256 \
+    --include crate::low::x86_64::adx_mux::bignum_montsqr_p256 \
+    --include crate::low::x86_64::adx_mux::bignum_tomont_p256 \
+    --include crate::low::x86_64::adx_mux::p256_scalarmul \
+    --include crate::low::x86_64::adx_mux::bignum_demont_p384 \
+    --include crate::low::x86_64::adx_mux::bignum_montmul_p384 \
+    --include crate::low::x86_64::adx_mux::bignum_montsqr_p384 \
+    --include crate::low::x86_64::adx_mux::bignum_tomont_p384 \
+    --include crate::low::x86_64::adx_mux::p384_montjadd \
+    --include crate::low::x86_64::adx_mux::p521_jdouble \
+    --include crate::low::x86_64::adx_mux::p521_jmixadd \
+    --include crate::low::x86_64::adx_mux::bignum_mul_p521 \
+    --include crate::low::x86_64::adx_mux::bignum_sqr_p521 \
+    --include crate::low::x86_64::adx_mux::p384_montjdouble \
+    --include crate::low::x86_64::adx_mux::p384_montjmixadd \
+    --include crate::low::x86_64::adx_mux::p384_montjscalarmul \
+    --include crate::low::x86_64::adx_mux::p521_jscalarmul \
+    --opaque crate::low::x86_64::p384_vg \
+    --include crate::low::x86_64::adx_mux::bignum_mod_n521 \
+    --include crate::low::x86_64::adx_mux::p521_jadd
+translating extract_family aarch64 Aarch64 Nist "${nist[@]}" "${aarch64_checking[@]}" \
+    --opaque crate::low::aarch64::p384_vg
+translating extract_family x86_64 X86_64 Curves "${curves[@]}"
+translating extract_family aarch64 Aarch64 Curves "${curves[@]}"
+
 translating extract_der
 translating extract_argon2
 # The AEAD key's conversion from HKDF's output, which the portable backend,
@@ -4323,6 +4477,12 @@ family_lean X86_64 Rsa
 family_lean Portable Rsa
 family_lean X86_64 Symmetric
 family_lean Aarch64 Symmetric
+family_lean X86_64 Curve25519
+family_lean Aarch64 Curve25519
+family_lean X86_64 Nist
+family_lean Aarch64 Nist
+family_lean X86_64 Curves Curve25519 Nist
+family_lean Aarch64 Curves Curve25519 Nist
 
 mkdir -p proofs/Rind/Aarch64/Kdf proofs/Rind/Aarch64/MlKem proofs/Rind/Aarch64/MlDsa proofs/Rind/Aarch64/SlhDsa
 # P-256's generator multiplication and its table differ per target, so each
@@ -4385,7 +4545,8 @@ for file in Dispatch AesQuicDispatch QuicDispatch P256Dispatch P256Agree P384Dis
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
+    P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # AArch64 derives the assembly contracts from its own theorems and shares
@@ -4550,12 +4711,15 @@ done
 # x86_64's are over s2n-bignum's: the CPU check that picks the routine is
 # NEON's. SHA-512's context is over `Rind/Armv7/Sha512Entry.lean`'s
 # block-function contract, as the portable backend's is. armv7's compares are
-# its own `CtEqual.lean`, over its generated axioms.
+# its own `CtEqual.lean`, over its generated axioms. armv7 translates no
+# family, so the copies read the target's translation alone.
 for file in QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s/Rind\.Armv7\.Symmetric\./Rind.Armv7./g
+        s/Rind\.Armv7\.\(Curve25519\|Nist\|Curves\)\.Funs$/Rind.Armv7.Funs/
         /^open rind\.armv7\.symmetric/d
+        /^open /s/ rind\.armv7\.\(curve25519\|nist\|curves\)\>//g
         s/rind\.armv7\.symmetric/rind.armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
