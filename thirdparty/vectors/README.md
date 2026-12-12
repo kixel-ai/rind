@@ -13,7 +13,8 @@ and Wycheproof's `LICENSE` (Apache 2.0 for Wycheproof); CAVP's `README.md`,
 which names NIST's sources, whose sample files are U.S. government works;
 CCTV's `ed25519/LICENSE` for its Ed25519 vectors, and `ML-KEM/README.md`,
 which puts its ML-KEM vectors under CC0 1.0. CCTV's `RFC6979/README.md` holds
-one P-256 vector, in RFC 6979's format, whose first candidate is rejected.
+one P-256 vector, in RFC 6979's format, whose first candidate is rejected;
+it states no license.
 To update, bump a revision in `admin/sync-vectors` and rerun it.
 
 The tests read the aws-lc and BoringSSL files through

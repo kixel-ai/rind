@@ -3,7 +3,8 @@
 //! `spec-server` answers, on its algorithm's published vectors from
 //! `thirdparty/vectors/` and, for ML-DSA, SLH-DSA, and X25519, `thirdparty/acvp/`, and
 //! on random inputs from a fixed seed compared with rind's output, and fails
-//! on any disagreement. `admin/prove spec-tests` runs it.
+//! on any disagreement. RFC 6979's nonces, which rind computes only hedged,
+//! are compared with RustCrypto's `rfc6979` instead. `admin/prove spec-tests` runs it.
 //!
 //! Usage: `spec-tests <spec-server> <vectors dir> <seed> <random cases per test> [full]`
 //!
@@ -27,9 +28,7 @@
 //! offers no seeded API for and draws from its own generator: RSA and ML-KEM
 //! keys, rind's ML-KEM and X-Wing encapsulations, rind's ML-DSA signatures, ECDSA
 //! nonces, RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
-//! signatures. RFC 6979's nonces, which rind computes only hedged, are
-//! compared with RustCrypto's `rfc6979` instead. A failure prints its
-//! request, cut short past 400 characters.
+//! signatures. A failure prints its request, cut short past 400 characters.
 //! Without `full`, a vector
 //! file of more than `SAMPLE` cases runs every k-th, and the slowest specs
 //! run a sample of their own, as `cases` says of each; with it, every vector

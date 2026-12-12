@@ -353,9 +353,11 @@ def answer (args : List String) : Except String String := do
   | ["rfc6979", c, h, x, m] =>
     let C ← curveOf c
     let (H, B, len) ← hashOf h
+    let x := beNum (← unhex x)
+    if ¬(0 < x ∧ x < C.n) then return "badkey"
     -- A candidate outside [1, q) has odds of at most 2^-32 on these curves,
     -- so 8 tries find the nonce of any input the driver draws.
-    match rfc6979Nonce (hmac H B) len C.n (beNum (← unhex x)) (H (← unhex m)) 8 with
+    match rfc6979Nonce (hmac H B) len C.n x (H (← unhex m)) 8 with
     | some k => return hex (beBytesOf C.len k)
     | none => return "none"
   | ["ecdsa-verify", c, qx, qy, m, r, s] =>
