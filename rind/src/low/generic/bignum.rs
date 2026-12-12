@@ -10,6 +10,8 @@
 //! values wraps, though the bounds rule out overflow, since a debug build's
 //! overflow check would branch on them.
 
+use crate::low::ct::opaque;
+
 /// The widest value any of these takes: an 8192-bit modulus.
 pub(super) const MAX_WORDS: usize = 128;
 
@@ -21,12 +23,9 @@ pub(super) const MAX_WORDS: usize = 128;
 pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
     let mut carry = 0;
     for (i, z) in z.iter_mut().enumerate() {
-        let (sum, c1) = word(x, i).overflowing_add(word(y, i));
-        let (sum, c2) = sum.overflowing_add(carry);
-        *z = sum;
-        carry = u64::from(c1 | c2);
+        (*z, carry) = add_carry(word(x, i), word(y, i), carry);
     }
-    carry
+    opaque(carry)
 }
 
 /// Return size of bignum in bits
@@ -53,59 +52,15 @@ pub(crate) fn bignum_bitsize(x: &[u64]) -> usize {
     bits as usize
 }
 
-/// How many bits `x` takes, `64 - x.leading_zeros()`, and zero for zero.
-///
-/// Not `leading_zeros` itself: a core without a count-leading-zeros
-/// instruction, such as ARMv6-M, calls the compiler's `__clzsi2` for it,
-/// which branches on its operand. So a binary search over halves of the
-/// word, each step a select by mask.
-pub(super) fn word_bits(x: u64) -> u64 {
-    let mut x = x;
-    let mut bits = 0;
-    let high = nonzero(x >> 32);
-    bits |= mask(high) & 32;
-    x = select(high, x >> 32, x);
-    let high = nonzero(x >> 16);
-    bits |= mask(high) & 16;
-    x = select(high, x >> 16, x);
-    let high = nonzero(x >> 8);
-    bits |= mask(high) & 8;
-    x = select(high, x >> 8, x);
-    let high = nonzero(x >> 4);
-    bits |= mask(high) & 4;
-    x = select(high, x >> 4, x);
-    let high = nonzero(x >> 2);
-    bits |= mask(high) & 2;
-    x = select(high, x >> 2, x);
-    let high = nonzero(x >> 1);
-    bits |= mask(high) & 1;
-    x = select(high, x >> 1, x);
-    // What is left of x is its top bit, zero only when x was zero: the one
-    // bit the steps above have not counted. Added, not ored: the last step
-    // may have set bit 0 of `bits`.
-    bits.wrapping_add(x)
-}
-
-/// How many zeros end `x`, `x.trailing_zeros()`, and 64 for zero.
-///
-/// The bits below `x`'s lowest one are those set in both `!x` and `x - 1`,
-/// so their length is the count, without the compiler's `__ctzsi2`, which
-/// branches on its operand as `__clzsi2` does.
-pub(super) fn word_trailing_zeros(x: u64) -> u64 {
-    word_bits(!x & x.wrapping_sub(1))
-}
-
 /// Compare bignums, x < y
 ///
 /// Inputs x[m], y[n]; output function return
 pub(crate) fn bignum_cmp_lt(x: &[u64], y: &[u64]) -> u64 {
     let mut borrow = 0;
     for i in 0..x.len().max(y.len()) {
-        let (diff, b1) = word(x, i).overflowing_sub(word(y, i));
-        let (_, b2) = diff.overflowing_sub(borrow);
-        borrow = u64::from(b1 | b2);
+        (_, borrow) = sub_borrow(word(x, i), word(y, i), borrow);
     }
-    borrow
+    opaque(borrow)
 }
 
 /// Given table: uint64_t[height*width], copy table[idx*width...(idx+1)*width-1]
@@ -149,7 +104,7 @@ pub(crate) fn bignum_copy_row_from_table(
 pub(crate) fn bignum_ctz(x: &[u64]) -> usize {
     let mut zeros = 64 * x.len() as u64;
     for (i, w) in x.iter().enumerate().rev() {
-        let here = (i as u64 * 64).wrapping_add(word_trailing_zeros(*w));
+        let here = (i as u64 * 64).wrapping_add(word_ctz(*w));
         zeros = select(nonzero(*w), here, zeros);
     }
     zeros as usize
@@ -227,24 +182,45 @@ fn mod_sub_masked(x: &mut [u64], y: &[u64], m: &[u64], keep: u64) {
 fn add_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
     let mut carry = 0;
     for (x, y) in x.iter_mut().zip(y) {
-        let (sum, c1) = x.overflowing_add(y & keep);
-        let (sum, c2) = sum.overflowing_add(carry);
-        *x = sum;
-        carry = u64::from(c1 | c2);
+        (*x, carry) = add_carry(*x, y & keep, carry);
     }
-    carry
+    opaque(carry)
 }
 
 /// `x := x - y` where `keep` is all ones, returning the borrow.
 fn sub_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
     let mut borrow = 0;
     for (x, y) in x.iter_mut().zip(y) {
-        let (diff, b1) = x.overflowing_sub(y & keep);
-        let (diff, b2) = diff.overflowing_sub(borrow);
-        *x = diff;
-        borrow = u64::from(b1 | b2);
+        (*x, borrow) = sub_borrow(*x, y & keep, borrow);
     }
-    borrow
+    opaque(borrow)
+}
+
+/// The bits `w` takes, 64 less its leading zeros: one more than the highest
+/// set bit's index. `leading_zeros` branches where the CPU counts none: on
+/// zero on riscv64 without Zbb, and on 32-bit PowerPC on whether the high
+/// half is zero. A binary search instead, keeping the high half of what is
+/// left wherever it is nonzero, so that 0 or 1 is left after the last
+/// halving; not smearing the top bit down and counting ones, since Aeneas
+/// translates no `count_ones`.
+fn word_bits(w: u64) -> u64 {
+    let mut left = w;
+    let mut bits = 0;
+    for half in [32, 16, 8, 4, 2, 1] {
+        let high = nonzero(left >> half);
+        // Each half is a distinct power of two, so or-ing them adds them.
+        bits |= half & mask(high);
+        left = select(high, left >> half, left);
+    }
+    bits.wrapping_add(left)
+}
+
+/// `w`'s trailing zeros, 64 for zero, without `trailing_zeros`, which
+/// branches on zero where the CPU counts no trailing zeros: the ones below
+/// its lowest set bit. The barrier keeps the compiler from folding the count
+/// back into `trailing_zeros`.
+fn word_ctz(w: u64) -> u64 {
+    u64::from((w & opaque(w.wrapping_neg())).wrapping_sub(1).count_ones())
 }
 
 /// Single-word reciprocal, underestimate of floor(2^128 / a) - 2^64
@@ -285,12 +261,16 @@ pub(crate) fn word_recip(a: u64) -> u64 {
     x = (x << 1).wrapping_add(l);
 
     // x + 1, unless that wraps at a = 2^63, where it stays; then x or x + 1,
-    // whichever (2^64 + x + 1) * a is below 2^128 for.
-    let (plus, wrapped) = x.overflowing_add(1);
-    let plus = plus.wrapping_sub(u64::from(wrapped));
+    // whichever (2^64 + x + 1) * a is below 2^128 for. `a` is secret, as an
+    // RSA prime's top word, so each flag is a hidden word, the carry from
+    // top bits as `add_carry` takes it on a 32-bit target: an
+    // `overflowing_add` flag subtracted could become a select, and so a
+    // branch where the CPU has no conditional move.
+    let plus = x.wrapping_add(1);
+    let plus = plus.wrapping_sub(crate::low::ct::is_zero(plus));
     let high = (u128::from(a).wrapping_mul(u128::from(plus)) >> 64) as u64;
-    let (_, over) = high.overflowing_add(a);
-    plus.wrapping_sub(u64::from(over))
+    let sum = high.wrapping_add(a);
+    plus.wrapping_sub(opaque(((high & a) | ((high | a) & !sum)) >> 63))
 }
 
 /// The `i`th word of `x`, or zero beyond its length.
@@ -300,7 +280,54 @@ pub(super) fn word(x: &[u64], i: usize) -> u64 {
 
 /// One if `x` is nonzero, zero if not.
 pub(super) fn nonzero(x: u64) -> u64 {
-    (x | x.wrapping_neg()) >> 63
+    opaque((x | opaque(x.wrapping_neg())) >> 63)
+}
+
+/// `x + y + carry`, where `carry` is 0 or 1, and its carry out, 0 or 1.
+///
+/// On a 64-bit target a word is one register, and the carry comes from
+/// `overflowing_add`'s flags, which LLVM keeps branch-free inside the chain
+/// (ctgrind checks riscv64, s390x, and powerpc64); each chain hides the carry
+/// it returns, since LLVM can turn a flag it sees reach a select into a
+/// branch where the CPU has no conditional move, as on powerpc64. Taking it
+/// from top bits there too would cost a word five more instructions.
+#[cfg(target_pointer_width = "64")]
+#[inline(always)]
+fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
+    let (sum, c1) = x.overflowing_add(y);
+    let (sum, c2) = sum.overflowing_add(carry);
+    (sum, u64::from(c1 | c2))
+}
+
+/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, 0 or 1, as
+/// `add_carry` computes its carry.
+#[cfg(target_pointer_width = "64")]
+#[inline(always)]
+fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
+    let (diff, b1) = x.overflowing_sub(y);
+    let (diff, b2) = diff.overflowing_sub(borrow);
+    (diff, u64::from(b1 | b2))
+}
+
+/// `x + y + carry`, where `carry` is 0 or 1, and its carry out, from the top
+/// bits of the operands and the sum (Hacker's Delight 2-13), hidden. Where a
+/// word takes two registers, a flag is a two-register comparison, which LLVM
+/// lowers with a branch where the CPU has no conditional move, as on 32-bit
+/// PowerPC.
+#[cfg(not(target_pointer_width = "64"))]
+#[inline(always)]
+fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
+    let sum = x.wrapping_add(y).wrapping_add(carry);
+    (sum, opaque(((x & y) | ((x | y) & !sum)) >> 63))
+}
+
+/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, as
+/// `add_carry` computes its carry.
+#[cfg(not(target_pointer_width = "64"))]
+#[inline(always)]
+fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
+    let diff = x.wrapping_sub(y).wrapping_sub(borrow);
+    (diff, opaque(((!x & y) | (!(x ^ y) & diff)) >> 63))
 }
 
 /// `x` where `bit` is one, `y` where it is zero.
@@ -308,10 +335,10 @@ pub(super) fn select(bit: u64, x: u64, y: u64) -> u64 {
     y ^ ((x ^ y) & mask(bit))
 }
 
-/// All ones for one and zero for zero, through `black_box` so the compiler
-/// cannot turn the select it feeds into a branch.
+/// All ones for one and zero for zero, hidden so the compiler cannot turn the
+/// select it feeds into a branch.
 fn mask(bit: u64) -> u64 {
-    core::hint::black_box(0u64.wrapping_sub(bit))
+    opaque(0u64.wrapping_sub(bit))
 }
 
 /// Checks each routine against s2n-bignum's, word for word.
@@ -433,6 +460,20 @@ pub(super) mod tests {
         }
     }
 
+    /// Every word one bit long, from the lowest to the highest, with each
+    /// set of bits below its top one that tests the search's halves.
+    #[test]
+    fn word_bits_is_64_less_leading_zeros() {
+        assert_eq!(word_bits(0), 0);
+        for top in 0..64 {
+            let bit = 1u64 << top;
+            for below in [0, 1, bit >> 1, bit - 1, 0x5555_5555_5555_5555 & (bit - 1)] {
+                let w = bit | below;
+                assert_eq!(word_bits(w), u64::from(64 - w.leading_zeros()), "{w:#x}");
+            }
+        }
+    }
+
     // Only the top bit set is where an exclusive or of `x` and `-x` would
     // drop it.
     #[test]
@@ -461,7 +502,7 @@ mod scan_tests {
             "{x:#x}"
         );
         assert_eq!(
-            into_public(word_trailing_zeros(into_secret(x))),
+            into_public(word_ctz(into_secret(x))),
             u64::from(x.trailing_zeros()),
             "{x:#x}"
         );

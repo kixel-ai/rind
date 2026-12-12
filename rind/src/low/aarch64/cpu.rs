@@ -386,16 +386,6 @@ pub(in crate::low) fn prefetch_ro<T>(ptr: *const T) {
     }
 }
 
-/// The first CPU feature the FIPS module requires that this CPU lacks.
-///
-/// The module requires the crypto extension, which every core it is tested
-/// on has, so its vpaes and NEON GHASH paths, which no tested core runs,
-/// need no ACVP run of their own.
-#[cfg(rind_fips)]
-pub(crate) fn missing_cpu_feature() -> Option<&'static str> {
-    (features() & CRYPTO_EXT == 0).then_some("aes, pmull, and sha2")
-}
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
