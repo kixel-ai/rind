@@ -1624,6 +1624,13 @@ let () =
   if symbols <> expected then
     failwith ("sha512_armv4: unexpected entry points\n" ^ symbols);;
 
+(* Check the alignment of the base passed as pc, including its offset
+   within the release object's section. *)
+let () =
+  let alignment = String.trim (Bytes.to_string (load_file "armv7/sha512_armv4.alignment")) in
+  if alignment <> "32 0" then failwith "sha512_armv4: changed code alignment";;
+
+
 (* ------------------------------------------------------------------------- *)
 (* Reading K512 from the code.                                               *)
 (* ------------------------------------------------------------------------- *)

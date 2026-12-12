@@ -447,7 +447,8 @@ symbol_bounds() {
 # Given `last`, it writes `last`'s offset in them, in decimal, to `dest` with
 # `.offset` for its extension, and every symbol in them with rind's version
 # prefix, which `aws_lc_symbol!` gives routines, and its offset, a line each,
-# with `.symbols`, which the proof checks are the
+# with `.symbols`, and (on armv7) the ELF section alignment and the
+# start offset modulo it with `.alignment`. The proof checks the entries are the
 # entries its theorems take, since moving a symbol within unchanged bytes
 # would leave them about other code. Given `before`, the bytes start that
 # many before `path`, in the same section, so `path` sits at offset `before`
@@ -483,6 +484,16 @@ rind_static() {
             { n = split($1, a, " "); m = split($2, b, " ") }
             a[n] == s && b[m] ~ /^rind_[0-9]+_[0-9]+_[0-9]+_/ { print a[1], b[m] }') |
             LC_ALL=C sort >"${dest%.*}.symbols"
+        if [[ $arch == armv7 ]]; then
+            local alignment
+            alignment=$("$tools/llvm-readelf" -SW "$obj" | awk -v s="$section" '
+                sub(/^ *\[ *[0-9]+\] +/, "") && $1 == s { print $NF }')
+            if [[ ! $alignment =~ ^[1-9][0-9]*$ ]] || ((alignment & (alignment - 1))); then
+                echo "admin/prove: missing or invalid ELF alignment for $section in $obj" >&2
+                return 1
+            fi
+            echo "$alignment $((16#$value % alignment))" >"${dest%.*}.alignment"
+        fi
     fi
     local calls=() type target tsection tvalue
     while read -r off type target; do

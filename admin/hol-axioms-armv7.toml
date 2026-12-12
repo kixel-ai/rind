@@ -39,3 +39,82 @@ hol = "="
 type = "bool->bool->bool"
 lean = "({0} ↔ {1})"
 why = "equality between propositions is logical equivalence"
+
+[[axiom]]
+name = "sha1_block_data_order_hw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_hw"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha1_block_data_order_hw"
+stack = 64
+
+[[axiom]]
+name = "sha1_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_neon"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha1_block_data_order_neon"
+stack = 120
+
+[[axiom]]
+name = "sha1_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_nohw"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha1_block_data_order_nohw"
+stack = 360
+
+[[axiom]]
+name = "sha256_block_data_order_hw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_hw"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha256_block_data_order_hw"
+
+[[axiom]]
+name = "sha256_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_neon"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha256_block_data_order_neon"
+stack = 136
+
+[[axiom]]
+name = "sha256_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_nohw"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha256_block_data_order_nohw"
+stack = 112
+
+[[axiom]]
+name = "sha512_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::compress_neon"
+file = "armv7/sha512_armv4.ml"
+rind = true
+theorem = "SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha512_block_data_order_neon"
+stack = 64
+
+[[axiom]]
+name = "sha512_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::compress_nohw"
+file = "armv7/sha512_armv4.ml"
+rind = true
+theorem = "SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha512_block_data_order_nohw"
+stack = 752

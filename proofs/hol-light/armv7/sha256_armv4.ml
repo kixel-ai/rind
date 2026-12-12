@@ -1937,6 +1937,13 @@ let () =
     failwith ("sha256_armv4: the routines are at\n" ^ symbols ^
               "\nnot\n" ^ expected);;
 
+(* Check the alignment of the base passed as pc, including its offset
+   within the release object's section. *)
+let () =
+  let alignment = String.trim (Bytes.to_string (load_file "armv7/sha256_armv4.alignment")) in
+  if alignment <> "32 0" then failwith "sha256_armv4: changed code alignment";;
+
+
 (* ------------------------------------------------------------------------- *)
 (* The crypto extension's SHA-256 steps as FIPS 180-4's rounds and schedule. *)
 (* ------------------------------------------------------------------------- *)
