@@ -4,6 +4,7 @@ public import Rind.Armv7.Poly1305Asm
 public import Rind.Armv7.Poly1305Bytes
 public import Rind.Armv7.HaclPoly1305Buffer
 public import Rind.VgChaCha20Glue
+public import Rind.Poly1305Limbs
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -708,24 +709,6 @@ theorem slice_set5 {α : Type} (s : Slice α) (h : s.length = 5) (x0 x1 x2 x3 x4
   match s.val, h' with
   | [_, _, _, _, _], _ => rfl
 
-/-- The masks in `poly1305_init` clamp `r` as RFC 8439 does. -/
-theorem clamp_words (lo hi : U64) :
-    (lo &&& 1152921487695413247#u64).val + 2^64 * (hi &&& 1152921487695413244#u64).val =
-      rind.spec.poly1305.clamp (lo.val + 2^64 * hi.val) := by
-  have hlo := lo.hBounds
-  simp only [UScalarTy.numBits] at hlo
-  unfold rind.spec.poly1305.clamp
-  generalize hz : (lo.val + 2^64 * hi.val) &&& 0x0ffffffc0ffffffc0ffffffc0fffffff = z
-  have hm : z % 2^64 = (lo &&& 1152921487695413247#u64).val := by
-    rw [← hz, Nat.and_mod_two_pow, UScalar.val_and]
-    congr 1
-    · omega
-  have hd : z / 2^64 = (hi &&& 1152921487695413244#u64).val := by
-    rw [← hz, Nat.and_div_two_pow, UScalar.val_and]
-    congr 1
-    · omega
-  omega
-
 set_option maxHeartbeats 1000000 in
 set_option maxRecDepth 4000 in
 /-- `poly1305_init` zeroes the accumulator and stores clamped `r` with its
@@ -790,7 +773,7 @@ theorem poly1305_init_spec (ctx : Slice U64) (key : Slice U8) (hctx : ctx.length
     rw [leNum_words _ (by simp; omega)]
   refine ⟨rfl, ⟨d0, d1, d2, d3, by simp only [limbs]; simp; omega⟩, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [limbs, Limbs.value]; simp only [List.getElem!_cons_zero, List.getElem!_cons_succ]
-    rw [dv, clamp_words, hkv]
+    rw [dv, rind.spec.poly1305.clamp_words, hkv]
   · simp only [List.getElem!_cons_zero, List.getElem!_cons_succ]; rw [e21]; exact five _ d1
   · simp only [List.getElem!_cons_zero, List.getElem!_cons_succ]; rw [e22]; exact five _ d2
   · simp only [List.getElem!_cons_zero, List.getElem!_cons_succ]; rw [e23]; exact five _ d3

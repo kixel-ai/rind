@@ -69,9 +69,9 @@ model calls directly. -/
 @[reducible] def aead.quic.Masker (C : Type) : Type := C
 
 /-- An expanded AEAD key with its cipher's functions, as `Rind.X86_64.AeadDispatch`
-models it: the key, since `Sealer::expand` builds every one with `C`'s own
+models it: the key, since `Expanded::expand` builds every one with `C`'s own
 `seal` and `open`, which the model calls directly. -/
-@[reducible] def aead.Sealer (C : Type) : Type := C
+@[reducible] def aead.Expanded (C : Type) : Type := C
 
 /-- pyca/verified-garbage's ChaCha20 streaming state, as its routines see it:
 the 768 bytes of memory they keep it in, all that VG's spec reads of it, as

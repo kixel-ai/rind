@@ -151,7 +151,7 @@ rind's copies of aws-lc's SSE4.1 and AVX2 routines.
 When dispatch selects neither IFMA nor SSE4.1, the separate passes use the
 translated glue and Graviola's scalar Poly1305.
 `Rind.X86_64.ChaCha20Poly1305Separate` proves the glue from
-`cipher_all_spec` and `cipher_short_spec`, assuming `Poly1305Mac`. -/
+`cipher_all_spec`, `cipher_short_spec`, and `Rind.X86_64.Poly1305Scalar`. -/
 
 opaque low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal
   : Std.Usize → Result (Option low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)

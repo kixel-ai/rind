@@ -949,6 +949,27 @@ cpu = ["avx", "avx2", "avx512f", "avx512vl", "avx512ifma", "zen4"]
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_ifma and vg_chacha20_poly1305_open_ifma, which rind runs on Zen 4 for seals of 800 bytes or more and opens of 512 or more, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that that project's RFC 8439 spec is its own"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean"
 
+# x86_64 CPUs without SSE4.1 run ChaCha20 and Graviola's scalar Poly1305 in
+# separate passes. With SSSE3, ChaCha20 runs aws-lc's ChaCha20_ctr32_ssse3_4x
+# above 128 bytes, whose HOL Light proof is of the Linux build's object, so
+# that half is Linux only.
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
+arch = "x86_64"
+cpu = ["!sse4.1", "!ssse3"]
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the separate ChaCha20 and Poly1305 passes rind runs on CPUs without SSE4.1: Graviola's scalar Poly1305, whose Rust the proof covers, and HACL*'s ChaCha20 rounds, whose Rust the proof also covers"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean"
+
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
+arch = "x86_64"
+cpu = ["!sse4.1", "ssse3"]
+os = "linux"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the separate ChaCha20 and Poly1305 passes rind runs on CPUs without SSE4.1: Graviola's scalar Poly1305, whose Rust the proof covers, and for ChaCha20 HACL*'s rounds up to 128 bytes, whose Rust the proof also covers, and aws-lc's ChaCha20_ctr32_ssse3_4x above, composed with rind's HOL Light proof of that routine, of the object code rind's x86_64-unknown-linux-gnu build emits"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean"
+
 # ECVRF-EDWARDS25519's proving and ristretto255's OPRF earn the ✓ on x86_64
 # where rind multiplies points by a scalar on s2n-bignum's routines, not the
 # constant-time multiplication of the port of curve25519-dalek's AVX2 backend,
@@ -1163,7 +1184,7 @@ library = "rind"
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
 status = "partial"
-note = "the code rind runs below that glue on CPUs without AVX-512 IFMA, and on Zen 4 for seals under 800 bytes and opens under 512, rind's copies of aws-lc's one-pass routines among it, has no proof"
+note = "rind's copies of aws-lc's one-pass routines, which it runs below that glue on CPUs with SSE4.1 but without AVX-512 IFMA, and on Zen 4 for seals under 800 bytes and opens under 512, have no functional proof; CPUs without SSE4.1 earn a ✓, those with SSSE3 on Linux only"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, given that the seal or open the dispatch runs computes RFC 8439's AEAD"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Api.lean"
 

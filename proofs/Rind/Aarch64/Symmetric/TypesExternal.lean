@@ -46,8 +46,8 @@ model calls directly. -/
 @[reducible] def aead.quic.Masker (C : Type) : Type := C
 
 /-- An expanded AEAD key with its cipher's functions, as `Rind.Aarch64.AeadDispatch`
-models it: the key, since `Sealer::expand` builds every one with `C`'s own
+models it: the key, since `Expanded::expand` builds every one with `C`'s own
 `seal` and `open`, which the model calls directly. -/
-@[reducible] def aead.Sealer (C : Type) : Type := C
+@[reducible] def aead.Expanded (C : Type) : Type := C
 
 end rind.aarch64.symmetric

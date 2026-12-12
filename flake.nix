@@ -680,6 +680,9 @@
                   rustfmt-unstable
                   quest-cli
                   release-plz
+                  # admin/translation-cache-test, which the ledger module runs,
+                  # locks as admin/prove does.
+                  flock
                 ]
                 ++ python-shell.packages
                 ++ pkgs.lib.optionals (!pkgs.stdenv.hostPlatform.isDarwin) [
