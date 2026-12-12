@@ -155,7 +155,11 @@ RSA's SHA-1 and its moduli below 2048 bits in `package:rind/rsa_legacy.dart`,
 imported `as rsa` beside `package:rind/rsa.dart`.
 
 Keys live in native memory, and rind wipes that native copy when Dart frees
-the key. It does not wipe a `Uint8List` you passed in; clear that yourself.
+the key. It also wipes the native copies it makes of a private key you import
+and of a key PBKDF2 or Argon2id derives or checks. It does not wipe a
+`Uint8List` you passed in or got back, plaintexts included, nor the
+scratch copies a call leaves on the Dart heap, such as the buffer a key
+export copies its result from; clear what you can reach yourself.
 
 Generating RSA keys, RSA's private-key operations, PBKDF2, and Argon2id
 take milliseconds to seconds, so call them off the UI isolate, as with
