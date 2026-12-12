@@ -2,8 +2,12 @@ module
 public import Rind.Slice
 public import Rind.X86_64.MlKemKeygen
 public import Rind.X86_64.CtEqual
+-- BEGIN vg_encaps
 public import Rind.X86_64.VgMlKem
 public import Rind.VgMlKemSpec
+-- END vg_encaps
+-- portable: public import Rind.X86_64.Entry
+import all Aeneas.Std.Core.Cmp -- Unfold the slice dictionary's default ne in slice_ne_spec.
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
@@ -563,6 +567,7 @@ theorem vg_encaps_checks (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type}
   · exact hv rfl
   · exact ⟨none, rfl⟩
 
+-- BEGIN vg_encaps
 /-- VG's encapsulation runs only for ML-KEM-768. -/
 theorem vg_encaps_some {ps : ParameterSet} {X : Type} (P : Params ps X) (hP : IsSet ps P)
     {vg : low.x86_64.mlkem768_vg.Encaps} (h : mid.mlkem.vg_encaps P = ok (some vg)) : ps = .ML_KEM_768 := by
@@ -586,6 +591,7 @@ theorem vg_array_spec (L : Usize) (s : Slice U8) (h : s.length = L.val) :
 theorem vgBytes_toVec {n : Usize} (a : Std.Array U8 n) (m : ℕ) (h : a.val.length = m) :
     vgBytes a = (toVec m a.val h).toList := by
   rw [toVec_toList]; rfl
+-- END vg_encaps
 
 /-! ## Encapsulation -/
 
@@ -646,6 +652,8 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
         step with encap_key_new_spec h ps P hP ek.bytes _ as ⟨ek', hb', hh', hs', hd'⟩
         exact encaps_rind_fips hv h ps P hP ek' _ (h_eq _ _ _ (by rw [toVec_toList]; exact hh')) _ hD m
       | some vg =>
+        -- portable: cases vg
+        -- BEGIN vg_encaps
         obtain rfl := vg_encaps_some P hP hvg
         simp only [core.bool.Bool.then_some, hP.ek.as_ref, bind_ok]
         step as ⟨sl, hsv⟩
@@ -694,6 +702,7 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
             rw [hK, toVec_toList]; rfl
           · apply Vector.toList_inj.mp
             rw [hc, toVec_toList, Std.Array.from_val, Std.Array.val_to_slice]; rfl
+        -- END vg_encaps
   · intro hd hvg hn
     unfold mid.mlkem.EncapKey.encaps_mitigated
     simp only [low.ct.secret_slice, Array.to_slice_mut,
@@ -737,6 +746,8 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
     · intro _ hkt hn
       exact (parse_rind_fips hv h ps h8x P hP hvg input).2 hkt hn
   | some vg =>
+    -- portable: cases vg
+    -- BEGIN vg_encaps
     obtain rfl := vg_encaps_some P hP hvg
     constructor
     · intro _
@@ -771,6 +782,7 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
         rw [← hvg, hnone, WP.spec_ok] at h1
         exact h1.symm
       cases heq
+    -- END vg_encaps
 
 end MlKemKem
 

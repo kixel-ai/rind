@@ -3,6 +3,7 @@ public import Rind.Portable.Sha512
 public import Rind.Portable.Pbkdf2
 public import Rind.Portable.ChaCha20
 public import Rind.Portable.Sha3
+public import Rind.Portable.MlKem
 public import Rind.Portable.RsaDispatch
 @[expose] public section
 open rind.portable
@@ -15,8 +16,9 @@ only their entry checks, as `Runs` does for RSA verification's. The compares
 behind HMAC's and PBKDF2's `verify` and RSASSA-PSS's, ChaCha20's rounds, and
 RSA's word routines and Montgomery products are proven here too, the last
 in `rsa2048_mont_products`, which discharges RSA's `MontProducts`, as is the
-SHA-3 sponge down to its Keccak-f. A change here is a change to the trust
-base.
+SHA-3 sponge down to its Keccak-f. ML-KEM uses that sponge and the same
+compares. Its two VG probes return no token on every input, including for
+ML-KEM-768. A change here is a change to the trust base.
 -/
 
 /-- info: 'rind.portable.sha512_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -146,3 +148,63 @@ base.
 /-- info: 'rind.portable.shake256_batch_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms shake256_batch_spec
+
+/-- info: 'rind.portable.MlKemApi.portable_dispatch' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.portable_dispatch
+
+/-- info: 'rind.portable.MlKemApi.from_seed_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.from_seed_fips
+
+/-- info: 'rind.portable.MlKemApi.generate_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.generate_fips
+
+/-- info: 'rind.portable.MlKemApi.new_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.new_fips
+
+/-- info: 'rind.portable.MlKemApi.decapsulate_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.decapsulate_fips
+
+/-- info: 'rind.portable.MlKemApi.encapsulation_key_new_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.encapsulation_key_new_fips
+
+/-- info: 'rind.portable.MlKemApi.encapsulate_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.encapsulate_fips
+
+/-- info: 'rind.portable.MlKemApi.message_encapsulate_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.message_encapsulate_fips
+
+/-- info: 'rind.portable.MlKemApi.to_bytes_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.to_bytes_spec
+
+/-- info: 'rind.portable.MlKemApi.to_seed_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.to_seed_spec
+
+/-- info: 'rind.portable.MlKemApi.public_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.public_key_spec
+
+/-- info: 'rind.portable.MlKemApi.encapsulation_key_as_ref_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.encapsulation_key_as_ref_spec
+
+/-- info: 'rind.portable.MlKemApi.ciphertext_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.ciphertext_new_spec
+
+/-- info: 'rind.portable.MlKemApi.ciphertext_as_ref_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.ciphertext_as_ref_spec
+
+/-- info: 'rind.portable.MlKemApi.shared_secret_as_ref_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.shared_secret_as_ref_spec
