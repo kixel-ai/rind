@@ -1304,7 +1304,13 @@ hol_light_inline() {
 # its proofs.
 hol_light_compile() {
     local dir=$1 name=$2
-    OCAMLRUNPARAM=l=2000000000 ocamlopt.byte -pp "$("$HOLLIGHT_DIR/hol.sh" -pp)" \
+    local compiler=(ocamlopt.byte)
+    # The combined statement printer has one enormous initializer. Use
+    # proof_batch's linear scan to avoid a dense graph of its live values.
+    if [[ $name == axioms* ]]; then
+        compiler=(ocamlopt.opt -linscan)
+    fi
+    OCAMLRUNPARAM=l=2000000000 "${compiler[@]}" -pp "$("$HOLLIGHT_DIR/hol.sh" -pp)" \
         -I "$HOLLIGHT_DIR" -I +unix -c hol_lib.cmxa "$dir/$name-inlined.ml" -o "$dir/$name.cmx" -w -a || return
     ocamlfind ocamlopt -package zarith,unix -linkpkg hol_lib.cmxa -I "$HOLLIGHT_DIR" \
         "$dir/$name.cmx" -o "$dir/$name.native"
@@ -2167,6 +2173,8 @@ hol_axioms() {
     rm -rf "$dir"
     mkdir -p "$dir/generated"
     cp admin/hol-axioms{,-x86}.ml "$dir/generated/"
+    ln -s "$root/thirdparty/s2n-bignum" "$dir/generated/s2n_bignum"
+    ln -s "$root/.tmp/upstream/mlkem-native/proofs/hol_light" "$dir/generated/mlkem_native"
     admin/hol-axioms program "$dir"
     : >"$dir/all-statements.json"
     for stmt in proofs/hol-light/*/statements.json; do
@@ -2178,11 +2186,15 @@ hol_axioms() {
     for source in "$dir"/axioms*.ml; do
         name=${source##*/}
         name=${name%.ml}
-        (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum"             ocaml "$HOLLIGHT_DIR/inline_load.ml" "$name.ml" "$name-inlined.ml" >&2)
+        (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum" \
+            ocaml "$HOLLIGHT_DIR/inline_load.ml" "$name.ml" "$name-inlined.ml" >&2)
         key=hol-axioms-$({
             nix eval --raw ".#devShells.$system.hol-light.drvPath"
             declare -f hol_axioms_print hol_light_compile
             files_hash thirdparty/s2n-bignum
+            if [[ $name == axioms_mlkem_native ]]; then
+                files_hash admin/import-mlkem-native .tmp/upstream/mlkem-native/proofs/hol_light
+            fi
             rooted_hash "$dir/$name-inlined.ml"
         } | sha256sum | cut -d' ' -f1)
         cached "$key" "$dir/$name-statements" hol_axioms_print "$dir" "$name" || return
@@ -2198,10 +2210,15 @@ hol_axioms() {
 # `define_assert_from_elf` checks the bytes its proof lists, then compiles and
 # runs the program and puts its `statements.json` in its cache directory.
 hol_axioms_print() {
-    local dir=$1 name=$2 obj abi
-    for obj in $(grep -oE '"(x86|arm)/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
+    local dir=$1 name=$2 obj abi arch='x86|arm'
+    # Some proof comments quote another project's object paths.
+    [[ $name != axioms_mlkem_native ]] || arch=x86_64
+    for obj in $(grep -oE '"('"$arch"')/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
         mkdir -p "$dir/$(dirname "$obj")"
-        if [[ $obj == arm/* ]]; then
+        if [[ $obj == x86_64/* ]]; then
+            x86_64-linux-gnu-cpp ".tmp/upstream/mlkem-native/proofs/hol_light/${obj%.*}.S" |
+                x86_64-linux-gnu-as -o "$dir/$obj" || return
+        elif [[ $obj == arm/* ]]; then
             aarch64-linux-gnu-cpp -I thirdparty/s2n-bignum/include "thirdparty/s2n-bignum/${obj%.*}.S" |
                 aarch64-linux-gnu-as -march=armv8.2-a+sha3 -o "$dir/$obj" || return
         else
@@ -4655,6 +4672,7 @@ fi
     for row in \
         "x86/proofs/mldsa_ntt mldsa_complete_qdata completeQdata Int" \
         "common/mlkem_mldsa mldsa_pointwise_consts pointwiseConsts Int" \
+        "common/mlkem_mldsa mldsa_pointwise_acc_consts pointwiseAccConsts Int" \
         "x86/proofs/mldsa_rej_uniform_table mldsa_rej_uniform_table rejUniformTable Nat"; do
         read -r file name lean type <<<"$row"
         echo "/-- \`$name\`, from \`$file.ml\`. -/"
