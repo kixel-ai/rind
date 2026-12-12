@@ -264,6 +264,7 @@ theorem mlkem_tomont_spec (a : low.generic.mlkem.MlkemPoly) :
   simp only [WP.spec_ok, Array.from_slice_val a res.slice (by simpa using hr)]
   simpa [Slice.length] using hres
 
+-- BEGIN x86_64
 /-! ## Dispatch -/
 
 /-- The x86_64 canonical reduction wrapper uses the portable reduction without AVX2. -/
@@ -277,5 +278,6 @@ theorem mlkem_tomont_fallback_spec (a : low.generic.mlkem.MlkemPoly)
     (h : low.x86_64.cpu.HaveAvx2.check = ok none) :
     low.x86_64.mlkem.mlkem_tomont a ⦃ r => ∀ i < 256, Converted a.val[i]! r.val[i]! ⦄ := by
   simpa only [low.x86_64.mlkem.mlkem_tomont, h, bind_ok] using mlkem_tomont_spec a
+-- END x86_64
 
 end rind.x86_64.MlKemPortable
