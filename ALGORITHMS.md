@@ -129,6 +129,15 @@ verified-garbage's routines re-encoded for it ✓.
 - ChaCha20-Poly1305 without AES-NI and on SSE2, which lack SSE4.1: rind runs
   Graviola's scalar Poly1305 there, and aws-lc BoringSSL's SSE2
   `poly1305_vec.c`, which rind doesn't port for CPUs older than Westmere.
+- Sealing in pieces (`aead::Sealer`), on every backend: the one-shot kernels
+  above finish the tag in the call, and the proven ones cannot stop part way
+  without voiding their proofs, so the sealer runs each backend's AES-CTR and
+  GHASH, or ChaCha20 and Graviola's scalar Poly1305 (64-bit; HACL*'s or
+  rind's 26-bit one elsewhere), in separate passes. Sealing 64 KiB on a Xeon
+  6973P-C (Granite Rapids) took, in 64 KiB pieces, 1.34× the one-shot seal's
+  time for AES-128-GCM (1.31× aws-lc-rs's) and 1.97× for ChaCha20-Poly1305
+  (1.17× aws-lc-rs's), and each call adds about 40 ns, so 16-byte pieces
+  took 31× and 9.4× (`rind-bench`'s `aead_sealer`).
 - ML-DSA: without AVX2, the FIPS 204 construction and the arithmetic run a
   Rust port of [mldsa-native]'s C, outside its CBMC proofs and, over the
   ported arithmetic, outside rind's, rather than [libcrux]'s ML-DSA, which

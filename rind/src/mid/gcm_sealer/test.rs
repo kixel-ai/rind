@@ -29,7 +29,11 @@ fn pieces_match_one_shot() {
                     sealer.update(&mut []).unwrap();
                 }
                 let tag = sealer.finish();
-                assert_eq!((got.as_slice(), tag), (want.as_slice(), want_tag), "{key_len} {len} {piece}");
+                assert_eq!(
+                    (got.as_slice(), tag),
+                    (want.as_slice(), want_tag),
+                    "{key_len} {len} {piece}"
+                );
             }
         }
     }
@@ -42,7 +46,10 @@ fn refuses_past_limit() {
     #[cfg(target_pointer_width = "64")]
     {
         assert_eq!(check_gcm_lengths(0, MAX_LEN as usize), Ok(()));
-        assert_eq!(check_gcm_lengths(0, MAX_LEN as usize + 1), Err(Error::WrongLength));
+        assert_eq!(
+            check_gcm_lengths(0, MAX_LEN as usize + 1),
+            Err(Error::WrongLength)
+        );
     }
 
     let key = AesGcm::new(&[1; 16]);

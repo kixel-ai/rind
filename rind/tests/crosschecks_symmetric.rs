@@ -1343,7 +1343,11 @@ mod aead {
         (&AES_128_GCM, &theirs::AES_128_GCM, rustcrypto_aes_gcm),
         (&AES_192_GCM, &theirs::AES_192_GCM, rustcrypto_aes_gcm),
         (&AES_256_GCM, &theirs::AES_256_GCM, rustcrypto_aes_gcm),
-        (&CHACHA20_POLY1305, &theirs::CHACHA20_POLY1305, seal::<ChaCha20Poly1305>),
+        (
+            &CHACHA20_POLY1305,
+            &theirs::CHACHA20_POLY1305,
+            seal::<ChaCha20Poly1305>,
+        ),
     ];
 
     /// Seals `msg` through a `Sealer`, in the pieces `cuts` (offsets into it,

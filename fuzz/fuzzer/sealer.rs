@@ -56,7 +56,9 @@ fuzz_target!(|input: Input| {
     assert_eq!(sealed, theirs_sealed);
     assert_eq!(sealed, independent(key, &input.nonce, &input.aad, &plain));
 
-    let opened = ours.open_in_place(nonce(), &input.aad, &mut sealed).unwrap();
+    let opened = ours
+        .open_in_place(nonce(), &input.aad, &mut sealed)
+        .unwrap();
     assert_eq!(opened, plain);
 });
 
@@ -72,7 +74,11 @@ fn rustcrypto<A: AeadInOut + KeyInit>(
     let mut out = plain.to_vec();
     let tag = A::new_from_slice(key)
         .unwrap()
-        .encrypt_inout_detached(nonce.as_slice().try_into().unwrap(), aad, out.as_mut_slice().into())
+        .encrypt_inout_detached(
+            nonce.as_slice().try_into().unwrap(),
+            aad,
+            out.as_mut_slice().into(),
+        )
         .unwrap();
     out.extend_from_slice(&tag);
     out

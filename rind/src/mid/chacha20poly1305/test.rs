@@ -28,7 +28,11 @@ fn pieces_match_one_shot() {
                 sealer.update(&mut []).unwrap();
             }
             let tag = sealer.finish();
-            assert_eq!((got.as_slice(), tag), (want.as_slice(), want_tag), "{len} {piece}");
+            assert_eq!(
+                (got.as_slice(), tag),
+                (want.as_slice(), want_tag),
+                "{len} {piece}"
+            );
         }
     }
 }
@@ -40,7 +44,10 @@ fn refuses_past_limit() {
     #[cfg(target_pointer_width = "64")]
     {
         assert_eq!(check_counter(1, MAX_LEN as usize), Ok(()));
-        assert_eq!(check_counter(1, MAX_LEN as usize + 1), Err(Error::WrongLength));
+        assert_eq!(
+            check_counter(1, MAX_LEN as usize + 1),
+            Err(Error::WrongLength)
+        );
     }
 
     let key = ChaCha20Poly1305::new([1; 32]);

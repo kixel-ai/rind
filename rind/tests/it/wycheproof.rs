@@ -1287,7 +1287,8 @@ fn test_chacha20poly1305() {
                 assert_eq!(ct, test.ct);
                 assert_eq!(tag.as_ref(), &test.tag[..]);
             }
-            let (pieces, pieces_tag) = seal_in_pieces(&ctx, iv, &test.aad, &test.msg, test.id as u64);
+            let (pieces, pieces_tag) =
+                seal_in_pieces(&ctx, iv, &test.aad, &test.msg, test.id as u64);
             assert_eq!((pieces, pieces_tag.as_ref()), (ct, tag.as_ref()));
         }
     }
