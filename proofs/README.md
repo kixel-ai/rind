@@ -3056,12 +3056,16 @@ Thus neither timed operation on a generated key assumes fresh samples
 finish, even if the parser discards the decoded matrix or a bounded VG
 call falls back to rind. The timed encapsulation proof is specific to keys
 with this invariant. The parser theorem also covers arbitrary received keys.
+On the non-VG path its sampling premise and the returned modulus check
+supply `ParseHalts` for the parsed key. A VG parse alone establishes no
+such fact.
 
-`VgKeyPairChecks` and `VgEncapsChecks` ask that the two CPU probes return.
-On x86_64 the former selects VG with AVX, AVX2 and AVX-512 F, BW and VL.
+`VgKeyPairChecks` and `VgEncapsChecks` ask that the two selectors return.
+Both selectors are opaque on x86_64. The first selects VG with AVX, AVX2
+and AVX-512 F, BW and VL.
 A decoded key uses rind's arithmetic directly. An undecoded key first tries
-VG where available. The latter probe selects VG's modulus check and
-encapsulation on every x86_64 CPU. `Rind/Aarch64/XWingDispatch.lean`
+VG where available. The second always returns a token for VG's modulus
+check and encapsulation on x86_64. `Rind/Aarch64/XWingDispatch.lean`
 shows that aarch64 never uses VG for key generation or decapsulation and
 selects it for parsing and encapsulation exactly with SHA3. The arithmetic,
 Keccak, X25519 and VG contracts have the same object-code and model

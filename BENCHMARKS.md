@@ -671,9 +671,9 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | ML-KEM-512 key generation | 3.61 µs ✓ | 5.81 µs | - | - | - | 10.63 µs | - | - |
 | ML-KEM-512 encapsulate | 3.80 µs ? | 6.43 µs | - | - | - | 9.25 µs | - | - |
 | ML-KEM-512 decapsulate | 3.57 µs ✓ | 7.85 µs | - | - | - | 9.65 µs | - | - |
-| X-Wing key generation | 7.22 µs ✓ | - | - | 50.88 µs | - | 36.42 µs | - | - |
-| X-Wing encapsulate | 16.09 µs ✓ | - | - | 79.57 µs | - | 58.59 µs | - | - |
-| X-Wing decapsulate | 14.09 µs ✓ | - | - | 131.37 µs | - | 70.99 µs | - | - |
+| X-Wing key generation | 7.22 µs | - | - | 50.88 µs | - | 36.42 µs | - | - |
+| X-Wing encapsulate | 16.09 µs | - | - | 79.57 µs | - | 58.59 µs | - | - |
+| X-Wing decapsulate | 14.09 µs | - | - | 131.37 µs | - | 70.99 µs | - | - |
 | ML-DSA-65 key generation | 15.69 µs ✓ | 30.74 µs | - | 170.25 µs | - | 36.07 µs | 108.57 µs | 39.24 µs ◐ |
 | ML-DSA-65 sign | 36.85 µs ✓ | 88.28 µs | - | 514.90 µs | - | 85.65 µs | 517.03 µs | 64.11 µs ◐ |
 | ML-DSA-65 verify | 4.85 µs ✓ | 27.59 µs | - | 67.92 µs | - | 39.60 µs | 112.02 µs | 18.72 µs ◐ |
