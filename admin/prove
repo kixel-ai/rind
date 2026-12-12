@@ -1399,8 +1399,8 @@ cosim_stop() {
 # that VG's machine code, and each routine rind vendors, is the text VG's
 # proofs are about; and the cosimulation, which runs each distinct
 # instruction of VG's code, for `VG_COSIM_CASES` random states each from the
-# seed `VG_COSIM_SEED`, on this CPU, or where it lacks a feature the
-# instruction needs, under Intel SDE or qemu-aarch64, and fails unless every
+# seed `VG_COSIM_SEED` plus directed x86_64 cases, on this CPU, or where it
+# lacks a required feature, under Intel SDE or qemu-aarch64. It checks every
 # end state is the one VG's model gives; also each instruction of the
 # functions rind proves in its own extension of that model
 # (`proofs/verified-garbage/RindIsa/`). The groups split into a fixed number
@@ -1408,7 +1408,7 @@ cosim_stop() {
 # every machine.
 vg() {
     local dir=$out/vg upstream=.tmp/upstream/verified-garbage arch emu
-    local cases=${VG_COSIM_CASES:-4} seed=${VG_COSIM_SEED:-1} parts=16 cpu emulated part failed=0
+    local cases=${VG_COSIM_CASES:-4} seed=${VG_COSIM_SEED:-1} parts=16 cpu emulated part vg_status=0
     local cosim=proofs/verified-garbage/.lake/build/bin/vg-cosim
     arch=$(uname -m)
     case $arch in
@@ -1473,26 +1473,40 @@ vg() {
             return 1
         fi
     done
+    if [[ $arch == x86_64 ]]; then
+        admin/test-vg-cosim "$cosim"
+    fi
     cpu=$("$dir/runner" --features)
     emulated=$("${emu[@]}" "$dir/runner" --features)
     split -n l/$parts -d -a 2 "$dir/groups.tsv" "$dir/part."
     local pids=() pid
     for part in $(seq -f %02g 0 $((parts - 1))); do
-        "$cosim" "$arch" "$dir/part.$part" "$cases" $((seed * parts + 10#$part)) \
-            "$cpu" "$dir/part.$part.cpu" "$emulated" "$dir/part.$part.emu" &
+        vg_part "$dir/part.$part" $((seed * parts + 10#$part)) &
         pids+=($!)
     done
-    # The instructions of the functions rind proves in its own extension of
-    # VG's model of this target too, as one more part.
-    "$cosim" "$arch" --rind "$cases" $((seed * parts + parts)) \
-        "$cpu" "$dir/part.rind.cpu" "$emulated" "$dir/part.rind.emu" &
+    vg_part --rind $((seed * parts + parts)) &
     pids+=($!)
     for pid in "${pids[@]}"; do
-        wait "$pid" || failed=1
+        wait "$pid" || vg_status=1
     done
-    "$dir/runner" "$dir"/part.*.cpu || failed=1
-    "${emu[@]}" "$dir/runner" "$dir"/part.*.emu || failed=1
-    return $failed
+    return $vg_status
+}
+
+# Stream each part straight to its runners. Directed images alone take
+# 12.5 MB per x86_64 instruction. Wait for both readers even on failure so
+# a mismatch or a CPU fault fails the job as surely as a generator error.
+vg_part() {
+    local cpu_fd emu_fd cpu_pid emu_pid vg_status=0
+    exec {cpu_fd}> >("$dir/runner")
+    cpu_pid=$!
+    exec {emu_fd}> >("${emu[@]}" "$dir/runner")
+    emu_pid=$!
+    "$cosim" "$arch" "$1" "$cases" "$2" \
+        "$cpu" "/dev/fd/$cpu_fd" "$emulated" "/dev/fd/$emu_fd" || vg_status=1
+    exec {cpu_fd}>&- {emu_fd}>&-
+    wait "$cpu_pid" || vg_status=1
+    wait "$emu_pid" || vg_status=1
+    return $vg_status
 }
 
 # The functions of curve25519-dalek whose theorems in Beneficial AI
