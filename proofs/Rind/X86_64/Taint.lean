@@ -493,6 +493,7 @@ def aluStep (op : AluOp) (d : Reg) (src : Src) (a : Taint) : Option Taint :=
 its addresses may differ, or for an instruction `step` does not know. A
 value from memory or a vector register is taken to differ. -/
 def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
+  | .movImm64 d _, a => some (a.set d true)
   | .mov d src, a | .mov32 d src, a => if srcAddr a src then some (a.set d (srcVal a src)) else none
   | .store m _, a => if memPub a m then some a else none
   | .alu op d src, a => aluStep op d src a
@@ -525,7 +526,7 @@ def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
 its addresses may differ, or for an instruction `step` does not know. -/
 def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
   | .vg i, a => vgStep names i a
-  | .endbr64, a | .vmovd .., a | .vmovsldup .., a | .vmovdqu .., a | .notReg _, a => some a
+  | .endbr64, a | .notReg _, a => some a
   | .notMem m, a | .vload _ _ m, a | .vstoreQ _ m _, a => if memPub a m then some a else none
   | .movRsp r, a => if a.pub r then some a else none
   | .xchg d r, a => some ((a.set d (a.pub r)).set r (a.pub d))
@@ -541,6 +542,9 @@ def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
     let p := a.pub d && a.pub r
     some ((a.flags p p).set d p)
   | .cmov c d r, a => some (a.set d (a.pub d && a.pub r && condPub a c))
+  | .vmovsldup .., a | .vmovdqu .., a
+  | .vmovd .., a | .vpackuswb .., a | .vpmaddubsw .., a | .vpblendvb .., a => some a
+  | .vmovdStore m _, a | .vpextrw m _ _, a
   | .movdqaLoad _ m, a | .movdqaStore m _, a | .vmovdqaStore _ m _, a | .pinsrb _ m _, a
   | .pextrb m _ _, a | .prefetcht0 m, a | .vmovdqu8Store m _, a | .zbinLoad _ _ _ m, a
   | .vmovdqu8Load _ m, a => if memPub a m then some a else none
@@ -720,18 +724,24 @@ theorem vg_sound {a' : Taint} {j : VG.X86_64.Instr} {g₁' g₂' : VG.X86_64.Sta
     (h₁ : VG.X86_64.exec j g₁ = some g₁') (h₂ : VG.X86_64.exec j g₂ = some g₂') :
     VG.X86_64.addrs j g₁ = VG.X86_64.addrs j g₂ ∧ AgreeV names a' g₁' g₂' := by
   cases j
+  case movImm64 d v =>
+    simp only [vgStep, Option.some.injEq] at h; subst h
+    simp only [VG.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.setReg d fun _ => rfl⟩
+  case mov32 d src =>
+    simp only [vgStep] at h; obtain ⟨hs, rfl⟩ := ite_some h
+    simp only [VG.X86_64.exec, Option.map_eq_some_iff, VG.X86_64.State.setReg32] at h₁ h₂
+    obtain ⟨v₁, hv₁, rfl⟩ := h₁; obtain ⟨v₂, hv₂, rfl⟩ := h₂
+    refine ⟨hA.srcAddrs hs, hA.setReg d fun hp => ?_⟩
+    have := hA.readSrc32 hp
+    rw [hv₁, hv₂] at this
+    rw [Option.some.inj this]
   case mov d src =>
     simp only [vgStep] at h; obtain ⟨hs, rfl⟩ := ite_some h
     simp only [VG.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
     obtain ⟨v₁, hv₁, rfl⟩ := h₁; obtain ⟨v₂, hv₂, rfl⟩ := h₂
     refine ⟨by simp only [VG.X86_64.addrs]; exact hA.srcAddrs hs, hA.setReg d fun hp => ?_⟩
     have := hA.readSrc hp; rw [hv₁, hv₂] at this; exact Option.some.inj this
-  case mov32 d src =>
-    simp only [vgStep] at h; obtain ⟨hs, rfl⟩ := ite_some h
-    simp only [VG.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
-    obtain ⟨v₁, hv₁, rfl⟩ := h₁; obtain ⟨v₂, hv₂, rfl⟩ := h₂
-    refine ⟨by simp only [VG.X86_64.addrs]; exact hA.srcAddrs hs, hA.setReg d fun hp => ?_⟩
-    have := hA.readSrc32 hp; rw [hv₁, hv₂] at this; rw [Option.some.inj this]
   case store m r =>
     simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
     simp only [VG.X86_64.exec] at h₁ h₂
@@ -939,10 +949,6 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
     obtain ⟨_, hg₁, rfl⟩ := h₁; obtain ⟨_, hg₂, rfl⟩ := h₂
     exact ⟨by simp only [Rind.X86_64.addrs, hA.ea hm], hA.same (same_store64 hg₁) (same_store64 hg₂)⟩
-  case vmovd | vmovsldup | vmovdqu =>
-    simp only [step, Option.some.injEq] at h; subst h
-    simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
-    exact ⟨rfl, hA.same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   case push r =>
     simp only [step] at h; obtain ⟨hsp, rfl⟩ := ite_some h
     simp only [Rind.X86_64.exec] at h₁ h₂
@@ -1052,6 +1058,17 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
       obtain ⟨g₁, hg₁, rfl⟩ := h₁ <;> obtain ⟨g₂, hg₂, rfl⟩ := h₂
     · exact hA.same (same_store128 hg₁) (same_store128 hg₂)
     · exact hA.same (same_store256 hg₁) (same_store256 hg₂)
+  case vmovsldup | vmovdqu | vmovd | vpackuswb | vpmaddubsw | vpblendvb =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    refine ⟨rfl, hA.same ?_ ?_⟩ <;> constructor <;> rfl
+  case vmovdStore m _ | vpextrw m _ _ =>
+    simp only [step] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    simp only [Rind.X86_64.exec, Option.map_eq_some_iff, VG.X86_64.State.store32,
+      VG.X86_64.State.store16] at h₁ h₂
+    obtain ⟨_, h₁, rfl⟩ := h₁; obtain ⟨_, h₂, rfl⟩ := h₂
+    obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
+    refine ⟨by simp only [Rind.X86_64.addrs, hA.ea hm], hA.same ?_ ?_⟩ <;> constructor <;> rfl
   case pinsrb d m i =>
     simp only [step] at h; obtain ⟨hm, rfl⟩ := ite_some h
     simp only [Rind.X86_64.exec] at h₁ h₂

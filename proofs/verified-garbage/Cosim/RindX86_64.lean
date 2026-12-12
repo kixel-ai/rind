@@ -63,6 +63,7 @@ def extCase (i : Rind.X86_64.Instr) : Gen (Option (Img × Img × Nat)) := do
     | .movRsp r => img := img.setReg r (windowBase + windowLen - 8 * (← below 4))
     | .notMem m | .vload _ _ m | .vstoreQ _ m _
     | .lea _ m | .leaRsp m | .vpshufdLoad _ m _ | .imulMem _ m | .mulxD32 _ _ m | .pinsrb _ m _
+    | .vmovdStore m _ | .vpextrw m _ _
     | .pextrb m _ _ | .vmovdqu8Store m _ | .prefetcht0 m | .zbinLoad _ _ _ m | .vmovdqu8Load _ m
     | .vmovdqu8LoadZ _ _ m | .vmovdqu8StoreK m _ _ =>
       img ← placeMem img m

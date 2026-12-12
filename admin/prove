@@ -4462,14 +4462,14 @@ for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey SignatureBuffer R
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Portable/g; s/x86_64/portable/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
-# armv7's header-protection, agreement, AEAD, and compares' models and its
-# ChaCha20, X25519, AEAD, and SHA-512 context proofs are x86_64's with the
-# target renamed. X25519's are over `Rind.Armv7.Curve25519`'s dispatch where
+# armv7's header-protection, agreement, and AEAD models and its ChaCha20,
+# X25519, AEAD, and SHA-512 context proofs are x86_64's with the target
+# renamed. X25519's are over `Rind.Armv7.Curve25519`'s dispatch where
 # x86_64's are over s2n-bignum's: the CPU check that picks the routine is
-# NEON's. armv7's compares live in `low::arm::cpu`. SHA-512's context is over
-# `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
-# backend's is.
-for file in QuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise DigestAlgorithm \
+# NEON's. SHA-512's context is over `Rind/Armv7/Sha512Entry.lean`'s
+# block-function contract, as the portable backend's is. armv7's compares are
+# its own `CtEqual.lean`, over its generated axioms.
+for file in QuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
@@ -4489,6 +4489,14 @@ for file in HmacDispatch HmacApi; do
     sed '/^-- BEGIN other hashes$/,/^-- END other hashes$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+# armv7's `ct_equal_spec` takes the length fitting the 32-bit argument
+# register, which `verify` discharges from the digest's length of at most 64.
+sed -i 's/(ct_equal_spec hh s t)/(ct_equal_spec hh s t (by obtain ⟨_, -, hnv, hn64⟩ := output_len_eq d.algorithm; omega))/' \
+    proofs/Rind/Armv7/HmacApi.lean
+if ! grep -q 'ct_equal_spec hh s t (by' proofs/Rind/Armv7/HmacApi.lean; then
+    echo "admin/prove: proofs/Rind/X86_64/HmacApi.lean no longer calls ct_equal_spec as armv7's copy rewrites" >&2
+    exit 1
+fi
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean

@@ -22,4 +22,4 @@ holds cold-tier proofs (armv7, portable, legacy/fallback tiers) and porting
 rind's HOL Light proofs to Lean. m4 holds adoption beyond MoQ, repository
 layout work, and items deferred by priority or waiting on outside parties,
 upstream releases, or standards. m5 holds performance work, benchmark refreshes,
-the parked FIPS 140-3 module, and offering rind's changes upstream.
+and offering rind's changes upstream.

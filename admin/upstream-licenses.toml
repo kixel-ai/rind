@@ -426,6 +426,8 @@ files = [
 license = "Apache-2.0 OR ISC OR MIT"
 copyright = ["Copyright (c) The mlkem-native project authors"]
 files = [
+  "proofs/verified-garbage/RindIsa/AArch64/MlKemCompress.lean",
+  "proofs/verified-garbage/RindIsa/X86_64/MlKemCompress.lean",
   "rind/src/low/generic/mlkem_poly.rs",
   "rind/src/low/x86_64/mlkem_compress.rs",
 ]
