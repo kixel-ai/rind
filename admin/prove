@@ -241,6 +241,7 @@ if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
     exit 1
 fi
 out=.tmp/prove
+root=$PWD
 mkdir -p "$out"
 # Each Lean phase runs as many jobs at once as fit in the memory this run may
 # use: the host's, or its cgroup v2 cap's where less (`admin/memory-budget`),
@@ -1431,6 +1432,7 @@ vg() {
     # VG's contract from VG's theorem, which `AvxIfma.Axioms` pins to Lean's
     # standard axioms.
     (cd proofs/verified-garbage && lake build vg-cosim vg-print AvxIfma)
+    (cd proofs/verified-garbage && olean_audit AvxIfma Cosim.Main Cosim.PrintMain)
     local vgprint=proofs/verified-garbage/.lake/build/bin/vg-print
     if [[ ! -x $vgprint ]]; then
         echo "admin/prove: lake build did not produce $vgprint" >&2
@@ -1741,6 +1743,52 @@ lean_deps() {
     fi
 }
 
+# The modules the named ones reach through imports from this repository, the
+# named ones included, one per line, from the Lake package directory it runs in.
+repo_closure() {
+    {
+        printf '%s\n' "$@"
+        printf '+%s:transImports\n' "$@" | xargs lake query --json |
+            python3 -c 'import json, sys; [print(*json.loads(l), sep="\n") for l in sys.stdin if l.strip()]'
+    } | grep -E '^(Rind|RindIsa|VerifiedGarbage|AvxIfma|Cosim)(\.|$)' | LC_ALL=C sort -u
+}
+
+# Audits the compiled `.olean` files of the modules the named ones reach in
+# this repository, as `admin/olean-audit.lean` describes, against
+# `admin/tcb-allowlist`, from the Lake package directory that built them.
+olean_audit() {
+    local list
+    list=$(mktemp "$root/$out/olean-audit.XXXXXX")
+    repo_closure "$@" >"$list"
+    lake env lean --run "$root/admin/olean-audit.lean" "$root/admin/tcb-allowlist" "@$list"
+    rm -f "$list"
+}
+
+# Checks the audit passes a pinned fixture and rejects an unpinned
+# `@[implemented_by]` and a use of `Lean.trustCompiler`, so an audit that
+# reads nothing fails too. From `proofs/`.
+olean_audit_fixtures() {
+    local dir=$root/$out/olean-audit-fixtures src=$root/admin/olean-audit-fixtures m want
+    rm -rf "$dir"
+    mkdir -p "$dir/OleanAuditFixture"
+    for m in Pinned ImplementedBy TrustCompiler; do
+        lake env lean --root="$src" -o "$dir/OleanAuditFixture/$m.olean" "$src/OleanAuditFixture/$m.lean"
+    done
+    LEAN_PATH=$dir lake env lean --run "$root/admin/olean-audit.lean" "$src/allowlist" OleanAuditFixture.Pinned
+    for m in ImplementedBy:"implemented_by slow is not pinned" TrustCompiler:"trusted uses Lean.trustCompiler"; do
+        want=${m#*:}
+        m=${m%%:*}
+        if LEAN_PATH=$dir lake env lean --run "$root/admin/olean-audit.lean" "$src/allowlist" "OleanAuditFixture.$m" 2>"$dir/$m.log"; then
+            echo "admin/prove: the .olean audit accepted admin/olean-audit-fixtures/OleanAuditFixture/$m.lean" >&2
+            return 1
+        elif ! grep -qF "$want" "$dir/$m.log"; then
+            cat "$dir/$m.log" >&2
+            echo "admin/prove: the .olean audit failed on OleanAuditFixture.$m without reporting: $want" >&2
+            return 1
+        fi
+    done
+}
+
 # Replays the declarations of the modules the proofs build from this
 # repository through a fresh copy of Lean's kernel, as
 # `admin/kernel-replay.lean` describes, so the axioms `#print axioms` pins in
@@ -1819,6 +1867,7 @@ spec_server_build() {
         # Its import closure leaves out the proofs whose checks set
         # `lake_build`'s memory floor, so it takes one job per CPU by default.
         LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(nproc)} lake_build spec-server
+        olean_audit Rind.SpecTest.Server
     )
     # It reads the models from the `.olean` files that build just wrote, which
     # a `spec-tests` run given `SPEC_TESTS_SERVER` lacks.
@@ -4890,7 +4939,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors, or Windows, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
-    result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
@@ -4949,6 +4998,11 @@ if [[ ${#skipped[@]} -eq 0 ]]; then
 fi
 echo "admin/prove: replaying Lean declarations" >&2
 kernel_replay
+echo "admin/prove: auditing compiled .olean files for compiler overrides" >&2
+olean_audit_fixtures
+mapfile -t olean_roots <"../$out/kernel-replay/roots"
+olean_audit "${olean_roots[@]}"
+(cd verified-garbage && olean_audit RindIsa.Main)
 cd ..
 release lake
 # The workflow's `spec-server-build` job links the server once. Its

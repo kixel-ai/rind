@@ -112,6 +112,41 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
+
+Compiled-code trust: `admin/ledger` rejects any compiler override or unchecked declaration under `proofs/Rind/` and `proofs/verified-garbage/` that `admin/tcb-allowlist` does not pin, and `admin/prove` audits the compiled `.olean` files `lean`, `spec-tests`, and `vg` build against the same list. No `@[extern]`, `@[init]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, or `debug.skipKernelTC` is permitted:
+
+- `@[csimp]` theorems, each a kernel-checked equation the compiler substitutes:
+  - `Rind/SpecTest/Keccak.lean`: `rind.spec.compile_permutation`, `Spec.SHA3.compile_sha3_256`, `Spec.SHA3.compile_shake128`, `Spec.SHA3.compile_shake256`, `Spec.MLKEM.compile_H`, `Spec.MLKEM.compile_J`, `Spec.MLKEM.compile_G`, `Spec.MLKEM.compile_PRF`, `Spec.MLKEM.compile_sampleNTT`, `Spec.MLKEM.compile_decapsKeyCheck`
+- `@[implemented_by]` overrides, with the theorem equating each in strict scope:
+  - `Rind/AesInverse.lean`: `rind.vale.invSbox` (`rind.vale.invSbox_eq_invSboxFast`)
+  - `Rind/Vale.lean`: `rind.vale.sbox` (`rind.vale.sbox_eq_sboxFast`)
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Lanes.lean`: `VG.Bitslice.atomsAtK`, `VG.Bitslice.mkK`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean`: `VG.KList.take`, `VG.KList.drop`, `VG.KList.any`, `VG.KList.all`, `VG.KList.filter`, `VG.KList.find?`, `VG.KList.map`, `VG.KList.append`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Taint.lean`: `VG.Taint.checkBlock`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/KeepReg.lean`: `VG.X86_64.KeepReg.run`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean`: `VG.X86_64.RTaint.pbGet`, `VG.X86_64.RTaint.pbMod`, `VG.X86_64.RTaint.pbMeet`, `VG.X86_64.RTaint.pbLe`, `VG.X86_64.RTaint.ofWords`, `VG.X86_64.RTaint.natsEq`, `VG.X86_64.RTaint.subl`, `VG.X86_64.RTaint.eqs3`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Taint.lean`: `VG.X86_64.Taint.slotMask`, `VG.X86_64.Taint.slotKeys`
+- `partial` definitions, tactic and CLI helpers the kernel sees as opaque:
+  - `Rind/AssemblyAxiom.lean`: `Rind.AssemblyAxiom.elems`, `Rind.AssemblyAxiom.conjuncts`
+  - `Rind/X86_64/Acct.lean`: `rind.x86_64.acct.innermost`
+  - `Rind/X86_64/Sqrx8xTriProof.lean`: `rind.x86_64.sqrx8x.wordTerms`
+  - `verified-garbage/Cosim/PrintMain.lean`: `routineConstants`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean`: `VG.FastDecide.val?`, `VG.FastDecide.vals?`, `VG.FastDecide.holds?`, `VG.FastDecide.inst?`, `VG.FastDecide.prove?`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean`: `VG.FastElab.ofTerm`, `VG.FastElab.go`, `VG.FastElab.ofRCases`, `VG.FastElab.ofRCasesMed`, `VG.FastElab.ofRCasesLo`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/FastNames.lean`: `VG.FastNames.ofHead?`, `VG.FastNames.simpArgs?`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean`: `VG.FastOps.toTree`, `VG.FastOps.Tree.toSyntax`, `VG.FastOps.Tree.build`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/InlineMatch.lean`: `VG.InlineMatch.reduceCalls`, `VG.InlineMatch.headReduce`, `VG.InlineMatch.ctorFVars`, `VG.InlineMatch.build`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean`: `VG.Lit.abstractCalls`, `VG.Lit.expandLit`, `VG.Lit.reaches`, `VG.Lit.unfoldWhere`, `VG.Lit.spine`, `VG.Lit.unfoldNotation`, `VG.Lit.kernelTerm`, `VG.Lit.kernelConst`, `VG.betaAll`, `VG.unfoldWrappers`, `VG.specialTerm`, `VG.replaceFunctions`, `VG.specialConst`, `VG.specialConst'`, `antiUnify`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean`: `VG.Omega.isArithProp`, `VG.Arith.lit?`, `VG.Arith.norm`, `VG.Arith.addProp`, `VG.Arith.drain`, `VG.Arith.build`, `VG.Arith.solve`, `VG.Omega.Abs.term`, `VG.Omega.Abs.prop`, `VG.Omega.atoms`, `VG.isArith`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/PlainSimp.lean`: `VG.plainSimpNames`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/RegionsSub.lean`: `VG.RegionsSub.mem`, `VG.RegionsSub.all`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Registration.lean`: `VG.RegistrationTactics.eqLhs`, `VG.RegistrationTactics.toSigContract`, `VG.RegistrationTactics.abiConsts?`, `VG.RegistrationTactics.abiFns?`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean`: `VG.Sig.Eval.visit`, `VG.Sig.Eval.visitCore`, `andIntros`
+- `unsafe` definitions and terms, elaboration-only helpers:
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean`: `VG.Lit.evalOnce`, `codeToExprUnsafe`, `materializeTemplate`, `evalCodes`, `evalCodes`, `Lit.packed2_eq`, `Lit.packed2_eq`, `Lit.packed2_eq`, `Lit.materializeValue`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/LitHidden.lean`: `VG.LitHidden.taintDecideLit`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintTactic.lean`: `VG.taintDecideAt`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueScrub.lean`: `VG.X86_64.RScrub.Analysed.ok_of`
 <!-- admin/ledger: end -->
 
 The hand models [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md)
