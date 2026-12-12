@@ -40,7 +40,8 @@ fn pieces_match_one_shot() {
 }
 
 // The limit is the one-shot seal's, and a piece that would pass it fails,
-// unchanged, while one that reaches it seals.
+// unchanged, while one that reaches it seals, its last block's counter
+// 2^32 - 1.
 #[test]
 fn refuses_past_limit() {
     #[cfg(target_pointer_width = "64")]
@@ -54,7 +55,10 @@ fn refuses_past_limit() {
 
     let key = AesGcm::new(&[1; 16]);
     let mut sealer = GcmSealer::new(&key, &[0; 12], b"").unwrap();
+    // As far as the message so far takes the counter: ceil(len / 16)
+    // blocks from 2.
     sealer.len = MAX_LEN - 17;
+    sealer.counter = u32::MAX;
     let mut piece = [7u8; 18];
     assert_eq!(sealer.update(&mut piece), Err(Error::WrongLength));
     assert_eq!(piece, [7; 18]);

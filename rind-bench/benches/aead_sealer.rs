@@ -45,7 +45,7 @@ macro_rules! sealer {
             }
 
             #[bench(args = PIECES, setup = rind_seal)]
-            fn rind_pieces(s: &mut Dit<Seal<rind::aead::Key>>) -> rind::aead::Tag {
+            fn rind(s: &mut Dit<Seal<rind::aead::Key>>) -> rind::aead::Tag {
                 let s = &mut **s;
                 let nonce = rind::aead::Nonce::assume_unique_for_key(NONCE);
                 let mut sealer = rind::aead::Sealer::new(&s.key, nonce, AAD).unwrap();
@@ -55,45 +55,55 @@ macro_rules! sealer {
                 sealer.finish()
             }
 
-            fn rind_one_shot(_: Size) -> Dit<Seal<rind::aead::Key>> {
-                rind_seal(Size::new(LEN, "64KB"))
-            }
+            /// The whole message sealed in one call, which the pieces trail.
+            mod one_shot {
+                use swole::bench;
 
-            #[bench(args = [Size::new(LEN, "64KB")], setup = rind_one_shot)]
-            fn rind(s: &mut Dit<Seal<rind::aead::Key>>) -> rind::aead::Tag {
-                let s = &mut **s;
-                let nonce = rind::aead::Nonce::assume_unique_for_key(NONCE);
-                s.key
-                    .seal_in_place_separate_tag(nonce, AAD, &mut s.buf)
-                    .unwrap()
-            }
+                use super::*;
 
-            fn aws_seal(_: Size) -> Seal<aws_lc_rs::aead::LessSafeKey> {
-                let key = aws_lc_rs::aead::UnboundKey::new(&aws_lc_rs::aead::$alg, &KEY).unwrap();
-                Seal {
-                    key: aws_lc_rs::aead::LessSafeKey::new(key),
-                    buf: Buf::zeros(LEN),
-                    piece: LEN,
+                fn rind_one_shot(_: Size) -> Dit<Seal<rind::aead::Key>> {
+                    super::rind_seal(Size::new(LEN, "64KB"))
                 }
-            }
 
-            #[bench(args = [Size::new(LEN, "64KB")], setup = aws_seal)]
-            fn aws_lc_rs(s: &mut Seal<aws_lc_rs::aead::LessSafeKey>) -> aws_lc_rs::aead::Tag {
-                s.key
-                    .seal_in_place_separate_tag(
-                        aws_lc_rs::aead::Nonce::assume_unique_for_key(NONCE),
-                        aws_lc_rs::aead::Aad::from(AAD),
-                        &mut s.buf,
-                    )
-                    .unwrap()
+                #[bench(args = [Size::new(LEN, "64KB")], setup = rind_one_shot)]
+                fn rind(s: &mut Dit<Seal<rind::aead::Key>>) -> rind::aead::Tag {
+                    let s = &mut **s;
+                    let nonce = rind::aead::Nonce::assume_unique_for_key(NONCE);
+                    s.key
+                        .seal_in_place_separate_tag(nonce, AAD, &mut s.buf)
+                        .unwrap()
+                }
+
+                fn aws_seal(_: Size) -> Seal<aws_lc_rs::aead::LessSafeKey> {
+                    let key =
+                        aws_lc_rs::aead::UnboundKey::new(&aws_lc_rs::aead::$alg, &KEY).unwrap();
+                    Seal {
+                        key: aws_lc_rs::aead::LessSafeKey::new(key),
+                        buf: Buf::zeros(LEN),
+                        piece: LEN,
+                    }
+                }
+
+                #[bench(args = [Size::new(LEN, "64KB")], setup = aws_seal)]
+                fn aws_lc_rs(s: &mut Seal<aws_lc_rs::aead::LessSafeKey>) -> aws_lc_rs::aead::Tag {
+                    s.key
+                        .seal_in_place_separate_tag(
+                            aws_lc_rs::aead::Nonce::assume_unique_for_key(NONCE),
+                            aws_lc_rs::aead::Aad::from(AAD),
+                            &mut s.buf,
+                        )
+                        .unwrap()
+                }
             }
         }
     };
 }
 
-sealer!(aes128_gcm, AES_128_GCM, 16);
-sealer!(aes256_gcm, AES_256_GCM, 32);
-sealer!(chacha20poly1305, CHACHA20_POLY1305, 32);
+// `_sealer`, since `aes_gcm.rs`'s and `chacha20poly1305.rs`'s one-shot rows
+// hold the plain names' IDs.
+sealer!(aes128_gcm_sealer, AES_128_GCM, 16);
+sealer!(aes256_gcm_sealer, AES_256_GCM, 32);
+sealer!(chacha20poly1305_sealer, CHACHA20_POLY1305, 32);
 
 fn main() {
     swole::main();

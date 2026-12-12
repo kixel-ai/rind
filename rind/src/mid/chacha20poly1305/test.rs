@@ -38,7 +38,8 @@ fn pieces_match_one_shot() {
 }
 
 // The limit is the one-shot seal's, and a piece that would pass it fails,
-// unchanged, while one that reaches it seals.
+// unchanged, while one that reaches it seals, its last block's counter
+// 2^32 - 1.
 #[test]
 fn refuses_past_limit() {
     #[cfg(target_pointer_width = "64")]
@@ -52,7 +53,10 @@ fn refuses_past_limit() {
 
     let key = ChaCha20Poly1305::new([1; 32]);
     let mut sealer = ChaCha20Poly1305Sealer::new(&key, &[0; 12], b"");
+    // As far as the message so far takes the counter: ceil(len / 64)
+    // blocks from 1.
     sealer.len = MAX_LEN - 65;
+    sealer.counter = u32::MAX;
     let mut piece = [7u8; 66];
     assert_eq!(sealer.update(&mut piece), Err(Error::WrongLength));
     assert_eq!(piece, [7; 66]);

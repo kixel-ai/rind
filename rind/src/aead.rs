@@ -233,7 +233,9 @@ impl Key {
 /// [`Key::seal_in_place_separate_tag`] makes of the whole message, however it
 /// is split. It is not `Clone`, since a copy would encrypt two messages under
 /// one nonce, and it wipes its state on drop. Nothing opens in pieces: that
-/// would hand out plaintext before its tag is checked.
+/// would hand out plaintext before its tag is checked. Unlike [`Key`]'s
+/// one-shot calls, it links both algorithms' code into a program that uses
+/// it, whichever its keys are.
 ///
 /// ```
 /// use rind::aead::*;
@@ -316,7 +318,13 @@ impl Zeroable for Sealer<'_> {}
 
 impl fmt::Debug for Sealer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Sealer").finish_non_exhaustive()
+        let algorithm = match &self.0 {
+            SealerState::AesGcm(sealer) => aes_gcm_id(sealer.key_len()),
+            SealerState::ChaCha20Poly1305(_) => AlgorithmId::ChaCha20Poly1305,
+        };
+        f.debug_struct("Sealer")
+            .field("algorithm", &algorithm)
+            .finish_non_exhaustive()
     }
 }
 
@@ -341,7 +349,8 @@ enum Inner {
 }
 
 /// An expanded key with its cipher's code, which it reaches only through
-/// `ops`: matching on [`Inner`] then names no cipher's code.
+/// `ops`: matching on [`Inner`] then names no cipher's code, but in
+/// [`Sealer::new`], which names both ciphers' sealers.
 #[derive(Clone)]
 struct Expanded<C: Cipher> {
     key: ManuallyDrop<C>,
@@ -505,16 +514,21 @@ impl fmt::Debug for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // An id, not the static, so formatting links no other cipher's code.
         let algorithm = match &self.0 {
-            Inner::AesGcm(expanded) => match expanded.key.key_len() {
-                16 => AlgorithmId::Aes128Gcm,
-                24 => AlgorithmId::Aes192Gcm,
-                _ => AlgorithmId::Aes256Gcm,
-            },
+            Inner::AesGcm(expanded) => aes_gcm_id(expanded.key.key_len()),
             Inner::ChaCha20Poly1305(_) => AlgorithmId::ChaCha20Poly1305,
         };
         f.debug_struct("Key")
             .field("algorithm", &algorithm)
             .finish_non_exhaustive()
+    }
+}
+
+/// The AES-GCM algorithm of a `key_len`-byte key.
+fn aes_gcm_id(key_len: usize) -> AlgorithmId {
+    match key_len {
+        16 => AlgorithmId::Aes128Gcm,
+        24 => AlgorithmId::Aes192Gcm,
+        _ => AlgorithmId::Aes256Gcm,
     }
 }
 

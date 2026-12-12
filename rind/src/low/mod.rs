@@ -157,7 +157,17 @@ mod generic {
     pub(crate) mod order;
     // The 26-bit Poly1305's 32x32->64-bit products from 16-bit halves, where
     // that multiply ends early, is missing, or is a library call (build.rs).
-    #[cfg(any(all(rind_poly1305_32, rind_mul16), test))]
+    #[cfg(any(
+        all(
+            any(
+                rind_poly1305_32,
+                rind_backend = "arm",
+                all(rind_backend = "portable", target_pointer_width = "32")
+            ),
+            rind_mul16
+        ),
+        test
+    ))]
     pub(crate) mod mul16;
     // x86_64's and aarch64's separate-pass Poly1305, which sealing in
     // pieces runs (aarch64 seals whole messages in aws-lc's one-pass
@@ -174,9 +184,16 @@ mod generic {
         test
     ))]
     pub(crate) mod poly1305;
-    // The portable backend's Poly1305 in 26-bit limbs held in `u32`s, where
-    // build.rs selects it (`rind_poly1305_32`), and in every backend's tests.
-    #[cfg(any(rind_poly1305_32, test))]
+    // Poly1305 in 26-bit limbs held in `u32`s: the portable backend's where
+    // build.rs selects it (`rind_poly1305_32`), and on 32-bit targets
+    // otherwise running HACL*'s, whose 2^32 - 1 byte cap a message sealed
+    // in pieces can pass, the sealer's. Every backend's tests check it.
+    #[cfg(any(
+        rind_poly1305_32,
+        rind_backend = "arm",
+        all(rind_backend = "portable", target_pointer_width = "32"),
+        test
+    ))]
     pub(crate) mod poly1305_32;
     pub(super) mod reuse_cache;
     // One SplitMix64, for the tests that need a reproducible stream.

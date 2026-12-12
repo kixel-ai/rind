@@ -4,7 +4,26 @@
 use super::chacha20::check_counter;
 use crate::Error;
 use crate::low::chacha20::ChaCha20;
+// HACL*'s Poly1305, which 32-bit targets without a faster one run, refuses
+// more than 2^32 - 1 bytes in all, which a message sealed in pieces can pass.
+#[cfg(not(any(
+    rind_backend = "arm",
+    all(
+        rind_backend = "portable",
+        target_pointer_width = "32",
+        not(rind_poly1305_32)
+    )
+)))]
 use crate::low::poly1305::Poly1305;
+#[cfg(any(
+    rind_backend = "arm",
+    all(
+        rind_backend = "portable",
+        target_pointer_width = "32",
+        not(rind_poly1305_32)
+    )
+))]
+use crate::low::poly1305::Unbounded as Poly1305;
 use crate::low::{self, Entry, Zeroable, ZeroableBorrow, zeroise};
 
 /// A ChaCha20Poly1305 key.
@@ -102,7 +121,8 @@ const MAX_LEN: u64 = (1 << 38) - 64;
 pub(crate) struct ChaCha20Poly1305Sealer<'a> {
     key: ZeroableBorrow<'a, ChaCha20Poly1305>,
     nonce: [u8; 12],
-    /// The counter of the next keystream block.
+    /// The counter of the next keystream block, which wraps to 0 only once
+    /// the message reaches its limit and takes no more blocks.
     counter: u32,
     poly: Poly1305,
     /// The keystream of the block the message so far ends in, when it is not
@@ -144,8 +164,7 @@ impl<'a> ChaCha20Poly1305Sealer<'a> {
     /// message would pass 2^38 - 64 bytes.
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "len % 64 < 64, so 64 - pos does not wrap; the message stays within MAX_LEN, so the counter, from \
-                  1, stays within 2^32 - 1"
+        reason = "len % 64 < 64, so 64 - pos does not wrap"
     )]
     pub(crate) fn update(&mut self, inout: &mut [u8]) -> Result<(), Error> {
         let len = self
@@ -175,7 +194,7 @@ impl<'a> ChaCha20Poly1305Sealer<'a> {
                     *byte ^= *stream;
                 }
             }
-            self.counter += rest.len().div_ceil(64) as u32;
+            self.counter = self.counter.wrapping_add(rest.len().div_ceil(64) as u32);
         }
 
         self.poly.add_bytes(inout);

@@ -23,15 +23,38 @@ pub(crate) fn zeroise_value<T: Zeroable>(v: &mut T) {
 pub(crate) trait Zeroable {}
 
 /// A `&'static T` that a wiped value may hold: all-bits-zero is `None`.
-pub(crate) type ZeroableRef<T> = ZeroableBorrow<'static, T>;
+///
+/// It is `Some` from construction until the drop that wipes it.
+pub(crate) struct ZeroableRef<T: 'static>(Option<&'static T>);
 
-/// A `&'a T` that a wiped value may hold: all-bits-zero is `None`.
+impl<T> ZeroableRef<T> {
+    pub(crate) const fn new(value: &'static T) -> Self {
+        Self(Some(value))
+    }
+
+    pub(crate) fn get(&self) -> &'static T {
+        self.0.expect("wiped only on drop")
+    }
+}
+
+impl<T> Clone for ZeroableRef<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for ZeroableRef<T> {}
+
+impl<T> Zeroable for ZeroableRef<T> {}
+
+/// A `&'a T` that a wiped value may hold, as [`ZeroableRef`] for a borrow:
+/// all-bits-zero is `None`.
 ///
 /// It is `Some` from construction until the drop that wipes it.
 pub(crate) struct ZeroableBorrow<'a, T>(Option<&'a T>);
 
 impl<'a, T> ZeroableBorrow<'a, T> {
-    pub(crate) const fn new(value: &'a T) -> Self {
+    pub(crate) fn new(value: &'a T) -> Self {
         Self(Some(value))
     }
 
@@ -39,14 +62,6 @@ impl<'a, T> ZeroableBorrow<'a, T> {
         self.0.expect("wiped only on drop")
     }
 }
-
-impl<T> Clone for ZeroableBorrow<'_, T> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<T> Copy for ZeroableBorrow<'_, T> {}
 
 // `Option<&T>` is `None` at all-bits-zero, as the null pointer optimization
 // guarantees.

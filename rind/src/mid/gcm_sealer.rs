@@ -22,7 +22,8 @@ const CHUNK_BLOCKS: usize = 192;
 pub(crate) struct GcmSealer<'a> {
     key: ZeroableBorrow<'a, AesGcm>,
     nonce: [u8; 12],
-    /// The counter of the next keystream block.
+    /// The counter of the next keystream block, which wraps to 0 only once
+    /// the message reaches its limit and takes no more blocks.
     counter: u32,
     /// GHASH's state, in GCM's byte order.
     xi: [u8; 16],
@@ -73,8 +74,7 @@ impl<'a> GcmSealer<'a> {
     /// message would pass 2^36 - 32 bytes.
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "len % 16 < 16, so 16 - pos does not wrap; the message stays within MAX_LEN, so the counter, \
-                  from 2, stays within 2^32 - 1, and a chunk is at most CHUNK_BLOCKS blocks"
+        reason = "len % 16 < 16, so 16 - pos does not wrap"
     )]
     pub(crate) fn update(&mut self, inout: &mut [u8]) -> Result<(), Error> {
         let len = self
@@ -100,14 +100,14 @@ impl<'a> GcmSealer<'a> {
         for chunk in blocks.chunks_mut(CHUNK_BLOCKS) {
             key.ctr(&self.nonce, self.counter, chunk.as_flattened_mut());
             key.ghash(&mut self.xi, chunk);
-            self.counter += chunk.len() as u32;
+            self.counter = self.counter.wrapping_add(chunk.len() as u32);
         }
 
         // A partial block keeps the rest of its keystream for the next piece.
         if !tail.is_empty() {
             self.block = [0; 16];
             key.ctr(&self.nonce, self.counter, &mut self.block);
-            self.counter += 1;
+            self.counter = self.counter.wrapping_add(1);
             for (byte, stream) in tail.iter_mut().zip(&mut self.block) {
                 *byte ^= *stream;
                 *stream = *byte;
@@ -117,6 +117,11 @@ impl<'a> GcmSealer<'a> {
         self.len = len;
         low::ct::public_slice(inout);
         Ok(())
+    }
+
+    /// The key's length in bytes, which names its algorithm.
+    pub(crate) fn key_len(&self) -> usize {
+        self.key.get().key_len()
     }
 
     /// Hashes the last partial block, padded, and the lengths, and returns

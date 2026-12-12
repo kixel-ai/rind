@@ -28,13 +28,17 @@ use super::mac_poly1305::{self, state_t};
 pub(crate) use crate::low::generic::poly1305::Poly1305;
 #[cfg(rind_poly1305_32)]
 pub(crate) use crate::low::generic::poly1305_32::Poly1305;
+/// Poly1305 over any length, for a message sealed in pieces, since HACL*'s
+/// refuses more than 2^32 - 1 bytes in all.
+#[cfg(all(
+    rind_backend = "portable",
+    target_pointer_width = "32",
+    not(rind_poly1305_32)
+))]
+pub(crate) use crate::low::generic::poly1305_32::Poly1305 as Unbounded;
 
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 pub(crate) struct Hacl([state_t; 1]);
-
-// All zeroes is a valid state: `state_t` holds only integers.
-#[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
-impl crate::low::Zeroable for Hacl {}
 
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 impl Hacl {
