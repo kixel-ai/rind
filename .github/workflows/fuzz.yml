@@ -426,10 +426,9 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(needs.build.outputs.targets) }}
-        # The bindings run rind's backend as their twins do, and the FIPS module
-        # ignores the portable cfg.
+        # Python exercises the same backend as rind's own targets.
+        # The FIPS module ignores the portable cfg.
         exclude:
-          - target: dart
           - target: fips
           - target: python
     env:

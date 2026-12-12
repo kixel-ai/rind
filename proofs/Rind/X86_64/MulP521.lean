@@ -147,7 +147,8 @@ end MulP521
 /-- s2n-bignum x86/proofs/bignum_mul_p521.ml, lines 829 and 996. -/
 axiom bignum_mul_p521_hol : MulP521.HolMachine
 
-/-- Cross-model correspondence, checked empirically by cosimulation. -/
+/-- Trusted cross-model correspondence. Cosimulation tests individual
+instructions against the CPU, leaving this projection of runs trusted. -/
 axiom bignum_mul_p521_models : MulP521.Corresponds bignum_mul_p521_hol
 
 /-- The rewritten block meets the same ABI, arithmetic and leakage contract. -/
