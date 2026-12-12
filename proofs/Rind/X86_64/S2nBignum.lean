@@ -359,7 +359,7 @@ theorem bignum_mul_p521_spec (z x y : Std.Array U64 9#usize) :
     low.x86_64.bignum_mul_p521.bignum_mul_p521 z x y ⦃ r =>
       wordsNat x.val < p521 → wordsNat y.val < p521 →
       wordsNat r.val = wordsNat x.val * wordsNat y.val % p521 ⦄ :=
-  WP.spec_mono (bignum_mul_p521_spec_generated z x y) fun r h => by simp_all
+  WP.spec_mono (bignum_mul_p521_spec_generated z x y bignum_mul_p521_verified) fun r h => by simp_all
 
 /-- `BIGNUM_MUL_P521_ALT_SUBROUTINE_CORRECT`, from `bignum_mul_p521_alt_spec_generated`,
 which `admin/hol-axioms` generates from its statement. -/

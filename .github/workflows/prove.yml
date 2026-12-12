@@ -50,6 +50,7 @@ on:
       - admin/ledger
       - admin/prove
       - admin/check-quote.sh
+      - admin/translation-cache.sh
       - admin/proof-quotes
       - admin/import-proof-quotes
       - admin/import-hacl

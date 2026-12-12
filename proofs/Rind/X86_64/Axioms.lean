@@ -154,8 +154,8 @@ takes them on CPUs without IFMA, and below the family cutoffs
 `check_seal` and `check_open` select (see ALGORITHMS.md), and the AEAD API above it takes the one pass
 as the hypotheses `Seals` and `Opens`. The separate-pass theorems
 `seals_separate` and `opens_separate` take `RunsSeparateSeal` and
-`RunsSeparateOpen` respectively, and both take `Poly1305Mac` as a separate
-hypothesis. Both depend on the ChaCha20 cipher's axioms, and open also on
+`RunsSeparateOpen` respectively, and prove Graviola's scalar Poly1305 they
+run. Both depend on the ChaCha20 cipher's axioms, and open also on
 the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
@@ -4217,6 +4217,18 @@ change to the trust base.
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
 
+/-- info: 'rind.x86_64.bignum_mul_p521_bisim' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bignum_mul_p521_bisim
+
+/-- info: 'rind.x86_64.bignum_mul_p521_verified' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models] -/
+#guard_msgs in
+#print axioms bignum_mul_p521_verified
+
 /-- info: 'rind.x86_64.p521_ecdsa_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -4226,6 +4238,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4247,6 +4261,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4268,6 +4284,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4289,6 +4307,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4314,6 +4334,8 @@ change to the trust base.
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4343,6 +4365,8 @@ change to the trust base.
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_neg_p521_spec_generated,
  bignum_sqr_p521_alt_spec_generated,
@@ -4370,6 +4394,8 @@ change to the trust base.
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4398,6 +4424,8 @@ change to the trust base.
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -5833,6 +5861,8 @@ change to the trust base.
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -5852,6 +5882,8 @@ change to the trust base.
  Quot.sound,
  bignum_inv_p521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_sqr_p521_alt_spec_generated,
  bignum_sqr_p521_spec_generated] -/
@@ -5865,6 +5897,8 @@ change to the trust base.
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_sqr_p521_alt_spec_generated,
  bignum_sqr_p521_spec_generated,
@@ -5886,6 +5920,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -5907,6 +5943,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -5928,6 +5966,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -5949,6 +5989,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -6134,6 +6176,8 @@ change to the trust base.
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -7894,6 +7938,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -7915,6 +7961,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -8034,6 +8082,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -8055,6 +8105,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -8217,6 +8269,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -8245,6 +8299,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -8361,6 +8417,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_sqr_p521_alt_spec_generated,
  bignum_sqr_p521_spec_generated,
