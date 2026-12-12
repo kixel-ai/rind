@@ -2369,8 +2369,9 @@ returned at infinity. `NistScalars` proves the reduction modulo each group order
 addition and fixed-base multiplication. `RistrettoHash` connects the OPRF
 group and scalar derivations to SHA-512 XMD. `RistrettoRadix` and `RistrettoMul`
 verify signed-window recoding and variable-base multiplication. When x86_64
-selects the AVX2 kernel, its signed-digit multiplication contract comes from
-[the separate AVX2 proof quest](/quest/m2/verified/ristretto255-avx2-mul.md).
+selects the AVX2 kernel, its signed-digit multiplication contract is an
+assumed hypothesis (OPRF/VRF/ristretto255 are scheduled for removal by
+[remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md)).
 
 `vrf_split_proof` in `Rind/X86_64/Vrf.lean` verifies the byte split used by
 both ECVRF ciphersuites. It accepts exactly `ptLen + 16 + 32` bytes and
@@ -2440,8 +2441,8 @@ assuming its `getrandom::fill` returns, and state `Sampled`, which
 range. The translation's system source gives the same draw from every state,
 so those theorems cannot show a refused draw followed by one in range;
 `random_from`'s theorem covers that for any source. On x86_64, ristretto255's suite
-takes `MulAvx2` and `MsmRuns`. P521-SHA512 is
-[its own quest](/quest/m2/verified/oprf-p521.md).
+takes `MulAvx2` and `MsmRuns`. P521-SHA512 is unproven (OPRF is scheduled for
+removal by [remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md)).
 [RFC 9497](https://www.rfc-editor.org/rfc/rfc9497)
 
 FROST is proven over any group meeting `Rind/X86_64/FrostGroup.lean`'s `Lawful`
