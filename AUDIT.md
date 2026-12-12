@@ -166,7 +166,8 @@ How copied code is regenerated and checked:
   differs from upstream beyond what RIND.md lists.
 - `admin/prove bytes`, in the `prove` workflow, checks that rind's release
   build of each proven routine holds the instructions its proof is about,
-  with only the differences `admin/prove-bytes` lists.
+  with only the differences `admin/prove-bytes` lists. x86_64
+  `bignum_mul_p521` runs a rewrite that `admin/prove lean` checks instead.
 - [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug in a tool or
   dependency rind does not own.
 

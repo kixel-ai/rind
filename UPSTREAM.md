@@ -100,7 +100,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### The esp LLVM adds two `u64`s on Xtensa with a branch on the carry
 
 - **Breaks:** esp rustc 1.97.0.0 lowers a `u64` add on Xtensa to two `add`s and a `bltu` on the low half's carry, a branch on the operands, so a sum of secret products in `u64`s branches on the secret.
-- **Reproduce:** have `rind/src/low/generic/poly1305_32.rs`'s `reduce` take `reduce_wide` on Xtensa and run `admin/esp32s3-poly1305`: it reports a `bltu` on loaded values in `Poly1305::blocks` at opt-level 3, s, and z.
+- **Reproduce:** have `rind/src/low/generic/poly1305_32.rs`'s `reduce` take `reduce_wide` on Xtensa and run `nix develop .#esp32s3 --command admin/esp32s3-poly1305`: it reports a `bltu` on loaded values in `Poly1305::blocks` at opt-level 3, s, and z.
 - **Workaround:** `poly1305_32` sums in `u32` halves on Xtensa (`reduce_split`, `add_s_split`), and `admin/esp32s3-poly1305` checks there is no such branch.
 - **Reported:** no.
 - **Goes when:** Xtensa's LLVM backend adds with carry without a branch.
