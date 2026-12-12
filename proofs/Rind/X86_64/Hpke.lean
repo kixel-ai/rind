@@ -272,18 +272,18 @@ theorem labeled_expand_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : L
     intro r hr'
     split
     · rename_i hfit
-      rw [if_pos hfit] at hr'
+      rw [ite_eq_left hfit] at hr'
       obtain ⟨h1, h2, h3⟩ := hr'
       refine ⟨h1, h2, ?_⟩
       rw [h3, hparts, labeledExpand]
       simp only [List.append_assoc]
     · rename_i hfit
-      rw [if_neg hfit] at hr'
+      rw [ite_eq_right hfit] at hr'
       exact hr'
   · have hle : ¬(Slice.len out).val ≤ UScalar.max .U16 := by
       simp only [Slice.len_val, UScalar.max]; simpa using hL
     simp only [hle, ite_false, bind_ok, WP.spec_ok]
-    rw [if_neg (by omega)]
+    rw [ite_eq_right (by omega)]
     trivial
 
 /-- `Labels::expand` is `labeled_expand` under the labels' `suite_id`. -/
@@ -333,12 +333,12 @@ theorem exporter_export_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sid se
   intro r hr'
   split
   · rename_i hfit
-    rw [if_pos hfit] at hr'
+    rw [ite_eq_left hfit] at hr'
     obtain ⟨h1, h2, h3⟩ := hr'
     refine ⟨h1, h2, ?_⟩
     rw [h3, secretExport, Array.val_to_slice, hsid, lit_sec, lit_empty, List.append_nil]
   · rename_i hfit
-    rw [if_neg hfit] at hr'
+    rw [ite_eq_right hfit] at hr'
     exact hr'
 
 /-! ## `SharedSecret` -/
@@ -387,7 +387,7 @@ theorem shared_secret_dh_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (kem :
   apply WP.spec_bind (labels_expand_spec a hr _ l hl _ prk hprk _ enc pk_rm bytes
     (by simp [Slice.length]) henc hpk)
   rintro ⟨r1, r2⟩ hr'
-  rw [if_pos (by simp only at hb2; rw [hb2, hnv]; omega)] at hr'
+  rw [ite_eq_left (by simp only at hb2; rw [hb2, hnv]; omega)] at hr'
   obtain ⟨h1, h2, h3⟩ := hr'
   simp only at h1 h2 h3
   subst h1
@@ -547,7 +547,7 @@ theorem key_schedule_exporter_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (
   apply WP.spec_bind (labels_expand_spec a hr sid l hl _ ks.secret hks.2.2.2 _ c _ bytes
     (by simp [Slice.length]) (by rw [hcl]; have := hks.2.1; omega) (by simp [Slice.length]))
   rintro ⟨r1, r2⟩ hr'
-  rw [if_pos (by simp only at hb2; rw [hb2, hnv]; omega)] at hr'
+  rw [ite_eq_left (by simp only at hb2; rw [hb2, hnv]; omega)] at hr'
   obtain ⟨h1, h2, h3⟩ := hr'
   simp only at h1 h2 h3 hb2
   subst h1
@@ -644,7 +644,7 @@ theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.
   apply WP.spec_bind (labels_expand_spec a hr _ l hl _ ks.secret hks.2.2.2 _ c _ key1
     (by simp [Slice.length]) hc (by simp [Slice.length]))
   rintro ⟨r1, key2⟩ hr'
-  rw [if_pos (by rw [hk2]; omega)] at hr'
+  rw [ite_eq_left (by rw [hk2]; omega)] at hr'
   obtain ⟨h1, h2, h3⟩ := hr'
   simp only at h1 h2 h3
   subst h1
@@ -654,14 +654,14 @@ theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.
   apply WP.spec_bind (labels_expand_spec a hr _ l hl _ ks.secret hks.2.2.2 _ c _
     (Array.repeat 12#usize 0#u8).to_slice (by simp [Slice.length]) hc (by simp [Slice.length]))
   rintro ⟨r2, nonce2⟩ hr2
-  rw [if_pos (by rw [hl12]; omega)] at hr2
+  rw [ite_eq_left (by rw [hl12]; omega)] at hr2
   obtain ⟨h21, h22, h23⟩ := hr2
   simp only at h21 h22 h23
   subst h21
   simp only [Std.uncurry_apply_pair, bind_ok]
   apply WP.spec_bind (hnew key2 (by rw [h2, hk2]))
   rintro _ ⟨k, rfl, hk⟩
-  simp only [core.result.Result.expect, bind_ok]
+  simp only [bind_ok]
   apply WP.spec_bind (key_schedule_exporter_spec a hr _ l hl
     (by simp [hpkeSuiteId, labelHpke, ascii, i2osp2]) ss _ ks hks)
   intro ex hex
