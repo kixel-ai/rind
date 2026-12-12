@@ -3722,7 +3722,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem Der Argon2 Armv7 Portable Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem Der Argon2 Armv7 Portable Portable.MlKem Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4235,6 +4235,17 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --include crate::low::generic::limb64::limbs \
     --include crate::low::generic::limb64::mont
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kdf x86_64 Portable
+# Both VG probes return None here. Translate the empty tokens and their
+# methods with the polynomial arithmetic, without an assembly boundary.
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlKem "${mlkem[@]}" \
+    --include crate::low::generic::mlkem \
+    --include crate::low::generic::mlkem_poly \
+    --include crate::low::generic::mlkem768_vg \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
+    --include crate::mid::rng \
+    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill'
 
 # The portable backend on 32-bit microcontrollers, `target_os = "espidf"` or
 # `"none"`, whose SHA-2 differs from the other targets': SHA-384/512 is the
@@ -4278,8 +4289,9 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a
 translated
 family_lean X86_64 MlKem
 family_lean Aarch64 MlKem
+family_lean Portable MlKem
 
-mkdir -p proofs/Rind/Aarch64/Kdf proofs/Rind/Aarch64/MlKem
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem}
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -4368,25 +4380,30 @@ vg_hmac_none Aarch64
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/bignum_\(mul\|sqr\)_p521_mux_spec _hr /bignum_\1_p521_spec /' \
     proofs/Rind/X86_64/P521Msm.lean >proofs/Rind/Aarch64/P521Msm.lean
-# ML-KEM's construction is proven once for every parameter set, over the
-# names each target's own `MlKemLayout.lean` gives its routines and their
-# NTT-domain layout; aarch64's copies drop what only x86_64's translation
-# needs, between `-- BEGIN x86_64` and `-- END x86_64`, and the hypothesis
-# that x86_64's AVX-512 probe answers for a rank-4 matrix, `Probes8x`, since
-# aarch64 samples every rank four ways.
+# Both targets use the four-way sampler at every rank. Only x86_64 has
+# Probes8x, interleaved keygen or VG key pairs. Portable also has no VG
+# encapsulation, and its RunsSha3 has no CPU checks after the entry guard.
 mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi)
-for file in "${mlkem_copies[@]}"; do
-    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g
-        s/ (h8x : Probes8x (k ps))//g
-        s/ (h8x : Probes8x k)//g
-        s/ h8x\b//g' \
-        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+for dir in Aarch64 Portable; do
+    edits=()
+    if [[ $dir == Portable ]]; then
+        edits+=(-e '/-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
+            s/low\.x86_64\.mlkem768_vg/low.generic.mlkem768_vg/g
+            s/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g')
+    fi
+    for file in "${mlkem_copies[@]}"; do
+        sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
+            s/ (h8x : Probes8x (k ps))//g
+            s/ (h8x : Probes8x k)//g
+            s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+            "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
+    done
+    copies=("${mlkem_copies[@]/#/proofs/Rind/$dir/}")
+    if translates "$dir" && grep -n 'h8x\|Probes8x\|Sample8x' "${copies[@]/%/.lean}" >&2; then
+        echo "admin/prove: $dir's ML-KEM copies still name x86_64's eight-way sampler" >&2
+        exit 1
+    fi
 done
-mlkem_copies=("${mlkem_copies[@]/#/proofs/Rind/Aarch64/}")
-if translates Aarch64 && grep -n 'h8x\|Probes8x\|Sample8x' "${mlkem_copies[@]/%/.lean}" >&2; then
-    echo "admin/prove: aarch64's ML-KEM copies still name x86_64's eight-way sampler" >&2
-    exit 1
-fi
 # ML-DSA's operations are proven once, over the names each target's own
 # `MlDsaRoutines.lean` gives its routines' specs and their NTT-domain order.
 # x86_64's wrappers run s2n-bignum's AVX2 routines where `HasAvx2` holds, a
@@ -4482,13 +4499,19 @@ fi
 # x86_64 ones with the target renamed, over its own block functions' contracts
 # in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
 # `CtEqual.lean`.
-mkdir -p proofs/Rind/Portable/Kdf
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac \
     HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3; do
     sed 's/X86_64/Portable/g; s/x86_64/portable/g; s/Rind\.Portable\.AwsLc/Rind.Portable.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 vg_hmac_none Portable
+# Portable calls the same generic arithmetic as x86_64 without AVX2,
+# directly. The portable family needs no assembly models.
+for file in KemModel MlKemCoding MlKemCbd MlKemTail MlKemGeneric \
+    MlKemPortable MlKemPortableNtt MlKemPortableMul MlKemPortableBytes; do
+    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Portable/g; s/x86_64/portable/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
+done
 sed -i '/Rind.Portable.AeadDispatch/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
 # 32-bit microcontrollers' hash, HMAC, and header-protection proofs and
@@ -4719,7 +4742,7 @@ fi
 # column to the next, so a blank line inside one cannot hide its body. The
 # family's translation must take one; the target's, which `KemModel.lean` also
 # imports, is checked alike but may take none.
-for funs in proofs/Rind/{X86_64,Aarch64}/{MlKem/,}Funs.lean; do
+for funs in proofs/Rind/{X86_64,Aarch64,Portable}/{MlKem/,}Funs.lean; do
     # Check the translation made by this run before using it in a proof.
     family=${funs#proofs/Rind/}
     family=${family%/Funs.lean}
