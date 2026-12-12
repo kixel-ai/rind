@@ -159,6 +159,10 @@ SHAKE's theorems take on AVX-512, over its models of the AVX-512 ones and
 `Rind.X86_64.Shake4xAvx2` and `Rind.X86_64.Shake8Avx512` SLH-DSA's four-way
 AVX2 and eight-way AVX-512 SHAKE256 over the same models and the hand models
 there of the four-way kernel's slice compare, row load, and store.
+ML-KEM-768's key check, encapsulation, key generation and decapsulation take
+VG's bounded contracts in `Rind.X86_64.VgMlKem`. `Rind.VgMlKemSpec` proves
+that a successful matrix sample witnesses termination on every entry, so
+the fallback needs no termination assumption.
 ML-KEM-1024's matrix sampling, `MlKemSample8x.sample_ntt_fips`, takes
 `RunsMlKem8x` for the eight-way sampler and `RunsSha3` for the SHA-3 entry
 guard and dispatch. The sampler's AVX-512 body rests on that Keccak-f, those
