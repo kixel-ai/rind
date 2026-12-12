@@ -266,8 +266,6 @@ inductive Instr
   | vpermqLoad (d : XReg) (m : MemOp) (order : BitVec 8)
   /-- An instruction of VG's model, with VG's semantics. -/
   | vg (i : VG.X86_64.Instr)
-  /-- ENDBR64 leaves the modeled registers and flags unchanged (no CET state). -/
-  | endbr64
   /-- Set or complement the carry flag. -/
   | stc
   | cmc
@@ -607,7 +605,6 @@ def exec : Instr → State → Option State
       let v := permQwords x order
       { s with vg := s.vg.setV .l256 d (v.extractLsb' 0 128) (v.extractLsb' 128 128) }
   | .vg i, s => (VG.X86_64.exec i s.vg).map fun g => { s with vg := g }
-  | .endbr64, s => some s
   | .stc, s => some { s with vg := { s.vg with cf := some true } }
   | .cmc, s => s.vg.cf.map fun c => { s with vg := { s.vg with cf := some (!c) } }
   | .push r, s =>
@@ -779,7 +776,7 @@ def addrs : Instr → State → List Addr
   | .xload _ _ m, s | .vmovdqaLoad _ _ m, s => [m.ea s.vg]
   | .vbinSym _ _ _ _ m, s => [(Mem.sym m).ea s.vg]
   | .rip .., _ => [0]
-  | .endbr64, _ | .stc, _ | .cmc, _
+  | .stc, _ | .cmc, _
   | .aluRsp .., _ | .lea .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .dec _, _ | .inc _, _
   | .cmov .., _ | .sar .., _ | .shrd .., _ | .movPad .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
@@ -994,7 +991,6 @@ padding, `none` unless `n` is a power of two up to 64 and the jump's reach
 (`EB cb`, at most 127) covers it. -/
 def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .vg i => i.encode.map List.flatten
-  | .endbr64 => some [0xf3, 0x0f, 0x1e, 0xfa]
   | .stc => some [0xf9]
   | .cmc => some [0xf5]
   | .push r => some (Enc.plusReg false [] 0x50 (Enc.reg r))
