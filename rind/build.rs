@@ -68,8 +68,8 @@
 //!
 //! And it sets `rind_lazy_der` where an RSA public key encodes its PKCS#1
 //! DER on first use, in a `low::WaitOnce`: Unix and Windows targets with
-//! `std` and compare-and-swap, but not ESP-IDF or another real-time OS, and
-//! not the FIPS module. Everywhere else the key encodes it at load.
+//! `std` and compare-and-swap, but not ESP-IDF or another real-time OS.
+//! Everywhere else the key encodes it at load.
 
 use std::env;
 
@@ -99,16 +99,15 @@ fn main() {
     // for it, which is safe only where the builder always runs again: a
     // general-purpose OS's threads. Bare metal, whose interrupt handler
     // would wait on the code it interrupted, ESP-IDF, QNX and the other real-time
-    // OSes, whose higher-priority task would wait on a lower one forever, and
-    // the FIPS module, whose child after `fork` inherits no lock a missing
-    // thread would release, encode at load instead.
+    // OSes, whose higher-priority task would wait on a lower one forever,
+    // encode at load instead.
     let family = env::var("CARGO_CFG_TARGET_FAMILY").unwrap_or_default();
     let general_os = family.split(',').any(|f| f == "unix" || f == "windows")
         && !matches!(
             os.as_str(),
             "espidf" | "nuttx" | "nto" | "vxworks" | "rtems" | "horizon" | "vita"
         );
-    if has_std && general_os && target_has_cas() && env::var_os("CARGO_CFG_RIND_FIPS").is_none() {
+    if has_std && general_os && target_has_cas() {
         println!("cargo::rustc-cfg=rind_lazy_der");
     }
 

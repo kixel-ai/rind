@@ -332,7 +332,7 @@ def load_reach(families):
             # Deleted from the working tree but not yet from the index.
             if not (ROOT / path).is_file():
                 continue
-            # A crate nested in this one, such as rind-fips/module, is its own.
+            # A crate nested in this one is its own.
             if any(d != crate and d.is_relative_to(crate) and path.is_relative_to(d) for d in nested):
                 continue
             text = (ROOT / path).read_text()

@@ -2,14 +2,11 @@
 resolver = "2"
 members = [
   "rind",
-  "rind-acvp",
   "rind-aws-lc-rs",
   "rind-bench",
   "rind-cpuid",
   "rind-timing",
   "rind-dimpl",
-  "rind-fips",
-  "rind-fips/module",
   "rind-object-store",
   "rind-openmls",
   "rind-rand-core",

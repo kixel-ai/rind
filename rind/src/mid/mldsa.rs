@@ -468,9 +468,8 @@ impl<P: Params> KeyPair<P> {
         mu(&self.tr(), context, message)
     }
 
-    /// FIPS 204's `ML-DSA.Sign_internal`, for tests and the FIPS module's
-    /// self-test to fix `rnd` and `mu`.
-    #[cfg(any(test, rind_fips))]
+    /// FIPS 204's `ML-DSA.Sign_internal`, for tests to fix `rnd` and `mu`.
+    #[cfg(test)]
     pub(crate) fn sign_internal(
         &self,
         mu: &[u8; MU_LEN],
@@ -559,7 +558,7 @@ impl MuHasher {
 
 /// `mu = H(tr || M')` for the internal interface's message `M'`, which ACVP
 /// tests as it is.
-#[cfg(any(test, rind_fips))]
+#[cfg(test)]
 pub(crate) fn mu_internal(tr: &[u8; TR_LEN], message: &[u8]) -> [u8; MU_LEN] {
     let mut mu = [0u8; MU_LEN];
     let mut h = Shake256Sponge::new();
@@ -615,19 +614,6 @@ impl VerifyingKey {
     ) -> Result<(), Error> {
         let _entry = Entry::new_public();
         P::verify(Internal(()), self, pk, &hasher.finish(), signature)
-    }
-
-    /// FIPS 204's `ML-DSA.Verify_internal`, which ACVP tests: verifies
-    /// `signature` over `mu` under this key, whose encoding is `pk`.
-    #[cfg(any(test, rind_fips))]
-    pub(crate) fn verify_mu<P: Params>(
-        &self,
-        pk: &[u8],
-        mu: &[u8; MU_LEN],
-        signature: &[u8],
-    ) -> Result<(), Error> {
-        let _entry = Entry::new_public();
-        P::verify(Internal(()), self, pk, mu, signature)
     }
 }
 

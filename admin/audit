@@ -205,7 +205,6 @@ UNSAFE = [
     ),
     ("rind/src/mid/", "a test's call into aws-lc", "test code"),
     ("rind/src/high/opaque/", "a test's read-back of a dropped key's bytes", "test code, with its `SAFETY:` comment"),
-    ("rind/src/fips_rng.rs", "the FIPS build's DRBG handle and its test's `fork`", "`SAFETY:` comments"),
     ("rind/src/test.rs", "a test helper", "`SAFETY:` comments"),
     (
         "rind-aws-lc-rs/src/",
@@ -224,12 +223,11 @@ UNSAFE = [
         "`SAFETY:` comment and `rind-kem/tests/it/zeroing.rs`",
     ),
     ("rind-python/", "Python's buffer protocol", "`SAFETY:` comments"),
-    ("rind-fips/", "the unpublished FIPS module's C ABI", "out of scope until published"),
 ]
 
 # Test code and tooling, which the table leaves out: integration tests, and
 # the crates nothing ships.
-TOOLING = ("admin/", "fuzz/", "rind-acvp/", "rind-bench/", "rind-cpuid/", "rind-timing/")
+TOOLING = ("admin/", "fuzz/", "rind-bench/", "rind-cpuid/", "rind-timing/")
 
 
 def unsafe_counts():

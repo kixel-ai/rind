@@ -5088,17 +5088,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rind-acvp"
-version = "0.1.0"
-dependencies = [
- "aws-lc-rs",
- "hex",
- "num-bigint 0.5.1",
- "rind-fips",
- "serde_json",
-]
-
-[[package]]
 name = "rind-aead"
 version = "0.6.1"
 dependencies = [
@@ -5232,25 +5221,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rind-fips"
-version = "0.1.0"
-dependencies = [
- "aws-lc-rs",
- "crabgrind 0.4.0",
- "hex",
- "rind",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rind-fips-module"
-version = "0.1.0"
-dependencies = [
- "rind",
-]
-
-[[package]]
 name = "rind-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -5300,7 +5270,6 @@ dependencies = [
  "rcgen",
  "rind",
  "rind-dimpl",
- "rind-fips",
  "rind-python",
  "rind-rcgen",
  "rind-rustls",
