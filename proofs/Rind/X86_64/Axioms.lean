@@ -6840,15 +6840,24 @@ change to the trust base.
 #guard_msgs in
 #print axioms rind.der.decodeSpki_der
 
-/-- info: 'rind.x86_64.MlDsaSpki.from_spki_44' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+/-- info: 'rind.x86_64.MlDsaSpki.from_spki_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSpki.from_spki_44
 
-/-- info: 'rind.x86_64.MlDsaSpki.from_spki_65' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+/-- info: 'rind.x86_64.MlDsaSpki.from_spki_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSpki.from_spki_65
 
-/-- info: 'rind.x86_64.MlDsaSpki.from_spki_87' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+/-- info: 'rind.x86_64.MlDsaSpki.from_spki_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms MlDsaSpki.from_spki_87
 
@@ -8475,7 +8484,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa_public_key_from_spki_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha3_keccak_f1600_spec] -/
+ sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms mldsa_public_key_from_spki_panic_free
 
