@@ -2173,16 +2173,24 @@ no axiom stands in for HACL*'s proof of them. `chacha20_mask` assumes only
 `RunsChaCha20`, that the entry guard admits it, which each target's `Runs`
 implies.
 
-On armv7 with the crypto extension, `Rind/Armv7/AesModes.lean` proves
-`mid::aes::Aes` key expansion and block encryption against FIPS 197, and
-AES QUIC header protection against the first five bytes of the encrypted
-sample. It proves that `low::arm::aes_ctr::apply` increments the low 32
-bits in big-endian order, including wrap and a partial final block, and
-that `low::arm::aes_cbc` encrypts and decrypts whole blocks in place using
-SP 800-38A's chaining. The CBC decryption schedule comes from
-`AesHwDecKey::new`. The constructor theorems use the relevant CPU and
-entry-guard outcomes, and the CBC theorems require the buffer's byte
-length to fit in the target's 32-bit address space.
+On armv7 with the crypto extension, and with NEON but not the crypto
+extension, `Rind/Armv7/AesModes.lean` proves `mid::aes::Aes` key expansion
+and block encryption against FIPS 197, and AES QUIC header protection
+against the first five bytes of the encrypted sample. It proves that
+`low::arm::aes_ctr::apply` increments the low 32 bits in big-endian order,
+including wrap and a partial final block, over either tier's counter mode
+(`ctr_blocks_spec` takes it as `Ctr32Is`, NEON's from `Rind/Armv7/AesGcm.lean`'s
+`neon_ctr32_vale`), and that `low::arm::aes_cbc` encrypts whole blocks in
+place using SP 800-38A's chaining, NEON's through `NeonKey::cbc_encrypt`'s
+translated loop over `vpaes_encrypt` (`neon_cbc_encrypt_vale`). CBC
+decryption is proven on the crypto extension alone, whose schedule comes
+from `AesHwDecKey::new`: NEON's `vpaes_set_decrypt_key`,
+`vpaes_decrypt_key_to_bsaes`, `vpaes_decrypt`, and `bsaes_cbc_encrypt` have
+no proof yet. The encryption-key constructor theorems assume `RunsAesAsm`,
+that the entry guard passes and the CPU checks find the crypto extension, or
+else NEON, while `mode_dec_key_new` still assumes the crypto extension, and
+the CBC theorems require the buffer's byte length to fit in the target's
+32-bit address space.
 
 The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
 `low/generic/aes_nohw.rs` in 32-bit words, is proven from the key to the
