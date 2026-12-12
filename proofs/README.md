@@ -3128,28 +3128,51 @@ expansion and encapsulation's `ct_X`, and `cpuX25519 o` of a peer share, and the
   `ss_M ‖ ss_X ‖ ct_X ‖ pk_X ‖ XWingLabel`, with the transmitted `ct_X` and
   `pk_X` bytes.
 
-`Rind/Aarch64/XWingNoSha3.lean` discharges the contracts on aarch64
-without the SHA-3 instructions. The translated VG selector returns no
-encapsulation token when `HaveSha3::check` finds none, so both key parsing
-and encapsulation use the rind arithmetic proved in `MlKemKem.lean`, as
-do key generation and decapsulation, with `MlKemApi.lean`'s key accessors.
-The five axiom-pinned theorems cover key generation, seed import, public-key
-parsing, encapsulation, and decapsulation. Key generation also builds the cached public key. Encapsulation
-exports and reparses the public key, including the ML-KEM modulus check.
-Decapsulation exports and reparses the ciphertext and covers implicit
-rejection and small-order X25519 shares. Key generation, seed import, and
-public-key parsing refuse invalid inputs and failed random draws before
-sampling, return the draft's result when all nine FIPS 203 `SampleNTT` calls
-finish, and diverge without failing or panicking otherwise. The ML-KEM keys' invariants (`EkAs`, `DecapAs`) hold the
-encapsulation key's bytes (`EkHas`, which states a decoded form only where the
-key holds one) and `ParseHalts`, rather than requiring a decoded form
-(`EkHolds`), so the proofs cover a matrix reused or sampled again and
-encapsulation needs no `Halts` assumption of its own; the linked
-encapsulation theorem thereby states pyca/verified-garbage's encapsulation
-path too and carries `vg_mlkem768_encaps`'s axiom, which this tier never
-runs. Seed import uses the same expansion as key
-generation. Export reads a separate presence flag, so an all-zero seed is
-preserved too. TLS's `X25519MLKEM768` uses its own combiner.
+`Rind/X86_64/XWingApi.lean`, which `admin/prove` also writes for aarch64,
+discharges the ML-KEM-768 contracts with `MlKemApi`, `MlKemKem` and
+`MlKemDecapKey`. Both axiom ledgers pin the five public operations.
+The three timed in `rind-bench/benches/xwing.rs` use `rind::kem::XWing`.
+TLS's `X25519MLKEM768` concatenates shares and secrets separately.
+
+- `keygen` covers the random draw, SHAKE256 expansion, the X25519 base
+  point and construction of the cached public key. A failed draw returns
+  before sampling. `from_seed` checks the length and expands the same way,
+  preserving even an all-zero seed. Both return the draft's key exactly
+  when FIPS 203's nine matrix samples finish, and otherwise diverge without
+  failing or panicking. A successful bounded VG key generation witnesses
+  all nine finite prefixes. If VG reaches its bound, rind samples from the
+  same seed.
+- `encapsulate` exports the cached key and reparses the 1,216 bytes before
+  drawing randomness. `parse_encapsulation_key` checks length and the ML-KEM
+  modulus. VG leaves the key unhashed and undecoded. The other path samples
+  the matrix after the checks and diverges if sampling never finishes.
+  Encapsulation uses the base point for the ephemeral public key, the ladder
+  for the peer share and SHA3-256 for the combiner.
+- `decapsulate` exports and reparses the 1,120 ciphertext bytes, uses the
+  loaded key and the peer-share ladder, and covers implicit rejection and
+  small-order shares. It does not expand the seed again.
+
+The cached key invariant `KeyAs` includes `DecapAs` and `EkAs`. Both carry
+`ParseHalts` for the encoded ML-KEM key. Its last 32 bytes are key
+generation's matrix seed, and transposing swaps the same nine indices.
+Thus neither timed operation on a generated key assumes fresh samples
+finish, even if the parser discards the decoded matrix or a bounded VG
+call falls back to rind. The timed encapsulation proof is specific to keys
+with this invariant. The parser theorem also covers arbitrary received keys.
+On the non-VG path its sampling premise and the returned modulus check
+supply `ParseHalts` for the parsed key. A VG parse alone establishes no
+such fact.
+
+`VgKeyPairChecks` and `VgEncapsChecks` ask that the two selectors return.
+Both selectors are opaque on x86_64. The first selects VG with AVX, AVX2
+and AVX-512 F, BW and VL.
+A decoded key uses rind's arithmetic directly. An undecoded key first tries
+VG where available. The second always returns a token for VG's modulus
+check and encapsulation on x86_64. `Rind/Aarch64/XWingDispatch.lean`
+shows that aarch64 never uses VG for key generation or decapsulation and
+selects it for parsing and encapsulation exactly with SHA3. The arithmetic,
+Keccak, X25519 and VG contracts have the same object-code and model
+boundaries as the individual proofs above.
 
 Ed25519 on x86_64 and aarch64, from the signature API's `ed25519::KeyPair`
 and `ed25519::PublicKey` to s2n-bignum's routines and the SHA-512 proof above, in
@@ -4106,10 +4129,11 @@ stated within that constructor's post, for every key it returns.
   returning are hypotheses until
   `quest/m2/verified/aeneas-fn-pointers.md` lands; ML-DSA public
   keys, verification, and expanded secret keys; and SLH-DSA verification;
+  `Rind/X86_64/XWingApi.lean` adds X-Wing's seed import, encapsulation
+  keys, and decapsulation over the concrete ML-KEM-768 on every CPU tier;
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
-  IFMA sections, which aarch64 has no proof of yet, and
-  `Rind/Aarch64/XWingNoSha3.lean` adds X-Wing's seed import, encapsulation
-  keys, and decapsulation over the concrete ML-KEM-768 on CPUs without SHA-3;
+  IFMA sections, which aarch64 has no proof of yet, and its copy of
+  `XWingApi.lean` gives X-Wing's with and without SHA-3;
 - the portable backend, in `Rind/Portable/PanicFree.lean`: RSA public keys
   and their SHA-256 verification;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
@@ -4499,8 +4523,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
   `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on both targets:
   X-Wing's construction and public KEM wrappers, given ML-KEM-768's
-  contracts; `Rind/Aarch64/XWingNoSha3.lean`: those wrappers instantiated
-  for aarch64 without SHA-3 instructions.
+  contracts. `Rind/X86_64/XWingApi.lean` instantiates them on both targets.
+  `Rind/Aarch64/XWingDispatch.lean` proves the SHA3 dispatch.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
   finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorem for aarch64's routine with

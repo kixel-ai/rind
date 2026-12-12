@@ -4383,22 +4383,25 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
 # Both targets use the four-way sampler at every rank. Only x86_64 has
 # Probes8x, interleaved keygen or VG key pairs. Portable also has no VG
 # encapsulation, and its RunsSha3 has no CPU checks after the entry guard.
+# X-Wing's API proof has no portable copy.
 mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi)
 for dir in Aarch64 Portable; do
+    files=("${mlkem_copies[@]}")
+    [[ $dir == Portable ]] || files+=(XWingApi)
     edits=()
     if [[ $dir == Portable ]]; then
         edits+=(-e '/-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
             s/low\.x86_64\.mlkem768_vg/low.generic.mlkem768_vg/g
             s/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g')
     fi
-    for file in "${mlkem_copies[@]}"; do
+    for file in "${files[@]}"; do
         sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
             s/ (h8x : Probes8x (k ps))//g
             s/ (h8x : Probes8x k)//g
             s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
-    copies=("${mlkem_copies[@]/#/proofs/Rind/$dir/}")
+    copies=("${files[@]/#/proofs/Rind/$dir/}")
     if translates "$dir" && grep -n 'h8x\|Probes8x\|Sample8x' "${copies[@]/%/.lean}" >&2; then
         echo "admin/prove: $dir's ML-KEM copies still name x86_64's eight-way sampler" >&2
         exit 1
