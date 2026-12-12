@@ -73,5 +73,5 @@ Today the release checks' critical path is `i686-windows` at about two hours. Af
 ## Related
 
 - [android-i686-native](/quest/m0/release-checks/android-i686-native.md) - runs the i686 Android leg natively inside cross's image
-- [aarch32-pi](/quest/m1/release-aarch32-pi.md) - the armv6, armv7 and Android ARM legs' native runner
+- [aarch32-pi](/quest/m1/release-aarch32-pi.md) - the armv7 and Android ARM legs' native runner
 - [s390x-ibm](/quest/m1/release-s390x-ibm.md) - the big-endian leg's native runner

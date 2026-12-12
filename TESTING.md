@@ -131,7 +131,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | ctgrind's forced run, of the same code built for x86_64 |
 | portable | riscv64gc Linux | `just qemu riscv64`: as s390x | as above | as s390x |
 | portable | big-endian 32-bit PowerPC Linux | `just qemu powerpc`: as s390x | as above | as s390x; its rolled HChaCha20 as i686 |
-| portable | ARM before ARMv7 | `build.yml`'s `android (arm-linux-androideabi)` job: ARMv5TE Android | as above | as i686 |
+| portable | ARMv5TE (Android) | `build.yml`'s `android (arm-linux-androideabi)` job. ARMv6 Linux (`arm-unknown-linux-gnueabihf`), whose Poly1305 builds without ARMv5TE's `rind_mul16_top` (`rind/build.rs`), is only compiled, by `admin/ct-vartime` | as above | as i686 |
 | portable | wasm32-wasip2 and wasm32-unknown-unknown | `just wasm`: release vectors, and rind-rustls's and rind-ring's tests, under wasmtime, then the adapters' tests on the browser's target in Node, in the nightly `build.yml`; no differential tests, since aws-lc does not build for wasm, and `just portable` runs the same Rust against it | as above | unchecked: a wasm engine compiles rind again, and its JIT may turn a select into a branch |
 
 ## Vector suites
