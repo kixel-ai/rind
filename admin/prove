@@ -3128,8 +3128,11 @@ mlkem=(
 # dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
 # the portable code it reaches: the rejection samplers' fallbacks for the
 # buffers the routines do not take, and on aarch64, which has no routine for
-# them, `reduce` and `nttunpack`. The portable multiply-accumulate, which the
-# dispatch reaches for no parameter set, is opaque.
+# them, `reduce` and `nttunpack`. On x86_64, `low::generic::mldsa_poly`'s
+# routines for CPUs without AVX2 are translated too, and proven in
+# `Rind/X86_64/MlDsaPortable.lean`, except the NTTs, which are opaque. On
+# aarch64 the portable multiply-accumulate, which its dispatch reaches for no
+# parameter set, is opaque.
 mldsa=(
     --start-from crate::mid::mldsa::keygen
     --start-from crate::mid::mldsa::public_key_from_secret
@@ -3159,7 +3162,6 @@ mldsa=(
     --start-from crate::mid::mldsa::Polys::polys
     --start-from crate::mid::mldsa::Polys::polys_mut
     --include crate::low::generic::mldsa_poly
-    --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc
 )
 # RSA verification, from the key's constructors down to `low::posint`, whose
 # Montgomery products and word routines each target adds.
@@ -4117,20 +4119,10 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     "${mldsa[@]}" "${slhdsa[@]}" \
     --include crate::low::x86_64::mldsa \
     --opaque crate::low::generic::mldsa_poly::mldsa_ntt \
-    --opaque crate::low::generic::mldsa_poly::mldsa_intt \
-    --opaque crate::low::generic::mldsa_poly::mldsa_nttunpack \
-    --opaque crate::low::generic::mldsa_poly::mldsa_pointwise \
-    --opaque crate::low::generic::mldsa_poly::mldsa_reduce \
-    --opaque crate::low::generic::mldsa_poly::mldsa_caddq \
-    --opaque crate::low::generic::mldsa_poly::mldsa_chknorm \
-    --opaque crate::low::generic::mldsa_poly::mldsa_decompose_32 \
-    --opaque crate::low::generic::mldsa_poly::mldsa_decompose_88 \
-    --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_32 \
-    --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_88 \
-    --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_17 \
-    --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_19
+    --opaque crate::low::generic::mldsa_poly::mldsa_intt
 translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[@]}" "${aarch64_checking[@]}" \
     --include crate::low::aarch64::mldsa \
+    --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --include crate::low::aarch64::sha512 \
     --opaque crate::low::aarch64::sha512::compress_hw \

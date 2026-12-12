@@ -63,6 +63,7 @@ public import Rind.X86_64.MlKemCompressCt
 public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
 public import Rind.X86_64.MlKemPortableBytes
+public import Rind.X86_64.MlDsaPortable
 public import Rind.X86_64.VgMlKem768Ct
 public import Rind.X86_64.VgP256Ct
 public import Rind.X86_64.MlKemCbd
@@ -5092,6 +5093,58 @@ change to the trust base.
 /-- info: 'rind.x86_64.MlKemPortable.mlkem_rej_uniform_vartime_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemPortable.mlkem_rej_uniform_vartime_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.montgomery_reduce_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.montgomery_reduce_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_caddq_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_caddq_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_reduce_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_reduce_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_chknorm_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_chknorm_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_decompose_32_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_decompose_32_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_decompose_88_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_decompose_88_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_poly_use_hint_32_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_poly_use_hint_32_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_poly_use_hint_88_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_poly_use_hint_88_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_polyz_unpack_17_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_polyz_unpack_17_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_polyz_unpack_19_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_polyz_unpack_19_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_nttunpack_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_nttunpack_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_pointwise_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_pointwise_spec
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_pointwise_acc_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_pointwise_acc_spec
 
 /-- info: 'rind.x86_64.MlKemGeneric.mlkem_frombytes_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

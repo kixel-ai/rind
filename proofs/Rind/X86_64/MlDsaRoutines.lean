@@ -39,9 +39,11 @@ which `nttunpack` writes from FIPS 204's order. The proofs `admin/prove` copies
 to aarch64 read an NTT-domain array through `nttPoly`, `layout_lt`, and
 `layout_layout` alone.
 
-The portable routines, which only a CPU without AVX2 runs, are opaque but for
-the rejection samplers, whose portable loops finish what a routine leaves: each
-spec takes AVX2 as a hypothesis.
+The portable routines, which only a CPU without AVX2 runs, are proven in
+`Rind.X86_64.MlDsaPortable`, but for the NTTs, which are opaque, and the
+rejection samplers, whose portable loops finish what a routine leaves and are
+proven here; no spec here uses those theorems yet: each takes AVX2 as a
+hypothesis.
 -/
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa

@@ -912,6 +912,19 @@ routines' specs and their NTT-domain order (`layout`, `nttPoly`), and
 `HasAvx2`, that the CPU has AVX2, so that each wrapper runs s2n-bignum's
 routine.
 
+`Rind/X86_64/MlDsaPortable.lean` proves, on no axiom, the Rust port of
+mldsa-native's portable C in `low::generic::mldsa_poly`, which x86_64 runs
+when the AVX2 check returns no token, in natural coefficient order, against
+the statements the AVX2 wrappers' specs make: the Montgomery reduction and
+pointwise product, `mldsa_pointwise_acc_spec` (the multiply-accumulate, through
+`i64` sums of at most seven products), the reduction, `caddq`, the norm check,
+`nttunpack` (the identity), the decompositions and hint uses (s2n-bignum's
+`mldsa_decompose_32`/`_88` and `mldsa_use_hint_32`/`_88` HOL definitions,
+for canonical coefficients and hint bits), and `z`'s unpacking (`2^17` or
+`2^19` less each 18- or 20-bit field of the bytes' little-endian number). Its
+NTTs stay opaque, and no theorem of the API composes these yet: its proofs
+take `HasAvx2`.
+
 `Rind/X86_64/MlDsaCt.lean` and `Rind/Aarch64/MlDsaCt.lean` prove
 `VG.ConstantTime` for the three multiply-accumulates on each target and
 x86_64's pointwise product, forward and inverse NTTs, and reduction.

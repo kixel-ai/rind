@@ -63,7 +63,6 @@ def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xm
     let dst := bytes.map (@UScalar.mk UScalarTy.U8)
     if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
 
-
 /-- `sum_passes`, through `Rind.SumPasses`'s quoted model of its loop, over the
 caller's iterator and the translated `SumPass` instance. -/
 def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T Sm)
@@ -1143,7 +1142,6 @@ opaque mid.p384.PrivateKey.new_random
 
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
 
-
 /-! MD5, which no proof covers. -/
 
 opaque mid.md5.Md5State.new : Result mid.md5.Md5State
@@ -1421,24 +1419,13 @@ opaque low.x86_64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime 
 opaque low.x86_64.mldsa_rej_uniform_eta4_vartime.mldsa_rej_uniform_eta4_vartime :
   Array I32 256#usize → Array U8 272#usize → Array U8 2048#usize → Result (U64 × Array I32 256#usize)
 
-/-! ML-DSA's portable routines, which only a CPU without AVX2 runs, and which no
-theorem covers: each takes AVX2 as a hypothesis. -/
+/-! ML-DSA's portable NTTs, which only a CPU without AVX2 runs, and which no
+theorem covers yet: each wrapper spec takes AVX2 as a hypothesis. The other
+portable routines are translated, and `MlDsaPortable` proves them. -/
 
 opaque low.generic.mldsa_poly.mldsa_ntt : Array I32 256#usize → Result (Array I32 256#usize)
 
 opaque low.generic.mldsa_poly.mldsa_intt : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_nttunpack : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_reduce : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_caddq : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_pointwise : Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
-  Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
-    Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
 
 /-- Which of ML-DSA's `Params` bounds on its three arrays is the one on `T`. -/
 class mid.mldsa.Params.ByteArrayOf (Self PK SK Sig T : Type _) where
@@ -1487,20 +1474,6 @@ abbrev mid.slhdsa.Params.utilByteArrayInst {Self PK SK T : Type _}
     [b : mid.slhdsa.Params.ByteArrayOf Self PK SK T]
     (self : mid.slhdsa.Params Self PK SK) : mid.util.ByteArray T :=
   b.get self
-
-opaque low.generic.mldsa_poly.mldsa_chknorm : Array I32 256#usize → U64 → Result U64
-
-opaque low.generic.mldsa_poly.mldsa_decompose_32 : Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_decompose_88 : Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_poly_use_hint_32 : Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_poly_use_hint_88 : Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_polyz_unpack_17 : Array I32 256#usize → Array U8 576#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_polyz_unpack_19 : Array I32 256#usize → Array U8 640#usize → Result (Array I32 256#usize)
 
 /-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
 whose contracts `Rind.X86_64.VgMlKem` states, and the checks for the CPU
