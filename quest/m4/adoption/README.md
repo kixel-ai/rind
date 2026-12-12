@@ -2,10 +2,13 @@
 
 ## Goal
 
-Popular projects that gain from rind's pure-Rust build or its ECC speed, and
+Popular Rust projects that gain from rind's pure-Rust build or its ECC speed, and
 whose crypto is less security-critical, can choose rind: through `rind-*`
-adapters and rind packages for other languages, with whatever rind itself lacks
-for them planned here too (rind files no upstream PRs to get itself adopted).
+adapters (`rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, and MoQ's adapters),
+with whatever rind itself lacks for them planned here too (rind files no
+upstream PRs to get itself adopted). Non-Rust language bindings (`rind-dart`,
+`rind-python`, `rind-openssl`), `rind-fips`, `rind-openmls`, and the RustCrypto
+trait bridges are retired by [slim-down](/quest/m0/slim-down/README.md).
 
 ## Plan
 
@@ -16,8 +19,8 @@ don't ask again (✅ is the chosen option):
 - Targets: rind-str0m, Python, and Dart (all landed), plus rustls 0.24 (moved
   to [m3](/quest/m4/rind-rustls-0.24.md) while waiting on rustls 0.24.0) and
   Curve448, incremental AEAD, and randomness docs. Node, React Native, Go,
-  Java, .NET, Swift, Zig, and C libraries stay out beyond `rind-openssl`, or
-  FIPS (parked in [m5](/quest/m5/fips/README.md)).
+  Java, .NET, Swift, Zig, C libraries, and FIPS (archived off `main` by
+  [retire-fips](/quest/m0/slim-down/retire-fips.md)) stay out.
 - opendal needs no quest: it already ships
   `http-transport-reqwest-rustls-no-provider`
   ([apache/opendal#7582](https://github.com/apache/opendal/pull/7582)), which
@@ -63,7 +66,7 @@ don't ask again (✅ is the chosen option):
 - Decided 2026-11-12 (maintainer, /quest-audit), after an audit of what keeps
   a project from choosing rind. The maintainer picked four bets ✅: RustCrypto's
   traits and a `[patch]` spike, which are
-  [their own epic](/quest/m4/rustcrypto/README.md), and here
+  their own epic, and here
   a `no_std` build and adapters on wasm32 (both landed), which Bitwarden
   and Matrix were left out for above. An npm package was offered and not
   picked, so Node stays out as decided on 2026-11-04. Considered and left out,
