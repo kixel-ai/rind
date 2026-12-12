@@ -18,10 +18,11 @@ translation, which leaves it opaque, as a computation. -/
 namespace rind.x86_64.mlkem
 
 /-- Aeneas's explicit slice inequality is the target dictionary's default.
-    `admin/prove` checks the explicit field's text before dropping it. -/
-private theorem slice_ne_uses_default {T U : Type _} (elem : core.cmp.PartialEq T U) :
-    let inst := rind.x86_64.Slice.Insts.CoreCmpPartialEqSlice elem
-    inst.ne = core.cmp.PartialEq.ne.trait_default inst := rfl
+    `admin/prove` checks the explicit field's text before dropping it, and
+    `MlKemKem` rewrites with this, since the default's body is not exposed. -/
+theorem slice_ne_uses_default {T U : Type _} (elem : core.cmp.PartialEq T U) :
+    (rind.x86_64.Slice.Insts.CoreCmpPartialEqSlice elem).ne =
+      core.cmp.PartialEq.ne.trait_default (rind.x86_64.Slice.Insts.CoreCmpPartialEqSlice elem) := rfl
 
 /-- `sha3::SHAKE_PAD_BYTE`, the target's. -/
 @[global_simps] def mid.sha3.SHAKE_PAD_BYTE : Result Std.U8 :=
