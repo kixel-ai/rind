@@ -674,7 +674,6 @@ struct JacobianMontPoint {
 }
 
 impl JacobianMontPoint {
-
     const X: Range<usize> = 0..4;
     const Y: Range<usize> = 4..8;
     const XY: Range<usize> = 0..8;

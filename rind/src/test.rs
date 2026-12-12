@@ -240,4 +240,3 @@ pub(crate) mod replay;
 
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(crate) mod vg_ec;
-

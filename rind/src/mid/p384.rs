@@ -612,14 +612,12 @@ impl AffineMontPoint {
     }
 }
 
-
 #[derive(Clone, Copy, Debug)]
 struct JacobianMontPoint {
     xyz: [u64; 18],
 }
 
 impl JacobianMontPoint {
-
     const X: Range<usize> = 0..6;
     const Y: Range<usize> = 6..12;
     const XY: Range<usize> = 0..12;

@@ -513,7 +513,6 @@ impl AffinePoint {
     }
 }
 
-
 /// A point in Jacobian coordinates, at infinity when z is zero.
 ///
 /// s2n-bignum's P-521 point routines require a nonzero z, and the two
