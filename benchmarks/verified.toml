@@ -244,7 +244,7 @@ library = "rind"
 operations = ["rsa2048-load-pkcs8"]
 arch = "x86_64"
 cpu = ["bmi2", "adx"]
-proof = "rind's Lean proof through Aeneas and a hand model of the signature API's key pair, for 1024-bit primes, of PKCS#8 and RSAPrivateKey DER decoding, with attributes opaque, the exact width and RFC 8017 consistency checks, and the loaded key pair and its Montgomery constants, composed with s2n-bignum's HOL Light proofs of bignum_bitsize, bignum_cmp_lt, bignum_emontredc_8n, bignum_eq, bignum_kmul_16_32, bignum_kmul_32_64, bignum_ksqr_16_32, bignum_ksqr_32_64, bignum_montifier, bignum_montredc, bignum_mul, bignum_negmodinv, bignum_optsub, and word_recip, and pyca/verified-garbage's Lean proof of vg_rsa_public_precompute_adx"
+proof = "rind's Lean proof through Aeneas and a hand model of the signature API's key pair, for 1024-bit primes, of PKCS#8 and RSAPrivateKey DER decoding, with attributes opaque, the exact width and RFC 8017 consistency checks, and the loaded key pair and its Montgomery constants, including the CRT values where AVX-512 IFMA sets them up, composed with s2n-bignum's HOL Light proofs of bignum_bitsize, bignum_cmp_lt, bignum_emontredc_8n, bignum_eq, bignum_kmul_16_32, bignum_kmul_32_64, bignum_ksqr_16_32, bignum_ksqr_32_64, bignum_montifier, bignum_montredc, bignum_mul, bignum_negmodinv, bignum_optsub, and word_recip, of s2n-bignum's own object code, which rind transliterates, and pyca/verified-garbage's Lean proof of vg_rsa_public_precompute_adx against its model of its own machine code, which rind vendors"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.lean"
 
 [[verified]]

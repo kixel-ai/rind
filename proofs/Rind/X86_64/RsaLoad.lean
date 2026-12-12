@@ -18,15 +18,11 @@ or, for PKCS#8, in a container, v1 (RFC 5208's) or v2 (RFC 5958's
 `OneAsymmetricKey`) without its public-key field, naming `rsaEncryption`,
 `id-RSAES-OAEP`, or `id-ea-rsa` with `NULL` parameters, its `attributes`
 opaque octets under their tag and length. Each loads exactly when the
-decoded integers meet `CanLoad`, and then holds
-the key pair those integers are, read big-endian at any length
-(`RsaKeyPairOf`): a private key `RsaPrivateKey::new` loaded from them, which
-`rsa_private_key_new_spec` states, with them meeting RFC 8017's relations,
-and its own public key, the `(n, e)` it holds. That `(n, e)` also meets
-`KeyOk` with `e` in at most eight bytes (`RsaKeyPairOfV`), which
-`RsaKeyPairOf` does not state. Loading builds no encoding of
-the public key: `PublicKey::from_key` leaves its PKCS#1 encoding to its first
-use. The key pairs are those `RsaDispatch.lean`'s signing theorems take.
+decoded integers meet `CanLoad`. For a loaded pair, `RsaKeyPairOfV` gives
+both `CanLoad` and the `RsaKeyPairOf` that `RsaDispatch.lean`'s signing
+theorems take. The pair holds the decoded big-endian integers, meeting
+RFC 8017's relations, and its own public key `(n, e)`.
+`PublicKey::from_key` leaves that key's PKCS#1 encoding to its first use.
 
 The exponent must fit in eight bytes. For each other integer it is the
 value that must fit: leading zeroes cost no bits. `PrivKeyOk` states the
@@ -405,9 +401,9 @@ theorem signing_key_from_pkcs8_der_spec (h : Runs) (hheld : low.entry.Entry.asse
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok] using this
 
-/-- `SigningKey::from_pkcs1_der`: refused unless its DER decodes, as
-`privateComponents` states, and otherwise, if it loads, the key the decoded
-integers are, given Montgomery products at their wider prime's width. -/
+/-- `SigningKey::from_pkcs1_der` loads exactly when `privateComponents`
+decodes the DER and its integers meet `CanLoad`, given Montgomery products
+at their wider prime's width. -/
 theorem signing_key_from_pkcs1_der_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hifma : IfmaCheckReturns) (der : Slice U8)
     (hP : ∀ k, rind.der.privateComponents der.val = some k →
@@ -433,9 +429,7 @@ theorem rsa_public_key_clone_spec (k : mid.rsa_pub.RsaPublicKey) :
   cases k
   simp_all [lift, core.clone.impls.CloneUsize.clone, core.clone.impls.CloneU64.clone, WP.spec_ok]
 
-/-- `kp` is the key pair of the integers of `k`, as `RsaKeyPairOf` takes
-them, whose public key `(n, e)` meets `KeyOk` with `e` in at most eight
-bytes. -/
+/-- `kp` holds the big-endian integers of `k`, and `k` meets `CanLoad`. -/
 abbrev RsaKeyPairOfV (kp : high.signature.rsa.KeyPair) (k : rind.der.RsaPrivV) : Prop :=
   RsaKeyPairOf kp (beNat k.n) (beNat k.e) (beNat k.d) (beNat k.p) (beNat k.q) (beNat k.dp) (beNat k.dq)
     (beNat k.qi) ∧ CanLoad k
