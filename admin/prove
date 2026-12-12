@@ -4334,7 +4334,7 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
 # needs, between `-- BEGIN x86_64` and `-- END x86_64`, and the hypothesis
 # that x86_64's AVX-512 probe answers for a rank-4 matrix, `Probes8x`, since
 # aarch64 samples every rank four ways.
-mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi)
+mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi XWingApi)
 for file in "${mlkem_copies[@]}"; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g
         s/ (h8x : Probes8x (k ps))//g

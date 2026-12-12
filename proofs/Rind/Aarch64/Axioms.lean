@@ -67,8 +67,7 @@ public import Rind.Aarch64.RsaMont
 public import Rind.Aarch64.VgChaCha20Poly1305Ct
 public import Rind.Aarch64.VgAesGcmCt
 public import Rind.Aarch64.VgAesGcm
-public import Rind.Aarch64.XWing
-public import Rind.Aarch64.XWingNoSha3
+public import Rind.Aarch64.XWingDispatch
 public import Rind.Aarch64.Sha256x4
 public import Rind.Aarch64.SlhDsaSign
 @[expose] public section
@@ -138,8 +137,8 @@ So are the three that VG's AES-GCM routines for AES-192 are, in
 `Rind.Aarch64.VgAesGcmCt`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
-contracts, hypotheses no axiom states. The concrete no-SHA3 API proofs
-discharge them with the ML-KEM contracts above.
+contracts, hypotheses no axiom states. `XWingApi` discharges them with
+the ML-KEM proofs above, including VG on cores with SHA3.
 ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
 routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
 `IsSet`; its key pair API also on the entry guard returning, on
@@ -5860,7 +5859,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms SlhDsaSign.from_secret_key_spec
 
-/-- info: 'rind.aarch64.XWingNoSha3.keygen' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.keygen' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  curve25519_x25519base_spec_generated,
@@ -5879,9 +5878,9 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_tobytes_axiom,
  MlKemRoutines.mlkem_tomont_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.keygen
+#print axioms XWingApi.keygen
 
-/-- info: 'rind.aarch64.XWingNoSha3.encapsulate' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.encapsulate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  curve25519_x25519_spec_generated,
@@ -5891,6 +5890,7 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_check_ek_spec,
  vg_mlkem768_encaps_spec,
  MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
@@ -5906,9 +5906,9 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
  MlKemRoutines.mlkem_tobytes_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.encapsulate
+#print axioms XWingApi.encapsulate
 
-/-- info: 'rind.aarch64.XWingNoSha3.decapsulate' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.decapsulate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  ct_compare_16_spec_generated,
@@ -5932,9 +5932,9 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_reduce_axiom,
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.decapsulate
+#print axioms XWingApi.decapsulate
 
-/-- info: 'rind.aarch64.XWingNoSha3.from_seed' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.from_seed' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  curve25519_x25519base_spec_generated,
@@ -5953,9 +5953,9 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_tobytes_axiom,
  MlKemRoutines.mlkem_tomont_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.from_seed
+#print axioms XWingApi.from_seed
 
-/-- info: 'rind.aarch64.XWingNoSha3.parse_encapsulation_key' depends on axioms: [propext,
+/-- info: 'rind.aarch64.XWingApi.parse_encapsulation_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  sha3_keccak2_f1600_spec,
@@ -5963,8 +5963,9 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ vg_mlkem768_check_ek_spec,
  MlKemRoutines.mlkem_reduce_axiom,
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
  MlKemRoutines.mlkem_tobytes_axiom] -/
 #guard_msgs in
-#print axioms XWingNoSha3.parse_encapsulation_key
+#print axioms XWingApi.parse_encapsulation_key
