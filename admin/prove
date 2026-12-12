@@ -3051,6 +3051,9 @@ mldsa=(
     --start-from crate::mid::mldsa::Polys::polys_mut
     --include crate::low::generic::mldsa_poly
     --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
 )
 # RSA verification, from the key's constructors down to `low::posint`, whose
 # Montgomery products and word routines each target adds.
@@ -3078,6 +3081,7 @@ rsa=(
     --opaque crate::high::rsa::spki_components
     --opaque 'crate::high::rsa::_::to_pkcs1_der'
     --include crate::low::posint
+    --include crate::low::ct::public_slice
 )
 # SLH-DSA's key generation, signing, and verification, from the signature
 # API and generic over the parameter set as ML-DSA's are, down to the
@@ -3100,6 +3104,7 @@ slhdsa=(
     --start-from crate::mid::slhdsa::KeyPair::public_key
     --start-from crate::mid::slhdsa::KeyPair::sign_internal
     --opaque crate::mid::sha3::shake256_xn
+    --include crate::low::ct::public_slice
 )
 # Symmetric ciphers and AEADs: AES, AES-GCM, AES-CTR, AES-CBC, AES-KW,
 # ChaCha20, ChaCha20-Poly1305, XChaCha20-Poly1305, and QUIC header protection.
@@ -4158,6 +4163,7 @@ translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}" \
     --include crate::low::x86_64::chacha20poly1305::open \
     --include crate::low::generic::chacha20poly1305 \
     --include crate::low::generic::poly1305 \
+    --include crate::low::generic::blockwise \
     --include crate::low::x86_64::chacha20 \
     --opaque crate::low::x86_64::chacha20::VgState \
     --opaque 'crate::low::x86_64::chacha20::_::uninit' \
