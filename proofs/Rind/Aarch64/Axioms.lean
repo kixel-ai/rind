@@ -41,6 +41,8 @@ public import Rind.Aarch64.AesModesLow
 public import Rind.Aarch64.AesKw
 public import Rind.Aarch64.AesModesApi
 public import Rind.Aarch64.MlKemCoding
+public import Rind.Aarch64.MlKemCompressCt
+public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.MlDsaRoutines
 public import Rind.Aarch64.MlDsaVerifyFips
 public import Rind.Aarch64.MlDsaApi
@@ -48,6 +50,7 @@ public import Rind.Aarch64.MlDsaKeygen
 public import Rind.Aarch64.MlDsaKeyPair
 public import Rind.Aarch64.MlDsaSignApi
 public import Rind.Aarch64.MlDsaLoad
+public import Rind.Aarch64.MlDsaPkcs8
 public import Rind.Aarch64.MlKemGeneric
 public import Rind.Aarch64.MlKemPke
 public import Rind.Aarch64.MlKemEncrypt
@@ -163,10 +166,10 @@ transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which nothing runs.
 Four-way SHA-256 compression also uses those intrinsic models and the
 quote-checked block model in `Rind.Aarch64.Sha256x4Model`.
 RSA's Montgomery products rest on the axiom in `Rind.Aarch64.RsaMont` that
-restates rind's HOL Light proof of aws-lc's `bn_mul_mont`. The axiom and the
-derived theorems take `LinuxBuild` as a hypothesis. The axiom is over slices
-and trusts that Linux user-space addresses leave room for the 4x path's
-`x + 32` and `m + 32` additions. The `rsa-aarch64-end-to-end` quest tracks macOS.
+restates rind's HOL Light proof of aws-lc's `bn_mul_mont`. `admin/apple-bytes`
+checks that Apple's build holds the same bytes. The axiom trusts that Linux
+and macOS user-space addresses leave room for the 4x path's `x + 32` and
+`m + 32` additions.
 SLH-DSA's key generation, signing, private key loading, and verification,
 for every parameter set, rest on SHA-256's, the SHA-512 family's, and SHA-3's
 axioms above. They take as hypotheses, which no axiom states, that each
@@ -3323,6 +3326,22 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms aes_cbc_decrypting_key_decrypt_spec
 
+/-- info: 'rind.aarch64.MlKemCompress.d4_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d4_constant_time
+
+/-- info: 'rind.aarch64.MlKemCompress.d5_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d5_constant_time
+
+/-- info: 'rind.aarch64.MlKemCompress.d10_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d10_constant_time
+
+/-- info: 'rind.aarch64.MlKemCompress.d11_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d11_constant_time
+
 /-- info: 'rind.aarch64.MlKemCoding.decompress_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCoding.decompress_spec
@@ -4581,6 +4600,18 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms affine_or_small_order_spec
 
+/-- info: 'rind.aarch64.MlDsaCt.pointwise_acc_l4_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_acc_l4_ct
+
+/-- info: 'rind.aarch64.MlDsaCt.pointwise_acc_l5_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_acc_l5_ct
+
+/-- info: 'rind.aarch64.MlDsaCt.pointwise_acc_l7_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaCt.pointwise_acc_l7_ct
+
 /-- info: 'rind.aarch64.MlDsaRoutines.decompose32_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -5047,6 +5078,123 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.MlDsaLoad.keyGen_loads' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaLoad.keyGen_loads
+
+/-- info: 'rind.der.decodeMlDsa_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.decodeMlDsa_der
+
+/-- info: 'rind.der.ml_dsa_decode_pkcs8_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.ml_dsa_decode_pkcs8_spec
+
+/-- info: 'rind.aarch64.MlDsaStream.wrong_length' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaStream.wrong_length
+
+/-- info: 'rind.aarch64.MlDsaStream.sign_mu' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaStream.sign_mu
+
+/-- info: 'rind.aarch64.MlDsaStream.verify_mu' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaStream.verify_mu
+
+/-- info: 'rind.aarch64.MlDsaStream.sign_eq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaStream.sign_eq
+
+/-- info: 'rind.aarch64.MlDsaStream.verify_eq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaStream.verify_eq
+
+/-- info: 'rind.aarch64.MlDsaPkcs8.from_pkcs8_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.rejEta2_axiom,
+ MlDsaRoutines.rejEta4_axiom,
+ MlDsaRoutines.rejUniform_unchecked_axiom] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_44
+
+/-- info: 'rind.aarch64.MlDsaPkcs8.from_pkcs8_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.rejEta2_axiom,
+ MlDsaRoutines.rejEta4_axiom,
+ MlDsaRoutines.rejUniform_unchecked_axiom] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_65
+
+/-- info: 'rind.aarch64.MlDsaPkcs8.from_pkcs8_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.rejEta2_axiom,
+ MlDsaRoutines.rejEta4_axiom,
+ MlDsaRoutines.rejUniform_unchecked_axiom] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_87
 
 /-- info: 'rind.aarch64.MlDsaSignFips.sign_mu_44' depends on axioms: [propext,
  Classical.choice,

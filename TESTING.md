@@ -175,9 +175,7 @@ The `acvp_...` unit tests read NIST's ACVP sample sets in `thirdparty/acvp/`,
 which `admin/sync-acvp` trims to the groups rind runs; a group a test does not
 expect fails it. The SHA-2 and SHA-3 sets' 1 to 8 GiB messages run only with
 `SLOW_TESTS=1`. HMAC_DRBG and ECDH read CAVP's files, as ACVP's samples test
-neither as rind uses them. [rind-acvp](rind-acvp/README.md)'s offline test
-answers the sets for rind-fips's module through aws-lc's `acvptool`, on each
-CPU path, with the sets it builds for what the samples lack.
+neither as rind uses them.
 
 These suites run wherever the [tier table](#tiers) runs the tests, including
 the forced portable backend. The nightly `build.yml` runs the million-case
@@ -194,8 +192,7 @@ backend's tests under [Miri], forced on x86_64, again as
 big-endian `s390x-unknown-linux-gnu`, and as `i686-unknown-linux-gnu`, whose
 32-bit limbs and pointers no other Miri run takes. Miri fails a test on undefined behavior,
 such as a key type's wipe leaving an invalid value for the drop that follows,
-a misaligned or out-of-bounds pointer, or a data race in `ReuseCache`, `WaitOnce`, or the
-FIPS DRBG's registry, in rind
+a misaligned or out-of-bounds pointer, or a data race in `ReuseCache` or `WaitOnce`, in rind
 or in the libcrux, fiat-crypto, and curve25519-dalek code it calls; a
 byte-order assumption fails the test's own assertions on s390x. Miri runs no
 assembly, so the other backends are out. It runs weekly, not on pull
@@ -232,33 +229,22 @@ target; safegcd's tests record only 64-bit limbs, so i686 draws its own.
 
 The nightly `sanitizers` workflow runs the native backends' tests under
 the sanitizers Rust offers, for the Rust code Miri cannot run: the x86_64
-and aarch64 backends' glue and rind-fips's module, whose build script
-passes the sanitizer on. Neither sees inside assembly. rind compiles no C,
+and aarch64 backends' glue. Neither sees inside assembly. rind compiles no C,
 so UndefinedBehaviorSanitizer, a C compiler's, has nothing to check;
 Miri and debug builds' overflow checks find Rust's undefined behavior.
 
 - **AddressSanitizer**, on the x86_64 and arm64 runners, fails an
   out-of-bounds or freed access in the workspace's tests, then in rind's
   unit tests on each denied tier (`sh/cpu-tiers.sh`), whose fallbacks
-  include Rust ones. It leaves out the module's globals, since the
-  integrity test reads the module's whole image, and leaks, since tests
-  leak on purpose; the doctests, since a cross build's doctests cannot load
-  the module ([rust-lang/cargo#8531]). It links Rust's own runtime, which,
-  unlike Ubuntu's, locks its allocator across fork, so rind-fips's fork
-  tests' children do not deadlock in it.
-- **ThreadSanitizer**, on x86_64, fails a data race in rind's unit tests and
-  rind-fips's tests, among them those that share keys across threads
-  (`high::signature::keys_shared_across_threads`, rind-fips's
-  `keys_shared_across_threads`, which also frees a handle on a thread
-  other than its own), and the DRBG's threads that come and go
-  (`fips_rng::threads_come_and_go`). It leaves out rind-fips's fork tests,
-  whose children start threads after a multi-threaded fork or fork with a
-  raw system call; rind's own, whose children start no thread, run.
-
-rind-fips's `tests/raw_fork.rs` forks with a raw `clone`, which runs none of
-the module's fork handlers, and checks the child's draw differs from its
-parent's: every draw reseeds from the OS first, so a child needs no fork
-detection to diverge.
+  include Rust ones. It leaves out leaks, since tests leak on purpose, and
+  the doctests, since a cross build's doctests lose build scripts' library
+  directories ([rust-lang/cargo#8531]). It links Rust's own runtime, which,
+  unlike Ubuntu's, locks its allocator across fork, so a forked test child
+  does not deadlock in it.
+- **ThreadSanitizer**, on x86_64, fails a data race in rind's unit tests,
+  among them those that share keys across threads
+  (`high::signature::keys_shared_across_threads`). rind's fork tests, whose
+  children start no thread, run.
 
 ## Primitives
 
@@ -281,7 +267,7 @@ secret names a zeroing test, or says why it has none.
 | MD5 | `digest::legacy::MD5` | RFC 1321: `high::digest::rfc1321` | `fuzz::legacy` | `crosschecks_symmetric::hashes_match`, `crosschecks_symmetric::hashes_every_length` | RustCrypto's `md-5` | ctgrind: `high::digest::secret_message`; BINSEC: `test::binsec::ct_binsec_digest` | none: a digest context is not wiped |
 | SHA-1 | `digest::legacy::SHA1` | `cavp-sha1` | `fuzz::legacy` | `crosschecks_symmetric::hashes_match`, `crosschecks_symmetric::hashes_every_length` | RustCrypto's `sha1` | ctgrind: `high::digest::secret_message`, each x86_64 path `low::x86_64::sha1::paths_match_generic`; SDE and qemu: through HMAC; BINSEC: `test::binsec::ct_binsec_digest`; proof: the branch and memory-access traces of armv7's [crypto-extension, NEON, and integer routines](proofs/hol-light/armv7/sha1_armv4.ml) | none: a digest context is not wiped |
 | SHA-2 | `digest::{Algorithm, Context, Digest, digest, SHA256, SHA384, SHA512, SHA512_256}` | `cavp/sha2`, ACVP: `high::digest::acvp_sha256`, `high::digest::acvp_sha384`, `high::digest::acvp_sha512`, `high::digest::acvp_sha512_256` | `fuzz::sha2` | `crosschecks_symmetric::hashes_match`, `crosschecks_symmetric::hashes_every_length` | RustCrypto's `sha2` | ctgrind: `high::digest::secret_message`, ESP-IDF Xtensa's SHA-256 on its Rust fallbacks `low::portable::sha::iram_compression_matches_references`, `low::portable::sha::fips180_sha256`, and `low::portable::sha::iram_digest_matches_aws_lc`, the portable SHA-256 and SHA-512 `low::generic::sha256::fips180`, `low::generic::sha256::keyed_states`, `low::generic::sha512::fips180`, and `low::generic::sha512::keyed_states`, the microcontrollers' rolled SHA-512 `low::generic::sha512_rolled::fips180_abc`, each x86_64 path `low::x86_64::sha256::paths_match_generic`, `low::x86_64::sha512::paths_match_nohw`; SDE: SHA-256 through HMAC; qemu: through HMAC; BINSEC: `test::binsec::ct_binsec_digest` | none: a digest context is not wiped |
-| SHA-3 | `digest::{SHA3_256, SHA3_384, SHA3_512}` | `cavp/sha3`, ACVP: `high::digest::acvp_sha3_256`, `high::digest::acvp_sha3_384`, `high::digest::acvp_sha3_512` | `fuzz::sha3` | `crosschecks_symmetric::hashes_match`, `crosschecks_symmetric::hashes_every_length` | RustCrypto's `sha3` | ctgrind: `high::digest::secret_message`; proof: on aarch64, s2n-bignum's _SAFE theorems, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; qemu: `low::aarch64::sha3_keccak_nof4_f1600::ct_qemu_sha3_kernels`, and aarch64's SHA3 kernels through ML-KEM; BINSEC: `test::binsec::ct_binsec_digest` | none: a digest context is not wiped |
+| SHA-3 | `digest::{SHA3_256, SHA3_384, SHA3_512}` | `cavp/sha3`, ACVP: `high::digest::acvp_sha3_256`, `high::digest::acvp_sha3_384`, `high::digest::acvp_sha3_512` | `fuzz::sha3` | `crosschecks_symmetric::hashes_match`, `crosschecks_symmetric::hashes_every_length` | RustCrypto's `sha3` | ctgrind: `high::digest::secret_message`; Lean: the branch and address traces of s2n-bignum's x86_64 scalar and four-way Keccak-f1600 in [S2nKeccakCt](proofs/Rind/X86_64/S2nKeccakCt.lean) and [S2nMlKemCt](proofs/Rind/X86_64/S2nMlKemCt.lean); proof: on aarch64, s2n-bignum's _SAFE theorems, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; qemu: `low::aarch64::sha3_keccak_nof4_f1600::ct_qemu_sha3_kernels`, and aarch64's SHA3 kernels through ML-KEM; BINSEC: `test::binsec::ct_binsec_digest` | none: a digest context is not wiped |
 | HMAC | `hmac::{Algorithm, Context, Key, Tag, sign, verify, HMAC_SHA256, HMAC_SHA384, HMAC_SHA512}`, `hmac::legacy::HMAC_SHA1` | `hmac_sha*_test`, `cavp/hmac`, `aws_lc::hmac`, ACVP: `high::hmac::acvp` | `fuzz::legacy`, `fuzz::sha2` | `crosschecks_symmetric::hmac_matches`, and, on x86_64 with AVX-512 FP16, where only the x86-cpu workflow's SDE models give a test one, `high::hmac::key_setup_routine_matches_compression` for pyca/verified-garbage's key setup against rind's compressions | RustCrypto's `hmac` | ctgrind: `high::hmac::secret_key_and_message`; SDE: `high::hmac::ct_sde_hmac`, `high::hmac::ct_sde_key_fp16`; qemu: `high::hmac::ct_qemu_hmac`; BINSEC: `test::binsec::ct_binsec_hmac` | `zeroing::hmac` |
 | HKDF | `hkdf::{Algorithm, KeyType, Okm, Prk, Salt, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512}`, `hkdf::legacy::HKDF_SHA1` | `hkdf_sha*_test`, RFC 5869: `high::hkdf::rfc5869`, ACVP's SP 800-56C KDA: `high::hkdf::acvp_kda` | `fuzz::hkdf` | `crosschecks_symmetric::hkdf::matches`, `crosschecks_symmetric::hkdf::keys` | RustCrypto's `hkdf`, which refuses a PRK shorter than the hash, so aws-lc-rs alone checks those | ctgrind: `high::hkdf::secret_ikm`; BINSEC: `test::binsec::ct_binsec_hkdf` | `zeroing::hkdf` |
 | PBKDF2 | `pbkdf2::{Algorithm, Secret, PBKDF2_HMAC_SHA256, PBKDF2_HMAC_SHA384, PBKDF2_HMAC_SHA512}`, `pbkdf2::legacy::PBKDF2_HMAC_SHA1` | `pbkdf2_hmacsha*_test` | `fuzz::pbkdf2` | `crosschecks_symmetric::pbkdf2::matches`, and on aarch64 `high::pbkdf2::vg_matches_rind` for pyca/verified-garbage's routine against rind's loop | RustCrypto's `pbkdf2` | ctgrind: `high::pbkdf2::secret_password`, on aarch64 over both rind's loop and verified-garbage's routine; SDE: `high::pbkdf2::ct_sde_pbkdf2_hmac_sha256` for the SHA-256 round loop on the SHA extensions; qemu: `high::pbkdf2::ct_qemu_pbkdf2` for verified-garbage's PBKDF2-HMAC-SHA384 and -SHA512; BINSEC: `test::binsec::ct_binsec_pbkdf2` | `zeroing::pbkdf2` |
@@ -289,7 +275,7 @@ secret names a zeroing test, or says why it has none.
 | SPAKE2+ | `spake2plus::{Confirm, MATTER_PASE, MatterPase, ProverAwaiting, ProverSecrets, RFC9383, Rfc9383, Session, Share, SharedKey, Suite, VerifierAwaiting, VerifierRecord}` | RFC 9383: `high::spake2plus::rfc9383`; draft-01 and connectedhomeip's PASE file: `high::spake2plus::draft01`, `high::spake2plus::connectedhomeip` | `fuzz::spake2plus`, with fuzzer-written password scalars, labels, and every message tampered with, against pakery-spake2plus at fuzzer-written ephemeral scalars for RFC 9383's suite, as aws-lc-rs has no SPAKE2+ | `high::spake2plus::matches_pakery`, `high::spake2plus::matches_matter_crypto`, `high::spake2plus::matches_rs_matter` | `pakery-spake2plus`, `matter-crypto`, and rs-matter's `rs-matter-sc`, for the protocol; P-256's row checks the curve | ctgrind: `high::spake2plus::secrets_stay_secret`, `high::spake2plus::zero_residue_fails_closed`; BINSEC: `test::binsec::ct_binsec_spake2plus` | `zeroing::spake2plus` |
 | X25519 | `agreement::{Algorithm, PrivateKey, PublicKey, Scalar, SharedSecret, X25519}` | `x25519_test`, `x25519_asn_test`, `aws_lc::evp`, ACVP: `high::agreement::acvp_x25519`, `high::agreement::acvp_x25519_key_gen`, `high::agreement::acvp_x25519_key_ver` | `fuzz::kx`, `fuzz::keys` | `crosschecks_curves::ecdh_scalars::x25519`, `crosschecks_curves::ecdh_scalars::x25519_pkcs8` | libcrux's `libcrux-curve25519`, HACL*'s, which rind runs nowhere | ctgrind: the key `mid::x25519::from_bytes`, `mid::x25519::new_random`, `high::agreement::loads_in_constant_time`, `low::arm::curve25519::neon_matches_dalek`; SDE: `low::x86_64::curve25519_ifma::ct_sde_x25519`, `low::x86_64::curve25519_ifma::ct_sde_x25519_base`, and the re-encoded AVX-IFMA ladder, `low::x86_64::curve25519_avx_ifma::ct_sde_x25519_avx_ifma`; proof: [the branch and memory-access trace of armv7's NEON ladder](proofs/hol-light/armv7/x25519_neon.ml); s2n-bignum's _SAFE theorems, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, and for the AVX-IFMA ladder VG's leakage contract, which rind's Lean proof carries to the re-encoded exchange (proofs/README.md, "The AVX-IFMA re-encoding"); BINSEC: `test::binsec::ct_binsec_x25519` | `zeroing::ecdh` |
 | ECDH P-256, P-384, P-521 | `agreement::{Algorithm, PrivateKey, PublicKey, Scalar, SharedSecret, ECDH_P256, ECDH_P384, ECDH_P521}` | `ecdh_secp*r1_test`, `ecdh_secp*r1_ecpoint_test`, `cavp/ecdsa` (key pairs and public key validation), `aws_lc::ecdh`, `aws_lc::ec_scalar_base_mult`, `aws_lc::evp`; x86_64 P-256 point addition: `low::x86_64::ecp_nistz256::aws_lc_point_add_affine`, `cavp/ecdh`: `high::agreement::cavp_ecdh`; P-384's verified-garbage d·G against rind's comb: `mid::p384::vg_public_key_matches_comb` | `fuzz::kx`, `fuzz::keys` | `crosschecks_curves::*::ecdh`, `crosschecks_curves::*::ecdh_stored`, `crosschecks_curves::ecdh_scalars::p256`, `crosschecks_curves::*::ec_oracle` | RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7 and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's `libcrux-p256` for P-256 and the textbook reference in `rind/src/test/reference.rs`, over `num-bigint` for P-384 and P-521 | ctgrind: the keys `mid::p256::from_bytes`, `mid::p256::generate`, `mid::p384::from_bytes`, `mid::p384::generate`, `mid::p521::from_bytes`, `mid::p521::generate`, `high::agreement::loads_in_constant_time`, and P-384's verified-garbage d·G, as for ECDSA signing; proof: s2n-bignum's _SAFE theorems, but not for P-256's scalar multiplications on aarch64 or its variable-base one on x86_64, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; Lean: [the P-256 axiom](proofs/Rind/X86_64/VgP256Ct.lean) restates the leakage of verified-garbage's AVX-512 IFMA ECDH from exchangeIfma_scrubbed at 7768cb5e, including the registered scrub; BINSEC: `test::binsec::ct_binsec_ecdh_p256`, `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh` (the Rust wrapper of that ECDH, the assembly stubbed by its contract), `test::binsec::ct_binsec_ecdh_p384`, `test::binsec::ct_binsec_ecdh_p521` | `zeroing::ecdh` |
-| ML-KEM-512, ML-KEM-768, ML-KEM-1024 | `kem::{Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, Message, MlKem, Seed, SharedSecret, MlKem512, MlKem768, MlKem1024}` | `high::kem::wycheproof_keygen`, `high::kem::wycheproof_encaps`, `high::kem::wycheproof_decaps`, `high::kem::wycheproof_semi_expanded_decaps`, `high::kem::boringssl` and `high::kem::boringssl_evp` (ML-KEM-768 and ML-KEM-1024), `high::kem::cctv_intermediate`, `high::kem::cctv_unlucky_sample`, `high::kem::cctv_strcmp`, `high::kem::cctv_modulus`, `high::kem::cctv_accumulated` (ML-KEM-768), draft-ietf-hpke-pq's seeds and encapsulations: `high::kem::hpke_pq_kem_vectors`, ACVP: `mid::mlkem::acvp_key_gen`, `mid::mlkem::acvp_encap_decap` (decapsulation and the key checks), and `high::kem::acvp_encapsulation_through_the_public_message` (encapsulation, through the public message type) | `fuzz::kem` (all three sets), `fuzz::keys` | `crosschecks_pq::mlkem::encapsulated_by_ours_512`, `crosschecks_pq::mlkem::encapsulated_by_ours_768`, `crosschecks_pq::mlkem::encapsulated_by_ours_1024`, `high::kem::encapsulated_by_theirs_512`, `high::kem::encapsulated_by_theirs_768`, `high::kem::encapsulated_by_theirs_1024`, `high::kem::a_message_fixes_the_encapsulation`, `crosschecks_pq::mlkem::encapsulated_from_a_message_512`, `crosschecks_pq::mlkem::encapsulated_from_a_message_768`, `crosschecks_pq::mlkem::encapsulated_from_a_message_1024`, `high::kem::loaded_from_theirs_512`, `high::kem::loaded_from_theirs_768`, `high::kem::loaded_from_theirs_1024`, RustCrypto's: `high::kem::matches_rustcrypto_512`, `high::kem::matches_rustcrypto_768`, `high::kem::matches_rustcrypto_1024` | RustCrypto's `ml-kem` | ctgrind: `mid::mlkem::keygen_internal`, `mid::mlkem::encaps_internal`, `high::kem::keys_load_in_constant_time`, and pyca/verified-garbage's ML-KEM-768 with the CPU's widest variant, `low::x86_64::mlkem768_vg::widths_match_acvp` for each variant's encapsulation; Lean: the leakage of verified-garbage's x86_64 ML-KEM-768 key generation and decapsulation with AVX-512 and encapsulation, with H(ek) given or not, at each width, axioms in proofs/Rind/X86_64/VgMlKem768Ct.lean restating its keyGen_scrubbed, encapsH_scrubbed, encaps_scrubbed, and decaps_scrubbed at 7768cb5e, of the functions as emitted with their cleanup (the routines alone, not rind's Rust around them), whose Rust BINSEC checks with each AVX-512 routine stubbed by its contract: `mid::mlkem::ct_binsec_mlkem768_vg`, and `mid::mlkem::ct_binsec_mlkem768_vg_fallback` for rind's arithmetic on a key VG generated; proof: on aarch64, and on x86_64 only for reduction and rejection sampling, s2n-bignum's _SAFE theorems, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; qemu: `mid::mlkem::ct_qemu_mlkem`, and `low::aarch64::mlkem768_vg::ct_qemu_mlkem768_variants` for both of verified-garbage's aarch64 encapsulation variants; BINSEC: `test::binsec::ct_binsec_mlkem512`, `test::binsec::ct_binsec_mlkem768`, `test::binsec::ct_binsec_mlkem1024` | `zeroing::mlkem` |
+| ML-KEM-512, ML-KEM-768, ML-KEM-1024 | `kem::{Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, Message, MlKem, Seed, SharedSecret, MlKem512, MlKem768, MlKem1024}` | `high::kem::wycheproof_keygen`, `high::kem::wycheproof_encaps`, `high::kem::wycheproof_decaps`, `high::kem::wycheproof_semi_expanded_decaps`, `high::kem::boringssl` and `high::kem::boringssl_evp` (ML-KEM-768 and ML-KEM-1024), `high::kem::cctv_intermediate`, `high::kem::cctv_unlucky_sample`, `high::kem::cctv_strcmp`, `high::kem::cctv_modulus`, `high::kem::cctv_accumulated` (ML-KEM-768), draft-ietf-hpke-pq's seeds and encapsulations: `high::kem::hpke_pq_kem_vectors`, ACVP: `mid::mlkem::acvp_key_gen`, `mid::mlkem::acvp_encap_decap` (decapsulation and the key checks), and `high::kem::acvp_encapsulation_through_the_public_message` (encapsulation, through the public message type) | `fuzz::kem` (all three sets), `fuzz::keys` | `crosschecks_pq::mlkem::encapsulated_by_ours_512`, `crosschecks_pq::mlkem::encapsulated_by_ours_768`, `crosschecks_pq::mlkem::encapsulated_by_ours_1024`, `high::kem::encapsulated_by_theirs_512`, `high::kem::encapsulated_by_theirs_768`, `high::kem::encapsulated_by_theirs_1024`, `high::kem::a_message_fixes_the_encapsulation`, `crosschecks_pq::mlkem::encapsulated_from_a_message_512`, `crosschecks_pq::mlkem::encapsulated_from_a_message_768`, `crosschecks_pq::mlkem::encapsulated_from_a_message_1024`, `high::kem::loaded_from_theirs_512`, `high::kem::loaded_from_theirs_768`, `high::kem::loaded_from_theirs_1024`, RustCrypto's: `high::kem::matches_rustcrypto_512`, `high::kem::matches_rustcrypto_768`, `high::kem::matches_rustcrypto_1024` | RustCrypto's `ml-kem` | ctgrind: `mid::mlkem::keygen_internal`, `mid::mlkem::encaps_internal`, `high::kem::keys_load_in_constant_time`, and pyca/verified-garbage's ML-KEM-768 with the CPU's widest variant, `low::x86_64::mlkem768_vg::widths_match_acvp` for each variant's encapsulation; Lean: secret-independent branches and memory addresses for [s2n-bignum's x86_64 AVX2 polynomial routines](proofs/Rind/X86_64/S2nMlKemCt.lean) apart from reduction and rejection sampling, for ciphertext compression at all four widths on [AVX2](proofs/Rind/X86_64/MlKemCompressCt.lean) and [NEON](proofs/Rind/Aarch64/MlKemCompressCt.lean) (Rust callers use Mcdt::enter() to mitigate Intel's MXCSR-dependent multiply timing), and the leakage of verified-garbage's x86_64 ML-KEM-768 key generation and decapsulation with AVX-512 and encapsulation, with H(ek) given or not, at each width, axioms in proofs/Rind/X86_64/VgMlKem768Ct.lean restating its keyGen_scrubbed, encapsH_scrubbed, encaps_scrubbed, and decaps_scrubbed at 7768cb5e, of the functions as emitted with their cleanup (the routines alone, not rind's Rust around them), whose Rust BINSEC checks with each AVX-512 routine stubbed by its contract: `mid::mlkem::ct_binsec_mlkem768_vg`, and `mid::mlkem::ct_binsec_mlkem768_vg_fallback` for rind's arithmetic on a key VG generated; proof: on aarch64, and on x86_64 only for reduction and rejection sampling, s2n-bignum's _SAFE theorems, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; qemu: `mid::mlkem::ct_qemu_mlkem`, and `low::aarch64::mlkem768_vg::ct_qemu_mlkem768_variants` for both of verified-garbage's aarch64 encapsulation variants; BINSEC: `test::binsec::ct_binsec_mlkem512`, `test::binsec::ct_binsec_mlkem768`, `test::binsec::ct_binsec_mlkem1024` (re-encryption reaches the 10- and 4-bit compression wrappers for ML-KEM-512 and ML-KEM-768, 11- and 5-bit for ML-KEM-1024) | `zeroing::mlkem` |
 | X-Wing | `kem::{Ciphertext, DecapsulationKey, EncapsulationKey, Seed, SharedSecret, XWing}` | draft-connolly-cfrg-xwing-kem's Appendix C: `high::kem::xwing_draft_vectors`; draft-ietf-hpke-pq's MLKEM768-X25519: `high::kem::hpke_pq_kem_vectors`; refused lengths and moduli: `high::kem::xwing_refuses_malformed`; small-order X25519 shares: `high::kem::xwing_decapsulates_small_order_shares` | `fuzz::xwing`, against RustCrypto's x-wing | `high::kem::xwing_matches_libcrux_and_rustcrypto`, `high::kem::xwing_interoperates`, `high::kem::xwing_matches_on_altered_ciphertexts`, `high::kem::xwing_matches_on_malformed_keys`, `high::kem::xwing_non_contributory_shares`, against libcrux-kem and RustCrypto's x-wing, as aws-lc-rs has no X-Wing | `libcrux-kem` and RustCrypto's `x-wing` | ctgrind: `high::kem::xwing_stays_secret`, and ML-KEM-768's, X25519's, and SHA-3's rows | `zeroing::mlkem` |
 | HPKE | `hpke::{Aead, EncapsulatedKey, Exporter, Kdf, Kem, PrivateKey, PrivateKeyBytes, PublicKey, Recipient, Sender, Suite, AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305, DHKEM_P256_HKDF_SHA256, DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512, DHKEM_X25519_HKDF_SHA256, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, ML_KEM_512, ML_KEM_768, ML_KEM_1024, MLKEM768_X25519}` | `hpke_x25519_*_test`, `hpke_mlkem512_*_test`, `hpke_mlkem768_*_test`, `hpke_mlkem1024_*_test`: `high::hpke::wycheproof_encap`, `high::hpke::wycheproof_decrypt`, `high::hpke::wycheproof_sequence`; draft-ietf-hpke-pq-05's Appendix A (every post-quantum KEM, and the messages and exports of its four HKDF suites): `high::hpke::hpke_pq`; RFC 9180 (X25519, P-256, and P-521 KEMs): `high::hpke::rfc9180`; the IETF revision's edge cases (hpkewg/hpke e298f94: P-256 DeriveKeyPair at counter 1, empty and zero-byte aad, pt, info, and exporter context, and the PSK vector's KEM): `high::hpke::rfc9180_edge_cases`, `high::hpke::derive_rejects_a_candidate_at_or_above_the_order` | `fuzz::hpke`, against rustls's aws-lc-rs provider, and hpke-rs but for P-521, which its RustCrypto backend lacks, for the DHKEMs, and against hpke-rs over libcrux for the post-quantum KEMs, as rustls has none | `crosschecks_protocols::hpke::matches_hpke_rs`, against hpke-rs, as aws-lc-rs has no HPKE, over RustCrypto for the DHKEMs and libcrux for the post-quantum KEMs; rind-rustls's tests/it/hpke.rs compares its suites with rustls's aws-lc-rs provider's | `hpke-rs`, over libcrux's ML-KEM and X-Wing for the post-quantum KEMs, for the protocol; the rows it builds on check its primitives | ctgrind: `high::hpke::secret_decapsulation`, `high::hpke::secret_key_derivation`, every KEM; the keys, as X25519, ECDH, ML-KEM, and X-Wing above; BINSEC, with ChaCha20-Poly1305: `test::binsec::ct_binsec_hpke` | `zeroing::hpke` |
 | Ed25519 signing | `ed25519::{KeyPair, Seed}` | RFC 8032: `mid::ed25519::test_rfc8032_test_vectors`, `aws_lc::ed25519`, `aws_lc::evp`, ACVP: `high::ed25519::acvp_key_gen`, `high::ed25519::acvp_sig_gen` | `fuzz::sign`; its seeds load in `fuzz::keys` | `crosschecks_curves::ed25519::sign_verify`, `crosschecks_curves::ed25519::seed_alone`, `crosschecks_curves::ed25519::seed_and_public_key` | libcrux's `libcrux-ed25519`, HACL*'s, which rind runs nowhere | ctgrind: the seed `mid::ed25519::from_seed`, armv7 and portable seeds `mid::portable::ed25519::from_seed`; SDE: `low::x86_64::curve25519_ifma::ct_sde_ed25519_key_pair`, `low::x86_64::curve25519_ifma::ct_sde_ed25519_sign`; proof: s2n-bignum's _SAFE theorems, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; BINSEC: `test::binsec::ct_binsec_ed25519` | `zeroing::ed25519`, and inside rind::KeyPair: `zeroing::key_pair` |
@@ -304,9 +290,9 @@ secret names a zeroing test, or says why it has none.
 | ECDSA verification | `ecdsa::{PublicKey, Signature, VerificationAlgorithm}`, `ecdsa::verify::{P256_SHA256_ASN1, P256_SHA256_FIXED, P256_SHA384_ASN1, P256_SHA512_ASN1, P384_SHA256_ASN1, P384_SHA384_ASN1, P384_SHA384_FIXED, P384_SHA512_ASN1, P521_SHA256_ASN1, P521_SHA384_ASN1, P521_SHA512_ASN1, P521_SHA512_FIXED}` | `ecdsa_secp*_test`, `cavp/ecdsa`, `high::ecdsa::aws_lc_verify`, `aws_lc::evp`, ACVP: `high::ecdsa::acvp_key_ver`, `high::ecdsa::acvp_sig_ver`; P-384's verified-garbage verification against rind's: `mid::p384::vg_verify_matches_rind`, and against Wycheproof, as aarch64 runs it only until a key's multiples are ready: `low::x86_64::p384_vg::verify_matches_wycheproof`, `low::aarch64::p384_vg::verify_matches_wycheproof` | `fuzz::verify`, `fuzz::keys` | `crosschecks_curves::*::public_key_forms`, `crosschecks_curves::ecdsa_digest::ours_verify_theirs`, `crosschecks_curves::*::ec_oracle` | RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7 and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's `libcrux-p256` for P-256 and the textbook reference in `rind/src/test/reference.rs`, over `num-bigint` for P-384 and P-521 | | |
 | RSA signing and key generation | `rsa::{KeyPair, KeyPairComponents, KeySize, PssSaltLength, SigningAlgorithm}`, `rsa::sign::{PKCS1_SHA256, PKCS1_SHA384, PKCS1_SHA512, PSS_SHA256, PSS_SHA384, PSS_SHA512}` | `rsa_pkcs1_*_sig_gen_test`, Wycheproof's primality tests: `mid::rsa_priv::generate::test_valid_primes`, `aws_lc::evp`, `mid::rsa_priv::generate::aws_lc_miller_rabin`, modular products: `low::posint::aws_lc_mod_mul`, `low::x86_64::mont::aws_lc_mod_mul`, `low::aarch64::mont::aws_lc_mod_mul`, `low::arm::mont::aws_lc_mod_mul`, exponentiation: `low::posint::aws_lc_mod_exp`, `low::x86_64::mont_exp::aws_lc_mod_exp`, `low::x86_64::rsaz::aws_lc_mod_exp`, `low::x86_64::rsaz_avx512::aws_lc_mod_exp`, pyca/verified-garbage's IFMA CRT and public operation against rind's: `high::rsa::ifma_matches_rind`, ACVP: `high::rsa::acvp_sig_gen`, `mid::rsa_priv::acvp_signature_primitive` | `fuzz::sign`, which also checks that aws-lc-rs loads the key rind generates as it starts; its keys load in `fuzz::keys` | `crosschecks_rsa::rsa::sign_verify`, `crosschecks_rsa::rsa::pss_salt_lengths`, `crosschecks_rsa::rsa::pss_salt_lengths_oracle`, `crosschecks_rsa::rsa::key_generation_2048`, `crosschecks_rsa::rsa::key_generation_3072`, `crosschecks_rsa::rsa::key_generation_8192`, `crosschecks_rsa::rsa::oaep::pkcs8_algorithms_agree`, `crosschecks_rsa::rsa::from_components`, `crosschecks_rsa::rsa::from_components_padded` | RustCrypto's `rsa`, over crypto-bigint, which loads rind's keys, verifies its signatures, and signs alike | ctgrind: private keys are marked when loaded, `mid::rsa_priv::generate::random_prime_one`; `low::x86_64::rsa_ifma::precompute_on_secret_primes`; SDE: `low::x86_64::rsaz_avx512::ct_sde_rsa3072`, `low::x86_64::rsaz_avx512::ct_sde_rsa4096`, `low::x86_64::rsa_ifma::ct_sde_crt_ifma_2048`, `low::x86_64::rsa_ifma::ct_sde_crt_ifma_3072`, `low::x86_64::rsa_ifma::ct_sde_crt_ifma_4096`, `low::x86_64::rsa_ifma::ct_sde_crt_ifma512_2048`, `low::x86_64::rsa_ifma::ct_sde_crt_ifma512_nofp16_2048`, `low::x86_64::rsa_ifma::ct_sde_crt_ifma512_3072`, `low::x86_64::rsa_ifma::ct_sde_crt_ifma512_4096`; BINSEC of loading the key and signing, at 2048 bits with PKCS#1 v1.5 and PSS, and at 3072 on x86_64, where its 24-word primes take other code; at 4096 bits, of the 32-word Montgomery products, as BINSEC cannot finish the exponentiation in a scheduled run's time: `test::binsec::ct_binsec_rsa2048_sign`, `test::binsec::ct_binsec_rsa2048_pss`, `test::binsec::ct_binsec_rsa3072_sign`, `test::binsec::ct_binsec_mont_mul` | `zeroing::rsa`, and inside rind::KeyPair: `zeroing::key_pair` |
 | RSA verification | `rsa::{PublicKey, PublicKeyComponents, Signature, VerificationAlgorithm}`, `rsa::verify::{PKCS1_SHA256, PKCS1_SHA384, PKCS1_SHA512, PSS_SHA256, PSS_SHA256_ANY_SALT, PSS_SHA384, PSS_SHA384_ANY_SALT, PSS_SHA512, PSS_SHA512_ANY_SALT}`, `rsa::verify::legacy::{PKCS1_1024_SHA1, PKCS1_1024_SHA256, PKCS1_1024_SHA512, PKCS1_3072_SHA384, PKCS1_SHA1}` | `rsa_signature_*_test`, `rsa_pss_*_test`, `rsa_pkcs1_*_sig_gen_test`, `aws_lc::evp`, ACVP: `high::rsa::acvp_sig_ver`, pyca/verified-garbage's R² mod n against rind's: `low::x86_64::rsa_vg::matches_pub_montifier`, `low::aarch64::rsa_vg::matches_pub_montifier` | `fuzz::verify`, `fuzz::keys` | `crosschecks_rsa::rsa::verification_agrees`, `crosschecks_rsa::rsa::loads_2047_bit_private_key`, `crosschecks_rsa::rsa::refuses_exponent_over_33_bits`, `crosschecks_rsa::rsa::oaep::spki_forms_agree` | RustCrypto's `rsa`, over crypto-bigint | | |
-| ML-DSA signing | `ml_dsa::{KeyPair, MlDsa44, MlDsa65, MlDsa87, ParameterSet, Seed, Signature}` | `mldsa_*_sign_seed_test`, `mldsa_*_sign_noseed_test`, ACVP: `mid::mldsa::acvp_key_gen`, `mid::mldsa::acvp_sig_gen`; the portable arithmetic against the AVX2 and Neon routines: `low::generic::mldsa_poly::backend_matches_port` | `fuzz::keys`, which signs with each key it loads, and with seeds, contexts (past FIPS 204's 255 bytes too), and messages it writes, which RustCrypto verifies, and aws-lc-rs for the empty context, as it does rind's | `crosschecks_pq::ml_dsa_*::sign_verify`, `crosschecks_pq::ml_dsa_*::expanded`, `crosschecks_pq::ml_dsa_*::oracle`, `crosschecks_pq::ml_dsa_*::context`, which signs and verifies under a context string through aws-lc-sys, for each of ML-DSA-44, ML-DSA-65, and ML-DSA-87 | RustCrypto's `ml-dsa` | ctgrind: the seed `mid::mldsa::from_seed`, the expanded key `mid::mldsa::from_secret_key`, and the randomness `mid::mldsa::sign` draws, and every value derived from them; SDE: `mid::mldsa::ct_sde_expand_mask`, the mask on the eight-way AVX-512 Keccak-f; proof: s2n-bignum's _SAFE theorems, but not for x86_64's NTT and inverse NTT, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; BINSEC, with one region per parameter set so that aarch64 finishes each in under a minute: `test::binsec::ct_binsec_mldsa_44`, `test::binsec::ct_binsec_mldsa_65`, `test::binsec::ct_binsec_mldsa_87` | `zeroing::ml_dsa`, and inside rind::KeyPair: `zeroing::key_pair` |
+| ML-DSA signing | `ml_dsa::{KeyPair, MlDsa44, MlDsa65, MlDsa87, ParameterSet, Seed, Signature}` | `mldsa_*_sign_seed_test`, `mldsa_*_sign_noseed_test`, ACVP: `mid::mldsa::acvp_key_gen`, `mid::mldsa::acvp_sig_gen`; the portable arithmetic against the AVX2 and Neon routines: `low::generic::mldsa_poly::backend_matches_port` | `fuzz::keys`, which signs with each key it loads, and with seeds, contexts (past FIPS 204's 255 bytes too), and messages it writes, which RustCrypto verifies, and aws-lc-rs for the empty context, as it does rind's | `crosschecks_pq::ml_dsa_*::sign_verify`, `crosschecks_pq::ml_dsa_*::expanded`, `crosschecks_pq::ml_dsa_*::oracle`, `crosschecks_pq::ml_dsa_*::context`, which signs and verifies under a context string through aws-lc-sys, for each of ML-DSA-44, ML-DSA-65, and ML-DSA-87 | RustCrypto's `ml-dsa` | ctgrind: the seed `mid::mldsa::from_seed`, the expanded key `mid::mldsa::from_secret_key`, and the randomness `mid::mldsa::sign` draws, and every value derived from them; SDE: `mid::mldsa::ct_sde_expand_mask`, the mask on the eight-way AVX-512 Keccak-f; proof: [s2n-bignum's _SAFE theorems](ALGORITHMS.md#s2n-bignums-constant-time-theorems) where applicable, rind's Lean proofs for x86_64's NTT, inverse NTT, reduction and pointwise product and both targets' multiply-accumulates, including overlapping inputs; BINSEC of key generation and signing through the Rust wrappers on x86_64 and aarch64, one region per parameter set: `test::binsec::ct_binsec_mldsa_44`, `test::binsec::ct_binsec_mldsa_65`, `test::binsec::ct_binsec_mldsa_87` (on aarch64, [BINSEC stops at umaxp](https://github.com/kixel-ai/rind/issues/1606)) | `zeroing::ml_dsa`, and inside rind::KeyPair: `zeroing::key_pair` |
 | ML-DSA verification | `ml_dsa::PublicKey` | `mldsa_*_verify_test`, ACVP: `mid::mldsa::acvp_sig_ver` | `fuzz::verify`, `fuzz::keys` | `crosschecks_pq::ml_dsa_*::sign_verify`, `crosschecks_pq::ml_dsa_*::oracle`, `crosschecks_pq::ml_dsa_*::context`, all both ways; rind-rustls accepts and refuses the same signatures as aws-lc-rs | RustCrypto's `ml-dsa` | | |
-| ML-DSA over a message in pieces | `ml_dsa::Signer`, `ml_dsa::Verifier` | `mldsa_*_verify_test`, each message also hashed in 7-byte pieces: `mid::mldsa::wycheproof` | | `crosschecks_pq::ml_dsa_*::oracle`, which signs and verifies a message hashed in two pieces split anywhere, both ways; rind-openssl's pq test of a message given in pieces against OpenSSL's default provider, whole and, from OpenSSL 3.6, in pieces | RustCrypto's `ml-dsa` | ctgrind: `mid::mldsa::sign_verify_round_trip` signs a message hashed across SHAKE256's block bounds with a generated key, whose seed is secret | none: a signer or verifier borrows its key and holds only the message's public hash; the key pair's row wipes the key |
+| ML-DSA over a message in pieces | `ml_dsa::Signer`, `ml_dsa::Verifier` | `mldsa_*_verify_test`, each message also hashed in 7-byte pieces: `mid::mldsa::wycheproof` | | `crosschecks_pq::ml_dsa_*::oracle`, which signs and verifies a message hashed in two pieces split anywhere, both ways | RustCrypto's `ml-dsa` | ctgrind: `mid::mldsa::sign_verify_round_trip` signs a message hashed across SHAKE256's block bounds with a generated key, whose seed is secret | none: a signer or verifier borrows its key and holds only the message's public hash; the key pair's row wipes the key |
 | SLH-DSA signing | `slh_dsa::{KeyPair, ParameterSet, Signature, SlhDsaSha2_128s, SlhDsaSha2_128f, SlhDsaSha2_192s, SlhDsaSha2_192f, SlhDsaSha2_256s, SlhDsaSha2_256f, SlhDsaShake128s, SlhDsaShake128f, SlhDsaShake192s, SlhDsaShake192f, SlhDsaShake256s, SlhDsaShake256f}` | ACVP: `mid::slhdsa::acvp_key_gen`, `mid::slhdsa::acvp_sig_gen`; RFC 9909's examples: `high::signature::tests::slh_dsa_rfc9909` | `fuzz::keys`, against RustCrypto's, which signs with each key it loads, and in the f sets with seeds and messages it writes, but in a replay only with the first of each set and arm | `crosschecks_pq::slh_dsa_sha2_128s::sign_verify`, `crosschecks_pq::slh_dsa_sha2_128f::sign_verify`, `crosschecks_pq::slh_dsa_sha2_192s::sign_verify`, `crosschecks_pq::slh_dsa_sha2_192f::sign_verify`, `crosschecks_pq::slh_dsa_sha2_256s::sign_verify`, `crosschecks_pq::slh_dsa_sha2_256f::sign_verify`, `crosschecks_pq::slh_dsa_shake_128s::sign_verify`, `crosschecks_pq::slh_dsa_shake_128f::sign_verify`, `crosschecks_pq::slh_dsa_shake_192s::sign_verify`, `crosschecks_pq::slh_dsa_shake_192f::sign_verify`, `crosschecks_pq::slh_dsa_shake_256s::sign_verify`, `crosschecks_pq::slh_dsa_shake_256f::sign_verify`, against RustCrypto's and fips205's, in release builds only | RustCrypto's `slh-dsa` and `fips205` | ctgrind: SK.seed and SK.prf, from `mid::slhdsa::from_seeds` and `mid::slhdsa::from_secret_key`, and every value derived from them; the debug build checks only the 128f sets; BINSEC of loading an SLH-DSA-SHA2-128f key and signing through the hypertree's first layer, as BINSEC cannot finish all 22 in a scheduled run's time: `mid::slhdsa::ct_binsec_slhdsa`; SDE: `low::x86_64::sha3_keccak4x_avx2::ct_sde_keccak4x_vl`, the AVX-512 VL copy of the four-way Keccak that hashes SK.seed, and `low::x86_64::sha3_keccak8_f1600::ct_sde_keccak8x`, the eight-way hash that does the same | `zeroing::slh_dsa`, and inside rind::KeyPair: `zeroing::key_pair` |
 | SLH-DSA verification | `slh_dsa::PublicKey` | ACVP: `mid::slhdsa::acvp_sig_ver` | `fuzz::verify`, against RustCrypto's, `fuzz::keys` | the same tests, both ways | RustCrypto's `slh-dsa` and `fips205` | | |
 | RSA-OAEP | `rsa::{Ciphertext, DecryptingKey, EncryptingKey, OaepAlgorithm, Plaintext, OAEP_SHA256, OAEP_SHA384, OAEP_SHA512}`, `rsa::legacy::OAEP_SHA1` | `rsa_oaep_*_test`, `aws_lc::evp`, ACVP's decryption primitive: `mid::rsa_priv::acvp_decryption_primitive` | `fuzz::oaep` | `crosschecks_rsa::rsa::oaep::encrypt_decrypt`, `crosschecks_rsa::rsa::oaep::decrypt_agrees` | RustCrypto's `rsa`, over crypto-bigint | ctgrind: private keys are marked when loaded, `high::oaep::stays_secret`, `high::pkcs1::encode_oaep`; SDE: as RSA signing, and encryption's public operation: `low::x86_64::rsa_ifma::ct_sde_public_ifma_2048`, `low::x86_64::rsa_ifma::ct_sde_public_ifma_3072`, `low::x86_64::rsa_ifma::ct_sde_public_ifma_4096`; BINSEC of loading the key and decrypting, at 2048 bits: `test::binsec::ct_binsec_rsa2048_oaep`, and the rest as RSA signing | `zeroing::rsa_oaep` |
@@ -315,7 +301,7 @@ secret names a zeroing test, or says why it has none.
 | Constant-time comparison | `constant_time::verify` | none: no published set | none: it returns whether two slices are equal, which the differential test covers | `crosschecks_symmetric::slice_comparison_matches_aws_lc_rs` | slice equality | ctgrind: `high::constant_time::contents_stay_secret`, `low::generic::ct_equal::equiv`; BINSEC: `test::binsec::ct_binsec_constant_time_verify` | none: it keeps nothing |
 | Random bytes | `rand::fill` | none: the operating system's generator, which no vector can check | none, as for vectors | none, as for vectors | none: no output to compare | none: rind passes the bytes on | none: rind keeps no copy of the bytes |
 
-Exports that are not primitives: `Error`, `KeyRejected`, `KeyPair`, `doc::inline_assembly_safety`, `cpu::Dit`, `cpu::has_aes_hardware`, `opaque::fuzzing_suite`, which only cargo fuzz's cfg(fuzzing) exports, and the hooks the FIPS module builds on: `fips::DrbgHold`, `fips::SelfTest`, `fips::broken`, `fips::check_rsa_modulus`, `fips::digest`, `fips::error_code`, `fips::error_from_code`, `fips::fail`, `fips::hold_drbgs`, `fips::missing_cpu_feature`, `fips::zeroise_drbgs`, and the deterministic forms of its randomized services that only its ACVP build exports, which the rind-acvp crate's offline test checks against ACVP's answers: `fips::acvp::{Drbg, Generate, MlDsaMessage, MlKemSet, ml_dsa_key_gen, ml_dsa_sign, ml_dsa_verify, ml_kem_check_decapsulation_key, ml_kem_check_encapsulation_key, ml_kem_decap, ml_kem_encap, ml_kem_key_gen}`.
+Exports that are not primitives: `Error`, `KeyRejected`, `KeyPair`, `doc::inline_assembly_safety`, `cpu::Dit`, `cpu::has_aes_hardware`, `opaque::fuzzing_suite`, which only cargo fuzz's cfg(fuzzing) exports.
 
 ## Adapters
 
@@ -327,35 +313,7 @@ edited in flight. A panic, a hang, or an answer that differs from aws-lc-rs's
 fails the run, as does a failed open that leaves plaintext in the caller's
 buffer.
 
-rind-openssl's target calls its C ABI as OpenSSL does, through
-`OSSL_provider_init` and the dispatch tables it returns, with parameter
-arrays of any names, types, and sizes and output buffers of any length. Each
-answer must match rind's own API, and each error must reach OpenSSL's core
-with a known reason and a format that reads no arguments. Its core table
-gives the provider `ec = 1`, so the same inputs reach the NIST curves: keys
-imported or generated from any parameters on each curve, signatures and
-verifications with any digest name, parameters, and buffer size, and
-exchanges with a peer of any bytes. The provider takes the compressed and hybrid points
-OpenSSL does, which rind's one-shot `agree` refuses, so only uncompressed
-peers must be refused alike. The same target drives each ML-KEM and ML-DSA
-parameter set's key management, KEM, and signature tables: keys imported
-from any parameters, and from seed, expanded, and public forms that agree,
-disagree, or are edited, which must hold the forms' key or fail each use;
-generation from a `seed`; encapsulation with `ikme` at lengths around 32,
-given as the operation begins or later, repeated, and consumed once;
-decapsulation of any bytes; and signing and verification whole, as
-`EVP_DigestSign` does, and in pieces, on duplicated contexts, with
-`context-string` at lengths around 255 and the parameters rind refuses
-(`deterministic`, `test-entropy`, `mu`, `message-encoding`). Each output is
-checked with rind's `kem` and `ml_dsa` API, and an expanded ML-DSA key comes
-from RustCrypto's `ml-dsa`.
-
-rind-openssl's integration tests (`tests/ec.rs`) run the provider under
-OpenSSL itself, differentially against the default provider on each curve,
-through TLS 1.3 handshakes, and for the refusals. `tests/ctgrind.rs`
-(`nist_curves`) runs valgrind over the private scalar's every use.
-
-Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`, `fuzz::openssl`.
+Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`.
 
 `rind-kem/tests/it/kem.rs` compares all three ML-KEM sets with RustCrypto's
 `ml-kem`, including decapsulation key equality, the FIPS 203 implicit-rejection
@@ -366,18 +324,11 @@ encapsulation, and decapsulation. `tests/it/zeroing.rs` checks both key types.
 
 ## Bindings
 
-Each binding's FFI boundary gets a fuzz target that calls it as its foreign
-caller would, within the boundary's contract (every pointer valid for its
-length, every handle live and of its type, which the caller's own side
-guarantees) and with everything else hostile: lengths from zero (as a null
-pointer) up, output buffers too short, exact, and long, unknown algorithm
-ids, sources, and export kinds, and malformed or tampered keys from rind's
-test keys. AddressSanitizer catches an access outside a buffer,
-LeakSanitizer a leaked handle, and a panic aborts across the boundary.
+The binding fuzz targets keep pointers valid and handles live while varying
+input lengths, buffer shapes and key encodings, including empty inputs and
+tampered keys. A panic fails the run. AddressSanitizer checks for out-of-bounds
+accesses and LeakSanitizer for leaks.
 
-- `fuzz::dart` drives rind-dart's C ABI, a sequence of calls on live
-  handles of every type, each of whose answers must match the same call
-  on rind.
 - `fuzz::python` embeds CPython and calls pyrind's native module, `_rind`,
   as `fuzz/fuzzer/python.py` directs: every export it finds, with arguments
   of every Python type and buffer shape, including the objects and bytes
@@ -388,27 +339,19 @@ LeakSanitizer a leaked handle, and a panic aborts across the boundary.
   conversion. It builds only under cargo fuzz, on 64-bit glibc Linux, and
   needs CPython 3.11 or later with its shared library: `LD_LIBRARY_PATH`
   and `PYTHONHOME` find one outside the loader's path.
-- `fuzz::fips` calls rind-fips's services, whose every call crosses the
-  module's C ABI. Under cargo fuzz, rind-fips's build script gives the module
-  the fuzzer's coverage and sanitizer flags, so libFuzzer and
-  AddressSanitizer see inside it. The module must refuse at least what rind
-  refuses, and give rind's bytes and verdicts where both accept. The module
-  loads from beside the target, or from the build's output.
 
-`cargo fuzz run dart`, `python`, or `fips` runs one locally. `fuzz.yml`
-fuzzes them weekly with the rest; it replays `fips` only on the tiers that
-keep the module's required CPU features, `python` not under SDE, neither on
-armv7, where they do not build, and none on the portable backend, which a
-binding reaches only as its twin does.
+`cargo fuzz run python` runs it locally. `fuzz.yml` fuzzes it weekly with
+the rest. It skips `python` under SDE, on armv7, where it compiles to a stub,
+and on the portable backend, which rind's own targets already cover.
 
-Binding fuzz targets: `fuzz::dart`, `fuzz::python`, `fuzz::fips`.
+Binding fuzz targets: `fuzz::python`.
 
 ## Coverage
 
 `nix develop .#coverage --command admin/coverage [TIER]` measures how much of
 the published code its own tests run on one tier: the `rind` crate and its
-adapters under `cargo test`, and on the native tier also rind-dart under
-`dart test` and pyrind under `sh/python.sh test`, leaving out the tools
+adapters under `cargo test`, and on the native tier also pyrind under
+`sh/python.sh test`, leaving out the tools
 (rind-bench, rind-cpuid, rind-timing, and the fuzzer). The native tier runs
 the suites as the nightly jobs do, with `SLOW_TESTS=1`, and again under each
 CPU tier `build.yml` tests (on x86_64, under Intel SDE too), so a plain
@@ -505,8 +448,7 @@ removes.
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
 On aarch64 macOS, `nix develop .#prove --command admin/prove lean` translates
-every target and builds the Lean proofs, so a proof iterates without a
-dispatched `prove` run. It cannot run the intrinsic vectors, which need an
+every target and builds the Lean proofs. It cannot run the intrinsic vectors, which need an
 x86_64 CPU with AVX2, so it names them as not run and exits nonzero, and
 it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
@@ -517,8 +459,7 @@ provides what the `prove` dev shell does, Charon and Aeneas from
 kixel-ai/aeneas's Windows builds of the pinned releases
 ([UPSTREAM.md](UPSTREAM.md#charon-and-aeneas)). It writes the same
 translations as Linux and runs the intrinsic vectors, so it runs every Lean
-check, `dalek` too. Like macOS, it computes no cache key, which only the
-`prove` workflow on Linux reads. The HOL Light proofs, `vg`, the
+check, `dalek` too. Like macOS, it computes no cache key. The HOL Light proofs, `vg`, the
 cosimulation, and `bytes` are not run on Windows.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
@@ -538,14 +479,16 @@ ESP32-S3 SHA-256 layout and Poly1305 checks on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `build`, `sanitizers`, `coverage`, `lints`, `prove`,
-`python`, `dart-libraries`, `openssl-libraries`, and `regenerate` run daily, and `Check` runs
+`python` and `regenerate` run daily, and `Check` runs
 `just ci --all` on main's head daily as the backstop for the local `just ci`'s
 and the merge queue's diff-scoped gate, and the one run of the `quest.toml`
 tasks, `rs-extended` among them, that the merge queue leaves out. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
-checking the bytes, and the HOL Light and Lean proofs and the cosimulation
+checking the bytes, and the HOL Light proofs and the cosimulation
 that main has not passed on the same inputs; a release waits for that run to
-pass. Each runs on demand with
+pass. No workflow checks the Lean proofs, which outgrew the hosted runner's
+90 minutes: run `admin/prove lean` locally until a self-hosted runner does,
+and no release publishes until then. Each runs on demand with
 `gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
 and each CPU-tier row then times only those of them it covers.

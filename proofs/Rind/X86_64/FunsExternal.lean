@@ -663,6 +663,17 @@ def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value
 
+/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
+inline assembly block that hands the compiler back its operand unseen, so the
+value itself, as `core.hint.black_box` is. -/
+def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
+  ok x
+
+/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word: the
+identity. -/
+def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
+  ok x
+
 /-! The entry guard, the data-independent timing guard, and CPU dispatch,
 which read no input. -/
 
@@ -1254,7 +1265,8 @@ opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecke
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which
-`Rind.X86_64.RsaMont` proves on `LinuxBuild`. `nohw_spec` restates rind's
+`Rind.X86_64.RsaMont` proves under `LinuxBuild` only for `bn_mulx4x_mont`.
+`nohw_spec` restates rind's
 HOL Light proof of `bn_mul_mont_nohw`. The other four calls use wrapper
 axioms generated from rind's Lean proofs. -/
 
@@ -1651,6 +1663,21 @@ def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf,
 
 /-- An `ObjectId`, as `Rind.Der`'s. -/
 def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
+
+/-- Map the same RFC 9881 CHOICE between the two translations, preserving
+the slices borrowed from the document. -/
+def mlDsaOfDer : rind.der.high.asn1.pkix.MlDsaPrivateKey → high.asn1.pkix.MlDsaPrivateKey
+  | .Seed ξ => .Seed ⟨ξ.octets⟩
+  | .ExpandedKey sk => .ExpandedKey ⟨sk.octets⟩
+  | .Both k => .Both ⟨⟨k.seed.octets⟩, ⟨k.expandedKey.octets⟩⟩
+
+/-- ML-DSA links the target-independent PKCS#8 decoder. -/
+def high.signature.ml_dsa.decode_pkcs8 (der : Slice Std.U8) (oid : high.asn1.ObjectId) :
+    Result (core.result.Result (high.asn1.pkix.MlDsaPrivateKey × Option (Slice Std.U8)) error.Error) := do
+  let r ← rind.der.high.signature.ml_dsa.decode_pkcs8 der (oidToDer oid)
+  match r with
+  | .Ok (k, pub) => ok (.Ok (mlDsaOfDer k, pub))
+  | .Err e => ok (.Err (errOfDer e))
 
 /-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
 translation's. -/

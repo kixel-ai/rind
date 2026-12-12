@@ -107,6 +107,8 @@ proofs/Rind/Aarch64/MlDsaLoad.lean
 proofs/Rind/Aarch64/MlDsaSign.lean
 proofs/Rind/Aarch64/MlDsaSignFips.lean
 proofs/Rind/Aarch64/MlDsaSignApi.lean
+proofs/Rind/Aarch64/MlDsaStream.lean
+proofs/Rind/Aarch64/MlDsaPkcs8.lean
 proofs/Rind/Aarch64/SlhDsaAddress.lean
 proofs/Rind/Aarch64/SlhDsaDigits.lean
 proofs/Rind/Aarch64/SlhDsaHash.lean
@@ -207,7 +209,6 @@ proofs/Rind/Armv7/P521Dispatch.lean
 proofs/Rind/Armv7/X25519Bytes.lean
 proofs/Rind/Armv7/X25519.lean
 proofs/Rind/Armv7/ChaCha20.lean
-proofs/Rind/Armv7/CtEqual.lean
 proofs/Rind/Armv7/Blockwise.lean
 proofs/Rind/Armv7/DigestAlgorithm.lean
 proofs/Rind/Armv7/DigestDispatch.lean

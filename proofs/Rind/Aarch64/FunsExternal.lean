@@ -21,11 +21,22 @@ The rind functions the aarch64 translation leaves opaque, beside those
 `Rind.Aarch64.ChaCha20NeonModel`, and `Rind.Aarch64.Sha256x4Model` model.
 No proof assumes anything about them beyond the axioms
 `Rind.Aarch64.Axioms` lists for each theorem and what each theorem takes
-as a hypothesis. `Rind.Aarch64.RsaMont` states the Linux contract for
+as a hypothesis. `Rind.Aarch64.RsaMont` states the contract for
 `bn_mul_mont`.
 -/
 
 namespace rind.aarch64
+
+/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
+inline assembly block that hands the compiler back its operand unseen, so the
+value itself, as `core.hint.black_box` is. -/
+def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
+  ok x
+
+/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word: the
+identity. -/
+def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
+  ok x
 
 abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
 
@@ -997,6 +1008,21 @@ def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf,
 
 /-- An `ObjectId`, as `Rind.Der`'s. -/
 def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
+
+/-- Map the same RFC 9881 CHOICE between the two translations, preserving
+the slices borrowed from the document. -/
+def mlDsaOfDer : rind.der.high.asn1.pkix.MlDsaPrivateKey → high.asn1.pkix.MlDsaPrivateKey
+  | .Seed ξ => .Seed ⟨ξ.octets⟩
+  | .ExpandedKey sk => .ExpandedKey ⟨sk.octets⟩
+  | .Both k => .Both ⟨⟨k.seed.octets⟩, ⟨k.expandedKey.octets⟩⟩
+
+/-- ML-DSA links the target-independent PKCS#8 decoder. -/
+def high.signature.ml_dsa.decode_pkcs8 (der : Slice Std.U8) (oid : high.asn1.ObjectId) :
+    Result (core.result.Result (high.asn1.pkix.MlDsaPrivateKey × Option (Slice Std.U8)) error.Error) := do
+  let r ← rind.der.high.signature.ml_dsa.decode_pkcs8 der (oidToDer oid)
+  match r with
+  | .Ok (k, pub) => ok (.Ok (mlDsaOfDer k, pub))
+  | .Err e => ok (.Err (errOfDer e))
 
 /-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
 translation's. -/
