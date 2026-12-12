@@ -1707,7 +1707,8 @@ build cost; this needs systemd and
 passwordless sudo there.
 It skips any other host that is still busy, and writes their results and the hosts' details as JSON under
 `.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly
-`bench` run's results, and `admin/bench-report render --from DIR` copies a
-collection's measured hosts into `benchmarks/data/` and writes
+`bench` run's results, and `admin/bench-report render --from DIR` imports a
+collection's measured hosts into `benchmarks/data/`, recording in each the newest commit on a freshly
+fetched `origin/main` its timed commit contains, which `verified.toml`'s `since` dates by, and writes
 `BENCHMARKS.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).
 It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.
