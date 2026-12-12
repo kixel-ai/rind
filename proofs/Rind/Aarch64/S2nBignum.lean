@@ -639,17 +639,6 @@ theorem bignum_modsub_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.le
         (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄ :=
   bignum_modsub_unchecked_spec_generated z x y m hx hy hm ha hb
 
-/-- `bignum_modsub_unchecked_spec` through the wrapper, whose assertions its hypotheses pass. -/
-@[step]
-theorem bignum_modsub_spec (z x y m : Slice U64) (hx : x.length = z.length)
-    (hy : y.length = z.length) (hm : m.length = z.length)
-    (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
-    low.aarch64.bignum_modsub.bignum_modsub z x y m ⦃ r =>
-      r.length = z.length ∧
-        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄ := by
-  unfold low.aarch64.bignum_modsub.bignum_modsub
-  step*
-
 /-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1248 bytes,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459 -/
 @[step]
