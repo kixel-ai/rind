@@ -20,8 +20,8 @@
 #   whose relocation names it, which the scan resolves through the literal
 #   section; a `callx` whose register's nearest write before it is not such
 #   an `l32r` is refused in `finish`, since its target is unknown;
-# - in `tag`, any conditional branch or call: it reads only the accumulator
-#   and the key, so a branch there is on a secret, as an add of two `u64`s
+# - in `tag`, any conditional branch, indirect jump, or call: it reads only
+#   the accumulator and the key, so a branch there is on a secret, as an add of two `u64`s
 #   lowers to on Xtensa (a branch on the carry), or the select between h and
 #   h - p would if the compiler saw through `hide`;
 # - in `blocks`, any call, and a conditional branch whose condition may
@@ -466,6 +466,12 @@ def secret_branches(insns):
     return found
 
 
+def tag_branches(insns):
+    """`tag`'s conditional branches and indirect jumps, each on a secret
+    there, since a jump table's index is one too."""
+    return ["{:x}: {} {}".format(off, m, t) for off, m, t in insns if m in BRANCH1 or m in BRANCH2 or m in JUMPS]
+
+
 def check(rlib, label):
     """The report's lines for one build, and whether it failed."""
     return check_dump(functions(rlib), label)
@@ -508,9 +514,9 @@ def check_dump(dump, label):
     if not {"mull", "muluh"} <= muls:
         fail("{}: no mull and muluh, so this is not the code that multiplies".format(BLOCKS))
 
-    branches = [(off, m, t) for off, m, t in funcs[TAG] if m in BRANCH1 or m in BRANCH2]
+    branches = tag_branches(funcs[TAG])
     if branches:
-        fail("{}: conditional branch {}".format(TAG, "; ".join("{:x}: {} {}".format(*b) for b in branches)))
+        fail("{}: conditional branch or indirect jump {}".format(TAG, "; ".join(branches)))
 
     found = secret_branches(funcs[BLOCKS])
     if found is None:
@@ -747,6 +753,19 @@ def self_test():
         f: l32i a10, a1, 16
         12: beqz a10, 15
         15: retw.n
+    """)) == []
+
+    # In `tag`, a jump table's indirect jump fails as a branch does.
+    assert tag_branches(fixture("""
+        0: l32r a8, 40
+        3: addx4 a8, a2, a8
+        6: l32i a8, a8, 0
+        9: jx a8
+        c: retw.n
+    """)) == ["9: jx a8"]
+    assert tag_branches(fixture("""
+        0: add.n a2, a2, a3
+        2: retw.n
     """)) == []
 
     # A branch whose secret reaches it only around the loop's back edge, for
