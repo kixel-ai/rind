@@ -786,7 +786,8 @@ aeneas_cached() {
 # `result_hash` computes it. The workflow saves it once the check passes on
 # main; main's nightly and dispatched runs read no cached result. A push to
 # main skips a check whose key main saved, and a release publishes only once
-# that push's run passed (sh/release-proved.sh).
+# that push's run passed (sh/release-proved.sh). No job checks `lean` until a
+# self-hosted runner can, so nothing reads its key yet.
 result_key() {
     local name=$1
     shift
@@ -2485,6 +2486,8 @@ mldsa_params_items() {
     items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
 }
 check_quote X86_64/MlDsaApi mldsa_params_items
+check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
+    'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
 # SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
@@ -2778,7 +2781,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # encapsulation, and decapsulation, generic over the parameter set, down to
 # its polynomial wrappers in `low`, over the SHA-3 sponge, which the target's
 # translation keeps. The assembly routines are opaque. The x86_64 pass
-# translates the portable reduction and Montgomery conversion routines. The
+# translates the portable reduction and Montgomery conversion routines, and
+# the `low::ct::opaque` barrier on the reduction's sign mask down to the
+# target's `opaque_u32`. The
 # translation takes a set's `Params` impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, with `high::kem` above
@@ -2846,6 +2851,8 @@ hashes=(
     --opaque crate::mid::md5
     --opaque crate::low
     --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
     --include crate::low::generic::blockwise
     --include crate::low::generic::ct_equal
     --include crate::low::generic::chacha20
@@ -3020,8 +3027,9 @@ mlkem=(
 )
 # ML-DSA's key generation, public key derivation, signing, and verification,
 # the verification API above them, from a public key's parsing, which hashes
-# it into `tr`, to `mu`, and the key pair API's generation, signing, and
-# loading of an expanded private key, each generic over the parameter set as
+# it into `tr`, to `mu`, the streaming signer and verifier, and the key pair
+# API's generation, signing, and expanded and PKCS#8 private key loading.
+# These are generic over the parameter set as
 # ML-KEM's are, down to each target's
 # dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
 # the portable code it reaches: the rejection samplers' fallbacks for the
@@ -3038,6 +3046,19 @@ mldsa=(
     --start-from crate::high::signature::ml_dsa::KeyPair::from_seed
     --start-from crate::high::signature::ml_dsa::KeyPair::generate
     --start-from crate::high::signature::ml_dsa::KeyPair::sign
+    --start-from crate::high::signature::ml_dsa::KeyPair::from_pkcs8
+    --opaque crate::high::signature::ml_dsa::decode_pkcs8
+    --start-from crate::high::signature::ml_dsa::KeyPair::signer
+    --start-from crate::high::signature::ml_dsa::Signer::update
+    --start-from crate::high::signature::ml_dsa::Signer::sign
+    --start-from crate::high::signature::ml_dsa::PublicKey::verifier
+    --start-from crate::high::signature::ml_dsa::Verifier::update
+    --start-from crate::high::signature::ml_dsa::Verifier::verify
+    --start-from crate::mid::mldsa::MuHasher::update
+    --start-from crate::mid::mldsa::PublicKey::hasher
+    --start-from crate::mid::mldsa::PublicKey::verify_hashed
+    --start-from crate::mid::mldsa::VerifyingKey::verify_hashed
+    --start-from crate::mid::mldsa::KeyPair::sign_hashed
     --start-from crate::mid::mldsa::KeyPair::from_secret_key
     --start-from crate::mid::mldsa::Polys::polys
     --start-from crate::mid::mldsa::Polys::polys_mut
@@ -3231,8 +3252,7 @@ EOF
 # Aeneas, which takes most of a translation's time, runs for several targets
 # at once. Charon's builds that share a target directory still take turns, on
 # Cargo's lock. At most `RIND_PROVE_TRANSLATIONS` run at once, by default one
-# per 4 GiB of the memory budget, so a 16 GB host runs three; `prove.yml`'s
-# lean job sets two. The heaviest Aeneas run peaked at 5.5 GiB, and fifteen
+# per 4 GiB of the memory budget, so a 16 GB host runs three. The heaviest Aeneas run peaked at 5.5 GiB, and fifteen
 # slots together at 8.2 GiB, since most translations are small. `translated`
 # waits for them all and fails if any did; after a failure is reaped,
 # `translating` starts no more.
@@ -3442,6 +3462,8 @@ extract_armv7() {
         --include crate::mid::aes::check_counter \
         --opaque crate::low \
         --include crate::low::ct \
+        --opaque crate::low::ct::opaque_u32 \
+        --opaque crate::low::ct::opaque_u64 \
         --include crate::low::generic::chacha20 \
         --include crate::low::generic::ct_equal \
         --include crate::low::generic::blockwise \
@@ -3480,8 +3502,6 @@ extract_armv7() {
         --include crate::low::portable::mac_poly1305 \
         --include libcrux_hacl_rs::lowstar::endianness::load64_le \
         --include libcrux_hacl_rs::lowstar::endianness::store64_le \
-        --include libcrux_hacl_rs::fstar::uint64::eq_mask \
-        --include libcrux_hacl_rs::fstar::uint64::gte_mask \
         --include libcrux_hacl_rs::streaming_types::error_code \
         --opaque crate::low::arm::poly1305_arm::square \
         --opaque crate::low::arm::poly1305_arm::addmulmod \
@@ -3548,8 +3568,9 @@ extract_kdf() {
 # SEC 1's (`sec1::decode`, `decode_pkcs8`), SPKI's (`spki::decode`), RSA's
 # public key's (`rsa::spki_components`, `pkcs1_components`), and RSA's private
 # key's (`rsa::private_components`, `pkcs8_private_components`), with the
-# `pkcs8::Key::decode` they call; the ASN.1 parsing all of them call; and the
-# OIDs of the curves rind's targets prove, which `C::oid()` returns. Each is
+# ML-DSA private key's (`ml_dsa::decode_pkcs8`), the `pkcs8::Key::decode` they
+# call, the ASN.1 parsing all of them call, and the OIDs of the curves and
+# ML-DSA parameter sets rind's targets prove. Each is
 # the same Rust on every target, generic over no curve, and returns only
 # slices of its input, a `bool`, and errors, which mean the same in every
 # namespace, so one proof under `proofs/Rind/Der/` covers them all. Aeneas's
@@ -3570,6 +3591,10 @@ extract_der() {
         --start-from crate::high::rsa::pkcs1_components \
         --start-from crate::high::rsa::private_components \
         --start-from crate::high::rsa::pkcs8_private_components \
+        --start-from crate::high::signature::ml_dsa::decode_pkcs8 \
+        --start-from crate::high::asn1::oid::id_ml_dsa_44 \
+        --start-from crate::high::asn1::oid::id_ml_dsa_65 \
+        --start-from crate::high::asn1::oid::id_ml_dsa_87 \
         --start-from crate::high::asn1::oid::id_prime256v1 \
         --start-from crate::high::asn1::oid::secp384r1 \
         --start-from crate::high::asn1::oid::secp521r1 \
@@ -4145,6 +4170,9 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --include crate::low::generic::mlkem_poly \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --include crate::low::x86_64::mlkem_sample_poly_ntt_8x \
@@ -4299,13 +4327,14 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispat
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # AArch64 derives the assembly contracts from its own theorems and shares
-# the proof of `ct_equal` that applies them.
+# the proofs of `low::ct::is_zero` and of `ct_equal`, which applies them.
 {
     printf '%s\n' 'module' 'public import Rind.Aarch64.CtEqualBindings' \
         '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.aarch64' ''
-    sed -n '/^theorem ct_equal_diff/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
+    sed -n '/^\/-- The flag `low::ct::is_zero` folds/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
 } >proofs/Rind/Aarch64/CtEqual.lean
-if ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
+if ! grep -q '^theorem is_zero_spec ' proofs/Rind/Aarch64/CtEqual.lean ||
+    ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
     echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
     exit 1
 fi
@@ -4347,7 +4376,7 @@ fi
 # hypothesis aarch64's copies drop, since aarch64 calls its routines directly.
 for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDsaMask MlDsaVerify \
     MlDsaVerifyFips MlDsaApi MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen MlDsaKeyPair MlDsaLoad \
-    MlDsaSign MlDsaSignFips MlDsaSignApi; do
+    MlDsaSign MlDsaSignFips MlDsaSignApi MlDsaStream MlDsaPkcs8; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         s/ (havx : MlDsaRoutines\.HasAvx2)//g
         s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"

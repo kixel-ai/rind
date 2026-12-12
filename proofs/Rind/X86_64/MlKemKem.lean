@@ -100,23 +100,25 @@ theorem ct_copy_loop_spec {N : Usize} (output if_false : Std.Array U8 N) (mask :
       rw [this] at hinv
       exact hinv
 
-/-- `ct_copy` keeps `output` if `cond`, and takes `if_false` if not. -/
-theorem ct_copy_spec {N : Usize} (cond : Bool) (output if_false : Std.Array U8 N) :
-    low.generic.ct_copy.ct_copy cond output if_false ⦃ r => r = if cond then output else if_false ⦄ := by
-  unfold low.generic.ct_copy.ct_copy core.hint.black_box core.num.I16.wrapping_neg
-  cases cond
-  · simp [lift]
-    step as ⟨i3, hv, hbv⟩
-    have h3 : i3 = 0#i16 := by
-      apply IScalar.eq_of_val_eq; rw [hv]; decide
-    subst h3
-    exact ct_copy_loop_spec output if_false _ false (by decide) _ rfl rfl
-  · simp [lift]
-    step as ⟨i3, hv, hbv⟩
-    have h3 : i3 = (-1)#i16 := by
-      apply IScalar.eq_of_val_eq; rw [hv]; decide
-    subst h3
-    exact ct_copy_loop_spec output if_false _ true (by decide) _ rfl rfl
+/-- `ct_copy` keeps `output` if `cond` is 1, and takes `if_false` if it is 0. -/
+theorem ct_copy_spec {N : Usize} (cond : U64) (hc : cond.val ≤ 1) (output if_false : Std.Array U8 N) :
+    low.generic.ct_copy.ct_copy cond output if_false ⦃ r => r = if cond.val = 1 then output else if_false ⦄ := by
+  unfold low.generic.ct_copy.ct_copy core.hint.black_box core.num.U64.wrapping_neg
+  have hcases : cond = 0#u64 ∨ cond = 1#u64 := by
+    rcases (show cond.val = 0 ∨ cond.val = 1 by omega) with h | h
+    · exact Or.inl (UScalar.eq_of_val_eq (by simp [h]))
+    · exact Or.inr (UScalar.eq_of_val_eq (by simp [h]))
+  rcases hcases with rfl | rfl
+  · have hm : UScalar.cast .U8 (⟨-(0#u64).bv⟩ : U64) = 0#u8 := by decide
+    simp only [bind_ok, lift, hm]
+    apply WP.spec_mono (ct_copy_loop_spec output if_false _ false (by decide) _ rfl rfl)
+    intro r hr
+    simp [hr]
+  · have hm : UScalar.cast .U8 (⟨-(1#u64).bv⟩ : U64) = 255#u8 := by decide
+    simp only [bind_ok, lift, hm]
+    apply WP.spec_mono (ct_copy_loop_spec output if_false _ true (by decide) _ rfl rfl)
+    intro r hr
+    simp [hr]
 
 /-! ## `Encaps_internal` -/
 
@@ -306,8 +308,8 @@ theorem decaps_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Typ
   -- `c' ← K-PKE.Encrypt(ek, m', r')`.
   step with kpke_encrypt_fips hv h ps P hP D _ hDH m' _ as ⟨c', hc'⟩
   step as ⟨s7, hs7⟩
-  step with ct_equal_spec h.2.1 s4 s7 as ⟨b, hb⟩
-  step with ct_copy_spec b _ _ as ⟨a4, ha4⟩
+  step with ct_equal_word_spec h.2.1 s4 s7 as ⟨b, hb⟩
+  step with ct_copy_spec b (by rw [hb]; split <;> simp) _ _ as ⟨a4, ha4⟩
   have hs5l : s5.length = 32 := by show s5.val.length = _; rw [hs5]; rfl
   have hbs : (back s6).val = s6.val := by
     rw [hback, Std.Array.from_slice_val _ _ (by show s6.length = _; rw [hs6l, hs5l]; rfl)]
@@ -322,9 +324,9 @@ theorem decaps_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Typ
   have hcmp : (toVec _ c.val (ct_length ps c) ≠ toVec _ c'.val (ct_length ps c')) ↔ ¬ c.val = c'.val := by
     rw [ne_eq, toVec_inj]
   by_cases hcc : c.val = c'.val
-  · have hbt : b = true := by rw [hb, hs4, hs7]; simp [hcc]
+  · have hbt : b.val = 1 := by rw [hb, hs4, hs7]; simp [hcc]
     rw [ha4, hbt, MlKemPoly.ite_pos rfl, MlKemPoly.ite_neg (by rw [hcmp]; exact not_not.mpr hcc)]
-  · have hbf : b = false := by rw [hb, hs4, hs7]; simp [hcc]
+  · have hbf : b.val = 0 := by rw [hb, hs4, hs7]; simp [hcc]
     rw [ha4, hbf, MlKemPoly.ite_neg (by simp), MlKemPoly.ite_pos (by rw [hcmp]; exact hcc), hkbar]
 
 /-! ## The entry points -/
