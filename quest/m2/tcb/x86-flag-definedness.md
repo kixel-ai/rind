@@ -9,9 +9,17 @@ flag. Split from [x86_64 directed cosimulation](https://github.com/kixel-ai/rind
 
 ## Plan
 
-Decided 2026-12-12 (maintainer, /quest-run): Compare register forms of
-mnemonics shared by VG's and rind's Lean models collectively and upstream
-HOL Light. Derive the upstream instruction list from
+Decided 2026-12-12 (maintainer, /quest-run): Split the HOL flag check from
+directed CPU cosimulation. The CPU check shares one fixed matrix across
+VG and rind, crossing pairwise GPR boundaries with all 16 flag inputs
+and varying vectors, masks and memory placements on existing encodings.
+It tries unaligned addresses even for aligned forms, skips and counts
+model faults once and requires runnable cases in every block. It caps
+images for the stream size and 90-minute job, without synthetic aliases,
+exhaustive masking modes or per-instruction reports.
+
+For HOL, compare register forms of mnemonics in both the Lean models
+(VG plus rind) and upstream HOL Light. Derive the upstream list from
 `admin/upstream s2n-bignum` to exclude rind's fork additions.
 
 - Have `vg-cosim` write a small fixed set per shared mnemonic and width,

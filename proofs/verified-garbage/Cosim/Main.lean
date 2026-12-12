@@ -11,9 +11,9 @@ import Std.Data.HashMap
 reads the groups of lines of VG's code that `admin/vg-bytes` wrote, each
 its kind, its text and its machine code, and writes to `cpu-out` the stream
 `admin/vg-cosim-runner.rs` reads: `cases` random cases of each instruction
-plus directed cases for straight-line x86_64 instructions,
 whose CPU features are all among `cpu-features` (comma-separated Rust
-`target_feature` names, which the runner's `--features` prints). With
+`target_feature` names, which the runner's `--features` prints). Straight-line
+x86_64 instructions also get a fixed set of directed cases. With
 `emulator-features`, the features of the emulator the runner also runs
 under, it writes each other instruction to `emulator-out`, and fails if the
 emulator lacks a feature it needs too, since then nothing would check it.

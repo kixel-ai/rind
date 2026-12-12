@@ -13,7 +13,8 @@ def cases(exe, text, code, seed):
     with tempfile.TemporaryDirectory() as tmp:
         groups, stream = Path(tmp) / "groups", Path(tmp) / "stream"
         groups.write_text(f"insn\t{text}\t{code}\n")
-        subprocess.run([exe, "x86_64", groups, "1", str(seed), "", stream], check=True)
+        result = subprocess.run([exe, "x86_64", groups, "1", str(seed), "", stream],
+                                check=True, stderr=subprocess.PIPE, text=True)
         data = stream.read_bytes()
     # One block and one random case, then the directed cases.
     size, = struct.unpack_from("<I", data, 5)
@@ -21,6 +22,7 @@ def cases(exe, text, code, seed):
     pos = 9 + 1 + 2 + len(text) + 1 + 2 + len(bytes.fromhex(code))
     count, = struct.unpack_from("<I", data, pos)
     assert len(data) == pos + 4 + count * width + 1
+    assert f"skipped {1456 + 1 - count} directed cases on model faults" in result.stderr, result.stderr
     return [data[i:i + size] for i in range(pos + 4, len(data) - 1, width)]
 
 
@@ -42,6 +44,7 @@ def check(exe):
         masks = {struct.unpack_from("<Q", img, 136 + 32 * 64 + 8 * i)[0] for img in a[1:]}
         assert {0, 2**64 - 1} <= masks and any(m.bit_count() == 1 for m in masks)
     loads = cases(exe, "mov rax, QWORD PTR [rbx]", "488b03", 1)
+    assert 1 < len(loads) < len(a)
     addresses = {struct.unpack_from("<Q", img, 24)[0] for img in loads[1:]}
     base = 0x1040000000 + 512
     assert {base, base + 1024 - 8} <= addresses and any(x % 8 for x in addresses)

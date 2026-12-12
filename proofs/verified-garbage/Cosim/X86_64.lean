@@ -424,17 +424,26 @@ private def snapshot (mem : Mem) : ByteArray := Id.run do
 /-- The image of the model's state `s`, and which of its flags are defined
 (bit 0 CF, 1 ZF, 2 SF, 3 OF); the opmask registers 0, as the model has none,
 and the runner compares them only where bit 4 says. -/
-def ofState (img : Img) (before s : State) : Img × Nat :=
+def ofState (img : Img) (before s : State) (span : Option (MemOp × Nat) := none) : Img × Nat :=
   let flag (f : Option Bool) := f.getD false
   let mask := (if s.cf.isSome then 1 else 0) + (if s.zf.isSome then 2 else 0) +
     (if s.sf.isSome then 4 else 0) + (if s.of.isSome then 8 else 0)
-  -- Most instructions keep the very same memory function. Avoid reading
-  -- 2048 bytes through it for every image. A new function still gets a
-  -- full comparison, even if the instruction was meant to preserve memory.
-  let after := Thunk.mk fun _ => snapshot s.mem
-  let same := withPtrEq before.mem s.mem (fun _ => snapshot before.mem == after.get)
-    (by intro h; simp [after, Thunk.get, h])
-  let data := if same then img.data else after.get
+  let data := Id.run do
+    -- For a contiguous store, read just the bytes the model can change
+    -- (storeSpan_preserves). The runner still compares the whole image.
+    if let some (m, width) := span then
+      let a := before.ea m
+      let start := (a - BitVec.ofNat 64 dataBase).toNat
+      let mut d := img.data
+      for j in [0:width] do
+        d := d.set! (start + j) (s.mem (a + BitVec.ofNat 64 j)).toNat.toUInt8
+      return d
+    -- Most other instructions keep the same memory function. A new
+    -- function gets a full comparison even for an unexpected write.
+    let after := Thunk.mk fun _ => snapshot s.mem
+    let same := withPtrEq before.mem s.mem (fun _ => snapshot before.mem == after.get)
+      (by intro h; simp [after, Thunk.get, h])
+    return if same then img.data else after.get
   ({ gpr := regs.toArray.map s.gpr
      cf := flag s.cf, zf := flag s.zf, sf := flag s.sf, of := flag s.of
      mxcsr := s.mxcsr
@@ -584,6 +593,28 @@ def run (i : Instr) (s : State) : Option State :=
   | .free n => let s₁ := { s with unknowns := fun _ => 0, wr := ⟨s.gpr .rsp, n⟩ :: s.wr }; pop i s₁ s₁
   | _ => exec i s
 
+/-- The address and width of VG's common contiguous stores. -/
+private def storeSpan : Instr → Option (MemOp × Nat)
+  | .store m _ => some (m, 8)
+  | .store32 m _ => some (m, 4)
+  | .store16 m _ => some (m, 2)
+  | .store8 m _ => some (m, 1)
+  | .movdquStore m _ | .vmovdquStore .l128 m _ => some (m, 16)
+  | .vmovdquStore .l256 m _ | .evStore m _ => some (m, 32)
+  | .vmovdqu32Store m _ => some (m, 64)
+  | _ => none
+
+private theorem storeSpan_preserves {i : Instr} {s t : State} {m : MemOp} {n : Nat}
+    (hs : storeSpan i = some (m, n)) (hr : run i s = some t)
+    (x : Addr) (outside : ¬ (x - s.ea m).toNat < n) : t.mem x = s.mem x := by
+  unfold storeSpan at hs
+  split at hs <;> cases hs
+  all_goals
+    simp only [run, exec, State.store64, State.store32, State.store16, State.store8,
+      State.store128, State.store256, State.store512] at hr
+    split at hr <;> cases hr
+    simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
+
 /-- A push writes below the starting stack pointer, a pop reads above it. -/
 def stackPointer (offset : Option Nat) (width : Nat) (push : Bool) : Gen Nat := do
   if let some o := offset then
@@ -614,7 +645,7 @@ def insnCase (i : Instr) (img : Img) (offset : Option Nat) : Gen (Option (Img ×
     | some (m, _) => { img.state with syms := fun _ => img.state.gpr m.base }
     | none => img.state
   let some s' := run i s | return none
-  let (out, mask) := ofState img s s'
+  let (out, mask) := ofState img s s' (storeSpan i)
   return some (img, out, mask)
 
 /-- A case of a branch on `c`: taken or not, and nothing else changed. -/
@@ -683,7 +714,8 @@ def isMadd52 : Instr → Bool
   | _ => false
 
 /-- The blocks of one group of lines of VG's code, with the CPU features
-each needs, `n` random cases each plus directed straight-line cases; or why there are none. Lines that only the
+each needs, `n` random cases each plus directed straight-line cases; or
+why there are none. Lines that only the
 linker or the assembler give meaning (a static's address, a jump) have
 none. -/
 def blocks (kind : String) (lines : List String) (code : ByteArray) (n : Nat) :
