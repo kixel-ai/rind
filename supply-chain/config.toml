@@ -41,10 +41,6 @@ dev-criteria = []
 criteria = []
 dev-criteria = []
 
-[policy.rind-dart]
-criteria = []
-dev-criteria = []
-
 [policy.rind-digest]
 criteria = []
 dev-criteria = []

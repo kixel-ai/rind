@@ -44,8 +44,6 @@ Every `UPSTREAM.md` entry, in its order.
 | dmtcp_command fails a checkpoint that succeeds | dropped | still fails on 4.2.0; fixed on DMTCP's `main` (8678983d67), not yet released | - |
 | Mathlib's cache unpacks a copy into each checkout | feature request, not posted | as the entry says | - |
 | cross's i686 Android image cannot run its binaries natively | posted | [cross-rs/cross#1826](https://github.com/cross-rs/cross/issues/1826) (2026-12-09): cross's seccomp profile names no architectures | - |
-| Flutter's iOS simulator test run hangs when its log stream attaches late | existing report | flutter/flutter#181771, fixed by #193142; in beta 3.51.0-0.2.pre, not in stable 3.50.1 (2026-11-20), so the beta workaround stays | - |
-| Flutter's debug JIT crashes under the Android emulator's ARM translation | existing report | flutter/flutter#91701 | - |
 | LeakSanitizer deadlocks under Intel SDE | no public tracker | as the entry says | - |
 | aws-lc cannot deny 32-bit ARM features at run time | feature request, not posted | `main` d313cb9c's `cpu_arm_linux.c` last changed 2026-05-22 and reads no environment variable; #3792 (2026-11-20) fixed the override parsing for x86, aarch64 and ppc64le only; no existing report | - |
 | aws-lc-sys targets the SDK's iOS version | existing report | rust-lang/rust#136113: the cause is cc-rs's default | - |
