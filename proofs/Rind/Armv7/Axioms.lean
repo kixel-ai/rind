@@ -8,6 +8,7 @@ public import Rind.Armv7.XChaCha20Poly1305
 public import Rind.Armv7.HaclPoly1305Buffer
 public import Rind.Armv7.X25519
 public import Rind.Armv7.Ed25519
+public import Rind.Armv7.PanicFree
 public import Rind.Armv7.AesNohwKey
 public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
@@ -495,3 +496,25 @@ HACL*'s Rust, proven with no axiom. -/
   poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
 #bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
+
+/-- info: 'rind.armv7.x25519_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ dalek_mul_clamped_spec,
+ ladder_neon_spec_generated] -/
+#guard_msgs in
+#print axioms x25519_agree_panic_free
+
+/-- info: 'rind.armv7.ed25519_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ dalek_compress_spec,
+ dalek_decompress_spec,
+ dalek_from_bytes_mod_order_wide_spec,
+ dalek_from_canonical_bytes_spec,
+ dalek_neg_spec,
+ dalek_vartime_double_scalar_mul_basepoint_spec,
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms ed25519_verify_panic_free
