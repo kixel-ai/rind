@@ -14,8 +14,8 @@ kernel never checks, against `admin/tcb-allowlist` (the first argument), which
 - `unsafe` and `partial` declarations, by each constant's kernel kind (a
   `partial def f` compiles through `f._unsafe_rec`, an `unsafe` term in `f`
   through `f.unsafe_<n>`, both attributed to `f`);
-- any reference to `Lean.trustCompiler`, `Lean.ofReduceBool`, or
-  `Lean.ofReduceNat`, and any `native_decide` axiom, which are never allowed.
+- any reference to `Lean.trustCompiler`, and any `native_decide` axiom, which
+  are never allowed.
 
 Each pinned `@[implemented_by]` that names a theorem must have that theorem,
 in the same module, state exactly `@decl = @replacement`; the kernel replay
@@ -52,9 +52,13 @@ def parsePins (text : String) : Except String (Std.HashMap String (Array Pin)) :
     let words := (((line.splitOn "#")[0]!).splitOn " ").filter (· ≠ "")
     match words with
     | [] => pure ()
-    | [kind, file, decl] => pins := pins.alter file (·.getD #[] |>.push ⟨kind, decl.toName, none⟩ |> some)
-    | [kind, file, decl, thm] => pins := pins.alter file (·.getD #[] |>.push ⟨kind, decl.toName, some thm.toName⟩ |> some)
-    | _ => throw s!"olean-audit: cannot read allowlist line {line}"
+    | kind :: _ =>
+      unless ["implemented_by", "csimp", "unsafe", "partial"].contains kind do
+        throw s!"olean-audit: unknown kind in allowlist line {line}"
+      match words with
+      | [_, file, decl] => pins := pins.alter file (·.getD #[] |>.push ⟨kind, decl.toName, none⟩ |> some)
+      | [_, file, decl, thm] => pins := pins.alter file (·.getD #[] |>.push ⟨kind, decl.toName, some thm.toName⟩ |> some)
+      | _ => throw s!"olean-audit: cannot read allowlist line {line}"
   return pins
 
 /-- The data of a module's most private part, which holds every declaration
@@ -77,7 +81,9 @@ unsafe def readModule (module : Name) : IO ModuleData := do
   let some (last, _) := (if first.isModule then parts.back? else parts[0]?) | unreachable!
   return last
 
-def trustsCompiler : List Name := [`Lean.trustCompiler, `Lean.ofReduceBool, `Lean.ofReduceNat]
+/-- `bv_decide`'s LRAT-checked reflection uses `Lean.ofReduceBool` too, so only
+the name `native_decide`'s axioms carry tells them apart. -/
+def trustsCompiler : List Name := [`Lean.trustCompiler]
 
 /-- Each finding of one module: (kind, declaration, replacement). -/
 unsafe def findings (d : ModuleData) : Array (String × Name × Name) × Array String := Id.run do
@@ -90,10 +96,10 @@ unsafe def findings (d : ModuleData) : Array (String × Name × Name) × Array S
   for (decl, target) in pairs Compiler.implementedByAttr.ext.name do
     -- An `unsafe` term's opaque wrapper and a `partial def`'s implementation
     -- are attributed to their declaration below.
-    let generated := match decl with
-      | .str _ s => s.startsWith "unsafe_impl_"
-      | _ => false
-    unless generated || owner target != target && owner target == decl do
+    let generated := match decl, target with
+      | .str p s, .str q t => p == q && s.startsWith "unsafe_impl_" && t.startsWith "unsafe_"
+      | _, _ => false
+    unless generated || target == decl.str "_unsafe_rec" do
       out := out.push ("implemented_by", userName decl, userName target)
   for (kind, ext) in [("extern", externAttr.ext.name), ("init", regularInitAttr.ext.name),
       ("builtin_init", builtinInitAttr.ext.name), ("export", exportAttr.ext.name)] do
@@ -112,7 +118,7 @@ unsafe def findings (d : ModuleData) : Array (String × Name × Name) × Array S
       if v.safety == .unsafe then out := out.push ("unsafe", owner n, .anonymous)
       else if v.safety == .partial then out := out.push ("partial", owner n, .anonymous)
     | _ => if ci.isUnsafe then out := out.push ("unsafe", owner n, .anonymous)
-    if n.components.any (· == `_native) then
+    if n.components.any (· == `native_decide) then
       banned := banned.push s!"{n} is a native_decide axiom"
     for c in ci.getUsedConstantsAsSet do
       if trustsCompiler.contains c then

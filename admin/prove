@@ -1748,7 +1748,7 @@ lean_deps() {
 repo_closure() {
     {
         printf '%s\n' "$@"
-        printf '+%s:transImports\n' "$@" | xargs lake query --json |
+        printf '+%s:transImports\n' "$@" | xargs -n 256 lake query --json |
             python3 -c 'import json, sys; [print(*json.loads(l), sep="\n") for l in sys.stdin if l.strip()]'
     } | grep -E '^(Rind|RindIsa|VerifiedGarbage|AvxIfma|Cosim)(\.|$)' | LC_ALL=C sort -u
 }
@@ -5000,8 +5000,8 @@ echo "admin/prove: replaying Lean declarations" >&2
 kernel_replay
 echo "admin/prove: auditing compiled .olean files for compiler overrides" >&2
 olean_audit_fixtures
-mapfile -t olean_roots <"../$out/kernel-replay/roots"
-olean_audit "${olean_roots[@]}"
+# The modules the kernel replay checked, `Rind` and its repository imports.
+lake env lean --run ../admin/olean-audit.lean ../admin/tcb-allowlist "@../$out/kernel-replay/modules"
 (cd verified-garbage && olean_audit RindIsa.Main)
 cd ..
 release lake
