@@ -120,9 +120,10 @@ jobs:
 
   # Checks the bytes on every run: a release relies on them as on the proofs
   # (sh/release-proved.sh). That includes comparing the committed Lean axioms
-  # with those generated from HOL Light theorems' statements. The x86_64
-  # printer took 28 to 48 minutes to compile and run on ubuntu-24.04.
-  # AArch64's published statements have a separate printer. The statements
+  # with those generated from HOL Light theorems' statements, which four
+  # programs per target print on the runner's four CPUs, compiling two at a
+  # time to fit its 16 GiB. Uncached, the job took 46 minutes on
+  # ubuntu-24.04, so the limit leaves it about twice that. The statements
   # rind proves itself come from the snapshot its HOL Light jobs check.
   # A push to main restores the newest archives by prefix. Each printer
   # reuses its archive only if the content key matches. All comparisons run.

@@ -2161,7 +2161,7 @@ routine_layout() {
 # the prove workflow's `bytes` job reads to save the entries on hosted
 # runners, which have no artifact cache.
 hol_axioms() {
-    local dir=$out/hol-axioms root=$PWD system common source name stmt i jobs slots compiles
+    local dir=$out/hol-axioms root=$PWD system common source name stmt i jobs slots compiles start begin=$SECONDS
     local names=() keys=() running=0 failed=0
     # The generator cites upstream's proof files, and the fork's where its
     # RIND.md lists them, which `hol_light_fork` checks, so the fork may
@@ -2234,8 +2234,10 @@ hol_axioms() {
         echo "admin/prove: a HOL Light statement printer failed" >&2
         return 1
     fi
+    start=$SECONDS
     admin/hol-axioms check "$dir/all-statements.json" "$dir/lean"
     admin/test-hol-axioms "$dir/all-statements.json"
+    echo "admin/prove: HOL Light statements printed in $((start - begin)) s, checked in $((SECONDS - start)) s" >&2
 }
 
 # Assembles each s2n-bignum object `$1/$2-inlined.ml` reads from its source,
@@ -2244,7 +2246,7 @@ hol_axioms() {
 # program `$2` in `$1` while it holds a token from `hol_axioms`' pipe `slots`,
 # runs it, and puts its `statements.json` in its cache directory.
 hol_axioms_print() {
-    local dir=$1 name=$2 obj abi
+    local dir=$1 name=$2 obj abi start compiled
     for obj in $(grep -oE '"(x86|arm)/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
         mkdir -p "$dir/$(dirname "$obj")"
         if [[ $obj == arm/* ]]; then
@@ -2258,9 +2260,12 @@ hol_axioms_print() {
         fi
     done
     read -r -u "$slots" || return
+    start=$SECONDS
     hol_light_compile "$dir" "$name" || { echo >&"$slots"; return 1; }
     echo >&"$slots"
+    compiled=$SECONDS
     (cd "$dir" && "./$name.native" >"$name.log" 2>&1) || { tail -40 "$dir/$name.log" >&2; return 1; }
+    echo "admin/prove: $name compiled in $((compiled - start)) s, printed in $((SECONDS - compiled)) s" >&2
     mv "$dir/statements.json" "$dir/statements/"
     # Tells the prove workflow this run printed them, so it saves them.
     touch "$out/hol-axioms/printed"
