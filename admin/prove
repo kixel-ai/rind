@@ -1303,7 +1303,13 @@ hol_light_inline() {
 # its proofs.
 hol_light_compile() {
     local dir=$1 name=$2
-    OCAMLRUNPARAM=l=2000000000 ocamlopt.byte -pp "$("$HOLLIGHT_DIR/hol.sh" -pp)" \
+    local compiler=(ocamlopt.byte)
+    # The combined statement printer has one enormous initializer. Use
+    # proof_batch's linear scan to avoid a dense graph of its live values.
+    if [[ $name == axioms* ]]; then
+        compiler=(ocamlopt.opt -linscan)
+    fi
+    OCAMLRUNPARAM=l=2000000000 "${compiler[@]}" -pp "$("$HOLLIGHT_DIR/hol.sh" -pp)" \
         -I "$HOLLIGHT_DIR" -I +unix -c hol_lib.cmxa "$dir/$name-inlined.ml" -o "$dir/$name.cmx" -w -a || return
     ocamlfind ocamlopt -package zarith,unix -linkpkg hol_lib.cmxa -I "$HOLLIGHT_DIR" \
         "$dir/$name.cmx" -o "$dir/$name.native"

@@ -48,8 +48,9 @@ vocabulary lacks, a binding form, or a frame the wrapper does not declare.
 - The frame drops only once checked: each memory range it lets change is a
   `&mut` argument's or the routine's stack, and each register is one the
   block declares, the stripped `ret` restores (`RSP`), or the block is shown
-  to preserve: one the subroutine theorem keeps, or one neither the core
-  theorem's frame nor the prologue and epilogue around its range write.
+  to preserve: one the subroutine theorem keeps, one neither the core
+  theorem's frame nor the prologue and epilogue around its range write,
+  or one no instruction in the entire decoded block writes.
 - `C_ARGUMENTS` binds each argument to the operand the block passes in that
   register, read from the Rust; one variable for two arguments fails.
 """
@@ -868,6 +869,14 @@ VPSUBB VPSUBD VPSUBW VPUNPCKHQDQ VPUNPCKLQDQ VPXOR
 """.split())
 
 
+# The HOL decoder also emits the aliases defined in x86/proofs/instruction.ml.
+CONDITIONS = set("""
+B NAE C BE NA L NGE LE NG NB AE NC A NBE GE NL G NLE NO NP PO NS NE NZ O P PE S E Z
+""".split())
+JUMPS = {"JUMP", "JMP", "CALL"} | {"J" + c for c in CONDITIONS}
+MOVES = {"CMOV" + c for c in CONDITIONS}
+
+
 def written_operand(op):
     if pair := app(op, ",", 2):
         return written_operand(pair[0]) | written_operand(pair[1])
@@ -894,7 +903,7 @@ def block_writes(block, insns, local_ret):
         op, args = strip_comb(inst)
         name = op[1] if op[0] == "C" else None
         off += length
-        if name in WRITES_FIRST:
+        if name in WRITES_FIRST or name in MOVES:
             writes |= written_operand(args[0])
         elif name == "CMOV":
             writes |= written_operand(args[1])
@@ -907,7 +916,7 @@ def block_writes(block, insns, local_ret):
                 writes |= written_operand(operand)
         elif name == "RET":
             returns.add(off)
-        elif name in {"JUMP", "JMP", "CALL"}:
+        elif name in JUMPS:
             n = immediate(args[-1])
             if n is None:
                 raise Untranslatable(f"indirect transfer {show(inst)}")
@@ -1420,11 +1429,11 @@ class Axiom:
             self.fail(f"cannot drop {what}`{show(c)}`: {x[0]} and {y[0]} may overlap, and Lean has no hypothesis for it")
         return True
 
-    def either(self, c, env):
+    def either(self, c, env, what=""):
         """Whether `c` is `p = q \\/ nonoverlapping ...` whose second disjunct
         holds of every call, as `nonoverlapping` drops."""
         a = app(c, "\\/", 2)
-        return a is not None and app(a[0], "=", 2) is not None and self.nonoverlapping(a[1], env, "")
+        return a is not None and app(a[0], "=", 2) is not None and self.nonoverlapping(a[1], env, what)
 
     def aligned(self, c, env):
         """Whether `c` is `aligned n p` of an argument whose Rust type is
@@ -2694,7 +2703,7 @@ class Axiom:
         env, hyps = self.arm_conditions(vs, pre, depth, depth, False)
         for c in ([] if main else [*hyps, *ant]):
             for d in expand_all(c):
-                if not (self.nonoverlapping(d, env, "the core theorem's ") or self.either(d, env) or
+                if not (self.nonoverlapping(d, env, "the core theorem's ") or self.either(d, env, "the core theorem's ") or
                         self.arm_aligned(d, env) or self.arm_adrp(d, env)):
                     self.fail(f"the core theorem's precondition `{show(d)}` may not hold of every run")
         regs, memory = self.frame(frame)
@@ -2857,13 +2866,16 @@ class Axiom:
 
     def check_frame(self, t, env, core, outside, core_regs=None):
         regs, mem = self.frame(t)
+        return_slot = False
         if mem and self.wrapper.options & {"nomem", "readonly", "pure"}:
             self.fail("the frame lets the routine write memory, which its block's options say it does not")
         for m in mem:
             alloc, off, n = self.range(m, env)
             if alloc == "stack":
                 if off + n > 0:
-                    self.fail(f"the frame lets the routine write `{show(m)}`, above the stack pointer")
+                    if core is None or self.arch != "x86_64":
+                        self.fail(f"the frame lets the routine write `{show(m)}`, above the stack pointer")
+                    return_slot = True
             elif self.kind(alloc) != "mut":
                 self.fail(f"the frame lets the routine write `{show(m)}`, which is not a `&mut` argument's")
         flags = {"NF", "ZF", "CF", "VF"} if self.arch == "aarch64" else FLAGS
@@ -2872,13 +2884,13 @@ class Axiom:
         control = {"PC"} if self.arch == "aarch64" else {"RIP", "RSP"}
         regs -= flags | {"events"} | control
         if core is not None:
-            regs &= self.check_core(core, env, outside)
+            regs &= self.check_core(core, env, outside, return_slot)
         if core_regs is not None:
             regs &= core_regs
         for reg in sorted(regs - self.wrapper.written):
             self.fail(f"the routine may change {reg}, which its block does not declare")
 
-    def check_core(self, core, env, outside):
+    def check_core(self, core, env, outside, return_slot):
         """The registers the block may write: those the core theorem's frame
         names, and those its prologue and epilogue do. The core theorem holds
         of every run of the block, since each of its antecedents is a
@@ -2950,9 +2962,16 @@ class Axiom:
                         self.fail(f"the core theorem gives `{show(ln[0])}` two lengths, which no list has")
                     continue
                 if (not self.nonoverlapping(d, cenv, "the core theorem's ") and not self.riprel(d, cenv) and not self.aligned(d, cenv)
-                        and not self.either(d, cenv)):
+                        and not self.either(d, cenv, "the core theorem's ")):
                     self.fail(f"the core theorem's antecedent `{show(d)}` may not hold")
-        regs, _ = self.frame(frame)
+        regs, mem = self.frame(frame)
+        if return_slot:
+            # BIGNUM_MUL_SUBROUTINE_CORRECT includes the return address
+            # in MAYCHANGE. Its core writes only the output, and the only
+            # other stores are the prologue's pushes below the entry RSP.
+            if any(not app(term(i), "PUSH", 1) for _, _, i in outside["prologue"]) or \
+                    any(self.kind(self.range(m, cenv)[0]) != "mut" for m in mem):
+                self.fail("the core and prologue do not protect the return address")
         self.core_plain = "RSP" not in regs and not outside["prologue"] and all(len(e) == 1 for e in outside["epilogues"])
         return (regs - FLAGS - {"events"}) | outer
 
@@ -3036,8 +3055,8 @@ class Axiom:
             t = term(j)
             f, args = strip_comb(t)
             name = f[1] if f[0] == "C" else None
-            if name == "PUSH" and len(args) == 1 and gpr(args[0]):
-                depth += 8 if part == "prologue" else 0
+            if name == "PUSH" and len(args) == 1 and gpr(args[0]) and part == "prologue":
+                depth += 8
             elif name == "POP" and len(args) == 1 and gpr(args[0]) and part == "epilogue":
                 out.add(gpr(args[0]))
             elif name in ("SUB", "ADD") and len(args) == 2 and gpr(args[0]) == "RSP" and \
@@ -3389,7 +3408,12 @@ def program(dir):
         else:
             lines.append(f'rind_axiom_arch := "{arch}";;')
         lines.append('let prove (tm, (_ : tactic)) = new_axiom tm;;')
-        for path, entries in files.items():
+        for i, (path, entries) in enumerate(files.items()):
+            if session == "mlkem_native":
+                # Several compressors declare their own OCaml asm_info
+                # type. Keep each local to a module, opening it afterward
+                # for the common dependencies inline_load loads only once.
+                lines.append(f'module Compressor{i} = struct')
             lines.append(f'loadt "{path}";;')
             for e in entries:
                 for k in ("theorem", "core"):
@@ -3401,6 +3425,8 @@ def program(dir):
                         lines.append(f'rind_axiom_outside "{routine}" {symbol(routine)}_tmc {e["core"]};;')
                     else:
                         lines.append(f'rind_axiom_block "{routine}" {symbol(routine)}_tmc;;')
+            if session == "mlkem_native":
+                lines += ['end;;', f'open Compressor{i};;']
         if not session:
             for name in dict.fromkeys(v["hol"] for v in vocabulary(m, arch) if v.get("numeral")):
                 lines.append(f'rind_axiom_definition "{name}";;')

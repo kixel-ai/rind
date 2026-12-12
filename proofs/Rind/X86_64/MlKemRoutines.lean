@@ -334,7 +334,7 @@ theorem mlkem_tobytes_axiom (r : Std.Array U8 384#usize) (a : MlkemPoly)
     have hw := h (a.val.map (·.bv)) (by simp [List.map_map, Function.comp_def]) (by simp)
       (by
         intro i hi
-        simp only [List.length_map, Std.Array.property] at hi
+        simp at hi
         rw [getElem!_map_of_lt _ _ (by simp; omega)]
         exact hl i hi)
     rw [hw]

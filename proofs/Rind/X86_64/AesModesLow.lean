@@ -16,8 +16,8 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 `low::x86_64::aes_ctr::apply` and `low::x86_64::aes_cbc::{encrypt, decrypt}`
 run aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt` for a key
-`expand_key` or `AesDecKey::new` expanded on the AES instructions. The axioms
-below restate rind's HOL Light theorems of both routines, as rind's
+`expand_key` or `AesDecKey::new` expanded on the AES instructions. The theorems
+below follow from the generated contracts of both routines, as rind's
 `x86_64-unknown-linux-gnu` build emits them:
 `proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml` proves CTR and
 `proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml` CBC encryption and decryption.
@@ -27,15 +27,10 @@ Apple's build may lay the routines out otherwise, so each axiom takes
 `aes_hw_decrypt`, and `aes_ctr32_block`: the round keys `ks`, read
 little-endian from the `AES_KEY` 16 bytes apart, and its round count `r`, the
 32-bit word at byte 240, with `ks` of length `r + 2` and `r` 9, 11, or 13. The
-axioms restate those theorems about the Rust wrappers `hw_ctr32`,
-`hw_encrypt`, and `hw_decrypt`, over Lean's definitions here of
-`aes_hw_encrypt`, `aes_hw_decrypt`, and `aes_ctr32_block`. Trusted: the
-restatement; that HOL Light's `aesenc`, `aesenclast`, `aesdec`, and
-`aesdeclast` (s2n-bignum's `x86/proofs/aes.ml`) are `Rind.X86_64.Simd`'s
-`_mm_aesenc_si128` and the others, both Intel's definitions; and that each
-wrapper passes the pointers, count, and direction the theorem names, its key's
-round keys and `rounds` field being the `AES_KEY`'s, 256 bytes of its own, and
-its distinct borrows the theorem's disjoint buffer, key, IV, and stack. The rest is proven: that
+generator checks each wrapper's pointers, count, direction, and key layout.
+It maps the HOL Light operations to `Rind.X86_64.AesModesSpec`. The correspondence
+between HOL Light's `aesenc`, `aesenclast`, `aesdec`, and `aesdeclast` and the
+instructions of `Rind.X86_64.Simd` is trusted. This file proves that
 those blocks are FIPS 197's cipher and inverse cipher of the key, through
 `Rind.X86_64.AesKey`, and that `ctr::blocks` and the wrappers compute
 `Rind.AesModes`'s SP 800-38A modes.

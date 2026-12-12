@@ -15,16 +15,15 @@ rind's HOL Light proofs `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT` and
 `SHA256_FINISH_SHAEXT_CORRECT`, in `proofs/hol-light/x86_64/sha256_compress_blocks_shaext.ml`
 and `proofs/hol-light/x86_64/sha256_finish_shaext.ml` at rind's commit, that the `asm!` blocks
 in `sha256_compress_blocks_shaext` and `finish_padded`, as rind's build emits them, compute
-s2n-bignum's `sha256_hash_blocks`, restated as an axiom each about the Rust function around
-the block. `admin/prove` checks the HOL Light proofs against the bytes rind's release build
+s2n-bignum's `sha256_hash_blocks`, from which `admin/hol-axioms` generates a contract
+for each Rust wrapper. `admin/prove` checks the HOL Light proofs against the bytes rind's release build
 emits and the `K` table they read.
 
 The theorems' hypotheses hold for every call the functions allow: `K`'s type aligns it to
 16 bytes; the state is an allocation of its own, apart from the code; a slice's fewer than
 2^64 bytes hold fewer than 2^58 blocks; and `finish_padded`'s safety contract bounds the lane
-count by 4 and has the message hold the lanes the block reads. The restatements, that each
-function passes the registers its theorem names, and that `finish_padded` stores xmm2 and
-xmm1 as the digest's bytes, are trusted.
+count by 4 and has the message hold the lanes the block reads. The generator checks the registers each
+function passes and the stores of xmm2 and xmm1 into the digest.
 
 The padding around the finish's block is plain Rust, which `admin/prove` translates and this
 file proves: `padded_spec` gives the lanes `padded` and `ended` build, `shaextPadded_bytes`

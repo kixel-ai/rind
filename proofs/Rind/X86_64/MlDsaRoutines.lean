@@ -410,8 +410,11 @@ theorem chknorm_axiom (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
     apply WP.spec_mono (mldsa_chknorm_generated a bound (by omega) (by rw [hz]; omega) hb)
     intro r hr
     rw [hz] at hr
-    simp only [not_forall, not_lt, not_imp] at hr
-    exact hr
+    have he : (¬∀ i < 256, |(a.val[i]!).bv.toInt| < (bound.val : ℤ)) ↔
+        ∃ i < 256, (bound.val : ℤ) ≤ |(a.val[i]!).val| := by
+      simp only [not_forall, exists_prop, not_lt]
+      rfl
+    simpa only [he] using hr
 
 /-- `MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT`, whose 18-bit words are the
 input's, least significant first, with its `ZUNPACK17_IVAL` applied: each

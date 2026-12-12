@@ -37,8 +37,8 @@ pointer that the routine owns, which the stack holds, as Aeneas's model takes
 every call's frame to; and `n0` is read through a reference to the word
 `nohw` passes, in its caller's frame above the stack pointer. The routine
 reads the width as 32 bits (`mov r9d, r9d`), so the theorem needs
-`k < 2^32`, which `MontArgs`'s `2^29` keeps. The restatement, and that the
-wrapper passes the pointers and width the theorem names, are trusted.
+`k < 2^32`, which `MontArgs`'s `2^29` keeps. The generator checks the pointers
+and width against the wrapper.
 -/
 
 namespace rind.x86_64

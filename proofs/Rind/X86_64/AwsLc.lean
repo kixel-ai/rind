@@ -33,8 +33,8 @@ CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, rind proves the
 routine itself: its HOL Light proof `SHA512_AVX2_SUBROUTINE_CORRECT`, in
 `proofs/hol-light/x86_64/sha512_block_data_order_avx2.ml` at rind's commit,
 that rind's naked function, as rind's build emits it, computes s2n-bignum's
-`sha512_hash_blocks`, from awslabs/s2n-bignum#420 at 7ef7ba7c, restated as an
-axiom about the Rust wrapper `compress_avx2` around it. `admin/prove` checks
+`sha512_hash_blocks`, from awslabs/s2n-bignum#420 at 7ef7ba7c, gives the generated
+axiom for the Rust wrapper `compress_avx2` on Linux. `admin/prove` checks
 the HOL Light proof against the object code rind's release build emits, its
 instructions, relocations, and the `K512` table they read, on s2n-bignum's
 x86 model with the instructions rind adds to it, which `admin/prove cosim`
@@ -46,8 +46,8 @@ the return address; `blocks` is a whole number of blocks, at least one, and
 it and the 128 bytes after it end below 2^64, as x86_64's user addresses do;
 the stack pointer is at least 4096, as page zero is never mapped; the linker
 places the table, which `K512`'s type aligns to 64 bytes, within the reach of
-the `lea` that addresses it. The restatement, and that the wrapper passes the
-pointers and block count the theorem names, are trusted. aws-lc's scalar
+the `lea` that addresses it. The generator checks the pointers and block count
+against the wrapper. aws-lc's scalar
 routine has no proof.
 -/
 

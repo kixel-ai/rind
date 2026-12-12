@@ -523,7 +523,22 @@ def truncated_block(stmts):
     stmts[key] = dict(block, instructions=block["instructions"][:-1])
 
 
+def unprotected_return(stmts):
+    """Without the narrower core frame, the ABI frame allows a store
+    to the wrapper's return address. Change the core's output to an input."""
+    key = ("theorem", "BIGNUM_MUL_CORRECT")
+    th = stmts[key]
+    write = find(th, lambda t: ha.app(t, "bignum", 1) is not None)
+    read = find(th, lambda t: ha.app(t, "bignum_from_memory", 2) and range_of(t, "x"))
+    stmts[key] = replace(th, write, replace(write, range_of(write, "z"), range_of(read, "x")))
+
+
 CASES = [
+    (
+        "a loose return-slot frame without a core confined to the output",
+        lambda s, m: unprotected_return(s),
+        "do not protect the return address",
+    ),
     (
         "the upstream mlkem_tobytes range beyond the output",
         lambda s, m: overrun_tobytes(s),
