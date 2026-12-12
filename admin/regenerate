@@ -68,12 +68,14 @@ admin/import-mlkem-native "$upstream/mlkem-native"
 # no longer writes shows as deleted.
 rm -f rind/src/low/x86_64/avx_ifma/vg_*.rs proofs/verified-garbage/AvxIfma/Plan.lean
 admin/avx-ifma/generate
+rm -f proofs/verified-garbage/RindIsa/X86_64/MulP521.lean
 (cd admin/parse-asm && ./all.sh >/dev/null)
 admin/p256-precomp
 admin/p384-precomp
 admin/p521-precomp
 
-generated=(rind/src proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean
+generated=(rind/src proofs/verified-garbage/RindIsa/X86_64/MulP521.lean
+    proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean
     proofs/upstream-statements/hacl-star proofs/upstream-statements/aws-lc-verification
     proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx512.lean
     proofs/verified-garbage/AvxIfma/Plan.lean)

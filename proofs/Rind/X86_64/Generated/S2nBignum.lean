@@ -12,6 +12,7 @@ public import Rind.S2nMlDsa
 public import Rind.S2nMlKem
 public import Rind.Spec
 public import Rind.X86_64.MlKem.AssemblyExternal
+public import Rind.X86_64.MulP521
 @[expose] public section
 open Aeneas Aeneas.Std
 
@@ -200,8 +201,9 @@ axiom bignum_inv_p521_spec_generated (z x : Std.Array U64 9#usize) :
 /-- `BIGNUM_MUL_P521_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p521.ml#L829, whose registers `BIGNUM_MUL_P521_CORRECT` bounds,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p521.ml#L609.
-Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+The rewritten block takes its RindIsa contract. `admin/prove lean` checks both encodings and `admin/apple-bytes` checks the Apple build. -/
 axiom bignum_mul_p521_spec_generated (z x y : Std.Array U64 9#usize) :
+    MulP521.Contract Rind.X86_64.MulP521.rewritten →
     low.x86_64.bignum_mul_p521.bignum_mul_p521 z x y ⦃ r =>
       (((rind.spec.wordsNat x.val) < rind.spec.p521) ∧ ((rind.spec.wordsNat y.val) < rind.spec.p521)) → ((rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) % rind.spec.p521)) ⦄
 

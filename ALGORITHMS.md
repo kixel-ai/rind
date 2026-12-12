@@ -304,7 +304,7 @@ different one, updates this table and [LICENSE] in the same PR.
 s2n-bignum's `_SAFE` theorems prove, for every input, that the instructions a
 routine executes and the addresses it accesses depend on no secret, and that
 it runs no instruction whose timing depends on its operands. `admin/prove
-bytes`, in the `prove` workflow, checks that each routine's `asm!` block in
+bytes`, in the `prove` workflow, checks that each directly imported `asm!` block in
 rind's release build holds the instructions listed in its proof in rind's
 fork, whose [`RIND.md`](thirdparty/s2n-bignum/RIND.md) lists the proofs that
 differ from upstream's, which `admin/prove hol-light` checks. A block
@@ -316,6 +316,13 @@ aarch64 routine has no `BTI c`, as in the code the `_NOIBT_` theorems cover; a
 routine returning from several places, or whose local subroutines follow its
 `ret`, branches to the block's end from each such `ret`; and LLVM's assembler
 writes some commutative x86_64 instructions with their sources swapped.
+
+On x86_64, `bignum_mul_p521` replaces eight `shrd` instructions with
+register-only shifts and ORs. `admin/prove lean` matches both encodings to
+[the programs](proofs/verified-garbage/RindIsa/X86_64/MulP521.lean) and
+[checks](proofs/Rind/X86_64/MulP521.lean) that the replacement preserves
+the entire final state and address trace. The [axiom ledger](proofs/README.md#tcb--axiom-ledger)
+records the correspondence assumed between the two x86 models.
 
 The table names, for each Rust function rind transliterates from s2n-bignum,
 the routine it runs on each target and the subroutine `_SAFE` theorem that
@@ -734,10 +741,10 @@ P-core time, against 1.2 for all of OpenSSL's and 1.8 for
 verified-garbage's fixed-base and verification paths. verified-garbage's
 variable-base ECDH folds with `shld` and is as slow as rind's there. The cause
 is `shrd r64, r64, imm8`, which folds every product modulo p_521 (88 sites in
-the BMI2 field multiply and square and the point routines). Skymont runs it
+the upstream routines, eight now replaced in `bignum_mul_p521`). Skymont runs it
 from microcode, at about 15 cycles each against 1 on a P-core, so it takes 25
 to 27 percent of P-521's time there. Replacing it with `shr`, `shl`, and `or`
-through a free register, which voids the routines' HOL Light proofs, took
+through a free register at all 88 sites took
 0.73 to 0.75 of the time on E-cores and 1.003 to 1.016 on P-cores
 ([kixel-ai/rind#1507](https://github.com/kixel-ai/rind/pull/1507)). The
 `_alt` routines, which use `mul` and `adc` without ADX, have the same fold:

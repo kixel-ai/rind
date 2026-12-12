@@ -1860,6 +1860,11 @@ rind_isa() {
     (cd proofs/verified-garbage && lake build -q rind-asm RindIsa)
     proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
     proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
+    # Match every marked block to its HOL object, including the final RET.
+    # The replacement is checked below like any other inline block.
+    python3 admin/prove-bytes peepholes >"$dir/original"
+    proofs/verified-garbage/.lake/build/bin/rind-asm originals | LC_ALL=C sort >"$dir/modeled"
+    diff -u "$dir/original" "$dir/modeled"
     build_asm aarch64
     build_asm x86_64
     # Each static's Rust symbol, to the program's name for it, in the build

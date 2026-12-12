@@ -48,7 +48,12 @@ GROUPS = [
     (
         r"X86_64/Generated/S2nBignum\.lean",
         "s2n-bignum's HOL Light theorems of its assembly, generated from their statements",
-        "published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about",
+        "published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks the emitted bytes except for the P-521 multiply below",
+    ),
+    (
+        r"X86_64/MulP521\.lean",
+        "s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa",
+        "trust the HOL execution projection, including address events without RET and unknown released stack bytes. The original code image is a witness for HOL Light. RindIsa executes the program directly. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer",
     ),
     (
         r"Armv7/Generated/HolLight\.lean",
