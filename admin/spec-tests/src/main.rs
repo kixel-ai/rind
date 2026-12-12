@@ -98,6 +98,7 @@ const SPECS: &[&str] = &[
     "ec-base",
     "ecdsa-sign",
     "ecdsa-verify",
+    "rfc6979",
     "ed25519-public",
     "ed25519-sign",
     "ed25519-verify",

@@ -14,6 +14,7 @@ public import Rind.SpecTest.Ed25519
 public import VerifiedGarbage.Spec.MlDsa
 public import Rind.SlhDsa
 public import Rind.Xmd.Rfc
+public import Rind.Rfc6979
 @[expose] public section
 
 /-!
@@ -348,6 +349,14 @@ def answer (args : List String) : Except String String := do
     let C ← curveOf c
     match nist.ecdsaSignC C.p C.n C.G (beNum (← unhex d)) (beNum (← unhex k)) (beNum (← unhex e)) with
     | some (r, s) => return s!"{hex (beBytesOf C.len r)} {hex (beBytesOf C.len s)}"
+    | none => return "none"
+  | ["rfc6979", c, h, x, m] =>
+    let C ← curveOf c
+    let (H, B, len) ← hashOf h
+    -- A candidate outside [1, q) has odds of at most 2^-32 on these curves,
+    -- so 8 tries find the nonce of any input the driver draws.
+    match rfc6979Nonce (hmac H B) len C.n (beNum (← unhex x)) (H (← unhex m)) 8 with
+    | some k => return hex (beBytesOf C.len k)
     | none => return "none"
   | ["ecdsa-verify", c, qx, qy, m, r, s] =>
     let C ← curveOf c
