@@ -41,7 +41,8 @@ theorem encPrologue_ok {s : S} {n c : Nat} {nonce : BitVec 96} {k : Nat → BitV
   apply ex2_of_eq
   · rw [execBlock_acc]
     a64_run [AesGcm8x192.encPrologue, AesGcm8x192.vop, VG.AArch64.addr, Rind.AArch64.ldQ,
-      Rind.AArch64.ldVecs, Rind.AArch64.advance, Nat.reduceLeDiff, eq_self_iff_true, ite_true, pre.bytes, pre.bits,
+      Int.reduceAdd, Int.reduceMod, Int.reduceLE, Int.reduceLT, BitVec.ofInt_ofNat, Rind.AArch64.ldVecs, Rind.AArch64.advance,
+      Nat.reduceLeDiff, eq_self_iff_true, ite_true, pre.bytes, pre.bits,
       show (3 : Fin 64).val = 3 by rfl, bytes_of_bits pre.bound, group_bytes pre.pos pre.bound, pre.ctr, pre.xi, movi_zero, inc]
     rfl
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -92,7 +93,8 @@ theorem decPrologue_ok {s : S} {n c : Nat} {nonce : BitVec 96} {k : Nat → BitV
   apply ex2_of_eq
   · rw [execBlock_acc]
     a64_run [AesGcm8x192.decPrologue, AesGcm8x192.vop, VG.AArch64.addr, Rind.AArch64.ldQ,
-      Rind.AArch64.ldVecs, Rind.AArch64.advance, Nat.reduceLeDiff, eq_self_iff_true, ite_true, pre.bytes, pre.bits,
+      Int.reduceAdd, Int.reduceMod, Int.reduceLE, Int.reduceLT, BitVec.ofInt_ofNat, Rind.AArch64.ldVecs, Rind.AArch64.advance,
+      Nat.reduceLeDiff, eq_self_iff_true, ite_true, pre.bytes, pre.bits,
       show (3 : Fin 64).val = 3 by rfl, bytes_of_bits pre.bound, group_bytes pre.pos pre.bound, pre.ctr, pre.xi, movi_zero, inc]
     rfl
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩

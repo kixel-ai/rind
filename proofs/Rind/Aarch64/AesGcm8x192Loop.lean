@@ -168,7 +168,7 @@ theorem encLoop_ok (s : S) (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 128
   apply ex2_of_eq
   · rw [execBlock_acc]
     a64_run [AesGcm8x192.encLoop, AesGcm8x192.vop, add_ofNat, VG.AArch64.addr, Rind.AArch64.ldQ,
-      Rind.AArch64.stQ]
+      Int.reduceAdd, Int.reduceMod, Int.reduceLE, Int.reduceLT, BitVec.ofInt_ofNat, Rind.AArch64.stQ]
     rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
@@ -269,7 +269,7 @@ theorem decLoop_ok (s : S) (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 128
   apply ex2_of_eq
   · rw [execBlock_acc]
     a64_run [AesGcm8x192.decLoop, AesGcm8x192.vop, add_ofNat, VG.AArch64.addr, Rind.AArch64.ldQ,
-      Rind.AArch64.stQ]
+      Int.reduceAdd, Int.reduceMod, Int.reduceLE, Int.reduceLT, BitVec.ofInt_ofNat, Rind.AArch64.stQ]
     rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
