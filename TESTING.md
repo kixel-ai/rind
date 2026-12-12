@@ -376,11 +376,14 @@ and with thread races; the functions and copies each tier runs there are the
 same from run to run, so they still count. Its log lists each
 unrun function and gap as `path:line`, each tier's log carries llvm-cov's
 table, and its `coverage.baseline` artifact holds the run's counts, to
-commit when tests cover more. A test module's functions don't count. Three
-kinds of function are marked `coverage(off)`, each with a comment saying why:
-those only constant evaluation runs, such as a table builder behind a
-`const`; `low::ct`'s markers, whose copies track their callers rather than any
-missing test; and `cfg(test)` helpers outside a test module.
+commit when tests cover more. Functions defined in `test` or `tests` modules
+don't count. Four kinds of functions use `coverage(off)`.
+
+- Functions used only during constant evaluation, such as a table builder.
+- `low::ct`'s markers, whose copies track their callers.
+- Aliases for wrapping integer operations in generated field arithmetic.
+  Counting each operation twice slows armv7 emulation.
+- `cfg(test)` helpers outside a test module.
 
 ## Running the tools
 

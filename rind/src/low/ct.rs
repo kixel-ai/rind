@@ -237,6 +237,10 @@ impl Opaque for usize {
 pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 
 #[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
+// These aliases for integer methods count every arithmetic operation
+// twice in generated field code, including billions under armv7 emulation.
+// The callers measure the field operations that actually use them.
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod wrapping {
     /// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for
     /// arithmetic proven never to overflow, such as fiat-crypto's: a debug
@@ -324,3 +328,6 @@ fn marks_follow_copies() {
     assert_eq!(shadow(bytes), [0; 8]);
     assert_eq!(shadow(secret), [0xff; 8]);
 }
+
+#[cfg(test)]
+mod test;

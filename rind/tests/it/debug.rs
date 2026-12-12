@@ -1,5 +1,23 @@
-//! Every symmetric key and keyed state's `Debug` names its algorithm and
-//! never shows its bytes, and neither does any other secret's.
+//! Secret-safe debug output and public error messages.
+
+#[test]
+fn errors_describe_the_failure() {
+    use rind::Error;
+
+    for (error, reason) in [
+        (Error::WrongLength, "wrong length"),
+        (Error::BadSignature, "did not verify"),
+        (Error::DecryptFailed, "did not authenticate"),
+        (Error::RngFailed, "random source failed"),
+        (Error::NotEqual, "not equal"),
+        (Error::Fault, "consistency check failed"),
+        (Error::MessageLimitReached, "message limit"),
+        (Error::Unsupported, "algorithm"),
+        (Error::OutOfMemory, "memory"),
+    ] {
+        assert!(error.to_string().contains(reason), "{error:?}: {error}");
+    }
+}
 
 /// Formats `value`, whose secret bytes are all 0xff, failing if they show.
 fn show(value: &impl core::fmt::Debug) -> String {
@@ -135,7 +153,7 @@ fn hmac() {
 
 #[test]
 fn kem() {
-    use rind::kem::{Algorithm, DecapsulationKey, MlKem768, XWing};
+    use rind::kem::{Algorithm, DecapsulationKey, MlKem512, MlKem768, MlKem1024, XWing};
     fn check<A: Algorithm>() {
         let key = DecapsulationKey::<A>::generate().unwrap();
         assert_eq!(format!("{key:?}"), "DecapsulationKey { .. }");
@@ -148,7 +166,9 @@ fn kem() {
         assert_eq!(format!("{ciphertext:?}"), format!("Ciphertext({shown})"));
         assert_eq!(format!("{secret:?}"), "SharedSecret(..)");
     }
+    check::<MlKem512>();
     check::<MlKem768>();
+    check::<MlKem1024>();
     check::<XWing>();
     let key = DecapsulationKey::<MlKem768>::from_seed(&[0xff; 64]).unwrap();
     assert_eq!(show(&key.to_bytes()), "DecapsulationKeyBytes(..)");
