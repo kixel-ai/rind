@@ -2784,7 +2784,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # encapsulation, and decapsulation, generic over the parameter set, down to
 # its polynomial wrappers in `low`, over the SHA-3 sponge, which the target's
 # translation keeps. The assembly routines are opaque. The x86_64 pass
-# translates the portable reduction and Montgomery conversion routines. The
+# translates the portable reduction and Montgomery conversion routines, and
+# the `low::ct::opaque` barrier on the reduction's sign mask down to the
+# target's `opaque_u32`. The
 # translation takes a set's `Params` impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, with `high::kem` above
@@ -4153,6 +4155,9 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --include crate::low::generic::mlkem_poly \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --include crate::low::x86_64::mlkem_sample_poly_ntt_8x \
