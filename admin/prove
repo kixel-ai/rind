@@ -4409,6 +4409,14 @@ if translates Aarch64; then
         exit 1
     fi
 fi
+# Hostile-input panic freedom is x86_64's corollaries with the target renamed,
+# without the sections marked as x86_64's alone, RSA's and the AVX-512 IFMA
+# Ed25519 verifiers', which aarch64 does not prove, with the lines marked as
+# aarch64's in their place, and without the hypotheses aarch64's theorems drop.
+sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^-- aarch64: //' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+    -e 's/ (hmsm : Msm\.MsmRuns)//; s/ hmsm / /' -e 's/ (h8x : Probes8x (k ps))//g; s/ h8x\b//g' \
+    -e 's/ (havx : MlDsaRoutines\.HasAvx2)//g; s/ havx\b//g' \
+    proofs/Rind/X86_64/PanicFree.lean >proofs/Rind/Aarch64/PanicFree.lean
 # The portable backend's hash, HMAC, KDF, and header-protection proofs are the
 # x86_64 ones with the target renamed, over its own block functions' contracts
 # in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in

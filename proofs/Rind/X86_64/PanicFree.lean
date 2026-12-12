@@ -4,16 +4,23 @@ public import Rind.Der.PanicFree
 public import Rind.X86_64.KeyLoad
 public import Rind.X86_64.P521Signature
 public import Rind.X86_64.EcdsaPublicKey
+-- BEGIN x86_64
 public import Rind.X86_64.RsaLoad
+-- END x86_64
 public import Rind.X86_64.Ed25519Verify
+-- BEGIN x86_64
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
+-- END x86_64
 public import Rind.X86_64.X25519
 public import Rind.X86_64.P256Agree
 public import Rind.X86_64.P384
 public import Rind.X86_64.P521
 public import Rind.X86_64.AesKw
+-- BEGIN x86_64
 public import Rind.X86_64.AesGcmApi
+-- END x86_64
+-- aarch64: public import Rind.X86_64.AesGcmAead
 public import Rind.X86_64.GcmKey
 public import Rind.X86_64.ChaCha20Poly1305Api
 public import Rind.X86_64.MlKemApi
@@ -195,6 +202,7 @@ theorem ed25519_verify_panic_free (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha5
   simp at hr
   exact .of_spec (hr msg sig hm)
 
+-- BEGIN x86_64
 /-- As `ed25519_verify_panic_free`, on CPUs whose AVX-512 IFMA verifies. -/
 theorem ed25519_verify_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     {t : low.x86_64.curve25519_ifma.Curve25519Ifma} (hi : CurveIfma (some t)) (key : Slice U8) :
@@ -219,6 +227,8 @@ theorem ed25519_verify_avx_ifma_panic_free (h : Runs) (hheld : low.entry.Entry.a
   split_ifs at hr
   simp at hr
   exact .of_spec (hr msg sig)
+
+-- END x86_64
 
 /-! ## Key agreement with an untrusted peer key -/
 
@@ -246,6 +256,7 @@ theorem p521_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
   .of_spec (p521_agree h key k hk peer)
 
+-- BEGIN x86_64
 /-! ## RSA keys and verification -/
 
 theorem rsa_signature_new_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
@@ -315,6 +326,8 @@ theorem rsa_pkcs1_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_h
   split at hr
   · simp at hr
   · exact rsa_sha256_verify_panic_free h hb o hcheck hlinux hifma pk _ _ hr.1 message signature hm
+
+-- END x86_64
 
 /-! ## AEAD opening and key unwrapping -/
 
@@ -416,7 +429,10 @@ theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps 
     intro h1 h2
     rcases hdec with hd | hd <;> simp_all
   exact .of_spec ((decapsulate_fips h hs h3 ps sk (fun h1 h2 => (none_none h1 h2).elim)
-    (fun h1 h2 => (none_none h1 h2).elim) D hk c).1 (fun h1 h2 => (none_none h1 h2).elim))
+    -- BEGIN x86_64
+    (fun h1 h2 => (none_none h1 h2).elim)
+    -- END x86_64
+    D hk c).1 (fun h1 h2 => (none_none h1 h2).elim))
 
 end
 
