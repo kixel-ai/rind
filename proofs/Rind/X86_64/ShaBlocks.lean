@@ -1,6 +1,9 @@
 module
 public import Rind.X86_64.Blockwise
+public import Rind.X86_64.LinuxBuild
 public import Rind.X86_64.Sha256Shaext
+import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.HolBindings
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -59,29 +62,37 @@ pointer, where the routine keeps its frame, through the return address; `blocks`
 and the 64 bytes after it end below 2^64, as x86_64's user addresses do; the
 stack pointer is at least 1648, as page zero is never mapped; the linker places
 the table, which `K256`'s type aligns to 64 bytes, within the reach of the
-instructions that address it. The restatement, and that the function passes the
-pointers and block count the theorem names, are trusted. -/
-axiom sha256_compress_blocks_avx2_spec (t : low.x86_64.cpu.HaveAvx2)
+instructions that address it. The generator reads the pointers
+and block count from the call. The proof covers the Linux object. -/
+theorem sha256_compress_blocks_avx2_spec (t : low.x86_64.cpu.HaveAvx2) (hlinux : LinuxBuild)
     (state : Std.Array U32 8#usize) (blocks : Slice U8) (hm : blocks.length % 64 = 0) :
     low.x86_64.sha256.sha256_compress_blocks_avx2 state blocks t ⦃ r =>
       words r.val = s2n.hashBlocks (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
-        (words state.val) (blocks.length / 64) ⦄
+        (words state.val) (blocks.length / 64) ⦄ := by
+  apply WP.spec_mono (sha256_block_data_order_avx2_generated state blocks t hm hlinux)
+  intro r h
+  split at h
+  · rename_i he
+    rw [h, he]
+    rfl
+  · rw [shaStateWords _ (s2n.length_hashBlocks _ _ (by simp) _)] at h
+    exact h
 
 /-- The AVX2 block function compresses every whole block. -/
-theorem sha256_compress_blocks_avx2_compresses (t : low.x86_64.cpu.HaveAvx2) :
+theorem sha256_compress_blocks_avx2_compresses (t : low.x86_64.cpu.HaveAvx2) (hlinux : LinuxBuild) :
     Compresses sha256.compress fun h b => low.x86_64.sha256.sha256_compress_blocks_avx2 h b t := by
   intro h b hl
-  apply WP.spec_mono (sha256_compress_blocks_avx2_spec t h b hl)
+  apply WP.spec_mono (sha256_compress_blocks_avx2_spec t hlinux h b hl)
   intro r hr
   rw [hr]
   simpa [bv] using s2n.hashBlocks_eq (words h.val) (by simp [words]) (bv b.val)
 
-/-- What the SHA-256 theorems assume of the routine `p` names: nothing for the
-proven ones, the SHA extensions', which `Rind.X86_64.Sha256Shaext` proves, and
-the AVX2 one, and FIPS 180-4's block function over every whole block for the
-rest. -/
+/-- What the SHA-256 theorems assume of the routine `p` names: the SHA
+extensions need no assumption, AVX2 requires the build whose bytes HOL Light
+checks, and the rest must implement FIPS 180-4's block function. -/
 def Sha256Routine : low.x86_64.sha256_mux.Path → Prop
-  | .Shaext _ | .Avx2 _ => True
+  | .Shaext _ => True
+  | .Avx2 _ => LinuxBuild
   | .Avx t => Compresses sha256.compress fun h b => low.x86_64.sha256.sha256_compress_blocks_avx h b t
   | .Ssse3 t => Compresses sha256.compress fun h b =>
     low.x86_64.sha256.sha256_compress_blocks_ssse3 h b t
@@ -105,7 +116,7 @@ theorem sha256_compress_blocks_spec (hb : Sha256Blocks) :
   cases p with
   | Shaext t => exact (by simpa using sha256_compress_blocks_shaext_compresses t h b hl)
   | Avx t => exact (by simpa using hr h b hl)
-  | Avx2 t => exact (by simpa using sha256_compress_blocks_avx2_compresses t h b hl)
+  | Avx2 t => exact (by simpa using sha256_compress_blocks_avx2_compresses t hr h b hl)
   | Ssse3 t => exact (by simpa using hr h b hl)
   | Nohw => exact (by simpa using hr h b hl)
 

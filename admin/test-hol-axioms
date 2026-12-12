@@ -18,6 +18,7 @@ import importlib.util
 import os
 import sys
 import tempfile
+from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
 
@@ -498,7 +499,46 @@ def arm_short_read(stmts):
     stmts[key] = replace(th, read, replace(read, regs[2], regs[0]))
 
 
+def overrun_tobytes(stmts):
+    """Restore the upstream proof's 512-byte stack exclusion for 384 bytes."""
+    key = ("theorem", "MLKEM_TOBYTES_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    c = find(th, lambda t: (a := ha.app(t, "nonoverlapping", 2)) and range_of(a[0], "stackpointer"))
+    r = range_of(c, "r")
+    stmts[key] = replace(th, c, replace(c, r, replace(r, ("N", 384), ("N", 512))))
+
+
+def repeat_events(stmts):
+    """Only the first read of events may bind its initial value."""
+    key = ("theorem", "MLDSA_CADDQ_SAFE")
+    th = stmts[key]
+    c = find(th, lambda t: ha.read_of(t, "events") is not None)
+    conj = find(th, lambda t: ha.is_const(t, "/\\"))
+    stmts[key] = replace(th, c, ("A", ("A", conj, c), c))
+
+
+def truncated_block(stmts):
+    key = ("block", "bignum_kmul_32_64")
+    block = stmts[key]
+    stmts[key] = dict(block, instructions=block["instructions"][:-1])
+
+
 CASES = [
+    (
+        "the upstream mlkem_tobytes range beyond the output",
+        lambda s, m: overrun_tobytes(s),
+        "outside",
+    ),
+    (
+        "a safety theorem whose trace is constrained a second time",
+        lambda s, m: repeat_events(s),
+        "may not hold of every run",
+    ),
+    (
+        "a decoded block stopping short of the last local return",
+        lambda s, m: truncated_block(s),
+        "does not cover the proof's instructions",
+    ),
     (
         "a theorem citing the wrong routine",
         lambda s, m: m["axiom"][4].update(file="x86/proofs/bignum_montmul_p256_alt.ml", theorem="BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT"),
@@ -660,9 +700,9 @@ CASES = [
         "but the block holds no local subroutine's",
     ),
     (
-        "a block with local subroutines and no core theorem",
+        "local subroutines with neither a core theorem nor decoded instructions",
         lambda s, m: entry(m, "edwards25519_decode_spec_generated").pop("core"),
-        "only a core theorem's range can show",
+        "no decoded block",
     ),
     (
         "an alignment the Rust type does not give",
@@ -701,6 +741,17 @@ CASES = [
 # or `bignum_modinv`'s buffer at least three times as long, which the
 # wrapper's assertions pass.
 LENGTH_HYPOTHESES = {
+    ("X86_64", "bignum_kmul_16_32_unchecked_spec_generated"): [
+        "x.val.length = 16 →",
+        "y.val.length = 16 →",
+        "z.val.length = 32 →",
+    ],
+    ("X86_64", "bignum_modinv_unchecked_spec_generated"): [
+        "a.val.length = b.val.length →",
+        "z.val.length = b.val.length →",
+        "3 * b.val.length ≤ t.val.length →",
+        "b.val.length < (2 ^ 57) →",
+    ],
     ("X86_64", "bignum_mux_unchecked_spec_generated"): [
         "x_if_p.val.length = z.val.length →",
         "y_if_not_p.val.length = z.val.length →",
@@ -728,18 +779,57 @@ WRAPPERS = [
 ]
 
 
+def register_effects():
+    """Exercise writes that a scan of explicit assembly operands misses."""
+    def application(name, *args):
+        t = ["C", name, ["U", "test"]]
+        for x in args:
+            t = ["A", t, x]
+        return t
+
+    def reg(name):
+        return application("Register", application(name))
+
+    def writes(instruction):
+        # One operation followed by a return, both decoded at the same
+        # boundaries as the object. The decoder itself runs on real code.
+        return ha.block_writes([(1, instruction), (1, application("RET"))], [SimpleNamespace(data=[0])] * 2, False)
+
+    pair = application(",", reg("rdx"), reg("rax"))
+    cases = [
+        (application("MUL2", pair, reg("rdi")), {"RAX", "RDX"}),
+        (application("MOVSB", application("T"), reg("rdi"), reg("rsi"), reg("rcx")), {"RDI", "RSI", "RCX"}),
+        (application("XCHG", reg("ah"), reg("r9d")), {"RAX", "R9"}),
+        (application("VZEROUPPER"), {f"ZMM{i}" for i in range(16)}),
+    ]
+    for instruction, expected in cases:
+        if writes(instruction) != expected:
+            sys.exit(f"admin/test-hol-axioms: wrong register writes for {ha.show(ha.term(instruction))}")
+    for instruction in (application("MOV", reg("unknown"), reg("rdi")), application("CALL", reg("rax")),
+                        application("CALL", application("Imm32", application("word", ["N", "1"])))):
+        try:
+            writes(instruction)
+        except ha.Untranslatable:
+            continue
+        sys.exit(f"admin/test-hol-axioms: unsafe decoded instruction {ha.show(ha.term(instruction))}")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__.split("\n\n")[1])
+    register_effects()
     stmts = ha.statements(sys.argv[1])
     base = ha.manifest()
     failed = False
     for what, mutate, want in CASES:
-        s, m = copy.deepcopy(stmts), copy.deepcopy(base)
+        # Parsed terms are immutable. Only the instructions outside a
+        # core theorem are mutated in place.
+        s = {k: copy.deepcopy(v) if k[0] == "outside" else v for k, v in stmts.items()}
+        m = copy.deepcopy(base)
         mutate(s, m)
         failed |= expect_failure(what, s, m, want)
-    failed |= arm_exits_at_helper(copy.deepcopy(stmts), base)
-    failed |= arm_constant_span(copy.deepcopy(stmts))
+    failed |= arm_exits_at_helper(stmts.copy(), base)
+    failed |= arm_constant_span(stmts.copy())
     for path, reg in (
         ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
         ("rind::low::aarch64::bignum_add_p25519::bignum_add_p25519", "X3"),

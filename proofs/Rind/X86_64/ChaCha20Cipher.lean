@@ -2,6 +2,8 @@ module
 public import Rind.X86_64.ChaCha20Avx2
 public import Rind.X86_64.ChaCha20Generic
 public import Rind.X86_64.LinuxBuild
+import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.HolBindings
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -64,12 +66,14 @@ open low.x86_64.chacha20 (VgState)
 keystream into a nonempty buffer in place, the block counter wrapping, in
 rind's Linux build: the proof is of that object only. -/
 @[step]
-axiom chacha20_ctr32_ssse3_4x_spec (t : low.x86_64.cpu.HaveSsse3) (key : Std.Array U32 8#usize)
+theorem chacha20_ctr32_ssse3_4x_spec (t : low.x86_64.cpu.HaveSsse3) (key : Std.Array U32 8#usize)
     (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8) (hlinux : LinuxBuild)
     (hn : 0 < buffer.length) :
     low.x86_64.chacha20.cipher_ssse3_4x t key counter_nonce buffer ⦃ r =>
       bvs r.val = chacha20.encrypt (wordBytes key.val) counter_nonce.val[0]!.bv
-        (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄
+        (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄ := by
+  exact WP.spec_mono (chacha20_ctr32_ssse3_4x_generated t key counter_nonce buffer hlinux hn
+    (length_lt_word buffer)) fun _ h => h.2
 
 /-- `cipher` XORs RFC 8439's keystream into the buffer, for as many blocks as
 remain before the block counter wraps, on whichever routine it picks: VG's

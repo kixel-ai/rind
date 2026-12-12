@@ -2155,6 +2155,8 @@ hol_axioms() {
     rm -rf "$dir"
     mkdir -p "$dir/generated"
     cp admin/hol-axioms{,-x86}.ml "$dir/generated/"
+    ln -s "$root/thirdparty/s2n-bignum" "$dir/generated/s2n_bignum"
+    ln -s "$root/.tmp/upstream/mlkem-native/proofs/hol_light" "$dir/generated/mlkem_native"
     admin/hol-axioms program "$dir"
     : >"$dir/all-statements.json"
     for stmt in proofs/hol-light/*/statements.json; do
@@ -2166,11 +2168,15 @@ hol_axioms() {
     for source in "$dir"/axioms*.ml; do
         name=${source##*/}
         name=${name%.ml}
-        (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum"             ocaml "$HOLLIGHT_DIR/inline_load.ml" "$name.ml" "$name-inlined.ml" >&2)
+        (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum" \
+            ocaml "$HOLLIGHT_DIR/inline_load.ml" "$name.ml" "$name-inlined.ml" >&2)
         key=hol-axioms-$({
             nix eval --raw ".#devShells.$system.hol-light.drvPath"
             declare -f hol_axioms_print hol_light_compile
             files_hash thirdparty/s2n-bignum
+            if [[ $name == axioms_mlkem_native ]]; then
+                files_hash admin/import-mlkem-native .tmp/upstream/mlkem-native/proofs/hol_light
+            fi
             rooted_hash "$dir/$name-inlined.ml"
         } | sha256sum | cut -d' ' -f1)
         cached "$key" "$dir/$name-statements" hol_axioms_print "$dir" "$name" || return
@@ -2186,10 +2192,15 @@ hol_axioms() {
 # `define_assert_from_elf` checks the bytes its proof lists, then compiles and
 # runs the program and puts its `statements.json` in its cache directory.
 hol_axioms_print() {
-    local dir=$1 name=$2 obj abi
-    for obj in $(grep -oE '"(x86|arm)/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
+    local dir=$1 name=$2 obj abi arch='x86|arm'
+    # Some proof comments quote another project's object paths.
+    [[ $name != axioms_mlkem_native ]] || arch=x86_64
+    for obj in $(grep -oE '"('"$arch"')/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
         mkdir -p "$dir/$(dirname "$obj")"
-        if [[ $obj == arm/* ]]; then
+        if [[ $obj == x86_64/* ]]; then
+            x86_64-linux-gnu-cpp ".tmp/upstream/mlkem-native/proofs/hol_light/${obj%.*}.S" |
+                x86_64-linux-gnu-as -o "$dir/$obj" || return
+        elif [[ $obj == arm/* ]]; then
             aarch64-linux-gnu-cpp -I thirdparty/s2n-bignum/include "thirdparty/s2n-bignum/${obj%.*}.S" |
                 aarch64-linux-gnu-as -march=armv8.2-a+sha3 -o "$dir/$obj" || return
         else
@@ -4302,7 +4313,9 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispat
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/TypesExternal MlKem/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
-    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+    # Only x86_64's P-256 generator multiplication needs Linux's object layout.
+    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g; s/ (linuxP256 : LinuxBuild)//g; s/ linuxP256\b//g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # AArch64 derives the assembly contracts from its own theorems and shares
 # the proof of `ct_equal` that applies them.
@@ -4460,10 +4473,10 @@ done
 # ChaCha20, X25519, AEAD, and SHA-512 context proofs are x86_64's with the
 # target renamed. X25519's are over `Rind.Armv7.Curve25519`'s dispatch where
 # x86_64's are over s2n-bignum's: the CPU check that picks the routine is
-# NEON's. armv7's compares live in `low::arm::cpu`. SHA-512's context is over
+# NEON's. SHA-512's context is over
 # `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
 # backend's is.
-for file in QuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise DigestAlgorithm \
+for file in QuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
@@ -4580,6 +4593,7 @@ fi
     for row in \
         "x86/proofs/mldsa_ntt mldsa_complete_qdata completeQdata Int" \
         "common/mlkem_mldsa mldsa_pointwise_consts pointwiseConsts Int" \
+        "common/mlkem_mldsa mldsa_pointwise_acc_consts pointwiseAccConsts Int" \
         "x86/proofs/mldsa_rej_uniform_table mldsa_rej_uniform_table rejUniformTable Nat"; do
         read -r file name lean type <<<"$row"
         echo "/-- \`$name\`, from \`$file.ml\`. -/"

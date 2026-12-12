@@ -690,12 +690,12 @@ theorem mul (h : Runs) (X : C) (e : mid.p256.Point) (n : Nat) (s : mid.p256.Scal
   rw [nist.pow_fromM] at hz
   exact erep_of_affineZ _ q rx ry hz hq
 
-theorem mul_base (h : Runs) (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) :
+theorem mul_base (linuxP256 : LinuxBuild) (h : Runs) (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) :
     G.mul_base s ⦃ e => ERep (n • p256Sha256.generator) e ⦄ := by
   obtain ⟨rfl, hn⟩ := hs
   dsimp only [G]
   unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.mul_base mid.p256.Point.mul_base
-  step with base_multiply_spec h s hn as ⟨q, rx, ry, hz, hq⟩
+  step with base_multiply_spec linuxP256 h s hn as ⟨q, rx, ry, hz, hq⟩
   simp only [p256Pow] at hz
   rw [← fromM_gen, nist.pow_fromM] at hz
   exact erep_of_affineZ _ q rx ry hz hq
@@ -1057,7 +1057,7 @@ theorem elementLen_ok : G.ELEMENT_LEN = ok 33#usize := by
     exact congrArg ok (UScalar.eq_of_val_eq (by simpa using hs))
   | vis _ _ | div => rw [e] at hs; simp at hs
 
-noncomputable def lawful (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) :
+noncomputable def lawful (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) :
     Oprf.Lawful G p256Sha256 where
   Rep := ERep
   ScRep := SRep
@@ -1130,7 +1130,7 @@ noncomputable def lawful (h : Runs) (h64 : System.Platform.numBits = 64) (sha : 
   element_to_bytes := fun P e out he hl => element_to_bytes h P e out he (by simpa using hl)
   public_representative := fun P e enc he _ _ => public_representative P e enc he
   mul := mul h
-  mul_base := mul_base h
+  mul_base := mul_base linuxP256 h
   public_mul_base_add := public_mul_base_add h
   public_mul_sum := public_mul_sum h
 
@@ -1147,7 +1147,7 @@ def BlindHolds (blind : high.oprf.Blind) (input : List U8) (b : Nat) : Prop :=
     input.length ≤ 65534
 
 /-- `ServerKey::derive`: `DeriveKeyPair(seed, info)`'s private key. -/
-theorem server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem server_derive (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (suite : high.oprf.Suite)
     (hs : suite.id = .P256Sha256) (seed info : Slice U8) (hseed : seed.length ≤ 2 ^ 19) :
     high.oprf.ServerKey.derive suite seed info ⦃ r =>
@@ -1159,7 +1159,7 @@ theorem server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha
   unfold high.oprf.ServerKey.derive
   step with new_secret_spec h
   simp only [hs]
-  step with Oprf.derive_scalar_spec (lawful h h64 sha) .Oprf seed info hseed as ⟨r, hr⟩
+  step with Oprf.derive_scalar_spec (lawful linuxP256 h h64 sha) .Oprf seed info hseed as ⟨r, hr⟩
   by_cases hi : info.length ≤ 65534
   · simp only [hi, ↓reduceIte] at hr ⊢
     revert hr
@@ -1180,7 +1180,7 @@ theorem server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- `ServerKey::blind_evaluate`: `BlindEvaluate(skS, blindedElement)`. -/
-theorem server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem server_blind_evaluate (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (key : high.oprf.ServerKey) (n : Nat)
     (hk : KeyHolds key n) (blinded : Slice U8) :
     high.oprf.ServerKey.blind_evaluate key blinded ⦃ r =>
@@ -1192,7 +1192,7 @@ theorem server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (s
   obtain ⟨k, rfl, hk⟩ := hk
   unfold high.oprf.ServerKey.blind_evaluate
   step with new_secret_spec h
-  apply WP.spec_mono (Oprf.evaluate_element_spec (lawful h h64 sha) k n hk blinded)
+  apply WP.spec_mono (Oprf.evaluate_element_spec (lawful linuxP256 h h64 sha) k n hk blinded)
   intro r
   show (if blinded.length = 33 then _ else _) → _
   split
@@ -1200,7 +1200,7 @@ theorem server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (s
   · exact id
 
 /-- `ServerKey::evaluate`: `Evaluate(skS, input)`. -/
-theorem server_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem server_evaluate (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (key : high.oprf.ServerKey) (n : Nat)
     (hk : KeyHolds key n) (input : Slice U8) :
     high.oprf.ServerKey.evaluate key input ⦃ r =>
@@ -1212,14 +1212,14 @@ theorem server_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : S
   obtain ⟨k, rfl, hk⟩ := hk
   unfold high.oprf.ServerKey.evaluate high.oprf.Key.evaluate
   step with new_secret_spec h
-  apply WP.spec_mono (Oprf.evaluate_spec (lawful h h64 sha) .Oprf k.k n hk input)
+  apply WP.spec_mono (Oprf.evaluate_spec (lawful linuxP256 h h64 sha) .Oprf k.k n hk input)
   intro r
   split
   · cases p256Sha256.evaluate (Oprf.modeByte .Oprf) n input.val <;> exact id
   · exact id
 
 /-- `Blind::finalize`: `Finalize(input, blind, evaluatedElement)`. -/
-theorem blind_finalize (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem blind_finalize (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (blind : high.oprf.Blind) (input : List U8) (b : Nat)
     (hb : BlindHolds blind input b) (evaluated : Slice U8) :
     high.oprf.Blind.finalize blind evaluated ⦃ r =>
@@ -1231,7 +1231,7 @@ theorem blind_finalize (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sh
   obtain ⟨cs, rfl, hsr, hb0, ha, hin⟩ := hb
   unfold high.oprf.Blind.finalize
   step with new_secret_spec h
-  apply WP.spec_mono (Oprf.finalize_encoded_spec (lawful h h64 sha) cs input b hsr hb0 ha hin evaluated)
+  apply WP.spec_mono (Oprf.finalize_encoded_spec (lawful linuxP256 h h64 sha) cs input b hsr hb0 ha hin evaluated)
   intro r
   show (if evaluated.length = 33 then _ else _) → _
   split
@@ -1339,7 +1339,7 @@ theorem scalar_random (h : Runs) (hfill : ∀ s : Slice U8, ∃ r, getrandom.fil
 
 /-- `Blind::new`: `Blind(input)` with the scalar the system source draws, as
 `Oprf.Sampled` says. -/
-theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem blind_new (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (suite : high.oprf.Suite) (hs : suite.id = .P256Sha256) (input : Slice U8)
     (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     high.oprf.Blind.new suite input ⦃ res =>
@@ -1359,7 +1359,7 @@ theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256B
   · refine Oprf.Sampled.ok_spec hres1 fun b hb hsc => ?_
     have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    step with Oprf.blind_spec (lawful h h64 sha) .Oprf input sc _ hsc as ⟨r1, hr1⟩
+    step with Oprf.blind_spec (lawful linuxP256 h h64 sha) .Oprf input sc _ hsc as ⟨r1, hr1⟩
     by_cases hi : input.length ≤ 65534
     · simp only [hi, ↓reduceIte] at hr1 ⊢
       revert hr1
@@ -1412,14 +1412,14 @@ def VBlindHolds (blind : high.oprf.voprf.Blind) (input : List U8) (b : Nat) (C :
     Sha256Ctx (framed input) vs.state.hash ∧ input.length ≤ 65534 ∧ ERep C vs.blinded ∧
     Oprf.Holds vs.encoded (p256Sha256.serialize C) ∧ ¬C = 0
 
-theorem server_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem server_key_new (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (k : high.oprf.Key high.oprf.P256 mid.sha2.Sha256Context mid.p256.Scalar mid.p256.Point) (n : Nat) (hk : SRep n k.k) (hn : n ≠ 0) :
     high.oprf.voprf.ServerKey.new G
       high.oprf.KeyInner.Insts.CoreConvertFromKeyP256Sha256ContextScalarPoint
       high.oprf.voprf.PublicInner.Insts.CoreConvertFromPublicP256Sha256ContextScalarPoint k ⦃ r =>
       ∃ key, r = .Ok key ∧ VKeyHolds key n ⦄ := by
   unfold high.oprf.voprf.ServerKey.new
-  step with Oprf.public_of_spec (lawful h h64 sha) k.k n hk hn as ⟨r, pub, hr, hpe, hpb⟩
+  step with Oprf.public_of_spec (lawful linuxP256 h h64 sha) k.k n hk hn as ⟨r, pub, hr, hpe, hpb⟩
   subst hr
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
     high.oprf.voprf.PublicInner.Insts.CoreConvertFromPublicP256Sha256ContextScalarPoint.from,
@@ -1428,7 +1428,7 @@ theorem server_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sh
 
 /-- VOPRF `ServerKey::derive`: `DeriveKeyPair(seed, info)` in the VOPRF
 mode. -/
-theorem voprf_server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem voprf_server_derive (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (suite : high.oprf.Suite)
     (hs : suite.id = .P256Sha256) (seed info : Slice U8) (hseed : seed.length ≤ 2 ^ 19) :
     high.oprf.voprf.ServerKey.derive suite seed info ⦃ r =>
@@ -1440,7 +1440,7 @@ theorem voprf_server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha
   unfold high.oprf.voprf.ServerKey.derive
   step with new_secret_spec h
   simp only [hs]
-  step with Oprf.derive_scalar_spec (lawful h h64 sha) .Voprf seed info hseed as ⟨r, hr⟩
+  step with Oprf.derive_scalar_spec (lawful linuxP256 h h64 sha) .Voprf seed info hseed as ⟨r, hr⟩
   by_cases hi : info.length ≤ 65534
   · simp only [hi, ↓reduceIte] at hr ⊢
     revert hr
@@ -1451,7 +1451,7 @@ theorem voprf_server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
     · rintro ⟨sc, rfl, hk⟩
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      exact server_key_new h h64 sha { k := sc } n hk (deriveKeyPair_ne_zero hd)
+      exact server_key_new linuxP256 h h64 sha { k := sc } n hk (deriveKeyPair_ne_zero hd)
   · simp only [hi, ↓reduceIte] at hr ⊢
     subst hr
     simp [core.result.Result.Insts.CoreOpsTry.branch,
@@ -1460,7 +1460,7 @@ theorem voprf_server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha
 /-- VOPRF `ServerKey::blind_evaluate`: `BlindEvaluate` over the batch of
 encoded blinded elements, with the nonce the system source draws, as
 `Oprf.Sampled` says. -/
-theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem voprf_server_blind_evaluate (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (key : high.oprf.voprf.ServerKey) (n : Nat) (hk : VKeyHolds key n) (blinded : Slice U8)
     (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     high.oprf.voprf.ServerKey.blind_evaluate key blinded ⦃ res =>
@@ -1483,10 +1483,10 @@ theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 
   · refine Oprf.Sampled.ok_spec hres1 fun b hb hsc => ?_
     have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    apply WP.spec_mono (Oprf.blind_evaluate_with_spec (lawful h h64 sha) k n hk pub
+    apply WP.spec_mono (Oprf.blind_evaluate_with_spec (lawful linuxP256 h h64 sha) k n hk pub
       (n • p256Sha256.generator) hpb blinded sc _ hsc)
     intro res hres
-    rw [show (lawful h h64 sha).elementLen.val = 33 by with_unfolding_all rfl] at hres
+    rw [show (lawful linuxP256 h h64 sha).elementLen.val = 33 by with_unfolding_all rfl] at hres
     exact hres
   · rw [Oprf.Sampled.err_eq hres1]
     simp only [core.result.Result.Insts.CoreOpsTry.branch,
@@ -1495,7 +1495,7 @@ theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 
     exact Or.inl rfl
 
 /-- VOPRF `ServerKey::evaluate`: `Evaluate(skS, input)` in the VOPRF mode. -/
-theorem voprf_server_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem voprf_server_evaluate (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (key : high.oprf.voprf.ServerKey) (n : Nat)
     (hk : VKeyHolds key n) (input : Slice U8) :
     high.oprf.voprf.ServerKey.evaluate key input ⦃ r =>
@@ -1507,14 +1507,14 @@ theorem voprf_server_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (s
   obtain ⟨k, pub, rfl, hk, -, -, -⟩ := hk
   unfold high.oprf.voprf.ServerKey.evaluate
   step with new_secret_spec h
-  apply WP.spec_mono (Oprf.evaluate_spec (lawful h h64 sha) .Voprf k.k n hk input)
+  apply WP.spec_mono (Oprf.evaluate_spec (lawful linuxP256 h h64 sha) .Voprf k.k n hk input)
   intro r
   split
   · cases p256Sha256.evaluate (Oprf.modeByte .Voprf) n input.val <;> exact id
   · exact id
 
 /-- VOPRF `PublicKey::new`: `DeserializeElement`. -/
-theorem public_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem public_key_new (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (suite : high.oprf.Suite)
     (hs : suite.id = .P256Sha256) (bytes : Slice U8) :
     high.oprf.voprf.PublicKey.new suite bytes ⦃ r =>
@@ -1526,7 +1526,7 @@ theorem public_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sh
   unfold high.oprf.voprf.PublicKey.new
   step with new_public_spec h
   simp only [hs]
-  step with Oprf.decode_spec (lawful h h64 sha) bytes as ⟨r1, hr1⟩
+  step with Oprf.decode_spec (lawful linuxP256 h h64 sha) bytes as ⟨r1, hr1⟩
   change (if bytes.length = 33 then _ else _) at hr1
   by_cases hl : bytes.length = 33
   · simp only [hl, ↓reduceIte] at hr1 ⊢
@@ -1537,7 +1537,7 @@ theorem public_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sh
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
     · rintro ⟨e, rfl, he⟩
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      step with Oprf.encode_spec (lawful h h64 sha) B e he as ⟨b, hb⟩
+      step with Oprf.encode_spec (lawful linuxP256 h h64 sha) B e he as ⟨b, hb⟩
       simp only [core.convert.IntoFrom.into,
         high.oprf.voprf.PublicInner.Insts.CoreConvertFromPublicP256Sha256ContextScalarPoint.from,
         bind_ok, WP.spec_ok]
@@ -1549,7 +1549,7 @@ theorem public_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sh
 
 /-- VOPRF `Blind::new`: `Blind(input)` in the VOPRF mode, with the scalar the
 system source draws, as `Oprf.Sampled` says. -/
-theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem voprf_blind_new (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (suite : high.oprf.Suite) (hs : suite.id = .P256Sha256) (input : Slice U8)
     (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     high.oprf.voprf.Blind.new suite input ⦃ res =>
@@ -1569,7 +1569,7 @@ theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : S
   · refine Oprf.Sampled.ok_spec hres1 fun b hb hsc => ?_
     have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    step with Oprf.verifiable_state_new_spec (lawful h h64 sha) input sc _ hsc hz0 as ⟨r1, hr1⟩
+    step with Oprf.verifiable_state_new_spec (lawful linuxP256 h h64 sha) input sc _ hsc hz0 as ⟨r1, hr1⟩
     by_cases hi : input.length ≤ 65534
     · simp only [hi, ↓reduceIte] at hr1 ⊢
       revert hr1
@@ -1593,7 +1593,7 @@ theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : S
       bind_ok, bind_tc_ok, WP.spec_ok]
     exact Or.inl rfl
 
-theorem pick_states (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem pick_states (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     {bls : List high.oprf.voprf.Blind}
     {reqs : List ((List U8 × Nat) × p256Curve.Point)}
     (hb : List.Forall₂ (fun bl (x : (List U8 × Nat) × p256Curve.Point) =>
@@ -1602,7 +1602,7 @@ theorem pick_states (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha25
         (high.oprf.voprf.BlindInner.Insts.RindHighOprfPickVerifiableStateP256Sha256ContextScalarPoint).pick
           bl = ok (some st)) bls states ∧
       List.Forall₂ (fun st (x : (List U8 × Nat) × p256Curve.Point) =>
-        Oprf.VHolds (lawful h h64 sha) st x.1.1 x.1.2 x.2) states reqs := by
+        Oprf.VHolds (lawful linuxP256 h h64 sha) st x.1.1 x.1.2 x.2) states reqs := by
   induction hb with
   | nil => exact ⟨[], .nil, .nil⟩
   | cons hx _ ih =>
@@ -1612,7 +1612,7 @@ theorem pick_states (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha25
 
 /-- VOPRF `Blind::finalize_batch`: `Finalize` over the batch of the client's
 requests, each its input and blind with the blinded element it sent. -/
-theorem voprf_blind_finalize_batch (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem voprf_blind_finalize_batch (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (blinds : alloc.vec.Vec high.oprf.voprf.Blind)
     (reqs : List ((List U8 × Nat) × p256Curve.Point))
     (hb : List.Forall₂ (fun bl (x : (List U8 × Nat) × p256Curve.Point) =>
@@ -1630,21 +1630,21 @@ theorem voprf_blind_finalize_batch (h : Runs) (h64 : System.Platform.numBits = 6
       | some outs => ∃ v, r = .Ok v ∧ List.Forall₂ Oprf.Holds v.val outs
       | none => ∃ e, r = .Err e ⦄ := by
   obtain ⟨pub, rfl, hpe, hpb, hB0⟩ := hpk
-  obtain ⟨states, hpick, hst⟩ := pick_states h h64 sha hb
+  obtain ⟨states, hpick, hst⟩ := pick_states linuxP256 h h64 sha hb
   unfold high.oprf.voprf.Blind.finalize_batch
   step with new_secret_spec h
   have hdv : (alloc.vec.Vec.deref blinds).val = blinds.val := by simp [alloc.vec.Vec.deref]
   rw [← hdv] at hpick hcap
-  apply WP.spec_mono (Oprf.finalize_batch_spec (lawful h h64 sha) _ (alloc.vec.Vec.deref blinds) states
+  apply WP.spec_mono (Oprf.finalize_batch_spec (lawful linuxP256 h h64 sha) _ (alloc.vec.Vec.deref blinds) states
     hpick reqs hst hcap pub B hpe hpb hB0 evaluated proof)
   intro r hr
-  rw [show (lawful h h64 sha).elementLen.val = 33 by with_unfolding_all rfl,
-    show (lawful h h64 sha).scalarLen.val = 32 by with_unfolding_all rfl] at hr
+  rw [show (lawful linuxP256 h h64 sha).elementLen.val = 33 by with_unfolding_all rfl,
+    show (lawful linuxP256 h h64 sha).scalarLen.val = 32 by with_unfolding_all rfl] at hr
   exact hr
 
 /-- VOPRF `Blind::finalize`: `Finalize` of one request, its input and blind
 with the blinded element `C` it sent. -/
-theorem voprf_blind_finalize (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+theorem voprf_blind_finalize (linuxP256 : LinuxBuild) (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (blind : high.oprf.voprf.Blind) (input : List U8)
     (b : Nat) (C : p256Curve.Point) (hb : VBlindHolds blind input b C) (pk : high.oprf.voprf.PublicKey)
     (B : p256Curve.Point) (hpk : PubHolds pk B) (evaluated proof : Slice U8) :
@@ -1660,7 +1660,7 @@ theorem voprf_blind_finalize (h : Runs) (h64 : System.Platform.numBits = 64) (sh
   simp only [lift, bind_ok]
   have hv : (alloc.slice.Slice.into_vec (Std.Array.to_slice
       (Array.make 1#usize [blind] : Array high.oprf.voprf.Blind 1#usize))).val = [blind] := rfl
-  step with voprf_blind_finalize_batch h h64 sha _ [((input, b), C)] (by rw [hv]; exact .cons hb .nil)
+  step with voprf_blind_finalize_batch linuxP256 h h64 sha _ [((input, b), C)] (by rw [hv]; exact .cons hb .nil)
     (by rw [hv]; scalar_tac) pk B hpk evaluated proof as ⟨r1, hr1⟩
   have hcond : (if evaluated.length = [((input, b), C)].length * 33 ∧ [((input, b), C)].length ≠ 0 ∧
         [((input, b), C)].length ≤ 65536 ∧ proof.length = 64 then

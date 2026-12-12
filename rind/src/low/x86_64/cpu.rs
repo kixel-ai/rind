@@ -112,7 +112,8 @@ unsafe fn zero_bytes_sse2(ptr: *mut u8, len: usize) {
 #[inline(never)]
 pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
     let (len, a, b) = (a.len().min(b.len()), a.as_ptr(), b.as_ptr());
-    let acc: u32;
+    // The HOL precondition fixes all 64 bits, including on the empty path.
+    let acc: u64;
     // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
     // Its registers are fixed, and it is never inlined, so its proof in
     // `proofs/hol-light/x86_64/ct_compare_bytes.ml` is of one copy.
@@ -132,7 +133,7 @@ pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
             inout("rdi") a => _,
             inout("rsi") b => _,
             inout("rdx") len => _,
-            inout("eax") 0u32 => acc,
+            inout("rax") 0u64 => acc,
             out("ecx") _,
             out("r8d") _,
             options(nostack, readonly),

@@ -415,9 +415,9 @@ theorem point_mul (h : Runs) (X : C) (e : mid.p256.Point) (n : Nat) (s : mid.p25
   unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.mul at h'
   exact h'
 
-theorem point_mul_base (h : Runs) (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) :
+theorem point_mul_base (linuxP256 : LinuxBuild) (h : Runs) (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) :
     mid.p256.Point.mul_base s ⦃ e => ERep (n • gen) e ⦄ := by
-  have h' := OprfP256.mul_base h n s hs
+  have h' := OprfP256.mul_base linuxP256 h n s hs
   dsimp only [G] at h'
   unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.mul_base at h'
   exact h'
@@ -578,7 +578,7 @@ def KeyPairOf (kp : high.vrf.KeyPair) (x : Nat) : Prop :=
 
 /-- Loading a 32-byte private key takes its big-endian scalar, refused
 unless it is from 1 to n - 1, and derives the public key. -/
-theorem load_spec (h : Runs) (alg : high.vrf.Algorithm) (halg : alg.id = .P256Sha256Tai)
+theorem load_spec (linuxP256 : LinuxBuild) (h : Runs) (alg : high.vrf.Algorithm) (halg : alg.id = .P256Sha256Tai)
     (bytes : Std.Array U8 32#usize) :
     high.vrf.KeyPair.load alg bytes ⦃ r =>
       if 0 < beNat bytes.val ∧ beNat bytes.val < n256 then ∃ kp, r = .Ok kp ∧ KeyPairOf kp (beNat bytes.val)
@@ -593,7 +593,7 @@ theorem load_spec (h : Runs) (alg : high.vrf.Algorithm) (halg : alg.id = .P256Sh
   split_ifs at hr ⊢ with hin
   · obtain ⟨sc, rfl, hsc⟩ := hr
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    step with point_mul_base h _ sc ⟨hsc, hin.2⟩ as ⟨p, hp⟩
+    step with point_mul_base linuxP256 h _ sc ⟨hsc, hin.2⟩ as ⟨p, hp⟩
     simp only [low.ct.into_public, bind_ok]
     step with to_compressed h _ p hp as ⟨a, ha⟩
     exact ⟨_, rfl, sc, a, p, rfl, ⟨hsc, hin.2⟩, hin.1, ha, hp⟩
@@ -602,7 +602,7 @@ theorem load_spec (h : Runs) (alg : high.vrf.Algorithm) (halg : alg.id = .P256Sh
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- Loading the private key `seed` takes 32 bytes of a scalar from 1 to n - 1. -/
-theorem from_seed_spec (h : Runs) (alg : high.vrf.Algorithm) (halg : alg.id = .P256Sha256Tai)
+theorem from_seed_spec (linuxP256 : LinuxBuild) (h : Runs) (alg : high.vrf.Algorithm) (halg : alg.id = .P256Sha256Tai)
     (seed : Slice U8) :
     high.vrf.KeyPair.from_seed alg seed ⦃ r =>
       if seed.length = 32 ∧ 0 < beNat seed.val ∧ beNat seed.val < n256 then
@@ -615,7 +615,7 @@ theorem from_seed_spec (h : Runs) (alg : high.vrf.Algorithm) (halg : alg.id = .P
   · obtain ⟨a, rfl, ha⟩ := hr
     simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       low.ct.into_secret]
-    apply WP.spec_mono (load_spec h alg halg a)
+    apply WP.spec_mono (load_spec linuxP256 h alg halg a)
     intro r hr
     rw [ha] at hr
     simpa [hl] using hr
@@ -754,7 +754,7 @@ theorem challenge_lt (c : List U8) (hc : c.length = 16) : beNat c < n256 := by
 /-- `prove` under the key pair of `x` returns RFC 9381's proof of `alpha` and
 its output, or `Fault` if try-and-increment finds no point, if it returns:
 RFC 6979's retry has no bound. -/
-theorem prove_spec (h : Runs) (sha : Sha256Blocks) (kp : high.vrf.KeyPair) (x : Nat) (hk : KeyPairOf kp x)
+theorem prove_spec (linuxP256 : LinuxBuild) (h : Runs) (sha : Sha256Blocks) (kp : high.vrf.KeyPair) (x : Nat) (hk : KeyPairOf kp x)
     (alpha : Slice U8) (hl : alpha.length < 2 ^ 60) :
     high.vrf.KeyPair.prove kp alpha ⦃ r =>
       match vrfProve x alpha.val with
@@ -789,7 +789,7 @@ theorem prove_spec (h : Runs) (sha : Sha256Blocks) (kp : high.vrf.KeyPair) (x : 
     step with nonce_spec sha x sx hsx s (by simp only [Slice.length, hsv, serialize_len]; omega)
       as ⟨k, n, hn, hkn⟩
     rw [hsv] at hn
-    step with point_mul_base h n k hkn as ⟨p2, hp2⟩
+    step with point_mul_base linuxP256 h n k hkn as ⟨p2, hp2⟩
     step with to_compressed h _ p2 hp2 as ⟨u, hu⟩
     have hu' : u.val = p256Sha256.serialize (n • gen) := hu
     step with point_mul h H hq n k he hH0 hkn as ⟨p3, hp3⟩
