@@ -369,13 +369,6 @@ paths = [
 ]
 run = "sh/dispatch.sh task vartime"
 
-# rind-dart's Dart package, whose build hook compiles the crate into a target
-# directory of its own.
-[tests.dart]
-tier = "nightly"
-paths = ["rind-dart/"]
-run = "sh/dispatch.sh task dart"
-
 # pyrind's Python tests and type stubs, against its built wheel, and
 # pyrind-cryptography's, with pyjwt's and joserfc's suites. rind's own changes
 # reach them in the nightly wheels workflow instead.

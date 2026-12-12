@@ -62,7 +62,7 @@ passing task's result on this host, keyed on what it reads, so a rerun on
 unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
 the cross, MSRV, wasm, no-std, adapter-API, constant-time, structure, Python,
-Dart, OpenSSL, patch, and `admin/build-cost` fixture tasks among them. The
+OpenSSL, patch, and `admin/build-cost` fixture tasks among them. The
 full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
 scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
@@ -220,7 +220,7 @@ If a crate published but its attestation failed transiently (an index timeout, a
 If the error says the crates.io checksum differs from the publisher's archive, crates.io holds bytes the release did not package: investigate before attesting anything.
 
 A release PR merges only after `just release-check` passes at its head, so nothing publishes that the full suite has not passed.
-It dispatches every scheduled workflow but `bench`, `dart-libraries`, and `Scorecard` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
+It dispatches every scheduled workflow but `bench` and `Scorecard` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
 An agent merging a release PR, as `/quest-merge` does, runs it first.
 It records the result as the `release-check` status on the head the runs tested, so a release-plz update to the PR needs a new run.
 A release PR that raises rind's minor version also waits for a refresh of the benchmark report (maintainer, 2026-11-09), planned as a quest from `quest/m5/bench-report-refresh.md`'s last version in git history and run as [Updating this report](BENCHMARKS.md#updating-this-report) describes, so the report measures what ships.
@@ -235,8 +235,8 @@ release-plz cannot cap a bump: a breaking change it finds in an adapter, by carg
 A change that restores upstream's API fixes a bug: set its patch version by hand, and the maintainer yanks the divergent releases if needed. Hold or revert any other breaking change.
 A version set by hand ahead of the published one is kept as is, and the next release PR publishes it.
 
-A `Cargo.lock` update that changes the production dependencies of `rind-python`,
-`rind-openssl`, or `rind-dart` needs a stable version in the affected
+A `Cargo.lock` update that changes the production dependencies of `rind-python`
+or `rind-openssl` needs a stable version in the affected
 `Cargo.toml` ahead of its latest release. Keep an already pending version, and
 use the planned version from an open release PR when it proposes a larger bump.
 For a dependency fix alone with no release planned, set the next patch version.
@@ -254,12 +254,6 @@ each crate's last release tag. If the batch has a breaking change and a
 pending version is too low, set the required version on `main` under the
 crate's version policy. For a pending pre-1.0 pyrind patch that would carry
 a breaking change, raise the minor version. Check the regenerated release PR.
-
-For Dart, keep `rind-dart/pubspec.yaml` at the same version and record the
-change in `rind-dart/CHANGELOG.md`. The maintainer pushes the
-`rind-dart-v<version>` tag on the commit that will ship after the merge queue
-drains and the matching `rind` version is available on crates.io. This lets
-queued fixes sharing the pending version land before it is tagged.
 
 The release job publishes through crates.io trusted publishing, so no registry token is stored: crates.io issues a short-lived token only to `release.yml` running in the `publish` environment, which only `main` can deploy to.
 Trusted publishing cannot create a crate, so the maintainer publishes a new crate's first version by hand from `main` before the release PR that would publish it merges.

@@ -64,9 +64,8 @@ jobs:
       # managed target, outside the checkout, survives the checkout's clean.
       # The host's runner slot (dotfiles' ci-slot/) supplies the store, the
       # managed target root, their bounds, and job-boundary collection, in
-      # both the environment and mbx's global config: Dart's build hooks drop
-      # MBX_* variables, so the Cargo that rind-dart's hook runs reads only
-      # that config. With no `version`, the action runs the mbx the slot puts
+      # both the environment and mbx's global config.
+      # With no `version`, the action runs the mbx the slot puts
       # on PATH (dotfiles' nix/mbx.nix, which dotfiles' `bin/repo-settings
       # check` keeps workflows from pinning), so a bump there needs no PR here.
       # 1.31.0 is the floor: older versions mishandle build-script outputs and
