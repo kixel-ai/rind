@@ -57,7 +57,7 @@ Measured job times: median and maximum minutes over successful scheduled runs on
 | `tsan` (sanitizers) | ubuntu-latest | 6 / 7 | no | `public` |
 | `openmls` (build) | ubuntu-latest | 6 / 7 | no | interop, signal |
 | `python` wheels and sdist | various | 2 to 6 / 10 | armv7 wheel's tests under qemu-user | `public`; the armv7 wheel's test on `public-aarch32` |
-| `quality lints`, `regenerate`, `openssl-libraries` | various | 2 to 5 / 6 | no | `public` |
+| `quality lints`, `regenerate` | various | 2 to 5 / 6 | no | `public` |
 | `prove` keyed checks | ubuntu-24.04 | `hol-light-aarch64` 80 / 109, `hol-light-x86_64` 60 / 110, `lean` 39 / 63, `cosim` 38 / 43, `hol-light-armv7` 20 / 33 | `cosim` runs s2n-bignum's simulator | Quest's task cache, so a candidate reruns only a check whose inputs changed since a batch passed it |
 | `coverage`, `spec-tests`, `vg`, `neon` | ubuntu-24.04, -arm | `measure (native)` 136 / 153, `spec-tests` rows 27 to 34 | no | signal |
 

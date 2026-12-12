@@ -34,8 +34,7 @@ jobs:
       # allocator. No C dependency is instrumented, since aws-lc-sys only is
       # when asked, so no second runtime is linked. `-rdynamic` exports the
       # runtime, which is linked statically into each test, to the libraries
-      # it loads, as OpenSSL does rind-openssl's provider; clang exports it
-      # the same way. `rind_cpu_disable` lets the release build honour the
+      # it loads; clang exports it the same way. `rind_cpu_disable` lets the release build honour the
       # denied tiers.
       RUSTFLAGS: "-Zsanitizer=address -Clink-arg=-rdynamic --cfg rind_cpu_disable"
       # Leaks are not checked: tests leak on purpose, and a forked child

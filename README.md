@@ -168,7 +168,6 @@ Each crate's README shows its setup.
 | [rind-rand-core][] | rind's random source as a [rand_core](https://github.com/rust-random/rand) RNG |
 | [rind-digest][], [rind-aead][], [rind-signature][] | [RustCrypto](https://github.com/RustCrypto)'s `digest`, `aead`, and `signature` traits |
 | [rind-kem][] | RustCrypto's `kem` traits for ML-KEM |
-| [rind-openssl][] | an OpenSSL 3 provider for X25519, Ed25519, ML-KEM, and ML-DSA, and optionally ECDSA and ECDH (built from source) |
 | [rind-dart][], [rind_cryptography][] | Dart and Flutter, with rind's API or the `cryptography` package's |
 | [rind-python][], [pyrind-cryptography][] | Python, with rind's API or pyca/cryptography's `hazmat` API |
 
@@ -302,7 +301,6 @@ from other projects keeps its source's license, which [LICENSE] lists.
 [rind-str0m]: https://github.com/kixel-ai/rind/tree/main/rind-str0m
 [rind-openmls]: https://github.com/kixel-ai/rind/tree/main/rind-openmls
 [rind-jsonwebtoken]: https://github.com/kixel-ai/rind/tree/main/rind-jsonwebtoken
-[rind-openssl]: https://github.com/kixel-ai/rind/tree/main/rind-openssl
 [rind-object-store]: https://github.com/kixel-ai/rind/tree/main/rind-object-store
 [rind-rcgen]: https://github.com/kixel-ai/rind/tree/main/rind-rcgen
 [rind-rand-core]: https://github.com/kixel-ai/rind/tree/main/rind-rand-core

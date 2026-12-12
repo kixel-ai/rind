@@ -118,7 +118,6 @@ rind-jsonwebtoken = ["curve25519", "hash", "p256", "p384", "p521", "rsa", "sha3"
 rind-kem = ["curve25519", "mlkem", "sha3"]
 rind-object-store = ["hash", "rsa", "sha3"]
 rind-openmls = ["aes", "chacha", "curve25519", "hash", "hpke", "mlkem", "p256", "p384", "p521", "sha3"]
-rind-openssl = ["*"]
 rind-python = ["*"]
 rind-rand-core = []
 rind-rcgen = ["curve25519", "hash", "mldsa", "p256", "p384", "p521", "rsa", "sha3", "slhdsa"]

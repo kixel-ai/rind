@@ -788,7 +788,6 @@ step() {
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
         check:py) run sh/python.sh test ;;
         check:dart) run nix develop .#dart --command sh/dart.sh check ;;
-        check:openssl) run nix develop .#openssl --command sh/openssl.sh ;;
         check:site) run nix develop .#site --command sh/site.sh ;;
         fix:dart) run nix develop .#dart --command sh/dart.sh fix ;;
         check:gh)
