@@ -55,6 +55,7 @@ public import Rind.X86_64.KeyLoad
 public import Rind.X86_64.EcdsaPublicKey
 public import Rind.X86_64.PointSelect
 public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.MlKemCompressCt
 public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
 public import Rind.X86_64.MlKemPortableBytes
@@ -4968,6 +4969,22 @@ change to the trust base.
 /-- info: 'rind.x86_64.vg_ecdh_p256_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_ecdh_p256_ifma_ct] -/
 #guard_msgs in
 #print axioms vg_ecdh_p256_ifma_ct
+
+/-- info: 'rind.x86_64.MlKemCompress.d4_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d4_constant_time
+
+/-- info: 'rind.x86_64.MlKemCompress.d5_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d5_constant_time
+
+/-- info: 'rind.x86_64.MlKemCompress.d10_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d10_constant_time
+
+/-- info: 'rind.x86_64.MlKemCompress.d11_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCompress.d11_constant_time
 
 /-- info: 'rind.x86_64.MlKemCoding.decompress_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

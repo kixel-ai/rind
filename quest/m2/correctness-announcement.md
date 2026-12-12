@@ -34,6 +34,5 @@ Decided 2026-11-12 (maintainer, /quest-plan): ✅ announce the site with a new p
 - [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - completes hot-tier RSA proofs (transitively requiring `rsa-sign`)
 - [x86_64's other RSA Montgomery products are proven](/quest/m1/rsa-x86-mont.md) - completes x86_64 RSA Montgomery products
 - [x86_64's dual RSAZ IFMA exponentiation is proven](/quest/m1/rsa-x86-ifma.md) - completes x86_64 IFMA RSA exponentiation
-- [P-521 ECDH and ECDSA earn their ✓](/quest/m1/p521.md) - completes P-521 on hot tiers
 - [Give alignment-blocked proven naked routines their own Apple Mach-O sections](/quest/m1/apple-naked-sections.md) - lifts `os = "linux"` restrictions on macOS hosts shown in the verified-code map
 - [ReuseCache's ownership invariant takes a value predicate](/quest/m1/reuse-cache-owns-predicate.md) - strengthens the cached key-expansion invariant shared by ML-DSA and RSA
