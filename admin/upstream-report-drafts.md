@@ -29,7 +29,6 @@ Every `UPSTREAM.md` entry, in its order.
 | cpufeatures reports SHA3 from SHA-512 alone | existing report | RustCrypto/utils#1627, fixed on master by #1565, not yet released | - |
 | Memcheck blames a public flag on a secret carry | existing report (armv7); draft ready (x86_64) | armv7: KDE 270709 (UNCONFIRMED since 2011) is the same mechanism; x86_64: master's `stc` builds flags under `CC_OP_COPY`, and `amd64g_calculate_rflags_c` has no COPY spec rule; no report for it; not rerun standalone | 2 |
 | Valgrind cannot unwind std's frame-pointer entries on armv7 | existing report (probably) | KDE 489143 (UNCONFIRMED): Rust armv7 binaries draw `ExtabEntryDecode` error -10 since Rust 1.79 turned on std's frame pointers (rust-lang/rust#122646); `readexidx.c` unchanged through master; now linked; a comment draft is below | 2 |
-| Memcheck flags OpenSSL's name map on aarch64 | not rerun | needs an aarch64 host with nixpkgs' OpenSSL 3.5.9; rind already suppresses it (kixel-ai/rind#842); the cause may be OpenSSL's or memcheck's | 3 |
 | Valgrind on ARM does not fault guard pages | not rerun | needs an ARM host; searches found only unrelated bugs | 3 |
 | BINSEC cannot decode much of what rind runs | feature request, not posted | BINSEC 0.11.3 (2026-08-26) still current and `master` unchanged since; none of its 70 issues covers it; one coverage request covers this entry and the next two; not rerun | - |
 | BINSEC cannot decode instructions admin/ct-binsec stubs | posted (`cnt`) | [binsec/binsec#72](https://github.com/binsec/binsec/issues/72) (2026-12-09): `cnt` lifts to an operator BINSEC's parser rejects; the rest are feature requests, not posted | - |
@@ -45,13 +44,11 @@ Every `UPSTREAM.md` entry, in its order.
 | Mathlib's cache unpacks a copy into each checkout | feature request, not posted | as the entry says | - |
 | cross's i686 Android image cannot run its binaries natively | posted | [cross-rs/cross#1826](https://github.com/cross-rs/cross/issues/1826) (2026-12-09): cross's seccomp profile names no architectures | - |
 | LeakSanitizer deadlocks under Intel SDE | no public tracker | as the entry says | - |
-| Intel SDE aborts Go's acvptool | no public tracker | as the entry says | - |
 | aws-lc cannot deny 32-bit ARM features at run time | feature request, not posted | `main` d313cb9c's `cpu_arm_linux.c` last changed 2026-05-22 and reads no environment variable; #3792 (2026-11-20) fixed the override parsing for x86, aarch64 and ppc64le only; no existing report | - |
 | aws-lc-sys targets the SDK's iOS version | existing report | rust-lang/rust#136113: the cause is cc-rs's default | - |
 | curve25519-dalek cannot compile without SSE | existing report | dalek-cryptography/curve25519-dalek#601, open since 2023-11-15 | - |
 | nixpkgs' Lean cannot read Mathlib's cache | not posted | reproduced 2026-12-02; nixpkgs' policy bans LLM-written issues | - |
 | release-plz does not report the uploaded crate digest | feature request, not posted | as the entry says | - |
-| acvptool sends ML-DSA's externalMu for the external interface | not a bug | NIST's prompt files leave `externalMu` off external groups; only the combined file `admin/sync-acvp` copies adds `false` | - |
 | Dependabot's Cargo lockfile updates skip its cooldown | existing report (half) | dependabot/dependabot-core#16428 (open) covers declared `[workspace.dependencies]` crates only; #16936 (open) reworks Cargo lockfile resolution and may change it | 2 |
 | Some GitHub arm64 runners lack AArch32 | not rerun | no report in actions/runner-images or partner-runner-images; needs drawing such a runner | 3 |
 | Ubuntu's AppArmor denies Intel SDE's sandbox | not a bug | Ubuntu's intended hardening of unprivileged user namespaces | - |

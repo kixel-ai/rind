@@ -12,9 +12,4 @@ Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ split HPKE out of `protocols
 - Prove `SetupBaseS`, `SetupBaseR` (composing the DHKEMs' encap/decap and `DeriveKeyPair`), `Context::seal`/`open` and `Sealing::step` (sequence-number overflow refusal, nonce XOR through `aead::Nonce::from_sequence`), and single-shot `seal`/`open` against RFC 9180 and `draft-ietf-hpke-pq`, including the PQ KEMs and SHAKE256 labeled derivation (`labeled_derive_seed`).
 - Compose with `X25519.lean`, `P256.lean`, `P384.lean`, `Hkdf.lean`, `AesGcmApi.lean`, `ChaCha20Poly1305.lean`, `MlKemApi.lean`, and `XWing.lean` (and `P521.lean` for `DHKEM_P521_HKDF_SHA512`).
 - Add executable Lean HPKE spec tests in `admin/spec-tests` against RFC 9180, Wycheproof HPKE, and `draft-ietf-hpke-pq` Appendix A vectors.
-- The key-schedule theorems are pinned in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean` and documented in `proofs/README.md`; pin and document the rest as they land. `admin/bench-report` has no HPKE rows yet, so `benchmarks/verified.toml` gets HPKE entries once rows are registered and the whole API is proven.
-
-## Related
-
-- [No ML-KEM proof of the verified-garbage glue assumes SampleNTT finishes](/quest/m1/tls-pq-proofs/mlkem-halts-glue.md) - removes the remaining `Halts` assumption from ML-KEM-768 VG fallback paths
-- [X-Wing is proven on x86_64 and aarch64 with SHA3 instructions](/quest/m1/xwing-tiers.md) - completes the x86_64 and aarch64+SHA3 X-Wing `✓` rows that HPKE composes over
+- Pin top-level HPKE theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document all proven suites in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the existing `admin/bench-report` HPKE rows (and any PQ HPKE rows registered).

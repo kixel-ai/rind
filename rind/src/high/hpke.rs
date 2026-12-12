@@ -1082,7 +1082,7 @@ fn schedule(suite: Suite, secret: &SharedSecret, info: &[u8]) -> (Sealing, Expor
     let mut base_nonce = [0u8; NONCE_LEN];
     labels
         .expand(&schedule.secret, b"key", schedule.context(), b"", key)
-        .expect("a key is shorter than one hash output");
+        .expect("an AEAD key fits in one hash output");
     labels
         .expand(
             &schedule.secret,

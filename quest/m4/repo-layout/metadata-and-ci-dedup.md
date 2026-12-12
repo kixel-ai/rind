@@ -13,7 +13,7 @@ Settled 2026-12-11 (maintainer, `/quest-plan`): ✅ run metadata and CI deduplic
 Implementation guidance:
 
 1. **Workspace crate metadata (`[package.metadata.rind]`):**
-   - Extend the existing `package.metadata.rind.upstream` convention with explicit role/capability flags (`role = "core" | "adapter" | "binding" | "fips" | "internal"`, `nostd = true`, `wasm = true`, `prebuilt = true`, `adapter-api = ...`) across workspace manifests.
+   - Extend the existing `package.metadata.rind.upstream` convention with explicit role/capability flags (`role = "core" | "adapter" | "binding" | "internal"`, `nostd = true`, `wasm = true`, `prebuilt = true`, `adapter-api = ...`) across workspace manifests.
    - Add one `cargo metadata` query helper and replace all 13 copy-pasted `-p` crate lists across `sh/armv7.sh`, `sh/qemu.sh`, `sh/portable.sh` (fixing its 14-crate drift that omits `rind-aws-lc-rs` and `rind-str0m`), `admin/coverage`, and `.github/workflows/build.yml`, as well as hardcoded adapter regex lists in `sh/dispatch.sh` (`wasm`, `nostd`, `adapters`), `admin/prebuilt-deps`, and `admin/scan-license`.
    - Sort `Cargo.toml` workspace `members` and add `audit-as-crates-io = false` for `rind-aead`, `rind-digest`, `rind-kem`, and `rind-signature` in `supply-chain/config.toml` to match all other published adapters.
 2. **Centralize shared flags, targets, and CPU tiers:**
