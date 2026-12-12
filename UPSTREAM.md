@@ -183,6 +183,62 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no.
 - **Goes when:** valgrind faults the read on ARM, if the bounds tests are ever wanted under ctgrind.
 
+### nixpkgs' valgrind cannot be cross-built for s390x
+
+- **Breaks:** `pkgsCross.s390x.valgrind` fails to assemble VEX's `guest_s390_helpers.c` (`Unrecognized opcode: ldgr`): the cross compiler's default s390x CPU predates the z196 instructions valgrind's own code uses.
+- **Reproduce:** `nix build nixpkgs#pkgsCross.s390x.valgrind`.
+- **Workaround:** `flake.nix`'s `ctgrind-shell` builds s390x's with `-march=z196`.
+- **Reported:** no (NixOS/nixpkgs).
+- **Goes when:** nixpkgs' valgrind cross-builds for s390x.
+
+### Memcheck blames an s390x condition read on a register's stale bits
+
+- **Breaks:** LLVM reads an s390x compare's result with `ipm`, which keeps the register's other bits, then adds `0xF0000000` and shifts out bit 31. Memcheck's default addition rule spreads any undefined low bit up through the sum, so a stale, never-written register makes the result look undefined, and a branch on it is flagged with no origin, though no secret reaches it. ML-KEM's `sample_poly_cbd2` reported 604 such errors.
+- **Reproduce:** `admin/ctgrind unit --target s390x-unknown-linux-gnu --release -- mlkem` in `nix develop .#ctgrind-s390x`, without `--expensive-definedness-checks=yes`.
+- **Workaround:** `admin/ctgrind` passes `--expensive-definedness-checks=yes`, which models additions exactly, on every target.
+- **Reported:** no.
+- **Goes when:** memcheck's default instrumentation of s390x additions is exact where the addend's low bits are zero.
+
+### Memcheck flags a byte atomic's neighbours on riscv64 and s390x
+
+- **Breaks:** neither riscv64gc nor s390x has byte-wide atomics, so Rust's `AtomicU8` operations load-reserve the surrounding word and compare it under a mask; memcheck flags the loop's branch when the neighbouring bytes are uninitialised padding. s390x's byte compare-and-swap passed in one run, riscv64's failed.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- wait_once` in `nix develop .#ctgrind-riscv64`, with `WaitOnce`'s state back on `AtomicU8`: each `wait_once` test fails in its `compare_exchange_weak`.
+- **Workaround:** `low::generic::reuse_cache::ReuseCache` and `low::generic::wait_once::WaitOnce` keep their state in an `AtomicU32`.
+- **Reported:** no.
+- **Goes when:** memcheck tracks a masked compare's definedness bit by bit on both.
+
+### Memcheck flags `FlatMap`'s size hint on s390x
+
+- **Breaks:** on s390x, `FlatMap`'s size hint branches on an unused inner slot's uninitialised length, so memcheck flags a branch no secret reaches. RSA's `key_generation_known_answer` reported it, flat-mapping its hex input.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- key_generation_known_answer` in `nix develop .#ctgrind-s390x`, with that test's input built by `flat_map` again.
+- **Workaround:** the test collects each line and joins them (`rind/src/high/rsa.rs`).
+- **Reported:** no.
+- **Goes when:** memcheck stops flagging it, checked when a test next wants `flat_map` under ctgrind on s390x.
+
+### Memcheck's origin tracking asserts on ppc32
+
+- **Breaks:** with `--track-origins=yes`, memcheck for 32-bit PowerPC stops with `the 'impossible' happened` in `get_otrack_shadow_offset_wrk` (`off=1936,sz=4`), so `admin/ctgrind`'s rerun of a failed test names no origin there. The first run's report stands.
+- **Reproduce:** a planted secret branch, under `admin/ctgrind unit --target powerpc-unknown-linux-gnu --release` in `nix develop .#ctgrind-powerpc`.
+- **Workaround:** none needed: the rerun only explains a failure the first run already reported.
+- **Reported:** no.
+- **Goes when:** memcheck maps that guest state offset on ppc32.
+
+### Valgrind's ARM port crashes under qemu-arm
+
+- **Breaks:** memcheck for armhf run by qemu-arm on an x86_64 host faults in the program's dynamic loader, writing below its stack pointer, for any armv6 or armv7 program, so ARM cannot be checked under emulation as s390x and riscv64 are.
+- **Reproduce:** memcheck from `pkgsCross.armv7l-hf-multiplatform.valgrind`, run as `flake.nix`'s `ctgrind-shell` runs s390x's, on any armhf C program.
+- **Workaround:** `ctgrind.yml`'s `armv6` and `armv7` jobs run Ubuntu's armhf valgrind natively on the arm64 runner.
+- **Reported:** no.
+- **Goes when:** the pair runs, if an ARM row is ever wanted off an ARM host.
+
+### Valgrind has no LoongArch port
+
+- **Breaks:** valgrind (through 3.27) does not run on loongarch64, so `admin/ctgrind` cannot check the portable backend built for it.
+- **Reproduce:** valgrind 3.27.1's source has no LoongArch guest: `VEX/priv/guest_*_toIR.c` covers x86, amd64, ppc, arm, arm64, s390, mips, nanomips, and riscv64.
+- **Workaround:** none yet: [ct-loongarch64](/quest/m2/confidence/ct-loongarch64.md) plans a trace check under qemu, as `admin/ct-qemu`'s.
+- **Reported:** no.
+- **Goes when:** valgrind merges a LoongArch port; then loongarch64 joins `ctgrind.yml`'s `portable-targets`.
+
 ### BINSEC cannot decode much of what rind runs
 
 - **Breaks:** BINSEC 0.11.3 stops at instructions it cannot decode: on x86_64, AES-NI, VAES, and every EVEX encoding; on aarch64, the crypto extension's AES, PMULL, and SHA instructions, SHA3's, every SVE encoding, such as SVE2's `xar`, and the `msr` that sets DIT; on armv7, the NEON table lookups and the crypto extension. It also cannot decode x86_64's `VSHA512` instructions, which rind does not run.
@@ -430,7 +486,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### fiat-crypto's Rust selects with no value barrier
 
 - **Breaks:** fiat-crypto's printed Rust computes each `cmovznz` mask in the open, and its C printer's `--use-value-barrier` has no Rust counterpart, so LLVM turns the select into a branch on the secret flag where the target has no conditional move: riscv64 without Zicond, s390x before z196, and PowerPC without `isel`. Every NIST curve field operation, and every P-256 and P-384 scalar one, reaches one. Its `subborrowx` borrows are open too, and once a field addition is inlined, as P-256's is into hash-to-curve, LLVM rebuilds its conditional subtraction of the modulus, with the addition's carry out, as a comparison and branches on it on s390x. As rind's own code, its unwrapped `+`, `-`, and `*` would also branch on secret carries in debug builds.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- hash_to_curve` in kixel-ai/rind#859's `nix develop .#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- hash_to_curve` in `nix develop .#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
 - **Workaround:** `admin/import-fiat` vendors fiat-crypto's `fiat-rust/src` into `rind/src/low/generic/fiat/`, with each mask and each `subborrowx` borrow behind `low::ct::opaque`, and the arithmetic wrapping; `admin/import-fiat --check` undoes the edits to upstream's files.
 - **Reported:** no.
 - **Goes when:** fiat-crypto's Rust printer emits a value barrier and wrapping arithmetic, and a release carries them.
@@ -438,7 +494,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### HACL\*'s Poly1305 finish selects with no value barrier
 
 - **Breaks:** libcrux-poly1305's `poly1305_finish` reduces the tag with krmllib's `eq_mask` and `gte_mask`, which LLVM reads as comparisons and turns into branches on the tag on s390x and 32-bit PowerPC.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- poly1305` in kixel-ai/rind#859's `nix develop .#ctgrind-s390x`, with `poly1305_finish` in `low/portable/mac_poly1305.rs` calling libcrux-hacl-rs's `fstar::uint64::eq_mask` and `gte_mask` again.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- poly1305` in `nix develop .#ctgrind-s390x`, with `poly1305_finish` in `low/portable/mac_poly1305.rs` calling libcrux-hacl-rs's `fstar::uint64::eq_mask` and `gte_mask` again.
 - **Workaround:** `poly1305_finish` in `rind/src/low/portable/mac_poly1305.rs`, rind's copy of libcrux-poly1305 0.0.8's, takes its masks from copies of those two helpers at the end of that file, with their values hidden behind `low::ct::opaque`.
 - **Reported:** no.
 - **Goes when:** libcrux-poly1305 or libcrux-hacl-rs hides the masks behind a value barrier, and a release carries it. libcrux-hacl-rs 0.0.7 marks both helpers `#[inline(never)]` for this reason, which rests on LLVM's inlining and interprocedural choices rather than hiding the values.
@@ -446,10 +502,10 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### subtle's comparisons branch on 32-bit PowerPC
 
 - **Breaks:** LLVM compiles subtle 2.6.1's integer `ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier. On 32-bit PowerPC, curve25519-dalek 5.1.0's `LookupTable::select` so branches on the secret window, as PLATFORMS.md details, as do its field-element `ct_eq` in `sqrt_ratio_i`, `Scalar::is_canonical`, and its `Scalar == Scalar`, on each byte compared.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in kixel-ai/rind#859's `nix develop .#ctgrind-powerpc`.
-- **Workaround:** `Scalar::is_zero`, `Scalar::invert`, and `Scalar::from_canonical_bytes` in `rind/src/mid/portable/edwards25519.rs` test for zero and canonicity without dalek's `==` or `is_canonical`; the table lookup and `sqrt_ratio_i` have none, and [PLATFORMS.md](PLATFORMS.md) states that residual.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in `nix develop .#ctgrind-powerpc`, with `admin/ctgrind`'s `powerpc-*` suppressions removed.
+- **Workaround:** `Scalar::is_zero`, `Scalar::invert`, and `Scalar::from_canonical_bytes` in `rind/src/mid/portable/edwards25519.rs` test for zero and canonicity without dalek's `==` or `is_canonical`; the table lookup and `sqrt_ratio_i` have none, and [PLATFORMS.md](PLATFORMS.md) states that residual. `admin/ctgrind` suppresses memcheck's reports with a curve25519-dalek frame on 32-bit PowerPC only (`admin/ctgrind-powerpc.supp`), so `ctgrind.yml`'s `powerpc` rows check rind's own code in the same tests.
 - **Reported:** no.
-- **Goes when:** subtle or curve25519-dalek keeps the comparison branch-free there.
+- **Goes when:** subtle or curve25519-dalek keeps the comparison branch-free there; then `admin/ctgrind-powerpc.supp` goes too.
 
 ### nixpkgs' Lean cannot read Mathlib's cache
 

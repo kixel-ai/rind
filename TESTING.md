@@ -127,11 +127,12 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | armv7 | NEON without the crypto extension | `just armv7`: qemu Cortex-A15 | denied | ctgrind on the arm64 runner, which valgrind hides the crypto extension from |
 | armv7 | no NEON | `just armv7`: denied, natively on an aarch64 host that runs AArch32 code, else on qemu Cortex-A15 | denied | ctgrind: denied (`no-neon`) |
 | portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, in release and debug builds; the schedule skips the 32-bit limbs' debug row, which a dispatch naming it runs |
-| portable | 32-bit x86 (`i686`) | `just qemu i686`: clippy and release vectors and differential tests, natively on an x86_64 host; `build.yml`'s `i686-windows` and `android` jobs | the forced run's, of the same code built for x86_64 | ctgrind's forced run, of the same code built for x86_64, whose test binary also compiles the 32-bit rolled HChaCha20 and checks it in `low::generic::chacha20::rolled_hchacha_matches_rounds` |
-| portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | ctgrind's forced run, of the same code built for x86_64 |
-| portable | riscv64gc Linux, glibc and musl | `just qemu riscv64` and `just qemu riscv64-musl`: as s390x | as above | as s390x |
-| portable | PowerPC Linux: powerpc64le, big-endian powerpc64 and powerpc | `just qemu powerpc64le`, `just qemu powerpc64`, and `just qemu powerpc`: as s390x | as above | as s390x; 32-bit powerpc's rolled HChaCha20 as i686 |
-| portable | ARM before ARMv7 (Raspberry Pi 1 and Zero) | `just qemu armv6` and `just qemu armv6-softfloat`: as s390x, on qemu's ARM1176; `build.yml`'s `android` job: ARMv5TE Android | as above | as i686 |
+| portable | 32-bit x86 (`i686`) | `just qemu i686`: clippy and release vectors and differential tests, natively on an x86_64 host; `build.yml`'s `i686-windows` and `android` jobs | the forced run's, of the same code built for x86_64 | ctgrind's unit suite, natively (`portable-targets`) |
+| portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | ctgrind's unit suite, under the target's own valgrind on qemu (`portable-targets`) |
+| portable | riscv64gc Linux, glibc and musl | `just qemu riscv64` and `just qemu riscv64-musl`: as s390x | as above | as s390x, on glibc |
+| portable | PowerPC Linux: powerpc64le, big-endian powerpc64 and powerpc | `just qemu powerpc64le`, `just qemu powerpc64`, and `just qemu powerpc`: as s390x | as above | 32-bit powerpc as s390x, with curve25519-dalek's reports suppressed (PLATFORMS.md); powerpc64le and powerpc64: ctgrind's forced run, of the same code built for x86_64 |
+| portable | loongarch64 Linux | `just qemu loongarch64`: as s390x | as above | unchecked: valgrind has no LoongArch port ([ct-loongarch64](quest/m2/confidence/ct-loongarch64.md)) |
+| portable | ARM before ARMv7 (Raspberry Pi 1 and Zero) | `just qemu armv6` and `just qemu armv6-softfloat`: as s390x, on qemu's ARM1176; `build.yml`'s `android` job: ARMv5TE Android | as above | ctgrind's unit suite on the hard-float ARMv6 build, natively on the arm64 runner (`armv6`), which the soft-float build matches but for its calling convention; ARMv5TE: ctgrind's forced run, of the same code built for x86_64 |
 | portable | wasm32-wasip2 and wasm32-unknown-unknown | `just wasm`: release vectors, and rind-rustls's and rind-ring's tests, under wasmtime, then the adapters' tests on the browser's target in Node, in the nightly `build.yml`; no differential tests, since aws-lc does not build for wasm, and `just portable` runs the same Rust against it | as above | unchecked: a wasm engine compiles rind again, and its JIT may turn a select into a branch |
 
 ## Vector suites
@@ -400,7 +401,11 @@ names, toggled together as one.
 Miri, on x86_64, `just miri s390x-unknown-linux-gnu` big-endian, and
 `just miri i686-unknown-linux-gnu` on 32-bit x86.
 `nix develop .#ctgrind --command admin/ctgrind` runs the weekly
-constant-time checks under valgrind, `nix develop .#sde --command
+constant-time checks under valgrind, and `nix develop .#ctgrind-<shell>
+--command sh -c 'admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release'`
+those of the portable backend built for `i686`, `s390x`, `riscv64`, or
+`powerpc`, under that target's valgrind on qemu, or natively for `i686`;
+`nix develop .#sde --command
 admin/ct-sde` those of the AVX-512, VAES, and SHA extension code
 valgrind cannot run, under Intel SDE, and `nix develop .#ct-qemu --command
 admin/ct-qemu` those of the armv7 crypto extension code valgrind hides, under
@@ -478,7 +483,9 @@ and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, and the
 ESP32-S3 SHA-256 layout and Poly1305 checks on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
-GitHub delays most. `build`, `sanitizers`, `coverage`, `lints`, `prove`,
+GitHub delays most. `ctgrind` alone has more jobs than that, so some of its
+rows wait for others of its own to finish, and its slowest must end within
+the five hours before `bench` starts. `build`, `sanitizers`, `coverage`, `lints`, `prove`,
 `python` and `regenerate` run daily, and `Check` runs
 `just ci --all` on main's head daily as the backstop for the local `just ci`'s
 and the merge queue's diff-scoped gate, and the one run of the `quest.toml`

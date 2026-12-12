@@ -29,6 +29,13 @@ slow-timeout = { period = "120s", terminate-after = 10 }
 [profile.ctgrind]
 slow-timeout = { period = "300s", terminate-after = 10 }
 
+# valgrind under qemu-user: the `ctgrind-<shell>` dev shells and ctgrind.yml's
+# `portable-targets` job. On 32-bit PowerPC, the slowest, some vector suites
+# (Wycheproof's P-384 and P-521 agreement, CCTV's accumulated ML-KEM) ran past
+# 40 minutes on a loaded host.
+[profile.ctgrind-emulated]
+slow-timeout = { period = "300s", terminate-after = 24 }
+
 # Miri, nextest's profile under `cargo miri nextest` (sh/miri.sh). The slowest
 # measured: the VOPRF round trip on x86_64, 6332 s.
 [profile.default-miri]

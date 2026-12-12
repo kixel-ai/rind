@@ -28,13 +28,15 @@ permissions:
 # side by side instead of cancelling.
 concurrency:
   group: >-
-    ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}',
+    ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}',
     contains(format(' {0} ', inputs.jobs), ' build ') && 'build ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-portable ') && 'x86_64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable ') && 'portable ' || '',
+    contains(format(' {0} ', inputs.jobs), ' portable-targets ') && 'portable-targets ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-sde ') && 'x86_64-sde ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-portable ') && 'aarch64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7 ') && 'armv7 ' || '',
+    contains(format(' {0} ', inputs.jobs), ' armv6 ') && 'armv6 ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7-qemu ') && 'armv7-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' binsec ') && 'binsec ' || '',
@@ -193,6 +195,46 @@ jobs:
         env:
           RUSTFLAGS: --cfg rind_portable --cfg curve25519_dalek_backend="serial" --cfg rind_limb="${{ matrix.limb }}"
 
+  # The portable backend built for each target that runs nothing else and
+  # valgrind runs, since a compiler can turn a mask select into a branch
+  # where the target has no conditional move: i686 natively, and s390x,
+  # riscv64gc, and 32-bit powerpc, the targets `build.yml`'s `qemu` job
+  # tests, under qemu-user, which runs the target's own valgrind (see
+  # `flake.nix`'s `ctgrind-shell`). Only the unit suite marks secrets in
+  # rind's code; the forced `portable` rows run the adapters'. Release builds
+  # only: what a debug build adds is overflow checks, which branch on any
+  # target, so the forced debug rows find them. Under qemu each test process
+  # starts valgrind in about half a minute, and the vector suites take up to
+  # an hour, so each target's suite runs as four jobs, each a share of its
+  # tests (nextest's `count` partition).
+  portable-targets:
+    name: portable-targets (${{ matrix.shell }}, ${{ matrix.part }}/4)
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-targets')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [i686, s390x, riscv64, powerpc]
+        part: [1, 2, 3, 4]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['portable-targets'] || fromJSON('[]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      # The shell names its target in `RIND_QEMU_TARGET`.
+      - name: ctgrind tests
+        run: |
+          nix develop ".#ctgrind-$SHELL_NAME" --command sh -c \
+            "admin/ctgrind unit --target \"\$RIND_QEMU_TARGET\" --release --partition count:$PART/4"
+        env:
+          SHELL_NAME: ${{ matrix.shell }}
+          PART: ${{ matrix.part }}
+
   # Valgrind runs no AVX-512, VAES, VPCLMULQDQ, or SHA instruction, so
   # `admin/ct-sde` compares Intel SDE traces of those paths for two secrets
   # instead. One job per test, since RSA-4096's traces alone take about an
@@ -323,6 +365,53 @@ jobs:
           CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
           RIND_TEST_ARM_NEON: ${{ matrix.suite == 'no-neon' && '0' || '1' }}
           RIND_TEST_ARM_CRYPTO_EXT: 0
+
+  # ARM before ARMv7 runs the portable backend. Valgrind's ARM port runs the
+  # ARMv7 superset of what this build uses, natively on the arm64 runner as
+  # `armv7` does: under qemu-arm on an x86_64 host it crashes in the dynamic
+  # loader. The ARMv6 soft-float target compiles the same integer code, since
+  # rind uses no floating point (`admin/ct-vartime`), and only the calling
+  # convention differs, which valgrind's armhf build cannot load.
+  armv6:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv6')) }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    steps:
+      - name: Check the CPU runs AArch32
+        run: |
+          if ! setarch linux32 true; then
+            echo "::error::this runner's CPU ($(lscpu | sed -n 's/^Model name: *//p' | head -n1)) lacks AArch32, so armhf valgrind cannot run: re-run the job. See UPSTREAM.md, \"Some GitHub arm64 runners lack AArch32\"."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          targets: arm-unknown-linux-gnueabihf
+
+      - name: Install armhf toolchain and valgrind
+        run: |
+          sudo dpkg --add-architecture armhf
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6:armhf valgrind:armhf
+
+      # The dev shell's version, as a checksum-verified prebuilt.
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-nextest@0.9.149
+
+      - name: ctgrind tests
+        run: admin/ctgrind unit --target arm-unknown-linux-gnueabihf --release
+        env:
+          CARGO_TARGET_ARM_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          CC_arm_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
+          CXX_arm_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
 
   # Valgrind hides armv7's crypto extension, so `admin/ct-qemu` compares
   # qemu-arm traces of its AES, GHASH, SHA-1, and SHA-256 for two secrets

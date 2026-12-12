@@ -8,6 +8,14 @@ set -e
 #
 # Set `RUSTFLAGS='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'`
 # on x86_64 to check the portable backend, as `just portable` tests it.
+# Check it as each target that runs only it builds it with `unit --target
+# "$RIND_QEMU_TARGET"` in `nix develop .#ctgrind-<shell>`, whose `valgrind`
+# is that target's, under qemu-user where the host cannot run it.
+#
+# `--expensive-definedness-checks=yes` models additions exactly, without
+# which memcheck flags how LLVM reads an s390x compare's result.
+# See UPSTREAM.md, "Memcheck blames an s390x condition read on a register's
+# stale bits".
 #
 # Pass `--target armv7-unknown-linux-gnueabihf` on a host that executes
 # 32-bit ARM natively, such as an arm64 one, with an armhf valgrind.
@@ -45,7 +53,7 @@ set -e
 # See UPSTREAM.md, "Valgrind cannot unwind std's frame-pointer entries on
 # armv7".
 self="$(cd "$(dirname "$0")" && pwd)/ctgrind"
-valgrind="valgrind --error-exitcode=99 --unw-stack-scan-thresh=3 --suppressions=$(dirname "$self")/ctgrind.supp"
+valgrind="valgrind --error-exitcode=99 --expensive-definedness-checks=yes --unw-stack-scan-thresh=3 --suppressions=$(dirname "$self")/ctgrind.supp"
 
 # nextest runs each test in its own process, through this script, so the
 # tests spread over every core while valgrind runs each process's threads on
@@ -78,8 +86,19 @@ esac
 export VALGRIND_BUG_494162=1
 export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
 
-# valgrind's hang bound (.config/nextest.toml).
-export NEXTEST_PROFILE=ctgrind
+# Valgrind asks each debuginfod server in `DEBUGINFOD_URLS`, which Fedora
+# sets, for every object without its own debug info, at each test process's
+# start: about nine minutes a process under qemu-user, against half a minute
+# without. rind's test binaries carry their own line tables, which the
+# suppressions read.
+unset DEBUGINFOD_URLS
+
+# valgrind's hang bound (.config/nextest.toml): `ctgrind`, or the longer
+# `ctgrind-emulated` the qemu dev shells name.
+case "${NEXTEST_PROFILE:-}" in
+    ctgrind-emulated) ;;
+    *) export NEXTEST_PROFILE=ctgrind ;;
+esac
 
 # Cargo builds every `--target` it is given (`host-tuple` is the host), else
 # `CARGO_BUILD_TARGET`, else the host, and runs each test binary through this
@@ -110,7 +129,13 @@ unset RUSTFLAGS
 for target in $targets; do
     var=CARGO_TARGET_$(echo "$target" | tr a-z.- A-Z__)
     eval "own=\${${var}_RUSTFLAGS-}"
-    export "${var}_RUSTFLAGS=${own:+$own }$rustflags" "${var}_RUNNER=$self --run"
+    runner="$self --run"
+    # 32-bit PowerPC's runner also passes valgrind the suppressions for
+    # curve25519-dalek's branches there (admin/ctgrind-powerpc.supp).
+    case "$target" in
+        powerpc-*) runner="$runner --suppressions=$(dirname "$self")/ctgrind-powerpc.supp" ;;
+    esac
+    export "${var}_RUSTFLAGS=${own:+$own }$rustflags" "${var}_RUNNER=$runner"
 done
 
 # `--no-fail-fast` reports every test memcheck fails, not just the first.

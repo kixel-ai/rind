@@ -319,3 +319,15 @@ fn marks_follow_copies() {
     assert_eq!(shadow(bytes), [0; 8]);
     assert_eq!(shadow(secret), [0xff; 8]);
 }
+
+/// Only `admin/ctgrind` builds `__ctgrind`, to run under valgrind. Run any
+/// other way, as by a target runner it did not replace, or built against
+/// crabgrind's stub header, whose requests do nothing, the suite would pass
+/// with no secret checked.
+#[cfg(all(test, feature = "__ctgrind"))]
+#[test]
+fn runs_under_valgrind() {
+    use crabgrind::valgrind;
+
+    assert!(valgrind::running_mode() == valgrind::RunningMode::Valgrind);
+}
