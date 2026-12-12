@@ -188,7 +188,7 @@ theorem deadReg_sound {r : Reg} (hr : Reg.rsp ≠ r) {is : List Instr}
       simp only [exec]
       split
       · next ho =>
-        rcases ho with rfl | rfl <;>
+        rcases ho with rfl | rfl | rfl <;>
           simp only [VG.X86_64.exec, execAlu, readSrc, Option.bind_some, put, arithFlags,
             VG.X86_64.State.setFlags, VG.X86_64.State.setReg, hr, ↓reduceIte] <;>
           rw [← move _ _ _ _ hr] <;> rfl
