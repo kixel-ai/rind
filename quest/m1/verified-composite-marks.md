@@ -7,7 +7,7 @@ A `benchmarks/verified.toml` entry for a construction built from other proven ro
 ## Plan
 
 - Add an optional `needs = [...]` key naming component operations, and have `proof_for` take the weakest mark among the entry and each needed row's own `proof_for` result on the same host.
-- Rewrite X-Wing as three entries with no `cpu` or `since`: `xwing-keygen` needs `mlkem768-keygen` and `x25519-ecdh`, `xwing-encaps` needs `mlkem768-encaps` and `x25519-ecdh`, and `xwing-decaps` needs `mlkem768-decaps` and `x25519-ecdh`. Each proof string keeps only X-Wing's glue: the cached key, the reparse and the SHA3-256 combiner.
+- Rewrite X-Wing's entries with no `cpu` or `since` inherited by hand: `xwing-encaps` needs `mlkem768-encaps` and `x25519-ecdh`, and `xwing-decaps` needs `mlkem768-decaps` and `x25519-ecdh`, whose benchmark times the variable-base ladder they run. `xwing-keygen` needs only `mlkem768-keygen` and keeps its own fixed-base X25519 proof and date, since no row times the base point alone and inheriting `x25519-ecdh` would tie it to a ladder it never runs. Each proof string keeps only X-Wing's glue: the cached key, the reparse and the SHA3-256 combiner.
 - Found in review of [#1806](https://github.com/kixel-ai/rind/pull/1806): its hand-picked X-Wing dates (VG import, then #1597 for the AVX-IFMA ladder) are earlier than ML-KEM-768's own rows on AVX-512 (c36bd9a8, #1726), which no checked-in host hits today but an older import could.
 
 ## Waiting
