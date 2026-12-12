@@ -327,6 +327,40 @@ opaque high.asn1.pkix.RSAPrivateKey.Insts.CoreFmtDebug.fmt
   high.asn1.pkix.RSAPrivateKey → core.fmt.Formatter → Result
     ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
+/-- `MlDsaSeedAndKey`'s `Type::encoded_len`. -/
+opaque high.asn1.pkix.MlDsaSeedAndKey.Insts.RindHighAsn1Type.encoded_len
+  : high.asn1.pkix.MlDsaSeedAndKey → Result Std.Usize
+
+/-- `MlDsaSeedAndKey`'s `Type::encode_with_tag`. -/
+opaque high.asn1.pkix.MlDsaSeedAndKey.Insts.RindHighAsn1Type.encode_with_tag
+  :
+  high.asn1.pkix.MlDsaSeedAndKey → high.asn1.Encoder → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
+    × (high.asn1.Encoder → high.asn1.Encoder))
+
+/-- `MlDsaSeedAndKey`'s derived `Debug`. -/
+opaque high.asn1.pkix.MlDsaSeedAndKey.Insts.CoreFmtDebug.fmt
+  :
+  high.asn1.pkix.MlDsaSeedAndKey → core.fmt.Formatter → Result
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+/-- `MlDsaPrivateKey`'s `Type::encoded_len`. -/
+opaque high.asn1.pkix.MlDsaPrivateKey.Insts.RindHighAsn1Type.encoded_len
+  : high.asn1.pkix.MlDsaPrivateKey → Result Std.Usize
+
+/-- `MlDsaPrivateKey`'s `Type::encode_with_tag`. -/
+opaque high.asn1.pkix.MlDsaPrivateKey.Insts.RindHighAsn1Type.encode_with_tag
+  :
+  high.asn1.pkix.MlDsaPrivateKey → high.asn1.Encoder → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
+    × (high.asn1.Encoder → high.asn1.Encoder))
+
+/-- `MlDsaPrivateKey`'s derived `Debug`. -/
+opaque high.asn1.pkix.MlDsaPrivateKey.Insts.CoreFmtDebug.fmt
+  :
+  high.asn1.pkix.MlDsaPrivateKey → core.fmt.Formatter → Result
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
 /-- `Version`'s `Type::encoded_len`. -/
 opaque high.asn1.pkix.Version.Insts.RindHighAsn1Type.encoded_len
   : high.asn1.pkix.Version → Result Std.Usize

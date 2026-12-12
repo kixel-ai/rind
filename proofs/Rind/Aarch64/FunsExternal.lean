@@ -998,6 +998,21 @@ def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf,
 /-- An `ObjectId`, as `Rind.Der`'s. -/
 def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
 
+/-- Map the same RFC 9881 CHOICE between the two translations, preserving
+the slices borrowed from the document. -/
+def mlDsaOfDer : rind.der.high.asn1.pkix.MlDsaPrivateKey → high.asn1.pkix.MlDsaPrivateKey
+  | .Seed ξ => .Seed ⟨ξ.octets⟩
+  | .ExpandedKey sk => .ExpandedKey ⟨sk.octets⟩
+  | .Both k => .Both ⟨⟨k.seed.octets⟩, ⟨k.expandedKey.octets⟩⟩
+
+/-- ML-DSA links the target-independent PKCS#8 decoder. -/
+def high.signature.ml_dsa.decode_pkcs8 (der : Slice Std.U8) (oid : high.asn1.ObjectId) :
+    Result (core.result.Result (high.asn1.pkix.MlDsaPrivateKey × Option (Slice Std.U8)) error.Error) := do
+  let r ← rind.der.high.signature.ml_dsa.decode_pkcs8 der (oidToDer oid)
+  match r with
+  | .Ok (k, pub) => ok (.Ok (mlDsaOfDer k, pub))
+  | .Err e => ok (.Err (errOfDer e))
+
 /-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
 translation's. -/
 def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.Error →

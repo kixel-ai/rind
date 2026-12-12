@@ -116,6 +116,17 @@ impl<'a> Key<'a> {
     pub(crate) fn public_key(&self) -> Option<&'a [u8]> {
         self.0.publicKey.0.as_ref().map(|x| x.as_octets())
     }
+
+    /// The two key fields by value, so Aeneas need not translate the nested
+    /// borrow in `public_key`.
+    #[cfg(feature = "ml-dsa")]
+    pub(crate) fn into_parts(self) -> (&'a [u8], Option<&'a [u8]>) {
+        let private = self.0.privateKey.as_octets();
+        match &self.0.publicKey.0 {
+            Some(key) => (private, Some(key.as_octets())),
+            None => (private, None),
+        }
+    }
 }
 
 #[cfg(test)]
