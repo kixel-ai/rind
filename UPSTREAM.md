@@ -188,9 +188,9 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### Valgrind cannot unwind std's frame-pointer entries on armv7
 
-- **Breaks:** valgrind unwinds armv7 code through its `.ARM.exidx` entries, and can rebuild the stack pointer from `r7`, Thumb's frame pointer, but not from `r11`, ARM's (`readexidx.c`, 3.22 through 3.28). Rust's prebuilt std keeps frame pointers, so its entries begin `vsp = r11`. A debug build calls std's shared `<[u8]>::starts_with` rather than inlining it, so a memcheck stack in it stops there, and a suppression that names the caller never matches: rind-dimpl's `pem_signing` reported rustls-pki-types' PEM boundary test, which `rustls-pki-types-pem-line-compare` covers.
+- **Breaks:** valgrind unwinds armv7 code through its `.ARM.exidx` entries, and can rebuild the stack pointer from `r7`, Thumb's frame pointer, but not from `r11`, ARM's (`readexidx.c`, 3.22 through 3.28). Rust's prebuilt std keeps frame pointers, so its entries begin `vsp = r11`. A debug build calls std's shared `<[u8]>::starts_with` rather than inlining it, so a memcheck stack in it stops there, and a suppression that names the caller never matches. rind-dimpl's `pem_signing` reported rustls-pki-types' PEM boundary test this way, before rind-dimpl decoded PEM with pem-rfc7468; the suppressions that name a caller below std's `from_utf8`, such as `rind-rcgen-pem-utf8` and `base64ct-last-block-ascii`, rely on the same recovery.
 - **Reproduce:** at main's d0e8e97f1, on an arm64 host, `cargo test -p rind-dimpl --test ctgrind --features rind/__ctgrind --target armv7-unknown-linux-gnueabihf -- pem_signing` under `admin/ctgrind --run` reports `bcmp` called by `<[u8]>::starts_with` with no frame above it.
-- **Workaround:** `admin/ctgrind` passes `--unw-stack-scan-thresh=3`, which recovers `rustls_pki_types::pem::read` from the stack when an unwind stops within three frames. Scanned frames below the first can be stale return addresses.
+- **Workaround:** `admin/ctgrind` passes `--unw-stack-scan-thresh=3`, which recovered `rustls_pki_types::pem::read`, and recovers such callers, from the stack when an unwind stops within three frames. Scanned frames below the first can be stale return addresses.
 - **Reported:** probably [KDE bug 489143](https://bugs.kde.org/show_bug.cgi?id=489143), whose Rust armv7 binaries draw the same EXIDX decode failure since std began keeping frame pointers.
 - **Goes when:** valgrind's EXIDX reader takes `vsp = r11`.
 
@@ -472,7 +472,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** curve25519-dalek compiles its AVX2 backend on every x86_64 target, choosing it or the serial one at run time, and LLVM fails to compile it where SSE is off, as on `x86_64-unknown-none` and `x86_64-unknown-uefi`.
 - **Reproduce:** `cargo build -p rind --lib --target x86_64-unknown-none` with `RUSTFLAGS='--cfg getrandom_backend="custom"'`.
-- **Workaround:** `sh/dispatch.sh`'s `no_std` builds pass `--cfg curve25519_dalek_backend="serial"` for `x86_64-unknown-none`, and [PLATFORMS.md](PLATFORMS.md) tells callers to do the same.
+- **Workaround:** `sh/dispatch.sh`'s `nostd` builds pass `--cfg curve25519_dalek_backend="serial"` for `x86_64-unknown-none`, and [PLATFORMS.md](PLATFORMS.md) tells callers to do the same.
 - **Reported:** [curve25519-dalek#601](https://github.com/dalek-cryptography/curve25519-dalek/issues/601).
 - **Goes when:** curve25519-dalek falls back to its serial backend where the target lacks SSE.
 
@@ -520,7 +520,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks** when release-plz 0.4.3 keeps a tagged `git_only` library at its current version after a lockfile-only change to a resolved production dependency. The Python wheels and OpenSSL prebuilt libraries then stay on the old dependency. [Maintainer review](https://github.com/kixel-ai/rind/pull/1498#issuecomment-7390976591)
 - **Reproduce** by running release-plz's update on a tagged `git_only`, `publish = false` library whose resolved normal dependency changed only in `Cargo.lock`.
-- **Workaround.** `admin/prebuilt-deps`, run by `sh/dispatch.sh`, requires an unreleased stable version when the normal or build dependency tree changes.
+- **Workaround.** `admin/prebuilt-deps`, run by `just check` and `just ci`, requires an unreleased stable version when the normal or build dependency tree changes.
 - **Reported:** no; release-plz's AI policy needs the poster's own commentary, and the maintainer declined to post it (2026-12-09).
 - **Goes when** the pinned release-plz proposes releases for lockfile-only production dependency changes in both `rind-python` and `rind-openssl`. Keep the Dart portion while Dart uses manual tags.
 

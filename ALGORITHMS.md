@@ -868,7 +868,11 @@ ML-KEM-768 on aarch64 and on x86_64, where they run
 verified-garbage's routines as below. Ciphertext compression at each width (4, 5, 10, and 11
 bits) runs mlkem-native's AVX2 assembly with AVX2, and its verified NEON
 assembly on aarch64, which on Apple's M5 took 78 ns a polynomial against the
-Rust's 284 ns. Decompression, and ML-KEM-512's centered binomial sampling with
+Rust's 284 ns. For all eight compression routines, mlkem-native's HOL
+Light proofs cover the result and [rind's Lean proofs](proofs/README.md)
+cover the branches and memory addresses. BINSEC checks the Rust wrappers
+during decapsulation's re-encryption.
+Decompression, and ML-KEM-512's centered binomial sampling with
 eta 3, are Rust on every backend: mlkem-native's NEON decompression measured
 within 10 ns a polynomial of the proven Rust there.
 
