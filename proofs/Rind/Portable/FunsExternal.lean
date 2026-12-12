@@ -20,6 +20,18 @@ a hypothesis. -/
 opaque low.generic.sha1.sha1_compress_blocks
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 
+/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
+inline assembly block, or `core::hint::black_box` where rind has none, that
+hides its operand from the compiler and returns it unchanged, so the identity
+here. -/
+def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
+  ok x
+
+/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word, which the
+ML-KEM reduction's sign mask runs: the identity. -/
+def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
+  ok x
+
 /-! The entry guard, which reads no input. -/
 
 opaque low.entry.Entry.new_secret : Result low.entry.Entry

@@ -12,6 +12,13 @@ explicit hypotheses and the restated contracts of the assembly they call.
 
 namespace rind.armv7
 
+/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
+inline assembly block, or `core::hint::black_box` where rind has none, that
+hides its operand from the compiler and returns it unchanged, so the identity
+here. -/
+def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
+  ok x
+
 /-- Two equal input pointers multiply a lane by itself into a separate output. -/
 opaque low.arm.poly1305_arm.square (out x : low.arm.poly1305_arm.Fe1305x2) :
   Result low.arm.poly1305_arm.Fe1305x2
