@@ -104,7 +104,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
-- `Rind`: `FrostSort`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
+- `Rind`: `FrostSort`, `Hide`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
@@ -2305,8 +2305,23 @@ where `Sha1Blocks` and `Sha256Blocks` state only rind's checks.
 `Rind/Armv7/Axioms.lean` checks each hash's three assembly restatements.
 An input is at most `maxInput`
 (2^61 - 1) bytes, under FIPS 180-4's 2^64-bit limit. `Rind/HashSpecTest.lean`
-checks the transliterations against FIPS 180-4's, RFC 4231's, RFC 5869's, and
-RFC 6070's vectors.
+checks the transliterations against FIPS 180-4's, RFC 1321's, RFC 4231's,
+RFC 5869's, and RFC 6070's vectors.
+
+MD5, on every target, in `Rind/X86_64/Md5.lean`, against RFC 1321 as
+`Rind/HashSpec.lean` transliterates it. rind computes MD5 only in portable
+Rust, `low::generic::md5` below `mid::md5`, so each target's translation
+proves the same code with no hypothesis about a block function:
+
+- `md5_compress_blocks_spec`: the block function computes RFC 1321's
+  compression of each whole block in turn. Each step is one of four
+  functions the unrolled rounds call with the working variables renamed, so
+  one lemma covers each round's sixteen steps. Their sum passes through
+  `hide`, an empty `asm!` barrier `Rind/Hide.lean` models as the identity;
+- `md5_digest_api_spec`, `md5_context_spec`: `digest::digest` and
+  `digest::Context` over `digest::legacy::MD5`, padding included, for any
+  input length, as RFC 1321 keeps the length's low 64 bits. `RunsMd5`
+  assumes only the entry checks, as no dispatch picks a routine.
 
 SLH-DSA's SHA2 sets use two multi-way SHA-256 compression kernels. Each
 theorem gives FIPS 180-4's `rind.spec.sha256.compress` independently for
@@ -4244,8 +4259,7 @@ operations and the code they share with other targets.
   verification's proof runs on here, and
   [verification on 32-bit limbs](/quest/m3/verified/rsa-portable-limb32.md);
 - SHA-1: `low::generic::sha1`, the block function `Sha1Blocks` stands for
-  here, in [SHA-1's quest](/quest/m3/verified/sha1.md);
-- MD5: [its own quest](/quest/m3/verified/md5.md).
+  here, in [SHA-1's quest](/quest/m3/verified/sha1.md).
 
 [The re-audit](/quest/m2/verified/re-audit.md) plans whatever still lacks a
 proof after those.
@@ -4273,12 +4287,12 @@ on this translation with their namespace renamed.
   same single-block loop proof as scalar x86_64.
 - `Rind/Mcu/HChaCha20.lean` proves the ten rolled double rounds, output
   words and XChaCha20 subkey and nonce.
-- `Rind/Mcu/Poly1305Model.lean` models the empty assembly barrier as the
-  identity and the raw pointer cast as little-endian loads with an unknown
-  alignment. Aeneas identifies slices by value. The block proof handles
+- `Rind/Mcu/Poly1305Model.lean` takes `Rind/Hide.lean`'s model of the
+  empty assembly barrier, the identity, and models the raw pointer cast as
+  little-endian loads with an unknown alignment. Aeneas identifies slices by value. The block proof handles
   both results of the alignment check independently for each call, so it
   also applies when identical inputs have different addresses.
-  `admin/prove` checks both Rust excerpts against the source.
+  `admin/prove` checks the cast's Rust excerpt against the source.
 - `Poly1305Radix` proves the split-product bounds and carry chain modulo
   2^130 − 5. `Poly1305Split` and `Poly1305Block` connect the translated
   multiplications, carries, and debug checks to that arithmetic.
@@ -4393,7 +4407,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   known-answer tests; `Rind/S2nSha512.lean`, s2n-bignum's SHA-512 spec,
   transliterated, and its proof that it is `Rind/Sha2.lean`'s;
   `Rind/Ed25519.lean`: Ed25519's;
-  `Rind/HashSpec.lean`: SHA-1's, SHA-256's, HMAC's, HKDF's, and PBKDF2's, and
+  `Rind/HashSpec.lean`: SHA-1's, SHA-256's, MD5's, HMAC's, HKDF's, and PBKDF2's, and
   `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/Vale.lean`,
   `Rind/ValeBytes.lean`, and `Rind/Gf128.lean`: Vale's AES and GF(2^128) specs
   and their lemmas, and `Rind/AesInverse.lean`, FIPS 197's equivalent inverse
@@ -4669,8 +4683,8 @@ Beyond Lean's kernel:
 - For the theorems that rest on `bv_decide`, the bitsliced AES's among them,
   Lean's compiler and its LRAT checker: each call adds an axiom that the
   compiled checker accepted a SAT solver's certificate.
-- That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 2104, RFC 5869,
-  and RFC 8018.
+- That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321, RFC 2104,
+  RFC 5869, and RFC 8018.
 - **HOL Light X25519 definition equivalence.** For the little-endian
   numbers of the scalar and coordinate, HOL Light's
   [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608) and Lean's

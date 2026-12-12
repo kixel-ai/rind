@@ -139,6 +139,8 @@
 # Poly1305 without it, under glue `proofs/` proves. Rind/Mcu/ChaCha20Poly1305Api.lean
 # proves both ESP32-S3 AEADs over the 26-bit Poly1305. No portable entry
 # can single out that target from the other Poly1305 implementations.
+# MD5 on every architecture, whose portable Rust, the only code that
+# computes it, `proofs/` proves against RFC 1321.
 # Apart from RSA-2048, below, every other rind
 # operation runs unverified code, such as SHA-256's block function on x86_64
 # without the SHA extensions or AVX2 or on aarch64 without the crypto
@@ -518,6 +520,12 @@ operations = ["sha1/*"]
 arch = "armv7"
 proof = "rind's Lean proof of the public SHA-1 digest context against FIPS 180-4, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for any partition into updates, with padding and context reset, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-1 routines in the object code rind's build emits, against rind's FIPS 180-4 spec, which rind's Lean proof shows is its own. Separate HOL Light proofs establish those routines' secret-independent traces"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean"
+
+[[verified]]
+library = "rind"
+operations = ["md5/*"]
+proof = "rind's Lean proof, through Aeneas and a hand model of the empty asm! barrier its steps' sums pass through, checked against the Rust source, of its digest API's MD5, one-shot and streaming with any partition into updates, padding included, down to its portable Rust block function, the only code that computes MD5 on any target, against RFC 1321"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Md5.lean"
 
 [[verified]]
 library = "rind"
