@@ -386,7 +386,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             ptr, width = read
             offset = hol.app(ptr, "word_add", 2)
             at = offset and hol.app(offset[1], "word", 1)
-            if (not at or self.addresses.get(offset[0]) != msg
+            if (i == j or self.count in indices or not at or self.addresses.get(offset[0]) != msg
                     or self.wrapper.elements[msg] != ("u8", None) or self.wrapper.args[msg][0] != "ref"
                     or size != 16 * width or width not in (4, 8)
                     or self.linear(at[0]) != (0, [(size, i), (width, j)])
@@ -454,6 +454,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
         def use(self, vocab):
             if vocab.get("numeral") or "check" in vocab:
                 self.fail(f"unchecked vocabulary entry {vocab.get('hol', vocab.get('shape'))}")
+            super().use(vocab)
 
         def subroutine(self, th):
             variables, body = hol.strip_forall(th)
@@ -571,23 +572,25 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 "",
             ]
 
+    axioms, imports = [], {"Rind.Spec"}
+    for entry in entries:
+        try:
+            axiom = Axiom(entry)
+        except hol.Untranslatable as exc:
+            raise hol.Untranslatable(f"{entry['name']}: {exc}") from exc
+        axioms += axiom.render()
+        imports.update(v["import"] for v in axiom.checks if "import" in v)
     lines = [
         "module", f"{hol.HEADER}admin/hol-axioms-armv7.toml cites.",
         "-- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.",
         "",
         "public import Rind.Armv7.Funs",
-        *(f"public import {i}" for i in sorted({"Rind.Spec"} | {v["import"] for v in vocab if "import" in v})),
+        *(f"public import {i}" for i in sorted(imports)),
         "@[expose] public section",
         "open Aeneas Aeneas.Std",
         "",
         "namespace rind.armv7",
         "",
     ]
-    for entry in entries:
-        try:
-            axiom = Axiom(entry)
-            lines += axiom.render()
-        except hol.Untranslatable as exc:
-            raise hol.Untranslatable(f"{entry['name']}: {exc}") from exc
-    lines += ["end rind.armv7", ""]
+    lines += [*axioms, "end rind.armv7", ""]
     return {"Armv7/Generated/HolLight.lean": "\n".join(lines)}

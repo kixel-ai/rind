@@ -592,6 +592,27 @@ CASES = [
         "stack access exceeds the callee's frame",
     ),
     (
+        "an ARMv7 SHA entry that disagrees with its asserted symbol",
+        lambda s, m: armv7_widened("SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: ha.app(t, "word", 1) and ha.app(t[2], "+", 2) is not None,
+                                   0xf10, 0xf14)(s),
+        "PC does not equal the asserted symbol offset",
+    ),
+    (
+        "an ARMv7 SHA code alignment stronger than its ELF alignment",
+        lambda s, m: armv7_widened("SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "aligned", 2)) and a[0] == ("N", 16),
+                                   16, 64)(s),
+        "the call does not establish (aligned 64",
+    ),
+    (
+        "an ARMv7 SHA message read with seventeen words per block",
+        lambda s, m: armv7_widened("SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "<", 2)) and a[1] == ("N", 16),
+                                   16, 17)(s),
+        "unsupported big-endian block observation",
+    ),
+    (
         "a theorem citing the wrong routine",
         lambda s, m: m["axiom"][4].update(file="x86/proofs/bignum_montmul_p256_alt.ml", theorem="BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT"),
         "but `admin/prove bytes` checks",
@@ -818,6 +839,16 @@ LENGTH_HYPOTHESES = {
         "z.length = b.length →",
         "b.length < (2 ^ 57) →",
     ],
+    ("Armv7", "sha512_block_data_order_neon_spec_generated"): [
+        "blocks.length % 128 = 0 →",
+        "blocks.length ≠ 0 →",
+        "blocks.length < 2 ^ 32 →",
+    ],
+    ("Armv7", "sha512_block_data_order_nohw_spec_generated"): [
+        "blocks.length % 128 = 0 →",
+        "blocks.length ≠ 0 →",
+        "blocks.length < 2 ^ 32 →",
+    ],
 }
 
 # Wrappers whose result the generator must not read: through an expression
@@ -962,7 +993,8 @@ def main():
     # `check` makes, which reads the files back through `committed()`.
     files = ha.generate(stmts, base)
     for (arch, name), want in LENGTH_HYPOTHESES.items():
-        text = files[os.path.join(arch, "Generated", "S2nBignum.lean")]
+        source = "HolLight.lean" if arch == "Armv7" else "S2nBignum.lean"
+        text = files[os.path.join(arch, "Generated", source)]
         block = text[text.index(f"axiom {name} ") :]
         block = block[: block.index("\n\n")]
         hyps = [line.strip() for line in block.split("\n") if line.endswith("→") and ".length" in line]

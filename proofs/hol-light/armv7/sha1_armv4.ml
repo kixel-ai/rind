@@ -3042,8 +3042,8 @@ let SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT =
   let th = INST [mk_list(hs,`:int32`),h] (SPECL vars dth) in
   let th = REWRITE_RULE
     [sha1_hw_state; el 2 (CONJUNCTS READ_MEMORY_BYTESIZED_SPLIT);
-     WORD_BLAST `!a b c d:int32. (word_join a b:int64 = word_join c d) <=>
-                                  a = c /\ b = d`;
+     WORD_BLAST `!(a:int32) (b:int32) (c:int32) (d:int32).
+                   (word_join a b:int64 = word_join c d) <=> a = c /\ b = d`;
      WORD_RULE `!x:int32. word_add (word_add x (word 8)) (word 4) = word_add x (word 12)`]
     th in
   let th = CONV_RULE (DEPTH_CONV EL_CONV) th in
