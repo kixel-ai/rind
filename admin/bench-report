@@ -3230,7 +3230,7 @@ def import_hosts(directory):
     """Copies a collection's measured hosts into the report's data."""
     # A stale origin/main would date marks by an older merge base and drop them.
     try:
-        output(["git", "-C", ROOT, "fetch", "--quiet", "origin", "main"])
+        output(["git", "-C", ROOT, "fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main"])
     except subprocess.CalledProcessError as e:
         fail(f"cannot fetch origin/main to date the hosts' results: {e.stderr.strip()}")
     measured = []
