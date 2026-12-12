@@ -80,6 +80,7 @@ public import Rind.X86_64.MlDsaKeyPair
 public import Rind.X86_64.MlDsaSignApi
 public import Rind.X86_64.MlDsaLoad
 public import Rind.X86_64.MlDsaPkcs8
+public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaSign
 @[expose] public section
 open rind.x86_64
@@ -166,6 +167,10 @@ SHAKE's theorems take on AVX-512, over its models of the AVX-512 ones and
 `Rind.X86_64.Shake4xAvx2` and `Rind.X86_64.Shake8Avx512` SLH-DSA's four-way
 AVX2 and eight-way AVX-512 SHAKE256 over the same models and the hand models
 there of the four-way kernel's slice compare, row load, and store.
+ML-KEM-768's key check, encapsulation, key generation and decapsulation take
+VG's bounded contracts in `Rind.X86_64.VgMlKem`. `Rind.VgMlKemSpec` proves
+that a successful matrix sample witnesses termination on every entry, so
+the fallback needs no termination assumption.
 ML-KEM-1024's matrix sampling, `MlKemSample8x.sample_ntt_fips`, takes
 `RunsMlKem8x` for the eight-way sampler and `RunsSha3` for the SHA-3 entry
 guard and dispatch. The sampler's AVX-512 body rests on that Keccak-f, those
@@ -6986,6 +6991,34 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlDsaPkcs8.from_pkcs8_87
 
+/-- info: 'rind.der.ml_dsa_decode_spki_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.ml_dsa_decode_spki_spec
+
+/-- info: 'rind.der.decodeSpki_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.decodeSpki_der
+
+/-- info: 'rind.x86_64.MlDsaSpki.from_spki_44' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_44
+
+/-- info: 'rind.x86_64.MlDsaSpki.from_spki_65' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_65
+
+/-- info: 'rind.x86_64.MlDsaSpki.from_spki_87' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_87
+
+/-- info: 'rind.x86_64.MlDsaSpki.loads_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.loads_der
+
+/-- info: 'rind.x86_64.MlDsaSpki.holds_verifies' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.holds_verifies
+
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -8594,6 +8627,13 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms mldsa_public_key_new_panic_free
+
+/-- info: 'rind.x86_64.mldsa_public_key_from_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms mldsa_public_key_from_spki_panic_free
 
 /-- info: 'rind.x86_64.mldsa44_verify_panic_free' depends on axioms: [propext,
  Classical.choice,

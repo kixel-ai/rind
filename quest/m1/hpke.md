@@ -15,4 +15,3 @@ Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ split HPKE out of `protocols
 
 ## Related
 
-- [No ML-KEM proof of the verified-garbage glue assumes SampleNTT finishes](/quest/m1/tls-pq-proofs/mlkem-halts-glue.md) - removes the remaining `Halts` assumption from ML-KEM-768 VG fallback paths

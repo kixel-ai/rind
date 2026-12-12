@@ -52,6 +52,7 @@ public import Rind.Aarch64.MlDsaKeyPair
 public import Rind.Aarch64.MlDsaSignApi
 public import Rind.Aarch64.MlDsaLoad
 public import Rind.Aarch64.MlDsaPkcs8
+public import Rind.Aarch64.MlDsaSpki
 public import Rind.Aarch64.MlKemGeneric
 public import Rind.Aarch64.MlKemPke
 public import Rind.Aarch64.MlKemEncrypt
@@ -101,7 +102,11 @@ verification, pyca/verified-garbage's Lean proofs of its routines, which
 `Rind.Aarch64.VgP384` restates; for PBKDF2 on
 pyca/verified-garbage's routines, its contracts in `Rind.Aarch64.VgPbkdf2`;
 for ML-KEM-768, s2n-bignum's and mlkem-native's contracts for its routines in
-`Rind.Aarch64.MlKemRoutines`, and SHA-3's for its hashes; and nothing else.
+`Rind.Aarch64.MlKemRoutines`, SHA-3's for its hashes, and VG's contracts in
+`Rind.Aarch64.VgMlKem` for the key check and encapsulation with SHA-3
+instructions. `Rind.VgMlKemSpec` proves that a successful matrix sample
+witnesses termination on every entry, so the fallback needs no termination
+assumption.
 P-384's comb table select rests on no axiom, only on the hand model in
 `Rind.Aarch64.PointSelectModel`. The PMULL GHASH's table and `Ghash::add`, and
 AES-GCM's counter blocks and its `tagged_from` and `tagged` on short messages
@@ -5197,6 +5202,46 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlDsaPkcs8.from_pkcs8_87
 
+/-- info: 'rind.der.ml_dsa_decode_spki_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.ml_dsa_decode_spki_spec
+
+/-- info: 'rind.der.decodeSpki_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.decodeSpki_der
+
+/-- info: 'rind.aarch64.MlDsaSpki.from_spki_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_44
+
+/-- info: 'rind.aarch64.MlDsaSpki.from_spki_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_65
+
+/-- info: 'rind.aarch64.MlDsaSpki.from_spki_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_87
+
+/-- info: 'rind.aarch64.MlDsaSpki.loads_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.loads_der
+
+/-- info: 'rind.aarch64.MlDsaSpki.holds_verifies' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.holds_verifies
+
 /-- info: 'rind.aarch64.MlDsaSignFips.sign_mu_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -6784,6 +6829,14 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms mldsa_public_key_new_panic_free
+
+/-- info: 'rind.aarch64.mldsa_public_key_from_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms mldsa_public_key_from_spki_panic_free
 
 /-- info: 'rind.aarch64.mldsa44_verify_panic_free' depends on axioms: [propext,
  Classical.choice,

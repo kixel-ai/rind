@@ -70,7 +70,7 @@ impl<P: ParameterSet> PublicKey<P> {
     /// Parses a public key from its `SubjectPublicKeyInfo` DER, which names
     /// the parameter set's OID (RFC 9881).
     pub fn from_spki(der: &[u8]) -> Result<Self, Error> {
-        Self::new(spki::decode(der, &[P::ALGORITHM.oid], None)?)
+        Self::new(decode_spki(der, P::ALGORITHM.oid)?)
     }
 
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming its
@@ -140,6 +140,12 @@ pub(super) const MAX_PRIVATE_KEY_LEN: usize = mldsa::secret_key_len::<MlDsa87>()
 pub struct KeyPair<P: ParameterSet> {
     pair: mldsa::KeyPair<P>,
     public: PublicKey<P>,
+}
+
+/// The FIPS 204 public key in a `SubjectPublicKeyInfo` naming `oid` with
+/// absent parameters (RFC 9881).
+fn decode_spki<'a>(der: &'a [u8], oid: &asn1::ObjectId) -> Result<&'a [u8], Error> {
+    spki::decode(der, &[oid], None)
 }
 
 /// The RFC 9881 private key and optional RFC 5958 public key.

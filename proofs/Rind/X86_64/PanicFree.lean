@@ -27,6 +27,7 @@ public import Rind.X86_64.MlKemApi
 public import Rind.X86_64.XWing
 public import Rind.X86_64.MlDsaApi
 public import Rind.X86_64.MlDsaLoad
+public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaApi
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -432,28 +433,24 @@ theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : Runs
 /-- Decapsulating any ciphertext never panics, with a key that holds `D`. A
 key `DecapsulationKey::new` returns has its public key decoded, so needs
 nothing else. One that caches neither decoded public key, as VG's AVX-512
-key generation leaves it, takes the CPU checks decapsulation runs and either
-`SampleNTT` finishing on the key's matrix inputs, which it did when the key
-was generated, or no VG key generation, which leaves only a divergence. -/
+key generation leaves it, takes the CPU checks decapsulation runs: past
+them it returns, or diverges only where FIPS 203's `SampleNTT` would. -/
 theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (sk : high.kem.DecapsulationKey (alg ps)) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
     (hund : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
-      VgKeyPairChecks ps ∧
+      VgKeyPairChecks ps
       -- BEGIN x86_64
-      Probes8x (k ps) ∧
+      ∧ Probes8x (k ps)
       -- END x86_64
-      ((∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-          Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)])
-            #v[(j : Byte)]).toList) ∨
-        mid.mlkem.vg_key_pair (base ps) = ok none))
+      )
     (c : high.kem.Ciphertext (alg ps)) :
     PanicFree (high.kem.DecapsulationKey.decapsulate (alg ps) sk c) := by
   by_cases hn : sk.key.ek_pke.decoded = none ∧ sk.public.key.decoded = none
   · obtain ⟨hn1, hn2⟩ := hn
     -- BEGIN x86_64
-    obtain ⟨hkc, h8x, hor⟩ := hund hn1 hn2
+    obtain ⟨hkc, h8x⟩ := hund hn1 hn2
     -- END x86_64
-    -- aarch64: obtain ⟨hkc, hor⟩ := hund hn1 hn2
+    -- aarch64: have hkc := hund hn1 hn2
     have hd := decapsulate_fips h hs h3 ps sk (fun _ _ => hkc)
       -- BEGIN x86_64
       (fun _ _ => h8x)
@@ -463,7 +460,7 @@ theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps 
         Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)])
             #v[(j : Byte)]).toList
     · exact .of_spec (hd.1 fun _ _ => hH)
-    · exact .of_dspec (hd.2 hn1 hn2 (hor.resolve_left hH) hH)
+    · exact .of_dspec (hd.2 hn1 hn2 hH)
   · have none_none : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → False :=
       fun h1 h2 => hn ⟨h1, h2⟩
     exact .of_spec ((decapsulate_fips h hs h3 ps sk (fun h1 h2 => (none_none h1 h2).elim)
@@ -514,6 +511,14 @@ theorem mldsa_public_key_new_panic_free (h : RunsSha3) (hent : ∃ e, low.entry.
     (hB : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst) (bytes : Slice U8) :
     PanicFree (high.signature.ml_dsa.PublicKey.new P bytes) :=
   .of_spec (MlDsaApi.new_spec h hent P hB bytes)
+
+theorem mldsa_public_key_from_spki_panic_free (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X : Type} {n m s : Usize}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
+    (hB : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
+    (oid : rind.der.high.asn1.ObjectId) (ho : MlDsaPkcs8.HasOid P (ok oid)) (der : Slice U8) :
+    PanicFree (high.signature.ml_dsa.PublicKey.from_spki P der) :=
+  .of_spec (MlDsaSpki.from_spki_spec h hent P hB oid ho der)
 
 theorem mldsa44_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)

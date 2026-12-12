@@ -1103,6 +1103,16 @@ applies `SkValid` when the seed is absent, and checks any v2 public key
 against the derived one. All successes establish `Valid`, preserving the
 seed exactly when present.
 
+On both targets, `MlDsaSpki.lean` proves what `PublicKey::from_spki` returns
+for all three parameter sets (`from_spki_44`, `from_spki_65`, `from_spki_87`),
+with no sampling, so it always returns. It refuses malformed DER, another
+algorithm, present parameters, and a key of the wrong length (`Loads`). A key
+it returns is the SPKI's bytes, whose DER is exactly a `SubjectPublicKeyInfo`
+naming the parameter set's OID with absent parameters around them
+(`loads_der`, over `Rind/Der/Keys.lean`'s `decodeSpki_der`). Its `tr` and
+expansion cache meet the key hypotheses of `MlDsaApi`'s `verify_*`
+(`holds_verifies`).
+
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and
@@ -1932,20 +1942,20 @@ linking them, with the curve OIDs `Rind/Der/Oid.lean` evaluates, and
 private key's integers from PKCS#1 and PKCS#8 for `SigningKey::from_pkcs1_der`
 and `from_pkcs8_der`, both of which x86_64's translation reaches, its
 `FunsExternal.lean` linking them. The two ML-DSA targets also link
-`ml_dsa::decode_pkcs8` for RFC 9881 private keys.
+`ml_dsa::decode_pkcs8` and `decode_spki` for RFC 9881 private and public keys.
 `Rind/Der/Keys.lean` states each as a pure reader over the input
 (`decodeSec1`, `decodeSec1Pkcs8`, `pkcs1Components`, `spkiComponents`,
-`privateComponents`, `pkcs8PrivateComponents`, `decodeMlDsa`) with a total-correctness spec
+`privateComponents`, `pkcs8PrivateComponents`, `decodeMlDsa`, `decodeSpki`) with a total-correctness spec
 (`sec1_decode_spec`, `sec1_decode_pkcs8_spec`, `pkcs1_components_spec`,
 `spki_components_spec`, `private_components_spec`,
-`pkcs8_private_components_spec`, `ml_dsa_decode_pkcs8_spec`), so no input panics or
+`pkcs8_private_components_spec`, `ml_dsa_decode_pkcs8_spec`, `ml_dsa_decode_spki_spec`), so no input panics or
 diverges, and its work is a fixed number of steps over the input, the only
 loops `ObjectId::is_one_of`'s over the algorithms its caller names and
 `Integer::into_usize`'s over at most a usize's bytes. It then states DER of
 each container as an encoder and proves that whatever the readers accept is
 that encoding of the container they parse, whose fields hold what they return
 (`decodeSec1_der`, `decodeSec1Pkcs8_der`, `pkcs1Components_der`,
-`readSpki_der`, `privateComponents_der`, `pkcs8PrivateComponents_der`, `decodeMlDsa_der`):
+`readSpki_der`, `decodeSpki_der`, `privateComponents_der`, `pkcs8PrivateComponents_der`, `decodeMlDsa_der`):
 minimal lengths and INTEGERs, no trailing octets at any
 level, a BIT STRING with no unused bits, an empty NULL, and the algorithm,
 its parameters, and the curve compared whole. A PKCS#8 document's
@@ -3014,8 +3024,12 @@ reaches its bound; elsewhere they run rind's (`parse_rind_fips`). Over rind's
 own arithmetic, `parse_mitigated` refuses a key failing the modulus check
 before sampling, whether or not `SampleNTT` would finish, and returns a key
 passing it exactly when `SampleNTT` finishes on every matrix input (diverging
-without failing or panicking otherwise); only VG's fallback branch still
-assumes `Halts`.
+without failing or panicking otherwise). VG's check samples nothing.
+For encapsulation, `sampleNTT_halts` takes the bounded loop's iteration count
+as a witness for `Halts`. `sampleMatrix_halts` lifts this to every matrix entry
+and `encapsInternal_halts` to the transpose sampled from the key. If any
+sample diverges, VG cannot return a ciphertext and rind's fallback diverges
+without failing or panicking.
 
 `Rind/X86_64/MlKemDecapKey.lean` covers a decapsulation key from outside
 rind, FIPS 203's encoding `dk`: `MlKemDecapKey.parse_mitigated_fips` states
@@ -3040,16 +3054,16 @@ every matrix input, and diverge without failing or panicking otherwise.
 `keygen_mitigated` as `ML-KEM.KeyGen_internal` (Algorithm 16, from the seed
 `d ‖ z`), through VG's key generation where it runs, for ML-KEM-768 on x86_64
 with AVX-512, whose key `decode … false` splits into fields with no decoded
-form (`decode_any_spec`), and through rind's arithmetic elsewhere (without
-assuming `Halts`) or where VG's `SampleNTT` reaches its bound (assuming `Halts`
-for that fallback branch). `decaps_undecoded_fips` states
+form (`decode_any_spec`), and through rind's arithmetic elsewhere or where
+VG's `SampleNTT` reaches its bound. `decaps_undecoded_fips` states
 `decaps_mitigated` of a key without its decoded form as
 `ML-KEM.Decaps_internal` on its encoding: through VG's decapsulation where it
 runs, and otherwise through `decode … true` and rind's arithmetic, returning
 `Decaps_internal` when `SampleNTT` finishes on every matrix input and diverging
-without failing or panicking otherwise (only VG's fallback branch still assumes
-`Halts`). Both compose VG's contracts with
-`keyGenInternal_eq` and `decapsInternal_eq`. `decaps_parsed_fips` covers
+without failing or panicking otherwise. Both compose VG's contracts with
+`keyGenInternal_eq` and `decapsInternal_eq`. As for encapsulation,
+`keyGenInternal_halts` and `decapsInternal_halts` show that VG can return a
+result only if all nine samples finish, even for implicit rejection. `decaps_parsed_fips` covers
 either kind of key that holds `dk` (`DkHolds`, whose encapsulation key holds
 its decoded form or none, `EkHas`).
 
@@ -3068,11 +3082,10 @@ the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
 (`Simd`), on
 every CPU whose check for pyca/verified-garbage's key generation and
 decapsulation returns (`VgKeyPairChecks`), through VG's routines where they
-run. Decapsulating a key VG generated, which holds no decoded form, still assumes
-`Halts` only on VG's fallback branch; over rind's own arithmetic, every API
-theorem refuses invalid inputs before sampling, returns FIPS 203's result when
-`SampleNTT` finishes on every matrix input, and diverges without failing or
-panicking otherwise. The public key such a key holds
+run. The API refuses invalid inputs before sampling. Whenever a matrix must
+be sampled, including for decapsulation with no decoded form, it returns
+FIPS 203's result exactly when every `SampleNTT` finishes and diverges without
+failing or panicking otherwise. The public key a generated key holds
 keeps its bytes and hash, and its decoded form only where VG's encapsulation
 does not run: `DecapKey::encapsulation_key` drops it where VG encapsulates,
 and decapsulation reads only the key's own. `EncapsulationKey::new`,
@@ -4128,9 +4141,10 @@ stated within that constructor's post, for every key it returns.
   `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation
   returning are hypotheses until
   `quest/m2/verified/aeneas-fn-pointers.md` lands; ML-DSA public
-  keys, verification, and expanded secret keys; and SLH-DSA verification;
-  `Rind/X86_64/XWingApi.lean` adds X-Wing's seed import, encapsulation
-  keys, and decapsulation over the concrete ML-KEM-768 on every CPU tier;
+  keys, alone and from SPKI, verification, and expanded secret keys; and
+  SLH-DSA verification; `Rind/X86_64/XWingApi.lean` adds X-Wing's seed
+  import, encapsulation keys, and decapsulation over the concrete ML-KEM-768
+  on every CPU tier;
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
   IFMA sections, which aarch64 has no proof of yet, and its copy of
   `XWingApi.lean` gives X-Wing's with and without SHA-3;
@@ -4141,8 +4155,8 @@ stated within that constructor's post, for every key it returns.
   XChaCha20-Poly1305 opening.
 
 Not covered yet, since no theorem states the entry point:
-`rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, ML-DSA, and
-SLH-DSA SPKI and PKCS#8 wrappers, X25519's PKCS#8 loading, RSA and ECDSA
+`rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, and SLH-DSA
+SPKI and PKCS#8 wrappers, ML-DSA's PKCS#8 wrapper, X25519's PKCS#8 loading, RSA and ECDSA
 verification with the digests no theorem models, HPKE, and aarch64's RSA.
 
 ## The portable backend
@@ -4196,8 +4210,9 @@ portable backend's in their place:
   `low::generic::{mlkem, mlkem_poly}` to the shared construction. Its
   NTTs keep FIPS 203 order and its sampler runs four lanes at every rank.
   `Rind/Portable/MlKem.lean` proves both translated VG probes return no
-  token even at rank three. This discharges the dispatch conditions in
-  `MlKemApi`, including those on the divergence proofs. Key generation,
+  token even at rank three. This discharges `MlKemApi`'s CPU checks and
+  the condition encapsulation key parsing still places on VG's dispatch,
+  the only one its statements keep. Key generation,
   key parsing, encapsulation and decapsulation therefore need no assumption
   that `SampleNTT` terminates. Invalid encodings fail before sampling.
 - `Rind/Portable/Bignum.lean`: `low::generic::bignum`'s comparison, bit

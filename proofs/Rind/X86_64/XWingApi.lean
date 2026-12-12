@@ -114,97 +114,10 @@ private theorem keygen_holds (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768)
   obtain ⟨hek, hc⟩ := keygen_dkEk .ML_KEM_768 (seedD seed) (seedZ seed)
   exact ⟨hk, hek, hc, keygen_parseHalts _ _ hH⟩
 
--- BEGIN x86_64
-open rind.spec.vgMlKem in
-private theorem mapM_entry {α β : Type} (f : α → Option β) (l : List α) (r : List β)
-    (h : l.mapM f = some r) (x : α) (hx : x ∈ l) : ∃ y, f x = some y := by
-  have hm := mapM_some f l r h
-  clear h
-  induction hm with
-  | nil => cases hx
-  | cons he _ ih =>
-    rcases List.mem_cons.mp hx with rfl | ht
-    · exact ⟨_, he⟩
-    · exact ih ht
-
--- A bounded success supplies a finite prefix of the same SHAKE128
--- stream for each of the nine matrix entries.
-open rind.spec.vgMlKem in
-private theorem vg_matrix_halts (ρ : 𝔹 32) (iters : ℕ) (A : List (List VG.Spec.MlKem.Poly))
-    (hA : VG.Spec.MlKem.sampleMatrix 3 iters ρ.toList = some A) :
-    ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
-      Halts (Vector.append (Vector.append ρ #v[(j : Byte)]) #v[(i : Byte)]).toList := by
-  unfold VG.Spec.MlKem.sampleMatrix at hA
-  intro i hi j hj
-  obtain ⟨row, hr⟩ := mapM_entry _ _ _ hA i (List.mem_range.mpr hi)
-  obtain ⟨a, ha⟩ := mapM_entry _ _ _ hr j (List.mem_range.mpr hj)
-  unfold VG.Spec.MlKem.sampleNTT at ha
-  obtain ⟨r, hs, -⟩ := Option.map_eq_some_iff.mp ha
-  rw [xof_eq] at hs
-  refine ⟨iters, ?_⟩
-  rw [append_toList, append_toList]
-  simpa using (sampleLoop_spec _ [] r (by simp) hs).2
-
-open rind.spec.vgMlKem in
-private theorem vg_keygen_halts (d : 𝔹 32) (z : List Byte) (iters : ℕ) (ek dk : List Byte)
-    (h : VG.Spec.MlKem.keyGenInternal VG.Spec.MlKem.mlKem768 iters d.toList z = some (ek, dk)) :
-    KeygenHalts d := by
-  unfold VG.Spec.MlKem.keyGenInternal at h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨_, _⟩, hk, -⟩ := h
-  unfold VG.Spec.MlKem.kpkeKeyGen at hk
-  simp only [VG.Spec.MlKem.mlKem768, Option.bind_eq_bind, Option.bind_eq_some_iff] at hk
-  obtain ⟨A, hA, -⟩ := hk
-  have e := G_eq (d ‖ #v[((3 : ℕ) : Byte)])
-  rw [← hashInput_768] at e
-  simp only [e] at hA
-  exact vg_matrix_halts (kgG .ML_KEM_768 d).1 iters A hA
--- END x86_64
-
--- Only aarch64 runs the closing `cases vg`, since its KeyPair token is empty.
-set_option linter.unusedTactic false in
-set_option linter.unreachableTactic false in
 private theorem keygen_div (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768)
     (seed : Std.Array U8 64#usize) (hH : ¬ KeygenHalts (seedD seed)) :
-    mlkem.keygen_internal seed ⦃ _ => False ⦄div := by
-  obtain ⟨o, hvg⟩ := hkc rfl
-  cases o with
-  | none =>
-    apply (MlKemApi.keygen_internal_fips (simd h3) h3 .ML_KEM_768 h8x hkc seed).2 <;> assumption
-  | some vg =>
-    -- BEGIN x86_64
-    change mid.mlkem.DecapKey.keygen_internal (params .ML_KEM_768) seed ⦃ _ => False ⦄div
-    unfold mid.mlkem.DecapKey.keygen_internal
-    rw [MlKemApi.params_keygen]
-    unfold mid.mlkem.DecapKey.keygen_mitigated
-    simp only [hvg, bind_ok]
-    step with vg_mlkem768_keygen_spec vg seed as ⟨o, ho⟩
-    simp only [mid.mlkem.vg_ran, bind_ok]
-    cases o with
-    | some dk =>
-      obtain ⟨iters, hi⟩ := ho
-      obtain ⟨⟨ek', dk'⟩, hkg, -⟩ := Option.map_eq_some_iff.mp hi
-      have hsd : (vgBytes seed).take 32 = (seedD seed).toList := by
-        rw [MlKemCbd.toVec_toList]
-        simp [vgBytes, bv, MlKemPke.sub, List.map_take]
-      rw [hsd] at hkg
-      exact absurd (vg_keygen_halts _ _ iters ek' dk' hkg) hH
-    | none =>
-      step as ⟨s, hs⟩
-      step as ⟨d1, z1, hdl, hzl, hdv, hzv⟩
-      have hzl' : z1.length = 32 := by
-        have hl : seed.val.length = 64 := seed.property
-        rw [hzl]; show s.val.length - 32 = 32; rw [hs, Std.Array.val_to_slice, hl]
-      rw [MlKemKeygen.try_copy_eq 32#usize _ d1 hdl, MlKemKeygen.try_copy_eq 32#usize _ z1 hzl']
-      simp only [core.result.Result.unwrap, low.ct.into_secret, bind_ok]
-      have hd : toVec 32 (Std.Array.from (n := 32#usize) d1.val hdl).val (Std.Array.property _) = seedD seed := by
-        apply toVec_congr
-        rw [Std.Array.from_val, hdv, hs, Std.Array.val_to_slice]
-        simp [MlKemPke.sub]
-      exact WP.dspec_bind ((MlKemKeygen.kpke_keygen_fips (simd h3) h3 .ML_KEM_768 h8x _
-        (base_set .ML_KEM_768) _).2 (by rw [hd]; exact hH)) (fun _ h => h.elim)
-    -- END x86_64
-    all_goals cases vg
+    mlkem.keygen_internal seed ⦃ _ => False ⦄div :=
+  (MlKemApi.keygen_internal_fips (simd h3) h3 .ML_KEM_768 h8x hkc seed).2 hH
 
 private theorem expanded_keygen_holds (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768) (sk : 𝔹 32)
     (hH : KeygenHalts (slice (expanded sk) 0 32)) (seed : Std.Array U8 64#usize)
