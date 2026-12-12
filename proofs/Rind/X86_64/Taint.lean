@@ -926,12 +926,14 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     exact ⟨rfl, moveSp_agree hA (fun _ => hA.gpr hr) h₁ h₂⟩
   case notReg d =>
     simp only [step, Option.some.injEq] at h; subst h
-    simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    simp only [Rind.X86_64.exec] at h₁ h₂
+    obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
     rw [← Taint.set_self (a := a) (r := d) rfl]
     exact ⟨rfl, hA.setReg d fun hp => by rw [hA.gpr hp]⟩
   case xchg d r =>
     simp only [step, Option.some.injEq] at h; subst h
-    simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    simp only [Rind.X86_64.exec] at h₁ h₂
+    obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
     exact ⟨rfl, (hA.setReg d fun hp => hA.gpr hp).setReg r fun hp => hA.gpr hp⟩
   case rol d n =>
     simp only [step, Option.some.injEq] at h; subst h

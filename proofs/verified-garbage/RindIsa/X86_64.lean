@@ -264,12 +264,12 @@ inductive Instr
   | endbr64
   /-- MOV to the stack pointer, restoring the unaligned stack. -/
   | movRsp (r : Reg)
-  /-- NOT of a register or a writable quadword. -/
+  /-- NOT of a non-stack register or a writable quadword. -/
   | notReg (d : Reg)
   | notMem (m : MemOp)
-  /-- XCHG of two 64-bit registers. -/
+  /-- XCHG of two 64-bit registers other than `rsp`. -/
   | xchg (a b : Reg)
-  /-- ROL of a register by an immediate from 1 through 63. -/
+  /-- ROL of a register other than `rsp` by an immediate from 1 through 63. -/
   | rol (d : Reg) (n : Nat)
   /-- VMOVSLDUP of a YMM register. -/
   | vmovsldup (d r : XReg)
@@ -607,13 +607,16 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
 def exec : Instr → State → Option State
   | .endbr64, s => some s
   | .movRsp r, s => moveSp s (s.vg.gpr r)
-  | .notReg d, s => some { s with vg := s.vg.setReg d (~~~s.vg.gpr d) }
+  | .notReg d, s => if d ≠ .rsp then some { s with vg := s.vg.setReg d (~~~s.vg.gpr d) } else none
   | .notMem m, s =>
     let a := s.vg.ea m
     (s.vg.store64 a (~~~s.vg.mem.readW a 64)).map fun g => { s with vg := g }
-  | .xchg a b, s => some { s with vg := (s.vg.setReg a (s.vg.gpr b)).setReg b (s.vg.gpr a) }
+  | .xchg a b, s =>
+    if a ≠ .rsp ∧ b ≠ .rsp then
+      some { s with vg := (s.vg.setReg a (s.vg.gpr b)).setReg b (s.vg.gpr a) }
+    else none
   | .rol d n, s =>
-    if 1 ≤ n ∧ n ≤ 63 then
+    if d ≠ .rsp ∧ 1 ≤ n ∧ n ≤ 63 then
       let v := (s.vg.gpr d).rotateLeft n
       let c := v.getLsbD 0
       some { s with vg := (s.vg.setFlags (some c) (if n = 1 then some (v.msb != c) else none)
@@ -1015,10 +1018,13 @@ padding, `none` unless `n` is a power of two up to 64 and the jump's reach
 def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .endbr64 => some [0xf3, 0x0f, 0x1e, 0xfa]
   | .movRsp r => Enc.legacy [] true [0x89] (Enc.reg r) (.reg (Enc.reg .rsp))
-  | .notReg d => Enc.legacy [] true [0xf7] 2 (.reg (Enc.reg d))
+  | .notReg d => if d ≠ .rsp then Enc.legacy [] true [0xf7] 2 (.reg (Enc.reg d)) else none
   | .notMem m => Enc.legacy [] true [0xf7] 2 (.mem m)
-  | .xchg a b => Enc.legacy [] true [0x87] (Enc.reg a) (.reg (Enc.reg b))
-  | .rol d n => if n = 1 then Enc.legacy [] true [0xd1] 0 (.reg (Enc.reg d))
+  | .xchg a b =>
+    if a ≠ .rsp ∧ b ≠ .rsp then Enc.legacy [] true [0x87] (Enc.reg a) (.reg (Enc.reg b)) else none
+  | .rol d n =>
+    if d = .rsp then none
+    else if n = 1 then Enc.legacy [] true [0xd1] 0 (.reg (Enc.reg d))
     else if 1 < n ∧ n ≤ 63 then Enc.legacy [] true [0xc1] 0 (.reg (Enc.reg d)) [n] else none
   | .vmovsldup d r => Enc.vex 2 1 false 1 0 0x12 (Enc.xreg d) (.reg (Enc.xreg r))
   | .vmovdqu d r => Enc.vex 2 1 false 1 0 0x6f (Enc.xreg d) (.reg (Enc.xreg r))

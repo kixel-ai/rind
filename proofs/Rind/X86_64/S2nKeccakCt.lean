@@ -97,13 +97,15 @@ private theorem preserves_sound {i : Ins} {s u : S} (hp : preserves i)
   · simp only [Rind.X86_64.exec] at he
     obtain ⟨-, rfl⟩ := ite_some he
     exact reg_keeps hp rfl rfl
-  · simp only [Rind.X86_64.exec, Option.some.injEq] at he; subst he
+  · simp only [Rind.X86_64.exec] at he
+    obtain ⟨-, rfl⟩ := ite_some he
     exact reg_keeps hp rfl rfl
   · simp only [Rind.X86_64.exec] at he
     split at he <;> simp only [reduceCtorEq, Option.some.injEq] at he
     subst he
     exact reg_keeps hp rfl rfl
-  · simp only [Rind.X86_64.exec, Option.some.injEq] at he; subst he
+  · simp only [Rind.X86_64.exec] at he
+    obtain ⟨-, rfl⟩ := ite_some he
     exact fun h => ⟨⟨h.2, h.1⟩, rfl⟩
   · contradiction
 
