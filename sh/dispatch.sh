@@ -653,6 +653,7 @@ step() {
                 run python3 admin/ledger-test RenderTests
             fi
             run bash admin/check-quote-test
+            run bash admin/translation-cache-test
             run python3 admin/prove-bytes-test
             run python3 admin/vg-bytes --self-test
             # Its routine walk asserts each kernel's source lines, which
