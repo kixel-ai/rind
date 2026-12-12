@@ -193,6 +193,8 @@ inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/assembly-wrapper-bindings",
+  "admin/check-quote-test",
+  "admin/check-quote.sh",
   "admin/import-hacl",
   "admin/import-proof-quotes",
   "admin/lean-modules",
@@ -207,9 +209,11 @@ inputs = [
   "admin/proof-quotes-test",
   "admin/prove",
   "admin/prove-bytes",
+  "admin/prove-bytes-test",
   "admin/prove-fork-dependents",
   "admin/prove-fork-dependents-test",
   "admin/upstream",
+  "admin/vg-bytes",
 ]
 run = "sh/dispatch.sh task ledger"
 
