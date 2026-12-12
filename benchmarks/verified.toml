@@ -113,8 +113,9 @@
 # ECVRF-P256-SHA256-TAI, whose Rust `proofs/` proves against RFC 9381 and
 # s2n-bignum's theorems, where its SHA-256 has the ✓, below. On the portable
 # backend, SHA-256 and the SHA-512 family, with HMAC and HKDF over them, whose
-# Rust `proofs/` proves against FIPS 180-4, block functions included, and
-# ChaCha20 header protection. On AMD's x86_64 CPUs without AVX2, rind runs aws-lc's
+# Rust `proofs/` proves against FIPS 180-4, block functions included, SHA-3,
+# ChaCha20 header protection, and ML-KEM key generation, encapsulation and
+# decapsulation over the portable polynomial routines and sponge. On AMD's x86_64 CPUs without AVX2, rind runs aws-lc's
 # unproven scalar SHA-512, which is faster there, so SHA-512 does not earn the
 # ✓ there, nor does Ed25519 unless the CPU has AVX-512 IFMA. CPUs with the
 # SHA512 instructions run the proven AVX2 routine when they have its whole
@@ -1127,18 +1128,9 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean"
 
 [[verified]]
 library = "rind"
-operations = ["mlkem512-keygen", "mlkem512-decaps", "mlkem768-keygen", "mlkem768-decaps", "mlkem1024-keygen", "mlkem1024-decaps"]
+operations = ["mlkem512-keygen", "mlkem512-encaps", "mlkem512-decaps", "mlkem768-keygen", "mlkem768-encaps", "mlkem768-decaps", "mlkem1024-keygen", "mlkem1024-encaps", "mlkem1024-decaps"]
 arch = "portable"
-since = "c36bd9a8d2a00d54fd27be5cd70967dae5937840"
-proof = "rind's Lean proof of ML-KEM key generation from a seed or system randomness, key loading, and decapsulation including implicit rejection, against SymCrypt's FIPS 203 specification. It checks the KEM API model over Aeneas's portable Rust translation through the polynomial arithmetic, SHA-3, SHAKE, and constant-time comparison. Invalid keys are refused before sampling. Sampling returns exactly when FIPS 203's SampleNTT finishes on every required input and diverges otherwise."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean"
-
-[[verified]]
-library = "rind"
-operations = ["mlkem512-encaps", "mlkem768-encaps", "mlkem1024-encaps"]
-arch = "portable"
-since = "61b07ab52410f39fed38db496e1c2db139592043"
-proof = "rind's Lean proof of ML-KEM encapsulation key parsing and encapsulation from system randomness or a message, against SymCrypt's FIPS 203 specification. It checks the KEM API model over Aeneas's portable Rust translation through the polynomial arithmetic, SHA-3 and SHAKE. Parsing checks the modulus before sampling. Sampling returns exactly when FIPS 203's SampleNTT finishes on every required input and diverges otherwise."
+proof = "rind's Lean proof of ML-KEM key generation, key parsing, encapsulation and decapsulation including implicit rejection, against SymCrypt's FIPS 203 specification. It uses Aeneas's portable Rust translation through the polynomial arithmetic, SHA-3 and SHAKE, with hand models of the KEM API and constant-time compares. Drop-time wipes remain opaque. Invalid keys are refused before sampling. Sampling returns exactly when SampleNTT finishes on every required input and diverges otherwise."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean"
 
 [[verified]]

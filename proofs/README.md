@@ -2861,11 +2861,14 @@ needs, and x86_64's hypothesis that its AVX-512 probe answers for a rank-4
 matrix (`Probes8x`). Each proof is over a parameter set `ps`, and unrolls
 FIPS 203's loops over the rank `k` by cases. `Rind/X86_64/MlKemPoly.lean` lifts the routines to `mid::mlkem`'s
 vectors: the NTT, mulcache, inverse NTT, dot product, reduction, 12-bit
-coding, and coefficient-wise sums and differences.
+coding, and coefficient-wise sums and differences. The following proofs use
+the contracts of the routines and sponge on each backend. On x86_64 and
+aarch64 these include axioms for the assembly they call. On portable, Lean
+proves the contracts over the Rust translation with no additional axioms.
 
-`kpke_decrypt_fips` (`Rind/X86_64/MlKemPke.lean`): on both targets,
+`kpke_decrypt_fips` (`Rind/X86_64/MlKemPke.lean`): on all three targets,
 `DecapKey::kpke_decrypt` is FIPS 203's `K-PKE.Decrypt` (Algorithm 15) for
-each parameter set, on those axioms. Aeneas does not translate a set's
+each parameter set. Aeneas does not translate a set's
 `Params` impl, so the theorem takes it as a parameter, and `IsSet` states what
 the set's is: its constants, and its types' `FixedArray` impls those of
 arrays.
@@ -2875,20 +2878,19 @@ writes for aarch64 and portable): `mid::mlkem::sample_poly_cbd` with η of 2 or 
 FIPS 203's `SamplePolyCBD_η(PRF_η(σ, N))` into each polynomial it fills, `N`
 counting up from its first, each coefficient in `[-η, η]`, hashing up to four
 inputs at once, through `shake256_batch_spec` for η = 2 and the eight-lane
-`shake8x_squeeze_spec` for η = 3, so it rests on SHA-3's axioms.
+`shake8x_squeeze_spec` for η = 3.
 
-`kpke_encrypt_fips` (`Rind/X86_64/MlKemEncrypt.lean`): on both targets,
+`kpke_encrypt_fips` (`Rind/X86_64/MlKemEncrypt.lean`): on all three targets,
 `Decoded::kpke_encrypt` is FIPS 203's `K-PKE.Encrypt` (Algorithm 14) for
 each parameter set, given a `Decoded` whose `t̂` and transposed matrix are those the
-encapsulation key encodes (`DecodedHolds`), on the routines' and SHA-3's
-axioms. `kpke_encrypt_spec` states the ciphertext from rind's side, and
+encapsulation key encodes (`DecodedHolds`). `kpke_encrypt_spec` states the ciphertext from rind's side, and
 `encrypt_eq` unrolls the spec's loops to the same terms.
 
-`decoded_new_spec` (`Rind/X86_64/MlKemSample.lean`): on both targets,
+`decoded_new_spec` (`Rind/X86_64/MlKemSample.lean`): on all three targets,
 `Decoded::new` of an encapsulation key decodes `t̂` and samples the
 transposed matrix as `DecodedHolds` states, so `kpke_encrypt_fips` holds of
-the key's bytes, on the same axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's:
-it returns `DecodedHolds` when FIPS 203's `SampleNTT` finishes on every matrix
+the key's bytes. With AVX2 or on aarch64 it also uses s2n-bignum's rejection
+sampling axiom. It returns `DecodedHolds` when FIPS 203's `SampleNTT` finishes on every matrix
 input (`Halts`), and diverges without failing or panicking otherwise. `sample_ntt_spec`
 covers `sample_ntt` for every rank: on x86_64 a rank-4 matrix runs the
 eight-way sampler `sample_ntt_fips` below proves where the CPU has AVX-512,
@@ -2927,10 +2929,9 @@ portable Rust sampler, and `samples8x_any`
 `kpke_keygen_fips` (`Rind/X86_64/MlKemKeygen.lean`): on all three targets,
 `DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for
 each parameter set, and the encapsulation key it returns holds its bytes,
-their hash, and the decoded form `kpke_encrypt_fips` takes (`EkHolds`), on
-the routines' and SHA-3's axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's,
-returning `K-PKE.KeyGen` when `SampleNTT` finishes on every matrix input and
-diverging without failing or panicking otherwise. `mul_add_spec` and `transpose_spec` state
+their hash, and the decoded form `kpke_encrypt_fips` takes (`EkHolds`). It uses
+the same sampling contracts, returning `K-PKE.KeyGen` when `SampleNTT` finishes
+on every matrix input and diverging without failing or panicking otherwise. `mul_add_spec` and `transpose_spec` state
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
 loops to the same terms. On x86_64 it covers both of `kpke_keygen`'s bodies
 for ML-KEM-768: a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) runs
@@ -2941,12 +2942,13 @@ shows it returns what the plain body does, over
 `Rind/X86_64/MlKemKeygenRow.lean`'s specs for each row's lanes.
 
 `Rind/X86_64/MlKemKem.lean` composes them to FIPS 203's internal functions
-for each parameter set on both targets, where rind's arithmetic runs:
+for each parameter set on all three targets, where rind's arithmetic runs:
 `encaps_rind_fips` and `decaps_rind_fips` state `EncapKey::encaps_rind` as
 `ML-KEM.Encaps_internal` (Algorithm 17) and `DecapKey::decaps_rind` as
 `ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
-compare's contracts (`Rind/X86_64/CtEqual.lean`'s axioms, and
-`Rind/Aarch64/CtEqualBindings.lean`'s theorems from generated axioms) and
+compare's contracts (`Rind/X86_64/CtEqual.lean`'s axioms,
+`Rind/Aarch64/CtEqualBindings.lean`'s theorems from generated axioms, and
+`Rind/Portable/CtEqual.lean`'s proof over hand models) and
 `ct_copy_spec`; and the
 entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
 for a key that holds its decoded form, as every key rind's arithmetic makes
