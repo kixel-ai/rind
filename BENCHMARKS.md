@@ -189,7 +189,7 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | RSA-2048 public key load, SPKI | - | - | - | - | - | - | - | - |
 | RSA-2048 key pair load, PKCS#8 | - | - | - | - | - | - | - | - |
 | ML-KEM-768 key generation | 7.49 µs ✓ | 9.83 µs | - | 62.48 µs | 9.24 µs | 18.61 µs | 27.96 µs | 6.98 µs |
-| ML-KEM-768 encapsulate | 6.22 µs ? | 10.13 µs | - | 72.71 µs | 11.07 µs | 16.37 µs | 29.38 µs | 6.81 µs |
+| ML-KEM-768 encapsulate | 6.22 µs ✓ | 10.13 µs | - | 72.71 µs | 11.07 µs | 16.37 µs | 29.38 µs | 6.81 µs |
 | ML-KEM-768 decapsulate | 6.33 µs ✓ | 12.26 µs | - | 94.86 µs | 7.94 µs | 17.26 µs | 24.36 µs | 6.59 µs |
 | ML-KEM-1024 key generation | 12.80 µs ✓ | 13.88 µs | - | - | - | 25.85 µs | - | - |
 | ML-KEM-1024 encapsulate | 12.83 µs ? | 14.46 µs | - | - | - | 22.59 µs | - | - |
@@ -349,7 +349,7 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | RSA-2048 public key load, SPKI | - | - | - | - | - | - | - | - |
 | RSA-2048 key pair load, PKCS#8 | - | - | - | - | - | - | - | - |
 | ML-KEM-768 key generation | 5.83 µs ✓ | 8.38 µs | - | 40.80 µs | 7.54 µs | 15.14 µs | 20.06 µs | 4.94 µs |
-| ML-KEM-768 encapsulate | 4.47 µs ? | 8.86 µs | - | 42.20 µs | 9.13 µs | 13.12 µs | 19.16 µs | 4.41 µs |
+| ML-KEM-768 encapsulate | 4.47 µs ✓ | 8.86 µs | - | 42.20 µs | 9.13 µs | 13.12 µs | 19.16 µs | 4.41 µs |
 | ML-KEM-768 decapsulate | 4.62 µs ✓ | 9.10 µs | - | 54.96 µs | 6.67 µs | 13.67 µs | 16.20 µs | 4.72 µs |
 | ML-KEM-1024 key generation | 9.77 µs ✓ | 11.33 µs | - | - | - | 19.90 µs | - | - |
 | ML-KEM-1024 encapsulate | 9.76 µs ? | 12.06 µs | - | - | - | 17.68 µs | - | - |
@@ -501,7 +501,7 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | RSA-2048 public key load, SPKI | - | - | - | - | - | - | - | - |
 | RSA-2048 key pair load, PKCS#8 | - | - | - | - | - | - | - | - |
 | ML-KEM-768 key generation | 9.15 µs ✓ | 11.68 µs | - | 44.74 µs | 9.70 µs | 14.91 µs | 25.67 µs | 9.27 µs |
-| ML-KEM-768 encapsulate | 9.26 µs ? | 11.93 µs | - | 47.44 µs | 10.49 µs | 15.04 µs | 25.32 µs | 9.14 µs |
+| ML-KEM-768 encapsulate | 9.26 µs ✓ | 11.93 µs | - | 47.44 µs | 10.49 µs | 15.04 µs | 25.32 µs | 9.14 µs |
 | ML-KEM-768 decapsulate | 6.60 µs ✓ | 12.42 µs | - | 60.45 µs | 6.36 µs | 16.22 µs | 21.86 µs | 9.81 µs |
 | ML-KEM-1024 key generation | 15.08 µs ✓ | 16.52 µs | - | - | - | 20.98 µs | - | - |
 | ML-KEM-1024 encapsulate | 14.90 µs ? | 17.09 µs | - | - | - | 20.82 µs | - | - |
