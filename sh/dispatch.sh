@@ -702,11 +702,20 @@ step() {
             ;;
         check:vartime)
             run nix develop .#ct-vartime --command admin/ct-vartime-test
-            # The ESP32-S3's scan needs the esp toolchain, which its weekly
-            # workflow installs; its branch proof needs only Python.
+            # The ESP32-S3's scan needs the esp toolchain, which the
+            # esp32s3-poly1305 task installs; its proofs of the scan's own
+            # logic need only Python.
             run nix develop .#ct-vartime --command admin/esp32s3-poly1305 --self-test
             # No target scans every one.
             run nix develop .#ct-vartime --command admin/ct-vartime
+            ;;
+        check:esp32s3-poly1305)
+            # The pinned esp toolchain, installed once under RIND_ESP_ROOT
+            # (~/.espressif), then the scan of both ESP32-S3 targets at
+            # opt-level 3, s, and z. The scan names that toolchain's own cargo
+            # and rustc.
+            run sh/esp-toolchain.sh
+            run python3 admin/esp32s3-poly1305
             ;;
         check:structure) run admin/structure ;;
         check:prebuilt)
