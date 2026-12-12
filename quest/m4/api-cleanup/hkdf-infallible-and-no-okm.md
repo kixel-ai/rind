@@ -12,7 +12,7 @@ Decided 2026-12-12 (maintainer, `/quest-plan`, replacing `quest/m4/hkdf-extract-
 
 - In `rind/src/high/hkdf.rs`:
   - Change `Salt::extract(&self, secret: &[u8]) -> Prk` (since `rind-fips` was retired in [kixel-ai/rind#1823](https://github.com/kixel-ai/rind/pull/1823), `extract` never fails).
-  - Add `type Output;` (and sealed internal construction method) to `hkdf::KeyType`, implemented for `&'static aead::Algorithm` (`aead::Key`), `&'static aead::quic::Algorithm` (`aead::quic::HeaderProtectionKey`), `&'static hmac::Algorithm` (`hmac::Key`), `&'static hkdf::Algorithm` (`hkdf::Prk`), and `aead::RandomizedNonceKey` if its marker lands alongside [aead-open-nonces-and-randomized-key](/quest/m4/api-cleanup/aead-open-nonces-and-randomized-key.md).
+  - Add `type Output;` (and sealed internal construction method) to `hkdf::KeyType`, implemented for `&'static aead::Algorithm` (`aead::Key`), `&'static aead::quic::Algorithm` (`aead::quic::HeaderProtectionKey`), `&'static hmac::Algorithm` (`hmac::Key`), and `&'static hkdf::Algorithm` (`hkdf::Prk`). `aead::RandomizedNonceKey` implements `KeyType` in [aead-nonces-aad-and-randomized-key](/quest/m4/api-cleanup/aead-nonces-aad-and-randomized-key.md), which requires this quest.
   - Change `Prk::expand<L: KeyType>(&self, info: &[&[u8]], key_type: L) -> L::Output` so expansion runs directly into the stack buffer and returns the constructed key without an intermediate `Okm`.
   - Remove `hkdf::Okm` and its `From<Okm>` impls and re-export in `rind/src/lib.rs`.
 - Update callers across the workspace (`rind/src/high/hpke.rs`, `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, `rind-dimpl`, `rind-str0m`, `rind-bench`, `fuzz`, `rind/tests/`, `MIGRATING.md`).
