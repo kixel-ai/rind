@@ -194,14 +194,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** probably [KDE bug 489143](https://bugs.kde.org/show_bug.cgi?id=489143), whose Rust armv7 binaries draw the same EXIDX decode failure since std began keeping frame pointers.
 - **Goes when:** valgrind's EXIDX reader takes `vsp = r11`.
 
-### Memcheck flags OpenSSL's name map on aarch64
-
-- **Breaks:** nixpkgs' OpenSSL 3.5.9 on aarch64 branches on the bytes past a NUL in its own uninitialised stack buffers while it sets up a library context: `OPENSSL_strlcpy` under `provider_conf_params_internal` when `OSSL_LIB_CTX_load_config` loads the config, and under `OBJ_obj2txt` when `get_legacy_*_names` fills the name map. Those bytes hash into the map's buckets, so `ossl_namemap_name2num` and `namemap_add_name` report on every later lookup. x86_64's build of the same OpenSSL reports nothing. None of it touches a key.
-- **Reproduce:** at main's 561555b3f, on an arm64 host, `admin/ctgrind adapters --release` reports 2945 errors from 32 contexts in `rind-openssl`'s `ctgrind` test, all in `libcrypto.so.3`'s setup.
-- **Workaround:** the `openssl-*` suppressions in `admin/ctgrind.supp`, each naming libcrypto's setup frames, never the provider's.
-- **Reported:** no.
-- **Goes when:** nixpkgs' OpenSSL no longer reads those bytes on aarch64, or memcheck tracks them apart.
-
 ### Valgrind on ARM does not fault guard pages
 
 - **Breaks:** under valgrind on ARM, reading a `PROT_NONE` guard page does not fault, so `low::guard_pages`'s `planted_over_read_faults` fails.
@@ -503,11 +495,11 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### release-plz misses lockfile-only library updates
 
-- **Breaks** when release-plz 0.4.3 keeps a tagged `git_only` library at its current version after a lockfile-only change to a resolved production dependency. The Python wheels and OpenSSL prebuilt libraries then stay on the old dependency. [Maintainer review](https://github.com/kixel-ai/rind/pull/1498#issuecomment-7390976591)
+- **Breaks** when release-plz 0.4.3 keeps a tagged `git_only` library at its current version after a lockfile-only change to a resolved production dependency. The Python wheels then stay on the old dependency. [Maintainer review](https://github.com/kixel-ai/rind/pull/1498#issuecomment-7390976591)
 - **Reproduce** by running release-plz's update on a tagged `git_only`, `publish = false` library whose resolved normal dependency changed only in `Cargo.lock`.
 - **Workaround.** `admin/prebuilt-deps`, run by `just check` and `just ci`, requires an unreleased stable version when the normal or build dependency tree changes.
 - **Reported:** no; release-plz's AI policy needs the poster's own commentary, and the maintainer declined to post it (2026-12-09).
-- **Goes when** the pinned release-plz proposes releases for lockfile-only production dependency changes in both `rind-python` and `rind-openssl`.
+- **Goes when** the pinned release-plz proposes releases for lockfile-only production dependency changes in `rind-python`.
 
 ## CI runner images
 

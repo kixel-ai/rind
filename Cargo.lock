@@ -5301,7 +5301,6 @@ dependencies = [
  "rind",
  "rind-dimpl",
  "rind-fips",
- "rind-openssl",
  "rind-python",
  "rind-rcgen",
  "rind-rustls",
@@ -5372,17 +5371,6 @@ dependencies = [
  "openmls_traits",
  "rind",
  "tls_codec",
-]
-
-[[package]]
-name = "rind-openssl"
-version = "3.0.1"
-dependencies = [
- "crabgrind 0.4.0",
- "openssl-sys",
- "rind",
- "serde_json",
- "zeroize",
 ]
 
 [[package]]

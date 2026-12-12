@@ -792,7 +792,6 @@ step() {
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
         check:py) run sh/python.sh test ;;
-        check:openssl) run nix develop .#openssl --command sh/openssl.sh ;;
         check:site) run nix develop .#site --command sh/site.sh ;;
         check:gh)
             run actionlint
