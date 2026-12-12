@@ -349,7 +349,6 @@ theorem tagged_from_of_cipher (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
   split
   rename_i hm
   step as ⟨total, htotal⟩
-  step as ⟨n, hn⟩
   split
   · simp only [Slice.len_val] at htotal
     apply short_spec ENC hk alg kw hkey t ht j0 y0 hy aad inout <;> scalar_tac

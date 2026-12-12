@@ -121,7 +121,7 @@ pub(crate) fn initial_counter(table: &GhashTable, iv: &[u8]) -> [u8; 16] {
 /// block `y0`, and returns its tag.
 #[expect(
     clippy::arithmetic_side_effects,
-    reason = "each slice length rounded up to blocks is at most 2^60, so their sum plus one fits in usize"
+    reason = "each slice length rounded up to blocks is at most 2^60, so their sum fits in usize"
 )]
 #[inline(always)]
 pub(crate) fn tagged_from<const ENC: bool>(
@@ -132,7 +132,7 @@ pub(crate) fn tagged_from<const ENC: bool>(
     cipher_inout: &mut [u8],
 ) -> [u8; 16] {
     if cipher_inout.len() <= 64
-        && aad.len().div_ceil(16) + cipher_inout.len().div_ceil(16) + 1 <= 8
+        && aad.len().div_ceil(16) + cipher_inout.len().div_ceil(16) < 8
         && let (AesKey::Hw(key), Some(table)) = (key, table.clmul())
     {
         // SAFETY: HwKey and Clmul prove AES-NI, SSSE3 and PCLMULQDQ.
