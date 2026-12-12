@@ -961,31 +961,6 @@ pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
     }
 }
 
-/// The first CPU feature the FIPS module requires that this CPU lacks.
-///
-/// The module requires what every x86_64 server since Broadwell and Zen has,
-/// so the paths for older CPUs, which no tested CPU runs, need no ACVP run of
-/// their own: the SSE2 and vpaes AES, the integer and SSSE3 GHASH, and
-/// s2n-bignum's `_alt` routines for CPUs without ADX.
-#[cfg(rind_fips)]
-pub(crate) fn missing_cpu_feature() -> Option<&'static str> {
-    [
-        (AES, "aes"),
-        (PCLMULQDQ, "pclmulqdq"),
-        (SSSE3, "ssse3"),
-        (SSE41, "sse4.1"),
-        (POPCNT, "popcnt"),
-        (MOVBE, "movbe"),
-        (AVX, "avx"),
-        (AVX2, "avx2"),
-        (BMI1, "bmi1"),
-        (BMI2, "bmi2"),
-        (ADX, "adx"),
-    ]
-    .into_iter()
-    .find_map(|(bit, name)| (!has(bit)).then_some(name))
-}
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {

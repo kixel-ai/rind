@@ -29,6 +29,12 @@ opaque mid.md5.Md5Context : Type
 /-- A SHA-3 context, whose sponge no proof covers. -/
 opaque mid.sha3.Sha3Context (R : Std.Usize) (OUT : Std.Usize) : Type
 
+/-- The AEAD dispatch holds each expanded key with its cipher's own operations. -/
+@[reducible] def aead.Sealer (C : Type) : Type := C
+
+/-- AES-GCM keys are outside this translation. -/
+opaque mid.aes_gcm.AesGcm : Type
+
 /-- A header-protection key with its cipher's mask, as
 `Rind.Mcu.QuicDispatch` models it: the key, since `Masker::new` builds
 every one with `C`'s own `mask`, which the model calls directly. -/

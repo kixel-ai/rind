@@ -47,7 +47,6 @@ Measured job times: median and maximum minutes over successful scheduled runs on
 | `musl (x86_64)`, `musl (aarch64)` (build) | ubuntu-latest, -arm | 15, 12 / 19 | no | `public` |
 | `qemu (loongarch64)` (build) | ubuntu-latest | 14 / 19 | qemu | signal |
 | `qemu (i686)` (build) | ubuntu-latest | 14 / 17 | no (runs natively) | `public` |
-| `acvp` (build) | ubuntu-24.04, -arm | 14, 8 / 16 | no | `public` |
 | `wasm` (build) | ubuntu-latest | 13 / 19 | wasmtime and Node, not CPU emulation | `public` |
 | `portable` (build) | ubuntu-latest | 12 / 18 | no | `public` |
 | `android (x86_64-linux-android)` (build) | ubuntu-latest | 10 to 11 / 11 | `cross` image | native on `public` x86_64 |

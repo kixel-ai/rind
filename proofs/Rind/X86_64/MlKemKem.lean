@@ -2,8 +2,12 @@ module
 public import Rind.Slice
 public import Rind.X86_64.MlKemKeygen
 public import Rind.X86_64.CtEqual
+-- BEGIN vg_encaps
 public import Rind.X86_64.VgMlKem
 public import Rind.VgMlKemSpec
+-- END vg_encaps
+-- portable: public import Rind.X86_64.Entry
+import all Aeneas.Std.Core.Cmp -- Unfold the slice dictionary's default ne in slice_ne_spec.
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
@@ -101,23 +105,25 @@ theorem ct_copy_loop_spec {N : Usize} (output if_false : Std.Array U8 N) (mask :
       rw [this] at hinv
       exact hinv
 
-/-- `ct_copy` keeps `output` if `cond`, and takes `if_false` if not. -/
-theorem ct_copy_spec {N : Usize} (cond : Bool) (output if_false : Std.Array U8 N) :
-    low.generic.ct_copy.ct_copy cond output if_false ⦃ r => r = if cond then output else if_false ⦄ := by
-  unfold low.generic.ct_copy.ct_copy core.hint.black_box core.num.I16.wrapping_neg
-  cases cond
-  · simp [lift]
-    step as ⟨i3, hv, hbv⟩
-    have h3 : i3 = 0#i16 := by
-      apply IScalar.eq_of_val_eq; rw [hv]; decide
-    subst h3
-    exact ct_copy_loop_spec output if_false _ false (by decide) _ rfl rfl
-  · simp [lift]
-    step as ⟨i3, hv, hbv⟩
-    have h3 : i3 = (-1)#i16 := by
-      apply IScalar.eq_of_val_eq; rw [hv]; decide
-    subst h3
-    exact ct_copy_loop_spec output if_false _ true (by decide) _ rfl rfl
+/-- `ct_copy` keeps `output` if `cond` is 1, and takes `if_false` if it is 0. -/
+theorem ct_copy_spec {N : Usize} (cond : U64) (hc : cond.val ≤ 1) (output if_false : Std.Array U8 N) :
+    low.generic.ct_copy.ct_copy cond output if_false ⦃ r => r = if cond.val = 1 then output else if_false ⦄ := by
+  unfold low.generic.ct_copy.ct_copy core.hint.black_box core.num.U64.wrapping_neg
+  have hcases : cond = 0#u64 ∨ cond = 1#u64 := by
+    rcases (show cond.val = 0 ∨ cond.val = 1 by omega) with h | h
+    · exact Or.inl (UScalar.eq_of_val_eq (by simp [h]))
+    · exact Or.inr (UScalar.eq_of_val_eq (by simp [h]))
+  rcases hcases with rfl | rfl
+  · have hm : UScalar.cast .U8 (⟨-(0#u64).bv⟩ : U64) = 0#u8 := by decide
+    simp only [bind_ok, lift, hm]
+    apply WP.spec_mono (ct_copy_loop_spec output if_false _ false (by decide) _ rfl rfl)
+    intro r hr
+    simp [hr]
+  · have hm : UScalar.cast .U8 (⟨-(1#u64).bv⟩ : U64) = 255#u8 := by decide
+    simp only [bind_ok, lift, hm]
+    apply WP.spec_mono (ct_copy_loop_spec output if_false _ true (by decide) _ rfl rfl)
+    intro r hr
+    simp [hr]
 
 /-! ## `Encaps_internal` -/
 
@@ -307,8 +313,8 @@ theorem decaps_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Typ
   -- `c' ← K-PKE.Encrypt(ek, m', r')`.
   step with kpke_encrypt_fips hv h ps P hP D _ hDH m' _ as ⟨c', hc'⟩
   step as ⟨s7, hs7⟩
-  step with ct_equal_spec h.2.1 s4 s7 as ⟨b, hb⟩
-  step with ct_copy_spec b _ _ as ⟨a4, ha4⟩
+  step with ct_equal_word_spec h.2.1 s4 s7 as ⟨b, hb⟩
+  step with ct_copy_spec b (by rw [hb]; split <;> simp) _ _ as ⟨a4, ha4⟩
   have hs5l : s5.length = 32 := by show s5.val.length = _; rw [hs5]; rfl
   have hbs : (back s6).val = s6.val := by
     rw [hback, Std.Array.from_slice_val _ _ (by show s6.length = _; rw [hs6l, hs5l]; rfl)]
@@ -323,9 +329,9 @@ theorem decaps_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Typ
   have hcmp : (toVec _ c.val (ct_length ps c) ≠ toVec _ c'.val (ct_length ps c')) ↔ ¬ c.val = c'.val := by
     rw [ne_eq, toVec_inj]
   by_cases hcc : c.val = c'.val
-  · have hbt : b = true := by rw [hb, hs4, hs7]; simp [hcc]
+  · have hbt : b.val = 1 := by rw [hb, hs4, hs7]; simp [hcc]
     rw [ha4, hbt, MlKemPoly.ite_pos rfl, MlKemPoly.ite_neg (by rw [hcmp]; exact not_not.mpr hcc)]
-  · have hbf : b = false := by rw [hb, hs4, hs7]; simp [hcc]
+  · have hbf : b.val = 0 := by rw [hb, hs4, hs7]; simp [hcc]
     rw [ha4, hbf, MlKemPoly.ite_neg (by simp), MlKemPoly.ite_pos (by rw [hcmp]; exact hcc), hkbar]
 
 /-! ## The entry points -/
@@ -563,6 +569,7 @@ theorem vg_encaps_checks (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type}
   · exact hv rfl
   · exact ⟨none, rfl⟩
 
+-- BEGIN vg_encaps
 /-- VG's encapsulation runs only for ML-KEM-768. -/
 theorem vg_encaps_some {ps : ParameterSet} {X : Type} (P : Params ps X) (hP : IsSet ps P)
     {vg : low.x86_64.mlkem768_vg.Encaps} (h : mid.mlkem.vg_encaps P = ok (some vg)) : ps = .ML_KEM_768 := by
@@ -586,6 +593,7 @@ theorem vg_array_spec (L : Usize) (s : Slice U8) (h : s.length = L.val) :
 theorem vgBytes_toVec {n : Usize} (a : Std.Array U8 n) (m : ℕ) (h : a.val.length = m) :
     vgBytes a = (toVec m a.val h).toList := by
   rw [toVec_toList]; rfl
+-- END vg_encaps
 
 /-! ## Encapsulation -/
 
@@ -646,6 +654,8 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
         step with encap_key_new_spec h ps P hP ek.bytes _ as ⟨ek', hb', hh', hs', hd'⟩
         exact encaps_rind_fips hv h ps P hP ek' _ (h_eq _ _ _ (by rw [toVec_toList]; exact hh')) _ hD m
       | some vg =>
+        -- portable: cases vg
+        -- BEGIN vg_encaps
         obtain rfl := vg_encaps_some P hP hvg
         simp only [core.bool.Bool.then_some, hP.ek.as_ref, bind_ok]
         step as ⟨sl, hsv⟩
@@ -694,6 +704,7 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
             rw [hK, toVec_toList]; rfl
           · apply Vector.toList_inj.mp
             rw [hc, toVec_toList, Std.Array.from_val, Std.Array.val_to_slice]; rfl
+        -- END vg_encaps
   · intro hd hvg hn
     unfold mid.mlkem.EncapKey.encaps_mitigated
     simp only [low.ct.secret_slice, Array.to_slice_mut,
@@ -737,6 +748,8 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
     · intro _ hkt hn
       exact (parse_rind_fips hv h ps h8x P hP hvg input).2 hkt hn
   | some vg =>
+    -- portable: cases vg
+    -- BEGIN vg_encaps
     obtain rfl := vg_encaps_some P hP hvg
     constructor
     · intro _
@@ -771,6 +784,7 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
         rw [← hvg, hnone, WP.spec_ok] at h1
         exact h1.symm
       cases heq
+    -- END vg_encaps
 
 end MlKemKem
 
