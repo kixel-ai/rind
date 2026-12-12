@@ -631,7 +631,18 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.l
 library = "rind"
 operations = ["mlkem768-keygen", "mlkem768-decaps"]
 arch = "x86_64"
+cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "avx512vl"]
+status = "assumed"
+note = "results before the split-key API ran the older key generation and decapsulation wrappers, whose proof assumes SampleNTT finishes on fallback"
+proof = "rind's Lean proof through Aeneas of the earlier ML-KEM-768 key generation and decapsulation API against SymCrypt's FIPS 203 spec, including implicit rejection, over pyca/verified-garbage's AVX-512 routines and rind's AVX2 arithmetic when VG reaches its sampling bound"
+link = "https://github.com/kixel-ai/rind/blob/8d9629f809f3b47edd6b14b6b7ee702439ead815/proofs/Rind/X86_64/MlKemApi.lean"
+
+[[verified]]
+library = "rind"
+operations = ["mlkem768-keygen", "mlkem768-decaps"]
+arch = "x86_64"
 cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
+since = "c36bd9a8d2a00d54fd27be5cd70967dae5937840"
 proof = "rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 key generation, from the system random source or a seed, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, refusing invalid inputs before sampling and, when a matrix is needed, returning the specified result exactly when all nine SampleNTT calls finish (diverging without failing or panicking otherwise), down to pyca/verified-garbage's vg_mlkem768_keygen_avx512 and vg_mlkem768_decaps_avx512 routines, which rind runs on CPUs with AVX-512 F, BW, and VL, on a key in FIPS 203's encoding, and rind's arithmetic elsewhere or where VG's SampleNTT reaches its bound, down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, composed with pyca/verified-garbage's Lean proofs of vg_mlkem768_keygen_avx512 and vg_mlkem768_decaps_avx512, of the code VG prints at 7768cb5e, which rind imports, over VG's model of the instructions, against VG's FIPS 203 spec, which rind's Lean proof shows is SymCrypt's at ML-KEM-768, s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_tomont, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, rind's fork's edit of s2n-bignum's HOL Light proof of mlkem_reduce, for its VEX constant loads, which admin/prove hol-light checks, mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports, and rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean"
 

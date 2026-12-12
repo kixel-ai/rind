@@ -915,8 +915,10 @@ that samples the matrix witnesses termination of all nine `SampleNTT` calls.
 If any sample diverges, VG must report its bound and rind's fallback diverges
 without failing or panicking. The VG tiers earn `✓`, including encapsulation
 on x86_64 without AVX2, where the fallback uses the portable arithmetic.
-On aarch64 without SHA-3, the saved encapsulation results retain `?` until
-remeasured with the modulus check before sampling.
+AVX-512 key generation and decapsulation timings from before the
+[split-key API](https://github.com/kixel-ai/rind/pull/1726) retain `?`.
+So do aarch64 encapsulation timings without SHA-3 from before the modulus
+check moved ahead of sampling.
 
 Compression and decompression are division-free, avoiding the variable-time
 division behind the KyberSlash attacks.

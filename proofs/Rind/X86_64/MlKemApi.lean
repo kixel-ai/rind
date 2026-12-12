@@ -32,9 +32,9 @@ hashes the key itself. Each theorem refuses invalid inputs before sampling
 unconditionally. When sampling is needed, the operation returns FIPS 203's
 result exactly when `SampleNTT` finishes on every matrix input. Otherwise it
 diverges without failing or panicking, including when VG reports its bound
-and rind retries. The entry guards need `Runs`, SHA-3 `RunsSha3`, and `public_key`'s
-check for VG's encapsulation `VgEncapsChecks`; each, like `Simd` and
-`VgKeyPairChecks`, reads only the CPU.
+and rind falls back to its own arithmetic. The entry guards need `Runs`,
+SHA-3 `RunsSha3`, and `public_key`'s check for VG's encapsulation
+`VgEncapsChecks`. Each, like `Simd` and `VgKeyPairChecks`, reads only the CPU.
 -/
 
 namespace rind.x86_64
