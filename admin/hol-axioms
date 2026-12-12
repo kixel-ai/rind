@@ -2379,6 +2379,21 @@ def committed():
     return out
 
 
+def proof_closure(path):
+    """Each file under s2n-bignum that `path` loads, itself included, with
+    its size."""
+    out, todo = {}, [path]
+    while todo:
+        f = todo.pop()
+        full = os.path.join(S2N, f)
+        if f in out or not os.path.isfile(full):
+            continue
+        out[f] = os.path.getsize(full)
+        with open(full) as source:
+            todo += re.findall(r'^\s*(?:needs|loadt) "([^"]+)"', source.read(), re.M)
+    return out
+
+
 def program(dir):
     """Writes `SHARDS` programs per target, which `admin/prove bytes` runs in
     parallel, each printing each cited theorem of its share of the files right
@@ -2390,14 +2405,18 @@ def program(dir):
         if not entries:
             continue
         files = list(dict.fromkeys(e["file"] for e in entries))
-        # Largest first onto the lightest program: a file's size tracks the
-        # time its routine's decoding takes, which dominates a program's.
+        # A program's cost, to compile and to run, tracks the size of the
+        # files it loads past the base, each once. Each cited file, the
+        # largest closure first, goes to the program it leaves lightest, so
+        # files sharing dependencies tend to share a program.
+        base = proof_closure(f"{s2n}/proofs/base.ml").keys()
+        closures = {f: {g: n for g, n in proof_closure(f).items() if g not in base} for f in files}
+        loaded = [{} for _ in range(SHARDS)]
         shards = [[] for _ in range(SHARDS)]
-        load = [0] * SHARDS
-        for f in sorted(files, key=lambda f: -os.path.getsize(os.path.join(S2N, f))):
-            i = load.index(min(load))
+        for f in sorted(files, key=lambda f: -sum(closures[f].values())):
+            i = min(range(SHARDS), key=lambda i: sum((loaded[i] | closures[f]).values()))
+            loaded[i] |= closures[f]
             shards[i].append(f)
-            load[i] += os.path.getsize(os.path.join(S2N, f))
         for i, shard in enumerate(shards):
             lines = [f'needs "{s2n}/proofs/base.ml";;', 'loadt "hol-axioms.ml";;']
             if arch == "x86_64":

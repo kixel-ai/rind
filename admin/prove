@@ -2161,7 +2161,7 @@ routine_layout() {
 # the prove workflow's `bytes` job reads to save the entries on hosted
 # runners, which have no artifact cache.
 hol_axioms() {
-    local dir=$out/hol-axioms root=$PWD system common source name stmt i jobs
+    local dir=$out/hol-axioms root=$PWD system common source name stmt i jobs slots compiles
     local names=() keys=() running=0 failed=0
     # The generator cites upstream's proof files, and the fork's where its
     # RIND.md lists them, which `hol_light_fork` checks, so the fork may
@@ -2194,8 +2194,18 @@ hol_axioms() {
         } | sha256sum | cut -d' ' -f1)")
     done
     # Up to one printer per CPU, each in its own directory, since each writes
-    # `statements.json` to its working directory.
+    # `statements.json` to its working directory. A compile peaks near 4 GiB
+    # and a run near 2 GiB, so each compile takes one of the tokens in the
+    # pipe `slots`, one per 6 GiB of memory; a hosted runner's 16 GiB holds
+    # two compiles beside two runs.
     jobs=$(nproc)
+    mkfifo "$dir/slots"
+    exec {slots}<>"$dir/slots"
+    rm "$dir/slots"
+    compiles=$(($(getconf _PHYS_PAGES) * $(getconf PAGE_SIZE) / (6 << 30)))
+    for ((i = 0; i < (compiles > 1 ? compiles : 1); i++)); do
+        echo >&"$slots"
+    done
     for i in "${!names[@]}"; do
         if ((running == jobs)); then
             wait -n || failed=1
@@ -2208,6 +2218,7 @@ hol_axioms() {
         wait -n || failed=1
         running=$((running - 1))
     done
+    exec {slots}>&-
     # In the programs' order, so the comparison reads the same file
     # whichever finished first; a key only for a printer that passed, whose
     # entry the workflow saves even when another failed.
@@ -2229,9 +2240,9 @@ hol_axioms() {
 
 # Assembles each s2n-bignum object `$1/$2-inlined.ml` reads from its source,
 # as s2n-bignum's Makefile does, `.obj` with Windows's ABI, so
-# `define_assert_from_elf` checks the bytes its proof lists, then compiles and
-# runs the program `$2` in `$1` and puts its `statements.json` in its cache
-# directory.
+# `define_assert_from_elf` checks the bytes its proof lists, then compiles the
+# program `$2` in `$1` while it holds a token from `hol_axioms`' pipe `slots`,
+# runs it, and puts its `statements.json` in its cache directory.
 hol_axioms_print() {
     local dir=$1 name=$2 obj abi
     for obj in $(grep -oE '"(x86|arm)/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
@@ -2246,7 +2257,9 @@ hol_axioms_print() {
                 x86_64-linux-gnu-as -o "$dir/$obj" || return
         fi
     done
-    hol_light_compile "$dir" "$name" || return
+    read -r -u "$slots" || return
+    hol_light_compile "$dir" "$name" || { echo >&"$slots"; return 1; }
+    echo >&"$slots"
     (cd "$dir" && "./$name.native" >"$name.log" 2>&1) || { tail -40 "$dir/$name.log" >&2; return 1; }
     mv "$dir/statements.json" "$dir/statements/"
     # Tells the prove workflow this run printed them, so it saves them.
