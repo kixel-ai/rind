@@ -26,7 +26,7 @@
 //! runs only those). The exceptions, which no seed reproduces, are what rind
 //! offers no seeded API for and draws from its own generator: RSA and ML-KEM
 //! keys, rind's ML-KEM and X-Wing encapsulations, rind's ML-DSA signatures, ECDSA
-//! nonces, RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
+//! nonces, RSA-PSS salts, RSA-OAEP seeds, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
 //! signatures. A failure prints its request, cut short past 400 characters.
 //! Without `full`, a vector
 //! file of more than `SAMPLE` cases runs every k-th, and the slowest specs
@@ -108,6 +108,8 @@ const SPECS: &[&str] = &[
     "rsa-pss-verify",
     "rsa-pkcs1-sign",
     "rsa-pss-sign",
+    "rsa-oaep-decrypt",
+    "rsa-oaep-encrypt",
     "mlkem-keygen",
     "mlkem-encaps",
     "mlkem-decaps",

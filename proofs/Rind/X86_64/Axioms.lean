@@ -46,6 +46,7 @@ public import Rind.X86_64.RsaDispatch
 public import Rind.X86_64.RsaPrivate
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaLoad
+public import Rind.X86_64.RsaOaep
 public import Rind.X86_64.Sha3
 public import Rind.X86_64.AesKw
 public import Rind.X86_64.AesModesApi
@@ -4584,6 +4585,18 @@ change to the trust base.
  sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms rsa_pss_sha256_sign_spec
+
+/-- info: 'rind.x86_64.encode_oaep_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms encode_oaep_spec
+
+/-- info: 'rind.x86_64.decode_oaep_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated] -/
+#guard_msgs in
+#print axioms decode_oaep_spec
 
 /-- info: 'rind.x86_64.rsa2048_pkcs1_sha256_sign_spec' depends on axioms: [propext,
  Classical.choice,

@@ -404,6 +404,19 @@ def answer (args : List String) : Except String String := do
     return match rsa.pssSignC (beNum (← unhex n)) p q dP dQ qInv H len (← unhex m) (← unhex salt) with
       | some S => hex S
       | none => "none"
+  | ["rsa-oaep-decrypt", h, n, d, p, q, c, label] =>
+    let (H, _, len) ← hashOf h
+    let (p, q) := (beNum (← unhex p), beNum (← unhex q))
+    let (dP, dQ, qInv) := crtOf (beNum (← unhex d)) p q
+    return match rsa.oaepDecryptC (beNum (← unhex n)) p q dP dQ qInv H len (← unhex label) (← unhex c) with
+      | some M => hex M
+      | none => "none"
+  | ["rsa-oaep-encrypt", h, n, e, m, label, seed] =>
+    let (H, _, len) ← hashOf h
+    return match rsa.oaepEncryptC (beNum (← unhex n)) (beNum (← unhex e)) H len (← unhex label) (← unhex m)
+        (← unhex seed) with
+      | some C => hex C
+      | none => "none"
   | ["mlkem-keygen", set, d, z] =>
     let p ← paramOf set
     let (ek, dk) := Spec.MLKEM.KeyGen_internalC p (← vec 32 (← unhex d)) (← vec 32 (← unhex z))

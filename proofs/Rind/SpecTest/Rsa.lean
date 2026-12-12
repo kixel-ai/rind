@@ -4,14 +4,16 @@ public import Rind.Pratt
 @[expose] public section
 
 /-!
-# RSA signatures, computed
+# RSA signatures and OAEP, computed
 
 `Rind.Rsa` states verification as propositions with existential witnesses,
 and `rsavp1` and `rsasp1Crt` raise before they reduce. `rsavp1C` and
 `rsasp1CrtC` reduce as they square, `pkcs1v15VerifyC` and `pssVerifyC`
 decide the two verifications, and `pkcs1v15SignC` and `pssSignC` compute the
-two signatures, each proven equal or equivalent to its spec. The spec tests
-(`Rind.SpecTest.Server`) run these.
+two signatures, each proven equal or equivalent to its spec. `oaepDecryptC`
+and `oaepEncryptC` run `emeOaepDecode` and `emeOaepEncode` as RSAES-OAEP
+does, over RSADP by the CRT, which is RSASP1's arithmetic, and RSAEP, which
+is RSAVP1's. The spec tests (`Rind.SpecTest.Server`) run these.
 -/
 
 namespace rind.spec.rsa
@@ -119,5 +121,24 @@ def pssSignC (n p q dP dQ qInv : Nat) (H : List Byte → List Byte) (hLen : Nat)
 theorem pssSign_eq (n p q dP dQ qInv : Nat) (H : List Byte → List Byte) (hLen : Nat) (M salt : List Byte) :
     rsassaPssSign n p q dP dQ qInv H hLen M salt = pssSignC n p q dP dQ qInv H hLen M salt := by
   simp only [rsassaPssSign, pssSignC, rsasp1Crt_eq]
+
+/-- RSAES-OAEP-DECRYPT, section 7.1.2, with RSADP by the CRT, whose second
+form computes what RSASP1's does: the message, or `none` ("decryption
+error"). Step 1a's label limit is the caller's. -/
+def oaepDecryptC (n p q dP dQ qInv : Nat) (H : List Byte → List Byte) (hLen : Nat) (L C : List Byte) :
+    Option (List Byte) :=
+  let k := octetLen n
+  if C.length = k ∧ os2ip C < n then
+    (i2osp (rsasp1CrtC p q dP dQ qInv (os2ip C)) k).bind (emeOaepDecode H hLen L)
+  else none
+
+/-- RSAES-OAEP-ENCRYPT, section 7.1.1, with the seed given and RSAEP, which
+computes what `rsavp1C` does: the ciphertext, or `none` ("message too
+long"). Step 1a's label limit is the caller's. -/
+def oaepEncryptC (n e : Nat) (H : List Byte → List Byte) (hLen : Nat) (L M seed : List Byte) :
+    Option (List Byte) :=
+  let k := octetLen n
+  (emeOaepEncode H hLen L M seed k).bind fun EM =>
+    (rsavp1C n e (os2ip EM)).bind fun c => i2osp c k
 
 end rind.spec.rsa
