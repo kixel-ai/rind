@@ -39,10 +39,14 @@
 # proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job, in parallel across this host's CPUs, as `hol_light` below
 # describes. Given proofs, such as `admin/prove hol-light x86_64
-# mldsa_pointwise`, it checks only those and the proofs that load them. `--fast`,
-# which only `hol-light` takes, skips each proof that passed under its
-# current key before, which a push to main's prove run restores from main's
-# last pass. A run that proves every cited rind theorem also writes its
+# mldsa_pointwise`, it checks only those and the proofs that load them.
+# `--fast`, which `hol-light`, `lean`, and a run of everything take, is for
+# iterating and for pushes to main: it skips each HOL Light proof that passed
+# under its current key before, which a push to main's prove run restores
+# from main's last pass, and the kernel replay, so the Lean proofs rest on
+# the kernel checks elaboration runs alone. A whole `--fast` `lean` run
+# caches its pass as `lean-fast-<hash>`, which no release accepts, rather
+# than `lean-<hash>`, as `result_key` below describes. A run that proves every cited rind theorem also writes its
 # statement snapshot under .tmp/prove/hol-light/, for updating the committed
 # snapshot that the proofs check and bytes reads.
 # `cosim`, which no other run includes
@@ -56,9 +60,9 @@
 # `dalek`, which `lean` and a run of everything include, checks that the
 # curve25519-dalek rind builds is the code Beneficial AI Foundation's proofs,
 # which armv7's restate, are about, as `dalek` below describes. After the
-# build, `lean` and a run of everything replay the declarations of rind's
-# own Lean modules through a fresh kernel, as `kernel_replay` below
-# describes. A run
+# build, `lean` and a run of everything, but under `--fast`, replay the
+# declarations of rind's own Lean modules through a fresh kernel, as
+# `kernel_replay` below describes. A run
 # of everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
@@ -174,9 +178,8 @@ session)
     exit 2
     ;;
 esac
-# For now only the HOL Light proofs have verdicts for `--fast` to reuse.
-if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
-    echo "admin/prove: --fast applies only to hol-light" >&2
+if [[ -n $fast && (! $only =~ ^(|hol-light|lean)$ || -n $key_only) ]]; then
+    echo "admin/prove: --fast applies only to hol-light, lean, and a run of everything" >&2
     exit 2
 fi
 if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
@@ -784,9 +787,11 @@ aeneas_cached() {
 # Writes to `$out/keys/<name>`, and with `key` prints, the key the prove
 # workflow caches the result of the check `name` under, `<name>-<hash>`, as
 # `result_hash` computes it. The workflow saves it once the check passes on
-# main; main's nightly and dispatched runs read no cached result. A push to
-# main skips a check whose key main saved, and a release publishes only once
-# that push's run passed (sh/release-proved.sh).
+# main, and its `push` and `strict` modes skip a check whose key main saved,
+# while `full` reads no cached result. A whole `lean` run under `--fast`
+# names its result `lean-fast`, with the same hash, since it skips the kernel
+# replay: a `--fast` run reuses either pass, a strict one only `lean-<hash>`,
+# and a release publishes only once a strict run passed (sh/release-proved.sh).
 result_key() {
     local name=$1
     shift
@@ -1701,15 +1706,20 @@ lake_build() (
 # cache unpacks a copy into each checkout, so take Mathlib and Aeneas from
 # Lake's artifact cache, which `lakefile.toml` turns on, when another checkout
 # already put them there. `--no-cache` keeps Lake from unpacking a copy of
-# Aeneas's release archive. Otherwise start from clean, so Lake fetches that
-# archive rather than building Aeneas's modules the cache lacks, and put all
-# of Mathlib and Aeneas in the cache for the next checkout. See UPSTREAM.md,
-# "Mathlib's cache unpacks a copy into each checkout".
+# Aeneas's release archive. Otherwise clean the packages Lake fetches, so it
+# fetches that archive rather than building Aeneas's modules the cache lacks,
+# and put all of Mathlib and Aeneas in the cache for the next checkout. See
+# UPSTREAM.md, "Mathlib's cache unpacks a copy into each checkout". rind's
+# own packages' builds stay, as the prove workflow restores them on a runner
+# whose Lake cache is empty.
 lean_deps() {
-    local status=0
+    local status=0 fetched
     lake build --no-build --no-cache Mathlib Aeneas || status=$?
     if ((status == 3)); then
-        lake clean
+        mapfile -t fetched < <(python3 -c '
+import json
+print(*(p["name"] for p in json.load(open("lake-manifest.json"))["packages"] if p["type"] == "git"), sep="\n")')
+        lake clean "${fetched[@]}"
         lake exe cache get
         lake_build Mathlib Aeneas
     elif ((status != 0)); then
@@ -4743,12 +4753,28 @@ rind_isa
     grep '^curve25519-dalek = ' rind/Cargo.toml
 } >"$out/dalek.lock"
 # A host that skipped the vectors, or Windows, has no key to save.
+lean_result=lean${fast:+-fast} lean_key=
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
-    result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key "$lean_result" admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
+    lean_key=$(<"$out/keys/$lean_result")
 fi
 [[ -z $key_only ]] || exit 0
+# A whole `lean` run checks nothing more after a pass the prove workflow
+# found cached for its key, which it lists in `$out/keys/lean.d/` before the
+# run, as `.github/actions/prove` describes, so the run translates once
+# rather than once for the key and again for the check: a strict pass for any
+# run, and a `--fast` one for a `--fast` run.
+if [[ -n $lean_key && $only == lean ]]; then
+    lean_hash=${lean_key#"$lean_result-"}
+    for lean_pass in "lean-$lean_hash" ${fast:+"lean-fast-$lean_hash"}; do
+        if [[ -e $out/keys/lean.d/$lean_pass ]]; then
+            echo "admin/prove: lean passed under $lean_pass before, so this run checks nothing more" >&2
+            exit 0
+        fi
+    done
+fi
 
 dalek
 hold lake
@@ -4801,8 +4827,12 @@ if [[ ${#skipped[@]} -eq 0 ]]; then
     echo "admin/prove: checking x86_64 SIMD vectors" >&2
     lake env lean "../$out/SimdVectors.lean"
 fi
-echo "admin/prove: replaying Lean declarations" >&2
-kernel_replay
+if [[ -n $fast ]]; then
+    echo "admin/prove: --fast skips the kernel replay" >&2
+else
+    echo "admin/prove: replaying Lean declarations" >&2
+    kernel_replay
+fi
 cd ..
 release lake
 # The workflow's `spec-server-build` job links the server once. Its

@@ -6,24 +6,27 @@ inputs:
     description: The check's `admin/prove` arguments, `hol-light <arch>`, `cosim`, or `lean`, which `admin/prove key` takes too.
     required: true
   key:
-    description: The key the workflow computed for the check, empty where it computed none.
+    description: The key the workflow computed for a HOL Light check or the cosimulation, empty where it computed none, as in `full` mode; `lean` computes its own.
+    required: true
+  mode:
+    description: The prove workflow's mode, `push`, `strict`, or `full`.
     required: true
 
 runs:
   using: composite
   steps:
-    # On a push to main, another run may have saved a HOL Light job's key
-    # since `keys` looked; `lean` and `cosim` look their keys up only here.
+    # Another run may have saved a HOL Light job's key since `keys` looked;
+    # `cosim` looks its key up only here.
     - name: Look up
       id: cache
-      if: github.event_name == 'push' && inputs.key != ''
+      if: inputs.key != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .tmp/prove/keys
         key: ${{ inputs.key }}
         lookup-only: true
 
-    # A push that misses a HOL Light target's key restores main's last saved
+    # A run that misses a HOL Light target's key restores main's last saved
     # entry for the target, whose `hol-light-<arch>.d` holds a verdict for
     # each proof that passed, and checks with `--fast`, which skips each
     # proof whose verdict holds its current key.
@@ -43,43 +46,57 @@ runs:
         key: ${{ inputs.key }}
         restore-keys: ${{ steps.prefix.outputs.prefix }}
 
+    # `lean`'s key hashes the translation, so rather than translate once to
+    # look the key up and again to check, the run lists every Lean pass this
+    # ref may restore, main's and its own, as a file each in `lean.d`, and
+    # `admin/prove` stops once it finds its key there: `--fast` on either
+    # pass, strict only on `lean-<hash>`. It needs `actions: read`.
+    - name: Lean passes
+      if: inputs.check == 'lean' && inputs.mode != 'full'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        mkdir -p .tmp/prove/keys/lean.d
+        gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?key=lean-&per_page=100" \
+          --jq '.actions_caches[] | select(.ref == "refs/heads/main" or .ref == env.GITHUB_REF) | .key' |
+          { grep -E '^lean-(fast-)?[0-9a-f]{64}$' || true; } |
+          while read -r key; do : >".tmp/prove/keys/lean.d/$key"; done
+        echo "$(find .tmp/prove/keys/lean.d -type f | wc -l) Lean passes listed"
+
     # A key that differs from the one `keys` looked up would save an entry no
     # lookup finds, so every push to main would check it again without turning red.
     - name: Check
+      id: check
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
         CHECK: ${{ inputs.check }}
         LOOKED_UP: ${{ inputs.key }}
-        FAST: ${{ steps.prefix.outcome == 'success' && '--fast' || '' }}
+        # `--fast` drops `lean`'s kernel replay, but only skips HOL Light
+        # proofs that passed, so a strict run takes it there too.
+        FAST: ${{ ((inputs.check == 'lean' && inputs.mode == 'push') || steps.prefix.outcome == 'success') && '--fast' || '' }}
       run: |
         if [[ $CHECK == lean ]]; then
-          nix develop .#prove --command admin/prove lean
+          nix develop .#prove --command admin/prove $FAST lean
+          name=lean${FAST:+-fast}
         else
           nix develop .#hol-light --command admin/prove $FAST $CHECK
+          name=${CHECK// /-}
         fi
-        key=$(<".tmp/prove/keys/${CHECK// /-}")
+        key=$(<".tmp/prove/keys/$name")
         echo "checked $key"
         if [[ -n $LOOKED_UP && $key != "$LOOKED_UP" ]]; then
           echo "::error::admin/prove $CHECK checked $key, but keys looked up $LOOKED_UP"
           exit 1
         fi
-
-    # The key of what this job checked, rather than the input, so an entry
-    # names the inputs that passed.
-    - name: Passed
-      id: passed
-      if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-      shell: bash
-      env:
-        CHECK: ${{ inputs.check }}
-      run: |
-        key=$(<".tmp/prove/keys/${CHECK// /-}")
         echo "key=$key" >>"$GITHUB_OUTPUT"
 
+    # The key of what this job checked, rather than the input, so an entry
+    # names the inputs that passed. A Lean pass already listed needs no save.
     - name: Save
-      if: steps.passed.outcome == 'success'
+      if: steps.check.outputs.key != '' && github.ref == 'refs/heads/main' && hashFiles(format('.tmp/prove/keys/lean.d/{0}', steps.check.outputs.key)) == ''
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .tmp/prove/keys
-        key: ${{ steps.passed.outputs.key }}
+        key: ${{ steps.check.outputs.key }}

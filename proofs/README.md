@@ -19,7 +19,9 @@ the code it releases. While editing a proof, `admin/prove lean
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
 Use bare `admin/prove lean` for the full suite, including Rust quotation checks
-and fresh kernel replay.
+and fresh kernel replay. `admin/prove --fast lean` runs that suite but the
+replay, so its proofs rest on the kernel checks elaboration runs alone, as a
+push to main's `prove` run does; a release takes only a run that replayed.
 
 `lakefile.toml` turns on Lake's artifact cache, which lives in the Lean
 toolchain's directory under `~/.elan` and every checkout of a user shares, so

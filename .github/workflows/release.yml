@@ -35,10 +35,11 @@ on:
 
 jobs:
   # The proofs gate no merge but gate a release: before a release PR's commit
-  # publishes, a prove run on main with the same inputs must have passed
-  # (sh/release-proved.sh), so this waits for that run when the release
-  # follows it closely. A job of its own, outside the `publish` environment,
-  # so the wait never outlives the App token `release` makes.
+  # publishes, a `strict` or `full` prove run on main with the same inputs
+  # must have passed (sh/release-proved.sh), so this dispatches a `strict` one
+  # when there is none and waits for it. A job of its own, outside the
+  # `publish` environment, so the wait never outlives the App token `release`
+  # makes.
   proofs:
     name: Proofs
     runs-on: ubuntu-latest
@@ -49,8 +50,8 @@ jobs:
     timeout-minutes: 210
     permissions:
       contents: read
-      # To read prove's runs.
-      actions: read
+      # To read prove's runs and dispatch a strict one.
+      actions: write
       # To find the pull request that landed each commit.
       pull-requests: read
     steps:
