@@ -164,7 +164,7 @@ vrf-rfc9381 = { version = "0.0.7", default-features = false, features = ["p256"]
 fips205 = "0.5"
 # Encodes RustCrypto's SLH-DSA keys.
 pkcs8 = { version = "0.11", default-features = false, features = ["alloc"] }
-slh-dsa = "=0.2.0-rc.5"
+slh-dsa = "=0.2.0"
 # RFC 9591's FROST, which aws-lc-rs does not offer: the Zcash Foundation's
 # reference crates, with the `rand_core` their dealer and nonces draw from.
 frost-ed25519 = { version = "3", default-features = false }
