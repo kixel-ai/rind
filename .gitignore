@@ -181,6 +181,7 @@ proofs/Rind/Mcu/AeadDispatch.lean
 proofs/Rind/Mcu/AeadVec.lean
 proofs/Rind/Mcu/Blockwise.lean
 proofs/Rind/Mcu/Sha.lean
+proofs/Rind/Mcu/Sha1Compress.lean
 proofs/Rind/Mcu/Md5.lean
 proofs/Rind/Mcu/Hmac.lean
 proofs/Rind/Mcu/HmacDispatch.lean

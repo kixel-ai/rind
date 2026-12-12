@@ -4304,8 +4304,8 @@ translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" --include crate::m
 translating extract_armv7
 
 # The portable backend, which builds only under the cfg CI's portable jobs
-# build with, here on x86_64: the hashes, down to the SHA-2 block functions in
-# `low::generic`, the Keccak-f, and RSA verification, down to
+# build with, here on x86_64: the hashes, down to the SHA-1 and SHA-2 block
+# functions in `low::generic`, the Keccak-f, and RSA verification, down to
 # `low::generic`'s word routines and Montgomery products, with the signature
 # API's `Buffer`, which the portable copy of `SignatureBuffer.lean` models.
 # `proofs/Rind/Portable/Compare.lean`
@@ -4315,6 +4315,7 @@ translating extract_armv7
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" --include crate::low::portable::sha \
+    --include crate::low::generic::sha1 \
     --include crate::low::generic::sha256 --include crate::low::generic::sha256_k \
     --include crate::low::generic::sha512 \
     --start-from crate::error::Error --start-from crate::low::ct::into_public \
@@ -4369,6 +4370,7 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a
     --include crate::low::generic::poly1305_32 \
     --opaque crate::low::generic::poly1305_32::words::aligned \
     --include crate::low::portable::sha \
+    --include crate::low::generic::sha1 \
     --opaque crate::low::portable::sha::iram::RoundConstants \
     --opaque crate::low::portable::sha::iram::Window \
     --opaque crate::low::portable::sha::iram::Blocks \
@@ -4615,10 +4617,11 @@ done
 sed -i '/Rind.Portable.AeadDispatch/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
 # 32-bit microcontrollers' hash, HMAC, and header-protection proofs and
-# compares' models are the portable backend's with the namespace renamed, over
-# `Rind/Mcu/`'s own block functions' proofs: the Rust paths are the same.
-for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Md5 Hmac HmacDispatch VgHmac \
-    HmacApi DigestApi Compare CtEqual; do
+# compares' models, and SHA-1's block function's proof, are the portable
+# backend's with the namespace renamed, over `Rind/Mcu/`'s own SHA-2 block
+# functions' proofs: the Rust paths are the same.
+for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Sha1Compress Md5 Hmac \
+    HmacDispatch VgHmac HmacApi DigestApi Compare CtEqual; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done
 # The portable cipher uses the same single-block loop as scalar x86_64.
