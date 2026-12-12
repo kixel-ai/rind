@@ -93,6 +93,16 @@ pub mod fips;
 #[cfg(all(rind_fips, not(all(feature = "ml-dsa", feature = "slh-dsa"))))]
 compile_error!("the FIPS module builds rind with its default features");
 
+// A 32-bit RISC-V core without the M extension multiplies through
+// `__mulsi3` and `__muldi3`, loops over an operand's bits, so rind's secret
+// arithmetic would run secret-dependent code there (PLATFORMS.md). Zmmul
+// cores are refused too, since stable `cfg(target_feature)` cannot see Zmmul
+// (UPSTREAM.md, "Build scripts cannot see Zmmul or ARMv4T and ARMv5TE").
+#[cfg(all(target_arch = "riscv32", not(target_feature = "m")))]
+compile_error!(
+    "rind needs a hardware multiply on 32-bit RISC-V: build for a target with the M extension, such as riscv32imc-unknown-none-elf"
+);
+
 /// Test infrastructure.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

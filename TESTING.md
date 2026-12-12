@@ -440,12 +440,22 @@ not list as taking only public operands. On the x86_64 backend it also fails
 on a multiply Intel's MXCSR configuration dependent timing affects that any
 function rind exports reaches on a path that has not entered `rind::low::Mcdt`,
 Intel's mitigation, or has left it.
-Its `+mul16`, `+soft`, and `+branch` rows scan the 26-bit Poly1305
-(`--cfg rind_poly1305_32`) where build.rs builds its products from 16-bit
-halves, on armv7, ARMv5TE, and 32-bit RISC-V, for a long multiply, a
-multiply routine, a `mul` without bit 31 set on ARMv5TE, and on RISC-V a
-branch in `Poly1305::blocks` or `poly1305_32::tag` on a value loaded from
-memory other than the stack, or computed from one. Those cores run HACL*'s
+On `thumbv6m-none-eabi` it reads each compiler routine rind calls there,
+but the division and memory routines: `__aeabi_lmul` must hold no branch,
+the 64-bit shifts must branch on nothing but their count, and a call to
+`__clzsi2` or another bit count, which branches on its operand, fails unless
+listed public ([PLATFORMS.md](PLATFORMS.md)).
+That target has no run of ctgrind or the trace checks, so nothing checks it
+for a branch or an index on a secret outside the 26-bit Poly1305. rind
+refuses to build on 32-bit RISC-V without the M extension, whose multiply
+routines loop over an operand's bits.
+Its `+mul16` and `+branch` rows scan the 26-bit Poly1305
+(`--cfg rind_poly1305_32`): where build.rs builds its products from 16-bit
+halves, on ARMv5TE and `thumbv6m`, for a long multiply, a
+multiply routine, and a `mul` without bit 31 set on ARMv5TE, and on
+`thumbv6m` and RISC-V for a branch in `Poly1305::blocks` or
+`poly1305_32::tag` on a value loaded from memory other than the stack, or
+computed from one. Those cores run HACL*'s
 Poly1305 until a board times this one; ctgrind runs `poly1305_32`'s tests
 on the widening multiply and does not pass `rind_mul16`, so these rows are
 the scan of that path.

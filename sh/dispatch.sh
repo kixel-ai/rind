@@ -644,13 +644,29 @@ step() {
             # which crashes LLVM there, unless the caller picks `serial`.
             # See UPSTREAM.md, "curve25519-dalek cannot compile without SSE".
             local rustflags
-            for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none; do
+            # The last two have no compare-and-swap, on 32-bit Arm and RISC-V,
+            # so they build the RustCrypto trait adapters as well, the ones
+            # that need no `Arc`: rind-aead without `bytes`, and rind-signature
+            # without `rsa`, as check:nostd builds it. rind-ring, rind-rustls,
+            # and rind-aws-lc-rs need `Arc` (PLATFORMS.md).
+            for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none \
+                thumbv6m-none-eabi riscv32imc-unknown-none-elf; do
                 rustflags='--cfg getrandom_backend="custom"'
                 [[ $target != x86_64* ]] || rustflags+=' --cfg curve25519_dalek_backend="serial"'
                 RUSTFLAGS="$rustflags" \
                     run cargo clippy -p rind --lib --locked --target "$target" -- --deny warnings
                 RUSTFLAGS="$rustflags --deny warnings" \
                     run cargo build -p rind --lib --locked --target "$target"
+                if [[ $target == thumbv6m* || $target == riscv32imc* ]]; then
+                    RUSTFLAGS="$rustflags --deny warnings" run cargo build --lib --locked \
+                        --target "$target" -p rind-digest -p rind-kem --all-features
+                    RUSTFLAGS="$rustflags --deny warnings" run cargo build --lib --locked \
+                        --target "$target" -p rind-aead --no-default-features \
+                        --features=alloc,arrayvec,getrandom,rand_core
+                    RUSTFLAGS="$rustflags --deny warnings" run cargo build --lib --locked \
+                        --target "$target" -p rind-signature --no-default-features \
+                        --features=ed25519,p256,p384,p521,ml-dsa
+                fi
             done
             ;;
         task:wasm-fixture | check:wasm)
