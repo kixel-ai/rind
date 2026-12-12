@@ -1734,6 +1734,11 @@ TIER_ROWS = [
 # benchmark must match a row, so a new one cannot go unwatched.
 UNRANKED = [
     (r"frost-", "FROST has no comparison library in the benchmark"),
+    (
+        r"(aes(128|256)-gcm|chacha20poly1305)-sealer/",
+        "sealing in pieces: only rind is timed, as aws-lc-rs and ring offer no incremental seal; "
+        "ALGORITHMS.md compares it with the one-shot seal's rows",
+    ),
     (r"rsa\d+-key-generation", "RSA key generation: its time varies too much from run to run to rank"),
     (
         r"rsa\d+-load-(spki|pkcs8)/",
