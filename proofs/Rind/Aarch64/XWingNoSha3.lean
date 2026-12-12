@@ -122,7 +122,7 @@ private theorem keygen_holds (h3 : RunsSha3) (seed : Std.Array U8 64#usize) (hH 
 
 private theorem keygen_div (h3 : RunsSha3) (seed : Std.Array U8 64#usize) (hH : ¬ KeygenHalts (seedD seed)) :
     mlkem.keygen_internal seed ⦃ _ => False ⦄div :=
-  (MlKemApi.keygen_internal_fips trivial h3 .ML_KEM_768 vgKeyPairChecks seed).2 vgKeyPairNone hH
+  (MlKemApi.keygen_internal_fips trivial h3 .ML_KEM_768 vgKeyPairChecks seed).2 hH
 
 private theorem expanded_keygen_holds (h3 : RunsSha3) (sk : 𝔹 32)
     (hH : KeygenHalts (slice (expanded sk) 0 32)) (seed : Std.Array U8 64#usize)
