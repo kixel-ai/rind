@@ -2754,10 +2754,14 @@ using the target's `Taint.lean` checker. Two completed runs agree on every
 branch and memory address given the same input and output pointers, table
 pointer where present, and on AArch64 the same stack pointer. All memory
 bytes and vector registers may differ. Only NEON's 4- and 5-bit routines
-branch, both on a counter initialized to four. As in VG, a saturating
-doubling multiply would fault in the model. None of the multipliers
-(`0x09d8`, `0x013b`, `0x275f6ed0`, `0x4ebedda0`) is the most negative
-signed lane value required for saturation.
+branch, both on a counter initialized to four.
+
+As in VG, the model faults if a doubling multiply saturates, which requires
+both inputs to be the most negative signed lane value. The 4-, 10- and
+11-bit routines build their multipliers (`0x09d8`, `0x275f6ed0`, `0x4ebedda0`)
+from immediates. The 5-bit routine loads its multiplier from the table
+at X2. Rind's `COMPRESS_D5_TABLE` supplies `0x013b` in every lane. The
+theorem excludes faulting runs with other tables.
 
 The traces end before the ABI return to the caller's public address.
 `admin/prove lean` compares the release bytes including that return and
