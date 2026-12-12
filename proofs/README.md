@@ -1184,9 +1184,11 @@ one to four registers, aws-lc's frame of `x29` and `x30`, and the rest of
 what aws-lc's NEON ChaCha20-Poly1305 uses (LD4R, CMP, SUBS, and ADDS of an
 immediate, AND of a bit mask, ADC of the zero register, NEG, MOV between
 registers, post-index LDP, byte loads and stores, UMOV of a byte, and STP
-and LDP of `d` registers through `sp`), and what the main loops of aws-lc's
-eight-way AES-192-GCM kernels use (LDP and STP of `q` registers, LDR of a
-`d` register, and CMP of two registers). Its branches are VG's CBZ and CBNZ
+and LDP of `d` registers through `sp`), and what aws-lc's eight-way
+AES-192-GCM kernels use (LDP and STP of `q` registers, LDR of a `d` register,
+post-indexed LDR of a `q` register, CMP of two registers, MOVI of zero to
+eight or sixteen bytes, EOR of eight bytes, LSRV, ADD with LSR, and MVN,
+STP through `sp` and CSEL with `xzr`). Its branches are VG's CBZ and CBNZ
 and B.cond on the flags, and it lays an `ite` out as a branch to the `then`
 code placed after the `else` code and a jump over it, or, with no `then`
 code, a branch past the `else` code, and a `loop` as its body and a branch
@@ -1521,6 +1523,15 @@ none, do not.
   and `v8`–`v15` hold the last group's ciphertext for the next GHASH step.
   `LoopInv` holds at iteration `m + 1`. The comparison is unsigned so a
   non-wrapping buffer may span address `2^63`.
+
+- `Rind/Aarch64/AesGcm8x192Frame.lean` proves the save and restore of
+  the 80-byte frame. `AesGcm8x192Prologue.lean` proves the initial counter
+  streams and the address of the first tail byte for both directions.
+  `AesGcm8x192First.lean` and `AesGcm8x192Delayed.lean` prove the first
+  eight stores, how many groups the main loop runs and how its delayed
+  GHASH consumes ciphertext. `AesGcm8x192Memory.lean` relates those stores
+  to the blockwise output. `AesGcm8x192Last.lean` proves the final block
+  from the accumulated products, including the counter and tag stores.
 
 - `Rind/Aarch64/AesGcm8x192Asm.lean` checks both complete programs for
   constant time. The public inputs are the pointers and bit count in
