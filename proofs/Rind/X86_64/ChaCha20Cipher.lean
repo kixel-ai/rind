@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.ChaCha20Avx2
 public import Rind.X86_64.ChaCha20Generic
 public import Rind.X86_64.LinuxBuild
-import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.Generated.S2nSymmetric
 import Rind.X86_64.HolBindings
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec

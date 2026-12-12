@@ -4190,8 +4190,11 @@ translating extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::maj
 
 translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
+    --start-from crate::low::x86_64::bignum_modadd::bignum_modadd \
+    --start-from crate::low::x86_64::bignum_demont::bignum_demont \
     --start-from crate::low::x86_64::bignum_modinv::bignum_modinv \
     --start-from crate::low::x86_64::bignum_modsub::bignum_modsub \
+    --start-from crate::low::x86_64::bignum_montmul::bignum_montmul \
     --start-from crate::low::x86_64::bignum_mux::bignum_mux \
     --start-from crate::mid::sha3::shake128_keygen_row_noise \
     --start-from crate::mid::sha3::shake128_keygen_row_hash \
@@ -4213,8 +4216,11 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --opaque crate::low::x86_64::sha3_keccak8_f1600::set_row \
     --include crate::low::generic::keccak8
 translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_checking[@]}" \
+    --start-from crate::low::aarch64::bignum_modadd::bignum_modadd \
+    --start-from crate::low::aarch64::bignum_demont::bignum_demont \
     --start-from crate::low::aarch64::bignum_modinv::bignum_modinv \
     --start-from crate::low::aarch64::bignum_modsub::bignum_modsub \
+    --start-from crate::low::aarch64::bignum_montmul::bignum_montmul \
     --start-from crate::low::aarch64::bignum_mux::bignum_mux \
     --include crate::low::aarch64::sha512 \
     --opaque crate::low::aarch64::sha512::compress_hw \
@@ -4594,7 +4600,7 @@ family_lean X86_64 Curves Curve25519 Nist
 family_lean Aarch64 Curves Curve25519 Nist
 family_lean Portable MlKem
 
-mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem} proofs/Rind/Aarch64/MlDsa proofs/Rind/Aarch64/SlhDsa
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem} proofs/Rind/Aarch64/{MlDsa,SlhDsa,Curve25519,Nist,Curves}
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.

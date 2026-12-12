@@ -24,37 +24,6 @@ namespace rind.x86_64
 
 /-! ## Bytes and limbs -/
 
-@[simp]
-theorem length_leBytesOf (k n : Nat) : (leBytesOf k n).length = k := by
-  simp [leBytesOf]
-
-theorem leBytesOf_succ (k n : Nat) :
-    leBytesOf (k + 1) n = @UScalar.mk UScalarTy.U8 (BitVec.ofNat 8 n) :: leBytesOf k (n / 256) := by
-  simp only [leBytesOf, List.range_succ_eq_map, List.map_cons, List.map_map]
-  refine congrArg₂ _ (by simp) (List.map_congr_left fun i _ => ?_)
-  simp only [Function.comp, Nat.pow_succ, Nat.div_div_eq_div_mul, Nat.mul_comm]
-
-/-- Bytes are the little-endian bytes of the number they encode. -/
-theorem leBytesOf_leNat : ∀ b : List U8, leBytesOf b.length (leNat b) = b
-  | [] => rfl
-  | x :: xs => by
-    have h : leNat (x :: xs) = x.val + 256 * leNat xs := by simp [leNat, Nat.ofDigits_cons]
-    have hx : x.val < 256 := x.hBounds
-    rw [List.length_cons, leBytesOf_succ, h, show (x.val + 256 * leNat xs) / 256 = leNat xs by omega,
-      leBytesOf_leNat xs]
-    congr 1
-    cases x with
-    | mk bv =>
-      congr 1
-      apply BitVec.eq_of_toNat_eq
-      simp only [BitVec.toNat_ofNat] at hx ⊢
-      simp only [UScalar.val] at hx ⊢
-      omega
-
-/-- Bytes of one length are equal when the numbers they encode are. -/
-theorem leNat_inj (a b : List U8) (hl : a.length = b.length) (h : leNat a = leNat b) : a = b := by
-  rw [← leBytesOf_leNat a, ← leBytesOf_leNat b, hl, h]
-
 theorem leNat_lt (b : List U8) : leNat b < 256 ^ b.length := by
   unfold leNat
   have := Nat.ofDigits_lt_base_pow_length (b := 256) (l := b.map (·.val)) (by norm_num)

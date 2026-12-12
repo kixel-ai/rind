@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.AesCipher
 public import Rind.X86_64.AesModesSpec
-import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.Generated.S2nSymmetric
 public import Rind.AesModesBytes
 public import Rind.Bytes
 public import Rind.X86_64.VgAesCtr

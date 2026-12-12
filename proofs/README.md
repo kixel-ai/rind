@@ -85,7 +85,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements | `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist` | published proofs, and rind's in `proofs/hol-light/`, whose committed statements `admin/prove hol-light` checks against the proven theorems; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
-| s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its vocabulary, dropped conjuncts, register checks, and the translations its `aes`, `sha` and `sampler` methods write for the AES modes, SHA-256's and SHA-512's block functions and the rejection samplers |
+| s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3`, `X86_64/Generated/S2nSymmetric` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its vocabulary, dropped conjuncts, register checks, and the translations its `aes`, `sha` and `sampler` methods write for the AES modes, SHA-256's and SHA-512's block functions and the rejection samplers |
 | s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa | `X86_64/MulP521` | Trust the HOL execution projection and the cross-model axiom `Corresponds`. HOL starts with the original code including RET overlaid on RindIsa memory, disjoint from both inputs, the output, the frame and the return slot. RindIsa runs on the unmodified memory with the same address events excluding RET. Outside the released frame its final memory agrees with HOL after restoring the overlaid bytes. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer |
 | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, Rust bindings, and frame check are trusted, and fails on any difference |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nAesGcm`, `Aarch64/S2nNist`, `Aarch64/S2nSha3` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
@@ -327,7 +327,7 @@ those inputs, in any worktree, restores in under a second.
   file carries s2n-bignum's definitions and lemmas for its routine and
   replays its simulation: the routine's z is z1 times x2 z1² - x1, zero mod p
   when the points' x's agree. `p256_montjmixadd_spec` in
-  `Rind/<Arch>/S2nBignum.lean` restates it with s2n-bignum's theorem for
+  `Rind/<Arch>/S2nNist.lean` restates it with s2n-bignum's theorem for
   unequal points, so P-256 verification adds first and compares y's only
   when z is zero.
 - `x86_64/p384_montjmixadd.ml`, `x86_64/p384_montjmixadd_alt.ml`, and
@@ -337,7 +337,7 @@ those inputs, in any worktree, restores in under a second.
   `low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt`, and
   `low::aarch64::p384_montjmixadd::p384_montjmixadd`, which is s2n-bignum's
   `p384_montjmixadd_alt`, which `p384_montjmixadd_spec` in
-  `Rind/<Arch>/S2nBignum.lean` restates.
+  `Rind/<Arch>/S2nNist.lean` restates.
 - `<arch>/mldsa_pointwise_acc_l4.ml`, `<arch>/mldsa_pointwise_acc_l5.ml`, and
   `<arch>/mldsa_pointwise_acc_l7.ml`, on x86_64 and aarch64:
   `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and
@@ -2284,7 +2284,7 @@ mixed addition, both its mulq and its BMI2 and ADX routines, is proven in
 HOL Light of the object code rind's Linux build emits, in
 `proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml` and
 `ecp_nistz256_point_add_affinex.ml`, which `p256_point_add_affine_spec` in
-`Rind/X86_64/S2nBignum.lean` restates. The proofs reuse s2n-bignum's
+`Rind/X86_64/S2nNist.lean` restates. The proofs reuse s2n-bignum's
 `p256_montjmixadd` field algebra and also cover the two infinities the
 driver starts from.
 `Rind/<Arch>/Axioms.lean` checks the axioms each theorem rests on.
@@ -2718,7 +2718,7 @@ vectors, by broadcast, 4x4 transpose, or one at a time; the padding follows
 them; each four-way round is `keccakRound` on each state, by unfolding both,
 and the VL round is the AVX2 one, since their rotations agree; and the
 transposes and stores give each state's first four lanes as bytes. These are
-over `Rind/X86_64/Simd.lean`'s models and `Rind/X86_64/FunsExternal.lean`'s
+over `Rind/X86_64/Simd.lean`'s models and `Rind/X86_64/SlhDsa/AssemblyExternal.lean`'s
 hand models of the four-way kernel's `shared`, a pointer compare modelled as
 equality and an opaque test of the address, and its `row` and `store`, a
 32-byte load and store. No theorem assumes `RunsSha3`: the kernels' callers
@@ -3014,7 +3014,7 @@ proves: it lays each padded input into the eight-way Keccak-f's vectors,
 whose proof `Rind/X86_64/Keccak8Avx512.lean` gives, and of each of three
 blocks keeps the 12-bit candidates below `q`, 32 at a time, through
 `VPERMB`, `VPSRLVW`, `VPCMPUW`, and `VPCOMPRESSW` over `Rind/X86_64/Simd.lean`'s
-models and `Rind/X86_64/FunsExternal.lean`'s hand models of its load and
+models and `Rind/X86_64/MlKem/AssemblyExternal.lean`'s hand models of its load and
 stores, then hands back each tail's state, from which `tail_case` fills the
 rest. Without the CPU features it falls back to four at a time, over
 s2n-bignum's AVX2 rejection sampling, whose HOL Light theorem
@@ -3286,7 +3286,7 @@ hypothesis and the scalars' bound. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
 `edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble`,
-given in each target's `S2nBignum.lean`: on x86_64 for them and their `_alt`
+given in each target's `S2nCurve25519.lean`: on x86_64 for them and their `_alt`
 twins, and on aarch64 for the `_alt` twins it runs under the plain names, as
 for `bignum_mul_p25519`, which turns a key into extended coordinates. Its static
 tables of `B`'s and `[2^128]B`'s odd multiples checked in the kernel and its
@@ -3575,7 +3575,7 @@ the tag on `gcm_hash` from the counter block it is given
 `Rind/GcmSpec.lean`. Longer messages run `cipher`, which hands the whole
 blocks to one of s2n-bignum's eight stitched AES-GCM kernels, for AES-128 or
 AES-256, sealing or opening, on cores with or without SHA3, whose theorems
-`Rind/Aarch64/S2nBignum.lean` restates over `Rind/S2nGcm.lean`'s
+`Rind/Aarch64/S2nAesGcm.lean` restates over `Rind/S2nGcm.lean`'s
 transliteration of their HOL Light specs. `Rind/S2nGcm.lean` proves those
 specs are Vale's: FIPS 197's rounds as s2n-bignum writes them are
 `eval_cipher` (`aes128Cipher_eq`, `aes256Cipher_eq`), each counter block's
@@ -4381,8 +4381,10 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
 - `curve25519-dalek/`: BAIF's curve25519-dalek specs, copied, which
   [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes.
 - `Rind/<Arch>/{Types,Funs}.lean`: Aeneas's translation, which `admin/prove`
-  writes and git ignores, and `Rind/<Arch>/{Kdf,MlKem}/{Types,Funs}.lean`, the
-  passes it translates on their own.
+  writes and git ignores, and `Rind/<Arch>/<Family>/{Types,Funs}.lean`, the
+  families it translates on their own (`Kdf`, `MlKem`, `MlDsa`, `SlhDsa`,
+  `Rsa`, `Symmetric`, `Curve25519`, `Nist`, and `Curves` above both curve
+  families), so an edit to one rebuilds only the proofs importing it.
 - `Rind/<Arch>/{Types,Funs}External.lean`, `Rind/Core.lean`, and
   `Rind/CoreLittleEndian.lean`: what the translation leaves opaque and the
   models of standard-library items Aeneas's library lacks.
@@ -4398,7 +4400,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Caller.lean` connects selection to the compression preconditions,
   `Traversal.lean` runs the translated traversal against the memory model,
   and `Axioms.lean` checks their axiom dependencies.
-- `Rind/<Arch>/S2nBignum.lean`, `Rind/<Arch>/AwsLc.lean`, and
+- `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
+  `S2nNist`, `S2nRsa`, `S2nSha3`, ...), `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
   The AWS and Vale docstrings quote [pinned upstream excerpts](upstream-statements/README.md).
@@ -4798,7 +4801,7 @@ Beyond Lean's kernel:
   evaluates while proofs keep the two opaque. All are tested on hardware,
   none under an emulator; `admin/prove` fails on a `core.core_arch` model it
   does not test.
-- For `Rind/X86_64/Generated/S2nBignum.lean` and its AArch64 counterpart,
+- For `Rind/X86_64/Generated/S2n*.lean` and their AArch64 counterparts,
   the [generator's rules](#generated-axioms). These trust that loading an
   upstream proof file with `prove` admitting each goal prints the statement
   upstream proves. For rind's own proofs, the real proof run checks the

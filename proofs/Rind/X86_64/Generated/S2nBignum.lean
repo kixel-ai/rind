@@ -3,20 +3,15 @@ module
 -- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.
 
 public import Rind.X86_64.Funs
-public import Rind.X86_64.LinuxBuild
 public import Rind.HolInverseMod
 public import Rind.S2nSha256
 public import Rind.S2nSha512
 public import Rind.Spec
-public import Rind.VgChaCha20Glue
-public import Rind.X86_64.AesModesSpec
 public import Rind.X86_64.Sha256Padding
-public import Rind.X86_64.Symmetric.FunsExternal
 @[expose] public section
 open Aeneas Aeneas.Std
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
 
 open Classical in
 /-- `BIGNUM_EQ_SUBROUTINE_CORRECT`,
@@ -126,55 +121,12 @@ axiom sha512_block_data_order_avx2_generated (token : low.x86_64.cpu.HaveAvx2) (
     low.x86_64.sha512.compress_avx2 token state blocks ⦃ r =>
       r.val.map (·.bv) = ((List.range 8).map (fun i => (rind.spec.s2n.sha512.hashBlocks (fun i => (rind.spec.blockWords ((blocks.val.drop (128 * i)).take 128)).map (·.bv)) (state.val.map (·.bv)) (blocks.length / 128))[i]!)) ⦄
 
-/-- `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`,
-proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml#L1726.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom aes_hw_ctr32_encrypt_blocks_generated (key : low.x86_64.aes.HwKey) (ivec : Std.Array U8 16#usize) (inout : Slice (Std.Array U8 16#usize)) :
-    HwSchedule (hwRoundKeys key) (hwRounds key) →
-    (16 * inout.val.length) < (2 ^ 64) →
-    low.x86_64.aes_ctr.hw_ctr32 key ivec inout ⦃ r =>
-      (r.length = inout.length) ∧
-      (∀ i < inout.length, rind.simd.loadBytes r.val[i]!.val = rind.simd.loadBytes inout.val[i]!.val ^^^ aesHwEncrypt (hwRoundKeys key) (aesCtr32Block (rind.simd.loadBytes ivec.val) i)) ⦄
-
 /-- `CT_COMPARE_BYTES_CORRECT`,
 proofs/hol-light/x86_64/ct_compare_bytes.ml#L73.
 Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom ct_compare_bytes_generated (a b : Slice U8) :
     low.x86_64.cpu.ct_compare_bytes a b ⦃ r =>
       ∃ raw : Nat, r.val = raw % 256 ∧ (raw < 256) ∧ ((raw = 0) ↔ ((rind.spec.leNat (a.val.take (min a.length b.length))) = (rind.spec.leNat (b.val.take (min a.length b.length))))) ⦄
-
-open Classical in
-/-- `AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT`,
-proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml#L1310.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom hw_encrypt_generated (key : low.x86_64.aes.HwKey) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
-    HwSchedule (hwRoundKeys key) (hwRounds key) →
-    (16 * blocks.val.length) < (2 ^ 64) →
-    low.x86_64.aes_cbc.hw_encrypt key iv blocks ⦃ r =>
-      (r.length = blocks.length) ∧
-      (∀ i < blocks.length, rind.simd.loadBytes r.val[i]!.val = aesHwEncrypt (hwRoundKeys key) (rind.simd.loadBytes blocks.val[i]!.val ^^^ (if i = 0 then rind.simd.loadBytes iv.val else rind.simd.loadBytes r.val[i - 1]!.val))) ⦄
-
-open Classical in
-/-- `AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT`,
-proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml#L2233.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom hw_decrypt_generated (key : low.x86_64.aes.HwDecKey) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
-    HwSchedule (hwDecRoundKeys key) (hwDecRounds key) →
-    (16 * blocks.val.length) < (2 ^ 64) →
-    low.x86_64.aes_cbc.hw_decrypt key iv blocks ⦃ r =>
-      (r.length = blocks.length) ∧
-      (∀ i < blocks.length, rind.simd.loadBytes r.val[i]!.val = aesHwDecrypt (hwDecRoundKeys key) (rind.simd.loadBytes blocks.val[i]!.val) ^^^ (if i = 0 then rind.simd.loadBytes iv.val else rind.simd.loadBytes blocks.val[i - 1]!.val)) ⦄
-
-/-- `CHACHA20_CTR32_SSSE3_4X_SUBROUTINE_CORRECT`,
-proofs/hol-light/x86_64/chacha20_ctr32_ssse3_4x.ml#L2481.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, so the axiom takes `LinuxBuild`. -/
-axiom chacha20_ctr32_ssse3_4x_generated (token : low.x86_64.cpu.HaveSsse3) (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8) :
-    rind.x86_64.LinuxBuild →
-    0 < buffer.val.length →
-    buffer.val.length < (2 ^ 64) →
-    low.x86_64.chacha20.cipher_ssse3_4x token key counter_nonce buffer ⦃ r =>
-      (r.val.length = buffer.val.length) ∧
-      ((r.val.map (·.bv)) = (rind.spec.chacha20.encrypt (rind.spec.vg.wordBytes key.val) (counter_nonce.val[0]!).bv (rind.spec.vg.wordBytes (counter_nonce.val.drop 1)) (buffer.val.map (·.bv)))) ⦄
 
 open Classical in
 /-- `SHA256_FINISH_SHAEXT_CORRECT`,

@@ -108,6 +108,12 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.FrostApi") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Curve25519", "X86_64.Curves", "X86_64.Nist"]
     assert select("Rind.X86_64.NistKeys") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Nist"]
     assert select("Rind.Aarch64.X25519Check") == ["Aarch64", "Aarch64.Curve25519", "Der"]
+    # Both targets' P-384 sums are generated from P-256's, whose imports they
+    # follow with the curve renamed.
+    write(rind / "X86_64/P256Sum.lean", "module\npublic import Rind.X86_64.P256Ecdsa\n")
+    write(rind / "X86_64/P384Ecdsa.lean", "module\npublic import Rind.X86_64.Curves.Funs\n")
+    assert select("Rind.X86_64.P384Sum") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Curve25519", "X86_64.Curves", "X86_64.Nist"]
+    assert select("Rind.Aarch64.P384Sum") == ["Aarch64", "Aarch64.Curve25519", "Aarch64.Curves", "Aarch64.Nist", "Der"]
 
     write(rind / "Aarch64/AesKey.lean", "module\npublic import Rind.Aarch64.Symmetric.Funs\n")
     write(rind / "X86_64/Hkdf.lean", "module\npublic import Rind.X86_64.Kdf.Funs\n")
