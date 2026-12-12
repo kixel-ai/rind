@@ -302,9 +302,9 @@ jobs:
           SLOW_TESTS=1 cargo test --tests "${packages[@]}" --target aarch64-apple-ios-sim --release
 
   # cross's images (see Cross.toml) hold an Android system for the tests, and
-  # run aarch64, armv7, and i686 under qemu-user. The aarch64 and armv7 CPUs
-  # have the crypto extension; i686's Atom N270 has none of x86's.
-  # armv7 Linux covers the paths without it. ARMv5TE runs the portable backend.
+  # run aarch64 and armv7 under qemu-user, whose CPUs have the crypto
+  # extension. armv7 Linux covers the paths without it. ARMv5TE and i686 run
+  # the portable backend, i686 natively, as x86_64 runs.
   android:
     strategy:
       matrix:
@@ -337,8 +337,14 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.target }}
 
+      # sh/cross-i686-seccomp.sh fetches cross's seccomp profile at this
+      # revision, so change them together.
       - name: Install cross
         run: cargo install cross --locked --git https://github.com/cross-rs/cross --rev a9301e91f72bba3850460512685f6b16062015ff
+
+      - name: Let i686 run natively
+        if: matrix.target == 'i686-linux-android'
+        run: sh/cross-i686-seccomp.sh
 
       # The CPU test reruns itself in a child process, which the kernel hands
       # to qemu-user only through binfmt_misc.

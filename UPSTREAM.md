@@ -399,9 +399,9 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### cross's i686 Android image cannot run its binaries natively
 
 - **Breaks:** run natively in cross's `i686-linux-android` container, rind's test binaries die of `SIGSYS` before the first test: cross's seccomp profile for 32-bit Android names no architectures, so it admits only the host's x86_64 system calls.
-- **Workaround:** `Cross.toml` leaves that target on cross's qemu runner, whose Atom N270 model serves the portable backend.
+- **Workaround:** cross writes its profile only where none is, so `sh/cross-i686-seccomp.sh`, which `build.yml`'s `android` job runs before the tests, writes `target/i686-linux-android/seccomp.json` first: cross's profile at the revision the job installs, with `SCMP_ARCH_X86_64`, `SCMP_ARCH_X86`, and `SCMP_ARCH_X32` named. `Cross.toml` then runs that target's binaries natively, as x86_64's. A local `cross test --target i686-linux-android` runs the script first.
 - **Reported:** [cross-rs/cross#1826](https://github.com/cross-rs/cross/issues/1826).
-- **Goes when:** the image runs i686 binaries natively, as its x86_64 one does. Pre-seeding cross's profile with the 32-bit architectures already does, which [android-i686-native](/quest/m0/release-checks/android-i686-native.md) takes, as [release-checks-speed](/quest/m1/release-checks-speed.md)'s native i686 leg.
+- **Goes when:** cross's profile names the 32-bit architectures itself, so a native run passes without the script.
 
 ### LeakSanitizer deadlocks under Intel SDE
 
