@@ -378,7 +378,7 @@ theorem slice_ne_spec (x y : Slice U8) :
     core.cmp.impls.PartialEqShared.ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) x y ⦃ b =>
       b ↔ x.val ≠ y.val ⦄ := by
   unfold core.cmp.impls.PartialEqShared.ne
-  rw [slice_ne_uses_default]
+  rw [slice_ne_eq_default]
   apply WP.spec_mono (core.cmp.PartialEq.ne.trait_default.spec (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) x y
     (core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 x y (fun a b => by simp [liftFun2])))
   intro b hb
