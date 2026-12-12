@@ -228,6 +228,7 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         ("sse2._mm_cmpeq_epi32", |a, b| unsafe {
             _mm_cmpeq_epi32(a, b)
         }),
+        // SAFETY: SSE2 is part of the x86_64 baseline.
         ("sse2._mm_cmpgt_epi8", |a, b| unsafe {
             _mm_cmpgt_epi8(a, b)
         }),

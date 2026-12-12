@@ -143,6 +143,9 @@ private theorem keep_eq (c : BitVec 128) (n : Nat) (hn : n < 16) :
   have hand (x y : BitVec 128) : byte (x &&& y) i = byte x i &&& byte y i := by
     apply BitVec.eq_of_getLsbD_eq; intro j hj; simp [byte, hj]
   rw [hand, byte_ofBytes _ hi, byte_ofBytes _ hi]
+  change (byte c i &&& if (BitVec.ofNat 8 n).toInt >
+      (byte (leBytesToQuad32 [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]) i).toInt
+      then 255 else 0) = _
   have indices : byte (leBytesToQuad32 [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]) i =
       BitVec.ofNat 8 i := by interval_cases i <;> decide
   rw [indices]
@@ -155,9 +158,9 @@ private theorem keep_eq (c : BitVec 128) (n : Nat) (hn : n < 16) :
   by_cases h : i < n
   · rw [ite_eq_left (by omega), List.getElem?_append_left (by simp [hl]; omega),
       List.getElem?_take_of_lt h, ← List.getElem!_eq_getElem?_getD, leQuad32ToBytes_getElem! _ hi]
-    exact BitVec.and_allOnes _
+    exact BitVec.and_allOnes
   · rw [ite_eq_right (by omega), List.getElem?_append_right (by simp [hl]; omega)]
-    simp [hl, length_bytes, List.getElem?_replicate, show i - n < 16 - n by omega,
+    simp [hl, length_bytes, show i - n < 16 - n by omega,
       Nat.min_eq_left (by omega : n ≤ 16)]
 
 private theorem pad_last (c : BitVec 128) (n : Nat) (hn : n < 16) (hne : n ≠ 0) :
@@ -236,7 +239,7 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
   have hbound : (auth.flatMap low.x86_64.aes_gcm.bytes).length ≤ 128 := by
     rw [length_flatMap_bytes, ← List.length_map (f := reverseBytesQuad32), ha, List.length_append,
       List.length_append, length_padBlocks, length_padBlocks, hc, List.length_singleton]
-    simp only [Slice.length] at hs
+    simp only [Slice.length] at hs ⊢
     omega
   obtain ⟨hash, hh, hp⟩ := add_tail_spec _ (small_toPoly _) t ht _ 0 hbound
   rw [padBlocks_flatMap_bytes, ha, List.map_append, List.map_singleton, ghashPoly_append,
@@ -244,10 +247,16 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
   have hhash := gcmHash_eq (aesEncrypt alg kw (mkfour 0 0 0 0)) aad.val (if ENC then out else msg.val) hash (by
     rw [hc, ← lengths_eq _ _ (by omega)]
     exact hp)
-  simp only [low.x86_64.aes_gcm.short, encrypt_eq hk alg kw hkey, bind_ok, hrun, uncurry_apply_pair,
+  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.round_keys = r := ⟨_, rfl⟩
+  have hmask := encrypt_eq hk alg kw hkey (loadBytes y0.val)
+  rw [hrk] at hmask
+  dsimp only [auth, lengths] at hh
+  simp only [low.x86_64.aes_gcm.short, hrk, hmask, bind_ok, hrun, uncurry_apply_pair,
     hh, low.x86_64.aes_gcm.BYTESWAP, shuffle_byteswap, core.core_arch.x86.sse2._mm_xor_si128,
     dite_eq_left (show out.length ≤ Usize.max by rw [hl]; exact msg.property), WP.spec_ok]
-  refine ⟨hl, hout, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  · rw [Slice.length, Slice.from_val]; exact hl
+  · rw [Slice.from_val]; exact hout
   rw [Slice.from_val, store_bytes, gctr_block, ← hy, hhash, BitVec.xor_comm]
 
 /-! ## `tagged_from` -/
@@ -338,11 +347,12 @@ theorem tagged_from_of_cipher (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
   simp only [htable, bind_ok, core.num.Usize.div_ceil, show ¬ (16#usize : Usize).val = 0 by decide,
     _root_.dite_false]
   split
-  · rename_i hm
-    step as ⟨total, htotal⟩
-    step as ⟨n, hn⟩
-    split
-    · apply short_spec ENC hk alg kw hkey t ht j0 y0 hy aad inout <;> scalar_tac
+  rename_i hm
+  step as ⟨total, htotal⟩
+  step as ⟨n, hn⟩
+  split
+  · simp only [Slice.len_val] at htotal
+    apply short_spec ENC hk alg kw hkey t ht j0 y0 hy aad inout <;> scalar_tac
   all_goals
     simp only [low.x86_64.ghash.Ghash.new, low.x86_64.ghash.zero, core.core_arch.x86.sse2._mm_setzero_si128,
       bind_ok, h8, uncurry_apply_pair]

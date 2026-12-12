@@ -27,6 +27,38 @@ remaining hot loop multiplies each block by its power of H. Parallel
 AES and one reduction still leave all six GHASH products and the API
 overhead. Disassembly shows five independent XMM AESENCs per round.
 
+## Results
+
+The cutoff requires at least 5% less time at 32 and 64 bytes with a 13-byte
+QUIC header and no slower row routed to the kernel. These are medians
+and ranges across key sizes and those two lengths, relative to the old SSE
+path. On VAES AVX2 only AES-192 opens reach it. The last column is median
+key setup including drop in ns, AES-128 then AES-256. Key setup is unchanged.
+
+| CPU (pinned logical CPU) | Seal | Open | Seal / aws-lc-rs | Open / aws-lc-rs | Key ns |
+| --- | --- | --- | --- | --- | --- |
+| 9950X (4) | 0.67 (0.59–0.72) | 0.73 (0.65–0.77) | 0.37 | 0.53 | 75.0 / 69.6 |
+| 5900XT (4) | 0.67 (0.62–0.69) | 0.67 (0.67–0.67) | 0.39 | 0.45 | 100.6 / 98.4 |
+| 270K Plus P (4) | 0.69 (0.67–0.70) | 0.72 (0.71–0.73) | 0.35 | 0.53 | 53.0 / 48.4 |
+| 270K Plus E (14) | 0.65 (0.61–0.71) | 0.77 (0.76–0.78) | 0.29 | 0.46 | 64.3 / 66.2 |
+
+Over all measured lengths through 64 bytes and all six AAD sizes, the
+slowest ratio was 0.87 sealing and 0.90 opening on native tiers, 0.91
+and 0.94 forcing Clmul, 0.89 and 0.92 forcing Avx (rounded up). No
+benchmark failed. These ratios cover the complete AEAD call. A transport
+spending a fraction f of its time on these calls saves at most f times
+the fractional reduction, with the rest of its work unchanged.
+
+Outside the cutoff, the existing code still pays for dispatch. Native
+control rows above 64 bytes took 1.02–1.04 times baseline sealing and
+0.99–1.00 opening in medians by core and size band. Sharing the parallel
+AES rounds with the by-8 tail and generating eight counters for any
+nonempty remainder made that worse. On the P-core some 129–255 byte
+seals took 1.24 times baseline. Keep the serial tail. On Zen 5, AES-256
+opens with empty AAD at 192, 224 and 240 bytes already took 1.10, 1.15
+and 1.16 times aws-lc-rs in the baseline. Those sizes warrant a separate
+test of the existing AVX-512 masked tail.
+
 ## Reproduction
 
 Run the same sweep on the base and candidate. Replace `ROWS` in

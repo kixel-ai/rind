@@ -212,15 +212,18 @@ fn counter_block(nonce: &[u8; 12]) -> [u8; 16] {
     y0
 }
 
-fn streams<const N: usize>(
+fn short<const ENC: bool>(
     key: &HwKey,
-    counter: &mut Counter,
+    table: Clmul<'_>,
     y0: &[u8; 16],
-) -> (__m128i, [__m128i; N]) {
+    aad: &[u8],
+    msg: &mut [u8],
+) -> [u8; 16] {
     let (first, rounds, last) = key.round_keys();
+    let mut counter = Counter::new(y0);
     // SAFETY: y0 holds one complete counter block.
     let mut mask = _mm_xor_si128(unsafe { _mm_loadu_si128(y0.as_ptr().cast()) }, first);
-    let mut stream: [__m128i; N] = core::array::from_fn(|_| _mm_xor_si128(counter.next(), first));
+    let mut stream: [__m128i; 4] = core::array::from_fn(|_| _mm_xor_si128(counter.next(), first));
     for rk in rounds {
         mask = _mm_aesenc_si128(mask, *rk);
         for block in &mut stream {
@@ -229,17 +232,6 @@ fn streams<const N: usize>(
     }
     let mask = _mm_aesenclast_si128(mask, last);
 
-    (mask, stream.map(|v| _mm_aesenclast_si128(v, last)))
-}
-
-fn short<const ENC: bool>(
-    key: &HwKey,
-    table: Clmul<'_>,
-    y0: &[u8; 16],
-    aad: &[u8],
-    msg: &mut [u8],
-) -> [u8; 16] {
-    let (mask, stream) = streams::<4>(key, &mut Counter::new(y0), y0);
     let mut auth = [[0u8; 16]; 8];
     let a = aad.len().div_ceil(16);
     let n = a + msg.len().div_ceil(16);
@@ -252,6 +244,7 @@ fn short<const ENC: bool>(
         }
     }
     for ((chunk, dst), k) in msg.chunks_mut(16).zip(&mut auth[a..n]).zip(stream) {
+        let k = _mm_aesenclast_si128(k, last);
         let ct = if chunk.len() == 16 {
             // SAFETY: chunk holds one readable and writable block.
             unsafe {
@@ -402,18 +395,39 @@ fn by8<const ENC: bool>(
         ghash.add(cipher_inout);
     }
 
-    if !cipher_inout.is_empty() {
-        let (_, stream) = streams::<8>(key, &mut counter, initial_counter);
-        for (chunk, k) in cipher_inout.chunks_mut(16).zip(stream) {
-            if chunk.len() == 16 {
-                // SAFETY: chunk holds a full readable and writable block.
-                unsafe {
-                    let p = _mm_loadu_si128(chunk.as_ptr().cast());
-                    _mm_storeu_si128(chunk.as_mut_ptr().cast(), _mm_xor_si128(p, k));
-                }
-            } else {
-                ghash::store_partial(chunk, _mm_xor_si128(ghash::load_partial(chunk), k));
+    {
+        let (blocks_iter, remainder) = cipher_inout.as_chunks_mut::<16>();
+        for block in blocks_iter {
+            let c1 = counter.next();
+
+            let mut c1 = _mm_xor_si128(c1, rk_first);
+
+            for rk in rks {
+                c1 = _mm_aesenc_si128(c1, *rk);
             }
+
+            let c1 = _mm_aesenclast_si128(c1, rk_last);
+
+            // SAFETY: `block` is 16 bytes due to `as_chunks_mut`
+            let p1 = unsafe { _mm_loadu_si128(block.as_ptr().cast()) };
+            let c1 = _mm_xor_si128(c1, p1);
+
+            // SAFETY: `block` is 16 bytes and writable, due to `as_chunks_mut`
+            unsafe { _mm_storeu_si128(block.as_mut_ptr().cast(), c1) };
+        }
+
+        let cipher_inout = remainder;
+        if !cipher_inout.is_empty() {
+            let c1 = counter.next();
+            let mut c1 = _mm_xor_si128(c1, rk_first);
+
+            for rk in rks {
+                c1 = _mm_aesenc_si128(c1, *rk);
+            }
+
+            let c1 = _mm_aesenclast_si128(c1, rk_last);
+            let c1 = _mm_xor_si128(c1, ghash::load_partial(cipher_inout));
+            ghash::store_partial(cipher_inout, c1);
         }
     }
 
@@ -1424,12 +1438,8 @@ def low.x86_64.aes_gcm.ctr_block (counter rk_first : core.core_arch.x86.__m128i)
   let c ← core.core_arch.x86.sse2._mm_xor_si128 k p
   ok (c, counter)
 
-/-- `short` serializes the independent AES rounds in counter order and omits
-  unused lanes. Its eight-block array is the concatenation of the blocks
-  written, with the lengths in big endian. The caller's bounds justify both
-  the four counter lanes and the array length in `short_spec`.
-- `by8`'s eight blocks of a chunk, in order: each block's output, and the
-counter after them. -/
+/-- Independent AES lanes in counter order, returning their outputs and
+the counter for the next lane. -/
 def low.x86_64.aes_gcm.ctr_blocks (rk_first : core.core_arch.x86.__m128i)
     (rks : List core.core_arch.x86.__m128i) (rk_last : core.core_arch.x86.__m128i) :
     List core.core_arch.x86.__m128i → core.core_arch.x86.__m128i →

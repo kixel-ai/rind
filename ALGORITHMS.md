@@ -1301,7 +1301,10 @@ PCLMULQDQ tail hashes the packed blocks with descending powers of H.
 The [short-record sweep](benchmarks/x86-aes-gcm-short.md) found that
 extending this to multiple groups lost at some lengths and that replacing
 Vale for opens cost 5-6% above 128 bytes on Arrow Lake. The Vale thresholds
-and key layout stay unchanged.
+and key layout stay unchanged. The fused path took 0.59–0.72 times the
+previous seal time for 32- and 64-byte QUIC records on Zen 3, Zen 5 and
+Arrow Lake. The by-8 tail still encrypts serially because computing eight
+lanes for every remainder lost up to 24% on Arrow Lake P-cores.
 
 [`proofs/`](proofs/README.md) proves the AEAD API on VAES cores down to
 every path above: BoringSSL's update kernels and key setups, as rind's

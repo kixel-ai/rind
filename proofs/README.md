@@ -3450,9 +3450,9 @@ rest rests on nothing.
 
 AES-128-GCM, AES-192-GCM, and AES-256-GCM on x86_64 CPUs with AES-NI and
 PCLMULQDQ, from the AEAD API's `Key` down to HACL*'s Vale AES-GCM routines on
-CPUs with AVX and MOVBE but no VAES, and to rind's own by-8 AES-CTR and GHASH
+CPUs with AVX and MOVBE but no VAES, and to rind's own SSE AES-CTR and GHASH
 on CPUs without AVX and for what Vale's routines do not take; on CPUs with
-VAES, down to rind's copies of BoringSSL's update kernels, with by-8, by-16 on
+VAES, down to rind's copies of BoringSSL's update kernels, with short and by-8, by-16 on
 AVX-512, Vale's routines for short opens without AVX-512, and
 verified-garbage's on Zen 5 for the lengths the selector leaves them
 (`Rind/X86_64/AesGcmVaes.lean`); in
@@ -3490,7 +3490,7 @@ Vale's `gcm_encrypt_LE` and `gcm_decrypt_LE` bound the AAD and message under
 2^32 bytes, so `Rind/Vale.lean` transliterates them without it. Vale's
 routines run seals of 129 bytes and more and AAD and messages under 2^32
 bytes (`aes_gcm_encrypt_vale`, `aes_gcm_decrypt_vale` in
-`Rind/X86_64/AesGcm.lean`), and by-8 the rest. `aes_gcm_encrypt_spec` and `aes_gcm_decrypt_spec` state
+`Rind/X86_64/AesGcm.lean`), and the SSE paths the rest. `aes_gcm_encrypt_spec` and `aes_gcm_decrypt_spec` state
 the refusal of AAD of 2^61 bytes or more and messages past 2^36 - 32 bytes
 (`WrongLength`, the buffer and tag left as they were) for every tier; Vale's
 lengths are under 2^32, so its own two theorems never meet it. `Rind/X86_64/AesGcmBy8.lean`
@@ -3499,11 +3499,17 @@ its counter is the block's 64-bit halves swapped, which `PADDD` steps as
 `inc32` does, its rounds FIPS 197's, and its GHASH the Horner rule on the
 padded blocks, with the eight-block loop's sum of descending powers of the
 key `Rind/X86_64/GhashClmul.lean` proves equal to it.
-`Rind/X86_64/AesGcmClmul.lean` proves `tagged` is `gcm_encrypt_LE` and
+For up to four message blocks and eight blocks in all,
+`Rind/X86_64/AesGcmClmul.lean` proves `short_spec` from the hand model:
+the independent counters compute GCTR, the byte comparison removes unused
+keystream from a partial ciphertext block, and a single `add_tail` hashes
+the padded AAD, padded ciphertext and length block in order. The translated
+`tagged_from` checks both bounds and uses the same table on either path.
+The file proves `tagged` is `gcm_encrypt_LE` and
 `gcm_decrypt_LE` for a 96-bit nonce: the counter block is
 `compute_iv_BE`'s, the length block `gcm_hash`'s, and the tag GCTR on the
-hash under it, which by-8's `open` compares through `ct_equal`, so the opens
-rest on `Rind/X86_64/CtEqual.lean`'s contracts too. AES-192 keys run by-8 on
+hash under it, which the SSE `open` compares through `ct_equal`, so the opens
+rest on `Rind/X86_64/CtEqual.lean`'s contracts too. AES-192 keys run SSE on
 both tiers, since Vale's routines take only AES-128 and AES-256
 (`vale_192_none`). The key
 setup is rind's: its AES-NI key expansion and block cipher, which
