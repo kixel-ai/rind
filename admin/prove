@@ -2779,7 +2779,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # encapsulation, and decapsulation, generic over the parameter set, down to
 # its polynomial wrappers in `low`, over the SHA-3 sponge, which the target's
 # translation keeps. The assembly routines are opaque. The x86_64 pass
-# translates the portable reduction and Montgomery conversion routines. The
+# translates the portable reduction and Montgomery conversion routines, and
+# the `low::ct::opaque` barrier on the reduction's sign mask down to the
+# target's `opaque_u32`. The
 # translation takes a set's `Params` impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, with `high::kem` above
@@ -2847,6 +2849,8 @@ hashes=(
     --opaque crate::mid::md5
     --opaque crate::low
     --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
     --include crate::low::generic::blockwise
     --include crate::low::generic::ct_equal
     --include crate::low::generic::chacha20
@@ -3442,6 +3446,8 @@ extract_armv7() {
         --include crate::mid::aes::check_counter \
         --opaque crate::low \
         --include crate::low::ct \
+        --opaque crate::low::ct::opaque_u32 \
+        --opaque crate::low::ct::opaque_u64 \
         --include crate::low::generic::chacha20 \
         --include crate::low::generic::ct_equal \
         --include crate::low::generic::blockwise \
@@ -3480,8 +3486,6 @@ extract_armv7() {
         --include crate::low::portable::mac_poly1305 \
         --include libcrux_hacl_rs::lowstar::endianness::load64_le \
         --include libcrux_hacl_rs::lowstar::endianness::store64_le \
-        --include libcrux_hacl_rs::fstar::uint64::eq_mask \
-        --include libcrux_hacl_rs::fstar::uint64::gte_mask \
         --include libcrux_hacl_rs::streaming_types::error_code \
         --opaque crate::low::arm::poly1305_arm::square \
         --opaque crate::low::arm::poly1305_arm::addmulmod \
@@ -4145,6 +4149,9 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --include crate::low::generic::mlkem_poly \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --include crate::low::x86_64::mlkem_sample_poly_ntt_8x \
@@ -4299,13 +4306,14 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispat
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # AArch64 derives the assembly contracts from its own theorems and shares
-# the proof of `ct_equal` that applies them.
+# the proofs of `low::ct::is_zero` and of `ct_equal`, which applies them.
 {
     printf '%s\n' 'module' 'public import Rind.Aarch64.CtEqualBindings' \
         '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.aarch64' ''
-    sed -n '/^theorem ct_equal_diff/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
+    sed -n '/^\/-- The flag `low::ct::is_zero` folds/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
 } >proofs/Rind/Aarch64/CtEqual.lean
-if ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
+if ! grep -q '^theorem is_zero_spec ' proofs/Rind/Aarch64/CtEqual.lean ||
+    ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
     echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
     exit 1
 fi

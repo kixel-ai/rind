@@ -1249,6 +1249,23 @@ theorem sign_bit_eq (x : high.asn1.Integer) :
       by_cases hc : 128 ≤ b.val <;> simp [hc]
     simp [high.asn1.Integer.as_bytes, core.slice.Slice.first, h, isNeg, hb]
 
+/-- A byte widened to a word, as `private_components` reveals its sign bits,
+is zero exactly when the byte is. -/
+theorem from_u8_ne_zero (x : U8) :
+    (core.convert.num.FromU64U8.from x != 0#u64) = (x != 0#u8) := by
+  have h : (core.convert.num.FromU64U8.from x).val = x.val := by
+    show (BitVec.setWidth 64 x.bv).toNat = x.bv.toNat
+    rw [BitVec.toNat_setWidth]
+    exact Nat.mod_eq_of_lt (by have := x.bv.isLt; omega)
+  by_cases hx : x.val = 0
+  · have h0 : x = 0#u8 := UScalar.eq_of_val_eq (by simpa using hx)
+    have h1 : core.convert.num.FromU64U8.from x = 0#u64 := UScalar.eq_of_val_eq (by simp [h, hx])
+    rw [h1, h0]
+    rfl
+  · have h0 : x ≠ 0#u8 := fun he => hx (by simp [he])
+    have h1 : core.convert.num.FromU64U8.from x ≠ 0#u64 := fun he => hx (by rw [← h, he]; rfl)
+    rw [bne_iff_ne.mpr h1, bne_iff_ne.mpr h0]
+
 /-- `rsa::private_components`: an `RSAPrivateKey` of version 0, two-prime,
 whose integers are all nonnegative. -/
 def privateComponents (l : List U8) : Option RsaPrivV :=
@@ -1274,7 +1291,7 @@ theorem private_components_spec (bytes : Slice U8) :
   rcases r with k | e
   · have hd : readRsaPriv bytes.val = some (rsaPrivV k) := hr
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, is_negative_eq, sign_bit_eq,
-      lift, low.ct.into_public]
+      lift, low.ct.into_public, from_u8_ne_zero]
     rcases hv : k.version <;>
       simp [hv, privateComponents, hd, rsaPrivV, componentsV, high.asn1.Integer.as_bytes,
         error.Error.Insts.CoreConvertFromKeyFormatError.from]

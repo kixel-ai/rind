@@ -41,7 +41,7 @@ impl Hkdf {
     fn extract(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander> {
         let salt = salt.unwrap_or(self.zeroes());
         // HKDF-Extract is HMAC keyed with the salt (RFC 5869 section 2.2), as
-        // `hkdf::Salt::extract` computes behind a `Result` only rind-fips fails.
+        // `hkdf::Salt::extract` computes behind a `Result` that never fails.
         let prk = hmac::sign(&hmac::Key::new(self.1, salt), secret);
         self.expander(prk.as_ref())
     }
