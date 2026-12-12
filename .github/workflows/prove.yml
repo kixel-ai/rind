@@ -412,11 +412,14 @@ jobs:
 
   # Links `spec-server` once for the spec tests' rows below, which each take
   # it as an artifact. Linking compiles every Mathlib module it imports to C,
-  # which Mathlib's cache does not save. The measured link took 17 to 27
-  # minutes. The 60-minute builder budget covers the Mathlib fetch and runners
-  # up to 1.6 times slower. It then builds the `spec-tests` driver and checks it
-  # tests every executable core model (`check-core-models coverage`). A dispatch
-  # naming `spec-tests` needs this job too.
+  # which Mathlib's cache does not save. It then builds the `spec-tests` driver
+  # and checks it tests every executable core model (`check-core-models
+  # coverage`). A dispatch naming `spec-tests` needs this job too.
+  #
+  # The one `Link spec-server` step covers the Mathlib fetch, the link, the
+  # driver build, and `coverage`: a hosted run on 2026-12-12 took 35 minutes
+  # 8 seconds there and 35.6 in all. The 60-minute limit allows runners up to
+  # 1.6 times slower (57 minutes), rounded up.
   spec-server-build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
