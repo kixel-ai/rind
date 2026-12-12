@@ -23,8 +23,7 @@ what counts as a vulnerability. The code under review:
 - The `rind-<consumer>` adapter crates, each offering exactly the API of the
   provider its upstream ships. Each README lists what rind cannot back, and
   `admin/adapter-api` fails on a public item that differs from upstream's.
-- The language bindings: `rind-dart`, a C ABI for Dart's FFI, and
-  `rind-python` (pyrind), on PyO3.
+- `rind-python` (pyrind), the Python bindings built with PyO3.
 - `rind-openssl`, an OpenSSL 3 provider: a C ABI that OpenSSL loads, backing
   X25519, Ed25519, ML-KEM, and ML-DSA, plus ECDSA and ECDH on P-256, P-384,
   and P-521 when `ec = 1` is set. See the
@@ -263,7 +262,7 @@ establishes, and what it does not:
   failing on an out-of-bounds or freed access or a data race in Rust code.
 - **Coverage** (`admin/coverage`, nightly on x86_64 and aarch64 Linux,
   macOS, the portable backend, and armv7) fails on a published function no
-  test runs on any tier, under `cargo test`, `dart test`, and pyrind's tests,
+  test runs on any tier, under `cargo test` and pyrind's tests,
   unless `admin/coverage.allow` says why, and on a file whose uncovered
   regions, branches, or monomorphization gaps rise past
   `admin/coverage.baseline`, which leaves out the regions and branches of
@@ -288,7 +287,7 @@ Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as RSAZ, the exponentiation's
-  `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM on macOS, and all of
+  `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
   armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
   `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
@@ -310,9 +309,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   copies of aws-lc's x86_64 seal and open are proven constant-time but not
   correct, and aws-lc-rs's originals check them. Its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels are proven correct and constant-time for
-  the Linux build's bytes through the trusted restatements `avx2_update_spec`
-  and `avx512_update_spec`, whose claim that `VaesKernel::cipher` passes the
-  pointers and length the proofs' `Call` names is the point to read.
+  the Linux build's bytes, which `admin/apple-bytes` also checks in Apple's build.
+  The trusted restatements `avx2_update_spec` and `avx512_update_spec`
+  assume that `VaesKernel::cipher` passes the
+  pointers and length the proofs' `Call` names.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
@@ -339,9 +339,6 @@ Hand-written arithmetic no proof covers, by where it came from:
   and armv7's Ed25519, whose proof covers every armv7 CPU, earns its ✓. Nothing
   checks that the portable backend's 64-bit build is the code those proofs
   are about.
-- **x86_64 P-256's mixed addition on macOS**, aws-lc's: rind's HOL Light
-  proofs check the Linux build's object, and Apple's text can place the
-  routines' helpers at other offsets.
 
 Primitives whose reference is weak: HPKE has no aws-lc-rs counterpart, so its
 differential tests compare with `hpke-rs`, another Rust crate, and its fuzz
@@ -367,8 +364,8 @@ rind-rustls's error builder for a rustls without `std`, which no test builds.
 ## `unsafe`
 
 `unsafe` appears only in `low`, the FIPS build's DRBG handle, rind-aws-lc-rs's
-KEM keys, the bindings, rind-openssl, and test code. Every block in `rind`,
-rind-dart, and rind-openssl carries a `SAFETY:` comment, which clippy's
+KEM keys, the Python bindings, rind-openssl, and test code. Every block
+in `rind` and rind-openssl carries a `SAFETY:` comment, which clippy's
 `undocumented_unsafe_blocks` lint enforces in CI.
 CI's `admin/audit check` fails when `unsafe` (outside comments and literals)
 appears in an area the table does not name, or an area it names holds none.
@@ -388,7 +385,6 @@ counts out, since nearly every change to `low` moves them:
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
 | `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/it/zeroing.rs` |
 | `rind-kem/src` | a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper | `SAFETY:` comment and `rind-kem/tests/it/zeroing.rs` |
-| `rind-dart` | the C ABI Dart's FFI calls | `SAFETY:` comments, `dart test`, and ctgrind over its exports |
 | `rind-python` | Python's buffer protocol | `SAFETY:` comments |
 | `rind-openssl` | the C ABI OpenSSL's core calls, and the `OSSL_PARAM` arrays it passes | `SAFETY:` comments, `fuzz::openssl`, and OpenSSL's own tests with it loaded |
 | `rind-fips` | the unpublished FIPS module's C ABI | out of scope until published |

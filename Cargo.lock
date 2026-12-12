@@ -4311,15 +4311,6 @@ name = "rind-cpuid"
 version = "0.1.0"
 
 [[package]]
-name = "rind-dart"
-version = "0.3.0"
-dependencies = [
- "crabgrind 0.4.0",
- "rind",
- "zeroize",
-]
-
-[[package]]
 name = "rind-digest"
 version = "0.11.1"
 dependencies = [
@@ -4405,7 +4396,6 @@ dependencies = [
  "pyo3",
  "rcgen",
  "rind",
- "rind-dart",
  "rind-dimpl",
  "rind-fips",
  "rind-openssl",
