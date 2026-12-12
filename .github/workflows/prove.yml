@@ -122,8 +122,8 @@ jobs:
   # (sh/release-proved.sh). That includes comparing the committed Lean axioms
   # with those generated from HOL Light theorems' statements, which ten
   # programs print, three at a time to fit the runner's 16 GiB. Uncached,
-  # the job took 46 minutes on ubuntu-24.04, so the limit leaves it about
-  # twice that. The statements
+  # the job took 88 minutes on ubuntu-24.04: 77 printing and 5 checking.
+  # An earlier run at 90 minutes still had a printer going. The statements
   # rind proves itself come from the snapshot its HOL Light jobs check.
   # A push to main restores the newest archives by prefix. Each printer
   # reuses its archive only if the content key matches. All comparisons run.
