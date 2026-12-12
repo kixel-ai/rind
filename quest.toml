@@ -193,6 +193,8 @@ inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/assembly-wrapper-bindings",
+  "admin/check-quote-test",
+  "admin/check-quote.sh",
   "admin/import-hacl",
   "admin/import-proof-quotes",
   "admin/lean-modules",
@@ -207,9 +209,11 @@ inputs = [
   "admin/proof-quotes-test",
   "admin/prove",
   "admin/prove-bytes",
+  "admin/prove-bytes-test",
   "admin/prove-fork-dependents",
   "admin/prove-fork-dependents-test",
   "admin/upstream",
+  "admin/vg-bytes",
 ]
 run = "sh/dispatch.sh task ledger"
 
@@ -365,13 +369,6 @@ paths = [
 ]
 run = "sh/dispatch.sh task vartime"
 
-# rind-dart's Dart package, whose build hook compiles the crate into a target
-# directory of its own.
-[tests.dart]
-tier = "nightly"
-paths = ["rind-dart/"]
-run = "sh/dispatch.sh task dart"
-
 # pyrind's Python tests and type stubs, against its built wheel, and
 # pyrind-cryptography's, with pyjwt's and joserfc's suites. rind's own changes
 # reach them in the nightly wheels workflow instead.
@@ -379,13 +376,6 @@ run = "sh/dispatch.sh task dart"
 tier = "nightly"
 paths = ["rind-python/", "sh/python.sh", "flake.lock"]
 run = "sh/dispatch.sh task py"
-
-# OpenSSL's own tests with rind-openssl loaded, against the OpenSSL the flake
-# pins.
-[tests.openssl]
-tier = "nightly"
-paths = ["rind-openssl/", "sh/openssl.sh", "flake.nix", "flake.lock"]
-run = "sh/dispatch.sh task openssl"
 
 # The fixture builds this checkout's adapters under the rind-patch shims.
 [tests.patch]

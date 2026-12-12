@@ -18,6 +18,7 @@ Because crates.io and PyPI require trusted publishing through `release.yml` on `
   - Update each project's `pyproject.toml` description/URLs and `README.md` with the deprecation notice and `https://github.com/kixel-ai/rind/issues` link and publish one final metadata release through `release.yml`'s trusted PyPI publishing jobs before `remove-python` removes them, then drive the maintainer's logged-in Chrome via the `browser` skill (`https://pypi.org/manage/project/pyrind/settings/` and `https://pypi.org/manage/project/pyrind-cryptography/settings/`) to archive both projects so PyPI displays the archived/unmaintained banner.
 - **pub.dev** (`rind`, `rind_cryptography`):
   - Drive the maintainer's logged-in Chrome via the `browser` skill to each package's Admin tab (`https://pub.dev/packages/rind/admin` and `https://pub.dev/packages/rind_cryptography/admin`) and mark both packages discontinued (linking to `https://github.com/kixel-ai/rind/issues` via the package metadata / repository tracker).
+  - Verify that both packages have automated publishing disabled and that the repository's `pub.dev` deployment environment no longer grants release access. The [Dart removal](https://github.com/kixel-ai/rind/pull/1820) deletes the workflows only.
 - **GitHub Releases** (`rind-openssl-v*`):
   - Prepend a deprecation banner linking `https://github.com/kixel-ai/rind/issues` to the latest `rind-openssl-v*` GitHub release notes (via `gh release edit`) so users downloading prebuilt provider libraries see that `rind-openssl` is discontinued.
 - **No-fix security advisories for retired Dart and Python packages:**
@@ -28,7 +29,5 @@ Because crates.io and PyPI require trusted publishing through `release.yml` on `
 
 ## Related
 
-- [Remove rind-dart and rind_cryptography](/quest/m0/slim-down/remove-dart.md) - removes Dart binding from the repo
 - [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - removes Python binding from the repo
-- [Remove rind-openssl](/quest/m0/slim-down/remove-openssl.md) - removes OpenSSL provider from the repo
 - [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - removes unused Rust adapters from the repo
