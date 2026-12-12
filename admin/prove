@@ -2222,6 +2222,46 @@ routine_layout() {
     rm "$dest.section" "$dest.o"
 }
 
+# Stops process `pid` and everything it started.
+stop_tree() {
+    local pid=$1 child
+    # Stop the parent before looking for children so it cannot start another
+    # command. Resume a stopped process after giving it a pending TERM.
+    kill -STOP "$pid" 2>/dev/null || return 0
+    while read -r child; do
+        stop_tree "$child"
+    done < <(ps -Ao pid=,ppid= | awk -v parent="$pid" '$2 == parent { print $1 }')
+    kill -TERM "$pid" 2>/dev/null || true
+    kill -CONT "$pid" 2>/dev/null || true
+}
+# Stops every background job and its descendants, and waits for them, so none
+# outlives this script holding a lock it inherited.
+cancel_jobs() {
+    local pid
+    local -a pids
+    # A second signal during cleanup must not exit between a worker's STOP
+    # and CONT, which would leave it stopped and holding its lock.
+    trap '' HUP INT QUIT TERM
+    # Only live workers: a finished one bash has reaped may have a recycled PID.
+    mapfile -t pids < <(jobs -rp; jobs -sp)
+    for pid in "${pids[@]}"; do
+        stop_tree "$pid"
+    done
+    for pid in "${pids[@]}"; do
+        wait "$pid" || true
+    done
+}
+# Until `trap - EXIT HUP INT QUIT TERM`, cancels the background jobs when this
+# script exits. A non-interactive shell's background jobs ignore INT and
+# QUIT, so a Ctrl-C reaches only this script.
+cancel_on_exit() {
+    trap cancel_jobs EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 131' QUIT
+    trap 'exit 143' TERM
+}
+
 # The Lean axioms `admin/hol-axioms` generates from the statements of the HOL
 # Light theorems `admin/hol-axioms.toml` cites, checked against the committed
 # files on every run. The statements are cached under a key that hashes the
@@ -2281,6 +2321,7 @@ hol_axioms() {
     for ((i = $(jobs_fitting 4 0); i > 0; i--)); do
         echo >&"$slots"
     done
+    cancel_on_exit
     for i in "${!names[@]}"; do
         {
             read -r -u "$slots" || exit
@@ -2294,6 +2335,7 @@ hol_axioms() {
     for pid in "${pids[@]}"; do
         wait "$pid" || failed=1
     done
+    trap - EXIT HUP INT QUIT TERM
     exec {slots}>&-
     # In the programs' order, so the comparison reads the same file
     # whichever finished first; a key only for a printer that passed, whose
@@ -3399,39 +3441,9 @@ translations_running=()
 translations_failed=()
 declare -A translations_reaped=()
 translation_slots=${RIND_PROVE_TRANSLATIONS:-$(jobs_fitting 4 0)}
-stop_translation() {
-    local pid=$1 child
-    # Stop the parent before looking for children so it cannot start another
-    # command. Resume a stopped process after giving it a pending TERM.
-    kill -STOP "$pid" 2>/dev/null || return 0
-    while read -r child; do
-        stop_translation "$child"
-    done < <(ps -Ao pid=,ppid= | awk -v parent="$pid" '$2 == parent { print $1 }')
-    kill -TERM "$pid" 2>/dev/null || true
-    kill -CONT "$pid" 2>/dev/null || true
-}
-cancel_translations() {
-    local pid
-    local -a pids
-    # A second signal during cleanup must not exit between a worker's STOP
-    # and CONT, which would leave it stopped and holding the `lean` lock.
-    trap '' HUP INT QUIT TERM
-    # Only live workers: a finished one bash has reaped may have a recycled PID.
-    mapfile -t pids < <(jobs -rp; jobs -sp)
-    for pid in "${pids[@]}"; do
-        stop_translation "$pid"
-    done
-    for pid in "${pids[@]}"; do
-        wait "$pid" || true
-    done
-}
 # Keep workers in the caller's process group so a group kill also reaches
 # every translation. The traps cover signals sent to this script alone.
-trap 'cancel_translations' EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 131' QUIT
-trap 'exit 143' TERM
+cancel_on_exit
 # Waits for any one running translation, and records it if it failed.
 reap_translation() {
     local pid= status=0 job
