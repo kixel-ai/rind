@@ -150,9 +150,10 @@ the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
 proof of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` build's object,
-not Apple's, and so, as `AesModesBuild`, do AES-CTR's and AES-CBC's
-theorems that run a mode. RSA's `mont_products` also takes `LinuxBuild` for
-the Montgomery routines checked against that build.
+whose two tables share one read-only section. RSA's `mont_products` needs
+`LinuxBuild` on CPUs with BMI2 and ADX for `bn_mulx4x_mont` alone.
+`admin/apple-bytes` checks the other Montgomery routines and the AES-CTR
+and AES-CBC routines against Apple's build.
 `Rind.X86_64.ChaCha20Avx2` proves rind's two-block kernel
 over `Rind.X86_64.Simd`'s models of the AVX2 intrinsics, and
 `Rind.X86_64.Keccak8Avx512` rind's eight-way Keccak-f, which SHA-3's and
