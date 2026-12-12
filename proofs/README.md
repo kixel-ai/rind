@@ -50,7 +50,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does; drops are ignored | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
-| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 6979's, RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run |
+| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the Vale, SAW, and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
@@ -2453,12 +2453,15 @@ reservations and raw-pointer reads Aeneas cannot translate, as a count of
 set blocks per lane, with each assertion failing the model as it panics the
 Rust; `admin/prove` checks its quote, which also holds `argon2id`'s
 allocation and its call of `Geometry::fill`. The compression kernel and the seed
-hash never panic there, and their values are opaque. `Traversal.lean`
+hash never panic there, and their values are opaque, and its prefetch
+hint, which reads nothing the traversal sees, is a no-op. `Traversal.lean`
 proves, by induction over the translated seed loop and the pass, slice,
-lane, and segment-index loops, that the memory's counters equal those
-prefixes before every compression, so every `Argon2Memory::compress`,
-`block`, and `push` the traversal makes meets its assertions: both inputs
-of each compression are set and neither is its destination.
+lockstep group, segment-index, and group-lane loops, that the memory's
+counters equal those prefixes before every compression, so every
+`Argon2Memory::compress`, `block`, and `push` the traversal makes meets its
+assertions: both inputs of each compression are set and neither is its
+destination. Each prefetch's reference is picked as a compression's is, so
+it never panics either.
 `traversal_spec`, stated in `TraversalSpec.lean`'s `Legal` and `Holds`,
 which `admin/audit-scope` lists as trusted, starts from every cost
 `Params::new` accepts, which
@@ -2843,10 +2846,12 @@ on no axiom:
   stands for the same element as 3328 but does not meet it;
 - `sample_cbd2_spec`, `sample_cbd3_spec`: `mid::mlkem::sample_cbd2` and
   `sample_cbd3` write FIPS 203's `SamplePolyCBD_2` and `SamplePolyCBD_3` of
-  their bytes, each coefficient in `[-η, η]` (`Holds (-η) η`). Each sums the
-  bits of a field of its word at once with masked adds, which `cbd2_field`
-  and `cbd3_field` show carry nothing from one field into the next, by
-  arithmetic rather than `bv_decide`.
+  their bytes, each coefficient in `[-η, η]` (`Holds (-η) η`). Each sums
+  bits with masked adds: `sample_cbd2` adds a byte's even bits to its odd
+  bits, which `cbd2_byte` checks for all 256 bytes by `decide`, and
+  `sample_cbd3` sums each field of a word at once, which `cbd3_field` shows
+  carries nothing into the next field, by arithmetic rather than
+  `bv_decide`.
 
 `Rind/X86_64/MlKemGeneric.lean` proves that `low::generic::mlkem::compress`
 writes FIPS 203's `ByteEncode_D(Compress_D(f))` for `D = 4, 5, 10, 11` and
@@ -5130,7 +5135,10 @@ reproduces every random input but those rind draws itself, having no seeded
 API for them (RSA and ML-KEM keys, ML-KEM and X-Wing encapsulations, ML-DSA signatures,
 ECDSA nonces, RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
 signatures), which the module
-documentation of `admin/spec-tests/src/main.rs` lists. By default
+documentation of `admin/spec-tests/src/main.rs` lists. RFC 6979's nonce,
+which rind computes only hedged with randomness of its own, is compared
+instead with RustCrypto's `rfc6979` on every curve under SHA-256, SHA-384,
+and SHA-512, so a P-521 candidate spans two or three HMAC outputs. By default
 `admin/prove spec-tests` runs a sample: a vector file
 of more than 400 cases runs every k-th, the specs too slow for that fewer (PBKDF2's 4096-iteration vectors, SymCrypt's
 ML-KEM, and VG's ML-DSA, as `admin/spec-tests/src/cases.rs` says of each), and a budget of 8 random cases a test from seed 1. The
