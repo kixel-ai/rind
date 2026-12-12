@@ -178,7 +178,12 @@ fn handshake(
     );
 
     assert!(step(&mut client, &mut server, Space::Initial).is_none());
-    let server_hs = step(&mut server, &mut client, Space::Initial).unwrap();
+    let server_hs = step(&mut server, &mut client, Space::Initial).unwrap_or_else(|| {
+        // A ring server requests P-384 when the client sent only hybrid
+        // and X25519 shares. TLS 1.3 permits one HelloRetryRequest.
+        assert!(step(&mut client, &mut server, Space::Initial).is_none());
+        step(&mut server, &mut client, Space::Initial).unwrap()
+    });
     let client_hs = step(&mut client, &mut server, Space::Initial).unwrap();
     let (KeyChange::Handshake { keys: server_hs }, KeyChange::Handshake { keys: client_hs }) =
         (server_hs, client_hs)
