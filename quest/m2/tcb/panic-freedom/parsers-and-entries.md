@@ -14,5 +14,4 @@ Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ prove total hostile-input pa
 
 ## Related
 
-- [RSA SPKI and PKCS#8 key loading are proven](/quest/m1/der-keys-and-ecdsa-signatures.md) - already covers RSA DER container decoding on valid and malformed inputs
 - [No pinned theorem rests on hypotheses that cannot hold together](/quest/m1/hypothesis-witnesses.md) - ensures `PanicFree` theorems are non-vacuous
