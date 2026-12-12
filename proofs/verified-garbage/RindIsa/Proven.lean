@@ -2,12 +2,14 @@ module
 public import RindIsa.AArch64.AesGcm8x192
 public import RindIsa.AArch64.ChaCha20Poly1305
 public import RindIsa.AArch64.GhashNeon
+public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
 public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
+public import RindIsa.X86_64.MlDsa
 public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
@@ -64,6 +66,12 @@ branch conditions. -/
 def provenLoops : List (String × VG.Prog isa) :=
   [("rind::low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192", AesGcm8x192.encMainLoop),
    ("rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", AesGcm8x192.decMainLoop)]
+
+/-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
+def provenBlocks : List (String × VG.Prog isa) :=
+  [("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
+   ("rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5", MlDsa.pointwiseAcc 5),
+   ("rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7)]
 
 end Rind.AArch64
 
@@ -130,10 +138,16 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] }]
 
-/-- Relocation-free `asm!` blocks with their Rust paths. Unlike a naked
-function these end before the compiler's epilogue and return. -/
-def provenAsm : List (String × VG.Prog isa) :=
-  [("rind::low::x86_64::mlkem_ntt::mlkem_ntt", S2nMlKem.ntt),
+/-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
+def provenBlocks : List (String × VG.Prog isa) :=
+  [("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
+   ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
+   ("rind::low::x86_64::mldsa_reduce::mldsa_reduce", MlDsa.reduce),
+   ("rind::low::x86_64::mldsa_pointwise::mldsa_pointwise", MlDsa.pointwise),
+   ("rind::low::x86_64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
+   ("rind::low::x86_64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5", MlDsa.pointwiseAcc 5),
+   ("rind::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7),
+   ("rind::low::x86_64::mlkem_ntt::mlkem_ntt", S2nMlKem.ntt),
    ("rind::low::x86_64::mlkem_intt::mlkem_intt", S2nMlKem.intt),
    ("rind::low::x86_64::mlkem_basemul_k2::mlkem_basemul_k2", S2nMlKem.baseMul 2),
    ("rind::low::x86_64::mlkem_basemul_k3::mlkem_basemul_k3", S2nMlKem.baseMul 3),
