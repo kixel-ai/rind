@@ -705,62 +705,7 @@ artifact_cache() {
     fi
 }
 
-# Runs the command after `$1`, a key, and `$2`, the directory it writes,
-# which this empties first, or takes what an earlier run under that key wrote
-# there from the cache. Each step's status is checked by hand, since a
-# caller's `||` turns off `set -e` in here.
-cached() {
-    local key=$1 dest=$2 entry object tmp archive code
-    shift 2
-    entry=$translations/$key.tar.gz
-    object=$store/rind/translations/$key.tar.gz
-    tmp=$entry.$$
-    rm -rf "$dest" && mkdir -p "$dest" || return
-    archive=
-    if [[ -f $entry ]]; then
-        archive=$entry
-    elif [[ -n $store ]]; then
-        # The store refuses objects over 1 GiB, so a longer body is not one.
-        code=$(curl "${store_curl[@]}" -sS --max-filesize 1G -o "$tmp" -w '%{http_code}' "$object") || code=
-        case $code in
-        200) archive=$tmp ;;
-        404) rm -f "$tmp" || return ;;
-        *)
-            rm -f "$tmp"
-            echo "admin/prove: cannot read $object${code:+, HTTP $code}" >&2
-            return 1
-            ;;
-        esac
-    fi
-    if [[ -n $archive ]]; then
-        if tar -xzf "$archive" -C "$dest"; then
-            if [[ $archive == "$tmp" ]]; then
-                mv "$tmp" "$entry" || { rm -f "$tmp"; return 1; }
-            else
-                touch "$entry"
-            fi
-            return
-        fi
-        echo "admin/prove: rebuilding translation $key after a failed unpack" >&2
-        rm -f "$archive" && rm -rf "$dest" && mkdir -p "$dest" || return
-    fi
-    "$@" || return
-    if ! tar -czf "$tmp" -C "$dest" . || ! mv "$tmp" "$entry"; then
-        rm -f "$tmp"
-        return 1
-    fi
-    if [[ -n $store_token ]]; then
-        # A file, not a pipe, since the store wants a Content-Length; the
-        # header through a file descriptor keeps the token out of `ps`.
-        # A 3xx passes `curl -f` without storing anything, so only a 2xx does.
-        code=$(curl "${store_curl[@]}" -sS -o /dev/null -w '%{http_code}' -T "$entry" \
-            -H @<(printf 'Authorization: Bearer %s\n' "$store_token") "$object") || code=
-        if [[ $code != 2?? ]]; then
-            echo "admin/prove: cannot write $object${code:+, HTTP $code}" >&2
-            return 1
-        fi
-    fi
-}
+source admin/translation-cache.sh
 
 # Runs Aeneas, `$1`, on the `.llbc` file `$2` with the options after them,
 # into `$3`, through the cache. The key is the `.llbc`, hashed as
@@ -3441,8 +3386,9 @@ translated() {
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
 # aws-lc's crypto-extension AES and GHASH routines, which
 # `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and NEON's
-# `NeonKey::ctr32`, down to the wrappers around aws-lc's bsaes and vpaes
-# CTR routines, which `Rind/Armv7/AesNeon.lean` states, and ChaCha20-Poly1305,
+# `NeonKey::ctr32` and `cbc_encrypt`, down to the wrappers around aws-lc's
+# bsaes and vpaes CTR and block routines, which `Rind/Armv7/AesNeon.lean`
+# states, and ChaCha20-Poly1305,
 # from its cipher impl, and XChaCha20-Poly1305, from `mid::xchacha20poly1305`
 # and HACL*'s HChaCha20, through `low::generic::chacha20poly1305` to the same
 # ChaCha20 wrappers, the NEON Poly1305 wrappers around the assembly calls
@@ -3593,6 +3539,8 @@ extract_armv7() {
         --include 'crate::low::arm::vpaes_armv7::_::ctr32' \
         --include crate::low::arm::vpaes_armv7::bsaes_blocks \
         --include crate::low::arm::vpaes_armv7::add32 \
+        --include 'crate::low::arm::vpaes_armv7::_::cbc_encrypt' \
+        --include crate::low::arm::vpaes_armv7::xor16 \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::new \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::finish \
