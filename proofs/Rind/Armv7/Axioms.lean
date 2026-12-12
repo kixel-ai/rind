@@ -518,3 +518,120 @@ HACL*'s Rust, proven with no axiom. -/
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_verify_panic_free
+
+/-- info: 'rind.armv7.aes_gcm_open_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#print axioms aes_gcm_open_panic_free
+
+/-- info: 'rind.armv7.aes_gcm_open_separate_tag_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#print axioms aes_gcm_open_separate_tag_panic_free
+
+/-- info: 'rind.armv7.gcm_key_open_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#print axioms gcm_key_open_panic_free
+
+/-- info: 'rind.armv7.gcm_key_open_separate_tag_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#print axioms gcm_key_open_separate_tag_panic_free
+
+/-- info: 'rind.armv7.chacha20_poly1305_open_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ chacha.neon_spec,
+ chacha.nohw_spec,
+ poly1305.addmulmod_spec,
+ poly1305.neon2_blocks_spec,
+ poly1305.square_spec,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.carry_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.decode_value._native.bv_decide.ax_1_9,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.mask_val._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.outputWords_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.remove_pad_bit._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_bound._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_packed._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.wordBytes_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_13,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_open_panic_free
+
+/-- info: 'rind.armv7.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ chacha.neon_spec,
+ chacha.nohw_spec,
+ poly1305.addmulmod_spec,
+ poly1305.neon2_blocks_spec,
+ poly1305.square_spec,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.carry_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.decode_value._native.bv_decide.ax_1_9,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.mask_val._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.outputWords_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.remove_pad_bit._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_bound._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_packed._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.wordBytes_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_13,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_open_separate_tag_panic_free
+
+/-- info: 'rind.armv7.randomized_nonce_key_open_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ chacha.neon_spec,
+ chacha.nohw_spec,
+ poly1305.addmulmod_spec,
+ poly1305.neon2_blocks_spec,
+ poly1305.square_spec,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.carry_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_10,
+ _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.gte_mask_bv._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.decode_value._native.bv_decide.ax_1_9,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.mask_val._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.outputWords_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.remove_pad_bit._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_bound._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.select_packed._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.Poly1305Bytes.0.rind.armv7.poly1305.wordBytes_join._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_13,
+ _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
+#guard_msgs in
+#print axioms randomized_nonce_key_open_panic_free

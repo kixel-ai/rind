@@ -8119,6 +8119,21 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms gcm_key_open_panic_free
 
+/-- info: 'rind.x86_64.gcm_key_open_separate_tag_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ gcm128_decrypt_opt_spec,
+ gcm256_decrypt_opt_spec,
+ vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms gcm_key_open_separate_tag_panic_free
+
 /-- info: 'rind.x86_64.chacha20_poly1305_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open_panic_free

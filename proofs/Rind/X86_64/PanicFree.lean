@@ -358,6 +358,14 @@ theorem gcm_key_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
     PanicFree (k.open_in_place iv aad in_out) :=
   .of_spec (gcm_key_open he hheld alg key k hk iv hiv aad in_out)
 
+theorem gcm_key_open_separate_tag_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
+    (key : List (BitVec 8)) (k : aead.gcm.Key) (hk : KeyReady alg key k.key)
+    (iv : aead.gcm.Iv) (hiv : 0 < iv.bytes.length ∧ iv.bytes.length < 2 ^ 61)
+    (aad tag in_out : Slice U8) :
+    PanicFree (k.open_in_place_separate_tag iv aad tag in_out) :=
+  .of_spec (gcm_key_open_separate_tag he hheld alg key k hk iv hiv aad tag in_out)
+
 theorem chacha20_poly1305_open_panic_free (key : List (BitVec 8)) (k : aead.Key)
     (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad in_out : Slice U8)
     (h : Opens (in_out.length - 16)) :
@@ -411,7 +419,7 @@ theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : Runs
 
 /-- `DecapsulationKey::new` never panics: it returns, or diverges only where
 FIPS 203's `SampleNTT` would. A key it returns meets `KeyHolds` and has a
-decoded public key, which `mlkem_decapsulate_panic_free` takes. -/
+decoded public key, so `mlkem_decapsulate_panic_free` needs nothing more of it. -/
 theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
     PanicFree (high.kem.DecapsulationKey.new (params ps) bytes) := by
@@ -421,20 +429,48 @@ theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : Runs
   by_contra hH
   exact hpf (.of_dspec (h2 hl hacc hH))
 
-/-- Decapsulating any ciphertext never panics, with a key that holds `D` and
-has its public key decoded, as `DecapsulationKey::new` leaves it. -/
+/-- Decapsulating any ciphertext never panics, with a key that holds `D`. A
+key `DecapsulationKey::new` returns has its public key decoded, so needs
+nothing else. One that caches neither decoded public key, as VG's AVX-512
+key generation leaves it, takes the CPU checks decapsulation runs and either
+`SampleNTT` finishing on the key's matrix inputs, which it did when the key
+was generated, or no VG key generation, which leaves only a divergence. -/
 theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (sk : high.kem.DecapsulationKey (alg ps)) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
-    (hdec : sk.key.ek_pke.decoded.isSome ∨ sk.public.key.decoded.isSome) (c : high.kem.Ciphertext (alg ps)) :
+    (hund : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
+      VgKeyPairChecks ps ∧
+      -- BEGIN x86_64
+      Probes8x (k ps) ∧
+      -- END x86_64
+      ((∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+          Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)])
+            #v[(j : Byte)]).toList) ∨
+        mid.mlkem.vg_key_pair (base ps) = ok none))
+    (c : high.kem.Ciphertext (alg ps)) :
     PanicFree (high.kem.DecapsulationKey.decapsulate (alg ps) sk c) := by
-  have none_none : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → False := by
-    intro h1 h2
-    rcases hdec with hd | hd <;> simp_all
-  exact .of_spec ((decapsulate_fips h hs h3 ps sk (fun h1 h2 => (none_none h1 h2).elim)
+  by_cases hn : sk.key.ek_pke.decoded = none ∧ sk.public.key.decoded = none
+  · obtain ⟨hn1, hn2⟩ := hn
     -- BEGIN x86_64
-    (fun h1 h2 => (none_none h1 h2).elim)
+    obtain ⟨hkc, h8x, hor⟩ := hund hn1 hn2
     -- END x86_64
-    D hk c).1 (fun h1 h2 => (none_none h1 h2).elim))
+    -- aarch64: obtain ⟨hkc, hor⟩ := hund hn1 hn2
+    have hd := decapsulate_fips h hs h3 ps sk (fun _ _ => hkc)
+      -- BEGIN x86_64
+      (fun _ _ => h8x)
+      -- END x86_64
+      D hk c
+    by_cases hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+        Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)])
+            #v[(j : Byte)]).toList
+    · exact .of_spec (hd.1 fun _ _ => hH)
+    · exact .of_dspec (hd.2 hn1 hn2 (hor.resolve_left hH) hH)
+  · have none_none : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → False :=
+      fun h1 h2 => hn ⟨h1, h2⟩
+    exact .of_spec ((decapsulate_fips h hs h3 ps sk (fun h1 h2 => (none_none h1 h2).elim)
+      -- BEGIN x86_64
+      (fun h1 h2 => (none_none h1 h2).elim)
+      -- END x86_64
+      D hk c).1 (fun h1 h2 => (none_none h1 h2).elim))
 
 end
 

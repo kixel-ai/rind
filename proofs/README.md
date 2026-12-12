@@ -4049,23 +4049,29 @@ stated within that constructor's post, for every key it returns.
   and DER verification under them; Ed25519 public keys and verification under
   them on every CPU tier; X25519 and NIST ECDH with any peer key; RSA public
   keys from PKCS#1 and SPKI with PKCS#1 v1.5 and PSS SHA-256 verification
-  under them, and RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM, and
-  ChaCha20-Poly1305 opening, and AES-KW and KWP unwrapping; ML-KEM
+  under them, and RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM
+  (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
+  XChaCha20-Poly1305 opening, and AES-KW and KWP unwrapping; ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation;
-  X-Wing ciphertexts, encapsulation keys, and decapsulation; ML-DSA public
+  X-Wing ciphertexts, encapsulation keys, and decapsulation, over
+  `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation
+  returning are hypotheses until
+  `quest/m2/verified/aeneas-fn-pointers.md` lands; ML-DSA public
   keys, verification, and expanded secret keys; and SLH-DSA verification;
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
-  IFMA sections, which aarch64 has no proof of yet;
+  IFMA sections, which aarch64 has no proof of yet, and
+  `Rind/Aarch64/XWingNoSha3.lean` adds X-Wing's seed import, encapsulation
+  keys, and decapsulation over the concrete ML-KEM-768 on CPUs without SHA-3;
 - the portable backend, in `Rind/Portable/PanicFree.lean`: RSA public keys
   and their SHA-256 verification;
-- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement and Ed25519 public
-  keys and verification.
+- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
+  keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
+  XChaCha20-Poly1305 opening.
 
 Not covered yet, since no theorem states the entry point:
 `rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, ML-DSA, and
 SLH-DSA SPKI and PKCS#8 wrappers, X25519's PKCS#8 loading, RSA and ECDSA
-verification with the digests no theorem models, HPKE, and aarch64's RSA and
-SHA3-less X-Wing.
+verification with the digests no theorem models, HPKE, and aarch64's RSA.
 
 ## The portable backend
 
