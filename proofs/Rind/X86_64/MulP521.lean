@@ -111,7 +111,8 @@ private theorem read_eq (m m' : VG.Mem) (b : Addr) (n : Nat)
     have h0 : m b = m' b := by simpa using h 0 (by omega)
     rw [VG.Mem.read, VG.Mem.read, h0, ih (b + 1)]
     intro i hi
-    simpa [BitVec.add_assoc, BitVec.add_comm 1, BitVec.ofNat_add] using h (i + 1) (by omega)
+    rw [BitVec.add_assoc, BitVec.add_comm (1 : Addr)]
+    simpa [BitVec.ofNat_add] using h (i + 1) (by omega)
 
 theorem transfer (hol : HolMachine) (models : Corresponds hol) : Contract original := by
   obtain ⟨events, he⟩ := hol.correct

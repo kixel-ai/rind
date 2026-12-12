@@ -737,10 +737,10 @@ P-core time, against 1.2 for all of OpenSSL's and 1.8 for
 verified-garbage's fixed-base and verification paths. verified-garbage's
 variable-base ECDH folds with `shld` and is as slow as rind's there. The cause
 is `shrd r64, r64, imm8`, which folds every product modulo p_521 (88 sites in
-the BMI2 field multiply and square and the point routines). Skymont runs it
+the upstream routines, eight now replaced in `bignum_mul_p521`). Skymont runs it
 from microcode, at about 15 cycles each against 1 on a P-core, so it takes 25
 to 27 percent of P-521's time there. Replacing it with `shr`, `shl`, and `or`
-through a free register, which voids the routines' HOL Light proofs, took
+through a free register at all 88 sites took
 0.73 to 0.75 of the time on E-cores and 1.003 to 1.016 on P-cores
 ([kixel-ai/rind#1507](https://github.com/kixel-ai/rind/pull/1507)). The
 `_alt` routines, which use `mul` and `adc` without ADX, have the same fold:

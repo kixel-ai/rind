@@ -106,15 +106,22 @@ theorem shrd_sound (d x tmp : Reg) (n : Nat) (is : List Instr)
   have eq : execBlock isa is t = execBlock isa is (put tmp w u) := by
     rw [deadReg_sound hr ht u w]
     exact (deadFlags_sound hf t _ _ _ _).symm
-  have swap : (fun a : Reg => if a = d then v else if a = tmp then w else s.vg.gpr a) =
-      (fun a => if a = tmp then w else if a = d then v else s.vg.gpr a) := by
-    funext a
-    by_cases e : a = d <;> simp [e, hd]
+  have noLeak (a : Option (State × List Leak)) :
+      a.map (fun p => (p.1, p.2)) = a := Option.map_id'
+  refine Eq.trans (b := execBlock isa is t) ?_ ?_
+  · simp only [execBlock, isa, exec, addrs, hn, List.map_nil, List.nil_append, noLeak]
+    <;> rfl
+  rw [eq]
   simp only [lower, List.cons_append, List.nil_append, execBlock, isa, exec, addrs,
     VG.X86_64.exec, VG.X86_64.addrs, srcAddrs, readSrc, execShift, execAlu, hn, hn',
-    ↓reduceIte, Option.map_some, Option.bind_some, List.map_nil, Option.map_id_fun, arithFlags,
-    VG.X86_64.State.setReg, VG.X86_64.State.setFlags, hd, Ne.symm hd, swap]
-  simpa only [t, u, put, v, w, VG.X86_64.State.setReg, VG.X86_64.State.setFlags, isa] using eq
+    ↓reduceIte, Option.map_some, Option.bind_some, List.map_nil, noLeak, arithFlags,
+    VG.X86_64.State.setReg, VG.X86_64.State.setFlags]
+  apply congrArg (execBlock isa is)
+  simp [put, u, t, v, w, VG.X86_64.State.setReg, VG.X86_64.State.setFlags, hd, Ne.symm hd]
+  funext a
+  by_cases e : a = d
+  · subst a; simp [hd]
+  · by_cases f : a = tmp <;> simp [e, f, Ne.symm hd]
 
 def shrd (tmp : Reg) : Rule where
   apply
