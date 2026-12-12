@@ -1,7 +1,7 @@
 module
 public import Rind.Portable.Mont
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.portable.rsa
 
 /-!
 # The portable backend's word routines on RSA verification's path

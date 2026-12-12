@@ -23,6 +23,8 @@ as this target's alone: its `public_op` has no IFMA path, and its
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 -- BEGIN x86_64
 /-! ## `VG.Spec.Rsa`'s encodings, as rind's -/
 

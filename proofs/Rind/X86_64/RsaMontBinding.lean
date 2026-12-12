@@ -1,7 +1,7 @@
 module
 public import Rind.AssemblyAxiom
 public import Rind.Spec
-public import Rind.X86_64.FunsExternal
+public import Rind.X86_64.Rsa.AssemblyExternal
 public import Rind.X86_64.LinuxBuild
 public import Rind.X86_64.Mul4xProof
 public import Rind.X86_64.Mulx4xProof

@@ -15,6 +15,8 @@ pyca/verified-garbage's AVX-512 IFMA public operation instead, which
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 abbrev RsaInt := low.posint.PosInt 128#usize
 
 /-- The words of `p` below `k`. -/
@@ -345,7 +347,7 @@ theorem mont_neg_inverse_spec {N : Usize} (n : low.posint.PosInt N) (hk : 1 ≤ 
 
 /-- The words `RsaPublicKey::words` gives each of a key's two numbers, from
 its bit length. -/
-def mid.rsa_pub.RsaPublicKey.wU (key : mid.rsa_pub.RsaPublicKey) : Usize :=
+def rsa.mid.rsa_pub.RsaPublicKey.wU (key : mid.rsa_pub.RsaPublicKey) : Usize :=
   UScalar.ofNatCore ((key.bits.val + 63) / 64) (by
     have := key.bits.hBounds
     generalize (2 : Nat) ^ UScalarTy.Usize.numBits = M at this ⊢
@@ -353,18 +355,18 @@ def mid.rsa_pub.RsaPublicKey.wU (key : mid.rsa_pub.RsaPublicKey) : Usize :=
 
 /-- The `PosInt` `PosInt::from_words` makes of the `wU` words at word `i` of
 a key's block. -/
-def mid.rsa_pub.RsaPublicKey.blockInt (key : mid.rsa_pub.RsaPublicKey) (i : Nat) : RsaInt :=
+def rsa.mid.rsa_pub.RsaPublicKey.blockInt (key : mid.rsa_pub.RsaPublicKey) (i : Nat) : RsaInt :=
   { words := Array.make 128#usize ((List.replicate 128 0#u64).setSlice! 0 ((key.pre.val.drop i).take key.wU.val))
       (by simp),
     used := key.wU }
 
 /-- The modulus, which a key's block holds first and `RsaPublicKey::modulus`
 copies out. -/
-abbrev mid.rsa_pub.RsaPublicKey.nInt (key : mid.rsa_pub.RsaPublicKey) : RsaInt := key.blockInt 0
+abbrev rsa.mid.rsa_pub.RsaPublicKey.nInt (key : mid.rsa_pub.RsaPublicKey) : RsaInt := key.blockInt 0
 
 /-- `R^2 mod n`, which a key's block holds after `n` and
 `RsaPublicKey::montifier` copies out. -/
-abbrev mid.rsa_pub.RsaPublicKey.mInt (key : mid.rsa_pub.RsaPublicKey) : RsaInt := key.blockInt key.wU.val
+abbrev rsa.mid.rsa_pub.RsaPublicKey.mInt (key : mid.rsa_pub.RsaPublicKey) : RsaInt := key.blockInt key.wU.val
 
 /-- What `RsaPublicKey::new` establishes about a key: the modulus `n` of
 `k` words is odd, `n0` is `-n⁻¹ mod 2^64`, the next `k` words of the block

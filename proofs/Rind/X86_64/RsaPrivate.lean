@@ -20,6 +20,8 @@ RSAZ does not run. `RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 /-- `fixed_one` is one at `n`'s width. -/
 theorem fixed_one_spec {N : Usize} (n : low.posint.PosInt N) (hk : 1 ≤ n.used.val)
     (hkN : n.used.val ≤ N.val) :

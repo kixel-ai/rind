@@ -16,6 +16,8 @@ whichever `HaveAvx2::check` picks.
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 open rind.simd rind.select
 
 /-! ## Lanes -/

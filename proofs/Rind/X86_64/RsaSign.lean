@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.RsaPrivKey
-public import Rind.X86_64.P256Ecdsa
+public import Rind.X86_64.Rng
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
@@ -15,7 +15,7 @@ hash meeting `HashSpec` and any random source whose draws return, for the salt
 the source drew, which the functional spec leaves out. Signing refuses only
 where `private_op`'s fault check does, RSASP1's result raised to `e` modulo `n`
 not being the encoded message's representative, and, for PSS, where the
-random source fails. The system source's draws are `Rind.X86_64.P256Ecdsa`'s
+random source fails. The system source's draws are `Rind.X86_64.Rng`'s
 `Draws`, given its `Fills`.
 
 Key loading is `Rind.X86_64.RsaLoad`'s.
@@ -151,6 +151,8 @@ theorem emsaPssEncode_lt (H : List Byte → List Byte) (hLen : Nat) (hL : 0 < hL
 end rind.spec.rsa
 
 namespace rind.x86_64
+
+open rind.x86_64.rsa
 
 /-- A private key's modulus. -/
 abbrev keyN (key : mid.rsa_priv.RsaPrivateKey) : Nat := wordsNat (lowWords key.public.nInt key.public.nInt.used)

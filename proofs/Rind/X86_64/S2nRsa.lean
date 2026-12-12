@@ -1,9 +1,10 @@
 module
 public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.Rsa.Funs
 public import Rind.X86_64.Generated.S2nRsa
 public import Mathlib.Data.Nat.Size
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.rsa
 
 /-!
 # s2n-bignum's RSA contracts on x86_64

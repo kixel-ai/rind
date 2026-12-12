@@ -16,6 +16,8 @@ products that return their results (`MontProducts`).
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 theorem rsa_slice_eq_spec (s t : Slice U8) :
     core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s t ⦃ b => b ↔ s.val = t.val ⦄ := by
   apply WP.spec_mono (core.slice.cmp.PartialEqSlice.eq_homo_spec _ s t

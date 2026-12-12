@@ -25,6 +25,8 @@ It characterizes the keys `new` returns, not which inputs it accepts.
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 namespace PrivKey
 
 /-! ## The `PosInt` helpers key loading runs -/

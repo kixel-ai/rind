@@ -9,23 +9,18 @@ public import Rind.X86_64.Types
 public import Rind.X86_64.AesModesCpu
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.PointSelectModel
-public import Rind.X86_64.GatherModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
 The rind functions the x86_64 translation leaves opaque, beside those
-`Rind.X86_64.AesGcmModel`, `Rind.X86_64.PointSelectModel`, and
-`Rind.X86_64.GatherModel` model, the
-eight-way Keccak-f's `set_row`, and the RSA wrappers `mont.mul4x` and `mont.sqr8x` around the
-opaque assembly calls, which this file models by hand, quoting their Rust. No proof
+`Rind.X86_64.AesGcmModel` and `Rind.X86_64.PointSelectModel` model, and the
+eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
-`Rind.X86_64.VgRsa`, `Rind.X86_64.VgChaCha20`, and `Rind.X86_64.RsaMont`'s
-`nohw_spec` state for s2n-bignum's, aws-lc's, Vale's, and
-pyca/verified-garbage's routines, what the axioms in `Rind.X86_64.Generated`
-state for the RSA calls, what
+and `Rind.X86_64.VgChaCha20` state for s2n-bignum's, aws-lc's, Vale's, and
+pyca/verified-garbage's routines, what
 `Rind.X86_64.CtEqual` states for the constant-time compares, and what each theorem
 takes as a hypothesis.
 -/
@@ -571,33 +566,6 @@ opaque low.x86_64.sha512.path : Result low.x86_64.sha512.Path
 opaque low.x86_64.cpu.HaveBmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi2Adx)
 
-opaque low.x86_64.cpu.HaveAvx512ForRsa.check
-  : Result (Option low.x86_64.cpu.HaveAvx512ForRsa)
-
-opaque low.x86_64.cpu.HaveAvx512ForRsa.fp16
-  : low.x86_64.cpu.HaveAvx512ForRsa → Result Bool
-
-/-- Wiping VG's CRT values, which no proof observes: the translation ignores
-drops. -/
-opaque low.x86_64.rsa_ifma.IfmaCrt.Insts.CoreOpsDropDrop.drop
-  : low.x86_64.rsa_ifma.IfmaCrt → Result low.x86_64.rsa_ifma.IfmaCrt
-
-/-- pyca/verified-garbage's AVX-512 IFMA public operation and CRT, behind
-the Rust that sizes their scratch and calls them, which `Rind.X86_64.VgRsa`
-states. -/
-opaque low.x86_64.rsa_ifma.RsaIfma.public
-  : low.x86_64.rsa_ifma.RsaIfma → Slice Std.U8 → Slice Std.U64 → Slice Std.U8 → Slice Std.U8 →
-    Result (Bool × Slice Std.U8)
-
-/-- pyca/verified-garbage's RSA `R² mod n`, behind the Rust that sizes its
-scratch and calls it, which `Rind.X86_64.VgRsa` states. -/
-opaque low.x86_64.rsa_vg.Precompute.precompute
-  : low.x86_64.rsa_vg.Precompute → Slice Std.U64 → Slice Std.U8 → Result (Bool × Slice Std.U64)
-
-opaque low.x86_64.rsa_ifma.IfmaCrt.crt
-  : low.x86_64.rsa_ifma.IfmaCrt → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Slice Std.U8 → Result (Bool × Slice Std.U8)
-
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
 
 opaque low.x86_64.cpu.HaveSha256.check : Result (Option low.x86_64.cpu.HaveSha256)
@@ -1075,177 +1043,18 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
   : mid.p521.PrivateKey → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
-/-! s2n-bignum's routines for RSA, transliterated to inline assembly. -/
-
-opaque low.x86_64.bignum_negmodinv.bignum_negmodinv_unchecked
-  : Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
-
-opaque low.x86_64.word_recip.word_recip : Std.U64 → Result Std.U64
+/-! Shared slice bignum routines of s2n-bignum, used by curves and RSA. -/
 
 opaque low.x86_64.bignum_montifier.bignum_montifier_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result ((Slice Std.U64) × (Slice Std.U64))
-
-opaque low.x86_64.bignum_bitsize.bignum_bitsize
-  : Slice Std.U64 → Result Std.Usize
-
-opaque low.x86_64.bignum_optsub.bignum_optsub_unchecked
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Result
-    (Slice Std.U64)
-
-opaque low.x86_64.bignum_emontredc_8n.bignum_emontredc_8n_unchecked
-  :
-  Slice Std.U64 → Slice Std.U64 → Std.U64 → Result (Std.U64 × (Slice
-    Std.U64))
-
-opaque low.x86_64.bignum_kmul_16_32.bignum_kmul_16_32_unchecked
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Array Std.U64 32#usize
-    → Result ((Slice Std.U64) × (Array Std.U64 32#usize))
-
-opaque low.x86_64.bignum_kmul_32_64.bignum_kmul_32_64_unchecked
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Array Std.U64 96#usize
-    → Result ((Slice Std.U64) × (Array Std.U64 96#usize))
-
-opaque low.x86_64.bignum_ksqr_16_32.bignum_ksqr_16_32_unchecked
-  :
-  Slice Std.U64 → Slice Std.U64 → Array Std.U64 24#usize → Result ((Slice
-    Std.U64) × (Array Std.U64 24#usize))
-
-opaque low.x86_64.bignum_ksqr_32_64.bignum_ksqr_32_64_unchecked
-  :
-  Slice Std.U64 → Slice Std.U64 → Array Std.U64 72#usize → Result ((Slice
-    Std.U64) × (Array Std.U64 72#usize))
 
 opaque low.x86_64.bignum_montmul.bignum_montmul_unchecked
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result (Slice Std.U64)
 
-opaque low.x86_64.bignum_montredc.bignum_montredc_unchecked
-  : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Result (Slice Std.U64)
-
 opaque low.x86_64.bignum_modsub.bignum_modsub_unchecked
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
-
-opaque low.x86_64.bignum_mul.bignum_mul_unchecked
-  : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
-
-opaque low.x86_64.bignum_add.bignum_add
-  : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Std.U64 × (Slice Std.U64))
-
-opaque low.x86_64.bignum_digitsize.bignum_digitsize
-  : Slice Std.U64 → Result Std.Usize
-
-opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked
-  : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
-
-/-! aws-lc's Montgomery products, behind their Rust wrappers, which
-`Rind.X86_64.RsaMont` proves on `LinuxBuild`. `nohw_spec` restates rind's
-HOL Light proof of `bn_mul_mont_nohw`. The other four calls use wrapper
-axioms generated from rind's Lean proofs. -/
-
-opaque low.x86_64.mont.nohw
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
-    Std.U64 → Result (Slice Std.U64)
-
-opaque low.x86_64.mont.mul4x_call (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
-opaque low.x86_64.mont.mulx4x_call (z x y m : Slice Std.U64) (n0 : Std.U64)
-    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
-opaque low.x86_64.mont.sqr8x_call (z x m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
-opaque low.x86_64.mont.sqrx8x_call (z x m : Slice Std.U64) (n0 : Std.U64)
-    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
-
-/-!
-The Rust wrappers check slice lengths and select the assembly by CPU token.
-The definitions below model those checks and that dispatch. The four
-assembly calls are opaque, with arguments checked by
-`admin/assembly-wrapper-bindings`.
-
-```rust
-fn mul4x(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
-    let k = m.len();
-    assert!(k >= 8 && k.is_multiple_of(4) && z.len() == k && x.len() == k && y.len() == k);
-    let (z, x, y, m) = (z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr());
-    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as each routine
-    // reads and writes for such a `k`, and each reads `n0` as one word. The
-    // token proves the CPU has the BMI2 and ADX `bn_mulx4x_mont` runs.
-    unsafe {
-        match adx {
-            Some(_) => asm_call!(unsafe extern "sysv64" bn_mulx4x_mont(z, x, y, m, &n0, k)),
-            None => asm_call!(unsafe extern "sysv64" bn_mul4x_mont(z, x, y, m, &n0, k)),
-        }
-    };
-}
-
-fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
-    let k = m.len();
-    assert!(k >= 8 && k.is_multiple_of(8) && z.len() == k && x.len() == k);
-    match adx {
-        // SAFETY: `z`, `x`, and `m` are each `k` words, as
-        // `bn_sqrx8x_mont` reads and writes for such a `k`, and it reads
-        // `n0` as one word. It runs `mulx`, `adcx`, and `adox`, which the
-        // token proves the CPU has.
-        Some(_) => unsafe {
-            asm_call!(unsafe extern "sysv64" bn_sqrx8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
-        },
-        // SAFETY: as above, for `bn_sqr8x_mont`, which runs no `mulx`,
-        // `adcx`, or `adox`.
-        None => unsafe {
-            asm_call!(unsafe extern "sysv64" bn_sqr8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
-        },
-    };
-}
-
-```
--/
-
-def low.x86_64.mont.mul4x (z x y m : Slice Std.U64) (n0 : Std.U64)
-    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
-  if 8 ≤ m.length ∧ m.length % 4 = 0 ∧ z.length = m.length ∧ x.length = m.length ∧ y.length = m.length then
-    match adx with
-    | none => low.x86_64.mont.mul4x_call z x y m n0
-    | some t => low.x86_64.mont.mulx4x_call z x y m n0 t
-  else fail .panic
-
-def low.x86_64.mont.sqr8x (z x m : Slice Std.U64) (n0 : Std.U64)
-    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
-  if 8 ≤ m.length ∧ m.length % 8 = 0 ∧ z.length = m.length ∧ x.length = m.length then
-    match adx with
-    | none => low.x86_64.mont.sqr8x_call z x m n0
-    | some t => low.x86_64.mont.sqrx8x_call z x m n0 t
-  else fail .panic
-
-/-! aws-lc's `bn_power5` and `bn_powerx5`, which `mont_exp`'s Rust runs at each
-width that is a multiple of eight words, but for 16 and 32 with BMI2 and ADX,
-and the RSAZ exponentiations, which `PosInt` runs in place of `mont_exp` only
-without ADX or at the widths its AVX-512 IFMA path takes. No proof covers
-them, and none reaches them: each theorem's hypotheses rule out the paths
-that call them. -/
-
-opaque low.x86_64.mont_exp.power5
-  : Slice Std.U64 → Slice low.x86_64.mont_exp.Row → Slice Std.U64 → Std.U64 → Std.U64 →
-    Option low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
-
-opaque low.x86_64.mont_exp.power5_table
-  : Slice Std.U64 → Std.Usize → Std.Usize → Result (alloc.vec.Vec low.x86_64.mont_exp.Row)
-
-opaque low.posint.PosInt.mod_exp_rsaz {N : Std.Usize}
-  : low.posint.PosInt N → low.x86_64.rsaz.Rsaz → low.posint.PosInt N → low.posint.PosInt N →
-    low.posint.PosInt N → Std.U64 → Result (Option (low.posint.PosInt N))
-
-opaque low.posint.PosInt.mod_exp_pair_rsaz {N : Std.Usize}
-  : low.x86_64.rsaz_avx512.RsazAvx512 → low.posint.ModExp N → low.posint.ModExp N →
-    Result ((low.posint.PosInt N) × (low.posint.PosInt N))
-
-/-! RSA's PKCS#1 encoding, which a key keeps and no theorem reads. -/
-
-opaque high.rsa.VerifyingKey.to_pkcs1_der
-  :
-  high.rsa.VerifyingKey → Slice Std.U8 → Result ((core.result.Result (Slice
-    Std.U8) error.Error) × (Slice Std.U8))
 
 /-- Whether the CPU runs pyca/verified-garbage's AVX-512 IFMA X25519 and
 Ed25519, and the wrappers of those routines, whose contracts
@@ -1393,46 +1202,6 @@ def high.sec1.decode_pkcs8 (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
     Result (core.result.Result high.sec1.Decoded error.Error) := do
   let r ← rind.der.high.sec1.decode_pkcs8 der (oidToDer curve)
   ok (decodedOfDer r)
-
-/-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
-result: the same slices. -/
-def componentsOfDer :
-    core.result.Result (Slice Std.U8 × Slice Std.U8) rind.der.error.Error →
-    core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error
-  | .Ok p => .Ok p
-  | .Err e => .Err (errOfDer e)
-
-/-- `rsa::pkcs1_components`, `Rind.Der`'s. -/
-def high.rsa.pkcs1_components (der : Slice Std.U8) :
-    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
-  let r ← rind.der.high.rsa.pkcs1_components der
-  ok (componentsOfDer r)
-
-/-- `rsa::spki_components`, `Rind.Der`'s. -/
-def high.rsa.spki_components (der : Slice Std.U8) :
-    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
-  let r ← rind.der.high.rsa.spki_components der
-  ok (componentsOfDer r)
-
-/-- An RSA private key's components `Rind.Der` decoded, as this translation's
-result: the same slices. -/
-def privateComponentsOfDer :
-    core.result.Result rind.der.high.rsa.Components rind.der.error.Error →
-    core.result.Result high.rsa.Components error.Error
-  | .Ok c => .Ok ⟨c.n, c.e, c.d, c.p, c.q, c.dp, c.dq, c.qi⟩
-  | .Err e => .Err (errOfDer e)
-
-/-- `rsa::private_components`, `Rind.Der`'s. -/
-def high.rsa.private_components (der : Slice Std.U8) :
-    Result (core.result.Result high.rsa.Components error.Error) := do
-  let r ← rind.der.high.rsa.private_components der
-  ok (privateComponentsOfDer r)
-
-/-- `rsa::pkcs8_private_components`, `Rind.Der`'s. -/
-def high.rsa.pkcs8_private_components (der : Slice Std.U8) :
-    Result (core.result.Result high.rsa.Components error.Error) := do
-  let r ← rind.der.high.rsa.pkcs8_private_components der
-  ok (privateComponentsOfDer r)
 
 /-- `P256::oid`, `Rind.Der`'s `id_prime256v1`; its clone is the identity. -/
 def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :

@@ -13,7 +13,7 @@ AAPCS64 = ("x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7")
 SYSV64 = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
 SHA_RUST = "rind/src/low/aarch64/sha256.rs"
 RSA_RUST = "rind/src/low/x86_64/mont.rs"
-RSA_MODEL = "proofs/Rind/X86_64/FunsExternal.lean"
+RSA_MODEL = "proofs/Rind/X86_64/Rsa/AssemblyExternal.lean"
 
 
 # Only the call syntax used by these wrappers is supported. Finding a new

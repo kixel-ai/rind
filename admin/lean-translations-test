@@ -92,6 +92,11 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.SlhDsaGlue") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
 
+    write(rind / "X86_64/RsaMont.lean", "module\npublic import Rind.X86_64.Rsa.Funs\n")
+    write(rind / "Portable/Mont.lean", "module\npublic import Rind.Portable.Rsa.Funs\n")
+    assert select("Rind.X86_64.RsaMont") == ["Der", "X86_64", "X86_64.Rsa"]
+    assert select("Rind.Portable.Mont") == ["Der", "Portable", "Portable.Rsa"]
+
     write(rind / "Typo.lean", "module\nimport Rind.Missing\n")
     typo = subprocess.run([BASH, "admin/lean-translations", "Rind.Typo"], cwd=root, capture_output=True, text=True)
     assert typo.returncode == 1 and "Rind.Missing is neither in proofs/ nor a translation" in typo.stderr, typo

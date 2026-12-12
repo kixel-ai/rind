@@ -1,9 +1,9 @@
 module
-public import Rind.Portable.Funs
+public import Rind.Portable.Rsa.Funs
 public import Rind.ArrayFromFn
 public import Rind.RsaLemmas
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.portable.rsa
 
 /-!
 # The portable backend's Montgomery products

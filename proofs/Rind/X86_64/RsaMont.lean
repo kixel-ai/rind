@@ -41,6 +41,8 @@ wrapper passes the pointers and width the theorem names, are trusted.
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 /-- What a Montgomery product of `x` and `y` modulo `m` returns: a value
 below `m`, as wide, that times `2^(64k)` is `x·y` modulo `m`. -/
 def MontResult (x y m r : List U64) : Prop :=
