@@ -61,8 +61,8 @@ let rind_axiom_theorem name th =
    choice `new_specification` makes, whose equation `define` then proves.
    Several may define one constant, which HOL Light accepts only where they
    agree, so a numeral any of them gives is the constant's value. A program
-   whose files define none prints nothing; `admin/hol-axioms check` fails on
-   a numeral constant no program printed. *)
+   whose files define none prints nothing; `admin/hol-axioms check` fails when
+   no program printed a numeral constant some axiom uses. *)
 let rind_axiom_definition name =
   let is_def th =
     try let l = fst (dest_eq (snd (strip_forall (concl th)))) in

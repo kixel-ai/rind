@@ -1,7 +1,7 @@
 module
 public import Rind.Mcu.Sha512
 public import Rind.Mcu.HmacApi
-public import Rind.Mcu.ChaCha20
+public import Rind.Mcu.ChaCha20Poly1305Api
 @[expose] public section
 open rind.mcu
 
@@ -47,3 +47,60 @@ its entry checks. A change here is a change to the trust base.
 /-- info: 'rind.mcu.chacha20_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_mask
+
+/-- info: 'rind.mcu.chacha.hchacha20_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms chacha.hchacha20_spec
+
+/-- info: 'rind.mcu.chacha.cipher_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms chacha.cipher_spec
+
+/-- info: 'rind.mcu.poly.absorb' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly.absorb
+
+/-- info: 'rind.mcu.poly.split_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly.split_spec
+
+/-- info: 'rind.mcu.poly.carry_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly.carry_spec
+
+/-- info: 'rind.mcu.poly.normalize' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly.normalize
+
+/-!
+The Poly1305 word identities use `bv_decide`. As in `Rind.Armv7.Axioms`,
+allow the compiled LRAT checker's certificates and Lean's own axioms.
+The opaque alignment choice has no specification axiom. Both loads must
+give the same answer.
+-/
+
+open Lean Elab Command in
+elab "#bv_axioms " id:ident : command => do
+  let thm ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
+  let axs ← liftCoreM <| collectAxioms thm
+  let other := axs.filter fun a =>
+    a != ``propext && a != ``Classical.choice && a != ``Quot.sound &&
+      (a.toString.splitOn "._native.bv_decide.ax_").length != 2
+  unless other.isEmpty do throwError "{thm} depends on axioms: {other}"
+
+#bv_axioms poly.mac_spec
+#bv_axioms chacha20poly1305.seal_spec
+#bv_axioms chacha20poly1305.open_spec
+#bv_axioms chacha20poly1305.encrypt_spec
+#bv_axioms chacha20poly1305.decrypt_spec
+#bv_axioms chacha20poly1305.xencrypt_spec
+#bv_axioms chacha20poly1305.xdecrypt_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_new
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag
+#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag
+#bv_axioms chacha20poly1305.chacha20_poly1305_open
+#bv_axioms chacha20poly1305.randomized_nonce_key_new
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec
+#bv_axioms chacha20poly1305.randomized_nonce_key_open

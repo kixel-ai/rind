@@ -120,10 +120,10 @@ jobs:
 
   # Checks the bytes on every run: a release relies on them as on the proofs
   # (sh/release-proved.sh). That includes comparing the committed Lean axioms
-  # with those generated from HOL Light theorems' statements, which four
-  # programs per target print on the runner's four CPUs, compiling two at a
-  # time to fit its 16 GiB. Uncached, the job took 46 minutes on
-  # ubuntu-24.04, so the limit leaves it about twice that. The statements
+  # with those generated from HOL Light theorems' statements, which ten
+  # programs print, three at a time to fit the runner's 16 GiB. Uncached,
+  # the job took 46 minutes on ubuntu-24.04, so the limit leaves it about
+  # twice that. The statements
   # rind proves itself come from the snapshot its HOL Light jobs check.
   # A push to main restores the newest archives by prefix. Each printer
   # reuses its archive only if the content key matches. All comparisons run.
@@ -335,6 +335,12 @@ jobs:
           check: hol-light armv7
           key: ${{ needs.keys.outputs.hol-light-armv7 }}
 
+  # `admin/prove cosim` runs both campaigns as four shards each on the
+  # runner's four CPUs. On AVX-512 runners, which also check the ZMM and
+  # opmask registers, the slowest shards took 14 (AArch32) and 17 (x86)
+  # minutes and the job 21; on the slower runners without AVX-512, 20 and
+  # 22, and the job 27. Run one after the other on one CPU, the job took
+  # 37 to 44.
   cosim:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
