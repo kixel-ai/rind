@@ -50,6 +50,7 @@ pub const SAMPLE: usize = 400;
 /// Every cryptography request, alongside the core model registry.
 const SPECS: &[&str] = &[
     "sha1",
+    "md5",
     "sha256",
     "sha256-s2n",
     "sha384",

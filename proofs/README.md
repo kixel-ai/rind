@@ -104,7 +104,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
-- `Rind`: `FrostSort`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
+- `Rind`: `FrostSort`, `Hide`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
@@ -2173,16 +2173,24 @@ no axiom stands in for HACL*'s proof of them. `chacha20_mask` assumes only
 `RunsChaCha20`, that the entry guard admits it, which each target's `Runs`
 implies.
 
-On armv7 with the crypto extension, `Rind/Armv7/AesModes.lean` proves
-`mid::aes::Aes` key expansion and block encryption against FIPS 197, and
-AES QUIC header protection against the first five bytes of the encrypted
-sample. It proves that `low::arm::aes_ctr::apply` increments the low 32
-bits in big-endian order, including wrap and a partial final block, and
-that `low::arm::aes_cbc` encrypts and decrypts whole blocks in place using
-SP 800-38A's chaining. The CBC decryption schedule comes from
-`AesHwDecKey::new`. The constructor theorems use the relevant CPU and
-entry-guard outcomes, and the CBC theorems require the buffer's byte
-length to fit in the target's 32-bit address space.
+On armv7 with the crypto extension, and with NEON but not the crypto
+extension, `Rind/Armv7/AesModes.lean` proves `mid::aes::Aes` key expansion
+and block encryption against FIPS 197, and AES QUIC header protection
+against the first five bytes of the encrypted sample. It proves that
+`low::arm::aes_ctr::apply` increments the low 32 bits in big-endian order,
+including wrap and a partial final block, over either tier's counter mode
+(`ctr_blocks_spec` takes it as `Ctr32Is`, NEON's from `Rind/Armv7/AesGcm.lean`'s
+`neon_ctr32_vale`), and that `low::arm::aes_cbc` encrypts whole blocks in
+place using SP 800-38A's chaining, NEON's through `NeonKey::cbc_encrypt`'s
+translated loop over `vpaes_encrypt` (`neon_cbc_encrypt_vale`). CBC
+decryption is proven on the crypto extension alone, whose schedule comes
+from `AesHwDecKey::new`: NEON's `vpaes_set_decrypt_key`,
+`vpaes_decrypt_key_to_bsaes`, `vpaes_decrypt`, and `bsaes_cbc_encrypt` have
+no proof yet. The encryption-key constructor theorems assume `RunsAesAsm`,
+that the entry guard passes and the CPU checks find the crypto extension, or
+else NEON, while `mode_dec_key_new` still assumes the crypto extension, and
+the CBC theorems require the buffer's byte length to fit in the target's
+32-bit address space.
 
 The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
 `low/generic/aes_nohw.rs` in 32-bit words, is proven from the key to the
@@ -2305,8 +2313,23 @@ where `Sha1Blocks` and `Sha256Blocks` state only rind's checks.
 `Rind/Armv7/Axioms.lean` checks each hash's three assembly restatements.
 An input is at most `maxInput`
 (2^61 - 1) bytes, under FIPS 180-4's 2^64-bit limit. `Rind/HashSpecTest.lean`
-checks the transliterations against FIPS 180-4's, RFC 4231's, RFC 5869's, and
-RFC 6070's vectors.
+checks the transliterations against FIPS 180-4's, RFC 1321's, RFC 4231's,
+RFC 5869's, and RFC 6070's vectors.
+
+MD5, on every target, in `Rind/X86_64/Md5.lean`, against RFC 1321 as
+`Rind/HashSpec.lean` transliterates it. rind computes MD5 only in portable
+Rust, `low::generic::md5` below `mid::md5`, so each target's translation
+proves the same code with no hypothesis about a block function:
+
+- `md5_compress_blocks_spec`: the block function computes RFC 1321's
+  compression of each whole block in turn. Each step is one of four
+  functions the unrolled rounds call with the working variables renamed, so
+  one lemma covers each round's sixteen steps. Their sum passes through
+  `hide`, an empty `asm!` barrier `Rind/Hide.lean` models as the identity;
+- `md5_digest_api_spec`, `md5_context_spec`: `digest::digest` and
+  `digest::Context` over `digest::legacy::MD5`, padding included, for any
+  input length, as RFC 1321 keeps the length's low 64 bits. `RunsMd5`
+  assumes only the entry checks, as no dispatch picks a routine.
 
 SLH-DSA's SHA2 sets use two multi-way SHA-256 compression kernels. Each
 theorem gives FIPS 180-4's `rind.spec.sha256.compress` independently for
@@ -3498,7 +3521,7 @@ states `encrypt`, `decrypt`, and `tagged_from` there from
 `Rind/X86_64/VaesUpdate.lean`'s seals and opens, so `AesGcmAny` covers every
 tier too.
 `Rind/X86_64/AeadDispatch.lean` models the AEAD API's function pointers
-(`Algorithm`'s `expand` and `Sealer`'s `Ops`), and `seal_in_place_append_tag`,
+(`Algorithm`'s `expand` and `Expanded`'s `Ops`), and `seal_in_place_append_tag`,
 which is generic over its buffer.
 
 On aarch64, AES-GCM is proven from the AEAD API down on CPUs with the
@@ -3821,10 +3844,17 @@ CPUs that fail the check and lack SSE4.1 run the separate ChaCha20 and
 Poly1305 passes. `Rind/X86_64/ChaCha20Poly1305Separate.lean` proves that glue:
 the 32-byte Poly1305 key through `cipher_short_spec` (the counter
 `cipher_all_spec` drops), the message through `cipher_all_spec`, and the
-Poly1305 calls as the hypothesis `Poly1305Mac`, so it does not earn a ✓.
+Poly1305 calls through `mac_spec`. `Rind/X86_64/Poly1305Scalar.lean` proves
+Graviola's scalar Poly1305 against RFC 8439: `add` and `mul` (its debug
+checks included) keep three 64-bit limbs below `5 · 2^128` as a step of
+`padBlocks` modulo `p`, the buffered `add_bytes` hashes whole blocks at any
+split of the input, and `finish`, with the whole blocks the glue always
+feeds, reduces and adds `s`, its carries and borrows from the top bits as
+`Rind/Poly1305Limbs.lean` proves without `bv_decide`.
 `seals_separate` and `opens_separate` are `Seals` and `Opens`, and the AEAD
-API, XChaCha included, follows. Scalar `add`/`mul`/`full_reduce` are not
-proved. `AeadDispatch` models
+API, XChaCha included, follows, so those CPUs earn the ✓, the ones with SSSE3
+on `x86_64-unknown-linux-gnu` only, whose SSSE3 ChaCha20 object the HOL Light
+proof covers. `AeadDispatch` models
 `RandomizedNonceKey`, which reaches the system's random source, and
 `Rind/ChaCha20Poly1305Test.lean` checks `Rind/Spec.lean`'s transliterations
 against RFC 8439's and draft-irtf-cfrg-xchacha-03's test vectors.
@@ -4225,11 +4255,6 @@ ESP32-S3 AEADs separately. These quests cover the remaining portable
 operations and the code they share with other targets.
 
 - [X-Wing](/quest/m3/verified/xwing-portable.md) over ML-KEM-768 and X25519.
-- ChaCha20-Poly1305:
-  [Graviola's Poly1305 and the separate-pass glue](/quest/m3/verified/chacha20-poly1305-portable.md).
-  On x86_64 the glue is `Rind/X86_64/ChaCha20Poly1305Separate.lean`: ChaCha20
-  of both calls is `cipher_short_spec` and `cipher_all_spec`, and Poly1305 is
-  the hypothesis `Poly1305Mac`, so there is no ✓. The scalar Poly1305 proof remains open.
 - AES and AES-GCM: rind's `aes_nohw.c` and `gcm_nohw.c` ports, in
   [x86_64 without AES-NI](/quest/m3/verified/x86-no-aesni.md), whose source
   `Rind/Armv7/` proves in 32-bit words;
@@ -4244,8 +4269,7 @@ operations and the code they share with other targets.
   verification's proof runs on here, and
   [verification on 32-bit limbs](/quest/m3/verified/rsa-portable-limb32.md);
 - SHA-1: `low::generic::sha1`, the block function `Sha1Blocks` stands for
-  here, in [SHA-1's quest](/quest/m3/verified/sha1.md);
-- MD5: [its own quest](/quest/m3/verified/md5.md).
+  here, in [SHA-1's quest](/quest/m3/verified/sha1.md).
 
 [The re-audit](/quest/m2/verified/re-audit.md) plans whatever still lacks a
 proof after those.
@@ -4273,12 +4297,12 @@ on this translation with their namespace renamed.
   same single-block loop proof as scalar x86_64.
 - `Rind/Mcu/HChaCha20.lean` proves the ten rolled double rounds, output
   words and XChaCha20 subkey and nonce.
-- `Rind/Mcu/Poly1305Model.lean` models the empty assembly barrier as the
-  identity and the raw pointer cast as little-endian loads with an unknown
-  alignment. Aeneas identifies slices by value. The block proof handles
+- `Rind/Mcu/Poly1305Model.lean` takes `Rind/Hide.lean`'s model of the
+  empty assembly barrier, the identity, and models the raw pointer cast as
+  little-endian loads with an unknown alignment. Aeneas identifies slices by value. The block proof handles
   both results of the alignment check independently for each call, so it
   also applies when identical inputs have different addresses.
-  `admin/prove` checks both Rust excerpts against the source.
+  `admin/prove` checks the cast's Rust excerpt against the source.
 - `Poly1305Radix` proves the split-product bounds and carry chain modulo
   2^130 − 5. `Poly1305Split` and `Poly1305Block` connect the translated
   multiplications, carries, and debug checks to that arithmetic.
@@ -4393,7 +4417,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   known-answer tests; `Rind/S2nSha512.lean`, s2n-bignum's SHA-512 spec,
   transliterated, and its proof that it is `Rind/Sha2.lean`'s;
   `Rind/Ed25519.lean`: Ed25519's;
-  `Rind/HashSpec.lean`: SHA-1's, SHA-256's, HMAC's, HKDF's, and PBKDF2's, and
+  `Rind/HashSpec.lean`: SHA-1's, SHA-256's, MD5's, HMAC's, HKDF's, and PBKDF2's, and
   `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/Vale.lean`,
   `Rind/ValeBytes.lean`, and `Rind/Gf128.lean`: Vale's AES and GF(2^128) specs
   and their lemmas, and `Rind/AesInverse.lean`, FIPS 197's equivalent inverse
@@ -4669,8 +4693,8 @@ Beyond Lean's kernel:
 - For the theorems that rest on `bv_decide`, the bitsliced AES's among them,
   Lean's compiler and its LRAT checker: each call adds an axiom that the
   compiled checker accepted a SAT solver's certificate.
-- That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 2104, RFC 5869,
-  and RFC 8018.
+- That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321, RFC 2104,
+  RFC 5869, and RFC 8018.
 - **HOL Light X25519 definition equivalence.** For the little-endian
   numbers of the scalar and coordinate, HOL Light's
   [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608) and Lean's
