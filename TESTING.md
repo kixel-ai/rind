@@ -50,7 +50,9 @@ A primitive is checked five ways:
   `admin/ct-vartime` scans the release builds for all of them. Where a cell
   cites s2n-bignum's `_SAFE` theorems, they prove the routines they cover
   constant time for every input, including variable-time instructions, and
-  `admin/prove bytes` checks that rind runs the code they are about.
+  `admin/prove bytes` checks that rind runs the code they are about, except
+  x86_64 `bignum_mul_p521`, whose rewrite `admin/prove lean` binds to them
+  through a Lean equivalence proof.
 - **Zeroing**: a `rind/tests/zeroing.rs` test that drops each value owning
   the primitive's secrets and fails on any of its
   bytes left nonzero. It runs on every tier, native runner, and Windows.
@@ -428,12 +430,23 @@ on the widening multiply and does not pass `rind_mul16`, so these rows are
 the scan of that path.
 `admin/esp32s3-poly1305` is the ESP32-S3's row, which runs the 26-bit
 Poly1305, since rustc's LLVM cannot disassemble Xtensa: with the esp
-toolchain it builds rind at opt-level 3, s, and z, and fails on a division,
-floating-point arithmetic, or a call to a multiply, division, or
+toolchain (`nix develop .#esp32s3`, which `flake.nix` pins) it builds rind for
+`xtensa-esp32s3-none-elf` and for `xtensa-esp32s3-espidf`, the target
+firmware ships and the boards timed, at opt-level 3, s, and z, and fails on a
+division, floating-point arithmetic, or a call to a multiply, division, or
 floating-point routine in `Poly1305::blocks`, `finish`, and
-`poly1305_32::tag`, on any branch in `tag`, and on a branch in `blocks` on a
+`poly1305_32::tag` (a call's target is read from its literal, as Xtensa
+loads it), on any branch in `tag`, and on a branch in `blocks` on a
 value loaded from memory other than the stack, such as the carry of a
-`u64` add, which LLVM emits there as a branch.
+`u64` add, which LLVM emits there as a branch, followed through stores by
+registers derived from `a1` and around `loop`s, and on an indirect jump
+there, which it cannot follow. It must reject what
+`rind/src/low/vartime_planted.rs` plants for each of those. The `vartime` task
+runs only its self-test; a change to `poly1305_32.rs`, the helpers it
+inlines, the planted fixtures, the cfg that selects it, or the script runs the
+scan as the `esp32s3-poly1305` task, in the merge queue, and the weekly
+`esp32s3-sha256-layout` workflow runs it on main, which is why check.yml's
+nightly `--all` run skips it.
 The weekly `ctgrind` workflow's `profile` job reruns the valgrind suites and
 BINSEC on x86_64 as consumers often build rind: with thin LTO, and at
 `opt-level = "z"` with fat LTO and one codegen unit, where LLVM divides by a
