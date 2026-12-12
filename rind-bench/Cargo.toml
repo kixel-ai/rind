@@ -51,13 +51,13 @@ ring = "0.17"
 rind-jsonwebtoken = { path = "../rind-jsonwebtoken" }
 rind-rustls = { path = "../rind-rustls" }
 rsa = { version = "0.10", features = ["pkcs1v15"] }
-rustls = { version = "0.23.36", default-features = false, features = ["aws-lc-rs", "ring", "std"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws-lc-rs", "ring", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.11"
 sha2 = "0.11"
 sha3 = "0.12"
-slh-dsa = "=0.2.0-rc.5"
+slh-dsa = "=0.2.0"
 spake2plus = "0.1"
 # The benchmark harness tracks the runner's swole pin in flake.lock so the
 # harness and runner move together.
