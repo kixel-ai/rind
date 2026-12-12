@@ -22,12 +22,14 @@
 # - every axiom in it is Lean's own (`propext`, `Classical.choice`,
 #   `Quot.sound`), one `bv_decide` adds for a certificate, or one that a pin
 #   in `Rind/` or `verified-garbage/` names, a `#print axioms` under
-#   `#guard_msgs` or armv7's `#bv_axioms`, so no declaration rests on
-#   `sorryAx` or an axiom no pin names;
-# - `nanoda_bin` from the fork accepts it, allowing only the axioms it holds;
+#   `#guard_msgs` or armv7's `#bv_axioms` outside any comment, so no
+#   declaration rests on `sorryAx`, which no pin admits, or an axiom no pin
+#   names;
+# - `nanoda_bin` from the fork accepts it, allowing only the axioms it holds
+#   that the audit admits;
 # - `con-ron --verified` from the fork accepts it, permitting the same axioms.
 # It checks every group and runs the kernels even on an export that fails
-# the audit, so one run names every failure.
+# the audit, or after a `leanexport` failure, so one run names every failure.
 #
 # `--fixtures`, with `KernelReplayFixture` and `ExternalKernelFixture` on
 # `LEAN_PATH`, fails unless both kernels reject the former's theorem no
@@ -107,12 +109,48 @@ def lean_name(name):
 
 # A pin names an axiom as Lean prints it, relative to the file's namespaces
 # and opens, so each name it pins stands for itself under every prefix those
-# give, the root included.
-PIN = re.compile(r"depends on axioms: \[([^\]]*)\]")
+# give, the root included. It counts only as the expected message of a
+# `#guard_msgs` over `#print axioms`, which Lean checks, outside any comment
+# but that doc comment.
+PIN = re.compile(r"/--\s*info:\s*'[^\n]*?' depends on axioms:\s*\[([^\]]*)\]\s*-/\s*#guard_msgs\s+in\s+#print\s+axioms\s")
 BV_AXIOMS = re.compile(r"^#bv_axioms\s+\S+((?:[ \t]+[^\s-]\S*|\n[ \t]+[^\s-]\S*)*)", re.M)
 # The axioms `bv_decide` adds, one a certificate Lean's compiled LRAT checker
 # accepted, which `#bv_axioms` admits by this name as `x86_64`'s pins list them.
 BV_DECIDE = "._native.bv_decide.ax_"
+
+
+LEXEME = re.compile(r'--|/-|"')
+
+
+def code(text):
+    """`text` without its comments, but for doc comments, which hold a pin's
+    expected message, and string literals, which may hold `--`."""
+    out, i = [], 0
+    while m := LEXEME.search(text, i):
+        out.append(text[i : m.start()])
+        if m.group() == "--":
+            end = text.find("\n", m.end())
+            i = len(text) if end < 0 else end
+        elif m.group() == '"':
+            end = m.end()
+            while end < len(text) and text[end] != '"':
+                end += 2 if text[end] == "\\" else 1
+            out.append(text[m.start() : end + 1])
+            i = end + 1
+        else:
+            depth, end = 1, m.end()
+            for mark in re.finditer(r"/-|-/", text[m.end() :]):
+                depth += 1 if mark.group() == "/-" else -1
+                if depth == 0:
+                    end = m.end() + mark.end()
+                    break
+            else:
+                end = len(text)
+            if text.startswith("/--", m.start()) and end - m.start() > 4:
+                out.append(text[m.start() : end])
+            i = end
+    out.append(text[i:])
+    return "".join(out)
 
 
 def prefixes(text):
@@ -144,7 +182,7 @@ def pinned():
     for path in sorted([*pathlib.Path("Rind").rglob("*.lean"), *pathlib.Path("verified-garbage").rglob("*.lean")]):
         if ".lake" in path.parts:
             continue
-        text = path.read_text()
+        text = code(path.read_text())
         pins = [n for m in PIN.finditer(text) for n in m.group(1).split(",")]
         pins += [n for m in BV_AXIOMS.finditer(text) for n in m.group(1).split()]
         if pins:
@@ -154,7 +192,7 @@ def pinned():
 
 
 def is_allowed(axiom, allowed):
-    return axiom in allowed or len(render(axiom).split(BV_DECIDE)) == 2
+    return axiom != ("sorryAx",) and (axiom in allowed or len(render(axiom).split(BV_DECIDE)) == 2)
 
 
 def parse_size(text, what):
@@ -297,13 +335,17 @@ def arg_budget(modules):
     return budget - sum(len(m) + 1 for m in modules) - 64
 
 
+class ExportFailed(Exception):
+    """`leanexport` failed other than at a resource limit."""
+
+
 def export(modules, roots, path):
     """Exports `roots` of `modules`, which fit one command line, to `path`."""
     with open(path, "wb") as f:
         status, text = run(f"leanexport {path.name} ({len(roots)} roots)", ["leanexport", *modules, "--", *roots], stdout=f)
     if status != 0:
         sys.stderr.write(text)
-        raise SystemExit(f"external-kernels: leanexport failed on {path}")
+        raise ExportFailed(f"leanexport failed on {path.name}")
 
 
 def audit(path):
@@ -400,8 +442,8 @@ class Group:
     """One group's check: what its exports declare and rest on, and its
     failures."""
 
-    def __init__(self, group, scratch):
-        self.group, self.scratch = group, scratch
+    def __init__(self, group, scratch, allowed):
+        self.group, self.scratch, self.allowed = group, scratch, allowed
         self.declared, self.axioms, self.failures, self.exports = set(), set(), [], 0
 
     def check(self, modules, roots, label):
@@ -436,11 +478,16 @@ class Group:
             declared, axioms = audit(path)
             self.declared |= declared
             self.axioms |= axioms
-            self.kernels(path, axioms, which)
+            # The kernels enforce the pins too: an axiom the audit refuses is
+            # one neither kernel may install.
+            self.kernels(path, {a for a in axioms if is_allowed(a, self.allowed)}, which)
             return
         except ResourceLimit as e:
             # A limit in `leanexport` names no kernel, and stops both.
             stopped, which = e, e.kernels or which
+        except ExportFailed as e:
+            self.failures.append(f"group {self.group.stem}: {e}")
+            return
         finally:
             path.unlink(missing_ok=True)
         self.limit(modules, roots, label, stopped, which)
@@ -488,7 +535,7 @@ def check_group(group, allowed, scratch):
     if not want:
         return "accepted"
     log(f"group {group.stem}: {len(want)} declarations, {len(spec['roots'])} roots, from {' '.join(spec['modules'])}")
-    g = Group(group, scratch)
+    g = Group(group, scratch, allowed)
     g.check(spec["modules"], spec["roots"], "0")
     missing = want - g.declared
     if missing:
@@ -606,6 +653,8 @@ def main():
                 fixtures(dir)
             except ResourceLimit as e:
                 raise SystemExit(f"external-kernels: resource limit: {e}")
+            except ExportFailed as e:
+                raise SystemExit(f"external-kernels: {e}")
         return 0
     if len(args) != 1:
         raise SystemExit("usage: admin/external-kernels --fixtures | <dir>")
