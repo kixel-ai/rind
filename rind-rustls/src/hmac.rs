@@ -4,10 +4,14 @@ use rind::{hkdf, hmac};
 use rustls::crypto;
 use rustls::crypto::tls13::{HkdfExpander, OkmBlock, OutputLengthError};
 
+/// The HMAC behind TLS 1.2's PRF; TLS 1.3's HKDF signs with `rind::hmac` itself.
+#[cfg(feature = "tls12")]
 pub struct Hmac(&'static hmac::Algorithm);
 
+#[cfg(feature = "tls12")]
 pub static SHA256: Hmac = Hmac(&hmac::HMAC_SHA256);
 
+#[cfg(feature = "tls12")]
 pub static SHA384: Hmac = Hmac(&hmac::HMAC_SHA384);
 
 /// TLS 1.3's HKDF over SHA-256.
@@ -37,7 +41,7 @@ impl Hkdf {
     fn extract(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander> {
         let salt = salt.unwrap_or(self.zeroes());
         // HKDF-Extract is HMAC keyed with the salt (RFC 5869 section 2.2), as
-        // `hkdf::Salt::extract` computes behind a `Result` only rind-fips fails.
+        // `hkdf::Salt::extract` computes behind a `Result` that never fails.
         let prk = hmac::sign(&hmac::Key::new(self.1, salt), secret);
         self.expander(prk.as_ref())
     }
@@ -95,6 +99,7 @@ impl HkdfExpander for Expander {
     }
 }
 
+#[cfg(feature = "tls12")]
 impl crypto::hmac::Hmac for Hmac {
     fn with_key(&self, key: &[u8]) -> Box<dyn crypto::hmac::Key> {
         Box::new(Key(hmac::Key::new(self.0, key)))
@@ -105,8 +110,10 @@ impl crypto::hmac::Hmac for Hmac {
     }
 }
 
+#[cfg(feature = "tls12")]
 struct Key(hmac::Key);
 
+#[cfg(feature = "tls12")]
 impl crypto::hmac::Key for Key {
     fn sign_concat(&self, first: &[u8], middle: &[&[u8]], last: &[u8]) -> crypto::hmac::Tag {
         let mut ctx = hmac::Context::with_key(&self.0);

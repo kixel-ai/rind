@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Measures how much of the published code its tests run on one tier: the
-# rind crate and its adapters under `cargo test`, and natively also rind-dart
-# under `dart test` and pyrind (rind-python) under `sh/python.sh test`. The
-# tools, rind-bench, rind-cpuid, rind-timing, and the fuzzer, are left out.
+# rind crate and its adapters under `cargo test`, and natively also pyrind
+# (rind-python) under `sh/python.sh test`. It leaves out rind-bench,
+# rind-cpuid, rind-timing, and the fuzzer.
 # Runs in the `coverage` dev shell.
 #
 # Usage: admin/coverage [TIER], where TIER is
@@ -74,10 +74,10 @@ fi
 target=$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)
 out=$target/coverage
 # The report reads objects only from the profile's directory, and only
-# executables, so the Dart and Python libraries are installed here.
+# executables, so the Python library is installed here.
 objects=$target/debug/coverage
 rm -rf "$out" "$objects"
-mkdir -p "$out/bin" "$objects"
+mkdir -p "$out" "$objects"
 cargo llvm-cov show-env --sh "${OPTIONS[@]}" "${cross[@]}" > "$out/env.sh"
 # shellcheck source=/dev/null
 source "$out/env.sh"
@@ -88,8 +88,6 @@ cargo llvm-cov clean --workspace
 # bound is the whole run's, about twice the slowest healthy one: the full
 # workspace under SDE, 61 minutes on an ubuntu-latest runner.
 tests=(--workspace --exclude rind-bench --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
-# rind-fips's module refuses a CPU masked below its baseline.
-denied=("${tests[@]}" --exclude rind-fips)
 # The adapters sh/portable.sh and sh/armv7.sh test on those backends.
 portable=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-kem -p rind-signature -p rind-dimpl -p rind-openmls)
 armv7=("${portable[@]}" -p rind-aws-lc-rs -p rind-str0m)
@@ -102,19 +100,19 @@ case $tier in
         # the VAES kernels, which some hosted runners lack.
         case $(uname -m) in
             x86_64)
-                env RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_adx=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_avx=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_ssse3=1 timeout 2h cargo test --locked "${denied[@]}"
+                env RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_adx=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_avx=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_ssse3=1 timeout 2h cargo test --locked "${tests[@]}"
                 env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" timeout 2h cargo test --locked "${tests[@]}"
                 env RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_avx512bw=1 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" timeout 2h cargo test --locked -p rind --lib
                 ;;
             arm|arm64|aarch64)
-                env RIND_CPU_DISABLE_sha3=1 RIND_CPU_DISABLE_sve2=1 RIND_CPU_DISABLE_sb=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha2=1 timeout 2h cargo test --locked "${denied[@]}"
+                env RIND_CPU_DISABLE_sha3=1 RIND_CPU_DISABLE_sve2=1 RIND_CPU_DISABLE_sb=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha2=1 timeout 2h cargo test --locked "${tests[@]}"
                 ;;
         esac
         ;;
@@ -131,37 +129,6 @@ case $tier in
 esac
 
 if [[ $tier == native ]]; then
-    # rind-dart's build hook runs cargo with only the environment Dart lets
-    # through, which keeps PATH but drops show-env's wrapper variables, so a
-    # cargo ahead of the real one on PATH restores them. It runs the
-    # toolchain's own cargo, beside rustc: mbx's Cargo shim, which the dev
-    # shell puts first, takes the next cargo on PATH as the real one, which
-    # would be this wrapper again.
-    cat > "$out/bin/cargo" <<EOF
-#!/bin/sh
-export RUSTC_BOOTSTRAP=1
-. "$out/env.sh"
-exec "$(dirname "$(command -v rustc)")/cargo" "\$@"
-EOF
-    chmod +x "$out/bin/cargo"
-    # The hook caches its build, which must be this instrumented one, and no
-    # later `dart test` may reuse it.
-    dart_build() {
-        rm -rf rind-dart/.dart_tool/hooks_runner
-    }
-    dart_build
-    trap dart_build EXIT
-    (cd rind-dart && dart pub get && PATH="$out/bin:$PATH" dart test)
-    # `dart test` loads a copy it deletes afterwards, so take the library from
-    # the one build output the hook just recorded.
-    hook_outputs=(rind-dart/.dart_tool/hooks_runner/rind/*/output.json)
-    if [[ ${#hook_outputs[@]} -ne 1 || ! -f ${hook_outputs[0]} ]]; then
-        echo "expected one rind build hook output, found: ${hook_outputs[*]}" >&2
-        exit 1
-    fi
-    dart_library=$(jq -er '[.assets[] | select(.type == "code_assets/code") | .encoding.file] | if length == 1 then .[0] else error("expected one code asset, found \(length)") end' "${hook_outputs[0]}")
-    install -m 755 "$dart_library" "$objects/"
-
     sh/python.sh test
     install -m 755 "$target"/pyrind/site/pyrind/_rind.*.so "$objects/"
 fi
