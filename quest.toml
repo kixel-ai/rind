@@ -193,6 +193,8 @@ inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/assembly-wrapper-bindings",
+  "admin/check-quote-test",
+  "admin/check-quote.sh",
   "admin/external-kernels",
   "admin/external-kernels-test",
   "admin/import-hacl",
@@ -209,9 +211,11 @@ inputs = [
   "admin/proof-quotes-test",
   "admin/prove",
   "admin/prove-bytes",
+  "admin/prove-bytes-test",
   "admin/prove-fork-dependents",
   "admin/prove-fork-dependents-test",
   "admin/upstream",
+  "admin/vg-bytes",
 ]
 run = "sh/dispatch.sh task ledger"
 
@@ -366,13 +370,6 @@ paths = [
   "admin/esp32s3-poly1305",
 ]
 run = "sh/dispatch.sh task vartime"
-
-# rind-dart's Dart package, whose build hook compiles the crate into a target
-# directory of its own.
-[tests.dart]
-tier = "nightly"
-paths = ["rind-dart/"]
-run = "sh/dispatch.sh task dart"
 
 # pyrind's Python tests and type stubs, against its built wheel, and
 # pyrind-cryptography's, with pyjwt's and joserfc's suites. rind's own changes

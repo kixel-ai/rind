@@ -53,6 +53,7 @@ on:
       - proofs/**
       - admin/ledger
       - admin/prove
+      - admin/check-quote.sh
       - admin/proof-quotes
       - admin/proof-quotes-test
       - admin/import-proof-quotes
@@ -66,6 +67,7 @@ on:
       - admin/prove-fork-dependents
       - admin/prove-fork-dependents-test
       - admin/prove-bytes
+      - admin/prove-bytes-test
       - admin/apple-bytes
       - admin/hol-axioms
       - admin/hol-axioms.ml

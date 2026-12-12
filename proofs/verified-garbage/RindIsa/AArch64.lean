@@ -13,7 +13,9 @@ frame of `d8`–`d15`, the immediate forms of SUBS, ADDS and AND, the zero
 register as an operand, post- and pre-indexed loads and stores, LDP and STP
 of `q` registers, LDR of a `d` register, CMP of two registers, UMOV of a
 byte, and B.cond. mlkem-native also uses LD2, the 8-byte ST1, MOVI
-of a byte and SQRDMULH of 32-bit lanes. The state adds `x29` to VG's. The
+of a byte and SQRDMULH of 32-bit lanes. ML-DSA uses post-indexed LDR and STR
+of `q` registers and signed widening vector products.
+The state adds `x29` to VG's. The
 instructions are VG's, run by VG's semantics on VG's part of the state, and
 those below, each transcribing the pseudocode of the Arm Architecture
 Reference Manual for A-profile (DDI 0487) the docs cite, in VG's style, so
@@ -35,7 +37,27 @@ structure State where
   vg : VG.AArch64.State
   x29 : BitVec 64
 
+/-- Signed widening multiplication of two 32-bit lanes, optionally accumulated. -/
+inductive SMulLong | smull | smlal | smlsl
+  deriving DecidableEq, Repr
+
+/-- DDI 0487 C7.2, SMULL, SMLAL and SMLSL (vector). The 2 forms read the
+upper half of both sources. Products and sums are taken modulo 2^64. -/
+def SMulLong.eval (op : SMulLong) (high : Bool) (d n m : BitVec 128) : BitVec 128 :=
+  let lane := fun i =>
+    let j := if high then i + 2 else i
+    let p := (vword n j).signExtend 64 * (vword m j).signExtend 64
+    match op with
+    | .smull => p
+    | .smlal => vdword d i + p
+    | .smlsl => vdword d i - p
+  ofVDwords (lane 0) (lane 1)
+
 inductive Instr
+  | smulLong (op : SMulLong) (high : Bool) (d n m : VReg)
+  /-- LDR and STR (immediate, SIMD&FP), post-index by a nonnegative imm9. -/
+  | ldrQPost (t : VReg) (n : Reg) (imm : BitVec 8)
+  | strQPost (t : VReg) (n : Reg) (imm : BitVec 8)
   /-- An instruction of VG's model, with VG's semantics. -/
   | vg (i : VG.AArch64.Instr)
   /-- `ld1 {vt.<a>, …}, [xn]` with the `cnt` registers from `t` (LD1
@@ -267,6 +289,14 @@ def exec : Instr → State → Option State
     (s.vg.load base 8).map fun x =>
       let g := s.vg.setV t (x.setWidth 128)
       { s with vg := if post then g.write .x n (base + 8) else g }
+  | .smulLong op high d n m, s =>
+    some { s with vg := s.vg.setV d (op.eval high (s.vg.v d) (s.vg.v n) (s.vg.v m)) }
+  | .ldrQPost t n imm, s =>
+    let a := s.vg.gpr n
+    (s.vg.load a 16).map fun x => { s with vg := (s.vg.setV t x).write .x n (a + imm.setWidth 64) }
+  | .strQPost t n imm, s =>
+    let a := s.vg.gpr n
+    (s.vg.store a 16 (s.vg.v t)).map fun g => { s with vg := g.write .x n (a + imm.setWidth 64) }
   | .st1B8Post t n, s =>
     let base := s.vg.gpr n
     (s.vg.store base 8 (dreg s.vg t)).map fun g => { s with vg := g.write .x n (base + 8) }
@@ -392,7 +422,8 @@ def addrs : Instr → State → List Addr
   | .ld1D _ n _, s | .st1B8Post _ n, s => [s.vg.gpr n]
   | .ld2Post _ _ n, s => [s.vg.gpr n, s.vg.gpr n + 16]
   | .moviB .., _ | .sqrdmulhS .., _ => []
-  | .eor8 .., _ | .ext8 .., _ => []
+  | .ldrQPost _ n _, s | .strQPost _ n _, s => [s.vg.gpr n]
+  | .eor8 .., _ | .ext8 .., _ | .smulLong .., _ => []
   | .ld1 cnt _ _ n _, s | .st1 cnt _ _ n _, s =>
     (List.range cnt).map fun j => s.vg.gpr n + BitVec.ofNat 64 (16 * j)
   | .stpFrame, s => [s.vg.sp - 16, s.vg.sp - 8]
@@ -468,6 +499,14 @@ def Instr.encode : Instr → Option (List Nat)
   | .vg i => i.encode
   | .ld1D t n post =>
     some [(if post then 0x0CDF7C00 else 0x0C407C00) ||| n.index <<< 5 ||| t.index]
+  | .smulLong op high d n m =>
+    let base := match op with
+      | .smull => 0x0EA0C000
+      | .smlal => 0x0EA08000
+      | .smlsl => 0x0EA0A000
+    some [Enc.v3 (base ||| high.toNat <<< 30) d n m]
+  | .ldrQPost t n imm => some [0x3CC00400 ||| imm.toNat <<< 12 ||| n.index <<< 5 ||| t.index]
+  | .strQPost t n imm => some [0x3C800400 ||| imm.toNat <<< 12 ||| n.index <<< 5 ||| t.index]
   | .st1B8Post t n => some [0x0C9F7000 ||| n.index <<< 5 ||| t.index]
   | .ld2Post a t n => some [0x4CDF8000 ||| Enc.vsize a <<< 10 ||| n.index <<< 5 ||| t.index]
   | .moviB d imm =>

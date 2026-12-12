@@ -113,12 +113,11 @@ module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\
 # below), but not an edit there, which changes no mapping.
 module scope '^(admin/test-scope(\.toml)?$|rind/tests/)' \
     tools='python3 cargo cargo-nextest clippy-driver' check
-module dart '^rind-dart/' tools='nix' fix
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
-module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' tools='cargo git python3 tar yq' check
+module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' tools='cargo git python3 tar' check
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-bytes|-fork-dependents(-test)?)?|external-kernels(-test)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
+module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|external-kernels(-test)?|proof-quotes(-test)?|import-(hacl|proof-quotes)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
     tools='python3 git' check fix
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
@@ -747,7 +746,12 @@ step() {
             # which only a change to the scan can fail.
             if [[ -n "$all" ]] || grep -qE '^admin/ledger(-test)?$' "$changed"; then
                 run python3 admin/ledger-test
+            else
+                run python3 admin/ledger-test RenderTests
             fi
+            run bash admin/check-quote-test
+            run python3 admin/prove-bytes-test
+            run python3 admin/vg-bytes --self-test
             # Its routine walk asserts each kernel's source lines, which
             # otherwise only proof-quotes-test and prove.yml reach.
             run python3 admin/prove-bytes list >/dev/null
@@ -788,10 +792,8 @@ step() {
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
         check:py) run sh/python.sh test ;;
-        check:dart) run nix develop .#dart --command sh/dart.sh check ;;
         check:openssl) run nix develop .#openssl --command sh/openssl.sh ;;
         check:site) run nix develop .#site --command sh/site.sh ;;
-        fix:dart) run nix develop .#dart --command sh/dart.sh fix ;;
         check:gh)
             run actionlint
             # See queue-build.yml: main's copy runs against every group's tree.
