@@ -460,6 +460,8 @@ mod p256_ecdsa_verify_der {
 }
 
 // A key parsed once, as a JWT verifier holds it, keeps its multiplication table.
+// Warm both keys in setup. Swole sim warms up once, which would count
+// table construction on the second call instead of a cached verification.
 mod p256_ecdsa_verify_parsed {
     use swole::bench;
 
@@ -467,7 +469,11 @@ mod p256_ecdsa_verify_parsed {
 
     fn aws_key() -> aws_lc_rs::signature::ParsedPublicKey {
         use aws_lc_rs::signature;
-        signature::ParsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, VERIFY_KEY).unwrap()
+        let key = signature::ParsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, VERIFY_KEY)
+            .unwrap();
+        key.verify_sig(MESSAGE, SIGNATURE).unwrap();
+        key.verify_sig(MESSAGE, SIGNATURE).unwrap();
+        key
     }
 
     #[bench(setup = aws_key)]
@@ -477,7 +483,10 @@ mod p256_ecdsa_verify_parsed {
 
     fn rind_key() -> Dit<rind::ecdsa::PublicKey> {
         use rind::ecdsa::{PublicKey, verify};
-        Dit::hold(PublicKey::new(&verify::P256_SHA256_FIXED, VERIFY_KEY).unwrap())
+        let key = Dit::hold(PublicKey::new(&verify::P256_SHA256_FIXED, VERIFY_KEY).unwrap());
+        key.verify(MESSAGE, SIGNATURE).unwrap();
+        key.verify(MESSAGE, SIGNATURE).unwrap();
+        key
     }
 
     #[bench(setup = rind_key)]

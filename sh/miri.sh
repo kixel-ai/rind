@@ -141,9 +141,9 @@ slow=(
     mid::blake2b::tests::matches_rustcrypto
     mid::aes::tests::srtp_aes_cm
     mid::mldsa::tests::wycheproof
-    mid::p256::tests::base_point_precomp
-    mid::p256::tests::multiply_matches_double_and_add
-    mid::p256::tests::twin_multiply_exceptional
+    mid::p256::test::base_point_precomp
+    mid::p256::test::multiply_matches_double_and_add
+    mid::p256::test::twin_multiply_exceptional
     mid::p384::tests::base_point_precomp_comb
     mid::p384::tests::multiply_matches_double_and_add
     mid::p384::tests::twin_multiply_exceptional

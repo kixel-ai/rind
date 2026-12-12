@@ -1988,8 +1988,8 @@ with 16 bytes from the system source. Randomness is outside the functional
 spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
 They also assume `Fills`, that the system source returns, and `Held`, that
-the entry guard holds. A verifying key's lock-free caches of P to 15P and 17P
-to 31P, and a signing key's of its encoded public key, are
+the entry guard holds. A verifying key's lock-free cache of four slices of Q,
+and a signing key's of its encoded public key, are
 `Rind/ReuseCache.lean`'s hand model, and the theorems over a key take that
 its caches own what the key's own builds return (`Caches`, in `VKey`, and
 `SigningKeyOf`), which each loader proves of the key it makes and a clone
@@ -4632,7 +4632,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `edwards25519_msm`; `Rind/X86_64/Ed25519MsmDispatch.lean`: x86_64's
   dispatch between it and `Rind/X86_64/Ed25519Msm.lean`'s loop.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
-  writes a scalar's width-2, width-5, width-6, or width-8 non-adjacent form,
+  writes a scalar's width-2, width-4, width-5, width-6, or width-8 non-adjacent form,
   for any number of words, which P-256's and P-384's ECDSA verification, the
   NIST curves' public sums, and Ed25519's multi-scalar multiplication read;
   `Rind/X86_64/Ed25519Msm.lean`: that multiplication, its static tables

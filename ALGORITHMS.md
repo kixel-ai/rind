@@ -735,7 +735,7 @@ multiplication included.
 P-256 runs [verified-garbage]'s routines instead where they measured faster
 than rind's at every size, each a whole operation on encoded keys under
 rind's key types and glue: ECDH, which validates the peer's point again, and
-ECDSA verification of the hash's leftmost 256 bits, on x86_64 with BMI2 and
+one-shot ECDSA verification of the hash's leftmost 256 bits, on x86_64 with BMI2 and
 ADX (and AVX and AVX2), over 52-bit limbs with AVX-512 IFMA, and on every
 aarch64 CPU; and a public key's derivation on aarch64, on Intel, and with
 AVX-512 IFMA. In CI, rind's time over aws-lc-rs's fell to 0.87 of what it
@@ -747,6 +747,14 @@ nonce and arithmetic and takes VG's derivation only for the nonce's point.
 Without ADX VG measured slower, so rind's code runs there. rind's P-256
 proofs cover both: they compose VG's theorems about its routines with
 rind's proof of the glue around them, as `proofs/README.md` describes.
+
+On every backend the second P-256 verification builds four slices of Q.
+Each holds the first four odd multiples of Q shifted by 0, 64, 128 or 192
+doublings. One inversion converts all 16 points to affine form. A width-4
+NAF over the full scalar, including its carry at bit 256, then needs just
+64 doublings. The public generator scalar indexes the existing shifted
+rows directly, at most 37 additions on x86_64 and 43 elsewhere. A verifier
+racing the build uses the one-shot path without waiting.
 
 P384 base point multiplication uses a comb of 20 tables of 16 affine points
 (a 30KB constant table) over 5-bit Booth windows, as aws-lc does. Variable
@@ -777,14 +785,12 @@ and 1.16 to 1.24 on P-cores, so they offer no dispatch win. The `shrd`-free
 fold is proposed upstream, with its proof, in
 [awslabs/s2n-bignum#527](https://github.com/awslabs/s2n-bignum/issues/527).
 
-ECDSA verification computes `u1 G + u2 Q` in one chain of doublings, as
-aws-lc does, adding terms from width-5 non-adjacent forms of the public
-scalars: `u2`'s over the public key's odd multiples, computed when the key is
-parsed and made affine by one batched inversion, and `u1`'s over the first
-row of the base point table, at width 6 for P256, as its aarch64 row holds 32
-multiples, so every addition is a mixed one. A key's second verification
-also builds 17Q to 31Q, so that `u2`'s digits widen to 6 from then on: a key
-verified once never pays for them. s2n-bignum's point
+Outside VG and P-256's four-slice path, ECDSA verification computes
+`u1 G + u2 Q` in one chain of doublings. It reads a width-5 NAF of `u2`
+over Q's first eight odd multiples, made affine by one batched inversion,
+and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
+P-384 and P-521 can also cache 17Q to 31Q for a width-6 NAF of `u2` on
+reused keys. s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
 and settles equal or opposite points by cases. P-256's and P-384's mixed
 additions are also proven, by rind's own HOL Light lemmas, to leave z zero
