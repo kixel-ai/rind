@@ -223,11 +223,6 @@ UNSAFE = [
         "`SAFETY:` comment and `rind-kem/tests/it/zeroing.rs`",
     ),
     ("rind-python/", "Python's buffer protocol", "`SAFETY:` comments"),
-    (
-        "rind-openssl/",
-        "the C ABI OpenSSL's core calls, and the `OSSL_PARAM` arrays it passes",
-        "`SAFETY:` comments, `fuzz::openssl`, and OpenSSL's own tests with it loaded",
-    ),
 ]
 
 # Test code and tooling, which the table leaves out: integration tests, and

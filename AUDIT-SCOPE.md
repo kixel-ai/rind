@@ -27,8 +27,7 @@ shape the second.
 - **Phase 2** is the rest of what rind publishes: ML-DSA, SLH-DSA,
   Argon2id, ristretto255, hash-to-curve, the protocols (OPRF, FROST,
   SPAKE2+, OPAQUE, ECVRF, blind RSA), the other adapters, and the
-  bindings (`rind-python` and `rind-openssl`), which add `unsafe`
-  and a C ABI.
+  bindings (`rind-python`), which add `unsafe` and a C ABI.
 
 The ML-DSA and SLH-DSA PKCS#8 loaders are in Phase 1: `rind-rustls` enables
 rind's `ml-dsa` feature and loads every PKCS#8 key through rind, so a hostile
@@ -116,10 +115,9 @@ Lean `axiom` declarations: 173 in 25 files. `sorry`: 0.
 | `low/generic`: ML-DSA signing and verifying, and Argon2, kernels | 1 | 255 | 0 |
 | `low/x86_64`: ML-DSA signing and verifying, and Argon2, kernels | 8 | 225 | 2,272 |
 | `mid`: KDF, hash-to-curve, and ristretto255 | 10 | 2,978 | 0 |
-| `rind-openssl`: OpenSSL 3 provider | 7 | 2,618 | 0 |
 | `rind-python`: Python bindings and the `cryptography` drop-in | 48 | 5,382 | 0 |
 | other `rind-<consumer>` adapters | 60 | 13,092 | 0 |
-| **Total** | **153** | **34,217** | **3,313** |
+| **Total** | **146** | **31,599** | **3,313** |
 
 ### Phase 1 in more detail
 

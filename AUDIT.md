@@ -24,10 +24,6 @@ what counts as a vulnerability. The code under review:
   provider its upstream ships. Each README lists what rind cannot back, and
   `admin/adapter-api` fails on a public item that differs from upstream's.
 - `rind-python` (pyrind), the Python bindings built with PyO3.
-- `rind-openssl`, an OpenSSL 3 provider: a C ABI that OpenSSL loads, backing
-  X25519, Ed25519, ML-KEM, and ML-DSA, plus ECDSA and ECDH on P-256, P-384,
-  and P-521 when `ec = 1` is set. See the
-  [provider's algorithm list](rind-openssl/README.md#algorithms).
 
 [ALGORITHMS.md](ALGORITHMS.md) says whose code runs each algorithm on each
 CPU tier, and [PLATFORMS.md](PLATFORMS.md) which CPU features each tier
@@ -275,9 +271,7 @@ establishes, and what it does not:
   fuzzing doesn't count.
 - **Adapter fuzz targets**, for rind-rustls, rind-dimpl, and rind-str0m,
   feed a hostile peer's bytes and whole handshakes edited in flight, against
-  upstream's aws-lc-rs provider, and rind-openssl's calls its C ABI as
-  OpenSSL does, with parameters and buffers of any shape, against rind's own
-  API. The other adapters have none.
+  upstream's aws-lc-rs provider. The other adapters have none.
 
 ## Where the checks are thinnest
 
@@ -377,15 +371,15 @@ Constant time is checked by no tool on:
 
 Functions no test runs: the nightly `coverage` workflow fails on a
 published function that no tier runs, unless `admin/coverage.allow` gives
-a reason. It allows the unpublished rind-openssl; the decryption keys' wipes that drop
-glue never reaches; error arms for failures no test can cause; and
-rind-rustls's error builder for a rustls without `std`, which no test builds.
+a reason. It allows the decryption keys' wipes that drop glue never
+reaches; error arms for failures no test can cause; and rind-rustls's error
+builder for a rustls without `std`, which no test builds.
 
 ## `unsafe`
 
-`unsafe` appears only in `low`, rind-aws-lc-rs's KEM keys, the Python bindings, rind-openssl, and test code. Every block
-in `rind` and rind-openssl carries a `SAFETY:` comment, which clippy's
-`undocumented_unsafe_blocks` lint enforces in CI.
+`unsafe` appears only in `low`, rind-aws-lc-rs's KEM keys, the Python
+bindings, and test code. Every block in `rind` carries a `SAFETY:` comment,
+which clippy's `undocumented_unsafe_blocks` lint enforces in CI.
 CI's `admin/audit check` fails when `unsafe` (outside comments and literals)
 appears in an area the table does not name, or an area it names holds none.
 `admin/audit unsafe` prints each area's current count; the table leaves the
@@ -407,7 +401,6 @@ counts out, since nearly every change to `low` moves them:
 | `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/it/zeroing.rs` |
 | `rind-kem/src` | a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper | `SAFETY:` comment and `rind-kem/tests/it/zeroing.rs` |
 | `rind-python` | Python's buffer protocol | `SAFETY:` comments |
-| `rind-openssl` | the C ABI OpenSSL's core calls, and the `OSSL_PARAM` arrays it passes | `SAFETY:` comments, `fuzz::openssl`, and OpenSSL's own tests with it loaded |
 <!-- admin/audit unsafe: end -->
 
 The rest, in each crate's `tests`, the fuzz targets, `admin`, and the

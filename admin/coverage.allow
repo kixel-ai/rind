@@ -5,9 +5,6 @@
 # defines a function, and also allows the closures inside it. An entry that
 # allows no unrun function fails the gate, so this list stays current.
 
-# The unpublished crate rind-openssl.
-rind-openssl/
-
 # The decryption keys' wipes but the first variant's: only `AesDecKey` holds
 # one, and its drop wipes the whole enum, tag included, so the drop glue after
 # it reaches only the first variant. Each key keeps its own wipe, as every key

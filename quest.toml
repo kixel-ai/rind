@@ -367,13 +367,6 @@ tier = "nightly"
 paths = ["rind-python/", "sh/python.sh", "flake.lock"]
 run = "sh/dispatch.sh task py"
 
-# OpenSSL's own tests with rind-openssl loaded, against the OpenSSL the flake
-# pins.
-[tests.openssl]
-tier = "nightly"
-paths = ["rind-openssl/", "sh/openssl.sh", "flake.nix", "flake.lock"]
-run = "sh/dispatch.sh task openssl"
-
 # The fixture builds this checkout's adapters under the rind-patch shims.
 [tests.patch]
 tier = "nightly"

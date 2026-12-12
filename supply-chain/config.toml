@@ -73,10 +73,6 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
-[policy.rind-openssl]
-criteria = []
-dev-criteria = []
-
 [policy.rind-python]
 criteria = []
 dev-criteria = []
