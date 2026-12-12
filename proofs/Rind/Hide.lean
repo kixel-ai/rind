@@ -9,7 +9,7 @@ open Aeneas Aeneas.Std Result
 Aeneas cannot read inline assembly, so the translations leave `hide` opaque
 and each target's `FunsExternal` takes this model of it, which quotes its Rust,
 as `admin/prove` checks against the source: the assembly is empty, so it
-returns its input.
+returns its input, as `black_box` does on WebAssembly and under Miri.
 
 ```rust
 pub(crate) fn hide(mut v: u32) -> u32 {
@@ -19,6 +19,10 @@ pub(crate) fn hide(mut v: u32) -> u32 {
         core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
     }
     v
+}
+
+pub(crate) fn hide(v: u32) -> u32 {
+    core::hint::black_box(v)
 }
 
 ```

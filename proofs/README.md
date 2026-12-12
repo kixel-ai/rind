@@ -4287,12 +4287,12 @@ on this translation with their namespace renamed.
   same single-block loop proof as scalar x86_64.
 - `Rind/Mcu/HChaCha20.lean` proves the ten rolled double rounds, output
   words and XChaCha20 subkey and nonce.
-- `Rind/Mcu/Poly1305Model.lean` models the empty assembly barrier as the
-  identity and the raw pointer cast as little-endian loads with an unknown
-  alignment. Aeneas identifies slices by value. The block proof handles
+- `Rind/Mcu/Poly1305Model.lean` takes `Rind/Hide.lean`'s model of the
+  empty assembly barrier, the identity, and models the raw pointer cast as
+  little-endian loads with an unknown alignment. Aeneas identifies slices by value. The block proof handles
   both results of the alignment check independently for each call, so it
   also applies when identical inputs have different addresses.
-  `admin/prove` checks both Rust excerpts against the source.
+  `admin/prove` checks the cast's Rust excerpt against the source.
 - `Poly1305Radix` proves the split-product bounds and carry chain modulo
   2^130 − 5. `Poly1305Split` and `Poly1305Block` connect the translated
   multiplications, carries, and debug checks to that arithmetic.

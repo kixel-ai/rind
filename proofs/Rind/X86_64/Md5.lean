@@ -10,8 +10,8 @@ open Aeneas Aeneas.Std Result rind.spec
 Every target runs the portable Rust, `low::generic::md5` under `mid::md5`, so
 the translation reaches all of MD5 and this file proves it against RFC 1321,
 `rind.spec.md5.hash`: the block function computes RFC 1321's compression of
-each whole block, `compress_blocks_spec`, the context pads and encodes as RFC
-1321 does, and the digest API returns that hash, `md5_digest_spec` and
+each whole block, `md5_compress_blocks_spec`, the context pads and encodes as RFC
+1321 does, and the digest API returns that hash, `md5_digest_api_spec` and
 `md5_context_spec`, for a message of any length: RFC 1321 keeps the length's
 low 64 bits, as rind's wrapping count does. `admin/prove` writes each other
 target's proof from this file by renaming the target.
