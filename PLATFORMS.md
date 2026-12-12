@@ -106,9 +106,9 @@ them. Builds for `x86_64` macOS are untested.
 
 - An RSA public key encodes its PKCS#1 DER on first use, into a `WaitOnce`,
   on Unix and Windows targets with `std` and compare-and-swap: a use racing
-  another thread's encoding spins until it is done, rind's one wait outside
-  the FIPS module's DRBG lock. On bare-metal targets, ESP-IDF, QNX and the
-  other real-time OSes, and in the FIPS module, it encodes it at load.
+  another thread's encoding spins until it is done, rind's one wait. On
+  bare-metal targets, ESP-IDF, QNX and the other real-time OSes, it encodes
+  it at load.
 - Builds with `-Z cf-protection=branch` or `-Z branch-protection=bti`, both
   unstable, are unsupported: rind calls aws-lc's x86_64 and aarch64 routines
   through function pointers, and their text, as rind imports it, holds no
@@ -210,14 +210,6 @@ for `x86_64-unknown-none`. Without an OS:
 - `RIND_CPU_DISABLE_*` does nothing, and `rind::cpu::Dit::hold()` holds
   nothing, since there are no threads to count guards per: on aarch64 each
   call sets DIT itself where the target enables `+dit`.
-
-[rind-fips](rind-fips/README.md)'s FIPS 140-3 module builds only for glibc
-Linux on `x86_64` and `aarch64`, and runs only the fastest paths there: on
-`x86_64` it requires `aes`, `pclmulqdq`, `ssse3`, `sse4.1`, `popcnt`,
-`movbe`, `avx`, `avx2`, `bmi1`, `bmi2`, and `adx`, as on Broadwell, Zen, and
-later cores, and on `aarch64` the crypto extension. It refuses to load on a
-CPU without them, naming the first missing, so each path it can take gets its
-own ACVP run ([rind-acvp](rind-acvp/README.md)) and no other path is in it.
 
 rind's secret-dependent code divides no secret and does no floating-point
 arithmetic on any architecture, as `admin/ct-vartime` checks, but it multiplies

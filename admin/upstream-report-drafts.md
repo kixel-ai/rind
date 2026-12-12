@@ -47,13 +47,11 @@ Every `UPSTREAM.md` entry, in its order.
 | Flutter's iOS simulator test run hangs when its log stream attaches late | existing report | flutter/flutter#181771, fixed by #193142; in beta 3.51.0-0.2.pre, not in stable 3.50.1 (2026-11-20), so the beta workaround stays | - |
 | Flutter's debug JIT crashes under the Android emulator's ARM translation | existing report | flutter/flutter#91701 | - |
 | LeakSanitizer deadlocks under Intel SDE | no public tracker | as the entry says | - |
-| Intel SDE aborts Go's acvptool | no public tracker | as the entry says | - |
 | aws-lc cannot deny 32-bit ARM features at run time | feature request, not posted | `main` d313cb9c's `cpu_arm_linux.c` last changed 2026-05-22 and reads no environment variable; #3792 (2026-11-20) fixed the override parsing for x86, aarch64 and ppc64le only; no existing report | - |
 | aws-lc-sys targets the SDK's iOS version | existing report | rust-lang/rust#136113: the cause is cc-rs's default | - |
 | curve25519-dalek cannot compile without SSE | existing report | dalek-cryptography/curve25519-dalek#601, open since 2023-11-15 | - |
 | nixpkgs' Lean cannot read Mathlib's cache | not posted | reproduced 2026-12-02; nixpkgs' policy bans LLM-written issues | - |
 | release-plz does not report the uploaded crate digest | feature request, not posted | as the entry says | - |
-| acvptool sends ML-DSA's externalMu for the external interface | not a bug | NIST's prompt files leave `externalMu` off external groups; only the combined file `admin/sync-acvp` copies adds `false` | - |
 | Dependabot's Cargo lockfile updates skip its cooldown | existing report (half) | dependabot/dependabot-core#16428 (open) covers declared `[workspace.dependencies]` crates only; #16936 (open) reworks Cargo lockfile resolution and may change it | 2 |
 | Some GitHub arm64 runners lack AArch32 | not rerun | no report in actions/runner-images or partner-runner-images; needs drawing such a runner | 3 |
 | Ubuntu's AppArmor denies Intel SDE's sandbox | not a bug | Ubuntu's intended hardening of unprivileged user namespaces | - |

@@ -88,8 +88,6 @@ cargo llvm-cov clean --workspace
 # bound is the whole run's, about twice the slowest healthy one: the full
 # workspace under SDE, 61 minutes on an ubuntu-latest runner.
 tests=(--workspace --exclude rind-bench --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
-# rind-fips's module refuses a CPU masked below its baseline.
-denied=("${tests[@]}" --exclude rind-fips)
 # The adapters sh/portable.sh and sh/armv7.sh test on those backends.
 portable=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-kem -p rind-signature -p rind-dimpl -p rind-openmls)
 armv7=("${portable[@]}" -p rind-aws-lc-rs -p rind-str0m)
@@ -102,19 +100,19 @@ case $tier in
         # the VAES kernels, which some hosted runners lack.
         case $(uname -m) in
             x86_64)
-                env RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_adx=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_avx=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_ssse3=1 timeout 2h cargo test --locked "${denied[@]}"
+                env RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_adx=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_avx=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_ssse3=1 timeout 2h cargo test --locked "${tests[@]}"
                 env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" timeout 2h cargo test --locked "${tests[@]}"
                 env RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_avx512bw=1 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" timeout 2h cargo test --locked -p rind --lib
                 ;;
             arm|arm64|aarch64)
-                env RIND_CPU_DISABLE_sha3=1 RIND_CPU_DISABLE_sve2=1 RIND_CPU_DISABLE_sb=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha2=1 timeout 2h cargo test --locked "${denied[@]}"
+                env RIND_CPU_DISABLE_sha3=1 RIND_CPU_DISABLE_sve2=1 RIND_CPU_DISABLE_sb=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha2=1 timeout 2h cargo test --locked "${tests[@]}"
                 ;;
         esac
         ;;

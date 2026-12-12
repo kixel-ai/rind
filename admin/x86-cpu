@@ -191,12 +191,10 @@ def build():
     """Builds the release tests and lists them in TESTS.
 
     Returns them and the libraries they load."""
-    # rind-fips is left out: its module refuses CPUs below its baseline, as
-    # most of SDE's models are. `cargo test` also runs the doc tests, which
-    # this leaves to the native runs: none asserts a CPU path, and each path
+    # `cargo test` also runs the doc tests, which this leaves to the native runs: none asserts a CPU path, and each path
     # they reach, the unit tests check on every model.
     out = subprocess.run(
-        ["cargo", "test", "--release", "--workspace", "--exclude", "rind-fips"]
+        ["cargo", "test", "--release", "--workspace"]
         + ["--locked", "--no-run", "--message-format=json-render-diagnostics"],
         stdout=subprocess.PIPE,
         check=True,

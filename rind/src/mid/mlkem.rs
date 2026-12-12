@@ -442,9 +442,9 @@ impl<P: Params> DecapKey<P> {
     /// reduced mod q. It decapsulates with rind's arithmetic, since VG's
     /// takes only a key VG generated.
     ///
-    /// The FIPS module's ACVP build tests this check alone; a key from
-    /// outside rind goes through [`Self::parse`].
-    #[cfg(any(test, rind_fips))]
+    /// ACVP's tests check this alone; a key from outside rind goes through
+    /// [`Self::parse`].
+    #[cfg(test)]
     pub(crate) fn from_bytes(dk: &P::DecapKeyBytes) -> Option<Self> {
         let _entry = low::Entry::new_public();
         // Its arithmetic runs multiplies Intel's MXCSR mitigation covers.

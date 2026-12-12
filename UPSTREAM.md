@@ -426,14 +426,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no (Intel SDE has no public tracker; LLVM documents that LeakSanitizer does not work under ptrace).
 - **Goes when:** an SDE release runs LeakSanitizer's stop-the-world without hanging. SDE 10.13.1 still hangs: replaying the `aead` corpus on an Intel host hung 6 of 144 runs (9.53.0: 1 of 48), and none of 96 with `detect_leaks=0`.
 
-### Intel SDE aborts Go's `acvptool`
-
-- **Breaks:** with `x86-cpu.yml`'s Diamond Rapids job running the offline ACVP test under `sde -dmr --` as its cargo runner, SDE followed the test into `acvptool`, a Go binary, and Pin's instrumentation of it aborted it with SIGABRT and no message, twice on GitHub's AMD runners, so the job failed before any set was answered.
-- **Reproduce:** on a GitHub AMD runner in `nix develop .#sde`, run `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" cargo test -p rind-acvp --features module --release --test offline`. It has not reproduced on an Intel host (Core Ultra 7 270K) or a desktop AMD one (Ryzen 9 5900XT), where it passes on both SDE 9.53.0 and 10.13.1.
-- **Workaround:** the job sets `RIND_ACVP_WRAPPER_RUNNER` instead, and `rind-acvp/tests/offline.rs`'s `wrapper` runs only `rind-acvp`, the module, under SDE; the test and `acvptool` run natively. Found in [kixel-ai/rind#789](https://github.com/kixel-ai/rind/pull/789).
-- **Reported:** no (Intel SDE has no public tracker).
-- **Goes when:** [retire-fips](/quest/m0/slim-down/retire-fips.md) removes `rind-acvp`, `acvptool`, and `x86-cpu.yml`'s ACVP job.
-
 ## Dependencies
 
 ### aws-lc cannot deny 32-bit ARM features at run time
@@ -482,14 +474,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Workaround:** `sh/cargo-publish.sh`, installed as release-plz's `CARGO` and first on its `PATH`, hashes the public `cargo package` artifact, then checks both the crates.io index and canonical archive against that digest after publishing. `sh/release.sh` then checks each crates.io package the JSON report names against those staged archives, and leaves a missing-attestation marker for one without, for a missing or unparseable report, or for a failed run, whose report never comes.
 - **Reported:** no; a feature request, which rind does not file (AGENTS.md).
 - **Goes when:** release-plz exposes the accepted archive and its digest at each successful publish.
-
-### acvptool sends ML-DSA's externalMu for the external interface
-
-- **Breaks:** the ML-DSA sigGen and sigVer files `admin/sync-acvp` copies, NIST's `internalProjection.json`, give external-interface groups `externalMu: false`, which NIST's prompt files leave out, and aws-lc's `acvptool` (through v5.15.0 and its `main`) forwards a present flag to the module wrapper whatever the group's `signatureInterface`. A wrapper, aws-lc's own included, reads a present flag as the internal interface, so it signs and verifies the external interface's tests without their context and domain separation, and answers them wrongly.
-- **Reproduce:** run an unpatched `acvptool -json` on `thirdparty/acvp/ML-DSA-sigGen-FIPS204.json` through `rind-acvp`: the external groups' signatures differ from the expected ones.
-- **Workaround:** `flake.nix`'s `acvptool` forwards `externalMu` only for `signatureInterface: internal`, the convention aws-lc's module wrapper states. Found in [kixel-ai/rind#789](https://github.com/kixel-ai/rind/pull/789).
-- **Reported:** no; not aws-lc's bug, since NIST's prompt files leave the flag off external groups.
-- **Goes when:** [retire-fips](/quest/m0/slim-down/retire-fips.md) retires `rind-acvp` and removes `acvptool` from `flake.nix`.
 
 ### Dependabot's Cargo lockfile updates skip its cooldown
 

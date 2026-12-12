@@ -1,10 +1,8 @@
 #!/bin/sh
 set -e
 
-# Usage: admin/ctgrind [unit|adapters|fips] [cargo nextest run args...]
-# Runs every suite but fips unless one is named, so CI can run them in
-# parallel. fips checks the FIPS module, which refuses a CPU below its
-# baseline, so the CPU-masked runs leave it out.
+# Usage: admin/ctgrind [unit|adapters] [cargo nextest run args...]
+# Runs every suite unless one is named, so CI can run them in parallel.
 # Run it in `nix develop .#ctgrind`, which has the libclang and valgrind
 # headers crabgrind builds with.
 #
@@ -66,7 +64,7 @@ fi
 
 suite=all
 case "$1" in
-    unit | adapters | fips)
+    unit | adapters)
         suite=$1
         shift
         ;;
@@ -116,15 +114,6 @@ if [ "$suite" = all ] || [ "$suite" = adapters ]; then
         *armv7-unknown-linux-gnueabihf*) set -- --exclude rind-openssl "$@" ;;
         *) set -- --test ctgrind "$@" ;;
     esac
-    cargo nextest run --workspace --exclude rind --exclude rind-python --exclude rind-fips --lib --test it --features rind/__ctgrind \
+    cargo nextest run --workspace --exclude rind --exclude rind-python --lib --test it --features rind/__ctgrind \
         -E 'kind(lib) | binary(=ctgrind) | (binary(=it) & test(/^ctgrind::/))' "$@"
-fi
-
-# The FIPS module as it ships, built with rind's hooks: its test marks the
-# secrets it hands the module. Then the ACVP build's deterministic services,
-# which only that build exports. A filter naming only `acvp` selects nothing
-# in the first build, which nextest otherwise fails on.
-if [ "$suite" = fips ]; then
-    cargo nextest run -p rind-fips --test ctgrind --features __ctgrind,rind/__ctgrind --no-tests=warn "$@"
-    cargo nextest run -p rind-fips --test ctgrind --features __ctgrind,__acvp,rind/__ctgrind "$@" -- --exact acvp
 fi

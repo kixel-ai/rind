@@ -100,7 +100,7 @@ x-wing = { version = "0.1.1", default-features = false }
 [dependencies.rind]
 path = "../rind"
 
-# The bindings whose C ABIs the `dart`, `python`, and `fips` targets drive.
+# The bindings whose C ABIs the `dart` and `python` targets drive.
 [dependencies.rind-dart]
 path = "../rind-dart"
 
@@ -109,10 +109,6 @@ path = "../rind-dart"
 [target.'cfg(all(fuzzing, target_os = "linux", target_env = "gnu", target_pointer_width = "64"))'.dependencies]
 rind-python = { path = "../rind-python" }
 pyo3 = { version = "0.30", features = ["auto-initialize"] }
-
-# The FIPS module builds only here, as rind-fips's build script decides.
-[target.'cfg(all(target_os = "linux", target_env = "gnu", target_endian = "little", target_pointer_width = "64", any(target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
-rind-fips = { path = "../rind-fips" }
 
 [[bin]]
 name = "legacy"
@@ -299,13 +295,6 @@ bench = false
 [[bin]]
 name = "dart"
 path = "fuzzer/dart.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fips"
-path = "fuzzer/fips.rs"
 test = false
 doc = false
 bench = false
