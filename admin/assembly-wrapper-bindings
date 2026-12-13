@@ -75,12 +75,13 @@ def rsa():
     parsed = []
     source = (ROOT / RSA_RUST).read_text()
     quotes = "\n".join(re.findall(r"^```rust\n(.*?)^```$", (ROOT / RSA_MODEL).read_text(), re.M | re.S))
-    for name, width, has_y in [("mul4x", 4, True), ("sqr8x", 8, False)]:
+    for name, width, has_y in [("nohw", None, True), ("mul4x", 4, True), ("sqr8x", 8, False)]:
         quote = wrapper(quotes, name)
         expect(name, wrapper(source, name), quote)
         signature, _, body = compact(quote).partition("){")
         y_parameter = "y:&[u64]," if has_y else ""
-        expect(name, signature, f"fn{name}(z:&mut[u64],x:&[u64],{y_parameter}m:&[u64],n0:u64,adx:Option<HaveBmi2Adx>")
+        dispatch_arg = ",adx:Option<HaveBmi2Adx>" if width else ""
+        expect(name, signature, f"fn{name}(z:&mut[u64],x:&[u64],{y_parameter}m:&[u64],n0:u64{dispatch_arg}")
         parameters = re.findall(r"([a-z]+):&\[u64\]", signature)
         width_let, _, body = body.partition(";")
         expect(name, width_let, "letk=m.len()")
@@ -88,11 +89,12 @@ def rsa():
 
         assertion, _, body = body.partition(";")
         y_len = "&&y.len()==k" if has_y else ""
-        expect(name, assertion, f"assert!(k>=8&&k.is_multiple_of({width})&&z.len()==k&&x.len()==k{y_len})")
+        width_check = f"k>=8&&k.is_multiple_of({width})" if width else "k>=2"
+        expect(name, assertion, f"assert!({width_check}&&z.len()==k&&x.len()==k{y_len})")
 
         # Only mul4x binds the four pointer locals before dispatch.
         tuple_let = re.match(r"let\(([a-z,]+)\)=\(([^;]+)\);", body)
-        expect(name, tuple_let is not None, has_y)
+        expect(name, tuple_let is not None, name == "mul4x")
         if tuple_let:
             names, values = (x.split(",") for x in tuple_let.groups())
             expect(name, names, ["z", "x", "y", "m"])
@@ -104,10 +106,11 @@ def rsa():
             "unsafe{matchadx{Some(_)=>CALL,None=>CALL,}};}"
             if has_y else "matchadx{Some(_)=>unsafe{CALL},None=>unsafe{CALL},};}"
         )
-        expect(name, dispatch, expected_dispatch)
+        expect(name, dispatch, expected_dispatch if width else "unsafe{CALL};}")
         z, x, y, m, n0, k = "z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()" if has_y else "0", "m.as_ptr()", "&n0", "m.len()"
         adx = "mulx4x" if has_y else "sqrx8x"
-        expect(name, invocations, [("sysv64", f"bn_{fn}_mont", (z, x, y, m, n0, k)) for fn in (adx, name)])
+        symbols = [f"bn_{adx}_mont", f"bn_{name}_mont"] if width else ["bn_mul_mont_nohw"]
+        expect(name, invocations, [("sysv64", symbol, (z, x, y, m, n0, k)) for symbol in symbols])
         third = "bp:*constu64" if has_y else "_unused:u64"
         for abi, symbol, _ in invocations:
             check_callee(source, symbol, abi, f"rp:*mutu64,ap:*constu64,{third},np:*constu64,n0:*constu64,num:usize", "i32")
@@ -180,7 +183,7 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
     rsa_ns = "rind.x86_64.montBinding"
     rsa_drivers = []
     for symbol, args, parameters in rsa_calls:
-        name = symbol.removeprefix("bn_").removesuffix("_mont")
+        name = "nohw" if symbol == "bn_mul_mont_nohw" else symbol.removeprefix("bn_").removesuffix("_mont")
         origins = {arg: reg for reg, arg in zip(SYSV64, args, strict=True)}
         shared = [(reg, arg.removesuffix(".as_ptr()")) for arg, reg in origins.items() if arg.endswith(".as_ptr()")]
         params = " ".join(parameters)
@@ -189,6 +192,8 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
         roles = ", ".join("." + origins[arg] for arg in (output, "m.as_ptr()", "&n0", "m.len()"))
         operand_map = f"fun {params} => ⟨{roles}, [{slices}]⟩"
         source_ns = name + "mont" if name.startswith("sqr") else name
+        if name == "nohw":
+            source_ns = "montNohw"
         rsa_drivers.append(declaration(
             folder, "X86_64", name[0].upper() + name[1:], rsa_module,
             f"rind.x86_64.{name}_spec_generated", f"rind::low::x86_64::mont::{symbol}",

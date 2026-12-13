@@ -2735,7 +2735,7 @@ nist_funs_external_items() {
     items <(sed -n '/^impl Curve for P521 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
 }
 check_quote X86_64/DerLink nist_funs_external_items
-check_quote X86_64/Rsa/AssemblyExternal items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x('
+check_quote X86_64/Rsa/AssemblyExternal items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x(' 'fn nohw('
 slhdsa_assembly_external_items() {
     items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
     items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
