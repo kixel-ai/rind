@@ -19,8 +19,9 @@
 # The `ct_qemu_planted_...` tests leak their seed, and run every time. They
 # must differ, so a harness that traces nothing, or compares nothing, fails.
 #
-# Run it in `nix develop .#ct-qemu`, which builds the plugin; the aarch64
-# check runs on an aarch64 host, in `nix develop .#ct-qemu-aarch64`. qemu
+# Run it as `sh/subshell.sh ct-qemu -- admin/ct-qemu`, whose shell builds the
+# plugin; the aarch64 check runs on an aarch64 host, in the `ct-qemu-aarch64`
+# shell. qemu
 # runs with address randomization off, so ASLR moves nothing the trace
 # records.
 

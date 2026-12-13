@@ -27,6 +27,9 @@ members = [
 # Vendored upstream forks, which members take as path dependencies.
 exclude = ["thirdparty/blind-rsa-signatures"]
 
+[workspace.dependencies]
+ed448-goldilocks = "0.9"
+
 [workspace.package]
 rust-version = "1.90"
 

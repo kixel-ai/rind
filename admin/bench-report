@@ -30,7 +30,7 @@ refresh a few operations' numbers for `summary`; `render` refuses to import
 such a partial collection, since it would replace the host's other rows.
 
 `weekly` saves the latest weekly `bench` run's results on main, with gh, as
-the report's CPU tiers. `render` writes BENCHMARKS.md, its overview SVGs,
+the report's CPU tiers. `render` writes docs/benchmarks.md, its overview SVGs,
 the README's benchmarks and the site's benchmarks/report.json
 from benchmarks/data, the verified code in
 benchmarks/verified.toml, and the decision on each gap in
@@ -69,6 +69,7 @@ import errno
 import fnmatch
 import functools
 import glob
+import graphlib
 import json
 import os
 import pathlib
@@ -174,6 +175,7 @@ TLS = {
     },
     "Key exchange": {
         "X25519": ["x25519-ecdh/{lib}"],
+        "X448": ["x448-ecdh/{lib}"],
         **{f"ECDH P-{bits}": [f"p{bits}-ecdh/{{lib}}"] for bits in [256, 384, 521]},
         **{
             f"ML-KEM-{level}": [f"mlkem{level}-{step}/{{lib}}" for step in ["keygen", "encaps", "decaps"]]
@@ -318,6 +320,7 @@ CRATES = {
         "x-wing",
         "ed25519-dalek",
         "x25519-dalek",
+        "ed448-goldilocks",
         # Protocols, each on RustCrypto's primitives.
         "hpke",
         "blind-rsa-signatures",
@@ -1325,13 +1328,17 @@ def summary(args):
 
 # --- report -----------------------------------------------------------------
 
-REPORT = os.path.join(ROOT, "BENCHMARKS.md")
+REPORT = os.path.join(ROOT, "docs/benchmarks.md")
 # The report's SVGs, and its inputs: each host's result, the weekly CPU
 # tiers, and the table of verified code.
 REPORT_DIR = os.path.join(ROOT, "benchmarks")
 DATA_DIR = os.path.join(REPORT_DIR, "data")
 VERIFIED = os.path.join(REPORT_DIR, "verified.toml")
 GAPS = os.path.join(REPORT_DIR, "gaps.toml")
+# The report's relative links to the repository root and to its SVGs, as
+# GitHub resolves them from where the report sits.
+REPORT_TO_ROOT = pathlib.Path(os.path.relpath(ROOT, os.path.dirname(REPORT))).as_posix()
+REPORT_TO_SVGS = pathlib.Path(os.path.relpath(REPORT_DIR, os.path.dirname(REPORT))).as_posix()
 # The report as data, which the site's benchmarks page draws.
 SITE_DATA = os.path.join(REPORT_DIR, "report.json")
 REPO = "kixel-ai/rind"
@@ -1378,6 +1385,7 @@ NAMES = {
     "quic-header-protection/aes256": "AES-256 header protection",
     "quic-header-protection/chacha20": "ChaCha20 header protection",
     "x25519-ecdh": "X25519",
+    "x448-ecdh": "X448",
     "p256-ecdh": "P-256 ECDH",
     "ed25519-sign": "Ed25519 sign",
     "ed25519-verify": "Ed25519 verify",
@@ -1508,6 +1516,7 @@ ALGORITHMS = [
     ("HMAC", r"hmac-"),
     ("HKDF", r"hkdf-"),
     ("X25519", r"x25519-"),
+    ("X448", r"x448-"),
     ("Ed25519", r"ed25519-"),
     ("P-256", r"p256-"),
     ("P-384", r"p384-"),
@@ -1587,7 +1596,7 @@ TIERS = [
 ]
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
-# for Argon2id, SLH-DSA, the protocols, and X-Wing, which neither of the
+# for Argon2id, SLH-DSA, the protocols, X448 and X-Wing, which neither of the
 # others offers.
 BASELINES = ["aws-lc-rs", "ring", "rustcrypto"]
 
@@ -1613,6 +1622,7 @@ TIER_ROWS = [
     ("HKDF", r"hkdf-"),
     ("PBKDF2", r"pbkdf2-"),
     ("X25519", r"x25519-"),
+    ("X448", r"x448-"),
     ("Ed25519", r"ed25519-"),
     ("P-256 ECDH, ECDSA", r"p256-"),
     ("P-384 ECDH, ECDSA", r"p384-"),
@@ -1767,7 +1777,8 @@ def load_verified(path=VERIFIED):
         for size in ["32B", "1200B", "1350B", "16KB", "quic-32B", "quic-64B", "quic-128B", "quic-256B", "quic-512B"]
     )
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "since", "status", "note", "revision"}
+    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs"}
+    dependencies = graphlib.TopologicalSorter()
     for i, e in enumerate(entries, 1):
         where = f"{shown_path(path)}: entry {i}"
         if set(e) - required - optional:
@@ -1785,10 +1796,18 @@ def load_verified(path=VERIFIED):
                 fail(f"{where}: unknown {e['arch']} CPU feature {feature}")
         if e.get("os", "linux") not in ("linux", "macos"):
             fail(f"{where}: unknown os {e['os']}")
+        needs = e.get("needs", [])
+        if not isinstance(needs, list) or any(row not in rows for row in needs):
+            fail(f"{where}: needs must list exact operation names")
         for pattern in e["operations"]:
             # Not fnmatch.filter, which ignores case on Windows.
-            if not any(fnmatch.fnmatchcase(row, pattern) for row in rows):
+            matches = [row for row in rows if fnmatch.fnmatchcase(row, pattern)]
+            if not matches:
                 fail(f"{where}: {pattern} names no operation")
+            if needs:
+                for row in matches:
+                    for need in needs:
+                        dependencies.add((e["library"], row), (e["library"], need.removeprefix(DIT_PER_CALL)))
         if not e["link"].startswith("https://"):
             fail(f"{where}: the link is not https")
         if "since" in e and not _git_commit(e["since"]):
@@ -1799,6 +1818,10 @@ def load_verified(path=VERIFIED):
             fail(f"{where}: a note says why an entry falls short of a ✓, so only a status other than full takes one")
         if "note" in e and not e["note"].strip():
             fail(f"{where}: the note is blank")
+    try:
+        dependencies.prepare()
+    except graphlib.CycleError as error:
+        fail(f"{shown_path(path)}: cyclic proof dependencies: {error.args[1]}")
     return entries
 
 
@@ -1839,11 +1862,13 @@ def _is_ancestor(ancestor, commit):
     )
 
 
-def proof_for(verified, library, row, host, any_os=False):
-    """The entry that verifies a library's code for an operation on a host,
-    or with `any_os`, on the same CPU under any OS: of those that match, the
-    first with the strongest mark, so a partial entry can cover every CPU
-    while a full one covers those it holds on."""
+def proof_for(verified, library, row, host):
+    """Choose the strongest applicable proof after limiting each candidate
+    to its weakest component. Return the original entry so the site can
+    link the limiting proof and its note. The first entry wins ties."""
+    def rank(entry):
+        return list(MARKS).index(status_of(entry))
+
     cpuid = host.get("rind_cpu", {}).get("cpuid", {})
     # Reports from before the Coffee Lake U0 gate measured the old dispatch.
     cpuid = {"coffee_lake_u0": 0} | cpuid
@@ -1854,7 +1879,7 @@ def proof_for(verified, library, row, host, any_os=False):
     for e in verified:
         if e["library"] != library or e.get("arch", host_arch(host)) != host_arch(host):
             continue
-        if not any_os and e.get("os", host_os(host)) != host_os(host):
+        if e.get("os", host_os(host)) != host_os(host):
             continue
         if not all(cpuid.get(f.removeprefix("!")) == (0 if f.startswith("!") else 1) for f in e.get("cpu", [])):
             continue
@@ -1866,9 +1891,18 @@ def proof_for(verified, library, row, host, any_os=False):
         if "revision" in e and any(f"({e['revision']}" not in v for v in versions):
             continue
         # A DIT-per-call row runs the same code as the row it repeats.
-        if any(fnmatch.fnmatchcase(row.removeprefix(DIT_PER_CALL), p) for p in e["operations"]):
-            if best is None or list(MARKS).index(status_of(e)) < list(MARKS).index(status_of(best)):
-                best = e
+        if not any(fnmatch.fnmatchcase(row.removeprefix(DIT_PER_CALL), p) for p in e["operations"]):
+            continue
+        candidate = e
+        for need in e.get("needs", []):
+            component = proof_for(verified, library, need, host)
+            if component is None:
+                break
+            if rank(component) > rank(candidate):
+                candidate = component
+        else:
+            if best is None or rank(candidate) < rank(best):
+                best = candidate
     return best
 
 
@@ -2129,7 +2163,7 @@ def gap_table(gaps):
         ratios = [ratio for ratio, _ in covered.values()]
         spread = f"{min(ratios):.2f}×" + (f" to {max(ratios):.2f}×" if max(ratios) - min(ratios) >= 0.005 else "")
         fastest = ", ".join(sorted({COLUMNS[lib] for _, lib in covered.values()}))
-        decision = f"[{quest_title(e['quest'])}]({e['quest'][1:]})" if "quest" in e else cell_text(e["reason"])
+        decision = f"[{quest_title(e['quest'])}]({REPORT_TO_ROOT}{e['quest']})" if "quest" in e else cell_text(e["reason"])
         lines.append(f"| {ops} | {on} | {spread} ({fastest}) | {decision} |")
     return lines
 
@@ -2390,8 +2424,8 @@ def and_list(words):
 def picture(name, alt):
     return [
         "<picture>",
-        f'  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/{name}-dark.svg">',
-        f'  <img alt="{esc(alt)}" src="benchmarks/{name}.svg">',
+        f'  <source media="(prefers-color-scheme: dark)" srcset="{REPORT_TO_SVGS}/{name}-dark.svg">',
+        f'  <img alt="{esc(alt)}" src="{REPORT_TO_SVGS}/{name}.svg">',
         "</picture>",
     ]
 
@@ -2460,6 +2494,8 @@ def platform_of(entry):
         words.append("without " + ", ".join(lacks))
     if "os" in entry:
         words.append({"linux": "on Linux", "macos": "on macOS"}[entry["os"]])
+    if entry.get("needs"):
+        words.append("requiring " + and_list(entry["needs"]))
     return " ".join(words)
 
 
@@ -2574,7 +2610,8 @@ def comparison_table(hosts, verified):
             covered = {r for p in e["operations"] for r in rows if r in algorithm and fnmatch.fnmatchcase(r, p)}
             # An entry with no arch runs the same code on every one.
             arch = e.get("arch", "all")
-            everywhere = not (e.get("cpu") or e.get("os"))
+            # A composite's glue alone cannot establish universal CPU coverage.
+            everywhere = not (e.get("cpu") or e.get("os") or e.get("needs"))
             for row in covered:
                 # Each row, and whether some proof of it runs on every CPU.
                 ops = proven.setdefault(arch, {}).setdefault(algorithm[row], {}).setdefault(status_of(e), {})
@@ -2600,7 +2637,7 @@ def comparison_table(hosts, verified):
         ]
         name = COLUMNS[lib] if lib == "rind" else f"[{COLUMNS[lib]}]({link})"
         # Absolute, since crates.io and docs.rs show the README too.
-        benchmarks = f"https://github.com/{REPO}/blob/main/BENCHMARKS.md"
+        benchmarks = f"https://github.com/{REPO}/blob/main/docs/benchmarks.md"
         lines.append(
             f"| {name} | [{(', '.join(sorted(tools)) or 'none') if built else UNMEASURED}]({benchmarks}#build-cost) "
             f"| {(', '.join(lacks) or 'none') if offered[lib] else UNMEASURED} "
@@ -2778,7 +2815,9 @@ def site_data(hosts, tiers, verified, gaps):
             return "untimed"
         if entry := proof_for(verified, lib, row, h):
             return proof_index[id(entry)]
-        if entry := proof_for(verified, lib, row, h, any_os=True):
+        # All components must be proven on the same OS.
+        other = "macOS" if host_os(h) == "linux" else "Linux"
+        if entry := proof_for(verified, lib, row, h | {"os": other}):
             return {"other_os": proof_index[id(entry)]}
         return "unproven" if lib in timed.get(row, {}) else "untimed"
 
@@ -3049,8 +3088,18 @@ def public_host(host):
     return out
 
 
+def handshake_allocations():
+    """The allocations one full handshake makes with an ECDSA P-256 certificate, as
+    `rind-rustls/tests/allocations.rs` pins them, so the report cannot drift from the test."""
+    with open(os.path.join(ROOT, "rind-rustls", "tests", "allocations.rs"), encoding="utf-8") as f:
+        pinned = re.search(r'\(\s*"ecdsa-p256",\s*(\d+)\s*\)', f.read())
+    if not pinned:
+        fail("rind-rustls/tests/allocations.rs no longer pins an ecdsa-p256 allocation count")
+    return int(pinned[1])
+
+
 def report(hosts, tiers, verified, gaps):
-    """BENCHMARKS.md, the overview SVGs, the site's data, and the README with its
+    """docs/benchmarks.md, the overview SVGs, the site's data, and the README with its
     comparison, by path."""
     hosts = {name: public_host(h) for name, h in hosts.items()}
     verified = [e for e in verified if e["library"] not in TIMED]
@@ -3121,9 +3170,10 @@ def report(hosts, tiers, verified, gaps):
             "thread on all of a dedicated host's logical CPUs at once, each thread with its own client and server, "
             "and give the "
             "machine's time per handshake; each host's text gives rind-rustls's throughput there over its "
-            "one-thread rate. A full handshake over rind-rustls's default provider, both peers, makes 245 heap "
-            "allocations with an ECDSA P-256 certificate on x86_64, which `rind-rustls/tests/allocations.rs` pins. "
-            "Over rustls's aws-lc-rs provider it makes 214 through Rust's allocator and about 90 more in AWS-LC's C "
+            "one-thread rate. A full handshake over rind-rustls's default provider, both peers, makes "
+            f"{handshake_allocations()} heap allocations at the fewest, with an ECDSA P-256 certificate on x86_64, not "
+            "counting ML-KEM-768's own, which vary with the CPU; `rind-rustls/tests/allocations.rs` pins the count. "
+            "The next figure is not directly comparable: over rustls's aws-lc-rs provider a handshake makes 214 through Rust's allocator and about 90 more in AWS-LC's C "
             "code, which only a process-wide count such as valgrind's sees (2026-11-13).",
             "",
             *picture(
@@ -3288,7 +3338,7 @@ def report(hosts, tiers, verified, gaps):
         "`bench` run's results, and `admin/bench-report render --from DIR` imports a",
         "collection's measured hosts into `benchmarks/data/`, recording in each the newest commit on a freshly",
         "fetched `origin/main` its timed commit contains, which `verified.toml`'s `since` dates by, and writes",
-        "`BENCHMARKS.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).",
+        "`docs/benchmarks.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).",
         "It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.",
         "",
     ]
@@ -3369,7 +3419,7 @@ def render(args):
         generated.append(REPORT)
     if not hosts and tiers is None:
         if args.check and generated:
-            fail("BENCHMARKS.md and its SVGs exist without results in benchmarks/data")
+            fail("docs/benchmarks.md and its SVGs exist without results in benchmarks/data")
         if not args.check:
             fail("no results in benchmarks/data: run `collect`, then `render --from DIR`")
         return
@@ -3548,9 +3598,9 @@ def main():
     p.add_argument("dir")
     p.set_defaults(func=summary)
 
-    p = sub.add_parser("render", help="write BENCHMARKS.md and its SVGs from benchmarks/data")
+    p = sub.add_parser("render", help="write docs/benchmarks.md and its SVGs from benchmarks/data")
     p.add_argument("--from", dest="collection", metavar="DIR", help="first import a collection's measured hosts")
-    p.add_argument("--check", action="store_true", help="fail if BENCHMARKS.md or its SVGs are out of date")
+    p.add_argument("--check", action="store_true", help="fail if docs/benchmarks.md or its SVGs are out of date")
     p.set_defaults(func=render)
 
     p = sub.add_parser("weekly", help="save the latest weekly bench's results as the CPU tiers")
