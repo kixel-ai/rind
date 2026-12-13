@@ -6,32 +6,32 @@ which pin, what each automated check does and does not establish, and where
 the checks are thinnest. Each section is a map: it says what holds and
 links the document with the detail.
 
-Report a vulnerability as [SECURITY.md](SECURITY.md) says, never in an issue
+Report a vulnerability as [SECURITY.md](../../SECURITY.md) says, never in an issue
 or pull request. What the formal proofs trust, on one page, is [the TCB & Axiom
-Ledger](proofs/README.md#tcb--axiom-ledger).
+Ledger](../../proofs/README.md#tcb--axiom-ledger).
 
 ## Scope
 
-[SECURITY.md](SECURITY.md#what-counts) says which packages are in scope and
+[SECURITY.md](../../SECURITY.md#what-counts) says which packages are in scope and
 what counts as a vulnerability. The code under review:
 
 - The `rind` crate, whose public modules wrap three private layers:
   `low`, the only one that may hold `unsafe`, with one backend per target
   (`x86_64`, `aarch64`, `arm`, or `portable`), then `mid` and `high`, which
-  deny `unsafe_code`. [ARCHITECTURE.md](ARCHITECTURE.md) describes them, and
+  deny `unsafe_code`. [docs/architecture.md](../architecture.md) describes them, and
   `admin/structure` fails on a reference from a lower layer to a higher one.
 - The `rind-<consumer>` adapter crates, each offering exactly the API of the
   provider its upstream ships. Each README lists what rind cannot back, and
   `admin/adapter-api` fails on a public item that differs from upstream's.
 - `rind-python` (pyrind), the Python bindings built with PyO3.
 
-[ALGORITHMS.md](ALGORITHMS.md) says whose code runs each algorithm on each
-CPU tier, and [PLATFORMS.md](PLATFORMS.md) which CPU features each tier
+[ALGORITHMS.md](../../ALGORITHMS.md) says whose code runs each algorithm on each
+CPU tier, and [docs/platforms.md](../platforms.md) which CPU features each tier
 needs. A backend requires only what its target enables at compile time, so
 rind runs on every CPU its target does, and each other feature only picks a
 faster path.
 
-[AUDIT-SCOPE.md](AUDIT-SCOPE.md) scopes a phased third-party audit of this
+[docs/audit/scope.md](scope.md) scopes a phased third-party audit of this
 code.
 
 ## Threat model
@@ -47,14 +47,14 @@ rind assumes an attacker who:
   a secret-dependent branch, memory index, or variable-time instruction
   reaches.
 
-rind's defenses are the rules [AGENTS.md](AGENTS.md#required) sets: hostile
+rind's defenses are the rules [AGENTS.md](../../AGENTS.md#required) sets: hostile
 input returns an error, never a panic (which Lean proves of the entry points
-[Panic freedom](proofs/README.md#panic-freedom) lists), and its cost is
+[Panic freedom](../../proofs/README.md#panic-freedom) lists), and its cost is
 bounded by design;
 secret-dependent code runs in constant time, with the [Argon2id addressing
-exception](SECURITY.md#what-counts); and a key type wipes its whole
+exception](../../SECURITY.md#what-counts); and a key type wipes its whole
 value on drop, with keyed state and heap scratch derived from a private key
-([Wiping keys](README.md#wiping-keys)). Wiping is a
+([Wiping keys](../../README.md#wiping-keys)). Wiping is a
 second layer against an attacker who later reads freed memory, as in a heap
 dump; it does not wipe digest contexts, decrypted messages, or stack
 temporaries.
@@ -75,13 +75,13 @@ Outside the model:
   `cargo vet` holds the published crate's dependencies to audits; a release's
   prebuilt libraries and wheels are built twice and must match, but on one
   runner with one toolchain, which a compromise would reach both times
-  (see [SECURITY.md](SECURITY.md#supply-chain)).
+  (see [SECURITY.md](../../SECURITY.md#supply-chain)).
 - A compiler or flags other than CI's: constant time is checked on the
   builds CI makes for Linux, so a user's own toolchain, a non-Linux target,
   or a wasm engine may emit code no check has seen.
 - A CPU whose multiplier takes time by its operands, and an Intel CPU whose
   operating system leaves DOITM unset, as Linux does, both of which
-  [PLATFORMS.md](PLATFORMS.md) describes. Intel's data-independent list omits
+  [docs/platforms.md](../platforms.md) describes. Intel's data-independent list omits
   the `VSHA512` instructions; rind does not run them, and `admin/ct-vartime`
   refuses them. On a Core Ultra 9 275HX (Arrow Lake), SHA-512 takes 2.0 to
   2.2× its former time at 32 and 64 B and 4.4 to 4.7× from 1200 B, still 0.81
@@ -90,18 +90,18 @@ Outside the model:
   around every call on 32-bit x86.
 - The random source rind trusts through `getrandom`: the operating
   system's by default, or the one the application builds getrandom with
-  ([Supplying randomness](README.md#supplying-randomness)).
+  ([Supplying randomness](../../README.md#supplying-randomness)).
 - An attacker who reads the process's memory while it runs.
 - A caller's misuse the API permits, such as repeating a nonce it passes.
 
 ## Provenance
 
 rind began as a copy of [Graviola](https://github.com/ctz/graviola) and no
-longer tracks it. [ALGORITHMS.md's Sources table](ALGORITHMS.md#sources)
+longer tracks it. [ALGORITHMS.md's Sources table](../../ALGORITHMS.md#sources)
 names every source of rind's code, Graviola and rind itself among them, and
 says what rind takes from each, under which license, and what of it is
 formally verified. Each file under `rind/src` names its license in an SPDX
-comment, which `admin/scan-license` checks, and [LICENSE](LICENSE) holds
+comment, which `admin/scan-license` checks, and [LICENSE](../../LICENSE) holds
 every copied source's text.
 
 The pins, as `admin/audit` renders them from the files that hold them, so
@@ -156,7 +156,7 @@ How copied code is regenerated and checked:
   `rind/src/low` as Rust naked functions or `global_asm!`.
 - `admin/parse-asm` transliterates s2n-bignum's assembly, from rind's fork
   in `thirdparty/s2n-bignum`, into Rust `asm!`. The fork's
-  [RIND.md](thirdparty/s2n-bignum/RIND.md) lists every file that differs
+  [RIND.md](../../thirdparty/s2n-bignum/RIND.md) lists every file that differs
   from upstream at its base.
 - `admin/regenerate`, nightly in the `regenerate` workflow, reruns every
   importer and generator at its pin and fails if the result differs from the
@@ -166,24 +166,24 @@ How copied code is regenerated and checked:
   build of each proven routine holds the instructions its proof is about,
   with only the differences `admin/prove-bytes` lists. x86_64
   `bignum_mul_p521` runs a rewrite that `admin/prove lean` checks instead.
-- [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug in a tool or
+- [UPSTREAM.md](../../UPSTREAM.md) lists every workaround for a bug in a tool or
   dependency rind does not own.
 
 ## Checks and their limits
 
-[TESTING.md](TESTING.md) says which checks reach each primitive on each CPU
+[TESTING.md](../../TESTING.md) says which checks reach each primitive on each CPU
 tier, and `admin/testing`, in `just ci`, fails when an export, test, fuzz
 target, or vector file is missing from its tables. What each check
 establishes, and what it does not:
 
 - **Vectors**: Wycheproof, NIST's CAVP and ACVP samples, CCTV, the RFCs,
   and aws-lc's and BoringSSL's files, run by `cargo test` on each tier
-  [TESTING.md's tier table](TESTING.md#tiers) names. They check only the
+  [TESTING.md's tier table](../../TESTING.md#tiers) names. They check only the
   cases published, and each tier only where CI runs it, natively, under
   Intel SDE, or under qemu.
 - **Differential tests** against aws-lc-rs, where it has the primitive, and
   against the independent oracle [TESTING.md's primitives
-  table](TESTING.md#primitives) names, a Rust implementation that shares no
+  table](../../TESTING.md#primitives) names, a Rust implementation that shares no
   code with the path rind runs, on the same tiers. Where rind runs aws-lc's
   own routine, as for RSA's RSAZ exponentiation, aws-lc-rs compares that
   routine with itself, so it checks rind's glue around it, and the oracle
@@ -223,7 +223,7 @@ establishes, and what it does not:
   that every call enters it is unchecked. It takes the integer multiplier to
   run in constant time, and on x86 it refuses `vsha512*`.
 - **s2n-bignum's `_SAFE` theorems** prove the routines
-  [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists
+  [ALGORITHMS.md](../../ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists
   constant time for every input, variable-time instructions included, but
   not the Rust that calls them.
 - **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
@@ -232,13 +232,13 @@ establishes, and what it does not:
   shared runners outweighed what the constant-time checks above leave.
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
-  proofs in [`proofs/`](proofs/README.md), checked nightly by `admin/prove`.
-  [BENCHMARKS.md's verified code](BENCHMARKS.md#verified-code), from
+  proofs in [`proofs/`](../../proofs/README.md), checked nightly by `admin/prove`.
+  [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
   `benchmarks/verified.toml`, marks the operations whose whole computation a
   proof covers. Lean's proofs are about Charon and Aeneas's translation of
   the Rust and rest on hand models of what the Rust quotes and on
   restatements of the imported proofs as axioms, which
-  [the trust base](proofs/README.md#trust-base) lists; libcrux's Rust is
+  [the trust base](../../proofs/README.md#trust-base) lists; libcrux's Rust is
   compiled from HACL\*'s verified C by an unverified step.
 - **Zeroing**: `rind/tests/zeroing.rs` drops each value holding a secret and
   fails on any byte left nonzero, and `rind/tests/heap_scratch.rs` fails on a
@@ -323,7 +323,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs, as
-  [TESTING.md](TESTING.md#vector-suites) describes.
+  [TESTING.md](../../TESTING.md#vector-suites) describes.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
   proofs; curve25519-dalek's AVX2 backend, whose multi-scalar
   multiplication Ed25519 verification runs on x86_64 without ADX, on Zen 3,
@@ -375,12 +375,13 @@ counts out, since nearly every change to `low` moves them:
 <!-- admin/audit unsafe: begin -->
 | Area | What it is | What justifies it |
 |---|---|---|
-| `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
+| `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](../../rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
 | `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
 | `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
+| `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
 | `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/it/zeroing.rs` |
 | `rind-kem/src` | a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper | `SAFETY:` comment and `rind-kem/tests/it/zeroing.rs` |

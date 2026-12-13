@@ -98,12 +98,12 @@ tier = "pr"
 paths = ["**/Cargo.toml", "sh/adapter-versions.sh"]
 run = "sh/dispatch.sh task versions"
 
-# AUDIT.md's pins table is generated from the files that hold the pins, its
+# docs/audit/overview.md's pins table is generated from the files that hold the pins, its
 # `unsafe` table must name every area whose Rust files hold `unsafe`, and the
 # quests it links name gaps that finishing them closes.
 [tests.audit]
 tier = "pr"
-paths = ["AUDIT.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
+paths = ["docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
 inputs = [
   ".gitignore",
   "**/.gitignore",
@@ -116,18 +116,18 @@ inputs = [
 ]
 run = "sh/dispatch.sh task audit"
 
-# COMPATIBILITY.md is generated from the CPU scans.
+# docs/compatibility.md is generated from the CPU scans.
 [tests.compat]
 tier = "pr"
-paths = ["COMPATIBILITY.md", "admin/x86-cpu", "admin/x86-cpus/"]
+paths = ["docs/compatibility.md", "admin/x86-cpu", "admin/x86-cpus/"]
 run = "sh/dispatch.sh task compat"
 
-# BENCHMARKS.md and the README's comparison are generated from the results,
+# docs/benchmarks.md and the README's comparison are generated from the results,
 # the verified-code table, and the gap decisions, which link the quests that
 # close them. Its reproduction command names flake.nix's pinned toolchain.
 [tests.bench]
 tier = "pr"
-paths = ["BENCHMARKS.md", "README.md", "benchmarks/", "quest/", "flake.nix", "rind-rustls/tests/allocations.rs"]
+paths = ["docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "flake.nix", "rind-rustls/tests/allocations.rs"]
 inputs = ["admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test"]
 run = "sh/dispatch.sh task bench"
 
@@ -178,7 +178,7 @@ run = "sh/dispatch.sh task prebuilt"
 # the scripts' self-tests.
 [tests.ledger]
 tier = "pr"
-paths = ["AUDIT.md", "Cargo.lock", "**/Cargo.toml", "proofs/", "rind/src/", "thirdparty/s2n-bignum/"]
+paths = ["docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", "proofs/", "rind/src/", "thirdparty/s2n-bignum/"]
 inputs = [
   ".gitignore",
   "**/.gitignore",
@@ -249,7 +249,7 @@ inputs = ["flake.nix", "flake.lock"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 
-# A published crate's public API against the merge base's (STABILITY.md),
+# A published crate's public API against the merge base's (docs/stability.md),
 # which `just ci` runs before a PR.
 [tests.semver]
 tier = "nightly"
@@ -269,11 +269,12 @@ paths = [
   "flake.lock",
   ".github/actions/nix/",
   "README.md",
-  "BENCHMARKS.md",
-  "MIGRATING.md",
+  "docs/benchmarks.md",
+  "docs/migrating/guide.md",
   "benchmarks/report.json",
   "admin/wordmark.svg",
   "admin/wordmark-light.svg",
+  "admin/logo.png",
   "proofs/README.md",
   "rind-ring/README.md",
   "rind-ring/Cargo.toml",

@@ -1,7 +1,7 @@
 # Architecture
 
 rind's API is its own, shaped so that misuse fails to compile rather than at
-run time. [MIGRATING.md][migrating] maps each ring and aws-lc-rs item to it.
+run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item to it.
 
 - Each module takes an algorithm as a `&'static` constant, such as
   `aead::AES_128_GCM` or `ecdsa::verify::P256_SHA256_ASN1`, and has one key
@@ -35,7 +35,7 @@ run time. [MIGRATING.md][migrating] maps each ring and aws-lc-rs item to it.
   it needs one, and `rand::fill` gives callers the same. Every draw goes through
   `mid::rng`, which calls getrandom, so an application supplies its own
   source through getrandom's backends, as the README's
-  [Supplying randomness](README.md#supplying-randomness) shows.
+  [Supplying randomness](../README.md#supplying-randomness) shows.
 - Fallible calls return `rind::Error`, whose variant says which kind of call
   failed, such as `KeyRejected` or `BadSignature`.
 
@@ -121,4 +121,4 @@ rind_portable` forces it. Code outside `low` gates on `rind_backend`, never
 `arm` backend wraps its types with the crypto extension's, NEON's, and
 aws-lc's assembly.
 
-[migrating]: MIGRATING.md
+[migrating]: migrating/guide.md

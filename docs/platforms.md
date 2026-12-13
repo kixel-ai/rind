@@ -16,12 +16,12 @@ them. Builds for `x86_64` macOS are untested.
   aarch64 servers and phones do, AES, GHASH, SHA1, and SHA256 run on its
   instructions. Without it, as on the Raspberry Pi 4, CM4, and Zero 2 W, they
   run [aws-lc]'s NEON and scalar assembly instead (see
-  [ALGORITHMS.md](ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false, and
+  [ALGORITHMS.md](../ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false, and
   rind-rustls and rind-dimpl prefer ChaCha20-Poly1305. Where the CPU has
   SVE2, as Armv9 cores from Neoverse N2 and Cortex-A710 on do,
   ChaCha20-Poly1305 runs [verified-garbage]'s SVE2 assembly; otherwise it
   runs verified-garbage's NEON assembly or aws-lc's, whichever is faster at
-  the message's length (see [ALGORITHMS.md](ALGORITHMS.md)). With the crypto
+  the message's length (see [ALGORITHMS.md](../ALGORITHMS.md)). With the crypto
   extension but without `sha3`, as on the Raspberry Pi 5,
   AES-192-GCM seals and opens of more than a few hundred bytes run
   verified-garbage's assembly. Where the CPU has DIT, as Armv8.4 cores and
@@ -37,7 +37,7 @@ them. Builds for `x86_64` macOS are untested.
   as every one with an OS does; `x86_64-unknown-none` and
   `x86_64-unknown-uefi` disable it and run the portable backend. Without `aes` and `pclmulqdq`, as on
   Core 2 and Nehalem, AES and GHASH run [aws-lc]'s SSSE3 assembly instead
-  (see [ALGORITHMS.md](ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false,
+  (see [ALGORITHMS.md](../ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false,
   and rind-rustls and rind-dimpl prefer ChaCha20-Poly1305. Without `avx2`, as
   on Sandy Bridge, Ivy Bridge, and AMD's Bulldozer and Jaguar cores,
   ChaCha20-Poly1305 runs rind's copies of [aws-lc]'s SSE4.1 assembly,
@@ -47,7 +47,7 @@ them. Builds for `x86_64` macOS are untested.
   ML-KEM's and ML-DSA's arithmetic runs Rust ports of [mlkem-native]'s and
   [mldsa-native]'s portable C, but for ML-KEM-768's encapsulation, which runs
   [verified-garbage]'s assembly, and
-  table lookups use SSE2 (see [ALGORITHMS.md](ALGORITHMS.md)). Without `sse4.1`,
+  table lookups use SSE2 (see [ALGORITHMS.md](../ALGORITHMS.md)). Without `sse4.1`,
   as on the first Core 2s and Atoms and AMD's Bobcat, ChaCha20 and Poly1305
   run in separate passes.
   Without `ssse3` either, as on Intel's CPUs before Core 2, AMD's before
@@ -70,7 +70,7 @@ them. Builds for `x86_64` macOS are untested.
   its bytes run [verified-garbage]'s AVX-512 IFMA routines re-encoded for it. With `avx512ifma`, as on Ice Lake,
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly at the
-  [lengths selected by the dispatcher](ALGORITHMS.md#symmetric-cryptography).
+  [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
   RSA-2048 and 4096 signing and
   the public operation of 2048-, 3072-, and 4096-bit moduli with
   e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too,
@@ -86,7 +86,7 @@ them. Builds for `x86_64` macOS are untested.
   whether that slows other work sharing the core.
 - 32-bit `arm` from ARMv7 on (tested on `armv7-unknown-linux-gnueabihf` and
   `armv7-linux-androideabi`) runs portable Rust instead, mostly from
-  [libcrux] (see [ALGORITHMS.md](ALGORITHMS.md)), and needs no CPU features. RSA's
+  [libcrux] (see [ALGORITHMS.md](../ALGORITHMS.md)), and needs no CPU features. RSA's
   Montgomery multiplication runs [aws-lc]'s assembly, with NEON where the CPU
   has it. Where
   the CPU has the ARMv8 crypto extension, as most 32-bit Android devices do,
@@ -102,7 +102,7 @@ them. Builds for `x86_64` macOS are untested.
   That assembly, the constant-time compares' included, is A32 on every
   target, though `armv7-linux-androideabi` and the `thumbv7` targets build
   Rust as Thumb-2, so the compares' proofs (see
-  [proofs/README.md](proofs/README.md)), which hold for a caller in either
+  [proofs/README.md](../proofs/README.md)), which hold for a caller in either
   instruction set, cover every target.
 
 - An RSA public key encodes its PKCS#1 DER on first use, into a `WaitOnce`,
@@ -120,7 +120,7 @@ them. Builds for `x86_64` macOS are untested.
   assumes little-endian, and `arm` before ARMv7, which rind's ARMv7 assembly
   does not run on, run the portable backend: what 32-bit `arm` runs without
   NEON and the crypto extension, with portable Rust in place of the assembly
-  `arm` always runs (see [ALGORITHMS.md](ALGORITHMS.md)). It needs no CPU
+  `arm` always runs (see [ALGORITHMS.md](../ALGORITHMS.md)). It needs no CPU
   features, `rind::cpu::has_aes_hardware()` is false, and rind-rustls and
   rind-dimpl prefer ChaCha20-Poly1305. Stable Rust shows a build script an
   ARM target's version only in its triple, so `arm-unknown-linux-gnueabihf`
@@ -137,7 +137,7 @@ them. Builds for `x86_64` macOS are untested.
   for JavaScript randomness, as rind-ring's `wasm32_unknown_unknown_js` does
   for a ring caller; the WASI target uses its system random source. There the
   adapters' upstreams need what they need with any backend, which
-  [admin/wasm-fixture](admin/wasm-fixture/Cargo.toml) adds: rustls's clock
+  [admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) adds: rustls's clock
   (`rustls-pki-types/web`) and the random sources of jsonwebtoken and str0m.
   The nightly `build.yml` runs rind's vector tests and rind-rustls's and
   rind-ring's tests on `wasm32-wasip2` under wasmtime (`just wasm`), without
@@ -171,7 +171,7 @@ for `x86_64-unknown-none`. Without an OS:
 
 - rind draws random bytes from [getrandom], which has no source there until
   the caller supplies one through its custom backend, as the README's
-  [Supplying randomness](README.md#supplying-randomness) shows. Pass the cfg
+  [Supplying randomness](../README.md#supplying-randomness) shows. Pass the cfg
   through `RUSTFLAGS` or the target's `rustflags` in `.cargo/config.toml`
   rather than `cargo rustc`, so it reaches every crate.
 - The x86_64 backend, which a target needs SSE2 for (`x86_64-unknown-none`
@@ -315,7 +315,7 @@ Intel guarantees the timing of the instructions it lists as data-independent
   `Entry`, which the scan does not check. aws-lc and BoringSSL do not
   mitigate this.
 
-[COMPATIBILITY.md](COMPATIBILITY.md) lists the features of each Intel CPU
+[docs/compatibility.md](compatibility.md) lists the features of each Intel CPU
 family since 2004, and of some AMD cores.
 
 [s2n-bignum]: https://github.com/awslabs/s2n-bignum
