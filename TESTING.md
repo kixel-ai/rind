@@ -350,7 +350,7 @@ Binding fuzz targets: `fuzz::python`.
 
 ## Coverage
 
-`nix develop .#coverage --command admin/coverage [TIER]` measures how much of
+`sh/subshell.sh coverage -- admin/coverage [TIER]` measures how much of
 the published code its own tests run on one tier: the `rind` crate and its
 adapters under `cargo test`, and on the native tier also pyrind under
 `sh/python.sh test`, leaving out the tools
@@ -399,14 +399,14 @@ names, toggled together as one.
 `just miri` runs the weekly `miri` job, the portable backend's tests under
 Miri, on x86_64, `just miri s390x-unknown-linux-gnu` big-endian, and
 `just miri i686-unknown-linux-gnu` on 32-bit x86.
-`nix develop .#ctgrind --command admin/ctgrind` runs the weekly
-constant-time checks under valgrind, `nix develop .#sde --command
+`sh/subshell.sh ctgrind -- admin/ctgrind` runs the weekly
+constant-time checks under valgrind, `sh/subshell.sh sde --
 admin/ct-sde` those of the AVX-512, VAES, and SHA extension code
-valgrind cannot run, under Intel SDE, and `nix develop .#ct-qemu --command
+valgrind cannot run, under Intel SDE, and `sh/subshell.sh ct-qemu --
 admin/ct-qemu` those of the armv7 crypto extension code valgrind hides, under
-qemu; on an aarch64 host, `nix develop .#ct-qemu-aarch64 --command
+qemu; on an aarch64 host, `sh/subshell.sh ct-qemu-aarch64 --
 admin/ct-qemu --target aarch64-unknown-linux-gnu` those of the aarch64 code
-that runs only with SHA3, and `nix develop .#binsec --command admin/ct-binsec
+that runs only with SHA3, and `sh/subshell.sh binsec -- admin/ct-binsec
 [--exact] [test]` has BINSEC prove the region of each `ct_binsec_...` test
 constant time for every secret, symbolically. None of them but BINSEC, which
 sees divisions, can see an instruction whose timing depends on its
@@ -451,14 +451,14 @@ BINSEC on x86_64 as consumers often build rind: with thin LTO, and at
 constant with `div`, which only BINSEC's division checks tell apart from a
 public division. Set `CARGO_PROFILE_RELEASE_LTO=fat` and
 `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1` beside the opt level to reproduce it.
-`nix develop .#timing --command admin/timing marvin` runs the Marvin toolkit
+`sh/subshell.sh timing -- admin/timing marvin` runs the Marvin toolkit
 against RSA-OAEP decryption. It needs quiet hardware: the weekly `timing`
 workflow runs it on GitHub's runners, and a shared host adds noise that no gate
 removes.
-`nix develop .#prove --command admin/prove` checks rind's HOL Light proofs of
+`sh/subshell.sh prove -- admin/prove` checks rind's HOL Light proofs of
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
-On aarch64 macOS, `nix develop .#prove --command admin/prove lean` translates
+On aarch64 macOS, `sh/subshell.sh prove -- admin/prove lean` translates
 every target and builds the Lean proofs. It cannot run the intrinsic vectors, which need an
 x86_64 CPU with AVX2, so it names them as not run and exits nonzero, and
 it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are

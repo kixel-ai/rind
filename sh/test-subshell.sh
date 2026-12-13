@@ -4,15 +4,16 @@ set -euo pipefail
 
 root=$PWD
 
-# Every file flake.nix reads by a fixed path is one dev-shell-exec watches.
-# (Member manifests read by name only name the msrv-* shells, so an edit
-# there names a new, uncached shell rather than changing a cached one.)
+# Every file flake.nix names by a fixed path, read or built from, is one
+# dev-shell-exec watches. (Member manifests read by name only name the msrv-*
+# shells, so an edit there names a new, uncached shell rather than changing a
+# cached one.)
 while IFS= read -r file; do
     grep -qF -- "--watch $file" sh/subshell.sh || {
         echo "sh/subshell.sh does not watch $file, which flake.nix reads" >&2
         exit 1
     }
-done < <(grep -oE 'readFile \./[^ )]+' flake.nix | sed 's|readFile \./||' | sort -u)
+done < <(grep -oE '\./[A-Za-z][^ );"}]*' flake.nix | sed 's|^\./||' | sort -u)
 
 stubs=$(mktemp -d)
 trap 'rm -rf "$stubs"' EXIT
@@ -38,11 +39,11 @@ expect() {
 }
 
 expect with "$(printf '%s\n' dev-shell-exec --watch Cargo.toml --watch Cargo.lock --watch site/package.json \
-    ct-vartime -- cargo check 'a b' -- 'wrapper=')" ct-vartime -- cargo check 'a b' --
+    --watch admin/ct-qemu-plugin.c ct-vartime -- cargo check 'a b' -- 'wrapper=')" ct-vartime -- cargo check 'a b' --
 expect without "$(printf '%s\n' nix develop .#msrv-1_91 --command cargo check 'a b' -- 'wrapper=')" \
     msrv-1_91 -- cargo check 'a b' --
 
-for bad in "ct-vartime" "ct-vartime cargo" "ct-vartime --" ".#x -- true" "-- true"; do
+for bad in "-s390x -- true" "ct-vartime" "ct-vartime cargo" "ct-vartime --" ".#x -- true" "-- true"; do
     # shellcheck disable=SC2086 # Split each case into its arguments.
     if PATH="$stubs/with" "$bash" "$root/sh/subshell.sh" $bad 2>/dev/null; then
         echo "sh/subshell.sh accepted: $bad" >&2
