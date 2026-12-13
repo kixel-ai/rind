@@ -54,8 +54,6 @@ copyright = [
   "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
 ]
 files = [
-  "proofs/hol-light/aarch64/mldsa_pointwise_acc_l[457].ml",
-  "proofs/hol-light/aarch64/mldsa_pointwise_acc_lib.ml",
   "proofs/hol-light/common/mldsa_pointwise_acc.ml",
 ]
 
@@ -132,11 +130,6 @@ files = [
   "proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml",
   "proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml",
 ]
-
-[[source]]
-license = "Apache-2.0"
-copyright = ["Copyright 2005-2016 The OpenSSL Project Authors. All Rights Reserved."]
-files = ["proofs/hol-light/x86_64/bn_mul_mont_nohw.ml"]
 
 [[source]]
 license = "Apache-2.0"
@@ -263,6 +256,7 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2005-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/MontNohw.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Mul4x.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Mulx4x.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Sqr8xMont.lean",
