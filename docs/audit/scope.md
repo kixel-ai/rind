@@ -83,7 +83,7 @@ is authoritative.
 | HOL Light: rind-authored models and specs in its s2n-bignum fork | 11 | 6,474 | 0 |
 | Lean TCB: files that state axioms | 67 | 11,104 | 0 |
 | Lean TCB: hand models, ISA models, and transliterated specs | 665 | 170,648 | 340 |
-| Lean: proofs and Aeneas glue (machine-checked) | 733 | 260,949 | 0 |
+| Lean: proofs and Aeneas glue (machine-checked) | 733 | 260,946 | 0 |
 | `high`: HPKE, for `rind-rustls`'s Encrypted ClientHello | 1 | 2,486 | 0 |
 | `high`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 688 | 0 |
 | `high`: keys, signatures, encodings, and hashing | 26 | 17,800 | 0 |
@@ -97,11 +97,11 @@ is authoritative.
 | `low/x86_64`: ML-DSA kernels key loading reaches | 14 | 841 | 9,613 |
 | `low` shared files | 19 | 6,932 | 0 |
 | `mid`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 3,824 | 0 |
-| `mid`: primitives and constructions | 40 | 16,963 | 42,138 |
+| `mid`: primitives and constructions | 40 | 16,962 | 42,138 |
 | `rind-rustls`: the TLS provider | 14 | 4,449 | 0 |
 | `rind` build script: backend and limb-width selection | 1 | 277 | 0 |
 | `rind` crate root: public API and errors | 7 | 2,580 | 0 |
-| **Total** | **2,597** | **655,156** | **725,400** |
+| **Total** | **2,597** | **655,152** | **725,400** |
 
 Lean `axiom` declarations: 407 in 65 files. `sorry`: 0.
 
@@ -215,7 +215,8 @@ by property.
 | Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/README.md#trust-base). |
 | Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([docs/audit/overview.md's table](overview.md#unsafe)). |
 | Constant time | valgrind, SDE, qemu, BINSEC, and `ct-vartime` over the paths each can run; s2n-bignum's `_SAFE` theorems for the routines it proves; a Lean trace proof for aarch64 NEON GHASH called from BINSEC | Whatever no tool reaches: wasm; macOS, iOS, Windows, and Android builds; every secret the tests do not mark; the `Mcdt` and DIT handling around the multiplier and the Apple speculation barrier. |
-  Argon2id, PBKDF2, and the other adapters.
+| Memory safety | CI checks the [`unsafe` inventory](overview.md#unsafe). Miri and sanitizers check portable and Rust code. Guard pages check kernel accesses. | Assembly, which the dynamic tools do not instrument. |
+| Hostile input | Wycheproof, fuzzing against aws-lc-rs and adapter fuzzers that edit handshakes in flight | Verify that no parser, loop or allocation scales with attacker-controlled lengths beyond the documented API bounds. |
 | Wiping | `rind/tests/zeroing.rs` and `heap_scratch.rs` over the values they drop and the blocks they free | That every key type, and every heap scratch derived from a private key, is covered; that the wipe survives the optimizer in builds CI does not make. |
 | API misuse resistance | Types make some misuse a compile error; `admin/adapter-api` checks the adapters' public items against upstream | Whether a caller can still do the unsafe thing by the API's intended route: nonce handling, key reuse, error types that distinguish what they should not (oracles in RSA, ECDSA, and AEAD failures). |
 | Randomness | Random bytes have neither vectors nor a differential test | The `getrandom` use and behavior across `fork`. |

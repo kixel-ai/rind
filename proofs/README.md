@@ -4763,10 +4763,10 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
 - `Rind/X86_64/P521Msm.lean`, on both targets: P-521's point operations over
   s2n-bignum's routines, and `Swu.as_affine_spec`, that
   `JacobianPoint::as_affine` returns the reduced affine coordinates of a
-  finite point and `(0, 0)` at infinity. `Rind/X86_64/NistField.lean`, on
-  both targets: each NIST curve's field operations on the limb arrays that
-  hold its elements, Montgomery forms on P-256 and P-384 and reduced values
-  on P-521, in `P256.Swu`, `P384.Swu`, and `P521.Swu`;
+  finite point and `(0, 0)` at infinity. `Rind/X86_64/P256Mont.lean` covers Montgomery
+  representatives in `P256.Swu` on x86_64, aarch64 and armv7.
+  `Rind/X86_64/NistField.lean` covers Montgomery representatives in
+  `P384.Swu` and reduced values in `P521.Swu` on x86_64 and aarch64.
   `Rind/X86_64/NistBytes.lean`: P-521's big-endian reads.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the

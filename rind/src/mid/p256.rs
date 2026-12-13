@@ -446,8 +446,7 @@ impl AffineMontPoint {
             return Err(KeyFormatError::NotOnCurve.into());
         }
 
-        // Always negate and select, so the parity of a key, which OPAQUE's
-        // server decodes for a real and a fake record alike, takes no branch.
+        // Always negate and select so the key's parity takes no branch.
         let y = y.demont();
         let negated = y.negate_mod_p();
         let flip = (y.0[0] ^ u64::from(tag)) & 1;
