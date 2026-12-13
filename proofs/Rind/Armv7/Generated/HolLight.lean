@@ -138,11 +138,11 @@ axiom gcm_init_neon_spec_generated (token : low.arm.cpu.HaveNeon) (table : low.a
       (r.val[1]!.bv ++ r.val[0]!.bv) = (rind.s2n.ghashTwist ((key.val[0]!).bv ++ (key.val[1]!).bv)) ⦄
 
 /-- `GCM_GHASH_NEON_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/gcm_ghash_neon.ml:561`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
-axiom gcm_ghash_neon_spec_generated (xi : Std.Array U8 16#usize) (table : low.arm.ghash_armv4.NeonTable) (input : Slice (Std.Array U8 16#usize)) (h : BitVec 128) :
+axiom gcm_ghash_neon_spec_generated (token : low.arm.cpu.HaveNeon) (xi : Std.Array U8 16#usize) (table : low.arm.ghash_armv4.NeonTable) (input : Slice (Std.Array U8 16#usize)) (h : BitVec 128) :
     input.length ≠ 0 →
     (16 * input.length) < 2 ^ 32 →
     (table.val[1]!.bv ++ table.val[0]!.bv) = (rind.s2n.ghashTwist h) →
-    low.arm.ghash_armv4.ghash_blocks xi table input ⦃ r =>
+    low.arm.ghash_armv4.ghash_blocks token xi table input ⦃ r =>
       (rind.simd.loadBytes r.val) = (rind.vale.reverseBytesQuad32 (rind.s2n.nistGhash h (rind.vale.reverseBytesQuad32 (rind.simd.loadBytes xi.val)) (((input.val.map fun b => rind.simd.loadBytes b.val)).map rind.vale.reverseBytesQuad32))) ⦄
 
 /-- `GCM_INIT_V8_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/gcm_init_v8.ml:152`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
@@ -153,13 +153,13 @@ axiom gcm_init_v8_spec_generated (token : low.arm.cpu.HaveCryptoExt) (table : lo
       (((r.val[2]!).val[1]!.bv ++ (r.val[2]!).val[0]!.bv) = (rind.s2n.byteswap128 (rind.s2n.hPower (rind.s2n.ghashTwist ((key.val[0]!).bv ++ (key.val[1]!).bv)) 1))) ⦄
 
 /-- `GCM_GHASH_V8_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/gcm_ghash_v8.ml:785`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
-axiom gcm_ghash_v8_spec_generated (xi : Std.Array U8 16#usize) (table : low.arm.ghashv8_armx.GhashTable) (input : Slice (Std.Array U8 16#usize)) (h : BitVec 128) :
+axiom gcm_ghash_v8_spec_generated (token : low.arm.cpu.HaveCryptoExt) (xi : Std.Array U8 16#usize) (table : low.arm.ghashv8_armx.GhashTable) (input : Slice (Std.Array U8 16#usize)) (h : BitVec 128) :
     input.length ≠ 0 →
     (16 * input.length) < 2 ^ 32 →
     ((table.val[0]!).val[1]!.bv ++ (table.val[0]!).val[0]!.bv) = (rind.s2n.byteswap128 (rind.s2n.hPower (rind.s2n.ghashTwist h) 0)) →
     ((table.val[1]!).val[1]!.bv ++ (table.val[1]!).val[0]!.bv) = ((rind.s2n.karatsubaMid (rind.s2n.hPower (rind.s2n.ghashTwist h) 1)) ++ (rind.s2n.karatsubaMid (rind.s2n.hPower (rind.s2n.ghashTwist h) 0))) →
     ((table.val[2]!).val[1]!.bv ++ (table.val[2]!).val[0]!.bv) = (rind.s2n.byteswap128 (rind.s2n.hPower (rind.s2n.ghashTwist h) 1)) →
-    low.arm.ghashv8_armx.ghash_blocks xi table input ⦃ r =>
+    low.arm.ghashv8_armx.ghash_blocks token xi table input ⦃ r =>
       (rind.simd.loadBytes r.val) = (rind.vale.reverseBytesQuad32 (rind.s2n.nistGhash h (rind.vale.reverseBytesQuad32 (rind.simd.loadBytes xi.val)) (((input.val.map fun b => rind.simd.loadBytes b.val)).map rind.vale.reverseBytesQuad32))) ⦄
 
 end rind.armv7

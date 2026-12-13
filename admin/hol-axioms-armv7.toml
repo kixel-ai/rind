@@ -156,6 +156,7 @@ rind = true
 theorem = "GCM_GHASH_NEON_SUBROUTINE_CORRECT"
 binding = "direct"
 routine = "gcm_ghash_neon"
+cpu = "HaveNeon"
 
 [[axiom]]
 name = "gcm_init_v8_spec_generated"
@@ -175,6 +176,7 @@ rind = true
 theorem = "GCM_GHASH_V8_SUBROUTINE_CORRECT"
 binding = "direct"
 routine = "gcm_ghash_v8"
+cpu = "HaveCryptoExt"
 stack = 64
 
 [[vocab]]

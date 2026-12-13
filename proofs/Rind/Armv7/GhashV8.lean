@@ -59,7 +59,7 @@ theorem ghashv8_table_ghash_spec (t : GhashTable) (h : BitVec 128)
     simp [core.slice.Slice.is_empty, Slice.length, he, nistGhash]
   simp only [core.slice.Slice.is_empty, hn, decide_false, bind_ok, Bool.false_eq_true, ite_false]
   simp only [hwTableValue, v8Table, Prod.mk.injEq] at ht
-  have hs := gcm_ghash_v8_spec_generated xi t input h hn hl ht.1 ht.2.1 ht.2.2
+  have hs := gcm_ghash_v8_spec_generated t.token xi t input h hn hl ht.1 ht.2.1 ht.2.2
   apply WP.spec_mono hs
   intro r hr
   simp only [blockBE, hr, reverseBytesQuad32_involutive, List.map_map, Function.comp_def]

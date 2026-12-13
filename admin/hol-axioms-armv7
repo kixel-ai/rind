@@ -134,7 +134,7 @@ class Binding:
                 extent = f"(16 * {name}.length)"
             elif re.fullmatch(ident, rust_ty) and (layout := re.search(
                 rf"#\[repr\(C,align\(16\)\)\](?:#\[[^\]]*\])*pub\(crate\)struct{rust_ty}"
-                r"\((\[u64;2\]|\[\[u64;2\];([1-9][0-9]*)\])\);", compact(source)
+                rf"\{{val:(\[u64;2\]|\[\[u64;2\];([1-9][0-9]*)\]),token:{cpu},\}}", compact(source)
             )):
                 ty = f"low.arm.{module}.{rust_ty}"
                 self.tables[name] = int(layout[2]) if layout[2] else None
@@ -244,6 +244,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 self.fail(f"no statement of {thm}")
             source = Path(hol.ROOT, "proofs/hol-light", entry["file"])
             self.code, self.code_size, self.entry_offset, self.alignment = self.checked_code(source, entry["routine"])
+            self.routine = entry["routine"]
             self.results = self.subroutine(th)
             self.name = entry["name"]
             line = hol.line_of(source, thm)
@@ -716,7 +717,9 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     if not value:
                         self.fail(f"unsupported input observation {hol.show(c)}")
                     var = eq[1]
-                    if var not in variables and self.wrapper.scale == 16:
+                    # GHASH table words are derived from the key, which appears
+                    # in HOL but is absent from the Rust leaf arguments.
+                    if var not in variables and self.routine in {"gcm_ghash_neon", "gcm_ghash_v8"}:
                         if not any(n == "h" for n, _ in self.wrapper.binders):
                             candidates = [v for v in variables if v not in roles and hol.show_type(v[2]) == "(128)word"]
                             if len(candidates) != 1:

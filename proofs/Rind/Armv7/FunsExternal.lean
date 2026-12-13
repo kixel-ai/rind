@@ -429,7 +429,7 @@ opaque low.arm.ghash_armv4.init :
     Result low.arm.ghash_armv4.NeonTable
 
 opaque low.arm.ghash_armv4.ghash_blocks :
-  Array Std.U8 16#usize → low.arm.ghash_armv4.NeonTable → Slice (Array Std.U8 16#usize) →
+  low.arm.cpu.HaveNeon → Array Std.U8 16#usize → low.arm.ghash_armv4.NeonTable → Slice (Array Std.U8 16#usize) →
     Result (Array Std.U8 16#usize)
 
 opaque low.arm.ghashv8_armx.init :
@@ -437,7 +437,7 @@ opaque low.arm.ghashv8_armx.init :
     Result low.arm.ghashv8_armx.GhashTable
 
 opaque low.arm.ghashv8_armx.ghash_blocks :
-  Array Std.U8 16#usize → low.arm.ghashv8_armx.GhashTable → Slice (Array Std.U8 16#usize) →
+  low.arm.cpu.HaveCryptoExt → Array Std.U8 16#usize → low.arm.ghashv8_armx.GhashTable → Slice (Array Std.U8 16#usize) →
     Result (Array Std.U8 16#usize)
 
 end rind.armv7

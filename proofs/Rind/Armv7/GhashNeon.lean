@@ -47,7 +47,7 @@ theorem neon_table_ghash_spec (t : NeonTable) (h : BitVec 128)
   · have he : input.val = [] := List.length_eq_zero_iff.mp hn
     simp [core.slice.Slice.is_empty, Slice.length, he, nistGhash]
   simp only [core.slice.Slice.is_empty, hn, decide_false, bind_ok, Bool.false_eq_true, ite_false]
-  have hs := gcm_ghash_neon_spec_generated xi t input h hn hl ht
+  have hs := gcm_ghash_neon_spec_generated t.token xi t input h hn hl ht
   apply WP.spec_mono hs
   intro r hr
   simp only [blockBE, hr, reverseBytesQuad32_involutive, List.map_map, Function.comp_def]
