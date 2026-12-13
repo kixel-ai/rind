@@ -188,8 +188,8 @@ opaque low.arm.curve25519.ladder_neon
   : low.arm.cpu.HaveNeon → Array Std.U8 32#usize → Array Std.U8 32#usize →
     Result (Array Std.U8 32#usize)
 
-/-! Agreement key encodings, and the NIST curves, whose fiat-crypto
-arithmetic and DER no armv7 proof covers. -/
+/-! Agreement key encodings and operations outside the P-256 translation.
+The P-256 dispatch models key generation above the translated scalar decoder. -/
 
 opaque high.agreement.x25519_from_pkcs8
   : high.agreement.Algorithm → Slice Std.U8 →
@@ -243,20 +243,7 @@ opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
 opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
   : Result high.asn1.ObjectId
 
-opaque mid.p256.Scalar.BYTES : Result Std.Usize
-
-opaque mid.p256.PrivateKey.from_bytes
-  : Slice Std.U8 → Result (core.result.Result mid.p256.PrivateKey error.Error)
-
 opaque mid.p256.PrivateKey.new_random : Result (core.result.Result mid.p256.PrivateKey error.Error)
-
-opaque mid.p256.PrivateKey.public_key_uncompressed : mid.p256.PrivateKey → Result (Array Std.U8 65#usize)
-
-opaque mid.p256.PublicKey.from_x962_uncompressed
-  : Slice Std.U8 → Result (core.result.Result mid.p256.PublicKey error.Error)
-
-opaque mid.p256.PrivateKey.diffie_hellman
-  : mid.p256.PrivateKey → mid.p256.PublicKey → Result (core.result.Result mid.p256.SharedSecret error.Error)
 
 opaque mid.p384.Scalar.BYTES : Result Std.Usize
 

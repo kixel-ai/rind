@@ -57,6 +57,7 @@ class QuoteTests(unittest.TestCase):
             ("0x0 ~> 0xffffffff", "0x0 ~> 0xfffffffe", "quote differs"),
             ("fiat_p256_add z x y", "fiat_p256_sub z x y", "Lean wrapper"),
             ("add_correct", "sub_correct", "missing citation"),
+            ("one_correct", "set_one_correct", "missing citation"),
         ):
             with self.subTest(before=before):
                 self.replace(FIAT, before, after)

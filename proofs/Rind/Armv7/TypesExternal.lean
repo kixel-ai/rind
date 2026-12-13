@@ -46,11 +46,7 @@ opaque low.arm.vpaes_armv7.NeonDecKey : Type
 /-- NEON's GHASH table. -/
 opaque low.arm.ghash_armv4.NeonTable : Type
 
-/-! The NIST curves' keys, whose fiat-crypto arithmetic no armv7 proof covers. -/
-
-opaque mid.p256.PrivateKey : Type
-
-opaque mid.p256.PublicKey : Type
+/-! The P-384 and P-521 keys, left opaque in the shared agreement enum. -/
 
 opaque mid.p384.PrivateKey : Type
 

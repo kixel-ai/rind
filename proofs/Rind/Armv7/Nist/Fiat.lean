@@ -197,6 +197,27 @@ axiom fiat_p256_selectznz_spec (z : Limbs) (flag : U8) (x y : Limbs) (hf : flag.
     low.generic.limb32.fiat_p256.fiat_p256_selectznz z flag x y ⦃ r =>
       r = if flag.val = 0 then x else y ⦄
 
+/-- `one_correct` in https://github.com/mit-plv/fiat-crypto/blob/67316f05d771f7f2db62beede59e9b56406a9efd/src/PushButtonSynthesis/WordByWordMontgomery.v
+
+```rust
+//! m = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff (from "2^256 - 2^224 + 2^192 + 2^96 - 1")
+/** The type fiat_p256_montgomery_domain_field_element is a field element in the Montgomery domain. */
+/** Bounds: [[0x0 ~> 0xffffffff], [0x0 ~> 0xffffffff], [0x0 ~> 0xffffffff], [0x0 ~> 0xffffffff], [0x0 ~> 0xffffffff], [0x0 ~> 0xffffffff], [0x0 ~> 0xffffffff], [0x0 ~> 0xffffffff]] */
+/// The function fiat_p256_set_one returns the field element one in the Montgomery domain.
+///
+/// Postconditions:
+///   eval (from_montgomery out1) mod m = 1 mod m
+///   0 ≤ eval out1 < m
+///
+#[inline]
+pub fn fiat_p256_set_one(mut out1: &mut fiat_p256_montgomery_domain_field_element) {
+```
+-/
+@[step]
+axiom fiat_p256_set_one_spec (z : Limbs) :
+    low.generic.limb32.fiat_p256.fiat_p256_set_one z ⦃ r =>
+      eval256 r = 2 ^ 256 % p256 ⦄
+
 /-- `add_correct` in https://github.com/mit-plv/fiat-crypto/blob/67316f05d771f7f2db62beede59e9b56406a9efd/src/PushButtonSynthesis/WordByWordMontgomery.v
 
 ```rust

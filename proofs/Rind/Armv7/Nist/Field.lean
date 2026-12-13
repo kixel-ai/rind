@@ -1,5 +1,6 @@
 module
 public import Rind.Armv7.Nist.Fiat
+public import Rind.Armv7.Nist.Limbs
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -54,8 +55,12 @@ theorem select_words_spec (f : U8) (x y : Limbs) (hf : f.val ≤ 1) :
   fiat_p256_selectznz_spec (Array.repeat 8#usize 0#u32) f x y hf
 
 private theorem nonzero_bit (x : BitVec 32) :
-    (x ||| -x) >>> (31 : Nat) = if x = 0 then 0#32 else 1#32 := by
-  bv_decide
+    (x ||| -x) >>> (31 : Nat) = if x = 0#32 then 0#32 else 1#32 := by
+  rw [top_bit, BitVec.msb_or]
+  simp only [BitVec.msb_eq_decide, BitVec.toNat_neg, Bool.or_eq_true, decide_eq_true_eq,
+    BitVec.toNat_eq, BitVec.toNat_ofNat]
+  have := x.isLt
+  split_ifs <;> first | rfl | omega
 
 /-- The flag is one bit even though fiat-crypto returns an arbitrary nonzero word. -/
 @[step]
@@ -69,11 +74,11 @@ theorem nonzero_spec (x : Limbs) (hx : eval256 x < p256) :
   rw [show core.num.U32.BITS - 1#u32 = ok 31#u32 from rfl, bind_ok]
   step as ⟨hi, _, hhi⟩
   have hh : hi.bv = if any.bv = 0 then 0#32 else 1#32 := by
-    rw [hhi]
-    exact nonzero_bit any.bv
+    exact hhi.trans (nonzero_bit any.bv)
   have hz : any.bv = 0 ↔ eval256 x = 0 := by
-    rw [← BitVec.toNat_eq, UScalar.bv_toNat, BitVec.toNat_zero, ha]
-  simp only [UScalar.cast_val_eq, UScalar.size, UScalarTy.numBits, ← UScalar.bv_toNat hi, hh, hz]
+    rw [BitVec.toNat_eq, UScalar.bv_toNat]
+    exact ha
+  simp only [UScalar.cast_val_eq, UScalarTy.numBits, ← UScalar.bv_toNat hi, hh, hz]
   split <;> rfl
 
 end rind.armv7.nist

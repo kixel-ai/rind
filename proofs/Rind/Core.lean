@@ -197,6 +197,10 @@ def core.num.I16.wrapping_neg (x : Std.I16) : Result Std.I16 :=
 def core.num.I32.wrapping_neg (x : Std.I32) : Result Std.I32 :=
   Std.Result.ok ⟨-x.bv⟩
 
+/-- `u8::wrapping_neg` computes negation modulo 2^8. -/
+def core.num.U8.wrapping_neg (x : Std.U8) : Result Std.U8 :=
+  Std.Result.ok ⟨-x.bv⟩
+
 /-- `u32::wrapping_neg` computes negation modulo 2^32. -/
 def core.num.U32.wrapping_neg (x : Std.U32) : Result Std.U32 :=
   Std.Result.ok ⟨-x.bv⟩
@@ -542,6 +546,10 @@ partial_fixpoint
 
 /-- `<i32 as From<u8>>::from`: the byte, zero-extended. -/
 def I32.Insts.CoreConvertFromU8.from (x : Std.U8) : Result Std.I32 :=
+  ok ⟨x.bv.setWidth _⟩
+
+/-- `<i64 as From<u32>>::from` zero-extends the word. -/
+def I64.Insts.CoreConvertFromU32.from (x : Std.U32) : Result Std.I64 :=
   ok ⟨x.bv.setWidth _⟩
 
 /-- `u8::try_from(usize)`, used to validate ML-DSA's context length. -/

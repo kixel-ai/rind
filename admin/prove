@@ -3133,32 +3133,19 @@ curve25519=(
     --start-from crate::mid::x25519::PublicKey::as_bytes
     --start-from crate::mid::x25519::PublicKey::try_from_slice
 )
-# P-256, P-384, and P-521 with ECDSA, each assembly target's family of its
-# own, down to the curves' wrappers each target adds.
-nist=(
+# The generic ECDSA entry points and their P-256 implementation, shared
+# by both assembly targets and armv7.
+ecdsa_p256=(
     --include crate::high::ecdsa
     --include crate::high::signature::ecdsa
     --include crate::high::curve
     --include crate::high::sec1
     --include crate::mid::p256
-    --include crate::mid::p384
-    --include crate::mid::p521
-    --include crate::mid::hash_to_curve::Curve
-    --include crate::mid::hash_to_curve::MAX_L
-    --include crate::mid::hash_to_curve::hash_to_curve
-    --include crate::mid::hash_to_curve::map_to_curve
-    --include crate::mid::hash_to_curve::sqrt_ratio
-    --include crate::mid::hash_to_curve::sum
-    --include crate::mid::hash_to_curve::affine_or_small_order
     --include crate::mid::util
     --include crate::low::generic::naf
     --include crate::mid::rng
-    --opaque crate::mid::hash_to_curve::expand_message_xmd
     --start-from crate::mid::p256::PrivateKey::from_bytes
     --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed
-    --start-from crate::mid::p256::PublicKey::decompress
-    --start-from crate::mid::p384::PublicKey::decompress
-    --start-from crate::mid::p521::PublicKey::decompress
     --start-from crate::high::sec1::hybrid
     --start-from crate::high::ecdsa::VerifyingKey::verify
     --start-from crate::high::ecdsa::VerifyingKey::verify_asn1
@@ -3171,6 +3158,7 @@ nist=(
     --start-from crate::high::ecdsa::SigningKey::from_pkcs8_der
     --start-from crate::high::ecdsa::SigningKey::from_sec1_der
     --start-from crate::high::ecdsa::SigningKey::public_key_uncompressed
+    --start-from crate::high::ecdsa::EncodedPoint::copy_from
     --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}'
     --start-from crate::high::ecdsa::SigningKey::sign
     --opaque crate::high::hmac_drbg::Rfc6979
@@ -3182,6 +3170,34 @@ nist=(
     --start-from '{impl crate::high::curve::PublicKey for crate::mid::p256::VerifyingKey}'
     --start-from '{impl crate::high::curve::Scalar for crate::mid::p256::Scalar}'
     --start-from crate::mid::p256::StaticPrivateKey::from_bytes
+    --opaque 'crate::high::curve::_::generate_random_key'
+    --opaque 'crate::mid::p256::_::generate'
+    --opaque 'crate::mid::p256::_::new_random'
+    --start-from '{impl core::convert::AsRef for crate::high::signature::ecdsa::Signature}'
+    --opaque crate::high::sec1::decode
+    --opaque crate::high::sec1::decode_pkcs8
+    --opaque crate::high::sec1::encode
+    --opaque crate::high::sec1::encode_pkcs8
+    --opaque 'crate::high::curve::_::oid'
+    --start-from crate::mid::p256::PrivateKey::diffie_hellman
+    --start-from crate::mid::p256::PrivateKey::public_key_uncompressed
+)
+# The assembly targets also translate the other curves and their protocols.
+nist=(
+    "${ecdsa_p256[@]}"
+    --include crate::mid::p384
+    --include crate::mid::p521
+    --include crate::mid::hash_to_curve::Curve
+    --include crate::mid::hash_to_curve::MAX_L
+    --include crate::mid::hash_to_curve::hash_to_curve
+    --include crate::mid::hash_to_curve::map_to_curve
+    --include crate::mid::hash_to_curve::sqrt_ratio
+    --include crate::mid::hash_to_curve::sum
+    --include crate::mid::hash_to_curve::affine_or_small_order
+    --opaque crate::mid::hash_to_curve::expand_message_xmd
+    --start-from crate::mid::p256::PublicKey::decompress
+    --start-from crate::mid::p384::PublicKey::decompress
+    --start-from crate::mid::p521::PublicKey::decompress
     --start-from '{impl core::clone::Clone for crate::mid::p384::VerifyingKey}'
     --start-from '{impl crate::high::curve::Curve for crate::high::curve::P384}'
     --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p384::StaticPrivateKey}'
@@ -3194,9 +3210,6 @@ nist=(
     --start-from '{impl crate::high::curve::PublicKey for crate::mid::p521::VerifyingKey}'
     --start-from '{impl crate::high::curve::Scalar for crate::mid::p521::Scalar}'
     --start-from crate::mid::p521::StaticPrivateKey::from_bytes
-    --opaque 'crate::high::curve::_::generate_random_key'
-    --opaque 'crate::mid::p256::_::generate'
-    --opaque 'crate::mid::p256::_::new_random'
     --opaque 'crate::mid::p521::_::random'
     --start-from crate::mid::p256::Point::public_mul_sum
     --start-from crate::mid::p384::Point::public_mul_sum
@@ -3208,14 +3221,7 @@ nist=(
     --start-from crate::mid::p384::hash_to_curve::hash_to_scalar
     --start-from crate::mid::p521::hash_to_curve::hash_to_curve
     --start-from crate::mid::p521::hash_to_curve::hash_to_scalar
-    --start-from crate::high::ecdsa::EncodedPoint::copy_from
-    --start-from '{impl core::convert::AsRef for crate::high::signature::ecdsa::Signature}'
-    --opaque crate::high::sec1::decode
-    --opaque crate::high::sec1::decode_pkcs8
-    --opaque crate::high::sec1::encode
-    --opaque crate::high::sec1::encode_pkcs8
     --opaque 'crate::mid::p384::_::generate'
-    --opaque 'crate::high::curve::_::oid'
     --opaque 'crate::mid::p384::_::new_random'
     --opaque 'crate::mid::p521::_::new_random'
     --start-from crate::mid::p521::PrivateKey::from_draw
@@ -3232,8 +3238,6 @@ nist=(
     --start-from crate::mid::p256::Point::mul_base
     --start-from crate::mid::p256::Point::public_mul_base_add
     --start-from crate::mid::p256::Point::to_compressed
-    --start-from crate::mid::p256::PrivateKey::diffie_hellman
-    --start-from crate::mid::p256::PrivateKey::public_key_uncompressed
     --start-from crate::mid::p256::Scalar::mul_add
     --start-from crate::mid::p256::Scalar::neg
     --start-from crate::mid::p256::Scalar::random
@@ -3823,8 +3827,8 @@ translated() {
 # every target. HMAC starts at `HmacKey` and `Hmac`,
 # below its own function-pointer dispatch, as every target's does, and with
 # `Digest::ct_equal`, which `verify` compares tags with.
-# Operations such as the NIST curves use assembly or Rust that this
-# translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
+# P-256's Agree impl lives in Armv7.Nist. The other NIST operations
+# stay opaque here. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
 extract_armv7() {
     translates Armv7 || return 0
@@ -3864,7 +3868,6 @@ extract_armv7() {
         --opaque crate::aead::Expanded \
         --opaque crate::aead::Ops \
         --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
-        --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
         --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
         --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P521}' \
         --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}' \
@@ -3908,6 +3911,8 @@ extract_armv7() {
         --opaque crate::mid::p256 \
         --opaque crate::mid::p384 \
         --opaque crate::mid::p521 \
+        --include crate::mid::p256::Scalar \
+        --include crate::mid::p256::PrivateKey \
         --include crate::mid::p256::SharedSecret \
         --include crate::mid::p384::SharedSecret \
         --include crate::mid::p521::SharedSecret \
@@ -4575,10 +4580,24 @@ translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" "${hpke[@]}" --inc
     --include 'crate::mid::sha1::_::BLOCK_SZ' --include 'crate::mid::sha1::_::OUTPUT_SZ' \
     --include 'crate::mid::sha2::_::BLOCK_SZ' --include 'crate::mid::sha2::_::OUTPUT_SZ'
 translating extract_armv7
-# Translate the 32-bit field and scalar arithmetic down to fiat-crypto's
-# generated routines. Keep their newtypes transparent, including the
-# distinction between Montgomery and ordinary residues.
-translating extract_family armv7 Armv7 Nist \
+# P-256 agreement and ECDSA through the 32-bit field, point and scalar operations.
+# Keep the key type in the shared agreement enum. Follow the order
+# dispatch through the n_256 branch only, down to fiat-crypto's generated
+# routines. Keep their Montgomery and ordinary residue types transparent.
+translating extract_family armv7 Armv7 Nist "${ecdsa_p256[@]}" \
+    --include crate::high::signature \
+    --start-from crate::high::signature::Buffer::new \
+    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
+    --include crate::low::generic::p256_vg \
+    --include crate::low::generic::bignum::bignum_cmp_lt \
+    --include crate::low::generic::bignum::word \
+    --include crate::low::generic::bignum::sub_borrow \
+    --include crate::high::agreement \
+    --opaque crate::high::agreement::Algorithm \
+    --opaque crate::high::agreement::Ops \
+    --opaque 'crate::high::agreement::_::encode_pkcs8' \
+    --opaque 'crate::high::agreement::_::encode_scalar' \
+    --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
     --include crate::low::ct \
     --opaque crate::low::ct::opaque_u32 \
     --opaque crate::low::ct::opaque_u64 \
@@ -4589,16 +4608,10 @@ translating extract_family armv7 Armv7 Nist \
     --include crate::low::generic::limb32::p256 \
     --include crate::low::generic::limb32::p256_mul \
     --include crate::low::generic::limb32::mont::sub_borrow \
-    --start-from crate::low::generic::limb32::mont::sub_borrow \
-    --start-from crate::low::generic::limb32::p256_mul::mul_add \
-    --start-from crate::low::generic::limb32::p256_mul::add \
-    --start-from crate::low::generic::limb32::p256::fe_add \
-    --start-from crate::low::generic::limb32::p256::fe_sub \
-    --start-from crate::low::generic::limb32::p256::fe_opp \
-    --start-from crate::low::generic::limb32::p256::fe_to_mont \
-    --start-from crate::low::generic::limb32::p256::fe_from_mont \
-    --start-from crate::low::generic::limb32::p256::nonzero \
-    --start-from crate::low::generic::limb32::p256::select_words
+    --include crate::low::portable::bignum_eq \
+    --include crate::low::generic::order \
+    --start-from crate::low::generic::order \
+    --start-from crate::low::generic::limb32::p256
 
 # The portable backend, which builds only under the cfg CI's portable jobs
 # build with, here on x86_64: the hashes, down to the SHA-2 block functions in
@@ -4953,15 +4966,15 @@ done
 # x86_64's are over s2n-bignum's: the CPU check that picks the routine is
 # NEON's. SHA-512's context is over `Rind/Armv7/Sha512Entry.lean`'s
 # block-function contract, as the portable backend's is. armv7's compares are
-# its own `CtEqual.lean`, over its generated axioms. armv7 translates no
-# family, so the copies read the target's translation alone.
+# its own `CtEqual.lean`, over its generated axioms. The agreement model
+# calls P-256 through its Nist translation and the rest through Armv7.
 for file in QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s/Rind\.Armv7\.Symmetric\./Rind.Armv7./g
-        s/Rind\.Armv7\.\(Curve25519\|Nist\|Curves\)\.Funs$/Rind.Armv7.Funs/
+        s/Rind\.Armv7\.\(Curve25519\|Curves\)\.Funs$/Rind.Armv7.Funs/
         /^open rind\.armv7\.symmetric/d
-        /^open /s/ rind\.armv7\.\(curve25519\|nist\|curves\)\>//g
+        /^open /s/ rind\.armv7\.\(curve25519\|curves\)\>//g
         s/rind\.armv7\.symmetric/rind.armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done

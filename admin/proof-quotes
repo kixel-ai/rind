@@ -38,7 +38,7 @@ NSYM_QUOTES = (
 )
 FIAT = "Armv7/Nist/Fiat"
 FIAT_OPS = {
-    "p256": ("add", "sub", "opp", "from_montgomery", "to_montgomery", "nonzero", "selectznz"),
+    "p256": ("add", "sub", "opp", "from_montgomery", "to_montgomery", "nonzero", "selectznz", "set_one"),
     "p256_scalar": ("add", "from_montgomery", "to_montgomery"),
 }
 AEAD = [
@@ -195,9 +195,10 @@ def check_fiat():
         source = (Path(importer["OUT"]) / f"{curve}_32.rs").read_text()
         for op in ops:
             name = f"fiat_{curve}_{op}"
-            args = {"add": "z x y", "sub": "z x y", "selectznz": "z flag x y"}.get(op, "z x")
+            args = {"add": "z x y", "sub": "z x y", "selectznz": "z flag x y", "set_one": "z"}.get(op, "z x")
             call = f"low.generic.limb32.fiat_{curve}.{name} {args}"
-            citation = f"`{op}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/WordByWordMontgomery.v"
+            lemma = "one" if op == "set_one" else op
+            citation = f"`{lemma}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/WordByWordMontgomery.v"
             check_axiom(FIAT, name + "_spec", call, [("rust", fiat_contract(source, name))], citation)
 
 
