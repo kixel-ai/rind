@@ -20,13 +20,19 @@
 #   trusts, and a group that lists a file with none;
 # - a quoted axiom `admin/proof-quotes list` names that its file lacks or
 #   declares more than once, or a failing `admin/prove quotes`;
-# - docs/audit/overview.md without a link to the ledger.
+# - docs/audit/overview.md without a link to the ledger;
+# - under proofs/Rind/ and proofs/verified-garbage/, any @[implemented_by],
+#   @[extern], @[csimp], @[init], @[builtin_init], or @[export] (in @[...] or
+#   attribute [...]), initialize, or unsafe or partial declaration that
+#   admin/tcb-allowlist does not pin, a pin nothing matches, and any
+#   debug.skipKernelTC or Lean.trustCompiler. admin/prove audits the compiled
+#   .olean files against the same list, as admin/olean-audit.lean describes.
 #
 # This is a scan of the text, with comments and strings removed. The axioms a
 # theorem rests on, through every definition it uses, are
 # `Rind/<Arch>/Axioms.lean`'s, which Lean checks when `admin/prove` builds.
 
-import collections, os, pathlib, re, shutil, subprocess, sys
+import bisect, collections, os, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "proofs" / "README.md"
@@ -249,6 +255,200 @@ def axiom_names(file, text):
     return names
 
 
+# The constructs that make compiled code run something other than what the
+# kernel checked, or that the kernel never checks: compiler overrides, foreign
+# and initialization hooks, and unsafe or partial declarations. Every one in
+# proofs/Rind/ and proofs/verified-garbage/ must be pinned in TCB_ALLOW, which
+# `admin/olean-audit.lean` also reads to audit the compiled `.olean` files.
+TCB_ALLOW = ROOT / "admin" / "tcb-allowlist"
+TCB_DIRS = ("proofs/Rind/", "proofs/verified-garbage/")
+# Sets `debug.skipKernelTC` on purpose, so `admin/prove` can test kernel replay.
+TCB_EXCLUDED = {"proofs/KernelReplayFixture.lean"}
+# Where every `@[implemented_by]` needs a kernel-checked equality theorem:
+# what compiles into spec-server, rind-asm, vg-cosim, and vg-print.
+TCB_STRICT = re.compile(
+    r"proofs/(Rind/|verified-garbage/(RindIsa|AvxIfma|Cosim|VerifiedGarbage/Spec|VerifiedGarbage/TCB)/)"
+)
+TCB_ATTRS = ("implemented_by", "extern", "csimp", "init", "builtin_init", "export")
+# Never allowed: each makes Lean trust its compiler or skip the kernel.
+TCB_BANNED = re.compile(rf"(?<![{IDENT}])(?:debug\.skipKernelTC|(?:Lean\.)?trustCompiler)(?![{IDENT}])")
+MODIFIER = r"(?:private|protected|public|noncomputable|meta|nonrec|unsafe|partial)"
+DECL_KEYWORD = r"(?:def|theorem|lemma|abbrev|opaque|instance|structure|inductive|class|axiom)"
+NAME = r"([^\s(:\[{]+)"
+# A declaration after its attributes and modifiers.
+NEXT_DECL = re.compile(rf"\s*(?:(?:{MODIFIER}|@\[[^\]]*\])\s+)*{DECL_KEYWORD}\s+{NAME}")
+# A declaration starts its line, but for attributes before it.
+ANY_DECL = re.compile(rf"^[ \t]*(?:@\[[^\]]*\]\s*)*((?:{MODIFIER}\s+)*){DECL_KEYWORD}\s+{NAME}", re.M)
+UNSAFE_TERM = re.compile(rf"(?<![{IDENT}])unsafe(?![{IDENT}])")
+INITIALIZE = re.compile(r"^[ \t]*(?:(?:private|protected|public|meta)\s+)*(builtin_)?initialize\b(?:\s+([^\s:]+)\s*:)?", re.M)
+ATTR_OPEN = re.compile(rf"@\[|(?<![{IDENT}])attribute\s*\[")
+SCOPE = re.compile(r"^[ \t]*(?:noncomputable\s+)?(namespace|section|end)\b[ \t]*([^\s]*)", re.M)
+
+
+def unescape(masked):
+    """Restore escaped identifier text, so «implemented_by» is caught too."""
+    return ESCAPED_NAME.sub(lambda m: bytes.fromhex(m[1]).decode(), masked)
+
+
+def namespaces(text):
+    """The namespace from each `namespace`, `section`, or `end` command on."""
+    stack, out = [], [(0, "")]
+    for m in SCOPE.finditer(text):
+        if m[1] == "namespace":
+            stack.append(m[2])
+        elif m[1] == "section":
+            stack.append(None)
+        elif stack:
+            stack.pop()
+        out.append((m.start(), ".".join(s for s in stack if s)))
+    return out
+
+
+def full_name(scopes, at, name):
+    name = name.removeprefix("@")
+    if name.startswith("_root_."):
+        return name.removeprefix("_root_.")
+    ns = ""
+    for start, current in scopes:
+        if start > at:
+            break
+        ns = current
+    return f"{ns}.{name}" if ns else name
+
+
+def attribute_items(text, start):
+    """The items of the attribute list opening at `start`, and its end."""
+    depth, i = 1, text.index("[", start) + 1
+    begin = i
+    while i < len(text) and depth:
+        depth += {"[": 1, "]": -1}.get(text[i], 0)
+        i += 1
+    items, level, piece = [], 0, []
+    for ch in text[begin : i - 1]:
+        if ch in "([{":
+            level += 1
+        elif ch in ")]}":
+            level -= 1
+        if ch == "," and level == 0:
+            items.append("".join(piece))
+            piece = []
+        else:
+            piece.append(ch)
+    items.append("".join(piece))
+    return [it.split() for it in items if it.split()], i
+
+
+def tcb_findings(file, masked):
+    """Each (kind, declaration) a masked file holds; exits on a banned use."""
+    text = unescape(masked)
+    if banned := TCB_BANNED.search(text):
+        sys.exit(f"error: {file} uses {banned[0]}, which makes Lean trust its compiler or skip the kernel")
+    scopes = namespaces(text)
+    found = []
+    for m in ATTR_OPEN.finditer(text):
+        items, end = attribute_items(text, m.start())
+        for words in items:
+            while words and words[0] in ("scoped", "local"):
+                words = words[1:]
+            if not words or words[0] not in TCB_ATTRS:
+                continue
+            if m[0] == "@[":
+                decl = NEXT_DECL.match(text, end)
+                if not decl:
+                    sys.exit(f"error: cannot read the declaration @[{words[0]}] applies to in {file}")
+                found.append((words[0], full_name(scopes, decl.start(1), decl[1])))
+            else:
+                line_end = text.find("\n", end)
+                names = text[end : len(text) if line_end < 0 else line_end].split()
+                if not names:
+                    sys.exit(f"error: cannot read the names attribute [{words[0]}] applies to in {file}")
+                found += [(words[0], full_name(scopes, end, n)) for n in names]
+    for m in INITIALIZE.finditer(text):
+        found.append(("builtin_init" if m[1] else "init", full_name(scopes, m.start(), m[2] or "initialize")))
+    decls = list(ANY_DECL.finditer(text))
+    for d in decls:
+        for kind in ("unsafe", "partial"):
+            if kind in d[1].split():
+                found.append((kind, full_name(scopes, d.start(2), d[2])))
+    # An `unsafe` term elaborates into an unsafe auxiliary definition of the
+    # declaration around it.
+    starts = [d.start() for d in decls]
+    for m in UNSAFE_TERM.finditer(text):
+        k = bisect.bisect_right(starts, m.start()) - 1
+        if k >= 0 and m.start() < decls[k].start(2):
+            continue  # a modifier, counted above
+        if k < 0:
+            sys.exit(f"error: an unsafe term outside any declaration in {file}")
+        found.append(("unsafe", full_name(scopes, decls[k].start(2), decls[k][2])))
+    return found
+
+
+def tcb_allowlist(path=None):
+    """TCB_ALLOW's entries: (kind, file, declaration, theorem or None)."""
+    path = path or TCB_ALLOW
+    entries = []
+    for n, line in enumerate(path.read_text().splitlines(), 1):
+        words = line.split("#", 1)[0].split()
+        if not words:
+            continue
+        where = f"admin/tcb-allowlist:{n}"
+        if len(words) not in (3, 4) or words[0] not in ("implemented_by", "csimp", "unsafe", "partial"):
+            sys.exit(f"error: {where}: want <implemented_by|csimp|unsafe|partial> <file> <declaration> [<equality theorem>]")
+        kind, file, decl = words[:3]
+        theorem = words[3] if len(words) == 4 else None
+        if not file.startswith(TCB_DIRS):
+            sys.exit(f"error: {where}: {file} is outside {' and '.join(TCB_DIRS)}")
+        if theorem and kind != "implemented_by":
+            sys.exit(f"error: {where}: only an implemented_by entry names an equality theorem")
+        if kind == "implemented_by" and TCB_STRICT.match(file) and not theorem:
+            sys.exit(f"error: {where}: an implemented_by in {file} needs the kernel-checked theorem equating {decl} with its replacement")
+        if kind == "unsafe" and file.startswith("proofs/Rind/"):
+            sys.exit(f"error: {where}: proofs/Rind/ permits no unsafe declaration")
+        entries.append((kind, file, decl, theorem))
+    return entries
+
+
+def tcb_check(files, allow):
+    """Fail on every unpinned construct, and on every pinned one gone."""
+    pinned = collections.Counter((k, f, d) for k, f, d, _ in allow)
+    found = collections.Counter()
+    for file, masked in files:
+        if file.startswith(TCB_DIRS) and file not in TCB_EXCLUDED:
+            found.update((k, file, d) for k, d in tcb_findings(file, masked))
+    if unlisted := found - pinned:
+        sys.exit(
+            "error: compiler overrides or unchecked declarations admin/tcb-allowlist does not pin: "
+            + ", ".join(f"{k} {d} in {f}" for k, f, d in sorted(unlisted))
+            + "; remove them, or pin each (an implemented_by in strict scope with its equality theorem)"
+        )
+    if gone := pinned - found:
+        sys.exit("error: admin/tcb-allowlist pins what no file holds: " + ", ".join(f"{k} {d} in {f}" for k, f, d in sorted(gone)) + "; remove them")
+
+
+def tcb_inventory(allow):
+    """The pinned inventory, as ledger lines."""
+    titles = {
+        "csimp": "`@[csimp]` theorems, each a kernel-checked equation the compiler substitutes",
+        "implemented_by": "`@[implemented_by]` overrides, with the theorem equating each in strict scope",
+        "partial": "`partial` definitions, tactic and CLI helpers the kernel sees as opaque",
+        "unsafe": "`unsafe` definitions and terms, elaboration-only helpers",
+    }
+    lines = [
+        "",
+        "Compiled-code trust: `admin/ledger` rejects any compiler override or unchecked declaration under `proofs/Rind/` and `proofs/verified-garbage/` that `admin/tcb-allowlist` does not pin, and `admin/prove` audits the compiled `.olean` files `lean`, `spec-tests`, and `vg` build against the same list. No `@[extern]`, `@[init]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, or `debug.skipKernelTC` is permitted:",
+        "",
+    ]
+    for kind in ("csimp", "implemented_by", "partial", "unsafe"):
+        by_file = collections.defaultdict(list)
+        for k, f, d, t in allow:
+            if k == kind:
+                by_file[f].append(f"`{d}`" + (f" (`{t}`)" if t else ""))
+        if by_file:
+            lines.append(f"- {titles[kind]}:")
+            lines += [f"  - `{f.removeprefix('proofs/')}`: " + ", ".join(ds) for f, ds in sorted(by_file.items())]
+    return lines
+
+
 def render():
     files = lean_files()
     # Few files hold a word these patterns need, and finding none is far
@@ -259,6 +459,8 @@ def render():
     natives = [f for f, t in files if "native" in t and NATIVE.search(t)]
     if natives:
         sys.exit(f"error: native_decide in {', '.join(natives)}; prove it with decide or bv_decide, which the kernel or an LRAT certificate checks")
+    allow = tcb_allowlist()
+    tcb_check(files, allow)
 
     axioms = collections.Counter(
         (file.removeprefix("proofs/Rind/"), name)
@@ -324,6 +526,7 @@ def render():
     ]
     for d in sorted(by_dir):
         lines.append(f"- `{d}`: " + ", ".join(f"`{m}`" for m in by_dir[d]))
+    lines += tcb_inventory(allow)
     return "\n".join(lines)
 
 

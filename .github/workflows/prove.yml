@@ -48,6 +48,9 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/ledger
+      - admin/olean-audit.lean
+      - admin/olean-audit-fixtures/**
+      - admin/tcb-allowlist
       - admin/prove
       - admin/check-quote.sh
       - admin/translation-cache.sh

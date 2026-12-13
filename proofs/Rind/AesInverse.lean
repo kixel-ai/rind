@@ -47,6 +47,9 @@ def invSbox : BitVec 8 → BitVec 8 := fips197InvSbox
 
 theorem invSbox_eq : invSbox = fips197InvSbox := rfl
 
+/-- `invSbox` is `invSboxFast`, which its `@[implemented_by]` runs; `admin/olean-audit.lean` checks this theorem. -/
+theorem invSbox_eq_invSboxFast : invSbox = invSboxFast := invSbox_eq.trans invSboxFast_eq.symm
+
 attribute [irreducible] invSbox
 
 /-- FIPS 197's `InvMixColumns`, irreducible. `fips197InvMixColumns`
