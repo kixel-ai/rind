@@ -482,10 +482,28 @@ Copy guards run only for selected architectures.
 Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
 and the rest of the proof suite.
 
+## Lean spec fuzzing
+
+The weekly `spec-fuzz` job builds `spec-server` in the pinned Lean shell,
+then runs `admin/spec-fuzz` for twenty minutes. Each fuzz worker keeps one
+server open in binary mode. It reuses the vector driver's comparisons with
+rind and its reference implementations for operations rind exposes only
+through higher-level APIs. The target has its own Cargo workspace, outside
+the usual fuzz target list and replay matrix.
+
+On a host with cargo-fuzz and nightly Rust, build the server with
+`nix develop .#prove --command admin/prove spec-server`, then run:
+
+```shell
+SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
+  cargo +nightly fuzz run --fuzz-dir admin/spec-fuzz lean_oracle -- \
+  -max_len=4096 -max_total_time=120 -timeout=600
+```
+
 ## Scheduled workflows
 
 The heavy suites run weekly on GitHub's hosted runners: `fuzz`, `ctgrind`,
-and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, and the
+and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, `spec-fuzz`, and the
 ESP32-S3 SHA-256 layout and Poly1305 checks on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which

@@ -1,0 +1,56 @@
+name: spec-fuzz
+
+on:
+  schedule:
+    - cron: "23 16 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: spec-fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lean-oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Link spec-server
+        run: nix develop .#prove --command admin/prove spec-server
+
+      - name: Install nightly toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: nightly
+
+      - name: Install cargo fuzz
+        run: cargo install cargo-fuzz --locked
+
+      - name: Fuzz against Lean
+        env:
+          SPEC_FUZZ_SERVER: ${{ github.workspace }}/proofs/.lake/build/bin/spec-server
+        run: |
+          mkdir -p .tmp/spec-corpus
+          # Seed one input per operation in the shared spec-tests dispatcher.
+          python3 - <<'PY'
+          from pathlib import Path
+          for i in range(36):
+              Path(f".tmp/spec-corpus/{i}").write_bytes(bytes([i]))
+          PY
+          cargo fuzz run --fuzz-dir admin/spec-fuzz lean_oracle .tmp/spec-corpus -- \
+            -max_len=4096 -max_total_time=1200 -timeout=600
+
+      - name: Upload reproducer
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lean-oracle-reproducer
+          path: admin/spec-fuzz/artifacts/lean_oracle/

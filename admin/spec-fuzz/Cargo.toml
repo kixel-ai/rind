@@ -1,0 +1,24 @@
+[package]
+name = "spec-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+spec-tests = { path = "../spec-tests" }
+
+[profile.release.package.spec-tests]
+overflow-checks = true
+
+[[bin]]
+name = "lean_oracle"
+path = "fuzz_targets/lean_oracle.rs"
+test = false
+doc = false
+bench = false

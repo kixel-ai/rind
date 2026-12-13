@@ -30,6 +30,7 @@ on:
       - regenerate
       - sanitizers
       - Scorecard
+      - spec-fuzz
       - Site deploy
       - Release
       - timing
