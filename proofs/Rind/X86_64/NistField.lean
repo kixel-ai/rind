@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.Nist
 public import Rind.LimbArray
 public import Rind.X86_64.P256Agree
@@ -8,7 +9,7 @@ public import Rind.P384Group
 public import Rind.P521Group
 import Mathlib.Tactic.LinearCombination
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # NIST field elements as values of `ZMod p`
