@@ -16,7 +16,7 @@ machine's stack operand.
 
 namespace rind.x86_64.sha2asm
 
-open VG asm rind.spec
+open VG rind.x86_64.asm rind.spec
 
 def atWord (sp : Addr) (n j : Nat) := sp + BitVec.ofNat 64 (n / 8 * j)
 

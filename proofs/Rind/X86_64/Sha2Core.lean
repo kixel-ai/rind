@@ -13,7 +13,7 @@ e. The next round uses the other scratch register for b xor c.
 
 namespace rind.x86_64.sha2asm
 
-open VG VG.X86_64 Rind.X86_64.Sha2 asm
+open VG VG.X86_64 Rind.X86_64.Sha2 rind.x86_64.asm
 
 /-- The low word of a register. -/
 def word (n : Nat) (s : S) (d : Reg) := (s.vg.gpr d).setWidth n
@@ -48,6 +48,14 @@ theorem different (g : State) (d e : Reg) (v : BitVec 64) (h : e ≠ d) :
 
 theorem written (g : State) (d : Reg) (v : BitVec 64) : (g.setReg d v).gpr d = v := by simp
 
+section
+variable (g : State)
+theorem syms_reg (d : Reg) (w : BitVec 64) : (g.setReg d w).syms = g.syms := rfl
+theorem syms_flags (a b c d : Option Bool) : (g.setFlags a b c d).syms = g.syms := rfl
+theorem syms_arith {n} (w : BitVec n) (c o : Bool) : (arithFlags g w c o).syms = g.syms := rfl
+theorem syms_mem (mem : Mem) : (setMem g mem).syms = g.syms := rfl
+end
+
 set_option linter.unusedSimpArgs false
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 4096
@@ -78,7 +86,7 @@ macro_rules
         [$xs,*, pending, working, word, written, different, gpr_setFlags, gpr_arithFlags, gpr_setMem,
          mem_setReg, mem_setMem, mem_arithFlags, mem_setFlags, wr_setReg, wr_arithFlags,
          wr_setFlags, wr_setMem, rd_setReg, rd_arithFlags, rd_setFlags, rd_setMem,
-         low_extend, BitVec.setWidth_eq, eq_self_iff_true, and_true, true_and, Nat.reduceAdd, Nat.reduceDiv]
+         syms_reg, syms_flags, syms_arith, syms_mem, low_extend, BitVec.setWidth_eq, eq_self_iff_true, and_true, true_and, Nat.reduceAdd, Nat.reduceDiv]
       try rfl))
 
 theorem core256 (s : S) (i : Fin 16) (t : Nat) (W : List (BitVec 32))
@@ -93,7 +101,8 @@ theorem core256 (s : S) (i : Fin 16) (t : Nat) (W : List (BitVec 32))
       u.vg.mem = s.vg.mem.writeW (slot s 4 i) W[t]! ∧
       u.vg.gpr .rsp = s.vg.gpr .rsp ∧ u.vg.gpr .rsi = s.vg.gpr .rsi ∧
       u.vg.gpr .rbp = s.vg.gpr .rbp + BitVec.ofInt 64 (if (i.val+1) % 4 = 0 then 20 else 4 : Nat) ∧
-      u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr := by
+      u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr ∧
+      u.vg.syms = s.vg.syms ∧ u.lo = s.lo := by
   obtain ⟨he, ha, hx⟩ := h
   have hr := scalar256_round (word 32 s (r i 0)) (word 32 s (r i 1)) (word 32 s (r i 2))
     (word 32 s (r i 3)) (word 32 s (r i 4)) (word 32 s (r i 5)) (word 32 s (r i 6)) (word 32 s (r i 7)) W t ht
@@ -113,7 +122,8 @@ theorem core512 (s : S) (i : Fin 16) (t : Nat) (W : List (BitVec 64))
       u.vg.mem = s.vg.mem.writeW (slot s 8 i) W[t]! ∧
       u.vg.gpr .rsp = s.vg.gpr .rsp ∧ u.vg.gpr .rsi = s.vg.gpr .rsi ∧
       u.vg.gpr .rbp = s.vg.gpr .rbp + BitVec.ofInt 64 (if (i.val+1) % 2 = 0 then 24 else 8 : Nat) ∧
-      u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr := by
+      u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr ∧
+      u.vg.syms = s.vg.syms ∧ u.lo = s.lo := by
   obtain ⟨he, ha, hx⟩ := h
   have hr := scalar512_round (word 64 s (r i 0)) (word 64 s (r i 1)) (word 64 s (r i 2))
     (word 64 s (r i 3)) (word 64 s (r i 4)) (word 64 s (r i 5)) (word 64 s (r i 6)) (word 64 s (r i 7)) W t ht
@@ -143,7 +153,8 @@ theorem coreVector (p : Path) (hp : p = .avx ∨ p = .ssse3) (s : S) (i : Fin 16
       word 32 u .r13 = word 32 u (r (i.val+1) 4) ∧
       word 32 u (tmp (i.val+1)) = word 32 u (r (i.val+1) 1) ^^^ word 32 u (r (i.val+1) 2) ∧
       u.vg.mem = s.vg.mem ∧ u.vg.gpr .rsp = s.vg.gpr .rsp ∧ u.vg.gpr .rsi = s.vg.gpr .rsi ∧
-      u.vg.gpr .rbp = s.vg.gpr .rbp ∧ u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr := by
+      u.vg.gpr .rbp = s.vg.gpr .rbp ∧ u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr ∧
+      u.vg.syms = s.vg.syms ∧ u.lo = s.lo := by
   have hr := vector_round (word 32 s .r14) (word 32 s (r i 1)) (word 32 s (r i 2))
     (word 32 s (r i 3)) (word 32 s (r i 4)) (word 32 s (r i 5)) (word 32 s (r i 6)) (word 32 s (r i 7)) W t ht
   simp only [word, slot] at he hx hw hs
@@ -177,7 +188,8 @@ theorem expand256_run (s : S) (i : Fin 16) (t : Nat) (M : List (BitVec 32))
       ready 32 u i ∧ working 32 u i = entering 32 s i ∧
       word 32 u .r12 = (rind.spec.sha256.schedule M)[t+i.val+16]! ∧
       u.vg.mem = s.vg.mem ∧ u.vg.gpr .rsp = s.vg.gpr .rsp ∧ u.vg.gpr .rsi = s.vg.gpr .rsi ∧
-      u.vg.gpr .rbp = s.vg.gpr .rbp ∧ u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr := by
+      u.vg.gpr .rbp = s.vg.gpr .rbp ∧ u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr ∧
+      u.vg.syms = s.vg.syms ∧ u.lo = s.lo := by
   have h0 := hs 0
   have h1 := hs 1
   have h9 := hs 9
@@ -198,7 +210,8 @@ theorem expand512_run (s : S) (i : Fin 16) (t : Nat) (M : List (BitVec 64))
       ready 64 u i ∧ working 64 u i = entering 64 s i ∧
       word 64 u .r12 = (rind.spec.fips512.schedule M)[t+i.val+16]! ∧
       u.vg.mem = s.vg.mem ∧ u.vg.gpr .rsp = s.vg.gpr .rsp ∧ u.vg.gpr .rsi = s.vg.gpr .rsi ∧
-      u.vg.gpr .rbp = s.vg.gpr .rbp ∧ u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr := by
+      u.vg.gpr .rbp = s.vg.gpr .rbp ∧ u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr ∧
+      u.vg.syms = s.vg.syms ∧ u.lo = s.lo := by
   have h0 := hs 0
   have h1 := hs 1
   have h9 := hs 9
