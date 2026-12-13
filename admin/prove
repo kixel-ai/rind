@@ -2452,6 +2452,8 @@ hold lean
 
 source admin/check-quote.sh
 check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
+check_quote Aarch64/ChaCha20Poly1305Binding items rind/src/low/aarch64/chacha20poly1305.rs 'fn seal_aws_lc(' \
+    'fn open_aws_lc(' '#[repr(C, align(16))]' 'impl Data {'
 admin/assembly-wrapper-bindings
 if [[ ${#modules[@]} -eq 0 ]]; then
     items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \

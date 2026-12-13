@@ -101,14 +101,9 @@ GROUPS = [
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"(Aarch64/Generated/Sha256Hw|X86_64/Generated/(Mul4x|Mulx4x|Sqr8x|Sqrx8x))\.lean",
-        "rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines",
+        r"(Aarch64/Generated/(Sha256Hw|ChaCha20Poly1305Seal|ChaCha20Poly1305Open)|X86_64/Generated/(Mul4x|Mulx4x|Sqr8x|Sqrx8x))\.lean",
+        "rind's Lean proofs of the SHA-256 crypto-extension routine, its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open, and the RSA 4x multiplication and 8x squaring routines",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits",
-    ),
-    (
-        r"Aarch64/ChaCha20Poly1305\.lean",
-        "rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64)",
-        "rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits",
     ),
     (
         r"Aarch64/AesGcm192\.lean",

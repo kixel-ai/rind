@@ -96,14 +96,13 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | rind's own HOL Light proofs of its assembly | `Armv7/AesHw`, `Armv7/AesNeon`, `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
-| rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
+| rind's Lean proofs of the SHA-256 crypto-extension routine, its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open, and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/ChaCha20Poly1305Open`, `Aarch64/Generated/ChaCha20Poly1305Seal`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
 | rind's combined HOL Light theorem for the aarch64 Montgomery product | `Aarch64/RsaMont` | `BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and `admin/apple-bytes` compares Apple's copy. Lean trusts the address bounds on both |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256HwBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `ChaCha20Poly1305Binding`, `FunsExternal`, `PointSelectModel`, `Sha256HwBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
 - `Aarch64/Symmetric`: `TypesExternal`
@@ -3974,9 +3973,11 @@ No length bound is needed: VG's spec and `Rind/Spec.lean`'s both wrap the
 without SVE2 run rind's structured copy of aws-lc's `chacha20_poly1305_armv8`
 at the other lengths, which `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
 `ChaCha20Poly1305Open.lean` prove computes the AEAD, and
-`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time; the axioms
-`seal_aws_lc_spec` and `open_aws_lc_spec` restate the first two about its
-wrappers, and from them `chacha20_poly1305_seal_aws_lc_spec` and
+`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time; `admin/prove lean`
+generates the axioms `chacha20_poly1305_seal_spec_generated` and
+`chacha20_poly1305_open_spec_generated` about its wrappers from the first
+two, through `Rind/Aarch64/ChaCha20Poly1305Binding.lean`, and
+`seal_aws_lc_spec` and `open_aws_lc_spec` are proven from them. From those, `chacha20_poly1305_seal_aws_lc_spec` and
 `chacha20_poly1305_open_aws_lc_spec` prove the one pass there, the open
 comparing the tag in constant time. `seals` and `opens` are `Seals` and
 `Opens` at every length, assuming `RunsChaCha20Poly1305`: the entry guard
@@ -4909,9 +4910,12 @@ Beyond Lean's kernel:
   regions at entry. `admin/prove lean` checks the Rust quotes and the
   calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. Only
-  `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the other RSA routines
-  and AArch64 SHA-256, `admin/apple-bytes` checks the Apple assembly against
+  its ABI register and wrapper argument to the Lean generator. For the
+  aarch64 ChaCha20-Poly1305 seal and open, it also checks the layout of the
+  `Data` block the wrappers build on their stack, and the binding reads the
+  key, nonce and returned tag from it. Only
+  `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the other RSA routines,
+  AArch64 SHA-256 and ChaCha20-Poly1305, `admin/apple-bytes` checks the Apple assembly against
   the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
   on the shared Linux assembly and AAPCS64 convention. The proof run
   compares both generated directories against the committed files owned by

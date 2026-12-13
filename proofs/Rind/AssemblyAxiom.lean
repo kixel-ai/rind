@@ -57,8 +57,12 @@ private meta partial def elems (l : Expr) : MetaM (List Expr) := do
 private meta partial def conjuncts (p : Expr) : MetaM (List Expr) := do
   let p := p.consumeMData
   let .const name _ := p.getAppFn | throwError "expected a pre/postcondition structure, got {p}"
-  let some _ := getStructureInfo? (← getEnv) name
-    | throwError "expected a pre/postcondition structure, got {p}"
+  -- A definition that names a structure, such as a postcondition shared by
+  -- two routines, stands for that structure's conditions.
+  if (getStructureInfo? (← getEnv) name).isNone then
+    if let some unfolded ← unfoldDefinition? p then
+      return ← conjuncts unfolded
+    throwError "expected a pre/postcondition structure, got {p}"
   let .inductInfo info ← getConstInfo name | throwError "expected an inductive structure, got {p}"
   let [ctor] := info.ctors | throwError "expected one constructor for {p}"
   let ctorType ← instantiateForall (← getConstInfo ctor).type p.getAppArgs
@@ -177,9 +181,14 @@ private meta def proposition (source call outputName : Name) (path : String) (bi
           let some output ← args.findM? (fun arg => do
             return (← arg.fvarId!.getDecl).userName == outputName)
             | throwError "missing mutable output {outputName} for {source}"
-          unless ← same (← inferType output) resultType do
-            throwError "mutable output {outputName} has a different type than the result for {source}"
+          let outputType ← inferType output
+          -- A wrapper that also returns a value of its own returns it first,
+          -- paired with the mutable output.
+          let paired ← if ← same outputType resultType then pure false
+            else if resultType.isAppOfArity ``Prod 2 && (← same outputType resultType.appArg!) then pure true
+            else throwError "mutable output {outputName} has a different type than the result for {source}"
           withLocalDeclD `r resultType fun r => do
+            let returned ← if paired then mkAppM ``Prod.snd #[r] else pure r
             let mapping ← withTransparency .default <| whnf
               (mkAppN binding (args ++ #[s, s', r]))
             let #[entry, frame, reads, premises, pub] ← app mapping ``Binding.mk 5
@@ -204,9 +213,9 @@ private meta def proposition (source call outputName : Name) (path : String) (bi
             let post ← translate #[s, s'] reads (← elems frame) post
             let premises ← elems premises
             -- Arrays carry their length in the result type.
-            let post : List Expr ← if resultType.isAppOf ``Aeneas.Std.Slice then do
+            let post : List Expr ← if outputType.isAppOf ``Aeneas.Std.Slice then do
               let length ← mkAppM ``Aeneas.Std.Slice.length #[output]
-              let resultLength ← mkAppM ``Aeneas.Std.Slice.length #[r]
+              let resultLength ← mkAppM ``Aeneas.Std.Slice.length #[returned]
               pure ((← mkEq resultLength length) :: post)
             else
               pure post
