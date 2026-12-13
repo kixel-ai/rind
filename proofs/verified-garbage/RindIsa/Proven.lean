@@ -172,4 +172,9 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)] ++
   rewrites.map fun p => (p.blockPath, p.rewritten)
 
+/-- Statics passed through a register operand to an inline block. Each
+entry gives the table name, Rust path and little-endian words to check. -/
+def inlineStatics : List (String × String × List (BitVec 64)) :=
+  [(Sha256Shaext.kName, "rind::low::x86_64::sha256::K", Sha256Shaext.table)]
+
 end Rind.X86_64

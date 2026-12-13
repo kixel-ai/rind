@@ -3,11 +3,24 @@
 
 module
 public import RindIsa.X86_64
+public import RindIsa.Sha256
 @[expose] public section
 
 namespace Rind.X86_64.Sha256Shaext
 
 open VG VG.X86_64
+
+/-- The name of the table passed in RCX. -/
+def kName : String := "sha256_shaext_k"
+
+/-- The byte-swap mask at offset 256 in the table. -/
+def swapMask : BitVec 128 :=
+  ofDwords 0x00010203 0x04050607 0x08090a0b 0x0c0d0e0f
+
+/-- The constants and shuffle mask as stored in the Rust static. -/
+def table : List (BitVec 64) :=
+  (List.range 32).map (fun i => Rind.Sha256.table[2 * i + 1]! ++ Rind.Sha256.table[2 * i]!) ++
+    [swapMask.extractLsb' 0 64, swapMask.extractLsb' 64 64]
 
 /-- Pack the state into ABEF and CDGH, then test the block count. -/
 def loadState : List Instr :=

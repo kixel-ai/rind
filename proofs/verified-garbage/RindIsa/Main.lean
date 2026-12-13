@@ -91,6 +91,8 @@ def x86_64 : IO UInt32 := do
       | IO.eprintln s!"rind-asm: the block in {path} does not encode without relocations"; return 1
     IO.println s!"block {path}"
     printText bs
+  for (sym, path, words) in Rind.X86_64.inlineStatics do
+    IO.println s!"static {sym} {path} {leHex 8 words}"
   return 0
 
 /-- Original functions for the marked inline blocks, including the RET
