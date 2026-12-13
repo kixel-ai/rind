@@ -2454,7 +2454,7 @@ source admin/check-quote.sh
 check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
 admin/assembly-wrapper-bindings
 if [[ ${#modules[@]} -eq 0 ]]; then
-    items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \
+    items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' 'pub static X448:' \
         'pub static ECDH_P256:' 'pub static ECDH_P384:' 'pub static ECDH_P521:' 'pub struct PrivateKey {' \
         'impl PrivateKey {' 'struct Keyed<' 'struct Ops<' 'impl<K: Agree> Keyed<K> {' >"$out/agreement.rs"
     items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableRef<' 'impl<T> ZeroableRef<T> {' >"$out/zeroise.rs"
@@ -3348,6 +3348,10 @@ curves=(
     --start-from crate::high::agreement::AlgorithmId
     --opaque crate::high::agreement::Algorithm
     --opaque crate::high::agreement::Ops
+    --opaque crate::mid::x448
+    --include crate::mid::x448::SharedSecret
+    --opaque crate::high::agreement::X448Curve
+    --opaque '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}'
     --opaque crate::high::agreement::x25519_from_pkcs8
     --opaque crate::high::agreement::x25519_to_pkcs8
     --opaque 'crate::high::agreement::_::encode_pkcs8'
@@ -3892,6 +3896,10 @@ extract_armv7() {
         --opaque 'crate::high::digest::_::output_len' \
         --opaque crate::high::agreement::Algorithm \
         --opaque crate::high::agreement::Ops \
+        --opaque crate::mid::x448 \
+        --include crate::mid::x448::SharedSecret \
+        --opaque crate::high::agreement::X448Curve \
+        --opaque '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}' \
         --opaque crate::high::agreement::x25519_from_pkcs8 \
         --opaque crate::high::agreement::x25519_to_pkcs8 \
         --opaque crate::high::sec1::decode \
