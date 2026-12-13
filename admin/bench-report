@@ -100,9 +100,8 @@ HOSTS = {
     "fedora": {
         "jobs": 16,
         "reserve": True,
-        "note": "The maintainer's Fedora workstation and the report's only AVX-512 host, so the one whose table "
-        "times rind's AVX-512 AES-GCM, IFMA RSA, and 8-way ML-KEM sampler against every library. Zen 5 keeps its "
-        "clock with 512-bit vectors, so this host cannot show what they cost on the Intel cores that slow down.",
+        "note": "The maintainer's AMD Zen 5 workstation. Compare its AVX-512 AES-GCM, IFMA RSA, "
+        "and 8-way ML-KEM sampler timings with Granite Rapids on `azure-x64`.",
     },
     "mini": {
         "jobs": 8,
@@ -112,6 +111,17 @@ HOSTS = {
         "The Mac runs the "
         "merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is "
         "timed.",
+    },
+    "azure-x64": {
+        "jobs": 16,
+        "reserve": True,
+        "note": "The Intel AVX-512 server host (Granite Rapids), alongside AMD Zen 5 on `fedora`.",
+    },
+    "azure-arm": {
+        "jobs": 16,
+        "reserve": True,
+        "note": "The Linux aarch64 server host (Microsoft Cobalt 200). Unlike the Mac mini, "
+        "this VM does not expose DIT, so `rind::cpu::Dit::hold()` has no effect.",
     },
 }
 
@@ -906,6 +916,10 @@ def cpu_model():
     with open("/proc/cpuinfo") as f:
         for line in f:
             if line.startswith(("model name", "Model")):
+                return line.split(":", 1)[1].strip()
+    with contextlib.suppress(FileNotFoundError, subprocess.CalledProcessError):
+        for line in output(["lscpu"], env={**os.environ, "LC_ALL": "C"}).splitlines():
+            if line.startswith("Model name:"):
                 return line.split(":", 1)[1].strip()
     return platform.processor()
 

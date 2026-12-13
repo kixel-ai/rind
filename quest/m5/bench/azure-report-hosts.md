@@ -23,10 +23,6 @@ Decided 2026-12-12 (maintainer): ✅ wait until `azure-ci` is resized to 64 vCPU
 
 - linux - collects from `azure-ci` and `azure-arm` over Tailscale SSH and renders the report
 
-## Waiting
-
-- kixel-ai/dotfiles: `azure-ci` is resized to 64-vCPU `Standard_D64ds_v7` ([kixel-ai/dotfiles#1019](https://github.com/kixel-ai/dotfiles/pull/1019)) and `azure-arm` (64-vCPU `Standard_D64pds_v7`, Cobalt 200, [kixel-ai/dotfiles `quest/m0/azure-offload/azure-arm-host.md`](https://github.com/kixel-ai/dotfiles/blob/main/quest/m0/azure-offload/azure-arm-host.md)) is provisioned and reachable over Tailscale SSH; check that `gh pr view 1019 -R kixel-ai/dotfiles --json state --jq .state` prints `MERGED`, `ssh azure-ci nproc` prints `64`, and `ssh azure-arm 'uname -m && nproc'` prints `aarch64` and `64`.
-
 ## Related
 
 - [azure-bench-workflow](/quest/m5/bench/azure-bench-workflow.md) - switches `.github/workflows/bench.yml` onto the same two Azure hosts

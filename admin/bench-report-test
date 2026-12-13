@@ -367,7 +367,7 @@ class Render(unittest.TestCase):
         untimed = next(line for line in md.splitlines() if line.startswith("Not timed on `mini`: "))
         self.assertIn("AES-128-GCM seal, 32 B", untimed)
         self.assertIn("full handshake, X25519MLKEM768", untimed)
-        self.assertIn("Not measured yet: `fedora`.", md)
+        self.assertIn("Not measured yet: `fedora`, `azure-x64`, `azure-arm`.", md)
         self.assertNotIn("`fedora` |", md)
         self.assertIn("No weekly results yet.", md)
         self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
@@ -916,6 +916,15 @@ class HostScript(unittest.TestCase):
 
 
 class Platform(unittest.TestCase):
+    def test_linux_cpu_without_model_name(self):
+        with (
+            mock.patch.object(sys, "platform", "linux"),
+            mock.patch("builtins.open", mock.mock_open(read_data="processor : 0\nCPU part : 0xd84\n")),
+            mock.patch.object(br, "output", return_value="Architecture: aarch64\nModel name:   Neoverse-V3"),
+            mock.patch.object(br.platform, "processor", return_value="aarch64"),
+        ):
+            self.assertEqual(br.cpu_model(), "Neoverse-V3")
+
     def test_loads_without_the_unix_only_modules(self):
         with mock.patch.dict(sys.modules, {"fcntl": None, "resource": None}):
             load()
