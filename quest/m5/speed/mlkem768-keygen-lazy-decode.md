@@ -2,7 +2,7 @@
 
 ## Goal
 
-`mlkem768-keygen` closes the remaining gap against `pyca/verified-garbage` on Apple silicon (`kixtop`'s M4, `mini`'s M5 Pro) recorded in `benchmarks/gaps.toml`, and a report refresh confirms x86_64 without AVX-512 (`desktop`, `nixos`) closed. Preserve `mlkem768-decaps`, `mlkem768-combined`, and TLS 1.3 `X25519MLKEM768` handshake performance.
+`mlkem768-keygen` closes the remaining gap against `pyca/verified-garbage` on Apple silicon. The report tracks `mini`'s M5 Pro in `benchmarks/gaps.toml`. Measure the M4 separately on `kixtop`. The December 13 refresh confirmed the gap closed on `desktop` and `nixos`. Preserve `mlkem768-decaps`, `mlkem768-combined`, and TLS 1.3 `X25519MLKEM768` handshake performance.
 
 ## Plan
 

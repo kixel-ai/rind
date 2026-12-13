@@ -86,7 +86,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements | `Aarch64/Generated/MlDsaRoutines`, `Aarch64/Generated/MlKemRoutines`, `Aarch64/Generated/RsaMont`, `Aarch64/Generated/S2nAesGcm`, `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist`, `Aarch64/Generated/S2nSha3` | published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables |
-| s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3`, `X86_64/Generated/S2nSymmetric` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its vocabulary, dropped conjuncts, register checks, and the translations its `aes`, `sha` and `sampler` methods write for the AES modes, SHA-256's and SHA-512's block functions and the rejection samplers |
+| s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3`, `X86_64/Generated/S2nSymmetric` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks |
 | s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa | `X86_64/MulP521` | Trust the HOL execution projection and `Corresponds` for identical initial memory containing the original code including RET. The inline run has the same address events excluding RET, matching registers with RSP adjusted for RET, and matching final memory outside the released frame. Lean uses disjointness from the return slot to preserve the return address at HOL entry. Disjointness from the data and stack frame lets Lean restore the caller's bytes at the code image while preserving the run and its trace. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer |
 | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call and dropping the premises it meets, and its frame check are trusted, and fails on any difference |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP256Ct`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
@@ -141,7 +141,8 @@ depend on [mutable chunk iteration](/UPSTREAM.md#aeneas-cannot-translate-several
 `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
-literal for Lean to elaborate; `ReuseCache` on atomics and `UnsafeCell`, and
+literal for Lean to elaborate; `ReuseCache` on atomics and `UnsafeCell`
+(its invariant `Owns c P` requires `P c.value` whenever `c` is ready), and
 the `Held` hypothesis on `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
 iterator adapters and `FrostSort` on the standard library's sort, and
@@ -1025,7 +1026,7 @@ hints that decode and `‖z‖∞ < γ₁ - β`), which rind refuses before samp
 Each takes as hypotheses that the CPU runs the
 SHA-3 routines (`RunsSha3`) and that `Mcdt::enter`, which sets the
 MXCSR mitigation on x86_64 and does nothing on aarch64, returns. They take a
-key whose expansion cache owns what its build returns (`Owned`), which
+key whose ready cache holds the expansion of its encoded bytes (`Owned`), which
 `MlDsaApi.new_spec` and the key pair constructors give the key they make:
 from `Rind/ReuseCache.lean`'s hand model of `ReuseCache`, `MlDsaVerify.lean`
 proves that `get_or_build` returns nothing or what that build returns
@@ -1060,7 +1061,7 @@ argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
 macro and of the arrays' `ByteArray` impl, which the file quotes and
 `admin/prove` checks are unchanged; each also takes as a hypothesis that
 the entry guard returns. `verify_44`, `verify_65`, and `verify_87` take a
-key whose expansion cache owns its build (`Owned`), which `new_spec` and
+key whose cached expansion matches its encoding (`Owned`), which `new_spec` and
 the key pair constructors conclude. `verify_44_returns`, `verify_65_returns`,
 and `verify_87_returns` state the same with no bounds, as
 `verify_internal_*_returns` do.
@@ -1886,6 +1887,19 @@ none, do not.
   and change no general-purpose register but `r10`, no static, and no memory
   but the slot (`frame_*_iter`).
 
+- `Rind/X86_64/ChaCha20Ssse3Tail.lean` proves the XOR writes and branch
+  and address trace of the final byte loop in the Linux four-way SSSE3
+  ChaCha20 routine. Correctness requires a positive remaining length in
+  `rdx`, the keystream already at `rsp + r10`, and `TailBounds`, which
+  permits each byte access and excludes overwriting input or keystream
+  bytes read in later iterations. Constant time requires both runs to
+  enter with the same input, output and stack pointers (`rsi`, `rdi`,
+  `rsp`), byte index (`r10`), and remaining length (`rdx`). Establishing
+  those premises from the enclosing routine remains open. The loop has no
+  symbol of its own, so `RindIsa/Proven.lean` does not check its 26 bytes
+  against the release object yet; they were compared by hand, and the
+  check comes with registering the whole routine.
+
 ### The AVX-IFMA re-encoding
 
 On CPUs with AVX-IFMA and no AVX-512, rind runs VG's AVX-512 IFMA X25519
@@ -2202,15 +2216,14 @@ with 16 bytes from the system source. Randomness is outside the functional
 spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
 They also assume `Fills`, that the system source returns, and `Held`, that
-the entry guard holds. A verifying key's lock-free cache of four slices of Q,
-and a signing key's of its encoded public key, are
-`Rind/ReuseCache.lean`'s hand model, and the theorems over a key take that
-its caches own what the key's own builds return (`Caches`, in `VKey`, and
-`SigningKeyOf`), which each loader proves of the key it makes and a clone
-keeps (`vk_clone_spec`). x86_64's key check stores the encoding it checked
-through another build, and `Rind/X86_64/P256KeyKeep.lean` proves that
-encoding is the one the key's own build returns, so the store keeps the
-invariant (`key_check_keeps`).
+the entry guard holds. `Rind/ReuseCache.lean` models the lock-free
+caches. A ready verifying key cache holds four slices of Q (`Caches` in
+`VKey`), and a ready signing key cache holds a 65-byte uncompressed encoding
+of the scalar times G (`SigningKeyOf`). Loaders establish these invariants
+and `vk_clone_spec` preserves the verifying key's. On x86_64,
+`Rind/X86_64/P256KeyCheck.lean` proves that storing a checked encoding
+preserves `SigningKeyOf` (`key_check_keeps`). Only the length and the bytes
+in use matter.
 
 P-384 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P384.lean`, which `admin/prove` also
@@ -2289,8 +2302,8 @@ proves every finite point on the curve has order n, so those multiples are
 distinct and finite. The proof works in Mathlib's group of points, where the
 sum is e/s·G + r/s·Q, and each term is added by `public_add_affine`, which
 `Rind/X86_64/P521Msm.lean` proves for any points. The theorems assume
-`Drbg`, `Fills`, and `Held`, and keys whose caches own their builds, as at
-P-256.
+`Drbg`, `Fills`, and `Held`, and correct cached odd multiples and public
+key encodings.
 
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
@@ -2329,8 +2342,8 @@ e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
 rind's HOL Light lemma above proves equal or opposite points leave, and the
-theorems assume `Drbg`, `Fills`, and `Held`, and keys whose caches own their
-builds, as at P-256.
+theorems assume `Drbg`, `Fills`, and `Held`, and correct cached odd
+multiples and public key encodings.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
@@ -5106,12 +5119,7 @@ Beyond Lean's kernel:
   upstream proof file with `prove` admitting each goal prints the statement
   upstream proves. For rind's own proofs, the real proof run checks the
   printed statements. Both rely on the TOML vocabulary, the conjuncts
-  `DROPPED` lists, the Rust binding and the frame check. x86_64's also relies
-  on the hand translations in `admin/hol-axioms`' `aes`, `sha` and `sampler`
-  methods: `cbc_enc`, `cbc_dec`, `aes_hw_encrypt`, `aes_ctr32_block`,
-  `sha256_hash_blocks`, `sha256_shaext_finish_blocks`, `sha512_hash_blocks`
-  and the `REJ_SAMPLE` functions map to their Lean counterparts there, not in
-  the vocabulary.
+  `DROPPED` lists, the Rust binding and the frame check.
 - For the axioms in `Rind/Armv7/Generated/HolLight.lean`, the AArch32
   binding, `DROPPED` and frame rules and the vocabulary of
   `admin/hol-axioms-armv7`, over the statements `admin/prove hol-light armv7`

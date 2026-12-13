@@ -212,8 +212,8 @@ on `Rind.ReuseCache`'s hand model of the expansion cache, and the `Params` impl'
 `Rind.X86_64.MlDsaApi` quotes writes. The random draw `KeyPair::generate`
 expands is a hypothesis, outside the functional spec. Verification rests
 also on SHA-3's axioms and on `Rind.ReuseCache`'s hand model of the key's
-expansion cache, takes a key whose cache owns its build (`Owned`), which
-loading the key establishes, and takes as hypotheses, which no axiom states,
+expansion cache, requires any cached expansion to match the key
+(`Owned`), which loading the key establishes, and takes as hypotheses, which no axiom states,
 that the entry guard and
 `Mcdt::enter`, which sets the MXCSR mitigation, return, and what the
 parameter set's `Params` impl is (`IsSet`, `IsImpl`), a hand model of the

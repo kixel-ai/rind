@@ -46,7 +46,7 @@ open rind.x86_64.symmetric
 
 /-- `aes_hw_ctr32_encrypt_blocks`' theorem, which
 `proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml` proves as
-`AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`: block `i`, read
+`AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT_WORDS`: block `i`, read
 little-endian, becomes itself XORed with `aes_hw_encrypt ks
 (aes_ctr32_block iv i)`, for `iv` the counter block read little-endian. -/
 @[step]
@@ -60,7 +60,7 @@ theorem hw_ctr32_spec (k : low.x86_64.aes.HwKey) (ivec : Std.Array U8 16#usize)
 
 /-- `aes_hw_cbc_encrypt`'s theorem for encryption, which
 `proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml` proves as
-`AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT`: block `i`, read
+`AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT_WORDS`: block `i`, read
 little-endian, becomes `aes_hw_encrypt ks` of itself XORed with the IV for the
 first and the previous output block for the rest. -/
 @[step]
@@ -70,12 +70,21 @@ theorem hw_cbc_encrypt_spec (k : low.x86_64.aes.HwKey) (iv : Std.Array U8 16#usi
     low.x86_64.aes_cbc.hw_encrypt k iv blocks ⦃ r => r.length = blocks.length ∧
       ∀ i < blocks.length, loadBytes r.val[i]!.val = aesHwEncrypt (hwRoundKeys k)
         (loadBytes blocks.val[i]!.val ^^^
-          if i = 0 then loadBytes iv.val else loadBytes r.val[i - 1]!.val) ⦄ :=
-  hw_encrypt_generated k iv blocks hk hn
+          if i = 0 then loadBytes iv.val else loadBytes r.val[i - 1]!.val) ⦄ := by
+    apply WP.spec_mono (hw_encrypt_generated k iv blocks hk hn)
+    rintro r ⟨hlen, h⟩
+    refine ⟨hlen, ?_⟩
+    intro i hi
+    rw [h i hi]
+    cases i with
+    | zero => simp [cbcEnc]
+    | succ i =>
+      simp only [cbcEnc, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
+      rw [h i (Nat.lt_of_succ_lt hi)]
 
 /-- `aes_hw_cbc_encrypt`'s theorem for decryption, which
 `proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml` proves as
-`AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT`: block `i`, read
+`AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT_WORDS`: block `i`, read
 little-endian, becomes `aes_hw_decrypt ks` of itself XORed with the IV for the
 first and the previous input block for the rest. -/
 @[step]

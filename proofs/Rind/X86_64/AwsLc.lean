@@ -29,7 +29,7 @@ the wrapper passing the pointers and block count the spec names, are trusted.
 
 For OpenSSL's AVX2 routine, `sha512_block_data_order_avx2`, which rind runs on
 CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, rind proves the
-routine itself: its HOL Light proof `SHA512_AVX2_SUBROUTINE_CORRECT`, in
+routine itself: its HOL Light proof `SHA512_AVX2_SUBROUTINE_CORRECT_WORDS`, in
 `proofs/hol-light/x86_64/sha512_block_data_order_avx2.ml` at rind's commit,
 that rind's naked function, as rind's build emits it, computes s2n-bignum's
 `sha512_hash_blocks`, from awslabs/s2n-bignum#420 at 7ef7ba7c, gives the generated
@@ -162,7 +162,7 @@ axiom compress_avx_spec (t : low.x86_64.cpu.HaveAvx) (state : Std.Array U64 8#us
     (blocks : Slice U8) (hm : blocks.length % 128 = 0) (hn : blocks.length ≠ 0) :
     low.x86_64.sha512.compress_avx t state blocks ⦃ r => r.val = compress state.val blocks.val ⦄
 
-/-- `SHA512_AVX2_SUBROUTINE_CORRECT`: for `n` blocks, at least one, whose `i`th
+/-- `SHA512_AVX2_SUBROUTINE_CORRECT_WORDS`: for `n` blocks, at least one, whose `i`th
 block's `j`th word, read big-endian, is the `j`th word of `m i`, the state's
 eight words, read little-endian, become `sha512_hash_blocks m state n`. -/
 @[step]

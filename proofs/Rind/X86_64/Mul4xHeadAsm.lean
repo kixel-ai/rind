@@ -64,16 +64,18 @@ theorem setWidth_ofNat32 (k : Nat) (h : k < 2 ^ 32) :
 theorem signExtend_m1024 : (-1024 : BitVec 32).signExtend 64 = BitVec.ofNat 64 18446744073709550592 := by decide
 theorem signExtend_m4096 : (-4096 : BitVec 32).signExtend 64 = BitVec.ofNat 64 18446744073709547520 := by decide
 
-/-- The scratch space: `8k + 32` bytes below the pushes, aligned down to 1024. -/
-def tpOf (sp0 : Addr) (k : Nat) : Addr :=
-  (sp0 - BitVec.ofNat 64 48 + (0 - BitVec.ofNat 64 k) * 8#64 + BitVec.ofNat 64 18446744073709551584) &&&
+/-- The scratch space: `8k + scratchBytes` below the pushes, aligned down to 1024. -/
+def scratchOf (sp0 : Addr) (k scratchBytes : Nat) : Addr :=
+  (sp0 - BitVec.ofNat 64 48 + (0 - BitVec.ofNat 64 k) * 8#64 + BitVec.ofNat 64 ((-(scratchBytes : Int)) % 2 ^ 64).toNat) &&&
     BitVec.ofNat 64 18446744073709550592
+
+abbrev tpOf (sp0 : Addr) (k : Nat) : Addr := scratchOf sp0 k 32
 
 /-- How far below the pushes `lea rsp` first moves, in whole pages. -/
 def pagesOf (sp0 tp : Addr) : Addr := (sp0 - BitVec.ofNat 64 48 - tp) &&& BitVec.ofNat 64 18446744073709547520
 
 /-- The prologue's first fifteen instructions, which push and compute `tp` and the pages above it. -/
-def prologueA : List Ins :=
+def prologueA (scratchBytes : Nat) : List Ins :=
   [.vg (.mov32 .r9 (.reg .r9)),
    .vg (.mov .rax (.reg .rsp)),
    .push .rbx,
@@ -84,7 +86,7 @@ def prologueA : List Ins :=
    .push .r15,
    .neg .r9,
    .vg (.mov .r11 (.reg .rsp)),
-   .lea .r10 (mx .rsp .r9 8 (-32)),
+   .lea .r10 (mx .rsp .r9 8 (- (scratchBytes : Int))),
    .neg .r9,
    .vg (.alu .and .r10 (.imm (-1024))),
    .vg (.alu .sub .r11 (.reg .r10)),
@@ -96,7 +98,7 @@ def prologueB : List Ins :=
    .vg (.mov .r11 (.mem (m .rsp 0))),
    .vg (.alu .cmp .rsp (.reg .r10))]
 
-theorem prologue_split : prologue = prologueA ++ prologueB := rfl
+theorem prologue_split (scratchBytes : Nat) : montPrologue scratchBytes = prologueA scratchBytes ++ prologueB := rfl
 
 def prologueATrace (sp0 : Addr) : List Leak :=
   [.addr (sp0 - BitVec.ofNat 64 8), .addr (sp0 - BitVec.ofNat 64 16), .addr (sp0 - BitVec.ofNat 64 24),
@@ -131,13 +133,13 @@ macro_rules
       List.map_nil, List.map_cons, List.append_nil, List.nil_append, List.cons_append])
 
 set_option maxHeartbeats 4000000 in
-theorem prologueA_ok (s : S) (k : Nat) (sp0 : Addr) (rest : List Region)
+theorem prologueA_ok (s : S) (k scratchBytes : Nat) (sp0 : Addr) (rest : List Region)
     (hk : k < 2 ^ 32) (hlo : s.lo.toNat + 48 ≤ sp0.toNat) (hsp : sp0.toNat + 8 ≤ 2 ^ 64)
     (hrsp : s.vg.gpr .rsp = sp0) (hr9 : s.vg.gpr .r9 = BitVec.ofNat 64 k)
     (hwr : s.vg.wr = ⟨sp0, 8⟩ :: rest) :
-    ∃ s', execBlock I prologueA s = some (s', prologueATrace sp0) ∧
+    ∃ s', execBlock I (prologueA scratchBytes) s = some (s', prologueATrace sp0) ∧
       s'.vg.gpr .rsp = sp0 - BitVec.ofNat 64 48 ∧ s'.vg.gpr .rax = sp0 ∧ s'.vg.gpr .r9 = BitVec.ofNat 64 k ∧
-      s'.vg.gpr .r10 = tpOf sp0 k ∧ s'.vg.gpr .r11 = pagesOf sp0 (tpOf sp0 k) ∧
+      s'.vg.gpr .r10 = scratchOf sp0 k scratchBytes ∧ s'.vg.gpr .r11 = pagesOf sp0 (scratchOf sp0 k scratchBytes) ∧
       s'.vg.wr = ⟨sp0 - BitVec.ofNat 64 48, 56⟩ :: rest ∧
       s'.vg.mem = (((((s.vg.mem.writeW (sp0 - BitVec.ofNat 64 8) (s.vg.gpr .rbx)).writeW (sp0 - BitVec.ofNat 64 16)
         (s.vg.gpr .rbp)).writeW (sp0 - BitVec.ofNat 64 24) (s.vg.gpr .r12)).writeW (sp0 - BitVec.ofNat 64 32)

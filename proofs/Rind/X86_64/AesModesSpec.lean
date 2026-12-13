@@ -21,6 +21,15 @@ def aesHwEncrypt (ks : List Quad32) (b : Quad32) : Quad32 :=
 def aesHwDecrypt (ks : List Quad32) (b : Quad32) : Quad32 :=
   invShiftRows (invSubBytes (ks.tail.dropLast.foldl eqInvRound (b ^^^ ks.head!))) ^^^ ks.getLast!
 
+/-- HOL Light's `cbc_enc`, starting with the IV before block zero. -/
+def cbcEnc (ks : List Quad32) (iv : Quad32) (input : Nat → Quad32) : Nat → Quad32
+  | 0 => aesHwEncrypt ks (input 0 ^^^ iv)
+  | i + 1 => aesHwEncrypt ks (input (i + 1) ^^^ cbcEnc ks iv input i)
+
+/-- HOL Light's `cbc_dec`, chaining the previous ciphertext. -/
+def cbcDec (ks : List Quad32) (iv : Quad32) (input : Nat → Quad32) (i : Nat) : Quad32 :=
+  aesHwDecrypt ks (input i) ^^^ (if i = 0 then iv else input (i - 1))
+
 /-- HOL Light's `word_bytereverse` on a 32-bit word. -/
 def bswap32 (w : BitVec 32) : BitVec 32 :=
   w.extractLsb' 0 8 ++ w.extractLsb' 8 8 ++ w.extractLsb' 16 8 ++ w.extractLsb' 24 8
