@@ -1,6 +1,7 @@
 module
 public import Aeneas
 public import Rind.X86_64.Symmetric.Types
+public import Rind.X86_64.Funs
 public import Rind.X86_64.Simd
 public import Rind.X86_64.VaesKeyModel
 public import Rind.GhashSpec
@@ -132,6 +133,18 @@ macro_rules! reduce {
         // SAFETY: only a `HaveAesHardware` token builds a `Clmul`, which
         // proves PCLMULQDQ and SSSE3.
         self.current = unsafe { clmul.add(bytes, self.current) };
+    }
+
+    fn add_by(&mut self, bytes: &[u8], ghash: impl Fn(&mut [u8; 16], &[[u8; 16]])) {
+        let mut xi = self.xi();
+        let (blocks, tail) = bytes.as_chunks::<16>();
+        ghash(&mut xi, blocks);
+        if !tail.is_empty() {
+            let mut last = [0u8; 16];
+            last[..tail.len()].copy_from_slice(tail);
+            ghash(&mut xi, &[last]);
+        }
+        self.set_xi(&xi);
     }
 
     pub(crate) fn tag(self, mask: &[u8; 16]) -> [u8; 16] {
@@ -961,8 +974,8 @@ The model departs from the Rust in these ways, and adds no axiom:
 - `Clmul::power` is the power and its halves XORed, `swap h ^^^ h`, which is
   what `xor_halves`'s `_mm_shuffle_epi32(h, 0b01_00_11_10)` and
   `_mm_xor_si128` compute. `_mul8`'s loop over its eight inputs is unrolled.
-- The SSSE3 and integer tables' `add_by`, which no theorem here is about, stays
-  opaque.
+- `add_by` calls the table on whole blocks, then on a zero-padded last
+  block only when needed. The SSSE3 table's assembly stays opaque.
 - In `VaesKernel::cipher`, the four `asm_call!`s are one opaque `update`, which
   takes and returns the counter and accumulator as memory-order values and
   `State` as a tuple; `add_to_counter`'s SSE body is `addToCounter` (reverse
@@ -1273,8 +1286,25 @@ def low.x86_64.ghash.GhashTableAvx512.add (self : low.x86_64.ghash.GhashTableAvx
   let clmul ← low.x86_64.aes_gcm_vaes.VaesKernel.low_powers self.vaes
   low.x86_64.ghash.Clmul.add clmul (chunksRest 256 bytes) current
 
-/-- `Ghash::add_by` for the SSSE3 and integer tables. -/
-opaque low.x86_64.ghash.Ghash.add_by : low.x86_64.ghash.Ghash → List U8 → Result low.x86_64.ghash.Ghash
+/-- A table's whole-block GHASH callback, with the state in GCM byte order. -/
+abbrev BlockHash := Std.Array U8 16#usize → Slice (Std.Array U8 16#usize) → Result (Std.Array U8 16#usize)
+
+opaque low.x86_64.ghash_ssse3_x86_64.Ssse3Table.ghash :
+  low.x86_64.ghash_ssse3_x86_64.Ssse3Table → BlockHash
+
+/-- `Ghash::add_by`, including `xi` and `set_xi`'s byte reversals. -/
+def low.x86_64.ghash.Ghash.add_by (self : low.x86_64.ghash.Ghash) (bytes : List U8)
+    (ghash : BlockHash) : Result low.x86_64.ghash.Ghash := do
+  if h : bytes.length ≤ Usize.max then
+    let x ← low.x86_64.ghash.byte_reverse self.current
+    let (blocks, tail) ← core.slice.Slice.as_chunks 16#usize (Slice.from bytes h)
+    let xi ← ghash (storeBytes x) blocks
+    let xi ← if tail.val = [] then ok xi else do
+      let last := storeBytes (low.x86_64.ghash.loadPadded tail.val)
+      ghash xi (Slice.from [last] (by simp; scalar_tac))
+    let current ← low.x86_64.ghash.byte_reverse (loadBytes xi.val)
+    ok { self with current }
+  else fail .panic
 
 /-- `Ghash::add`, of the bytes as a list. -/
 def low.x86_64.ghash.Ghash.addBytes (self : low.x86_64.ghash.Ghash) (bytes : List U8) :
@@ -1290,7 +1320,8 @@ def low.x86_64.ghash.Ghash.addBytes (self : low.x86_64.ghash.Ghash) (bytes : Lis
     let clmul ← low.x86_64.aes_gcm_vaes.VaesKernel.low_powers vaes
     let current ← low.x86_64.ghash.Clmul.add clmul bytes self.current
     ok { self with current }
-  | .Ssse3 _ | .Nohw _ => low.x86_64.ghash.Ghash.add_by self bytes
+  | .Ssse3 table => self.add_by bytes table.ghash
+  | .Nohw table => self.add_by bytes table.ghash
 
 /-- `Ghash::add`. -/
 def low.x86_64.ghash.Ghash.add (self : low.x86_64.ghash.Ghash) (bytes : Slice U8) :

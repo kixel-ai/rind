@@ -878,4 +878,52 @@ theorem hw_decrypt_block_spec (hk : low.aarch64.aes.HwDecKey) (alg : Algorithm) 
     simp only [low.aarch64.aes.AesDecKey.decrypt_block, hw_decrypt_block_eq (N := 15#usize) .AES_256 rfl, hrk,
       aesDecrypt]
 
+/-! ## The keys -/
+
+/-- `k` holds FIPS 197's round keys, on the crypto extension's AES
+instructions, for the AES key bytes `key`, which `alg` sizes. -/
+def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey) : Prop :=
+  key.length = 4 * nk alg ∧ ∃ hk, k = .Hw hk ∧ HwKeyIs alg (seqNat8ToSeqNat32LE key) hk
+
+/-- `k` holds `KeyExpansionEIC`'s round keys, in reverse, on the crypto
+extension's AES instructions, for the AES key bytes `key`, which `alg` sizes. -/
+def AesDecIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey) : Prop :=
+  key.length = 4 * nk alg ∧ ∃ hk, k = .Hw hk ∧ HwDecKeyIs alg (seqNat8ToSeqNat32LE key) hk
+
+/-- `mid::aes::expand_key` expands an AES key of the algorithm's length on the
+crypto extension. -/
+theorem expand_key_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
+    mid.aes.expand_key key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
+  have hl : (bvs key.val).length = 4 * nk alg := by simpa using hk
+  cases alg
+  · exact WP.spec_mono (expand_key128_spec h key (by simpa [nk] using hk))
+      fun k ⟨k128, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
+  · exact WP.spec_mono (expand_key192_spec h key (by simpa [nk] using hk))
+      fun k ⟨k192, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
+  · exact WP.spec_mono (expand_key256_spec h key (by simpa [nk] using hk))
+      fun k ⟨k256, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
+
+/-- `AesDecKey::new` expands an AES key of the algorithm's length on the
+crypto extension. -/
+theorem dec_key_new_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
+    (hk : key.length = 4 * nk alg) :
+    low.aarch64.aes.AesDecKey.new key ⦃ k => AesDecIs alg (bvs key.val) k ⦄ := by
+  have hl : (bvs key.val).length = 4 * nk alg := by simpa using hk
+  exact WP.spec_mono (dec_key_new_spec h alg key hk) fun k ⟨hwk, hk1, hk2⟩ => ⟨hl, hwk, hk1, hk2⟩
+
+theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k)
+    (b : Std.Array U8 16#usize) :
+    low.aarch64.aes.AesKey.encrypt_block k b =
+      ok (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val)))) := by
+  obtain ⟨-, hwk, rfl, hwk_is⟩ := hk
+  exact hw_encrypt_block hwk alg _ hwk_is b
+
+/-- Decryption under a key returned by this backend agrees with FIPS 197. -/
+theorem aes_decrypt (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey)
+    (hk : AesDecIs alg key k) (b : Std.Array U8 16#usize) :
+    low.aarch64.aes.AesDecKey.decrypt_block k b =
+      ok (storeBytes (aesDecrypt alg (seqNat8ToSeqNat32LE key) (loadBytes b.val))) := by
+  obtain ⟨-, hwk, rfl, hwk_is⟩ := hk
+  exact hw_decrypt_block_spec hwk alg _ hwk_is b
+
 end rind.aarch64

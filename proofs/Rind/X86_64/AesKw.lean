@@ -40,11 +40,6 @@ theorem block_spec (a : U64) (ri : Std.Array U8 8#usize) :
   rw [s3_post2, s5_post, s4_post, s2_post, s_post2, e0, s1_post, Std.Array.val_to_slice, e1, Std.Array.val_to_slice, e2]
   simp [bvs, L, bvs_to_le a]
 
-/-- An AES-NI decryption key holding `KeyExpansionEIC`'s round keys for the key
-bytes `key`. -/
-def AesDecIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesDecKey) : Prop :=
-  ∃ hk, k = .Hw hk ∧ HwDecKeyIs alg (seqNat8ToSeqNat32LE key) hk
-
 theorem enc_bytes {alg : Algorithm} {key : List (BitVec 8)} {k : mid.aes.Aes} (hk : AesIs alg key k)
     (b : Std.Array U8 16#usize) :
     low.x86_64.aes.AesKey.encrypt_block k b ⦃ out => bvs out.val = aesBlock alg key (bvs b.val) ⦄ := by
@@ -53,8 +48,7 @@ theorem enc_bytes {alg : Algorithm} {key : List (BitVec 8)} {k : mid.aes.Aes} (h
 theorem dec_bytes {alg : Algorithm} {key : List (BitVec 8)} {k : low.x86_64.aes.AesDecKey}
     (hk : AesDecIs alg key k) (b : Std.Array U8 16#usize) :
     low.x86_64.aes.AesDecKey.decrypt_block k b ⦃ out => bvs out.val = aesBlockDecrypt alg key (bvs b.val) ⦄ := by
-  obtain ⟨hwk, rfl, hwk_is⟩ := hk
-  rw [hw_decrypt_block_spec hwk alg _ hwk_is b, WP.spec_ok, store_bytes]; rfl
+  rw [aes_decrypt alg key k hk b, WP.spec_ok, store_bytes]; rfl
 
 /-- `expand_copy` passes `AesKey::new` its key unchanged. -/
 theorem expand_copy_eq (n : Usize) (key : Slice U8) (hn : n.val ≤ 32) (hk : key.length = n.val) :
@@ -81,14 +75,7 @@ theorem expand_key_eq (key : Slice U8) (hk : key.length = 16 ∨ key.length = 24
 theorem aes_key_new_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
     low.x86_64.aes.AesKey.new key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
   rw [← expand_key_eq key (by cases alg <;> simp only [nk] at hk <;> omega)]
-  have hl : (bvs key.val).length = 4 * nk alg := by simp [bvs, hk]
-  cases alg
-  · exact WP.spec_mono (expand_key128_spec h key (by simpa [nk] using hk))
-      fun k ⟨k128, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
-  · exact WP.spec_mono (expand_key192_spec h key (by simpa [nk] using hk))
-      fun k ⟨k192, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
-  · exact WP.spec_mono (expand_key256_spec h key (by simpa [nk] using hk))
-      fun k ⟨k256, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
+  exact expand_key_mode_spec h alg key hk
 
 /-- The KEK holds the key bytes `kek`, which `alg` sizes. -/
 def KekIs (alg : Algorithm) (kek : List (BitVec 8)) (self : mid.aes_kw.AesKek) : Prop :=
@@ -544,8 +531,8 @@ theorem kek_unwrap_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_held = o
   step as ⟨key1, hkey1⟩
   subst key1
   step with kek_key_spec hk as ⟨s, hsl, hsb⟩
-  step with dec_key_new_spec h alg s hsl as ⟨adk, hwk, hadk1, hadk2⟩
-  have hdk : AesDecIs alg kek adk := ⟨hwk, hadk1, by rw [← hsb]; exact hadk2⟩
+  step with dec_key_new_mode_spec h alg s hsl as ⟨adk, hdk⟩
+  rw [hsb] at hdk
   simp only [core.mem.manually_drop.ManuallyDrop.new, core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref,
     bind_ok]
   step as ⟨r, hr⟩
@@ -935,8 +922,8 @@ theorem kek_unwrap_padded_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_h
     rw [hi4, Slice.len_val, Slice.len_val, hw]
   simp only [hne, Bool.false_eq_true, ite_false, hw, not_true_eq_false]
   step with kek_key_spec hk as ⟨s, hsl, hsb⟩
-  step with dec_key_new_spec h alg s hsl as ⟨adk, hwk, hadk1, hadk2⟩
-  have hdk : AesDecIs alg kek adk := ⟨hwk, hadk1, by rw [← hsb]; exact hadk2⟩
+  step with dec_key_new_mode_spec h alg s hsl as ⟨adk, hdk⟩
+  rw [hsb] at hdk
   simp only [core.mem.manually_drop.ManuallyDrop.new,
     core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref, bind_ok]
   have hwl : (bvs wrapped.val).length = wrapped.length := by simp [bvs, Slice.length]

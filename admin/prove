@@ -2528,10 +2528,13 @@ vg_aes_gcm_items() {
         '    pub(crate) fn open('
 }
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
+check_quote X86_64/AesNohwModel items rind/src/low/generic/aes_nohw.rs \
+    '    const fn splat(' '    pub(super) fn compact_block(input: &[u8; 16]) -> [Word; 1]' \
+    '    pub(super) fn uncompact_block(out: &mut [u8; 16], input: &[Word; 1])'
 aes_gcm_items() {
     items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' '    fn power(self' \
         '    fn add(self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    fn add_tail(' \
-        '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
+        '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn add_by(' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
         'fn byte_reverse(' 'fn load_be(' 'const BYTESWAP:'
     items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys(&self)'
     items rind/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
@@ -4249,6 +4252,10 @@ translating extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::maj
 
 translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
+    --include crate::low::x86_64::ghash_nohw \
+    --start-from crate::low::x86_64::ghash_nohw::NohwTable::new \
+    --start-from crate::low::x86_64::ghash_nohw::NohwTable::ghash \
+    --start-from '{impl core::clone::Clone for crate::low::x86_64::ghash_nohw::NohwTable}' \
     --start-from crate::low::x86_64::bignum_modadd::bignum_modadd \
     --start-from crate::low::x86_64::bignum_demont::bignum_demont \
     --start-from crate::low::x86_64::bignum_modinv::bignum_modinv \
@@ -4421,6 +4428,12 @@ translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}" \
     --opaque 'crate::low::x86_64::chacha20::_::apply_avx512vl' \
     --opaque crate::low::x86_64::chacha20::cipher_ssse3_4x \
     --include crate::low::x86_64::aes \
+    --include crate::low::x86_64::aes_nohw \
+    --opaque crate::low::x86_64::aes_nohw::word::splat \
+    --opaque crate::low::x86_64::aes_nohw::word::compact_block \
+    --opaque crate::low::x86_64::aes_nohw::word::uncompact_block \
+    --opaque crate::low::x86_64::aes_nohw::Schedule::cbc_encrypt \
+    --opaque crate::low::x86_64::aes_nohw::Schedule::cbc_decrypt \
     --start-from crate::low::x86_64::aes::AesDecKey::new \
     --start-from crate::low::x86_64::aes::AesDecKey::decrypt_block \
     --include crate::low::x86_64::aes_ctr \

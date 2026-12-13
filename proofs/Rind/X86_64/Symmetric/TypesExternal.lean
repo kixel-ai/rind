@@ -43,9 +43,7 @@ opaque low.x86_64.cpu.HaveVaesForAesCbc : Type
 /-- The AES keys and GHASH tables of the tiers no proof covers. -/
 opaque low.x86_64.vpaes_x86_64.VpaesKey : Type
 opaque low.x86_64.vpaes_x86_64.VpaesDecKey : Type
-opaque low.x86_64.aes_nohw.NohwKey : Type
 opaque low.x86_64.ghash_ssse3_x86_64.Ssse3Table : Type
-opaque low.x86_64.ghash_nohw.NohwTable : Type
 
 inductive low.x86_64.aes_gcm_vaes.Width where
   | Avx2 (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)

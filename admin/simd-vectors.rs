@@ -357,7 +357,12 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
             ),
             q256(unsafe { _mm256_set1_epi64x(x) }),
         );
-        let e = [w[0] as i64, (w[0] >> 64) as i64, w[1] as i64, (w[1] >> 64) as i64];
+        let e = [
+            w[0] as i64,
+            (w[0] >> 64) as i64,
+            w[1] as i64,
+            (w[1] >> 64) as i64,
+        ];
         guard(
             format!(
                 "core.core_arch.x86.avx._mm256_set_epi64x ⟨{}#64⟩ ⟨{}#64⟩ ⟨{}#64⟩ ⟨{}#64⟩",
@@ -501,10 +506,13 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         );
     }
 
-    let unary: [(&str, [Unary; 256]); 7] = [
+    let unary: [(&str, [Unary; 256]); 10] = [
         ("_mm_srai_epi32", imm8!(srai)),
         ("_mm_shuffle_epi32", imm8!(shuffle)),
         ("_mm_slli_si128", imm8!(slli)),
+        ("_mm_srli_si128", imm8!(_mm_srli_si128)),
+        ("_mm_slli_epi32", imm8!(_mm_slli_epi32)),
+        ("_mm_srli_epi32", imm8!(_mm_srli_epi32)),
         ("_mm_shufflelo_epi16", imm8!(shufflelo)),
         ("_mm_shufflehi_epi16", imm8!(shufflehi)),
         ("_mm_slli_epi16", imm8!(slli16)),
@@ -560,6 +568,15 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
                 hi as u64, lo as u64
             ),
             q(r),
+        );
+        let [e0, e1, e2, e3] = [0, 32, 64, 96].map(|shift| (a >> shift) as i32);
+        guard(
+            format!(
+                "{SSE2}._mm_set_epi32 ⟨{}#32⟩ ⟨{}#32⟩ ⟨{}#32⟩ ⟨{}#32⟩",
+                e3 as u32, e2 as u32, e1 as u32, e0 as u32
+            ),
+            // SAFETY: SSE2 is part of the x86_64 baseline.
+            q(unsafe { _mm_set_epi32(e3, e2, e1, e0) }),
         );
         let w = a as i32;
         guard(

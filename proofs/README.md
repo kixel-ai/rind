@@ -3454,7 +3454,7 @@ Each `AesKey.lean` also proves the decryption key `AesDecKey`, which AES-KW
 unwraps with, against FIPS 197's equivalent inverse cipher, which
 `Rind/AesInverse.lean` transliterates since Vale's spec only encrypts:
 
-- `dec_key_new_spec`: a key of the algorithm's length holds `KeyExpansionEIC`'s
+- `dec_key_new_mode_spec`: a key of the algorithm's length holds `KeyExpansionEIC`'s
   round keys, reversed, which `invert_round_keys` computes from the cipher's;
 - `hw_decrypt_block_spec`: the block becomes `EqInvCipher` of it under them.
 

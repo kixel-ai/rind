@@ -68,6 +68,41 @@ theorem leBytesToQuad32_leQuad32ToBytes (q : Quad32) : leBytesToQuad32 (leQuad32
   rw [getLsbD_leBytesToQuad32 _ hk, leQuad32ToBytes_getElem! _ (by omega), getLsbD_byte _ _ (by omega)]
   congr 1; omega
 
+theorem leQuad32ToBytes_leBytesToQuad32' (M : List (BitVec 8)) (h : M.length = 16) :
+    leQuad32ToBytes (leBytesToQuad32 M) = M := by
+  apply List.ext_getElem (by simp [leQuad32ToBytes, h])
+  intro i h1 h2
+  have hi : i < 16 := by simpa [leQuad32ToBytes] using h1
+  simp only [leQuad32ToBytes, List.getElem_map, List.getElem_range]
+  have := byte_leBytesToQuad32 M hi
+  rw [byte] at this
+  rw [this, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem h2, Option.getD_some]
+
+/-- `u128::from_be_bytes` of a block is the block as GHASH reads it. -/
+theorem fromBE_blockBE (a : Std.Array U8 16#usize) :
+    (BitVec.fromBEBytes (a.val.map U8.bv)).cast (by simp) = blockBE a.val := by
+  rw [blockBE, loadBytes, reverseBytesQuad32, leQuad32ToBytes_leBytesToQuad32' _ (by simp), leBytesToQuad32]
+  apply BitVec.eq_of_toNat_eq
+  have hb := (BitVec.fromLEBytes ((a.val.map (·.bv)).reverse)).isLt
+  simp only [List.length_reverse, List.length_map, Std.Array.property] at hb
+  simp only [BitVec.fromBEBytes, BitVec.toNat_setWidth, BitVec.toNat_cast]
+  rw [Nat.mod_eq_of_lt (by simpa using hb)]
+
+theorem from_be_blockBE (a : Std.Array U8 16#usize) : (core.num.U128.from_be_bytes a).bv = blockBE a.val :=
+  fromBE_blockBE a
+
+/-- A `u128`'s big-endian bytes are the block GHASH reads as it. -/
+theorem blockBE_to_be (u : Std.U128) : blockBE (core.num.U128.to_be_bytes u).val = u.bv := by
+  have hb : (core.num.U128.to_be_bytes u).val.map (·.bv) = u.bv.toBEBytes := by
+    simp only [core.num.U128.to_be_bytes, Std.Array.from_val, List.map_map]
+    exact List.map_id _
+  have hl : u.bv.toLEBytes.length = 16 := by simp
+  rw [blockBE, loadBytes, hb, BitVec.toBEBytes, reverseBytesQuad32,
+    leQuad32ToBytes_leBytesToQuad32' _ (by simp [hl]), List.reverse_reverse, leBytesToQuad32,
+    BitVec.fromLEBytes_toLEBytes (by decide)]
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp [hk]
+
 /-! ## The counter -/
 
 theorem lane32_inc32_zero (q : Quad32) (n : Nat) : lane32 (inc32 q n) 0 = lane32 q 0 + BitVec.ofNat 32 n := by

@@ -19,7 +19,65 @@ local notation "P" => Polynomial (ZMod 2)
 namespace rind.x86_64
 open rind.x86_64.symmetric
 
-/-! ## Vale's words and blocks -/
+/-- On a Rust slice the table hashes the zero-padded blocks. The byte-oriented
+kernels prove this on arbitrary lists, but the callbacks take actual slices. -/
+def GhashOnSlices (H : P) (tb : low.x86_64.ghash.GhashTable) : Prop :=
+  ∀ (c : BitVec 128) (b : Slice U8), low.x86_64.ghash.Ghash.add ⟨tb, c⟩ b ⦃ g =>
+    g.table = tb ∧ toPoly g.current = ghashPoly H (toPoly c) ((padBlocks b.val).map toPoly) ⦄
+
+theorem GhashOf.onSlices {H : P} {tb : low.x86_64.ghash.GhashTable} (hg : GhashOf H tb) :
+    GhashOnSlices H tb := by
+  intro c b
+  obtain ⟨y, hy, hp⟩ := hg c b.val
+  rw [low.x86_64.ghash.Ghash.add, hy, WP.spec_ok]
+  exact ⟨rfl, hp⟩
+
+/-- The state entering and leaving the callback is in GCM's byte order. -/
+def HashesBlocks (H : P) (hash : BlockHash) : Prop :=
+  ∀ xi blocks, hash xi blocks ⦃ r => toPoly (blockBE r.val) =
+    ghashPoly H (toPoly (blockBE xi.val)) (blocks.val.map fun b => toPoly (blockBE b.val)) ⦄
+
+private theorem ghash_chunks (s : Slice U8) :
+    core.slice.Slice.as_chunks 16#usize s ⦃ p =>
+      p.1.val.map (·.val) = chunksOf 16 s.val ∧ p.2.val = chunksRest 16 s.val ⦄ := by
+  simp only [core.slice.Slice.as_chunks, show (16#usize).val = 16 from rfl,
+    show ¬ (16 = 0) by decide, ite_false, WP.spec_ok]
+  refine ⟨?_, by simp [Slice.from_val, chunksRest, Slice.length, Nat.mul_comm]⟩
+  apply List.ext_getElem (by simp [Slice.from_val, chunksOf, Slice.length])
+  intro i h1 h2
+  simp [Slice.from_val, chunksOf, Std.Array.from_val, Nat.mul_comm]
+
+/-- Both fallback tables hash the whole blocks, then a single padded block
+only when there is a tail. The callback sees the state in memory order. -/
+theorem add_by_spec (H : P) (hash : BlockHash) (hh : HashesBlocks H hash)
+    (g : low.x86_64.ghash.Ghash) (data : Slice U8) :
+    g.add_by data.val hash ⦃ out => out.table = g.table ∧
+      toPoly out.current = ghashPoly H (toPoly g.current) ((padBlocks data.val).map toPoly) ⦄ := by
+  simp only [low.x86_64.ghash.Ghash.add_by, dite_eq_left data.property, byte_reverse_eq, bind_ok]
+  apply WP.spec_bind (ghash_chunks data)
+  rintro ⟨blocks, tail⟩ ⟨hb, ht⟩
+  simp only at hb ht
+  apply WP.spec_bind (hh _ blocks)
+  intro xi hx
+  have hbm : blocks.val.map (fun b => toPoly (blockBE b.val)) =
+      (chunksOf 16 data.val).map (toPoly ∘ blockBE) := by
+    simp only [← hb, List.map_map, Function.comp_def]
+  rw [blockBE, load_store, reverseBytesQuad32_involutive, hbm] at hx
+  by_cases he : tail.val = []
+  · simp only [he, ite_true, bind_ok, byte_reverse_eq, WP.spec_ok]
+    refine ⟨rfl, ?_⟩
+    rw [padBlocks, ← ht, he, ite_true, List.append_nil, List.map_map]
+    exact hx
+  · simp only [he, ite_false]
+    apply WP.spec_bind (hh xi _)
+    intro last hl
+    simp only [byte_reverse_eq, bind_ok, WP.spec_ok]
+    refine ⟨rfl, ?_⟩
+    have hlast : blockBE (storeBytes (low.x86_64.ghash.loadPadded tail.val)).val = tailBlock tail.val := by
+      rw [blockBE, load_store]; rfl
+    rw [padBlocks, ← ht, ite_eq_right he, List.map_append, List.map_map, List.map_singleton, ghashPoly_append]
+    rw [Slice.from_val, List.map_singleton, hlast, hx] at hl
+    exact hl
 
 /-! ## The length block -/
 
@@ -29,51 +87,67 @@ theorem mul_h_spec (H : P) (hH : Small H) (t : low.x86_64.ghash.Clmul) (ht : Tab
   obtain ⟨y, hy, hp⟩ := mul_h_eq H hH t ht x
   rw [hy, WP.spec_ok]; exact hp
 
-theorem add_lengths_spec (g : low.x86_64.ghash.Ghash) (t : low.x86_64.ghash.Clmul) (H : P) (hH : Small H)
-    (ht : TableFor H t) (hg : ClmulOf g.table t ∨ ∃ a, g.table = .Avx512 a ∧ a.vaes.lowPowers = t) (a m : Usize)
+/-- The final block is hashed either by a table of powers or by ordinary GHASH. -/
+def LengthsOf (H : P) (table : low.x86_64.ghash.GhashTable) : Prop :=
+  (∃ t, table.clmul = ok (some t) ∧ TableFor H t) ∨
+  (table.clmul = ok none ∧ GhashOnSlices H table)
+
+theorem lengthsOf_clmul {H : P} {table : low.x86_64.ghash.GhashTable} {t : low.x86_64.ghash.Clmul}
+    (ht : TableFor H t) (hg : ClmulOf table t ∨ ∃ a, table = .Avx512 a ∧ a.vaes.lowPowers = t) :
+    LengthsOf H table := by
+  refine .inl ⟨t, ?_, ht⟩
+  rcases hg with (rfl | ⟨k, rfl⟩ | ⟨k1, k2, rfl, rfl⟩) | ⟨k, rfl, rfl⟩ <;> rfl
+
+/-- Feeding a big-endian length field to `Ghash::add` hashes exactly one block. -/
+private theorem padLengths (u : U128) : padBlocks (core.num.U128.to_be_bytes u).val = [u.bv] := by
+  have hlen : (core.num.U128.to_be_bytes u).val.length = 16 := by simp
+  have hrest : chunksRest 16 (core.num.U128.to_be_bytes u).val = [] :=
+    List.eq_nil_of_length_eq_zero (by rw [chunksRest_length, hlen])
+  rw [padBlocks, chunksOf_16 _ hlen, hrest, ite_true, List.append_nil, List.map_singleton, blockBE_to_be]
+
+theorem add_lengths_spec (g : low.x86_64.ghash.Ghash) (H : P) (hH : Small H)
+    (hg : LengthsOf H g.table) (a m : Usize)
     (hm : m.val < 2 ^ 61) :
     g.add_lengths a m ⦃ g' => g'.table = g.table ∧
       toPoly g'.current = gf128MulRev (toPoly g.current +
         toPoly (insertNat64 (insertNat64 (mkfour 0 0 0 0) (8 * a.val) 1) (8 * m.val) 0)) H ⦄ := by
-  obtain ⟨tb, cur⟩ := g
-  simp only at hg
   unfold low.x86_64.ghash.Ghash.add_lengths
-  rcases hg with (rfl | ⟨k, rfl⟩ | ⟨k1, k2, rfl, rfl⟩) | ⟨k, rfl, rfl⟩ <;>
-  all_goals
-    simp only [low.x86_64.ghash.GhashTable.clmul, low.x86_64.ghash.ClmulTable.clmul,
-      low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
-    step*
-    case hmax =>
-      subst i_post
-      simp only [UScalar.cast_val_eq, UScalarTy.numBits]
-      have ha : a.val < 2 ^ 64 := by
-        have := a.hBounds
-        rcases System.Platform.numBits_eq with h | h <;>
-          simp only [UScalarTy.numBits, h] at this <;> omega
-      rw [Nat.mod_eq_of_lt (by omega : a.val < 2 ^ 128)]
-      have e8 : (8#u128).val = 8 := rfl
-      have em : U128.max = 2 ^ 128 - 1 := by rw [U128.max_eq]; norm_num
-      rw [e8, em]; omega
-    simp only [u128_to_m128i_eq, core.core_arch.x86.sse2._mm_xor_si128, bind_ok]
+  step*
+  case hmax =>
+    subst i_post
+    simp only [UScalar.cast_val_eq, UScalarTy.numBits]
+    have ha : a.val < 2 ^ 64 := by
+      have := a.hBounds
+      rcases System.Platform.numBits_eq with h | h <;>
+        simp only [UScalarTy.numBits, h] at this <;> omega
+    rw [Nat.mod_eq_of_lt (by omega : a.val < 2 ^ 128)]
+    have e8 : (8#u128).val = 8 := rfl
+    have em : U128.max = 2 ^ 128 - 1 := by rw [U128.max_eq]; norm_num
+    rw [e8, em]; omega
+  have h1 : i1.bv = BitVec.ofNat 128 (8 * a.val) := by
+    apply BitVec.eq_of_toNat_eq
+    subst i_post
+    simp only [UScalar.bv_toNat, BitVec.toNat_ofNat, i1_post, UScalar.cast_val_eq]
+    scalar_tac
+  have h4 : i4.bv = BitVec.ofNat 128 (8 * m.val) := by
+    apply BitVec.eq_of_toNat_eq
+    subst i3_post
+    simp only [UScalar.bv_toNat, BitVec.toNat_ofNat, i4_post, UScalar.cast_val_eq]
+    scalar_tac
+  have hb : block.bv = insertNat64 (insertNat64 (mkfour 0 0 0 0) (8 * a.val) 1) (8 * m.val) 0 := by
+    simp only [block_post1, i2_post1, h1, h4]
+    exact lengths_eq _ _ (by omega)
+  rcases hg with ⟨t, hc, ht⟩ | ⟨hc, hgh⟩
+  · simp only [hc, bind_ok, u128_to_m128i_eq, core.core_arch.x86.sse2._mm_xor_si128]
     apply WP.spec_bind (mul_h_spec H hH _ ht _)
     intro y hy
     rw [WP.spec_ok]
-    refine ⟨rfl, ?_⟩
-    have h1 : i1.bv = BitVec.ofNat 128 (8 * a.val) := by
-      apply BitVec.eq_of_toNat_eq
-      subst i_post
-      simp only [UScalar.bv_toNat, BitVec.toNat_ofNat, i1_post, UScalar.cast_val_eq]
-      scalar_tac
-    have h4 : i4.bv = BitVec.ofNat 128 (8 * m.val) := by
-      apply BitVec.eq_of_toNat_eq
-      subst i3_post
-      simp only [UScalar.bv_toNat, BitVec.toNat_ofNat, i4_post, UScalar.cast_val_eq]
-      scalar_tac
-    have hb : block.bv = insertNat64 (insertNat64 (mkfour 0 0 0 0) (8 * a.val) 1) (8 * m.val) 0 := by
-      simp only [block_post1, i2_post1, h1, h4]
-      exact lengths_eq _ _ (by omega)
-    show toPoly y = _
-    rw [hy, toPoly_xor, hb]
+    exact ⟨rfl, by change toPoly y = _; rw [hy, toPoly_xor, hb]⟩
+  · simp only [hc, bind_ok, lift]
+    apply WP.spec_mono (hgh g.current (core.num.U128.to_be_bytes block).to_slice)
+    rintro y ⟨hy, hyp⟩
+    rw [Std.Array.val_to_slice, padLengths, hb, List.map_singleton, ghashPoly_cons, ghashPoly_nil] at hyp
+    exact ⟨hy, hyp⟩
 
 /-! ## The counter block and the tag -/
 
@@ -206,8 +280,8 @@ theorem tagged_from_of_cipher (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
   unfold low.x86_64.aes_gcm.tagged_from
   simp only [low.x86_64.ghash.Ghash.new, low.x86_64.ghash.zero, core.core_arch.x86.sse2._mm_setzero_si128,
     bind_ok, h8, uncurry_apply_pair]
-  apply WP.spec_bind (add_lengths_spec g t (polyLE hLE) (small_toPoly _) ht
-    (by rw [hgt]; exact hg) _ _
+  apply WP.spec_bind (add_lengths_spec g (polyLE hLE) (small_toPoly _)
+    (by rw [hgt]; exact lengthsOf_clmul ht hg) _ _
     (by rw [Slice.len_val, hlen]; exact hin))
   rintro g' ⟨-, hg'⟩
   simp only [hw_encrypt_block hk alg kw hkey, bind_ok, low.x86_64.ghash.Ghash.tag, byte_reverse_eq,
@@ -469,11 +543,7 @@ theorem aes_gcm_new_clmul_spec (h : RunsClmulAesGcm) (alg : Algorithm) (key : Sl
   have hni := h.aesNi
   obtain ⟨⟨e, he⟩, ⟨hw, hhw⟩, -, h512, hvaes, hmovbe, -⟩ := h
   set kw := seqNat8ToSeqNat32LE (bvs key.val)
-  have hkey : mid.aes.expand_key key ⦃ k => ∃ hwk, k = .Hw hwk ∧ HwKeyIs alg kw hwk ⦄ := by
-    rcases hk with ⟨rfl, hl⟩ | ⟨rfl, hl⟩ | ⟨rfl, hl⟩
-    · exact WP.spec_mono (expand_key128_spec hni key hl) fun k ⟨k128, hk1, hk2⟩ => ⟨_, hk1, rfl, hk2⟩
-    · exact WP.spec_mono (expand_key192_spec hni key hl) fun k ⟨k192, hk1, hk2⟩ => ⟨_, hk1, rfl, hk2⟩
-    · exact WP.spec_mono (expand_key256_spec hni key hl) fun k ⟨k256, hk1, hk2⟩ => ⟨_, hk1, rfl, hk2⟩
+  have hkey := expand_hw_key_spec hni alg key hk
   unfold mid.aes_gcm.AesGcm.new
   rw [he, bind_ok]
   apply WP.spec_bind hkey

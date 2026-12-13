@@ -115,6 +115,18 @@ def core.core_arch.x86.sse2._mm_srli_epi16 (IMM8 : Std.I32) (a : core.core_arch.
   let n := IMM8.bv.toNat % 256
   ok (ofLanes16 fun i => if n > 15 then 0 else lane16 a i >>> n)
 
+/-- `_mm_slli_epi32::<IMM8>`, `PSLLD`: shift each 32-bit lane left, zero past 31. -/
+def core.core_arch.x86.sse2._mm_slli_epi32 (IMM8 : Std.I32) (a : core.core_arch.x86.__m128i) :
+    Result core.core_arch.x86.__m128i :=
+  let n := IMM8.bv.toNat % 256
+  ok (ofLanes32 fun i => if n > 31 then 0 else lane32 a i <<< n)
+
+/-- `_mm_srli_epi32::<IMM8>`, `PSRLD`: shift each 32-bit lane right logically, zero past 31. -/
+def core.core_arch.x86.sse2._mm_srli_epi32 (IMM8 : Std.I32) (a : core.core_arch.x86.__m128i) :
+    Result core.core_arch.x86.__m128i :=
+  let n := IMM8.bv.toNat % 256
+  ok (ofLanes32 fun i => if n > 31 then 0 else lane32 a i >>> n)
+
 /-- `_mm_srai_epi32::<IMM8>`, `PSRAD`: each 32-bit lane shifted right
 arithmetically, by at most 31. -/
 def core.core_arch.x86.sse2._mm_srai_epi32 (IMM8 : Std.I32) (a : core.core_arch.x86.__m128i) :
@@ -141,6 +153,12 @@ def core.core_arch.x86.sse2._mm_slli_si128 (IMM8 : Std.I32) (a : core.core_arch.
   let n := IMM8.bv.toNat % 256
   ok (if n > 15 then 0 else a <<< (8 * n))
 
+/-- `_mm_srli_si128::<IMM8>`, `PSRLDQ`: shift right by bytes, zero past 15. -/
+def core.core_arch.x86.sse2._mm_srli_si128 (IMM8 : Std.I32) (a : core.core_arch.x86.__m128i) :
+    Result core.core_arch.x86.__m128i :=
+  let n := IMM8.bv.toNat % 256
+  ok (if n > 15 then 0 else a >>> (8 * n))
+
 /-- `_mm_shuffle_epi8`, `PSHUFB`: byte `i` is zero if byte `i` of `b` has its
 top bit set, and otherwise the byte of `a` its low four bits select. -/
 def core.core_arch.x86.ssse3._mm_shuffle_epi8 (a b : core.core_arch.x86.__m128i) :
@@ -154,6 +172,10 @@ def core.core_arch.x86.sse2._mm_setr_epi8
   ok (leBytesToQuad32
     [e0.bv, e1.bv, e2.bv, e3.bv, e4.bv, e5.bv, e6.bv, e7.bv, e8.bv, e9.bv, e10.bv, e11.bv, e12.bv,
       e13.bv, e14.bv, e15.bv])
+
+/-- `_mm_set_epi32`: the 32-bit lanes, the last lowest. -/
+def core.core_arch.x86.sse2._mm_set_epi32 (e3 e2 e1 e0 : Std.I32) : Result core.core_arch.x86.__m128i :=
+  ok (e3.bv ++ e2.bv ++ e1.bv ++ e0.bv)
 
 /-- `_mm_set_epi64x`: the 64-bit lanes, the last lowest. -/
 def core.core_arch.x86.sse2._mm_set_epi64x (e1 e0 : Std.I64) : Result core.core_arch.x86.__m128i :=
