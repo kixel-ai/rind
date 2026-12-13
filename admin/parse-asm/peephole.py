@@ -19,7 +19,7 @@ def expand(op, args, tmp):
     n = int(imm, 0)
     if not 1 <= n < 64 or tmp in (dst, src):
         raise ValueError(f"cannot lower shrd {args}")
-    # Saved on entry. Lean checks deadness all the way to the restoring pop.
+    # Lean checks that the continuation cannot observe the temporary value.
     return [
         ("mov", f"{tmp}, {src}"),
         ("shl", f"{tmp}, {64 - n}"),
@@ -114,6 +114,8 @@ public import RindIsa.X86_64
 @[expose] public section
 
 namespace Rind.X86_64.{module}
+
+def scratch : VG.X86_64.Reg := .{block.scratch}
 """, file=output)
         for name, body in [
             ("head", instructions[:start]),

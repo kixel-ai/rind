@@ -79,7 +79,8 @@ admin/p256-precomp
 admin/p384-precomp
 admin/p521-precomp
 
-generated=(rind/src "$p521_dir"
+mapfile -t new_p521 < <(python3 admin/p521_rewrites.py)
+generated=(rind/src "${old_p521[@]}" "${new_p521[@]}" "$p521_dir/P521Rewrites.lean"
     proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean
     proofs/upstream-statements/hacl-star proofs/upstream-statements/aws-lc-verification
     proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx512.lean

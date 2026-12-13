@@ -3,7 +3,14 @@ public import RindIsa.Peephole.Check
 import RindIsa.X86_64.Frame
 @[expose] public section
 
-namespace rind.x86_64.Rewrite
+/-!
+HOL Light and RindIsa have distinct semantics and proof kernels. Keep the
+published subroutine theorem separate from the correspondence of executions.
+The correspondence carries no arithmetic result and covers only the original
+code. The inline block omits RET, so its exit RSP points to the return slot.
+-/
+
+namespace rind.x86_64.HolRewrite
 
 open VG (Addr Region Leak Exec Prog)
 open VG.X86_64 (Reg)
@@ -85,7 +92,11 @@ import supplies no trace restriction. -/
 def Allows {Event : Type} (events : Option (Args → List Event)) (a : Args) (l : List Event) :
     Prop := ∀ f, events = some f → l = f a
 
-/-- The HOL run includes RET. Its address trace omits RET's read and jump. -/
+/-- The HOL run includes RET. When `spec.safe = true`, `runs` denotes only
+executions covered by the SAFE theorem, whose accesses satisfy
+`memaccess_inbounds`. The address trace omits RET's read and jump.
+With `spec.safe = false`, `correct` imports only the CORRECT result. The
+existential trace carries no restriction and no access bounds are assumed. -/
 structure HolMachine where
   runs : HolState → List Addr → HolState → Prop
   correct : ∃ events : Option (Args → List Addr), events.isSome = spec.safe ∧
@@ -107,9 +118,11 @@ structure Pre (a : Args) (s : State) : Prop extends Call spec a s.vg.gpr where
   wr : s.vg.wr = ⟨spec.sp a, 0⟩ :: (spec.writes a).toList
 
 /-- Project a HOL run through RET to the inline block. The released frame
-is unknown in RindIsa. -/
+is unknown in RindIsa. Only executions covered by SAFE may be projected
+into a region-checked RindIsa execution; CORRECT alone cannot supply that
+execution or a leakage claim. -/
 def Corresponds (hol : HolMachine spec) : Prop :=
-  ∀ a s l u, Pre spec a s → Entry spec a ⟨spec.pc a, s.vg.gpr, s.vg.mem⟩ →
+  spec.safe = true → ∀ a s l u, Pre spec a s → Entry spec a ⟨spec.pc a, s.vg.gpr, s.vg.mem⟩ →
     hol.runs ⟨spec.pc a, s.vg.gpr, s.vg.mem⟩ l u → u.rip = spec.ret a →
     ∃ t, Exec isa spec.original s (l.map Leak.addr) t ∧
       t.vg.gpr .rsp + 8 = u.reg .rsp ∧ (∀ r, r ≠ .rsp → t.vg.gpr r = u.reg r) ∧
@@ -183,7 +196,8 @@ private theorem restore_start (a : Args) (s : State) :
     · exact outside spec _ _ _ ‹_›
   simp only [Patch.apply, staged, e]
 
-theorem transfer (hol : HolMachine spec) (models : Corresponds spec hol)
+theorem transfer (hol : HolMachine spec) (safeSpec : spec.safe = true)
+    (models : Corresponds spec hol)
     {p : Prog isa} (equiv : Bisim spec.original p) : Contract spec p := by
   obtain ⟨events, safe, he⟩ := hol.correct
   refine ⟨events.map (fun f a => (f a).map Leak.addr), by simpa using safe, ?_⟩
@@ -196,7 +210,7 @@ theorem transfer (hol : HolMachine spec) (models : Corresponds spec hol)
     ⟨pre.toCall, pre.codeRd, pre.codeWr, pre.codeFrame, pre.codeRet,
       loaded.ret, by change (spec.sp a - spec.frameBytes).toNat + spec.frameBytes.toNat ≤ _; omega,
       pre.rd, pre.wr⟩
-  obtain ⟨t, run, sp, gpr, same⟩ := models a _ _ u ready loaded hr rip
+  obtain ⟨t, run, sp, gpr, same⟩ := models safeSpec a _ _ u ready loaded hr rip
   have restored := Patch.frame run (restore_outside spec a s pre)
   rw [restore_start] at restored
   have real := Patch.lower (lo := s.lo) restored
@@ -237,4 +251,4 @@ theorem transfer (hol : HolMachine spec) (models : Corresponds spec hol)
     rw [out, ← inp]
     exact res
 
-end rind.x86_64.Rewrite
+end rind.x86_64.HolRewrite

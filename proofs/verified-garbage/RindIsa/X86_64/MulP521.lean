@@ -8,6 +8,8 @@ public import RindIsa.X86_64
 
 namespace Rind.X86_64.MulP521
 
+def scratch : VG.X86_64.Reg := .rbx
+
 def head : List Instr :=
   [.endbr64,
    .push .rbp,

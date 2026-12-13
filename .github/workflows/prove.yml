@@ -62,6 +62,8 @@ on:
       - admin/prove-bytes-test
       - admin/apple-bytes
       - admin/hol-axioms
+      - admin/p521_rewrites.py
+      - admin/parse-asm/**
       - admin/hol-axioms.ml
       - admin/hol-axioms-*
       - admin/hol-axioms*.toml

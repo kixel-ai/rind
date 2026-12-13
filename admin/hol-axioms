@@ -70,13 +70,15 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 # A table's definition, such as `mldsa_rej_uniform_table`'s 2048 bytes, is a
 # list that many conses deep, which `term` and `canonical` recurse through.
 sys.setrecursionlimit(1 << 16)
 
-from p521_rewrites import BLOCKS
+
+from p521_rewrites import BLOCKS, check_safe
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S2N = os.path.join(ROOT, "thirdparty", "s2n-bignum")
@@ -4043,6 +4045,7 @@ def main():
             except (OSError, ValueError, Untranslatable) as e:
                 sys.exit(f"admin/hol-axioms: {e}")
         case ["check", stmts, out]:
+            check_safe(Path(ROOT))
             try:
                 files = generate(statements(stmts))
             except Untranslatable as e:
@@ -4059,6 +4062,7 @@ def main():
                 print(f"admin/hol-axioms: {msg}; {out} holds the output, and `admin/hol-axioms fix {stmts}` writes it", file=sys.stderr)
             sys.exit(1 if bad else 0)
         case ["fix", stmts]:
+            check_safe(Path(ROOT))
             try:
                 files = generate(statements(stmts))
             except Untranslatable as e:
