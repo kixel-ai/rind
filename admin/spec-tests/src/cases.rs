@@ -3314,7 +3314,8 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             );
         }
 
-        let context = run.rng.message(255);
+        // `message` draws below its bound, so 256 reaches the 255-byte maximum.
+        let context = run.rng.message(256);
         let message = run.rng.message(256);
         let signature = key.sign(&context, &message).unwrap();
         let words = [

@@ -1687,11 +1687,9 @@ mod tests {
             let signature = test.hex("signature");
             let result = match group.str("signatureInterface") {
                 "internal" => verify::<P>(&pk, &[], &message, &signature),
-                "external" => PublicKey::<P>::new(&pk).unwrap().verify(
-                    &test.hex("context"),
-                    &message,
-                    &signature,
-                ),
+                // A malformed key fails the vector rather than the harness.
+                "external" => PublicKey::<P>::new(&pk)
+                    .and_then(|key| key.verify(&test.hex("context"), &message, &signature)),
                 other => panic!("unexpected interface {other}"),
             };
             assert_eq!(
