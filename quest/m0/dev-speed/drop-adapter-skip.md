@@ -13,7 +13,3 @@
 - Maintainer: Delete the adapter skip, or make a run use it? It derives each crate's families on every `just check` of a `rind/` diff and keeps a map and self-tests current, for a list no run reads.
   - Delete it (Recommended) - removes `[modules]`, `broad`, `SELECTIONS`, the `adapters` and `selections` commands, and `--merge-base`, with no change to what any run tests
   - Feed it to `quest test` - narrows the merge queue's dependents again, once [kixel-ai/quest#1787](https://github.com/kixel-ai/quest/issues/1787) lets `quest test` take a per-crate selection
-
-## Related
-
-- [Move sh/select.sh's end-to-end selections into sh/test-dispatch.sh](/quest/m0/dev-speed/select-selections-in-test-dispatch.md) - moot if this deletes them
