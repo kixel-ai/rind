@@ -5,11 +5,12 @@
 # when the build, or a routed adapter's README, needs one this lacks. An extra
 # entry only costs a site check on that file's edits.
 README.md
-BENCHMARKS.md
-MIGRATING.md
+docs/benchmarks.md
+docs/migrating/guide.md
 benchmarks/report.json
 admin/wordmark.svg
 admin/wordmark-light.svg
+admin/logo.png
 proofs/README.md
 rind-ring/README.md
 rind-ring/Cargo.toml

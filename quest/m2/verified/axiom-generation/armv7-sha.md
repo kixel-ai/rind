@@ -6,7 +6,7 @@ The 8 hand axioms in `proofs/Rind/Armv7/Sha1Entry.lean` (3), `Sha256Entry.lean` 
 
 ## Plan
 
-Split from [kixel-ai/rind#1672](https://github.com/kixel-ai/rind/pull/1672) (maintainer, [2026-12-11](https://github.com/kixel-ai/rind/pull/1672#issuecomment-7637647808)), which generated armv7's two compares and NEON X25519 ladder on the committed-snapshot path and added the AArch32 translator for those three call shapes. Its [AES](/quest/m2/verified/axiom-generation/armv7-aes.md) and [GHASH, ChaCha20, and Poly1305](/quest/m2/verified/axiom-generation/armv7-ghash-chacha20-poly1305.md) siblings are independent; whichever lands first adds a shared rule, and the others reuse it.
+Split from [kixel-ai/rind#1672](https://github.com/kixel-ai/rind/pull/1672) (maintainer, [2026-12-11](https://github.com/kixel-ai/rind/pull/1672#issuecomment-7637647808)), which generated armv7's two compares and NEON X25519 ladder on the committed-snapshot path and added the AArch32 translator for those three call shapes. Its [AES](https://github.com/kixel-ai/rind/pull/1858) and [GHASH, ChaCha20, and Poly1305](/quest/m2/verified/axiom-generation/armv7-ghash-chacha20-poly1305.md) siblings are independent; whichever lands first adds a shared rule, and the others reuse it.
 
 - **Manifest.** Add the 8 routines' `SUBROUTINE_CORRECT` theorems to `admin/hol-axioms-armv7.toml` (`rind = true`) and regenerate `statements.json` with `admin/prove hol-light armv7` over their units.
 - **Translator rules** in `admin/hol-axioms-armv7`, each failing the run on any shape it does not match:

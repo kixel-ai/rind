@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Regenerates fiat-crypto's Rust under rind/src/low/generic/fiat.
 
-Usage: admin/import-fiat [--check] <fiat-crypto checkout at REV>
+Usage: admin/import-fiat [--check] <fiat-crypto checkout at REV> | admin/import-fiat --check-proofs
 
 `--check` writes nothing, and fails unless each copy is what this writes and
 undoing its edits, by a separate route, gives fiat-crypto's file.
+`--check-proofs` checks the files used by Lean offline, undoing the edits
+against pinned upstream digests and then replaying the importer.
 
 fiat-crypto proves the field arithmetic it prints. The portable backend runs
 its P-256, P-384, and P-521 field modules and the P-256 and P-384 scalar
-ones, on 64-bit limbs and on 32-bit ones. This copies each from
+ones. All backends use its p448 field. This copies both limb widths from
 `fiat-rust/src`, the source of the `fiat-crypto` crate (REV is its 0.3.0
 release), with five mechanical edits:
 
@@ -41,10 +43,12 @@ release), with five mechanical edits:
   holds.
 
 Everything else is fiat-crypto's text, so undoing those edits gives its file
-byte for byte, as `admin/import-fiat --check` confirms. `limb64` and `limb32` declare the modules of their width.
+byte for byte, as `admin/import-fiat --check` confirms.
 """
 
+import hashlib
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -52,7 +56,13 @@ REV = "67316f05d771f7f2db62beede59e9b56406a9efd"
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "rind", "src", "low", "generic", "fiat")
 
-MODULES = ["p256", "p256_scalar", "p384", "p384_scalar", "p521"]
+MODULES = ["p256", "p256_scalar", "p384", "p384_scalar", "p448_solinas", "p521"]
+
+# SHA-256 of fiat-rust/src/<name>.rs at REV, before any edits.
+PROVEN_SOURCES = {
+    "p256_32": "8caec0b9010ab74d975450082afe30e5246162f917e0d3b706000bca1d1d0c08",
+    "p256_scalar_32": "bee65330f36e57423088b66be2d71338f7f59e2fae23bfb061f6d529abc97d29",
+}
 
 SPDX = "MIT OR Apache-2.0 OR BSD-1-Clause"
 
@@ -181,8 +191,21 @@ def undo(text):
     return text.split("\n", 4)[4]
 
 
+def check_proofs():
+    for name, digest in PROVEN_SOURCES.items():
+        path = Path(OUT) / f"{name}.rs"
+        vendored = path.read_text()
+        upstream = undo(vendored)
+        if hashlib.sha256(upstream.encode()).hexdigest() != digest:
+            sys.exit(f"admin/import-fiat: undoing {name}'s edits does not recover the source at {REV}")
+        if header(f"fiat-rust/src/{name}.rs") + "\n" + edit(name, upstream) != vendored:
+            sys.exit(f"admin/import-fiat: {name} differs from the importer's output")
+
+
 def main():
     args = sys.argv[1:]
+    if args == ["--check-proofs"]:
+        return check_proofs()
     check = args[:1] == ["--check"]
     if check:
         args = args[1:]
@@ -213,4 +236,5 @@ def main():
         sys.exit("admin/import-fiat --check:\n  " + "\n  ".join(stale))
 
 
-main()
+if __name__ == "__main__":
+    main()

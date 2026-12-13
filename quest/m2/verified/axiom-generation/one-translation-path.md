@@ -12,8 +12,4 @@ Found by review on [kixel-ai/rind#1807](https://github.com/kixel-ai/rind/pull/18
 - **Spec constants**: list `cbc_enc`, `cbc_dec`, `aes_hw_encrypt`, `aes_ctr32_block`, `sha256_hash_blocks`, `sha256_shaext_finish_blocks`, `sha512_hash_blocks` and the `REJ_SAMPLE` functions as `[[vocab]]` entries with a `why`, and drop their paragraph from `proofs/README.md`'s trust base.
 - **Naked-call wrappers**: give them [kixel-ai/rind#1732](https://github.com/kixel-ai/rind/pull/1732)'s shape, a checking wrapper around a `<name>_unchecked` whose body is only `asm_call!(...)`, so one reader replaces the per-name prefix and alias tables.
 
-## Waiting
-
-- Maintainer: Should the generator's per-routine translators move into HOL Light corollaries and vocabulary entries? kixel-ai/rind#1807 landed them as Python methods, which work, but they are a second translation mechanism that nobody audits as vocabulary.
-  - Unify the paths (Recommended) - the reshaping becomes machine-checked in HOL Light, and the trust base shrinks to the vocabulary.
-  - Keep the per-routine methods - no proof rework, and the trust base keeps naming them.
+Decided 2026-12-13 (maintainer, /quest-run): ✅ unify the paths, moving the per-routine translators into HOL Light corollaries and vocabulary entries (rejected: keeping the Python per-routine methods).

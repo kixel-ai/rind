@@ -1,5 +1,5 @@
 <h1 align="center">rind-rustls</h1>
-<img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
+<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-rustls)](https://crates.io/crates/rind-rustls)
 [![Documentation](https://img.shields.io/docsrs/rind-rustls)](https://docs.rs/rind-rustls/)
@@ -25,7 +25,7 @@ And then use rustls as normal.
 Its API is rustls's `crypto::aws_lc_rs` provider's, item for item, so
 replacing `rustls::crypto::aws_lc_rs` with `rind_rustls` changes no other code.
 A dependency that turns on rustls's `aws_lc_rs` or `ring` feature still
-compiles that library; [MIGRATING.md](https://github.com/kixel-ai/rind/blob/main/MIGRATING.md#crates-with-their-own-crypto-backend)
+compiles that library; [docs/migrating/guide.md](https://github.com/kixel-ai/rind/blob/main/docs/migrating/guide.md#crates-with-their-own-crypto-backend)
 says which features of each such crate avoid it.
 
 ## Small records on Apple silicon
@@ -64,7 +64,7 @@ crate has no `fips` feature and every `fips()` is `false`.
 
 Turn off this crate's and rustls's default features for a target without
 `std`. As in rustls, `std` gates `Ticketer`. rind still needs a global
-allocator; [PLATFORMS.md](https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md)
+allocator; [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md)
 says what else such a target needs.
 
 ## WebAssembly
@@ -76,7 +76,7 @@ provider builds for neither, and its ring one needs a C compiler targeting
 wasm. In the browser, turn on rind's JavaScript random source, `getrandom = {
 version = "0.4", features = ["wasm_js"] }`, and give rustls a clock, as any
 provider needs, such as `rustls-pki-types = { version = "1", features =
-["web"] }`. rind's constant-time checks do not cover wasm; [PLATFORMS.md](https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md)
+["web"] }`. rind's constant-time checks do not cover wasm; [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md)
 says why.
 
 License: Apache-2.0 OR ISC OR MIT-0
