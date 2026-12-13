@@ -63,6 +63,15 @@ def core.core_arch.x86.sse2._mm_xor_si128 (a b : core.core_arch.x86.__m128i) :
     Result core.core_arch.x86.__m128i :=
   ok (a ^^^ b)
 
+/-- `_mm_cmpgt_epi8`, `PCMPGTB`: signed byte comparison. -/
+def core.core_arch.x86.sse2._mm_cmpgt_epi8 (a b : core.core_arch.x86.__m128i) :
+    Result core.core_arch.x86.__m128i :=
+  ok (ofBytes fun i => if (byte a i).toInt > (byte b i).toInt then 255 else 0)
+
+/-- `_mm_set1_epi8` broadcasts a byte. -/
+def core.core_arch.x86.sse2._mm_set1_epi8 (a : Std.I8) : Result core.core_arch.x86.__m128i :=
+  ok (ofBytes fun _ => a.bv)
+
 /-- `_mm_and_si128`, `PAND`. -/
 def core.core_arch.x86.sse2._mm_and_si128 (a b : core.core_arch.x86.__m128i) :
     Result core.core_arch.x86.__m128i :=
