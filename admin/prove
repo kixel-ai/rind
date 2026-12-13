@@ -2773,6 +2773,7 @@ argon2_items() {
         '    pub(crate) fn prefetch(' '    pub(crate) fn compress('
 }
 check_quote Argon2/FunsExternal argon2_items
+check_quote Argon2/ScalarModel items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
 check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
@@ -4125,8 +4126,8 @@ extract_der() {
     done
 }
 
-# Argon2id's scalar mixing, parameter validation, indexing, and traversal have one
-# proof, over `Rind/Argon2/FunsExternal.lean`'s models of the memory, the
+# Argon2id and its streaming BLAKE2b share one translation and one set of
+# proofs over `Rind/Argon2/FunsExternal.lean`'s models of the memory, the
 # compression kernel and CPU leaves. Each target names its kernel type
 # after its own module, so both translations call it `low.Argon2Kernel`, as
 # `crate::low` does. Aeneas then wraps a renamed binder list differently, so

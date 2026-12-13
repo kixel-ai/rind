@@ -16,7 +16,7 @@ column to contents. Each assertion fails the model as it panics the Rust, so
 a traversal that succeeds met every assertion `compress`, `block`, and `push`
 make. `prefetch` only hints at a read, so it is a no-op. The compression G
 is assumed total and its value is opaque. The traversal uses the extracted
-seed hash with an explicit success hypothesis. `admin/prove` checks the
+seed hash proved in `Hash.lean`. `admin/prove` checks the
 memory and dispatch quote against the source.
 
 ```rust

@@ -7,20 +7,21 @@ open Aeneas Aeneas.Std Result
 namespace Rind.Argon2
 open rind.argon2
 
+theorem password_eq (p : Slice U8) : high.argon2.Secret.password (some p) = ok p := by
+  simp [high.argon2.Secret.password, rind.argon2.core.option.Option.as_deref,
+    rind.argon2.core.option.Option.unwrap_or_default, core.ops.deref.DerefBoxInst,
+    alloc.boxed.Box.deref]
+
 /-- RFC 9106 §3.1 bounds the password, salt and tag lengths separately.
 The reference implementation also requires at least eight salt bytes. -/
 theorem check_lengths_spec (password salt : Slice U8) (n : Usize) :
     high.argon2.Secret.check_lengths (some password) salt n =
       ok (if password.length ≤ U32.max ∧ salt.length ≤ U32.max ∧ n.val ≤ U32.max ∧
              8 ≤ salt.length ∧ 4 ≤ n.val then .Ok () else .Err .WrongLength) := by
-  have hp : high.argon2.Secret.password (some password) = ok password := by
-    simp [high.argon2.Secret.password, rind.argon2.core.option.Option.as_deref,
-      rind.argon2.core.option.Option.unwrap_or_default, core.ops.deref.DerefBoxInst,
-      alloc.boxed.Box.deref]
   have hcast : (UScalar.cast UScalarTy.Usize core.num.U32.MAX).val = U32.max := by
     simp only [UScalar.cast_val_eq, core.num.U32.MAX]
     rcases System.Platform.numBits_eq with h | h <;> simp [h, U32.rMax, U32.max, U32.numBits]
-  simp only [high.argon2.Secret.check_lengths, hp, bind_ok, lift, ge_iff_le,
+  simp only [high.argon2.Secret.check_lengths, password_eq, bind_ok, lift, ge_iff_le,
     UScalar.le_equiv, Slice.len_val, hcast]
   split_ifs <;> simp_all
 

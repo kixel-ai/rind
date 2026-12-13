@@ -104,7 +104,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
 - `Aarch64/Symmetric`: `TypesExternal`
-- `Argon2`: `FunsExternal`
+- `Argon2`: `FunsExternal`, `ScalarModel`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
@@ -2562,8 +2562,8 @@ which `Rind/X86_64/CtEqual.lean` proves returns whether its inputs are equal,
 using contracts generated from the inline assembly proofs in HOL Light on
 x86_64 and in Lean on AArch64.
 
-Argon2id's scalar mixing, reference selection and memory traversal on x86_64 and aarch64
-are in `Rind/Argon2/`. `admin/prove` checks that both targets give the same
+Argon2id's shared x86_64 and aarch64 proofs are in `Rind/Argon2/`.
+`admin/prove` checks that both targets give the same
 extraction of `derive`, `verify`, the streaming hash, scalar permutation and traversal,
 byte for byte but for the wrapping of `def` headers, once each target's
 kernel and comparison functions take shared names.
@@ -2573,17 +2573,27 @@ for any four in-bounds indices. The BlaMka proof truncates each operand to
 32 bits before multiplying and wraps the doubled product and sums at 64 bits.
 The 16-word permutation and BLAKE2b round use the same column and diagonal
 schedule, with any in-bounds message indices for BLAKE2b.
+`Block.lean` applies the permutation to the eight rows and then the eight
+columns of word pairs. It proves the scalar G, including both Set and Xor,
+against `BlockSpec.lean`. The quote-checked `ScalarModel.lean` calls the
+extracted xor and permutation and models the output writes word by word
+because Set writes through a raw pointer into `MaybeUninit`.
 `Rind/Argon2Avx2/` extracts the two AVX2 rounds separately from the raw
 pointer loads and stores. It proves four-lane BlaMka against the same
 scalar specification, GB's four word rotations including both byte
 shuffle masks, and the two rounds' diagonal and inverse shuffles in
 terms of the extracted GB. The kernel is still opaque to traversal.
-`Streaming.lean` proves that an update fitting the pending block appends
-its bytes without compressing, even on an exact fill or an empty update
-to a full buffer. `Api.lean` proves the length checks, both entry points'
-length errors, and failure of the key reservation or matrix allocation.
-Multi-block streaming, finalization, full compression and successful
-derivation and verification remain outside the proof.
+
+`Compression.lean` proves BLAKE2b compression against `BlakeSpec.lean`,
+including little-endian decoding, all twelve schedules, the 128-bit
+byte counter, the last-block flag and feed-forward. `Streaming.lean`
+maintains equality with the one-shot hash for every continuation. An
+exact fill stays buffered until more input arrives or the hash finishes.
+Finalization pads only the last block and truncates to the requested
+digest size. `Hash.lean` proves RFC 9106's length prefixes, H′ for short
+and long outputs and the conversion from H′ to each 1 KiB seed block.
+`HashSpec.lean` specifies these hashes and the H₀ transcript.
+
 `Indexing.lean` proves the rounded lane geometry, the reciprocal lane
 reduction for every 32-bit word, and the reference column for the rank in
 RFC 9106 §3.4.2. `Caller.lean` proves that the extracted selection returns
@@ -2595,9 +2605,13 @@ lane and the reciprocal that wraps to zero for one lane.
 `FunsExternal.lean` models the memory wrapper, whose `MaybeUninit`
 reservations and raw-pointer reads Aeneas cannot translate, as a count of
 set blocks per lane, with each assertion failing the model as it panics the
-Rust. `admin/prove` checks its quote. Compression is assumed total with
-opaque output, and prefetch is a no-op. The seed hash now runs the extracted
-code under the explicit `SeedsFinish` hypothesis that it returns a block.
+Rust. `admin/prove` checks its quote. Prefetch is a no-op. The memory
+model assumes the selected kernel is total and leaves its output opaque.
+`fill_seed_spec` proves the first two blocks of every lane equal the specified
+seeds. `compress_spec` proves that each write sets the destination in the
+first pass and xors into it in later passes, preserving all other blocks.
+`next_addresses_spec` proves the counter increment and the two applications
+of the selected G to produce one address block.
 `Traversal.lean` proves, by induction over the translated seed loop and the pass, slice,
 lockstep group, segment-index, and group-lane loops, that the memory's
 counters equal those prefixes before every compression, so every
@@ -2611,6 +2625,16 @@ which `admin/audit-scope` lists as trusted, starts from every cost
 `params_new_legal` and `recommended_legal` show covers both recommended
 costs, and from the zero counters `Argon2Memory::new` returns, and ends with
 every block of every lane set.
+
+`Final.lean` proves the xor of all last-column blocks and its little-endian
+serialization. `Derive.lean` proves that on successful setup and allocation,
+the driver hashes the requested memory cost in H₀, runs the extracted fill
+at the rounded geometry, then applies H′ to that xor. The public derive
+and verify proofs use empty secret and associated data. Verify assumes
+that comparison returns equality and that wiping returns successfully.
+`Api.lean` covers invalid lengths and allocation failures. The `Tag`
+predicate still uses the extracted fill. Relating all matrix contents to
+RFC 9106 requires the address stream and the selected kernel proofs.
 
 `mid::argon2::tests::reference_area_matches_rfc9106` checks the Rust selection
 against independently enumerated reference areas and simulates the prefix
@@ -4543,13 +4567,12 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
-  allocator and standard library in `{Types,Funs}External.lean`, the trusted RFC reference-area
-  spec in `Spec.lean`, the mixing specification in `MixingSpec.lean`, the trusted `Holds`, `Legal` and `SeedsFinish` that `traversal_spec`
-  states its claim with, in `TraversalSpec.lean`, and the initialized prefixes and their
-  lemmas in `Memory.lean`. `Indexing.lean` proves the extracted arithmetic,
-  `Caller.lean` connects selection to the compression preconditions,
-  `Traversal.lean` runs the translated traversal against the memory model,
-  and `Axioms.lean` checks their axiom dependencies.
+  allocator and standard library in `{Types,Funs}External.lean`, and the
+  scalar output writes in `ScalarModel.lean`. The trusted specifications
+  are `Spec.lean` for the reference area, `MixingSpec.lean` and `BlockSpec.lean`
+  for compression, `BlakeSpec.lean` and `HashSpec.lean` for the hashes, and
+  `TraversalSpec.lean` for the matrix and tag predicates. `Axioms.lean`
+  checks the proofs' axiom dependencies.
 - `Rind/Argon2Avx2/`: the x86_64 register operations, their lane proofs
   in `Mixing.lean`, `Rotations.lean` and `Rounds.lean`, and their axiom checks in `Axioms.lean`.
 - `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
