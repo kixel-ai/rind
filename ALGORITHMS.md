@@ -342,8 +342,7 @@ register-only shifts and ORs. `admin/prove lean` matches both encodings to
 [the programs](proofs/verified-garbage/RindIsa/X86_64/MulP521.lean) and
 [checks](proofs/Rind/X86_64/MulP521.lean) that the replacement preserves
 the entire final state and address trace. The [axiom ledger](proofs/README.md#tcb--axiom-ledger)
-records the correspondence assumed between the two x86 models in
-[`HolRewrite.lean`](proofs/Rind/X86_64/HolRewrite.lean).
+records the correspondence assumed between the two x86 models.
 
 On x86_64 rind also proves the branch and address traces of the AVX2
 ML-KEM transforms, base products, multiplication cache, Montgomery conversion,
@@ -739,7 +738,7 @@ multiplication included.
 P-256 runs [verified-garbage]'s routines instead where they measured faster
 than rind's at every size, each a whole operation on encoded keys under
 rind's key types and glue: ECDH, which validates the peer's point again, and
-ECDSA verification of the hash's leftmost 256 bits, on x86_64 with BMI2 and
+one-shot ECDSA verification of the hash's leftmost 256 bits, on x86_64 with BMI2 and
 ADX (and AVX and AVX2), over 52-bit limbs with AVX-512 IFMA, and on every
 aarch64 CPU; and a public key's derivation on aarch64, on Intel, and with
 AVX-512 IFMA. In CI, rind's time over aws-lc-rs's fell to 0.87 of what it
@@ -751,6 +750,14 @@ nonce and arithmetic and takes VG's derivation only for the nonce's point.
 Without ADX VG measured slower, so rind's code runs there. rind's P-256
 proofs cover both: they compose VG's theorems about its routines with
 rind's proof of the glue around them, as `proofs/README.md` describes.
+
+On every backend the second P-256 verification builds four slices of Q.
+Each holds the first four odd multiples of Q shifted by 0, 64, 128 or 192
+doublings. One inversion converts all 16 points to affine form. A width-4
+NAF over the full scalar, including its carry at bit 256, then needs just
+64 doublings. The public generator scalar indexes the existing shifted
+rows directly, at most 37 additions on x86_64 and 43 elsewhere. A verifier
+racing the build uses the one-shot path without waiting.
 
 P384 base point multiplication uses a comb of 20 tables of 16 affine points
 (a 30KB constant table) over 5-bit Booth windows, as aws-lc does. Variable
@@ -768,11 +775,11 @@ On Arrow Lake's E-cores (Skymont) rind's P-521 takes 2.3 to 2.8 times its
 P-core time, against 1.2 for all of OpenSSL's and 1.8 for
 verified-garbage's fixed-base and verification paths. verified-garbage's
 variable-base ECDH folds with `shld` and is as slow as rind's there. The cause
-is `shrd r64, r64, imm8`, which folds every product modulo p_521 (88 measured ADX fold
-sites, eight now replaced in `bignum_mul_p521`). Skymont runs it
+is `shrd r64, r64, imm8`, which folds every product modulo p_521 (88 sites in
+the upstream routines, eight now replaced in `bignum_mul_p521`). Skymont runs it
 from microcode, at about 15 cycles each against 1 on a P-core, so it takes 25
 to 27 percent of P-521's time there. Replacing it with `shr`, `shl`, and `or`
-through a free register at all 88 measured ADX sites took
+through a free register at all 88 sites took
 0.73 to 0.75 of the time on E-cores and 1.003 to 1.016 on P-cores
 ([kixel-ai/rind#1507](https://github.com/kixel-ai/rind/pull/1507)). The
 `_alt` routines, which use `mul` and `adc` without ADX, have the same fold:
@@ -818,14 +825,12 @@ The remaining ADX folds target the scratch-free rule. The isolated square's
 Lion Cove cost still requires caller measurements before shipping.
 
 
-ECDSA verification computes `u1 G + u2 Q` in one chain of doublings, as
-aws-lc does, adding terms from width-5 non-adjacent forms of the public
-scalars: `u2`'s over the public key's odd multiples, computed when the key is
-parsed and made affine by one batched inversion, and `u1`'s over the first
-row of the base point table, at width 6 for P256, as its aarch64 row holds 32
-multiples, so every addition is a mixed one. A key's second verification
-also builds 17Q to 31Q, so that `u2`'s digits widen to 6 from then on: a key
-verified once never pays for them. s2n-bignum's point
+Outside VG and P-256's four-slice path, ECDSA verification computes
+`u1 G + u2 Q` in one chain of doublings. It reads a width-5 NAF of `u2`
+over Q's first eight odd multiples, made affine by one batched inversion,
+and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
+P-384 and P-521 can also cache 17Q to 31Q for a width-6 NAF of `u2` on
+reused keys. s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
 and settles equal or opposite points by cases. P-256's and P-384's mixed
 additions are also proven, by rind's own HOL Light lemmas, to leave z zero
