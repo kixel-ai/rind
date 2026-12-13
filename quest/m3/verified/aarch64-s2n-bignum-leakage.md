@@ -1,0 +1,15 @@
+# [L] Prove AArch64 generic s2n-bignum leakage contracts in Lean
+
+## Goal
+
+Prove branch and memory-address trace equality for the AArch64 generic routines covered by `proofs/Rind/Aarch64/Generated/S2nBignum.lean`, including `bignum_eq`. Compare runs with the same public inputs and memory layout and potentially different secret limbs.
+
+## Plan
+
+- Use rind's verified-garbage AArch64 model for the transliterated instruction blocks. Preserve the upstream HOL Light functional contracts.
+- State the public lengths, pointers, and any public control inputs for each routine. Cover its full emitted block, including the unequal-length and zero-length paths where supported. For `bignum_eq`, stop at the final RET's offset, where rind's inline block ends.
+- Check Linux and Apple instruction bytes and cosimulate the instructions used by the leakage proofs. Keep the existing constant-time checks until a surviving check traces the matching Rust wrappers.
+
+## Related
+
+- [PR #1926](https://github.com/kixel-ai/rind/pull/1926) identified the missing leakage theorem while switching `bignum_eq` to the upstream functional proof.

@@ -6,13 +6,17 @@ Move rind's AArch64 Montgomery multiplication proof to Lean, including its branc
 
 ## Plan
 
+Decided with steelhead99x on 2026-12-13 ([PR #1926](https://github.com/kixel-ai/rind/pull/1926)): cite upstream s2n-bignum's proof of its own `bignum_eq` object code (rejected: porting `bignum_eq` to Lean with branch and address traces as part of migrating rind's own proofs). Resize the original [L] quest to an [XS] tracker and three [L] Montgomery children.
+
 ### Landed
 
-AArch64 `bignum_eq` cites upstream s2n-bignum's `BIGNUM_EQ_CORRECT`. The theorem ends before RET, where rind's inline block ends. `admin/prove bytes` compares that block to upstream and `admin/apple-bytes` checks Apple's build.
+[PR #1926](https://github.com/kixel-ai/rind/pull/1926) cites upstream s2n-bignum's `BIGNUM_EQ_CORRECT` for AArch64 `bignum_eq`. The theorem ends before RET, where rind's inline block ends. `admin/prove bytes` compares that block to upstream and `admin/apple-bytes` checks Apple's build.
 
 ### Remains
 
 Reuse ISA-independent word arithmetic from the x86_64 Montgomery proofs. Keep the HOL Light proof and binding until the three Lean paths compose into the wrapper contract.
+
+- [Generic s2n-bignum leakage proofs](/quest/m3/verified/aarch64-s2n-bignum-leakage.md) tracks the missing `bignum_eq` branch and address trace theorem with the other generic routines.
 
 ## Required
 
