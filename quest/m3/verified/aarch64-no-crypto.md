@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every operation earns the ✓ on aarch64 cores without the crypto extension (the Raspberry Pi 4's Cortex-A72 among them): AES-GCM and the AES modes over vpaes and NEON GHASH, and SHA-256 over aws-lc's scalar routine. (SHA-1 `sha1_block_data_order_nohw` is owned by [sha1](/quest/m3/verified/sha1.md).)
+Every operation earns the ✓ on aarch64 cores without the crypto extension (the Raspberry Pi 4's Cortex-A72 among them): AES-GCM and the AES modes over vpaes and NEON GHASH, and SHA-256 over aws-lc's scalar routine. (SHA-1 `sha1_block_data_order_nohw` is owned by [sha1/aarch64-nohw](/quest/m3/verified/sha1/aarch64-nohw.md).)
 
 ## Plan
 
@@ -12,4 +12,4 @@ Every operation earns the ✓ on aarch64 cores without the crypto extension (the
 
 ## Related
 
-- [SHA-1 is proven on every x86_64 and aarch64 tier and the portable backend](/quest/m3/verified/sha1.md) - owns aarch64 `sha1_block_data_order_nohw`
+- [SHA-1 is proven on aarch64 without the crypto extension](/quest/m3/verified/sha1/aarch64-nohw.md) - owns aarch64 `sha1_block_data_order_nohw`
