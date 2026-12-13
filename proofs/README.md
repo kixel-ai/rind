@@ -1902,6 +1902,24 @@ none, do not.
   column round after 41 instructions. The proof joins the two halves across
   the branch and states the invariant at the end of each complete round.
 
+- `ChaCha20Poly1305SseLoops` proves both nested SSE4.1 loops. The inner
+  loop runs through zero on its first visit and once on each later visit.
+  The outer loop adds a hash on every visit. Ten double rounds hash the
+  first seal batch's 192 bytes or a full 256 bytes in open and later seal
+  batches.
+
+- `ChaCha20Poly1305SseTail` and `ChaCha20Poly1305OpenTail` prove the
+  256-byte SSE4.1 and 512-byte AVX2 open tails up to feed-forward. Both
+  hash every whole ciphertext block before XOR, including the blocks
+  left after the ten rounds. `ChaCha20Poly1305AvxTail` proves the shared
+  AVX2 hash schedules and `ChaCha20Poly1305SealTail` runs the nested
+  seal tail loop over 448 or 480 bytes of previous output.
+
+- `ChaCha20Poly1305WideFeed` connects both loop invariants to the
+  ChaCha20 rows after ten double rounds. It identifies the common
+  feed-forward instructions on each backend and proves the SSE4.1
+  additions return four consecutive blocks given the saved rows.
+
 - `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
   Given the next keystream row, the accumulator for AAD and whole ciphertext
   blocks, the frame contents and memory bounds, `Finish.correct` proves
