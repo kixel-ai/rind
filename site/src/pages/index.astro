@@ -54,7 +54,7 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 					AesGcmApi.lean <span aria-hidden="true">↗</span>
 				</a>
 				<h3><span>theorem</span> aes_gcm_open</h3>
-				<p>What happens when AES-GCM checks a message’s authentication tag?</p>
+				<p>On x86-64, Lean proves these outcomes for every input that meets the theorem’s <a href={landing.ref("trust")}>assumptions</a>.</p>
 				<dl>
 					{landing.theorem.rows.map(([condition, outcome]) => (
 						<div>

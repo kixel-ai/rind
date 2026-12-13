@@ -2437,8 +2437,8 @@ VERIFIED_RULE = (
     "precondition of an imported theorem that no proof shows every call meets. A ◐ means a published proof "
     "covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or "
     "proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety "
-    "alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. Each ? and ◐ "
-    "says why it falls short of a ✓."
+    "alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage "
+    "page explains each ? and ◐."
 )
 
 
@@ -2742,7 +2742,7 @@ def site_data(hosts, tiers, verified, gaps):
 
     def cells(libraries, libs, best):
         return [
-            [human(libs[lib]), bin_of(libs[lib] / best, SPEED_BINS), round(libs[lib] / best, 2)]
+            [human(libs[lib]), bin_of(libs[lib] / best, SPEED_BINS), libs[lib] / best]
             if lib in libs
             else None
             for lib in libraries
@@ -3053,8 +3053,11 @@ def report(hosts, tiers, verified, gaps):
     for entry, covered in gaps:
         visible = {k: public[k] for k in covered if k in public}
         if visible:
-            operations = {op for op, _ in visible}
-            published.append((entry | {"operations": [op for op in entry["operations"] if op in operations]}, visible))
+            patterns = [
+                pattern for pattern in entry["operations"]
+                if any(fnmatch.fnmatchcase(op, pattern) for op, _ in visible)
+            ]
+            published.append((entry | {"operations": patterns}, visible))
     gaps = published
     files = {}
     shown = [name for name in HOSTS if name in hosts]
@@ -3236,10 +3239,9 @@ def report(hosts, tiers, verified, gaps):
     md += [
         "## Known gaps",
         "",
-        "Each operation where another library is more than 10% faster than rind, on a host's native path or a "
-        "CPU tier, and what is decided: a quest that closes it, or the reason "
-        "it stays. `benchmarks/gaps.toml` holds this table, and `admin/bench-report render` refuses a gap it "
-        "lacks or an entry that is no longer a gap.",
+        "Each row names a published comparison where another library is more than 10% faster than rind, "
+        "and links the quest to close the gap or explains why it stays. "
+        "`admin/bench-report render` checks the full collection against `benchmarks/gaps.toml` before filtering.",
         "",
         "The CPU tiers rank every weekly benchmark but these, so none of them is a gap, whatever its cell:",
         "",
@@ -3419,7 +3421,7 @@ def gate(args):
     previous = gaps_of({}, run_tiers(args.previous)) if args.previous else None
     entries = gap_entries(GAPS)
     # A benchmark only TIMED libraries rival, such as ChaCha20 without
-    # Poly1305, has a comparison in the report and no gap to gate on.
+    # Poly1305, has a measurement but no public comparison to gate on.
     unbaselined = sorted(
         {
             f"{key} on {tier_column(t)}"

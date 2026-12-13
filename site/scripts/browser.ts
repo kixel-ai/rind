@@ -173,33 +173,26 @@ async function timings() {
 	for (const [i, host] of report.hosts.entries()) {
 		await tab.evaluate(`document.querySelectorAll("figure input[name=processor]")[${i}].click()`);
 		const families = await read("figure tr.family");
-		const labels = families.map((row) => row[0]);
-		for (const label of [
-			"AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305", "X25519", "ECDH P-256", "ECDH P-384",
-			"ECDH P-521", "Ed25519", "ECDSA P-256", "ECDSA P-384", "ECDSA P-521", "RSA-PSS", "RSA PKCS#1 v1.5",
-			"ML-KEM-768", "ML-DSA-65", "HMAC", "HKDF", "HPKE for ECH", "QUIC headers", "X25519MLKEM768",
-			"Handshakes", "Resumption", "Transfers", "Records", "XChaCha20-Poly1305", "X-Wing", "Argon2id",
-		]) {
-			if (!labels.includes(label)) throw new Error(`comparison is missing ${label}`);
-		}
+		const timed = operations.filter((o) => o.id in host.times);
+		compare(families.map((row) => row[0]), [...new Set(timed.map((o) => o.family))]);
 		// Changing CPUs should keep comparable columns in the same place.
 		const [header] = await read("figure thead tr");
 		const visible = report.libraries.filter((l) => host.libraries.includes(l.id));
 		compare(header, ["Algorithm", ...visible.map(({ id, name }) => id === "rind" ? "Rind" : name)]);
 		// Calculate the mean independently from the product.
-		const aes = operations.filter((o) => /^aes128-gcm/.test(o.id) && host.times[o.id]);
+		const first = timed.filter((o) => o.family === timed[0].family);
 		const [family] = families;
-		const ratios = aes.flatMap((o) => {
+		const ratios = first.flatMap((o) => {
 			const time = host.times[o.id][host.libraries.indexOf("rind")];
 			return time ? [time[2]] : [];
 		});
 		const mean = Math.pow(ratios.reduce((a, b) => a * b, 1), 1 / ratios.length);
-		compare([family[0], family[1 + host.libraries.indexOf("rind")].split(" ")[0]], ["AES-128-GCM", mean.toFixed(2) + "×"]);
+		compare([family[0], family[1 + host.libraries.indexOf("rind")].split(" ")[0]], [first[0].family, mean.toFixed(2) + "×"]);
 		await tab.evaluate('document.querySelector("figure tr.family button").click()');
-		if ((await read("figure tr.operation")).length !== aes.length) throw new Error("wrong AES-128-GCM rows");
+		if ((await read("figure tr.operation")).length !== first.length) throw new Error(`wrong ${first[0].family} rows`);
 		await tab.evaluate(`document.querySelector("${button}").click()`);
 		const rows = await read("figure tr.operation");
-		const expected = operations.filter((o) => o.id in host.times).map((o) => [o.label, ...host.libraries.map((id, index) => {
+		const expected = timed.map((o) => [o.label, ...host.libraries.map((id, index) => {
 			const time = host.times[o.id][index];
 			if (!time) return "–";
 			const proof = host.proofs[o.id]?.[id];

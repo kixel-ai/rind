@@ -241,7 +241,7 @@ class Render(unittest.TestCase):
         h["nixos"]["results"][1]["ns"] = 20000
         verified = [VERIFIED[0] | {"library": private}, *VERIFIED]
         gaps = br.gaps_of(h, None)
-        decision = {"operations": ["x25519-ecdh"], "on": ["nixos"], "reason": "r"}
+        decision = {"operations": ["x25519-*", "aes*"], "on": ["nixos"], "reason": "r"}
         files = br.report(h, TIERS, verified, [(decision, gaps)])
         self.assertEqual(br.gaps_of(h, None)["x25519-ecdh", "nixos"], (6, private))
         for file, text in files.items():
@@ -252,6 +252,8 @@ class Render(unittest.TestCase):
         self.assertEqual(data["hosts"][0]["fastest"]["x25519-ecdh"], "ring")
         self.assertEqual(data["hosts"][0]["proofs"]["x25519-ecdh"]["rind"], 0)
         self.assertEqual(data["gaps"][0]["fastest"], ["ring"])
+        self.assertEqual(data["gaps"][0]["operations"], [{"id": "x25519-*", "label": None}])
+        self.assertIn("| `x25519-*` | `nixos` |", files[br.REPORT])
         self.assertEqual(data["gaps"][0]["low"], 1.5)
         self.assertIn("X25519, rind on nixos: 30.00 µs, 1.50×", files[os.path.join(br.REPORT_DIR, "overview.svg")])
 

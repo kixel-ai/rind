@@ -56,10 +56,13 @@ export const candor = [note];
 const benchmarks = section(readme, "Benchmarks");
 export const comparison = benchmarks
 	.slice(0, benchmarks.findIndex((t) => t.type === "html" && t.raw.startsWith("<details>")))
-	.filter((t) => t.type === "paragraph" || t.type === "table");
+	.filter((t) => t.type === "table" || (t.type === "paragraph" && !t.text.startsWith("Expand a CPU")));
 
 // The same measured speedups and sample size appear above both comparisons.
 export const performance = comparison.slice(0, 2);
+if (performance.length !== 2 || performance.some((t) => t.type !== "paragraph")) {
+	throw new Error("expected the benchmark headline and sample size in the README");
+}
 
 export const footer = [
 	{ label: "GitHub", href: repoUrl },
