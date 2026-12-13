@@ -1,5 +1,5 @@
 module
-public import Rind.Armv7.Nist.Coordinates
+public import Rind.Armv7.Nist.Multiply
 public import Rind.Armv7.Nist.OrderOps
 public import Rind.Armv7.DerDecode
 public import Rind.Armv7.P256Table
@@ -219,3 +219,14 @@ The field operations additionally use the specified fiat-crypto contracts. -/
  fiat_p256_selectznz_spec] -/
 #guard_msgs in
 #print axioms bignum_modinv_spec
+
+/-- info: 'rind.armv7.nist.p256_montjscalarmul_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_sub_spec] -/
+#guard_msgs in
+#print axioms p256_montjscalarmul_spec

@@ -79,7 +79,7 @@ theorem sub_spec (x y : Limbs) :
     WP.spec_ok, UScalar.cast_val_eq, UScalarTy.numBits]
   omega
 
-private theorem opaque_u8 (b : U8) : low.ct.opaque U8.Insts.RindLowCtOpaque b = ok b := by
+theorem opaque_u8 (b : U8) : low.ct.opaque U8.Insts.RindLowCtOpaque b = ok b := by
   simp only [low.ct.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
   congr 1
   apply UScalar.eq_of_val_eq
