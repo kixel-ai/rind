@@ -1989,11 +1989,14 @@ mod tests {
             let verify = |context: &[u8], message: &[u8]| {
                 verifying.verify::<P>(pk, context, message, signature.as_ref())
             };
-            // The first verification keeps no expansion and the second
-            // keeps its own, both failing; the kept one then verifies.
+            // Both verifications fail. With a cache, the second keeps the
+            // expansion for subsequent verifications.
             assert_eq!(verify(b"", b"message"), Err(Error::BadSignature));
             assert_eq!(verify(b"context", b"massage"), Err(Error::BadSignature));
-            assert!(verifying.expanded.get_or_build(|| unreachable!()).is_some());
+            assert_eq!(
+                verifying.expanded.get_or_build(|| unreachable!()).is_some(),
+                cfg!(target_has_atomic = "8")
+            );
             verify(b"context", b"message").unwrap();
             assert_eq!(verify(b"context", b"massage"), Err(Error::BadSignature));
             assert_eq!(
