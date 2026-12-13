@@ -3036,14 +3036,21 @@ let sha1_from_region dth =
 
 let SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT =
   let dth = SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_D in
+  let split64 = prove
+   (`!(a:int32) (s:aarch32state) (hi:int32) (lo:int32).
+        read (memory :> bytes64 a) s = word_join hi lo <=>
+        read (memory :> bytes32 a) s = lo /\
+        read (memory :> bytes32 (word_add a (word 4))) s = hi`,
+    REPEAT GEN_TAC THEN EQ_TAC THENL
+     [MATCH_ACCEPT_TAC (SPECL [`a:int32`; `s:aarch32state`; `hi:int32`; `lo:int32`]
+                        SHA1_NEON_SPLIT64);
+      STRIP_TAC THEN ASM_REWRITE_TAC[el 2 (CONJUNCTS READ_MEMORY_BYTESIZED_SPLIT)]]) in
   let hs = [`h0:int32`; `h1:int32`; `h2:int32`; `h3:int32`; `h4:int32`] in
   let vars, _ = strip_forall (concl dth) in
   let h = `h:int32 list` in
   let th = INST [mk_list(hs,`:int32`),h] (SPECL vars dth) in
   let th = REWRITE_RULE
-    [sha1_hw_state; el 2 (CONJUNCTS READ_MEMORY_BYTESIZED_SPLIT);
-     WORD_BLAST `!(a:int32) (b:int32) (c:int32) (d:int32).
-                   (word_join a b:int64 = word_join c d) <=> a = c /\ b = d`;
+    [sha1_hw_state; split64;
      WORD_RULE `!x:int32. word_add (word_add x (word 8)) (word 4) = word_add x (word 12)`]
     th in
   let th = CONV_RULE (DEPTH_CONV EL_CONV) th in

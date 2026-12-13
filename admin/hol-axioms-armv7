@@ -102,11 +102,14 @@ class Binding:
 
     def direct(self, hol, args, body, called, c_args, cpu):
         """Parse one asm_call, checking each operand against its C parameter."""
+        ident = r"[A-Za-z_][A-Za-z0-9_]*"
+        token = None
         for i, arg in enumerate(hol.split_top(args)):
-            if i == 0 and (t := re.fullmatch(r"_\s*:\s*(HaveNeon|HaveCryptoExt)", arg)):
-                self.binders.append(("token", f"low.arm.cpu.{t[1]}"))
+            if i == 0 and (t := re.fullmatch(rf"({ident})\s*:\s*(HaveNeon|HaveCryptoExt)", arg)):
+                token = t[2]
+                self.binders.append(("token", f"low.arm.cpu.{token}"))
                 continue
-            ref = re.fullmatch(r"(\w+)\s*:\s*&\s*(?:(mut)\s+)?\[\s*(u8|u32|u64)\s*(?:;\s*([1-9][0-9]*))?\s*\]", arg)
+            ref = re.fullmatch(rf"({ident})\s*:\s*&\s*(?:(mut)\s+)?\[\s*(u8|u32|u64)\s*(?:;\s*([1-9][0-9]*))?\s*\]", arg)
             if not ref or ref[1] in self.args or ref[1] in hol.RESERVED | {"_", "r", "token", "h", "i"}:
                 raise hol.Untranslatable(f"unsupported wrapper parameter {arg}")
             name, mut, elem, count = ref.groups()
@@ -115,7 +118,6 @@ class Binding:
             self.binders.append((name, ty))
             self.elements[name] = (elem, count)
             self.args[name] = ("mut" if mut else "ref", count * width if count else f"{name}.length")
-        token = next((ty.rsplit(".", 1)[1] for name, ty in self.binders if name == "token"), None)
         if token != cpu:
             raise hol.Untranslatable("the wrapper CPU token does not match the routine's requirement")
         call = re.fullmatch(
@@ -128,7 +130,7 @@ class Binding:
         if len(operands) != len(c_args):
             raise hol.Untranslatable("wrapper call and C declaration have different arity")
         for expr, c_ty in zip(operands, c_args):
-            arg = re.fullmatch(r"(\w+)(?:\s*\.\s*(as_ptr|as_mut_ptr|len)\(\))?(?:\s*/\s*([1-9][0-9]*))?", expr)
+            arg = re.fullmatch(rf"({ident})(?:\s*\.\s*(as_ptr|as_mut_ptr|len)\(\))?(?:\s*/\s*([1-9][0-9]*))?", expr)
             if not arg or arg[1] not in self.args:
                 raise hol.Untranslatable(f"unsupported call operand {expr}")
             name, method, divisor = arg.groups()
@@ -198,7 +200,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 self.fail(f"{binary} is not extracted from {routine} or a symbol range")
             symbols = re.findall(
                 rf'let symbols =\s*String.trim \(Bytes.to_string \(load_file "armv7/{binary[:-4]}\.symbols"\)\) in\s*'
-                r'let expected = "([^"]+)" in\s*if symbols <> expected then failwith [^;]+;;',
+                r'let expected = "([^"]+)" in\s*if symbols <> expected then\s+failwith [^;]+;;',
                 content,
             )
             if len(symbols) != 1:
@@ -313,7 +315,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     hyp = f"{self.wrapper.length} ≠ 0"
                 elif self.scaled_count(a[0]) and (a[1] == ("N", 2 ** 32)
                         or hol.app(a[1], "EXP", 2) == [("N", 2), ("N", 32)]):
-                    hyp = f"{self.wrapper.length} < 2 ^ 32"
+                    return True  # The C count's 32-bit representation already requires this bound.
                 else:
                     return False
                 self.hyps.append(hyp)
@@ -485,7 +487,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             self.count = None
             regs = self.bind(pre, "C_ARGUMENTS", initial)
             positions = hol.hol_list(regs)
-            if len(positions) != len(self.wrapper.registers):
+            if len(positions) != len(self.wrapper.registers) or len(positions) > 4:
                 self.fail("the C arguments and the Rust call have different arity")
             roles = {self.pc, self.return_address}
             if self.sp:
@@ -512,12 +514,12 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 if divisor > 1:
                     self.hyps.append(f"{self.wrapper.length} % {divisor} = 0")
                 env["counts"] = {self.count: f"({self.wrapper.length} / {divisor})"}
-            elif self.count is not None:
-                self.hyps.append(f"{self.wrapper.length} < 2 ^ 32")
             conditions = [a for c in hol.conjuncts(implication[0]) for a in hol.expand_all(c)]
             for c in conditions:
                 if not self.machine(c):
                     self.fail(f"unsupported premise {hol.show(c)}")
+            if self.count is not None:
+                self.hyps.append(f"{self.wrapper.length} < 2 ^ 32")
             for c in pre:
                 if bound := self.message(c, initial):
                     var, value = bound

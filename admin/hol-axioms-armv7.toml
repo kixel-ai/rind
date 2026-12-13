@@ -33,12 +33,6 @@ binding = "neon_array_out"
 routine = "x25519_NEON"
 stack = 832 # D8-D15, 736 bytes of scratch rounded down to 32, and saved SP
 
-[[vocab]]
-hol = "="
-type = "bool->bool->bool"
-lean = "({0} ↔ {1})"
-why = "equality between propositions is logical equivalence"
-
 [[axiom]]
 name = "sha1_block_data_order_hw_spec_generated"
 wrapper = "rind::low::arm::sha_armv4::sha1_compress_hw"
@@ -124,22 +118,34 @@ routine = "sha512_block_data_order_nohw"
 stack = 752
 
 [[vocab]]
+hol = "="
+type = "bool->bool->bool"
+lean = "({0} ↔ {1})"
+why = "equality between propositions is logical equivalence"
+
+[[vocab]]
 hol = "sha1_hash_blocks"
 type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
-lean = "(rind.spec.holSha1.hashBlocks {0} {1} {2})"
+lean = """(rind.spec.holSha1.hashBlocks
+        {0}
+        {1} {2})"""
 import = "Rind.HolSha1"
 why = "Rind.HolSha1 transliterates the HOL SHA-1 iteration over big-endian message words"
 
 [[vocab]]
 hol = "sha256_hash_blocks"
 type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
-lean = "(rind.spec.s2n.hashBlocks {0} {1} {2})"
+lean = """(rind.spec.s2n.hashBlocks
+        {0}
+        {1} {2})"""
 import = "Rind.S2nSha256"
 why = "Rind.S2nSha256 transliterates the HOL SHA-256 iteration over big-endian message words"
 
 [[vocab]]
 hol = "sha512_hash_blocks"
 type = "(num->((64)word)list)->((64)word)list->num->((64)word)list"
-lean = "(rind.spec.s2n.sha512.hashBlocks {0} {1} {2})"
+lean = """(rind.spec.s2n.sha512.hashBlocks
+        {0}
+        {1} {2})"""
 import = "Rind.S2nSha512"
 why = "Rind.S2nSha512 transliterates the HOL SHA-512 iteration over big-endian message words"
