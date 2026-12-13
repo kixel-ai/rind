@@ -33,6 +33,7 @@ tier = "pr"
 workspace = "cargo"
 paths = [
   "rind*/**",
+  "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
   "fuzz/",
@@ -234,6 +235,7 @@ tier = "nightly"
 workspace = "cargo"
 paths = [
   "rind*/**",
+  "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
   "fuzz/",
