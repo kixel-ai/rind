@@ -18,14 +18,18 @@ model faults once and requires runnable cases in every block. It caps
 images for the stream size and 90-minute job, without synthetic aliases,
 exhaustive masking modes or per-instruction reports.
 
-For HOL, compare register forms of mnemonics in both the Lean models
-(VG plus rind) and upstream HOL Light. Derive the upstream list from
-`admin/upstream s2n-bignum` to exclude rind's fork additions.
+The HOL check is implemented. `vg-cosim --hol-flags` writes 308 cases from
+the VG and rind encoders and models. On x86_64, `admin/prove vg` compares the
+output to the committed fixture. Lean model faults are omitted. The matrix
+uses zero, one and larger shift counts where modeled and tests multiply
+with and without overflow. The models have no scalar bit scans.
 
-- Have `vg-cosim` write a small fixed set per shared mnemonic and width,
-  including shifts by 0, 1 and more than 1, `imul` and `mul` with and without
-  overflow, and zero and nonzero inputs to bit scans such as `bsf`.
-- Replay the same inputs and encodings with a HOL driver in the `cosim` job
-  under a time cap. Check every flag Lean defines for both definedness and
-  equality in HOL. Fail on missing cases, mismatches or timeout.
-- Record the scope of the check in the instruction-model ledger.
+`admin/prove cosim` replays four bounded shards against the
+`admin/upstream s2n-bignum` checkout, with pinned mnemonic and width
+coverage, exact GPR results, and a residue of `T` for each Lean-defined
+flag. It fails on a missing decode or unfinished step, and on unknown
+or stale allowlist entries. The ledger records BTR's ZF disagreement.
+
+The local fixture check and all four HOL flag shards passed. The existing
+CPU campaigns in the full local `admin/prove vg` and `admin/prove cosim`
+runs are still in progress.

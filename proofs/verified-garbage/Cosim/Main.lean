@@ -1,3 +1,4 @@
+import Cosim.HolFlags
 import Cosim.X86_64
 import Cosim.AArch64
 import Cosim.Rind
@@ -21,11 +22,17 @@ It fails if a group is not an instruction of the model, or the model faults
 in every state tried. With `--rind` for `groups`, it writes the cases of the
 functions rind proves in its own model of `arch` instead (`Cosim/Rind.lean`,
 `Cosim/RindX86_64.lean`).
+
+`vg-cosim --hol-flags <path>` writes the fixed x86_64 register cases for
+`admin/prove cosim`.
 -/
 
 open Cosim
 
 def main (args : List String) : IO UInt32 := do
+  if let ["--hol-flags", path] := args then
+    HolFlags.write path
+    return 0
   let (arch, groups, n, seed, feats, cpuOut, emu) ← match args with
     | [a, g, n, s, f, o] => pure (a, g, n, s, f, o, none)
     | [a, g, n, s, f, o, e, eo] => pure (a, g, n, s, f, o, some (e, eo))
