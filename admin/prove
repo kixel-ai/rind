@@ -4291,15 +4291,18 @@ translates() {
 # its length assertions are translated, so a proof discharges the length
 # hypotheses of its `<name>_unchecked` routine's axiom, which, under
 # `--opaque crate::low`, stays opaque.
-checking_wrappers() {
-    local arch=$1 file name
-    for file in rind/src/low/"$arch"/*.rs; do
-        name=$(sed -nE 's/^unsafe fn ([A-Za-z0-9_]+)_unchecked\(.*/\1/p' "$file")
-        [[ -z $name ]] || printf '%s\n' --include "crate::low::$arch::$(basename "$file" .rs)::$name"
-    done
-}
-mapfile -t x86_64_checking < <(checking_wrappers x86_64)
-mapfile -t aarch64_checking < <(checking_wrappers aarch64)
+# Only transliterated blocks need this. The naked-call wrappers themselves
+# are opaque, and hol-axioms follows their forwarding calls.
+inventory=$(python3 admin/prove-bytes list)
+x86_64_checking=() aarch64_checking=()
+while read -r arch kind path _; do
+    [[ $kind == block && $path == *_unchecked ]] || continue
+    wrapper=crate::${path#rind::}
+    case $arch in
+        x86_64) x86_64_checking+=(--include "${wrapper%_unchecked}") ;;
+        aarch64) aarch64_checking+=(--include "${wrapper%_unchecked}") ;;
+    esac
+done <<<"$inventory"
 if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
     echo "admin/prove: found no checking wrappers in rind/src/low" >&2
     exit 1
