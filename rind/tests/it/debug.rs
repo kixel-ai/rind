@@ -365,3 +365,14 @@ fn agreement() {
     let secret = key.agree(public.as_ref()).unwrap();
     assert_eq!(format!("{secret:?}"), "SharedSecret(..)");
 }
+
+#[test]
+fn agreement_algorithms_differ() {
+    use rind::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, X25519};
+    let algorithms = [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521];
+    for (i, a) in algorithms.iter().enumerate() {
+        for (j, b) in algorithms.iter().enumerate() {
+            assert_eq!(a == b, i == j, "{a:?} {b:?}");
+        }
+    }
+}
