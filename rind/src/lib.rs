@@ -889,8 +889,9 @@ pub mod pbkdf2 {
 /// and time [`argon2::Params`] sets, and whose
 /// [`verify`](argon2::Secret::verify) checks one derived before, as
 /// [`pbkdf2::Secret`]'s do. Use [`argon2::Config`] with
-/// [`argon2::Params::new`] to set a custom cost. This example takes RFC 9106's second
-/// recommendation, 64 MiB over three passes, so it is not run as a test.
+/// [`argon2::Params::new`] to set a custom cost. This example takes RFC
+/// 9106's second recommendation, 64 MiB over three passes, so it is not run
+/// as a test.
 ///
 /// ```no_run
 /// use rind::argon2;

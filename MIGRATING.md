@@ -84,12 +84,10 @@ reuses it. `verify` refuses a stored value shorter than the HMAC output with
 
 ## argon2
 
-| Earlier rind | rind |
-|---|---|
-| `Params::new(memory_kib, passes, lanes)` | `Params::new(Config { memory_kib, passes, lanes })` |
-| `Secret::verify` accepted stored hashes of 4 bytes or more | `Secret::verify` returns `Error::WrongLength` for stored hashes shorter than 16 bytes. Re-derive and store a hash of at least 16 bytes from the original password, or reset the password. |
-
-`Secret::derive` still accepts output buffers as short as 4 bytes for key derivation.
+`Params::new(Config { memory_kib, passes, lanes })` validates RFC 9106's
+minimums, naming each cost so none can be transposed. `Secret::verify`
+refuses a stored value shorter than 16 bytes with `Error::WrongLength`, while
+`Secret::derive` accepts outputs of 4 bytes or more.
 
 ## aead
 

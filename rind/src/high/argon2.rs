@@ -10,6 +10,10 @@ use crate::Error;
 use crate::low::{Entry, Zeroable, ct, ct_equal, zeroise, zeroise_value};
 use crate::mid::argon2::{Cost, argon2id};
 
+// The shortest stored key `Secret::verify` takes: a shorter one is easier to
+// match by chance.
+const MIN_STORED_LEN: usize = 16;
+
 /// Memory, passes, and lanes to validate with [`Params::new`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -49,7 +53,8 @@ impl Params {
         lanes: 4,
     };
 
-    /// Takes `memory_kib` KiB of memory, `passes` passes over it, and `lanes` lanes.
+    /// Validates `config`: `memory_kib` KiB of memory, `passes` passes over
+    /// it, and `lanes` lanes.
     ///
     /// Fails with [`Error::Unsupported`] below RFC 9106's minimums: one pass,
     /// one lane, and 8 KiB per lane, or with 2^24 lanes or more. The memory
@@ -136,7 +141,7 @@ impl Secret {
         previously_derived: &[u8],
     ) -> Result<(), Error> {
         let _entry = Entry::new_secret();
-        if previously_derived.len() < 16 {
+        if previously_derived.len() < MIN_STORED_LEN {
             return Err(Error::WrongLength);
         }
         self.check_lengths(salt, previously_derived.len())?;
@@ -306,7 +311,7 @@ mod tests {
         let secret = Secret::new(b"password");
         let salt = b"saltsalt";
 
-        for len in 4..16 {
+        for len in 4..MIN_STORED_LEN {
             let mut key = vec![0; len];
             secret.derive(SMALL, salt, &mut key).unwrap();
             assert_eq!(
@@ -316,7 +321,7 @@ mod tests {
             );
         }
 
-        let mut key = [0; 16];
+        let mut key = [0; MIN_STORED_LEN];
         secret.derive(SMALL, salt, &mut key).unwrap();
         assert_eq!(secret.verify(SMALL, salt, &key), Ok(()));
     }
