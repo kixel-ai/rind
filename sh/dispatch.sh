@@ -593,7 +593,7 @@ step() {
             # The scan of both ESP32-S3 targets at opt-level 3, s, and z, with
             # the esp toolchain flake.nix pins. The shell exists only on x86_64
             # Linux, so other hosts skip the scan. So does check.yml's nightly
-            # `just ci --all`, a nightly run with no base: the weekly
+            # run with no base: the weekly
             # esp32s3-sha256-layout workflow scans main in the same shell, so
             # the nightly would only repeat it, from a cold Nix store.
             if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
