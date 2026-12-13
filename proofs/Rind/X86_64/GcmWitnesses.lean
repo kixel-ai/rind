@@ -6,6 +6,7 @@ public import Rind.X86_64.GcmKey
 
 open Aeneas Aeneas.Std Result rind.vale
 namespace rind.x86_64.witness
+open rind.x86_64.symmetric
 
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
 private abbrev key := bvs (bytes 16#usize).val
@@ -20,13 +21,13 @@ private theorem maxBuffer : 32 ≤ Usize.max := by
 
 private theorem keyReady (h : RunsClmulAesGcm) : ∃ k, KeyReady .AES_128 key k := by
   obtain ⟨r, hr⟩ := WP.spec_exists
-    (aes_gcm_new (Or.inr h) .AES_128 aead.AES_128_GCM (Or.inl ⟨rfl, rfl⟩) (bytes 16#usize))
+    (aes_gcm_new (Or.inr (Or.inl h)) .AES_128 aead.AES_128_GCM (Or.inl ⟨rfl, rfl⟩) (bytes 16#usize))
   rw [ite_eq_left (by decide : (bytes 16#usize).length = 4 * nk .AES_128)] at hr
   obtain ⟨k, -, hk⟩ := hr
   exact ⟨k, hk⟩
 
 theorem aesGcmNew (h : RunsClmulAesGcm) : hypotheses_of% aes_gcm_new :=
-  ⟨Or.inr h, .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, trivial⟩
+  ⟨Or.inr (Or.inl h), .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, trivial⟩
 
 theorem aesGcmSeal (h : RunsClmulAesGcm) : hypotheses_of% aes_gcm_seal := by
   obtain ⟨k, hk⟩ := keyReady h
@@ -65,7 +66,7 @@ theorem aesGcmOpen (h : RunsClmulAesGcm) : hypotheses_of% aes_gcm_open := by
   exact ⟨h.1, h.2.2.2.2.2.2, .AES_128, key, k, hk, nonce, data, bytes 32#usize, trivial⟩
 
 theorem gcmNew (h : RunsClmulAesGcm) : hypotheses_of% gcm_key_new :=
-  ⟨Or.inr h, cipher.AES_128, .AES_128, Or.inl ⟨rfl, rfl⟩, .Full, bytes 16#usize, trivial⟩
+  ⟨Or.inr (Or.inl h), cipher.AES_128, .AES_128, Or.inl ⟨rfl, rfl⟩, .Full, bytes 16#usize, trivial⟩
 
 theorem gcmSeal (h : RunsClmulAesGcm) : hypotheses_of% gcm_key_seal := by
   obtain ⟨k, hk⟩ := keyReady h

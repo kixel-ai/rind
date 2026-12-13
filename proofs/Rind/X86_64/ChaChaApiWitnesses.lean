@@ -6,6 +6,7 @@ public import Rind.X86_64.ChaChaDispatchWitnesses
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
+open rind.x86_64.symmetric
 
 -- BEGIN x86_64
 abbrev SealIfma := ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t)
@@ -28,16 +29,19 @@ private theorem opensZero (h : OpenFacts) : Opens 0 := by
 -- END x86_64
 
 /- BEGIN aarch64
-abbrev SealFacts := Entry ∧ Held ∧ SomeSve2
+abbrev SealFacts := Entry ∧ SomeSve2
 abbrev OpenFacts := SealFacts
 
-private theorem sealsZero (h : SealFacts) : Seals 0 := by
-  obtain ⟨he, hh, t, ht⟩ := h
-  exact seals_sve2 (t := t) ⟨he, hh, ht⟩ 0
+theorem sealsZero (h : SealFacts) : Seals 0 := by
+  obtain ⟨he, t, ht⟩ := h
+  exact ⟨he, fun key nonce aad inout _ _ =>
+    chacha20_poly1305_seal_sve2_spec t ht key nonce aad inout⟩
 
 private theorem opensZero (h : OpenFacts) : Opens 0 := by
-  obtain ⟨he, hh, t, ht⟩ := h
-  exact opens_sve2 (t := t) ⟨he, hh, ht⟩ 0
+  obtain ⟨he, t, ht⟩ := h
+  exact ⟨he, fun key nonce aad inout tag _ _ =>
+    WP.spec_mono (chacha20_poly1305_open_sve2_spec t ht key nonce aad inout tag)
+      (opens_of_vg key nonce aad inout tag _ rfl)⟩
 END aarch64 -/
 
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice

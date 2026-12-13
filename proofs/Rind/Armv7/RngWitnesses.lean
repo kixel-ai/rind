@@ -62,7 +62,7 @@ theorem x25519Public : hypotheses_of% x25519_public_key := by
     simpa [pk, Array.from_val, List.slice, List.take_append_of_le_length, hb] using hout
   refine ⟨by simpa [Slice.length, hv] using hb, ?_⟩
   rw [hv]
-  simp [b, cpuX25519Base, dalekX25519, enc, leNat, curve25519.decodeLittleEndian,
+  simp [b, cpuX25519Base, ← dalekX25519_eq_rfcx25519, dalekX25519, enc, leNat, curve25519.decodeLittleEndian,
     List.map_map, Function.comp_def]
   rfl
 

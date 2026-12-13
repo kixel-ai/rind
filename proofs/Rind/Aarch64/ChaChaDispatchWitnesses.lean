@@ -6,6 +6,7 @@ public import Rind.Aarch64.ChaCha20Neon
 
 open Aeneas Aeneas.Std Result
 namespace rind.aarch64.witness
+open rind.aarch64.symmetric
 
 private abbrev key := Array.repeat 32#usize 0#u8
 private abbrev nonce := Array.repeat 12#usize 0#u8
@@ -35,27 +36,13 @@ theorem sealNeon (h : NoSve2) : hypotheses_of% chacha20_poly1305_seal_neon_spec 
 theorem openNeon (h : NoSve2) : hypotheses_of% chacha20_poly1305_open_neon_spec :=
   ⟨h, key, nonce, bytes 0#usize, bytes 704#usize, tag, by rw [neonLength]; decide, trivial⟩
 
-theorem sealsSve2 (he : Entry) (hh : Held) (hs : SomeSve2) : hypotheses_of% seals_sve2 := by
-  obtain ⟨t, ht⟩ := hs
-  exact ⟨t, ⟨he, hh, ht⟩, 0, trivial⟩
-
-theorem opensSve2 (he : Entry) (hh : Held) (hs : SomeSve2) : hypotheses_of% opens_sve2 := by
-  obtain ⟨t, ht⟩ := hs
-  exact ⟨t, ⟨he, hh, ht⟩, 0, trivial⟩
-
-theorem sealsNeon (he : Entry) (hh : Held) (hs : NoSve2) : hypotheses_of% seals_neon :=
-  ⟨⟨he, hh, hs⟩, 704, by decide, trivial⟩
-
-theorem opensNeon (he : Entry) (hh : Held) (hs : NoSve2) : hypotheses_of% opens_neon :=
-  ⟨⟨he, hh, hs⟩, 704, by decide, trivial⟩
-
 theorem sealsDispatch (he : Entry) (hh : Held) (hs : SomeSve2) : hypotheses_of% seals := by
   obtain ⟨t, ht⟩ := hs
-  exact ⟨some t, ⟨he, hh, ht⟩, 0, fun h => absurd h (by simp), trivial⟩
+  exact ⟨some t, ⟨he, hh, ht⟩, 0, trivial⟩
 
 theorem opensDispatch (he : Entry) (hh : Held) (hs : SomeSve2) : hypotheses_of% opens := by
   obtain ⟨t, ht⟩ := hs
-  exact ⟨some t, ⟨he, hh, ht⟩, 0, fun h => absurd h (by simp), trivial⟩
+  exact ⟨some t, ⟨he, hh, ht⟩, 0, trivial⟩
 
 theorem chachaCipher (h : RunsCipher) : hypotheses_of% chacha20_apply_keystream :=
   ⟨h, ⟨key⟩, nonce, 0#u32, bytes 0#usize, trivial⟩

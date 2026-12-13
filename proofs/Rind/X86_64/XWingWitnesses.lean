@@ -6,6 +6,7 @@ public import Rind.X86_64.XWing
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM
 open scoped Spec.Notations
 namespace rind.x86_64.witness
+open rind.x86_64.mlkem rind.x86_64.curve25519
 open XWing
 
 private def asArray (n : Usize) (v : 𝔹 n.val) : Std.Array U8 n :=
@@ -40,7 +41,7 @@ theorem xwingGenerate (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o) (hf :
     hypotheses_of% xwing_generate := by
   obtain ⟨o, ho⟩ := hc
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨o, mlkem, h, h3, ho, holds, r, out, hr, fun s _ => keygen s, trivial⟩
+  exact ⟨o, mlkem, h, h3, ho, holds, r, out, hr, fun _ _ s _ => keygen s, trivial⟩
 
 theorem xwingFromSeed (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o) :
     hypotheses_of% xwing_from_seed := by
@@ -65,7 +66,7 @@ theorem xwingKeyBytes : hypotheses_of% xwing_encapsulation_key_bytes :=
   ⟨mlkem, Eq, ek, arr bytes, keyBytes, trivial⟩
 
 theorem xwingParseKey (h : Runs) : hypotheses_of% xwing_parse_encapsulation_key := by
-  refine ⟨mlkem, h, Eq, bytes.to_slice, fun b _ => ?_, trivial⟩
+  refine ⟨mlkem, h, Eq, bytes.to_slice, fun _ b _ => ?_, trivial⟩
   cases hc : Encaps.KeyCheck .ML_KEM_768 (arr b) <;> simp [FromBytesHolds, mlkem, hc, WP.spec_ok]
 
 private theorem encaps (e : 𝔹 1184) (m : mid.mlkem.Message) : EncapsHolds mlkem Eq e m := by

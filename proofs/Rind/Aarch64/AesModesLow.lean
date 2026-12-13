@@ -23,6 +23,7 @@ Vale's `eval_cipher` and FIPS 197's `EqInvCipher`.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 /-! ## The cipher's rounds as the instructions group them -/
 
@@ -524,21 +525,6 @@ theorem hw_encrypt_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) 
   · refine ⟨rfl, rfl, blockBytes iv, by simp, by simp [loadBytes], by simp⟩
 
 /-! ## The keys -/
-
-/-- rind's build holds the code the AES-mode proofs are of, which on aarch64
-is any build: they are of rind's Rust, which is the same on every OS. x86_64's
-is a hypothesis, which the API's shared text takes on both targets. -/
-abbrev AesModesBuild : Prop := True
-
-/-- rind runs the AES-CTR routines the proofs are of, which on aarch64 is
-always. x86_64's is a hypothesis on its CPU, which the API's shared text takes
-on both targets. -/
-abbrev RunsAwsLcCtr : Prop := True
-
-/-- rind runs the AES-CBC decryption routine the proofs are of, which on
-aarch64 is always. x86_64's is a hypothesis on its CPU, which the API's shared
-text takes on both targets. -/
-abbrev RunsAwsLcCbc : Prop := True
 
 /-- `k` holds FIPS 197's round keys, on the crypto extension's AES
 instructions, for the AES key bytes `key`, which `alg` sizes. -/

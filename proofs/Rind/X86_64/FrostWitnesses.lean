@@ -7,6 +7,7 @@ public import Rind.X86_64.CurveWitnesses
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.frost
 namespace rind.x86_64.witness
+open rind.x86_64.curves rind.x86_64.nist rind.x86_64.curve25519
 
 /-! ## Fixtures any FROST suite meets -/
 
@@ -64,27 +65,27 @@ theorem one_lt (L : Lawful inst S sid) : 1 < S.order := by
 def identifier (S : Suite) (sid : high.frost.SuiteId) : high.frost.Identifier :=
   ⟨sid, scalarBytes S 1⟩
 
-theorem idRep (L : Lawful inst S sid) : IdRep S sid 1 (identifier S sid) :=
-  ⟨rfl, scalarBytes_val S 1, Nat.one_pos, one_lt L⟩
+theorem idRep (L : VssLawful inst S sid) : IdRep S sid 1 (identifier S sid) :=
+  ⟨rfl, scalarBytes_val S 1, Nat.one_pos, by have := L.order_gt; omega⟩
 
 /-- The VSS commitment `[G, G]` of the polynomial `1 + x`. -/
-def vss (L : Lawful inst S sid) : high.frost.VssCommitment :=
-  ⟨sid, pk L S.generator, 2#u16, alloc.vec.Vec.from ([S.generator, S.generator].map S.serialize).flatten (by
+def vss (L : VssLawful inst S sid) : high.frost.VssCommitment :=
+  ⟨sid, pkOf S sid L.elementLen S.generator (L.serialize_len _) L.elementLen_le, 2#u16, alloc.vec.Vec.from ([S.generator, S.generator].map S.serialize).flatten (by
     have := L.elementLen_le
     simp only [List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.length_append,
       L.serialize_len, List.length_nil]
     scalar_tac)⟩
 
-theorem vssRep (L : Lawful inst S sid) : VssRep S sid [S.generator, S.generator] (vss L) :=
+theorem vssRep (L : VssLawful inst S sid) : VssRep S sid [S.generator, S.generator] (vss L) :=
   ⟨rfl, alloc.vec.Vec.from_val _ _, by simp [L.generator_ne], by simp, by simp, by simp [vss],
-    pkRep L _ L.generator_ne⟩
+    pkOfRep S sid _ _ (L.serialize_len _) L.elementLen_le L.generator_ne⟩
 
 /-- Participant 1's share 1 of the group key `G`, of threshold 2. -/
 def share (L : Lawful inst S sid) : high.frost.SigningShare :=
   ⟨sid, identifier S sid, scalarBytes S 1, pk L S.generator, 2#u16⟩
 
 theorem shareRep (L : Lawful inst S sid) : ShareRep S sid 1 1 S.generator 2 (share L) :=
-  ⟨rfl, idRep L, scalarBytes_val S 1, one_lt L, pkRep L _ L.generator_ne, by simp [share]⟩
+  ⟨rfl, idRep L.toVssLawful, scalarBytes_val S 1, one_lt L, pkRep L _ L.generator_ne, by simp [share]⟩
 
 /-- Participant `c.1`'s commitments `(c.2.1, c.2.2)`, of `len` bytes. -/
 def com (L : Lawful inst S sid) (len : Usize) (hl : 32 + 2 * L.elementLen.val = len.val)
@@ -179,15 +180,15 @@ theorem verify (h : Runs) (sha : Sha256Checks) : hypotheses_of% FrostP256.verify
   ⟨h, sha256Blocks sha, suite.generator, pk (L h sha) suite.generator,
     pkRep (L h sha) _ OprfP256.generator_ne, emptyBytes, emptyBytes, by simp, trivial⟩
 
-theorem publicKeyNew (h : Runs) (sha : Sha256Checks) : hypotheses_of% FrostP256.public_key_new :=
-  ⟨h, sha256Blocks sha, emptyBytes, trivial⟩
+theorem publicKeyNew (h : Runs) : hypotheses_of% FrostP256.public_key_new :=
+  ⟨h, emptyBytes, trivial⟩
 
-theorem vssNew (h : Runs) (sha : Sha256Checks) : hypotheses_of% FrostP256.vss_new :=
-  ⟨h, sha256Blocks sha, emptyBytes, trivial⟩
+theorem vssNew (h : Runs) : hypotheses_of% FrostP256.vss_new :=
+  ⟨h, emptyBytes, trivial⟩
 
-theorem fromScalar (h : Runs) (sha : Sha256Checks) : hypotheses_of% FrostP256.from_scalar :=
-  ⟨h, sha256Blocks sha, [suite.generator, suite.generator], vss (L h sha), vssRep (L h sha), 1,
-    identifier suite .P256Sha256, idRep (L h sha), emptyBytes, trivial⟩
+theorem fromScalar (h : Runs) : hypotheses_of% FrostP256.from_scalar :=
+  ⟨h, [suite.generator, suite.generator], vss (vssLawful h), vssRep (vssLawful h), 1,
+    identifier suite .P256Sha256, idRep (vssLawful h), emptyBytes, trivial⟩
 
 /-! ### A signing package whose group commitment is not the identity -/
 
@@ -253,8 +254,8 @@ theorem sign (h : Runs) (sha : Sha256Checks) (held : low.entry.Entry.assert_held
 
 theorem verifyShare (h : Runs) (sha : Sha256Checks) : hypotheses_of% FrostP256.verify_share :=
   ⟨h, sha256Blocks sha, suite.generator, [c1], [], package h sha, packageRep h sha, sorted, 1, 0,
-    sigShare suite .P256Sha256, sigShareRep (L h sha), [suite.generator, suite.generator], vss (L h sha),
-    vssRep (L h sha), trivial⟩
+    sigShare suite .P256Sha256, sigShareRep (L h sha), [suite.generator, suite.generator], vss (L h sha).toVssLawful,
+    vssRep (L h sha).toVssLawful, trivial⟩
 
 theorem aggregate (h : Runs) (sha : Sha256Checks) : hypotheses_of% FrostP256.aggregate :=
   ⟨h, sha256Blocks sha, suite.generator, [c1], [], package h sha, packageRep h sha, sorted, [],
@@ -288,7 +289,7 @@ private theorem coeffsRep :
 /-- The returning checks the x86_64 ristretto255 suite takes: its curve and
 SHA-512 dispatch, and the multi-scalar multiplication on s2n-bignum's
 routines. -/
-def RistrettoChecks : Prop := Runs ∧ RunsSha512 ∧ Msm.MsmS2n
+def RistrettoChecks : Prop := Runs ∧ RunsSha512 ∧ Msm.MsmRuns
 
 /-- The x86_64 Ed25519 suite also takes the AVX2 check finding no AVX2
 multiplication. -/
@@ -361,27 +362,23 @@ theorem ristrettoVerify (c : RistrettoChecks) : hypotheses_of% FrostRistretto.ve
   exact ⟨suite.generator, pk (ristretto c) suite.generator, pkRep (ristretto c) _ (ristretto c).generator_ne,
     emptyBytes, emptyBytes, by simp, trivial⟩
 
-theorem ristrettoPublicKeyNew (c : RistrettoChecks) : hypotheses_of% FrostRistretto.public_key_new := by
-  refine ⟨rRuns c, rSha c, ?_⟩
-  -- BEGIN x86_64
-  refine ⟨c.2.2, ?_⟩
-  -- END x86_64
-  exact ⟨emptyBytes, trivial⟩
+theorem ristrettoPublicKeyNew (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% FrostRistretto.public_key_new := ⟨h, held, emptyBytes, trivial⟩
 
-theorem ristrettoVssNew (c : RistrettoChecks) : hypotheses_of% FrostRistretto.vss_new := by
-  refine ⟨rRuns c, rSha c, ?_⟩
-  -- BEGIN x86_64
-  refine ⟨c.2.2, ?_⟩
-  -- END x86_64
-  exact ⟨emptyBytes, trivial⟩
+theorem ristrettoVssNew (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% FrostRistretto.vss_new := ⟨h, held, emptyBytes, trivial⟩
 
 theorem ristrettoFromScalar (c : RistrettoChecks) : hypotheses_of% FrostRistretto.from_scalar := by
-  refine ⟨rRuns c, rSha c, ?_⟩
+  refine ⟨rRuns c, (rSha c).held, ?_⟩
   -- BEGIN x86_64
   refine ⟨c.2.2, ?_⟩
   -- END x86_64
-  exact ⟨[suite.generator, suite.generator], vss (ristretto c), vssRep (ristretto c), 1,
-    identifier suite .Ristretto255Sha512, idRep (ristretto c), emptyBytes, trivial⟩
+  let L := vssLawful (rRuns c) (rSha c).held
+    -- BEGIN x86_64
+    c.2.2
+    -- END x86_64
+  exact ⟨[suite.generator, suite.generator], vss L, vssRep L, 1,
+    identifier suite .Ristretto255Sha512, idRep L, emptyBytes, trivial⟩
 
 end
 
@@ -425,26 +422,30 @@ theorem edVerify (c : RistrettoChecks) (hi : NoCurveIfma) (ha : NoAvxIfma) :
     by simp, trivial⟩
 
 theorem edPublicKeyNew (c : EdChecks) : hypotheses_of% FrostEd25519.public_key_new := by
-  refine ⟨edRuns c, edSha c, ?_⟩
+  refine ⟨edRuns c, ?_⟩
   -- BEGIN x86_64
-  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  refine ⟨mulAvx2 c, ?_⟩
   -- END x86_64
   exact ⟨emptyBytes, trivial⟩
 
 theorem edVssNew (c : EdChecks) : hypotheses_of% FrostEd25519.vss_new := by
-  refine ⟨edRuns c, edSha c, ?_⟩
+  refine ⟨edRuns c, ?_⟩
   -- BEGIN x86_64
-  refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
+  refine ⟨mulAvx2 c, ?_⟩
   -- END x86_64
   exact ⟨emptyBytes, trivial⟩
 
 theorem edFromScalar (c : EdChecks) : hypotheses_of% FrostEd25519.from_scalar := by
-  refine ⟨edRuns c, edSha c, ?_⟩
+  refine ⟨edRuns c, ?_⟩
   -- BEGIN x86_64
   refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
   -- END x86_64
-  exact ⟨[suite.generator, suite.generator], vss (ed c), vssRep (ed c), 1,
-    identifier suite .Ed25519Sha512, idRep (ed c), emptyBytes, trivial⟩
+  let L := vssLawful (edRuns c)
+    -- BEGIN x86_64
+    (mulAvx2 c) c.1.2.2
+    -- END x86_64
+  exact ⟨[suite.generator, suite.generator], vss L, vssRep L, 1,
+    identifier suite .Ed25519Sha512, idRep L, emptyBytes, trivial⟩
 
 
 private noncomputable abbrev c1 : Nat × suite.E × suite.E := (1, suite.generator, suite.generator)
@@ -462,7 +463,7 @@ private theorem groupCommitment_ne (c : EdChecks) : suite.groupCommitment suite.
         suite.serializeScalar 1)) • suite.generator := by
     simp [Suite.groupCommitment, Suite.bindingFactors, add_nsmul]
   rw [hgc]
-  exact Frost.nsmul_ne_zero (ed c) gen_ne rho_ne
+  exact Frost.nsmul_ne_zero (ed c).toVssLawful gen_ne rho_ne
 
 private theorem h1_lt (m : List U8) : suite.H1 m < suite.order := Nat.mod_lt _ (by simp [n25519])
 
@@ -500,7 +501,7 @@ theorem edVerifyShare (c : EdChecks) : hypotheses_of% FrostEd25519.verify_share 
   refine ⟨c.1.2.2, mulAvx2 c, ?_⟩
   -- END x86_64
   exact ⟨suite.generator, [c1], [], package c, packageRep c, sorted, 1, 0, sigShare suite .Ed25519Sha512,
-    sigShareRep (ed c), [suite.generator, suite.generator], vss (ed c), vssRep (ed c), trivial⟩
+    sigShareRep (ed c), [suite.generator, suite.generator], vss (ed c).toVssLawful, vssRep (ed c).toVssLawful, trivial⟩
 
 theorem edAggregate (c : EdChecks) : hypotheses_of% FrostEd25519.aggregate := by
   refine ⟨edRuns c, edSha c, ?_⟩

@@ -5,6 +5,7 @@ public import Rind.X86_64.MlDsaRoutines
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
+open rind.x86_64.mldsa
 
 /-! ## x86_64 ML-DSA AVX2 routines
 

@@ -1,4 +1,6 @@
 module
+public import Rind.Asm
+public import Rind.Aarch64.RegisterFrame
 public import RindIsa.AArch64.Sha256Hw
 public import VerifiedGarbage.TCB.AArch64.Target
 public import Rind.S2nSha256
@@ -36,8 +38,11 @@ preprocessing, never reaching the SAT solver whose certificate check runs
 native code.
 -/
 
-
 namespace rind.aarch64.sha256hw
+
+open rind.asm rind.aarch64.registers
+
+attribute [local simp] add_sub_add sub_add_self
 
 /-! ## Lanes -/
 
@@ -118,82 +123,6 @@ theorem schedule_eq (M : List (BitVec 32)) (i : Nat) :
     show 4 * i + 1 + 1 = 4 * i + 2 by omega, show 4 * i + 2 + 1 = 4 * i + 3 by omega,
     show 4 * i + 3 + 1 = 4 * (i + 1) by omega]
 
-/-! ## Blocks of instructions -/
-
-theorem execBlock_append (a b : List Rind.AArch64.Instr) (s : Rind.AArch64.State) :
-    execBlock Rind.AArch64.isa (a ++ b) s = (execBlock Rind.AArch64.isa a s).bind fun p =>
-      (execBlock Rind.AArch64.isa b p.1).map fun q => (q.1, p.2 ++ q.2) := by
-  induction a generalizing s with
-  | nil => simp [execBlock]
-  | cons i a ih =>
-    simp only [List.cons_append, execBlock]
-    cases Rind.AArch64.exec i s with
-    | none => rfl
-    | some s₁ =>
-      simp only [ih]
-      cases execBlock Rind.AArch64.isa a s₁ <;> simp [Function.comp_def]
-
-/-- Exec is deterministic. -/
-theorem exec_det {M : ISA} {c : Prog M} {s t₁ s₁ t₂ s₂} (h₁ : Exec M c s t₁ s₁) (h₂ : Exec M c s t₂ s₂) :
-    t₁ = t₂ ∧ s₁ = s₂ := by
-  induction h₁ generalizing t₂ s₂ with
-  | block h => cases h₂ with | block h' => rw [h] at h'; cases h'; exact ⟨rfl, rfl⟩
-  | seq _ _ ih₁ ih₂ =>
-    cases h₂ with
-    | seq a b => obtain ⟨rfl, rfl⟩ := ih₁ a; obtain ⟨rfl, rfl⟩ := ih₂ b; exact ⟨rfl, rfl⟩
-  | iteT hc _ ih =>
-    cases h₂ with
-    | iteT _ b => obtain ⟨rfl, rfl⟩ := ih b; exact ⟨rfl, rfl⟩
-    | iteF hc' _ => rw [hc] at hc'; cases hc'
-  | iteF hc _ ih =>
-    cases h₂ with
-    | iteT hc' _ => rw [hc] at hc'; cases hc'
-    | iteF _ b => obtain ⟨rfl, rfl⟩ := ih b; exact ⟨rfl, rfl⟩
-  | loopExit _ hc ih =>
-    cases h₂ with
-    | loopExit b _ => obtain ⟨rfl, rfl⟩ := ih b; exact ⟨rfl, rfl⟩
-    | loopNext b hc' _ => obtain ⟨rfl, rfl⟩ := ih b; rw [hc] at hc'; cases hc'
-  | loopNext _ hc _ ih ih' =>
-    cases h₂ with
-    | loopExit b hc' => obtain ⟨rfl, rfl⟩ := ih b; rw [hc] at hc'; cases hc'
-    | loopNext b _ c => obtain ⟨rfl, rfl⟩ := ih b; obtain ⟨rfl, rfl⟩ := ih' c; exact ⟨rfl, rfl⟩
-  | call hc _ hr ih =>
-    cases h₂ with
-    | call hc' b hr' =>
-      rw [hc] at hc'; cases hc'; obtain ⟨rfl, rfl⟩ := ih b; rw [hr] at hr'; cases hr'; exact ⟨rfl, rfl⟩
-  | frame hp _ hq ih =>
-    cases h₂ with
-    | frame hp' b hq' =>
-      rw [hp] at hp'; cases hp'; obtain ⟨rfl, rfl⟩ := ih b; rw [hq] at hq'; cases hq'; exact ⟨rfl, rfl⟩
-  | icall hi hc _ hr ih =>
-    cases h₂ with
-    | icall _ hc' b hr' =>
-      rw [hc] at hc'; cases hc'; obtain ⟨rfl, rfl⟩ := ih b; rw [hr] at hr'; cases hr'; exact ⟨rfl, rfl⟩
-    | icallNext hi' hne _ => rw [hi] at hi'; cases hi'; exact absurd rfl hne
-  | icallNext hi hne _ ih =>
-    cases h₂ with
-    | icall hi' _ _ _ => rw [hi] at hi'; cases hi'; exact absurd rfl hne
-    | icallNext _ _ b => exact ih b
-
-/-! Memory -/
-
-theorem read_congr (m m' : Mem) (a : Addr) (n : Nat)
-    (h : ∀ k < n, m' (a + BitVec.ofNat 64 k) = m (a + BitVec.ofNat 64 k)) : m'.read a n = m.read a n := by
-  induction n generalizing a with
-  | zero => rfl
-  | succ n ih =>
-    simp only [Mem.read]
-    have h0 := h 0 (by omega)
-    simp only [BitVec.add_zero] at h0
-    rw [h0, ih (a + 1) fun k hk => by
-      have e : a + 1 + BitVec.ofNat 64 k = a + BitVec.ofNat 64 (k + 1) := by
-        apply BitVec.eq_of_toNat_eq; simp; omega
-      rw [e]; exact h (k + 1) (by omega)]
-
-theorem write_other (m : Mem) (a : Addr) (n : Nat) (v : BitVec (8 * n)) (x : Addr)
-    (h : n ≤ (x - a).toNat) : m.write a n v x = m x := by
-  simp only [Mem.write]; rw [ite_eq_right_iff.mpr (by omega)]
-
 theorem read4 (m : Mem) (a : Addr) : m.read a 4 = m (a + 3) ++ m (a + 2) ++ m (a + 1) ++ m a := by
   apply BitVec.eq_of_getLsbD_eq; intro i hi
   simp only [Mem.read, BitVec.getLsbD_append, BitVec.add_assoc, BitVec.reduceAdd]
@@ -226,37 +155,12 @@ theorem rev32_read (m : Mem) (a : Addr) :
       BitVec.reduceAdd, ofVWords, Nat.reduceMul, Nat.reduceDiv, Nat.reduceMod, Nat.reduceSub, Nat.reduceAdd]
     bv_decide
 
-@[simp] theorem add_sub_left (a c : BitVec 64) : a + c - a = c := by
-  rw [BitVec.add_comm, BitVec.add_sub_cancel]
-
-@[simp] theorem add_sub_add (a c d : BitVec 64) : a + c - (a + d) = c - d := by bv_omega
-@[simp] theorem sub_add_self (a d : BitVec 64) : a - (a + d) = 0 - d := by bv_omega
-
-theorem read_write8 (m : Mem) (a : Addr) (v : BitVec 64) : (m.write a 8 v).read a 8 = v := by
-  simp only [Mem.read, Mem.write, BitVec.add_assoc, BitVec.reduceAdd, add_sub_left,
-    BitVec.sub_self, BitVec.toNat_ofNat]
-  simp only [BitVec.toNat_ofNat, Nat.reduceMul, BitVec.ofNat_eq_ofNat]
-  bv_decide
-
 /-! ## A group of four rounds -/
-
-/-- What no instruction of a block changes, of VG's part of the state. -/
-def others (g : VG.AArch64.State) :=
-  (g.sp, g.c, g.nf, g.zf, g.vf, g.dit, g.mem, g.rd, g.wr, g.unknowns, g.syms)
-
-/-- `s'` is `s` but for the vector registers `vs` and general ones `gs`. -/
-structure Frame (s s' : Rind.AArch64.State) (vs : List VReg) (gs : List Reg) : Prop where
-  v : ∀ r, r ∉ vs → s'.vg.v r = s.vg.v r
-  gpr : ∀ r, r ∉ gs → s'.vg.gpr r = s.vg.gpr r
-  others : others s'.vg = others s.vg
-  x29 : s'.x29 = s.x29
 
 @[simp] theorem setV_v (g : VG.AArch64.State) (r : VReg) (x : BitVec 128) (r' : VReg) :
     (g.setV r x).v r' = if r' = r then x else g.v r' := rfl
 @[simp] theorem setV_gpr (g : VG.AArch64.State) (r : VReg) (x : BitVec 128) (r' : Reg) :
     (g.setV r x).gpr r' = g.gpr r' := rfl
-@[simp] theorem setV_others (g : VG.AArch64.State) (r : VReg) (x : BitVec 128) :
-    others (g.setV r x) = others g := rfl
 @[simp] theorem setV_mem (g : VG.AArch64.State) (r : VReg) (x : BitVec 128) :
     (g.setV r x).mem = g.mem := rfl
 @[simp] theorem setV_rd (g : VG.AArch64.State) (r : VReg) (x : BitVec 128) :
@@ -268,8 +172,6 @@ structure Frame (s s' : Rind.AArch64.State) (vs : List VReg) (gs : List Reg) : P
 @[simp] theorem write_gpr (g : VG.AArch64.State) (r : Reg) (x : BitVec 64) (r' : Reg) :
     (g.write .x r x).gpr r' = if r' = r then x else g.gpr r' := by
   simp [VG.AArch64.State.write]
-@[simp] theorem write_others (g : VG.AArch64.State) (sz : Size) (r : Reg) (x : BitVec sz.bits) :
-    others (g.write sz r x) = others g := rfl
 @[simp] theorem write_mem (g : VG.AArch64.State) (sz : Size) (r : Reg) (x : BitVec sz.bits) :
     (g.write sz r x).mem = g.mem := rfl
 @[simp] theorem write_rd (g : VG.AArch64.State) (sz : Size) (r : Reg) (x : BitVec sz.bits) :
@@ -321,31 +223,10 @@ theorem group_ok (i : Nat) (hi : i < 16) (s : Rind.AArch64.State)
     repeat' apply And.intro
     all_goals try (simp (config := { decide := true }) only [setV_v, setV_gpr, read_x, write_v,
       write_gpr, ↓reduceIte, Nat.reduceMul, BitVec.ofNat_eq_ofNat, true_implies, IsEmpty.forall_iff])
-    all_goals try (exact ⟨fun r hr => by simp at hr; simp [hr], fun r hr => by simp at hr; simp [hr],
-      by simp only [setV_others, write_others], rfl⟩)
+    exact ⟨fun r hr => by simp at hr; simp [hr], fun r hr => by simp at hr; simp [hr],
+      by simp only [setV_others, write_others], rfl⟩
 
 /-! ## The sixteen groups -/
-
-theorem Frame.refl (s : Rind.AArch64.State) (vs gs) : Frame s s vs gs :=
-  ⟨fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
-
-theorem Frame.trans {s₁ s₂ s₃ : Rind.AArch64.State} {vs gs} (h₁ : Frame s₁ s₂ vs gs)
-    (h₂ : Frame s₂ s₃ vs gs) : Frame s₁ s₃ vs gs :=
-  ⟨fun r hr => (h₂.v r hr).trans (h₁.v r hr), fun r hr => (h₂.gpr r hr).trans (h₁.gpr r hr),
-    h₂.others.trans h₁.others, h₂.x29.trans h₁.x29⟩
-
-theorem Frame.mono {s s' : Rind.AArch64.State} {vs gs vs' gs'} (h : Frame s s' vs gs)
-    (hv : ∀ r ∈ vs, r ∈ vs') (hg : ∀ r ∈ gs, r ∈ gs') : Frame s s' vs' gs' :=
-  ⟨fun r hr => h.v r fun m => hr (hv r m), fun r hr => h.gpr r fun m => hr (hg r m), h.others, h.x29⟩
-
-theorem Frame.mem {s s' : Rind.AArch64.State} {vs gs} (h : Frame s s' vs gs) : s'.vg.mem = s.vg.mem :=
-  congrArg (fun o => o.2.2.2.2.2.2.1) h.others
-theorem Frame.rd {s s' : Rind.AArch64.State} {vs gs} (h : Frame s s' vs gs) : s'.vg.rd = s.vg.rd :=
-  congrArg (fun o => o.2.2.2.2.2.2.2.1) h.others
-theorem Frame.wr {s s' : Rind.AArch64.State} {vs gs} (h : Frame s s' vs gs) : s'.vg.wr = s.vg.wr :=
-  congrArg (fun o => o.2.2.2.2.2.2.2.2.1) h.others
-theorem Frame.sp {s s' : Rind.AArch64.State} {vs gs} (h : Frame s s' vs gs) : s'.vg.sp = s.vg.sp :=
-  congrArg (fun o => o.1) h.others
 
 theorem msg_cases (i : Nat) : msg i = .v4 ∧ i % 4 = 0 ∨ msg i = .v5 ∧ i % 4 = 1 ∨
     msg i = .v6 ∧ i % 4 = 2 ∨ msg i = .v7 ∧ i % 4 = 3 := by
@@ -472,10 +353,10 @@ theorem head_ok (s : Rind.AArch64.State)
     rfl
   · simp [headTrace, List.range_succ]
   repeat' apply And.intro
-  all_goals try (simp (config := { decide := true }) only [setV_v, setV_gpr, write_v, write_gpr,
-    ↓reduceIte, Nat.reduceMul, BitVec.ofNat_eq_ofNat])
-  all_goals try (exact ⟨fun r hr => by simp at hr; simp [hr], fun r hr => by simp at hr; simp [hr],
-    by simp only [setV_others, write_others], rfl⟩)
+  all_goals simp (config := { decide := true }) only [setV_v, setV_gpr, write_v, write_gpr,
+    ↓reduceIte, Nat.reduceMul, BitVec.ofNat_eq_ofNat]
+  exact ⟨fun r hr => by simp at hr; simp [hr], fun r hr => by simp at hr; simp [hr],
+    by simp only [setV_others, write_others], rfl⟩
 
 theorem tail_ok (s : Rind.AArch64.State) :
     ∃ s', execBlock Rind.AArch64.isa tail s = some (s', []) ∧
@@ -667,30 +548,6 @@ theorem epilogue_ok (s : Rind.AArch64.State) (hsp : s.vg.sp.toNat % 16 = 0)
 
 /-! ## Memory outside the stores -/
 
-theorem contains_byte {r : Region} {a : Addr} {n k : Nat} (h : r.Contains a n) (hk : k < n) :
-    r.Contains (a + BitVec.ofNat 64 k) 1 := by
-  simp only [Region.Contains] at *
-  have : (a + BitVec.ofNat 64 k - r.base).toNat ≤ (a - r.base).toNat + k := by
-    rw [show a + BitVec.ofNat 64 k - r.base = a - r.base + BitVec.ofNat 64 k by bv_omega, BitVec.toNat_add]
-    simp only [BitVec.toNat_ofNat]
-    have := Nat.mod_le ((a - r.base).toNat + k % 2 ^ 64) (2 ^ 64)
-    have := Nat.mod_le k (2 ^ 64)
-    omega
-  omega
-
-theorem contains_of {base a : Addr} {len n off : Nat} (h : (a - base).toNat ≤ off) (h' : off + n ≤ len) :
-    Region.Contains ⟨base, len⟩ a n := by
-  simp only [Region.Contains]; omega
-
-/-- A read of `n` bytes in `r`, which `m'` and `m` agree on. -/
-theorem read_in {m m' : Mem} {r : Region} {a : Addr} {n : Nat} (hr : r.Contains a n)
-    (h : ∀ x, r.Contains x 1 → m' x = m x) : m'.read a n = m.read a n :=
-  read_congr m m' a n fun _ hk => h _ (contains_byte hr hk)
-
-theorem outside {base a : Addr} {len : Nat} (h : ¬ Region.Contains ⟨base, len⟩ a 1) :
-    len ≤ (a - base).toNat := by
-  simp only [Region.Contains] at h; omega
-
 /-- The frame's two stores change only the frame. -/
 theorem frame_other (m : Mem) (sp x y a : Addr) (h : ¬ Region.Contains ⟨sp - 16, 16⟩ a 1) :
     (m.write (sp - 16) 8 x).write (sp - 16 + 8) 8 y a = m a := by
@@ -710,6 +567,10 @@ theorem hashBlocks_congr {m m' : Nat → List (BitVec 32)} (H : List (BitVec 32)
   | succ n ih => simp only [s2n.hashBlocks, h n (by omega), ih fun i hi => h i (by omega)]
 
 /-! ## The routine -/
+
+/-- A caller's blocks up to its declared count. No memory represents later blocks. -/
+def inputBlocks (s : Rind.AArch64.State) (i : Nat) : List (BitVec 32) :=
+  if i < (s.vg.gpr .x2).toNat then msgs s.vg.mem (s.vg.gpr .x1) i else []
 
 /-- The eight words of the state at `a`, each read little-endian, as the
 caller's `uint32_t[8]` holds them. -/
@@ -765,7 +626,7 @@ unchanged; and the registers AAPCS64 makes the callee save, the stack pointer
 and the return address in `x30` among them, are as they were, with `x29`. -/
 structure Post (s s' : Rind.AArch64.State) : Prop where
   state : words8 s'.vg.mem (s.vg.gpr .x0) =
-    s2n.hashBlocks (msgs s.vg.mem (s.vg.gpr .x1)) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat
+    s2n.hashBlocks (inputBlocks s) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat
   mem : ∀ a, ¬ (stateR s).Contains a 1 → ¬ (frameR s).Contains a 1 → s'.vg.mem a = s.vg.mem a
   abi : VG.AArch64.abiPreserved s.vg s'.vg
   x29 : s'.x29 = s.x29
@@ -864,7 +725,10 @@ theorem correct (s : Rind.AArch64.State) (h : Pre s) :
   refine ⟨s₃, ?_, ⟨?_, fun a ha hf => ?_, ⟨fun r hr => ?_, ?_, fun r hr => ?_⟩, ?_⟩⟩
   · have := Exec.seq (Exec.block e₁) (Exec.seq e₂ (Exec.block e₃))
     rwa [hx0₂, hsp₂, hx1₁, hx3₁] at this
-  · rw [hm₃, hx0₂, f₂.mem, words8_write, hv0₂, hv1₂]
+  · have bounded : s2n.hashBlocks (inputBlocks s) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat =
+        s2n.hashBlocks (msgs s.vg.mem (s.vg.gpr .x1)) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat :=
+      hashBlocks_congr _ (by intro i hi; simp [inputBlocks, hi])
+    rw [bounded, hm₃, hx0₂, f₂.mem, words8_write, hv0₂, hv1₂]
     simp only [abcd, efgh, vword_ofVWords_0, vword_ofVWords_1, vword_ofVWords_2, vword_ofVWords_3]
     exact list8 _ (s2n.length_hashBlocks _ _ (by simp [words8]) _)
   · rw [hm₃, hx0₂, state_other _ _ _ _ _ ha, f₂.mem, hm₁, frame_other _ _ _ _ _ hf]

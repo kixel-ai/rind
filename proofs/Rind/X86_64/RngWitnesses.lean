@@ -8,6 +8,7 @@ public import Rind.X86_64.X25519
 
 open Aeneas Aeneas.Std Result
 namespace rind.x86_64.witness
+open rind.x86_64.nist rind.x86_64.curve25519
 
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
 

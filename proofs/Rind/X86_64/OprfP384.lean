@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.OprfGroup
 public import Rind.X86_64.NistSuites
 public import Rind.X86_64.NistKeys
@@ -11,7 +12,7 @@ public import Rind.X86_64.OprfRistretto
 public import Rind.P384Multiples
 public import Mathlib.Tactic.NormNum.LegendreSymbol
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf rind.spec.xmd
+open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf rind.spec.xmd rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # RFC 9497's P384-SHA384 on x86_64

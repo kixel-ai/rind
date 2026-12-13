@@ -7,6 +7,7 @@ public import Rind.X86_64.MlKemGeneric
 open Aeneas Aeneas.Std Spec Spec.MLKEM rind.spec.mlkem
 
 namespace rind.x86_64.witness
+open rind.x86_64.mlkem
 
 private abbrev zeroCoeffs := Array.repeat 256#usize 0#i16
 

@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.Ristretto255
 public import Proofs.Curve25519.Ristretto.SqrtRatio
 public import Rind.X86_64.Field25519
 public import Rind.Ed25519
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 
 namespace rind.x86_64
 
@@ -29,7 +30,7 @@ theorem ristretto255_scalar_from_uniform_bytes (bytes : Std.Array U8 64#usize) :
     mid.edwards25519.Scalar.from_uniform_bytes bytes ⦃ s => wordsNat s.val = leNat bytes.val % n25519 ⦄ := by
   exact reduce_spec bytes
 
-open curve25519 in
+open _root_.curve25519 in
 /-- The field and coordinate operations used by DECODE. On a nonsquare,
 s2n-bignum leaves the root unspecified, and rind discards it. -/
 structure DecodeField (fe : ZMod p → mid.edwards25519.Fe)
@@ -60,7 +61,7 @@ private theorem decode_mask (canon neg square negT zeroY : Bool) :
       canon = true ∧ neg = false ∧ square = true ∧ negT = false ∧ zeroY = false := by
   decide +revert
 
-open curve25519 in
+open _root_.curve25519 in
 /-- Given the field contracts, the translated decoder refuses exactly the
 encodings the RFC refuses and returns its extended coordinates on success. -/
 theorem ristretto255_decode {fe point} (h : DecodeField fe point)
@@ -98,7 +99,7 @@ theorem ristretto255_decode {fe point} (h : DecodeField fe point)
   · rw [ite_eq_right (fun h => accepted (mask.mp h)), ite_eq_right accepted]
 
 
-open curve25519 Fe25519 in
+open _root_.curve25519 Fe25519 in
 /-- The concrete decoder, including the low-level inverse root and the
 coordinates returned to the caller. -/
 theorem ristretto255_from_bytes (h : Runs) (held : low.entry.Entry.assert_held = ok ())
@@ -125,7 +126,7 @@ theorem ristretto255_from_bytes (h : Runs) (held : low.entry.Entry.assert_held =
     coords := fun _ _ _ _ => from_coordinates _ _ _ _
   }
 
-open curve25519 Fe25519 in
+open _root_.curve25519 Fe25519 in
 /-- Encoding an even representative at any nonzero projective scale writes
 the 32 little-endian bytes of its canonical RFC 9496 encoding. -/
 theorem ristretto255_to_bytes (h : Runs) (held : low.entry.Entry.assert_held = ok ())
@@ -161,6 +162,25 @@ theorem ristretto255_to_bytes (h : Runs) (held : low.entry.Entry.assert_held = o
   intro b hb
   exact hb.trans ((value _).trans ha)
 
+open Classical _root_.curve25519 Fe25519 in
+/-- The identity test at any nonzero projective scale is RFC 9496's equality
+with the identity: `X` or `Y` is zero exactly when `P` is 4-torsion. -/
+theorem ristretto255_is_identity (held : low.entry.Entry.assert_held = ok ())
+    (P : curve25519.edwards.Point) (z : ZMod p) (hz : z ≠ 0) :
+    mid.ristretto255.Element.is_identity (pack (Fe25519.repr (z * P.x)) (Fe25519.repr (z * P.y))
+      (Fe25519.repr z) (Fe25519.repr (z * (P.x * P.y)))) =
+      ok (if edwards.Rel P 0 then 1#u64 else 0#u64) := by
+  let coords := Array.make 4#usize [Fe25519.repr (z * P.x), Fe25519.repr (z * P.y),
+    Fe25519.repr z, Fe25519.repr (z * (P.x * P.y))]
+  have ix : Array.index_usize coords 0#usize = ok (Fe25519.repr (z * P.x)) := by rfl
+  have iy : Array.index_usize coords 1#usize = ok (Fe25519.repr (z * P.y)) := by rfl
+  dsimp only [coords] at ix iy
+  have rel : edwards.Rel P 0 ↔ P.x = 0 ∨ P.y = 0 := by
+    rw [TwistedEdwardsModel.rel_iff_sub_mem, sub_zero, TwistedEdwardsModel.mem_torsionBy_four_iff]
+  simp only [mid.ristretto255.Element.is_identity, held, coordinates, ix, iy, bind_ok, zero_eq, Fe25519.eq,
+    mul_eq_zero, hz, false_or, rel]
+  by_cases hx : P.x = 0 <;> by_cases hy : P.y = 0 <;> simp [hx, hy] <;> rfl
+
 /-- Clearing the last byte's high bit reduces the 256-bit integer modulo 2²⁵⁵. -/
 private theorem masked_leNat (bytes : Std.Array U8 32#usize) (last : U8)
     (hlast : last = bytes.val[31]'(by simp)) :
@@ -186,7 +206,7 @@ private theorem masked_leNat (bytes : Std.Array U8 32#usize) (last : U8)
   change leNat lo + 256^31 * (last.val % 128) = (leNat lo + 256^31 * last.val) % 2^255
   omega
 
-open curve25519 Fe25519 in
+open _root_.curve25519 Fe25519 in
 /-- MAP returns extended coordinates of the RFC point, with nonzero Z. -/
 theorem ristretto255_map (h : Runs) (bytes : Std.Array U8 32#usize) :
     let P := Ristretto.mapRepField (decodeU (leNat bytes.val))
@@ -214,7 +234,7 @@ theorem ristretto255_map (h : Runs) (bytes : Std.Array U8 32#usize) :
     ← two_mul, Aeneas.Std.uncurry, from_coordinates, WP.spec_ok]
   exact ⟨_, hn, by rw [hx, hy, ht]⟩
 
-open curve25519 Fe25519 in
+open _root_.curve25519 Fe25519 in
 theorem exProjective_pack (P : curve25519.edwards.Point) (z : ZMod p) (hz : z ≠ 0) :
     ExProjective (ofDalek P)
       (pack (Fe25519.repr (P.x * z)) (Fe25519.repr (P.y * z)) (Fe25519.repr z) (Fe25519.repr (P.x * P.y * z))).val := by
@@ -230,7 +250,7 @@ theorem exProjective_pack (P : curve25519.edwards.Point) (z : ZMod p) (hz : z �
   simp only [← ZMod.intCast_eq_intCast_iff, Int.cast_mul, Int.cast_natCast, ZMod.natCast_zmod_val]
   refine ⟨⟨(ZMod.val_eq_zero _).not.mpr hz, ?_, ?_⟩, ?_⟩ <;> first | trivial | ring
 
-open curve25519 Fe25519 in
+open _root_.curve25519 Fe25519 in
 /-- The two halves of the uniform input map to points whose sum represents §4.3.4. -/
 theorem ristretto255_from_uniform_bytes (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     (bytes : Std.Array U8 64#usize) :
@@ -263,7 +283,7 @@ theorem ristretto255_from_uniform_bytes (h : Runs) (held : low.entry.Entry.asser
   exact hout _ _ (edOnCurve_ofDalek _) (edOnCurve_ofDalek _)
     (eq₀ ▸ exProjective_pack _ _ hz₀) (eq₁ ▸ exProjective_pack _ _ hz₁)
 
-open curve25519 Fe25519 rind.spec.ristretto255 in
+open _root_.curve25519 Fe25519 rind.spec.ristretto255 in
 /-- Any reduced extended-coordinate result from s2n can be fed back to the
 encoder at the same projective scale. -/
 theorem pack_of_exProjective (P : curve25519.edwards.Point) (q : mid.edwards25519.Point)
@@ -300,7 +320,7 @@ theorem pack_of_exProjective (P : curve25519.edwards.Point) (q : mid.edwards2551
         piece 12 (by decide) h12, hx, hy, hT]
       simp only [pack, Array.from_val, z, mul_comm P.x (coord q.val 8), mul_comm P.y (coord q.val 8)]
 
-open curve25519 Fe25519 in
+open _root_.curve25519 Fe25519 in
 /-- The base multiplication wrapper returns the Edwards representative of
 the scalar multiple of the ristretto generator at scale one. -/
 theorem ristretto255_mul_base (h : Runs) (held : low.entry.Entry.assert_held = ok ())

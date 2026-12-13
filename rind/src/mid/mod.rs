@@ -34,6 +34,7 @@ pub(super) mod chacha20poly1305;
     path = "portable/edwards25519.rs"
 )]
 pub(super) mod edwards25519;
+pub(super) mod gcm_sealer;
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(super) mod half_size;
 pub(super) mod hash_to_curve;
@@ -59,6 +60,7 @@ pub(super) mod sha3;
 pub(super) mod slhdsa;
 pub(super) mod util;
 pub(super) mod x25519;
+pub(super) mod x448;
 pub(super) mod xchacha20poly1305;
 pub(super) mod xwing;
 
@@ -231,3 +233,39 @@ macro_rules! nist_sum_pass {
     };
 }
 pub(super) use nist_sum_pass;
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::{SUM_PASS, p256, p384, p521};
+
+    /// A public sum over a NIST curve is none for no terms or for terms that
+    /// cancel, and a pass that cancels carries nothing into the next.
+    #[test]
+    fn nist_sums_at_infinity() {
+        macro_rules! check {
+            ($curve:ident) => {
+                let mut one = [0; $curve::Scalar::BYTES];
+                one[$curve::Scalar::BYTES - 1] = 1;
+                let one = $curve::Scalar::from_bytes_checked(&one).unwrap();
+                let minus_one = one.neg();
+                let g = $curve::Point::mul_base(&one);
+                // A first pass that cancels, then one more term or a pair.
+                let cancelling = [(&g, &one), (&g, &minus_one)].repeat(SUM_PASS / 2);
+                let sum = |first: &[_], last: &[_]| {
+                    let terms = first.iter().chain(last).copied();
+                    $curve::Point::public_mul_sum(terms).map(|sum| sum.to_compressed())
+                };
+                assert!(sum(&[], &[]).is_none());
+                assert!(sum(&cancelling, &[]).is_none());
+                assert!(sum(&cancelling, &cancelling[..2]).is_none());
+                let g = g.to_compressed();
+                assert_eq!(sum(&cancelling, &cancelling[..1]), Some(g));
+            };
+        }
+        let _entry = crate::low::Entry::new_public();
+        check!(p256);
+        check!(p384);
+        check!(p521);
+    }
+}

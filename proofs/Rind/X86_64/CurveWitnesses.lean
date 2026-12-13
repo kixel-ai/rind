@@ -9,6 +9,7 @@ public import Rind.X86_64.NistSuites
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.xmd curve25519
 namespace rind.x86_64.witness
+open rind.x86_64.nist rind.x86_64.curves rind.x86_64.curve25519
 
 private abbrev scalar := Array.repeat 4#usize 0#u64
 private noncomputable abbrev point : curve25519.edwards.Point := 0

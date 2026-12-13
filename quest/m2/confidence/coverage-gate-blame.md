@@ -20,13 +20,8 @@ Decided 2026-12-05 (maintainer, `/quest-run`, [kixel-ai/rind#1168](https://githu
 
 ## Required
 
-- [coverage-gate-baseline](/quest/m0/coverage-gate-baseline.md) - restores a green coverage baseline first
 - [one-nightly](/quest/m0/nightly-green/one-nightly.md) - settles the `nightly.yml` artifact layout that `blame` reads
 
 ## Closes
 
 - [#1582](https://github.com/kixel-ai/rind/issues/1582)
-
-## Related
-
-- [merge-gate-batching](/quest/m0/ci-speed/merge-gate-batching.md) - moved checks off the merge gate into post-merge batches

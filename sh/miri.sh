@@ -23,7 +23,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 slow=(
     aead::gcm::tests::cavp
     aead::tests::from_sequence_rfc9180
-    fips::tests::ml_kem_and_ml_dsa_keys_match_acvp
     high::agreement::tests::agrees
     high::agreement::tests::cavp_ecdh
     high::agreement::tests::decompresses_points
@@ -32,8 +31,8 @@ slow=(
     high::agreement::tests::wycheproof_p256
     high::agreement::tests::wycheproof_p384
     high::agreement::tests::wycheproof_p521
-    high::agreement::tests::wycheproof_x25519
-    high::agreement::tests::wycheproof_x25519_pkcs8
+    high::agreement::tests::wycheproof_montgomery
+    high::agreement::tests::wycheproof_montgomery_pkcs8
     high::blind_rsa::tests::finalize_refuses_bad_replies
     high::blind_rsa::tests::generated_keys_round_trip
     high::blind_rsa::tests::rfc9474_vectors
@@ -52,6 +51,7 @@ slow=(
     high::frost::tests::any_threshold_signs
     high::frost::tests::bad_shares_are_identified
     high::frost::tests::refuses_altered_signatures
+    high::frost::tests::suites_compare_apart
     high::hmac::tests::cavp
     high::hmac_drbg::tests::cavp
     high::hpke::tests::derives_from_any_length
@@ -75,6 +75,7 @@ slow=(
     high::oaep::tests::round_trip
     high::oaep::tests::stays_secret
     high::opaque::tests::context_mismatch_fails_both_sides
+    high::opaque::tests::every_draw_must_succeed
     high::opaque::tests::refuses_bad_sessions_and_passwords
     high::opaque::tests::refuses_other_suites
     high::opaque::tests::refuses_tampered_messages
@@ -86,8 +87,10 @@ slow=(
     high::opaque::tests::unknown_account_is_refused
     high::oprf::tests::rfc9497_oprf_vectors
     high::oprf::tests::stays_secret
+    high::oprf::voprf::tests::derive_refuses_a_long_info
     high::oprf::voprf::tests::refuses_altered_proofs
     high::oprf::voprf::tests::refuses_bad_batches
+    high::oprf::voprf::tests::refuses_batches_with_a_bad_element
     high::oprf::voprf::tests::rfc9497_voprf_vectors
     high::oprf::voprf::tests::stays_secret
     high::pbkdf2::tests::vg_matches_rind
@@ -118,6 +121,7 @@ slow=(
     high::signature::tests::ecdsa_verifies_only_under_its_algorithm
     high::signature::tests::encodings_fit_the_largest_keys
     high::signature::tests::keys_shared_across_threads
+    high::signature::tests::ml_dsa_streams
     high::signature::tests::post_quantum_clones_verify
     high::signature::tests::rsa_public_key_components
     high::signature::tests::slh_dsa_rfc9909
@@ -127,6 +131,11 @@ slow=(
     high::spake2plus::tests::zero_residue_fails_closed
     high::vrf::tests::refuses_altered_proofs
     low::generic::ct_equal::tests::matches_eq
+    low::generic::mul16::tests::matches_the_wide_product
+    low::generic::poly1305_32::tests::add_s_split_matches_wide
+    low::generic::poly1305_32::tests::matches_hacl_and_generic
+    low::generic::poly1305_32::tests::split_matches_wide
+    low::generic::poly1305_32::tests::through_split
     low::generic::mldsa_poly::tests::backend_matches_port
     low::posint::tests::aws_lc_mod_exp
     low::posint::tests::aws_lc_mod_mul
@@ -137,9 +146,9 @@ slow=(
     mid::blake2b::tests::matches_rustcrypto
     mid::aes::tests::srtp_aes_cm
     mid::mldsa::tests::wycheproof
-    mid::p256::tests::base_point_precomp
-    mid::p256::tests::multiply_matches_double_and_add
-    mid::p256::tests::twin_multiply_exceptional
+    mid::p256::test::base_point_precomp
+    mid::p256::test::multiply_matches_double_and_add
+    mid::p256::test::twin_multiply_exceptional
     mid::p384::tests::base_point_precomp_comb
     mid::p384::tests::multiply_matches_double_and_add
     mid::p384::tests::twin_multiply_exceptional
@@ -154,7 +163,9 @@ slow=(
     mid::rsa_priv::generate::tests::test_valid_primes
     mid::sha3::tests::cavp_shake
     mid::slhdsa::tests::sign_verify_round_trip
+    mid::tests::nist_sums_at_infinity
     mid::x25519::tests::rfc7748_3
+    mid::x448::test::iterations
 )
 filter=$(printf 'test(=%s) | ' "${slow[@]}")
 # NIST's ACVP sample vectors are vector sets too, each test too slow for Miri.
@@ -163,16 +174,17 @@ filter="not (${filter}test(/::acvp/))"
 # `--cfg rind_portable` forces the portable backend on x86_64, and dalek's
 # serial backend is the one the targets that need it run. The tests read the
 # vector files, which Miri's isolation forbids. `tests/zeroing.rs` reads a
-# dropped value on purpose, and `tests/wycheproof.rs` and `tests/aws_lc.rs`
-# are vector sets too slow for Miri, so only the unit tests and the CPU and
-# Debug tests run.
+# dropped value on purpose, and `tests/it/wycheproof.rs` and
+# `tests/it/aws_lc.rs` are vector sets too slow for Miri, so only the unit
+# tests and `tests/it`'s CPU and Debug tests run.
 export RUSTFLAGS='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 export MIRIFLAGS=-Zmiri-disable-isolation
 # Where the replayed tests below record their cases: a path fixed for the
 # target, since cargo-miri runs a test with the environment it was built in,
 # which wins over the run's.
 export RIND_REPLAY=$PWD/target/miri-replay/$target
-args=(-p rind --locked --target "$target" --lib --test cpu --test debug)
+args=(-p rind --locked --target "$target" --lib --test it)
+filter="$filter and (kind(lib) | test(/^(cpu|debug)::/))"
 
 # A 32-bit target checks what its width changes: the arithmetic on 32-bit
 # limbs and the lengths below `high`, and the encodings `high` parses.

@@ -3,7 +3,7 @@ public import Rind.HypothesisWitness
 public import Rind.X86_64.HashToCurve
 @[expose] public section
 
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result rind.x86_64.nist
 namespace rind.x86_64.witness
 
 private abbrev F := ZMod 7

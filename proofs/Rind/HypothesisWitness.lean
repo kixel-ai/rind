@@ -102,7 +102,9 @@ partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : MetaM Ex
     -- Each pin file imports its `FunsExternal` modules with `import all`, so
     -- an opaque constant there keeps its kind rather than reading as an axiom.
     let .opaqueInfo _ ← getConstInfo call | throwError "{call} is not opaque"
-    unless mod == `Rind.FunsExternal || (mod.getPrefix.getPrefix == `Rind && mod.getString! == "FunsExternal") do
+    unless mod == `Rind.FunsExternal || (mod.getPrefix.getPrefix == `Rind && mod.getString! == "FunsExternal") ||
+        mod == `Rind.Aarch64.Symmetric.FunsExternal || mod == `Rind.X86_64.Symmetric.FunsExternal ||
+        (mod == `Rind.X86_64.Rsa.AssemblyExternal && call == `rind.x86_64.low.x86_64.cpu.HaveAvx512ForRsa.check) do
       throwError "{call} is outside the architecture's FunsExternal module"
     let_expr Aeneas.Std.Result.ok _ result := rhs | throwError "expected a successful return at {rhs}"
     let fields ← resultFields result

@@ -3,12 +3,13 @@ public import Rind.HypothesisWitness
 public import Rind.Aarch64.MlKemDecapKey
 public import Rind.Aarch64.MlKemKem
 public import Rind.Aarch64.MlKemEncrypt
-public import Rind.Aarch64.MlKemApi
+public import Rind.Aarch64.XWingDispatch
 @[expose] public section
 
 open Aeneas Aeneas.Std Result Spec Spec.MLKEM rind.spec.mlkem
 open rind.aarch64.MlKemCoding rind.aarch64.MlKemPoly rind.aarch64.MlKemRoutines rind.aarch64.MlKemLayout
 namespace rind.aarch64.witness
+open rind.aarch64.mlkem
 
 private abbrev zeroCoeffs := Array.repeat 256#usize 0#i16
 
@@ -88,7 +89,6 @@ theorem mlkemToBytes : hypotheses_of% to_bytes_spec :=
     fun i hi => by rw [zeroPoly i hi]; exact nholdsZero, trivial⟩
 
 open MlKemPke MlKemSample MlKemKeygen MlKemEncrypt MlKemKem MlKemDecapKey MlKemApi
-open scoped Spec.Notations
 
 -- The ML-KEM-768 instance the API runs.
 private abbrev ps : ParameterSet := .ML_KEM_768
@@ -126,82 +126,45 @@ private theorem sliceZeros (n off len : ℕ) (h : off + len ≤ n) :
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 2000000 in
 private theorem zeroHalts : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
-    Halts (Vector.replicate 32 (0 : Byte) ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList := by
+    Halts (((Vector.replicate 32 (0 : Byte)).append #v[(i : Byte)]).append #v[(j : Byte)]).toList := by
   intro i hi j hj
   interval_cases i <;> interval_cases j <;> exact ⟨168, by decide +kernel⟩
 
 private theorem ekZero : ekVec = Vector.replicate _ 0 := zeros _ _ _
 
-private theorem dkZeroVec : toVec _ dkZero.val (dk_length ps dkZero) = Vector.replicate _ 0 := zeros _ _ _
-
 private theorem zeroMatrixHalts : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-    Halts (slice ekVec (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList := by
+    Halts (((slice ekVec (384 * k ps) 32).append #v[(i : Byte)]).append #v[(j : Byte)]).toList := by
   intro i hi j hj
   rw [ekZero, sliceZeros]
   exact zeroHalts i hi j hj
 
-private theorem zeroDecapHalts : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-    Halts (slice (dkEk ps (toVec _ dkZero.val (dk_length ps dkZero))) (384 * k ps) 32 ‖
-      #v[(i : Byte)] ‖ #v[(j : Byte)]).toList := by
-  intro i hi j hj
-  rw [dkZeroVec]
-  unfold dkEk
-  rw [sliceZeros, sliceZeros]
-  exact zeroHalts i hi j hj
-
-private def rho : List Byte :=
-  (rind.spec.sha3_512 (List.replicate 32 0 ++ [3])).take 32
-
-private theorem slicePrefix (v : 𝔹 64) : (slice v 0 32).toList = v.toList.take 32 := by
-  apply List.ext_getElem
-  · simp
-  · intro i hi hj
-    simp [slice]
-
-private theorem rhoEq : (kgG ps (toVec 32 bytes32.val bytes32.property)).1.toList = rho := by
-  change (slice (Spec.SHA3.sha3_512 (toVec 32 bytes32.val bytes32.property ‖ #v[(3 : Byte)])) 0 32).toList = rho
-  rw [slicePrefix]
-  have hh := sha3_512_congr (rind.spec.toB (List.replicate 32 0 ++ [3]))
-    (toVec 32 bytes32.val bytes32.property ‖ #v[(3 : Byte)]) (by decide)
-  rw [rho, rind.spec.sha3_512_eq, hh]
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem zeroSeedHalts : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-    Halts ((kgG ps (toVec 32 bytes32.val bytes32.property)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList := by
-  intro i hi j hj
-  change i < 3 at hi
-  change j < 3 at hj
-  rw [vappend_toList, vappend_toList, rhoEq]
-  interval_cases i <;> interval_cases j <;> exact ⟨168, by decide +kernel⟩
-
 theorem mlkemDecoded (h : RunsSha3) : hypotheses_of% decoded_new_spec :=
-  ⟨trivial, h, ps, X, base ps, hP, ekBytes, zeroMatrixHalts, trivial⟩
+  ⟨trivial, h, ps, X, base ps, hP, ekBytes, trivial⟩
 
-theorem mlkemParse (h : RunsSha3) (hv : low.aarch64.mlkem768_vg.Encaps.check = ok none) :
+theorem mlkemParse (h : RunsSha3) :
     hypotheses_of% MlKemKem.parse_mitigated_fips :=
-  ⟨trivial, h, ps, fun _ => hv, X, base ps, hP, ekBytes, zeroMatrixHalts, trivial⟩
+  ⟨trivial, h, ps, XWingApi.vgEncapsChecks h, X, base ps, hP, ekBytes, trivial⟩
 
 theorem mlkemDecapLoad (h : RunsSha3) : hypotheses_of% from_bytes_mitigated_fips :=
-  ⟨trivial, h, ps, X, base ps, hP, dkZero, zeroDecapHalts, trivial⟩
+  ⟨trivial, h, ps, X, base ps, hP, dkZero, trivial⟩
 
 theorem mlkemDecapParse (h : RunsSha3) : hypotheses_of% MlKemDecapKey.parse_mitigated_fips :=
-  ⟨trivial, h, ps, X, base ps, hP, dkZero, zeroDecapHalts, trivial⟩
+  ⟨trivial, h, ps, X, base ps, hP, dkZero, trivial⟩
 
 theorem mlkemKpkeKeygen (h : RunsSha3) : hypotheses_of% kpke_keygen_fips :=
-  ⟨trivial, h, ps, X, base ps, hP, bytes32, zeroSeedHalts, trivial⟩
+  ⟨trivial, h, ps, X, base ps, hP, bytes32, trivial⟩
 
 theorem mlkemKeygen (h : RunsSha3) : hypotheses_of% keygen_mitigated_fips :=
-  ⟨trivial, h, ps, X, base ps, hP, vg_key_pair_none ps (fun _ => noVgKeyPair) (base ps) hP, seed, zeroSeedHalts, trivial⟩
+  ⟨trivial, h, ps, X, base ps, hP, ⟨none, XWingApi.vgKeyPairNone⟩, seed, trivial⟩
 
-theorem mlkemEncap (h : RunsSha3) (hv : low.aarch64.mlkem768_vg.Encaps.check = ok none) :
+theorem mlkemEncap (h : RunsSha3) :
     hypotheses_of% encaps_mitigated_fips := by
   let ek : EncapKey ps X := ⟨ekBytes, bytes32, false, none⟩
-  exact ⟨trivial, h, ps, fun _ => hv, X, base ps, hP, ek, ekVec, rfl, (fun _ hd => by cases hd),
-    (fun _ => zeroMatrixHalts), bytes32, trivial⟩
+  exact ⟨trivial, h, ps, XWingApi.vgEncapsChecks h, X, base ps, hP, ek, ekVec,
+    ⟨rfl, (fun he => by cases he), (fun _ hd => by cases hd)⟩, bytes32, trivial⟩
 
 private theorem decodedZero (h : RunsSha3) : ∃ d : Decoded ps X, EkDecoded ps d ekVec :=
-  WP.spec_exists (decoded_new_spec trivial h ps (base ps) hP ekBytes zeroMatrixHalts)
+  WP.spec_exists ((decoded_new_spec trivial h ps (base ps) hP ekBytes).1 zeroMatrixHalts)
 
 theorem mlkemEncrypt (h : RunsSha3) : hypotheses_of% kpke_encrypt_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
@@ -212,10 +175,11 @@ private abbrev decapKey (d : Decoded ps X) : DecapKey ps X :=
 
 theorem mlkemDecapsRind (h : RunsSha3) : hypotheses_of% decaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  exact ⟨trivial, h, ps, X, base ps, hP, decapKey d, d, rfl, hd, ctBytes, trivial⟩
+  exact ⟨trivial, h, ps, X, base ps, hP, decapKey d, d, hd, ctBytes, trivial⟩
 
-theorem mlkemDecaps (h : RunsSha3) : hypotheses_of% decaps_mitigated_fips :=
-  mlkemDecapsRind h
+theorem mlkemDecaps (h : RunsSha3) : hypotheses_of% decaps_mitigated_fips := by
+  obtain ⟨d, hd⟩ := decodedZero h
+  exact ⟨trivial, h, ps, X, base ps, hP, decapKey d, (decapKey d).ek_pke, d, Or.inl rfl, hd, ctBytes, trivial⟩
 
 theorem mlkemEncapsRind (h : RunsSha3) : hypotheses_of% encaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
@@ -248,10 +212,13 @@ theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := 
     apply h_eq
     rw [hE, MlKemCbd.toVec_toList, he]
     exact hash
-  refine ⟨trivial, h, ps, X, base ps, hP, key, D, (decapsKeyCheck_iff ps D).2 ?_,
-    ⟨rfl, hE.symm, hh, hashed, d, decoded, ?_⟩, ctBytes, trivial⟩
+  refine ⟨trivial, h, ps, X, base ps, hP, key, fun _ => ⟨none, XWingApi.vgKeyPairNone⟩, D, (decapsKeyCheck_iff ps D).2 ?_,
+    ⟨rfl, hE.symm, fun _ => hh, ?_⟩, ctBytes, trivial⟩
   · rw [hH, hh]
-  · rw [hE, he]
-    exact hd
+  · intro d' hd'
+    change ek.decoded = some d' at hd'
+    obtain rfl := Option.some.inj (decoded.symm.trans hd')
+    rw [hE, he]
+    exact ⟨hd, hashed⟩
 
 end rind.aarch64.witness

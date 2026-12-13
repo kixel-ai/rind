@@ -38,8 +38,8 @@ done < <(jq -r --arg root "$root/" '.packages[] | [(.manifest_path | ltrimstr($r
 
 declare -A selected=()
 while IFS= read -r path; do
-    # The innermost crate directory holding the path, so a nested crate such
-    # as rind-fips/module is selected rather than its parent.
+    # The innermost crate directory holding the path, so a nested crate is
+    # selected rather than its parent.
     dir=${path%/*}
     while [[ "$dir" == */* && -z "${dirs[$dir]:-}" ]]; do
         dir=${dir%/*}
@@ -52,11 +52,11 @@ while IFS= read -r path; do
     fi
 done <"$changed"
 
-# Add workspace dependents until nothing new appears. rind-fips's build
-# script builds rind-fips-module with a cargo of its own, an edge the
-# metadata does not show.
-edges=$(jq -r '.packages[] | .name as $n | .dependencies[] | select(.path != null) | [.name, $n] | @tsv' <<<"$metadata")
-edges+=$'\nrind-fips-module\trind-fips'
+# Add workspace dependents until nothing new appears: each edge is a
+# dependency, its dependent, and whether only the dependent's tests use it.
+# A crate selected only for its tests changes no library its own dependents
+# link, so they are not selected through it.
+edges=$(jq -r '.packages[] | .name as $n | .dependencies[] | select(.path != null) | [.name, $n, (.kind // "normal")] | @tsv' <<<"$metadata")
 if [[ "$mode" == --no-dependents-on-low ]] && grep -q '^rind/' "$changed" &&
     ! grep '^rind/' "$changed" | grep -qvE '^rind/src/low/' &&
     ! grep -qE '^rind/src/low/((mod|entry|cpu|mcdt|mcdt_none|macros|abi|inline_assembly_safety)\.rs|abi/.+|[^/]+/(mod|cpu)\.rs)$' "$changed"; then
@@ -65,9 +65,12 @@ fi
 grew=1
 while [[ -n "$grew" ]]; do
     grew=
-    while IFS=$'\t' read -r dep dependent; do
-        if [[ -n "${selected[$dep]:-}" && -z "${selected[$dependent]:-}" ]]; then
-            selected[$dependent]=1
+    while IFS=$'\t' read -r dep dependent kind; do
+        # 1 when the crate's library changes, 2 when only its tests do.
+        reach=1
+        [[ "$kind" != dev ]] || reach=2
+        if [[ "${selected[$dep]:-}" == 1 && "${selected[$dependent]:-3}" -gt "$reach" ]]; then
+            selected[$dependent]=$reach
             grew=1
         fi
     done <<<"$edges"

@@ -1,15 +1,16 @@
 module
+public import Rind.Aarch64.Generated.MlKemRoutines
 public import Rind.Aarch64.MlKemCoding
 public import Rind.Aarch64.MlKemTables
 public import Rind.S2nMlKem
 public import Rind.MlKemPacking
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.aarch64.mlkem
 
 /-!
 # ML-KEM's polynomial routines on aarch64
 
-Each axiom restates one of the HOL Light theorems about the ML-KEM routines
+Each generated axiom translates one of the HOL Light theorems about the ML-KEM routines
 aarch64 runs, about the opaque Rust wrapper around it: s2n-bignum's, at the
 revision rind transliterates (ff331f43), for the NTTs, the mulcache, base
 multiplication, reduction, Montgomery conversion, 12-bit packing, and
@@ -20,11 +21,9 @@ a `&mut` result cannot overlap an input, the routine's code, or its table,
 the routine's stack lies below the caller's frame, and the ABI keeps the
 stack pointer 16-byte aligned; its total correctness (`ensures`) gives the
 `ok`. A theorem whose postcondition assumes the tables or the input bounds it
-names is restated with them as hypotheses, which is weaker. The restatement,
-that rind's inline assembly is the object code each proof is about, which
-`admin/prove bytes` checks against s2n-bignum's HOL Light proofs for its
-routines and mlkem-native's for its compression routines, and that each
-wrapper passes the arguments the theorem names, are trusted. The tables `low::aarch64::mlkem` passes are not: `MlKemTables`
+names is restated with them as hypotheses, which is weaker. `admin/prove bytes`
+checks the object code and generates each axiom from the statement and Rust
+operands. The tables `low::aarch64::mlkem` passes are not: `MlKemTables`
 holds s2n-bignum's, which `admin/prove` writes from its HOL Light sources,
 and the kernel checks rind's against them (`ntt_zetas_01234_eq` and its
 siblings). The rejection sampler's 4096-byte table is the exception, too long
@@ -64,38 +63,48 @@ def words (a : List I16) : List ℕ := a.map (·.bv.toNat)
 
 /-! ## s2n-bignum's contracts -/
 
+private theorem table_words {n : Usize} (q : Std.Array I16 n) {table : List ℤ}
+    (h : q.val.map (·.val) = table) : q.val.map (·.bv) = table.map (BitVec.ofInt 16) := by
+  rw [← h, List.map_map]
+  exact List.map_congr_left fun _ _ => BitVec.ofInt_toInt.symm
+
 /-- `MLKEM_NTT_SUBROUTINE_CORRECT`, which assumes its input's coefficients
 below `2^13` in magnitude,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mlkem_ntt.ml#L514 -/
-axiom mlkem_ntt_axiom (a : MlkemPoly) (z01234 : Std.Array I16 80#usize)
+theorem mlkem_ntt_axiom (a : MlkemPoly) (z01234 : Std.Array I16 80#usize)
     (z56 : Std.Array I16 384#usize) (h01234 : z01234.val.map (·.val) = nttZetasLayer01234)
     (h56 : z56.val.map (·.val) = nttZetasLayer56) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8191) :
     low.aarch64.mlkem_ntt.mlkem_ntt a z01234 z56 ⦃ r => ∀ i < 256,
-      (r.val[i]!).val ≡ forwardNtt (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 23594 ⦄
+      (r.val[i]!).val ≡ forwardNtt (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 23594 ⦄ :=
+  WP.spec_mono (mlkem_ntt_generated a z01234 z56) fun _ h =>
+    h ⟨table_words z01234 h01234, table_words z56 h56, hb⟩
 
 /-- `MLKEM_INTT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mlkem_intt.ml#L556 -/
-axiom mlkem_intt_axiom (a : MlkemPoly) (z01234 : Std.Array I16 80#usize)
+theorem mlkem_intt_axiom (a : MlkemPoly) (z01234 : Std.Array I16 80#usize)
     (z56 : Std.Array I16 384#usize) (h01234 : z01234.val.map (·.val) = inttZetasLayer01234)
     (h56 : z56.val.map (·.val) = inttZetasLayer56) :
     low.aarch64.mlkem_intt.mlkem_intt a z01234 z56 ⦃ r => ∀ i < 256,
-      (r.val[i]!).val ≡ inverseNtt (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 26624 ⦄
+      (r.val[i]!).val ≡ inverseNtt (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 26624 ⦄ :=
+  WP.spec_mono (mlkem_intt_generated a z01234 z56) fun _ h =>
+    h ⟨table_words z01234 h01234, table_words z56 h56⟩
 
 /-- `MLKEM_MULCACHE_COMPUTE_SUBROUTINE_CORRECT`, whose `have_mulcache_zetas`
 is `hz` and `hzt`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mlkem_mulcache_compute.ml#L213 -/
-axiom mlkem_mulcache_compute_axiom (x : MlkemMulCache) (a : MlkemPoly)
+theorem mlkem_mulcache_compute_axiom (x : MlkemMulCache) (a : MlkemPoly)
     (z zt : Std.Array I16 128#usize) (hz : z.val.map (·.val) = mulcacheZetas)
     (hzt : zt.val.map (·.val) = mulcacheZetasTwisted) :
     low.aarch64.mlkem_mulcache_compute.mlkem_mulcache_compute x a z zt ⦃ r => ∀ i < 128,
-      (r.val[i]!).val ≡ mulcache (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 3328 ⦄
+      (r.val[i]!).val ≡ mulcache (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 3328 ⦄ :=
+  mlkem_mulcache_compute_generated x a z zt ⟨table_words z hz, table_words zt hzt⟩
 
 /-- `MLKEM_BASEMUL_K3_SUBROUTINE_CORRECT`, which assumes the first factor's
 coefficients at most `2^12` in magnitude; its three polynomials, and the
 second factor's, are consecutive in memory, as `a`'s and `b`'s are, and their
 mulcaches as `bt`'s are,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mlkem_basemul_k3.ml#L403 -/
-axiom mlkem_basemul_k3_axiom (r : MlkemPoly)
+theorem mlkem_basemul_k3_axiom (r : MlkemPoly)
     (a b : Std.Array MlkemPoly 3#usize) (bt : Std.Array MlkemMulCache 3#usize)
     (ha : ∀ k < 3, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096) :
     low.aarch64.mlkem_basemul_k3.mlkem_basemul_k3 r a b bt ⦃ r' => ∀ i < 128,
@@ -105,13 +114,15 @@ axiom mlkem_basemul_k3_axiom (r : MlkemPoly)
         (coeff (a.val[2]!).val) (coeff (b.val[2]!).val) (coeff (bt.val[2]!).val) i [ZMOD 3329] ∧
       (r'.val[2 * i + 1]!).val ≡ basemul3Odd
         (coeff (a.val[0]!).val) (coeff (b.val[0]!).val) (coeff (a.val[1]!).val) (coeff (b.val[1]!).val)
-        (coeff (a.val[2]!).val) (coeff (b.val[2]!).val) i [ZMOD 3329] ⦄
+        (coeff (a.val[2]!).val) (coeff (b.val[2]!).val) i [ZMOD 3329] ⦄ :=
+  WP.spec_mono (mlkem_basemul_k3_generated r a b bt) fun _ h =>
+    h fun i hi => ⟨ha 0 (by decide) i hi, ha 1 (by decide) i hi, ha 2 (by decide) i hi⟩
 
 /-- `MLKEM_BASEMUL_K2_SUBROUTINE_CORRECT`, which assumes the first factor's
 coefficients at most `2^12` in magnitude, for two polynomials laid out as
 `mlkem_basemul_k3_axiom`'s three are,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mlkem_basemul_k2.ml#L330 -/
-axiom mlkem_basemul_k2_axiom (r : MlkemPoly)
+theorem mlkem_basemul_k2_axiom (r : MlkemPoly)
     (a b : Std.Array MlkemPoly 2#usize) (bt : Std.Array MlkemMulCache 2#usize)
     (ha : ∀ k < 2, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096) :
     low.aarch64.mlkem_basemul_k2.mlkem_basemul_k2 r a b bt ⦃ r' => ∀ i < 128,
@@ -120,13 +131,15 @@ axiom mlkem_basemul_k2_axiom (r : MlkemPoly)
         (coeff (a.val[1]!).val) (coeff (b.val[1]!).val) (coeff (bt.val[1]!).val) i [ZMOD 3329] ∧
       (r'.val[2 * i + 1]!).val ≡ basemul2Odd
         (coeff (a.val[0]!).val) (coeff (b.val[0]!).val) (coeff (a.val[1]!).val) (coeff (b.val[1]!).val)
-        i [ZMOD 3329] ⦄
+        i [ZMOD 3329] ⦄ :=
+  WP.spec_mono (mlkem_basemul_k2_generated r a b bt) fun _ h =>
+    h fun i hi => ⟨ha 0 (by decide) i hi, ha 1 (by decide) i hi⟩
 
 /-- `MLKEM_BASEMUL_K4_SUBROUTINE_CORRECT`, which assumes the first factor's
 coefficients at most `2^12` in magnitude, for four polynomials laid out as
 `mlkem_basemul_k3_axiom`'s three are,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mlkem_basemul_k4.ml#L475 -/
-axiom mlkem_basemul_k4_axiom (r : MlkemPoly)
+theorem mlkem_basemul_k4_axiom (r : MlkemPoly)
     (a b : Std.Array MlkemPoly 4#usize) (bt : Std.Array MlkemMulCache 4#usize)
     (ha : ∀ k < 4, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096) :
     low.aarch64.mlkem_basemul_k4.mlkem_basemul_k4 r a b bt ⦃ r' => ∀ i < 128,
@@ -138,74 +151,98 @@ axiom mlkem_basemul_k4_axiom (r : MlkemPoly)
       (r'.val[2 * i + 1]!).val ≡ basemul4Odd
         (coeff (a.val[0]!).val) (coeff (b.val[0]!).val) (coeff (a.val[1]!).val) (coeff (b.val[1]!).val)
         (coeff (a.val[2]!).val) (coeff (b.val[2]!).val) (coeff (a.val[3]!).val) (coeff (b.val[3]!).val)
-        i [ZMOD 3329] ⦄
+        i [ZMOD 3329] ⦄ :=
+  WP.spec_mono (mlkem_basemul_k4_generated r a b bt) fun _ h =>
+    h fun i hi => ⟨ha 0 (by decide) i hi, ha 1 (by decide) i hi, ha 2 (by decide) i hi, ha 3 (by decide) i hi⟩
 
 /-- `MLKEM_REDUCE_SUBROUTINE_CORRECT`, whose `rem` is the remainder in
 `[0, 3329)`, as Lean's `%` on integers is,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mlkem_reduce.ml#L181 -/
-axiom mlkem_reduce_axiom (a : MlkemPoly) :
-    low.aarch64.mlkem_reduce.mlkem_reduce a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 3329 ⦄
+theorem mlkem_reduce_axiom (a : MlkemPoly) :
+    low.aarch64.mlkem_reduce.mlkem_reduce a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 3329 ⦄ :=
+  mlkem_reduce_generated a
 
 /-- `MLKEM_TOMONT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mlkem_tomont.ml#L180 -/
-axiom mlkem_tomont_axiom (a : MlkemPoly) :
+theorem mlkem_tomont_axiom (a : MlkemPoly) :
     low.aarch64.mlkem_tomont.mlkem_tomont a ⦃ r => ∀ i < 256,
-      (r.val[i]!).val ≡ tomont3329 (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 3328 ⦄
+      (r.val[i]!).val ≡ tomont3329 (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 3328 ⦄ :=
+  mlkem_tomont_generated a
 
 /-- `MLKEM_TOBYTES_SUBROUTINE_CORRECT`: the low 12 bits of each coefficient,
 packed,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mlkem_tobytes.ml#L198 -/
-axiom mlkem_tobytes_axiom (r : Std.Array U8 384#usize) (a : MlkemPoly) :
-    low.aarch64.mlkem_tobytes.mlkem_tobytes r a ⦃ r' => leNat r'.val = numOfWords 12 (words a.val) ⦄
-
-/-- The coefficients rejection sampling keeps from `bytes`: the first 256 of
-its 12-bit words, least significant first, that are below `q`. -/
-def rejOut (bytes : List U8) : List ℕ :=
-  ((wordsOfNum 12 (2 * bytes.length / 3) (leNat bytes)).filter (· < 3329)).take 256
+theorem mlkem_tobytes_axiom (r : Std.Array U8 384#usize) (a : MlkemPoly) :
+    low.aarch64.mlkem_tobytes.mlkem_tobytes r a ⦃ r' => leNat r'.val = numOfWords 12 (words a.val) ⦄ :=
+  WP.spec_mono (mlkem_tobytes_generated r a) fun _ h => by
+    have hw := h (a.val.map (·.bv)) (by simp [List.map_map, Function.comp_def]) (by simp)
+    rw [hw]
+    unfold words
+    simp only [List.map_map, Function.comp_def, BitVec.toNat_setWidth]
+    generalize a.val = xs
+    induction xs with
+    | nil => rfl
+    | cons x xs ih => simp only [List.map_cons, numOfWords, Nat.mod_mod, ih]
 
 /-- `MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT`, for an input a whole number of
 24-byte blocks, as it requires, about the wrapper, whose table precondition
 `admin/prove` checks: it returns how many coefficients it kept and writes
 them, leaving the rest of `r` unspecified,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml#L1626 -/
-axiom mlkem_rej_uniform_vartime_axiom (r : MlkemPoly) (input : Slice U8)
+theorem mlkem_rej_uniform_vartime_axiom (r : MlkemPoly) (input : Slice U8)
     (hlen : input.length % 24 = 0) :
     low.aarch64.mlkem.mlkem_rej_uniform_vartime r input ⦃ res =>
       res.1.val = (rejOut input.val).length ∧
-        ∀ i < (rejOut input.val).length, (res.2.val[i]!).val = (((rejOut input.val)[i]! : ℕ) : ℤ) ⦄
+        ∀ i < (rejOut input.val).length, (res.2.val[i]!).val = (((rejOut input.val)[i]! : ℕ) : ℤ) ⦄ :=
+  mlkem_rej_uniform_vartime_generated r input hlen
 
 /-! ## mlkem-native's contracts
 
 Each assumes coefficients in `[0, q)`. -/
 
+private theorem compress_bounds (a : MlkemPoly)
+    (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
+    ∀ i < 256, 0 ≤ ((a.val.map (fun x : I16 => x.bv))[i]!).toInt ∧ ((a.val.map (fun x : I16 => x.bv))[i]!).toInt ≤ 3328 := by
+  intro i hi
+  rw [getElem!_map_of_lt _ _ (by simp; omega)]
+  exact ha i hi
+
 /-- `MLKEM_POLY_COMPRESS_D4_SUBROUTINE_CORRECT`,
 https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d4_aarch64_asm.ml#L203 -/
-axiom mlkem_compress_d4_axiom (r : Std.Array U8 128#usize) (a : MlkemPoly)
+theorem mlkem_compress_d4_axiom (r : Std.Array U8 128#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.aarch64.mlkem.mlkem_compress_d4 r a ⦃ r' =>
-      leNat r'.val = numOfWords 4 ((words a.val).map (compressD 4)) ⦄
+      leNat r'.val = numOfWords 4 ((words a.val).map (compressD 4)) ⦄ :=
+  WP.spec_mono (mlkem_compress_d4_generated r a (by simp) (compress_bounds a ha)) fun _ h => by
+    simpa only [words, List.map_map, Function.comp_def] using h
 
 /-- `MLKEM_POLY_COMPRESS_D5_SUBROUTINE_CORRECT`, of the routine with
 mlkem-native's `mlkem_compress_d5_table`, which the wrapper passes,
 https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d5_aarch64_asm.ml#L407 -/
-axiom mlkem_compress_d5_axiom (r : Std.Array U8 160#usize) (a : MlkemPoly)
+theorem mlkem_compress_d5_axiom (r : Std.Array U8 160#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.aarch64.mlkem.mlkem_compress_d5 r a ⦃ r' =>
-      leNat r'.val = numOfWords 5 ((words a.val).map (compressD 5)) ⦄
+      leNat r'.val = numOfWords 5 ((words a.val).map (compressD 5)) ⦄ :=
+  WP.spec_mono (mlkem_compress_d5_generated r a (by simp) (compress_bounds a ha)) fun _ h => by
+    simpa only [words, List.map_map, Function.comp_def] using h
 
 /-- `MLKEM_POLY_COMPRESS_D10_SUBROUTINE_CORRECT`,
 https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d10_aarch64_asm.ml#L765 -/
-axiom mlkem_compress_d10_axiom (r : Std.Array U8 320#usize) (a : MlkemPoly)
+theorem mlkem_compress_d10_axiom (r : Std.Array U8 320#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.aarch64.mlkem.mlkem_compress_d10 r a ⦃ r' =>
-      leNat r'.val = numOfWords 10 ((words a.val).map (compressD 10)) ⦄
+      leNat r'.val = numOfWords 10 ((words a.val).map (compressD 10)) ⦄ :=
+  WP.spec_mono (mlkem_compress_d10_generated r a (by simp) (compress_bounds a ha)) fun _ h => by
+    simpa only [words, List.map_map, Function.comp_def] using h
 
 /-- `MLKEM_POLY_COMPRESS_D11_SUBROUTINE_CORRECT`,
 https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d11_aarch64_asm.ml#L843 -/
-axiom mlkem_compress_d11_axiom (r : Std.Array U8 352#usize) (a : MlkemPoly)
+theorem mlkem_compress_d11_axiom (r : Std.Array U8 352#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.aarch64.mlkem.mlkem_compress_d11 r a ⦃ r' =>
-      leNat r'.val = numOfWords 11 ((words a.val).map (compressD 11)) ⦄
+      leNat r'.val = numOfWords 11 ((words a.val).map (compressD 11)) ⦄ :=
+  WP.spec_mono (mlkem_compress_d11_generated r a (by simp) (compress_bounds a ha)) fun _ h => by
+    simpa only [words, List.map_map, Function.comp_def] using h
 
 /-! ## rind's tables are s2n-bignum's -/
 

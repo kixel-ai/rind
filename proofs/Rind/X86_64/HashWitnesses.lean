@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.HmacApi
+public import Rind.X86_64.Md5
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -46,5 +47,11 @@ theorem update (h : RunsSha512) : hypotheses_of% context_update_spec' := by
 theorem finish (h : RunsSha512) : hypotheses_of% context_sign_spec := by
   obtain ⟨s, hs⟩ := stream h
   exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], [], s, hs, blockBound, trivial⟩
+
+theorem md5Digest (h : RunsMd5) : hypotheses_of% md5_digest_api_spec :=
+  ⟨h, (Array.repeat 16#usize 0#u8).to_slice, trivial⟩
+
+theorem md5Context (h : RunsMd5) : hypotheses_of% md5_context_spec :=
+  ⟨h, [], trivial⟩
 
 end rind.x86_64.witness

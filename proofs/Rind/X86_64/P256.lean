@@ -1,19 +1,19 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.P256Base
 public import Rind.P256Multiples
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
 /-!
-# P-256 key generation, proven from rind's agreement API to s2n-bignum's contracts
+# P-256 key generation, through rind's agreement API
 
 The `p256_*` theorems state the keys the agreement API generates and loads for
 `ECDH_P256`, in terms of `p256Pow`, HOL Light's `group_pow p256_group`,
 through the dispatch `Rind.X86_64.Dispatch` and `Rind.X86_64.P256Dispatch`
 model. Agreement itself is `Rind.X86_64.P256Agree`'s. Key generation
 multiplies the generator as `Rind.X86_64.P256Base` states, which each target
-proves its own way. `admin/prove` writes the aarch64 proof from this file by
-renaming the target.
+proves its own way. Only the 64-bit backends also dispatch to verified-garbage.
 -/
 
 namespace rind.x86_64
@@ -73,7 +73,8 @@ theorem into_range_check_spec (sc : mid.p256.Scalar) :
       else r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
   unfold mid.p256.Scalar.into_range_check mid.p256.Scalar.is_zero
     mid.p256.Scalar.Insts.CoreDefaultDefault.default core.default.DefaultArray.default low.ct.into_public
-  simp only [core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  simp only [core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from, lift,
+    bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
   step as ⟨red, hred⟩
   step as ⟨b, hb⟩
   step as ⟨b1, hb1⟩
@@ -82,15 +83,28 @@ theorem into_range_check_spec (sc : mid.p256.Scalar) :
     rw [hb, hred]; exact decide_eq_decide.mpr (Nat.mod_eq_iff_lt (by omega))
   have hb1v : b1 = decide (wordsNat sc.val = 0) := by
     rw [hb1]; congr 2
+  -- The verdict is a word, 1 exactly when `b` holds and `b1` does not.
+  have hword : core.convert.num.FromU64Bool.from b &&& (core.convert.num.FromU64Bool.from b1 ^^^ 1#u64) =
+      if b && !b1 then 1#u64 else 0#u64 := by
+    cases b <;> cases b1 <;> decide
+  rw [hword]
   subst hbv hb1v
   by_cases hr : 0 < wordsNat sc.val ∧ wordsNat sc.val < n256
   · have h0 : wordsNat sc.val ≠ 0 := by omega
-    simp [hr, h0]
+    simp only [hr, h0, decide_true, decide_false, Bool.not_false, Bool.and_self, ↓reduceIte]
+    split
+    · simp
+    · contradiction
   · simp only [hr, ↓reduceIte]
-    by_cases h0 : wordsNat sc.val = 0
-    · simp [h0]
-    · have : ¬ wordsNat sc.val < n256 := fun h => hr ⟨by omega, h⟩
-      simp [this, h0]
+    have hv : (decide (wordsNat sc.val < n256) && !decide (wordsNat sc.val = 0)) = false := by
+      by_cases h0 : wordsNat sc.val = 0
+      · simp [h0]
+      · have : ¬ wordsNat sc.val < n256 := fun h => hr ⟨by omega, h⟩
+        simp [this]
+    simp only [hv, Bool.false_eq_true, ↓reduceIte]
+    split
+    · contradiction
+    · simp
 
 /-- `Scalar::from_bytes_checked` of big-endian bytes of any length: their
 value, if it is in [1, n). -/
@@ -154,6 +168,7 @@ theorem public_point_spec (h : Runs) (k : mid.p256.PrivateKey) (hk : wordsNat k.
     step
     rw [hqq, tomont_mod, tomont_mod]
 
+-- BEGIN vg
 /-- `PrivateKey::vg_public_key`: pyca/verified-garbage's public key of a
 scalar below n, which rind checks is on the curve. -/
 theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
@@ -185,18 +200,22 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p2
   simp only [WP.spec_ok]
   exact ⟨h4, hxy⟩
 
+-- END vg
 theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
     (x y : Nat) (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
     mid.p256.PrivateKey.public_key_uncompressed k ⦃ b =>
       b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ := by
   unfold mid.p256.PrivateKey.public_key_uncompressed
   step
+-- BEGIN vg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
   · exact vg_public_key_spec h vg k hk x y hq hc
   simp only
+-- END vg
+  -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
   step with public_point_spec h k hk x y hq hc as ⟨pt, hpt⟩
   have hp : 0 < p256 := by simp [p256]
   step with as_bytes_uncompressed_spec h pt (by rw [hpt]; exact Nat.mod_lt _ hp)

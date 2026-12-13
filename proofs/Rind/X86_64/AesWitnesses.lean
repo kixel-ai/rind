@@ -6,6 +6,7 @@ public import Rind.X86_64.AesModesApi
 
 open Aeneas Aeneas.Std Result rind.vale
 namespace rind.x86_64.witness
+open rind.x86_64.symmetric
 
 private abbrev aesBytes := (Array.repeat 16#usize 0#u8).to_slice
 private abbrev keyBytes := bvs aesBytes.val
@@ -55,43 +56,43 @@ private theorem modeDecKey (h : RunsAesHw) :
     ∃ k, ModeDecKeyIs .AES_128 keyBytes k :=
   WP.spec_exists (dec_key_new_mode_spec h .AES_128 aesBytes (by decide))
 
-theorem aesCtr (h : RunsAesHw) (hbuild : LinuxBuild) (hctr : RunsAwsLcCtr) :
+theorem aesCtr (h : RunsAesHw) :
     hypotheses_of% aes_ctr_apply_spec := by
   obtain ⟨k, hk⟩ := modeKey h
-  exact ⟨.AES_128, keyBytes, k, hk, Array.repeat 12#usize 0#u8, 0#u32, aesBytes, hbuild, hctr, trivial⟩
+  exact ⟨.AES_128, keyBytes, k, hk, Array.repeat 12#usize 0#u8, 0#u32, aesBytes, trivial⟩
 
-theorem aesCbcEncrypt (h : RunsAesHw) (hbuild : LinuxBuild) : hypotheses_of% aes_cbc_encrypt_spec := by
+theorem aesCbcEncrypt (h : RunsAesHw) : hypotheses_of% aes_cbc_encrypt_spec := by
   obtain ⟨k, hk⟩ := modeKey h
-  exact ⟨.AES_128, keyBytes, k, hk, block, blocks, blockBound, hbuild, trivial⟩
+  exact ⟨.AES_128, keyBytes, k, hk, block, blocks, blockBound, trivial⟩
 
-theorem aesCbcDecrypt (h : RunsAesHw) (hbuild : LinuxBuild) (hcbc : RunsAwsLcCbc) :
+theorem aesCbcDecrypt (h : RunsAesHw) :
     hypotheses_of% aes_cbc_decrypt_spec := by
   obtain ⟨k, hk⟩ := modeDecKey h
-  exact ⟨.AES_128, keyBytes, k, hk, block, blocks, blockBound, hbuild, hcbc, trivial⟩
+  exact ⟨.AES_128, keyBytes, k, hk, block, blocks, (show 16 ≤ Usize.max / 2 by scalar_tac), trivial⟩
 
-theorem aesCtrApi (h : RunsAesHw) (hbuild : LinuxBuild) (hctr : RunsAwsLcCtr) :
+theorem aesCtrApi (h : RunsAesHw) :
     hypotheses_of% aes_ctr_apply_keystream_spec := by
   obtain ⟨c, hc⟩ := WP.spec_exists (aes_ctr_new_spec h .AES_128 cipher.AES_128 rfl aesBytes 32#u8)
   have valid : aesBytes.length = 4 * nk .AES_128 ∧ 1 ≤ (32#u8).val ∧ (32#u8).val ≤ 128 := by decide
   rw [ite_eq_left valid] at hc
   obtain ⟨c, -, hc⟩ := hc
-  exact ⟨h, hbuild, hctr, .AES_128, keyBytes, 32, c, hc, block, aesBytes, trivial⟩
+  exact ⟨h, .AES_128, keyBytes, 32, c, hc, block, aesBytes, trivial⟩
 
-theorem aesCbcEncryptBlocks (h : RunsAesHw) (hbuild : LinuxBuild) : hypotheses_of% aes_cbc_encrypt_blocks_spec := by
+theorem aesCbcEncryptBlocks (h : RunsAesHw) : hypotheses_of% aes_cbc_encrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := modeKey h
-  exact ⟨h, hbuild, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, aesBytes, trivial⟩
+  exact ⟨h, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, aesBytes, trivial⟩
 
-theorem aesCbcDecryptBlocks (h : RunsAesHw) (hbuild : LinuxBuild) (hcbc : RunsAwsLcCbc) :
+theorem aesCbcDecryptBlocks (h : RunsAesHw) :
     hypotheses_of% aes_cbc_decrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := modeDecKey h
-  exact ⟨h, hbuild, hcbc, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, aesBytes, trivial⟩
+  exact ⟨h, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, aesBytes, (show 16 ≤ Usize.max / 2 by scalar_tac), trivial⟩
 
-theorem aesCbcDecryptApi (h : RunsAesHw) (hbuild : LinuxBuild) (hcbc : RunsAwsLcCbc) :
+theorem aesCbcDecryptApi (h : RunsAesHw) :
     hypotheses_of% aes_cbc_decrypting_key_decrypt_spec :=
-  aesCbcDecryptBlocks h hbuild hcbc
+  aesCbcDecryptBlocks h
 
-theorem aesCbcEncryptVec (h : RunsAesHw) (hbuild : LinuxBuild) : hypotheses_of% aes_cbc_encrypt_vec_spec := by
+theorem aesCbcEncryptVec (h : RunsAesHw) : hypotheses_of% aes_cbc_encrypt_vec_spec := by
   obtain ⟨k, hk⟩ := modeKey h
-  exact ⟨h, hbuild, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, alloc.vec.Vec.new U8, blockBound, trivial⟩
+  exact ⟨h, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, alloc.vec.Vec.new U8, blockBound, trivial⟩
 
 end rind.x86_64.witness

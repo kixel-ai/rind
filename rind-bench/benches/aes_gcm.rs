@@ -4,9 +4,7 @@ mod ossl_aead;
 
 use std::hint::black_box;
 
-use common::{AEAD_ROWS, Aead, Buf, Dit, QUIC_AAD, dit};
-
-const NONCE: [u8; 12] = [0; 12];
+use common::{AEAD_ROWS, Aead, Buf, Dit, NONCE, Open, QUIC_AAD, dit, restore, restore_dit};
 
 /// The AEAD rows, then QUIC's ACK-sized packets under its 13 B short header.
 const ROWS: [Aead; 9] = [
@@ -80,53 +78,6 @@ impl<K> Seal<K> {
     }
 }
 
-/// A key, with the tag it opens under, and a ciphertext rind sealed under
-/// the same key. Opening consumes its ciphertext, so each call first copies
-/// it into a buffer a whole number of 4 KiB pages after it. Two separate
-/// heap buffers can instead land with the destination just past the source
-/// in a page, where Zen 3 and 4 run the `rep movsb` that glibc's memcpy can
-/// pick for 16 KB about 30x slower.
-struct Open<K> {
-    key: K,
-    aad: &'static [u8],
-    buf: Buf,
-    stride: usize,
-}
-
-impl<K> Open<K> {
-    /// Seals `row` with rind under `alg` and `key`, then makes the row's key
-    /// from the tag.
-    fn new(
-        row: Aead,
-        alg: &'static rind::aead::Algorithm,
-        key: &[u8],
-        make: impl FnOnce([u8; 16]) -> K,
-    ) -> Self {
-        let stride = row.len().next_multiple_of(4096);
-        let mut buf = Buf::zeros(stride + row.len());
-        let tag = rind::aead::Key::new(alg, key)
-            .unwrap()
-            .seal_in_place_separate_tag(
-                rind::aead::Nonce::assume_unique_for_key(NONCE),
-                row.aad,
-                &mut buf[..row.len()],
-            )
-            .unwrap();
-        Self {
-            key: make(tag.as_ref().try_into().unwrap()),
-            aad: row.aad,
-            buf,
-            stride,
-        }
-    }
-
-    /// The key, the ciphertext, and the buffer it is opened in.
-    fn parts(&mut self) -> (&mut K, &[u8], &mut [u8]) {
-        let (ct, pt) = self.buf.split_at_mut(self.stride);
-        (&mut self.key, &ct[..pt.len()], pt)
-    }
-}
-
 /// verified-garbage's sealing key, after checking its ciphertext and tag
 /// match rind's.
 fn vg_seal(
@@ -161,8 +112,8 @@ fn vg_open(
 ) -> Open<(verified_garbage::aead::aes_gcm::AesGcm, [u8; 16])> {
     let vg = verified_garbage::aead::aes_gcm::AesGcm::new(key).unwrap();
     let mut open = Open::new(row, ours, key, |tag| (vg, tag));
-    let ((vg, tag), ct, pt) = open.parts();
-    pt.copy_from_slice(ct);
+    restore(&mut open);
+    let ((vg, tag), _, pt) = open.parts();
     vg.decrypt_in_place(&NONCE, row.aad, pt, tag).unwrap();
     assert!(pt.iter().all(|&x| x == 0));
     open
@@ -170,8 +121,7 @@ fn vg_open(
 
 fn verified_garbage_open(open: &mut Open<(verified_garbage::aead::aes_gcm::AesGcm, [u8; 16])>) {
     let aad = open.aad;
-    let ((key, tag), ct, pt) = open.parts();
-    pt.copy_from_slice(ct);
+    let ((key, tag), _, pt) = open.parts();
     key.decrypt_in_place(&NONCE, aad, pt, tag).unwrap();
 }
 
@@ -350,11 +300,10 @@ macro_rules! open {
             })
         }
 
-        #[bench(args = ROWS, setup = aws_open)]
+        #[bench(args = ROWS, setup = aws_open, before = restore)]
         fn aws_lc_rs(open: &mut Open<(aws_lc_rs::aead::LessSafeKey, [u8; 16])>) {
             let aad = open.aad;
-            let ((key, tag), ct, pt) = open.parts();
-            pt.copy_from_slice(ct);
+            let ((key, tag), _, pt) = open.parts();
             key.open_in_place_separate_tag(
                 aws_lc_rs::aead::Nonce::assume_unique_for_key(NONCE),
                 aws_lc_rs::aead::Aad::from(aad),
@@ -371,11 +320,10 @@ macro_rules! open {
             }))
         }
 
-        #[bench(args = ROWS, setup = rind_open)]
+        #[bench(args = ROWS, setup = rind_open, before = restore_dit)]
         fn rind(open: &mut Dit<Open<(rind::aead::Key, rind::aead::Tag)>>) {
             let aad = open.aad;
-            let ((key, tag), ct, pt) = open.parts();
-            pt.copy_from_slice(ct);
+            let ((key, tag), _, pt) = open.parts();
             key.open_in_place_separate_tag(
                 rind::aead::Nonce::assume_unique_for_key(NONCE),
                 aad,
@@ -391,7 +339,7 @@ macro_rules! open {
             vg_open(&KEY, &rind::aead::$alg, row)
         }
 
-        #[bench(args = ROWS, setup = verified_garbage_setup)]
+        #[bench(args = ROWS, setup = verified_garbage_setup, before = restore)]
         fn verified_garbage(open: &mut Open<(verified_garbage::aead::aes_gcm::AesGcm, [u8; 16])>) {
             verified_garbage_open(open);
         }
@@ -411,11 +359,10 @@ macro_rules! open_more {
             })
         }
 
-        #[bench(args = ROWS, setup = ring_open)]
+        #[bench(args = ROWS, setup = ring_open, before = restore)]
         fn ring(open: &mut Open<(ring::aead::LessSafeKey, ring::aead::Tag)>) {
             let aad = open.aad;
-            let ((key, tag), ct, pt) = open.parts();
-            pt.copy_from_slice(ct);
+            let ((key, tag), _, pt) = open.parts();
             key.open_in_place_separate_tag(
                 ring::aead::Nonce::assume_unique_for_key(NONCE),
                 ring::aead::Aad::from(aad),
@@ -435,12 +382,11 @@ macro_rules! open_more {
             })
         }
 
-        #[bench(args = ROWS, setup = rustcrypto_open)]
+        #[bench(args = ROWS, setup = rustcrypto_open, before = restore)]
         fn rustcrypto(open: &mut Open<RustCrypto>) {
             use aes_gcm::AeadInOut;
             let aad = open.aad;
-            let ((key, tag), ct, pt) = open.parts();
-            pt.copy_from_slice(ct);
+            let ((key, tag), _, pt) = open.parts();
             key.decrypt_inout_detached(&NONCE.into(), aad, pt.into(), tag)
                 .unwrap();
         }
@@ -453,11 +399,10 @@ macro_rules! open_more {
         }
 
         #[cfg(graviola)]
-        #[bench(args = ROWS, setup = graviola_open)]
+        #[bench(args = ROWS, setup = graviola_open, before = restore)]
         fn graviola(open: &mut Open<(graviola::aead::AesGcm, [u8; 16])>) {
             let aad = open.aad;
-            let ((key, tag), ct, pt) = open.parts();
-            pt.copy_from_slice(ct);
+            let ((key, tag), _, pt) = open.parts();
             key.decrypt(&NONCE, aad, pt, tag).unwrap();
         }
 
@@ -465,9 +410,10 @@ macro_rules! open_more {
             Open::new(row, &rind::aead::$alg, &KEY, |tag| tag)
         }
 
-        /// libcrux opens out of place, so it needs no copy. Its key is the
-        /// bare bytes, so building one in each call costs only the copy.
-        #[bench(args = ROWS, setup = libcrux_open)]
+        /// libcrux opens out of place, so it needs no copy, but takes
+        /// [`restore`] for the same clock window. Its key is the bare bytes,
+        /// so building one in each call costs only the copy of them.
+        #[bench(args = ROWS, setup = libcrux_open, before = restore)]
         fn libcrux(open: &mut Open<[u8; 16]>) {
             let aad = open.aad;
             let (tag, ct, pt) = open.parts();
@@ -485,11 +431,10 @@ macro_rules! open_more {
         }
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-        #[bench(args = ROWS, setup = openssl_open)]
+        #[bench(args = ROWS, setup = openssl_open, before = restore)]
         fn openssl(open: &mut Open<(ossl_aead::Opener, [u8; 16])>) {
             let aad = open.aad;
-            let ((key, tag), ct, pt) = open.parts();
-            pt.copy_from_slice(ct);
+            let ((key, tag), _, pt) = open.parts();
             key.open(&NONCE, aad, tag, pt);
         }
     };

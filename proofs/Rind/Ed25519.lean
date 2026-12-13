@@ -100,6 +100,9 @@ def edEncode (P : EdPoint) : Nat := 2 ^ 255 * (edModEncode P.1 % 2) + edModEncod
 `n`. -/
 def edValidEncode (n : Nat) : Prop := ∃ P, edOnCurve P ∧ edEncode P = n
 
+/-- Classical, so HOL Light's `bitval (ed25519_validencode n)` translates to an `if`. -/
+noncomputable instance (n : Nat) : Decidable (edValidEncode n) := Classical.dec _
+
 /-- s2n-bignum's `ed25519_decode n`, a point of the group that encodes as `n`,
 picked by Hilbert's choice as HOL Light's `@` picks it,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode.ml#L1361 -/
@@ -117,6 +120,37 @@ def edSmallOrderY : List Nat :=
 /-- The `k` little-endian bytes of `n` mod 256ᵏ. -/
 def leBytesOf (k n : Nat) : List U8 :=
   (List.range k).map fun i => @UScalar.mk UScalarTy.U8 (BitVec.ofNat 8 (n / 256 ^ i))
+
+@[simp]
+theorem length_leBytesOf (k n : Nat) : (leBytesOf k n).length = k := by
+  simp [leBytesOf]
+
+theorem leBytesOf_succ (k n : Nat) :
+    leBytesOf (k + 1) n = @UScalar.mk UScalarTy.U8 (BitVec.ofNat 8 n) :: leBytesOf k (n / 256) := by
+  simp only [leBytesOf, List.range_succ_eq_map, List.map_cons, List.map_map]
+  refine congrArg₂ _ (by simp) (List.map_congr_left fun i _ => ?_)
+  simp only [Function.comp, Nat.pow_succ, Nat.div_div_eq_div_mul, Nat.mul_comm]
+
+/-- Bytes are the little-endian bytes of the number they encode. -/
+theorem leBytesOf_leNat : ∀ b : List U8, leBytesOf b.length (leNat b) = b
+  | [] => rfl
+  | x :: xs => by
+    have h : leNat (x :: xs) = x.val + 256 * leNat xs := by simp [leNat, Nat.ofDigits_cons]
+    have hx : x.val < 256 := x.hBounds
+    rw [List.length_cons, leBytesOf_succ, h, show (x.val + 256 * leNat xs) / 256 = leNat xs by omega,
+      leBytesOf_leNat xs]
+    congr 1
+    cases x with
+    | mk bv =>
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_ofNat] at hx ⊢
+      simp only [UScalar.val] at hx ⊢
+      omega
+
+/-- Bytes of one length are equal when the numbers they encode are. -/
+theorem leNat_inj (a b : List U8) (hl : a.length = b.length) (h : leNat a = leNat b) : a = b := by
+  rw [← leBytesOf_leNat a, ← leBytesOf_leNat b, hl, h]
 
 /-- RFC 8032 5.1.5's pruning of a secret scalar `a`, read from 32 bytes: its
 lowest three bits and bit 255 cleared, and bit 254 set. -/
@@ -168,5 +202,35 @@ def ExProjective (P : EdPoint) (q : List U64) : Prop :=
   Projective P q ∧ wordsNat ((q.drop 12).take 4) < p25519 ∧
     (wordsNat ((q.drop 12).take 4) * wordsNat ((q.drop 8).take 4) : Int) ≡
       wordsNat (q.take 4) * wordsNat ((q.drop 4).take 4) [ZMOD p25519]
+
+/-- Four coordinates of `q` as `bignum_quadruple_from_memory (q,4)` reads them. -/
+def quadrupleNat (q : List U64) : Nat × Nat × Nat × Nat :=
+  (wordsNat (q.take 4), wordsNat ((q.drop 4).take 4), wordsNat ((q.drop 8).take 4),
+    wordsNat ((q.drop 12).take 4))
+
+/-- HOL Light's `projective (integer_mod_ring p_25519) P (&X, &Y, &Z)`, which
+s2n-bignum's `edwards25519_projective P (X, Y, Z)` is: `P`'s coordinates and
+`X`, `Y`, `Z` are in [0, p), `Z` is not zero, and `X / Z` and `Y / Z` are
+`P`'s x and y in the integers mod p, whose `ring_div` by a nonzero element
+below the prime p is the product with `ZMod`'s inverse,
+https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/exprojective.ml#L40
+and
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epdouble.ml#L1340 -/
+def edProjectiveXyz (P : EdPoint) (q : Nat × Nat × Nat) : Prop :=
+  0 ≤ P.1 ∧ P.1 < p25519 ∧ 0 ≤ P.2 ∧ P.2 < p25519 ∧
+    q.1 < p25519 ∧ q.2.1 < p25519 ∧ q.2.2 < p25519 ∧ q.2.2 ≠ 0 ∧
+    (((q.1 : ZMod p25519) * (q.2.2 : ZMod p25519)⁻¹).val : Int) = P.1 ∧
+    (((q.2.1 : ZMod p25519) * (q.2.2 : ZMod p25519)⁻¹).val : Int) = P.2
+
+/-- HOL Light's `exprojective (integer_mod_ring p_25519) P (&X, &Y, &Z, &W)`,
+which s2n-bignum's `edwards25519_exprojective P (X, Y, Z, W)` is:
+`edProjectiveXyz` of `(X, Y, Z)`, with `W` in [0, p) and `W / Z` the product
+of `P`'s coordinates in the integers mod p,
+https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/exprojective.ml#L16
+and
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epadd.ml#L1664 -/
+def edExprojectiveXyzw (P : EdPoint) (q : Nat × Nat × Nat × Nat) : Prop :=
+  edProjectiveXyz P (q.1, q.2.1, q.2.2.1) ∧ q.2.2.2 < p25519 ∧
+    (((q.2.2.2 : ZMod p25519) * (q.2.2.1 : ZMod p25519)⁻¹).val : Int) = (((P.1 * P.2 : Int) : ZMod p25519).val : Int)
 
 end rind.spec

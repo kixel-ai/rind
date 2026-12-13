@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519Sum
 public import Rind.X86_64.RistrettoMul
 public import Rind.Vrf
 import all ForHumans.Specs.Constants -- Reduce curve25519.p in pow_sub_two and one_repr.
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec curve25519
+open Aeneas Aeneas.Std Result rind.spec curve25519 rind.x86_64.curve25519
 
 /-!
 # `mid::edwards25519`'s points and scalars on x86_64
@@ -267,13 +268,20 @@ theorem mul_by_cofactor_spec (h : Runs) (q : mid.edwards25519.Point) (g : EdG) (
   exact hr
 
 /-- `public_mul_base_add`: `[s]B + [c]P` for public scalars, in variable time. -/
-theorem public_mul_base_add_spec (h : Runs) (hmsm : Msm.MsmS2n) (q : mid.edwards25519.Point) (g : EdG)
-    (hq : Rep g q.val) (s c : mid.edwards25519.Scalar) :
+theorem public_mul_base_add_spec (h : Runs) (hmsm : Msm.MsmRuns) (q : mid.edwards25519.Point) (g : EdG)
+    (hq : Rep g q.val) (s c : mid.edwards25519.Scalar)
+    -- BEGIN mux
+    (hc : wordsNat c.val < 2 ^ 255)
+    -- END mux
+    :
     mid.edwards25519.Point.public_mul_base_add q s c ⦃ r =>
       Rep (Msm.gB ^ wordsNat s.val * g ^ wordsNat c.val) r.val ⦄ := by
   unfold mid.edwards25519.Point.public_mul_base_add
   have hm := Ed25519Sum.public_msm_base_spec h hmsm s q mid.edwards25519.Point.IDENTITY c
     (Std.Array.repeat 4#usize 0#u64) g 1 hq Ed25519Sum.identity_rep
+    -- BEGIN mux
+    hc (by simp [wordsNat, Nat.ofDigits])
+    -- END mux
   have h0 : wordsNat (Std.Array.repeat 4#usize 0#u64).val = 0 := by simp [wordsNat, Nat.ofDigits]
   rw [h0, pow_zero, mul_one] at hm
   exact hm

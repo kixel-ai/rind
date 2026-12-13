@@ -1,8 +1,9 @@
 module
 public import Rind.X86_64.Keccak4xAvx2
 public import Rind.X86_64.Sha3
+public import Rind.SliceInhabited
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale
+open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale rind.x86_64.slhdsa
 
 /-!
 # SLH-DSA's four-way AVX2 SHAKE256, proven to FIPS 202
@@ -364,8 +365,6 @@ theorem part_spec (b : Std.Array core.core_arch.x86.__m256i 17#usize) (w : Usize
     exact ⟨by omega, hfill b4 hb4⟩
 
 /-! ## `absorb` -/
-
-instance instInhabitedSlice {α : Type} : Inhabited (Slice α) := ⟨Slice.new α⟩
 
 /-- Lane `i`'s first `p` parts, concatenated. -/
 def msg {P N : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) N) (i p : Nat) : List Byte :=

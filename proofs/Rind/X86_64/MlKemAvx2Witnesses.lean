@@ -6,6 +6,7 @@ public import Rind.X86_64.MlKemPortable
 
 open Aeneas Aeneas.Std Result Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 namespace rind.x86_64.witness
+open rind.x86_64.mlkem
 
 /-! ## x86_64 ML-KEM AVX2 routines and their fallbacks
 

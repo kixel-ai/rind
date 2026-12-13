@@ -5,6 +5,7 @@ public import Rind.X86_64.Vrf
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
+open rind.x86_64.curves
 
 theorem vrfSplitProof : hypotheses_of% vrf_split_proof :=
   ⟨0#usize, (Array.repeat 0#usize 0#u8).to_slice, trivial⟩

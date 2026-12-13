@@ -8,6 +8,7 @@ public import Rind.X86_64.FrostWitnesses
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
+open rind.x86_64.curves rind.x86_64.nist rind.x86_64.curve25519
 
 /-! ## OPRF server keys and public keys
 
@@ -172,7 +173,7 @@ private theorem key25519 : KeyHolds (.Ristretto255 ⟨one25519⟩) 1 :=
 
 -- BEGIN x86_64
 /-- The checks after SHA-512 that the x86_64 suite takes. -/
-private abbrev curve (c : EdChecks) : Msm.MsmS2n ∧ Edwards25519.MulAvx2 := ⟨c.1.2.2, mulAvx2 c⟩
+private abbrev curve (c : EdChecks) : Msm.MsmRuns ∧ Edwards25519.MulAvx2 := ⟨c.1.2.2, mulAvx2 c⟩
 -- END x86_64
 
 theorem ristrettoServerDerive (c : EdChecks) : hypotheses_of% OprfRistretto.server_derive := by

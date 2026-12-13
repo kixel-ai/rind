@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ristretto255
 public import Rind.X86_64.Ed25519Msm
 public import Rind.X86_64.RistrettoRadix
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec curve25519
+open Aeneas Aeneas.Std Result rind.spec curve25519 rind.x86_64.curve25519
 
 namespace rind.x86_64.RistrettoMul
 

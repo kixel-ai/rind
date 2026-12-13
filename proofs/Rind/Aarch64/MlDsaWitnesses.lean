@@ -5,6 +5,7 @@ public import Rind.Aarch64.MlDsaRoutines
 
 open Aeneas Aeneas.Std rind.aarch64.MlDsaRoutines
 namespace rind.aarch64.witness
+open rind.aarch64.mldsa
 
 private abbrev zero := Array.repeat 256#usize 0#i32
 

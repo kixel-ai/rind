@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.ShaBlocks
 public import Rind.Bytes
+public import Rind.Sha2Lemmas
 import all Aeneas.Std.Scalar.SaturatingOps -- Unfold saturating_add in the length bound.
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -14,7 +15,6 @@ The hash of a message is FIPS 180-4's under the backend's block contracts.
 
 namespace rind.x86_64
 
--- BEGIN sha1
 /-! ## The digest's encoding -/
 
 theorem sha1_out_loop_spec
@@ -60,8 +60,6 @@ theorem sha1_out_loop_spec
       rw [hk4, List.take_of_length_le (by omega), List.take_of_length_le (by omega)] at hr
       simpa [WP.spec_ok] using hr
   · exact ⟨hV, hi, hk, hr⟩
-
--- END sha1
 
 /-- Rust's padding of `m` after the whole blocks `P`, closed by `bits` as
 `u64::to_be_bytes` writes it, is FIPS 180-4's of `P ++ m`. -/
@@ -338,18 +336,9 @@ theorem sha256_ctx_clone_spec (c : high.hash.Sha256Context) :
     high.hash.Sha256Context.Insts.CoreCloneClone.clone c ⦃ c' => c' = c ⦄ := by
   simp [high.hash.Sha256Context.Insts.CoreCloneClone.clone]
 
--- BEGIN sha1
 theorem sha1_ctx_clone_spec (c : high.hash.Sha1Context) :
     high.hash.Sha1Context.Insts.CoreCloneClone.clone c ⦃ c' => c' = c ⦄ := by
   simp [high.hash.Sha1Context.Insts.CoreCloneClone.clone]
-
--- END sha1
-
-theorem sha256_compress_length (H : List (BitVec 32)) (b : List Byte) (h : H.length = 8) :
-    (sha256.compress H b).length = 8 := by
-  simp only [sha256.compress, List.length_zipWith, h]
-  rw [show 64 = 63 + 1 from rfl, List.range_succ, List.foldl_append]
-  simp
 
 theorem foldl_length {α : Type} (f : List (BitVec 32) → α → List (BitVec 32)) (n : Nat)
     (hf : ∀ H b, H.length = n → (f H b).length = n) (H : List (BitVec 32)) (l : List α)
@@ -357,12 +346,6 @@ theorem foldl_length {α : Type} (f : List (BitVec 32) → α → List (BitVec 3
   induction l generalizing H with
   | nil => exact h
   | cons b l ih => exact ih _ (hf H b h)
-
-theorem sha256_hash_length (m : List Byte) : (sha256.hash m).length = 32 := by
-  simp only [sha256.hash, List.length_flatMap, BitVec.toBEBytes_length]
-  rw [List.map_const', List.sum_replicate,
-    foldl_length _ 8 sha256_compress_length _ _ (by simp [sha256.H0])]
-  rfl
 
 /-- SHA-256's `Hash` impl computes FIPS 180-4's SHA-256, given `Sha256Blocks`. -/
 theorem sha256_hashSpec (hb : Sha256Blocks) :
@@ -429,7 +412,6 @@ theorem sha256_hashSpec (hb : Sha256Blocks) :
   hash_default := rfl
   cclone := fun p c hc => WP.spec_mono (sha256_ctx_clone_spec c) fun _ h => h ▸ hc
 
--- BEGIN sha1
 /-! ## SHA-1, as SHA-256 above -/
 
 /-! ## `mid::sha1::Sha1State` -/
@@ -440,6 +422,7 @@ def Sha1Absorbed (P : List U8) (s : mid.sha1.Sha1State) : Prop :=
 
 theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1State)
     (message : Slice U8) (hs : Sha1Absorbed P s)
+    -- armv7: (hsl : message.length < 2 ^ 32)
     (hlen : 8 * (P.length + message.length) ≤ U64.max) :
     mid.sha1.Sha1State.finish_with s message ⦃ r =>
       bv r.val = sha1.hash (bv (P ++ message.val)) ⦄ := by
@@ -474,7 +457,7 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
   have hbits : bits.val = 8 * (P.length + message.length) := by rw [hm.2.1, h8, ha.2.1]; omega
   simp only [core.option.Option.expect, Result.ofOption, bind_ok, hb.held]
   step*
-  step with sha1_compress_padded_spec hb P s.h message a ⟨hh, hP⟩ as ⟨h', hh'⟩
+  step with sha1_compress_padded_spec hb P s.h message a ⟨hh, hP⟩ /- armv7: hsl -/ as ⟨h', hh'⟩
   simp only [core.slice.Slice.iter]
   step*
   have hv : (h'.val).length = 5 := h'.property
@@ -486,6 +469,7 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
 
 theorem sha1_update_blocks_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1State)
     (blk : Slice U8) (hs : Sha1Absorbed P s) (hl : blk.length % 64 = 0)
+    -- armv7: (hsl : blk.length < 2 ^ 32)
     (hbound : P.length + blk.length ≤ U64.max) :
     mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks.update_blocks s blk ⦃ s' => Sha1Absorbed (P ++ blk.val) s' ⦄ := by
   obtain ⟨hh, hn⟩ := hs
@@ -498,7 +482,7 @@ theorem sha1_update_blocks_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sh
   -- the nonempty case runs the block function, the empty one does not.
   all_goals first
   | rw [he, bind_ok]
-    step with sha1_block_spec hb s.h blk hl as ⟨a, ha⟩
+    step with sha1_block_spec hb s.h blk hl /- armv7: hsl -/ as ⟨a, ha⟩
     step*
     have hi3 : i3.val = blk.length / 64 := by
       rw [i3_post]; simp only [UScalar.cast_val_eq, i2_post, hbl, h64]
@@ -534,14 +518,23 @@ theorem sha1_resume_spec (P : List U8) (s : mid.sha1.Sha1State) (hs : Sha1Absorb
   exact ⟨by simp [hbw], P, hs, by simp [hbw]⟩
 
 theorem sha1_ctx_update_spec (hb : Sha1Blocks) (p : List U8) (c : mid.sha1.Sha1Context)
-    (bytes : Slice U8) (hc : Sha1Ctx p c) (hlen : p.length + bytes.length ≤ maxInput) :
+    (bytes : Slice U8) (hc : Sha1Ctx p c)
+    -- armv7: (hsl : bytes.length < 2 ^ 32)
+    (hlen : p.length + bytes.length ≤ maxInput) :
     mid.sha1.Sha1Context.update c bytes ⦃ c' => Sha1Ctx (p ++ bytes.val) c' ⦄ := by
   unfold mid.sha1.Sha1Context.update
+  -- BEGIN x86_64
   step with update_spec (N := 64#usize)
     mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha1Absorbed maxInput Usize.max
     (fun p s b hs hl hb' _ => sha1_update_blocks_spec hb p s b hs hl
       (by unfold maxInput at hb'; omega))
     p c.blockwise bytes c.state hc (by decide) hlen (by scalar_tac) bytes.property as ⟨bw, s', h⟩
+  -- END x86_64
+  -- armv7: step with update_spec (N := 64#usize)
+  -- armv7:   mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha1Absorbed maxInput (2 ^ 32 - 1)
+  -- armv7:   (fun p s b hs hl hb' hs' => sha1_update_blocks_spec hb p s b hs hl (by omega)
+  -- armv7:     (by unfold maxInput at hb'; omega))
+  -- armv7:   p c.blockwise bytes c.state hc (by decide) hlen (by decide) (by omega) as ⟨bw, s', h⟩
   exact h
 
 theorem sha1_ctx_finish_spec (hb : Sha1Blocks) (p : List U8) (c : mid.sha1.Sha1Context)
@@ -552,7 +545,14 @@ theorem sha1_ctx_finish_spec (hb : Sha1Blocks) (p : List U8) (c : mid.sha1.Sha1C
   step with buffered_spec c.blockwise hu as ⟨m, hm⟩
   have hpl : q.length + m.length = p.length := by
     rw [← hqp]; simp only [Slice.length, hm, List.length_append]
+  -- BEGIN x86_64
   have := sha1_finish_with_spec hb q c.state m hq (by unfold maxInput at hlen; omega)
+  -- END x86_64
+  -- armv7: have hbuf : m.length < 2 ^ 32 := by
+  -- armv7:   have : (c.blockwise.buffer.val.take c.blockwise.used.val).length ≤ 64 := by simp
+  -- armv7:   simp only [Slice.length, hm] at this ⊢
+  -- armv7:   omega
+  -- armv7: have := sha1_finish_with_spec hb q c.state m hq hbuf (by unfold maxInput at hlen; omega)
   rw [hm, hqp] at this
   exact this
 
@@ -577,14 +577,14 @@ theorem sha1_hashSpec (hb : Sha1Blocks) :
     simp only [high.hash.LegacySha1.Insts.RindHighHashHashSha1ContextSha1State.initial]
     step with sha1_new_spec as ⟨s, hs⟩
     exact hs
-  update_blocks := fun p s b hs hl hm => by
+  update_blocks := fun p s b hs hl hm /- armv7: hsl -/ => by
     simp only [high.hash.Sha1State.Insts.RindHighHashHashStateSha1Context.update_blocks]
-    step with sha1_update_blocks_spec hb p s b hs hl (by unfold maxInput at hm; omega) as ⟨s', h⟩
+    step with sha1_update_blocks_spec hb p s b hs hl /- armv7: hsl -/ (by unfold maxInput at hm; omega) as ⟨s', h⟩
     exact h
-  finish_with := fun p s m hs hm => by
+  finish_with := fun p s m hs hm /- armv7: hsl -/ => by
     simp only [high.hash.Sha1State.Insts.RindHighHashHashStateSha1Context.finish_with,
       high.hash.LegacySha1.Insts.RindHighHashHashSha1ContextSha1State.ALGORITHM, high.digest.SHA1]
-    step with sha1_finish_with_spec hb p s m hs (by unfold maxInput at hm; omega) as ⟨r, hr⟩
+    step with sha1_finish_with_spec hb p s m hs /- armv7: hsl -/ (by unfold maxInput at hm; omega) as ⟨r, hr⟩
     step*
     apply WP.spec_mono (digest_new_spec _ s (by rw [s_post]; simp [outLen]))
     rintro d ⟨hd1, hd2⟩
@@ -597,9 +597,9 @@ theorem sha1_hashSpec (hb : Sha1Blocks) :
     simp only [high.hash.Sha1State.Insts.RindHighHashHashStateSha1Context.resume]
     step with sha1_resume_spec p _ hs as ⟨c, hc⟩
     exact hc
-  update := fun p c b hc hm => by
+  update := fun p c b hc hm /- armv7: hsl -/ => by
     simp only [high.hash.Sha1Context.Insts.RindHighHashHashContext.update]
-    step with sha1_ctx_update_spec hb p c b hc hm as ⟨c', h⟩
+    step with sha1_ctx_update_spec hb p c b hc /- armv7: hsl -/ hm as ⟨c', h⟩
     exact h
   finish := fun p c hc hm => by
     simp only [high.hash.Sha1Context.Insts.RindHighHashHashContext.finish,
@@ -616,7 +616,5 @@ theorem sha1_hashSpec (hb : Sha1Blocks) :
     simp
   hash_default := rfl
   cclone := fun p c hc => WP.spec_mono (sha1_ctx_clone_spec c) fun _ h => h ▸ hc
-
--- END sha1
 
 end rind.x86_64

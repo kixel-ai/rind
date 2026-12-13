@@ -1010,20 +1010,24 @@ fn ecdsa_spki_decompresses() {
         let signature = pair.sign(b"message").unwrap();
         parsed.verify(b"message", signature.as_ref()).unwrap();
 
-        // `new` takes it uncompressed only, so a hybrid point is refused
-        // there, though `from_spki` takes one inside a `SubjectPublicKeyInfo`
-        // with its prefix's parity: the other is refused.
-        assert_eq!(
-            rejected(PublicKey::new(verification, &compressed)),
-            KeyFormatError::Compressed.into()
-        );
+        // `new` takes the same forms bare, each read as the uncompressed
+        // point, and a hybrid point only with its prefix's parity.
         let hybrid = [&[6 | (y[y.len() - 1] & 1)][..], &point[1..]].concat();
         let other_y = [&[7 ^ (y[y.len() - 1] & 1)][..], &point[1..]].concat();
-        assert!(PublicKey::new(verification, &hybrid).is_err());
-        let parsed = PublicKey::from_spki(verification, &spki(&hybrid)).unwrap();
-        assert_eq!(parsed.as_ref(), point);
-        assert_eq!(parsed.to_spki().as_ref(), spki(point));
-        parsed.verify(b"message", signature.as_ref()).unwrap();
+        for encoded in [&compressed, &hybrid] {
+            for parsed in [
+                PublicKey::new(verification, encoded).unwrap(),
+                PublicKey::from_spki(verification, &spki(encoded)).unwrap(),
+            ] {
+                assert_eq!(parsed.as_ref(), point);
+                assert_eq!(parsed.to_spki().as_ref(), spki(point));
+                parsed.verify(b"message", signature.as_ref()).unwrap();
+            }
+        }
+        assert_eq!(
+            rejected(PublicKey::new(verification, &other_y)),
+            KeyFormatError::PointEncoding.into()
+        );
         assert_eq!(
             rejected(PublicKey::from_spki(verification, &spki(&other_y))),
             KeyFormatError::PointEncoding.into()
@@ -1156,4 +1160,60 @@ fn byte_floor_takes_a_modulus_a_bit_short() {
     public
         .verify(&bits, b"message", signature.as_ref())
         .unwrap();
+}
+
+/// A message given in pieces takes a context of at most 255 bytes, as one
+/// given whole does; a signer's or verifier's clone goes on from the same
+/// pieces; and neither shows more than its algorithm.
+#[test]
+#[cfg(feature = "ml-dsa")]
+fn ml_dsa_streams() {
+    ml_dsa_streams_as::<MlDsa44>("ML-DSA-44");
+    ml_dsa_streams_as::<MlDsa65>("ML-DSA-65");
+    ml_dsa_streams_as::<MlDsa87>("ML-DSA-87");
+}
+
+#[cfg(feature = "ml-dsa")]
+fn ml_dsa_streams_as<P: ParameterSet>(name: &str) {
+    let pair = ml_dsa::KeyPair::<P>::generate().unwrap();
+    let public = pair.public_key();
+    assert_eq!(
+        format!("{public:?}"),
+        format!(
+            "PublicKey {{ algorithm: {name}, bytes: {:?} }}",
+            public.as_ref()
+        )
+    );
+    let context = [7; 256];
+    assert_eq!(rejected(pair.signer(&context)), Error::WrongLength);
+    assert_eq!(rejected(public.verifier(&context)), Error::WrongLength);
+
+    let mut signer = pair.signer(&context[1..]).unwrap();
+    assert_eq!(
+        format!("{signer:?}"),
+        format!("Signer {{ algorithm: {name}, .. }}")
+    );
+    signer.update(b"mess");
+    let mut other = signer.clone();
+    signer.update(b"age");
+    other.update(b"ing");
+    let signature = signer.sign().unwrap();
+    public
+        .verify(&context[1..], b"messing", other.sign().unwrap().as_ref())
+        .unwrap();
+
+    let mut verifier = public.verifier(&context[1..]).unwrap();
+    assert_eq!(
+        format!("{verifier:?}"),
+        format!("Verifier {{ algorithm: {name}, .. }}")
+    );
+    verifier.update(b"mess");
+    let mut other = verifier.clone();
+    verifier.update(b"age");
+    other.update(b"ing");
+    verifier.verify(signature.as_ref()).unwrap();
+    assert_eq!(
+        rejected(other.verify(signature.as_ref())),
+        Error::BadSignature
+    );
 }

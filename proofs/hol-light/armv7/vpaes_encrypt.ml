@@ -1,5 +1,6 @@
 (*
- * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ * Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0
  *)
 
 (* ========================================================================= *)
@@ -21,6 +22,7 @@
    each VTBL lane folded until its index is a numeral and naming each
    round's intermediate values, and shows it computes those rounds. *)
 
+needs "armv7/lib.ml";;
 needs "aarch32/proofs/consttime.ml";;
 needs "common/fips197_192.ml";;
 needs "armv7/neon_aes_lemmas.ml";;
@@ -256,37 +258,11 @@ let () =
 (* Reading the code's tables.                                                *)
 (* ------------------------------------------------------------------------- *)
 
-let VPAES_LOADED_BYTES64 = prove
- (`!(s:aarch32state) (a:int32) b0 b1 b2 b3 b4 b5 b6 b7.
-     bytes_loaded s a [b0;b1;b2;b3;b4;b5;b6;b7]
-     ==> read (memory :> bytes64 a) s =
-         word(num_of_bytelist [b0;b1;b2;b3;b4;b5;b6;b7])`,
-  REWRITE_TAC[bytes_loaded; READ_COMPONENT_COMPOSE; bytelist; through; read] THEN
-  REPEAT GEN_TAC THEN
-  REWRITE_TAC[bytes64; asword; READ_COMPONENT_COMPOSE; through; read] THEN
-  MESON_TAC[NUM_OF_BYTELIST_OF_NUM_EQ; BYTELIST_OF_NUM_OF_BYTELIST;
-            READ_BYTES_BOUND_ALT; LENGTH_BYTELIST_OF_NUM; LENGTH_CONV `LENGTH [b0;b1;b2;b3;b4;b5;b6;b7:byte]`]);;
-
-(* The doubleword the given extraction holds at pc + off. *)
-let VPAES_READ_RULE code off =
-  let th = SPECL [`s:aarch32state`; `word pc:int32`; lhs (concl code);
-                  mk_small_numeral off; `8`]
-             aligned_bytes_loaded_sub_list in
-  let th = CONV_RULE (LAND_CONV (RAND_CONV DIVIDES_CONV) THENC
-             RAND_CONV (RAND_CONV (REWRITE_CONV[code] THENC SUB_LIST_CONV) THENC
-                        REWR_CONV aligned_bytes_loaded)) th in
-  let th = MATCH_MP VPAES_LOADED_BYTES64 (CONJUNCT2 (UNDISCH (REWRITE_RULE[] th))) in
-  let th = CONV_RULE (RAND_CONV (RAND_CONV (REWRITE_CONV[num_of_bytelist] THENC
-                                            DEPTH_CONV WORD_NUM_RED_CONV THENC
-                                            NUM_REDUCE_CONV))) th in
-  let th = REWRITE_RULE[GSYM WORD_ADD; ADD_CLAUSES] th in
-  GEN_ALL (DISCH_ALL th);;
-
 (* The doublewords the code holds from 0 to 0x1a8, at the addresses a load
    computes, pc + n or, for a load's second doubleword, its base plus 8. *)
 let VPAES_CONSTS =
   let offs = map (fun k -> 8 * k) (0--52) in
-  let ths = map (fun off -> SPEC_ALL (VPAES_READ_RULE vpaes_encrypt_mc off)) offs in
+  let ths = map (fun off -> SPEC_ALL (CODE_READ_RULE vpaes_encrypt_mc off)) offs in
   let concls = map (fun th -> rand(concl th)) ths in
   let alt = mapfilter (fun t ->
       let a = rand(rand(lhand(lhand t))) in
@@ -1284,13 +1260,42 @@ let VPAES_ENCRYPT_FIPS197_SUBROUTINE_CORRECT = prove
 (* Only the round count, addresses and return target enter the core trace.
    Dropping the vector results after each step keeps intermediate ciphertext
    expressions out of the address calculation. *)
-let VPAES_ENCRYPT_TRACE_STEP_TAC i =
-  AARCH32_STEPS_TAC VPAES_ENCRYPT_EXEC [i] THEN
+let VPAES_BLOCK_TRACE_STEP_TAC exec i =
+  AARCH32_STEPS_TAC exec [i] THEN
   DISCARD_ASSUMPTIONS_TAC (fun th ->
     match concl th with
     | Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),Const(r,_)),_)),_)
       -> String.starts_with ~prefix:"Q" r
     | _ -> false) THEN VP_NORM_TAC;;
+
+let VPAES_BLOCK_CORE_SAFE_TAC exec steps =
+  GEN_TAC THEN DISCH_THEN(REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) THENL
+  map (fun rounds ->
+    META_EXISTS_TAC THEN REWRITE_TAC[SOME_FLAGS; fst exec] THEN
+    REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+    MAP_EVERY (VPAES_BLOCK_TRACE_STEP_TAC exec) (1--(steps rounds)) THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN DISCHARGE_SAFETY_PROPERTY_TAC) [9;11;13];;
+
+(* Both block wrappers push the same registers, load the input, preheat the
+   tables, call the core, store the output and pop the saved registers. *)
+let VPAES_BLOCK_SAFE_TAC exec core ret =
+  REWRITE_TAC[C_ARGUMENTS; ALL; fst exec] THEN
+  MAP_EVERY X_GEN_TAC [`n:num`; `inp:int32`; `out:int32`; `key:int32`; `pc:num`; `ret:int32`] THEN
+  WORD_FORALL_OFFSET_TAC 56 THEN X_GEN_TAC `stk:int32` THEN
+  DISCH_THEN(REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) THEN
+  MP_TAC(SPEC `n:num` core) THEN ASM_REWRITE_TAC[] THEN
+  DISCH_THEN(X_CHOOSE_THEN `f_events_callee:int32->num->int32->aarch32_uarch_event list` (LABEL_TAC "core")) THEN
+  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC exec (1--12) THEN
+  REMOVE_THEN "core" (MP_TAC o SPECL [`read events s12`; `key:int32`; `pc:num`; ret]) THEN
+  ASM_REWRITE_TAC[SOME_FLAGS; fst exec] THEN
+  ANTS_TAC THENL
+   [REWRITE_TAC[aarch32_bx_target; WORD_ADD] THEN DISJ1_TAC THEN
+    CONV_TAC(ONCE_DEPTH_CONV NORMALIZE_ALIGNED_WORD_CONV) THEN
+    ASM_MESON_TAC[aligned_bytes_loaded_aligned]; ALL_TAC] THEN
+  AARCH32_BIGSTEP_TAC exec "s13" THEN AARCH32_STEPS_TAC exec (14--16) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  CONJ_TAC THENL [EXISTS_E2_TAC allowed_vars_e; DISCHARGE_MEMACCESS_INBOUNDS_TAC];;
 
 let VPAES_ENCRYPT_CORE_SAFE = prove
  (`!n. n = 9 \/ n = 11 \/ n = 13
@@ -1308,12 +1313,7 @@ let VPAES_ENCRYPT_CORE_SAFE = prove
                         memaccess_inbounds e2 [word pc,0x320; key,244] [])
               (MAYCHANGE [PC; R8; R9; R10; R11] ,, MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5] ,,
                MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
-  GEN_TAC THEN DISCH_THEN(REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) THENL
-  map (fun rounds ->
-    META_EXISTS_TAC THEN REWRITE_TAC[SOME_FLAGS; fst VPAES_ENCRYPT_EXEC] THEN
-    REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
-    MAP_EVERY VPAES_ENCRYPT_TRACE_STEP_TAC (1--(35 + 44*rounds + 14)) THEN
-    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN DISCHARGE_SAFETY_PROPERTY_TAC) [9;11;13]);;
+  VPAES_BLOCK_CORE_SAFE_TAC VPAES_ENCRYPT_EXEC (fun n -> 35 + 44 * n + 14));;
 
 let VPAES_ENCRYPT_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (prove
  (`!n inp out key pc ret sp.
@@ -1330,20 +1330,4 @@ let VPAES_ENCRYPT_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (prove
                memaccess_inbounds delta [word pc,0x320; inp,16; key,244; word_sub sp (word 56),56]
                                         [out,16; word_sub sp (word 56),56])
           (\s s'. T)`,
-  REWRITE_TAC[C_ARGUMENTS; ALL; fst VPAES_ENCRYPT_EXEC] THEN
-  MAP_EVERY X_GEN_TAC [`n:num`; `inp:int32`; `out:int32`; `key:int32`; `pc:num`; `ret:int32`] THEN
-  WORD_FORALL_OFFSET_TAC 56 THEN X_GEN_TAC `stk:int32` THEN
-  DISCH_THEN(REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) THEN
-  MP_TAC(SPEC `n:num` VPAES_ENCRYPT_CORE_SAFE) THEN ASM_REWRITE_TAC[] THEN
-  DISCH_THEN(X_CHOOSE_THEN `f_events_callee:int32->num->int32->aarch32_uarch_event list` (LABEL_TAC "core")) THEN
-  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN ENSURES_INIT_TAC "s0" THEN
-  AARCH32_STEPS_TAC VPAES_ENCRYPT_EXEC (1--12) THEN
-  REMOVE_THEN "core" (MP_TAC o SPECL [`read events s12`; `key:int32`; `pc:num`; `word (pc+0x314):int32`]) THEN
-  ASM_REWRITE_TAC[SOME_FLAGS; fst VPAES_ENCRYPT_EXEC] THEN
-  ANTS_TAC THENL
-   [REWRITE_TAC[aarch32_bx_target; WORD_ADD] THEN DISJ1_TAC THEN
-    CONV_TAC(ONCE_DEPTH_CONV NORMALIZE_ALIGNED_WORD_CONV) THEN
-    ASM_MESON_TAC[aligned_bytes_loaded_aligned]; ALL_TAC] THEN
-  AARCH32_BIGSTEP_TAC VPAES_ENCRYPT_EXEC "s13" THEN AARCH32_STEPS_TAC VPAES_ENCRYPT_EXEC (14--16) THEN
-  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
-  CONJ_TAC THENL [EXISTS_E2_TAC allowed_vars_e; DISCHARGE_MEMACCESS_INBOUNDS_TAC]));;
+  VPAES_BLOCK_SAFE_TAC VPAES_ENCRYPT_EXEC VPAES_ENCRYPT_CORE_SAFE `word (pc + 0x314):int32`));;

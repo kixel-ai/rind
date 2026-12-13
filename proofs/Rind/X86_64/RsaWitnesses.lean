@@ -10,6 +10,69 @@ public import Rind.X86_64.RsaPrivate
 open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.x86_64.witness
+open rind.x86_64.rsa
+
+-- A 1017-bit odd modulus has a positive DER INTEGER encoding without padding.
+private def nBytes := (Array.make 128#usize
+  ([1#u8] ++ List.replicate 126 0#u8 ++ [1#u8]) (by decide)).to_slice
+private def eBytes := (Array.repeat 1#usize 3#u8).to_slice
+private def pkcs1 := (Array.make 137#usize
+  ([48#u8, 129#u8, 134#u8, 2#u8, 129#u8, 128#u8] ++ nBytes.val ++ [2#u8, 1#u8, 3#u8])
+  (by decide)).to_slice
+private def spki := (Array.make 159#usize
+  ([48#u8, 129#u8, 156#u8, 48#u8, 13#u8, 6#u8, 9#u8, 42#u8, 134#u8, 72#u8,
+    134#u8, 247#u8, 13#u8, 1#u8, 1#u8, 1#u8, 5#u8, 0#u8, 3#u8, 129#u8, 138#u8, 0#u8] ++ pkcs1.val)
+  (by decide)).to_slice
+
+private theorem valid : KeyOk (beNat nBytes.val) (beNat eBytes.val) := by
+  unfold KeyOk
+  decide +kernel
+
+private theorem accepted {decode : List U8 → Option (List U8 × List U8)} {der : Slice U8}
+    {load : Slice U8 → Result (core.result.Result high.signature.rsa.PublicKey error.Error)}
+    (hd : decode der.val = some (nBytes.val, eBytes.val))
+    (hs : load der ⦃ r => rsaLoadDer decode der.val r ⦄) :
+    ∃ pk, load der = ok (.Ok pk) := by
+  obtain ⟨r, hr, hp⟩ := spec_eq_ok hs
+  unfold rsaLoadDer at hp
+  rw [hd] at hp
+  cases r with
+  | Ok pk => exact ⟨pk, hr⟩
+  | Err _ => exact absurd ⟨by decide, valid⟩ hp
+
+private theorem decodePkcs1 : rind.der.pkcs1Components pkcs1.val = some (nBytes.val, eBytes.val) := by
+  decide +kernel
+
+private theorem decodeSpki : rind.der.spkiComponents spki.val = some (nBytes.val, eBytes.val) := by
+  have read : rind.der.readSpki spki.val = some ((rind.der.rsaEncryptionOid, some .null), pkcs1.val) := by
+    rfl
+  simp [rind.der.spkiComponents, read, decodePkcs1]
+
+theorem rsaNew (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_signature_new_spec := by
+  obtain ⟨pk, hp⟩ := accepted (load := high.signature.rsa.PublicKey.new)
+    decodePkcs1
+    (rsa_signature_new_load_spec h held pkcs1)
+  exact ⟨h, held, pkcs1, pk, hp, trivial⟩
+
+theorem rsaSpki (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_signature_from_spki_spec := by
+  obtain ⟨pk, hp⟩ := accepted (load := high.signature.rsa.PublicKey.from_spki)
+    decodeSpki
+    (rsa_signature_from_spki_load_spec h held spki)
+  exact ⟨h, held, spki, pk, hp, trivial⟩
+
+theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_signature_from_components_spec := by
+  obtain ⟨r, hr, hp⟩ := spec_eq_ok (from_components_spec h held nBytes eBytes)
+  cases r with
+  | Ok k =>
+    exact ⟨h, held, nBytes, eBytes, ⟨k⟩, by
+      simp [high.signature.rsa.PublicKey.from_components, hr, high.signature.rsa.PublicKey.from_key], trivial⟩
+  | Err _ => exact absurd ⟨by decide, by decide, valid⟩ hp
+
+theorem rsaLoad (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_signature_new_load_spec := ⟨h, held, pkcs1, trivial⟩
 
 private abbrev p : Nat := 2 ^ 1024 - 1
 private abbrev q : Nat := 2 ^ 1024 - 3
@@ -32,10 +95,10 @@ private theorem loaded : KeyLoaded publicKey modulus 3 := by
   decide +kernel
 
 -- BEGIN x86_64
-theorem mont (h : ∃ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o) :
+theorem mont (hl : LinuxBuild) (h : ∃ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o) :
     hypotheses_of% mont_products := by
   obtain ⟨o, ho⟩ := h
-  exact ⟨32, o, ho, trivial⟩
+  exact ⟨32, o, ho, fun _ => hl, trivial⟩
 
 theorem rsa2048Mont (h : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) :
     hypotheses_of% rsa2048_mont_products := by
@@ -56,7 +119,7 @@ theorem rsaPkcs1 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
   have runs : Runs := ⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩
   have blocks : Sha256Blocks := ⟨secret, held, .Shaext sha, hsha, trivial⟩
   let key : high.signature.rsa.PublicKey :=
-    ⟨publicKey, ⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩
+    ⟨publicKey⟩
   let empty := (Array.repeat 0#usize 0#u8).to_slice
   have hEmpty : empty.length ≤ maxInput := by unfold maxInput; scalar_tac
   exact ⟨runs, blocks, key, modulus, 3, loaded,
@@ -98,15 +161,12 @@ theorem rsa2048Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
 
 set_option exponentiation.threshold 4096 in
 set_option maxRecDepth 4096 in
-theorem rsaPrivateNew (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+theorem rsaPrivateNew (hl : LinuxBuild) (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) : hypotheses_of% rsa_private_key_new_spec := by
-  have hfp16 : PrivKey.Fp16Returns := by
-    intro t ht
-    simp [hn] at ht
   obtain ⟨o, ho⟩ := h.2.2.1
-  refine ⟨h, held, ⟨none, hn⟩, hfp16, privateKey.p, privateKey.q, privateKey.dp, privateKey.dq,
+  refine ⟨h, held, ⟨none, hn⟩, privateKey.p, privateKey.q, privateKey.dp, privateKey.dq,
     privateKey.iqmp, privateKey.d, limbs 128#usize 32#usize modulus, 3#u64, by decide, by decide,
-    by decide, by decide, by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_, mont_products o ho, trivial⟩
+    by decide, by decide, by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_, mont_products o ho (fun _ => hl), trivial⟩
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
@@ -115,7 +175,7 @@ theorem rsaPrivateNew (h : Runs) (held : low.entry.Entry.assert_held = ok ())
 -- END x86_64
 
 -- portable: private def signatureKey : high.signature.rsa.PublicKey :=
--- portable:   ⟨publicKey, ⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩
+-- portable:   ⟨publicKey⟩
 
 -- portable: private abbrev emptyBytes := (Array.repeat 0#usize 0#u8).to_slice
 

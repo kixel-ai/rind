@@ -8,6 +8,7 @@ public import Rind.X86_64.X25519
 
 open Aeneas Aeneas.Std Result rind.spec rind.vale
 namespace rind.x86_64.witness
+open rind.x86_64.nist rind.x86_64.curves rind.x86_64.curve25519
 
 private abbrev peer := (Array.repeat 0#usize 0#u8).to_slice
 private def scalarOne (n : Usize) : Std.Array U64 n :=
@@ -88,7 +89,7 @@ theorem x25519Public (hc : ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.chec
     simpa [pk, Array.from_val, List.slice, List.take_append_of_le_length, hb] using hout
   refine ⟨by simpa [Slice.length, hv] using hb, ?_⟩
   rw [hv, ← decodeLE_bvs]
-  simp [b, bvs, cpuX25519Base, cpuX25519, vgX25519, enc, List.map_map, Function.comp_def]
+  simp [b, bvs, cpuX25519Base, ← vgX25519_eq_rfcx25519, vgX25519, enc, List.map_map, Function.comp_def]
 -- END x86_64
 
 /- BEGIN aarch64

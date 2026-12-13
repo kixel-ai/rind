@@ -1,7 +1,8 @@
 module
+public import Rind.Aarch64.Nist.Funs
 public import Rind.Aarch64.P256Ecdsa
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.aarch64.nist
 
 /-!
 # aarch64's check that a signing key's public key is an encoding
@@ -17,7 +18,7 @@ namespace rind.aarch64
 
 namespace P256
 
-theorem is_public_key_of (_h : Runs) (_hc : Cached) (key : P256SigningKey) (enc : Slice U8)
+theorem is_public_key_of (_h : Runs) (key : P256SigningKey) (enc : Slice U8)
     (_hk0 : 0 < scNat key.private_key.scalar) (_hk : scNat key.private_key.scalar < n256) (Post : Bool → Prop)
     (hsec1 : (do
       let ep ← high.ecdsa.SigningKey.public_key_uncompressed P256C key
