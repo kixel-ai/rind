@@ -381,9 +381,8 @@ theorem chknorm_axiom (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
       split <;> omega
     apply WP.spec_mono (mldsa_chknorm_generated a bound (by omega) hb)
     intro r hr
-    rw [hz] at hr
-    rw [hr]
-    split <;> rfl
+    rw [hz, Nat.mod_eq_of_lt (by split <;> decide)] at hr
+    exact hr
 
 /-- `MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT`, whose 18-bit words are the
 input's, least significant first, with its `ZUNPACK17_IVAL` applied: each
