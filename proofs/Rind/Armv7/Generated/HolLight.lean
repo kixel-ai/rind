@@ -84,7 +84,7 @@ axiom aes_hw_cbc_decrypt_spec_generated (self : low.arm.aesv8_armx.AesHwDecKey) 
       (r.length = blocks.length) ∧
       (∀ i < blocks.length, ((rind.simd.loadBytes r.val[i]!.val) = (rind.armv7.aesCbcDecrypt ks (rind.simd.loadBytes iv.val) (fun (i' : ℕ) => (rind.simd.loadBytes blocks.val[i']!.val)) i))) ⦄
 
-/-- `VPAES_SET_ENCRYPT_KEY_128_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_set_encrypt_key.ml:1029`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+/-- `VPAES_SET_ENCRYPT_KEY_128_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_set_encrypt_key.ml:1042`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom vpaes_set_encrypt_key_128_generated (key : Slice U8) (token : low.arm.cpu.HaveNeon) (key' : BitVec 128) :
     key.length = 16 →
     (rind.simd.loadBytes (key.val.take 16)) = (rind.vale.reverseBytesQuad32 key') →
@@ -92,7 +92,7 @@ axiom vpaes_set_encrypt_key_128_generated (key : Slice U8) (token : low.arm.cpu.
       (r.rounds.bv = (BitVec.ofNat 32 9)) ∧
       (∀ j < 11, ((BitVec.ofNat 128 (rind.spec.words32Nat ((r.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.vpaesSchedule 9 (rind.s2n.gcm.aes128KeyExpansion key'))[j]!))) ⦄
 
-/-- `VPAES_SET_ENCRYPT_KEY_192_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_set_encrypt_key.ml:1035`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+/-- `VPAES_SET_ENCRYPT_KEY_192_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_set_encrypt_key.ml:1048`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom vpaes_set_encrypt_key_192_generated (key : Slice U8) (token : low.arm.cpu.HaveNeon) (key' : BitVec 192) :
     key.length = 24 →
     (rind.simd.loadBytes (key.val.take 16)) = (rind.vale.reverseBytesQuad32 (rind.armv7.vpaes192Quad key' 0)) →
@@ -101,7 +101,7 @@ axiom vpaes_set_encrypt_key_192_generated (key : Slice U8) (token : low.arm.cpu.
       (r.rounds.bv = (BitVec.ofNat 32 11)) ∧
       (∀ j < 13, ((BitVec.ofNat 128 (rind.spec.words32Nat ((r.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.vpaesSchedule 11 (rind.armv7.aes192KeyExpansion key'))[j]!))) ⦄
 
-/-- `VPAES_SET_ENCRYPT_KEY_256_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_set_encrypt_key.ml:1050`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+/-- `VPAES_SET_ENCRYPT_KEY_256_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_set_encrypt_key.ml:1063`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom vpaes_set_encrypt_key_256_generated (key : Slice U8) (token : low.arm.cpu.HaveNeon) (hi lo : BitVec 128) :
     key.length = 32 →
     (rind.simd.loadBytes (key.val.take 16)) = (rind.vale.reverseBytesQuad32 hi) →
@@ -110,7 +110,7 @@ axiom vpaes_set_encrypt_key_256_generated (key : Slice U8) (token : low.arm.cpu.
       (r.rounds.bv = (BitVec.ofNat 32 13)) ∧
       (∀ j < 15, ((BitVec.ofNat 128 (rind.spec.words32Nat ((r.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.vpaesSchedule 13 (rind.s2n.gcm.aes256KeyExpansion hi lo))[j]!))) ⦄
 
-/-- `VPAES_ENCRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_encrypt_key_to_bsaes.ml:370`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+/-- `VPAES_ENCRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_encrypt_key_to_bsaes.ml:459`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom vpaes_encrypt_key_to_bsaes_generated (self : low.arm.vpaes_armv7.Schedule) (token : low.arm.cpu.HaveNeon) (n : ℕ) (ks : List (BitVec 128)) :
     (n = 9) ∨ ((n = 11) ∨ (n = 13)) →
     self.rounds.bv = (BitVec.ofNat 32 n) →
@@ -136,7 +136,7 @@ axiom neon_ctr32_vpaes_spec_generated (self : low.arm.vpaes_armv7.NeonKey) (ivec
       (r.length = blocks.length) ∧
       (∀ i < blocks.length, ((rind.simd.loadBytes r.val[i]!.val) = ((rind.simd.loadBytes blocks.val[i]!.val) ^^^ (rind.vale.reverseBytesQuad32 (rind.armv7.aesFipsCipher n (rind.vale.reverseBytesQuad32 (rind.armv7.aesCtr32Block (rind.simd.loadBytes ivec.val) i)) ks))))) ⦄
 
-/-- `BSAES_CTR32_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/bsaes_ctr32.ml:3313`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+/-- `BSAES_CTR32_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/bsaes_ctr32.ml:3338`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom neon_ctr32_bsaes_spec_generated (self : low.arm.vpaes_armv7.NeonKey) (ivec : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) (n : ℕ) (ks : List (BitVec 128)) :
     (n = 9) ∨ ((n = 11) ∨ (n = 13)) →
     8 ≤ blocks.length →
@@ -145,5 +145,62 @@ axiom neon_ctr32_bsaes_spec_generated (self : low.arm.vpaes_armv7.NeonKey) (ivec
     low.arm.vpaes_armv7.NeonKey.ctr32_bsaes self ivec blocks ⦃ r =>
       (r.length = blocks.length) ∧
       (∀ i < blocks.length, ((rind.simd.loadBytes r.val[i]!.val) = ((rind.simd.loadBytes blocks.val[i]!.val) ^^^ (rind.armv7.bsaesCtr32Stream n ks (rind.simd.loadBytes ivec.val) i)))) ⦄
+
+/-- `VPAES_SET_DECRYPT_KEY_128_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_set_decrypt_key.ml:353`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom vpaes_set_decrypt_key_128_generated (key : Slice U8) (token : low.arm.cpu.HaveNeon) (key' : BitVec 128) :
+    key.length = 16 →
+    (rind.simd.loadBytes (key.val.take 16)) = (rind.vale.reverseBytesQuad32 key') →
+    low.arm.vpaes_armv7.Schedule.vpaes_dec key token ⦃ r =>
+      (r.rounds.bv = (BitVec.ofNat 32 9)) ∧
+      (∀ j < 11, ((BitVec.ofNat 128 (rind.spec.words32Nat ((r.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.vpaesDecSchedule 9 (rind.armv7.aesFipsDecKeys 9 (rind.s2n.gcm.aes128KeyExpansion key')))[j]!))) ⦄
+
+/-- `VPAES_SET_DECRYPT_KEY_192_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_set_decrypt_key.ml:359`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom vpaes_set_decrypt_key_192_generated (key : Slice U8) (token : low.arm.cpu.HaveNeon) (key' : BitVec 192) :
+    key.length = 24 →
+    (rind.simd.loadBytes (key.val.take 16)) = (rind.vale.reverseBytesQuad32 (rind.armv7.vpaes192Quad key' 0)) →
+    (BitVec.ofNat 64 (rind.spec.leNat ((key.val.drop 16).take 8))) = (rind.armv7.bytereverse64 (key'.extractLsb' 0 64)) →
+    low.arm.vpaes_armv7.Schedule.vpaes_dec key token ⦃ r =>
+      (r.rounds.bv = (BitVec.ofNat 32 11)) ∧
+      (∀ j < 13, ((BitVec.ofNat 128 (rind.spec.words32Nat ((r.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.vpaesDecSchedule 11 (rind.armv7.aesFipsDecKeys 11 (rind.armv7.aes192KeyExpansion key')))[j]!))) ⦄
+
+/-- `VPAES_SET_DECRYPT_KEY_256_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_set_decrypt_key.ml:374`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom vpaes_set_decrypt_key_256_generated (key : Slice U8) (token : low.arm.cpu.HaveNeon) (hi lo : BitVec 128) :
+    key.length = 32 →
+    (rind.simd.loadBytes (key.val.take 16)) = (rind.vale.reverseBytesQuad32 hi) →
+    (rind.simd.loadBytes ((key.val.drop 16).take 16)) = (rind.vale.reverseBytesQuad32 lo) →
+    low.arm.vpaes_armv7.Schedule.vpaes_dec key token ⦃ r =>
+      (r.rounds.bv = (BitVec.ofNat 32 13)) ∧
+      (∀ j < 15, ((BitVec.ofNat 128 (rind.spec.words32Nat ((r.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.vpaesDecSchedule 13 (rind.armv7.aesFipsDecKeys 13 (rind.s2n.gcm.aes256KeyExpansion hi lo)))[j]!))) ⦄
+
+/-- `VPAES_DECRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_decrypt_key_to_bsaes.ml:194`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom vpaes_decrypt_key_to_bsaes_generated (self : low.arm.vpaes_armv7.Schedule) (token : low.arm.cpu.HaveNeon) (n : ℕ) (ks : List (BitVec 128)) :
+    (n = 9) ∨ ((n = 11) ∨ (n = 13)) →
+    self.rounds.bv = (BitVec.ofNat 32 n) →
+    (∀ j < (n + 2), ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.vpaesDecSchedule n ks)[j]!))) →
+    low.arm.vpaes_armv7.Schedule.to_bsaes_dec self token ⦃ r =>
+      (r.rounds.bv = (BitVec.ofNat 32 (n + 1))) ∧
+      (∀ j < (n + 2), ((BitVec.ofNat 128 (rind.spec.words32Nat ((r.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.bsaesSchedule n ks)[j]!))) ⦄
+
+/-- `VPAES_DECRYPT_FIPS197_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_decrypt.ml:473`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom neon_decrypt_block_spec_generated (self : low.arm.vpaes_armv7.NeonDecKey) (inout : Std.Array U8 16#usize) (n : ℕ) (ks : List (BitVec 128)) :
+    (n = 9) ∨ ((n = 11) ∨ (n = 13)) →
+    ks.length = (n + 2) →
+    self.vpaes.rounds.bv = (BitVec.ofNat 32 n) →
+    (∀ j < (n + 2), ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.vpaes.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.vpaesDecSchedule n ks)[j]!))) →
+    low.arm.vpaes_armv7.NeonDecKey.decrypt_block self inout ⦃ r =>
+      (rind.simd.loadBytes r.val) = (rind.armv7.aesv8Decrypt (ks.map rind.vale.reverseBytesQuad32) (rind.simd.loadBytes inout.val)) ⦄
+
+/-- `BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/bsaes_cbc_encrypt.ml:927`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom neon_cbc_decrypt_bsaes_spec_generated (self : low.arm.vpaes_armv7.NeonDecKey) (chain : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) (n : ℕ) (ks : List (BitVec 128)) :
+    (n = 9) ∨ ((n = 11) ∨ (n = 13)) →
+    ks.length = (n + 2) →
+    8 ≤ blocks.length →
+    ((blocks.length % 8) = 0) ∨ (((blocks.length % 8) = 6) ∨ ((blocks.length % 8) = 7)) →
+    self.bsaes.rounds.bv = (BitVec.ofNat 32 (n + 1)) →
+    (∀ j < (n + 2), ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.bsaes.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.bsaesSchedule n ks)[j]!))) →
+    low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt_bsaes self chain blocks ⦃ r =>
+      (r.2.length = blocks.length) ∧
+      (∀ i < blocks.length, ((rind.simd.loadBytes r.2.val[i]!.val) = ((rind.armv7.aesv8Decrypt (ks.map rind.vale.reverseBytesQuad32) (rind.simd.loadBytes blocks.val[i]!.val)) ^^^ (rind.armv7.bsaesCbcPrev (rind.simd.loadBytes chain.val) (fun (i' : ℕ) => (rind.simd.loadBytes blocks.val[i']!.val)) i)))) ∧
+      ((rind.simd.loadBytes r.1.val) = (rind.simd.loadBytes blocks.val[(blocks.length - 1)]!.val)) ⦄
 
 end rind.armv7

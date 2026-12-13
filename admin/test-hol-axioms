@@ -630,6 +630,11 @@ ARMV7_WRAPPERS = [
     # A shared borrow where the routine writes.
     armv7_wrapper_edited("vpaes_armv7.rs", "vpaes_encrypt_key_to_bsaes(&mut r, self)",
                          "vpaes_encrypt_key_to_bsaes(&r, self)", "vpaes_encrypt_key_to_bsaes_generated", "mutability"),
+    # CBC must update the chain and take the decrypt flag on the stack.
+    armv7_wrapper_edited("vpaes_armv7.rs", "chain: &mut [u8; 16], blocks:", "chain: &[u8; 16], blocks:",
+                         "neon_cbc_decrypt_bsaes_spec_generated", "mutability"),
+    armv7_wrapper_edited("vpaes_armv7.rs", "chain,\n                0,", "chain,\n                1,",
+                         "neon_cbc_decrypt_bsaes_spec_generated", "not 0"),
 ]
 
 

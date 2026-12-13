@@ -313,8 +313,9 @@ opaque low.arm.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result S
 proofs `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate, and its AES for
 NEON, whose HOL Light proofs `Rind.Armv7.AesNeon` restates; `NeonKey::new`
 and `NeonDecKey::new`, which each run a vpaes key setup and its conversion
-for bsaes, `NeonKey::ctr32`, which splits the blocks between bsaes and vpaes,
-and `NeonKey::cbc_encrypt`, which chains `encrypt_block`, are translated. -/
+for bsaes, are translated. So are `NeonKey::ctr32` and `NeonDecKey::cbc_decrypt`,
+which split the blocks between bsaes and vpaes, and `NeonKey::cbc_encrypt`,
+which chains `encrypt_block`. -/
 
 opaque low.arm.aesv8_armx.AesHwKey.Insts.CoreCloneClone.clone
   : low.arm.aesv8_armx.AesHwKey → Result low.arm.aesv8_armx.AesHwKey
@@ -382,9 +383,9 @@ opaque low.arm.vpaes_armv7.Schedule.to_bsaes_dec
 opaque low.arm.vpaes_armv7.NeonDecKey.decrypt_block
   : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
 
-opaque low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt
+opaque low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt_bsaes
   : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
+    Result (Array Std.U8 16#usize × Slice (Array Std.U8 16#usize))
 
 /-! The modes of the portable tier reached by the backend dispatch. -/
 

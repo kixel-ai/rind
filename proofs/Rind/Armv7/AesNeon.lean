@@ -29,23 +29,29 @@ schedule of a key's bytes is `key_to_round_keys_LE` of their words
 run `bsaes_blocks` picks and vpaes from the counter `add32` steps past it,
 XORs in GCTR's keystream.
 
-The key setup stores the round keys in the forms the ciphers read,
-`vpaes_schedule` and `bsaes_schedule` of the FIPS 197 round keys; no theorem
-here depends on the value of the first's byte transforms (`vpaesKey`). No
-axiom restates `vpaes_set_decrypt_key`, `vpaes_decrypt`, or
-`bsaes_cbc_encrypt`, which AES-GCM does not call.
+For decryption the same generator reads the proofs of
+`vpaes_set_decrypt_key`, `vpaes_decrypt_key_to_bsaes`, `vpaes_decrypt` and
+`bsaes_cbc_encrypt`. The translated `NeonDecKey::new` runs
+`Schedule::vpaes_dec` and `Schedule::to_bsaes_dec`. Both schedules hold
+the equivalent inverse round keys in decryption order. The byte transforms
+`vpaesKey` and `vpaesDecKey` stay opaque since they only link the key
+setups to their conversions and ciphers. `AesModes` proves how the translated
+CBC decryption loop uses the last input block that the bitsliced routine
+writes back as the new IV.
 
 For each routine HOL Light also proves that the code, key and buffer
 addresses, round count, block count, incoming stack pointer, and caller's
 return address determine its trace through return
 (`VPAES_SET_ENCRYPT_KEY_SAFE`, `VPAES_ENCRYPT_KEY_TO_BSAES_SAFE`,
 `VPAES_ENCRYPT_SAFE`, `VPAES_CTR32_ENCRYPT_BLOCKS_SAFE`,
-`BSAES_CTR32_ENCRYPT_BLOCKS_SAFE`).
+`BSAES_CTR32_ENCRYPT_BLOCKS_SAFE`, `VPAES_SET_DECRYPT_KEY_SAFE`,
+`VPAES_DECRYPT_KEY_TO_BSAES_SAFE`, `VPAES_DECRYPT_SAFE`, and
+`BSAES_CBC_ENCRYPT_SAFE`).
 -/
 
 namespace rind.armv7
 
-open low.arm.vpaes_armv7 (NeonKey)
+open low.arm.vpaes_armv7 (NeonKey NeonDecKey)
 
 /-! ## The key as the routines read it -/
 
@@ -273,6 +279,14 @@ theorem bytereverse64_key192 (d : List (BitVec 8)) (hd : d.length = 8) :
     simp only [bytereverse64]
     bv_decide
 
+private theorem key192_tail (key : Slice U8) (h : key.length = 24) :
+    BitVec.ofNat 64 (rind.spec.leNat ((key.val.drop 16).take 8)) =
+      bytereverse64 ((key192 (key.val.map (·.bv))).extractLsb' 0 64) := by
+  have hl : (key.val.map (·.bv)).length = key.length := by simp [Slice.length]
+  rw [ofNat_leNat, key192, extractLsb'_append_lo _ _ (by omega), extractLsb'_self _ rfl,
+    bytereverse64_key192 _ (by simp [hl, h]), List.map_take, List.map_drop,
+    List.take_of_length_le (by simp [hl, h])]
+
 /-- vpaes's key setup of a 16-, 24-, or 32-byte key stores `nk + 5` middle
 rounds and `vpaes_schedule` of FIPS 197's schedule of the key, each theorem
 taking the key's bytes big-endian. -/
@@ -290,10 +304,7 @@ theorem vpaes_schedule_spec (key : Slice U8) (token : low.arm.cpu.HaveNeon)
     exact ⟨hr, hq⟩
   · apply WP.spec_mono (vpaes_set_encrypt_key_192_generated key token (key192 (key.val.map (·.bv))) h
       (by rw [vpaes192Quad_key192, loadBytes_eq_rev, map_bv_take])
-      (by
-        rw [ofNat_leNat, key192, extractLsb'_append_lo _ _ (by omega), extractLsb'_self _ rfl,
-          bytereverse64_key192 _ (by simp [hl, h]), List.map_take, List.map_drop,
-          List.take_of_length_le (by simp [hl, h])]))
+      (by exact key192_tail key h))
     rintro r ⟨hr, hq⟩
     simp (config := { decide := true }) only [fipsKeyExpansion, hl, h, Nat.reduceDiv, Nat.reduceAdd, ↓reduceIte]
     exact ⟨hr, hq⟩
@@ -444,5 +455,167 @@ theorem neon_ctr32_vpaes_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : Neo
   rintro r ⟨hl, hr⟩
   refine ⟨hl, fun i hi => ?_⟩
   rw [hr i hi, hiv, aesCtr32Block_rev, reverseBytesQuad32_involutive, aesFipsCipher_eq, hks, aesEncrypt]
+
+/-! ## NEON decryption -/
+
+/-- The chaining value before block `i`, read from the original ciphertext. -/
+def cbcPrev (iv : Quad32) (bs : List (Std.Array U8 16#usize)) (i : Nat) : Quad32 :=
+  if i = 0 then iv else loadBytes bs[i - 1]!.val
+
+/-- Reversing the byte order and key order gives Vale's equivalent inverse schedule. -/
+theorem aesFipsDecKeys_eq (alg : Algorithm) (ks : List Quad32) :
+    ((aesFipsDecKeys (nr alg - 1) ks).map reverseBytesQuad32).reverse =
+      eqInvRoundKeys alg (ks.map reverseBytesQuad32) := by
+  have hn := nr_sub_one_add_one alg
+  apply invKeys_reverse
+  · simp only [aesFipsDecKeys, listOfSeq, List.length_map, List.length_range]
+    omega
+  · intro r hr
+    rw [getElem!_map_rev, aesFipsDecKeys, listOfSeq, getElem!_range_map _ (by omega), hn]
+    simp only [invKey, getElem!_map_rev, aesimc_eq]
+    by_cases h0 : r = 0
+    · simp [h0]
+    · by_cases hn' : r = nr alg
+      · simp [hn', show nr alg ≠ 0 by omega]
+      · simp [h0, hn', reverseBytesQuad32_involutive]
+
+/-- The two schedules in a `NeonDecKey`, interpreted as for `NeonKey`. -/
+def vpaesDecKeys (k : NeonDecKey) : Nat × List Quad32 :=
+  (k.vpaes.rounds.val, aesKeyQuads k.vpaes.rd_key (k.vpaes.rounds.val + 2))
+
+def bsaesDecKeys (k : NeonDecKey) : Nat × List Quad32 :=
+  (k.bsaes.rounds.val, aesKeyQuads k.bsaes.rd_key (k.bsaes.rounds.val + 1))
+
+private theorem vpaes_dec_schedule_spec (key : Slice U8) (token : low.arm.cpu.HaveNeon)
+    (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) :
+    low.arm.vpaes_armv7.Schedule.vpaes_dec key token ⦃ r => r.rounds.bv = BitVec.ofNat 32 (key.length / 4 + 5) ∧
+      ∀ j < key.length / 4 + 5 + 2, BitVec.ofNat 128 (rind.spec.words32Nat ((r.rd_key.val.drop (4 * j)).take 4)) =
+        (vpaesDecSchedule (key.length / 4 + 5)
+          (aesFipsDecKeys (key.length / 4 + 5) (fipsKeyExpansion (key.val.map (·.bv)))))[j]! ⦄ := by
+  have hl : (key.val.map (·.bv)).length = key.length := by simp [Slice.length]
+  rcases hk with h | h | h
+  · apply WP.spec_mono (vpaes_set_decrypt_key_128_generated key token (beBlock (key.val.map (·.bv))) h
+      (by rw [loadBytes_eq_rev, map_bv_take, List.take_of_length_le (by omega)]))
+    rintro r ⟨hr, hq⟩
+    simp (config := { decide := true }) only [fipsKeyExpansion, hl, h, Nat.reduceDiv, Nat.reduceAdd, ↓reduceIte]
+    exact ⟨hr, hq⟩
+  · apply WP.spec_mono (vpaes_set_decrypt_key_192_generated key token (key192 (key.val.map (·.bv))) h
+      (by rw [vpaes192Quad_key192, loadBytes_eq_rev, map_bv_take])
+      (by exact key192_tail key h))
+    rintro r ⟨hr, hq⟩
+    simp (config := { decide := true }) only [fipsKeyExpansion, hl, h, Nat.reduceDiv, Nat.reduceAdd, ↓reduceIte]
+    exact ⟨hr, hq⟩
+  · apply WP.spec_mono (vpaes_set_decrypt_key_256_generated key token (beBlock ((key.val.map (·.bv)).take 16))
+      (beBlock ((key.val.map (·.bv)).drop 16)) h
+      (by rw [loadBytes_eq_rev, map_bv_take])
+      (by rw [loadBytes_eq_rev, map_bv_take, List.map_drop, List.take_of_length_le (by simp [hl, h])]))
+    rintro r ⟨hr, hq⟩
+    simp (config := { decide := true }) only [fipsKeyExpansion, hl, h, Nat.reduceDiv, Nat.reduceAdd, ↓reduceIte]
+    exact ⟨hr, hq⟩
+
+/-- The three `VPAES_SET_DECRYPT_KEY_*_SUBROUTINE_CORRECT` theorems followed
+by `VPAES_DECRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT`. The expansion
+returns zero and both schedules contain the same equivalent inverse keys. -/
+@[step]
+theorem neon_dec_key_new_spec (key : Slice U8) (t : low.arm.cpu.HaveNeon)
+    (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) :
+    NeonDecKey.new key t ⦃ k =>
+      let n := key.length / 4 + 5
+      let ks := aesFipsDecKeys n (fipsKeyExpansion (bvs key.val))
+      vpaesDecKeys k = (n, vpaesDecSchedule n ks) ∧ bsaesDecKeys k = (n + 1, bsaesSchedule n ks) ⦄ := by
+  have hn : key.length / 4 + 5 = 9 ∨ key.length / 4 + 5 = 11 ∨ key.length / 4 + 5 = 13 := by omega
+  unfold low.arm.vpaes_armv7.NeonDecKey.new
+  apply WP.spec_bind (vpaes_dec_schedule_spec key t hk)
+  rintro v ⟨hr, hq⟩
+  apply WP.spec_bind (vpaes_decrypt_key_to_bsaes_generated v t _ _ hn hr hq)
+  rintro b ⟨hbr, hbq⟩
+  rw [WP.spec_ok]
+  obtain ⟨hv, hvl⟩ := schedule_stored v _ 2 _ (by omega) (by simp [vpaesDecSchedule, listOfSeq]) hr hq
+  obtain ⟨hb, hbl⟩ := schedule_stored b _ 1 _ (by omega) (by rw [length_bsaesSchedule]) hbr (fun j hj => hbq j (by omega))
+  refine ⟨?_, ?_⟩
+  · rw [vpaesDecKeys]; dsimp only; rw [hvl, hv]
+  · rw [bsaesDecKeys]; dsimp only; rw [hbl, hb]
+
+/-- `VPAES_DECRYPT_FIPS197_SUBROUTINE_CORRECT` with equal input and output pointers. -/
+@[step]
+theorem neon_decrypt_block_spec (k : NeonDecKey) (b : Std.Array U8 16#usize) (n : Nat) (ks : List Quad32)
+    (hn : n = 9 ∨ n = 11 ∨ n = 13) (hl : ks.length = n + 2)
+    (hk : vpaesDecKeys k = (n, vpaesDecSchedule n ks)) :
+    k.decrypt_block b ⦃ r => loadBytes r.val = aesv8Decrypt (ks.map reverseBytesQuad32) (loadBytes b.val) ⦄ :=
+  neon_decrypt_block_spec_generated k b n ks hn hl (keys_premises _ _ 2 _ hk).1 (keys_premises _ _ 2 _ hk).2
+
+/-- `BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT` decrypts in place. Only full
+batches and tails of six or seven blocks reach this call. -/
+@[step]
+theorem neon_cbc_decrypt_bsaes_spec (k : NeonDecKey) (iv : Std.Array U8 16#usize)
+    (blocks : Slice (Std.Array U8 16#usize)) (n : Nat) (ks : List Quad32)
+    (hn : n = 9 ∨ n = 11 ∨ n = 13) (hl : ks.length = n + 2)
+    (hk : bsaesDecKeys k = (n + 1, bsaesSchedule n ks))
+    (_hbytes : 16 * blocks.length < 2 ^ 32) (hmin : 8 ≤ blocks.length)
+    (ht : blocks.length % 8 = 0 ∨ blocks.length % 8 = 6 ∨ blocks.length % 8 = 7) :
+    k.cbc_decrypt_bsaes iv blocks ⦃ r => r.2.length = blocks.length ∧
+      loadBytes r.1.val = loadBytes blocks.val[blocks.length - 1]!.val ∧
+      ∀ i < blocks.length, loadBytes r.2.val[i]!.val =
+        aesv8Decrypt (ks.map reverseBytesQuad32) (loadBytes blocks.val[i]!.val) ^^^
+          cbcPrev (loadBytes iv.val) blocks.val i ⦄ := by
+  obtain ⟨hr, hq⟩ := keys_premises _ _ 1 _ hk
+  apply WP.spec_mono (neon_cbc_decrypt_bsaes_spec_generated k iv blocks n ks hn hl hmin ht hr
+    (fun j hj => hq j (by omega)))
+  rintro r ⟨h, hp, hc⟩
+  exact ⟨h, hc, hp⟩
+
+/-- Both stored representations encode the equivalent inverse schedule for `kw`. -/
+def NeonDecKeyed (alg : Algorithm) (kw : List (BitVec 32)) (k : NeonDecKey) : Prop :=
+  let n := nr alg - 1
+  ∃ ks : List Quad32, ks.length = n + 2 ∧ (ks.map reverseBytesQuad32).reverse =
+    eqInvRoundKeys alg (keyToRoundKeys alg kw) ∧
+    vpaesDecKeys k = (n, vpaesDecSchedule n ks) ∧ bsaesDecKeys k = (n + 1, bsaesSchedule n ks)
+
+/-- The two assembly schedules stored by the constructor decrypt under
+the original key. -/
+theorem neon_dec_key_new_vale (alg : Algorithm) (key : Slice U8)
+    (hk : KeyLen alg key.length) (t : low.arm.cpu.HaveNeon) :
+    NeonDecKey.new key t ⦃ k => NeonDecKeyed alg (seqNat8ToSeqNat32LE (bvs key.val)) k ⦄ := by
+  have hl : key.length = 4 * nk alg := by rcases hk with ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ <;> simp [nk, h]
+  have hk' : key.length = 16 ∨ key.length = 24 ∨ key.length = 32 := by
+    rcases hk with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ <;> omega
+  have hn : key.length / 4 + 5 = nr alg - 1 := by
+    rcases hk with ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ <;> simp [nr, h]
+  apply WP.spec_mono (neon_dec_key_new_spec key t hk')
+  rintro k ⟨hv, hb⟩
+  rw [hn] at hv hb
+  let ks := aesFipsDecKeys (nr alg - 1) (fipsKeyExpansion (bvs key.val))
+  refine ⟨ks, by simp [ks, aesFipsDecKeys, listOfSeq], ?_, hv, hb⟩
+  unfold ks
+  rw [aesFipsDecKeys_eq, fipsKeyExpansion_eq alg _ (by simpa [bvs, Slice.length] using hl)]
+
+private theorem neon_dec_cipher_eq (alg : Algorithm) (kw : List (BitVec 32)) (ks : List Quad32)
+    (hl : ks.length = nr alg - 1 + 2)
+    (hk : (ks.map reverseBytesQuad32).reverse = eqInvRoundKeys alg (keyToRoundKeys alg kw)) :
+    aesv8Decrypt (ks.map reverseBytesQuad32) = aesDecrypt alg kw := by
+  funext x
+  have hn := nr_sub_one_add_one alg
+  rw [aesv8Decrypt_eq alg _ (by rw [List.length_map]; omega), hk, aesDecrypt]
+
+/-- Single-block in-place decryption agrees with Vale's inverse cipher. -/
+theorem neon_decrypt_block_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : NeonDecKey)
+    (hk : NeonDecKeyed alg kw k) (b : Std.Array U8 16#usize) :
+    k.decrypt_block b ⦃ r => loadBytes r.val = aesDecrypt alg kw (loadBytes b.val) ⦄ := by
+  obtain ⟨ks, hl, hs, hv, -⟩ := hk
+  rw [← neon_dec_cipher_eq alg kw ks hl hs]
+  exact neon_decrypt_block_spec k b _ ks (nr_sub_one alg) hl hv
+
+/-- The bitsliced prefix produces CBC plaintext and the next chaining value. -/
+theorem neon_cbc_decrypt_bsaes_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : NeonDecKey)
+    (hk : NeonDecKeyed alg kw k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+    (hbytes : 16 * blocks.length < 2 ^ 32) (hmin : 8 ≤ blocks.length)
+    (ht : blocks.length % 8 = 0 ∨ blocks.length % 8 = 6 ∨ blocks.length % 8 = 7) :
+    k.cbc_decrypt_bsaes iv blocks ⦃ r => r.2.length = blocks.length ∧
+      loadBytes r.1.val = loadBytes blocks.val[blocks.length - 1]!.val ∧
+      ∀ i < blocks.length, loadBytes r.2.val[i]!.val =
+        aesDecrypt alg kw (loadBytes blocks.val[i]!.val) ^^^ cbcPrev (loadBytes iv.val) blocks.val i ⦄ := by
+  obtain ⟨ks, hl, hs, -, hb⟩ := hk
+  rw [← neon_dec_cipher_eq alg kw ks hl hs]
+  exact neon_cbc_decrypt_bsaes_spec k iv blocks _ ks (nr_sub_one alg) hl hb hbytes hmin ht
 
 end rind.armv7

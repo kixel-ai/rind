@@ -614,6 +614,35 @@ those inputs, in any worktree, restores in under a second.
   `VPAES_ENCRYPT_KEY_TO_BSAES_SAFE` proves that the round count and
   public addresses determine the trace and all memory accesses stay in
   bounds.
+- `VPAES_DECRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT` in
+  `armv7/vpaes_decrypt_key_to_bsaes.ml` proves the matching conversion for
+  `NeonDecKey::new`. The source contains equivalent inverse keys in
+  decryption order. The routine undoes the byte transform and the row
+  permutations, then writes `bsaes_schedule` and the round count plus one.
+  `VPAES_DECRYPT_KEY_TO_BSAES_SAFE` proves the trace and memory bounds.
+- `armv7/vpaes_set_decrypt_key.ml` proves the three
+  `VPAES_SET_DECRYPT_KEY_*_SUBROUTINE_CORRECT` theorems for AES-128,
+  AES-192, and AES-256. They reuse the encryption expansion, writing the
+  keys in reverse order with InvMixColumns applied to the middle keys.
+  The expansion loop leaves zero in R0. `VPAES_SET_DECRYPT_KEY_SAFE`
+  proves the trace and memory bounds.
+- `VPAES_DECRYPT_FIPS197_SUBROUTINE_CORRECT` in `armv7/vpaes_decrypt.ml`
+  proves the single-block inverse cipher under that schedule. The four
+  lookup pairs contribute the coefficients of InvMixColumns.
+  `VPAES_DECRYPT_SAFE` proves the trace and memory bounds. Both theorems
+  allow the input and output to alias.
+- `BSAES_DECRYPT8_ALT_CORRECT` in `armv7/bsaes_cbc_encrypt.ml` proves the
+  eight parallel inverse ciphers after the first key and shuffle loads.
+  The inverse S-box proof checks each bit of the circuit against its
+  truth table. `BSAES_DECRYPT8_CORE_SAFE` covers the trace from entry.
+  `AES_EQ_INV_CIPHER` in `armv7/neon_aes_inverse.ml` relates their round
+  order to `aesv8_decrypt` for each AES key size.
+- `BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT` in the same CBC file proves
+  in-place CBC decryption for eight or more blocks with remainder 0, 6,
+  or 7 modulo eight. The caller supplies a byte count and a writable IV.
+  The routine returns the last original ciphertext in the IV.
+  `BSAES_CBC_ENCRYPT_SAFE` proves that every access stays in bounds and
+  the public counts and addresses determine the trace through return.
 - `BSAES_CTR32_SUBROUTINE_CORRECT` in `armv7/bsaes_ctr32.ml` proves that
   aws-lc's `bsaes_ctr32_encrypt_blocks` xors each block in place with FIPS
   197's cipher of its `aes_ctr32_block` counter, from eight blocks on,
@@ -642,15 +671,15 @@ those inputs, in any worktree, restores in under a second.
   `bsaes_ctr32_encrypt_blocks`, since `bsaes_cbc_encrypt` between them
   calls `_bsaes_decrypt8`. `BSAES_KEY_CONVERT_CORRECT` proves the
   conversion from `bsaes_schedule` to that frame.
-- `Rind/Armv7/AesNeon.lean` restates, from the axioms `admin/hol-axioms-armv7`
-  generates, the FIPS 197 theorems of the five routines above about the
-  translated `NeonKey::new`, over the opaque wrappers `Schedule::vpaes` and
-  `Schedule::to_bsaes`, and `encrypt_block`, `ctr32_bsaes`, and
-  `ctr32_vpaes`, over `Rind/Armv7/AesSpec.lean`'s transliterations of
-  `aes_fips_cipher`, `aes192_key_expansion`, `bsaes_schedule`, and
-  `vpaes_schedule`, leaving opaque the byte transform of each key
-  `vpaes_schedule` applies, since it only links key setup to the ciphers.
-  It proves the cipher and the key schedules Vale's, and `Rind/Armv7/AesGcm.lean` that the
+- `Rind/Armv7/AesNeon.lean` derives the contracts for both translated
+  constructors, `NeonKey::new` and `NeonDecKey::new`, from the axioms
+  `admin/hol-axioms-armv7` generates for `Schedule::vpaes`,
+  `Schedule::to_bsaes`, `Schedule::vpaes_dec`, and `Schedule::to_bsaes_dec`.
+  It uses the generated block, CTR32 and CBC contracts to prove both
+  ciphers and their key schedules agree with Vale. `Rind/Armv7/AesSpec.lean`
+  transliterates the HOL Light definitions, leaving opaque the byte
+  transforms each vpaes schedule applies to link key setup to the ciphers.
+  `Rind/Armv7/AesGcm.lean` proves that the
   translated `NeonKey::ctr32`, bsaes over the run `bsaes_blocks` picks and
   vpaes from the counter `add32` steps past it, XORs in GCTR's keystream.
 - `armv7/x25519_neon.ml`: `X25519_NEON_SUBROUTINE_CORRECT`, rind's proof
@@ -2256,14 +2285,19 @@ including wrap and a partial final block, over either tier's counter mode
 (`ctr_blocks_spec` takes it as `Ctr32Is`, NEON's from `Rind/Armv7/AesGcm.lean`'s
 `neon_ctr32_vale`), and that `low::arm::aes_cbc` encrypts whole blocks in
 place using SP 800-38A's chaining, NEON's through `NeonKey::cbc_encrypt`'s
-translated loop over `vpaes_encrypt` (`neon_cbc_encrypt_vale`). CBC
-decryption is proven on the crypto extension alone, whose schedule comes
-from `AesHwDecKey::new`: NEON's `vpaes_set_decrypt_key`,
-`vpaes_decrypt_key_to_bsaes`, `vpaes_decrypt`, and `bsaes_cbc_encrypt` have
-no proof yet. The encryption-key constructor theorems assume `RunsAesAsm`,
-that the entry guard passes and the CPU checks find the crypto extension, or
-else NEON, while `mode_dec_key_new` still assumes the crypto extension, and
-the CBC theorems require the buffer's byte length to fit in the target's
+translated loop over `vpaes_encrypt` (`neon_cbc_encrypt_vale`).
+On decryption, `expand_dec_key_spec` connects the key copy in `mid::aes` to
+the backend constructor. The crypto extension's proof uses `AesHwDecKey::new`.
+On NEON, `neon_cbc_decrypt_vale` proves the translated split and tail loop.
+Each nonempty bitsliced prefix has at least eight blocks and its length modulo eight
+is 0, 6, or 7. The routine writes its last input block back to the IV, which
+chains the first single-block decryption. The empty prefix preserves the IV.
+`neon_dec_key_new_vale` relates both stored schedules to Vale's equivalent
+inverse schedule. The block and bulk proofs use the corresponding
+restatements of the HOL Light theorems in `Rind/Armv7/AesNeon.lean`.
+Both mode key constructors assume `CpuAsm`, that the CPU checks find the
+crypto extension or NEON. `aes_new` assumes `RunsAesAsm`, which also
+requires the entry guard to pass. The CBC theorems require the buffer's byte length to fit in the target's
 32-bit address space.
 
 The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
@@ -4861,8 +4895,11 @@ Beyond Lean's kernel:
   `Rind/Armv7/AesSpec.lean` rind's `armv7/aesv8_spec.ml`,
   `armv7/aes_ctr32_spec.ml`, `armv7/aes_hw_cbc_encrypt.ml`'s CBC chaining,
   `armv7/aes_cipher_spec.ml`, `common/fips197_192.ml`,
-  `armv7/bsaes_schedule.ml`, `vpaes_encrypt.ml`'s `vpaes_schedule`, and
-  `bsaes_ctr32.ml`'s `bsaes_ctr32_stream`, and s2n-bignum's `aese`, `aesmc`,
+  `armv7/bsaes_schedule.ml`, `vpaes_encrypt.ml`'s `vpaes_schedule`,
+  `armv7/vpaes_set_decrypt_key.ml`'s `aes_fips_dec_keys`,
+  `vpaes_decrypt_key_to_bsaes.ml`'s `vpaes_dec_schedule`,
+  `bsaes_cbc_encrypt.ml`'s `bsaes_cbc_prev`, `bsaes_ctr32.ml`'s
+  `bsaes_ctr32_stream`, and s2n-bignum's `aese`, `aesmc`,
   `aes_shift_rows`, and `aes_mix_columns`, and `Rind/Armv7/AesInverseTables.lean`
   s2n-bignum's `aesd`, `aesimc`, `aes_inv_shift_rows`, and the inverse
   `MixColumns` word.
@@ -4977,8 +5014,8 @@ in `proofs/hol-light/armv7/statements.json`. It reads each Rust wrapper's one
 `asm_call!` structurally against the routine's `extern "C"` declaration,
 through any `unsafe fn` helper it delegates to, and binds each argument
 register or stack word, in the AAPCS order, to what the Rust passes: a
-borrowed slice, array, or struct, a local it reads back or discards (CBC's
-writable IV copy), a literal, a length, or a table of a key's length such as
+borrowed slice, array, or struct, a local it reads back or discards (the crypto
+extension's CBC IV copy), a literal, a length, or a table of a key's length such as
 `key_bits`. Struct layouts and alignments are C's, read from the Rust
 `repr(C)` types, so an `AES_KEY` is its 244 bytes with `repr(align(16))`. It
 checks the routine's bytes against the object the proof asserts, its entry
@@ -4989,7 +5026,10 @@ code, and the callee's frame below sp, whatever size the theorem gives it;
 and the register frame against the AAPCS. `DROPPED` lists each premise a
 rule discharges, among them that a slice's byte length fits below 2^31, as
 Rust keeps every object below `isize::MAX` bytes; a premise no rule meets,
-such as bsaes's minimum of eight blocks, stays a hypothesis. When a wrapper
+such as bsaes's minimum of eight blocks or CBC's allowed remainders, stays
+a hypothesis. For two mutable borrows the generated result uses Aeneas's
+parameter order. In `cbc_decrypt_bsaes` the first projection is the updated
+IV and the second is the decrypted slice. When a wrapper
 narrows the return word, the theorem must bound the word before the
 narrowing. The prefix comparison's axiom keeps the premise that the length
 fits the 32-bit argument register, since Lean's `usize` is 64 bits wide;
