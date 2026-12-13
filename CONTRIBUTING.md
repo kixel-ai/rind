@@ -42,7 +42,9 @@ With [Nix](https://nixos.org), `nix develop` (or direnv) provides CI's
 toolchain. `sh/subshell.sh <shell> -- <command>` runs a command in one of
 `flake.nix`'s named shells: through `dev-shell-exec`, which caches the shell
 per checkout, where the maintainers' hosts have it, and as
-`nix develop .#<shell> --command <command>` otherwise. `just check` is the
+`nix develop .#<shell> --command <command>` otherwise. Neither collects
+garbage: freeing the Nix store is the host operator's job, which the
+maintainers' hosts leave to one collector under disk pressure. `just check` is the
 local loop over what the branch changed: it
 checks formatting (`just fix` applies it), builds the tests of the changed
 crates and their dependents in one pass with clippy as the compiler wrapper,
