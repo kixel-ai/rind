@@ -341,7 +341,7 @@ register-only shifts and ORs. `admin/prove lean` matches both encodings to
 [checks](proofs/Rind/X86_64/MulP521.lean) that the replacement preserves
 the entire final state and address trace. The [axiom ledger](proofs/README.md#tcb--axiom-ledger)
 records the correspondence assumed between the two x86 models in
-[`Rewrite.lean`](proofs/Rind/X86_64/Rewrite.lean).
+[`HolRewrite.lean`](proofs/Rind/X86_64/HolRewrite.lean).
 
 On x86_64 rind also proves the branch and address traces of the AVX2
 ML-KEM transforms, base products, multiplication cache, Montgomery conversion,
@@ -778,6 +778,43 @@ with ADX denied, rind took 1.02 to 1.06 of the ADX routines' time on E-cores
 and 1.16 to 1.24 on P-cores, so they offer no dispatch win. The `shrd`-free
 fold is proposed upstream, with its proof, in
 [awslabs/s2n-bignum#527](https://github.com/awslabs/s2n-bignum/issues/527).
+
+The [shift-by-9 probe](admin/bench/shrd-lowering-spike) on an Intel Core Ultra
+9 275HX pins nine shuffled trials per core with `admin/bench/shrd-lowering-spike 2 12`.
+Each trial times 400,000 iterations of 64 windows. The eight-way probe reads
+each next limb before overwriting it, as the square's fold does. Values are
+median [min, max] TSC ticks per window, including loop overhead.
+
+| Core | Probe | SHRD | MOV/SHL/SHR/OR | XOR/AND/XOR/ROL |
+| --- | --- | ---: | ---: | ---: |
+| Lion Cove (2) | Chain | 2.349 [2.341, 2.357] | 1.176 [1.168, 1.183] | 2.343 [2.337, 2.360] |
+| Lion Cove (2) | Four destinations | 0.665 [0.660, 0.683] | 0.460 [0.456, 0.465] | 0.710 [0.708, 0.720] |
+| Lion Cove (2) | Eight destinations | 0.617 [0.614, 0.625] | 0.503 [0.500, 0.511] | 0.516 [0.513, 0.526] |
+| Skymont (12) | Chain | 10.076 [10.045, 10.097] | 1.343 [1.341, 1.345] | 2.686 [2.682, 2.696] |
+| Skymont (12) | Four destinations | 10.073 [10.065, 10.109] | 0.564 [0.560, 0.569] | 0.964 [0.963, 0.965] |
+| Skymont (12) | Eight destinations | 10.066 [10.045, 10.101] | 0.542 [0.542, 0.941] | 0.668 [0.667, 0.689] |
+
+At eight destinations the scratch-free sequence beats SHRD on both cores and
+recovers 98.7% of the scratch sequence's Skymont gain. XOR/AND/XOR keeps the
+upper 55 bits of the destination and the low 9 bits of the source, then ROL 55
+moves both fields into place. The rule preserves all registers other than the
+destination and needs a dead-flags check for exact block equivalence. Counts
+above 31 need a mask outside the sign-extended AND imm32 encoding.
+
+A separate spot check timed the pinned s2n-bignum SysV square in scratch copies,
+with its eight shifts replaced and RCX used as the temporary for the scratch
+form. It used the same cores and nine shuffled trials of 400,000 calls after
+warmup. These figures are TSC ticks per full call, including loop and call
+overhead.
+
+| Core | SHRD | MOV/SHL/SHR/OR | XOR/AND/XOR/ROL |
+| --- | ---: | ---: | ---: |
+| Lion Cove (2) | 41.950 [41.721, 57.680] | 43.356 [43.038, 43.445] | 45.974 [45.336, 46.620] |
+| Skymont (12) | 130.096 [127.927, 131.814] | 84.537 [84.445, 84.606] | 85.739 [85.620, 85.920] |
+
+The remaining ADX folds target the scratch-free rule. The isolated square's
+Lion Cove cost still requires caller measurements before shipping.
+
 
 ECDSA verification computes `u1 G + u2 Q` in one chain of doublings, as
 aws-lc does, adding terms from width-5 non-adjacent forms of the public

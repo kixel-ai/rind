@@ -10,9 +10,9 @@ import tempfile
 
 
 FORMS = {
-    "SHRD": "shrd {d}, r10, 9",
-    "MOV/SHL/SHR/OR": "mov r11, r10; shl r11, 55; shr {d}, 9; or {d}, r11",
-    "XOR/AND/XOR/ROL": "xor {d}, r10; and {d}, -512; xor {d}, r10; rol {d}, 55",
+    "SHRD": "shrd {d}, {s}, 9",
+    "MOV/SHL/SHR/OR": "mov r11, {s}; shl r11, 55; shr {d}, 9; or {d}, r11",
+    "XOR/AND/XOR/ROL": "xor {d}, {s}; and {d}, -512; xor {d}, {s}; rol {d}, 55",
 }
 WINDOWS = 64
 ITERATIONS = 400_000
@@ -42,15 +42,26 @@ def main():
     args = parser.parse_args()
     asm = [".intel_syntax noprefix", ".text"]
     probes = []
-    for probe, regs in (("chain", ["rax"]), ("four destinations", ["rax", "rdx", "rsi", "r8"])):
+    for probe, regs in (
+        ("chain", ["rax"]),
+        ("four destinations", ["rax", "rdx", "rsi", "r8"]),
+        ("eight destinations", ["rax", "rdx", "rsi", "r8", "r9", "rcx", "r12", "r13"]),
+    ):
+        # Like the square's fold, read the next limb before overwriting it.
+        sources = regs[1:] + ["r10"] if len(regs) == 8 else ["r10"] * len(regs)
+        saved = [reg for reg in regs if reg in ("r12", "r13")]
         for name, form in FORMS.items():
             bench = f"bench{len(probes)}"
             probes.append((bench, probe, name))
             asm.extend([f".global {bench}", f"{bench}:", "mov r10, 12345"])
+            asm.extend(f"push {reg}" for reg in saved)
             asm.extend(f"mov {reg}, 12345" for reg in regs)
             asm.extend([".p2align 6", "1:"])
-            asm.extend(form.format(d=reg) for _ in range(WINDOWS // len(regs)) for reg in regs)
-            asm.extend(["dec edi", "jnz 1b", "ret"])
+            asm.extend(form.format(d=dst, s=src) for _ in range(WINDOWS // len(regs))
+                       for dst, src in zip(regs, sources))
+            asm.extend(["dec edi", "jnz 1b"])
+            asm.extend(f"pop {reg}" for reg in reversed(saved))
+            asm.append("ret")
     asm.append('.section .note.GNU-stack,"",@progbits')
     decls = [f"extern void {bench}(int);" for bench, _, _ in probes]
     names = ", ".join(bench for bench, _, _ in probes)
@@ -71,7 +82,7 @@ def main():
                     tick = subprocess.check_output(["taskset", "-c", str(cpu), binary, str(i)])
                     times[i].append(float(tick))
             for (_, probe, name), row in zip(probes, times):
-                print(f"CPU {cpu}  {probe:17}  {name:15}  "
+                print(f"CPU {cpu}  {probe:18}  {name:15}  "
                       f"{statistics.median(row):.3f} [{min(row):.3f}, {max(row):.3f}]")
 
     mask = (1 << 64) - 1
