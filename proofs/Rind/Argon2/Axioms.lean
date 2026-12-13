@@ -142,6 +142,18 @@ public import Rind.Argon2.Derive
 #guard_msgs in
 #print axioms Rind.Argon2.next_addresses_spec
 
+/-- info: 'Rind.Argon2.fill_streams_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.fill_streams_spec
+
+/-- info: 'Rind.Argon2.refresh_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.refresh_spec
+
+/-- info: 'Rind.Argon2.fill_lane_body_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.fill_lane_body_spec
+
 /-- info: 'Rind.Argon2.xor_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rind.Argon2.xor_spec
@@ -153,6 +165,10 @@ public import Rind.Argon2.Derive
 /-- info: 'Rind.Argon2.block_to_le_bytes_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rind.Argon2.block_to_le_bytes_spec
+
+/-- info: 'Rind.Argon2.layout_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.layout_spec
 
 /-- info: 'Rind.Argon2.argon2id_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

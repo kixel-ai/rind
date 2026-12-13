@@ -15,28 +15,51 @@ private theorem returned {α : Type} {m : Result α} {P : α → Prop} (h : WP.s
   | vis e k => exact absurd h (by simp [WP.spec_vis])
   | div => exact absurd h (by simp [WP.spec_div])
 
-variable {params : high.argon2.Params} {cost : mid.argon2.Cost} {geometry : mid.argon2.Geometry}
-  {g : low.Argon2Kernel} {memory : Argon2Memory}
+variable {params : high.argon2.Params} {g : low.Argon2Kernel}
+
+abbrev requested (params : high.argon2.Params) : mid.argon2.Cost :=
+  ⟨params.memory_kib, params.passes, params.lanes⟩
+
+/-- Only the allocator's decision, independent of the initial memory contents. -/
+abbrev Allocates (params : high.argon2.Params) : Prop :=
+  low.argon2Allocates (UScalar.cast .Usize params.lanes) (layout params).lane_len = true
+
+theorem layout_spec (hp : Legal params) :
+    mid.argon2.Geometry.new (requested params) = ok (layout params) ∧ Valid (layout params) := by
+  have hv := geometry_valid params hp
+  rw [high.argon2.Params.cost, WP.spec_ok] at hv
+  obtain ⟨geometry, hg, hv, hl, hpass, hs, _⟩ := returned hv
+  have heq : layout params = geometry := by
+    rw [← hl] at hs
+    simp only [layout, asWord, ← hv.reciprocal, ← hs, ← hv.lane_len, ← hl, ← hpass,
+      UScalar.BitVec_ofNat_val, U64.BitVec_ofNat_val]
+  rw [heq]
+  exact ⟨hg, hv⟩
 
 /-- Follow the Rust driver on a successful allocation, from the requested
 cost in H₀ through the rounded geometry to the tag from the last column. -/
 theorem argon2id_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
-    (hc : params.cost = ok cost) (hg : mid.argon2.Geometry.new cost = ok geometry)
-    (ha : Argon2Memory.new (UScalar.cast .Usize cost.lanes) geometry.lane_len = ok (.Ok memory))
+    (ha : Allocates params)
     (hk : low.Argon2Kernel.new = ok g) (password salt secret data out : Slice U8)
     (hn : 0 < out.length) :
-    mid.argon2.argon2id cost password salt secret data out ⦃ status result =>
+    mid.argon2.argon2id (requested params) password salt secret data out ⦃ status result =>
       status = .Ok () ∧ result.length = out.length ∧
-      Tag cost geometry g memory password.val salt.val secret.val data.val out.length result.val ⦄ := by
-  have hv := geometry_valid params hp
-  rw [hc, WP.spec_ok, hg, WP.spec_ok] at hv
-  obtain ⟨hv, hlanes, hp', hseg, hpasses⟩ := hv
-  have hcost := hc
-  simp only [high.argon2.Params.cost, ok.injEq] at hcost
-  have hl : (UScalar.cast .Usize cost.lanes).val = geometry.lanes.val := by
-    rw [U32.cast_Usize_val_eq, hlanes, ← hcost]
-  have hmem := new_holds hl ha
-  simp only [mid.argon2.argon2id, low.mcdt.Mcdt.enter, lift, bind_ok, hg, ha,
+      result.val = tag (low.argon2G g) params password.val salt.val secret.val data.val out.length ⦄ := by
+  let cost := requested params
+  let geometry := layout params
+  obtain ⟨hg, hv⟩ := layout_spec hp
+  have hpasses : 0 < geometry.passes.val := hp.1
+  have hl : (UScalar.cast .Usize cost.lanes).val = geometry.lanes.val :=
+    U32.cast_Usize_val_eq _
+  let memory : Argon2Memory :=
+    ⟨geometry.lane_len, List.replicate (UScalar.cast .Usize cost.lanes).val 0#usize, low.argon2Unset⟩
+  have hm : Argon2Memory.new (UScalar.cast .Usize cost.lanes) geometry.lane_len = ok (.Ok memory) := by
+    unfold Allocates at ha
+    simp only [Argon2Memory.new, cost, geometry, ha, ite_true]
+    rfl
+  have hmem := new_holds (geometry := geometry) hl hm
+  dsimp only [cost, geometry] at hm
+  simp only [mid.argon2.argon2id, low.mcdt.Mcdt.enter, lift, bind_ok, hg, hm,
     core.result.Result.Insts.CoreOpsTry.branch, mid.blake2b.MAX_OUT_LEN, Array.to_slice_mut, hk]
   step with blake2b_new_spec 64#usize (by decide) (by decide) as ⟨ctx, h⟩
   step with blake2b_update_spec h _ as ⟨c1, h1⟩
@@ -58,7 +81,7 @@ theorem argon2id_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
     simp only [Array.val_to_slice, List.nil_append, le32_len, Slice.len_val] at hh
     simp only [le32_word, mid.argon2.VERSION, mid.argon2.ARGON2ID] at hh
     exact hh
-  obtain ⟨filled, hf, hfilled⟩ := returned (fill_spec geometry hv h64 hpasses g memory h0 hmem)
+  obtain ⟨filled, hf, hfilled, hmatrix⟩ := returned (fill_spec geometry hv h64 hpasses g memory h0 hmem)
   simp only [h0, buf] at hf
   rw [hf, bind_ok]
   step with final_block_spec hv hfilled _ hl as ⟨last, hlast⟩
@@ -67,55 +90,76 @@ theorem argon2id_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
   step with blake2b_update_spec hinit _ as ⟨c', hfinal⟩
   rw [Slice.len_val, Array.val_to_slice] at hfinal
   step with long_hash_finish_spec out hfinal as ⟨result, hlen, htag⟩
-  refine ⟨hlen, h0, filled, hh0, by rw [← hcost]; exact hlanes, by rw [← hcost]; exact hp',
-    by rw [← hcost]; exact hseg, hv.lane_len, hf, hfilled, ?_⟩
-  rw [htag, hb, hlast, hl]
+  refine ⟨hlen, ?_⟩
+  rw [htag, hb, hlast, hl, hmatrix, hh0, tag]
 
-variable {password salt : Slice U8}
-
-/-- A successful public derivation has empty secret and associated data. -/
+/-- The public API supplies empty secret and associated data. Both error
+paths preserve the caller's output, including a refused matrix allocation. -/
 theorem derive_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
-    (hc : params.cost = ok cost) (hg : mid.argon2.Geometry.new cost = ok geometry)
-    (ha : Argon2Memory.new (UScalar.cast .Usize cost.lanes) geometry.lane_len = ok (.Ok memory))
-    (hk : low.Argon2Kernel.new = ok g) (out : Slice U8)
-    (h : password.length ≤ U32.max ∧ salt.length ≤ U32.max ∧ out.length ≤ U32.max ∧
-      8 ≤ salt.length ∧ 4 ≤ out.length) :
+    (hk : low.Argon2Kernel.new = ok g) (password salt out : Slice U8) :
     high.argon2.Secret.derive (some password) params salt out ⦃ status result =>
-      status = .Ok () ∧ result.length = out.length ∧
-      Tag cost geometry g memory password.val salt.val [] [] out.length result.val ⦄ := by
-  simp only [high.argon2.Secret.derive, low.entry.Entry.new_secret, bind_ok, check_lengths_spec,
-    Slice.len_val, h, and_self, ite_true, core.result.Result.Insts.CoreOpsTry.branch,
-    hc, password_eq, lift]
-  exact argon2id_spec hp h64 hc hg ha hk password salt (Std.Array.empty U8).to_slice
-    (Std.Array.empty U8).to_slice out (by omega)
+      if ValidLengths password salt out.length then
+        if Allocates params then
+          status = .Ok () ∧ result.length = out.length ∧
+          result.val = tag (low.argon2G g) params password.val salt.val [] [] out.length
+        else status = .Err .OutOfMemory ∧ result = out
+      else status = .Err .WrongLength ∧ result = out ⦄ := by
+  by_cases h : ValidLengths password salt out.length
+  · simp only [high.argon2.Secret.derive, low.entry.Entry.new_secret, bind_ok, check_lengths_spec,
+      Slice.len_val, ite_eq_left h, core.result.Result.Insts.CoreOpsTry.branch,
+      high.argon2.Params.cost, password_eq, lift]
+    by_cases ha : Allocates params
+    · simp only [ite_eq_left ha]
+      exact argon2id_spec hp h64 ha hk password salt (Std.Array.empty U8).to_slice
+        (Std.Array.empty U8).to_slice out (by have := h.2.2.2.2; omega)
+    · simp only [ite_eq_right ha]
+      rw [allocation_failure_spec _ _ _ _ _ _ _ (layout_spec hp).1 (Bool.eq_false_iff.mpr ha)]
+      simp
+  · rw [(wrong_length_spec params password salt out h).1]
+    simp [h]
 
-/-- Verification compares the complete newly derived tag and reports
-BadSignature on a mismatch, assuming comparison and wiping meet their contracts. -/
+/-- Verification reports length and allocation failures, then compares the
+complete tag. It calls the wipe even on matrix allocation failure. -/
 theorem verify_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
-    (hc : params.cost = ok cost) (hg : mid.argon2.Geometry.new cost = ok geometry)
-    (ha : Argon2Memory.new (UScalar.cast .Usize cost.lanes) geometry.lane_len = ok (.Ok memory))
-    (hk : low.Argon2Kernel.new = ok g) (tag : Slice U8)
-    (h : password.length ≤ U32.max ∧ salt.length ≤ U32.max ∧ tag.length ≤ U32.max ∧
-      8 ≤ salt.length ∧ 4 ≤ tag.length)
-    (hr : reserveSucceeds 0 tag.length = true)
+    (hk : low.Argon2Kernel.new = ok g) (password salt expected : Slice U8)
     (hcmp : ∀ x y : Slice U8, low.generic.ct_equal.ct_equal x y ⦃ b => b = decide (x.val = y.val) ⦄)
     (hwipe : ∀ s : Slice U8, low.generic.zeroise.zeroise U8.Insts.RindLowGenericZeroiseZeroable s
       ⦃ _ => True ⦄) :
-    high.argon2.Secret.verify (some password) params salt tag ⦃ status =>
-      ∃ key, Tag cost geometry g memory password.val salt.val [] [] tag.length key ∧
-        status = if key = tag.val then .Ok () else .Err .BadSignature ⦄ := by
+    high.argon2.Secret.verify (some password) params salt expected ⦃ status =>
+      status = if ¬ ValidLengths password salt expected.length then .Err .WrongLength
+        else if reserveSucceeds 0 expected.length = false ∨ ¬ Allocates params then .Err .OutOfMemory
+        else if tag (low.argon2G g) params password.val salt.val [] [] expected.length = expected.val
+          then .Ok () else .Err .BadSignature ⦄ := by
+  by_cases h : ValidLengths password salt expected.length
+  case neg =>
+    rw [(wrong_length_spec params password salt expected h).2]
+    simp [h]
+  by_cases hr : reserveSucceeds 0 expected.length = true
+  case neg =>
+    have hf := Bool.eq_false_iff.mpr hr
+    rw [reserve_failure_spec _ _ _ _ h hf]
+    simp [h, hf]
   have hlen : (alloc.vec.Vec.new U8).val.length = 0 := by rfl
   simp only [high.argon2.Secret.verify, low.entry.Entry.new_secret, bind_ok, check_lengths_spec,
-    Slice.len_val, h, and_self, ite_true, core.result.Result.Insts.CoreOpsTry.branch,
+    Slice.len_val, ite_eq_left h, ite_eq_right (not_not.mpr h), core.result.Result.Insts.CoreOpsTry.branch,
     alloc.vec.Vec.try_reserve_exact, hlen, hr, core.result.Result.is_err,
-    hc, password_eq, lift, alloc.vec.Vec.deref_mut]
+    high.argon2.Params.cost, password_eq, lift, alloc.vec.Vec.deref_mut]
   simp
   step with alloc.vec.Vec.resize_spec core.clone.CloneU8 _ _ 0#u8 rfl as ⟨buf, hb⟩
-  have hl : buf.slice.length = tag.length := by
-    change buf.val.length = tag.length
+  have hl : buf.slice.length = expected.length := by
+    change buf.val.length = expected.length
     simp [hb]
-  step with argon2id_spec hp h64 hc hg ha hk password salt (Std.Array.empty U8).to_slice
-    (Std.Array.empty U8).to_slice buf.slice (by omega) as ⟨status, key, hs, _, ht⟩
+  by_cases ha : Allocates params
+  case neg =>
+    rw [allocation_failure_spec _ _ _ _ _ _ _ (layout_spec hp).1 (Bool.eq_false_iff.mpr ha)]
+    simp only [bind_ok]
+    step with hwipe _
+    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, ha]
+  unfold Allocates at ha
+  simp only [ha, Bool.true_eq_false, ite_false]
+  step with argon2id_spec hp h64 ha hk password salt (Std.Array.empty U8).to_slice
+    (Std.Array.empty U8).to_slice buf.slice (by have := h.2.2.2.2; omega) as ⟨status, key, hs, _, ht⟩
   rw [hl] at ht
   subst status
   simp only [low.ct.into_public, bind_ok]
@@ -123,6 +167,8 @@ theorem verify_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
   step with hwipe _
   simp only [alloc.vec.Vec.deref, Slice.from_val, alloc.vec.Vec.val] at hcmp'
   simp only [hcmp', decide_eq_true_eq]
-  split <;> rename_i he <;> simp only [WP.spec_ok] <;> exact ⟨key.val, ht, by simp [he]⟩
+  change key.val = tag (low.argon2G g) params password.val salt.val [] [] expected.val.length at ht
+  rw [← ht]
+  split <;> simp
 
 end Rind.Argon2

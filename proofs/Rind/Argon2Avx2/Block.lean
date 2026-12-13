@@ -1,6 +1,6 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-public import Rind.Argon2Avx2.Driver
+public import Rind.Argon2Avx2.DriverModel
 public import Rind.Argon2.Lines
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd

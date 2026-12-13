@@ -106,7 +106,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/SlhDsa`: `AssemblyExternal`
 - `Aarch64/Symmetric`: `TypesExternal`
 - `Argon2`: `FunsExternal`, `ScalarModel`
-- `Argon2Avx2`: `Driver`
+- `Argon2Avx2`: `DriverModel`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
@@ -2696,7 +2696,7 @@ shuffle masks, and the two rounds' diagonal and inverse shuffles in
 terms of the extracted GB. `Permutation.lean` proves that each round
 computes the scalar permutation twice, on contiguous rows or interleaved
 columns. `Lines.lean` proves that the lines of either phase are disjoint.
-The quote-checked `Driver.lean` groups the 32 registers as in Rust, calls
+The quote-checked `DriverModel.lean` groups the 32 registers as in Rust, calls
 the extracted rounds and models the aligned loads and stores. `Block.lean`
 proves the resulting G equals the scalar specification for Set and Xor.
 Kernel dispatch is still opaque to traversal.
@@ -2727,32 +2727,37 @@ model assumes the selected kernel is total and leaves its output opaque.
 `fill_seed_spec` proves the first two blocks of every lane equal the specified
 seeds. `compress_spec` proves that each write sets the destination in the
 first pass and xors into it in later passes, preserving all other blocks.
-`next_addresses_spec` proves the counter increment and the two applications
-of the selected G to produce one address block.
-`Traversal.lean` proves, by induction over the translated seed loop and the pass, slice,
-lockstep group, segment-index, and group-lane loops, that the memory's
-counters equal those prefixes before every compression, so every
-`Argon2Memory::compress`, `block`, and `push` the traversal makes meets its
-assertions: both inputs of each compression are set and neither is its
-destination. Each prefetch's reference is picked as a compression's is, so
-it never panics either.
-`traversal_spec`, stated in `TraversalSpec.lean`'s `Legal` and `Holds`,
-which `admin/audit-scope` lists as trusted, starts from every cost
-`Params::new` accepts, which
-`params_new_legal` and `recommended_legal` show covers both recommended
-costs, and from the zero counters `Argon2Memory::new` returns, and ends with
-every block of every lane set.
+`Addresses.lean` proves that each independent stream starts with the
+pass, lane, slice, rounded block count, pass count and type. It tracks the
+counter and both applications of G across the two skipped seeds, every
+128-word refresh and each lane in the group. After the first two slices of
+pass zero the address comes from the preceding block.
+
+`TraversalSpec.lean` specifies the matrix independently of the extracted
+fill. It folds over positions in a legal serial order within each slice,
+visiting up to four lanes in lockstep. `visible` hides the uninitialized
+part of each lane. `Traversal.lean` proves by induction over the seed,
+pass, slice, group, index and lane loops that the visible matrix equals
+the specified one and the memory counters match the initialized prefixes.
+Every compression reads two set blocks, both distinct from its destination.
+Each prefetch uses the same reference calculation. `traversal_spec` starts
+from every cost `Params::new` accepts and the zero counters of a successful
+allocation, and ends with every block set and its contents specified.
+`params_new_legal` and `recommended_legal` cover the constructor and both
+recommended costs.
 
 `Final.lean` proves the xor of all last-column blocks and its little-endian
-serialization. `Derive.lean` proves that on successful setup and allocation,
-the driver hashes the requested memory cost in H₀, runs the extracted fill
-at the rounded geometry, then applies H′ to that xor. The public derive
-and verify proofs use empty secret and associated data. Verify assumes
-that comparison returns equality and that wiping returns successfully.
-`Api.lean` covers invalid lengths and allocation failures. The `Tag`
-predicate still uses the extracted fill. Relating all matrix contents to
-RFC 9106 requires the address stream and the selected kernel proofs.
+serialization. `Derive.lean` proves the geometry from the requested cost
+and relates derive and verify to `tag`, which uses H₀ with the requested
+memory cost, the rounded matrix, the final xor and H′. Both public routines
+use empty secret and associated data. The proofs include wrong lengths and
+refused allocations, with unchanged output on derive failure. Verify calls
+the wipe even when matrix allocation fails after reserving the key.
+Dispatch still supplies an opaque G. Verify assumes that comparison
+returns equality and that wiping returns successfully.
 
+`SpecTest.lean` checks the complete tag with scalar G against RFC 9106
+§5.3 and a five-lane OpenSSL vector with a partial group and rounded memory.
 `mid::argon2::tests::reference_area_matches_rfc9106` checks the Rust selection
 against independently enumerated reference areas and simulates the prefix
 lengths on small legal matrices. The Argon2id known-answer tests exercise the
@@ -4688,11 +4693,11 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   scalar output writes in `ScalarModel.lean`. The trusted specifications
   are `Spec.lean` for the reference area, `MixingSpec.lean` and `BlockSpec.lean`
   for compression, `BlakeSpec.lean` and `HashSpec.lean` for the hashes, and
-  `TraversalSpec.lean` for the matrix and tag predicates. `Axioms.lean`
+  `TraversalSpec.lean` for the matrix and tag. `Axioms.lean`
   checks the proofs' axiom dependencies.
 - `Rind/Argon2Avx2/`: the x86_64 register operations, their lane proofs
   in `Mixing.lean`, `Rotations.lean` and `Rounds.lean`, and `Permutation.lean`
-  and `Block.lean` linking the rounds and `Driver.lean` to the scalar
+  and `Block.lean` linking the rounds and `DriverModel.lean` to the scalar
   specification. `Axioms.lean` checks their axiom dependencies.
 - `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
   `S2nNist`, `S2nRsa`, `S2nSha3`, ...), `Rind/<Arch>/AwsLc.lean`, and

@@ -50,11 +50,11 @@ theorem final_block_spec {geometry : mid.argon2.Geometry} (hv : Valid geometry)
     {memory : Argon2Memory} (h : Holds geometry memory (fun _ => geometry.lane_len.val))
     (lanes : Usize) (hl : lanes.val = geometry.lanes.val) :
     mid.argon2.argon2id_loop0 ⟨0#usize, lanes⟩ geometry.lane_len memory Argon2Block.ZERO
-      ⦃ r => r = finalBlock memory.blocks lanes.val geometry.lane_len.val ⦄ := by
+      ⦃ r => r = finalBlock (visible geometry memory) lanes.val geometry.lane_len.val ⦄ := by
   have hlen := hv.lane_len
   have hseg := hv.segment
   unfold mid.argon2.argon2id_loop0
-  apply range_loop lanes.val (fun k x => x = finalBlock memory.blocks k geometry.lane_len.val)
+  apply range_loop lanes.val (fun k x => x = finalBlock (visible geometry memory) k geometry.lane_len.val)
     _ _ _ _ rfl (by simp) (by simp [finalBlock, Argon2Block.ZERO])
   intro it acc he hs hacc
   unfold mid.argon2.argon2id_loop0.body
@@ -68,8 +68,8 @@ theorem final_block_spec {geometry : mid.argon2.Geometry} (hv : Valid geometry)
     simp only [massert, hc, ite_true, bind_ok]
     step with xor_spec _ _ as ⟨next, hnext⟩
     refine ⟨by rw [hend, he], hi, by omega, ?_⟩
-    rw [hi, hnext, hcol, hacc, finalBlock, finalBlock, List.range_succ, List.foldl_append]
-    rfl
+    rw [hi, hnext, hcol, hacc, finalBlock, finalBlock, List.range_succ, List.foldl_append,
+      List.foldl_cons, List.foldl_nil, visible_at h (l := it.start.val) (by omega) (by omega)]
   · step with core.iter.range.IteratorRange.next_Usize_none_spec it (by omega) as ⟨o, _, ho, _⟩
     subst ho
     simp only [WP.spec_ok]

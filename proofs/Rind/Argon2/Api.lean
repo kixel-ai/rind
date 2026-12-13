@@ -14,14 +14,17 @@ theorem password_eq (p : Slice U8) : high.argon2.Secret.password (some p) = ok p
 
 /-- RFC 9106 §3.1 bounds the password, salt and tag lengths separately.
 The reference implementation also requires at least eight salt bytes. -/
+abbrev ValidLengths (password salt : Slice U8) (n : Nat) : Prop :=
+  password.length ≤ U32.max ∧ salt.length ≤ U32.max ∧ n ≤ U32.max ∧
+    8 ≤ salt.length ∧ 4 ≤ n
+
 theorem check_lengths_spec (password salt : Slice U8) (n : Usize) :
     high.argon2.Secret.check_lengths (some password) salt n =
-      ok (if password.length ≤ U32.max ∧ salt.length ≤ U32.max ∧ n.val ≤ U32.max ∧
-             8 ≤ salt.length ∧ 4 ≤ n.val then .Ok () else .Err .WrongLength) := by
+      ok (if ValidLengths password salt n.val then .Ok () else .Err .WrongLength) := by
   have hcast : (UScalar.cast UScalarTy.Usize core.num.U32.MAX).val = U32.max := by
     simp only [UScalar.cast_val_eq, core.num.U32.MAX]
     rcases System.Platform.numBits_eq with h | h <;> simp [h, U32.rMax, U32.max, U32.numBits]
-  simp only [high.argon2.Secret.check_lengths, password_eq, bind_ok, lift, ge_iff_le,
+  simp only [ValidLengths, high.argon2.Secret.check_lengths, password_eq, bind_ok, lift, ge_iff_le,
     UScalar.le_equiv, Slice.len_val, hcast]
   split_ifs <;> simp_all
 
@@ -41,8 +44,7 @@ theorem allocation_failure_spec (cost : mid.argon2.Cost) (geometry : mid.argon2.
 /-- Both public entry points reject invalid lengths before any allocation
 or output write. -/
 theorem wrong_length_spec (params : high.argon2.Params) (password salt out : Slice U8)
-    (h : ¬ (password.length ≤ U32.max ∧ salt.length ≤ U32.max ∧ out.length ≤ U32.max ∧
-      8 ≤ salt.length ∧ 4 ≤ out.length)) :
+    (h : ¬ ValidLengths password salt out.length) :
     high.argon2.Secret.derive (some password) params salt out = ok (.Err .WrongLength, out) ∧
     high.argon2.Secret.verify (some password) params salt out = ok (.Err .WrongLength) := by
   simp [high.argon2.Secret.derive, high.argon2.Secret.verify, low.entry.Entry.new_secret,
@@ -52,13 +54,12 @@ theorem wrong_length_spec (params : high.argon2.Params) (password salt out : Sli
 
 /-- Verification reports a refused key reservation before starting Argon2. -/
 theorem reserve_failure_spec (params : high.argon2.Params) (password salt tag : Slice U8)
-    (h : password.length ≤ U32.max ∧ salt.length ≤ U32.max ∧ tag.length ≤ U32.max ∧
-      8 ≤ salt.length ∧ 4 ≤ tag.length)
+    (h : ValidLengths password salt tag.length)
     (ha : reserveSucceeds 0 tag.length = false) :
     high.argon2.Secret.verify (some password) params salt tag = ok (.Err .OutOfMemory) := by
   have hlen : (alloc.vec.Vec.new U8).val.length = 0 := by rfl
   simp only [high.argon2.Secret.verify, low.entry.Entry.new_secret, bind_ok,
-    check_lengths_spec, Slice.len_val, h, and_self, ite_true, core.result.Result.Insts.CoreOpsTry.branch,
+    check_lengths_spec, Slice.len_val, ite_eq_left h, core.result.Result.Insts.CoreOpsTry.branch,
     alloc.vec.Vec.try_reserve_exact, hlen, ha,
     Bool.false_eq_true, ite_false, core.result.Result.is_err]
   simp
