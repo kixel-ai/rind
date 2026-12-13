@@ -342,7 +342,8 @@ register-only shifts and ORs. `admin/prove lean` matches both encodings to
 [the programs](proofs/verified-garbage/RindIsa/X86_64/MulP521.lean) and
 [checks](proofs/Rind/X86_64/MulP521.lean) that the replacement preserves
 the entire final state and address trace. The [axiom ledger](proofs/README.md#tcb--axiom-ledger)
-records the correspondence assumed between the two x86 models.
+records the correspondence assumed between the two x86 models in
+[`HolRewrite.lean`](proofs/Rind/X86_64/HolRewrite.lean).
 
 On x86_64 rind also proves the branch and address traces of the AVX2
 ML-KEM transforms, base products, multiplication cache, Montgomery conversion,
@@ -775,11 +776,11 @@ On Arrow Lake's E-cores (Skymont) rind's P-521 takes 2.3 to 2.8 times its
 P-core time, against 1.2 for all of OpenSSL's and 1.8 for
 verified-garbage's fixed-base and verification paths. verified-garbage's
 variable-base ECDH folds with `shld` and is as slow as rind's there. The cause
-is `shrd r64, r64, imm8`, which folds every product modulo p_521 (88 sites in
-the upstream routines, eight now replaced in `bignum_mul_p521`). Skymont runs it
+is `shrd r64, r64, imm8`, which folds every product modulo p_521 (88 measured ADX fold
+sites, eight now replaced in `bignum_mul_p521`). Skymont runs it
 from microcode, at about 15 cycles each against 1 on a P-core, so it takes 25
 to 27 percent of P-521's time there. Replacing it with `shr`, `shl`, and `or`
-through a free register at all 88 sites took
+through a free register at all 88 measured ADX sites took
 0.73 to 0.75 of the time on E-cores and 1.003 to 1.016 on P-cores
 ([kixel-ai/rind#1507](https://github.com/kixel-ai/rind/pull/1507)). The
 `_alt` routines, which use `mul` and `adc` without ADX, have the same fold:
