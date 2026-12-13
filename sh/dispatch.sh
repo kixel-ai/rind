@@ -613,11 +613,14 @@ step() {
             ;;
         check:esp32s3-poly1305)
             # The scan of both ESP32-S3 targets at opt-level 3, s, and z, with
-            # the esp toolchain flake.nix pins. Skipped in check.yml's nightly
+            # the esp toolchain flake.nix pins. The shell exists only on x86_64
+            # Linux, so other hosts skip the scan. So does check.yml's nightly
             # `just ci --all`, a nightly run with no base: the weekly
             # esp32s3-sha256-layout workflow scans main in the same shell, so
             # the nightly would only repeat it, from a cold Nix store.
-            if [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
+            if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
+                echo "esp32s3-poly1305: skipped because the Nix shell requires x86_64 Linux; the x86_64 merge-queue Build job and the weekly esp32s3-sha256-layout workflow run the scan" >&2
+            elif [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
                 echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-sha256-layout workflow scans main" >&2
             else
                 run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305

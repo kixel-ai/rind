@@ -372,12 +372,13 @@ run = "sh/dispatch.sh task vartime"
 # The ESP32-S3's 26-bit Poly1305 for variable-time instructions, routines, and
 # branches on secrets, on both of its targets (`vartime` runs only the scan's
 # self-test, as the esp toolchain is no part of its dev shell). It builds rind
-# with the esp toolchain flake.nix pins, in `nix develop .#esp32s3`, a shell
-# other than the default, so the pass is not kept. The paths are what Xtensa
-# compiles into the scanned functions (the Poly1305 and the helpers it
-# inlines), the planted fixtures, the cfg that selects it, and the scan. A
-# change to them runs it in the merge queue; the weekly esp32s3-sha256-layout
-# workflow runs it on main, so check.yml's nightly skips it (sh/dispatch.sh).
+# with the esp toolchain flake.nix pins, in `nix develop .#esp32s3`. The pass
+# is not kept because this shell is separate from the default. The shell is
+# x86_64 Linux only. The dispatcher reports other hosts' skips. The paths cover
+# what Xtensa compiles into the scanned functions (Poly1305 and its inlined
+# helpers), the planted fixtures, the target cfg, and the scan. Changes to
+# those inputs trigger the scan in the x86_64 merge-queue Build job. The weekly
+# esp32s3-sha256-layout workflow scans main, so check.yml's nightly skips it.
 [tests.esp32s3-poly1305]
 tier = "pr"
 os = ["linux"]
