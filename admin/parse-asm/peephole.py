@@ -115,13 +115,13 @@ public import RindIsa.X86_64
 
 namespace Rind.X86_64.{module}
 """, file=output)
-        for name, block in [
+        for name, body in [
             ("head", instructions[:start]),
             ("fold", instructions[start:end]),
             ("lowered", [j for i in instructions[start:end] for j in expand(*i, block.scratch)]),
             ("tail", instructions[end:]),
         ]:
-            insns = ",\n   ".join(lean(*i) for i in block)
+            insns = ",\n   ".join(lean(*i) for i in body)
             print(f"def {name} : List Instr :=\n  [{insns}]\n", file=output)
         print(f"""def original : VG.Prog isa := .block (head ++ fold ++ tail)
 def rewritten : VG.Prog isa := .block (head ++ lowered ++ tail)

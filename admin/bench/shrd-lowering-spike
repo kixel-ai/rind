@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Compare shift-by-9 lowerings on Linux x86-64 (requires cc and taskset)."""
+
+import argparse
+from pathlib import Path
+import random
+import statistics
+import subprocess
+import tempfile
+
+
+FORMS = {
+    "SHRD": "shrd {d}, r10, 9",
+    "MOV/SHL/SHR/OR": "mov r11, r10; shl r11, 55; shr {d}, 9; or {d}, r11",
+    "XOR/AND/XOR/ROL": "xor {d}, r10; and {d}, -512; xor {d}, r10; rol {d}, 55",
+}
+WINDOWS = 64
+ITERATIONS = 400_000
+TIMER = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <x86intrin.h>
+
+int main(int argc, char **argv) {
+    void (*const run[])(int) = { BENCHES };
+    void (*bench)(int) = run[atoi(argv[1])];
+    unsigned aux;
+    bench(2000);
+    _mm_lfence();
+    unsigned long long start = __rdtsc();
+    bench(ITERATIONS);
+    unsigned long long end = __rdtscp(&aux);
+    printf("%.6f\n", (double)(end - start) / (ITERATIONS * WINDOWS));
+}
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cpus", metavar="CPU", nargs="+", type=int,
+                        help="logical CPUs to pin to, e.g. 2 12 on desktop")
+    args = parser.parse_args()
+    asm = [".intel_syntax noprefix", ".text"]
+    probes = []
+    for probe, regs in (("chain", ["rax"]), ("four destinations", ["rax", "rdx", "rsi", "r8"])):
+        for name, form in FORMS.items():
+            bench = f"bench{len(probes)}"
+            probes.append((bench, probe, name))
+            asm.extend([f".global {bench}", f"{bench}:", "mov r10, 12345"])
+            asm.extend(f"mov {reg}, 12345" for reg in regs)
+            asm.extend([".p2align 6", "1:"])
+            asm.extend(form.format(d=reg) for _ in range(WINDOWS // len(regs)) for reg in regs)
+            asm.extend(["dec edi", "jnz 1b", "ret"])
+    asm.append('.section .note.GNU-stack,"",@progbits')
+    decls = [f"extern void {bench}(int);" for bench, _, _ in probes]
+    names = ", ".join(bench for bench, _, _ in probes)
+    rng = random.Random(521)
+
+    with tempfile.TemporaryDirectory(prefix="shrd-lowering-") as tmp:
+        root = Path(tmp)
+        assembly, timer, binary = (root / name for name in ("bench.S", "timer.c", "bench"))
+        assembly.write_text("\n".join(asm) + "\n")
+        timer.write_text("\n".join(decls) + TIMER.replace("BENCHES", names))
+        subprocess.run(["cc", "-O2", f"-DITERATIONS={ITERATIONS}", f"-DWINDOWS={WINDOWS}",
+                        timer, assembly, "-o", binary], check=True)
+        print("TSC ticks/window, median [min, max]")
+        for cpu in args.cpus:
+            times = [[] for _ in probes]
+            for _ in range(9):
+                for i in rng.sample(range(len(probes)), len(probes)):
+                    tick = subprocess.check_output(["taskset", "-c", str(cpu), binary, str(i)])
+                    times[i].append(float(tick))
+            for (_, probe, name), row in zip(probes, times):
+                print(f"CPU {cpu}  {probe:17}  {name:15}  "
+                      f"{statistics.median(row):.3f} [{min(row):.3f}, {max(row):.3f}]")
+
+    mask = (1 << 64) - 1
+    for count in range(1, 64):
+        for _ in range(1000):
+            dst, src = rng.getrandbits(64), rng.getrandbits(64)
+            mixed = ((dst ^ src) & (-1 << count)) ^ src
+            rotated = (mixed >> count) | ((mixed << (64 - count)) & mask)
+            expected = (dst >> count) | ((src << (64 - count)) & mask)
+            assert rotated == expected
+
+
+if __name__ == "__main__":
+    main()

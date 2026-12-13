@@ -39,15 +39,14 @@ def spec : Rewrite.Spec Args where
   sp := Args.sp
   ret := Args.ret
   frameBytes := 112
-  reads a := [⟨a.x, 72⟩, ⟨a.y, 72⟩]
-  writes a := [⟨a.z, 72⟩]
+  readCount := 2
+  writeCount := 1
+  reads a := #v[⟨a.x, 72⟩, ⟨a.y, 72⟩]
+  writes a := #v[⟨a.z, 72⟩]
   registers a reg := reg .rdi = a.z ∧ reg .rsi = a.x ∧ reg .rdx = a.y
   result _ inputs outputs :=
-    match inputs, outputs with
-    | [x, y], [z] =>
-      let p := 2^521 - 1
-      x < p → y < p → z = x * y % p
-    | _, _ => False
+    let p := 2^521 - 1
+    inputs[0] < p → inputs[1] < p → outputs[0] = inputs[0] * inputs[1] % p
   safe := true
 
 abbrev Contract := Rewrite.Contract spec

@@ -22,10 +22,12 @@ structure Spec (Args : Type) where
   sp : Args → Addr
   ret : Args → Addr
   frameBytes : Addr
-  reads : Args → List Region
-  writes : Args → List Region
+  readCount : Nat
+  writeCount : Nat
+  reads : Args → Vector Region readCount
+  writes : Args → Vector Region writeCount
   registers : Args → (Reg → Addr) → Prop
-  result : Args → List Nat → List Nat → Prop
+  result : Args → Vector Nat readCount → Vector Nat writeCount → Prop
   safe : Bool
 
 variable {Args : Type} (spec : Spec Args)
@@ -47,9 +49,9 @@ def overlay (a : Args) (m : VG.Mem) : VG.Mem := fun b =>
 
 /-- Inputs may alias. The frame is disjoint from every read region. -/
 structure Call (a : Args) (reg : Reg → Addr) : Prop where
-  output : ∀ r ∈ spec.writes a, Region.Disjoint r
+  output : ∀ r ∈ (spec.writes a).toList, Region.Disjoint r
     ⟨spec.sp a - spec.frameBytes, spec.frameBytes.toNat + 8⟩
-  input : ∀ r ∈ spec.reads a, (frame spec a).Disjoint r
+  input : ∀ r ∈ (spec.reads a).toList, (frame spec a).Disjoint r
   rsp : reg .rsp = spec.sp a
   args : spec.registers a reg
 
@@ -57,26 +59,26 @@ structure Call (a : Args) (reg : Reg → Addr) : Prop where
 structure Entry (a : Args) (h : HolState) : Prop extends Call spec a h.reg where
   loaded : ∃ bytes, Rind.X86_64.function spec.original Rind.X86_64.plainRet = some (bytes, []) ∧
     (∀ i b, bytes[i]? = some b → h.mem (spec.pc a + BitVec.ofNat 64 i) = BitVec.ofNat 8 b) ∧
-    (∀ r ∈ spec.writes a, Region.Disjoint r ⟨spec.pc a, bytes.length⟩) ∧
+    (∀ r ∈ (spec.writes a).toList, Region.Disjoint r ⟨spec.pc a, bytes.length⟩) ∧
     (frame spec a).Disjoint ⟨spec.pc a, bytes.length⟩
   rip : h.rip = spec.pc a
   ret : h.mem.readW (spec.sp a) 64 = spec.ret a
 
 def saved (r : Reg) : Prop := r ∈ [Reg.rbx, .rbp, .r12, .r13, .r14, .r15]
 
-def values (rs : List Region) (m : VG.Mem) : List Nat :=
+def values {n : Nat} (rs : Vector Region n) (m : VG.Mem) : Vector Nat n :=
   rs.map fun r => (m.read r.1 r.2).toNat
 
-private theorem values_congr {rs : List Region} {m m' : VG.Mem}
-    (h : ∀ r ∈ rs, ∀ b, r.Contains b 1 → m b = m' b) :
+private theorem values_congr {n : Nat} {rs : Vector Region n} {m m' : VG.Mem}
+    (h : ∀ r ∈ rs.toList, ∀ b, r.Contains b 1 → m b = m' b) :
     values rs m = values rs m' := by
-  unfold values
+  simp only [← Vector.toList_inj, values, Vector.toList_map]
   apply List.map_congr_left
   intro r hr
   rw [read_region _ _ _ _ (h r hr)]
 
 def unchanged (a : Args) (m m' : VG.Mem) : Prop :=
-  ∀ b, ¬ (frame spec a).Contains b 1 → ¬ VG.InRegions (spec.writes a) b 1 → m' b = m b
+  ∀ b, ¬ (frame spec a).Contains b 1 → ¬ VG.InRegions (spec.writes a).toList b 1 → m' b = m b
 
 /-- A SAFE import supplies one public trace function. A correctness-only
 import supplies no trace restriction. -/
@@ -95,14 +97,14 @@ structure HolMachine where
 /-- Start with an empty stack claim and reserve the original image away
 from the accessible data, the frame and the return slot. -/
 structure Pre (a : Args) (s : State) : Prop extends Call spec a s.vg.gpr where
-  codeRd : ∀ r ∈ spec.reads a, Region.Disjoint r (code spec a)
-  codeWr : ∀ r ∈ spec.writes a, Region.Disjoint r (code spec a)
+  codeRd : ∀ r ∈ (spec.reads a).toList, Region.Disjoint r (code spec a)
+  codeWr : ∀ r ∈ (spec.writes a).toList, Region.Disjoint r (code spec a)
   codeFrame : (frame spec a).Disjoint (code spec a)
   codeRet : Region.Disjoint ⟨spec.sp a, 8⟩ (code spec a)
   ret : s.vg.mem.readW (spec.sp a) 64 = spec.ret a
   stack : s.lo.toNat + spec.frameBytes.toNat ≤ (spec.sp a).toNat
-  rd : s.vg.rd = spec.reads a
-  wr : s.vg.wr = ⟨spec.sp a, 0⟩ :: spec.writes a
+  rd : s.vg.rd = (spec.reads a).toList
+  wr : s.vg.wr = ⟨spec.sp a, 0⟩ :: (spec.writes a).toList
 
 /-- Project a HOL run through RET to the inline block. The released frame
 is unknown in RindIsa. -/

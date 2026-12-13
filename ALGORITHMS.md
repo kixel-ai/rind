@@ -340,7 +340,8 @@ register-only shifts and ORs. `admin/prove lean` matches both encodings to
 [the programs](proofs/verified-garbage/RindIsa/X86_64/MulP521.lean) and
 [checks](proofs/Rind/X86_64/MulP521.lean) that the replacement preserves
 the entire final state and address trace. The [axiom ledger](proofs/README.md#tcb--axiom-ledger)
-records the correspondence assumed between the two x86 models.
+records the correspondence assumed between the two x86 models in
+[`Rewrite.lean`](proofs/Rind/X86_64/Rewrite.lean).
 
 On x86_64 rind also proves the branch and address traces of the AVX2
 ML-KEM transforms, base products, multiplication cache, Montgomery conversion,
