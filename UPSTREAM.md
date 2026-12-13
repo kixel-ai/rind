@@ -335,7 +335,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Breaks:** Aeneas's model of `<[T]>::get_mut` on a `RangeFrom` (`core.slice.index.SliceIndexRangeFromUsizeSlice.get_mut` in its `Std/Slice.lean`) writes the subslice back as the new subslice followed by the old one, `s'.val ++ s.val.drop start`, where Rust leaves `s[..start] ++ s'`; its `index_mut` on a `RangeFrom` writes back with `setSlice!`, as Rust does. A proof of code that writes through `get_mut(start..)` would be about other bytes than the code writes.
 - **Reproduce:** read the definition, or write `high::pkcs1::encode_oaep`'s message range back as `out.get_mut(m_start..)` and try to prove `encode_oaep_spec`: the written-back buffer is not the one the RFC encodes.
 - **Workaround:** `encode_oaep` and `decode_oaep` take each range with both ends, as `get_mut(start..end)`, whose model writes back with `setSlice!`.
-- **Reported:** no; found in this change, and posting to AeneasVerif needs the maintainer's approval first (AGENTS.md).
+- **Reported:** [AeneasVerif/aeneas#1534](https://github.com/AeneasVerif/aeneas/issues/1534).
 - **Goes when:** Aeneas writes the `RangeFrom` back with `setSlice!`.
 
 ### Aeneas types a comparison by its use
