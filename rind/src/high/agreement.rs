@@ -1013,17 +1013,25 @@ mod tests {
 
     #[test]
     fn montgomery_pkcs8() {
-        for (algorithm, oid, len) in [
-            (&X25519, &asn1::oid::id_X25519, 32),
-            (&X448, &asn1::oid::id_X448, 56),
-        ] {
+        for (algorithm, oid, len) in [(&X25519, 110, 32), (&X448, 111, 56)] {
             let key = PrivateKey::generate(algorithm).unwrap();
             let scalar = low::ct::public_bytes(key.to_scalar().as_ref());
-            let private = [&[4, len][..], &scalar].concat();
+            // RFC 8410 OneAsymmetricKey, with the public BIT STRING
+            // implicitly tagged [1]. X448 needs a long-form outer length.
             let v2 = |public: &PublicKey| {
-                let encoded =
-                    pkcs8::Key::construct(&private, Some(public.as_ref()), oid.clone(), None);
-                encoded.encode(&mut [0; 160]).unwrap().to_vec()
+                let header: &[u8] = if len == 32 {
+                    &[0x30, 0x51]
+                } else {
+                    &[0x30, 0x81, 0x81]
+                };
+                [
+                    header,
+                    &[2, 1, 1, 0x30, 5, 6, 3, 0x2b, 0x65, oid, 4, len + 2, 4, len],
+                    &scalar,
+                    &[0x81, len + 1, 0],
+                    public.as_ref(),
+                ]
+                .concat()
             };
             let loaded = PrivateKey::from_pkcs8(algorithm, &v2(key.public_key())).unwrap();
             assert_eq!(loaded.public_key().as_ref(), key.public_key().as_ref());

@@ -185,6 +185,8 @@ pub(super) fn square(Loose(a): Loose) -> Field {
     let mid = c[4].wrapping_add((accum0 as u64).wrapping_add(accum1 as u64));
     c[4] = mid & MASK;
     c[5] = c[5].wrapping_add(mid >> 56);
-    c[0] = c[0].wrapping_add(accum1 as u64);
+    let low = c[0].wrapping_add(accum1 as u64);
+    c[0] = low & MASK;
+    c[1] = c[1].wrapping_add(low >> 56);
     Field(c)
 }

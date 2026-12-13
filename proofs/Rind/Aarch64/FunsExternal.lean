@@ -594,6 +594,7 @@ def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
   | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
   | .UnsupportedCurve => .UnsupportedCurve
   | .X25519CannotSign => .X25519CannotSign
+  | .X448CannotSign => .X448CannotSign
 
 /-- An `Error` of `Rind.Der`'s, as this translation's. -/
 def errOfDer : rind.der.error.Error → error.Error

@@ -33,6 +33,9 @@ fn products_match_fiat() {
         Loose([0; LIMBS]),
         Loose([radix - 1; LIMBS]),
         Loose([3 * radix; LIMBS]),
+        // The first ladder step's u + 1 for a peer whose square
+        // carries across the low limb after folding the high half.
+        Loose([1, 0, 0, radix - 1, 0, 1, 0, radix - 1]),
         Loose(core::array::from_fn(
             |i| if i % 3 == 0 { 3 * radix } else { 1 },
         )),
