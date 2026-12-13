@@ -123,8 +123,7 @@ LEXEME = re.compile(r'--|/-|"')
 
 
 def code(text):
-    """`text` without its comments, but for doc comments, which hold a pin's
-    expected message, and string literals, which may hold `--`."""
+    """Mask strings and remove comments except the docs holding pin messages."""
     out, i = [], 0
     while m := LEXEME.search(text, i):
         out.append(text[i : m.start()])
@@ -135,7 +134,7 @@ def code(text):
             end = m.end()
             while end < len(text) and text[end] != '"':
                 end += 2 if text[end] == "\\" else 1
-            out.append(text[m.start() : end + 1])
+            out.append('""')
             i = end + 1
         else:
             depth, end = 1, m.end()
@@ -233,7 +232,7 @@ def require_cap():
 # Runs its arguments in a process group of their own, sampling the group's
 # resident set every 0.2 s and killing the whole group once it passes
 # `EXTERNAL_KERNELS_CAP_KIB`. Then it writes the peak resident set in KiB and
-# whether it killed the group to the file descriptor `EXTERNAL_KERNELS_RSS_FD`
+# whether the group exceeded the cap to the file descriptor `EXTERNAL_KERNELS_RSS_FD`
 # and exits as they did. A process carries the resident set it forked from
 # into its own peak, so the step is forked from this small interpreter, not
 # from the script, whose audit holds hundreds of megabytes. macOS reports
@@ -280,7 +279,8 @@ finally:
         os.killpg(pid, signal.SIGKILL)
         os.waitpid(pid, 0)
 peak = usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
-os.write(int(os.environ["EXTERNAL_KERNELS_RSS_FD"]), f"{peak} {int(capped)}".encode())
+# A short-lived step can exit between samples.
+os.write(int(os.environ["EXTERNAL_KERNELS_RSS_FD"]), f"{peak} {int(capped or peak > cap)}".encode())
 if os.WIFSIGNALED(status):
     sig = os.WTERMSIG(status)
     if sig not in (signal.SIGKILL, signal.SIGSTOP):

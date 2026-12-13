@@ -27,6 +27,12 @@ UNIX = hasattr(os, "fork")
 @unittest.skipUnless(UNIX, "the external kernels run only on Linux and macOS")
 @mock.patch.dict(os.environ, {"RIND_PROVE_EXTERNAL_KERNELS_MEMORY": "64M"})
 class CapTests(unittest.TestCase):
+    def test_peak_between_samples(self):
+        # Simulate a process that is gone before ps sees it.
+        with mock.patch.object(EK, "PEAK", EK.PEAK.replace(repr(EK.PS), repr([sys.executable, "-c", "pass"]))):
+            with self.assertRaisesRegex(EK.ResourceLimit, "the 64M memory cap"):
+                EK.run("peak", [sys.executable, "-c", "b = b'x' * (96 << 20)"])
+
     def test_kills_a_step_past_the_cap(self):
         with self.assertRaisesRegex(EK.ResourceLimit, "the 64M memory cap"):
             EK.run("hog", [sys.executable, "-c", HOG])
@@ -167,7 +173,7 @@ class PinTests(unittest.TestCase):
             "-- /-- info: 'Foo.t' depends on axioms: [lineDoc] -/ #guard_msgs in #print axioms t\n"
             "/- /-- info: 'Foo.t' depends on axioms: [blockDoc] -/\n#guard_msgs in\n#print axioms t -/\n"
             "/-- info: 'Foo.t' depends on axioms: [unguarded] -/\ntheorem t : True := trivial\n"
-            "def s := \"-- not a comment\"\n"
+            "def s := \"-- /-- info: 't' depends on axioms: [literal] -/ #guard_msgs in #print axioms t\"\n"
             "/-- info: 'Foo.t' depends on axioms: [checked] -/\n#guard_msgs in\n#print axioms t\n"
             "#bv_axioms t bvChecked\n"
             "-- #bv_axioms t bvCommented\n"
