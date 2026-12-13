@@ -46,13 +46,11 @@ Things to keep in mind:
 
 Decision rule, by which the work is taken or refused: take the whole of it if step 1's table shows a paired rind-over-competitor ratio (aws-lc-rs, or RustCrypto's `argon2` for Argon2id) that moves by more than the 1.02 control rule at a load the benchmark hosts actually run under (the 0.87 to 1.22 drift above), on at least two host classes, or if the fixed rule falsely rejects loaded runs whose paired ratio agrees with the quiet result often enough that the waiting it causes (step 5) costs more than the adaptive rule would. Refuse the rest, record the table in BENCHMARKS.md's method section, and delete this quest if the ratio holds within 1.02 at `shared` load and the waiting the fixed rule's false rejections cause (step 5) costs no more than the adaptive rule would: the fixed rule then already works, and the only cost is the wait, which is `quest gate`'s to bound, not the report's. Energy (step 4) is taken only for hosts that read it without root or with an option the host's owner chose (see Waiting), and never blocks the rest.
 
+Decided 2026-12-13 (maintainer, /quest-run): ✅ keep `shared` timings diagnostic and the report quiet-only until validated, with energy only for rows that have a named sensor, a known scope and resolution, and validated joules per operation (rejected: publishing labeled `shared` rows; making no report change while `quest gate` gains a loaded mode).
+
 ## Waiting
 
 - steelhead99x: choose which hosts to measure first and which can read energy without root. Check with `ls /sys/class/powercap`, `powermetrics --samplers cpu_power` (needs sudo) and `vcgencmd pmic_read_adc`. For each host that cannot read energy: (A) leave energy out of that host's rows; (B) a one-time udev rule or sysctl relaxation on the host; (C) an external wall meter. Recommendation: A, since steps 1 to 3 need no energy and a missing column is recorded as such, with B only on the hosts where the measurement is most wanted.
-- Maintainer: once step 6 has a recommendation from the measurements, whether the report may carry a row measured under `shared` load, and whether it gains an energy column.
-  - Publish `shared` rows with their label (Recommended) - a `shared` row is published with its label and the host's recorded state, and energy is added only where measured; the contributor's lean, to be confirmed against the data
-  - Publish only `quiet` rows - loaded runs stay diagnostic
-  - No change to the report - `quest gate` alone gains a bounded loaded mode
 
 ## Related
 

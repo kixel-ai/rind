@@ -8,11 +8,7 @@
 
 - Confirm first with `CHECK_MODULES=rs just check` on a private ML-KEM edit, with and without `--merge-base` in `rs_select`, that the same crates are tested.
 
-## Waiting
-
-- Maintainer: Delete the adapter skip, or make a run use it? It derives each crate's families on every `just check` of a `rind/` diff and keeps a map and self-tests current, for a list no run reads.
-  - Delete it (Recommended) - removes `[modules]`, `broad`, `SELECTIONS`, the `adapters` and `selections` commands, and `--merge-base`, with no change to what any run tests
-  - Feed it to `quest test` - narrows the merge queue's dependents again, once [kixel-ai/quest#1787](https://github.com/kixel-ai/quest/issues/1787) lets `quest test` take a per-crate selection
+Decided 2026-12-13 (maintainer, /quest-run): ✅ delete the adapter skip, removing `[modules]`, `broad`, `SELECTIONS`, the `adapters` and `selections` commands, and `--merge-base` (rejected: feeding it to `quest test` once [kixel-ai/quest#1787](https://github.com/kixel-ai/quest/issues/1787) lands).
 
 ## Related
 
