@@ -95,8 +95,8 @@ instructions, pyca/verified-garbage's Lean proof of its block function,
 which `Rind.Aarch64.VgSha512` restates; the generated axiom in `Rind.Aarch64.Generated.Sha256Hw`
 for SHA-256 with the crypto extension, which `admin/prove lean` derives from
 `sha256_block_data_order_hw_correct`, for the theorems over every HMAC
-algorithm; rind's HOL Light proofs of its
-constant-time compares in `Rind.Aarch64.CtEqualBindings` for HMAC's and PBKDF2's
+algorithm; the generated contracts of the Lean comparison proofs
+in `Rind.Aarch64.CompareAsm`, used by `Rind.Aarch64.CtEqualBindings` for HMAC's and PBKDF2's
 `verify`, key wrap's `unwrap` and `unwrap_padded`, AES-GCM's open, ML-KEM-768's
 decapsulation and decapsulation key parsing, and ML-DSA's verification; for P-256's public
 key, ECDH, and ECDSA verification, pyca/verified-garbage's Lean proofs of its
@@ -136,7 +136,7 @@ ML-KEM's decompression, message coding, CBD sampling, and 12-bit unpacking
 rest on no axiom; its noise sampling, `sample_poly_cbd`, rests on SHAKE256's.
 ChaCha20-Poly1305's one pass on pyca/verified-garbage's SVE2 and NEON
 routines rests on the axioms restating its theorems for them in
-`Rind.Aarch64.VgChaCha20Poly1305`, and its open on rind's HOL Light proofs
+`Rind.Aarch64.VgChaCha20Poly1305`, and its open on rind's Lean proofs
 of its constant-time compares where aws-lc's runs; at the lengths rind's
 copy of aws-lc's routines runs, it rests on the restatement in
 `Rind.Aarch64.ChaCha20Poly1305` of rind's Lean proofs of that copy, a
