@@ -1163,8 +1163,8 @@ fn byte_floor_takes_a_modulus_a_bit_short() {
 }
 
 /// A message given in pieces takes a context of at most 255 bytes, as one
-/// given whole does; a verifier's clone goes on from the same pieces; and
-/// neither shows more than its algorithm.
+/// given whole does; a signer's or verifier's clone goes on from the same
+/// pieces; and neither shows more than its algorithm.
 #[test]
 #[cfg(feature = "ml-dsa")]
 fn ml_dsa_streams() {
@@ -1177,6 +1177,13 @@ fn ml_dsa_streams() {
 fn ml_dsa_streams_as<P: ParameterSet>(name: &str) {
     let pair = ml_dsa::KeyPair::<P>::generate().unwrap();
     let public = pair.public_key();
+    assert_eq!(
+        format!("{public:?}"),
+        format!(
+            "PublicKey {{ algorithm: {name}, bytes: {:?} }}",
+            public.as_ref()
+        )
+    );
     let context = [7; 256];
     assert_eq!(rejected(pair.signer(&context)), Error::WrongLength);
     assert_eq!(rejected(public.verifier(&context)), Error::WrongLength);
@@ -1187,8 +1194,13 @@ fn ml_dsa_streams_as<P: ParameterSet>(name: &str) {
         format!("Signer {{ algorithm: {name}, .. }}")
     );
     signer.update(b"mess");
+    let mut other = signer.clone();
     signer.update(b"age");
+    other.update(b"ing");
     let signature = signer.sign().unwrap();
+    public
+        .verify(&context[1..], b"messing", other.sign().unwrap().as_ref())
+        .unwrap();
 
     let mut verifier = public.verifier(&context[1..]).unwrap();
     assert_eq!(
