@@ -5090,8 +5090,8 @@ Beyond Lean's kernel:
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
   its ABI register and wrapper argument to the Lean generator. Only
   `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the other RSA routines,
-  AArch64 comparisons and SHA-256, `admin/apple-bytes` checks the Apple assembly against
-  the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
+  x86_64 NIST mixed additions, AArch64 comparisons and SHA-256,
+  `admin/apple-bytes` checks the Apple assembly against the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
   on the shared Linux assembly and AAPCS64 convention. The proof run
   compares both generated directories against the committed files owned by
   the Lean assembly generator, including when Lake reused the proof.
