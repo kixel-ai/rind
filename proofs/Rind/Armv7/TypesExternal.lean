@@ -34,17 +34,11 @@ opaque low.arm.aesv8_armx.AesHwKey : Type
 /-- The crypto extension's AES decryption key. -/
 opaque low.arm.aesv8_armx.AesHwDecKey : Type
 
-/-- The crypto extension's GHASH table. -/
-opaque low.arm.ghashv8_armx.GhashTable : Type
-
 /-- NEON's AES key. -/
 opaque low.arm.vpaes_armv7.NeonKey : Type
 
 /-- NEON's AES decryption key. -/
 opaque low.arm.vpaes_armv7.NeonDecKey : Type
-
-/-- NEON's GHASH table. -/
-opaque low.arm.ghash_armv4.NeonTable : Type
 
 /-! The NIST curves' keys, whose fiat-crypto arithmetic no armv7 proof covers. -/
 

@@ -21,18 +21,14 @@ public import Rind.Armv7.Poly1305Mac
 open rind.armv7
 
 /-!
-The axioms each theorem rests on, beyond Lean's own. X25519's and
-Ed25519's rest on `Rind.Armv7.Dalek`'s restatements of Beneficial AI
-Foundation's theorems about the curve25519-dalek functions they call,
-X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
-proof of BoringSSL's NEON ladder too, and Ed25519's on
-`Rind.Armv7.Sha512Entry`'s of aws-lc's integer and NEON SHA-512 routines. The SHA-1
-dispatch rests on `Rind.Armv7.Sha1Entry`'s restatements of
-`SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`, and the
-SHA-256 dispatch on `Rind.Armv7.Sha256Entry`'s of
-`SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`.
-The public digest proofs use the same restatements, and HMAC's over SHA-1
-and SHA-256 use both hashes', its `verify` the constant-time compares' too.
+The axioms each theorem rests on, beyond Lean's own. X25519 and Ed25519
+use `Rind.Armv7.Dalek`'s axioms for Beneficial AI Foundation's proofs of
+the curve25519-dalek functions they call. X25519 agreement also uses the
+generated axiom for BoringSSL's NEON ladder, and Ed25519 uses the two for
+aws-lc's integer and NEON SHA-512 routines. SHA-1 and SHA-256 dispatch and
+the public digest proofs use the corresponding generated SHA axioms.
+HMAC uses both hashes' axioms and verification also uses the generated
+constant-time compare axioms.
 The AES and GHASH
 axioms are below.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
@@ -52,24 +48,24 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.chacha.ctr32_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha.neon_spec,
- chacha.nohw_spec] -/
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms chacha.ctr32_spec
 
 /-- info: 'rind.armv7.chacha.cipher_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha.neon_spec,
- chacha.nohw_spec] -/
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms chacha.cipher_spec
 
 /-- info: 'rind.armv7.chacha.cipher_otk_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha.neon_spec,
- chacha.nohw_spec] -/
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms chacha.cipher_otk_spec
 
@@ -84,156 +80,156 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.sha1_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha1_compress_blocks_spec
 
 /-- info: 'rind.armv7.sha1_hashSpec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha1_hashSpec
 
 /-- info: 'rind.armv7.sha1_context' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha1_context
 
 /-- info: 'rind.armv7.sha256_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha256_compress_blocks_spec
 
 /-- info: 'rind.armv7.sha256_hashSpec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha256_hashSpec
 
 /-- info: 'rind.armv7.sha256_context' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha256_context
 
 /-- info: 'rind.armv7.hmac_sha1_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms hmac_sha1_sign
 
 /-- info: 'rind.armv7.hmac_sha256_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms hmac_sha256_sign
 
 /-- info: 'rind.armv7.key_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms key_new_spec
 
 /-- info: 'rind.armv7.sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sign_spec
 
 /-- info: 'rind.armv7.context_with_key_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_with_key_spec
 
 /-- info: 'rind.armv7.context_update_spec'' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_update_spec'
 
 /-- info: 'rind.armv7.context_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_sign_spec
 
 /-- info: 'rind.armv7.stream_clone_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms stream_clone_spec
 
 /-- info: 'rind.armv7.hmac_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms hmac_sign
 
@@ -242,12 +238,12 @@ A change here is a change to the trust base.
  Quot.sound,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- sha1_block_data_order_hw_spec,
- sha1_block_data_order_neon_spec,
- sha1_block_data_order_nohw_spec,
- sha256_block_data_order_hw_spec,
- sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec] -/
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms verify_spec
 
@@ -281,8 +277,8 @@ A change here is a change to the trust base.
  dalek_compress_spec,
  dalek_from_bytes_mod_order_spec,
  dalek_mul_base_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -292,8 +288,8 @@ A change here is a change to the trust base.
  dalek_compress_spec,
  dalek_from_bytes_mod_order_spec,
  dalek_mul_base_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
@@ -305,8 +301,8 @@ A change here is a change to the trust base.
  dalek_mul_base_spec,
  dalek_scalar_add_spec,
  dalek_scalar_mul_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
@@ -322,8 +318,8 @@ A change here is a change to the trust base.
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -336,8 +332,8 @@ A change here is a change to the trust base.
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -368,44 +364,43 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
   unless other.isEmpty do throwError "{thm} depends on axioms: {other}"
 
 #bv_axioms sha256_context_new
-#bv_axioms sha256_digest sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
-#bv_axioms sha256_context_update sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
-#bv_axioms sha256_context_finish sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
-#bv_axioms sha256_context sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
+#bv_axioms sha256_digest sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated sha256_block_data_order_nohw_spec_generated
+#bv_axioms sha256_context_update sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated sha256_block_data_order_nohw_spec_generated
+#bv_axioms sha256_context_finish sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated sha256_block_data_order_nohw_spec_generated
+#bv_axioms sha256_context sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated sha256_block_data_order_nohw_spec_generated
 
 #bv_axioms encrypt_batch_spec
 #bv_axioms encrypt_block_spec
 #bv_axioms new_schedule_spec
 #bv_axioms schedule_encrypt_block
-#bv_axioms aes_gcm_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
-  ghashv8_table_ghash_spec neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
-  neon_ctr32_vpaes_spec neon_table_new_spec neon_table_ghash_spec
+#bv_axioms aes_gcm_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec gcm_init_v8_spec_generated
+  gcm_ghash_v8_spec_generated neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
+  neon_ctr32_vpaes_spec gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 #bv_axioms aes_gcm_encrypt_spec
 #bv_axioms aes_gcm_decrypt_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 #bv_axioms aes_gcm_encrypt_any_spec
 #bv_axioms aes_gcm_decrypt_any_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
-#bv_axioms aes_gcm_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
-  ghashv8_table_ghash_spec neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
-  neon_ctr32_vpaes_spec neon_table_new_spec neon_table_ghash_spec
+#bv_axioms aes_gcm_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec gcm_init_v8_spec_generated
+  gcm_ghash_v8_spec_generated neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
+  neon_ctr32_vpaes_spec gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 #bv_axioms aes_gcm_seal
 #bv_axioms aes_gcm_seal_append_tag
 #bv_axioms aes_gcm_open_separate_tag ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 #bv_axioms aes_gcm_open ct_compare_16_spec_generated ct_compare_bytes_spec_generated
-#bv_axioms gcm_key_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
-  ghashv8_table_ghash_spec neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
-  neon_ctr32_vpaes_spec neon_table_new_spec neon_table_ghash_spec
+#bv_axioms gcm_key_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec gcm_init_v8_spec_generated
+  gcm_ghash_v8_spec_generated neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
+  neon_ctr32_vpaes_spec gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 #bv_axioms gcm_key_seal
 #bv_axioms gcm_key_seal_append_tag
 #bv_axioms gcm_key_open_separate_tag ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 #bv_axioms gcm_key_open ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-!
-NEON GHASH's theorems also rest on `Rind.Armv7.GhashNeon`'s restatements of
-rind's HOL Light proofs of `gcm_init_neon` and `gcm_ghash_neon`.
+NEON GHASH's theorems use the generated contracts for `gcm_init_neon` and `gcm_ghash_neon`.
 -/
 
-#bv_axioms neon_ghashFor neon_table_ghash_spec
-#bv_axioms neon_new_ghashFor neon_table_new_spec neon_table_ghash_spec
+#bv_axioms neon_ghashFor gcm_ghash_neon_spec_generated
+#bv_axioms neon_new_ghashFor gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 
 /-!
 NEON AES's theorems also rest on `Rind.Armv7.AesNeon`'s restatements of
@@ -424,12 +419,12 @@ proven Vale's with none.
 #bv_axioms bsaes_blocks_spec
 #bv_axioms vpaes_add32_spec
 #bv_axioms neon_ctr32_vale neon_ctr32_bsaes_spec neon_ctr32_vpaes_spec
-#bv_axioms neon_partsFor neon_encrypt_block_spec neon_ctr32_bsaes_spec neon_ctr32_vpaes_spec neon_table_ghash_spec
-#bv_axioms neon_new_spec neon_key_new_spec neon_encrypt_block_spec neon_table_new_spec neon_table_ghash_spec
+#bv_axioms neon_partsFor neon_encrypt_block_spec neon_ctr32_bsaes_spec neon_ctr32_vpaes_spec gcm_ghash_neon_spec_generated
+#bv_axioms neon_new_spec neon_key_new_spec neon_encrypt_block_spec gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 
 /-!
 The crypto extension's AES and GHASH theorems also rest on `Rind.Armv7.AesHw`'s
-and `Rind.Armv7.GhashV8`'s restatements of rind's HOL Light proofs of
+and the generated GHASH contracts for
 `aes_hw_set_encrypt_key`, `aes_hw_encrypt`, `aes_hw_ctr32_encrypt_blocks`,
 `gcm_init_v8`, and `gcm_ghash_v8`; the transliterations of their specs are
 proven Vale's with none.
@@ -445,9 +440,9 @@ proven Vale's with none.
 #bv_axioms aes_hw_encrypt_block_vale aes_hw_encrypt_block_spec
 #bv_axioms aes_hw_ctr32_vale aes_hw_ctr32_spec
 #bv_axioms arm_partsFor
-#bv_axioms hw_ghashFor ghashv8_table_ghash_spec
-#bv_axioms hw_partsFor aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_ghash_spec
-#bv_axioms hw_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec ghashv8_table_new_spec
+#bv_axioms hw_ghashFor gcm_ghash_v8_spec_generated
+#bv_axioms hw_partsFor aes_hw_encrypt_block_spec aes_hw_ctr32_spec gcm_ghash_v8_spec_generated
+#bv_axioms hw_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec gcm_init_v8_spec_generated
 
 /-! The AES block and modes APIs compose the same crypto-extension and NEON
 contracts with the crypto extension's decryption schedule, inverse block
@@ -483,26 +478,26 @@ the constant-time compares'. -/
 #bv_axioms hacl.add_bytes_spec
 #bv_axioms hacl.finish_spec
 #bv_axioms chacha20poly1305.chacha20_poly1305_new
-#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec
-#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec
-#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
-#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-! `cipher::ChaCha20` rests on the two ChaCha20 contracts alone, and
 XChaCha20-Poly1305's theorems on what ChaCha20-Poly1305's do: HChaCha20 is
 HACL*'s Rust, proven with no axiom. -/
-#bv_axioms chacha.apply_keystream_spec chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha.apply_keystream_spec chacha_nohw_spec_generated chacha_neon_spec_generated
 #bv_axioms chacha.hchacha20_spec
 #bv_axioms chacha20poly1305.randomized_nonce_key_new
-#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha_nohw_spec_generated chacha_neon_spec_generated
   poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
-#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha_nohw_spec_generated chacha_neon_spec_generated
   poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
-#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-- info: 'rind.armv7.x25519_agree_panic_free' depends on axioms: [propext,
@@ -522,8 +517,8 @@ HACL*'s Rust, proven with no axiom. -/
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec,
- sha512_block_data_order_nohw_spec] -/
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_verify_panic_free
 
@@ -566,10 +561,10 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.chacha20_poly1305_open_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- chacha.neon_spec,
- chacha.nohw_spec,
  poly1305.addmulmod_spec,
  poly1305.neon2_blocks_spec,
  poly1305.square_spec,
@@ -593,10 +588,10 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- chacha.neon_spec,
- chacha.nohw_spec,
  poly1305.addmulmod_spec,
  poly1305.neon2_blocks_spec,
  poly1305.square_spec,
@@ -620,10 +615,10 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.randomized_nonce_key_open_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- chacha.neon_spec,
- chacha.nohw_spec,
  poly1305.addmulmod_spec,
  poly1305.neon2_blocks_spec,
  poly1305.square_spec,

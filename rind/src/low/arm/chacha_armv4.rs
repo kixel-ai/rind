@@ -70,6 +70,8 @@ pub(super) fn chacha20_ctr32(state: &[u32; 16], buffer: &mut [u8], neon: Option<
     }
 }
 
+/// Encrypts a nonempty buffer with the integer routine.
+///
 /// # Safety
 /// `buffer` must be nonempty.
 #[inline]
@@ -84,8 +86,11 @@ unsafe fn cipher_nohw(state: &[u32; 16], buffer: &mut [u8]) {
     }
 }
 
+/// Encrypts a buffer with the NEON routine.
+///
 /// # Safety
-/// `buffer` must contain at least `NEON_MIN_LEN` bytes.
+/// The CPU token must be valid and `buffer` must contain at least
+/// `NEON_MIN_LEN` bytes.
 #[inline]
 unsafe fn cipher_neon(_: HaveNeon, state: &[u32; 16], buffer: &mut [u8]) {
     let ptr = buffer.as_mut_ptr();

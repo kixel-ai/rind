@@ -16,6 +16,10 @@
 use super::cpu::HaveCryptoExt;
 use crate::low;
 
+#[expect(
+    improper_ctypes,
+    reason = "assembly only accesses the repr(C) table's leading array"
+)]
 unsafe extern "C" {
     #[link_name = aws_lc_symbol!("gcm_init_v8")]
     fn gcm_init_v8(htable: *mut GhashTable, h: *const [u64; 2]);
@@ -37,18 +41,24 @@ core::arch::global_asm!(
 
 /// Powers of a GHASH key: aws-lc's `u128 Htable[16]`.
 #[repr(C, align(16))]
-#[derive(Clone)]
-pub(crate) struct GhashTable([[u64; 2]; 16]);
+pub(crate) struct GhashTable {
+    val: [[u64; 2]; 16],
+    // A zero-sized CPU token leaves the assembly table at offset zero.
+    token: HaveCryptoExt,
+}
 
 impl GhashTable {
     /// Precomputes for the GHASH key `h`, AES's encryption of the zero block.
-    pub(crate) fn new(h: &[u8; 16], _: HaveCryptoExt) -> Self {
+    pub(crate) fn new(h: &[u8; 16], token: HaveCryptoExt) -> Self {
         let h = u128::from_be_bytes(*h);
         let h = [(h >> 64) as u64, h as u64];
-        let mut r = Self([[0; 2]; 16]);
+        let mut r = Self {
+            val: [[0; 2]; 16],
+            token,
+        };
         // SAFETY: `r` is an `Htable` and `h` two words. The token proves the
         // CPU has PMULL.
-        unsafe { asm_call!(unsafe extern "C" gcm_init_v8(&mut r, &h)) };
+        unsafe { init(token, &mut r, &h) };
         r
     }
 
@@ -59,9 +69,44 @@ impl GhashTable {
             return;
         }
         // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple
-        // of 16. Only a `HaveCryptoExt` token builds `self`.
-        unsafe {
-            asm_call!(unsafe extern "C" gcm_ghash_v8(xi, self, input.as_ptr().cast(), size_of_val(input)))
+        // of 16, and the empty-input check ensures there is at least one block.
+        unsafe { ghash_blocks(self.token, xi, self, input) }
+    }
+}
+
+/// Initializes the table from the two GHASH key words.
+///
+/// # Safety
+/// The CPU token must be valid for the current CPU.
+#[inline]
+unsafe fn init(_: HaveCryptoExt, table: &mut GhashTable, key: &[u64; 2]) {
+    // SAFETY: the token enables the instructions and the arrays match the C layout.
+    unsafe { asm_call!(unsafe extern "C" gcm_init_v8(table, key)) }
+}
+
+/// Folds nonempty input into the GHASH state.
+///
+/// # Safety
+/// The CPU token must be valid for the current CPU, and input must contain
+/// at least one block.
+#[inline]
+unsafe fn ghash_blocks(
+    _: HaveCryptoExt,
+    xi: &mut [u8; 16],
+    table: &GhashTable,
+    input: &[[u8; 16]],
+) {
+    // SAFETY: the caller guarantees nonempty input and the token enables the instructions.
+    unsafe {
+        asm_call!(unsafe extern "C" gcm_ghash_v8(xi, table, input.as_ptr().cast(), size_of_val(input)))
+    }
+}
+
+impl Clone for GhashTable {
+    fn clone(&self) -> Self {
+        Self {
+            val: self.val,
+            token: self.token,
         }
     }
 }

@@ -1,5 +1,5 @@
 module
-public import Rind.Armv7.Funs
+public import Rind.Armv7.Generated.HolLight
 public import Rind.VgChaCha20Glue
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -46,33 +46,17 @@ words. The live borrows and the callee's own 176-byte frame are disjoint,
 the writable buffer is disjoint from code, and the AAPCS call provides the
 aligned stack and interworking return address. The HOL theorem and the byte
 check cover the constants as well as the instructions. -/
-axiom nohw_spec (st : State) (buf : Slice U8) (hn : 0 < buf.length) (hl : buf.length < 2^32) :
-    low.arm.chacha_armv4.cipher_nohw st buf ⦃ r =>
-      bvs r.val = s2n.chacha20Encrypt (key st) st.val[12]!.bv (nonce st) (bvs buf.val) ⦄
-
-/-- The integer routine computes the RFC 8439 specification in `Rind.Spec`. -/
-theorem cipher_nohw_spec (st : State) (buf : Slice U8) (hn : 0 < buf.length) (hl : buf.length < 2^32) :
+theorem nohw_spec (st : State) (buf : Slice U8) (hn : 0 < buf.length) (hl : buf.length < 2^32) :
     low.arm.chacha_armv4.cipher_nohw st buf ⦃ r => bvs r.val = encrypt st buf ⦄ := by
-  have hk : (key st).length = 32 := by simp [key, vg.length_wordBytes]
-  have hv : (nonce st).length = 12 := by simp [nonce, vg.length_wordBytes]
-  simpa only [encrypt, s2n.chacha20Encrypt_eq _ _ _ _ hk hv] using nohw_spec st buf hn hl
+  simpa [encrypt, key, nonce, bvs, List.take_of_length_le] using
+    chacha_nohw_spec_generated st buf (by omega) hl
 
-/-- `CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT`, about the in-place call in
-`cipher_neon` from 192 bytes, under the same preconditions as `nohw_spec` with
-the routine's 256-byte frame. The token is the evidence that the CPU runs the
-NEON instructions the HOL Light model executes. -/
-axiom neon_spec (token : low.arm.cpu.HaveNeon) (st : State) (buf : Slice U8) (hn : 192 ≤ buf.length)
-    (hl : buf.length < 2^32) :
-    low.arm.chacha_armv4.cipher_neon token st buf ⦃ r =>
-      bvs r.val = s2n.chacha20Encrypt (key st) st.val[12]!.bv (nonce st) (bvs buf.val) ⦄
-
-/-- The NEON routine computes the RFC 8439 specification in `Rind.Spec`. -/
-theorem cipher_neon_spec (token : low.arm.cpu.HaveNeon) (st : State) (buf : Slice U8) (hn : 192 ≤ buf.length)
-    (hl : buf.length < 2^32) :
+/-- The NEON routine computes the RFC 8439 specification from 192 bytes. -/
+theorem neon_spec (token : low.arm.cpu.HaveNeon) (st : State) (buf : Slice U8)
+    (hn : 192 ≤ buf.length) (hl : buf.length < 2^32) :
     low.arm.chacha_armv4.cipher_neon token st buf ⦃ r => bvs r.val = encrypt st buf ⦄ := by
-  have hk : (key st).length = 32 := by simp [key, vg.length_wordBytes]
-  have hv : (nonce st).length = 12 := by simp [nonce, vg.length_wordBytes]
-  simpa only [encrypt, s2n.chacha20Encrypt_eq _ _ _ _ hk hv] using neon_spec token st buf hn hl
+  simpa [encrypt, key, nonce, bvs, List.take_of_length_le] using
+    chacha_neon_spec_generated token st buf hn hl
 
 /-- Empty input skips both leaves; NEON runs from 192 bytes, and the integer
 routine otherwise. -/
@@ -86,15 +70,15 @@ theorem ctr32_spec (st : State) (buf : Slice U8) (feature : Option low.arm.cpu.H
   · have hn : 0 < buf.length := by scalar_tac
     simp only [hz, ↓reduceIte]
     cases feature with
-    | none => exact cipher_nohw_spec st buf hn hl
+    | none => exact nohw_spec st buf hn hl
     | some t =>
       simp only
       split
       · have hlen : 192 ≤ buf.length := by
           simp only [low.arm.chacha_armv4.NEON_MIN_LEN] at *
           scalar_tac
-        exact cipher_neon_spec t st buf hlen hl
-      · exact cipher_nohw_spec st buf hn hl
+        exact neon_spec t st buf hlen hl
+      · exact nohw_spec st buf hn hl
 
 /-- `cipher` preserves the key, nonce, and feature token and advances the
 counter modulo 2^32 by the number of blocks touched by the call. -/

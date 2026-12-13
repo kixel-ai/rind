@@ -1,9 +1,8 @@
 # ARMv7 theorem bindings and vocabulary used by admin/hol-axioms, which
 # `admin/hol-axioms-armv7` translates. Every theorem is rind's own, in
-# `proofs/hol-light/armv7/`. `binding` names the Rust wrapper shape the
-# translator matches exactly, `routine` the symbol whose bytes the proof
-# asserts, and `stack` the bytes below the incoming stack pointer the routine
-# may use.
+# `proofs/hol-light/armv7/`. `binding` selects the Rust wrapper grammar,
+# `routine` the asserted symbol, `cpu` the token needed for its instructions,
+# and `stack` the bytes below the incoming stack pointer the routine may use.
 
 [[axiom]]
 name = "ct_compare_16_spec_generated"
@@ -34,8 +33,247 @@ binding = "neon_array_out"
 routine = "x25519_NEON"
 stack = 832 # D8-D15, 736 bytes of scratch rounded down to 32, and saved SP
 
+[[axiom]]
+name = "sha1_block_data_order_hw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_hw"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha1_block_data_order_hw"
+cpu = "HaveCryptoExt"
+stack = 64
+
+[[axiom]]
+name = "sha1_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_neon"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha1_block_data_order_neon"
+cpu = "HaveNeon"
+stack = 120
+
+[[axiom]]
+name = "sha1_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_nohw"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha1_block_data_order_nohw"
+stack = 360
+
+[[axiom]]
+name = "sha256_block_data_order_hw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_hw"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha256_block_data_order_hw"
+cpu = "HaveCryptoExt"
+
+[[axiom]]
+name = "sha256_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_neon"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha256_block_data_order_neon"
+cpu = "HaveNeon"
+stack = 136
+
+[[axiom]]
+name = "sha256_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_nohw"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha256_block_data_order_nohw"
+stack = 112
+
+[[axiom]]
+name = "sha512_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::compress_neon"
+file = "armv7/sha512_armv4.ml"
+rind = true
+theorem = "SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha512_block_data_order_neon"
+cpu = "HaveNeon"
+stack = 64
+
+[[axiom]]
+name = "sha512_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::compress_nohw"
+file = "armv7/sha512_armv4.ml"
+rind = true
+theorem = "SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "sha512_block_data_order_nohw"
+stack = 752
+
+[[axiom]]
+name = "chacha_nohw_spec_generated"
+wrapper = "rind::low::arm::chacha_armv4::cipher_nohw"
+file = "armv7/chacha_armv4.ml"
+rind = true
+theorem = "CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "ChaCha20_ctr32_nohw"
+stack = 176
+
+[[axiom]]
+name = "chacha_neon_spec_generated"
+wrapper = "rind::low::arm::chacha_armv4::cipher_neon"
+file = "armv7/chacha_armv4.ml"
+rind = true
+theorem = "CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "ChaCha20_ctr32_neon"
+cpu = "HaveNeon"
+stack = 256
+
+[[axiom]]
+name = "gcm_init_neon_spec_generated"
+wrapper = "rind::low::arm::ghash_armv4::init"
+file = "armv7/gcm_init_neon.ml"
+rind = true
+theorem = "GCM_INIT_NEON_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "gcm_init_neon"
+cpu = "HaveNeon"
+
+[[axiom]]
+name = "gcm_ghash_neon_spec_generated"
+wrapper = "rind::low::arm::ghash_armv4::ghash_blocks"
+file = "armv7/gcm_ghash_neon.ml"
+rind = true
+theorem = "GCM_GHASH_NEON_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "gcm_ghash_neon"
+cpu = "HaveNeon"
+
+[[axiom]]
+name = "gcm_init_v8_spec_generated"
+wrapper = "rind::low::arm::ghashv8_armx::init"
+file = "armv7/gcm_init_v8.ml"
+rind = true
+theorem = "GCM_INIT_V8_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "gcm_init_v8"
+cpu = "HaveCryptoExt"
+
+[[axiom]]
+name = "gcm_ghash_v8_spec_generated"
+wrapper = "rind::low::arm::ghashv8_armx::ghash_blocks"
+file = "armv7/gcm_ghash_v8.ml"
+rind = true
+theorem = "GCM_GHASH_V8_SUBROUTINE_CORRECT"
+binding = "direct"
+routine = "gcm_ghash_v8"
+cpu = "HaveCryptoExt"
+stack = 64
+
 [[vocab]]
 hol = "="
 type = "bool->bool->bool"
 lean = "({0} ↔ {1})"
 why = "equality between propositions is logical equivalence"
+
+[[vocab]]
+hol = "sha1_hash_blocks"
+type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
+lean = """(rind.spec.holSha1.hashBlocks
+        {0}
+        {1} {2})"""
+import = "Rind.HolSha1"
+why = "Rind.HolSha1 transliterates the HOL SHA-1 iteration over big-endian message words"
+
+[[vocab]]
+hol = "sha256_hash_blocks"
+type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
+lean = """(rind.spec.s2n.hashBlocks
+        {0}
+        {1} {2})"""
+import = "Rind.S2nSha256"
+why = "Rind.S2nSha256 transliterates the HOL SHA-256 iteration over big-endian message words"
+
+[[vocab]]
+hol = "sha512_hash_blocks"
+type = "(num->((64)word)list)->((64)word)list->num->((64)word)list"
+lean = """(rind.spec.s2n.sha512.hashBlocks
+        {0}
+        {1} {2})"""
+import = "Rind.S2nSha512"
+why = "Rind.S2nSha512 transliterates the HOL SHA-512 iteration over big-endian message words"
+
+[[vocab]]
+hol = "="
+type = "((8)word)list->((8)word)list->bool"
+lean = "({0} = {1})"
+why = "equality of byte strings"
+
+[[vocab]]
+hol = "chacha20_encrypt"
+type = "((8)word)list->(32)word->((8)word)list->((8)word)list->((8)word)list"
+lean = "(rind.spec.chacha20.encrypt {0} {1} {2} {3})"
+why = "`Rind.Spec` transliterates the same ChaCha20 stream XOR with the counter in word 12"
+
+[[vocab]]
+hol = "="
+type = "(128)word->(128)word->bool"
+lean = "({0} = {1})"
+why = "equality of 128-bit words"
+
+[[vocab]]
+hol = "word_join"
+type = "(64)word->(64)word->(128)word"
+lean = "({0} ++ {1})"
+why = "concatenation with the high half first"
+
+[[vocab]]
+hol = "ghash_twist"
+type = "(128)word->(128)word"
+lean = "(rind.s2n.ghashTwist {0})"
+why = "twisted GHASH key"
+import = "Rind.S2nGcm"
+
+[[vocab]]
+hol = "h_power"
+type = "(128)word->num->(128)word"
+lean = "(rind.s2n.hPower {0} {1})"
+why = "power of the twisted key"
+import = "Rind.S2nGcm"
+
+[[vocab]]
+hol = "byteswap128"
+type = "(128)word->(128)word"
+lean = "(rind.s2n.byteswap128 {0})"
+why = "swaps the two 64-bit halves"
+import = "Rind.S2nGcm"
+
+[[vocab]]
+hol = "karatsuba_mid"
+type = "(128)word->(64)word"
+lean = "(rind.s2n.karatsubaMid {0})"
+why = "XOR of the two halves"
+import = "Rind.S2nGcm"
+
+[[vocab]]
+hol = "word_bytereverse"
+type = "(128)word->(128)word"
+lean = "(rind.vale.reverseBytesQuad32 {0})"
+why = "reverses the sixteen bytes"
+import = "Rind.S2nGcm"
+
+[[vocab]]
+hol = "nist_ghash"
+type = "(128)word->(128)word->((128)word)list->(128)word"
+lean = "(rind.s2n.nistGhash {0} {1} {2})"
+why = "SP 800-38D folding starting at the given accumulator"
+import = "Rind.S2nGcm"

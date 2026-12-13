@@ -10,12 +10,16 @@
 //! rind links computes SP 800-38D's GHASH. `GCM_INIT_NEON_SAFE` and
 //! `GCM_GHASH_NEON_SAFE` prove that their branches and memory accesses are a
 //! function of the addresses and block count, and stay inside the key, table,
-//! state, and input. `proofs/Rind/Armv7/GhashNeon.lean` restates the
-//! functional theorems in Lean, for AES-GCM.
+//! state, and input. `proofs/Rind/Armv7/GhashNeon.lean` verifies the Rust
+//! wrappers for AES-GCM using contracts generated from the functional theorems.
 
 use super::cpu::HaveNeon;
 use crate::low;
 
+#[expect(
+    improper_ctypes,
+    reason = "assembly only accesses the repr(C) table's leading array"
+)]
 unsafe extern "C" {
     #[link_name = aws_lc_symbol!("gcm_init_neon")]
     fn gcm_init_neon(htable: *mut NeonTable, h: *const [u64; 2]);
@@ -36,21 +40,23 @@ core::arch::global_asm!(
 );
 
 /// A GHASH key, twisted as the routines read it: the first entry of aws-lc's
-/// `u128 Htable[16]`, the only one they use, which only a `HaveNeon` token
-/// builds.
+/// `u128 Htable[16]`. The routines only access this entry.
 #[repr(C, align(16))]
-#[derive(Clone)]
-pub(crate) struct NeonTable([u64; 2]);
+pub(crate) struct NeonTable {
+    val: [u64; 2],
+    // A zero-sized CPU token leaves the assembly table at offset zero.
+    token: HaveNeon,
+}
 
 impl NeonTable {
     /// Precomputes for the GHASH key `h`, AES's encryption of the zero block.
-    pub(crate) fn new(h: &[u8; 16], _: HaveNeon) -> Self {
+    pub(crate) fn new(h: &[u8; 16], token: HaveNeon) -> Self {
         let h = u128::from_be_bytes(*h);
         let h = [(h >> 64) as u64, h as u64];
-        let mut r = Self([0; 2]);
+        let mut r = Self { val: [0; 2], token };
         // SAFETY: `r` is one `u128` of `Htable` and `h` two words. The token
         // proves the CPU has NEON.
-        unsafe { asm_call!(unsafe extern "C" gcm_init_neon(&mut r, &h)) };
+        unsafe { init(token, &mut r, &h) };
         r
     }
 
@@ -62,9 +68,39 @@ impl NeonTable {
             return;
         }
         // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple
-        // of 16. Only a `HaveNeon` token builds `self`.
-        unsafe {
-            asm_call!(unsafe extern "C" gcm_ghash_neon(xi, self, input.as_ptr().cast(), size_of_val(input)))
+        // of 16, and the empty-input check ensures there is at least one block.
+        unsafe { ghash_blocks(self.token, xi, self, input) }
+    }
+}
+
+/// Initializes the table from the two GHASH key words.
+///
+/// # Safety
+/// The CPU token must be valid for the current CPU.
+#[inline]
+unsafe fn init(_: HaveNeon, table: &mut NeonTable, key: &[u64; 2]) {
+    // SAFETY: the token enables the instructions and the arrays match the C layout.
+    unsafe { asm_call!(unsafe extern "C" gcm_init_neon(table, key)) }
+}
+
+/// Folds nonempty input into the GHASH state.
+///
+/// # Safety
+/// The CPU token must be valid for the current CPU, and input must contain
+/// at least one block.
+#[inline]
+unsafe fn ghash_blocks(_: HaveNeon, xi: &mut [u8; 16], table: &NeonTable, input: &[[u8; 16]]) {
+    // SAFETY: the caller guarantees nonempty input and the token enables the instructions.
+    unsafe {
+        asm_call!(unsafe extern "C" gcm_ghash_neon(xi, table, input.as_ptr().cast(), size_of_val(input)))
+    }
+}
+
+impl Clone for NeonTable {
+    fn clone(&self) -> Self {
+        Self {
+            val: self.val,
+            token: self.token,
         }
     }
 }

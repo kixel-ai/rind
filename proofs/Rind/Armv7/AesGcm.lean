@@ -102,14 +102,14 @@ theorem lengths_spec (aad msg : Usize) (ha : 8 * aad.val < 2 ^ 64) (hm : 8 * msg
 
 /-! ## GHASH over bytes -/
 
-/-- A `Ghash` instance and table that hash as GHASH does under the key `H`. -/
+/-- A `Ghash` instance and table that hash under `H` for a 32-bit byte length. -/
 def GhashFor (H : P) {T : Type} (G : mid.aes_gcm.Ghash T) (t : T) : Prop :=
-  ∀ xi input, G.ghash t xi input ⦃ r =>
+  ∀ xi input, 16 * input.length < 2 ^ 32 → G.ghash t xi input ⦃ r =>
     toPoly (blockBE r.val) = ghashPoly H (toPoly (blockBE xi.val)) (input.val.map fun b => toPoly (blockBE b.val)) ⦄
 
 theorem nohw_ghashFor (H : P) (hH : Small H) (t : NohwTable) (ht : TableFor H t) :
     GhashFor H NohwTable.Insts.RindMidAes_gcmGhash t :=
-  fun xi input => ghash_spec H hH t ht xi input
+  fun xi input _ => ghash_spec H hH t ht xi input
 
 theorem as_chunks_spec (N : Usize) (hN : N.val ≠ 0) (s : Slice U8) :
     core.slice.Slice.as_chunks N s ⦃ p =>
@@ -122,12 +122,18 @@ theorem as_chunks_spec (N : Usize) (hN : N.val ≠ 0) (s : Slice U8) :
 
 /-- `ghash` folds `data` into `xi`, its last block padded with zeros. -/
 theorem ghash_pad_spec (H : P) {T : Type} (G : mid.aes_gcm.Ghash T) (t : T) (hG : GhashFor H G t)
-    (xi : Std.Array U8 16#usize) (data : Slice U8) :
+    (xi : Std.Array U8 16#usize) (data : Slice U8) (hl : data.length < 2 ^ 32) :
     mid.aes_gcm.ghash G t xi data ⦃ r =>
       toPoly (blockBE r.val) = ghashPoly H (toPoly (blockBE xi.val)) ((padBlocks data.val).map toPoly) ⦄ := by
   unfold mid.aes_gcm.ghash
   step with as_chunks_spec 16#usize (by decide) data as ⟨blocks, tail, hb, ht⟩
-  step with hG xi blocks as ⟨x1, hx1⟩
+  have hblocks : 16 * blocks.length < 2 ^ 32 := by
+    have hlen := congrArg List.length hb
+    simp only [List.length_map, chunksOf_length] at hlen
+    change blocks.length = data.length / 16 at hlen
+    rw [hlen]
+    exact lt_of_le_of_lt (Nat.mul_div_le data.length 16) hl
+  step with hG xi blocks hblocks as ⟨x1, hx1⟩
   have hbm : blocks.val.map (fun b => toPoly (blockBE b.val)) = (chunksOf 16 data.val).map (toPoly ∘ blockBE) := by
     simp only [← hb, List.map_map, Function.comp_def]
   step as ⟨b, hbe⟩
@@ -145,9 +151,9 @@ theorem ghash_pad_spec (H : P) {T : Type} (G : mid.aes_gcm.Ghash T) (t : T) (hG 
       { «end» := tail.len } (by scalar_tac) as ⟨s, back, hs, hsl, hback⟩
     step with core.slice.Slice.copy_from_slice.step_spec _ s tail (by rw [hsl]; simp) as ⟨s1, hs1⟩
     step*
-    apply WP.spec_mono (hG x1 s2)
-    intro r hr
     have hs2 : s2.val = [back tail] := by rw [s2_post, hs1]; simp [Std.Array.to_slice, Std.Array.make]
+    apply WP.spec_mono (hG x1 s2 (by simp [Slice.length, hs2]))
+    intro r hr
     have hlast : (back tail).val = tail.val ++ List.replicate (16 - tail.val.length) 0#u8 := by
       have hrep : (Std.Array.repeat 16#usize 0#u8).val = List.replicate 16 0#u8 := rfl
       simp only [Slice.length] at htl
@@ -188,10 +194,10 @@ theorem load_counter (hLE : Quad32) (l : List U8) (hl : l.length = 12) :
       List.getElem?_append_right (by omega : (l.map (·.bv)).length ≤ k / 8), hl']
     interval_cases k <;> decide
 
-/-- `initial_counter` is `compute_iv_BE`'s counter block for an IV under 2^61
+/-- `initial_counter` is `compute_iv_BE`'s counter block for an IV under 2^32
 bytes, on a table that hashes as GHASH does under the key `hLE`. -/
 theorem initial_counter_spec (hLE : Quad32) {T : Type} (G : mid.aes_gcm.Ghash T) (t : T)
-    (hG : GhashFor (polyLE hLE) G t) (iv : Slice U8) (hiv : iv.length < 2 ^ 61) :
+    (hG : GhashFor (polyLE hLE) G t) (iv : Slice U8) (hiv : iv.length < 2 ^ 32) :
     mid.aes_gcm.initial_counter G t iv ⦃ y0 =>
       blockQ y0 = reverseBytesQuad32 (computeIvBE hLE (iv.val.map (·.bv))) ⦄ := by
   unfold mid.aes_gcm.initial_counter
@@ -211,12 +217,12 @@ theorem initial_counter_spec (hLE : Quad32) {T : Type} (G : mid.aes_gcm.Ghash T)
     simp [h12']
   · simp only [h12, ↓reduceIte]
     have h12' : iv.length ≠ 12 := by intro h; apply h12; scalar_tac
-    step with ghash_pad_spec (polyLE hLE) G t hG _ iv as ⟨y1, hy1⟩
+    step with ghash_pad_spec (polyLE hLE) G t hG _ iv hiv as ⟨y1, hy1⟩
     step with lengths_spec 0#usize iv.len (by simp) (by rw [hl]; omega) as ⟨a, ha⟩
     step*
-    apply WP.spec_mono (hG y1 s)
-    intro y0 hy0
     have hs : s.val = [a] := by rw [s_post]; simp [Std.Array.to_slice, Std.Array.make]
+    apply WP.spec_mono (hG y1 s (by simp [Slice.length, hs]))
+    intro y0 hy0
     have hx := gcmHash_eq hLE [] iv.val (blockBE y0.val) (by
       rw [hy0, hs, List.map_singleton, hy1, blockBE_zero, toPoly_zero, ghashPoly_cons, ghashPoly_nil, ha,
         padBlocks_nil, List.nil_append, hl, List.length_nil, Nat.mul_zero])
@@ -242,7 +248,7 @@ structure PartsFor (alg : Algorithm) (kw : List (BitVec 32)) {S T : Type} (PI : 
 theorem pass_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {S T : Type}
     (PI : mid.aes_gcm.Parts S T) (self : S) (hP : PartsFor alg kw PI self)
     (J : Quad32) (counter : Std.Array U8 16#usize) (hc : blockQ counter = reverseBytesQuad32 J)
-    (xi : Std.Array U8 16#usize) (chunk : Slice U8) :
+    (xi : Std.Array U8 16#usize) (chunk : Slice U8) (hchunk : chunk.length < 2 ^ 32) :
     mid.aes_gcm.Parts.pass.default ENC PI self xi counter chunk ⦃ r =>
       blockQ r.1 = reverseBytesQuad32 (inc32 J ((chunk.length + 15) / 16)) ∧ r.2.2.length = chunk.length ∧
       (∀ j < chunk.length, r.2.2.val[j]!.bv = chunk.val[j]!.bv ^^^ ksByte alg kw J j) ∧
@@ -253,12 +259,12 @@ theorem pass_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {S T : 
   rw [ht, bind_ok]
   cases ENC
   · simp only [Bool.false_eq_true, ite_false]
-    step with ghash_pad_spec _ _ _ hG xi chunk as ⟨x1, hx1⟩
+    step with ghash_pad_spec _ _ _ hG xi chunk hchunk as ⟨x1, hx1⟩
     step with hP.ctr J counter hc chunk as ⟨nx, ch1, hn, hl, hb⟩
     exact ⟨hn, hl, hb, hx1⟩
   · simp only [ite_true, bind_ok]
     step with hP.ctr J counter hc chunk as ⟨nx, ch1, hn, hl, hb⟩
-    step with ghash_pad_spec _ _ _ hG xi ch1 as ⟨x1, hx1⟩
+    step with ghash_pad_spec _ _ _ hG xi ch1 (by omega) as ⟨x1, hx1⟩
     exact ⟨hn, hl, hb, hx1⟩
 
 /-! ## `tagged` -/
@@ -338,7 +344,7 @@ theorem tagged_loop0_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32))
       have hsj : ∀ j < 3072, s.val[j]!.bv = (c0.val[it.start.val]!).val[j]!.bv := by
         intro j hj
         rw [s_post, a_post, ← getElem!_pos ch.val it.start.val (by omega), hd _ hst j hj, ite_eq_right (by omega)]
-      step with pass_spec ENC alg kw PI key hP (inc32 J1 (192 * it.start.val)) ct hc x s
+      step with pass_spec ENC alg kw PI key hP (inc32 J1 (192 * it.start.val)) ct hc x s (by simp [Slice.length, hsl])
         as ⟨n1, x1, s1, hn1, hs1l, hs1, hx1⟩
       have hs1l' : s1.val.length = 3072 := by simp only [Slice.length] at hs1l; omega
       have hfin : (index_mut_back (to_slice_mut_back s1)).val = ch.val.set it.start.val (Std.Array.from_slice a s1) := by
@@ -425,7 +431,7 @@ theorem tagged_loop1_spec (x0 mask : Std.Array U8 16#usize) (iter : core.ops.ran
 theorem tagged_tail_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {S T : Type}
     (PI : mid.aes_gcm.Parts S T) (key : S) (hP : PartsFor alg kw PI key) (J : Quad32)
     (xi counter : Std.Array U8 16#usize) (hc : blockQ counter = reverseBytesQuad32 J) (tail : Slice U8)
-    (b : Bool) (hb : (b = true) = (tail.length = 0)) :
+    (b : Bool) (hb : (b = true) = (tail.length = 0)) (htail : tail.length < 2 ^ 32) :
     (if b = true then ok (xi, tail) else do
       let (_, xi4, tail2) ← PI.pass ENC key xi counter tail
       ok (xi4, tail2)) ⦃ r =>
@@ -439,7 +445,7 @@ theorem tagged_tail_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) 
     refine ⟨by simp, fun j hj => by simp [Slice.length, h0] at hj, ?_⟩
     rw [h0]; cases ENC <;> simp [padBlocks_nil, ghashPoly_nil]
   · rw [hP.pass ENC]
-    step with pass_spec ENC alg kw PI key hP J counter hc xi tail as ⟨n1, x1, t1, hn1, ht1l, ht1, hx1⟩
+    step with pass_spec ENC alg kw PI key hP J counter hc xi tail htail as ⟨n1, x1, t1, hn1, ht1l, ht1, hx1⟩
     exact ⟨ht1l, ht1, hx1⟩
 
 /-- `tagged`, for any `Parts` that hashes, encrypts, and counts as GCM's do:
@@ -447,7 +453,7 @@ GCTR from `inc32 J0`, the block after `compute_iv_BE`'s counter block `J0`, and
 the tag GCTR from `J0` on `gcm_hash` of the AAD and the ciphertext. -/
 theorem tagged_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {S T : Type}
     (PI : mid.aes_gcm.Parts S T) (key : S) (hP : PartsFor alg kw PI key) (iv aad inout : Slice U8)
-    (hiv : iv.length < 2 ^ 61) (haad : 8 * aad.length < 2 ^ 64) (hin : 8 * inout.length < 2 ^ 64) :
+    (hiv : iv.length < 2 ^ 32) (haad : aad.length < 2 ^ 32) (hin : 8 * inout.length < 2 ^ 64) :
     mid.aes_gcm.Parts.tagged.default ENC PI key iv aad inout ⦃ r =>
       r.2.length = inout.length ∧
       r.2.val.map (·.bv) = gctrEncrypt (inc32 (computeIvBE (aesEncrypt alg kw (mkfour 0 0 0 0))
@@ -464,7 +470,7 @@ theorem tagged_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {S T 
   rw [ht, bind_ok]
   step with initial_counter_spec hLE PI.GhashInst t hG iv hiv as ⟨y0, hy0⟩
   rw [hj0] at hy0
-  step with ghash_pad_spec _ _ _ hG (Std.Array.repeat 16#usize 0#u8) aad as ⟨xi1, hxi1⟩
+  step with ghash_pad_spec _ _ _ hG (Std.Array.repeat 16#usize 0#u8) aad haad as ⟨xi1, hxi1⟩
   rw [blockBE_zero, toPoly_zero] at hxi1
   step with add32_spec j0 y0 hy0 1#u32 as ⟨ctr, hctr⟩
   step with rind.modes.as_chunks_mut_spec 3072#usize (by decide) inout as ⟨chunks, tail, back, hcl, hc, ht, hback⟩
@@ -509,10 +515,15 @@ theorem tagged_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {S T 
     hctr0 hd0 hx0
     as ⟨xi2, ctr1, chunks1, hctr1, hl1, hd1, hx2⟩
   step as ⟨b, hb⟩
-  step with tagged_tail_spec ENC alg kw PI key hP _ xi2 ctr1 hctr1 tail b hb as ⟨xi3, tail1, ht1l, ht1, hx3⟩
-  step with lengths_spec aad.len inout.len (by simpa using haad) (by simpa using hin) as ⟨a, ha⟩
+  have tailBound : tail.length < 2 ^ 32 := by
+    rw [show tail.length = tail.val.length from rfl, ht, List.length_drop, ← e0]
+    have hm := Nat.mod_lt inout.length (by decide : 0 < 3072)
+    have he := Nat.mod_add_div inout.length 3072
+    omega
+  step with tagged_tail_spec ENC alg kw PI key hP _ xi2 ctr1 hctr1 tail b hb tailBound as ⟨xi3, tail1, ht1l, ht1, hx3⟩
+  step with lengths_spec aad.len inout.len (by rw [Slice.len_val]; omega) (by simpa using hin) as ⟨a, ha⟩
   simp only [lift, bind_ok]
-  step with hG xi3 as ⟨xi4, hx4⟩
+  step with hG xi3 (Array.make 1#usize [a]).to_slice (by simp [Slice.length]) as ⟨xi4, hx4⟩
   step with hP.encrypt_block y0 as ⟨mask, hmask⟩
   step with tagged_loop1_spec xi4 mask { start := 0#usize, «end» := 16#usize } xi4 (by simp) rfl
     (fun i _ => by simp) as ⟨xi5, hx5⟩
@@ -772,8 +783,8 @@ theorem arm_partsFor (alg : Algorithm) (kw : List (BitVec 32)) {K T : Type} (BK 
 
 /-- A table holding `v8Table` of `h` hashes as GHASH does under `h`. -/
 theorem hw_ghashFor (h : BitVec 128) (t : low.arm.ghashv8_armx.GhashTable) (ht : hwTableValue t = v8Table h) :
-    GhashFor (toPoly h) low.arm.ghashv8_armx.GhashTable.Insts.RindMidAes_gcmGhash t := fun xi input => by
-  apply WP.spec_mono (ghashv8_table_ghash_spec t h ht xi input)
+    GhashFor (toPoly h) low.arm.ghashv8_armx.GhashTable.Insts.RindMidAes_gcmGhash t := fun xi input hl => by
+  apply WP.spec_mono (ghashv8_table_ghash_spec t h ht xi input hl)
   intro r hr
   rw [hr, rind.s2n.toPoly_nistGhash, List.map_map, Function.comp_def]
 
@@ -817,8 +828,8 @@ theorem hw_new_spec (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.leng
 
 /-- A table holding the twist of `h` hashes as GHASH does under `h`. -/
 theorem neon_ghashFor (h : BitVec 128) (t : low.arm.ghash_armv4.NeonTable) (ht : neonTableValue t = rind.s2n.ghashTwist h) :
-    GhashFor (toPoly h) low.arm.ghash_armv4.NeonTable.Insts.RindMidAes_gcmGhash t := fun xi input => by
-  apply WP.spec_mono (neon_table_ghash_spec t h ht xi input)
+    GhashFor (toPoly h) low.arm.ghash_armv4.NeonTable.Insts.RindMidAes_gcmGhash t := fun xi input hl => by
+  apply WP.spec_mono (neon_table_ghash_spec t h ht xi input hl)
   intro r hr
   rw [hr, rind.s2n.toPoly_nistGhash, List.map_map, Function.comp_def]
 
@@ -1077,14 +1088,14 @@ theorem index_tag (tag : Std.Array U8 16#usize) (n : Usize) (hn : n.val ≤ 16) 
 ciphertext. -/
 theorem parts_tagged_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {S T : Type}
     (PI : mid.aes_gcm.Parts S T) (key : S) (hP : PartsFor alg kw PI key) (iv aad inout : Slice U8)
-    (hiv : iv.length < 2 ^ 61) (haad : aad.length < 2 ^ 61) (hin : inout.length ≤ 2 ^ 36 - 32) :
+    (hiv : iv.length < 2 ^ 32) (haad : aad.length < 2 ^ 32) (hin : inout.length ≤ 2 ^ 36 - 32) :
     mid.aes_gcm.Parts.tagged.default ENC PI key iv aad inout
       ⦃ r => r.2.length = inout.length ∧
         r.2.val.map (·.bv) = (gcmDecrypt alg (seqNat32ToSeqNat8LE kw) (iv.val.map (·.bv))
           (inout.val.map (·.bv)) (aad.val.map (·.bv)) []).1 ∧
         r.1.val.map (·.bv) = gcmTag alg (seqNat32ToSeqNat8LE kw) (iv.val.map (·.bv))
           ((if ENC then r.2.val else inout.val).map (·.bv)) (aad.val.map (·.bv)) ⦄ := by
-  apply WP.spec_mono (tagged_spec ENC alg kw PI key hP iv aad inout hiv (by omega) (by omega))
+  apply WP.spec_mono (tagged_spec ENC alg kw PI key hP iv aad inout hiv haad (by omega))
   rintro r ⟨hl, hout, htag⟩
   refine ⟨hl, ?_, ?_⟩
   · rw [hout]; simp only [gcmDecrypt, seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE]
@@ -1100,7 +1111,8 @@ message past 2^36 - 32 bytes, is refused, the buffer and tag left as they
 were; otherwise the ciphertext in place and the tag are AES-GCM's. -/
 theorem aes_gcm_encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
     (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) (hg : GcmReady alg kw g)
-    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize) :
+    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
+    (haad32 : aad.length < 2 ^ 32) :
     mid.aes_gcm.AesGcm.encrypt g nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag
@@ -1121,11 +1133,10 @@ theorem aes_gcm_encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
     · simp only [hrf, ite_true, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.result.Result.Insts.CoreOpsTry.branch, core.convert.FromSame.from, bind_ok, bind_tc_ok]
       exact (WP.spec_ok _).2 (by simp_all)
-    have haad : aad.length < 2 ^ 61 := by omega
     have hin : inout.length ≤ 2 ^ 36 - 32 := by omega
     simp only [hrf, ite_false, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift]
     step with parts_tagged_spec true alg kw _ _ hg nonce.to_slice aad inout
-      (by rw [Array.length_to_slice]; simp) haad hin as ⟨res, hl, hout, htag⟩
+      (by rw [Array.length_to_slice]; simp) haad32 hin as ⟨res, hl, hout, htag⟩
     obtain ⟨tg, out⟩ := res
     simp only [ite_true, Array.val_to_slice] at hl hout htag
     simp only [low.ct.public_slice, Array.to_slice_mut,
@@ -1139,7 +1150,8 @@ leaving the plaintext in place, and otherwise fails, leaving zeros. -/
 theorem aes_gcm_decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
     (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) (hg : GcmReady alg kw g)
-    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize) :
+    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
+    (haad32 : aad.length < 2 ^ 32) :
     mid.aes_gcm.AesGcm.decrypt g nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2 = inout
@@ -1162,11 +1174,10 @@ theorem aes_gcm_decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     · simp only [hrf, ite_true, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.result.Result.Insts.CoreOpsTry.branch, core.convert.FromSame.from, bind_ok, bind_tc_ok]
       exact (WP.spec_ok _).2 (by simp_all)
-    have haad : aad.length < 2 ^ 61 := by omega
     have hin : inout.length ≤ 2 ^ 36 - 32 := by omega
     simp only [hrf, ite_false, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift]
     step with parts_tagged_spec false alg kw _ _ hg nonce.to_slice aad inout
-      (by rw [Array.length_to_slice]; simp) haad hin as ⟨res, hl, hout, htag⟩
+      (by rw [Array.length_to_slice]; simp) haad32 hin as ⟨res, hl, hout, htag⟩
     obtain ⟨want, out⟩ := res
     simp only [Bool.false_eq_true, ite_false, Array.val_to_slice] at hl hout htag
     step*
@@ -1194,7 +1205,8 @@ under the IV, and `tag_out`, of at most 16 bytes, holds the first bytes of
 its tag. -/
 theorem aes_gcm_encrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
     (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) (hg : GcmReady alg kw g)
-    (iv aad inout tag_out : Slice U8) (htl : tag_out.length ≤ 16) :
+    (iv aad inout tag_out : Slice U8) (htl : tag_out.length ≤ 16)
+    (hiv32 : iv.length < 2 ^ 32) (haad32 : aad.length < 2 ^ 32) :
     mid.aes_gcm.AesGcm.encrypt_any g iv aad inout tag_out ⦃ r =>
       if iv.length = 0 ∨ 2 ^ 61 ≤ iv.length ∨ 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag_out
@@ -1226,7 +1238,7 @@ theorem aes_gcm_encrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
         core.convert.FromSame.from, bind_tc_ok]
       exact (WP.spec_ok _).2 (by simp_all)
     simp only [hl, ite_false, bind_ok]
-    step with parts_tagged_spec true alg kw _ _ hg iv aad inout (by omega) (by omega) (by omega) as ⟨res, hlen, hout, htag⟩
+    step with parts_tagged_spec true alg kw _ _ hg iv aad inout hiv32 haad32 (by omega) as ⟨res, hlen, hout, htag⟩
     obtain ⟨tag, out⟩ := res
     simp only [ite_true] at hlen hout htag
     step with index_tag tag tag_out.len (by rw [Slice.len_val]; exact htl) as ⟨s, hs1, hs2⟩
@@ -1245,7 +1257,8 @@ in place, and otherwise fails, leaving zeros. -/
 theorem aes_gcm_decrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
     (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) (hg : GcmReady alg kw g)
-    (iv aad inout tag : Slice U8) (htl : tag.length ≤ 16) :
+    (iv aad inout tag : Slice U8) (htl : tag.length ≤ 16)
+    (hiv32 : iv.length < 2 ^ 32) (haad32 : aad.length < 2 ^ 32) :
     mid.aes_gcm.AesGcm.decrypt_any g iv aad inout tag ⦃ r =>
       if iv.length = 0 ∨ 2 ^ 61 ≤ iv.length ∨ 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2 = inout
@@ -1278,7 +1291,7 @@ theorem aes_gcm_decrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
         core.convert.FromSame.from, bind_tc_ok]
       exact (WP.spec_ok _).2 (by simp_all)
     simp only [hl, ite_false, bind_ok]
-    step with parts_tagged_spec false alg kw _ _ hg iv aad inout (by omega) (by omega) (by omega) as ⟨res, hlen, hout, htag⟩
+    step with parts_tagged_spec false alg kw _ _ hg iv aad inout hiv32 haad32 (by omega) as ⟨res, hlen, hout, htag⟩
     obtain ⟨want, out⟩ := res
     simp only [Bool.false_eq_true, ite_false] at hlen hout htag
     step with index_tag want tag.len (by rw [Slice.len_val]; exact htl) as ⟨s, hs1, hs2⟩

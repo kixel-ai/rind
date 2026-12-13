@@ -447,7 +447,8 @@ symbol_bounds() {
 # Given `last`, it writes `last`'s offset in them, in decimal, to `dest` with
 # `.offset` for its extension, and every symbol in them with rind's version
 # prefix, which `aws_lc_symbol!` gives routines, and its offset, a line each,
-# with `.symbols`, which the proof checks are the
+# with `.symbols`, and (on armv7) the ELF section alignment and the
+# start offset modulo it with `.alignment`. The proof checks the entries are the
 # entries its theorems take, since moving a symbol within unchanged bytes
 # would leave them about other code. Given `before`, the bytes start that
 # many before `path`, in the same section, so `path` sits at offset `before`
@@ -483,6 +484,17 @@ rind_static() {
             { n = split($1, a, " "); m = split($2, b, " ") }
             a[n] == s && b[m] ~ /^rind_[0-9]+_[0-9]+_[0-9]+_/ { print a[1], b[m] }') |
             LC_ALL=C sort >"${dest%.*}.symbols"
+        if [[ $arch == armv7 ]]; then
+            local alignment
+            alignment=$("$tools/llvm-readobj" --sections "$obj" | awk -v s="$section" '
+                $1 == "Name:" { section = $2 }
+                section == s && $1 == "AddressAlignment:" { print $2 }')
+            if [[ ! $alignment =~ ^[1-9][0-9]*$ ]] || ((alignment & (alignment - 1))); then
+                echo "admin/prove: missing or invalid ELF alignment for $section in $obj" >&2
+                return 1
+            fi
+            echo "$alignment $((16#$value % alignment))" >"${dest%.*}.alignment"
+        fi
     fi
     local calls=() type target tsection tvalue
     while read -r off type target; do
@@ -787,7 +799,7 @@ while IFS= read -r line || [[ -n $line ]]; do
         hol_light_proofs+=("${BASH_REMATCH[1]}")
     elif [[ $line =~ ^data\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.bin\ [A-Za-z0-9_:.-]+(\ [1-9][0-9]*)?)$ ]]; then
         hol_light_data+=("${BASH_REMATCH[1]}")
-    elif [[ $line =~ ^reads\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.ml(\ [A-Za-z0-9_]+\.(bin|o|offset|symbols))+)$ ]]; then
+    elif [[ $line =~ ^reads\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.ml(\ [A-Za-z0-9_]+\.(bin|o|offset|symbols|alignment))+)$ ]]; then
         hol_light_reads+=("${BASH_REMATCH[1]}")
     elif [[ -n $line && $line != '#'* ]]; then
         echo "admin/prove: proofs/hol-light/objects.txt: cannot parse: $line" >&2
@@ -3846,6 +3858,12 @@ extract_armv7() {
         --include crate::low::arm::chacha_armv4 \
         --opaque crate::low::arm::chacha_armv4::cipher_nohw \
         --opaque crate::low::arm::chacha_armv4::cipher_neon \
+        --include crate::low::arm::ghashv8_armx \
+        --opaque crate::low::arm::ghashv8_armx::init \
+        --opaque crate::low::arm::ghashv8_armx::ghash_blocks \
+        --include crate::low::arm::ghash_armv4 \
+        --opaque crate::low::arm::ghash_armv4::init \
+        --opaque crate::low::arm::ghash_armv4::ghash_blocks \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}' \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::aes::Aes}' \
         --start-from crate::aead::quic::HeaderProtectionKey \
@@ -5011,11 +5029,39 @@ sed -i 's/^public import Rind\.Armv7\.AesGcmAead$/public import Rind.Armv7.AesGc
     s/^public import Rind\.Armv7\.AeadVec$/public import Rind.Armv7.AeadDispatch/
     /-- BEGIN vec seal/,/-- END vec seal/d' proofs/Rind/Armv7/AesGcmApi.lean
 sed -i 's/^public import Rind\.Armv7\.AesGcmAny$/public import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
+# Aeneas's generic slices also model 64-bit hosts. The AArch32 GHASH
+# contract needs a word-size bound on the IV and AAD passed in one call.
+sed -i 's/(aad in_out : Slice U8) :/(aad in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :/
+    s/(tag : aead.Tag) (in_out : Slice U8) :/(tag : aead.Tag) (in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :/
+    /^theorem aes_gcm_seal_append_tag /,/    {InOut : Type}/s/(aad : Slice U8)$/(aad : Slice U8) (haad32 : aad.length < 2 ^ 32)/
+    s/nonce.bytes aad in_out _)/nonce.bytes aad in_out _ haad32)/
+    s/nonce.bytes aad in_out tag.bytes)/nonce.bytes aad in_out tag.bytes haad32)/
+    s/k hk nonce aad view)/k hk nonce aad view haad32)/
+    s/k hk nonce aad _ _)/k hk nonce aad _ _ haad32)/' proofs/Rind/Armv7/AesGcmApi.lean
+sed -i '/^theorem gcm_key_seal /,$ {
+    s/iv.bytes.length < 2 \^ 61)/iv.bytes.length < 2 ^ 32)/
+    s/(aad in_out : Slice U8) :/(aad in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :/
+    s/(aad tag in_out : Slice U8) :/(aad tag in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :/
+    s/(aad : Slice U8)$/(aad : Slice U8) (haad32 : aad.length < 2 ^ 32)/
+    s/(htl : tag.length ≤ 16) :/(htl : tag.length ≤ 16) (haad32 : aad.length < 2 ^ 32) :/
+    s/⟨a⟩ aad in_out)/⟨a⟩ aad in_out haad32)/
+    s/exact hle))/exact hle) hiv.2 haad32)/
+    s/iv hiv aad view)/iv hiv aad view haad32)/
+    s/in_out tag htl)/in_out tag htl hiv.2 haad32)/
+    s/⟨a⟩ in_out)/⟨a⟩ in_out haad32)/
+    s/exact tag_len_le k))/exact tag_len_le k) haad32)/
+    s/hb) hwt)/hb) hwt haad32)/
+    }' proofs/Rind/Armv7/GcmKey.lean
 if translates Armv7; then
     if grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
         ! grep -qx 'public import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
         ! grep -qx 'public import Rind.Armv7.AeadDispatch' proofs/Rind/Armv7/AesGcmApi.lean ||
-        ! grep -qx 'public import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
+        ! grep -Fxq 'public import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean ||
+        [[ $(grep -Fc '(haad32 : aad.length < 2 ^ 32)' proofs/Rind/Armv7/AesGcmApi.lean) != 4 ||
+           $(grep -Fc ' haad32)' proofs/Rind/Armv7/AesGcmApi.lean) != 4 ||
+           $(grep -Fc '(haad32 : aad.length < 2 ^ 32)' proofs/Rind/Armv7/GcmKey.lean) != 5 ||
+           $(grep -Fc ' haad32)' proofs/Rind/Armv7/GcmKey.lean) != 7 ||
+           $(grep -Fc 'iv.bytes.length < 2 ^ 32)' proofs/Rind/Armv7/GcmKey.lean) != 5 ]]; then
         echo "admin/prove: proofs/Rind/X86_64/{AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
         exit 1
     fi
