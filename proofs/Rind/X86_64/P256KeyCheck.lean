@@ -130,7 +130,8 @@ theorem key_check_keeps (key : P256SigningKey) (d : Nat)
     refine rind.reuseCache.get_or_build_now_leaves_owns _ _ _ _ _ hs.2.2.2 ?_ hc'
     intro v hv
     have h := key_check_build_spec enc hl
-    erw [hv, WP.spec_ok] at h
+    dsimp only [high.ecdsa.SigningKey.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint] at hv
+    rw [hv, WP.spec_ok] at h
     rw [h.2]
     exact ⟨h.1, hl, h4, hq⟩⟩
 
