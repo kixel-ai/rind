@@ -173,6 +173,9 @@ impl KeyPair {
         if *id == oid::id_X25519 {
             return Err(KeyFormatError::X25519CannotSign.into());
         }
+        if *id == oid::id_X448 {
+            return Err(KeyFormatError::X448CannotSign.into());
+        }
         Err(KeyFormatError::UnknownPkcs8Algorithm.into())
     }
 }
@@ -335,8 +338,13 @@ mod tests {
     #[test]
     fn refuses_other_algorithms_saying_why() {
         let x25519 = agreement::PrivateKey::generate(&agreement::X25519).unwrap();
+        let x448 = agreement::PrivateKey::generate(&agreement::X448).unwrap();
         let p256 = asn1::Any::ObjectId(oid::id_prime256v1.clone());
         for (der, error) in [
+            (
+                x448.to_pkcs8().as_ref().to_vec(),
+                KeyFormatError::X448CannotSign,
+            ),
             (
                 x25519.to_pkcs8().as_ref().to_vec(),
                 KeyFormatError::X25519CannotSign,

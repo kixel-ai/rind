@@ -1,17 +1,67 @@
-# [XL] Ground RindIsa AArch64 instruction semantics against Arm ASL via sail-lean
+# [XL] Ground the remaining AArch64 instruction models against Arm ASL
 
 ## Goal
 
-A pinned generator under `admin/` vendors a sliced Lean 4 translation of Arm's official machine-readable ASL (via `sail-arm` and `sail-lean`) into `proofs/` for the AArch64 instructions that `RindIsa/AArch64` and vendored VG AArch64 models execute, checked for regeneration by `admin/regenerate`, and `admin/prove lean` proves bit-exact per-instruction equivalence (`RindIsa.AArch64.step i = SailArm.step i` via `bv_decide`), replacing random-cosimulation trust for every grounded AArch64 instruction while keeping cosimulation for x86_64 and any unmodeled extensions. Non-goal: importing the full Armv9 system/MMU spec or rewriting `RindIsa`'s proof tactics.
+For the AArch64 instructions rind uses, a successful RindIsa or VG step refines
+Arm's decode and execution of the **emitted words**, including the next PC and
+the ordered data addresses the leakage model observes. The checked inventory
+identifies which forms still depend on cosimulation and why. Keep the hardware
+checks, including x86_64. No whole-system or MMU model, and no rewrite of
+RindIsa's proof tactics.
 
 ## Plan
 
-Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ vendor only the sliced `sail-lean` Lean 4 instruction definitions into `proofs/` from a pinned Arm ASL + `sail-lean` revision and verify regeneration in `admin/regenerate`, keeping `prove.yml` hermetic and fast with no OCaml/Sail dependency on proof runners (rejected: running Sail live inside `flake.nix` and `prove.yml` on every proof build; dropping).
+Decided 2026-12-07 (maintainer, `/quest-plan`): vendor a pinned slice of
+Sail's Lean output and verify regeneration. Keep OCaml and Sail off proof
+runners (rejected: running Sail on every proof build or dropping the work).
 
-- **Pin and slice `sail-arm` via `sail-lean`:** Add an importer script under `admin/` (modeled on `admin/import-vg-models`) pinning the `sail-arm` / Arm ASL and `sail-lean` revisions, slicing only the user-space scalar, NEON, crypto (`aes`/`pmull`/`sha2`/`sha3`), and SVE2 instructions actually executed by `proofs/verified-garbage/RindIsa/AArch64.lean` and vendored VG AArch64 modules, and writing their self-contained Lean 4 definitions under `proofs/` (compatible with `proofs/lean-toolchain` `v4.36.0`, zero `sorry` or `native_decide`). Wire `--check` into `admin/regenerate` and pin the upstream revisions in `AUDIT.md`.
-- **State-abstraction relation and per-instruction `bv_decide` theorems:** Define the state projection between `SailArm`'s user-space architectural state (X0..X30, SP, NZCV, V0..V31/Z0..Z31, flat memory) and `RindIsa.AArch64`'s state, then prove per-instruction bit-exact equivalence (`step` on every modeled instruction agrees on all registers, flags, and memory effects) via `bv_decide`. Explicitly list any ungrounded instructions (for example, if `sail-arm` lacks a specific SVE2 or crypto opcode) so cosimulation remains required for them and `admin/ledger` tracks coverage.
-- **Kernel replay and TCB update:** Ensure all equivalence theorems build cleanly inside `proofs/`'s Lake workspace, replay through `admin/kernel-replay.lean`, `nanoda_bin`, and `con-ron`, and update `proofs/README.md`'s TCB & Axiom Ledger row for instruction models to record exhaustive Arm ASL grounding on AArch64.
+Decided 2026-12-12 (maintainer, /quest-run): adopt quest advise's revisions
+(encoded-word forward refinement, checked instruction inventory, a small
+pilot before expansion, separate regeneration and Lean-core replay).
+Rejected AST-only equality, assuming every fault and upper vector bit
+agrees, relying solely on `bv_decide`, treating the axiom ledger as coverage,
+and assuming the default Lake build, hosted Lean job or external kernels
+already check the slice.
+
+Decided 2026-12-13 (maintainer, /quest-run): pin a separately generated
+snapshot and slice it with deterministic Python (rejected: adding OCaml
+and Sail to the regeneration shell). The [pilot](/proofs/README.md#the-aarch64-sail-pilot)
+covers unshifted ADD immediate and SUBS, unsigned scaled LDR, AESE and
+SVE2 XAR on 32-bit elements. Keep its generation checks, axiom pins and
+Lean kernel replay as coverage grows.
+
+1. Start with the forms exercised by `RindIsa/Proven.lean` (functions and
+   inline blocks) and the AArch64 `admin/import-vg` roots and their callees.
+   Use the checked inventory from `admin/prove vg`. VG's cosimulation also
+   tests upstream routines rind does not ship. Its few `vg-print` registrations
+   alone miss routines such as SHA-1 and SHA-512.
+2. Extend the pilot's proofs across the remaining scalar, AdvSIMD, crypto
+   and SVE2 forms. For every legal operand, compose `Instr.encode` (including
+   `VOp.encode`) or `branchWord` with A64 decode of the actual 32-bit word,
+   preserving decode priority and rejecting truncation. Relate `exec`,
+   `eval`, VG's `push` and `pop`, and `addrs`. Cover layout sequences and
+   branch displacements, including backward branches. Check the relation
+   after each step. A proof about one operand or size cannot discharge a
+   whole constructor. Keep uncovered cases explicit and cosimulated.
+3. Carry the pilot's EL0 relation through frames, accounting for released
+   bytes (`lose`) and the model's region metadata. Separate relocated
+   `adrSym`, static-table loads (`ldrTbl`/`ldrqTbl` report offsets), alignment
+   padding, calls, veneers, returns and barriers from ordinary instructions.
+   State the linker, ABI, memory and ordering assumptions they still need.
+   Require 16-byte SP alignment where VG assumes it. RindIsa checks it
+   on its own SP accesses. Failure on overlap, misalignment, access outside
+   `InRegions`, or saturation in `sqdmulh`/`sqrdmulhS` implies nothing
+   about hardware faults.
+4. Require theorem-backed coverage and negative checks for wrong words,
+   state effects and address traces. Replay the complete slice with the
+   independent kernels as well as Lean's, accounting for LRAT checker axioms
+   (`Lean.ofReduceBool`). Update the instruction-model row in
+   `proofs/README.md` to describe only the guarantees actually checked.
+
+## Required
+
+- [Independent Lean kernels](/quest/m1/external-lean-kernels.md) - adds strict replay with `nanoda_bin` and `con-ron`
 
 ## Related
 
-- [Vendor and check VG proofs](/quest/m1/vg-proofs/vendor-and-check.md) - vendors the VG AArch64 model files whose instructions share this grounding
+- [Vendor and check VG proofs](/quest/m1/vg-proofs/vendor-and-check.md) - proves routines against the models grounded here
