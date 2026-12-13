@@ -69,6 +69,11 @@ DROPPED = {
 }
 
 
+def at(form, env):
+    """The linear form `(const, {var: coeff})` at the assignment `env`."""
+    return form[0] + sum(k * env[v] for v, k in form[1].items())
+
+
 def ladd(a, b):
     """The sum of two linear forms `(const, {var: coeff})`."""
     xs = {v: a[1].get(v, 0) + b[1].get(v, 0) for v in {**a[1], **b[1]}}
@@ -134,7 +139,9 @@ def split_level(text, sep):
 
 
 def compact(source):
-    return re.sub(r"\s+", "", source)
+    """`source` without whitespace, but for one space after the keyword
+    `mut`, so `let mut x` and `let mutex` stay apart."""
+    return re.sub(r"\s+", "", re.sub(r"\bmut\s+", "mut\x00", source)).replace("\x00", " ")
 
 
 class Place:
@@ -319,7 +326,7 @@ class Binding:
     def statements(self, body, env):
         parts = [compact(s) for s in split_level(body.strip(), ";")]
         for s in parts[:-1]:
-            if m := re.fullmatch(r"let(mut)?(\w+)=(.+)", s):
+            if m := re.fullmatch(r"let(mut )?(\w+)=(.+)", s):
                 env[m[2]] = self.local(m[2], bool(m[1]), m[3], env)
             elif m := re.fullmatch(r"assert_eq!\((\w+),0\)", s):
                 v = env.get(m[1])
@@ -392,7 +399,7 @@ class Binding:
             return Int(atom=f"{root.name}.length", coeff=root.elem.size, rust=e, slices=(root,))
         if m := re.fullmatch(r"(\w+)\((.*)\)", e):
             return self.helper(m[1], split_level(m[2], ","), env, statement)
-        if m := re.fullmatch(r"&(mut)?(\w+(?:\.\w+)*)", e):
+        if m := re.fullmatch(r"&(mut )?(\w+(?:\.\w+)*)", e):
             place = self.place(m[2], env)
             if m[1] and place.root.mode not in ("mut", "local"):
                 self.fail(f"takes `{e}` of a shared borrow")
@@ -454,7 +461,7 @@ class Binding:
                 self.fail(f"{name} takes `{p}`")
             want = compact(pm[2])
             # A reference parameter takes a reference argument as it is.
-            ref = re.fullmatch(r"&(mut)?(.+)", want)
+            ref = re.fullmatch(r"&(mut )?(.+)", want)
             v = env.get(a) if ref and a in env else self.expr(a, env)
             if isinstance(v, Root):
                 sl = ref and not re.fullmatch(r"\[(.+);\s*(\d+)\]", ref[2]) and re.fullmatch(r"\[(.+)\]", ref[2])
@@ -463,9 +470,9 @@ class Binding:
                 if not same or bool(ref[1]) != (v.mode in ("mut", "local")):
                     self.fail(f"passes `{a}` as `{pm[2]}`")
             elif isinstance(v, Ptr):
-                if not re.fullmatch(r"\*constu8|\*mutu8", want):
+                if not re.fullmatch(r"\*constu8|\*mut u8", want):
                     self.fail(f"passes `{a}` as `{want}`")
-                v = Ptr(v.place, want == "*mutu8" and v.mutable)
+                v = Ptr(v.place, want == "*mut u8" and v.mutable)
             elif isinstance(v, Int):
                 if want not in INTS:
                     self.fail(f"passes `{a}` as `{want}`")
@@ -496,7 +503,7 @@ class Binding:
                 continue
             if not isinstance(a, Ptr):
                 self.fail(f"passes no pointer as `{p}`")
-            m = re.fullmatch(r"\*(const|mut)(.+)", p)
+            m = re.fullmatch(r"\*(const|mut) ?(.+)", p)
             if not m or (m[1] == "mut" and not a.mutable):
                 self.fail(f"passes a pointer of the wrong mutability as `{p}`")
             # `*mut` coerces to `*const`, through which the routine only reads.
@@ -617,7 +624,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
 
         def code_aligned(self, n):
             """Whether the assembly source aligns the object's first symbol to
-            a multiple of `n`."""
+            a multiple of `n`: the `.align` directly before its label, which
+            `admin/prove`'s `source_aligned` checks rind's build keeps."""
             for asm in sorted(Path(hol.ROOT, "rind/src/low/arm").glob("**/*.s")):
                 lines = [ln.split("@")[0].strip() for ln in asm.read_text().splitlines()]
                 lines = [ln for ln in lines if ln]
@@ -658,27 +666,35 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     if w is None:
                         self.fail(f"no word offset in {hol.show(t)}")
                     d, ys = self.linear(w[0])
-                    return base, (c + sign * d, {v: xs.get(v, 0) + sign * ys.get(v, 0) for v in {**xs, **ys}})
+                    return base, ladd((c, xs), (sign * d, {v: sign * k for v, k in ys.items()}))
             if t in self.addresses:
                 base, (c, xs) = self.addresses[t]
                 return base, (c, dict(xs))
             self.fail(f"unknown address {hol.show(t)}")
 
-        def values(self, form, extra=None):
+        def domain(self, v):
+            """The values `v` takes: its finite domain or an index's bound,
+            or None."""
+            if v in self.domains:
+                return sorted(self.domains[v])
+            if self.bounds.get(v) is not None:
+                return range(self.bounds[v])
+            return None
+
+        def assignments(self, *forms):
+            """Every assignment of the linear forms' variables over their
+            domains, or None."""
+            vs = list({v: None for _, xs in forms for v in xs})
+            doms = [self.domain(v) for v in vs]
+            if None in doms:
+                return None
+            return [dict(zip(vs, combo)) for combo in itertools.product(*doms)]
+
+        def values(self, form):
             """Every value the linear form takes, over each variable's
             finite domain, and an index's bound."""
-            c, xs = form
-            doms = []
-            for v in xs:
-                if extra and v in extra:
-                    doms.append(extra[v])
-                elif v in self.domains:
-                    doms.append(sorted(self.domains[v]))
-                elif v in self.bounds:
-                    doms.append(range(self.bounds[v]))
-                else:
-                    return None
-            return [c + sum(k * x for k, x in zip(xs.values(), combo)) for combo in itertools.product(*doms)]
+            envs = self.assignments(form)
+            return None if envs is None else [at(form, env) for env in envs]
 
         def evaluate(self, t):
             """Every value the number `t` takes over the finite domains, or
@@ -771,13 +787,10 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
         def disjoint(self, ra, rb):
             (a, ao, al), (b, bo, bl) = ra, rb
             if a == "stack" and b == "stack":
-                lo_a, hi_a = self.values(ao), self.values(ladd(ao, al))
-                lo_b, hi_b = self.values(bo), self.values(ladd(bo, bl))
-                # Ranges that vary with the same variables vary together.
-                if not ao[1] and not bo[1] and not al[1] and not bl[1]:
-                    return hi_a[0] <= lo_b[0] or hi_b[0] <= lo_a[0]
-                combos = list(zip(lo_a, hi_a, lo_b, hi_b)) if set(ao[1]) | set(al[1]) == set(bo[1]) | set(bl[1]) else []
-                return bool(combos) and all(ha <= lb or hb <= la for la, ha, lb, hb in combos)
+                # Both ranges at each assignment, since they vary together.
+                envs = self.assignments(ao, al, bo, bl)
+                return envs is not None and all(
+                    at(ladd(ao, al), env) <= at(bo, env) or at(ladd(bo, bl), env) <= at(ao, env) for env in envs)
             if "code" in (a, b) or "stack" in (a, b):
                 return a != b
             if a.root is not b.root:
@@ -909,7 +922,6 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 self.fail("the C arguments and the Rust call have different arity")
             stacked = []
             for k in range(self.stack_args):
-                slot = ("A", ("A", ("C", "word_add", None), self.sp), ("A", ("C", "word", None), ("N", 4 * k))) if k else self.sp
                 found = take(pre, lambda c: (eq := hol.app(c, "=", 2)) and (r := hol.app(eq[0], "read", 2)) and r[1] == initial
                              and (m := hol.app(r[0], ":>", 2)) and hol.is_const(m[0], "memory") and (b := hol.app(m[1], "bytes32", 1))
                              and self.same_address(b[0], k))
@@ -988,11 +1000,13 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                         if not same:
                             self.fail(f"{hol.show(t)} names two places")
                     return
+                if t in self.roles:
+                    self.fail(f"{hol.show(t)} binds two arguments")
                 self.roles.add(t)
                 self.addresses[t] = (v.place, (v.place.offset, {}))
                 return
             w = hol.app(t, "word", 1)
-            if t in self.variables and t in self.values_of:
+            if t in self.variables and (t in self.values_of or t in self.roles):
                 self.fail(f"{hol.show(t)} binds two arguments")
             if t in self.variables:
                 # A word variable: its value as a literal or a length.
@@ -1283,9 +1297,9 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 if base == "code":
                     self.fail("the frame writes the code")
                 if base == "stack":
-                    if min(self.values(off)) < -self.frame_size or max(self.values(off)) >= 0 and self.frame_size:
-                        if max(self.values(off)) >= 0:
-                            self.fail("the frame writes the stack arguments")
+                    # `region` bounds it below by the frame.
+                    if max(self.values(off)) >= 0:
+                        self.fail("the frame writes the stack arguments")
                     continue
                 if base.root.mode not in ("mut", "local"):
                     self.fail(f"the frame writes immutable storage {base.root.name}")
@@ -1398,6 +1412,10 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     self.names[idx] = saved
                 return f"(fun ({name} : ℕ) => {body})"
             if t[0] == "V":
+                if t in self.roles:
+                    # An argument, address, or register no rule above
+                    # translates here; a ghost would let the caller pick it.
+                    self.fail(f"`{hol.show(t)}` is a machine value no rule translates here")
                 if t in self.variables:
                     if t not in self.ghost_names:
                         self.ghost_names[t] = self.fresh(t[1])

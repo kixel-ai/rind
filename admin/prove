@@ -557,11 +557,38 @@ asm_routine() {
     if [[ $first =~ ^(.*)-([0-9]+)$ ]]; then
         first=${BASH_REMATCH[1]} before=${BASH_REMATCH[2]}
     fi
+    local label=$first
     first=$(routine_symbol "$arch" "$first")
     if [[ $name == *..* ]]; then
         last=$(routine_symbol "$arch" "${name##*..}")
     fi
     rind_static "$arch" "$first" "$dest" "$last" "$before"
+    if [[ $arch == armv7 ]]; then
+        source_aligned "$arch" "$label" "$first"
+    fi
+}
+
+# Fails unless rind's `arch` build places the symbol `sym` at a multiple of
+# the `.align` directly before the label `label` in rind's ARM assembly, if
+# any: the section's alignment, which the linker keeps, and `sym`'s offset in
+# it. `admin/hol-axioms-armv7` reads that directive to establish a theorem's
+# code alignment, such as vpaes's `.align 7` before `_vpaes_consts`.
+source_aligned() {
+    local arch=$1 label=$2 sym=$3 align obj section value sections
+    align=$(find rind/src/low/arm -name '*.s' -print0 | LC_ALL=C sort -z | xargs -0 awk -v l="$label:" '
+        FNR == 1 { prev = "" }
+        { sub(/@.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+        $0 == "" { next }
+        $0 == l && prev ~ /^\.align[ \t]+[0-9]+$/ { split(prev, a, /[ \t]+/); print 2 ^ a[2]; exit }
+        { prev = $0 }')
+    [[ -n $align ]] || return 0
+    read -r obj _ <<<"$(rind_symbol "$arch" "$sym")"
+    read -r section value _ < <(symbol_bounds "$obj" "$sym")
+    sections=$("$tools/llvm-readobj" -S "$obj" | awk -v s="$section" '$1 == "Name:" { name = $2 } $1 == "AddressAlignment:" && name == s { print $2 }')
+    if [[ $(wc -l <<<"$sections") != 1 ]] || ((sections % align || 16#$value % align)); then
+        echo "admin/prove: $sym is not at a multiple of $align, which the .align before $label gives" >&2
+        return 1
+    fi
 }
 
 # Writes to `dest` an object holding the naked Rust function at `path`, as

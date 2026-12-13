@@ -4876,7 +4876,8 @@ writable IV copy), a literal, a length, or a table of a key's length such as
 `repr(C)` types, so an `AES_KEY` is its 244 bytes with `repr(align(16))`. It
 checks the routine's bytes against the object the proof asserts, its entry
 offset against the proof's symbol check, and the code alignment against the
-source's `.align`; every memory access against the borrowed objects, the
+source's `.align`, which `admin/prove hol-light armv7` checks rind's object
+keeps; every memory access against the borrowed objects, the
 code, and the callee's frame below sp, whatever size the theorem gives it;
 and the register frame against the AAPCS. `DROPPED` lists each premise a
 rule discharges, among them that a slice's byte length fits below 2^31, as

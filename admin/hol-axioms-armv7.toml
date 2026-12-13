@@ -312,7 +312,7 @@ hol = "vpaes_schedule"
 type = "num->((128)word)list->((128)word)list"
 lean = "(rind.armv7.vpaesSchedule {0} {1})"
 import = "Rind.Armv7.AesSpec"
-why = "`vpaesSchedule` in `Rind/Armv7/AesSpec.lean` transliterates `vpaes_encrypt.ml`'s `vpaes_schedule` as the `n + 2` keys `vpaesKey n j ks[j]!`, reading `EL` as `[i]!`, with `vpaesKey` opaque for the conditional of `vpaes_tmap`, `vpaes_key`, and `vpaes_key_last` of the key's bytes reversed: those byte transforms only link the key setup's conclusion to the ciphers' premises, so any value of `vpaesKey` satisfies every axiom that names it together"
+why = "`vpaesSchedule` in `Rind/Armv7/AesSpec.lean` transliterates `vpaes_encrypt.ml`'s `vpaes_schedule` as the `n + 2` keys `vpaesKey n j ks[j]!`, reading `EL` as `[i]!`, with `vpaesKey` opaque for the conditional of `vpaes_tmap`, `vpaes_key`, and `vpaes_key_last` of the key's bytes reversed: those byte transforms only link the key setup's conclusion to the ciphers' and the bsaes conversion's premises, so no proof unfolds `vpaesKey`, and the axioms naming it are trusted with it read as that HOL Light transform"
 
 [[vocab]]
 hol = "bsaes_schedule"

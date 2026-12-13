@@ -192,8 +192,9 @@ def bytereverse64 (w : BitVec 64) : BitVec 64 :=
 /-- The form vpaes reads round key `j` of `n + 2` in: `vpaes_schedule`'s
 `vpaes_tmap`, `vpaes_key j`, or `vpaes_key_last (n + 1)` of the key's bytes
 reversed. Left opaque: a composition of vpaes's byte transforms that only
-links the key setup's conclusion to the ciphers' premises, so any value of it
-satisfies the axioms that name it together, and no theorem depends on it. -/
+links the key setup's conclusion to the ciphers' and the bsaes conversion's
+premises, so no proof unfolds it. The axioms that name it are trusted with it
+read as that HOL Light transform, which satisfies them all together. -/
 opaque vpaesKey : Nat → Nat → BitVec 128 → BitVec 128
 
 /-- `vpaes_schedule n ks`: the `n + 2` round keys `ks`, each in the form vpaes
