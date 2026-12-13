@@ -50,6 +50,7 @@ on:
       - admin/ledger
       - admin/prove
       - admin/check-quote.sh
+      - admin/translation-cache.sh
       - admin/proof-quotes
       - admin/import-proof-quotes
       - admin/import-hacl
@@ -120,9 +121,10 @@ jobs:
 
   # Checks the bytes on every run: a release relies on them as on the proofs
   # (sh/release-proved.sh). That includes comparing the committed Lean axioms
-  # with those generated from HOL Light theorems' statements. The x86_64
-  # printer took 28 to 48 minutes to compile and run on ubuntu-24.04.
-  # AArch64's published statements have a separate printer. The statements
+  # with those generated from HOL Light theorems' statements, which ten
+  # programs print, three at a time to fit the runner's 16 GiB. Uncached,
+  # the job took 88 minutes on ubuntu-24.04: 77 printing and 5 checking.
+  # An earlier run at 90 minutes still had a printer going. The statements
   # rind proves itself come from the snapshot its HOL Light jobs check.
   # A push to main restores the newest archives by prefix. Each printer
   # reuses its archive only if the content key matches. All comparisons run.
@@ -136,7 +138,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -334,6 +336,12 @@ jobs:
           check: hol-light armv7
           key: ${{ needs.keys.outputs.hol-light-armv7 }}
 
+  # `admin/prove cosim` runs both campaigns as four shards each on the
+  # runner's four CPUs. On AVX-512 runners, which also check the ZMM and
+  # opmask registers, the slowest shards took 14 (AArch32) and 17 (x86)
+  # minutes and the job 21; on the slower runners without AVX-512, 20 and
+  # 22, and the job 27. Run one after the other on one CPU, the job took
+  # 37 to 44.
   cosim:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
@@ -412,11 +420,16 @@ jobs:
 
   # Links `spec-server` once for the spec tests' rows below, which each take
   # it as an artifact. Linking compiles every Mathlib module it imports to C,
-  # which Mathlib's cache does not save. The measured link took 17 to 27
-  # minutes. The 60-minute builder budget covers the Mathlib fetch and runners
-  # up to 1.6 times slower. It then builds the `spec-tests` driver and checks it
-  # tests every executable core model (`check-core-models coverage`). A dispatch
-  # naming `spec-tests` needs this job too.
+  # which Mathlib's cache does not save. It then builds the `spec-tests` driver
+  # and checks it tests every executable core model (`check-core-models
+  # coverage`). A dispatch naming `spec-tests` needs this job too.
+  #
+  # The one `Link spec-server` step covers the Mathlib fetch, the link, the
+  # driver build, and `coverage`. A hosted dispatch on 2026-12-12 took 35
+  # minutes 8 seconds there and 35.6 minutes for the whole job, the slowest of
+  # four runs: the nightlies of 2026-12-09 to 2026-12-11 took 19.5 to 20
+  # minutes. The 60-minute limit allows runners up to 1.6 times slower than that
+  # slowest run (57 minutes), rounded up.
   spec-server-build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}

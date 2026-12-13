@@ -4,7 +4,7 @@
 # LLVM compiles subtle 2.6.1's `ct_eq` to a compare and branch where the
 # target has no conditional move, so curve25519-dalek 5.1.0's
 # `LookupTable::select`, `sqrt_ratio_i`, and scalar and point equality branch
-# on secrets there. PLATFORMS.md states that residual, and UPSTREAM.md,
+# on secrets there. docs/platforms.md states that residual, and UPSTREAM.md,
 # "subtle's comparisons branch on 32-bit PowerPC", tracks it. Each report
 # below has a curve25519-dalek frame on its stack. dalek calls no rind code
 # (rind hashes before it hands dalek bytes), so a report in rind's own code

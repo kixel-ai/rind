@@ -2,12 +2,12 @@
 
 # Usage: admin/audit-scope table | files [PHASE]
 #
-# `table` prints the file and line inventory AUDIT-SCOPE.md quotes, at the
+# `table` prints the file and line inventory docs/audit/scope.md quotes, at the
 # commit it names, and `files` prints every file in scope, one per line with
 # its phase, area, lines, and whether it is generated, tab-separated, for an
 # auditor's own spreadsheet. PHASE is `1` or `2`.
 #
-# The page's table is a dated snapshot, as AUDIT.md's `unsafe` count is, not a
+# The page's table is a dated snapshot, as docs/audit/overview.md's `unsafe` count is, not a
 # checked one: lines move with every change to the code, and a gate on them
 # would fail each pull request that touches it.
 #
@@ -56,13 +56,15 @@ OUT = (
 LEAN_MODEL = re.compile(
     # Hand models and instruction models, in any directory.
     r"(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Avx512Vectors|Lanes512)\.lean$"
+    # Pilot trust boundary, including the step, relation and coverage predicate.
+    r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|EL0|Forward|Relation|Scope)\.lean$"
     # The NEON models by exact name, so a proof such as `ChaCha20Neon.lean` stays out.
     r"|/(Neon|NeonVectors)\.lean$"
     # The `ReuseCache` hand model, by exact name.
     r"|^proofs/Rind/ReuseCache\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean|Xmd/Rfc\.lean$)"
     # The specs `proofs/Rind` states its theorems against, at its top level.
-    r"|^proofs/Rind/(Core|Spec|Bytes|HashSpec|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Keccak|Sha2|AesInverse|Aes|AesModes"
+    r"|^proofs/Rind/(Core|Spec|Bytes|HashSpec|HpkeSpec|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Keccak|Sha2|AesInverse|Aes|AesModes"
     r"|AesModesBytes|AesKw|Rsa|Ed25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|S2nMlKem|S2nSha256|S2nSha512"
     r"|HolSha1)\.lean$"
     r"|/(SignatureBuffer|GcmKey|HkdfExpand|AesGcmModel)\.lean$"
@@ -185,7 +187,7 @@ def classify(f):
 def generated(f):
     if f.endswith(".s"):
         return not f.startswith(HAND_ASM)
-    if not f.endswith(".rs"):
+    if not (f.endswith(".rs") or f.startswith("proofs/verified-garbage/ArmPilot/Generated/")):
         return False
     head = (ROOT / f).read_text(errors="replace").split("\n", 8)[:8]
     return any(GEN.search(line) for line in head)

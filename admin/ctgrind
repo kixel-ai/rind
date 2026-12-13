@@ -3,8 +3,8 @@ set -e
 
 # Usage: admin/ctgrind [unit|adapters] [cargo nextest run args...]
 # Runs every suite unless one is named, so CI can run them in parallel.
-# Run it in `nix develop .#ctgrind`, which has the libclang and valgrind
-# headers crabgrind builds with.
+# Run it as `sh/subshell.sh ctgrind -- admin/ctgrind`, whose shell has the
+# libclang and valgrind headers crabgrind builds with.
 #
 # Set `RUSTFLAGS='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'`
 # on x86_64 to check the portable backend, as `just portable` tests it.
@@ -115,27 +115,15 @@ for arg in "$@"; do
 done
 targets=$(echo "${targets:-${CARGO_BUILD_TARGET:-$host}}" | sed "s/host-tuple/$host/g")
 
-# RustCrypto's Keccak, behind the ML-KEM and SHA-3 oracles in rind's unit
-# tests, would take its EOR3 kernel on aarch64, which valgrind cannot run:
-# cpufeatures reads SHA3 from the SHA-512 bit valgrind passes alone.
-# See UPSTREAM.md, "cpufeatures reports SHA3 from SHA-512 alone".
-#
-# Cargo ignores a target's `CARGO_TARGET_<triple>_RUSTFLAGS` once `RUSTFLAGS`
-# is set, which would drop a dev shell's link flags, such as the PowerPC
-# shells' `-fuse-ld=bfd`, without which 32-bit PowerPC's test binary crashes at
-# exit. So the caller's `RUSTFLAGS` and this flag join each target's own.
-rustflags="${RUSTFLAGS:+$RUSTFLAGS }--cfg keccak_backend=\"soft\""
-unset RUSTFLAGS
 for target in $targets; do
     var=CARGO_TARGET_$(echo "$target" | tr a-z.- A-Z__)
-    eval "own=\${${var}_RUSTFLAGS-}"
     runner="$self --run"
     # 32-bit PowerPC's runner also passes valgrind the suppressions for
     # curve25519-dalek's branches there (admin/ctgrind-powerpc.supp).
     case "$target" in
         powerpc-*) runner="$runner --suppressions=$(dirname "$self")/ctgrind-powerpc.supp" ;;
     esac
-    export "${var}_RUSTFLAGS=${own:+$own }$rustflags" "${var}_RUNNER=$runner"
+    export "${var}_RUNNER=$runner"
 done
 
 # `--no-fail-fast` reports every test memcheck fails, not just the first.

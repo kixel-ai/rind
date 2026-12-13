@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.P521Msm
 public import Rind.X86_64.NistBytes
 public import Rind.X86_64.Dispatch
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # P-521 ECDH, proven from rind's agreement to s2n-bignum's contracts

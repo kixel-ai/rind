@@ -7,7 +7,7 @@
 # change it and rerun this. `admin/prove lean` fails if the build's bytes
 # differ from what `rind-asm` prints, so a stale file cannot pass.
 #
-# Usage: nix develop .#prove --command admin/aes-cbc-vaes
+# Usage: sh/subshell.sh prove -- admin/aes-cbc-vaes
 set -euo pipefail
 cd "$(dirname "$0")/.."
 (cd proofs/verified-garbage && lake build -q rind-asm)

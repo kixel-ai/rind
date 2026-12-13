@@ -1,16 +1,12 @@
 module
-public import Rind.RistrettoSelect
 public import Aeneas
+public import Rind.Hide
 public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
-public import Rind.FrostSort
 public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
-public import Rind.Aarch64.AesGcmModel
-public import Rind.Aarch64.ChaCha20NeonModel
-public import Rind.Aarch64.Sha256x4Model
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -37,8 +33,6 @@ def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
 identity. -/
 def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
   ok x
-
-abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
 
 /-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
 three digest implementations write into a 64-byte buffer and return its prefix. -/
@@ -75,143 +69,7 @@ def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T
     { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
       few := SumPassInst.few, pass := SumPassInst.pass } terms
 
-/-- Whether a commitment's bytes hold an identifier: `Bytes::as_ref` panics
-past the array, and `Commitments::split` short of the identifier's 32 bytes. -/
-def high.frost.Commitments.holdsIdentifier (c : high.frost.Commitments) : Bool :=
-  32 ≤ c.bytes.len.val ∧ c.bytes.len.val ≤ 98
-
-/-- A commitment's identifier's place in `Identifier`'s order: its suite, then
-the integer it encodes, little-endian on the edwards25519 suites. -/
-def high.frost.Commitments.identifierKey (c : high.frost.Commitments) : Nat :=
-  let bytes := (c.bytes.bytes.val.take 32).map (·.val)
-  match c.suite with
-  | .Ed25519Sha512 => rind.frostSort.littleEndian bytes
-  | .Ristretto255Sha512 => 2 ^ 256 + rind.frostSort.littleEndian bytes
-  | .P256Sha256 => 2 * 2 ^ 256 + rind.frostSort.littleEndian bytes.reverse
-
-/-- `frost::sorted`, through `Rind.FrostSort`'s quoted model. -/
-def high.frost.sorted (commitments : Slice high.frost.Commitments) :
-    Result (core.result.Result (alloc.vec.Vec high.frost.Commitments) error.Error) := do
-  let sorted ← rind.frostSort.sorted high.frost.Commitments.holdsIdentifier
-    high.frost.Commitments.identifierKey commitments.val
-  match sorted with
-  | some l =>
-    if h : l.length ≤ Usize.max then ok (.Ok (alloc.vec.Vec.from l h)) else fail .panic
-  | none => ok (.Err (error.Error.KeyRejected error.KeyFormatError.DuplicateIdentifier))
-
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
-
-opaque low.aarch64.mldsa_decompose_32.mldsa_decompose_32 :
-  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
-
-opaque low.aarch64.mldsa_decompose_88.mldsa_decompose_88 :
-  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
-
-opaque low.aarch64.mldsa_poly_use_hint_32.mldsa_poly_use_hint_32 :
-  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_poly_use_hint_88.mldsa_poly_use_hint_88 :
-  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 :
-  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 4#usize →
-    Array low.generic.mldsa_poly.MldsaPoly 4#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 :
-  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 5#usize →
-    Array low.generic.mldsa_poly.MldsaPoly 5#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 :
-  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 7#usize →
-    Array low.generic.mldsa_poly.MldsaPoly 7#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_ntt.mldsa_ntt :
-  Array I32 256#usize → Array I32 144#usize → Array I32 384#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_intt.mldsa_intt :
-  Array I32 256#usize → Array I32 384#usize → Array I32 160#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_pointwise.mldsa_pointwise :
-  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_caddq.mldsa_caddq : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_chknorm.mldsa_chknorm : Array I32 256#usize → U64 → Result U64
-
-opaque low.aarch64.mldsa_polyz_unpack_17.mldsa_polyz_unpack_17 :
-  Array I32 256#usize → Array U8 576#usize → Array U8 64#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_polyz_unpack_19.mldsa_polyz_unpack_19 :
-  Array I32 256#usize → Array U8 640#usize → Array U8 64#usize → Result (Array I32 256#usize)
-
-opaque low.aarch64.mldsa_rej_uniform_vartime.mldsa_rej_uniform_vartime_unchecked :
-  Array I32 256#usize → Slice U8 → Array U8 256#usize → Result (U64 × Array I32 256#usize)
-
-opaque low.aarch64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime :
-  Array I32 256#usize → Array U8 136#usize → Array I8 4096#usize → Result (U64 × Array I32 256#usize)
-
-opaque low.aarch64.mldsa_rej_uniform_eta4_vartime.mldsa_rej_uniform_eta4_vartime :
-  Array I32 256#usize → Array U8 272#usize → Array I8 4096#usize → Result (U64 × Array I32 256#usize)
-
-/-! The portable multiply-accumulate, which ML-DSA's dispatch reaches for no
-parameter set: their rows number 4, 5, or 7. -/
-
-opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
-  Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
-    Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
-
-/-- Which of ML-DSA's `Params` bounds on its three arrays is the one on `T`. -/
-class mid.mldsa.Params.ByteArrayOf (Self PK SK Sig T : Type _) where
-  /-- The bound on `T`. -/
-  get : mid.mldsa.Params Self PK SK Sig → mid.util.ByteArray T
-
-/-- The public key's bound. -/
-instance mid.mldsa.Params.ByteArrayOf.publicKey {Self PK SK Sig : Type _} :
-    mid.mldsa.Params.ByteArrayOf Self PK SK Sig PK := ⟨(·.utilByteArrayPublicKeyInst)⟩
-
-/-- The private key's bound. -/
-instance mid.mldsa.Params.ByteArrayOf.secretKey {Self PK SK Sig : Type _} :
-    mid.mldsa.Params.ByteArrayOf Self PK SK Sig SK := ⟨(·.utilByteArraySecretKeyInst)⟩
-
-/-- The signature's bound. -/
-instance mid.mldsa.Params.ByteArrayOf.signature {Self PK SK Sig : Type _} :
-    mid.mldsa.Params.ByteArrayOf Self PK SK Sig Sig := ⟨(·.utilByteArraySignatureInst)⟩
-
-/-- ML-DSA's `Params` bound on the array of type `T`, by the name Aeneas gives
-all three of its `ByteArray` bounds, which `admin/prove` renames apart in
-`Types.lean`. Rust picks the bound by the array's type, and so does this:
-the translation's functions take the three types as distinct variables, so
-exactly one instance of `ByteArrayOf` applies to each use. See UPSTREAM.md,
-"Aeneas emits duplicate trait-clause fields". -/
-abbrev mid.mldsa.Params.utilByteArrayInst {Self PK SK Sig T : Type _}
-    [b : mid.mldsa.Params.ByteArrayOf Self PK SK Sig T]
-    (self : mid.mldsa.Params Self PK SK Sig) : mid.util.ByteArray T :=
-  b.get self
-
-/-- Which of SLH-DSA's `Params` bounds on its two arrays is the one on `T`. -/
-class mid.slhdsa.Params.ByteArrayOf (Self PK SK T : Type _) where
-  /-- The bound on `T`. -/
-  get : mid.slhdsa.Params Self PK SK → mid.util.ByteArray T
-
-/-- The public key's bound. -/
-instance mid.slhdsa.Params.ByteArrayOf.publicKey {Self PK SK : Type _} :
-    mid.slhdsa.Params.ByteArrayOf Self PK SK PK := ⟨(·.utilByteArrayPublicKeyInst)⟩
-
-/-- The private key's bound. -/
-instance mid.slhdsa.Params.ByteArrayOf.secretKey {Self PK SK : Type _} :
-    mid.slhdsa.Params.ByteArrayOf Self PK SK SK := ⟨(·.utilByteArraySecretKeyInst)⟩
-
-/-- SLH-DSA's `Params` bound on the array of type `T`, resolved by type as
-ML-DSA's `mid.mldsa.Params.utilByteArrayInst` is. -/
-abbrev mid.slhdsa.Params.utilByteArrayInst {Self PK SK T : Type _}
-    [b : mid.slhdsa.Params.ByteArrayOf Self PK SK T]
-    (self : mid.slhdsa.Params Self PK SK) : mid.util.ByteArray T :=
-  b.get self
-
-/-- ML-KEM's sampler's table, too long a literal for Lean to elaborate, which
-ML-DSA's bounded samplers also take: `admin/prove` checks its text is
-s2n-bignum's. -/
-opaque low.aarch64.mlkem.MLKEM_REJ_UNIFORM_TABLE : Result (Array I8 4096#usize)
 
 opaque low.aarch64.curve25519_x25519base.curve25519_x25519base
   :
@@ -346,12 +204,6 @@ opaque low.aarch64.bignum_modinv.bignum_modinv_unchecked
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result ((Slice Std.U64) × (Slice Std.U64))
 
-/-! P-256's key generation, which draws through a `dyn RandomSource`:
-`Rind.Aarch64.P256Dispatch` models it. -/
-
-opaque mid.p256.PrivateKey.new_random
-  : Result (core.result.Result mid.p256.PrivateKey error.Error)
-
 /-! aws-lc's SHA-512 routines, behind their Rust wrappers. -/
 
 opaque low.aarch64.sha512.compress_hw
@@ -442,28 +294,6 @@ opaque low.aarch64.edwards25519_pdouble.edwards25519_pdouble
   :
   Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
     12#usize)
-
-/-! P-256's ECDSA key generation, which the signing theorems model, and its
-PKCS#8 OID, which none states. -/
-
-opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
-  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
-  T0 → Result ((core.result.Result mid.p256.StaticPrivateKey error.Error) × T0)
-
-/-! The RFC 6979 generator an ECDSA signature draws its nonces from. -/
-
-opaque high.hmac_drbg.Rfc6979.new
-  {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
-  (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State)
-
-opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
-  {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
-  (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State → Slice Std.U8 →
-    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
-    Clause0_Context Clause0_State) × (Slice Std.U8))
 
 /-! `ReuseCache`, the verifying keys' caches of P, ..., 15P and 17P, ...,
 31P, the signing key's of its encoded public key, and ML-DSA's verifying
@@ -647,16 +477,6 @@ opaque low.aarch64.p384_montjadd.p384_montjadd
   Array Std.U64 18#usize → Array Std.U64 18#usize → Array Std.U64 18#usize
     → Result (Array Std.U64 18#usize)
 
-/-- P-384's ECDSA key generation, which the signing theorems model. -/
-opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
-  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
-  T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
-
-/-- P-521's ECDSA key generation, which the signing theorems model. -/
-opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
-  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
-  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
-
 /-! Whether the CPU runs pyca/verified-garbage's P-256, which reads no input,
 and its routines behind their Rust wrappers, whose contracts
 `Rind.Aarch64.VgP256` states. -/
@@ -678,233 +498,24 @@ opaque low.aarch64.p256_vg.P256.verify
   low.aarch64.p256_vg.P256 → Array Std.U8 65#usize → Array Std.U8 32#usize → Array Std.U8
     64#usize → Result Bool
 
-/-! The other curves, which X25519's and P-256's results never depend on. -/
-
-opaque mid.p521.PrivateKey.new_random
-  : Result (core.result.Result mid.p521.PrivateKey error.Error)
-
-opaque mid.p384.PrivateKey.new_random
-  : Result (core.result.Result mid.p384.PrivateKey error.Error)
-
-/-! P-521's scalar drawn from the system's random source through a
-`dyn RandomSource`, which its protocols' theorems take as an input. -/
-
-opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
-
-/-! NEON's AES, which CPUs without the crypto extension run, and which no proof covers. -/
-
-opaque low.aarch64.vpaes_armv8.VpaesKey.new
-  : Slice Std.U8 → Result low.aarch64.vpaes_armv8.VpaesKey
-
-opaque low.aarch64.vpaes_armv8.VpaesKey.Insts.CoreCloneClone.clone
-  : low.aarch64.vpaes_armv8.VpaesKey → Result low.aarch64.vpaes_armv8.VpaesKey
-
-opaque low.aarch64.vpaes_armv8.VpaesKey.encrypt_block
-  : low.aarch64.vpaes_armv8.VpaesKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque low.aarch64.vpaes_armv8.VpaesDecKey.new
-  : Slice Std.U8 → Result low.aarch64.vpaes_armv8.VpaesDecKey
-
-opaque low.aarch64.vpaes_armv8.VpaesDecKey.decrypt_block
-  : low.aarch64.vpaes_armv8.VpaesDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque low.aarch64.vpaes_armv8.VpaesKey.ctr32
-  : low.aarch64.vpaes_armv8.VpaesKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-opaque low.aarch64.vpaes_armv8.VpaesKey.cbc_encrypt
-  : low.aarch64.vpaes_armv8.VpaesKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-opaque low.aarch64.vpaes_armv8.VpaesDecKey.cbc_decrypt
-  : low.aarch64.vpaes_armv8.VpaesDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-/-! AES-CBC's chained `AESE`, in inline assembly so that its destination is
-the chaining register: modelled by hand as `vaeseq_u8` of its operands, the
-`AESE` it runs, which `Rind.Aarch64.Neon` models and `admin/neon-vectors.rs`
-tests. -/
-
-def low.aarch64.aes_cbc.aese_chained (y b : core.core_arch.arm_shared.neon.uint8x16_t) :
-    Result core.core_arch.arm_shared.neon.uint8x16_t :=
-  core.core_arch.arm_shared.neon.generated.vaeseq_u8 y b
-
-/-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
-whose contracts `Rind.Aarch64.VgMlKem` states. -/
-
-/-- VG's key generation and decapsulation, which never run on aarch64: the
-token proving they do is an empty enum, which `check` never returns. -/
-def low.generic.mlkem768_vg.KeyPair.check : Result (Option low.generic.mlkem768_vg.KeyPair) :=
-  Std.Result.ok none
-
-def low.generic.mlkem768_vg.KeyPair.keygen (k : low.generic.mlkem768_vg.KeyPair)
-    (_ : Array Std.U8 64#usize) : Result (Option (Array Std.U8 2400#usize)) :=
-  nomatch k
-
-def low.generic.mlkem768_vg.KeyPair.decaps (k : low.generic.mlkem768_vg.KeyPair)
-    (_ : Array Std.U8 2400#usize) (_ : Array Std.U8 1088#usize) :
-    Result (Option (Array Std.U8 32#usize)) :=
-  nomatch k
-
-opaque low.aarch64.mlkem768_vg.Encaps.check_ek
-  : low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Result Bool
-
-opaque low.aarch64.mlkem768_vg.Encaps.encaps
-  :
-  low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Option (Array
-    Std.U8 32#usize) → Array Std.U8 32#usize → Result (Option ((Array
-    Std.U8 32#usize) × (Array Std.U8 1088#usize)))
-
 /-- pyca/verified-garbage's PBKDF2 routines, behind their Rust wrapper,
 `Pbkdf2::derive`, whose contracts `Rind.Aarch64.VgPbkdf2` states. The
 iteration count is the `u32` its `NonZeroU32` holds. -/
 opaque low.aarch64.pbkdf2_vg.Pbkdf2.derive
   : low.aarch64.pbkdf2_vg.Pbkdf2 → Slice Std.U8 → Slice Std.U8 → Std.U32 → Slice Std.U8 →
     Result (Slice Std.U8)
-/-! ChaCha20-Poly1305's one pass: pyca/verified-garbage's SVE2 and NEON
-routines, behind one wrapper each, whose contracts
-`Rind.Aarch64.VgChaCha20Poly1305` restates, and rind's copy of aws-lc's NEON
-routines, whose Lean proofs `Rind.Aarch64.ChaCha20Poly1305` restates. -/
 
-opaque low.aarch64.cpu.HaveSve2.check : Result (Option low.aarch64.cpu.HaveSve2)
-
-opaque low.aarch64.chacha20poly1305.seal_sve2
-  : low.aarch64.cpu.HaveSve2 → Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize →
-    Slice Std.U8 → Slice Std.U8 → Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
-
-opaque low.aarch64.chacha20poly1305.open_sve2
-  : low.aarch64.cpu.HaveSve2 → Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize →
-    Slice Std.U8 → Slice Std.U8 → Std.Array Std.U8 16#usize → Result (Bool × (Slice Std.U8))
-
-opaque low.aarch64.chacha20poly1305.seal_neon
-  : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
-
-opaque low.aarch64.chacha20poly1305.open_neon
-  : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Std.Array Std.U8 16#usize → Result (Bool × (Slice Std.U8))
-
-opaque low.aarch64.chacha20poly1305.seal_aws_lc
-  : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
-
-opaque low.aarch64.chacha20poly1305.open_aws_lc
-  : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
-
-/-! `cipher::ChaCha20`'s pyca/verified-garbage routines, behind one wrapper
-each, whose contracts `Rind.Aarch64.VgChaCha20` restates. -/
-
-opaque low.aarch64.chacha20.VgState.uninit : Result low.aarch64.chacha20.VgState
-
-opaque low.aarch64.chacha20.VgState.init
-  : low.aarch64.chacha20.VgState → Std.Array Std.U32 8#usize → Std.Array Std.U32 4#usize →
-    Result low.aarch64.chacha20.VgState
-
-opaque low.aarch64.chacha20.VgState.apply_neon
-  : low.aarch64.chacha20.VgState → Slice Std.U8 →
-    Result (Std.U32 × low.aarch64.chacha20.VgState × (Slice Std.U8))
-
-opaque low.aarch64.chacha20.VgState.apply_sve2
-  : low.aarch64.chacha20.VgState → low.aarch64.cpu.HaveSve2 → Slice Std.U8 →
-    Result (Std.U32 × low.aarch64.chacha20.VgState × (Slice Std.U8))
-
-/-! MD5, which no proof covers. -/
-
-opaque mid.md5.Md5State.new : Result mid.md5.Md5State
-
-opaque mid.md5.Md5State.finish_with
-  : mid.md5.Md5State → Slice Std.U8 → Result (Array Std.U8 16#usize)
-
-opaque mid.md5.Md5Context.new : Result mid.md5.Md5Context
-
-opaque mid.md5.Md5Context.update : mid.md5.Md5Context → Slice Std.U8 → Result mid.md5.Md5Context
-
-opaque mid.md5.Md5Context.finish : mid.md5.Md5Context → Result (Array Std.U8 16#usize)
-
-opaque mid.md5.Md5Context.Insts.CoreCloneClone.clone : mid.md5.Md5Context → Result mid.md5.Md5Context
-
-/-! Agreement key encodings, and loading on the curves no theorem loads a key
-on, whose DER no proof covers. -/
-
-opaque high.agreement.x25519_from_pkcs8
-  : high.agreement.Algorithm → Slice Std.U8 →
-    Result (core.result.Result (mid.x25519.PrivateKey × high.agreement.PublicKey) error.Error)
-
-opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.x25519.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.p256.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p256.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.p384.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p384.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.p521.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p521.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+/-- `low::generic::hide::hide`, the barrier MD5's steps run, which
+`Rind.Hide` models. -/
+abbrev low.generic.hide.hide := rind.hide
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
-assembly `Rind.Aarch64.CtEqualBindings` states HOL Light's theorems about. -/
+assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/
 
 opaque low.aarch64.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize
 
 opaque low.aarch64.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result Std.U8
-
-/-! aws-lc's NEON GHASH table. -/
-
-opaque low.aarch64.ghash_neon_armv8.NeonTable.new
-  : Array Std.U8 16#usize → Result low.aarch64.ghash_neon_armv8.NeonTable
-
-opaque low.aarch64.ghash_neon_armv8.NeonTable.Insts.CoreCloneClone.clone
-  : low.aarch64.ghash_neon_armv8.NeonTable → Result low.aarch64.ghash_neon_armv8.NeonTable
-
-/-! pyca/verified-garbage's AES-192-GCM on cores without SHA-3, whose cell
-`Rind.Aarch64.VgAesGcm`'s axioms give their results. -/
-
-/-- The empty cell for VG's key context. -/
-opaque low.aarch64.aes_gcm_vg.LazyVgKey.new
-  : low.aarch64.cpu.HaveCryptoExt → Result low.aarch64.aes_gcm_vg.LazyVgKey
-
-/-- A copy of the cell, holding its own copy of VG's context if one was made. -/
-opaque low.aarch64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
-  : low.aarch64.aes_gcm_vg.LazyVgKey → Result low.aarch64.aes_gcm_vg.LazyVgKey
-
-/-- Wiping and freeing VG's context, which no proof observes. -/
-opaque low.aarch64.aes_gcm_vg.LazyVgKey.wipe
-  : low.aarch64.aes_gcm_vg.LazyVgKey → Result low.aarch64.aes_gcm_vg.LazyVgKey
-
-opaque low.aarch64.aes_gcm_vg.LazyVgKey.get
-  : low.aarch64.aes_gcm_vg.LazyVgKey → low.aarch64.aes.AesKey192 →
-    Result low.aarch64.aes_gcm_vg.VgKey
-
-opaque low.aarch64.aes_gcm_vg.VgKey.seal
-  : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
-
-opaque low.aarch64.aes_gcm_vg.VgKey.open
-  : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Std.Array Std.U8 16#usize → Result (Bool × (Slice Std.U8))
 
 /-- x86_64's AVX-512 IFMA X25519 and Ed25519, which no aarch64 CPU runs, and
 which the proofs here take as not running. -/
@@ -930,12 +541,6 @@ opaque low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.ed25519_verify
   : low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma → Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize → Result Bool
 
 opaque low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.Insts.CoreCloneClone.clone : low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma → Result low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma
-
-/-- `high::ecdsa::der_to_fixed`, DER ECDSA signatures' decoding, which every
-target runs as the same Rust and so translates once, in `Rind.Der`, where
-`Rind.Der.EcdsaSig` proves it. -/
-def high.ecdsa.der_to_fixed : Slice Std.U8 → Slice Std.U8 → Result (Bool × Slice Std.U8) :=
-  rind.der.high.ecdsa.der_to_fixed
 
 /-! DER key containers' decoding, which every target runs as the same Rust
 and so translates once, in `Rind.Der`, where `Rind.Der.Keys` proves it, as
@@ -989,6 +594,7 @@ def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
   | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
   | .UnsupportedCurve => .UnsupportedCurve
   | .X25519CannotSign => .X25519CannotSign
+  | .X448CannotSign => .X448CannotSign
 
 /-- An `Error` of `Rind.Der`'s, as this translation's. -/
 def errOfDer : rind.der.error.Error → error.Error
@@ -1009,6 +615,29 @@ def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf,
 /-- An `ObjectId`, as `Rind.Der`'s. -/
 def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
 
+/-- Map the same RFC 9881 CHOICE between the two translations, preserving
+the slices borrowed from the document. -/
+def mlDsaOfDer : rind.der.high.asn1.pkix.MlDsaPrivateKey → high.asn1.pkix.MlDsaPrivateKey
+  | .Seed ξ => .Seed ⟨ξ.octets⟩
+  | .ExpandedKey sk => .ExpandedKey ⟨sk.octets⟩
+  | .Both k => .Both ⟨⟨k.seed.octets⟩, ⟨k.expandedKey.octets⟩⟩
+
+/-- ML-DSA links the target-independent SPKI decoder. -/
+def high.signature.ml_dsa.decode_spki (der : Slice Std.U8) (oid : high.asn1.ObjectId) :
+    Result (core.result.Result (Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.signature.ml_dsa.decode_spki der (oidToDer oid)
+  match r with
+  | .Ok k => ok (.Ok k)
+  | .Err e => ok (.Err (errOfDer e))
+
+/-- ML-DSA links the target-independent PKCS#8 decoder. -/
+def high.signature.ml_dsa.decode_pkcs8 (der : Slice Std.U8) (oid : high.asn1.ObjectId) :
+    Result (core.result.Result (high.asn1.pkix.MlDsaPrivateKey × Option (Slice Std.U8)) error.Error) := do
+  let r ← rind.der.high.signature.ml_dsa.decode_pkcs8 der (oidToDer oid)
+  match r with
+  | .Ok (k, pub) => ok (.Ok (mlDsaOfDer k, pub))
+  | .Err e => ok (.Err (errOfDer e))
+
 /-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
 translation's. -/
 def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.Error →
@@ -1016,66 +645,7 @@ def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.
   | .Ok d => .Ok ⟨d.private_key, d.public_key⟩
   | .Err e => .Err (errOfDer e)
 
-/-- `sec1::decode`, `Rind.Der`'s. -/
-def high.sec1.decode (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
-    Result (core.result.Result high.sec1.Decoded error.Error) := do
-  let r ← rind.der.high.sec1.decode der (oidToDer curve)
-  ok (decodedOfDer r)
-
-/-- `sec1::decode_pkcs8`, `Rind.Der`'s. -/
-def high.sec1.decode_pkcs8 (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
-    Result (core.result.Result high.sec1.Decoded error.Error) := do
-  let r ← rind.der.high.sec1.decode_pkcs8 der (oidToDer curve)
-  ok (decodedOfDer r)
-
-/-- `P256::oid`, `Rind.Der`'s `id_prime256v1`; its clone is the identity. -/
-def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
-    Result high.asn1.ObjectId := do
-  let o ← rind.der.high.asn1.oid.id_prime256v1
-  ok (oidOfDer o)
-
-/-- `P384::oid`, `Rind.Der`'s `secp384r1`; its clone is the identity. -/
-def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
-    Result high.asn1.ObjectId := do
-  let o ← rind.der.high.asn1.oid.secp384r1
-  ok (oidOfDer o)
-
-/-- `P521::oid`, `Rind.Der`'s `secp521r1`; its clone is the identity. -/
-def high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
-    Result high.asn1.ObjectId := do
-  let o ← rind.der.high.asn1.oid.secp521r1
-  ok (oidOfDer o)
-
 opaque low.aarch64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
-
-/-! SLH-DSA's multi-lane hashing: the eight-way SHA-256 entry point and the
-multi-way SHAKE256 glue, whose lane borrows and function-pointer dispatch
-Aeneas cannot translate. `Rind.Aarch64.SlhDsaGlue` models both, quoting their
-Rust, and its theorems take them to be those models (`SlhDsaGlue.Glue`). -/
-
-/-- Whether SLH-DSA's SHAKE256 hashes eight lanes at once: never off
-x86_64, modelled by hand, since the translation leaves `crate::low` opaque.
-`admin/prove` fails unless this quote is still that Rust:
-
-```rust
-pub(crate) fn sha3_keccak8x_available() -> bool {
-    #[cfg(rind_backend = "x86_64")]
-    return super::super::x86_64::cpu::HaveAvx512Vl::check().is_some();
-    #[cfg(not(rind_backend = "x86_64"))]
-    false
-}
-
-```
--/
-def low.generic.keccak4x.sha3_keccak8x_available : Result Bool := ok false
-
-opaque low.aarch64.sha256x8.sha256_finish_x8 :
-  Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →
-    Result (Array (Array Std.U8 32#usize) 8#usize)
-
-opaque mid.sha3.shake256_xn {OUT : Std.Usize} {P : Std.Usize} :
-  Slice (Array (Slice Std.U8) P) → Slice (Array Std.U8 OUT) →
-    Result (Slice (Array Std.U8 OUT))
 
 end rind.aarch64

@@ -14,6 +14,7 @@ open rind.simd
 open rind.x86_64.aesgcmavx2asm (foldLane foldLane_xor)
 
 namespace rind.x86_64.aesgcmavx512asm
+open rind.x86_64.symmetric
 
 /-- A mask with one bit set per byte of the unpadded prefix. -/
 def bytePrefixMask (n : Nat) : BitVec 64 := BitVec.allOnes 64 >>> (64 - n)

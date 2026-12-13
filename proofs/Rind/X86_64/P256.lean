@@ -1,8 +1,9 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.P256Base
 public import Rind.P256Multiples
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # P-256 key generation, proven from rind's agreement API to s2n-bignum's contracts

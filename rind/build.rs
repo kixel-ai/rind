@@ -48,6 +48,10 @@
 //! until rind builds without atomic compare-and-swap
 //! (https://github.com/kixel-ai/rind/issues/1578).
 //!
+//! `rind_poly1305_split` selects Xtensa's split sums and aligned loads.
+//! Charon cannot target Xtensa, so `admin/prove` forces the same selection
+//! on its little-endian 32-bit portable build.
+//!
 //! Where that Poly1305's 32x32->64-bit multiply ends early, is missing, or is
 //! a library call, it sets `rind_mul16`, so each limb product is built from
 //! 16-bit halves (`low::generic::mul16`): on `thumbv6m`, which has no
@@ -88,6 +92,7 @@ fn main() {
     println!("cargo::rustc-check-cfg=cfg(rind_lazy_der)");
     println!("cargo::rustc-check-cfg=cfg(rind_sha256_iram)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_32)");
+    println!("cargo::rustc-check-cfg=cfg(rind_poly1305_split)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16_top)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16_soft)");
@@ -159,6 +164,10 @@ fn main() {
         println!("cargo::rustc-cfg=rind_poly1305_32");
     }
 
+    if arch == "xtensa" {
+        println!("cargo::rustc-cfg=rind_poly1305_split");
+    }
+
     let half = poly1305_half(&arch, &target, &os, &enabled);
     if half.is_some() && env::var_os("CARGO_CFG_RIND_MUL16").is_none() {
         println!("cargo::rustc-cfg=rind_mul16");
@@ -213,7 +222,7 @@ fn poly1305_half(
                 "" if os == "android" => Some(Half::Top),
                 "" if os == "linux" => None,
                 // A later version takes the same time for every operand.
-                // ARMv6's ARM1176 does (PLATFORMS.md).
+                // ARMv6's ARM1176 does (docs/platforms.md).
                 v if v.strip_prefix('v').is_some_and(|v| {
                     v.bytes().next().is_some_and(|d| (b'6'..=b'9').contains(&d))
                 }) =>

@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.OprfGroup
 public import Rind.X86_64.NistSuites
 public import Rind.X86_64.NistKeys
@@ -11,7 +12,7 @@ public import Rind.X86_64.OprfRistretto
 public import Rind.P256Multiples
 public import Mathlib.Tactic.NormNum.LegendreSymbol
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf rind.spec.xmd
+open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf rind.spec.xmd rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # RFC 9497's P256-SHA256 on x86_64
@@ -715,10 +716,11 @@ theorem public_mul_base_add (h : Runs) (g : Nat) (X : C) (e : mid.p256.Point) (p
   have hon := nist.onCurve_fromM X
   dsimp only [G]
   unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.public_mul_base_add
-    mid.p256.Point.public_mul_base_add
+    mid.p256.Point.public_mul_base_add mid.p256.AffineMontPoint.public_mul_base_add
+  simp only
   step with odd_multiples_spec h e (nist.fromM X) hon (p256_order _ hon (fromM_ne_none hX))
     (erep_represents he hX) as ⟨odd, hodd⟩
-  step with twin_multiply_spec h sg sp (nist.fromM X) hon odd hodd none (by simp) as ⟨j, hj⟩
+  step with twin_multiply_spec h sg sp (nist.fromM X) hon odd hodd as ⟨j, hj⟩
   rw [twin_fromM] at hj
   step with is_infinity_spec j _ hj as ⟨b, hb⟩
   by_cases hz : scNat sg • gen + scNat sp • X = 0

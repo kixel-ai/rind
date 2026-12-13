@@ -389,29 +389,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install stable toolchain
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-          targets: arm-unknown-linux-gnueabihf
+      - uses: ./.github/actions/nix
 
-      - name: Install armhf toolchain and valgrind
-        run: |
-          sudo dpkg --add-architecture armhf
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6:armhf valgrind:armhf
-
-      # The dev shell's version, as a checksum-verified prebuilt.
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
-        with:
-          tool: cargo-nextest@0.9.149
-
+      # The shell patches valgrind to decode ARMv6's conditional barriers.
       - name: ctgrind tests
-        run: admin/ctgrind unit --target arm-unknown-linux-gnueabihf --release
-        env:
-          CARGO_TARGET_ARM_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-          CC_arm_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
-          CXX_arm_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
+        run: nix develop .#ctgrind-armv6 --command admin/ctgrind unit --target arm-unknown-linux-gnueabihf --release
 
   # Valgrind hides armv7's crypto extension, so `admin/ct-qemu` compares
   # qemu-arm traces of its AES, GHASH, SHA-1, and SHA-256 for two secrets
@@ -433,9 +415,10 @@ jobs:
   # Valgrind hides SHA3 and SVE2 from aarch64 programs too, so what rind
   # runs only with them never runs under ctgrind: the eight-way AES-GCM
   # kernels, the SHA-512 instructions, the SHA3 Keccak kernels, and
-  # pyca/verified-garbage's SVE2 ChaCha20-Poly1305. `admin/ct-qemu`
-  # traces them under qemu-aarch64 instead, natively built on the arm64
-  # runner.
+  # pyca/verified-garbage's SVE2 ChaCha20. `admin/ct-qemu` traces them
+  # under qemu-aarch64 instead, natively built on the arm64 runner, with
+  # VG's NEON ChaCha20-Poly1305, whose open branches on whether the tag
+  # matched.
   aarch64-qemu:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
