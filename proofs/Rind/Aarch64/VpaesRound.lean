@@ -51,6 +51,11 @@ theorem order_lt (n : Nat) : order n < 12 := by unfold order; omega
 
 theorem rot_index : ∀ i : Fin 16, ix 0 i = i.val / 4 * 4 + (i.val % 4 + 1) % 4 := by decide +kernel
 
+theorem column_indices : ∀ i : Fin 16,
+      i.val = i.val / 4 * 4 + (i.val % 4 + 0) % 4 ∧
+      ix 0 (ix 0 i) = i.val / 4 * 4 + (i.val % 4 + 2) % 4 ∧
+      ix 0 (ix 0 (ix 0 i)) = i.val / 4 * 4 + (i.val % 4 + 3) % 4 := by decide +kernel
+
 theorem rot4 (x : Quad32) : rot (rot (rot (rot x))) = x := by
   have h : ∀ i : Fin 16, ix 0 (ix 0 (ix 0 (ix 0 i))) = i.val := by decide +kernel
   apply eq_of_byte_eq
@@ -129,13 +134,9 @@ def double (x : Quad32) := ofVBytes fun i => xtime (byte x i)
 Two copies of the doubled bytes supply the remaining terms. -/
 theorem mix_columns (x : Quad32) :
     mix3 x ^^^ (double x ^^^ rot (double x)) = mixColumns x := by
-  have h : ∀ i : Fin 16,
-      i.val = i.val / 4 * 4 + (i.val % 4 + 0) % 4 ∧
-      ix 0 (ix 0 i) = i.val / 4 * 4 + (i.val % 4 + 2) % 4 ∧
-      ix 0 (ix 0 (ix 0 i)) = i.val / 4 * 4 + (i.val % 4 + 3) % 4 := by decide +kernel
   apply eq_of_byte_eq
   intro i hi
-  obtain ⟨h0, h2, h3⟩ := h ⟨i, hi⟩
+  obtain ⟨h0, h2, h3⟩ := column_indices ⟨i, hi⟩
   simp (disch := repeat' first | apply ix_lt | assumption | decide) only [mix3, rot, byte_xor,
     byte_perm, double, byte_ofVBytes, mixColumns_eq, fips197MixColumns, byte_ofBytes]
   rw [← h0, h3, h2, rot_index ⟨i, hi⟩]
@@ -249,18 +250,21 @@ theorem encRound_correct (n : Nat) (x k : Quad32) :
 
 def encLast (n : Nat) (x k : Quad32) := perm (8 + n%4) (sbo x ^^^ k)
 
+theorem last_perm (n : Nat) (hn : n % 2 = 1) (y : Quad32) : perm (8 + (n+1)%4) (perm (8 + (n+1)%4) y) = y := by
+  have h : ∀ i : Fin 16, ix 8 (ix 8 i) = i.val ∧ ix 10 (ix 10 i) = i.val := by decide +kernel
+  apply eq_of_byte_eq
+  intro i hi
+  simp (disch := repeat' first | apply ix_lt | assumption | omega) only [byte_perm]
+  have hr : 8 + (n+1)%4 = 8 ∨ 8 + (n+1)%4 = 10 := by omega
+  rcases hr with hr | hr
+  · rw [hr, (h ⟨i, hi⟩).1]
+  · rw [hr, (h ⟨i, hi⟩).2]
+
 theorem encLast_correct (n : Nat) (x k : Quad32) (hn : n % 2 = 1) :
     encLast (n+1) (state n x) (finalKey (n+1) k) = shiftRows (subBytes x) ^^^ k := by
   have eq : 8 + (n+1)%4 = order (n+1) := by unfold order; omega
   have inv (y : Quad32) : phase (n+1) (phase (n+1) y) = y := by
-    have h : ∀ i : Fin 16, ix 8 (ix 8 i) = i.val ∧ ix 10 (ix 10 i) = i.val := by decide +kernel
-    apply eq_of_byte_eq
-    intro i hi
-    simp (disch := repeat' first | apply ix_lt | apply order_lt | assumption) only [phase, byte_perm]
-    have hr : order (n+1) = 8 ∨ order (n+1) = 10 := by omega
-    rcases hr with hr | hr
-    · rw [hr, (h ⟨i, hi⟩).1]
-    · rw [hr, (h ⟨i, hi⟩).2]
+    rw [phase, ← eq, last_perm n hn]
   rw [encLast, finalKey, state, phase_encode, sbo_correct, phase_sub, phase_next n, eq]
   change phase (n+1) (_ ^^^ phase (n+1) _) = _
   rw [phase_xor (n+1) k, phase_splat, cancel, ← phase_xor, inv]
