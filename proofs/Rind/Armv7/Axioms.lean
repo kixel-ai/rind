@@ -1,4 +1,5 @@
 module
+public import Rind.Armv7.Md5
 public import Rind.Armv7.ChaCha20
 public import Rind.Armv7.ChaCha20Api
 public import Rind.Armv7.ChaCha20Cipher
@@ -33,7 +34,11 @@ SHA-256 dispatch on `Rind.Armv7.Sha256Entry`'s of
 The public digest proofs use the same restatements, and HMAC's over SHA-1
 and SHA-256 use both hashes', its `verify` the constant-time compares' too.
 The AES and GHASH
-axioms are below. A change here is a change to the trust base.
+axioms are below.
+MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
+the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
+its entry checks.
+A change here is a change to the trust base.
 -/
 
 /-- info: 'rind.armv7.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -444,21 +449,24 @@ proven Vale's with none.
 #bv_axioms hw_partsFor aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_ghash_spec
 #bv_axioms hw_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec ghashv8_table_new_spec
 
-/-! The AES block and modes APIs compose the same crypto-extension
-contracts with the decryption schedule, inverse block cipher, and CBC
-contracts. -/
-#bv_axioms aes_new aes_hw_key_new_spec
-#bv_axioms aes_encrypt_block aes_hw_encrypt_block_spec
-#bv_axioms aes_header_new aes_hw_key_new_spec
-#bv_axioms aes_header_mask aes_hw_encrypt_block_spec
-#bv_axioms mode_key_new aes_hw_key_new_spec
+/-! The AES block and modes APIs compose the same crypto-extension and NEON
+contracts with the crypto extension's decryption schedule, inverse block
+cipher, and CBC contracts. NEON's CBC encryption is its translated loop over
+the block contract, and `ctr_blocks_spec` takes the key's counter mode as a
+premise. -/
+#bv_axioms aes_new aes_hw_key_new_spec neon_key_new_spec
+#bv_axioms aes_encrypt_block aes_hw_encrypt_block_spec neon_encrypt_block_spec
+#bv_axioms aes_header_new aes_hw_key_new_spec neon_key_new_spec
+#bv_axioms aes_header_mask aes_hw_encrypt_block_spec neon_encrypt_block_spec
+#bv_axioms mode_key_new aes_hw_key_new_spec neon_key_new_spec
 #bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec
 #bv_axioms mode_decrypt_block aes_hw_decrypt_block_spec
 #bv_axioms aes_hw_dec_key_new_vale aes_hw_dec_key_new_spec
 #bv_axioms aes_hw_decrypt_block_vale aes_hw_decrypt_block_spec
-#bv_axioms ctr_blocks_spec aes_hw_ctr32_spec
-#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_spec
-#bv_axioms aes_cbc_encrypt_spec aes_hw_cbc_encrypt_spec
+#bv_axioms ctr_blocks_spec
+#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_spec neon_ctr32_bsaes_spec neon_ctr32_vpaes_spec
+#bv_axioms neon_cbc_encrypt_vale neon_encrypt_block_spec
+#bv_axioms aes_cbc_encrypt_spec aes_hw_cbc_encrypt_spec neon_encrypt_block_spec
 #bv_axioms aes_cbc_decrypt_spec aes_hw_cbc_decrypt_spec
 
 /-! The constructor, streaming updates, and finalizer use the armv7 HOL
@@ -635,3 +643,11 @@ HACL*'s Rust, proven with no axiom. -/
  _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
 #guard_msgs in
 #print axioms randomized_nonce_key_open_panic_free
+
+/-- info: 'rind.armv7.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_digest_api_spec
+
+/-- info: 'rind.armv7.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_context_spec

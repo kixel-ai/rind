@@ -117,8 +117,8 @@ module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\
 module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' tools='cargo git python3 tar' check
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|proof-quotes(-test)?|import-(hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
-    tools='python3 git' check fix
+module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|import-(hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
+    tools='python3 git flock' check fix
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
@@ -375,11 +375,10 @@ step() {
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             clippy_wrapper
-            # admin/test-scope.toml's [adapters] and [modules] against the
-            # crates depending on rind, which a crate edit can outdate and
-            # `just check` leans on to skip adapters. No diff, so it checks the
-            # map alone.
-            run python3 admin/test-scope adapters /dev/null ''
+            # admin/test-scope.toml's [modules] against rind's root, and
+            # sh/select.sh's selections against the families derived for each
+            # crate depending on rind, which a crate edit can change.
+            run python3 admin/test-scope selections
             # A unit test admin/test-scope.toml names may have been renamed by
             # an edit that selects no `scope` task. Listed with the run's
             # package and target arguments, so the two share a build.
@@ -605,11 +604,24 @@ step() {
             ;;
         check:vartime)
             run nix develop .#ct-vartime --command admin/ct-vartime-test
-            # The ESP32-S3's scan needs the esp toolchain, which its weekly
-            # workflow installs; its branch proof needs only Python.
+            # The ESP32-S3's scan needs the esp toolchain, which the
+            # esp32s3-poly1305 task's shell holds; its proofs of the scan's
+            # own logic need only Python.
             run nix develop .#ct-vartime --command admin/esp32s3-poly1305 --self-test
             # No target scans every one.
             run nix develop .#ct-vartime --command admin/ct-vartime
+            ;;
+        check:esp32s3-poly1305)
+            # The scan of both ESP32-S3 targets at opt-level 3, s, and z, with
+            # the esp toolchain flake.nix pins. Skipped in check.yml's nightly
+            # `just ci --all`, a nightly run with no base: the weekly
+            # esp32s3-sha256-layout workflow scans main in the same shell, so
+            # the nightly would only repeat it, from a cold Nix store.
+            if [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
+                echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-sha256-layout workflow scans main" >&2
+            else
+                run nix develop .#esp32s3 --command admin/esp32s3-poly1305
+            fi
             ;;
         check:structure) run admin/structure ;;
         check:prebuilt)
@@ -653,6 +665,7 @@ step() {
                 run python3 admin/ledger-test RenderTests
             fi
             run bash admin/check-quote-test
+            run bash admin/translation-cache-test
             run python3 admin/prove-bytes-test
             run python3 admin/vg-bytes --self-test
             # Its routine walk asserts each kernel's source lines, which

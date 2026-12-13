@@ -1,4 +1,5 @@
 module
+public import Rind.Mcu.Md5
 public import Rind.Mcu.Sha512
 public import Rind.Mcu.HmacApi
 public import Rind.Mcu.ChaCha20Poly1305Api
@@ -9,7 +10,11 @@ open rind.mcu
 The axioms the SHA-512 family's theorems on 32-bit microcontrollers rest on:
 Lean's own, and nothing else. The rolled SHA-512 block function is proven
 here; `RunsSha512`, a hypothesis of the SHA-512 family's theorems, states only
-its entry checks. A change here is a change to the trust base.
+its entry checks.
+MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
+the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
+its entry checks.
+A change here is a change to the trust base.
 -/
 
 /-- info: 'rind.mcu.sha512_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -104,3 +109,11 @@ elab "#bv_axioms " id:ident : command => do
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec
 #bv_axioms chacha20poly1305.randomized_nonce_key_open
+
+/-- info: 'rind.mcu.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_digest_api_spec
+
+/-- info: 'rind.mcu.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_context_spec

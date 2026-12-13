@@ -9,6 +9,7 @@ public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
+public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MlDsa
 public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
@@ -132,6 +133,17 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] }]
 
+/-- Inline assembly blocks with a proven rewrite. The HOL Light object
+ends in a return, which the Rust wrapper supplies separately. -/
+structure Rewrite where
+  blockPath : String
+  original : VG.Prog isa
+  rewritten : VG.Prog isa
+
+def rewrites : List Rewrite :=
+  [{ blockPath := "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521",
+     original := MulP521.original, rewritten := MulP521.rewritten }]
+
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
@@ -152,6 +164,7 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::mlkem_tobytes::mlkem_tobytes", S2nMlKem.toBytes),
    ("rind::low::x86_64::mlkem_unpack::mlkem_unpack", S2nMlKem.unpack),
    ("rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600", S2nKeccak.prog),
-   ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)]
+   ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)] ++
+  rewrites.map fun p => (p.blockPath, p.rewritten)
 
 end Rind.X86_64

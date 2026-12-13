@@ -1,6 +1,7 @@
 module
 public import Rind.RistrettoSelect
 public import Aeneas
+public import Rind.Hide
 public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
@@ -343,7 +344,7 @@ rind's copies of aws-lc's SSE4.1 and AVX2 routines.
 When dispatch selects neither IFMA nor SSE4.1, the separate passes use the
 translated glue and Graviola's scalar Poly1305.
 `Rind.X86_64.ChaCha20Poly1305Separate` proves the glue from
-`cipher_all_spec` and `cipher_short_spec`, assuming `Poly1305Mac`. -/
+`cipher_all_spec`, `cipher_short_spec`, and `Rind.X86_64.Poly1305Scalar`. -/
 
 opaque low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal
   : Std.Usize → Result (Option low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
@@ -1144,20 +1145,9 @@ opaque mid.p384.PrivateKey.new_random
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
 
 
-/-! MD5, which no proof covers. -/
-
-opaque mid.md5.Md5State.new : Result mid.md5.Md5State
-
-opaque mid.md5.Md5State.finish_with
-  : mid.md5.Md5State → Slice Std.U8 → Result (Array Std.U8 16#usize)
-
-opaque mid.md5.Md5Context.new : Result mid.md5.Md5Context
-
-opaque mid.md5.Md5Context.update : mid.md5.Md5Context → Slice Std.U8 → Result mid.md5.Md5Context
-
-opaque mid.md5.Md5Context.finish : mid.md5.Md5Context → Result (Array Std.U8 16#usize)
-
-opaque mid.md5.Md5Context.Insts.CoreCloneClone.clone : mid.md5.Md5Context → Result mid.md5.Md5Context
+/-- `low::generic::hide::hide`, the barrier MD5's steps run, which
+`Rind.Hide` models. -/
+abbrev low.generic.hide.hide := rind.hide
 
 /-! Agreement key encodings, and loading on the curves no theorem loads a key
 on, whose DER no proof covers. -/
