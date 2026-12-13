@@ -70,7 +70,7 @@ public import Rind.Aarch64.AesGcm
 public import Rind.Aarch64.AesGcmLong
 public import Rind.Aarch64.GcmKey
 public import Rind.Aarch64.HkdfAead
-public import Rind.Aarch64.Hpke
+public import Rind.Aarch64.HpkeSetup
 public import Rind.Aarch64.ChaCha20Poly1305
 public import Rind.Aarch64.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20Neon
@@ -2634,6 +2634,224 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.schedule_spec
+
+/-- info: 'rind.aarch64.setup.sender_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms setup.sender_new
+
+/-- info: 'rind.aarch64.setup.recipient_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms setup.recipient_new
+
+/-- info: 'rind.aarch64.setup.export_sender' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms setup.export_sender
+
+/-- info: 'rind.aarch64.setup.export_recipient' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms setup.export_recipient
+
+/-- info: 'rind.aarch64.setup.sender_error' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.sender_error
+
+/-- info: 'rind.aarch64.setup.recipient_error' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_error
+
+/-- info: 'rind.aarch64.setup.x25519_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.x25519_parse
+
+/-- info: 'rind.aarch64.setup.p256_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p256_parse
+
+/-- info: 'rind.aarch64.setup.p384_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p384_parse
+
+/-- info: 'rind.aarch64.setup.p521_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p521_parse
+
+/-- info: 'rind.aarch64.setup.recipient_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_length
+
+/-- info: 'rind.aarch64.setup.recipient_hybrid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_hybrid
+
+/-- info: 'rind.aarch64.setup.dh_pair' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.dh_pair
+
+/-- info: 'rind.aarch64.setup.recipient_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_parse
+
+/-- info: 'rind.aarch64.setup.dh_decap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_decap
+
+/-- info: 'rind.aarch64.setup.dh_encap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_encap
+
+/-- info: 'rind.aarch64.setup.pq_public' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_public
+
+/-- info: 'rind.aarch64.setup.pq_ciphertext' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_ciphertext
+
+/-- info: 'rind.aarch64.setup.pq_encap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_encap
+
+/-- info: 'rind.aarch64.setup.pq_decap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_decap
+
+/-- info: 'rind.aarch64.setup.mlkem_seed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.mlkem_seed
+
+/-- info: 'rind.aarch64.setup.xwing_seed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.xwing_seed
+
+/-- info: 'rind.aarch64.setup.mlkem_bad_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.mlkem_bad_length
+
+/-- info: 'rind.aarch64.setup.xwing_bad_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.xwing_bad_length
+
+/-- info: 'rind.aarch64.setup.scalar_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.scalar_bytes
+
+/-- info: 'rind.aarch64.setup.dh_private' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.dh_private
+
+/-- info: 'rind.aarch64.setup.first_seal' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aes128_gcm_dec_alt_spec_generated,
+ aes128_gcm_dec_spec_generated,
+ aes128_gcm_enc_alt_spec_generated,
+ aes128_gcm_enc_spec_generated,
+ aes256_gcm_dec_alt_spec_generated,
+ aes256_gcm_dec_spec_generated,
+ aes256_gcm_enc_alt_spec_generated,
+ aes256_gcm_enc_spec_generated,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
+#guard_msgs in
+#print axioms setup.first_seal
+
+/-- info: 'rind.aarch64.setup.first_open' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aes128_gcm_dec_alt_spec_generated,
+ aes128_gcm_dec_spec_generated,
+ aes128_gcm_enc_alt_spec_generated,
+ aes128_gcm_enc_spec_generated,
+ aes256_gcm_dec_alt_spec_generated,
+ aes256_gcm_dec_spec_generated,
+ aes256_gcm_enc_alt_spec_generated,
+ aes256_gcm_enc_spec_generated,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ vg_aes_gcm_open_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
+#guard_msgs in
+#print axioms setup.first_open
+
+/-- info: 'rind.aarch64.setup.export_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms setup.export_context
+
+/-- info: 'rind.aarch64.setup.export_only' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms setup.export_only
 
 /-- info: 'rind.aarch64.kdf.secret_new_spec' depends on axioms: [propext,
  Classical.choice,

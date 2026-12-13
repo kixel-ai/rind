@@ -199,8 +199,9 @@ fn kem_secret(run: &mut Run, g: &Value, t: &Value, sender: bool) -> Option<(Stri
 
 /// Have rind open the spec's first message and export from the resulting context.
 fn random(run: &mut Run) {
-    use super::Rind;
     use rind::hpke;
+
+    use super::Rind;
     for (kem, id) in [
         (&hpke::DHKEM_P256_HKDF_SHA256, "16"),
         (&hpke::DHKEM_P384_HKDF_SHA384, "17"),

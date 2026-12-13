@@ -12,6 +12,7 @@ The models, each quoting the Rust it models, which `admin/prove`'s `check_quote`
 
 - Function pointers ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500), open: "Function pointers are not supported yet"), the dispatch every API reaches its algorithms through:
   - `proofs/Rind/X86_64/Dispatch.lean`: `agreement::Algorithm`'s `generate` and `load` and `Keyed`'s `Ops` (`rind/src/high/agreement.rs:20`, `:253`), and `QuicDispatch.lean`: `quic::Algorithm`'s `new` and `Masker` (`rind/src/aead/quic.rs:17`, `:100`);
+  - `Setup/FunsExternal.lean`, shared with aarch64, connects HPKE's boxed `PrivateOps` and `PublicOps` dispatch to `KemModel` and agreement's public-key and scalar callbacks to the translated curve operations (`rind/src/high/hpke.rs` and `rind/src/high/agreement.rs`);
   - `DigestDispatch.lean` and `DigestAlgorithm.lean`: `digest::Algorithm`'s `hash` and `start` (`rind/src/high/digest.rs:20`);
   - `HmacDispatch.lean`: `hmac::Algorithm`'s `key` and the key and tag `Ops` (`rind/src/high/hmac.rs:114`, `:430`);
   - `AeadDispatch.lean`: `aead::Algorithm`'s `expand` and `Expanded`'s `Ops` (`rind/src/aead.rs:62`, `:245`);

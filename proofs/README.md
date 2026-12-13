@@ -113,6 +113,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesQuicDispatch`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `X86_64/Rsa`: `AssemblyExternal`
+- `X86_64/Setup`: `FunsExternal`
 - `X86_64/SlhDsa`: `AssemblyExternal`
 - `X86_64/Symmetric`: `TypesExternal`
 - `Xmd`: `Model`
@@ -2672,11 +2673,39 @@ taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
   RFC 9180's `LabeledExpand(exporter_secret, "sec", exporter_context, L)`,
   and refuse an `L` over `255 * Nh`.
 
+`Rind/X86_64/HpkeSetup.lean` and its aarch64 copy use a separate translation of
+the Rust key enums, DHKEM transcript and setup entry points. The results are
+conditional on the matching suite and key descriptors and the results of
+the underlying agreement or KEM operations.
+
+- `setup.x25519_parse` checks the length and preserves all 32 bytes.
+  `setup.p256_parse`, `p384_parse` and `p521_parse` apply the shared SEC 1
+  proof to agreement. Compressed and parity-correct hybrid encapsulations
+  produce an uncompressed point for agreement. `recipient_length`,
+  `recipient_hybrid` and `recipient_parse` cover the stricter DH recipient
+  key parser. `dh_encap` and `dh_decap` use the KEM's KDF and hash the
+  original encapsulation followed by the recipient's public encoding.
+- `setup.dh_private` proves scalar serialization, including the P-521 order
+  bound. `mlkem_seed` and `xwing_seed` prove serialization of retained seeds.
+  `PublicHandle` and `PrivateHandle` associate each concrete variant with
+  its live `KemModel` key. `pq_encap` and `pq_decap` transfer the KEM outputs
+  to HPKE. Both ciphertext parsers reject incorrect lengths.
+- `setup.sender_new` and `recipient_new` establish `Ready` from successful
+  KEM operations. `first_seal`, `first_open` and `export_context` consume it.
+  `export_sender`, `export_recipient` and `export_only` use AEAD ID 0xffff.
+  The ChaCha20-Poly1305 conditions above still apply.
+
+`Setup/FunsExternal.lean` models the opaque function-table calls and agreement
+callbacks over live keys. Its Rust quotes check for source changes. They do
+not prove the representation mapping, allocation or drop. Public key loading
+through the KEM operation tables, derivation through the DH candidate loop
+and end-to-end instantiation of the KEM contracts remain in
+`quest/m1/hpke.md`. These partial proofs grant no benchmark credit.
+
 The `hpke` section of `admin/spec-tests` runs the schedule, nonce, export
 and AEAD specs against RFC 9180 and draft-ietf-hpke-pq, exercises all twelve
 Wycheproof HPKE files including retries and replay, and compares random
-X25519 and ML-KEM-512 messages and NIST private key derivation with rind. The full KEM setup and key
-loading, serialization and derivation proofs remain in `quest/m1/hpke.md`.
+X25519 and ML-KEM-512 messages and NIST private key derivation with rind.
 
 `hmac::Key` and `Context` reach each hash through function pointers, which
 `Rind/X86_64/HmacDispatch.lean` models. HKDF and PBKDF2 call that model, so
