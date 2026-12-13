@@ -8,12 +8,11 @@ open Aeneas Aeneas.Std Result rind.spec rind.aarch64.nist
 /-!
 # aarch64's P-256 generator multiplication
 
-What the shared key generation and ECDSA proofs, `Rind.Aarch64.P256` and
-those above it, take of each target's generator multiplication and table:
-`base_multiply_spec`, the generator times a scalar below n, and `first_row`,
-that the table's first row holds G to 32G. aarch64 multiplies by s2n-bignum's
-`p256_scalarmulbase` over the table `Rind.Aarch64.P256Table` checks, which
-holds every multiple that routine's proof assumes, for any scalar.
+The shared key generation and ECDSA proofs use `base_multiply_spec`
+for scalars below n and `first_row` for G through 32G. The low-level
+`p256_scalarmulbase` operates on the generator table checked by
+`Rind.Aarch64.P256Table`. Its specification comes from s2n-bignum on
+AArch64 and the translated Rust comb on ARMv7.
 -/
 
 namespace rind.aarch64
