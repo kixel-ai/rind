@@ -82,19 +82,13 @@ theorem compress_spec (x y : Argon2Block) (out : Option Argon2Block) :
     compress x y out = ok (match out with
       | none => blockG x y
       | some old => low.argon2Xor old (blockG x y)) := by
-  have xor (a b c : Argon2Block) :
-      low.argon2Xor a (low.argon2Xor b c) = low.argon2Xor c (low.argon2Xor a b) := by
-    apply Function.LeftInverse.injective (show Function.LeftInverse store load from store_load)
-    funext i
-    simp only [load_xor]
-    rw [← BitVec.xor_assoc, BitVec.xor_comm]
   simp only [compress, ← load_xor, allRows, allColumns, bind_ok, write_read_rows,
     write_read_columns]
   cases out with
   | none => simp only [← load_xor, store_load]; rfl
   | some old =>
     simp only [← load_xor, store_load]
-    rw [xor _ _ old]
+    rw [xor_swap _ _ old]
     rfl
 
 end Rind.Argon2.Avx2

@@ -5,7 +5,21 @@ public import Rind.Argon2.BlockSpec
 open Aeneas Aeneas.Std
 
 namespace Rind.Argon2
-open rind.argon2.low.generic.argon2
+open rind.argon2 rind.argon2.low.generic.argon2
+
+/-- SIMD drivers fold the old destination into the input xor before
+combining it with the permuted block. -/
+theorem xor_swap (a b c : Argon2Block) :
+    low.argon2Xor a (low.argon2Xor b c) =
+      low.argon2Xor c (low.argon2Xor a b) := by
+  apply Std.Array.ext
+  simp only [low.argon2Xor, Array.make_val]
+  apply List.ext_getElem (by simp)
+  intro i hi hi'
+  simp only [List.getElem_zipWith]
+  apply UScalar.eq_of_val_eq
+  simp only [UScalar.val, UScalar.bv_xor]
+  rw [← BitVec.xor_assoc, BitVec.xor_comm]
 
 theorem row_word (b : Argon2Block) (r j : Nat) (hj : j < 16) :
     (row b r).val[j]! = b.val[16 * r + j]! := by
@@ -15,7 +29,7 @@ theorem column_word (b : Argon2Block) (c j : Nat) (hj : j < 16) :
     (column b c).val[j]! = b.val[16 * (j / 2) + 2 * c + j % 2]! := by
   rw [column, Array.make_val, getElem!_pos _ _ (by simp; omega), List.getElem_ofFn]
 
-private theorem row_update (b : Argon2Block) (r i : Nat) (hr : r < 8) :
+theorem row_update (b : Argon2Block) (r i : Nat) (hr : r < 8) :
     row (rowStep b i) r = if i = r then permute (row b r) else row b r := by
   apply Std.Array.ext
   apply List.ext_getElem (by simp)
@@ -28,7 +42,7 @@ private theorem row_update (b : Argon2Block) (r i : Nat) (hr : r < 8) :
     rw [List.getElem!_setSlice!_middle _ _ _ _ (by simp; omega), Nat.add_sub_cancel_left]
   · rw [List.getElem!_setSlice!_same _ _ _ _ (by simp; omega), row_word _ _ _ h]
 
-private theorem column_update (b : Argon2Block) (c i : Nat) (hc : c < 8) :
+theorem column_update (b : Argon2Block) (c i : Nat) (hc : c < 8) :
     column (columnStep b i) c = if i = c then permute (column b c) else column b c := by
   apply Std.Array.ext
   apply List.ext_getElem (by simp)

@@ -107,6 +107,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/Symmetric`: `TypesExternal`
 - `Argon2`: `FunsExternal`, `ScalarModel`
 - `Argon2Avx2`: `DriverModel`
+- `Argon2Ssse3`: `DriverModel`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
@@ -2699,6 +2700,15 @@ columns. `Lines.lean` proves that the lines of either phase are disjoint.
 The quote-checked `DriverModel.lean` groups the 32 registers as in Rust, calls
 the extracted rounds and models the aligned loads and stores. `Block.lean`
 proves the resulting G equals the scalar specification for Set and Xor.
+
+`Rind/Argon2Ssse3/` extracts the round including all eight indexed reads
+and writes. `Mixing.lean` proves the two-lane BlaMka, rotations and
+byte alignment. `Round.lean` proves the round permutes a line at any
+eight in-bounds register indices. `Block.lean` proves the row and column
+index maps cover all 64 registers exactly once per phase, and that the
+quote-checked driver implements G for both output modes. Both x86_64
+proofs share `Argon2/Permutation.lean`'s scalar schedule and
+`Argon2/Rotations.lean`'s rotate-by-63 identity.
 Kernel dispatch is still opaque to traversal.
 
 `Compression.lean` proves BLAKE2b compression against `BlakeSpec.lean`,
@@ -4699,6 +4709,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   in `Mixing.lean`, `Rotations.lean` and `Rounds.lean`, and `Permutation.lean`
   and `Block.lean` linking the rounds and `DriverModel.lean` to the scalar
   specification. `Axioms.lean` checks their axiom dependencies.
+- `Rind/Argon2Ssse3/`: the 128-bit operations and proofs of the extracted
+  round and quote-checked `DriverModel.lean`, with their axiom checks.
 - `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
   `S2nNist`, `S2nRsa`, `S2nSha3`, ...), `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and

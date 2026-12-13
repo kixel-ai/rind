@@ -91,6 +91,7 @@ while ((${#stack[@]} > 0)); do
         Der.*) echo Der ;;
         Argon2.*) echo Argon2 ;;
         Argon2Avx2.*) echo Argon2Avx2 ;;
+        Argon2Ssse3.*) echo Argon2Ssse3 ;;
         Sha256x8Ops.*) echo Sha256x8Ops ;;
         *)
             echo "admin/lean-translations: $module is neither in proofs/ nor a translation" >&2
