@@ -5,8 +5,8 @@
 # `check` fails unless the generated part of proofs/README.md's TCB & Axiom
 # Ledger, between its two markers, is the one this renders from the Lean
 # files, and `fix` rewrites it. The ledger groups Lean axioms by the source
-# they restate, by file, but names by declaration the seven Vale, SAW, and
-# NSym axioms whose upstream quotes `admin/prove quotes` checks. It also lists
+# they restate, by file, but names by declaration each axiom whose upstream
+# quotes `admin/prove quotes` checks. It also lists
 # the hand models of Rust Aeneas cannot translate from the quotes `admin/prove` checks.
 #
 # It holds no counts: they change with most proofs, so a checked count would
@@ -108,6 +108,7 @@ GROUPS = [
     ),
 ]
 QUOTED = {
+    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery arithmetic",
     "vale": "Vale's procedures for HACL\\*'s AES-GCM",
     "saw": "aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX)",
     "nsym": "aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar)",
@@ -285,7 +286,13 @@ def render():
         listed = ", ".join(by_source[source])
         if not listed:
             sys.exit(f"error: the ledger expects quoted axioms for {what}")
-        rows.append(f"| {what} | {listed} | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |")
+        if source == "fiat-crypto":
+            checked = ("`admin/prove quotes` checks the generated contracts, bounds, calls and pinned Rust "
+                       "before and after the importer edits. `admin/prove bytes` checks against upstream. "
+                       "Trust the Rust printer, the edits' semantics and the Lean restatements.")
+        else:
+            checked = "`admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code."
+        rows.append(f"| {what} | {listed} | {checked} |")
     unplaced = {f for f, _ in axioms}
     for pattern, what, status in GROUPS:
         mine = {f for f in unplaced if re.fullmatch(pattern, f)}

@@ -728,7 +728,11 @@ multiplication and squaring, which are rind's. LLVM compiles fiat-crypto's
 32-bit multiplication to save and restore the one carry flag 171 times a
 call, between its interleaved carry chains; rind's carry in 64-bit
 accumulators (`umaal`) instead, in 560 instructions run to fiat-crypto's
-1,375. fiat-crypto cannot generate an unsaturated P256, as it does P521:
+1,375. [The ARMv7 proofs](proofs/Rind/Armv7/Nist/Axioms.lean) cover
+rind's products and reductions, the point and scalar operations, P256
+agreement and ECDSA with SHA-256 through the public APIs. They use
+fiat-crypto's Coq synthesis lemmas for the imported arithmetic and trust
+the Rust printer and importer edits. fiat-crypto cannot generate an unsaturated P256, as it does P521:
 its bounds checks fail at every 32-bit limb count from 9 to 16. armv7's
 P384 runs rind's Montgomery multiplication and squaring the same way, in
 1,151 instructions to fiat-crypto's 2,254, over fiat-crypto's other field

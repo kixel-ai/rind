@@ -78,6 +78,7 @@ copyright = ["Copyright 2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
   "proofs/hol-light/armv7/chacha_armv4.ml",
   "proofs/hol-light/x86_64/chacha20_ctr32_ssse3_4x.ml",
+  "proofs/verified-garbage/RindIsa/X86_64/ChaCha20Ssse3.lean",
 ]
 
 [[source]]
@@ -175,6 +176,11 @@ files = [
 
 # Rust ports, structured assembly, and Lean copies of upstream programs.
 # Their source files and revisions are in their comments or in LICENSE.
+
+[[source]]
+license = "MIT OR Apache-2.0 OR BSD-1-Clause"
+copyright = ["Copyright (c) 2015-2020 the fiat-crypto authors (see the AUTHORS file)."]
+files = ["proofs/Rind/Armv7/Nist/Fiat.lean"]
 
 [[source]]
 license = "Apache-2.0"
