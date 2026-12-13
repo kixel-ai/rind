@@ -36,4 +36,4 @@ What the next family will meet, as the earlier ones did:
 
 - [split-armv7-translation](/quest/m0/proof-speed/split-armv7-translation.md) - the same split for armv7
 - [Aeneas translation cache and SSH-shared Lake outputs](https://github.com/kixel-ai/rind/pull/1138) - shared cross-host cache work
-- [rind's HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean.md) - porting ~54k lines of x86_64/aarch64 HOL Light proofs to Lean will also benefit from split extractions
+- [rind's HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean/README.md) - porting ~54k lines of x86_64/aarch64 HOL Light proofs to Lean will also benefit from split extractions

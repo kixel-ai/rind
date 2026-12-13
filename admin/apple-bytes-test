@@ -26,6 +26,13 @@ def row(arch, op, proof, **extra):
     return {"library": "rind", "arch": arch, "operations": [op], "proof": proof, **extra}
 
 
+class Inventory(unittest.TestCase):
+    def test_inline_blocks_proved_only_in_lean(self):
+        blocks = {path for _, kind, path, _ in ab.routines() if kind == "block"}
+        for name in ["ct_compare_16", "ct_compare_bytes"]:
+            self.assertIn(f"rind::low::aarch64::cpu::{name}", blocks)
+
+
 class Policy(unittest.TestCase):
     def setUp(self):
         ab.UNCHECKED = {}

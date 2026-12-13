@@ -188,6 +188,22 @@ axiom p384_montjscalarmul_spec_generated (res : Std.Array U64 18#usize) (scalar 
     low.aarch64.p384_montjscalarmul.p384_montjscalarmul res scalar point ⦃ r =>
       ∀ P : rind.spec.nist.Point, (((rind.spec.p384OnCurve P) ∧ (rind.spec.p384Represents P (rind.spec.tripleNat6 point.val))) → (rind.spec.p384Represents (rind.spec.p384Pow P (rind.spec.wordsNat scalar.val)) (rind.spec.tripleNat6 r.val))) ⦄
 
+/-- `P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jscalarmul_alt.ml#L5704, whose registers `P521_JSCALARMUL_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jscalarmul_alt.ml#L4747.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom p521_jscalarmul_spec_generated (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize) (point : Std.Array U64 27#usize) :
+    low.aarch64.p521_jscalarmul.p521_jscalarmul res scalar point ⦃ r =>
+      ∀ P : rind.spec.nist.Point, (((rind.spec.p521OnCurve P) ∧ (rind.spec.p521RepresentsCoords P (rind.spec.tripleNat9 point.val))) → (rind.spec.p521RepresentsCoords (rind.spec.p521Pow P (rind.spec.wordsNat scalar.val)) (rind.spec.tripleNat9 r.val))) ⦄
+
+/-- `P256_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmulbase_alt.ml#L4059, whose registers `P256_SCALARMULBASE_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmulbase_alt.ml#L3113.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom p256_scalarmulbase_spec_generated (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize) (table : Std.Array (Std.Array U64 256#usize) 43#usize) :
+    low.aarch64.p256_scalarmulbase.p256_scalarmulbase res scalar table ⦃ r =>
+      ∀ P : rind.spec.nist.Point, (((rind.spec.p256OnCurve P) ∧ (∀ i < 43, ∀ j, 1 ≤ j → j ≤ 32 → rind.spec.p256Represents2 (rind.spec.p256Pow P (2 ^ (6 * i) * j)) (rind.spec.pairNat ((table.val[i]!).val.drop (8 * (j - 1)))))) → (rind.spec.p256AffineZ (rind.spec.pairNat r.val) (rind.spec.p256Pow P (rind.spec.wordsNat scalar.val)))) ⦄
+
 open Classical in
 /-- `BIGNUM_INV_P256_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p256.ml#L3120, whose registers `BIGNUM_INV_P256_CORRECT` bounds,

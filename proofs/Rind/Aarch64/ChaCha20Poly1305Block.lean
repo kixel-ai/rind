@@ -2,6 +2,8 @@ module
 public import Rind.Aarch64.ChaCha20Poly1305Rounds
 @[expose] public section
 
+open rind.spec.chacha20stream
+
 open VG VG.AArch64 rind.aarch64.asm Rind.AArch64.ChaCha20Poly1305 rind.spec
 
 set_option linter.unusedSimpArgs false
@@ -99,35 +101,6 @@ theorem zip1s_W (a b c d e f g h : BitVec 32) : VPermOp.eval .zip1 .s4 (W a b c 
 theorem zip2s_W (a b c d e f g h : BitVec 32) : VPermOp.eval .zip2 .s4 (W a b c d) (W e f g h) = W c g d h := by
   simp [VPermOp.eval, VArr.lanes, VArr.ofLanes, List.range_succ]
 /-! ## The block function -/
-
-/-- The state with `j` added to its counter, word 12. -/
-def bump (x : List chacha20.Word) (j : Nat) : List chacha20.Word := x.set 12 (x[12]! + BitVec.ofNat 32 j)
-
-/-- RFC 8439's block function's words: ten double rounds, with the state added back. -/
-def keyBlock (x : List chacha20.Word) : List chacha20.Word :=
-  List.zipWith (· + ·) (chacha20.innerBlock^[10] x) x
-
-/-- RFC 8439's block function, as `keyBlock` of its state. -/
-theorem block_eq (key nonce : List (BitVec 8)) (c : chacha20.Word) :
-    chacha20.block key c nonce = (keyBlock ([0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] ++
-      chacha20.words key ++ [c] ++ chacha20.words nonce)).flatMap BitVec.toLEBytes := rfl
-
-theorem bump_length (x : List chacha20.Word) (j : Nat) : (bump x j).length = x.length := by
-  simp [bump]
-
-theorem bump_get (x : List chacha20.Word) (hx : x.length = 16) (j i : Nat) :
-    (bump x j)[i]! = if i = 12 then x[12]! + BitVec.ofNat 32 j else x[i]! := by
-  simp only [bump, List.getElem!_eq_getElem?_getD, List.getElem?_set]
-  by_cases h : i = 12
-  · subst h; simp [hx]
-  · simp [h, Ne.symm h]
-
-theorem keyBlock_get (x : List chacha20.Word) (hx : x.length = 16) (i : Nat) (hi : i < 16) :
-    (keyBlock x)[i]! = (chacha20.innerBlock^[10] x)[i]! + x[i]! := by
-  have h1 : (chacha20.innerBlock^[10] x).length = 16 := by rw [iterate_length, hx]
-  simp only [keyBlock, List.getElem!_eq_getElem?_getD, List.getElem?_zipWith,
-    List.getElem?_eq_getElem (show i < (chacha20.innerBlock^[10] x).length by omega),
-    List.getElem?_eq_getElem (show i < x.length by omega), Option.map_some, Option.getD_some]
 
 /-- The rows of `x`, with `j` added to the counter. -/
 theorem rows_bump (x : List chacha20.Word) (hx : x.length = 16) (j : Nat) :

@@ -135,6 +135,17 @@ theorem reduce_limbs (t0 t1 t2 t3 : Nat) (h0 : t0 < 2 ^ 64) (h1 : t1 < 2 ^ 64) :
   unfold reduce
   omega
 
+/-- Equal lengths and equal little-endian numbers make equal byte lists. -/
+theorem bytes_ext {l l' : List (BitVec 8)} (hl : l.length = l'.length) (h : leNum l = leNum l') : l = l' := by
+  have e := Nat.ofDigits_inj_of_len_eq (b := 256) (by norm_num) (L1 := l.map BitVec.toNat)
+    (L2 := l'.map BitVec.toNat) (by simp [hl])
+    (by simp only [List.mem_map]; rintro _ ⟨x, -, rfl⟩; exact x.isLt)
+    (by simp only [List.mem_map]; rintro _ ⟨x, -, rfl⟩; exact x.isLt) h
+  exact (List.map_injective_iff.mpr (fun a b h => BitVec.eq_of_toNat_eq h)) e
+
+theorem leNum_toLEBytes {w : Nat} (v : BitVec w) : leNum v.toLEBytes = v.toNat :=
+  rind.spec.ofDigits_toLEBytes v
+
 theorem leNum_cons (b : BitVec 8) (l : List (BitVec 8)) : leNum (b :: l) = b.toNat + 256 * leNum l := by
   simp [leNum, Nat.ofDigits_cons]
 

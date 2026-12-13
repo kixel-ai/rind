@@ -17,6 +17,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -406,6 +407,23 @@ def frees_register(path, reg):
     return init
 
 
+def arm_change(theorem, old, new):
+    """Replace a single numeral or named constant throughout one ARM statement."""
+    def mutate(stmts, manifest):
+        key = ha.statement_key("aarch64", "theorem", theorem)
+        th = stmts[key]
+        if isinstance(old, int):
+            before, after = ("N", old), ("N", new)
+        else:
+            before = find(th, lambda t: ha.is_const(t, old))
+            after = ("C", new, before[2])
+        stmts[key] = replace(th, before, after)
+        # Only this theorem's wrapper can observe the change.
+        manifest["axiom"] = [e for e in manifest["axiom"] if ha.entry_arch(e) == "aarch64"
+                             and theorem in (e["theorem"], e.get("core"))]
+    return mutate
+
+
 def arm_exits_late(stmts):
     key = ha.statement_key("aarch64", "theorem", "BIGNUM_ADD_P256_CORRECT")
     th = stmts[key]
@@ -554,6 +572,72 @@ def armv7_widened(theorem, pred, old, new):
     return mutate
 
 
+def armv7_argument_reused(theorem, i, j):
+    """ARMv7's `theorem` with its `j`th C argument also in place of its
+    `i`th."""
+    def mutate(stmts):
+        key = ha.statement_key("armv7", "theorem", theorem)
+        site = find(stmts[key], lambda t: ha.app(t, "C_ARGUMENTS", 2) is not None)
+        args = ha.hol_list(ha.app(site, "C_ARGUMENTS", 2)[0])
+        stmts[key] = replace(stmts[key], site, replace(site, args[i], args[j]))
+    return mutate
+
+
+def armv7_bsaes_frame_end(stmts):
+    """bsaes CTR's premise keeping its frame clear of its stack argument,
+    with the argument's offset fixed where it lies inside the frame for the
+    larger key lengths."""
+    key = ha.statement_key("armv7", "theorem", "BSAES_CTR32_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    site = find(th, lambda t: ha.app(t, "ALL", 2) is not None)
+    offset = find(site, lambda t: (a := ha.app(t, "word", 1)) is not None and ha.app(a[0], "+", 2) is not None)
+    stmts[key] = replace(th, site, replace(site, offset, ("A", offset[1], ("N", 1296))))
+
+
+def armv7_wrapper_edited(rel, old, new, name, want):
+    """A failure check of ARMv7's axiom `name` whose wrapper in
+    `rind/src/low/arm/<rel>` has `old` replaced by `new`."""
+    def check(stmts, base):
+        root = ha.ROOT
+        with tempfile.TemporaryDirectory() as tmp:
+            for n in os.listdir(root):
+                if n != "rind":
+                    os.symlink(os.path.join(root, n), os.path.join(tmp, n))
+            arm = os.path.join("rind", "src", "low", "arm")
+            shutil.copytree(os.path.join(root, arm), os.path.join(tmp, arm))
+            path = os.path.join(tmp, arm, rel)
+            with open(path) as f:
+                text = f.read()
+            if text.count(old) != 1:
+                print(f"admin/test-hol-axioms: {rel} holds {text.count(old)} copies of the edited text", file=sys.stderr)
+                return True
+            with open(path, "w") as f:
+                f.write(text.replace(old, new))
+            ha.ROOT = tmp
+            try:
+                return expect_failure(f"an ARMv7 wrapper edited in {rel}", stmts, dict(base, axiom=[entry(base, name)]), want)
+            finally:
+                ha.ROOT = root
+    return check
+
+
+ARMV7_WRAPPERS = [
+    # The return word unchecked.
+    armv7_wrapper_edited("vpaes_armv7.rs", "vpaes_set_encrypt_key(key.as_ptr(), key_bits(key), &mut r))\n        };\n"
+                         "        // aws-lc's always succeeds.\n        assert_eq!(ret, 0);\n",
+                         "vpaes_set_encrypt_key(key.as_ptr(), key_bits(key), &mut r))\n        };\n",
+                         "vpaes_set_encrypt_key_128_generated", "ret"),
+    # A shared borrow where the routine writes.
+    armv7_wrapper_edited("vpaes_armv7.rs", "vpaes_encrypt_key_to_bsaes(&mut r, self)",
+                         "vpaes_encrypt_key_to_bsaes(&r, self)", "vpaes_encrypt_key_to_bsaes_generated", "mutability"),
+    # CBC must update the chain and take the decrypt flag on the stack.
+    armv7_wrapper_edited("vpaes_armv7.rs", "chain: &mut [u8; 16], blocks:", "chain: &[u8; 16], blocks:",
+                         "neon_cbc_decrypt_bsaes_spec_generated", "mutability"),
+    armv7_wrapper_edited("vpaes_armv7.rs", "chain,\n                0,", "chain,\n                1,",
+                         "neon_cbc_decrypt_bsaes_spec_generated", "not 0"),
+]
+
+
 CASES = [
     (
         "an impossible nonoverlap on one of two P-256 dispatch targets",
@@ -591,6 +675,52 @@ CASES = [
         lambda s, m: armv7_widened("X25519_NEON_SUBROUTINE_CORRECT",
                                    lambda t: ha.app(t, "word_sub", 2) is not None, 832, 836)(s),
         "stack access exceeds the callee's frame",
+    ),
+    (
+        "ARMv7 vpaes code aligned more than the source's `.align 7`",
+        lambda s, m: armv7_widened("VPAES_ENCRYPT_FIPS197_SUBROUTINE_CORRECT",
+                                   lambda t: ha.app(t, "num_divides", 2) is not None, 128, 256)(s),
+        "does not establish (num_divides 256 pc)",
+    ),
+    (
+        "an ARMv7 `AES_KEY` aligned more than its `repr(align(16))`",
+        lambda s, m: armv7_widened("BSAES_CTR32_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "aligned", 2)) is not None and a[1][:2] == ("V", "key"),
+                                   4, 32)(s),
+        "does not establish (aligned 32 key)",
+    ),
+    (
+        "an ARMv7 entry offset no proof checks",
+        lambda s, m: armv7_widened("VPAES_SET_ENCRYPT_KEY_192_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "+", 2)) is not None and a[1] == ("N", 2480), 2480, 2484)(s),
+        "is at 2484",
+    ),
+    (
+        "an ARMv7 round count read past `AES_KEY`",
+        lambda s, m: armv7_widened("AES_HW_ENCRYPT_SUBROUTINE_CORRECT",
+                                   lambda t: ha.app(t, "word", 1) == [("N", 240)], 240, 244)(s),
+        "a read of a struct's padding",
+    ),
+    (
+        "an ARMv7 round key read into the round count and padding",
+        lambda s, m: armv7_widened("VPAES_SET_ENCRYPT_KEY_256_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "<", 2)) is not None and a[1] == ("N", 15), 15, 16)(s),
+        "a read exceeds the rd_key field",
+    ),
+    (
+        "an ARMv7 pointer argument also passed as the length",
+        lambda s, m: armv7_argument_reused("AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT", 2, 0)(s),
+        "binds two arguments",
+    ),
+    (
+        "an ARMv7 stack premise false at the larger key lengths",
+        lambda s, m: armv7_bsaes_frame_end(s),
+        "does not establish",
+    ),
+    (
+        "ARMv7 CBC decryption citing the encryption theorem",
+        lambda s, m: entry(m, "aes_hw_cbc_decrypt_spec_generated").update(theorem="AES_HW_CBC_ENCRYPT_SUBROUTINE_CORRECT"),
+        "the call violates",
     ),
     (
         "a theorem citing the wrong routine",
@@ -701,6 +831,51 @@ CASES = [
         "a frame that writes an input",
         lambda s, m: writes_input(s),
         "which is not a `&mut` argument's",
+    ),
+    (
+        "an AArch64 Keccak state straddling rows",
+        arm_change("SHA3_KECCAK4_F1600_SUBROUTINE_CORRECT", 200, 208),
+        "is not of one row of a",
+    ),
+    (
+        "a P-256 table window that excludes six",
+        arm_change("P256_SCALARMULBASE_ALT_CORRECT", 31, 5),
+        "may not hold of every run",
+    ),
+    (
+        "a Montgomery theorem needing more than the 32 bytes of address headroom",
+        arm_change("BN_MUL_MONT_SUBROUTINE_CORRECT", 32, 64),
+        "unexpected Montgomery address bounds",
+    ),
+    (
+        "a Montgomery theorem omitting the wrapper's lower bound",
+        arm_change("BN_MUL_MONT_SUBROUTINE_CORRECT", 2, 1),
+        "the Montgomery wrapper and stack require",
+    ),
+    (
+        "a d5 compressor loading another table",
+        arm_change("MLKEM_POLY_COMPRESS_D5_SUBROUTINE_CORRECT", "mlkem_compress_d5_table", "other_table"),
+        "does not read its checked d5 table",
+    ),
+    (
+        "a 12-bit sampler taking a different input width",
+        arm_change("MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT", 12, 13),
+        "unexpected rejection sampler condition",
+    ),
+    (
+        "an eta sampler using another acceptance predicate",
+        arm_change("MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT", "REJ_SAMPLE_ETA2", "REJ_SAMPLE_ETA4"),
+        "unexpected rejection sampler condition",
+    ),
+    (
+        "GCM decryption hashing the wrong blocks",
+        arm_change("AES128_GCM_DEC_ALT_NOIBT_SUBROUTINE_CORRECT", "nist_input_block", "other_block"),
+        "missing GCM condition",
+    ),
+    (
+        "a GCM address check at a different limit",
+        arm_change("AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT", 63, 62),
+        "unexpected GCM premise",
     ),
     (
         "an AArch64 block whose theorem stops after the stripped ret",
@@ -834,6 +1009,18 @@ WRAPPERS = [
 
 def register_effects():
     """Exercise writes that a scan of explicit assembly operands misses."""
+    # BL writes X30 implicitly. LD1 {V0.16B-V3.16B},[X1] writes
+    # every register in the range, including both unnamed middle ones.
+    arm = ha.arm_registers(bytes.fromhex("00000094 2020404c"))
+    if not {"X30", "Q0", "Q1", "Q2", "Q3"} <= arm:
+        sys.exit("admin/test-hol-axioms: missed implicit AArch64 register writes")
+    try:
+        ha.arm_registers(bytes.fromhex("ffffffff"))
+    except ha.Untranslatable:
+        pass
+    else:
+        sys.exit("admin/test-hol-axioms: accepted undecoded AArch64 bytes")
+
     def application(name, *args):
         t = ["C", name, ["U", "test"]]
         for x in args:
@@ -951,6 +1138,8 @@ def main():
         ha.Wrapper.__init__ = init
     for body, ret, want in WRAPPERS:
         failed |= wrapper_fails(body, ret, want)
+    for check in ARMV7_WRAPPERS:
+        failed |= check(stmts, base)
     for decl in ("fn", "pub(crate) unsafe fn"):
         failed |= unchecked_fails(decl, "no `unsafe fn fake_unchecked(...)`")
     # A struct's array passes as its field `.0`, and a bare array never does.
