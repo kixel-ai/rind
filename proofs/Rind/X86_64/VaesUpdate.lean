@@ -17,6 +17,7 @@ the VAES tiers' seal and open need no hypothesis about the kernels.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 open low.x86_64.aes_gcm_vaes
 
@@ -280,8 +281,8 @@ info: 'rind.x86_64.aes_gcm_open_separate_tag_avx512' depends on axioms: [propext
  Classical.choice,
  Quot.sound,
  avx512_update_spec,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
+ rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
  vg_aes_gcm_prepare_vpclmul_avx512_spec]
 -/

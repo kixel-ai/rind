@@ -1,8 +1,9 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.Ristretto255
 public import Rind.X86_64.Xmd
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.xmd curve25519
+open Aeneas Aeneas.Std Result rind.spec rind.spec.xmd curve25519 rind.x86_64.curves
 
 namespace rind.x86_64
 

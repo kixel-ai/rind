@@ -112,7 +112,8 @@ unsafe fn zero_bytes_sse2(ptr: *mut u8, len: usize) {
 #[inline(never)]
 pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
     let (len, a, b) = (a.len().min(b.len()), a.as_ptr(), b.as_ptr());
-    let acc: u32;
+    // The HOL precondition fixes all 64 bits, including on the empty path.
+    let acc: u64;
     // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
     // Its registers are fixed, and it is never inlined, so its proof in
     // `proofs/hol-light/x86_64/ct_compare_bytes.ml` is of one copy.
@@ -132,7 +133,7 @@ pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
             inout("rdi") a => _,
             inout("rsi") b => _,
             inout("rdx") len => _,
-            inout("eax") 0u32 => acc,
+            inout("rax") 0u64 => acc,
             out("ecx") _,
             out("r8d") _,
             options(nostack, readonly),
@@ -195,6 +196,13 @@ impl HaveAvx512ForAesGcm {
         const { assert!(AVX512_AES_GCM & VG_AES_GCM == VG_AES_GCM) };
         HaveAvx512ForVgAesGcm(())
     }
+
+    /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
+    /// PCLMULQDQ path run.
+    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
+        const { assert!(AVX512_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
+        HaveAesHardware(())
+    }
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's AVX-512 AES-GCM runs:
@@ -214,12 +222,22 @@ const VG_AES_GCM: u32 =
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveVaesAvx2ForAesGcm(());
 
+/// What the 256-bit VAES AES-GCM kernel runs: the base, VPCLMULQDQ, and VAES.
+const VAES_AVX2_AES_GCM: u32 = AES_GCM_BASE | VPCLMULQDQ | VAES;
+
 impl HaveVaesAvx2ForAesGcm {
     pub(crate) fn check() -> Option<Self> {
-        match has(AES_GCM_BASE | VPCLMULQDQ | VAES) {
+        match has(VAES_AVX2_AES_GCM) {
             true => Some(Self(())),
             false => None,
         }
+    }
+
+    /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
+    /// PCLMULQDQ path run.
+    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
+        const { assert!(VAES_AVX2_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
+        HaveAesHardware(())
     }
 
     /// Vale's AES-GCM, for short messages, runs here too.
@@ -485,48 +503,43 @@ impl HaveAvx512Vl {
 pub(crate) struct HaveIfmaForVgChaCha20Poly1305(());
 
 impl HaveIfmaForVgChaCha20Poly1305 {
+    const IFMA: u32 = AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA;
+
+    #[cfg(test)]
     pub(crate) fn check() -> Option<Self> {
-        has(AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
+        has(Self::IFMA).then_some(Self(()))
     }
 
-    /// As [`check`](Self::check), but not for a seal of fewer than 800 bytes
-    /// on AMD's family 19h: of its CPUs only Zen 4 has AVX-512 IFMA, and
-    /// there aws-lc's AVX2 one pass seals those faster, by up to 1.14x (see
-    /// [`runs_vg`]).
+    /// Select the IFMA seal where it is faster than the AVX2 seal.
     pub(crate) fn check_seal(len: usize) -> Option<Self> {
-        if runs_vg(has(FAMILY_19H), len, 800) {
-            Self::check()
-        } else {
-            None
-        }
+        runs_vg(features(), len, true).then_some(Self(()))
     }
 
-    /// As [`check_seal`](Self::check_seal), for an open of fewer than 512
-    /// bytes.
+    /// Select the IFMA open where it is faster than the AVX2 open.
     pub(crate) fn check_open(len: usize) -> Option<Self> {
-        if runs_vg(has(FAMILY_19H), len, 512) {
-            Self::check()
-        } else {
-            None
-        }
+        runs_vg(features(), len, false).then_some(Self(()))
     }
 }
 
-/// Whether VG's ChaCha20-Poly1305 runs a message of `len` bytes, where it
-/// runs none on AMD's family 19h below `vg_from`. In `bench` runs on a Zen 4
-/// EPYC 9V74, VG's routines under rind's glue took 1.07 to 1.04 of aws-lc's
-/// AVX2 routine's time sealing 32 to 512 bytes and 1.05 to 1.11 opening up to
-/// 256, and 0.99 and 0.90 at 1200, so from there they run. A sweep of 16 to
-/// 16384 bytes put VG at 1.03 to 1.14 of aws-lc's through 320 bytes, both
-/// ways, but at 0.90 to 0.92 sealing 384 to 448 bytes, and opening at 1.06 to
-/// 1.13 to 448 and 0.78 to 1.00 from 512 but for 992 to 1088, up to 1.11;
-/// sealing from 800 bytes it took 0.78 to 1.05. The two codes' costs step at
-/// different blocks, which makes the crossover ragged; each limit leaves the
-/// benchmark's sizes on the faster side. Every other CPU with AVX-512 IFMA
-/// runs VG's at every length: on Granite Rapids and Zen 5 it matched or beat
-/// aws-lc's at each size measured.
-fn runs_vg(family_19h: bool, len: usize, vg_from: usize) -> bool {
-    !family_19h || len >= vg_from
+/// Select VG at the short-message crossovers in kixel-ai/rind#1526.
+/// Share the shorter cutoff across the two measured Intel generations.
+/// Keep VG if the CPU family is unknown or the AVX2 one pass cannot run.
+fn runs_vg(features: u32, len: usize, seal: bool) -> bool {
+    const IFMA: u32 = HaveIfmaForVgChaCha20Poly1305::IFMA;
+    if features & IFMA != IFMA {
+        return false;
+    }
+    const ONE_PASS_AVX2: u32 = AVX2_KERNELS | SSE41;
+    if features & ONE_PASS_AVX2 != ONE_PASS_AVX2 {
+        return true;
+    }
+    let (seal_from, open_from) = match features & (INTEL | FAMILY_19H | FAMILY_1AH) {
+        INTEL => (705, 449),
+        FAMILY_19H => (865, 577),
+        FAMILY_1AH => (321, 321),
+        _ => return true,
+    };
+    len >= if seal { seal_from } else { open_from }
 }
 
 /// Proof that the CPU has AES-NI and PCLMULQDQ, and the SSSE3 and SSE4.1
@@ -541,9 +554,12 @@ pub(crate) struct HaveAesHardware(());
 
 impl HaveAesHardware {
     pub(crate) fn check() -> Option<Self> {
-        has(AES | PCLMULQDQ | SSSE3 | SSE41).then_some(Self(()))
+        has(AES_HARDWARE).then_some(Self(()))
     }
 }
+
+/// What [`HaveAesHardware`] proves.
+const AES_HARDWARE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41;
 
 /// Proof that the CPU has AVX, which aws-lc's AVX SHA routines use, and the
 /// SSSE3 they also use.
@@ -961,36 +977,30 @@ pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
     }
 }
 
-/// The first CPU feature the FIPS module requires that this CPU lacks.
-///
-/// The module requires what every x86_64 server since Broadwell and Zen has,
-/// so the paths for older CPUs, which no tested CPU runs, need no ACVP run of
-/// their own: the SSE2 and vpaes AES, the integer and SSSE3 GHASH, and
-/// s2n-bignum's `_alt` routines for CPUs without ADX.
-#[cfg(rind_fips)]
-pub(crate) fn missing_cpu_feature() -> Option<&'static str> {
-    [
-        (AES, "aes"),
-        (PCLMULQDQ, "pclmulqdq"),
-        (SSSE3, "ssse3"),
-        (SSE41, "sse4.1"),
-        (POPCNT, "popcnt"),
-        (MOVBE, "movbe"),
-        (AVX, "avx"),
-        (AVX2, "avx2"),
-        (BMI1, "bmi1"),
-        (BMI2, "bmi2"),
-        (ADX, "adx"),
-    ]
-    .into_iter()
-    .find_map(|(bit, name)| (!has(bit)).then_some(name))
-}
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::abi::call;
+
+    #[test]
+    fn chacha20poly1305_dispatch_cutoffs() {
+        let both = HaveIfmaForVgChaCha20Poly1305::IFMA | AVX2_KERNELS | SSE41;
+        for (family, seal_from, open_from) in [
+            (INTEL, 705, 449),
+            (FAMILY_19H, 865, 577),
+            (FAMILY_1AH, 321, 321),
+        ] {
+            let features = family | both;
+            assert!(!runs_vg(features, seal_from - 1, true));
+            assert!(runs_vg(features, seal_from, true));
+            assert!(!runs_vg(features, open_from - 1, false));
+            assert!(runs_vg(features, open_from, false));
+            assert!(!runs_vg(features & !AVX512IFMA, usize::MAX, true));
+            assert!(runs_vg(features & !BMI2, 0, false));
+        }
+        assert!(runs_vg(both, 0, true));
+    }
 
     #[test]
     fn abi() {

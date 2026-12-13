@@ -1,5 +1,5 @@
 <h1 align="center">rind-ring</h1>
-<img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
+<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-ring)](https://crates.io/crates/rind-ring)
 [![Documentation](https://img.shields.io/docsrs/rind-ring)](https://docs.rs/rind-ring/)
@@ -81,6 +81,6 @@ rind-ring builds for `wasm32-wasip2`, where CI runs its tests under wasmtime,
 and for `wasm32-unknown-unknown`, the browser, where its
 `wasm32_unknown_unknown_js` feature takes the JavaScript random source, as
 ring's does, and CI runs ring's own tests in Node. Neither needs the C compiler targeting wasm that ring needs.
-rind's constant-time checks do not cover wasm; [PLATFORMS.md](https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md) says why.
+rind's constant-time checks do not cover wasm; [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) says why.
 
 License: Apache-2.0 OR ISC OR MIT-0

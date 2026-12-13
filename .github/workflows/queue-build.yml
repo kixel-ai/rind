@@ -39,8 +39,7 @@ jobs:
     env:
       BASE: ${{ github.event.merge_group.base_sha }}
       # Run quest.toml's pr tier: the host's tests and quick lints, plus the
-      # FIPS crates' and the wasm fixture's own checks when a diff touches
-      # them. It stops at the first failure, which ejects the group whatever
+      # wasm fixture's own checks when a diff touches it. It stops at the first failure, which ejects the group whatever
       # else fails, and reuses no pass from the runner's disk. The rest of
       # `rs` and the slower tasks run in check.yml's nightly run, since every
       # group waits on this build.
@@ -50,14 +49,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # Only main's merge queue writes the runner's persistent mbx store: a
-      # maintainer picked each group's PR, so nothing unreviewed writes it. The
-      # job's own condition already admits only merge_group; this also pins the
-      # caller and main's queue.
+      # Only main's merge queue may write to the persistent mbx store and
+      # shared remote cache from this runner. A maintainer picks each group's
+      # PR. This guard pins the caller and main's queue.
       - name: Require main's merge queue
         if: ${{ !(github.workflow == 'Queue' && startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/')) }}
         run: |
-          echo "::error::The persistent mbx store requires Queue on main's merge queue." >&2
+          echo "::error::The persistent mbx store and shared remote cache require Queue on main's merge queue." >&2
           exit 1
       # mbx keys every compilation on its compiler, target, and inputs, so the
       # runner's store serves every group without a cache key of ours, and its
@@ -65,16 +63,21 @@ jobs:
       # The host's runner slot (dotfiles' ci-slot/) supplies the store, the
       # managed target root, their bounds, and job-boundary collection, in
       # both the environment and mbx's global config.
+      # Explicit remote mode with no remote inputs inherits the slot's
+      # MBX_REMOTE_* settings. A slot missing its remote configuration or
+      # supplying settings mbx rejects fails Build. The action warns if it
+      # cannot reach the cache server or confirm its configuration, and the
+      # build continues.
       # With no `version`, the action runs the mbx the slot puts
       # on PATH (dotfiles' nix/mbx.nix, which dotfiles' `bin/repo-settings
       # check` keeps workflows from pinning), so a bump there needs no PR here.
       # 1.31.0 is the floor: older versions mishandle build-script outputs and
-      # nested target directories, such as target/fips-module
-      # (jdx/mr-boxington#896, jdx/mr-boxington#993).
+      # nested target directories (jdx/mr-boxington#896,
+      # jdx/mr-boxington#993).
       - uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
         id: mbx
         with:
-          backend: local
+          backend: remote
       # The runner keeps managed targets and learned incremental state across
       # jobs, and Cargo trusts whatever outputs it finds there. State another
       # mbx version left is not trusted, so it goes before the first build on a
@@ -112,8 +115,8 @@ jobs:
 
   # The x86_64 build above runs the tests only on x86_64, so this runs them
   # natively on aarch64, where rind runs its own assembly and dispatch, which
-  # two PRs can break together. Of the affected tasks it runs only `rs` and
-  # `fips`, whose results depend on the host; the lints and other targets'
+  # two PRs can break together. Of the affected tasks it runs only `rs`,
+  # whose results depend on the host; the lints and other targets'
   # builds do not. It reports
   # its own context, which main's ruleset requires, as it does `Build`'s. A
   # macOS-only break two PRs make together shows first in the nightly `build`.
@@ -126,7 +129,7 @@ jobs:
     timeout-minutes: 60
     env:
       BASE: ${{ github.event.merge_group.base_sha }}
-      CHECK_MODULES: rs fips
+      CHECK_MODULES: rs
       # The tests alone, as the build above runs them. The rest of `rs`
       # reaches aarch64 Linux only in the nightly `build`.
       CHECK_QUEUE: 1

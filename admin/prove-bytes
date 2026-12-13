@@ -3,6 +3,7 @@
 rind's build, to the instructions that proof checked.
 
 Usage: admin/prove-bytes list
+       admin/prove-bytes peepholes
        admin/prove-bytes check <dir>
        admin/prove-bytes clobbers
        admin/prove-bytes inventory <dir>
@@ -19,6 +20,11 @@ compares them, except a routine LLVM may inline, whose copies inside its
 callers no symbol marks: it fails if one has a `_SAFE` theorem, and otherwise
 the inventory marks it unchecked. Then it checks ALGORITHMS.md's inventory of
 the `_SAFE` theorems covering each, which `inventory` prints, and runs `clobbers`.
+
+For blocks marked `RindIsa peephole`, `peepholes` prints the path and HOL
+Light bytes. `admin/prove lean` matches that complete inventory to the original
+programs and the rewritten programs to the built blocks. Both stay in the
+usual inventory and clobber checks.
 
 `clobbers` checks each block declares every register its proof lets the
 code change, which rustc otherwise assumes it keeps. A callee-saved
@@ -169,6 +175,10 @@ def routines():
                     if m:
                         name = m.group(1) or m.group(2)
                         if m.group(2):
+                            # Naked calls also use checked wrappers. Their
+                            # objects are listed in hol-light/objects.txt.
+                            if not sourced and naked_call(text, line, arch, module):
+                                continue
                             # Only the routine a checking wrapper just above calls.
                             assert source and wrapper == name[: -len("_unchecked")], (file, line)
                         elif not source and (c := checking(text, line)):
@@ -182,6 +192,23 @@ def routines():
                         if source:
                             yield arch, f"rind::low::{arch}::{module}::{name}", source, inline
                         source, inline, wrapper = None, True, None
+
+
+SYSV_CALL = re.compile(
+    r'\s*(?:let (?P<alias>\w+) = (?P<pointer>\w+\.as_mut_ptr\(\)(?:\.cast::<u8>\(\))?);\s*)?'
+    r'unsafe\s*\{\s*asm_call!\(unsafe extern "sysv64" (?P<callee>\w+)\((?P<args>.*?)\)\)\s*\}\s*;?\s*', re.S)
+
+
+def naked_call(text, line, arch, module):
+    """A single call to a catalogued naked routine, checked by hol-axioms."""
+    body = text[text.index(line):].split("\n}", 1)[0]
+    body = re.sub(r"//[^\n]*", "", body)
+    call = SYSV_CALL.fullmatch(body.partition("{")[2])
+    if not call:
+        return False
+    catalog = Path(ROOT, "proofs/hol-light/objects.txt").read_text().splitlines()
+    callee = call["callee"]
+    return f"proof {arch} {callee}.o rind::low::{arch}::{module}::{callee}" in catalog
 
 
 def checking(text, line):
@@ -255,11 +282,12 @@ def proven(arch, source):
     return asserted(arch, path, source + ".o")
 
 
-def asserted(arch, path, obj):
+def asserted(arch, path, obj, *, label=None):
     """The instructions of the object code `obj` the proof at `path` asserts."""
     text = Path(path).read_text()
+    name = re.escape(label) if label is not None else r"\w+_mc"
     m = re.search(
-        r"define_assert(_relocs)?_from_elf\b(?:(?!;;).)*?\"\w+_mc\"\s*" + re.escape(f'"{obj}"'), text, re.S
+        r"define_assert(_relocs)?_from_elf\b(?:(?!;;).)*?\"" + name + r"\"\s*" + re.escape(f'"{obj}"'), text, re.S
     )
     if not m:
         raise Check(f"{path} asserts no object code for {obj}")
@@ -719,6 +747,19 @@ def clobbers(arch, path, source):
 INVENTORY = ("<!-- admin/prove-bytes inventory -->\n", "<!-- end admin/prove-bytes inventory -->\n")
 
 
+def peepholes():
+    """Only a marked, out-of-line x86 block can use the Lean byte check."""
+    for arch, path, source, inline in routines():
+        if arch != "x86_64":
+            continue
+        *module, name = path.split("::")[1:]
+        text = open(os.path.join(ROOT, "rind", "src", *module) + ".rs").read()
+        if f"// RindIsa peephole: {name}\n" in text:
+            if inline or os.path.basename(source) != name:
+                raise Check(f"invalid RindIsa block {path} from {source}")
+            yield path, source
+
+
 def built_routines(out):
     """Each s2n-bignum routine whose code in rind's release build the check
     compares: not one LLVM may inline, whose inlined copies no symbol marks,
@@ -788,6 +829,11 @@ def check_clobbers():
 
 
 def main():
+    if sys.argv[1:] == ["peepholes"]:
+        for path, source in sorted(peepholes()):
+            code = bytes(b for i in proven("x86_64", source) for b in i.data)
+            print(path, code.hex())
+        return
     if sys.argv[1:] == ["list"]:
         for arch, path, source, _ in routines():
             print(arch, "block", path, os.path.basename(source))
@@ -815,7 +861,11 @@ def main():
         if theorem:
             print(f"admin/prove-bytes: {arch} {path}: inlined copies escape the check of {theorem}; mark it #[inline(never)]", file=sys.stderr)
             failed += 1
+    rewritten = dict(peepholes())
     for arch, path, source in built_routines(out):
+        if path in rewritten:
+            print(f"{arch} {source}: bytes checked by admin/prove lean")
+            continue
         name = os.path.basename(source)
         base = os.path.join(out, arch, name)
         try:

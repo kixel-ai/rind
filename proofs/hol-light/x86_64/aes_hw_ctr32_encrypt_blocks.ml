@@ -1445,7 +1445,7 @@ let MAIN_GOAL = `!key ks r buf n iv inp ivec pc stackpointer rbp0 fp.
       [(key:int64,256); (word pc,0x8b9); (ivec:int64,16);
        (word_sub stackpointer (word 160),160)] /\
   ALL (nonoverlapping (ivec,16))
-      [(key,256); (word pc,0x8b9); (word_sub stackpointer (word 160),160)] /\
+      [(word pc,0x8b9); (word_sub stackpointer (word 160),160)] /\
   ALL (nonoverlapping (word_sub stackpointer (word 160),160))
       [(key,256); (word pc,0x8b9)]
   ==> ensures x86
@@ -1624,7 +1624,7 @@ let CORE_GOAL = `!key ks r buf n iv inp ivec pc stackpointer rbp0.
       [(key:int64,256); (word pc,0x8b9); (ivec:int64,16);
        (word_sub stackpointer (word 160),160)] /\
   ALL (nonoverlapping (ivec,16))
-      [(key,256); (word pc,0x8b9); (word_sub stackpointer (word 160),160)] /\
+      [(word pc,0x8b9); (word_sub stackpointer (word 160),160)] /\
   ALL (nonoverlapping (word_sub stackpointer (word 160),160))
       [(key,256); (word pc,0x8b9)]
   ==> ensures x86
@@ -1698,7 +1698,7 @@ let CTR_SUB_GOAL = `!buf n key ks r ivec iv inp pc stackpointer returnaddress.
       [(key:int64,256); (ivec:int64,16); (word pc,0x8b9);
        (word_sub stackpointer (word 160),160); (stackpointer,8)] /\
   ALL (nonoverlapping (ivec,16))
-      [(key,256); (word pc,0x8b9); (word_sub stackpointer (word 160),160)] /\
+      [(word pc,0x8b9); (word_sub stackpointer (word 160),160)] /\
   ALL (nonoverlapping (word_sub stackpointer (word 160),160))
       [(key,256); (word pc,0x8b9)]
   ==> ensures x86
@@ -1745,3 +1745,6 @@ let AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT = time prove
   ENSURES_FINAL_STATE_TAC THEN
   ONCE_REWRITE_TAC[WORD_XOR_SYM] THEN REWRITE_TAC[GSYM ctr_out] THEN
   ASM_REWRITE_TAC[GSYM READ_BLOCKS_0; ETA_AX]);;
+
+let AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT_WORDS =
+  AES_HW_KEY_RULE AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT;;

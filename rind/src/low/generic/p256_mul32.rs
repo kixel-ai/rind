@@ -13,7 +13,8 @@
 //! Arithmetic on secrets wraps: the bounds rule out overflow, and a debug
 //! build's overflow check would branch on secret values.
 
-use super::p256::{Fe, Fs, N, P, opaque, select_words, split, sub};
+use super::p256::{Fe, Fs, N, P, select_words, split, sub};
+use crate::low::ct::opaque;
 
 /// `x * y / 2^256 mod p_256`, for `x` and `y` below p.
 pub(super) fn fe_mul(x: &Fe, y: &Fe) -> Fe {
@@ -56,14 +57,25 @@ fn mul_wide(x: &[u32; 8], y: &[u32; 8]) -> [u32; 16] {
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "I < 8 and j < 8, so I + j < I + 8 < 16 = t.len()"
+    reason = "I < 8, so I + 8 < 16 = t.len()"
 )]
 fn mul_row<const I: usize>(t: &mut [u32; 16], x: &[u32; 8], yi: u32) {
+    t[I + 8] = add_multiple(t, I, x, yi);
+}
+
+/// Adds `x * y` at word `i`, returning the carry into word `i + 8`.
+#[inline(always)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < 8 and j < 8, so i + j < 16 = t.len()"
+)]
+fn add_multiple(t: &mut [u32; 16], i: usize, x: &[u32; 8], y: u32) -> u32 {
     let mut carry = 0;
     for (j, x) in x.iter().enumerate() {
-        (t[I + j], carry) = mul_add(*x, yi, t[I + j], carry);
+        (t[i + j], carry) = mul_add(*x, y, t[i + j], carry);
     }
-    t[I + 8] = carry;
+    carry
 }
 
 /// The 512-bit `x^2`: each product of two different words once, doubled,
@@ -126,10 +138,13 @@ fn sqr_row<const I: usize>(t: &mut [u32; 16], x: &[u32; 8]) {
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "i < 8, so i + 8 < 16 = col.len()"
+    reason = "initialization spans both 16-word arrays, then i < 8, so i + 8 < 16 = col.len()"
 )]
 fn reduce_p(t: &[u32; 16]) -> [u32; 8] {
-    let mut col = t.map(i64::from);
+    let mut col = [0i64; 16];
+    for i in 0..16 {
+        col[i] = i64::from(t[i]);
+    }
     for i in 0..8 {
         let m = i64::from(col[i] as u32);
         col[i + 1] = col[i + 1].wrapping_add(col[i] >> 32);
@@ -141,9 +156,9 @@ fn reduce_p(t: &[u32; 16]) -> [u32; 8] {
 
     let mut r = [0; 8];
     let mut carry = 0i64;
-    for (r, col) in r.iter_mut().zip(&col[8..]) {
-        let s = col.wrapping_add(carry);
-        *r = s as u32;
+    for i in 0..8 {
+        let s = col[i + 8].wrapping_add(carry);
+        r[i] = s as u32;
         carry = s >> 32;
     }
     subtract_if_above(&r, carry as u32, &split(&P))
@@ -156,7 +171,7 @@ fn reduce_p(t: &[u32; 16]) -> [u32; 8] {
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "i < 8 and j < 8, so i + j < i + 8 < 16 = t.len()"
+    reason = "i < 8, so i + 8 < 16 = t.len()"
 )]
 fn reduce_n(t: &[u32; 16]) -> [u32; 8] {
     let n = split(&N);
@@ -164,10 +179,7 @@ fn reduce_n(t: &[u32; 16]) -> [u32; 8] {
     let mut top = 0;
     for i in 0..8 {
         let m = t[i].wrapping_mul(N_INV_NEG);
-        let (_, mut carry) = mul_add(m, n[0], t[i], 0);
-        for j in 1..8 {
-            (t[i + j], carry) = mul_add(m, n[j], t[i + j], carry);
-        }
+        let carry = add_multiple(&mut t, i, &n, m);
         (t[i + 8], top) = add(t[i + 8], carry, top);
     }
     let (_, hi) = t.split_at(8);
@@ -181,6 +193,10 @@ fn reduce_n(t: &[u32; 16]) -> [u32; 8] {
 
 /// `x + 2^256 top - m` if that is not negative, else `x`, for `x + 2^256
 /// top` below 2m.
+///
+/// Inline so each reduction sees its constant modulus and keeps the result
+/// in registers through the subtraction.
+#[inline(always)]
 fn subtract_if_above(x: &[u32; 8], top: u32, m: &[u32; 8]) -> [u32; 8] {
     let (diff, borrow) = sub(x, m);
     select_words(opaque(borrow & !(top as u8)), &diff, x)

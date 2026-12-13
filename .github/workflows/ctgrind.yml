@@ -99,8 +99,6 @@ jobs:
 
       - name: ctgrind tests
         run: nix develop .#ctgrind --command admin/ctgrind ${{ matrix.build == 'release' && '--release' || '' }}
-      - name: ctgrind FIPS module tests
-        run: nix develop .#ctgrind --command admin/ctgrind fips ${{ matrix.build == 'release' && '--release' || '' }}
 
   # Valgrind hides ADX, which `admin/ctgrind`'s build switch overrides to
   # check s2n-bignum's ADX routines, so this job denies it to check what
@@ -346,9 +344,10 @@ jobs:
   # Valgrind hides SHA3 and SVE2 from aarch64 programs too, so what rind
   # runs only with them never runs under ctgrind: the eight-way AES-GCM
   # kernels, the SHA-512 instructions, the SHA3 Keccak kernels, and
-  # pyca/verified-garbage's SVE2 ChaCha20-Poly1305. `admin/ct-qemu`
-  # traces them under qemu-aarch64 instead, natively built on the arm64
-  # runner.
+  # pyca/verified-garbage's SVE2 ChaCha20. `admin/ct-qemu` traces them
+  # under qemu-aarch64 instead, natively built on the arm64 runner, with
+  # VG's NEON ChaCha20-Poly1305, whose open branches on whether the tag
+  # matched.
   aarch64-qemu:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}

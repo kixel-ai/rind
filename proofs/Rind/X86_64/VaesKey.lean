@@ -19,6 +19,7 @@ AVX2, the last eight on AVX-512.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 open low.x86_64.aes_gcm_vaes
 open gcm_init_avx2 (key pw_spec getLsbD_read)
@@ -106,21 +107,11 @@ theorem avx512_init_refines (s : Rind.X86_64.State) (h : U128)
 
 local notation "P" => Polynomial (ZMod 2)
 
-/-- Powers in the view Rust takes of the initialized table. -/
-def DescendingPowers (H : P) (n : Nat) (s : Slice (BitVec 128)) : Prop :=
-  s.val.length = n ∧ ∀ i < n,
-    toPoly s.val[i]! = shiftKey1 128 gf128ModulusLowTerms (gPower H (n - i))
-
-theorem avx2_powers (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAesGcm) :
-    ∃ s, VaesKernel.powers (VaesKernel.new h (.Avx2 t)) = ok s ∧ DescendingPowers (toPoly h.bv) 8 s := by
-  refine ⟨_, rfl, by simp [VaesKernel.new], ?_⟩
-  intro i hi
-  change toPoly ((List.ofFn fun j : Fin 8 => avx2Block h.bv ⟨j.val, by omega⟩)[i]!) = _
-  rw [getElem!_pos _ i (by simpa using hi), List.getElem_ofFn, avx2Block, ite_eq_left hi]
-  exact pw_spec h.bv (8 - i) (by omega)
-
+/-- The AVX-512 table, as `VaesKernel::powers` views it, holds H^16 down
+to H. -/
 theorem avx512_powers (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm) :
-    ∃ s, VaesKernel.powers (VaesKernel.new h (.Avx512 t)) = ok s ∧ DescendingPowers (toPoly h.bv) 16 s := by
+    ∃ s, VaesKernel.powers (VaesKernel.new h (.Avx512 t)) = ok s ∧ s.val.length = 16 ∧ ∀ i < 16,
+      toPoly s.val[i]! = shiftKey1 128 gf128ModulusLowTerms (gPower (toPoly h.bv) (16 - i)) := by
   refine ⟨_, rfl, by simp [VaesKernel.new], ?_⟩
   intro i hi
   change toPoly ((List.ofFn (avx512Block h.bv))[i]!) = _
@@ -151,16 +142,19 @@ last eight are the PCLMULQDQ powers rind's fallback paths read. -/
 theorem avx512_new_tables (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (zen5 : Bool) (vg : Option low.x86_64.aes_gcm_vg.LazyVgKey)
     (hzen : low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5 token = ok zen5)
-    (hvg : core.bool.Bool.then
-      low.x86_64.ghash.GhashTableAvx512.new.closure.Insts.CoreOpsFunctionFnOnceTupleLazyVgKey
-      zen5 token = ok vg) :
+    (hvg : (do
+      let vg ← low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere token
+      let cell ← low.x86_64.aes_gcm_vg.LazyVgKey.with vg
+      core.bool.Bool.then_some zen5 cell) = ok vg) :
     ∃ t, low.x86_64.ghash.GhashTableAvx512.new h token = ok t ∧
       Avx512Powers (toPoly h.bv) t ∧ TableFor (toPoly h.bv) t.vaes.lowPowers ∧
       t.zen5 = zen5 ∧ t.vg = vg ∧ t.vaes = VaesKernel.new h (.Avx512 token) := by
   obtain ⟨s, hp, hs⟩ := avx512_powers h token
   refine ⟨{ vaes := VaesKernel.new h (.Avx512 token), vg, zen5, token }, ?_, ⟨s, hp, hs⟩,
     low_powers_tableFor h (.Avx512 token), rfl, rfl, rfl⟩
-  simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, bind_ok, hzen, hvg]
+  simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, bind_ok, hzen]
+  rw [← Std.bind_assoc] at hvg
+  rw [← Std.bind_assoc, ← Std.bind_assoc, hvg, bind_ok]
 
 /-- The AVX2 constructor supplies the PCLMULQDQ powers and the key layout
 Vale requires for short opens. -/

@@ -4,7 +4,7 @@ use std::io::BufReader;
 use rind::Error;
 use rind::aead::{
     AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomNonce,
-    RandomizedNonceKey, Tag, gcm,
+    RandomizedNonceKey, Sealer, Tag, gcm,
 };
 use rind::cipher::{
     AES_128, AES_192, AES_256, AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv, ChaCha20,
@@ -331,47 +331,76 @@ fn pbkdf2_tests() {
     }
 }
 
-#[test]
-fn test_verify_ecdsa() {
-    // Each file whose curve, hash, and encoding has a constant.
-    for (file, algorithm) in [
+fn ecdsa_vectors() -> [(
+    &'static str,
+    &'static ecdsa::VerificationAlgorithm,
+    &'static rind::digest::Algorithm,
+); 11] {
+    use rind::digest::{SHA256, SHA384, SHA512};
+
+    // Bind each key to the file's curve, hash, and encoding.
+    [
         (
             "ecdsa_secp256r1_sha256_p1363_test.json",
             &ecdsa::verify::P256_SHA256_FIXED,
+            &SHA256,
         ),
         (
             "ecdsa_secp256r1_sha256_test.json",
             &ecdsa::verify::P256_SHA256_ASN1,
+            &SHA256,
+        ),
+        (
+            "ecdsa_secp256r1_sha512_p1363_test.json",
+            &ecdsa::verify::P256_SHA512_FIXED,
+            &SHA512,
         ),
         (
             "ecdsa_secp256r1_sha512_test.json",
             &ecdsa::verify::P256_SHA512_ASN1,
+            &SHA512,
         ),
         (
             "ecdsa_secp384r1_sha256_test.json",
             &ecdsa::verify::P384_SHA256_ASN1,
+            &SHA256,
         ),
         (
             "ecdsa_secp384r1_sha384_p1363_test.json",
             &ecdsa::verify::P384_SHA384_FIXED,
+            &SHA384,
         ),
         (
             "ecdsa_secp384r1_sha384_test.json",
             &ecdsa::verify::P384_SHA384_ASN1,
+            &SHA384,
+        ),
+        (
+            "ecdsa_secp384r1_sha512_p1363_test.json",
+            &ecdsa::verify::P384_SHA512_FIXED,
+            &SHA512,
         ),
         (
             "ecdsa_secp384r1_sha512_test.json",
             &ecdsa::verify::P384_SHA512_ASN1,
+            &SHA512,
         ),
         (
             "ecdsa_secp521r1_sha512_p1363_test.json",
             &ecdsa::verify::P521_SHA512_FIXED,
+            &SHA512,
         ),
         (
             "ecdsa_secp521r1_sha512_test.json",
             &ecdsa::verify::P521_SHA512_ASN1,
+            &SHA512,
         ),
-    ] {
+    ]
+}
+
+#[test]
+fn test_verify_ecdsa() {
+    for (file, algorithm, _) in ecdsa_vectors() {
         let data_file = File::open(vectors(file))
             .unwrap_or_else(|_| panic!("failed to open data file {}", file));
 
@@ -439,67 +468,7 @@ fn algorithm_identifier(spki: &[u8]) -> &[u8] {
 
 #[test]
 fn test_verify_ecdsa_digest() {
-    use rind::digest::{self, SHA256, SHA384, SHA512};
-
-    // Each file whose curve rind has and whose hash its signatures take,
-    // with an algorithm for its curve and encoding: the digest names the hash.
-    for (file, algorithm, hash) in [
-        (
-            "ecdsa_secp256r1_sha256_p1363_test.json",
-            &ecdsa::verify::P256_SHA256_FIXED,
-            &SHA256,
-        ),
-        (
-            "ecdsa_secp256r1_sha256_test.json",
-            &ecdsa::verify::P256_SHA256_ASN1,
-            &SHA256,
-        ),
-        (
-            "ecdsa_secp256r1_sha512_p1363_test.json",
-            &ecdsa::verify::P256_SHA256_FIXED,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp256r1_sha512_test.json",
-            &ecdsa::verify::P256_SHA256_ASN1,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp384r1_sha256_test.json",
-            &ecdsa::verify::P384_SHA384_ASN1,
-            &SHA256,
-        ),
-        (
-            "ecdsa_secp384r1_sha384_p1363_test.json",
-            &ecdsa::verify::P384_SHA384_FIXED,
-            &SHA384,
-        ),
-        (
-            "ecdsa_secp384r1_sha384_test.json",
-            &ecdsa::verify::P384_SHA384_ASN1,
-            &SHA384,
-        ),
-        (
-            "ecdsa_secp384r1_sha512_p1363_test.json",
-            &ecdsa::verify::P384_SHA384_FIXED,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp384r1_sha512_test.json",
-            &ecdsa::verify::P384_SHA384_ASN1,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp521r1_sha512_p1363_test.json",
-            &ecdsa::verify::P521_SHA512_FIXED,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp521r1_sha512_test.json",
-            &ecdsa::verify::P521_SHA512_ASN1,
-            &SHA512,
-        ),
-    ] {
+    for (file, algorithm, hash) in ecdsa_vectors() {
         let data_file = File::open(vectors(file))
             .unwrap_or_else(|_| panic!("failed to open data file {}", file));
 
@@ -516,7 +485,7 @@ fn test_verify_ecdsa_digest() {
             for test in group.tests {
                 summary.start(&test);
 
-                let digest = digest::digest(hash, &test.msg);
+                let digest = rind::digest::digest(hash, &test.msg);
                 let result = public_key.verify_digest(&digest, &test.sig);
                 match (test.result, result) {
                     (ExpectedResult::Valid, Ok(())) => {}
@@ -590,6 +559,8 @@ fn aes_gcm(file: &str, gmac: bool) {
                 if valid {
                     assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..]));
                 }
+                let (pieces, pieces_tag) = seal_in_pieces(&ctx, iv, aad, msg, test.id as u64);
+                assert_eq!((pieces, pieces_tag.as_ref()), (got, tag.as_ref()));
             }
 
             let ctx = gcm::Key::new(aes, &test.key, gcm::TagLength::Full).unwrap();
@@ -1285,8 +1256,34 @@ fn test_chacha20poly1305() {
                 assert_eq!(ct, test.ct);
                 assert_eq!(tag.as_ref(), &test.tag[..]);
             }
+            let (pieces, pieces_tag) =
+                seal_in_pieces(&ctx, iv, &test.aad, &test.msg, test.id as u64);
+            assert_eq!((pieces, pieces_tag.as_ref()), (ct, tag.as_ref()));
         }
     }
+}
+
+/// Seals `msg` through `aead::Sealer` in pieces of 0 to 70 bytes, their
+/// lengths drawn from SplitMix64 seeded with `seed`, and returns the
+/// ciphertext and tag.
+fn seal_in_pieces(key: &Key, nonce: [u8; 12], aad: &[u8], msg: &[u8], seed: u64) -> (Vec<u8>, Tag) {
+    let mut state = seed;
+    let mut next = move || {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let z = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    };
+    let mut out = msg.to_vec();
+    let mut sealer = Sealer::new(key, Nonce::assume_unique_for_key(nonce), aad).unwrap();
+    let mut rest = &mut out[..];
+    while !rest.is_empty() {
+        let len = (next() % 71) as usize;
+        let (piece, tail) = rest.split_at_mut(len.min(rest.len()));
+        sealer.update(piece).unwrap();
+        rest = tail;
+    }
+    (out, sealer.finish())
 }
 
 #[test]

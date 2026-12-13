@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Measures how much of the published code its tests run on one tier: the
-# rind crate and its adapters under `cargo test`, and natively also pyrind
-# (rind-python) under `sh/python.sh test`. It leaves out rind-bench,
+# rind crate and its adapters under `cargo test`. It leaves out rind-bench,
 # rind-cpuid, rind-timing, and the fuzzer.
 # Runs in the `coverage` dev shell.
 #
@@ -69,15 +68,10 @@ if [[ $tier != native ]]; then
     export CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
 fi
 
-# show-env shares the workspace's target directory, where sh/python.sh also
-# builds.
 target=$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)
 out=$target/coverage
-# The report reads objects only from the profile's directory, and only
-# executables, so the Python library is installed here.
-objects=$target/debug/coverage
-rm -rf "$out" "$objects"
-mkdir -p "$out" "$objects"
+rm -rf "$out"
+mkdir -p "$out"
 cargo llvm-cov show-env --sh "${OPTIONS[@]}" "${cross[@]}" > "$out/env.sh"
 # shellcheck source=/dev/null
 source "$out/env.sh"
@@ -88,10 +82,8 @@ cargo llvm-cov clean --workspace
 # bound is the whole run's, about twice the slowest healthy one: the full
 # workspace under SDE, 61 minutes on an ubuntu-latest runner.
 tests=(--workspace --exclude rind-bench --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
-# rind-fips's module refuses a CPU masked below its baseline.
-denied=("${tests[@]}" --exclude rind-fips)
 # The adapters sh/portable.sh and sh/armv7.sh test on those backends.
-portable=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-kem -p rind-signature -p rind-dimpl -p rind-openmls)
+portable=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-dimpl)
 armv7=("${portable[@]}" -p rind-aws-lc-rs -p rind-str0m)
 
 case $tier in
@@ -102,19 +94,22 @@ case $tier in
         # the VAES kernels, which some hosted runners lack.
         case $(uname -m) in
             x86_64)
-                env RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_adx=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_avx=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_ssse3=1 timeout 2h cargo test --locked "${denied[@]}"
+                env RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_adx=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_avx=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_ssse3=1 timeout 2h cargo test --locked "${tests[@]}"
                 env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" timeout 2h cargo test --locked "${tests[@]}"
+                # Ice Lake has IFMA without FP16, so RSA-2048 checks for
+                # desktop Zen 5 even when the host and Diamond Rapids skip it.
+                env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -icx --" timeout 2h cargo test --locked -p rind --lib rsa_signs_as_long_as_the_modulus
                 env RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_avx512bw=1 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" timeout 2h cargo test --locked -p rind --lib
                 ;;
             arm|arm64|aarch64)
-                env RIND_CPU_DISABLE_sha3=1 RIND_CPU_DISABLE_sve2=1 RIND_CPU_DISABLE_sb=1 timeout 2h cargo test --locked "${denied[@]}"
-                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha2=1 timeout 2h cargo test --locked "${denied[@]}"
+                env RIND_CPU_DISABLE_sha3=1 RIND_CPU_DISABLE_sve2=1 RIND_CPU_DISABLE_sb=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha2=1 timeout 2h cargo test --locked "${tests[@]}"
                 ;;
         esac
         ;;
@@ -129,11 +124,6 @@ case $tier in
         "${no_neon[@]}" RIND_CPU_DISABLE_neon=1 timeout 2h cargo test --locked "${cargo_args[@]}" "${armv7[@]}"
         ;;
 esac
-
-if [[ $tier == native ]]; then
-    sh/python.sh test
-    install -m 755 "$target"/pyrind/site/pyrind/_rind.*.so "$objects/"
-fi
 
 cargo llvm-cov report "${OPTIONS[@]}" "${cargo_args[@]}"
 cargo llvm-cov report "${OPTIONS[@]}" "${cargo_args[@]}" --json --output-path "$out/report.json"

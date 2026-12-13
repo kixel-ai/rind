@@ -1,6 +1,7 @@
 module
 public import RindIsa.AArch64.AesGcm8x192
 public import RindIsa.AArch64.ChaCha20Poly1305
+public import RindIsa.AArch64.Compare
 public import RindIsa.AArch64.GhashNeon
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
@@ -11,6 +12,7 @@ public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
+public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MlDsa
 public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
@@ -21,6 +23,9 @@ public import RindIsa.X86_64.Sqrx8x
 public import RindIsa.X86_64.Sqrx8xMont
 public import RindIsa.X86_64.Sqr8x
 public import RindIsa.X86_64.Sqr8xMont
+public import RindIsa.X86_64.S2nKeccak
+public import RindIsa.X86_64.S2nKeccak4
+public import RindIsa.X86_64.S2nMlKem
 @[expose] public section
 
 /-! The functions rind proves in its models of AArch64 and x86_64, which
@@ -83,19 +88,15 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_open",
      prog := ChaCha20Poly1305.openProg,
      statics := [(ChaCha20Poly1305.constsName, "rind::low::aarch64::chacha20poly1305::CHACHA20_CONSTS",
-       ChaCha20Poly1305.consts)] }]
-
-/-- Loops rind proves ahead of their functions, paired with the function's
-Rust path. `rind-asm` prints each body and back branch for `admin/prove lean`
-to match in the build. `vg-cosim --rind` checks their instructions and
-branch conditions. -/
-def provenLoops : List (String × VG.Prog isa) :=
-  [("rind::low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192", AesGcm8x192.encMainLoop),
-   ("rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", AesGcm8x192.decMainLoop)]
+       ChaCha20Poly1305.consts)] },
+   { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192", prog := AesGcm8x192.encProg, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", prog := AesGcm8x192.decProg, statics := [] }]
 
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
-  [("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
+  [("rind::low::aarch64::cpu::ct_compare_16", Compare.fixed),
+   ("rind::low::aarch64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
    ("rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5", MlDsa.pointwiseAcc 5),
    ("rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7)]
 
@@ -164,6 +165,17 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] }]
 
+/-- Inline assembly blocks with a proven rewrite. The HOL Light object
+ends in a return, which the Rust wrapper supplies separately. -/
+structure Rewrite where
+  blockPath : String
+  original : VG.Prog isa
+  rewritten : VG.Prog isa
+
+def rewrites : List Rewrite :=
+  [{ blockPath := "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521",
+     original := MulP521.original, rewritten := MulP521.rewritten }]
+
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
@@ -172,6 +184,19 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::mldsa_pointwise::mldsa_pointwise", MlDsa.pointwise),
    ("rind::low::x86_64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
    ("rind::low::x86_64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5", MlDsa.pointwiseAcc 5),
-   ("rind::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7)]
+   ("rind::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7),
+   ("rind::low::x86_64::mlkem_ntt::mlkem_ntt", S2nMlKem.ntt),
+   ("rind::low::x86_64::mlkem_intt::mlkem_intt", S2nMlKem.intt),
+   ("rind::low::x86_64::mlkem_basemul_k2::mlkem_basemul_k2", S2nMlKem.baseMul 2),
+   ("rind::low::x86_64::mlkem_basemul_k3::mlkem_basemul_k3", S2nMlKem.baseMul 3),
+   ("rind::low::x86_64::mlkem_basemul_k4::mlkem_basemul_k4", S2nMlKem.baseMul 4),
+   ("rind::low::x86_64::mlkem_mulcache_compute::mlkem_mulcache_compute", S2nMlKem.mulcache),
+   ("rind::low::x86_64::mlkem_tomont::mlkem_tomont", S2nMlKem.toMont),
+   ("rind::low::x86_64::mlkem_frombytes::mlkem_frombytes", S2nMlKem.fromBytes),
+   ("rind::low::x86_64::mlkem_tobytes::mlkem_tobytes", S2nMlKem.toBytes),
+   ("rind::low::x86_64::mlkem_unpack::mlkem_unpack", S2nMlKem.unpack),
+   ("rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600", S2nKeccak.prog),
+   ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)] ++
+  rewrites.map fun p => (p.blockPath, p.rewritten)
 
 end Rind.X86_64

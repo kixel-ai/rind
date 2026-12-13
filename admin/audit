@@ -2,7 +2,7 @@
 
 # Usage: admin/audit check | fix | unsafe
 #
-# `check` fails unless AUDIT.md's two generated tables, each between its
+# `check` fails unless docs/audit/overview.md's two generated tables, each between its
 # markers, are the ones this renders, and `fix` rewrites them. The pins table
 # holds each importer's and vector sync's revision, the base of rind's
 # s2n-bignum fork, and the version Cargo.lock resolves for each crate the
@@ -12,12 +12,14 @@
 # leaves the counts out, since nearly every PR touching `unsafe` would change
 # them and parallel PRs would race to regenerate it; `unsafe` prints them.
 # `check` also fails on a link to a quest that no longer exists, since
-# finishing it changes the gap AUDIT.md describes there.
+# finishing it changes the gap docs/audit/overview.md describes there.
 
-import pathlib, re, subprocess, sys, tomllib
+import os, pathlib, re, subprocess, sys, tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PAGE = ROOT / "AUDIT.md"
+PAGE = ROOT / "docs/audit/overview.md"
+# The page's relative link to the repository root, as GitHub resolves it.
+PAGE_TO_ROOT = pathlib.Path(os.path.relpath(ROOT, PAGE.parent)).as_posix()
 PINS_MARKERS = ("<!-- admin/audit pins: begin -->", "<!-- admin/audit pins: end -->")
 UNSAFE_MARKERS = ("<!-- admin/audit unsafe: begin -->", "<!-- admin/audit unsafe: end -->")
 
@@ -33,6 +35,9 @@ PINS = [
     ("OpenSSL", "copied code", "admin/import-openssl", REV),
     ("HACL\\*", "Vale's x86_64 AES-GCM and its proof excerpts", "admin/import-hacl", REV),
     ("pyca/verified-garbage", "copied code and the Lean ISA models its proofs rest on", "admin/import-vg", REV),
+    ("sail-arm", "Armv9.4-A, translated from Arm ASL 2023-03", "admin/import-sail", REV),
+    ("Sail", "Lean backend for the AArch64 pilot", "admin/sail-snapshot", REV),
+    ("fiat-crypto", "the NIST curves' field arithmetic on armv7 and the portable backend", "admin/import-fiat", REV),
     ("mlkem-native", "aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's", "admin/import-mlkem-native", REV),
     (
         "s2n-bignum",
@@ -68,8 +73,7 @@ PINS = [
 CRATES = {
     "cfg-if": "a macro for `cfg` blocks",
     "curve25519-dalek": "X25519, Ed25519, ristretto255, and ECVRF's and FROST's edwards25519 arithmetic on armv7 and the portable backend",
-    "fiat-crypto": "the NIST curves' field arithmetic on armv7 and the portable backend",
-    "getrandom": "the operating system's random source",
+    "getrandom": "the random source: the operating system's by default",
     "libc": "`getauxval`, for armv7's crypto extension bits",
     "libcrux-hacl-rs": "the runtime of the HACL\\* ChaCha20 setup and Poly1305 rind copied",
     "libcrux-macros": "the loop macro in that ChaCha20 setup",
@@ -127,7 +131,7 @@ def replace(text, markers, table):
     before, sep, rest = text.partition(begin + "\n")
     middle, sep2, after = rest.partition(end)
     if not sep or not sep2:
-        sys.exit(f"error: AUDIT.md lacks the {begin} and {end} markers")
+        sys.exit(f"error: docs/audit/overview.md lacks the {begin} and {end} markers")
     return f"{before}{begin}\n{table}\n{end}{after}"
 
 
@@ -179,7 +183,7 @@ UNSAFE = [
     (
         "rind/src/low/x86_64/",
         "`asm!`, naked functions, and intrinsics",
-        "[`rind::doc::inline_assembly_safety`](rind/src/low/inline_assembly_safety.rs), "
+        f"[`rind::doc::inline_assembly_safety`]({PAGE_TO_ROOT}/rind/src/low/inline_assembly_safety.rs), "
         "with the calling-convention, bounds, and `admin/prove bytes` checks above",
     ),
     ("rind/src/low/aarch64/", "the same", "the same"),
@@ -205,36 +209,17 @@ UNSAFE = [
     ),
     ("rind/src/mid/", "a test's call into aws-lc", "test code"),
     ("rind/src/high/opaque/", "a test's read-back of a dropped key's bytes", "test code, with its `SAFETY:` comment"),
-    ("rind/src/fips_rng.rs", "the FIPS build's DRBG handle and its test's `fork`", "`SAFETY:` comments"),
     ("rind/src/test.rs", "a test helper", "`SAFETY:` comments"),
     (
         "rind-aws-lc-rs/src/",
         "`Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them",
         "`SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`",
     ),
-    (
-        "rind-signature/src/",
-        "a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper "
-        "`VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop",
-        "`SAFETY:` comments, and `rind-signature/tests/it/zeroing.rs`",
-    ),
-    (
-        "rind-kem/src/",
-        "a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper",
-        "`SAFETY:` comment and `rind-kem/tests/it/zeroing.rs`",
-    ),
-    ("rind-python/", "Python's buffer protocol", "`SAFETY:` comments"),
-    (
-        "rind-openssl/",
-        "the C ABI OpenSSL's core calls, and the `OSSL_PARAM` arrays it passes",
-        "`SAFETY:` comments, `fuzz::openssl`, and OpenSSL's own tests with it loaded",
-    ),
-    ("rind-fips/", "the unpublished FIPS module's C ABI", "out of scope until published"),
 ]
 
 # Test code and tooling, which the table leaves out: integration tests, and
 # the crates nothing ships.
-TOOLING = ("admin/", "fuzz/", "rind-acvp/", "rind-bench/", "rind-cpuid/", "rind-timing/")
+TOOLING = ("admin/", "fuzz/", "rind-bench/", "rind-cpuid/", "rind-timing/")
 
 
 def unsafe_counts():
@@ -284,11 +269,11 @@ def main():
         case ["check"]:
             text = PAGE.read_text(encoding="utf-8")
             if render(text) != text:
-                sys.exit("error: AUDIT.md's generated tables are stale; run `admin/audit fix`")
+                sys.exit("error: docs/audit/overview.md's generated tables are stale; run `admin/audit fix`")
             # A finished quest is deleted, and its gap with it.
             for link in re.findall(r"\]\((/quest/[^)#]+)", text):
                 if not (ROOT / link[1:]).is_file():
-                    sys.exit(f"error: AUDIT.md links {link}, which is finished; say what changed")
+                    sys.exit(f"error: docs/audit/overview.md links {link}, which is finished; say what changed")
         case ["fix"]:
             PAGE.write_text(render(PAGE.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
         case ["unsafe"]:

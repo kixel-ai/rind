@@ -7,7 +7,7 @@ whose crypto is less security-critical, can choose rind: through `rind-*`
 adapters (`rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, and MoQ's adapters),
 with whatever rind itself lacks for them planned here too (rind files no
 upstream PRs to get itself adopted). Non-Rust language bindings (`rind-dart`,
-`rind-python`, `rind-openssl`), `rind-fips`, `rind-openmls`, and the RustCrypto
+`rind-openssl`), `rind-fips`, `rind-openmls`, and the RustCrypto
 trait bridges are retired by [slim-down](/quest/m0/slim-down/README.md).
 
 ## Plan
@@ -19,14 +19,14 @@ don't ask again (✅ is the chosen option):
 - Targets: rind-str0m, Python, and Dart (all landed), plus rustls 0.24 (moved
   to [m3](/quest/m4/rind-rustls-0.24.md) while waiting on rustls 0.24.0) and
   Curve448, incremental AEAD, and randomness docs. Node, React Native, Go,
-  Java, .NET, Swift, Zig, C libraries, and FIPS (archived off `main` by
-  [retire-fips](/quest/m0/slim-down/retire-fips.md)) stay out.
+  Java, .NET, Swift, Zig, C libraries, and FIPS (archived off `main` at the
+  `archive/fips` tag) stay out.
 - opendal needs no quest: it already ships
   `http-transport-reqwest-rustls-no-provider`
   ([apache/opendal#7582](https://github.com/apache/opendal/pull/7582)), which
-  the [migration prompt](/MIGRATE.md) can turn on.
+  the [migration prompt](/docs/migrating/agent-playbook.md) can turn on.
 - Big names on RustCrypto are marketing wins, since rind is several times
-  faster ([BENCHMARKS.md](/BENCHMARKS.md)'s `nixos`, a Zen 3: RSA-2048
+  faster ([docs/benchmarks.md](/docs/benchmarks.md)'s `nixos`, a Zen 3: RSA-2048
   verify about 4.4x, P-256 sign and ECDH about 7x, ChaCha20-Poly1305 per
   packet about 3.6x, AES-GCM about 2.7x). Decided 2026-11-09 (maintainer,
   /quest-unblock): Deno and snow are dropped, Deno because it is
@@ -62,7 +62,7 @@ don't ask again (✅ is the chosen option):
 - Whatever these consumers need from rind itself is planned now: the
   WebCrypto set (AES-192, MD5, RSA-OAEP key labels and SPKI export, AES key
   wrap with padding, all landed) and platform coverage. RSA-2048 signing, which JWT's RS256 needs, is level with the
-  fastest library on x86_64 in [BENCHMARKS.md](/BENCHMARKS.md).
+  fastest library on x86_64 in [docs/benchmarks.md](/docs/benchmarks.md).
 - Decided 2026-11-12 (maintainer, /quest-audit), after an audit of what keeps
   a project from choosing rind. The maintainer picked four bets ✅: RustCrypto's
   traits and a `[patch]` spike, which are
@@ -78,8 +78,6 @@ don't ask again (✅ is the chosen option):
   - SSH (russh, ssh-key): no consumer has asked, and OpenSSH's
     ChaCha20-Poly1305 needs raw ChaCha20 and Poly1305, the API rustic was left
     out for above.
-  - X.509 and PKCS#12 for the Python package: `cryptography`'s largest
-    surface, and none of it is where rind is faster.
   - The primitives the most-downloaded crates would need next, in the order
     the audit read off crates.io that day: BLAKE3, BLAKE2, secp256k1, scrypt,
     AES-GCM-SIV, and AES-CCM. An algorithm outside the planned set gets a
