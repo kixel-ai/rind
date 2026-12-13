@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MontFrame
 public import Rind.X86_64.Mul4xHead
 public import Rind.X86_64.Mul4xOuter
 public import Rind.X86_64.Mul4xFinal
@@ -109,28 +110,14 @@ theorem push_off (sp0 tp : Addr) (k c b : Nat) (hb : b < 8) (c1 : 8 ≤ c) (c2 :
   simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-theorem rp_lose (rp tp sp0 : Addr) (k i c : Nat) (hi : i < k) (hc : c < 8) (hp : rp.toNat + 8 * k ≤ 2 ^ 64)
-    (hoff : rp.toNat + 8 * k ≤ sp0.toNat - (8 * k + 1104) ∨ sp0.toNat + 8 ≤ rp.toNat)
-    (htp1 : tp.toNat + 8 * k + 80 ≤ sp0.toNat) (htp2 : sp0.toNat ≤ tp.toNat + 8 * k + 1103)
-    (hsp : sp0.toNat + 8 ≤ 2 ^ 64) : sp0.toNat - tp.toNat ≤ (wa rp i + BitVec.ofNat 64 c - tp).toNat := by
-  simp only [BitVec.toNat_sub, BitVec.toNat_add, wa_toNat hp hi, BitVec.toNat_ofNat]
-  rcases hoff with h | h <;> omega
-
 theorem frame_off (y tp sp0 : Addr) (k : Nat) (hF : 8 * k + 1104 ≤ sp0.toNat)
     (htp1 : tp.toNat + 8 * k + 80 ≤ sp0.toNat) (htp2 : sp0.toNat ≤ tp.toNat + 8 * k + 1103)
     (hsp : sp0.toNat + 8 ≤ 2 ^ 64) (hy : 8 * k + 1104 ≤ (y - (sp0 - BitVec.ofNat 64 (8 * k + 1104))).toNat) :
     sp0.toNat - tp.toNat ≤ (y - tp).toNat ∧ 48 ≤ (y - (sp0 - BitVec.ofNat 64 48)).toNat := by
+  refine ⟨montFrame.frame_off y tp sp0 (8 * k + 1104) hF (by omega) (by omega) hy, ?_⟩
   simp only [BitVec.toNat_sub, BitVec.toNat_ofNat] at hy ⊢
   have := y.isLt
-  constructor <;> omega
-
-theorem ret_off (rp sp0 : Addr) (k c : Nat) (hc : c < 8) (hF : 8 * k + 1104 ≤ sp0.toNat)
-    (hsp : sp0.toNat + 8 ≤ 2 ^ 64) (hp : rp.toNat + 8 * k ≤ 2 ^ 64)
-    (hoff : rp.toNat + 8 * k ≤ sp0.toNat - (8 * k + 1104) ∨ sp0.toNat + 8 ≤ rp.toNat) :
-    8 * k ≤ (sp0 + BitVec.ofNat 64 c - rp).toNat ∧
-      8 * k + 1104 ≤ (sp0 + BitVec.ofNat 64 c - (sp0 - BitVec.ofNat 64 (8 * k + 1104))).toNat := by
-  simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat]
-  constructor <;> rcases hoff with h | h <;> omega
+  omega
 
 /-! ## The routine -/
 
@@ -222,10 +209,11 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
   set n0' := s.vg.mem.readW n0p 64 with hn0'
   -- The prologue and the walk.
   obtain ⟨s₁, s₂, hx1, hx2, h_sp, h_ax, h_9, h_wr, h_mem, h_g, h_oth, h_mx, h_lo⟩ :=
-    head_ok s k sp0 rest k32 (by omega) hsp hsp0 hr9 hwr
-  have htp := tpOf_toNat sp0 k k32 (by omega)
-  simp only [traceOf]
-  generalize tpOf sp0 k = tp at *
+    head_ok s k 32 sp0 rest [] (fun _ => rfl) k32 (by omega) hsp hsp0 hr9 hwr
+  have htp := tpOf_toNat sp0 k (by omega)
+  simp only [traceOf, tpOf]
+  simp only [tpOf] at htp
+  generalize scratchOf sp0 k 32 = tp at *
   have t1 := Nat.div_add_mod (sp0.toNat - 8 * k - 80) 1024
   have t2 := Nat.mod_lt (sp0.toNat - 8 * k - 80) (show 1024 > 0 by norm_num)
   have T : tp.toNat + 8 * k + 80 ≤ sp0.toNat ∧ sp0.toNat ≤ tp.toNat + 8 * k + 1103 ∧ tp.toNat % 1024 = 0 := by
@@ -353,7 +341,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
   -- The result.
   have hR : ∀ i < k, words s₁₁.vg.mem rp i = select t n k i := fun i hi => by
     unfold words
-    rw [emem, lose_readW _ _ _ _ _ fun c hc => rp_lose rp tp sp0 k i c hi hc oP.1 oP.2 T1 T2 hsp]
+    rw [emem, lose_readW _ _ _ _ _ fun c hc => montFrame.out_byte rp tp sp0 (8 * k + 1104) k i c hc hi oP.1 oP.2 (by omega) (by omega) hsp]
     exact hC.words i hi
   have hRv : val (words s₁₁.vg.mem rp) k = val (select t n k) k := val_congr hR
   have hmemP : ∀ y, 8 * k ≤ (y - rp).toNat → 8 * k + 1104 ≤ (y - (sp0 - BitVec.ofNat 64 (8 * k + 1104))).toNat →
@@ -382,7 +370,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
     · exact e15
   · rw [hsp0]
     simp only [Mem.readW]; congr 1; apply read_congr; intro c hc
-    obtain ⟨r1, r2⟩ := ret_off rp sp0 k c hc (by omega) hsp oP.1 oP.2
+    obtain ⟨r1, r2⟩ := montFrame.ret_off rp sp0 k (8 * k + 1104) c hc (by omega) hsp oP.1 oP.2
     exact hmemP _ r1 r2
   · rw [emx, others_mxcsr F610.others, others_mxcsr F26.others, h_mx]
   · rw [erd, F610.rd, F26.rd, rd2]

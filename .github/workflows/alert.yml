@@ -26,7 +26,6 @@ on:
       - miri
       - nix-cache
       - prove
-      - python
       - quality lints
       - regenerate
       - sanitizers
