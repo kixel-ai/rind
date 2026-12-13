@@ -1926,6 +1926,20 @@ relates the spec of `dalek_mul_base_clamped_spec` and
 `dalek_mul_clamped_spec` to the common result.
 `ladder_neon_spec` uses the HOL Light definition equivalence.
 
+On armv7, `Rind/Armv7/Nist/` proves the P-256 operations on eight
+32-bit limbs. `Pack` and `Coordinates` connect them to the 64-bit words of
+the shared point representation. `Wide` and `Square` prove the exact
+512-bit intermediates. `Prime` bounds the signed columns throughout the
+sparse reduction, and `Scalar` proves cancellation a word at a time for
+the order. Both use `Montgomery` for the last conditional subtraction.
+`Invert` and `ScalarInvert` check the two exponentiation chains, including
+every index into the scalar power table. `Jacobian` and `Group` prove
+the coordinate formulas against `nist.add`, including the zero Z that
+mixed addition returns on equal or opposite finite inputs. `Axioms`
+pins their dependencies and the separate checks of the generator table,
+NAF and DER decoders. These results alone do not establish the public
+ECDH and ECDSA theorems below on armv7.
+
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
 routines, in `Rind/X86_64/P256Agree.lean` and `Rind/X86_64/P256.lean`, which
 `admin/prove` also writes for aarch64. Key generation multiplies the
@@ -1956,7 +1970,7 @@ which rind proves in HOL Light:
   that point, or a fault unless that is a finite point on the curve;
 - `p256_shared_secret`: the secret's bytes are those.
 
-Every P-256 theorem, ECDSA's below included, covers pyca/verified-garbage's
+On those two targets every P-256 API theorem, ECDSA's below included, covers pyca/verified-garbage's
 P-256 too, which rind takes on x86_64 with BMI2, ADX, AVX, and AVX2 and on
 every aarch64 CPU: each assumes `RunsP256`, that VG's checks return, which
 read no input, and proves both what rind's own code and what VG's routine

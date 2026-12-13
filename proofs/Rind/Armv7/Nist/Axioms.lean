@@ -1,7 +1,9 @@
 module
-public import Rind.Armv7.Nist.Order
-public import Rind.Armv7.Nist.Sub
-public import Rind.Armv7.Nist.Wide
+public import Rind.Armv7.Nist.Coordinates
+public import Rind.Armv7.Nist.OrderOps
+public import Rind.Armv7.DerDecode
+public import Rind.Armv7.P256Table
+public import Rind.Der.EcdsaSig
 @[expose] public section
 open rind.armv7.nist
 
@@ -46,3 +48,174 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 /-- info: 'rind.armv7.nist.nonzero_spec' depends on axioms: [propext, Classical.choice, Quot.sound, fiat_p256_nonzero_spec] -/
 #guard_msgs in
 #print axioms nonzero_spec
+
+/-- info: 'rind.armv7.nist.sqr_wide_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sqr_wide_spec
+
+/-- info: 'rind.armv7.nist.split_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms split_spec
+
+/-- info: 'rind.armv7.nist.join_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms join_spec
+
+/-- info: 'rind.armv7.nist.reduce_n_spec' depends on axioms: [propext, Classical.choice, Quot.sound, fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms reduce_n_spec
+
+/-- info: 'rind.armv7.nist.reduce_p_spec' depends on axioms: [propext, Classical.choice, Quot.sound, fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms reduce_p_spec
+
+/-- info: 'rind.armv7.nist.fs_mul_spec' depends on axioms: [propext, Classical.choice, Quot.sound, fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms fs_mul_spec
+
+/-- info: 'rind.armv7.nist.fs_sqr_spec' depends on axioms: [propext, Classical.choice, Quot.sound, fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms fs_sqr_spec
+
+/-- info: 'rind.armv7.nist.bignum_mod_n256_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms bignum_mod_n256_spec
+
+/-- info: 'rind.armv7.nist.bignum_tomont_p256_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_selectznz_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms bignum_tomont_p256_spec
+
+/-- info: 'rind.armv7.nist.bignum_demont_p256_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_from_montgomery_spec] -/
+#guard_msgs in
+#print axioms bignum_demont_p256_spec
+
+/-- info: 'rind.armv7.nist.bignum_neg_p256_spec' depends on axioms: [propext, Classical.choice, Quot.sound, fiat_p256_opp_spec] -/
+#guard_msgs in
+#print axioms bignum_neg_p256_spec
+
+/-- info: 'rind.armv7.nist.bignum_add_p256_spec' depends on axioms: [propext, Classical.choice, Quot.sound, fiat_p256_add_spec] -/
+#guard_msgs in
+#print axioms bignum_add_p256_spec
+
+/-- info: 'rind.armv7.nist.bignum_montmul_p256_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms bignum_montmul_p256_spec
+
+/-- info: 'rind.armv7.nist.bignum_montsqr_p256_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms bignum_montsqr_p256_spec
+
+/-- info: 'rind.armv7.nist.bignum_inv_p256_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms bignum_inv_p256_spec
+
+/-- info: 'rind.armv7.nist.select_point_spec' depends on axioms: [propext, Classical.choice, Quot.sound, fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms select_point_spec
+
+/-- info: 'rind.armv7.nist.p256_montjdouble_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_sub_spec] -/
+#guard_msgs in
+#print axioms p256_montjdouble_spec
+
+/-- info: 'rind.armv7.nist.p256_montjadd_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_nonzero_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_sub_spec] -/
+#guard_msgs in
+#print axioms p256_montjadd_spec
+
+/-- info: 'rind.armv7.nist.p256_montjmixadd_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_nonzero_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec] -/
+#guard_msgs in
+#print axioms p256_montjmixadd_spec
+
+/-- info: 'rind.armv7.tabulated' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.tabulated
+
+/-- info: 'rind.armv7.Naf.naf_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.Naf.naf_spec
+
+/-- info: 'rind.armv7.p256_oid_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_oid_spec
+
+/-- info: 'rind.armv7.sec1_decode_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.sec1_decode_spec
+
+/-- info: 'rind.armv7.sec1_decode_pkcs8_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.sec1_decode_pkcs8_spec
+
+/-- info: 'rind.der.der_to_fixed_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.der_to_fixed_correct
+
+/-- info: 'rind.armv7.nist.fs_invert_spec' depends on axioms: [propext, Classical.choice, Quot.sound, fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms fs_invert_spec
+
+/-- info: 'rind.armv7.nist.bignum_montmul_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms bignum_montmul_spec
+
+/-- info: 'rind.armv7.nist.bignum_modadd_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_scalar_add_spec] -/
+#guard_msgs in
+#print axioms bignum_modadd_spec
+
+/-- info: 'rind.armv7.nist.bignum_demont_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_scalar_from_montgomery_spec] -/
+#guard_msgs in
+#print axioms bignum_demont_spec
+
+/-- info: 'rind.armv7.nist.bignum_modinv_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_scalar_from_montgomery_spec,
+ fiat_p256_scalar_to_montgomery_spec,
+ fiat_p256_selectznz_spec] -/
+#guard_msgs in
+#print axioms bignum_modinv_spec
