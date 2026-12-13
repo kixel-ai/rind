@@ -297,7 +297,8 @@ fn compare_and_zero() {
 
 /// Checks the guard pages fault, by reading one byte before and after a
 /// placed buffer in a forked child. A fork, not a new process, so it runs
-/// under the same qemu runner as the parent.
+/// under the same qemu runner as the parent. The expected fault must leave
+/// no core dump under qemu-user or natively.
 #[test]
 fn planted_over_read_faults() {
     for before in [true, false] {
@@ -313,10 +314,20 @@ fn planted_over_read_faults() {
         let pid = unsafe { libc::fork() };
         assert!(pid >= 0);
         if pid == 0 {
-            // SAFETY: restores the default action, so a sanitizer's handler
-            // cannot turn the fault into an ordinary exit, then makes the
-            // deliberate out-of-bounds read the guard page must catch.
+            // SAFETY: setrlimit is async-signal-safe and sets the limit only
+            // in the child. Restoring the default actions keeps a sanitizer's
+            // handler from intercepting the deliberate guard-page fault.
             unsafe {
+                if libc::setrlimit(
+                    libc::RLIMIT_CORE,
+                    &libc::rlimit {
+                        rlim_cur: 0,
+                        rlim_max: 0,
+                    },
+                ) != 0
+                {
+                    libc::_exit(1);
+                }
                 libc::signal(libc::SIGSEGV, libc::SIG_DFL);
                 libc::signal(libc::SIGBUS, libc::SIG_DFL);
                 core::ptr::read_volatile(past);
