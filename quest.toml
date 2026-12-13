@@ -17,13 +17,12 @@ paths = ["**/*.rs", "**/Cargo.toml", ".rustfmt.toml", ".rustfmt.unstable.toml"]
 run = "sh/dispatch.sh task format"
 
 # The host's tests of the crates a change reaches and their dependents, linted
-# by clippy as they build, and sh/select.sh's selections against the families
-# derived for the crates depending on rind. A change to the map itself runs
-# scope, which checks it whole, so the map is no input that would rerun every
-# crate. Its paths name every member crate's directory, which selects the
-# task, and the files outside them its tests read. Quest keeps each batch's
-# pass on this host only, since it keys a pass on the CPU architecture, not on
-# the runtime-dispatched features (AVX-512, VAES, IFMA) the tests exercise.
+# by clippy as they build. A change to the map itself runs scope, which checks
+# it whole, so the map is no input that would rerun every crate. Its paths
+# name every member crate's directory, which selects the task, and the files
+# outside them its tests read. Quest keeps each batch's pass on this host
+# only, since it keys a pass on the CPU architecture, not on the
+# runtime-dispatched features (AVX-512, VAES, IFMA) the tests exercise.
 [tests.rs]
 tier = "pr"
 workspace = "cargo"
@@ -41,15 +40,14 @@ paths = [
 junit = "target/quest/rs-junit.xml"
 run = "sh/dispatch.sh task rs"
 
-# admin/test-scope.toml's map against the tests nextest lists, and
-# sh/select.sh's selections against the workspace: on a change to the map, its
-# script, or a test, and (sh/ci.sh) one adding or deleting a file under
-# rind/src/{low,mid,high}/, but not an edit there, which changes no mapping
-# (rs checks the unit tests the map names). It builds rind's tests, so the
-# pass is not kept.
+# admin/test-scope.toml's map against the tests nextest lists: on a change to
+# the map, its script, or a test, and (sh/ci.sh) one adding or deleting a file
+# under rind/src/{low,mid,high}/, but not an edit there, which changes no
+# mapping (rs checks the unit tests the map names). It builds rind's tests, so
+# the pass is not kept.
 [tests.scope]
 tier = "pr"
-paths = ["admin/test-scope", "admin/test-scope.toml", "rind/tests/", "sh/select.sh"]
+paths = ["admin/test-scope", "admin/test-scope.toml", "rind/tests/"]
 cache = false
 run = "sh/dispatch.sh task scope"
 

@@ -234,13 +234,8 @@ names() {
     return 1
 }
 
-# Leaves out the crates depending on rind that a diff to its families'
-# private code does not reach (sh/select.sh --merge-base).
 rs_select() {
-    local select=()
-    [[ -n "$all" ]] || select=(--merge-base "$merge_base")
-    select+=(--no-dependents-on-low)
-    sh/select.sh "$changed" "$all" "${select[@]}"
+    sh/select.sh "$changed" "$all" --no-dependents-on-low
 }
 
 rs_scope() {
@@ -313,8 +308,8 @@ step() {
             # (admin/test-scope), leaving out the dependents then too; ci
             # runs every test.
             local rind='' rest=() scoped=() filter='' i out
-            # A plain assignment, so a stale admin/test-scope.toml fails the
-            # module rather than reading as no packages, the workspace.
+            # A plain assignment, so a failed selection fails the module
+            # rather than reading as no packages, the workspace.
             out=$(rs_select) || return 1
             mapfile -t packages < <(printf '%s' "$out")
             for ((i = 0; i < ${#packages[@]}; i++)); do
@@ -375,10 +370,6 @@ step() {
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             clippy_wrapper
-            # admin/test-scope.toml's [modules] against rind's root, and
-            # sh/select.sh's selections against the families derived for each
-            # crate depending on rind, which a crate edit can change.
-            run python3 admin/test-scope selections
             # A unit test admin/test-scope.toml names may have been renamed by
             # an edit that selects no `scope` task. Listed with the run's
             # package and target arguments, so the two share a build.
