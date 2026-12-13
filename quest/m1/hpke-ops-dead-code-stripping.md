@@ -12,6 +12,8 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ keep `&'static Kem` for dyna
 
 [#1827](https://github.com/kixel-ai/rind/pull/1827) has merged, and its theorems start below the `KemKind` dispatch.
 
+Decided 2026-12-13 (maintainer, [#1886](https://github.com/kixel-ai/rind/pull/1886)): ✅ land this dispatch before [m1/hpke](/quest/m1/hpke.md)'s remaining setup proofs, so they are proven once against the `Ops` tables (rejected: the 2026-12-12 order, proofs first, which existed only to avoid conflicting with #1827).
+
 - In `rind/src/high/hpke.rs`:
   - Replace `KemKind` match dispatch in `PrivateKey::{generate, derive, from_bytes, to_bytes, decapsulate}` and `PublicKey::{new, encapsulate, as_ref}` with function pointers on `hpke::Kem` and `ZeroableRef<Ops>` inside `Decap`/`Encap` (matching `rind/src/high/agreement.rs` and `rind/src/aead.rs` so no shared function names any other KEM's code, while preserving `Zeroable` and whole-value drop zeroing).
   - Verify `Debug` and `Drop::free` also avoid pulling unused KEM code into the binary (using an ID or fn pointer in `Ops`).
