@@ -309,14 +309,15 @@ fn planted_over_read_faults() {
         } else {
             guarded.before_end(64).as_ptr().wrapping_add(64)
         };
-        // SAFETY: the child calls only async-signal-safe functions before
-        // `_exit`, as a fork of a threaded process must.
+        // SAFETY: the child's libc calls are async-signal-safe except for
+        // setrlimit, whose locks are accounted for below.
         let pid = unsafe { libc::fork() };
         assert!(pid >= 0);
         if pid == 0 {
-            // SAFETY: setrlimit is async-signal-safe and sets the limit only
-            // in the child. Restoring the default actions keeps a sanitizer's
-            // handler from intercepting the deliberate guard-page fault.
+            // SAFETY: glibc, Bionic and libSystem implement setrlimit with a
+            // bare syscall. musl takes a lock that no test thread holds
+            // across fork. The limit changes only in the child. Restoring
+            // the default actions lets the deliberate fault kill the child.
             unsafe {
                 if libc::setrlimit(
                     libc::RLIMIT_CORE,
@@ -326,7 +327,7 @@ fn planted_over_read_faults() {
                     },
                 ) != 0
                 {
-                    libc::_exit(1);
+                    libc::_exit(2);
                 }
                 libc::signal(libc::SIGSEGV, libc::SIG_DFL);
                 libc::signal(libc::SIGBUS, libc::SIG_DFL);
@@ -337,6 +338,10 @@ fn planted_over_read_faults() {
         let mut status = 0;
         // SAFETY: waits on the child just forked.
         assert_eq!(unsafe { libc::waitpid(pid, &mut status, 0) }, pid);
+        assert!(
+            !(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 2),
+            "setrlimit(RLIMIT_CORE) failed in the child",
+        );
         assert!(
             libc::WIFSIGNALED(status)
                 && matches!(libc::WTERMSIG(status), libc::SIGSEGV | libc::SIGBUS),
