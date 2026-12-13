@@ -17,7 +17,8 @@ namespace rind.aarch64
 
 /-- Upstream s2n-bignum's `BIGNUM_EQ_CORRECT` stops before the final RET,
 at the end of the wrapper's inline block. The wrapper returns the result as a
-Boolean. -/
+Boolean.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_eq.ml#L49 -/
 @[step]
 theorem bignum_eq_spec (x y : Slice U64) :
     low.aarch64.bignum_eq.bignum_eq x y ⦃ b => b = decide (wordsNat x.val = wordsNat y.val) ⦄ :=
