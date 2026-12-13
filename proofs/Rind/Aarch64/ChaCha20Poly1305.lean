@@ -2,6 +2,8 @@ module
 public import Rind.Aarch64.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20Poly1305Api
 public import Rind.Aarch64.CtEqual
+public import Rind.Aarch64.Generated.ChaCha20Poly1305Seal
+public import Rind.Aarch64.Generated.ChaCha20Poly1305Open
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -16,65 +18,67 @@ pyca/verified-garbage's SVE2 routines; without it, VG's NEON routines at the
 lengths `SealsNeon` and `OpensNeon` name, and rind's structured copy of
 aws-lc's NEON routines at the rest.
 
-The axioms `seal_aws_lc_spec` and `open_aws_lc_spec` restate rind's Lean
-theorems `rind.aarch64.chacha20poly1305asm.seal_correct` and `open_correct`,
-in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
-`Rind/Aarch64/ChaCha20Poly1305Open.lean`, which the same build checks, as it
-builds every `Rind` module, as axioms about the Rust wrappers `seal_aws_lc` and
-`open_aws_lc` around that copy: the kernel checks the proofs, but not the
-restatement, since Aeneas cannot reach the routines through the opaque
-wrappers. The theorems are of `sealProg` and `openProg`, which
-`admin/prove lean` checks are the machine code of rind's naked functions
-`chacha20_poly1305_seal` and `chacha20_poly1305_open` as rind's Linux release
-build emits them, and that the static `CHACHA20_CONSTS` begins with the
-constants they read, run in rind's extension of pyca/verified-garbage's
-AArch64 model, whose instructions `admin/prove vg` cosimulates against the
-CPU. Apple's build assembles its own copies, the `.apple.s` bodies, each
-starting a Mach-O section of its own, which keeps its entry 64-byte aligned
-as Linux's, and `admin/apple-bytes` checks they hold the Linux build's bytes
-in any layout, so the axioms are of both. Other aarch64 targets, such as
-Windows, assemble the `.linux.s` bodies into objects nothing checks, and
-earn no ✓.
+`seal_aws_lc_spec` and `open_aws_lc_spec` are proven from the axioms
+`rind.aarch64.chacha20_poly1305_seal_spec_generated` and
+`chacha20_poly1305_open_spec_generated`, which `admin/prove lean` generates in
+`Rind/Aarch64/Generated/` from rind's Lean theorems
+`rind.aarch64.chacha20poly1305asm.seal_correct` and `open_correct`, in
+`Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
+`Rind/Aarch64/ChaCha20Poly1305Open.lean`, through the binding in
+`Rind/Aarch64/ChaCha20Poly1305Binding.lean`, and fails on any difference from
+the committed files: the kernel checks the proofs, but Aeneas cannot reach the
+routines through the opaque wrappers `seal_aws_lc` and `open_aws_lc`. The
+theorems are of `sealProg` and `openProg`, which `admin/prove lean` checks are
+the machine code of rind's naked functions `chacha20_poly1305_seal` and
+`chacha20_poly1305_open` as rind's Linux release build emits them, and that
+the static `CHACHA20_CONSTS` begins with the constants they read, run in
+rind's extension of pyca/verified-garbage's AArch64 model, whose instructions
+`admin/prove vg` cosimulates against the CPU. Apple's build assembles its own
+copies, the `.apple.s` bodies, each starting a Mach-O section of its own,
+which keeps its entry 64-byte aligned as Linux's, and `admin/apple-bytes`
+checks they hold the Linux build's bytes in any layout, so the axioms are of
+both. Other aarch64 targets, such as Windows, assemble the `.linux.s` bodies
+into objects nothing checks, and earn no ✓.
 
-The theorems' precondition, `Pre`, holds for every call the wrappers make:
-they pass `inout` as both the input and the output, and a `Data` block on
-their own stack holding the key, a zero counter, and the nonce; the routine
-may read the AAD and the constants and write `inout`, `Data`, and the 64
-bytes below the stack pointer it saves `d8` to `d15` to; `inout` overlaps
-neither `Data` nor the constants, and none of them, nor the AAD, overlaps
-those 64 bytes, as Rust objects and the free stack below the stack pointer
-do not; the ABI keeps the stack pointer 16-byte aligned; and a Rust slice
-spans fewer than 2^63 bytes, so the AAD does. The axioms take the message's
-bound, fewer than 2^62 bytes, which the AEAD API's limit of 2^38 - 64 keeps.
-The restatement, and that the wrappers pass what `Pre` names and return the
-tag from `Data`'s first 16 bytes, are trusted.
+The generator drops each of the theorems' preconditions only where the
+binding names it: the wrappers pass `inout` as both the input and the output,
+and a `Data` block on their own stack holding the key, a zero counter, and
+the nonce, whose layout `admin/assembly-wrapper-bindings` checks against the
+Rust; the routine may read the AAD and the constants and write `inout`,
+`Data`, and the 64 bytes below the stack pointer it saves `d8` to `d15` to;
+`inout` overlaps neither `Data` nor the constants, and none of them, nor the
+AAD, overlaps those 64 bytes, as Rust objects and the free stack below the
+stack pointer do not; the ABI keeps the stack pointer 16-byte aligned; and a
+Rust slice spans fewer than 2^63 bytes, so the AAD does. The message's bound,
+fewer than 2^62 bytes, which the AEAD API's limit of 2^38 - 64 keeps, stays a
+hypothesis. The binding, and that the wrappers return the tag from `Data`'s
+first 16 bytes, are trusted.
 -/
 
 namespace rind.aarch64
 open rind.aarch64.symmetric
 
-/-- `seal_correct`: from a state `Pre` holds of, `sealProg` ends in one
-`SealPost` relates it to, where the message in place becomes RFC 8439's
-ciphertext and the data block's first 16 bytes its tag over the AAD and
-it, under the data block's key and nonce. -/
-axiom seal_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
+/-- From `seal_correct`: the message in place becomes RFC 8439's ciphertext
+and the returned tag is over the AAD and it, under the key and nonce. -/
+theorem seal_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (hl : inout.length < 2 ^ 62) :
     low.aarch64.chacha20poly1305.seal_aws_lc key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
-        chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄
+        chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ :=
+  chacha20_poly1305_seal_spec_generated key nonce aad inout hl
 
-/-- `open_correct`: from a state `Pre` holds of, `openProg` ends in one
-`OpenPost` relates it to, where the ciphertext in place becomes RFC 8439's
-plaintext and the data block's first 16 bytes the tag over the AAD and the
-ciphertext it was given, under the data block's key and nonce. -/
-axiom open_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
+/-- From `open_correct`: the ciphertext in place becomes RFC 8439's plaintext
+and the returned tag is the one over the AAD and the ciphertext it was
+given, under the key and nonce. -/
+theorem open_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (hl : inout.length < 2 ^ 62) :
     low.aarch64.chacha20poly1305.open_aws_lc key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       bvs r.2.val = chacha20.encrypt (bvs key.val) 1 (bvs nonce.val) (bvs inout.val) ∧
       bvs r.1.val = poly1305.mac (chacha20poly1305.otk (bvs key.val) (bvs nonce.val))
-        (chacha20poly1305.macData (bvs aad.val) (bvs inout.val)) ⦄
+        (chacha20poly1305.macData (bvs aad.val) (bvs inout.val)) ⦄ :=
+  chacha20_poly1305_open_spec_generated key nonce aad inout hl
 
 /-- rind runs its one pass on this CPU: its entry guard passes and holds, and
 its SVE2 check returns `s`. None reads an input. -/

@@ -309,9 +309,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
-  `admin/apple-bytes` checks Apple's build holds too, through the trusted
-  restatements `seal_aws_lc_spec` and `open_aws_lc_spec`, whose claim that
-  the wrappers meet the proofs' `Pre` is the point to read. Its
+  `admin/apple-bytes` checks Apple's build holds too, through the axioms
+  `admin/prove lean` generates from those proofs' statements, whose binding in
+  `Rind/Aarch64/ChaCha20Poly1305Binding.lean`, that the wrappers meet the
+  proofs' `Pre` and return the tag from the `Data` block, is the point to read. Its
   copies of aws-lc's x86_64 seal and open are proven constant-time but not
   correct, and aws-lc-rs's originals check them. Its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels are proven correct and constant-time for

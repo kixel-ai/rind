@@ -15,6 +15,7 @@ SYSV64 = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
 SHA_RUST = "rind/src/low/aarch64/sha256.rs"
 RSA_RUST = "rind/src/low/x86_64/mont.rs"
 RSA_MODEL = "proofs/Rind/X86_64/Rsa/AssemblyExternal.lean"
+CHACHA_RUST = "rind/src/low/aarch64/chacha20poly1305.rs"
 
 
 # Only the call syntax used by these wrappers is supported. Finding a new
@@ -115,6 +116,42 @@ def rsa():
     return parsed
 
 
+def chacha():
+    """Read the seal and open wrappers and the `Data` block they pass."""
+    source = (ROOT / CHACHA_RUST).read_text()
+    data = re.findall(r"^#\[repr\(([^)\n]*\))\)\]\nstruct Data \{\n(.*?)^\}", source, re.M | re.S)
+    expect("Data", [(compact(r), compact(f)) for r, f in data], [("C,align(16)", "key:[u8;32],counter:u32,nonce:[u8;12],")])
+    # The key fills bytes 0 to 31, the counter 32 to 35, and the nonce 36 to 47.
+    counter_at, nonce_at = 32, 36
+    methods = compact(re.findall(r"^impl Data \{\n.*?^\}", source, re.M | re.S)[0])
+    expect("Data", methods, (
+        "implData{fnnew(key:&[u8;32],nonce:&[u8;12])->Self{Self{key:*key,counter:0,nonce:*nonce,}}"
+        "fntag(&self)->[u8;16]{letmuttag=[0u8;16];tag.copy_from_slice(&self.key[..16]);tag}}"
+    ))
+    # Both routines are naked functions the macro defines with one signature.
+    macro = re.findall(r'^macro_rules! routine \{\n.*?unsafe extern "([^"]+)" fn \$name\(([^)]*)\)', source, re.M | re.S)
+    expect("routine!", [(abi, compact(p).rstrip(",")) for abi, p in macro],
+           [("C", "out:*mutu8,input:*constu8,len:usize,aad:*constu8,aad_len:usize,data:*mutData")])
+    parsed = []
+    for direction in ("seal", "open"):
+        name = f"{direction}_aws_lc"
+        found = re.findall(rf"^fn {name}\([^\n]*\) -> \[u8; 16\] \{{\n.*?^\}}", source, re.M | re.S)
+        expect(name, len(found), 1)
+        src = compact(found[0])
+        prefix = f"fn{name}(key:&[u8;32],nonce:&[u8;12],aad:&[u8],inout:&mut[u8])->[u8;16]{{"
+        expect(name, src[:len(prefix)], prefix)
+        lets, _, rest = src[len(prefix):].partition("unsafe{")
+        expect(name, lets, "letmutdata=Data::new(key,nonce);letptr=inout.as_mut_ptr();")
+        body, invocations = calls("unsafe{" + rest, {"ptr": "inout.as_mut_ptr()", "&mutdata": "data"})
+        expect(name, body, "unsafe{CALL};data.tag()}")
+        symbol = f"chacha20_poly1305_{direction}"
+        args = ("inout.as_mut_ptr()", "inout.as_mut_ptr()", "inout.len()", "aad.as_ptr()", "aad.len()", "data")
+        expect(name, invocations, [("C", symbol, args)])
+        expect(symbol, re.findall(rf"^routine!\({symbol}, [^\n]*\);$", source, re.M) != [], True)
+        parsed.append((direction, symbol, invocations[0][2], counter_at, nonce_at))
+    return parsed
+
+
 def declaration(folder, arch, stem, module, label, rust_path, source, call, output_arg, binding):
     output = json.dumps(str(folder / arch / (stem + ".lean")))
     return f'''#assembly_axiom {output}
@@ -153,7 +190,7 @@ def compares():
     return parsed
 
 
-def emit(folder, sha_call, rsa_calls, compare_blocks):
+def emit(folder, sha_call, rsa_calls, chacha_calls, compare_blocks):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
     block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -166,8 +203,20 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
         f"rind::low::aarch64::sha256::{sha_symbol}", f"{sha_ns}.{sha_symbol}_correct", f"{sha_ns}.wrapperCall", "state",
         f"{sha_ns}.binding .{state} .{blocks} .{count} {block_bytes}",
     )
+    chacha_module = "Rind.Aarch64.ChaCha20Poly1305Binding"
+    chacha_ns = "rind.aarch64.chacha20poly1305binding"
+    chacha_drivers = []
+    for direction, symbol, args, counter_at, nonce_at in chacha_calls:
+        regs = [AAPCS64[i] for i in range(len(args))]
+        stem = "ChaCha20Poly1305" + direction.capitalize()
+        chacha_drivers.append(declaration(
+            folder, "Aarch64", stem, chacha_module, f"rind.aarch64.{symbol}_spec_generated",
+            f"rind::low::aarch64::chacha20poly1305::{symbol}",
+            f"rind.aarch64.chacha20poly1305asm.{direction}_correct", f"{chacha_ns}.{direction}Call", "inout",
+            f"{chacha_ns}.binding " + " ".join("." + reg for reg in regs) + f" {counter_at} {nonce_at}",
+        ))
     compare_module = "Rind.Aarch64.CompareBinding"
-    drivers = [sha_driver]
+    drivers = [sha_driver, *chacha_drivers]
     for name, path, kind, roles in compare_blocks:
         drivers.append(declaration(
             folder, "Aarch64", f"Compare{kind.capitalize()}", compare_module, f"rind.aarch64.{name}_spec_generated",
@@ -175,7 +224,7 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
             f"rind.aarch64.compare.{kind}Binding {roles}",
         ))
     (folder / "generate-aarch64-axioms.lean").write_text(
-        f"import {sha_module}\nimport {compare_module}\n\n" + "\n".join(drivers))
+        f"import {sha_module}\nimport {chacha_module}\nimport {compare_module}\n\n" + "\n".join(drivers))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
     rsa_drivers = []
@@ -203,9 +252,9 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        sha_call, rsa_calls, compare_blocks = sha(), rsa(), compares()
+        sha_call, rsa_calls, chacha_calls, compare_blocks = sha(), rsa(), chacha(), compares()
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls, compare_blocks)
+            emit(options.emit, sha_call, rsa_calls, chacha_calls, compare_blocks)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 
