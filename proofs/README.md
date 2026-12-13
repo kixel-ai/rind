@@ -50,13 +50,13 @@ and the lemmas Mathlib and Aeneas prove:
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does; drops are ignored | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
-| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run |
+| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the Vale, SAW, and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
-| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` and `admin/prove vg` run each on the CPU, under Intel SDE, or under qemu |
+| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The models are tested independently |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
 | The CPU | it implements its architecture manual | none |
 
@@ -84,11 +84,11 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm::counter_block_spec`, `X86_64/ValeAesGcm::gcm128_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm128_decrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_decrypt_opt_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
-| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements | `Aarch64/Generated/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, whose committed statements `admin/prove hol-light` checks against the proven theorems; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
-| s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nBignum` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its vocabulary, dropped conjuncts, register checks, and the translations its `aes`, `sha` and `sampler` methods write for the AES modes, SHA-256's and SHA-512's block functions and the rejection samplers |
+| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements | `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist` | published proofs, and rind's in `proofs/hol-light/`, whose committed statements `admin/prove hol-light` checks against the proven theorems; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
+| s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3`, `X86_64/Generated/S2nSymmetric` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its vocabulary, dropped conjuncts, register checks, and the translations its `aes`, `sha` and `sampler` methods write for the AES modes, SHA-256's and SHA-512's block functions and the rejection samplers |
 | s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa | `X86_64/MulP521` | Trust the HOL execution projection and the cross-model axiom `Corresponds`. HOL starts with the original code including RET overlaid on RindIsa memory, disjoint from both inputs, the output, the frame and the return slot. RindIsa runs on the unmodified memory with the same address events excluding RET. Outside the released frame its final memory agrees with HOL after restoring the overlaid bytes. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer |
 | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call and dropping the premises it meets, and its frame check are trusted, and fails on any difference |
-| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
+| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nAesGcm`, `Aarch64/S2nNist`, `Aarch64/S2nSha3` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP256Ct`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
@@ -98,19 +98,26 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
+| rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
 | rind's combined HOL Light theorem for the aarch64 Montgomery product | `Aarch64/RsaMont` | `BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and `admin/apple-bytes` compares Apple's copy. Lean trusts the address bounds on both |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256HwBinding`, `Sha256x4Model`, `SlhDsaGlue`, `TypesExternal`, `VgAesGcm`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256HwBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`
 - `Aarch64/MlKem`: `AssemblyExternal`
+- `Aarch64/SlhDsa`: `AssemblyExternal`
+- `Aarch64/Symmetric`: `TypesExternal`
 - `Argon2`: `FunsExternal`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `Hide`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesQuicDispatch`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
+- `X86_64/Nist`: `FunsExternal`
+- `X86_64/Rsa`: `AssemblyExternal`
+- `X86_64/SlhDsa`: `AssemblyExternal`
+- `X86_64/Symmetric`: `TypesExternal`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -321,7 +328,7 @@ those inputs, in any worktree, restores in under a second.
   file carries s2n-bignum's definitions and lemmas for its routine and
   replays its simulation: the routine's z is z1 times x2 z1² - x1, zero mod p
   when the points' x's agree. `p256_montjmixadd_spec` in
-  `Rind/<Arch>/S2nBignum.lean` restates it with s2n-bignum's theorem for
+  `Rind/<Arch>/S2nNist.lean` restates it with s2n-bignum's theorem for
   unequal points, so P-256 verification adds first and compares y's only
   when z is zero.
 - `x86_64/p384_montjmixadd.ml`, `x86_64/p384_montjmixadd_alt.ml`, and
@@ -331,7 +338,7 @@ those inputs, in any worktree, restores in under a second.
   `low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt`, and
   `low::aarch64::p384_montjmixadd::p384_montjmixadd`, which is s2n-bignum's
   `p384_montjmixadd_alt`, which `p384_montjmixadd_spec` in
-  `Rind/<Arch>/S2nBignum.lean` restates.
+  `Rind/<Arch>/S2nNist.lean` restates.
 - `<arch>/mldsa_pointwise_acc_l4.ml`, `<arch>/mldsa_pointwise_acc_l5.ml`, and
   `<arch>/mldsa_pointwise_acc_l7.ml`, on x86_64 and aarch64:
   `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and
@@ -841,6 +848,20 @@ for this CPU's target:
   indirect call with the `ret` that returns from it. A table load is checked
   with random table words at the address it reads.
 
+For each x86_64 straight-line instruction, including rind's extensions,
+`Cosim/X86_64.lean` also tries 1,456 fixed start images. Every pair of
+general-purpose registers sees every pair from 0, 1, 2, the two signed
+64-bit limits, −2 and −1 with all 16 combinations of CF, ZF, SF and OF.
+The images rotate zero, all ones and distinct lanes through the vector
+registers, and zero, single bits and all ones through the opmasks.
+Operand setup replaces address registers as needed to put accesses at
+the window edges and at unaligned addresses. RIP-relative operands keep
+the address in the encoding. A model fault skips that image and counts
+toward the reported total. If the model accepts a misaligned access and
+the CPU faults, the check fails. Every block still requires its random
+cases to run. This tests the encodings in use, including their masking
+modes, without checking equivalence between the Lean and HOL Light models.
+
 Not cosimulated: the `jmp`/`b` and the address of a static (`lea`, or
 `adrp` and `add`), which the assembler and linker resolve and the bytes
 check covers, and `ret` alone, which each call's case runs. The `prove`
@@ -1254,9 +1275,11 @@ one to four registers, aws-lc's frame of `x29` and `x30`, and the rest of
 what aws-lc's NEON ChaCha20-Poly1305 uses (LD4R, CMP, SUBS, and ADDS of an
 immediate, AND of a bit mask, ADC of the zero register, NEG, MOV between
 registers, post-index LDP, byte loads and stores, UMOV of a byte, and STP
-and LDP of `d` registers through `sp`), and what the main loops of aws-lc's
-eight-way AES-192-GCM kernels use (LDP and STP of `q` registers, LDR of a
-`d` register, and CMP of two registers). For mlkem-native it also models
+and LDP of `d` registers through `sp`), and what aws-lc's eight-way
+AES-192-GCM kernels use (LDP and STP of `q` registers, LDR of a `d` register,
+post-indexed LDR of a `q` register, CMP of two registers, MOVI of zero to
+eight or sixteen bytes, EOR of eight bytes, LSRV, ADD with LSR, and MVN,
+STP through `sp` and CSEL with `xzr`). For mlkem-native it also models
 LD2, 8-byte ST1, MOVI of a byte and SQRDMULH of 32-bit lanes, and accepts
 negative offsets for LDP of `q` registers. Its branches are VG's CBZ and CBNZ
 and B.cond on the flags, and it lays an `ite` out as a branch to the `then`
@@ -1273,11 +1296,6 @@ the static's `.rodata`, and the static's bytes. `admin/prove vg` cosimulates
 each distinct instruction and branch condition of those programs
 (`Cosim/Rind.lean`, `--rind`) as it does VG's, comparing `x29` too, but for
 the `adrp` and `add` the linker fills and the final `ret`, as VG's are not.
-A loop rind proves ahead of its function is in `provenLoops` with that
-function's Rust path. `rind-asm` lays out its body and closing branch.
-`admin/prove lean` fails unless the function's `.text` holds those words in
-a row and has no relocations, since a relocated word's immediate is zero until
-link time, and `admin/prove vg` cosimulates its instructions and branch condition.
 On both targets, `rind-asm` also prints the bytes of each `provenBlocks` entry.
 The release check matches the whole relocation-free inline block, excluding
 the compiler's prologue, epilogue and return. The cosimulation includes the
@@ -1583,9 +1601,8 @@ none, do not.
 - `Rind/Aarch64/AesGcm8x192Loop.lean`: `encLoop_ok` and `decLoop_ok`, one
   iteration of the main loops of aws-lc's eight-way AES-192-GCM kernels,
   `low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192` and `aesv8_gcm_8x_dec_192`,
-  whose bodies `RindIsa/AArch64/AesGcm8x192.lean` transcribes and
-  `provenLoops` lists with their closing branches. From a state `LoopPre`
-  holds of (the thirteen lane round keys at `x11`, s2n-bignum's `htable8` of the twisted GHASH key at
+  whose programs `RindIsa/AArch64/AesGcm8x192.lean` transcribes. From a state
+  `LoopPre` holds of (the thirteen lane round keys at `x11`, s2n-bignum's `htable8` of the twisted GHASH key at
   `x6`, the reduction constant at `x10`, counter blocks `c` to `c + 4` in
   `v0` to `v4` and `c + 5` in `v30` reversed by words, the counter's step in
   `v31`, the eight blocks at `x0` readable and the eight at `x2` writable),
@@ -1618,10 +1635,48 @@ none, do not.
   `2^64`): the buffer's first `m + 1` groups hold their AES-192 CTR outputs
   (`memAfter`), `v19` the GHASH of every group it hashed (`accAfter`),
   and `v8`–`v15` hold the last group's ciphertext for the next GHASH step.
-  `LoopInv` holds at iteration `m + 1`. The
-  kernels' entry, prepretail, and tails are not yet proven, nor are the
-  whole functions programs of the model: [the
-  quest](/quest/m2/verified/aes-gcm-aarch64-192.md) says what remains.
+  `LoopInv` holds at iteration `m + 1`. The comparison is unsigned so a
+  non-wrapping buffer may span address `2^63`.
+
+- `Rind/Aarch64/AesGcm8x192Frame.lean` proves the save and restore of
+  the 80-byte frame. `AesGcm8x192Prologue.lean` proves the initial counter
+  streams and the address of the first tail byte for both directions.
+  `AesGcm8x192First.lean` and `AesGcm8x192Delayed.lean` prove the first
+  eight stores, how many groups the main loop runs and how its delayed
+  GHASH consumes ciphertext. `AesGcm8x192Memory.lean` relates those stores
+  to the blockwise output. `AesGcm8x192Vector.lean` and
+  `AesGcm8x192Slices.lean` split the vector registers into the lanes each
+  instruction reads, so `AesGcm8x192PrepretailEnc.lean` and
+  `AesGcm8x192PrepretailDec.lean` prove the prepretail, which hashes the
+  last full group while it computes the tail's eight streams, and
+  `AesGcm8x192Full.lean` composes the first group, the main loop, and the
+  prepretail (`full_ok`). `AesGcm8x192Entry.lean` proves the tail's first
+  block (`tail_ok`); `AesGcm8x192Tail.lean` states the tail's invariant
+  (`TailInv`), which `AesGcm8x192Steps.lean` and `AesGcm8x192Shifts.lean`
+  carry through each step of the one-to-eight-block chain and
+  `AesGcm8x192Chain.lean` composes (`chain_ok`); `AesGcm8x192Last.lean` and
+  `AesGcm8x192TailEnd.lean` prove the final block from the accumulated
+  products, including the counter and tag stores, and that its hash is SP
+  800-38D's GHASH (`tailEnd_ok`).
+
+- `Rind/Aarch64/AesGcm8x192Asm.lean` checks both complete programs for
+  constant time. The public inputs are the pointers and bit count in
+  `x0`–`x6` and the stack pointer.
+
+- `Rind/Aarch64/AesGcm8x192Kernel.lean`: `enc_correct` and `dec_correct`.
+  From a state `KernelPre` holds of (`0 < n < 2^57` whole blocks in place
+  at `x0` and `x2`, `x1` their length in bits, the tag at `x3`, the counter
+  block at `x4`, the 13 lane round keys at `x5` and the table of the twisted
+  hash key's powers at `x6` readable, the blocks, tag, counter block, and
+  the 80 bytes below the 16-byte aligned stack pointer writable, and the
+  regions apart as distinct Rust objects and the free stack are),
+  `encProg` and `decProg` end in a state `KernelPost` relates it to: each
+  block XORed with AES-192 of its counter block, the tag SP 800-38D's GHASH
+  of the ciphertext from the tag it held, the counter block advanced by
+  `n`, the rest of memory unchanged, and the registers AAPCS64 makes the
+  callee keep, with `x29`, as they were. Each also states the program's
+  constant time and a state `KernelPre` holds of (`witness_pre`), and
+  `Rind/Aarch64/AesGcm192.lean` restates them as axioms of the wrappers.
 
 - `Rind/X86_64/Taint.lean`: `constantTime_of_check`, the same check for
   rind's x86_64 model. It tracks CF apart from ZF, SF, and OF, since `dec`
@@ -2282,7 +2337,7 @@ mixed addition, both its mulq and its BMI2 and ADX routines, is proven in
 HOL Light of the object code rind's Linux build emits, in
 `proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml` and
 `ecp_nistz256_point_add_affinex.ml`, which `p256_point_add_affine_spec` in
-`Rind/X86_64/S2nBignum.lean` restates. The proofs reuse s2n-bignum's
+`Rind/X86_64/S2nNist.lean` restates. The proofs reuse s2n-bignum's
 `p256_montjmixadd` field algebra and also cover the two infinities the
 driver starts from.
 `Rind/<Arch>/Axioms.lean` checks the axioms each theorem rests on.
@@ -2399,10 +2454,7 @@ into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
   HKDF-Expand, through `header_new_spec` over `chacha20_new`;
 - `aead_key_from_spec`: an AES-128-GCM, AES-192-GCM, or AES-256-GCM key holds AES-GCM for
   the `4 * nk` bytes of HKDF-Expand, under `RunsAesGcm`, through
-  `aead_key_new_spec` over `aes_gcm_new`; aarch64's `RunsAesGcm` takes the
-  key's algorithm and holds for AES-192 only on cores without SHA3, since
-  cores with it run aws-lc's eight-way kernels, of which only the main loops
-  are proven;
+  `aead_key_new_spec` over `aes_gcm_new`;
 - `aead_key_from_chacha20_poly1305_spec`: a ChaCha20-Poly1305 key holds the
   32 bytes of HKDF-Expand, through `aead_key_new_chacha20_poly1305_spec` over
   `chacha20_poly1305_new`;
@@ -2412,6 +2464,34 @@ into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
 
 `Rind/X86_64/Kdf/FunsExternal.lean`'s `new` wrappers turn a model's refusal into the panic its `expect` makes, so
 each conversion panics exactly where its `expect` does.
+
+HPKE's key schedule (RFC 9180), in `Rind/X86_64/Hpke.lean` on x86_64 and
+aarch64 (`admin/prove` writes the aarch64 file), against `Rind/HpkeSpec.lean`,
+RFC 9180's labeled functions transliterated over HKDF's spec, with its
+known-answer tests from RFC 9180's A.1.1 in `Rind/HpkeSpecTest.lean`. The
+second pass translates `high::hpke`'s key schedule beside HKDF, with
+`high::agreement` and the AEAD opaque below it. Every caller-supplied input is
+taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
+
+- `kdf.shared_secret_dh_spec`, `kdf.shared_secret_kem_spec`:
+  `SharedSecret::dh` is DHKEM's `ExtractAndExpand(dh, enc || pk_rm)` under
+  the KEM's suite ID, and `SharedSecret::kem` holds a post-quantum KEM's
+  shared secret as it is;
+- `kdf.exporter_schedule_spec`: export-only base mode's `KeySchedule` yields
+  the exporter of `exporter_secret`;
+- `kdf.schedule_spec`: base mode's `KeySchedule` yields the AEAD key of the
+  suite's `Nk` bytes, the 12-byte `base_nonce`, sequence number zero, and the
+  exporter of `exporter_secret`. `HpkeAead.key_spec` applies the key setup
+  proofs in `HkdfAead.lean` for AES-128-GCM and AES-256-GCM under
+  `RunsAesGcm`, and for ChaCha20-Poly1305. The resulting key satisfies
+  `KeyReady` or `ChaChaKeyHolds` for those exact bytes;
+- `kdf.exporter_export_spec`: `Exporter::export` computes
+  RFC 9180's `LabeledExpand(exporter_secret, "sec", exporter_context, L)`,
+  and refuses an `L` over `255 * Nh`.
+
+`SetupBaseS`/`SetupBaseR`, seal and open, sequence-number overflow, the
+post-quantum KEMs' SHAKE256 derivation, and `DeriveKeyPair` remain unproven
+(`quest/m1/hpke.md`).
 
 `hmac::Key` and `Context` reach each hash through function pointers, which
 `Rind/X86_64/HmacDispatch.lean` models. HKDF and PBKDF2 call that model, so
@@ -2716,7 +2796,7 @@ vectors, by broadcast, 4x4 transpose, or one at a time; the padding follows
 them; each four-way round is `keccakRound` on each state, by unfolding both,
 and the VL round is the AVX2 one, since their rotations agree; and the
 transposes and stores give each state's first four lanes as bytes. These are
-over `Rind/X86_64/Simd.lean`'s models and `Rind/X86_64/FunsExternal.lean`'s
+over `Rind/X86_64/Simd.lean`'s models and `Rind/X86_64/SlhDsa/AssemblyExternal.lean`'s
 hand models of the four-way kernel's `shared`, a pointer compare modelled as
 equality and an opaque test of the address, and its `row` and `store`, a
 32-byte load and store. No theorem assumes `RunsSha3`: the kernels' callers
@@ -3012,7 +3092,7 @@ proves: it lays each padded input into the eight-way Keccak-f's vectors,
 whose proof `Rind/X86_64/Keccak8Avx512.lean` gives, and of each of three
 blocks keeps the 12-bit candidates below `q`, 32 at a time, through
 `VPERMB`, `VPSRLVW`, `VPCMPUW`, and `VPCOMPRESSW` over `Rind/X86_64/Simd.lean`'s
-models and `Rind/X86_64/FunsExternal.lean`'s hand models of its load and
+models and `Rind/X86_64/MlKem/AssemblyExternal.lean`'s hand models of its load and
 stores, then hands back each tail's state, from which `tail_case` fills the
 rest. Without the CPU features it falls back to four at a time, over
 s2n-bignum's AVX2 rejection sampling, whose HOL Light theorem
@@ -3284,7 +3364,7 @@ hypothesis and the scalars' bound. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
 `edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble`,
-given in each target's `S2nBignum.lean`: on x86_64 for them and their `_alt`
+given in each target's `S2nCurve25519.lean`: on x86_64 for them and their `_alt`
 twins, and on aarch64 for the `_alt` twins it runs under the plain names, as
 for `bignum_mul_p25519`, which turns a key into extended coordinates. Its static
 tables of `B`'s and `[2^128]B`'s odd multiples checked in the kernel and its
@@ -3539,12 +3619,10 @@ which is generic over its buffer.
 
 On aarch64, AES-GCM is proven from the AEAD API down on CPUs with the
 crypto extension, for the AAD below 2^61 bytes and the message lengths the
-API takes (up to 2^36 - 32 bytes), with AES-128 and AES-256 keys, and with
-AES-192 keys on cores without SHA3. `tagged_from` and `tagged` below it are
-proven at every length below 2^61 bytes with the same keys, and on cores with
-SHA3 with AES-192 keys only for short messages, which no AEAD theorem states,
-since `RunsAesGcm` excludes AES-192 there. Its GHASH key setup and hashing
-are proven at every length. `Rind/Aarch64/GhashPmull.lean` proves
+API takes (up to 2^36 - 32 bytes), with AES-128, AES-192, and AES-256 keys.
+`tagged_from` and `tagged` below it are proven at every length below 2^61
+bytes with the same keys. Its GHASH key setup and hashing are proven at every
+length. `Rind/Aarch64/GhashPmull.lean` proves
 that `GhashTable::new` builds the PMULL table of H to H^8, each shifted as
 Vale's `shift_key_1` does (`ghash_table_new_spec`), and that `Ghash::add` on
 it is the Horner rule on the padded blocks, Vale's `ghash_LE`
@@ -3573,7 +3651,7 @@ the tag on `gcm_hash` from the counter block it is given
 `Rind/GcmSpec.lean`. Longer messages run `cipher`, which hands the whole
 blocks to one of s2n-bignum's eight stitched AES-GCM kernels, for AES-128 or
 AES-256, sealing or opening, on cores with or without SHA3, whose theorems
-`Rind/Aarch64/S2nBignum.lean` restates over `Rind/S2nGcm.lean`'s
+`Rind/Aarch64/S2nAesGcm.lean` restates over `Rind/S2nGcm.lean`'s
 transliteration of their HOL Light specs. `Rind/S2nGcm.lean` proves those
 specs are Vale's: FIPS 197's rounds as s2n-bignum writes them are
 `eval_cipher` (`aes128Cipher_eq`, `aes256Cipher_eq`), each counter block's
@@ -3590,10 +3668,14 @@ with SHA3, `stitched` runs the `_alt` kernels only after comparing the
 blocks' address plus their length with 2^63, as their theorems require, which
 the hand model leaves opaque as `KernelBuffersLow`; a pointer tag that sets
 bit 63, as Android's heap tags do, runs the four-way kernels, so the proofs
-cover either branch. AES-192 past the
-short path runs aws-lc's eight-way kernels on cores with SHA3, whose main
-loops `Rind/Aarch64/AesGcm8x192Loop.lean` and `AesGcm8x192MainLoop.lean`
-prove but whose entry, prepretail, and tails nothing proves yet, and otherwise pyca/verified-garbage's (VG's)
+cover either branch. With an AES-192 key, `stitched` runs rind's copies of
+aws-lc's eight-way kernels on cores with SHA3, whose tables have
+`eight_way`, and `Rind/Aarch64/AesGcm192.lean` restates rind's Lean
+theorems of them, `Rind/Aarch64/AesGcm8x192Kernel.lean`'s `enc_correct`
+and `dec_correct`, over the same
+vocabulary, AES-192 stated as s2n-bignum states the others
+(`aes192Cipher_eq`). AES-192 past the short path on cores without SHA3 runs
+pyca/verified-garbage's (VG's)
 `vg_aes_gcm_{seal,open}_with_powers_aes` behind `seal` and `open`, whose
 contracts `Rind/Aarch64/VgAesGcm.lean` restates as three axioms over VG's
 own spec (`seal_spec`, `open_spec` in `Rind/Aarch64/AesGcmAead.lean` compose
@@ -3623,19 +3705,18 @@ no more past the short path, stays proven:
 `Rind/Aarch64/AesGcmComposed.lean` proves it GCTR and GHASH
 (`composed_spec`) from `Rind/Aarch64/AesModesLow.lean`'s CTR proof and
 `ghash_add_spec`, so `cipher_spec` and the theorems above it take AES-192 on a
-table without `eight_way`. `Rind/Aarch64/AesGcmAead.lean` and
+table without `eight_way` as on one with it. `Rind/Aarch64/AesGcmAead.lean` and
 `Rind/Aarch64/AesGcmAny.lean` state `AesGcm`'s key setup, `encrypt`,
 `decrypt`, `encrypt_any`, and `decrypt_any`, and the AEAD API above them,
 refusals included, as x86_64's `AesGcmAead`, `AesGcmApi`, and `AesGcmAny`
-do, under `RunsAesGcm alg`: the entry guard
-passes, the CPU-feature checks find the crypto extension, and, where they find
-SHA3, the key is not AES-192.
+do, under `RunsAesGcm`: the entry guard
+passes, the CPU-feature checks find the crypto extension, and the check for
+SHA3 returns, for every key size.
 
 `aead::gcm::Key`, which takes an IV of any length and tags of any
 `TagLength`, is proven on the same tiers, in `Rind/X86_64/GcmKey.lean`, a
 hand model over `AeadDispatch` that quotes `rind/src/aead/gcm.rs`, and on
-aarch64 in the copy `admin/prove` makes of it, which passes `RunsAesGcm` the
-key's algorithm. Its `new`
+aarch64 in the copy `admin/prove` makes of it. Its `new`
 for AES-128, AES-192, or AES-256 holds the `aead::Key` for the algorithm,
 which refuses a key of another length (`gcm_key_new`). For an IV of 1 to
 2^61 - 1 bytes, its `seal_in_place_separate_tag` refuses AAD and messages
@@ -3836,17 +3917,17 @@ where a proof covers the one pass, and
 separate ChaCha20 and Poly1305 passes.
 
 On x86_64, `Rind/X86_64/ChaCha20Poly1305.lean`'s `seals` and `opens` prove
-them at every length, assuming `RunsSeal` or `RunsOpen` of that length: rind's
-CPU-feature checks find what VG's IFMA routines need there, which Zen 4's
-`check_seal` and `check_open` deny to a seal of fewer than 800 bytes and an
-open of fewer than 512, or find SSE4.1 but not that and
-`OnePass` holds, that rind's structured copies of aws-lc's one-pass routines,
+them at every length, assuming `RunsSeal` or `RunsOpen` of that length.
+`check_seal` and `check_open` select VG's IFMA routines by CPU features and
+[message length](../ALGORITHMS.md#symmetric-cryptography). When the IFMA check
+declines VG and the SSE4.1 check passes, `OnePass` assumes that rind's
+structured copies of aws-lc's one-pass routines,
 each half, compute RFC 8439's AEAD, which no proof covers yet;
 `Rind/X86_64/ChaCha20Poly1305Asm.lean` proves the copies constant-time,
 `Rind/X86_64/ChaCha20Poly1305Poly.lean` their Poly1305 block step, and
 [the ChaCha20-Poly1305 quest](/quest/m1/chacha20-poly1305-x86/aead.md)
-owns the rest, on rind's x86_64 model against `Rind/Spec.lean`. On CPUs with IFMA, but for Zen 4 at the
-short lengths above, they rest instead on
+owns the rest, on rind's x86_64 model against `Rind/Spec.lean`. When the
+IFMA check selects VG for the message length, the proofs use
 the axioms `vg_chacha20_poly1305_seal_ifma_spec` and
 `vg_chacha20_poly1305_open_ifma_spec` in `Rind/X86_64/VgChaCha20Poly1305.lean`,
 which restate VG's theorems and from which `seal_ifma_spec` and
@@ -4379,8 +4460,10 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
 - `curve25519-dalek/`: BAIF's curve25519-dalek specs, copied, which
   [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes.
 - `Rind/<Arch>/{Types,Funs}.lean`: Aeneas's translation, which `admin/prove`
-  writes and git ignores, and `Rind/<Arch>/{Kdf,MlKem}/{Types,Funs}.lean`, the
-  passes it translates on their own.
+  writes and git ignores, and `Rind/<Arch>/<Family>/{Types,Funs}.lean`, the
+  families it translates on their own (`Kdf`, `MlKem`, `MlDsa`, `SlhDsa`,
+  `Rsa`, `Symmetric`, `Curve25519`, `Nist`, and `Curves` above both curve
+  families), so an edit to one rebuilds only the proofs importing it.
 - `Rind/<Arch>/{Types,Funs}External.lean`, `Rind/Core.lean`, and
   `Rind/CoreLittleEndian.lean`: what the translation leaves opaque and the
   models of standard-library items Aeneas's library lacks.
@@ -4396,7 +4479,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Caller.lean` connects selection to the compression preconditions,
   `Traversal.lean` runs the translated traversal against the memory model,
   and `Axioms.lean` checks their axiom dependencies.
-- `Rind/<Arch>/S2nBignum.lean`, `Rind/<Arch>/AwsLc.lean`, and
+- `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
+  `S2nNist`, `S2nRsa`, `S2nSha3`, ...), `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
   The AWS and Vale docstrings quote [pinned upstream excerpts](upstream-statements/README.md).
@@ -4431,7 +4515,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   transliterated, and its proof that it is `Rind/Sha2.lean`'s;
   `Rind/Ed25519.lean`: Ed25519's;
   `Rind/HashSpec.lean`: SHA-1's, SHA-256's, MD5's, HMAC's, HKDF's, and PBKDF2's, and
-  `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/Vale.lean`,
+  `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/HpkeSpec.lean`: RFC
+  9180's labeled key schedule, and `Rind/HpkeSpecTest.lean`, its known-answer
+  tests; `Rind/Vale.lean`,
   `Rind/ValeBytes.lean`, and `Rind/Gf128.lean`: Vale's AES and GF(2^128) specs
   and their lemmas, and `Rind/AesInverse.lean`, FIPS 197's equivalent inverse
   cipher.
@@ -4469,7 +4555,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   VG's X25519 and byte encodings as those proofs read them, `Rind/X86_64/{Blockwise,Sha,Hmac}.lean`,
   SHA-1's, SHA-256's, and HMAC's, and
   `Rind/X86_64/{DigestApi,HmacApi,Hkdf,Pbkdf2}.lean`, the digest, HMAC, HKDF,
-  and PBKDF2 APIs'; `Rind/X86_64/HkdfAead.lean`, HKDF's conversion to AES-GCM
+  and PBKDF2 APIs'; `Rind/X86_64/Hpke.lean`, HPKE's key schedule;
+  `Rind/X86_64/HkdfAead.lean`, HKDF's conversion to AES-GCM
   and ChaCha20-Poly1305 keys, and `Rind/X86_64/HkdfAes.lean`, to AES
   header-protection keys; `Rind/Aes.lean`, FIPS 197's AES on bytes and its
   key schedule word by word; `Rind/<Arch>/AesKey.lean`, each target's key
@@ -4708,6 +4795,8 @@ Beyond Lean's kernel:
   compiled checker accepted a SAT solver's certificate.
 - That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321, RFC 2104,
   RFC 5869, and RFC 8018.
+- That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1
+  and 5.3 for base mode and secret export.
 - **HOL Light X25519 definition equivalence.** For the little-endian
   numbers of the scalar and coordinate, HOL Light's
   [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608) and Lean's
@@ -4797,7 +4886,7 @@ Beyond Lean's kernel:
   evaluates while proofs keep the two opaque. All are tested on hardware,
   none under an emulator; `admin/prove` fails on a `core.core_arch` model it
   does not test.
-- For `Rind/X86_64/Generated/S2nBignum.lean` and its AArch64 counterpart,
+- For `Rind/X86_64/Generated/S2n*.lean` and their AArch64 counterparts,
   the [generator's rules](#generated-axioms). These trust that loading an
   upstream proof file with `prove` admitting each goal prints the statement
   upstream proves. For rind's own proofs, the real proof run checks the

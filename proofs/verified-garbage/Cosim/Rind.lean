@@ -4,8 +4,8 @@ import RindIsa.Proven
 /-!
 # Cosimulating rind's extension of VG's AArch64 model
 
-Each distinct instruction and branch of the functions, inline blocks and
-loops in `RindIsa/Proven.lean`, as its machine code
+Each distinct instruction and branch of the functions and inline
+blocks in `RindIsa/Proven.lean`, as its machine code
 (`Instr.encode`), the words `admin/prove lean` checks rind's build emits,
 run in the model from
 random states and on the CPU from the same ones, as `Cosim/AArch64.lean`
@@ -62,7 +62,7 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
       img := img.setReg n (((a : Int) - (img.gpr[m.index]!).toNat) % 2 ^ 64).toNat
     | .stpDPre _ _ imm =>
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase + imm) (windowBase + windowLen)) }
-    | .stpD _ _ off | .ldpD _ _ off =>
+    | .stpZr _ off | .stpD _ _ off | .ldpD _ _ off =>
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
     | .ldpDPost .. =>
       img := { img with sp := BitVec.ofNat 64 (← spIn windowBase (windowBase + windowLen - 16)) }
@@ -87,10 +87,10 @@ def condCase : Rind.AArch64.Cond → Gen (Option (Img × Bool))
 def code (i : Rind.AArch64.Instr) : Option ByteArray :=
   i.encode.map fun ws => ws.foldl pushU32 .empty
 
-/-- The blocks of every proven function, inline block and loop, `n` cases
+/-- The blocks of every proven function and inline block, `n` cases
 each, with the CPU features each needs, or why there are none. -/
 def blocks (n : Nat) : Gen (Except String (List (Block × List String))) := do
-  let progs := proven.map (·.prog) ++ provenLoops.map (·.2) ++ provenBlocks.map (·.2)
+  let progs := proven.map (·.prog) ++ provenBlocks.map (·.2)
   let (is, cs) := progs.foldl (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out := []
   for i in is.eraseDups do

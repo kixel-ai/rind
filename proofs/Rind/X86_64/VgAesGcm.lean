@@ -11,6 +11,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 open VG.Spec.Gcm (KeyRounds PreparedRepr)
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-!
 # verified-garbage's prepared AES-GCM on x86_64

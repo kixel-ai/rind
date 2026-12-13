@@ -1,8 +1,9 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519Msm
 public import Rind.X86_64.Ed25519Avx2Msm
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.edwards
+open Aeneas Aeneas.Std Result rind.spec rind.edwards rind.x86_64.curve25519
 
 /-!
 # x86_64's dispatch of Ed25519 verification's multiplication

@@ -16,9 +16,11 @@ open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaPackZ
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaW1
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1
 
 /-- `γ₁ - x`, as `γ₁.wrapping_sub(x) as u32` computes it, for `x` in
 `[-(γ₁ - 1), γ₁]` and `γ₁ = 2 ^ k`: its bits are `γ₁ - x`'s, below `2 ^ (k + 1)`. -/
