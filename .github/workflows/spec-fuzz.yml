@@ -62,11 +62,13 @@ jobs:
                   f.write(bytes([i]))
           PY
 
-      # Twenty minutes, one worker per core, each with its own spec-server.
+      # Twenty minutes, one worker per core, each with its own spec-server. Fork
+      # mode ignores timeouts and OOMs unless told, which fuzz.yml fails on.
       - name: Fuzz against Lean
         run: |
           cargo fuzz run --fuzz-dir admin/spec-fuzz lean_oracle "$CORPUS" -- \
-            -fork="$(nproc)" -max_len=4096 -max_total_time=1200 -timeout=600
+            -fork="$(nproc)" -ignore_crashes=0 -ignore_timeouts=0 -ignore_ooms=0 \
+            -rss_limit_mb=4096 -max_len=4096 -max_total_time=1200 -timeout=600
 
       # Drops inputs that add no coverage, so the corpus stays small.
       - name: Minimize the corpus

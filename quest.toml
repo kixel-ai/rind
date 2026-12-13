@@ -62,6 +62,13 @@ paths = ["admin/wasm-fixture/"]
 cache = false
 run = "sh/dispatch.sh task wasm-fixture"
 
+# admin/spec-fuzz, a workspace of its own that only the weekly spec-fuzz.yml
+# fuzzes against Lean: its unit tests, which need neither Lean nor nightly.
+[tests.spec-fuzz]
+tier = "pr"
+paths = ["admin/spec-tests/", "admin/spec-fuzz/"]
+run = "sh/dispatch.sh task spec-fuzz"
+
 # TESTING.md's table names every export, test, and vector file.
 [tests.testing]
 tier = "pr"

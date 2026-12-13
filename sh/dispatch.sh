@@ -105,7 +105,7 @@ module() {
 }
 
 # sh/select.sh narrows this to the changed crates and their dependents.
-module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|admin/spec-fuzz/|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
+module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
     tools='cargo jq rustfmt rustfmt-unstable' check-tools='cargo-nextest clippy-driver python3 timeout' check fix
 # The map admin/test-scope scopes `just check`'s rind tests by, against the
 # tests `cargo nextest list` finds: on a change to the map, its script, or a
@@ -122,6 +122,10 @@ module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
+# admin/spec-fuzz, a workspace of its own that only the weekly spec-fuzz.yml
+# fuzzes against Lean: its unit tests need neither Lean nor nightly, so a
+# change to the spec-tests API it imports fails here rather than in that run.
+module spec-fuzz '^admin/spec-(tests|fuzz)/' tools='cargo' check
 module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' tools='python3' check
 module audit '^(AUDIT\.md$|admin/(audit|import-[a-z-]+|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
@@ -363,13 +367,6 @@ step() {
             else
                 run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast
             fi
-            # admin/spec-fuzz is a workspace of its own, which only the weekly
-            # spec-fuzz.yml fuzzes against Lean: its unit tests need neither
-            # Lean nor nightly, so a change to the spec-tests API it imports
-            # fails here rather than in that run.
-            if [[ -n "$all" ]] || grep -E '^admin/spec-(tests|fuzz)/' "$changed" >/dev/null; then
-                run cargo test --locked --manifest-path admin/spec-fuzz/Cargo.toml --lib
-            fi
             ;;
         task:format) rustfmt_changed --check ;;
         task:rs)
@@ -561,6 +558,9 @@ step() {
                 RUSTFLAGS="$rustflags --deny warnings" \
                     run cargo build -p rind --lib --locked --target "$target"
             done
+            ;;
+        check:spec-fuzz)
+            run cargo test --locked --manifest-path admin/spec-fuzz/Cargo.toml --lib
             ;;
         task:wasm-fixture | check:wasm)
             # Each published adapter, as sh/adapter-versions.sh finds them.

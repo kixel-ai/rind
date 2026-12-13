@@ -2614,11 +2614,13 @@ fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
         .map(|key| rsa_private(key.to_pkcs8().as_ref()).map(|x| hex(&x)));
     for (scheme, op, sign, verify, hlen) in schemes {
         for i in 0..run.random {
+            // The fuzzer, which runs one case, picks its key from its input.
+            let i = if run.fuzzing() { run.rng.below(2) } else { i };
             let key = &keys[i % 2];
             let (n, e) = rsa_components(key.public_key().as_ref());
             let (n, e) = (hex(&n), hex(&e));
             let m = run.rng.message(300);
-            let sig = key.sign(sign, &m).unwrap();
+            let mut sig = key.sign(sign, &m).unwrap();
             // The spec signs as rind does: PKCS#1 v1.5 deterministically, and
             // PSS with the salt rind drew, which only an empty one fixes.
             let [_, d, p, q] = &private[i % 2];
@@ -2642,6 +2644,11 @@ fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
                     &["rsa-pss-sign", op, &n, d, p, q, &hex(&m), "-"],
                     &hex(unsalted.as_ref()),
                 );
+                // rind's salt comes from the system source: the fuzzer checks
+                // the unsalted signature, which its input alone fixes.
+                if run.fuzzing() {
+                    sig = unsalted;
+                }
             }
             let mut bad = sig.as_ref().to_vec();
             let at = run.rng.below(bad.len());
@@ -3245,32 +3252,40 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, sign: b
     if sign {
         let (_, sk) = got.split_once(' ').expect("missing expanded ML-DSA key");
         let randomness = hex(&run.rng.bytes(32));
-        let signature = run.ask(
-            Rind,
-            &[
-                "mldsa-sign",
-                set,
-                sk,
-                &randomness,
-                "external",
-                &hex(&ctx),
-                &hex(&msg),
-            ],
-        );
-        assert!(
-            key.public_key()
+        let (ctx_hex, msg_hex) = (hex(&ctx), hex(&msg));
+        let words = [
+            "mldsa-sign",
+            set,
+            sk,
+            &randomness,
+            "external",
+            &ctx_hex,
+            &msg_hex,
+        ];
+        let signature = run.ask(Rind, &words);
+        let hex_reply = !signature.is_empty() && signature.bytes().all(|b| b.is_ascii_hexdigit());
+        if hex_reply
+            && key
+                .public_key()
                 .verify(&ctx, &msg, &unhex(&signature))
-                .is_ok(),
-            "rind refuses the spec's ML-DSA-{set} signature"
-        );
-        spec_sig = Some(unhex(&signature));
+                .is_ok()
+        {
+            spec_sig = Some(unhex(&signature));
+        } else {
+            run.fail(format!(
+                "random: {}
+  spec: {signature}
+  rind refuses the spec's ML-DSA-{set} signature",
+                trim(&words)
+            ));
+        }
     }
     // rind signs hedged, from the system source: the fuzzer checks the
     // spec's signature, which rind verified above, so a crash reproduces
     // from the saved input.
-    let sig: Vec<u8> = match spec_sig {
-        Some(sig) if run.fuzzing() => sig,
-        _ => key.sign(&ctx, &msg).unwrap().as_ref().to_vec(),
+    let (sig, whose): (Vec<u8>, &str) = match spec_sig {
+        Some(sig) if run.fuzzing() => (sig, "the spec's"),
+        _ => (key.sign(&ctx, &msg).unwrap().as_ref().to_vec(), "its own"),
     };
     let mut bad = sig.as_slice().to_vec();
     let at = run.rng.below(bad.len());
@@ -3279,7 +3294,7 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, sign: b
     // the copy with a bit flipped.
     if key.public_key().verify(&ctx, &msg, sig.as_slice()).is_err() {
         run.fail(format!(
-            "random: rind refused its own ML-DSA-{set} signature"
+            "random: rind refused {whose} ML-DSA-{set} signature"
         ));
     }
     let bad_want = match key.public_key().verify(&ctx, &msg, &bad) {
@@ -3502,10 +3517,22 @@ fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
                 &hex(&seeds[2]),
             ];
             let got = run.ask(Rind, &words);
-            let template = KeyPair::<P>::generate().unwrap().to_pkcs8();
-            let header = &template.as_ref()[..template.as_ref().len() - 4 * n];
+            thread_local! {
+                static HEADERS: std::cell::RefCell<BTreeMap<String, Vec<u8>>> =
+                    std::cell::RefCell::default();
+            }
+            let header = HEADERS.with_borrow_mut(|headers| {
+                headers
+                    .entry(set.to_owned())
+                    .or_insert_with(|| {
+                        let template = KeyPair::<P>::generate().unwrap().to_pkcs8();
+                        let der = template.as_ref();
+                        der[..der.len() - 4 * n].to_vec()
+                    })
+                    .clone()
+            });
             let sk = got.split_once(' ').map_or(got.as_str(), |(sk, _)| sk);
-            match KeyPair::<P>::from_pkcs8(&[header, &unhex(sk)].concat()) {
+            match KeyPair::<P>::from_pkcs8(&[header.as_slice(), &unhex(sk)].concat()) {
                 Ok(key) => key,
                 Err(e) => {
                     run.fail(format!(
@@ -3711,7 +3738,8 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
         30 => mldsa_random::<ml_dsa::MlDsa65>(run, "65", true),
         31 => mldsa_random::<ml_dsa::MlDsa87>(run, "87", true),
         32 => {
-            slhdsa_random::<slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f", 16, true, true, 1)
+            // Fuzz mode generates and signs with the spec already.
+            slhdsa_random::<slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f", 16, false, false, 1)
         }
         33 => crate::core_models::random(run),
         34 => xmd_random(run),

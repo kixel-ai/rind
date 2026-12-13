@@ -493,7 +493,7 @@ run saved. Each fuzz worker keeps one server open in binary mode. It reuses
 the vector driver's comparisons with rind and its reference implementations
 for operations rind exposes only through higher-level APIs. The target has
 its own Cargo workspace, outside the usual fuzz target list and replay
-matrix; `just check` runs its unit tests, which need no Lean, on a change
+matrix; `just ci` runs its unit tests, which need no Lean, on a change
 to it or to `admin/spec-tests`.
 
 Every input the fuzzer checks comes from its bytes, so a saved crash
@@ -502,7 +502,7 @@ deterministic path instead. ML-KEM keys come from `DecapsulationKey::from_seed`
 and encapsulations from `kem::Message`; SLH-DSA keys are the spec's from
 input seeds, which rind must load; and for ECDSA, hedged ML-DSA, randomized
 SLH-DSA, X-Wing encapsulation, and `RandomizedNonceKey`, which take no
-caller randomness, the spec signs, encapsulates, or seals with input bytes
+caller randomness, and RSA-PSS, which signs unsalted there, the spec signs, encapsulates, or seals with input bytes
 and rind must verify, decapsulate, or open the result. The line-mode vector
 driver still checks rind's own randomized outputs.
 
