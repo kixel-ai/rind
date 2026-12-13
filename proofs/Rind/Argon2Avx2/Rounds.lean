@@ -40,24 +40,27 @@ private theorem right (x y : V) : swapPairs (blend 204 x y) = across y x := by
 /-- The extracted two-row round aligns the diagonals and restores the row order. -/
 theorem rows_spec (a0 a1 b0 b1 c0 c1 d0 d1 : V) :
     round_rows a0 a1 b0 b1 c0 c1 d0 d1 = (do
-      let (a, b, c, d) ← gb a0 b0 c0 d0
-      let (e, f, g, h) ← gb a1 b1 c1 d1
-      let (a, b, c, d) ← gb a (shift 1 b) (shift 2 c) (shift 3 d)
-      let (e, f, g, h) ← gb e (shift 1 f) (shift 2 g) (shift 3 h)
-      ok (a, e, shift 3 b, shift 3 f, shift 2 c, shift 2 g, shift 1 d, shift 1 h)) := by
+      let x ← gb a0 b0 c0 d0
+      let y ← gb a1 b1 c1 d1
+      let p ← gb x.1 (shift 1 x.2.1) (shift 2 x.2.2.1) (shift 3 x.2.2.2)
+      let q ← gb y.1 (shift 1 y.2.1) (shift 2 y.2.2.1) (shift 3 y.2.2.2)
+      ok (p.1, q.1, shift 3 p.2.1, shift 3 q.2.1, shift 2 p.2.2.1, shift 2 q.2.2.1,
+        shift 1 p.2.2.2, shift 1 q.2.2.2)) := by
   have one (v : V) : core.core_arch.x86.avx2._mm256_permute4x64_epi64 57#i32 v = ok (shift 1 v) := rfl
   have two (v : V) : core.core_arch.x86.avx2._mm256_permute4x64_epi64 78#i32 v = ok (shift 2 v) := rfl
   have three (v : V) : core.core_arch.x86.avx2._mm256_permute4x64_epi64 147#i32 v = ok (shift 3 v) := rfl
   simp only [round_rows, one, two, three, bind_ok]
+  rfl
 
 /-- The two column pairs gather the same diagonals across register boundaries. -/
 theorem columns_spec (a0 a1 b0 b1 c0 c1 d0 d1 : V) :
     round_columns a0 a1 b0 b1 c0 c1 d0 d1 = (do
-      let (a, b, c, d) ← gb a0 b0 c0 d0
-      let (e, f, g, h) ← gb a1 b1 c1 d1
-      let (a, b', c', d') ← gb a (across b f) g (across h d)
-      let (e, f', g', h') ← gb e (across f b) c (across d h)
-      ok (a, e, across f' b', across b' f', g', c', across d' h', across h' d')) := by
+      let x ← gb a0 b0 c0 d0
+      let y ← gb a1 b1 c1 d1
+      let p ← gb x.1 (across x.2.1 y.2.1) y.2.2.1 (across y.2.2.2 x.2.2.2)
+      let q ← gb y.1 (across y.2.1 x.2.1) x.2.2.1 (across x.2.2.2 y.2.2.2)
+      ok (p.1, q.1, across q.2.1 p.2.1, across p.2.1 q.2.1, q.2.2.1, p.2.2.1,
+        across p.2.2.2 q.2.2.2, across q.2.2.2 p.2.2.2)) := by
   have lo (x y : V) : core.core_arch.x86.avx2._mm256_blend_epi32 51#i32 x y = ok (blend 51 x y) := rfl
   have hi (x y : V) : core.core_arch.x86.avx2._mm256_blend_epi32 204#i32 x y = ok (blend 204 x y) := rfl
   have swap (x : V) : core.core_arch.x86.avx2._mm256_permute4x64_epi64 177#i32 x = ok (swapPairs x) := rfl

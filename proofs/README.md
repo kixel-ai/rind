@@ -106,6 +106,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/SlhDsa`: `AssemblyExternal`
 - `Aarch64/Symmetric`: `TypesExternal`
 - `Argon2`: `FunsExternal`, `ScalarModel`
+- `Argon2Avx2`: `Driver`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
@@ -2692,7 +2693,13 @@ because Set writes through a raw pointer into `MaybeUninit`.
 pointer loads and stores. It proves four-lane BlaMka against the same
 scalar specification, GB's four word rotations including both byte
 shuffle masks, and the two rounds' diagonal and inverse shuffles in
-terms of the extracted GB. The kernel is still opaque to traversal.
+terms of the extracted GB. `Permutation.lean` proves that each round
+computes the scalar permutation twice, on contiguous rows or interleaved
+columns. `Lines.lean` proves that the lines of either phase are disjoint.
+The quote-checked `Driver.lean` groups the 32 registers as in Rust, calls
+the extracted rounds and models the aligned loads and stores. `Block.lean`
+proves the resulting G equals the scalar specification for Set and Xor.
+Kernel dispatch is still opaque to traversal.
 
 `Compression.lean` proves BLAKE2b compression against `BlakeSpec.lean`,
 including little-endian decoding, all twelve schedules, the 128-bit
@@ -4684,7 +4691,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `TraversalSpec.lean` for the matrix and tag predicates. `Axioms.lean`
   checks the proofs' axiom dependencies.
 - `Rind/Argon2Avx2/`: the x86_64 register operations, their lane proofs
-  in `Mixing.lean`, `Rotations.lean` and `Rounds.lean`, and their axiom checks in `Axioms.lean`.
+  in `Mixing.lean`, `Rotations.lean` and `Rounds.lean`, and `Permutation.lean`
+  and `Block.lean` linking the rounds and `Driver.lean` to the scalar
+  specification. `Axioms.lean` checks their axiom dependencies.
 - `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
   `S2nNist`, `S2nRsa`, `S2nSha3`, ...), `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
