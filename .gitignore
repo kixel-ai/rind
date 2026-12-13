@@ -50,6 +50,8 @@ proofs/Rind/Aarch64/P521Dispatch.lean
 proofs/Rind/Aarch64/P521Table.lean
 proofs/Rind/Aarch64/P521Keygen.lean
 proofs/Rind/Aarch64/P521KeyLoad.lean
+proofs/Rind/Aarch64/DerLink.lean
+proofs/Rind/Aarch64/DerDecode.lean
 proofs/Rind/Aarch64/Dispatch.lean
 proofs/Rind/Aarch64/AesQuicDispatch.lean
 proofs/Rind/Aarch64/QuicDispatch.lean
@@ -254,6 +256,11 @@ proofs/Rind/Aarch64/Hpke.lean
 proofs/Rind/Aarch64/PanicFree.lean
 proofs/Rind/Armv7/QuicDispatch.lean
 proofs/Rind/Armv7/AesQuicDispatch.lean
+proofs/Rind/Armv7/Naf.lean
+proofs/Rind/Armv7/Rng.lean
+proofs/Rind/Armv7/SignatureBuffer.lean
+proofs/Rind/Armv7/DerLink.lean
+proofs/Rind/Armv7/DerDecode.lean
 proofs/Rind/Armv7/Dispatch.lean
 proofs/Rind/Armv7/P256Dispatch.lean
 proofs/Rind/Armv7/P384Dispatch.lean

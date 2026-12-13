@@ -1,6 +1,9 @@
 module
 public import Aeneas
 public import Rind.Core
+-- Load DER's discriminant instances first so Lean numbers the generated
+-- instances for identically named armv7 types instead of colliding at import.
+public import Rind.Der.Types
 public import Rind.Armv7.DigestAlgorithm
 @[expose] public section
 open Aeneas Aeneas.Std Result

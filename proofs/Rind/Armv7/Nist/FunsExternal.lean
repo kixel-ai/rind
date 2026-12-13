@@ -43,9 +43,6 @@ opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
     Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
     Clause0_Context Clause0_State) × (Slice Std.U8))
 
-/-- DER signature decoding, pending the same link to Rind.Der as the key decoders. -/
-opaque high.ecdsa.der_to_fixed : Slice U8 → Slice U8 → Result (Bool × Slice U8)
-
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt :
   high.asn1.Error → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
 
