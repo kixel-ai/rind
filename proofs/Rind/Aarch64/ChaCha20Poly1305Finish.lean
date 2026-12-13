@@ -4,6 +4,7 @@ public import Rind.Bytes
 @[expose] public section
 
 open VG VG.AArch64 rind.aarch64.asm rind.spec.poly1305 Rind.AArch64.ChaCha20Poly1305
+open rind.spec.chacha20stream (halves_toNat)
 
 set_option linter.unusedSimpArgs false
 

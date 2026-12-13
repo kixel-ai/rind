@@ -1,6 +1,9 @@
 module
+public import Rind.ChaCha20Stream
 public import Rind.Aarch64.ChaCha20Poly1305Named
 @[expose] public section
+
+open rind.spec.chacha20stream
 
 open VG VG.AArch64 rind.aarch64.asm Rind.AArch64.ChaCha20Poly1305 rind.spec
 
@@ -127,6 +130,10 @@ theorem ext12_W (a b c d : BitVec 32) : ((W a b c d ++ W a b c d) >>> 96).extrac
 
 /-- Row `k` of a block's state, as one vector register holds it. -/
 def row (x : List chacha20.Word) (k : Nat) : BitVec 128 := W x[4 * k]! x[4 * k + 1]! x[4 * k + 2]! x[4 * k + 3]!
+
+/-- The vector register packs the row in the RFC 8439 byte order. -/
+theorem row_eq_spec (x : List chacha20.Word) (k : Nat) :
+    row x k = rind.spec.chacha20stream.row x k := rfl
 
 /-- `s` holds the block state `x` in rows, row `k` in `r<k>`. -/
 def Rows (s : S) (r0 r1 r2 r3 : VReg) (x : List chacha20.Word) : Prop :=
@@ -358,11 +365,6 @@ theorem round5_ok (s : S) (a b c d e : List chacha20.Word) (hal : a.length = 16)
   rw [execBlock_append_of x₁ x₂]; rfl
 
 /-! ## The round loops -/
-
-theorem iterate_length (x : List chacha20.Word) (j : Nat) : (chacha20.innerBlock^[j] x).length = x.length := by
-  induction j with
-  | zero => rfl
-  | succ j ih => rw [Function.iterate_succ_apply', innerBlock_length, ih]
 
 /-- `subs x6, x6, #1` counts a double round off `x6`, and `b.hi` loops while
 some are left. -/
