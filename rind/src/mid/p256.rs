@@ -1381,21 +1381,6 @@ const CURVE_ORDER_MM: [u64; 4] = [
     0x66e12d94f3d95620,
 ];
 
-/// The standard generator, Montgomery coordinates. The same limbs are the
-/// first point of the generator table.
-const CURVE_GENERATOR: AffineMontPoint = AffineMontPoint {
-    xy: [
-        0x79e7_30d4_18a9_143c,
-        0x75ba_95fc_5fed_b601,
-        0x79fb_732b_7762_2510,
-        0x1890_5f76_a537_55c6,
-        0xddf2_5357_ce95_560a,
-        0x8b4a_b8e4_ba19_e45c,
-        0xd2e8_8688_dd21_f325,
-        0x8571_ff18_2588_5d85,
-    ],
-};
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod test;
