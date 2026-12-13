@@ -729,6 +729,12 @@ pub fn fuzz_case(input: &[u8], ask: &mut dyn FnMut(&[&str]) -> String) {
     cases::fuzz_case(&mut run, selector);
 }
 
+/// Whether `name` is a core model, which the server takes as two byte strings
+/// and then two numbers.
+pub fn is_core_model(name: &str) -> bool {
+    core_models::names().any(|model| model == name)
+}
+
 /// Validates a reply before a shared comparison uses it.
 pub fn check_reply(spec: &str, answer: &str) {
     assert!(valid_reply(spec, answer), "{spec} answered {answer:?}");

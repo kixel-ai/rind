@@ -20,7 +20,8 @@ fn encode(words: &[&str]) -> Vec<u8> {
             "hkdf" => index == 5,
             "pbkdf2" => index >= 4,
             "rsa-pss-verify" => index == 6,
-            op if op.starts_with("core.") => index >= 3,
+            // Not all models are named `core.*`, such as `Mut0Slice.*`.
+            op if spec_tests::is_core_model(op) => index >= 3,
             op if op.starts_with("mlkem-") || op.starts_with("mldsa-") => index == 1,
             _ => false,
         };
