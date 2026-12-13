@@ -721,15 +721,6 @@ theorem lane_tailVec (X : List U8) (b : Nat) (hb : b < 16) :
 
 /-! ## `_cipher_avx512` -/
 
-theorem flatten_chunksOf_rest {α : Type} (k : Nat) (hk : 0 < k) (l : List α) :
-    (chunksOf k l).flatten ++ chunksRest k l = l := by
-  induction h : l.length using Nat.strong_induction_on generalizing l with
-  | _ n ih =>
-    by_cases hl : l.length < k
-    · simp [chunksOf_of_lt hl, chunksRest_of_lt hl]
-    · rw [chunksOf_cons hk (by omega), chunksRest_cons hk (by omega), List.flatten_cons, List.append_assoc,
-        ih (l.drop k).length (by simp; omega) (l.drop k) rfl, List.take_append_drop]
-
 theorem length_flatten_chunksOf256 (l : List U8) : ((chunksOf 256 l).flatten.length) % 16 = 0 := by
   have h := congrArg List.length (flatten_chunksOf_rest 256 (by omega) l)
   rw [List.length_append, chunksRest_length] at h

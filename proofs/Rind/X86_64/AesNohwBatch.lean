@@ -10,7 +10,7 @@ The masked lane shifts cannot carry bits from byte to byte. Prove this
 once per mask, then check the three stages on just eight input bytes.
 -/
 
-namespace rind.x86_64.symmetric.low.x86_64.aes_nohw
+namespace rind.x86_64.low.x86_64.aes_nohw
 
 private def swapByte (n : Nat) (m a b : BitVec 8) : BitVec 8 × BitVec 8 :=
   let d := ((a >>> n) ^^^ b) &&& m
@@ -100,4 +100,4 @@ theorem untranspose_spec (b : Batch) :
   intro j hj
   rw [← bit_plane r j hj k hk i hi, hr j hj, bit_plane b i hi k hk j hj]
 
-end rind.x86_64.symmetric.low.x86_64.aes_nohw
+end rind.x86_64.low.x86_64.aes_nohw

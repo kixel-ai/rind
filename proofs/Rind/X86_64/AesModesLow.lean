@@ -1,6 +1,8 @@
 module
 public import Rind.X86_64.AesCipher
 public import Rind.X86_64.AesModesSpec
+public import Rind.X86_64.AesNohwCtr
+public import Rind.X86_64.AesNohwCbc
 import Rind.X86_64.Generated.S2nSymmetric
 public import Rind.AesModesBytes
 public import Rind.Bytes
@@ -11,7 +13,7 @@ import Rind.AesKw
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-!
-# AES-CTR and AES-CBC on AES-NI
+# AES-CTR and AES-CBC on AES-NI and SSE2
 
 `low::x86_64::aes_ctr::apply` and `low::x86_64::aes_cbc::{encrypt, decrypt}`
 run aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt` for a key
@@ -32,7 +34,9 @@ between HOL Light's `aesenc`, `aesenclast`, `aesdec`, and `aesdeclast` and the
 instructions of `Rind.X86_64.Simd` is trusted. This file proves that
 those blocks are FIPS 197's cipher and inverse cipher of the key, through
 `Rind.X86_64.AesKey`, and that `ctr::blocks` and the wrappers compute
-`Rind.AesModes`'s SP 800-38A modes.
+`Rind.AesModes`'s SP 800-38A modes. The CTR driver uses the same block contract
+for SSE2, discharged by `AesNohwCtr` under its compact round-key predicate.
+`AesNohwCbc` proves CBC under the same predicate.
 -/
 
 namespace rind.x86_64
@@ -253,6 +257,16 @@ theorem hw_dec_key_schedule {alg : Algorithm} {kw : List (BitVec 32)} {hk : low.
 theorem usize_max_lt : Usize.max < 2 ^ 64 := by
   rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max_eq, U64.max_eq]
 
+theorem be32_ofBe (tail : List (BitVec 8)) (ht : tail.length = 4) : be32 (ofBe tail) = tail := by
+  rw [be32, rind.vale.be128_drop]
+  apply List.ext_getElem (by simp [ht])
+  intro j _ hj
+  simp only [List.getElem_map, List.getElem_range]
+  apply BitVec.eq_of_toNat_eq
+  have hd := ofBe_digit tail j hj
+  rw [getElem!_pos tail j hj] at hd
+  simpa [ht] using hd
+
 private theorem counterBlock_eq (iv : Std.Array U8 16#usize) (i : Nat) :
     aesCtr32Block (loadBytes iv.val) i = leBytesToQuad32 (be128 (ctrBlock 32 (ofBe (bvs iv.val)) i)) := by
   let bytes := bvs iv.val
@@ -262,16 +276,7 @@ private theorem counterBlock_eq (iv : Std.Array U8 16#usize) (i : Nat) :
   have ht : tail.length = 4 := by simp [tail, bytes]
   have hc : ofBe tail < 2 ^ 32 := by
     simpa [ht] using ofBe_lt tail
-  have hb : be32 (ofBe tail) = tail := by
-    rw [be32, rind.vale.be128_drop]
-    apply List.ext_getElem (by simp [ht])
-    intro j _ hj
-    simp only [List.getElem_map, List.getElem_range]
-    apply BitVec.eq_of_toNat_eq
-    have hd := ofBe_digit tail j hj
-    rw [getElem!_pos tail j hj] at hd
-    simpa [ht] using hd
-  have hiv : bytes = nonce ++ be32 (ofBe tail) := by rw [hb]; exact (List.take_append_drop _ _).symm
+  have hiv : bytes = nonce ++ be32 (ofBe tail) := by rw [be32_ofBe _ ht]; exact (List.take_append_drop _ _).symm
   change aesCtr32Block (leBytesToQuad32 bytes) i = leBytesToQuad32 (be128 (ctrBlock 32 (ofBe bytes) i))
   rw [hiv, aesCtr32Block_bytes _ hn _ _ hc, be128_ctrBlock _ hn]
 
@@ -308,17 +313,24 @@ theorem hw_ctr_dispatch_spec (alg : Algorithm) (key : List (BitVec 8)) (hkey : k
       rfl
   · exact hw_ctr32_spec k ivec blocks hs hn
 
-/-- `ctr::blocks` on the AES-NI key XORs byte `j` with byte `j % 16` of the
-cipher of counter block `j / 16`: the nonce, then the count from `counter`,
-big-endian, modulo `2^32`. -/
-theorem ctr_blocks_spec (alg : Algorithm) (key : List (BitVec 8)) (hkey : key.length = 4 * nk alg)
-    (hk : low.x86_64.aes.HwKey) (hs : HwKeyIs alg (seqNat8ToSeqNat32LE key) hk)
-    (hr : hwRounds hk = nr alg - 1)
+/-- Whole blocks use the wrapping 32-bit counter in the last four bytes. -/
+def Ctr32Is {T : Type} (inst : low.generic.ctr.Ctr32 T) (k : T)
+    (alg : Algorithm) (key : List (BitVec 8)) : Prop :=
+  ∀ (ivec : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) (_hn : 16 * blocks.length ≤ Usize.max),
+    inst.ctr32 k ivec blocks ⦃ r =>
+      r.length = blocks.length ∧ ∀ i < blocks.length, loadBytes r.val[i]!.val = loadBytes blocks.val[i]!.val ^^^
+        aesEncrypt alg (seqNat8ToSeqNat32LE key) (aesCtr32Block (loadBytes ivec.val) i) ⦄
+
+/-- `ctr::blocks` extends the whole-block contract to any byte length,
+including the padded one-block call for the tail. -/
+theorem ctr_blocks_spec {T : Type} {inst : low.generic.ctr.Ctr32 T} {k : T}
+    {alg : Algorithm} {key : List (BitVec 8)} (dispatch : Ctr32Is inst k alg key)
     (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    low.generic.ctr.blocks low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr32 hk nonce counter inout ⦃ r =>
+    low.generic.ctr.blocks inst k nonce counter inout ⦃ r =>
       r.length = inout.length ∧ ∀ j < inout.length, (r.val[j]!).bv = (inout.val[j]!).bv ^^^
-        (leQuad32ToBytes (aesHwEncrypt (hwRoundKeys hk)
+        (leQuad32ToBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key)
           (leBytesToQuad32 (bvs nonce.val ++ be32 ((counter.val + j / 16) % 2 ^ 32)))))[j % 16]! ⦄ := by
+  unfold Ctr32Is at dispatch
   have hin : inout.length ≤ Usize.max := Slice.length_ineq inout
   have hU := usize_max_lt
   have hnl : nonce.val.length = 12 := nonce.property
@@ -326,11 +338,7 @@ theorem ctr_blocks_spec (alg : Algorithm) (key : List (BitVec 8)) (hkey : key.le
   have hil : inout.val.length = inout.length := rfl
   unfold low.generic.ctr.blocks
   step*
-  step with hw_ctr_dispatch_spec alg key hkey hk hs hr _ _
-  step*
-  all_goals try (step with hw_ctr_dispatch_spec alg key hkey hk hs hr _ _)
-  all_goals step*
-  case hn => simp [s11_post]
+  case _hn => simp [s11_post]; scalar_tac
   all_goals try (
     have htl : tail.val.length < 16 := by rw [blocks_post2, List.length_drop]; omega
     first
@@ -346,7 +354,7 @@ theorem ctr_blocks_spec (alg : Algorithm) (key : List (BitVec 8)) (hkey : key.le
     have hnb : blocks.val.length = inout.length / 16 := blocks_post
     have hnb1 : blocks1.val.length = inout.length / 16 := by rw [← hnb]; exact blocks1_post
     have hblk : ∀ j < 16 * (inout.length / 16), ((blocks1.val.flatMap (fun b : Std.Array U8 16#usize => b.val))[j]!).bv = (inout.val[j]!).bv ^^^
-        (leQuad32ToBytes (aesHwEncrypt (hwRoundKeys hk)
+        (leQuad32ToBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key)
           (leBytesToQuad32 (bvs nonce.val ++ be32 ((counter.val + j / 16) % 2 ^ 32)))))[j % 16]! := by
       intro j hj
       rw [getElem!_flatMap16 _ (by rw [hnb1]; exact hj)]
@@ -418,25 +426,46 @@ theorem ctr_blocks_spec (alg : Algorithm) (key : List (BitVec 8)) (hkey : key.le
         simp only [List.getElem!_eq_getElem?_getD, List.getElem?_drop,
           show inout.length / 16 * 16 + (j - 16 * (inout.length / 16)) = j by omega]
 
-/-- `aes_ctr::apply` is SP 800-38A's CTR mode under the key, from the counter
-block of the nonce and the big-endian `counter`, counting in its last 32 bits. -/
-theorem aes_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesKey)
-    (hk : AesIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
-    low.x86_64.aes_ctr.apply k nonce counter inout ⦃ r =>
+theorem Ctr32Is.apply {T : Type} {inst : low.generic.ctr.Ctr32 T} {k : T}
+    {alg : Algorithm} {key : List (BitVec 8)} (dispatch : Ctr32Is inst k alg key)
+    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    low.generic.ctr.blocks inst k nonce counter inout ⦃ r =>
       bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
-  obtain ⟨hkey, hw, rfl, hwk, hr⟩ := hk
-  obtain ⟨_, he⟩ := hw_key_schedule hwk hr
   have hnl : (bvs nonce.val).length = 12 := by simp
-  simp only [low.x86_64.aes_ctr.apply]
-  apply WP.spec_mono (ctr_blocks_spec alg key hkey hw hwk hr nonce counter inout)
+  apply WP.spec_mono (ctr_blocks_spec dispatch nonce counter inout)
   rintro r ⟨hl, hj⟩
   have hrl : r.val.length = inout.val.length := hl
   apply List.ext_getElem (by simp [aesCtr, bvs, hrl])
   intro j h1 h2
   have hj' : j < inout.length := by simpa [bvs, hrl] using h1
   simp only [aesCtr, List.getElem_map, List.getElem_range]
-  rw [be128_ctrBlock _ hnl, aesBlock, ← he, getElem!_bvs _ hj', ← hj j hj',
+  rw [be128_ctrBlock _ hnl, aesBlock, getElem!_bvs _ hj', ← hj j hj',
     getElem!_pos r.val j (by rw [hrl]; exact hj')]
+
+/-- CTR on a compact SSE2 schedule, including a partial final block. -/
+theorem nohw_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes_nohw.NohwKey)
+    (hk : low.x86_64.aes_nohw.KeyIs alg (seqNat8ToSeqNat32LE key) k)
+    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    low.x86_64.aes_ctr.apply (.Nohw k) nonce counter inout ⦃ r =>
+      bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
+  simp only [low.x86_64.aes_ctr.apply]
+  apply Ctr32Is.apply
+  exact hk.ctr32
+
+/-- `aes_ctr::apply` is SP 800-38A's CTR mode under the key, from the counter
+block of the nonce and the big-endian `counter`, counting in its last 32 bits. -/
+theorem aes_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesKey)
+    (hk : AesIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    low.x86_64.aes_ctr.apply k nonce counter inout ⦃ r =>
+      bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
+  rcases hk with ⟨hkey, ⟨nk, rfl, h⟩ | ⟨hw, rfl, hwk, hr⟩⟩
+  · exact nohw_ctr_apply_spec alg key nk h nonce counter inout
+  obtain ⟨_, he⟩ := hw_key_schedule hwk hr
+  simp only [low.x86_64.aes_ctr.apply]
+  apply Ctr32Is.apply
+  intro ivec blocks hn
+  have hU := usize_max_lt
+  simpa only [he] using hw_ctr_dispatch_spec alg key hkey hw hwk hr ivec blocks (by omega)
 
 /-- `aes_cbc::encrypt` is SP 800-38A's CBC encryption of the blocks under the
 key, from `iv`. -/
@@ -446,7 +475,9 @@ theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
     low.x86_64.aes_cbc.encrypt k iv blocks ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
         cbcEncrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
-  obtain ⟨-, hw, rfl, hwk, hr⟩ := hk
+  rcases hk.2 with ⟨nk, rfl, h⟩ | ⟨hw, rfl, hwk, hr⟩
+  · simp only [low.x86_64.aes_cbc.encrypt]
+    exact WP.spec_mono (h.cbc_encrypt iv blocks) fun _ hr => hr.2
   obtain ⟨hs, he⟩ := hw_key_schedule hwk hr
   simp only [low.x86_64.aes_cbc.encrypt]
   apply WP.spec_mono (hw_cbc_encrypt_spec hw iv blocks hs (by have := usize_max_lt; omega))
@@ -465,7 +496,9 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
     low.x86_64.aes_cbc.decrypt k iv blocks ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
         cbcDecrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
-  obtain ⟨hkey, hw, rfl, hwk, hr⟩ := hk
+  rcases hk with ⟨hkey, ⟨nk, rfl, h⟩ | ⟨hw, rfl, hwk, hr⟩⟩
+  · simp only [low.x86_64.aes_cbc.decrypt]
+    exact WP.spec_mono (h.cbc_decrypt iv blocks) fun _ hr => hr.2
   obtain ⟨hs, hd⟩ := hw_dec_key_schedule hwk hr
   have hfit : 16 * blocks.length < 2 ^ 64 := by have := usize_max_lt; omega
   have hlegacy : low.x86_64.aes_cbc.hw_decrypt hw iv blocks ⦃ r =>

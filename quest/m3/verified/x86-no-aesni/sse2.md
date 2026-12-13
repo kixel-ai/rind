@@ -8,45 +8,40 @@ Land the tier's strict ✓ with its proofs.
 
 ## Plan
 
-- Translate the x86_64 configuration of `low/generic/aes_nohw.rs` through
-  `admin/prove`'s Aeneas symmetric pass. Model and CPU-test `_mm_srli_si128`,
-  `_mm_srli_epi32`, `_mm_slli_epi32` and `_mm_set_epi32` in `Simd.lean` and
-  `admin/simd-vectors.rs`. Where translation stops, use checked Rust
-  quotations for the mask transmute, unaligned block loads and stores and
-  zipped or chunked loops, or translate equivalent Rust that
-  preserves performance. Reuse `Rind.Core`'s models of `as_flattened_mut`,
-  `as_flattened`, `as_chunks_mut`, `as_chunks` and `split_last`. For reverse
-  iteration over a shared slice, follow `X86_64/FrostGroup.horner_loop_spec`.
-- Prove the 128-bit layout (eight blocks), transpose, key expansion and
-  per-call bitslicing, rounds, block encryption and wrapping CTR against
-  FIPS 197 and the mode specs. Reuse the bit circuits and loop arguments
-  from `Armv7/AesNohw*` where applicable. Its 32-bit proof covers neither
-  the inverse S-box, inverse row shifts and column mixing, reverse round
-  order and block decryption, nor CBC chaining in either direction.
-- Translate `low/generic/ghash_nohw.rs`. For `gcm_mul64_wide`, prove that
-  each spaced product's base-16 coefficients are at most 15 after clearing
-  the low nibble. Recover parity, add the four masked contributions through
-  the x86_64 `low.ct.opaque_u64` identity, and reuse the reduction and fold from
-  `Armv7/GhashNohw`. Its bit-blasted 32-bit multiplier is a different path.
-- Replace the opaque `Ghash::add_by` and `aes_gcm::composed` boundaries in
-  `admin/prove` and `AesGcmModel` with translations or quote-checked models.
-  Prove padding, ciphertext hashing before decryption and after encryption,
-  groups of up to 24 × 128 bytes, wrapping counters and the final remainder.
-  Cover `add_lengths` via `None => self.add` as well as CLMUL, including
-  `AesGcmAny`'s initial counter and tagged operation and `GcmKey`.
-- Put target-specific key predicates, dispatch and block contracts in each
-  target's `AesKey` alongside the existing low mode proofs. Generalize the
-  hardware-only assumptions in `AesCipher`, `AesModesApi` and `AesKw` and
-  preserve the shared HKDF and HPKE proofs. Build the generated aarch64
-  copies too, including `HkdfAead`'s rewritten import, and preserve Armv7's
-  generated `AesGcmApi` and `GcmKey`. Check each target's `Axioms.lean`.
+Decided 2026-12-13 (maintainer, /quest-run after /quest-advice): ✅ rewrite
+the CBC and composed GCM loops to translate directly, keeping each rewrite
+only if it has no measured regression at any size. Compare both CBC
+directions on SSE2, Armv7 without NEON and portable, and GCM on SSE2 and
+SSSE3, against the original and aws-lc-rs. Extract a leaf and quote-check
+a model only for a function that regresses. Rejected splitting AES and CTR
+out of the symmetric pass for all three loops or modifying Aeneas semantics.
 
-## Waiting
+[Measurements](https://github.com/kixel-ai/rind/pull/1911) ruled out each
+rewrite independently. SSE2 CBC encryption slowed at several sizes,
+decryption at 15 bytes and GCM on both SSE2 and SSSE3. Keep the original
+loops under source-checked quotations, with the translated AES and CTR
+leaves in the existing x86_64 base pass alongside integer GHASH. The
+symmetric pass translates the callers and checks the shared declarations.
 
-- Maintainer: How should CBC and composed GCM call AES across the proof
-  modules? [The translation failures](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust)
-  leave both loops opaque. Their quote-checked models would need to call
-  the schedule and CTR functions from the translation that imports those
-  models, creating an import cycle.
-  - Extract AES and CTR separately (Recommended) - Put those functions below the symmetric pass, as for integer GHASH. Model only the blocked loops and keep the Rust unchanged.
-  - Rewrite the Rust loops - Use indexing and split slices to avoid the failing iterator translations. Keep the change only if benchmarks show no regression at any size.
+The SSE2 proofs cover the compact key expansions at all three sizes,
+per-call bitslicing, the forward and inverse ciphers, CBC and wrapping
+CTR. The CTR proof also builds for Armv7's two-block batch. `RunsAes`
+covers the hardware and SSE2 dispatch paths through block encryption,
+QUIC header protection, HKDF-derived header keys, CBC, CTR and KW/KWP.
+The composed GCM proof covers grouping, counter wrap, padding, ciphertext
+hashing and the tag from any initial counter, given a correct compact
+schedule and a whole-block GHASH callback.
+
+- Prove the translated `low/generic/ghash_nohw.rs`. For `gcm_mul64_wide`,
+  show that each spaced product's base-16 coefficients are at most 15
+  after clearing the low nibble. Recover parity, add the four masked
+  contributions through the x86_64 `low.ct.opaque_u64` identity, and reuse
+  the reduction and fold from `Armv7/GhashNohw`. Its bit-blasted 32-bit
+  multiplier is a different path.
+- Discharge `HashesBlocks` in `AesGcmComposed.lean`’s `nohw_tagged_from` with the
+  integer table. Extend GCM setup, dispatch and the exported APIs to
+  SSE2, including `AesGcmAny`'s initial counter, `GcmKey`, HKDF and HPKE.
+  Preserve the hardware kernels' stronger round-key facts.
+- Build the generated aarch64 copies and Armv7's `AesGcmApi` and `GcmKey`.
+  Check each target's `Axioms.lean`, keep the four new intrinsic models
+  covered by the CPU vectors and update the measured verification rows.

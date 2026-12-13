@@ -116,6 +116,16 @@ theorem high_inc32 (q : Quad32) (n : Nat) : (inc32 q n).extractLsb' 32 96 = q.ex
   simp only [inc32, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, hm, decide_true, Bool.true_and,
     show ¬ 32 + m < 32 by omega, ite_false, show 32 + m - 32 = m by omega]
 
+/-- A closed form of `reverseBytesQuad32`, for `bv_decide`. -/
+theorem rev_closed (q : BitVec 128) : reverseBytesQuad32 q =
+    q.extractLsb' 0 8 ++ q.extractLsb' 8 8 ++ q.extractLsb' 16 8 ++ q.extractLsb' 24 8 ++ q.extractLsb' 32 8 ++
+      q.extractLsb' 40 8 ++ q.extractLsb' 48 8 ++ q.extractLsb' 56 8 ++ q.extractLsb' 64 8 ++ q.extractLsb' 72 8 ++
+      q.extractLsb' 80 8 ++ q.extractLsb' 88 8 ++ q.extractLsb' 96 8 ++ q.extractLsb' 104 8 ++
+      q.extractLsb' 112 8 ++ q.extractLsb' 120 8 := by
+  apply eq_of_byte_eq; intro i hi
+  rw [byte_reverseBytes _ hi]
+  interval_cases i <;> simp only [byte] <;> bv_decide
+
 theorem inc32_eq (q : Quad32) (n : Nat) :
     inc32 q n = q.extractLsb' 32 96 ++ (lane32 q 0 + BitVec.ofNat 32 n) := rfl
 

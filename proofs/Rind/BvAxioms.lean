@@ -1,0 +1,15 @@
+module
+public import Lean
+@[expose] public section
+
+open Lean Elab Command in
+/-- Fails unless the theorem rests only on Lean's axioms, `bv_decide`'s, and
+the ones named after it. -/
+elab "#bv_axioms " id:ident extra:ident* : command => do
+  let thm ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
+  let allowed ← liftCoreM <| extra.toList.mapM fun name => realizeGlobalConstNoOverloadWithInfo name.raw
+  let axs ← liftCoreM <| collectAxioms thm
+  let other := axs.filter fun a =>
+    a != ``propext && a != ``Classical.choice && a != ``Quot.sound && !allowed.contains a &&
+      (a.toString.splitOn "._native.bv_decide.ax_").length != 2
+  unless other.isEmpty do throwError "{thm} depends on axioms: {other}"

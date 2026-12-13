@@ -6,13 +6,10 @@ public import Rind.X86_64.AesQuicDispatch
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 /-!
-# `cipher::Aes` and AES header protection on the AES instructions
+# `cipher::Aes` and AES header protection
 
-`Aes::new` expands a key with rind's key expansion on the CPU's AES
-instructions, which `Rind.X86_64.AesKey` proves computes FIPS 197's round keys
-as Vale's AES spec lays them out, and `encrypt_block` and
-`header_protection_mask` run its block cipher, which the same file proves is
-Vale's `aes_encrypt_LE`. These theorems compose the two through `mid::aes`,
+`Rind.X86_64.AesKey` proves key expansion and block encryption for the
+backends in `RunsAes` against FIPS 197. These theorems compose them through `mid::aes`,
 for AES-128, AES-192, and AES-256, and, for header protection, which RFC 9001
 defines for AES-128 and AES-256 alone, through `Rind.X86_64.QuicDispatch`'s
 model of `aead::quic`'s dispatch. `admin/prove` writes the aarch64 copy of
@@ -27,7 +24,7 @@ theorem store_bytes (q : BitVec 128) : bvs (storeBytes q).val = leQuad32ToBytes 
 
 /-- A `cipher::Aes` key is refused unless it is the algorithm's length, and
 otherwise holds FIPS 197's round keys for its bytes. -/
-theorem aes_new (h : RunsAesHw) (alg : Algorithm) (algorithm : cipher.Algorithm)
+theorem aes_new (h : RunsAes) (alg : Algorithm) (algorithm : cipher.Algorithm)
     (hlen : algorithm.key_len.val = 4 * nk alg) (key : Slice U8) :
     mid.aes.Aes.new algorithm key ⦃ r =>
       if key.length = 4 * nk alg then ∃ k, r = .Ok k ∧ AesIs alg (bvs key.val) k
@@ -63,7 +60,7 @@ theorem aes_encrypt_block (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg :
 
 /-- An AES header-protection key is refused unless it is the algorithm's
 length, and otherwise holds FIPS 197's round keys for its bytes. -/
-theorem aes_header_new (h : RunsAesHw) (alg : Algorithm) (algorithm : aead.quic.Algorithm)
+theorem aes_header_new (h : RunsAes) (alg : Algorithm) (algorithm : aead.quic.Algorithm)
     (halg : (algorithm = aead.quic.AES_128 ∧ alg = .AES_128) ∨
       (algorithm = aead.quic.AES_256 ∧ alg = .AES_256))
     (key : Slice U8) :

@@ -34,7 +34,7 @@ first lane or byte lowest. `admin/prove` checks the Rust quotes. See
 ```
 -/
 
-namespace rind.x86_64.symmetric.low.x86_64.aes_nohw.word
+namespace rind.x86_64.low.x86_64.aes_nohw.word
 
 /-- A constant mask, in little-endian lane order. -/
 def splat (mask : Std.Array U32 4#usize) : Result core.core_arch.x86.__m128i :=
@@ -49,4 +49,4 @@ def uncompact_block (_out : Std.Array U8 16#usize) (input : Std.Array core.core_
     Result (Std.Array U8 16#usize) :=
   ok (storeBytes input.val[0]!)
 
-end rind.x86_64.symmetric.low.x86_64.aes_nohw.word
+end rind.x86_64.low.x86_64.aes_nohw.word

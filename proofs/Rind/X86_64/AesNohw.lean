@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Symmetric.Funs
+public import Rind.X86_64.Funs
 public import Rind.AesSbox
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -13,7 +13,7 @@ At bit `8 * k + i` the eight registers hold one byte, byte `k` of block
 with the S-box, so one check covers every position.
 -/
 
-namespace rind.x86_64.symmetric.low.x86_64.aes_nohw
+namespace rind.x86_64.low.x86_64.aes_nohw
 
 /-- The eight bits stored in the same position of the eight words. -/
 def Batch.byte (b : Batch) (p : Nat) : BitVec 8 :=
@@ -34,7 +34,7 @@ private theorem not_eq (a : BitVec 128) : word.not a = ok (~~~a) := by
 
 /- Eliminate the array accesses before bit-blasting. The projection can
 occur at both `__m128i` and its definition `BitVec 128`. -/
-local macro "project_bits " b:ident " at " p:ident : tactic => `(tactic| (
+scoped macro "project_bits " b:ident " at " p:term:max : tactic => `(tactic| (
   generalize ($b).w.val[0]!.getLsbD $p = x0
   generalize ($b).w.val[1]!.getLsbD $p = x1
   generalize ($b).w.val[2]!.getLsbD $p = x2
@@ -86,4 +86,4 @@ theorem inv_sub_bytes_spec (b : Batch) :
   intro z hz p hp
   rw [hz p hp, hy p hp, hx p hp, invSbox_eq_invAffine]
 
-end rind.x86_64.symmetric.low.x86_64.aes_nohw
+end rind.x86_64.low.x86_64.aes_nohw

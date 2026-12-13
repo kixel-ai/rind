@@ -1,4 +1,8 @@
 module
+import Rind.BvAxioms
+public import Rind.X86_64.AesGcmComposed
+public import Rind.X86_64.AesNohwCbc
+public import Rind.X86_64.AesNohwKey
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
@@ -34,6 +38,7 @@ public import Rind.X86_64.ChaCha20Cipher
 public import Rind.X86_64.ChaCha20Poly1305Separate
 public import Rind.X86_64.GcmKey
 public import Rind.X86_64.HkdfAead
+public import Rind.X86_64.HkdfAes
 public import Rind.X86_64.Hpke
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Ed25519Ifma
@@ -236,6 +241,19 @@ its entry checks.
 A change here is a
 change to the trust base.
 -/
+
+/-! The SSE2 key expansion and cipher proofs use Lean's axioms and
+the compiled certificate checker for bit identities. The mode proofs
+assume compact FIPS 197 round keys. GCM also assumes the whole-block
+GHASH contract. The CBC and GCM iterators are the quoted models in
+`AesNohwCbcModel` and `AesGcmModel`. -/
+#bv_axioms low.x86_64.aes_nohw.new_spec
+#bv_axioms low.x86_64.aes_nohw.KeyIs.encrypt
+#bv_axioms low.x86_64.aes_nohw.KeyIs.decrypt
+#bv_axioms low.x86_64.aes_nohw.KeyIs.cbc_encrypt
+#bv_axioms low.x86_64.aes_nohw.KeyIs.cbc_decrypt
+#bv_axioms nohw_ctr_apply_spec
+#bv_axioms nohw_tagged_from
 
 /-- info: 'rind.x86_64.vrf_split_proof' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3500,21 +3518,12 @@ change to the trust base.
 #guard_msgs in
 #print axioms opens_separate
 
-/-- info: 'rind.x86_64.aes_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_new
-
-/-- info: 'rind.x86_64.aes_encrypt_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_encrypt_block
-
-/-- info: 'rind.x86_64.aes_header_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_header_new
-
-/-- info: 'rind.x86_64.aes_header_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_header_mask
+#bv_axioms aes_new
+#bv_axioms aes_encrypt_block
+#bv_axioms aes_header_new
+#bv_axioms aes_header_mask
+#bv_axioms kdf.aes_header_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
 
 /-- info: 'rind.x86_64.aes_gcm_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4919,120 +4928,30 @@ change to the trust base.
 #guard_msgs in
 #print axioms kek_new_spec
 
-/-- info: 'rind.x86_64.kek_wrap_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms kek_wrap_spec
-
-/-- info: 'rind.x86_64.kek_unwrap_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_16_generated,
- ct_compare_bytes_generated] -/
-#guard_msgs in
-#print axioms kek_unwrap_spec
-
-/-- info: 'rind.x86_64.kek_wrap_padded_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms kek_wrap_padded_spec
-
-/-- info: 'rind.x86_64.kek_unwrap_padded_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_16_generated,
- ct_compare_bytes_generated] -/
-#guard_msgs in
-#print axioms kek_unwrap_padded_spec
-
-/-- info: 'rind.x86_64.kek_wrap_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms kek_wrap_key_spec
-
-/-- info: 'rind.x86_64.kek_unwrap_key_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_16_generated,
- ct_compare_bytes_generated] -/
-#guard_msgs in
-#print axioms kek_unwrap_key_spec
-
-/-- info: 'rind.x86_64.expand_key_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms expand_key_mode_spec
-
-/-- info: 'rind.x86_64.dec_key_new_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms dec_key_new_mode_spec
-
-/-- info: 'rind.x86_64.aes_ctr_apply_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes_hw_ctr32_encrypt_blocks_generated,
- vg_aes_ctr_vaes_spec] -/
-#guard_msgs in
-#print axioms aes_ctr_apply_spec
-
-/-- info: 'rind.x86_64.aes_cbc_encrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_encrypt_generated] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypt_spec
-
-/-- info: 'rind.x86_64.aes_cbc_decrypt_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- hw_decrypt_generated,
- vaes_cbc_decrypt_ffi] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypt_spec
-
-/-- info: 'rind.x86_64.aes_ctr_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_ctr_new_spec
-
-/-- info: 'rind.x86_64.aes_ctr_apply_keystream_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes_hw_ctr32_encrypt_blocks_generated,
- vg_aes_ctr_vaes_spec] -/
-#guard_msgs in
-#print axioms aes_ctr_apply_keystream_spec
+#bv_axioms kek_wrap_spec
+#bv_axioms kek_unwrap_spec ct_compare_16_generated ct_compare_bytes_generated
+#bv_axioms kek_wrap_padded_spec
+#bv_axioms kek_unwrap_padded_spec ct_compare_16_generated ct_compare_bytes_generated
+#bv_axioms kek_wrap_key_spec
+#bv_axioms kek_unwrap_key_spec ct_compare_16_generated ct_compare_bytes_generated
+#bv_axioms expand_key_mode_spec
+#bv_axioms dec_key_new_mode_spec
+#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_spec
+#bv_axioms aes_cbc_encrypt_spec hw_encrypt_generated
+#bv_axioms aes_cbc_decrypt_spec hw_decrypt_generated vaes_cbc_decrypt_ffi
+#bv_axioms aes_ctr_new_spec
+#bv_axioms aes_ctr_apply_keystream_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_spec
 
 /-- info: 'rind.x86_64.vg_aes_ctr_vaes_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_aes_ctr_vaes_ct] -/
 #guard_msgs in
 #print axioms vg_aes_ctr_vaes_ct
 
-/-- info: 'rind.x86_64.aes_cbc_encrypting_key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypting_key_new_spec
-
-/-- info: 'rind.x86_64.aes_cbc_decrypting_key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypting_key_new_spec
-
-/-- info: 'rind.x86_64.aes_cbc_encrypt_blocks_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- hw_encrypt_generated] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypt_blocks_spec
-
-/-- info: 'rind.x86_64.aes_cbc_decrypt_blocks_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- hw_decrypt_generated,
- vaes_cbc_decrypt_ffi] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypt_blocks_spec
-
-/-- info: 'rind.x86_64.aes_cbc_encrypt_vec_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_encrypt_generated] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypt_vec_spec
-
-/-- info: 'rind.x86_64.aes_cbc_decrypting_key_decrypt_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- hw_decrypt_generated,
- vaes_cbc_decrypt_ffi] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypting_key_decrypt_spec
+#bv_axioms aes_cbc_encrypting_key_new_spec
+#bv_axioms aes_cbc_decrypting_key_new_spec
+#bv_axioms aes_cbc_encrypt_blocks_spec hw_encrypt_generated
+#bv_axioms aes_cbc_decrypt_blocks_spec hw_decrypt_generated vaes_cbc_decrypt_ffi
+#bv_axioms aes_cbc_encrypt_vec_spec hw_encrypt_generated
+#bv_axioms aes_cbc_decrypting_key_decrypt_spec hw_decrypt_generated vaes_cbc_decrypt_ffi
 
 /-- info: 'rind.x86_64.bignum_aff_point_select_p256_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -8703,13 +8622,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms randomized_nonce_key_open_panic_free
 
-/-- info: 'rind.x86_64.kek_unwrap_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_16_generated,
- ct_compare_bytes_generated] -/
-#guard_msgs in
-#print axioms kek_unwrap_panic_free
+#bv_axioms kek_unwrap_panic_free ct_compare_16_generated ct_compare_bytes_generated
 
 /-- info: 'rind.x86_64.mlkem_ciphertext_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

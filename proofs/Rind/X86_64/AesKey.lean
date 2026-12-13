@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Ghash
+public import Rind.X86_64.AesNohwKey
 public import Rind.X86_64.ValeAesGcm
 public import Rind.Aes
 @[expose] public section
@@ -642,13 +643,25 @@ theorem invert_round_keys_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr al
 
 /-! ## `AesKey`: its CPU check, key expansion, and block cipher -/
 
+/-- The feature checks needed by the AES-NI key constructors. -/
+def AesHwChecks : Prop :=
+  (∃ hw, low.x86_64.cpu.HaveAesHardware.check = ok (some hw)) ∧
+  (∃ s, low.x86_64.cpu.HaveSsse3.check = ok s)
+
+/-- Without SSSE3 the hardware check and the vpaes check both return None. -/
+def AesSse2Checks : Prop :=
+  low.x86_64.cpu.HaveAesHardware.check = ok none ∧
+  low.x86_64.cpu.HaveSsse3.check = ok none
+
+/-- The entry guard passes and the CPU selects a verified AES backend. -/
+def RunsAes : Prop :=
+  (∃ e, low.entry.Entry.new_secret = ok e) ∧ (AesHwChecks ∨ AesSse2Checks)
+
 /-- rind runs its AES-NI key expansion and block cipher on this CPU: its entry
 guard passes, and its CPU-feature checks find AES-NI, PCLMULQDQ, SSSE3, and
 SSE4.1. None reads an input. -/
 def RunsAesHw : Prop :=
-  (∃ e, low.entry.Entry.new_secret = ok e) ∧
-  (∃ hw, low.x86_64.cpu.HaveAesHardware.check = ok (some hw)) ∧
-  (∃ s, low.x86_64.cpu.HaveSsse3.check = ok s)
+  (∃ e, low.entry.Entry.new_secret = ok e) ∧ AesHwChecks
 
 /-- `expand_key` of a key of 16 bytes expands a copy of it that `expand_copy` makes. -/
 theorem expand_key_16_eq (key : Slice U8) (hk : key.length = 16) :
@@ -832,42 +845,67 @@ def hwDecRounds : low.x86_64.aes.HwDecKey → Nat
   | .Aes192 k => k.rounds.val
   | .Aes256 k => k.rounds.val
 
-/-- An AES key holding FIPS 197's round keys for the key bytes `key`, which
-`alg` sizes, on the AES instructions, with the round count aws-lc's routines
-read. -/
+/-- The SSE2 key holds compact round keys. The AES-NI key also has the
+round count read by aws-lc's routines. -/
 def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesKey) : Prop :=
   key.length = 4 * nk alg ∧
-    ∃ hk, k = .Hw hk ∧ HwKeyIs alg (seqNat8ToSeqNat32LE key) hk ∧ hwRounds hk = nr alg - 1
+    ((∃ nk, k = .Nohw nk ∧ low.x86_64.aes_nohw.KeyIs alg (seqNat8ToSeqNat32LE key) nk) ∨
+      ∃ hk, k = .Hw hk ∧ HwKeyIs alg (seqNat8ToSeqNat32LE key) hk ∧ hwRounds hk = nr alg - 1)
 
-/-- An AES decryption key holding `KeyExpansionEIC`'s round keys for the key
-bytes `key`, which `alg` sizes, on the AES instructions, with the round count
-aws-lc's routines read. -/
+/-- SSE2 uses the forward keys in reverse. AES-NI uses the equivalent
+inverse round keys and the round count read by aws-lc's routines. -/
 def AesDecIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesDecKey) : Prop :=
   key.length = 4 * nk alg ∧
-    ∃ hk, k = .Hw hk ∧ HwDecKeyIs alg (seqNat8ToSeqNat32LE key) hk ∧ hwDecRounds hk = nr alg - 1
+    ((∃ nk, k = .Nohw nk ∧ low.x86_64.aes_nohw.KeyIs alg (seqNat8ToSeqNat32LE key) nk) ∨
+      ∃ hk, k = .Hw hk ∧ HwDecKeyIs alg (seqNat8ToSeqNat32LE key) hk ∧ hwDecRounds hk = nr alg - 1)
 
 /-- `expand_key` of a key of `alg`'s length holds its round keys and round
 count for aws-lc's AES-NI routines. -/
-theorem expand_key_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
+private theorem expand_hw_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
+    (hk : key.length = 4 * nk alg) :
+    mid.aes.expand_key key ⦃ k => ∃ hw, k = .Hw hw ∧
+      HwKeyIs alg (seqNat8ToSeqNat32LE (bvs key.val)) hw ∧ hwRounds hw = nr alg - 1 ⦄ := by
+  cases alg
+  · exact WP.spec_mono (expand_key128_mode_spec h key (by simpa [nk] using hk))
+      fun k ⟨k128, hk1, hk2, hk3⟩ => ⟨_, hk1, ⟨rfl, hk2⟩, by simp [hwRounds, hk3, nr]⟩
+  · exact WP.spec_mono (expand_key192_mode_spec h key (by simpa [nk] using hk))
+      fun k ⟨k192, hk1, hk2, hk3⟩ => ⟨_, hk1, ⟨rfl, hk2⟩, by simp [hwRounds, hk3, nr]⟩
+  · exact WP.spec_mono (expand_key256_mode_spec h key (by simpa [nk] using hk))
+      fun k ⟨k256, hk1, hk2, hk3⟩ => ⟨_, hk1, ⟨rfl, hk2⟩, by simp [hwRounds, hk3, nr]⟩
+
+/-- Key expansion selects the same AES implementation as the CPU checks. -/
+theorem expand_key_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
     (hk : key.length = 4 * nk alg) :
     mid.aes.expand_key key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
   have hl : (bvs key.val).length = 4 * nk alg := by simpa using hk
-  cases alg
-  · exact WP.spec_mono (expand_key128_mode_spec h key (by simpa [nk] using hk))
-      fun k ⟨k128, hk1, hk2, hk3⟩ => ⟨hl, _, hk1, ⟨rfl, hk2⟩, by simp [hwRounds, hk3, nr]⟩
-  · exact WP.spec_mono (expand_key192_mode_spec h key (by simpa [nk] using hk))
-      fun k ⟨k192, hk1, hk2, hk3⟩ => ⟨hl, _, hk1, ⟨rfl, hk2⟩, by simp [hwRounds, hk3, nr]⟩
-  · exact WP.spec_mono (expand_key256_mode_spec h key (by simpa [nk] using hk))
-      fun k ⟨k256, hk1, hk2, hk3⟩ => ⟨hl, _, hk1, ⟨rfl, hk2⟩, by simp [hwRounds, hk3, nr]⟩
+  rcases h with ⟨he, hw | ⟨hhw, hss⟩⟩
+  · exact WP.spec_mono (expand_hw_mode_spec ⟨he, hw⟩ alg key hk) fun _ h => ⟨hl, .inr h⟩
+  have hcopy : mid.aes.expand_key key = mid.aes.expand_copy key.len key := by
+    cases alg <;> simp [nk] at hk <;>
+      simp only [mid.aes.expand_key, Slice.len_val, hk] <;> congr 1 <;> scalar_tac
+  rw [hcopy]
+  unfold mid.aes.expand_copy
+  have hn : key.length ≤ 32 := by rw [hk]; cases alg <;> decide
+  step*
+  simp only [low.ct.secret_slice, copy_key1_post, low.x86_64.aes.AesKey.new, hhw, hss, bind_ok, Slice.len_val, hk]
+  cases alg <;> simp only [nk, Nat.reduceMul]
+  all_goals
+    step with low.x86_64.aes_nohw.new_spec _ key hk as ⟨k, h⟩
+    exact ⟨hl, .inl ⟨k, rfl, h⟩⟩
 
-/-- `AesDecKey::new` of a key of `alg`'s length holds `KeyExpansionEIC`'s round
-keys and the round count for aws-lc's AES-NI routines. -/
-theorem dec_key_new_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
+/-- Decryption uses the same CPU checks and key size as encryption. -/
+theorem dec_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
     (hk : key.length = 4 * nk alg) :
     low.x86_64.aes.AesDecKey.new key ⦃ k => AesDecIs alg (bvs key.val) k ⦄ := by
-  obtain ⟨-, ⟨hw, hhw⟩, ⟨ss, hss⟩⟩ := h
-  have hl : key.len.val = 4 * nk alg := by simpa using hk
   have hb : (bvs key.val).length = 4 * nk alg := by simpa using hk
+  rcases h.2 with ⟨⟨hw, hhw⟩, ⟨ss, hss⟩⟩ | ⟨hhw, hss⟩
+  case inr =>
+    simp only [low.x86_64.aes.AesDecKey.new, hhw, hss, bind_ok, Slice.len_val, hk]
+    cases alg <;> simp only [nk, Nat.reduceMul]
+    all_goals
+      step with low.x86_64.aes_nohw.new_spec _ key hk as ⟨k, h⟩
+      exact ⟨hb, .inl ⟨k, rfl, h⟩⟩
+  have hl : key.len.val = 4 * nk alg := by simpa using hk
   unfold low.x86_64.aes.AesDecKey.new
   cases alg
   · have hl' : key.len = 16#usize := by simp [nk] at hl; scalar_tac
@@ -880,7 +918,7 @@ theorem dec_key_new_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
     apply WP.spec_bind (invert_round_keys_spec .AES_128 rfl _)
     intro out hout
     rw [WP.spec_ok]
-    refine ⟨hb, _, rfl, ⟨rfl, ?_⟩, rfl⟩
+    refine ⟨hb, .inr ⟨_, rfl, ⟨rfl, ?_⟩, rfl⟩⟩
     rw [hout, x_post, Std.Array.from_val]
   · have hl' : key.len = 24#usize := by simp [nk] at hl; scalar_tac
     have hv : key.len.val = 24 := by simp [nk] at hl; exact hl
@@ -892,7 +930,7 @@ theorem dec_key_new_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
     apply WP.spec_bind (invert_round_keys_spec .AES_192 rfl _)
     intro out hout
     rw [WP.spec_ok]
-    refine ⟨hb, _, rfl, ⟨rfl, ?_⟩, rfl⟩
+    refine ⟨hb, .inr ⟨_, rfl, ⟨rfl, ?_⟩, rfl⟩⟩
     rw [hout, x_post, Std.Array.from_val]
   · have hl' : key.len = 32#usize := by simp [nk] at hl; scalar_tac
     have hv : key.len.val = 32 := by simp [nk] at hl; exact hl
@@ -904,29 +942,37 @@ theorem dec_key_new_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
     apply WP.spec_bind (invert_round_keys_spec .AES_256 rfl _)
     intro out hout
     rw [WP.spec_ok]
-    refine ⟨hb, _, rfl, ⟨rfl, ?_⟩, rfl⟩
+    refine ⟨hb, .inr ⟨_, rfl, ⟨rfl, ?_⟩, rfl⟩⟩
     rw [hout, x_post, Std.Array.from_val]
+
+private theorem result_eq {α : Type} {m : Result α} {x : α} (h : m ⦃ r => r = x ⦄) : m = ok x := by
+  cases m with
+  | ret r => exact congrArg ok ((WP.spec_ok r).mp h)
+  | vis e k => exact ((WP.spec_vis e k).mp h).elim
+  | div => exact (WP.spec_div.mp h).elim
 
 theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k)
     (b : Std.Array U8 16#usize) :
     low.x86_64.aes.AesKey.encrypt_block k b =
       ok (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val)))) := by
-  obtain ⟨-, hwk, rfl, hwk_is, -⟩ := hk
-  exact hw_encrypt_block hwk alg _ hwk_is b
+  rcases hk.2 with ⟨nk, rfl, h⟩ | ⟨hwk, rfl, hwk_is, -⟩
+  · exact result_eq (h.encrypt b)
+  · exact hw_encrypt_block hwk alg _ hwk_is b
 
 /-- Decryption under a key returned by this backend agrees with FIPS 197. -/
 theorem aes_decrypt (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesDecKey)
     (hk : AesDecIs alg key k) (b : Std.Array U8 16#usize) :
     low.x86_64.aes.AesDecKey.decrypt_block k b =
       ok (storeBytes (aesDecrypt alg (seqNat8ToSeqNat32LE key) (loadBytes b.val))) := by
-  obtain ⟨-, hwk, rfl, hwk_is, -⟩ := hk
-  exact hw_decrypt_block_spec hwk alg _ hwk_is b
+  rcases hk.2 with ⟨nk, rfl, h⟩ | ⟨hwk, rfl, hwk_is, -⟩
+  · exact result_eq (h.decrypt b)
+  · exact hw_decrypt_block_spec hwk alg _ hwk_is b
 
 /-- The hardware GCM kernels use only the key schedule, independently of the round count. -/
 theorem expand_hw_key_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.length) :
     mid.aes.expand_key key ⦃ k => ∃ hwk, k = .Hw hwk ∧ HwKeyIs alg (seqNat8ToSeqNat32LE (bvs key.val)) hwk ⦄ := by
   have hl : key.length = 4 * nk alg := by
     rcases hk with ⟨rfl, hl⟩ | ⟨rfl, hl⟩ | ⟨rfl, hl⟩ <;> exact hl
-  exact WP.spec_mono (expand_key_mode_spec h alg key hl) fun _ ⟨_, hwk, he, hs, _⟩ => ⟨hwk, he, hs⟩
+  exact WP.spec_mono (expand_hw_mode_spec h alg key hl) fun _ ⟨hwk, he, hs, _⟩ => ⟨hwk, he, hs⟩
 
 end rind.x86_64

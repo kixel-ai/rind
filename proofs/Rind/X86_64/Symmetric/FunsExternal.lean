@@ -1,42 +1,18 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Symmetric.Types
-public import Rind.X86_64.AesModesCpu
 public import Rind.X86_64.AesGcmModel
-public import Rind.X86_64.AesNohwModel
+public import Rind.X86_64.AesNohwCbcModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The rind functions the x86_64 symmetric cipher and AEAD translation
 (`Rind.X86_64.Symmetric.Funs`) leaves opaque, beside those
-`Rind.X86_64.AesModesCpu`, `Rind.X86_64.AesGcmModel`, and `Rind.X86_64.Funs`
+`Rind.X86_64.AesNohwCbcModel`, `Rind.X86_64.AesGcmModel`, and `Rind.X86_64.Funs`
 define. -/
 
 namespace rind.x86_64.symmetric
-
-namespace core.ops.range.RangeToInclusiveUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
-
-/-- `&keys[..=rounds]` in `Schedule::decrypt_batch` includes the last round
-key. Overflowing the exclusive end or indexing past the array fails.
-See `UPSTREAM.md`, “Aeneas cannot translate several kinds of Rust”. -/
-def index {T : Type _} (r : core.ops.range.RangeToInclusive Usize) (s : Slice T) :
-    Result (Slice T) := do
-  let n ← r.end + 1#usize
-  core.slice.index.SliceIndexRangeToUsizeSlice.index ⟨n⟩ s
-
-/- The generated trait instance also names these unused methods. -/
-opaque index_mut {T : Type _} : core.ops.range.RangeToInclusive Usize → Slice T →
-  Result (Slice T × (Slice T → Slice T))
-opaque get {T : Type _} : core.ops.range.RangeToInclusive Usize → Slice T → Result (Option (Slice T))
-opaque get_mut {T : Type _} : core.ops.range.RangeToInclusive Usize → Slice T →
-  Result (Option (Slice T) × (Option (Slice T) → Slice T))
-opaque get_unchecked {T : Type _} : core.ops.range.RangeToInclusive Usize → ConstRawPtr (Slice T) →
-  Result (ConstRawPtr (Slice T))
-opaque get_unchecked_mut {T : Type _} : core.ops.range.RangeToInclusive Usize → MutRawPtr (Slice T) →
-  Result (MutRawPtr (Slice T))
-
-end core.ops.range.RangeToInclusiveUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
 
 /-! Vale's AES-GCM routines, behind their Rust wrappers. -/
 
@@ -67,18 +43,6 @@ opaque low.x86_64.vpaes_x86_64.VpaesDecKey.new
 opaque low.x86_64.vpaes_x86_64.VpaesDecKey.decrypt_block
   : low.x86_64.vpaes_x86_64.VpaesDecKey → Std.Array Std.U8 16#usize → Result (Std.Array Std.U8 16#usize)
 
-opaque low.x86_64.aes_nohw.NohwKey.cbc_encrypt
-  : low.x86_64.aes_nohw.NohwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
-
-opaque low.x86_64.aes_nohw.NohwKey.cbc_decrypt
-  : low.x86_64.aes_nohw.NohwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
-
-opaque low.x86_64.vpaes_x86_64.VpaesKey.ctr32
-  : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
-
 opaque low.x86_64.vpaes_x86_64.VpaesKey.cbc_encrypt
   : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
@@ -86,17 +50,6 @@ opaque low.x86_64.vpaes_x86_64.VpaesKey.cbc_encrypt
 opaque low.x86_64.vpaes_x86_64.VpaesDecKey.cbc_decrypt
   : low.x86_64.vpaes_x86_64.VpaesDecKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
-
-/-- aws-lc's AES-NI CTR32 routine on whole blocks; `Rind.X86_64.AesModesLow`
-restates its HOL Light theorem. -/
-opaque low.x86_64.aes_ctr.hw_ctr32
-  : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
-
-/-- One call to pyca/verified-garbage's VAES CTR routine on whole blocks. -/
-opaque low.x86_64.aes_ctr.vg_ctr128
-  : low.x86_64.aes.HwKey → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
-    Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
 
 /-- One call to rind's VAES CBC decryption program on whole blocks. -/
 opaque low.x86_64.aes_cbc.vaes_decrypt

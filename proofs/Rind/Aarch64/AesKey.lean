@@ -680,6 +680,9 @@ def RunsAesHw : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧
   (∃ hw, low.aarch64.cpu.HaveCryptoExt.check = ok (some hw))
 
+/-- The shared AES API proofs use the crypto extension on aarch64. -/
+abbrev RunsAes := RunsAesHw
+
 /-- `expand_key` of a key of 16 bytes expands a copy of it that `expand_copy` makes. -/
 theorem expand_key_16_eq (key : Slice U8) (hk : key.length = 16) :
     mid.aes.expand_key key = mid.aes.expand_copy 16#usize key := by

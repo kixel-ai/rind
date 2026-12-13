@@ -1120,7 +1120,7 @@ impl NohwKey {
     /// `iv`.
     pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if !blocks.is_empty() {
-            self.schedule().cbc_encrypt(iv, blocks);
+            self.schedule().cbc_encrypt_blocks(iv, blocks);
         }
     }
 
@@ -1128,7 +1128,7 @@ impl NohwKey {
     /// `iv`.
     pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if !blocks.is_empty() {
-            self.schedule().cbc_decrypt(iv, blocks);
+            self.schedule().cbc_decrypt_blocks(iv, blocks);
         }
     }
 }
@@ -1290,7 +1290,7 @@ impl Schedule {
         clippy::indexing_slicing,
         reason = "each block is one block, from slice::from_mut"
     )]
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub(crate) fn cbc_encrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
         for block in blocks {
             for (b, p) in block.iter_mut().zip(prev) {
@@ -1310,7 +1310,7 @@ impl Schedule {
         clippy::indexing_slicing,
         reason = "chunks_mut(BATCH_SIZE) gives chunk.len() <= BATCH_SIZE = copy.len()"
     )]
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub(crate) fn cbc_decrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
         for chunk in blocks.chunks_mut(BATCH_SIZE) {
             // Copy the ciphertext, which the next block chains from, before
@@ -1462,7 +1462,7 @@ mod tests {
             for blocks in [0, 1, BATCH_SIZE - 1, BATCH_SIZE, BATCH_SIZE + 1, 17] {
                 let pt: Vec<[u8; 16]> = bytes(16 * blocks, seed).as_chunks().0.to_vec();
                 let mut ct = pt.clone();
-                schedule.cbc_encrypt(&iv, &mut ct);
+                schedule.cbc_encrypt_blocks(&iv, &mut ct);
                 let mut prev = iv;
                 for (c, p) in ct.iter().zip(&pt) {
                     let mut x = *p;
@@ -1470,7 +1470,7 @@ mod tests {
                     assert_eq!(*c, schedule.encrypt_block(&x), "{key_len}-byte key");
                     prev = *c;
                 }
-                schedule.cbc_decrypt(&iv, &mut ct);
+                schedule.cbc_decrypt_blocks(&iv, &mut ct);
                 assert_eq!(ct, pt, "{key_len}-byte key, {blocks} blocks");
             }
         }
