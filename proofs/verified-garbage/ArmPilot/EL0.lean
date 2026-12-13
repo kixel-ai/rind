@@ -49,8 +49,13 @@ guard (including unsupported paths outside the slice) stops execution. -/
 abbrev SailM := StateT Machine Option
 
 def reject {α} : SailM α := fun _ => none
-def X_read (r n : Nat) : SailM (BitVec n) := fun s => some ((s.x r).setWidth n, s)
-def X_set (r n : Nat) (v : BitVec n) : SailM Unit := fun s => some ((), s.writeX r (v.setWidth 64))
+-- Index 31 is XZR at these hooks. SP uses separate accessors.
+def X_read (r n : Nat) : SailM (BitVec n) :=
+  if r == 31 then pure 0 else fun s => some ((s.x r).setWidth n, s)
+def X_set (r n : Nat) (v : BitVec n) : SailM Unit :=
+  if r == 31 then pure () else fun s => some ((), s.writeX r (v.setWidth 64))
+def CheckSPAlignment (_ : Unit) : SailM Unit := fun s =>
+  if s.sp.toNat % 16 = 0 then some ((), s) else none
 def SP_read (_ : Unit) : SailM (BitVec 64) := fun s => some (s.sp, s)
 def SP_set (sp : BitVec 64) : SailM Unit := fun s => some ((), { s with sp })
 def setFlags (nzcv : BitVec 4) : SailM Unit := fun s => some ((), { s with nzcv })

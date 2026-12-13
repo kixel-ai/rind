@@ -24,7 +24,7 @@ theorem add_refines (sz : Size) (d n : Reg) (imm : Nat) (hi : imm < 4096) :
   have ex : extend (BitVec.ofNat 12 imm) sz.bits = BitVec.ofNat sz.bits imm :=
     BitVec.setWidth_ofNat_of_le_of_lt (by cases sz <;> decide) hi
   simp only [execute, run, decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate,
-    execute_aarch64_instrs_integer_arithmetic_add_sub_immediate, reg_nat, normal]
+    execute_aarch64_instrs_integer_arithmetic_add_sub_immediate, reg_nat, X_read, X_set, normal]
   suffices some (a.writeX d.index ((AddWithCarry ((a.x n.index).setWidth sz.bits)
     (extend (BitVec.ofNat 12 imm) sz.bits) 0).1.setWidth 64)) =
       some (a.writeX d.index ((s.read sz n + BitVec.ofNat _ imm).setWidth 64)) by
@@ -70,7 +70,7 @@ theorem subs_refines (sz : Size) (d n m : Reg) :
   subst t
   refine ⟨_, ?_, subtract h sz d (s.read sz n) (~~~s.read sz m)⟩
   simp only [execute, run, decode_subs_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg,
-    reg_nat]
+    execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg, ShiftReg, reg_nat, X_read, X_set, normal]
   let res := AddWithCarry ((a.x n.index).setWidth sz.bits)
     (~~~(((a.x m.index).setWidth sz.bits) <<< 0)) 1
   let target := AddWithCarry (s.read sz n) (~~~s.read sz m) 1
@@ -110,7 +110,7 @@ theorem ldr_refines (sz : Size) (t n : Reg) (off : Nat)
   subst u
   refine ⟨_, ?_, load h sz t (s.gpr n + BitVec.ofNat 64 off)⟩
   simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned,
-    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, normal]
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_read, X_set, normal]
   let addr := (a.x n.index).setWidth 64 +
     (extend (BitVec.ofNat 12 (off / sz.bytes)) 64 <<< (if sz == .x then 3 else 2 : Nat))
   suffices some ({ a with trace := a.trace ++ [addr] }.writeX t.index

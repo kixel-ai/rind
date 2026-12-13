@@ -212,7 +212,8 @@ def main():
     raw = capture(args.capture, forms) if args.capture else (SNAPSHOT / "Armv9.lean.txt").read_bytes()
     # Changing the compiler invocation, preprocessing or capture requires
     # a fresh export. --write alone can never bless a modified snapshot.
-    recipe = backend + "".join(inspect.getsource(f) for f in (prepare, definitions, capture))
+    helpers = (mask, disjoint, groups, clauses, prepare, definitions, capture)
+    recipe = backend + NOTICE + repr(PILOT) + "".join(inspect.getsource(f) for f in helpers)
     provenance = (f"sail-arm {REV}\nSail {version}\n"
                   f"inputs SHA256 {source}\nrecipe SHA256 {digest(recipe.encode())}\n"
                   f"Armv9.lean.txt SHA256 {digest(raw)}\n").encode()
@@ -366,7 +367,8 @@ abbrev extend (v : BitVec w) (n : Nat) := v.setWidth n
                    + "      if is_signed || regsize < datasize then reject else pure ()\n"
                    + "      " + next(line.strip()[:-1] for line in run.splitlines()
                                      if "(X_set t regsize (Sail.BitVec.zeroExtend" in line))
-            run = re.sub(r"        if \(\(bne memop.*\n.*\n.*\n", "", run)
+            # No prefetch is selected, so keep the SP alignment check.
+            run = run.replace("(bne memop MemOp_PREFETCH)", "true")
         if key == "xar":
             # The generated dispatch enumerates every VL and element
             # width. Keep the 32-bit branch, passing its VL unchanged.

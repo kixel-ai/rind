@@ -181,6 +181,9 @@ def execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx (data
     if ((n == 31) : Bool)
     then
       (do
+        if (true : Bool)
+        then (CheckSPAlignment ())
+        else (pure ())
         (SP_read ()))
     else
       (do
