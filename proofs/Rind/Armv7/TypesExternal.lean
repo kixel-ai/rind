@@ -18,9 +18,9 @@ opaque low.entry.Entry : Type
 @[reducible] def high.digest.Ops (_C : Type) : Type := Unit
 
 /-! The CPU feature tokens, and the keys and GHASH tables of the assembly they
-gate. `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate the proofs of the
-crypto extension's key and table, and `Rind.Armv7.AesNeon` and
-`Rind.Armv7.GhashNeon` those of NEON's. -/
+gate that the translation leaves opaque: the AES keys are
+translated, as `AES_KEY`'s fields. `Rind.Armv7.GhashV8` restates the proofs of
+the crypto extension's table, and `Rind.Armv7.GhashNeon` those of NEON's. -/
 
 /-- The token that the CPU has the crypto extension. -/
 opaque low.arm.cpu.HaveCryptoExt : Type
@@ -28,20 +28,8 @@ opaque low.arm.cpu.HaveCryptoExt : Type
 /-- The token that the CPU has NEON. -/
 opaque low.arm.cpu.HaveNeon : Type
 
-/-- The crypto extension's AES key. -/
-opaque low.arm.aesv8_armx.AesHwKey : Type
-
-/-- The crypto extension's AES decryption key. -/
-opaque low.arm.aesv8_armx.AesHwDecKey : Type
-
 /-- The crypto extension's GHASH table. -/
 opaque low.arm.ghashv8_armx.GhashTable : Type
-
-/-- NEON's AES key. -/
-opaque low.arm.vpaes_armv7.NeonKey : Type
-
-/-- NEON's AES decryption key. -/
-opaque low.arm.vpaes_armv7.NeonDecKey : Type
 
 /-- NEON's GHASH table. -/
 opaque low.arm.ghash_armv4.NeonTable : Type

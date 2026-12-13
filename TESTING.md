@@ -122,7 +122,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | x86_64 | AES-NI without AVX (Westmere, Silvermont, Goldmont) | SDE: Westmere, Goldmont; denied | denied | ctgrind: denied (`no-avx`) |
 | x86_64 | SSSE3 without AES-NI (Core 2, Nehalem) | SDE: Merom, Nehalem; denied | denied | ctgrind: denied (`no-aes`) |
 | x86_64 | SSE2 (Pentium 4, `qemu64`) | SDE: Prescott; denied | denied | ctgrind: denied (`no-ssse3`) |
-| aarch64 | crypto extension, SHA-512 and SHA-3 instructions, and SVE2 where the CPU has it (Graviton 3, Apple M; Cobalt 100 with SVE2) | `build.yml` on the arm64 runners | the arm64 runner | `admin/ct-qemu`: AES-GCM, HMAC-SHA384 and HMAC-SHA512, and ML-KEM, for SHA3's Keccak kernels, and ChaCha20 and ChaCha20-Poly1305, for verified-garbage's SVE2 routines; ctgrind for the rest, as the next row |
+| aarch64 | crypto extension, SHA-512 and SHA-3 instructions, and SVE2 where the CPU has it (Graviton 3, Apple M; Cobalt 100 with SVE2) | `build.yml` on the arm64 runners | the arm64 runner | `admin/ct-qemu`: AES-GCM, HMAC-SHA384 and HMAC-SHA512, and ML-KEM, for SHA3's Keccak kernels, ChaCha20, for verified-garbage's SVE2 routine, and its NEON ChaCha20-Poly1305; ctgrind for the rest, as the next row |
 | aarch64 | crypto extension without SHA-3 or SVE2 (Graviton 2, Raspberry Pi 5) | denied | denied | ctgrind on the arm64 runner, which valgrind hides SHA3 and SVE2 from |
 | aarch64 | no crypto extension (Raspberry Pi 4) | denied | denied | ctgrind: denied (`aarch64-portable`); `admin/ct-binsec`: denied |
 | armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as `build.yml`'s arm64 runner, else qemu `max` | the arm64 runner: natively where its CPU's AArch32 has the extension, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
@@ -258,7 +258,7 @@ secret names a zeroing test, or says why it has none.
 | Primitive | Exports | Vectors | Fuzz target | Differential test | Independent oracle | Constant time | Zeroing |
 |---|---|---|---|---|---|---|---|
 | AES-GCM | `aead::{Algorithm, Key, Nonce, Sealer, Tag, AES_128_GCM, AES_192_GCM, AES_256_GCM}`, `aead::gcm::{Iv, Key, Tag, TagLength}` | `aes_gcm_test`, `aes_gmac_test` (both also sealed in random pieces by the sealer), `cavp/gcm`, `aws_lc::aead`, `aws_lc::cipher`, `aws_lc::gcm`, ACVP: `aead::gcm::acvp` | `fuzz::aead`, with any IV and tag length; `fuzz::sealer`, in pieces the fuzzer picks | `crosschecks_symmetric::aead::aes_gcm`, `crosschecks_symmetric::aead::aes_gcm_every_length`, `crosschecks_symmetric::aead::aes_gcm_any_iv`, `crosschecks_symmetric::aead::sealer`, `crosschecks_symmetric::aead::sealer_block_boundaries` | RustCrypto's `aes-gcm`; any IV and tag length: SP 800-38D's construction over RustCrypto's `aes`, `ghash`, and `ctr` | ctgrind: sealing in pieces `mid::gcm_sealer::test::pieces_match_one_shot`, `low::x86_64::aes_gcm::test::paths_match_128`, `low::x86_64::aes_gcm::test::paths_match_192`, `low::x86_64::aes_gcm::test::paths_match_256`, `low::x86_64::aes_gcm::test::counter_wraps`, `low::aarch64::aes_gcm::kernels_match_composed`, armv7 and portable keys `mid::portable::aes_gcm::new`; SDE: `low::x86_64::aes_gcm::test::ct_sde_aes128_gcm`, `low::x86_64::aes_gcm::test::ct_sde_aes192_gcm`, `low::x86_64::aes_gcm::test::ct_sde_aes256_gcm`, `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vaes_avx2`; qemu: `mid::portable::aes_gcm::ct_qemu_aes_gcm`, and VG's AES-192 seal and open with a right and a wrong tag `low::aarch64::aes_gcm::ct_qemu_aes_gcm_vg`; Lean: the leakage of VG's aarch64 AES-GCM seal, open, and powers setup, axioms in proofs/Rind/Aarch64/VgAesGcmCt.lean restating pyca/verified-garbage's at 7768cb5e (the routines alone, not rind's Rust around them); proof: the branch and memory-access traces of armv7's crypto-extension [key setup](proofs/hol-light/armv7/aes_hw_set_key.ml), [CTR](proofs/hol-light/armv7/aes_hw_ctr32_encrypt_blocks.ml), and GHASH [init](proofs/hol-light/armv7/gcm_init_v8.ml) and [update](proofs/hol-light/armv7/gcm_ghash_v8.ml); BINSEC: `test::binsec::ct_binsec_aes_gcm`, with a Lean-proven leakage contract for the aarch64 NEON GHASH call | `zeroing::aead` |
-| ChaCha20-Poly1305 | `aead::{Algorithm, Key, Nonce, Sealer, Tag, CHACHA20_POLY1305}` | `chacha20_poly1305_test` (also sealed in random pieces by the sealer), `aws_lc::aead`, standalone Poly1305: `low::generic::poly1305::aws_lc`, `low::generic::poly1305_32::aws_lc`, `low::generic::poly1305_32::rfc8439`, `low::generic::poly1305_32::finish_carries_far` | `fuzz::aead`; `fuzz::sealer`, in pieces the fuzzer picks | `crosschecks_symmetric::aead::chacha20_poly1305`, `crosschecks_symmetric::aead::sealer`, `crosschecks_symmetric::aead::sealer_block_boundaries` | RustCrypto's `chacha20poly1305` | ctgrind: the key `mid::chacha20poly1305::new`, sealing in pieces `mid::chacha20poly1305::test::pieces_match_one_shot`, `low::x86_64::chacha20poly1305::paths_match`, `low::aarch64::chacha20poly1305::matches_separate_passes`, `low::arm::chacha_armv4::neon_matches_nohw`, `low::arm::poly1305::neon_matches_portable`, `low::generic::poly1305_32::matches_hacl_and_generic`, `low::generic::mul16::matches_the_wide_product`; Lean: the leakage of VG's SVE2 seal and open on aarch64, axioms in proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean restating pyca/verified-garbage's Fn.sealWhole and Fn.openZero at 7768cb5e (the routines alone, not rind's Rust around them), and of rind's copy of aws-lc's NEON seal and open on aarch64, proven in proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean (the routines alone); SDE: `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`; qemu, which stays for that wrapper: `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`; BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, and on aarch64 the Rust around VG's SVE2 seal and open, each stubbed by its contract, `test::binsec::ct_binsec_chacha20_poly1305_vg` | `zeroing::aead` |
+| ChaCha20-Poly1305 | `aead::{Algorithm, Key, Nonce, Sealer, Tag, CHACHA20_POLY1305}` | `chacha20_poly1305_test` (also sealed in random pieces by the sealer), `aws_lc::aead`, standalone Poly1305: `low::generic::poly1305::aws_lc`, `low::generic::poly1305_32::aws_lc`, `low::generic::poly1305_32::rfc8439`, `low::generic::poly1305_32::finish_carries_far` | `fuzz::aead`; `fuzz::sealer`, in pieces the fuzzer picks | `crosschecks_symmetric::aead::chacha20_poly1305`, `crosschecks_symmetric::aead::sealer`, `crosschecks_symmetric::aead::sealer_block_boundaries` | RustCrypto's `chacha20poly1305` | ctgrind: the key `mid::chacha20poly1305::new`, sealing in pieces `mid::chacha20poly1305::test::pieces_match_one_shot`, `low::x86_64::chacha20poly1305::paths_match`, `low::aarch64::chacha20poly1305::matches_separate_passes`, `low::arm::chacha_armv4::neon_matches_nohw`, `low::arm::poly1305::neon_matches_portable`, `low::generic::poly1305_32::matches_hacl_and_generic`, `low::generic::mul16::matches_the_wide_product`; Lean: the leakage of VG's SVE2 seal and open on aarch64, axioms in proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean restating pyca/verified-garbage's Fn.sealWhole and Fn.openZero at 7768cb5e (the routines alone; BINSEC checks rind's Rust around them, below), and of rind's copy of aws-lc's NEON seal and open on aarch64, proven in proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean (the routines alone); SDE: `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`; qemu, for VG's NEON seal and open, which those axioms do not cover: `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`; BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, and on aarch64 the Rust around VG's SVE2 seal and open, each stubbed by its contract, `test::binsec::ct_binsec_chacha20_poly1305_vg` | `zeroing::aead` |
 | XChaCha20-Poly1305 | `aead::{RandomizedNonceKey, RandomNonce}` | `xchacha20_poly1305_test`, draft-irtf-cfrg-xchacha: `mid::xchacha20poly1305::test_vector`, `aws_lc::aead` | `fuzz::xchacha` | `crosschecks_symmetric::aead::xchacha20_poly1305` | RustCrypto's `chacha20poly1305` | ctgrind: the key `mid::xchacha20poly1305::new`, the rolled 32-bit body `low::generic::chacha20::rolled_hchacha_matches_rounds`; BINSEC: `test::binsec::ct_binsec_xchacha20_poly1305` | `zeroing::aead` |
 | QUIC header protection | `aead::quic::{Algorithm, AES_128, AES_256, CHACHA20, HeaderProtectionKey, SAMPLE_LEN}` | RFC 9001: `aead::quic::rfc9001` | `fuzz::cipher` | `crosschecks_symmetric::cipher::quic_header_protection_mask` | RFC 9001's masks over RustCrypto's `aes` and `chacha20` | ctgrind: AES's key, as below, and ChaCha20's `mid::chacha20::new`; qemu: `mid::aes::ct_qemu_aes`; BINSEC: `test::binsec::ct_binsec_quic_header_protection` | `zeroing::aead` |
 | AES block | `cipher::{Aes, Algorithm, AES_128, AES_192, AES_256}` | `aws_lc::aes`, `aws_lc::cipher`, ACVP: `mid::aes::acvp_ecb` | `fuzz::cipher` | `crosschecks_symmetric::cipher::aes_block` | RustCrypto's `aes` | ctgrind: `mid::aes::expand_key`, `mid::aes::encrypt_block`; qemu: `mid::aes::ct_qemu_aes`; proof: the branch and memory-access traces of armv7's crypto-extension [key setup](proofs/hol-light/armv7/aes_hw_set_key.ml) and [block cipher](proofs/hol-light/armv7/aes_hw_encrypt.ml); BINSEC: `test::binsec::ct_binsec_aes` | `zeroing::cipher` |
@@ -350,7 +350,7 @@ Binding fuzz targets: `fuzz::python`.
 
 ## Coverage
 
-`nix develop .#coverage --command admin/coverage [TIER]` measures how much of
+`sh/subshell.sh coverage -- admin/coverage [TIER]` measures how much of
 the published code its own tests run on one tier: the `rind` crate and its
 adapters under `cargo test`, and on the native tier also pyrind under
 `sh/python.sh test`, leaving out the tools
@@ -399,14 +399,14 @@ names, toggled together as one.
 `just miri` runs the weekly `miri` job, the portable backend's tests under
 Miri, on x86_64, `just miri s390x-unknown-linux-gnu` big-endian, and
 `just miri i686-unknown-linux-gnu` on 32-bit x86.
-`nix develop .#ctgrind --command admin/ctgrind` runs the weekly
-constant-time checks under valgrind, `nix develop .#sde --command
+`sh/subshell.sh ctgrind -- admin/ctgrind` runs the weekly
+constant-time checks under valgrind, `sh/subshell.sh sde --
 admin/ct-sde` those of the AVX-512, VAES, and SHA extension code
-valgrind cannot run, under Intel SDE, and `nix develop .#ct-qemu --command
+valgrind cannot run, under Intel SDE, and `sh/subshell.sh ct-qemu --
 admin/ct-qemu` those of the armv7 crypto extension code valgrind hides, under
-qemu; on an aarch64 host, `nix develop .#ct-qemu-aarch64 --command
+qemu; on an aarch64 host, `sh/subshell.sh ct-qemu-aarch64 --
 admin/ct-qemu --target aarch64-unknown-linux-gnu` those of the aarch64 code
-that runs only with SHA3, and `nix develop .#binsec --command admin/ct-binsec
+that runs only with SHA3, and `sh/subshell.sh binsec -- admin/ct-binsec
 [--exact] [test]` has BINSEC prove the region of each `ct_binsec_...` test
 constant time for every secret, symbolically. None of them but BINSEC, which
 sees divisions, can see an instruction whose timing depends on its
@@ -451,14 +451,14 @@ BINSEC on x86_64 as consumers often build rind: with thin LTO, and at
 constant with `div`, which only BINSEC's division checks tell apart from a
 public division. Set `CARGO_PROFILE_RELEASE_LTO=fat` and
 `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1` beside the opt level to reproduce it.
-`nix develop .#timing --command admin/timing marvin` runs the Marvin toolkit
+`sh/subshell.sh timing -- admin/timing marvin` runs the Marvin toolkit
 against RSA-OAEP decryption. It needs quiet hardware: the weekly `timing`
 workflow runs it on GitHub's runners, and a shared host adds noise that no gate
 removes.
-`nix develop .#prove --command admin/prove` checks rind's HOL Light proofs of
+`sh/subshell.sh prove -- admin/prove` checks rind's HOL Light proofs of
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
-On aarch64 macOS, `nix develop .#prove --command admin/prove lean` translates
+On aarch64 macOS, `sh/subshell.sh prove -- admin/prove lean` translates
 every target and builds the Lean proofs. It cannot run the intrinsic vectors, which need an
 x86_64 CPU with AVX2, so it names them as not run and exits nonzero, and
 it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are

@@ -41,9 +41,9 @@ LINK = "proofs/README.md#tcb--axiom-ledger"
 # The first group that matches a file takes it.
 GROUPS = [
     (
-        r"Aarch64/Generated/S2n[A-Za-z0-9]*\.lean",
-        "s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements",
-        "published proofs, and rind's in `proofs/hol-light/`, whose committed statements `admin/prove hol-light` checks against the proven theorems; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about",
+        r"Aarch64/Generated/(S2n[A-Za-z0-9]*|MlKemRoutines|MlDsaRoutines|RsaMont)\.lean",
+        "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements",
+        "published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables",
     ),
     (
         r"X86_64/Generated/S2n[A-Za-z0-9]*\.lean",
@@ -58,17 +58,7 @@ GROUPS = [
     (
         r"Armv7/Generated/HolLight\.lean",
         "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
-        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, Rust bindings, and frame check are trusted, and fails on any difference",
-    ),
-    (
-        r"Aarch64/(S2n[A-Za-z0-9]*|MlDsaRoutines)\.lean",
-        "s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs",
-        "published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about",
-    ),
-    (
-        r"Aarch64/MlKemRoutines\.lean",
-        "s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines",
-        "published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's",
+        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
     ),
     (
         r"(X86_64|Aarch64)/Vg[A-Za-z0-9]*\.lean",
@@ -91,7 +81,7 @@ GROUPS = [
         "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",
     ),
     (
-        r"Armv7/(AesHw|AesNeon|ChaCha20Cipher|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry)\.lean",
+        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry)\.lean",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",
     ),
@@ -114,11 +104,6 @@ GROUPS = [
         r"Aarch64/AesGcm192\.lean",
         "rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64)",
         "rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits",
-    ),
-    (
-        r"Aarch64/RsaMont\.lean",
-        "rind's combined HOL Light theorem for the aarch64 Montgomery product",
-        "`BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and `admin/apple-bytes` compares Apple's copy. Lean trusts the address bounds on both",
     ),
 ]
 QUOTED = {
