@@ -104,6 +104,21 @@ structure Restored (s t : S) : Prop where
   rbx : t.vg.gpr .rbx = s.vg.mem.readW (s.vg.gpr .rsp + 352#64) 64
   rbp : t.vg.gpr .rbp = s.vg.mem.readW (s.vg.gpr .rsp + 360#64) 64
 
+/-- The callee saves can be read from any earlier state with the same stack slots. -/
+theorem Restored.before {s t out : S}
+    (saved : Restored t out) (sp : t.vg.gpr .rsp = s.vg.gpr .rsp)
+    (words : ∀ k : Nat, k + 8 ≤ 368 →
+      t.vg.mem.readW (s.vg.gpr .rsp + BitVec.ofNat 64 k) 64 = s.vg.mem.readW (s.vg.gpr .rsp + BitVec.ofNat 64 k) 64) :
+    Restored s out := by
+  obtain ⟨a, b, c, d, e, f⟩ := saved
+  rw [sp, words 320 (by decide)] at a
+  rw [sp, words 328 (by decide)] at b
+  rw [sp, words 336 (by decide)] at c
+  rw [sp, words 344 (by decide)] at d
+  rw [sp, words 352 (by decide)] at e
+  rw [sp, words 360 (by decide)] at f
+  exact ⟨a, b, c, d, e, f⟩
+
 /-- Return the tag, restore the six registers and leave the return address in the claimed region. -/
 theorem correct (s : S) (rest : List Region) (wr : s.vg.wr = ⟨s.vg.gpr .rsp, 376⟩ :: rest)
     (bound : (s.vg.gpr .rsp).toNat + 368 < 2 ^ 64) :

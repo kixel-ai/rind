@@ -1948,6 +1948,16 @@ none, do not.
   readable data, static and disjoint frame slots from dispatch and stops
   before XOR.
 
+- `ChaCha20Poly1305Buffer` tracks the complete in-place XOR prefix and
+  untouched input suffix. `ChaCha20Poly1305StreamRows` ties the last
+  register group to the RFC 8439 stream, including the AVX2 permutation.
+  `ChaCha20Poly1305OpenXor` and `ChaCha20Poly1305OpenLast` run both
+  vector loops and AVX2's optional 16-byte store. Given that group,
+  the completed prefix, frame and accumulator, `OpenXor.from_rows`
+  proves the whole output, tag and restored registers through return.
+  `ChaCha20Poly1305BufferFinish` joins the partial block to the completed
+  prefix for both directions.
+
 - `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
   Given the next keystream row, the accumulator for AAD and whole ciphertext
   blocks, the frame contents and memory bounds, `Finish.correct` proves
