@@ -1,7 +1,7 @@
 # Third-party audit scope
 
 What an outside security audit of rind covers, in which order, and what it
-need not redo. rind has had no third-party audit. [AUDIT.md](AUDIT.md) is the
+need not redo. rind has had no third-party audit. [docs/audit/overview.md](overview.md) is the
 guide to what is there to review: the threat model, where the code came from,
 and what each automated check establishes. This page turns it into an
 engagement: a phased scope, an inventory of what each phase reads, how to
@@ -58,7 +58,7 @@ lines, and whether it is generated, tab-separated, for an auditor's own
 spreadsheet. "Generated" is code an importer or `admin/parse-asm` writes, or
 an imported `.s` file; `admin/regenerate` fails if it differs from what the
 importer writes at its pin, so a reviewer reads the importer and its pin
-([AUDIT.md's Provenance](AUDIT.md#provenance)), not the output. rind's
+([docs/audit/overview.md's Provenance](overview.md#provenance)), not the output. rind's
 structured copy of aws-lc's aarch64 ChaCha20-Poly1305
 (`rind/src/low/aarch64/chacha20poly1305/`) is hand-written: no importer
 writes it. So are its x86_64 structured copies of aws-lc's
@@ -73,8 +73,8 @@ kernels (`rind/src/low/x86_64/aes_gcm_vaes/`), by
 `admin/aes-gcm-x86/generate`. Hand-written lines include each file's inline unit tests. Tests under `rind/tests` and
 `rind/src/test`, vectors, fuzz targets, and tooling are not counted, since
 they are not what ships. The Lean split is by file name, from
-[`proofs/README.md`'s layout](proofs/README.md#layout), and is a reading aid:
-the trust base's own list, [`proofs/README.md#trust-base`](proofs/README.md#trust-base),
+[`proofs/README.md`'s layout](../../proofs/README.md#layout), and is a reading aid:
+the trust base's own list, [`proofs/README.md#trust-base`](../../proofs/README.md#trust-base),
 is authoritative.
 
 **Phase 1: the audit's first engagement**
@@ -126,7 +126,7 @@ Where the hand-written lines are, and what the reviewer does with each:
 - **`low` assembly glue and hand-written kernels** (`low/x86_64`,
   `low/aarch64`, `low/arm`). The hand-written part is Rust
   `asm!` and intrinsics for what rind wrote itself (marked ⚡ or "rind" in
-  [ALGORITHMS.md](ALGORITHMS.md)), the Rust that calls imported routines, CPU
+  [ALGORITHMS.md](../../ALGORITHMS.md)), the Rust that calls imported routines, CPU
   dispatch (`cpu.rs`, `entry.rs`), and the `Mcdt`/DIT guards. The generated
   part is read as its importer and pin.
 - **`low/generic` and `low/portable`**: pure-Rust arithmetic and the backend
@@ -156,14 +156,14 @@ Where the hand-written lines are, and what the reviewer does with each:
   others) and upstream's x86_64 `mlkem_reduce` routine, in both syntaxes, and
   its proof, for its VEX constant loads: those edits are in Phase 1 too, but
   are not counted, since the files are upstream's. Read the diff from the base commit that
-  [`thirdparty/s2n-bignum/RIND.md`](thirdparty/s2n-bignum/RIND.md) names, in the
+  [`thirdparty/s2n-bignum/RIND.md`](../../thirdparty/s2n-bignum/RIND.md) names, in the
   sections it lists.
 
 ## Reproducing the project's own checks
 
 Everything runs from a clean clone with [Nix](https://nixos.org); the
-`flake.nix` pins the toolchains. [TESTING.md](TESTING.md) says which check
-reaches which primitive on which CPU tier, and [CONTRIBUTING.md](CONTRIBUTING.md)
+`flake.nix` pins the toolchains. [TESTING.md](../../TESTING.md) says which check
+reaches which primitive on which CPU tier, and [CONTRIBUTING.md](../../CONTRIBUTING.md)
 says how to run them. The ones an auditor will want:
 
 | What | Command | Notes |
@@ -174,7 +174,7 @@ says how to run them. The ones an auditor will want:
 | Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
 | Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu -- admin/ct-qemu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run. |
 | Variable-time instructions | `sh/subshell.sh ct-vartime -- admin/ct-vartime` | Scans release builds for divisions and floating point. |
-| HOL Light and Lean proofs | `sh/subshell.sh prove -- admin/prove`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm and rind's x86 model instructions against the CPU, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
+| HOL Light and Lean proofs | `sh/subshell.sh prove -- admin/prove`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](../../TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm and rind's x86 model instructions against the CPU, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
 | Imported code matches its pin | `sh/subshell.sh regenerate -- admin/regenerate` | Reruns every importer; fails on a difference. |
 | Zeroing and heap scratch | `nix develop --command cargo nextest run -p rind --test zeroing --test heap_scratch` | |
 
@@ -184,10 +184,10 @@ pins move.
 
 ## Threat model
 
-[AUDIT.md's threat model](AUDIT.md#threat-model) is the audit's: an attacker
+[docs/audit/overview.md's threat model](overview.md#threat-model) is the audit's: an attacker
 who chooses every input and measures how long operations take, remotely and
 from the same host. rind's promises are the four in
-[SECURITY.md's "What counts"](SECURITY.md#what-counts): hostile input is an
+[SECURITY.md's "What counts"](../../SECURITY.md#what-counts): hostile input is an
 error, never a panic or an unbounded cost; secret-dependent code is constant
 time; results are correct; and keys, keyed state, and heap scratch derived
 from a private key are wiped. A finding against any of the four is a finding.
@@ -195,10 +195,10 @@ The constant-time rule has one exception: Argon2id's data-dependent addressing
 after the first half of its first pass, which RFC 9106 and RFC 9807 accept.
 rind declassifies each such index, so ctgrind checks the rest of Argon2id.
 
-Outside it, as AUDIT.md lists: fault injection, power and electromagnetic
+Outside it, as docs/audit/overview.md lists: fault injection, power and electromagnetic
 analysis, speculative execution beyond the constant-time rule, a compromised
 toolchain or dependency, a compiler other than CI's, a CPU or operating system
-that breaks the constant-time assumptions [PLATFORMS.md](PLATFORMS.md)
+that breaks the constant-time assumptions [docs/platforms.md](../platforms.md)
 describes, the random source rind trusts through `getrandom` (the operating
 system's by default, or the one the application builds getrandom with), and a
 caller's misuse the API permits. An auditor who finds the model wrong, or a promise with an
@@ -206,27 +206,27 @@ unreasonable exception, should say so; the model is part of what is audited.
 
 ## What is machine-checked, and what needs a human
 
-[AUDIT.md's "Checks and their limits"](AUDIT.md#checks-and-their-limits) lists
+[docs/audit/overview.md's "Checks and their limits"](overview.md#checks-and-their-limits) lists
 what each check does and does not establish. For an auditor, the useful cut is
 by property.
 
 | Property | Machine-checked | Needs a human |
 |---|---|---|
-| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about, except x86_64 `bignum_mul_p521`, whose rewrite `admin/prove lean` binds to its proof through a Lean equivalence and the trusted HOL-to-RindIsa correspondence in the [axiom ledger](proofs/README.md#tcb--axiom-ledger) | That each proof's specification is the standard's, and that its preconditions hold at every call. Phase 1 does not re-prove upstream's theorems. |
-| Functional correctness of rind's own assembly | rind's HOL Light proofs for the routines [`proofs/README.md`](proofs/README.md#hol-light-proofs) lists | Every hand-written routine without a proof (the ⚡ and "rind" cells of [ALGORITHMS.md](ALGORITHMS.md)), where vectors, differential tests, and fuzzing are the only checks. This is the largest Phase 1 item. |
-| Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [BENCHMARKS.md's verified code](BENCHMARKS.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](proofs/README.md#trust-base). |
-| Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([AUDIT.md's table](AUDIT.md#unsafe)). |
+| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about, except x86_64 `bignum_mul_p521`, whose rewrite `admin/prove lean` binds to its proof through a Lean equivalence and the trusted HOL-to-RindIsa correspondence in the [axiom ledger](../../proofs/README.md#tcb--axiom-ledger) | That each proof's specification is the standard's, and that its preconditions hold at every call. Phase 1 does not re-prove upstream's theorems. |
+| Functional correctness of rind's own assembly | rind's HOL Light proofs for the routines [`proofs/README.md`](../../proofs/README.md#hol-light-proofs) lists | Every hand-written routine without a proof (the ⚡ and "rind" cells of [ALGORITHMS.md](../../ALGORITHMS.md)), where vectors, differential tests, and fuzzing are the only checks. This is the largest Phase 1 item. |
+| Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/README.md#trust-base). |
+| Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([docs/audit/overview.md's table](overview.md#unsafe)). |
 | Constant time | valgrind, SDE, qemu, BINSEC, and `ct-vartime` over the paths each can run; s2n-bignum's `_SAFE` theorems for the routines it proves; a Lean trace proof for aarch64 NEON GHASH called from BINSEC | Whatever no tool reaches: wasm; macOS, iOS, Windows, and Android builds; every secret the tests do not mark; the `Mcdt` and DIT handling around the multiplier and the Apple speculation barrier. |
 | Memory safety | `unsafe` confined to `low` and the bindings; Miri and sanitizers on the portable backend and Rust code; guard pages on kernels | Assembly, which none of the dynamic tools instrument; the C ABIs of the bindings. |
 | Hostile input | Wycheproof and fuzzing against aws-lc-rs, adapter fuzz targets that edit handshakes in flight | Cost bounds "by design": that no parser, loop, or allocation scales with attacker-chosen length beyond what the API documents; the protocols whose only oracles are other Rust crates, not aws-lc (ECVRF, OPRF, blind RSA, SPAKE2+, FROST, OPAQUE). |
 | Wiping | `rind/tests/zeroing.rs` and `heap_scratch.rs` over the values they drop and the blocks they free | That every key type, and every heap scratch derived from a private key, is covered; that the wipe survives the optimizer in builds CI does not make. |
 | API misuse resistance | Types make some misuse a compile error; `admin/adapter-api` checks the adapters' public items against upstream | Whether a caller can still do the unsafe thing by the API's intended route: nonce handling, key reuse, error types that distinguish what they should not (oracles in RSA, ECDSA, and AEAD failures). |
 | Randomness | Random bytes have neither vectors nor a differential test | The `getrandom` use and behavior across `fork`. |
-| CPU dispatch | The tiers in [TESTING.md](TESTING.md#tiers) run under SDE and qemu | That every feature check selects only code the CPU, and the compile-time target, can run, and that no feature is assumed from another's presence. |
+| CPU dispatch | The tiers in [TESTING.md](../../TESTING.md#tiers) run under SDE and qemu | That every feature check selects only code the CPU, and the compile-time target, can run, and that no feature is assumed from another's presence. |
 
 ### Where Phase 1 should spend its time
 
-In this order, which is [AUDIT.md's "Where the checks are thinnest"](AUDIT.md#where-the-checks-are-thinnest)
+In this order, which is [docs/audit/overview.md's "Where the checks are thinnest"](overview.md#where-the-checks-are-thinnest)
 restated as a work list:
 
 1. rind's own hand-written arithmetic with no proof, the ⚡ and "rind" cells of
@@ -254,7 +254,7 @@ restated as a work list:
    Lean proves constant-time but not that they compute the AEAD.
 4. The Lean trust base: for each restated axiom, that it is the upstream
    theorem at the pinned revision, or for a proof rind's fork changes, as
-   [`thirdparty/s2n-bignum/RIND.md`](thirdparty/s2n-bignum/RIND.md) lists,
+   [`thirdparty/s2n-bignum/RIND.md`](../../thirdparty/s2n-bignum/RIND.md) lists,
    the fork's theorem, with the preconditions rind's call sites meet; for each hand model, that it is what the Rust it quotes does; for
    each transliterated spec, that it is the standard; and for
    `seal_aws_lc_spec` and `open_aws_lc_spec`, which restate rind's own Lean
@@ -283,7 +283,7 @@ For both phases:
   are in scope, and `admin/prove hol-light` checks them.
 - Third-party crates rind links (`curve25519-dalek`, `fiat-crypto`,
   `getrandom`, `libcrux-*`, `libc`, `cfg-if`) beyond how rind calls them.
-  [AUDIT.md's pins table](AUDIT.md#provenance) lists them.
+  [docs/audit/overview.md's pins table](overview.md#provenance) lists them.
 - Unpublished crates and tooling: `rind-bench`, `rind-cpuid`, `rind-timing`,
   the fuzz targets, the site, and `admin/` apart from the importers,
   `admin/parse-asm`, and `admin/regenerate`, which the generated-code rule makes
@@ -303,7 +303,7 @@ protocols other than HPKE, the other adapters, and the bindings.
 Each finding names the commit, the file and lines, the property of the four
 above it breaks (or the model assumption it challenges), and a reproduction
 or a failing test where one exists. Findings go to the maintainer privately as
-[SECURITY.md](SECURITY.md#reporting-a-vulnerability) says; a fixed vulnerability gets the advisories
-[SECURITY.md](SECURITY.md#supported-versions) describes. The auditor should also state what they
+[SECURITY.md](../../SECURITY.md#reporting-a-vulnerability) says; a fixed vulnerability gets the advisories
+[SECURITY.md](../../SECURITY.md#supported-versions) describes. The auditor should also state what they
 read and did not, per row of the inventory above, so the report says which
 parts of Phase 1 have been looked at and which have not.

@@ -144,14 +144,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** the aarch64 SHA3 half is [KDE bug 529084](https://bugs.kde.org/show_bug.cgi?id=529084); valgrind decodes EOR3 since 3.28.0 but not RAX1, XAR, or BCAX. None found for `AT_HWCAP2` on 32-bit ARM or for DIT.
 - **Goes when:** valgrind passes `AT_HWCAP2` on ARM and runs SHA3 on aarch64.
 
-### cpufeatures reports SHA3 from SHA-512 alone
-
-- **Breaks:** on Linux, cpufeatures (through 0.3.1) reports the `sha3` target feature when `AT_HWCAP` has either `HWCAP_SHA3` or `HWCAP_SHA512`, where Rust's `sha3` needs both. Valgrind passes `HWCAP_SHA512` alone on aarch64, so RustCrypto's Keccak 0.2 runs its EOR3 kernel there, and valgrind stops the oracle's ML-KEM with SIGILL: `high::kem::tests::crosscheck` failed both aarch64 release ctgrind jobs ([run 44919091128](https://github.com/kixel-ai/rind/actions/runs/44919091128)).
-- **Reproduce:** at main's 011392a6, on an arm64 Linux host, `admin/ctgrind unit --release -- high::kem::tests::crosscheck` without the workaround.
-- **Workaround:** `admin/ctgrind` builds with `--cfg keccak_backend="soft"`, which only the oracle's Keccak reads.
-- **Reported:** [RustCrypto/utils#1627](https://github.com/RustCrypto/utils/issues/1627), fixed on master by [RustCrypto/utils#1565](https://github.com/RustCrypto/utils/pull/1565), which no release has yet.
-- **Goes when:** a cpufeatures release after 0.3.1 ships #1565 and the oracle's Keccak takes it ([cpufeatures-sha3](/quest/m4/cpufeatures-sha3.md)).
-
 ### Memcheck blames a public flag on a secret carry
 
 - **Breaks:** on armv7, memcheck flags a branch or predicated instruction that reads only the Z flag of a logical op on public values, such as a `tst` or `ands`, when that op keeps the carry of a secret `adds` before it and a superblock boundary falls between them, which code layout decides. It flags the `beq` at `sha512_block_data_order_nohw+460` in aws-lc's integer SHA-512 without NEON, which tests the public round-constant pointer. It flagged the portable P-384 scalar inverse's `step_by(4).rev()` loop, whose `ands r0, r0, #3` follows the inlined reduction of the secret, and whose `movweq` then poisons the loop counter and the table index. On x86_64, VEX builds `stc`'s flags from the previous op's, so s2n-bignum's `bignum_add_p521`, which begins `stc` then `adc`, returned an undefined sum of two defined inputs right after the generic backend's secret arithmetic in `low::generic::limb64::p521::tests::field_ops`.
@@ -230,6 +222,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Goes when:** BINSEC can check the original GHASH routine within the scheduled 480-second budget.
 
 ## Proofs
+
+### Sail Lean output and tuple assignments
+
+- **Breaks:** Sail 0.20.3's split Lean output aborts with `Invalid_argument("List.combine")` on the pilot. In single-file output, assigning the pair from `AddWithCarry` to local variables translates to a nested `let _ : Unit`, leaving both the result and flags undefined. Reproduce with `admin/sail-snapshot` by omitting `--lean-single-file` or the tuple rewrite in `admin/import-sail`, respectively.
+- **Workaround:** generate a single file. Bind each pair with `let` at its sole assignment, removing the two unused initializers. The original Sail sources stay pinned and unmodified.
+- **Reported:** [split output](https://github.com/rems-project/sail/pull/1754) and [tuple assignments](https://github.com/rems-project/sail/pull/1772).
+- **Goes when:** the pinned binary release includes each fix and the regenerated slice passes replay.
 
 ### Aeneas cannot translate several kinds of Rust
 

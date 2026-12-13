@@ -358,8 +358,9 @@ adapters under `cargo test`, and on the native tier also pyrind under
 (rind-bench, rind-cpuid, rind-timing, and the fuzzer). The native tier runs
 the suites as the nightly jobs do, with `SLOW_TESTS=1`, and again under each
 CPU tier `build.yml` tests (on x86_64, under Intel SDE too), so a plain
-`cargo llvm-cov` reports less; `portable` forces the portable backend on
-x86_64 Linux, and `armv7` runs `just armv7`'s three tiers.
+`cargo llvm-cov` reports less. SDE also runs an RSA-2048 signing test on
+Ice Lake server to cover IFMA dispatch without FP16. `portable` forces the
+portable backend on x86_64 Linux, and `armv7` runs `just armv7`'s three tiers.
 
 The nightly `coverage` workflow measures the native tier on x86_64 Linux,
 aarch64 Linux, and macOS, the portable tier, and armv7, then its `gate` job
@@ -376,12 +377,14 @@ and with thread races; the functions and copies each tier runs there are the
 same from run to run, so they still count. Its log lists each
 unrun function and gap as `path:line`, each tier's log carries llvm-cov's
 table, and its `coverage.baseline` artifact holds the run's counts, to
-commit when tests cover more. A test module's functions don't count. Three
-kinds of function are marked `coverage(off)`, each with a comment saying why:
-those only constant evaluation runs, such as a table builder behind a
-`const`; no-op markers, such as `low::ct`'s release-build ones, whose copies
-track their callers rather than any missing test; and `cfg(test)` helpers
-outside a test module.
+commit when tests cover more. Functions defined in `test` or `tests` modules
+don't count. Four kinds of functions use `coverage(off)`.
+
+- Functions used only during constant evaluation, such as a table builder.
+- `low::ct`'s markers, whose copies track their callers.
+- Aliases for wrapping integer operations in generated field arithmetic.
+  Counting each operation twice slows armv7 emulation.
+- `cfg(test)` helpers outside a test module.
 
 ## Running the tools
 

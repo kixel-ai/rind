@@ -1,5 +1,5 @@
 <h1 align="center">rind-object-store</h1>
-<img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
+<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-object-store)](https://crates.io/crates/rind-object-store)
 [![Documentation](https://img.shields.io/docsrs/rind-object-store)](https://docs.rs/rind-object-store/)
@@ -35,7 +35,7 @@ Nothing: it computes every digest, HMAC, and signature object_store's `CryptoPro
 
 It builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser, where
 rind needs its JavaScript random source, `getrandom = { version = "0.4",
-features = ["wasm_js"] }`. [PLATFORMS.md](https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md) lists what each adapter's
+features = ["wasm_js"] }`. [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) lists what each adapter's
 upstream needs there too, and why rind's constant-time checks do not cover wasm.
 
 License: Apache-2.0 OR ISC OR MIT-0

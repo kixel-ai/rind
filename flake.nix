@@ -1119,13 +1119,14 @@
           # `rind-cpuid` under `sde` in it, and `admin/ct-sde` traces them.
           # SDE runs only on x86_64.
           // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
-            # admin/esp32s3-poly1305 and admin/esp32s3-sha256-layout run in
-            # it, in quest.toml's `esp32s3-poly1305` and the weekly
-            # esp32s3-sha256-layout workflow: the esp toolchain above, which
-            # they find by these variables, and the Python they run. Its
-            # releases are x86_64 Linux builds, so the shell is too.
+            # The ESP toolchain ships x86_64 Linux binaries. The dispatcher
+            # skips quest.toml's `esp32s3-poly1305` on other hosts. The x86_64
+            # merge-queue Build job and weekly esp32s3-sha256-layout workflow
+            # use this shell for the pinned toolchain and Python.
             esp32s3 = mkDevShell {
               packages = [ pkgs.python3 ];
+              # admin/esp32s3-poly1305 and admin/esp32s3-sha256-layout find
+              # the toolchain by these variables.
               env = {
                 RIND_ESP_RUSTC = "${esp-rust}/bin/rustc";
                 RIND_ESP_CARGO = "${esp-rust}/bin/cargo";
