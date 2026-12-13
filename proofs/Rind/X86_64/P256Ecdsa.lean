@@ -1883,9 +1883,15 @@ end P256
 as every caller holds one; release builds compile it out. -/
 def Held : Prop := low.entry.Entry.assert_held = ok ()
 
-/-- The cache owns the build from the key's immutable point. -/
-def Caches (key : mid.p256.VerifyingKey) : Prop :=
-  rind.reuseCache.Owns key.slices (mid.p256.AffineMontPoint.build_slices key.point)
+/-- A signing key whose private scalar is `d`, in [1, n). -/
+def SigningKeyOf (key : P256SigningKey) (d : Nat) : Prop :=
+  P256.scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n256 ∧
+    rind.reuseCache.Owns key.public_key
+      (fun ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65))
+
+/-- A ready cache holds the four slices of `Q`. -/
+def Caches (key : mid.p256.VerifyingKey) (Q : P256Point) : Prop :=
+  rind.reuseCache.Owns key.slices (P256.Slices Q)
 
 /-- The default multiples a verifying key's cache starts from. -/
 theorem multiples_default : ∃ v, (core.default.DefaultArray 16#usize
@@ -1895,7 +1901,7 @@ theorem multiples_default : ∃ v, (core.default.DefaultArray 16#usize
     rfl⟩
 
 /-- `ReuseCache::new` of a verifying key's multiples returns a cache that
-owns every build. -/
+satisfies every invariant. -/
 theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
     (core.default.DefaultArray 16#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) = ok c ∧
     ∀ b, rind.reuseCache.Owns c b :=
@@ -1903,15 +1909,15 @@ theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
   rind.reuseCache.new_exists _ v hv
 
 /-- `ReuseCache::new` of a signing key's encoded public key returns a cache
-that owns every build. -/
+that satisfies every invariant. -/
 theorem encoded_point_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
     high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c ∧ ∀ b, rind.reuseCache.Owns c b :=
   rind.reuseCache.new_exists _ _ (by simp [high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default]; rfl)
 
 /-- A clone of a verifying key owns its cache as the key does. -/
-theorem vk_clone_spec (key : mid.p256.VerifyingKey) (hc : Caches key) :
+theorem vk_clone_spec (key : mid.p256.VerifyingKey) (Q : P256Point) (hc : Caches key Q) :
     mid.p256.VerifyingKey.Insts.CoreCloneClone.clone key ⦃ key' =>
-      key'.point = key.point ∧ Caches key' ⦄ := by
+      key'.point = key.point ∧ Caches key' Q ⦄ := by
   obtain ⟨v, hv⟩ := multiples_default
   unfold mid.p256.VerifyingKey.Insts.CoreCloneClone.clone
   simp only [mid.p256.AffineMontPoint.Insts.CoreCloneClone.clone, bind_ok]
@@ -1968,8 +1974,8 @@ theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p2
 
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's. -/
-theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingKey) (hc : Caches key)
-    (Q : P256Point) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (hpt : p256Represents2 Q (pairNat key.point.xy.val))
+theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingKey) (Q : P256Point)
+    (hc : Caches key Q) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (hpt : p256Represents2 Q (pairNat key.point.xy.val))
     (r s e : mid.p256.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n256) (hs0 : 0 < scNat s)
     (hs : scNat s < n256) (he : scNat e < n256) :
     mid.p256.VerifyingKey.raw_ecdsa_verify key r s e ⦃ res =>
@@ -1980,7 +1986,7 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingK
   have hbuild := build_slices_spec _hr key.point Q hQ hQo hpt
   step with rind.reuseCache.get_or_build_spec
     mid.p256.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
-    key.slices key _ hc _ hbuild hbuild as ⟨slices, hslices⟩
+    key.slices key _ hc hbuild as ⟨slices, hslices⟩
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   split
@@ -2077,7 +2083,7 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 
 /-- A verifying key for the point `Q`. -/
 def VKey (Q : P256Point) (key : mid.p256.VerifyingKey) : Prop :=
-  p256OnCurve Q ∧ Q ≠ none ∧ p256Represents2 Q (pairNat key.point.xy.val) ∧ Caches key
+  p256OnCurve Q ∧ Q ≠ none ∧ p256Represents2 Q (pairNat key.point.xy.val) ∧ Caches key Q
 
 theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p256.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
@@ -2200,7 +2206,7 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) {H Ctx St : Type}
         subst hr4
         simp only [bind_ok, mid.p256.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.raw_ecdsa_verify]
         obtain ⟨hQ, -, hpt, hc⟩ := hk
-        apply WP.spec_mono (raw_verify_spec h hvg key.public_key hc Q hQ hQo hpt scr scs e
+        apply WP.spec_mono (raw_verify_spec h hvg key.public_key Q hc hQ hQo hpt scr scs e
           (by unfold scNat; rw [hscr]; exact hra.1) (by unfold scNat; rw [hscr]; exact hra.2)
           (by unfold scNat; rw [hscs]; exact hsa.1) (by unfold scNat; rw [hscs]; exact hsa.2)
           (by rw [he]; exact Nat.mod_lt _ n256_pos))
