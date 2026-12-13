@@ -75,7 +75,6 @@ license = "Apache-2.0"
 copyright = ["Copyright 2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
   "proofs/hol-light/armv7/chacha_armv4.ml",
-  "proofs/hol-light/x86_64/chacha20_ctr32_ssse3_4x.ml",
   "proofs/verified-garbage/RindIsa/X86_64/ChaCha20Ssse3.lean",
 ]
 

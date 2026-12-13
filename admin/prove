@@ -5402,7 +5402,7 @@ rind_isa
 # A host that skipped the vectors, or Windows, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/assembly-wrapper-bindings admin/hol-axioms admin/test-assembly-axioms.lean admin/test-hol-axioms{,-aarch64}.lean \
+        admin/check-quote.sh admin/assembly-wrapper-bindings admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -5439,6 +5439,14 @@ if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/te
     ! grep -qF 'constant-time claim uses a different public relation than the binding' "../$out/assembly-axioms/test.log"; then
     cat "../$out/assembly-axioms/test.log" >&2
     echo "admin/prove: generator did not reject all unsupported assembly proofs" >&2
+    exit 1
+fi
+# Keep the two targets' same-named Aeneas instances in separate environments.
+if lake env lean ../admin/test-assembly-axioms-x86_64.lean >"../$out/assembly-axioms/x86_64.log" 2>&1 ||
+    ! grep -qF "GraphTest.skippedEntry proves a different machine execution" "../$out/assembly-axioms/x86_64.log" ||
+    ! grep -qF "chacha20_ctr32_ssse3_4x_correct's constant-time claim uses a different public relation" "../$out/assembly-axioms/x86_64.log"; then
+    cat "../$out/assembly-axioms/x86_64.log" >&2
+    echo "admin/prove: generator did not reject the skipped graph entry and missing buffer register" >&2
     exit 1
 fi
 # The Lean and HOL Light generators share the Generated directories. The

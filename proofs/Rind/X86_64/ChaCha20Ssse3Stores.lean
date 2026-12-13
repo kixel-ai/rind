@@ -58,8 +58,6 @@ theorem readable {g : State} {p : Addr} {n : Nat} (h : InRegions g.wr p n) :
   obtain ⟨r,hr,hw⟩ := h
   exact ⟨r,List.mem_append_right _ hr,hw⟩
 
-def loads := [load .xmm6 0, load .xmm11 16, load .xmm2 32, load .xmm7 48]
-
 theorem loads_run (s : S) (p : Addr) (hi : s.vg.gpr .rsi = p) (hw : InRegions s.vg.wr p 64) :
     Steps loads s (put s (Quad.read s.vg.mem p)) := by
   have rd := @readable s.vg _ _ hw
@@ -103,14 +101,6 @@ theorem stores_run (s : S) (p : Addr) (off : Int) (ho : off = 0 ∨ off = 64)
       BitVec.add_zero, add_zero, BitVec.add_assoc, BitVec.reduceAdd] at wr0 wr1 wr2 wr3 ⊢ <;>
     unfold Steps <;> simp only [execBlock_acc] <;> frame_run [writeBlock, store, wr0, wr1, wr2, wr3] <;>
     simp only [written, Quad.write, scratch, save4, BitVec.add_assoc, BitVec.reduceAdd, BitVec.ofNat_eq_ofNat] <;> exact ⟨_, rfl⟩
-
-/-- In the second exchange RSI has already advanced to the next pair.
-RDI catches up just before the final load. -/
-def exchange (odd : Bool) : List Ins :=
-  if odd then
-    [store .xmm6 64, load .xmm6 0, store .xmm11 80, load .xmm11 16,
-     store .xmm2 96, load .xmm2 32, store .xmm7 112, advance .rdi 128, load .xmm7 48]
-  else nextBlock false
 
 def moved (s : S) (r : Reg) (n : Addr) : S := {s with vg := s.vg.setReg r (s.vg.gpr r + n)}
 

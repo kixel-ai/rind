@@ -45,13 +45,15 @@ def splat (a b c d : XReg) (r : Reg) (off : Int) : List Instr :=
    x (.pshufd c d 0xaa), .movdqaStore (m r (off + 16)) b,
    x (.pshufd d d 0xff), .movdqaStore (m r (off + 32)) c, .movdqaStore (m r (off + 48)) d]
 
-/-- Save RSP, allocate scratch and form the first four initial states. -/
-def init : List Instr :=
-  [.vg (.mov .r9 (.reg .rsp)), .aluRsp .sub 328,
-   .xload .movdqa .xmm11 (.sym ⟨rotName, 32⟩),
+def prologue : List Instr := [.vg (.mov .r9 (.reg .rsp)), .aluRsp .sub 328]
+
+def fetch : List Instr :=
+  [.xload .movdqa .xmm11 (.sym ⟨rotName, 32⟩),
    .vg (.movdquLoad .xmm15 (m .rcx 0)), .vg (.movdquLoad .xmm7 (m .rcx 16)),
    .vg (.movdquLoad .xmm3 (m .r8 0)), .lea .rcx (m .rsp 256),
-   .leaSym .r10 ⟨rotName, 0⟩, .leaSym .r11 ⟨rotName, 16⟩] ++
+   .leaSym .r10 ⟨rotName, 0⟩, .leaSym .r11 ⟨rotName, 16⟩]
+
+def spread : List Instr :=
   splat .xmm8 .xmm9 .xmm10 .xmm11 .rsp 64 ++
   splat .xmm12 .xmm13 .xmm14 .xmm15 .rcx (-128) ++
   splat .xmm4 .xmm5 .xmm6 .xmm7 .rcx (-64) ++
@@ -59,6 +61,9 @@ def init : List Instr :=
    .xload .paddd .xmm0 (.sym ⟨zeroName, 32⟩),
    x (.pshufd .xmm2 .xmm3 0xaa), .movdqaStore (m .rcx 16) .xmm1,
    x (.pshufd .xmm3 .xmm3 0xff), .movdqaStore (m .rcx 32) .xmm2, .movdqaStore (m .rcx 48) .xmm3]
+
+/-- Save RSP, allocate scratch and form the first four initial states. -/
+def init : List Instr := prologue ++ fetch ++ spread
 
 /-- Subsequent groups advance the four saved counters by four. -/
 def reload : List Instr :=
@@ -146,17 +151,23 @@ def nextBlock (more : Bool) : List Instr :=
    store .xmm2 32, load .xmm2 96, store .xmm7 48, load .xmm7 112] ++
   (if more then [advance .rsi 128] else [])
 
-def first : List Instr :=
-  [load .xmm6 0, load .xmm11 16, load .xmm2 32, load .xmm7 48] ++ xorBlock 0 .xmm12 .xmm4 .xmm0
+def loads := [load .xmm6 0, load .xmm11 16, load .xmm2 32, load .xmm7 48]
+
+def first : List Instr := loads ++ xorBlock 0 .xmm12 .xmm4 .xmm0
 
 def second (more : Bool) : List Instr :=
   first ++ nextBlock more ++ xorBlock 16 .xmm13 .xmm5 .xmm1
 
+/-- In the second exchange RSI has already advanced to the next pair.
+RDI catches up just before the final load. -/
+def exchange (odd : Bool) : List Instr :=
+  if odd then
+    [store .xmm6 64, load .xmm6 0, store .xmm11 80, load .xmm11 16,
+     store .xmm2 96, load .xmm2 32, store .xmm7 112, advance .rdi 128, load .xmm7 48]
+  else nextBlock false
+
 def third : List Instr :=
-  second true ++
-  [store .xmm6 64, load .xmm6 0, store .xmm11 80, load .xmm11 16,
-   store .xmm2 96, load .xmm2 32, store .xmm7 112, advance .rdi 128, load .xmm7 48] ++
-  xorBlock 32 .xmm10 .xmm14 .xmm8
+  second true ++ exchange true ++ xorBlock 32 .xmm10 .xmm14 .xmm8
 
 def full : List Instr :=
   third ++ nextBlock true ++ xorBlock 48 .xmm15 .xmm9 .xmm3 ++ writeBlock 64 ++

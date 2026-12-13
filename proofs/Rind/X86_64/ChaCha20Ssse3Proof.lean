@@ -24,12 +24,15 @@ def released (u : S) : S :=
     unknowns := fun i => g.unknowns (i+82)}}
 
 structure Restored (s u : S) : Prop where
-  frame : VG.Frame [area (base s),dataR s (len s)] s.vg.mem u.vg.mem
+  /-- Stores use 320 bytes. Moving RSP back makes the entire 328-byte allocation unknown. -/
+  stores : ∃ w, Path .start .done s w ∧ Exec I (piece .done).1 w [] u ∧
+    VG.Frame [area (base s),dataR s (len s)] s.vg.mem w.vg.mem
+  frame : VG.Frame [⟨sp s - 328,328⟩,dataR s (len s)] s.vg.mem u.vg.mem
   abi : abiPreserved s.vg u.vg
   wr : u.vg.wr = s.vg.wr
   rd : u.vg.rd = s.vg.rd
 
-theorem release_run {u : S} (h : Pre s)
+theorem release_run {u : S} (h : Pre s) (path : Path .start .done s u)
     (done : Complete (base s) u (series (initialWords s) 0) (len s)) :
     (∃ t, Run (some .done) u t (released u)) ∧ Restored s (released u) ∧
     Xored s.vg.mem (released u).vg.mem (buf s) (series (initialWords s) 0) (len s) := by
@@ -53,15 +56,19 @@ theorem release_run {u : S} (h : Pre s)
       show u.vg.gpr .rsp = sp u from rfl,not_le.mpr lt,and_false,lt,eq,↓reduceIte,
       show (328 : Nat) ≤ 336 by decide,Nat.reduceSub,execAcc_nil]
     rfl
-  have keep (y : Addr) (hy : ¬ (area (base s)).Contains y 1) : (released u).vg.mem y = u.vg.mem y := by
+  have keep (y : Addr) (hy : ¬ (⟨sp s - 328,328⟩ : Region).Contains y 1) : (released u).vg.mem y = u.vg.mem y := by
     change lose u.vg.mem (sp u) 328 u.vg.unknowns y = _
     change ¬ (y - (sp s-328)).toNat + 1 ≤ 328 at hy
     rw [lose,ptr,ite_eq_right (by omega)]
-  have fr : VG.Frame [area (base s),dataR s (len s)] s.vg.mem (released u).vg.mem := by
+  have fr : VG.Frame [⟨sp s - 328,328⟩,dataR s (len s)] s.vg.mem (released u).vg.mem := by
     intro y hy
     rw [keep y (hy _ (List.mem_cons_self ..))]
-    exact done.frame y hy
-  refine ⟨⟨_,.step body (b := []) (dst := none) rfl .stop⟩,⟨fr,⟨?_,?_,?_⟩,?_,?_⟩,?_⟩
+    apply done.frame
+    intro r hr
+    rcases List.mem_cons.mp hr with rfl|hr
+    · exact fun e => hy _ (List.mem_cons_self ..) (Region.sub_prefix (by decide : 320 ≤ 328) y e)
+    exact hy _ (List.mem_cons_of_mem _ hr)
+  refine ⟨⟨_,.step body (b := []) (dst := none) rfl .stop⟩,⟨⟨u,path,body,done.frame⟩,fr,⟨?_,?_,?_⟩,?_,?_⟩,?_⟩
   · intro r hr
     cases r <;> first | exact sav | exact done.regs _ (by decide) | exact absurd hr (by decide)
   · apply Mem.readW_congr
@@ -87,11 +94,9 @@ theorem release_run {u : S} (h : Pre s)
     rw [keep]
     · exact done.data i hi
     · intro ha
-      apply h.context.sep _ ha
+      apply h.sep _ (Region.sub_prefix (by decide : 328 ≤ 336) _ ha)
       change (buf s + BitVec.ofNat 64 i - buf s).toNat + 1 ≤ len s
       rw [add_sub_left,BitVec.toNat_ofNat]; have := h.bound; omega
-
-
 
 open VG.Spec.Poly1305 (bytesAt)
 open chacha20stream (ksOf stateOf)
@@ -163,10 +168,9 @@ structure Post (s u : S) : Prop where
 
 theorem correct (s : S) (h : Pre s) : ∃ t u, Run (some .start) s t u ∧ Post s u := by
   obtain ⟨w,path,done⟩ := start_run h
-  obtain ⟨⟨_,release⟩,rest,out⟩ := release_run h done
-  obtain ⟨t,run⟩ := path release
+  obtain ⟨⟨_,release⟩,rest,out⟩ := release_run h path done
+  obtain ⟨t,run⟩ := path.run release
   exact ⟨t,_,run,encryption out,rest⟩
-
 
 /-- A concrete layout with the two statics adjacent and nonempty input. -/
 def witness : S where

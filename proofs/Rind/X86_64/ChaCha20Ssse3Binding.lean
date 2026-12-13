@@ -19,7 +19,8 @@ def wrapperCall (token : low.x86_64.cpu.HaveSsse3) (key : Std.Array U32 8#usize)
   low.x86_64.chacha20.cipher_ssse3_4x token key counter_nonce buffer
 
 /-- Read a 16-byte operand from the exact prefix registered for the symbol. -/
-def literalAt (s : S) (sym : String) (words : List (BitVec 64)) (i : Nat) : Prop :=
+def literalAt (s : S) (table : String × String × List (BitVec 64)) (i : Nat) : Prop :=
+  let (sym, _, words) := table
   let p := s.vg.syms sym + BitVec.ofNat 64 (8*i)
   let v := words[i+1]! ++ words[i]!
   p.toNat % 16 = 0 ∧ ⟨p,16⟩ ∈ s.vg.rd ∧ s.vg.mem.readW p 128 = v ∧
@@ -42,9 +43,11 @@ def binding (dst src count keyReg ctrReg : Reg) (_token : low.x86_64.cpu.HaveSss
   { entry := [addr src = addr dst, ∃ rest, s.vg.wr = ⟨addr .rsp,8⟩ :: rest ∧ data ∈ rest,
       ⟨addr keyReg,32⟩ ∈ s.vg.rd, ⟨addr ctrReg,16⟩ ∈ s.vg.rd,
       s.lo.toNat + 328 ≤ (addr .rsp).toNat, (addr .rsp).toNat % 16 = 8, frame.Disjoint data,
-      literalAt s rotName rot16 0, literalAt s rotName rot16 2, literalAt s rotName rot16 4,
-      literalAt s zeroName zero 4, literalAt s zeroName zero 6]
-    frame := [VG.Frame [⟨addr .rsp - 328,328⟩,data] s.vg.mem u.vg.mem,
+      literalAt s tables[0]! 0, literalAt s tables[0]! 2, literalAt s tables[0]! 4,
+      literalAt s tables[1]! 4, literalAt s tables[1]! 6]
+    frame := [(∃ w, Path .start .done s w ∧ Exec I (.block [.leaRsp (m .r9 0)]) w [] u ∧
+        VG.Frame [⟨addr .rsp - 328,320⟩,data] s.vg.mem w.vg.mem),
+      VG.Frame [⟨addr .rsp - 328,328⟩,data] s.vg.mem u.vg.mem,
       abiPreserved s.vg u.vg, u.vg.wr = s.vg.wr, u.vg.rd = s.vg.rd]
     reads := [⟨Nat,len s,n,buffer.length⟩,
       ⟨_,keyBytes s,(words a ++ words b).flatMap BitVec.toLEBytes,vg.wordBytes key.val⟩,

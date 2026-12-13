@@ -18,7 +18,7 @@ visit skips the reload. Each back edge consumes 256 bytes. -/
 
 def sp (s : S) := s.vg.gpr .rsp
 def buf (s : S) := s.vg.gpr .rdi
-def area (s : S) : Region := ⟨sp s,328⟩
+def area (s : S) : Region := ⟨sp s,320⟩
 def dataR (s : S) (n : Nat) : Region := ⟨buf s,n⟩
 def tableR (s : S) (r : Reg) : Region := ⟨s.vg.gpr r,16⟩
 def incR (s : S) : Region := ⟨s.vg.syms zeroName + 48,16⟩
@@ -42,7 +42,7 @@ def masks := [Reg.r10,.r11]
 
 structure Context (s : S) (n : Nat) : Prop where
   slots : Slots s.vg
-  stack : InRegions s.vg.wr (sp s) 328
+  stack : InRegions s.vg.wr (sp s) 320
   write : InRegions s.vg.wr (buf s) n
   sep : (area s).Disjoint (dataR s n)
   src : s.vg.gpr .rsi = buf s
@@ -155,7 +155,7 @@ theorem core_change (fr : RoundFrame (entered s p) u) :
   apply fr.mem
   intro r hr
   obtain rfl := List.mem_singleton.mp hr
-  exact fun h => hy _ (List.mem_cons_self ..) (Region.sub_prefix (by decide : 64 ≤ 328) y h)
+  exact fun h => hy _ (List.mem_cons_self ..) (Region.sub_prefix (by decide : 64 ≤ 320) y h)
 
 /-- The caller-visible result up to the common stack release. -/
 structure Complete (s u : S) (f : Four) (n : Nat) : Prop where
@@ -172,7 +172,7 @@ theorem Complete.of_end {f : Four} (h : EndGroup s u f n) : Complete s u f n := 
   apply h.frame
   intro r hr
   rcases List.mem_cons.mp hr with rfl|hr
-  · exact fun e => hy _ (List.mem_cons_self ..) (Region.sub_prefix (by decide : 64 ≤ 328) y e)
+  · exact fun e => hy _ (List.mem_cons_self ..) (Region.sub_prefix (by decide : 64 ≤ 320) y e)
   obtain rfl := List.mem_singleton.mp hr
   exact hy (dataR s n) (by simp)
 

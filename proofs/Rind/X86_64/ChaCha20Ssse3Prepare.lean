@@ -106,19 +106,22 @@ theorem prepare_block (s : S) (f : Four) (i : Nat) (hi : i < 4)
     (hs.aligned _ (by rw [off,BitVec.toNat_ofNat]; omega))
     (hs.read _ (by rw [off,BitVec.toNat_ofNat]; omega))
 
-/-- Partial execution, leaving the destination piece to the continuation. -/
-def Path (l dst : Label) (s u : S) : Prop :=
-  ∀ {v t}, Run (some dst) u t v → ∃ w, Run (some l) s w v
+/-- Execution up to the destination label, retaining the concrete state
+before stack release so the frame can distinguish writes from deallocation. -/
+inductive Path : Label → Label → S → S → Prop
+  | edge {l dst s u t b} : Exec I (piece l).1 s t u →
+      (piece l).2.next u = some (b, some dst) → Path l dst s u
+  | trans {l j dst s u v} : Path l j s u → Path j dst u v → Path l dst s v
 
-theorem Path.trans {l j dst : Label} {s u v : S} (h : Path l j s u) (g : Path j dst u v) :
-    Path l dst s v := by
-  intro _ _ hr
-  obtain ⟨_,hg⟩ := g hr
-  exact h hg
+export Path (edge)
 
-theorem edge {l dst : Label} {s u : S} {t b : List Leak} (h : Exec I (piece l).1 s t u)
-    (hn : (piece l).2.next u = some (b, some dst)) : Path l dst s u :=
-  fun hr => ⟨_, .step h hn hr⟩
+theorem Path.run {l dst : Label} {s u v : S} {t : List Leak}
+    (h : Path l dst s u) (hr : Run (some dst) u t v) : ∃ w, Run (some l) s w v := by
+  induction h generalizing t with
+  | edge body next => exact ⟨_, .step body next hr⟩
+  | trans _ _ first last =>
+    obtain ⟨_,tail⟩ := last hr
+    exact first tail
 
 def Quad.row (q : Quad) : Nat → V
   | 0 => q.a | 1 => q.b | 2 => q.c | _ => q.d

@@ -72,7 +72,7 @@ theorem Pre.context (h : Pre s) : Context (base s) (len s) := by
   obtain ⟨rest,hw,mem⟩ := h.wr
   have frame : InRegions (base s).vg.wr (sp (base s)) 336 :=
     ⟨stack s,by rw [stack_eq rest hw]; simp,Region.contains_self _ _⟩
-  have sub : Region.Sub (area (base s)) (stack s) := Region.sub_prefix (by decide : 328 ≤ 336)
+  have sub : Region.Sub (area (base s)) (stack s) := Region.sub_prefix (by decide : 320 ≤ 336)
   have slots : Slots (base s).vg := by
     refine ⟨rfl,?_,fun d hd => @readable (base s).vg _ _ (in_sub frame d (by omega)),
       fun d hd => in_sub frame d (by omega)⟩
@@ -85,7 +85,7 @@ theorem Pre.context (h : Pre s) : Context (base s) (len s) := by
   simp only [Literal,add_zero] at m16
   refine ⟨slots,?_,?_,h.sep.sub_left sub,h.src,rfl,?_,?_,
     ⟨h.inc.1,from_rd h.inc.2.1 _,h.inc.2.2.1⟩,h.inc.2.2.2.1.sub_left sub,h.inc.2.2.2.2⟩
-  · have h := in_sub frame 0 (k := 328) (by decide)
+  · have h := in_sub frame 0 (k := 320) (by decide)
     rwa [add_zero] at h
   · exact ⟨dataR s (len s),by rw [stack_eq rest hw]; exact List.mem_cons_of_mem _ mem,
       Region.contains_self _ _⟩

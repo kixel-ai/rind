@@ -4,6 +4,7 @@ import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
 import Rind.X86_64.Generated.S2nSha3
 import Rind.X86_64.Generated.S2nSymmetric
+import Rind.X86_64.Generated.ChaCha20Ssse3
 public import Rind.X86_64.Md5
 public import Rind.X86_64.RistrettoMul
 public import Rind.X86_64.PanicFree
@@ -161,9 +162,8 @@ as the hypotheses `Seals` and `Opens`. The separate-pass theorems
 run. Both depend on the ChaCha20 cipher's axioms, and open also on
 the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
-either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
-proof of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` build's object,
-whose two tables share one read-only section. RSA's `mont_products` needs
+either, where `new` picks no VG routine and finds SSSE3, since the Lean proof
+of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` object. RSA's `mont_products` needs
 `LinuxBuild` on CPUs with BMI2 and ADX for `bn_mulx4x_mont` alone.
 `admin/apple-bytes` checks the other Montgomery routines and the AES-CTR
 and AES-CBC routines against Apple's build.

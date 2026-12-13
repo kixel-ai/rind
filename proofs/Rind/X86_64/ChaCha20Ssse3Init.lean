@@ -73,9 +73,9 @@ def bank (mm : Mem) (sp : Addr) (p : Nat → V) : Mem :=
   mm.writeW (sp + 304) (p 15)
 
 theorem bank_frame (mm : Mem) (sp : Addr) (p : Nat → V) :
-    VG.Frame [⟨sp,328⟩] mm (bank mm sp p) := by
+    VG.Frame [⟨sp,320⟩] mm (bank mm sp p) := by
   simp only [bank]
-  repeat' apply VG.Frame.writeW (r := ⟨sp,328⟩) _ (by simp) _ (by simp [Region.Contains])
+  repeat' apply VG.Frame.writeW (r := ⟨sp,320⟩) _ (by simp) _ (by simp [Region.Contains])
   exact VG.Frame.refl _ _
 
 set_option maxHeartbeats 1600000 in
@@ -106,15 +106,6 @@ structure Loaded (g : State) (x : Words) : Prop where
 
 def expanded (s : S) (p : Nat → V) : S :=
   {s with vg := {s.vg with xmm := initial p, mem := bank s.vg.mem (s.vg.gpr .rsp) p}}
-
-def spread : List Ins :=
-  splat .xmm8 .xmm9 .xmm10 .xmm11 .rsp 64 ++
-  splat .xmm12 .xmm13 .xmm14 .xmm15 .rcx (-128) ++
-  splat .xmm4 .xmm5 .xmm6 .xmm7 .rcx (-64) ++
-  [x (.pshufd .xmm0 .xmm3 0), x (.pshufd .xmm1 .xmm3 0x55),
-   .xload .paddd .xmm0 (.sym ⟨zeroName, 32⟩),
-   x (.pshufd .xmm2 .xmm3 0xaa), .movdqaStore (m .rcx 16) .xmm1,
-   x (.pshufd .xmm3 .xmm3 0xff), .movdqaStore (m .rcx 32) .xmm2, .movdqaStore (m .rcx 48) .xmm3]
 
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 4000 in
@@ -165,8 +156,6 @@ theorem reload_run (s : S) (x : Words) (hx : x.length = 16) (j : Nat) (hs : Slot
   · simp only [novec_setXmm]
     rfl
 
-def prologue : List Ins := [.vg (.mov .r9 (.reg .rsp)), .aluRsp .sub 328]
-
 def allocated (s : S) : S :=
   let sp := s.vg.gpr .rsp
   let p := sp - 328
@@ -196,12 +185,6 @@ theorem allocate_run (s : S) (wr : List Region) (hw : s.vg.wr = ⟨s.vg.gpr .rsp
   simp only [Rind.X86_64.moveSp,claim,Option.bind_some,show g.gpr .rsp = sp from rfl,ok,↓reduceIte,eq,
     Nat.zero_add, execAcc_nil]
   rfl
-
-def fetch : List Ins :=
-  [.xload .movdqa .xmm11 (.sym ⟨rotName, 32⟩),
-   .vg (.movdquLoad .xmm15 (m .rcx 0)), .vg (.movdquLoad .xmm7 (m .rcx 16)),
-   .vg (.movdquLoad .xmm3 (m .r8 0)), .lea .rcx (m .rsp 256),
-   .leaSym .r10 ⟨rotName, 0⟩, .leaSym .r11 ⟨rotName, 16⟩]
 
 def pointers (g : State) : State :=
   ((g.setReg .rcx (g.gpr .rsp + 256)).setReg .r10 (g.syms rotName)).setReg .r11 (g.syms rotName + 16)
