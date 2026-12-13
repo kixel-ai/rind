@@ -2316,12 +2316,13 @@ hol_axioms() {
 hol_axioms_print() {
     local dir=$1 name=$2 obj abi arch='x86|arm' start compiled
     # Some proof comments quote another project's object paths.
-    [[ $name != *_mlkem_native ]] || arch=x86_64
+    [[ $name != *_mlkem_native ]] || arch=${name#axioms_}
+    arch=${arch%_mlkem_native}
     for obj in $(grep -oE '"('"$arch"')/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
         mkdir -p "$dir/$(dirname "$obj")"
-        if [[ $obj == x86_64/* ]]; then
-            x86_64-linux-gnu-cpp ".tmp/upstream/mlkem-native/proofs/hol_light/${obj%.*}.S" |
-                x86_64-linux-gnu-as -o "$dir/$obj" || return
+        if [[ $obj == x86_64/* || $obj == aarch64/* ]]; then
+            "$arch-linux-gnu-cpp" ".tmp/upstream/mlkem-native/proofs/hol_light/${obj%.*}.S" |
+                "$arch-linux-gnu-as" -o "$dir/$obj" || return
         elif [[ $obj == arm/* ]]; then
             aarch64-linux-gnu-cpp -I thirdparty/s2n-bignum/include "thirdparty/s2n-bignum/${obj%.*}.S" |
                 aarch64-linux-gnu-as -march=armv8.2-a+sha3 -o "$dir/$obj" || return
