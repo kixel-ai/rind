@@ -20,10 +20,6 @@ Decided 2026-12-12 (maintainer, `/quest-import` of [kixel-ai/rind#1863](https://
 - After merging to `main`, dispatch `lints.yml` and `prove.yml` on `main` (and observe a push-to-`main` `prove.yml` run). Separate queue wait, wall runtime, peak memory (noting `ci-async.slice`'s `MemoryHigh=32G` aggregate across `kx-async`'s 6 runners), and timeout/lost-runner outcomes against the pre-switch hosted baseline (where hosted `prove` x86 jobs timed out ~290 times in 14 days).
 - Verify `public` merge-queue latency during concurrent `prove` load, set `timeout-minutes` on switched jobs from the measured durations, and update `TESTING.md` / workflow comments as needed.
 
-## Waiting
-
-- kixel-ai/dotfiles: [kixel-ai/dotfiles#994](https://github.com/kixel-ai/dotfiles/pull/994) merges and deploys the `public-async` slots to `azure-ci` so `kx-async` runners are online in `public-async`; check that `gh pr view 994 -R kixel-ai/dotfiles --json state --jq .state` prints `MERGED` and `gh api orgs/kixel-ai/actions/runners --jq '[.runners[] | select(.name | startswith("azure-ci-kixel-ai-public-async")) | select(.status == "online")] | length'` is greater than `0`.
-
 ## Related
 
 - [kixel-ai/rind#1863](https://github.com/kixel-ai/rind/issues/1863) - closed by [public-async-remaining](/quest/m0/nightly-green/public-async-remaining.md)
