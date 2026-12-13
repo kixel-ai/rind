@@ -4500,7 +4500,6 @@ translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}" \
     --include crate::low::x86_64::aes_cbc \
     --opaque crate::low::x86_64::aes_cbc::hw_encrypt \
     --opaque crate::low::x86_64::aes_cbc::hw_decrypt \
-    --opaque crate::low::x86_64::aes_cbc::hw_cbc \
     --opaque crate::low::x86_64::aes_cbc::vaes_decrypt \
     --opaque crate::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes \
     --opaque crate::low::x86_64::aes::HwDecKey::schedule \

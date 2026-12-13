@@ -208,8 +208,7 @@ unsafe fn cipher_ssse3_4x(
     counter_nonce: &[u32; 4],
     buffer: &mut [u8],
 ) {
-    let (ptr, len) = (buffer.as_mut_ptr(), buffer.len());
-    // SAFETY: `buffer` is `len` readable and writable bytes, at least one as
+    // SAFETY: `buffer` is `buffer.len()` readable and writable bytes, at least one as
     // the caller ensures, which the routine allows to alias exactly, and
     // `key` and `counter_nonce` are 8 and 4 words. The token proves the
     // `ssse3` cpu feature. Its 32-bit counter adds the block index mod 2^32,
@@ -219,7 +218,7 @@ unsafe fn cipher_ssse3_4x(
     // output, not the ones computed: the routine's fourth lane may wrap past
     // the last block, whose keystream nothing reads.
     unsafe {
-        asm_call!(unsafe extern "sysv64" chacha20_ctr32_ssse3_4x(ptr, ptr, len, key, counter_nonce))
+        asm_call!(unsafe extern "sysv64" chacha20_ctr32_ssse3_4x(buffer.as_mut_ptr(), buffer.as_mut_ptr(), buffer.len(), key, counter_nonce))
     }
 }
 

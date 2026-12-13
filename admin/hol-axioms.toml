@@ -16,6 +16,12 @@
 # - `theorem`: the theorem the axiom restates.
 # - `core`: for a block inlined without its `ret`, the routine's core theorem,
 #   whose frame names the registers its body writes.
+# - `frame`: reuse an unchanged upstream block's frame. For a corollary
+#   printed with its upstream theorem, `fold` lists definitions to fold
+#   after expanding lets and before projecting the returned equalities.
+# - `table` and `statics`: a checked read-only section and the Rust statics
+#   that fix its size and alignment. `shared` names a shared instruction list.
+# - `peephole`: the Lean contract for a block marked as rewritten by RindIsa.
 #
 # Each `[[vocab]]` maps one HOL Light constant, at one type, or one closed
 # term, to Lean:
@@ -33,6 +39,10 @@
 # - `curry`: the constant takes a pair, which must be written out, and its Lean
 #   takes the pair's components as separate arguments.
 # - `import`: the Lean module that defines the Lean, if not `Rind.Spec`.
+# - `packed`: the input digit width for a prefix computed from a byte
+#   buffer. `signed` distinguishes signed results from nonnegative ones.
+# - `static`: a checked static supplying the table instead of a parameter.
+# - `store`: the byte order of the words a vector store serializes.
 # - `why`: why the Lean means what the HOL Light means.
 
 [[axiom]]
@@ -183,6 +193,7 @@ name = "bignum_mul_p521_spec_generated"
 module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521"
 file = "x86/proofs/bignum_mul_p521.ml"
+peephole = { import = "Rind.X86_64.MulP521", contract = "MulP521.Contract Rind.X86_64.MulP521.rewritten" }
 theorem = "BIGNUM_MUL_P521_SUBROUTINE_CORRECT"
 core = "BIGNUM_MUL_P521_CORRECT"
 
