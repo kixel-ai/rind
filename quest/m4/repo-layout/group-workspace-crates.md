@@ -8,7 +8,9 @@ Non-goals: moving `rind/` or `rind-low/` out of root (avoids Charon/Aeneas and p
 
 ## Plan
 
-Settled 2026-12-11 (maintainer, `/quest-plan` + review): ✅ gate crate directory moves on `m0/dev-speed`, keep `rind/` (and `fuzz/`) at root, keep `.claude/rules/adapters.md` covering `adapters/**`, and accept that immutable pre-1.0 `pubspec.yaml`/`pyproject.toml`/README `tree/main/rind-*` links on already-published releases point at old paths while future releases use the new paths (rejected: moving `rind/` into `crates/`, moving `fuzz/` and breaking OSS-Fuzz, or running unblocked against `m0/dev-speed`).
+Settled 2026-12-11 (maintainer, `/quest-plan` + review): ✅ gate crate directory moves on `m0/dev-speed`, keep `rind/` (and `fuzz/`) at root, keep `.claude/rules/adapters.md` covering both `adapters/**` and `bindings/**`, and accept that immutable pre-1.0 `pubspec.yaml`/`pyproject.toml`/README `tree/main/rind-*` links on already-published releases point at old paths while future releases use the new paths (rejected: moving `rind/` into `crates/`, moving `fuzz/` and breaking OSS-Fuzz, running unblocked against `m0/dev-speed`, or narrowing `adapters.md` to exclude `bindings/**`).
+
+The [Python removal](https://github.com/kixel-ai/rind/pull/1948) leaves no bindings to move or cover under `bindings/`.
 
 Implementation guidance:
 
