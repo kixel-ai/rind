@@ -1840,11 +1840,16 @@ before updating those pins.
 
 ## What is proven
 
+The curve proofs on x86_64 and aarch64 read their own NIST or Curve25519
+translation. The `*Agreement` and `*AgreementKeyLoad` modules apply them
+through `Dispatch` and the shared Curves translation. Armv7 uses its single
+translation for both X25519 layers.
+
 X25519 on x86_64 and aarch64, from the agreement API's `PrivateKey` to
 s2n-bignum's routines, on x86_64 CPUs with AVX-512 IFMA to
 pyca/verified-garbage's, and agreement on those with AVX-IFMA alone to rind's
-re-encoding of VG's ladder, in `Rind/X86_64/X25519.lean`, which `admin/prove`
-also writes for aarch64:
+re-encoding of VG's ladder, in `Rind/X86_64/X25519Agreement.lean`, which
+`admin/prove` also writes for aarch64:
 
 - `x25519_generate`: the key's scalar is the 32 drawn bytes, read
   little-endian, it holds its public key, and a failed draw is refused;
@@ -1873,16 +1878,17 @@ from rind's proof that the re-encoding meets VG's contract
 `CurveIfmaLadder o` is `CurveIfma o` alone.
 
 On armv7, `admin/prove` writes the same five theorems from
-`Rind/X86_64/X25519.lean` over `Rind/Armv7/Curve25519.lean`'s dispatch and
-`NeonCheck o`. The shared secret runs on BoringSSL's NEON ladder when the
-CPU has NEON and on curve25519-dalek's serial 32-bit backend otherwise.
+`Rind/X86_64/X25519Agreement.lean` over the dispatch in
+`Rind/Armv7/Curve25519.lean` and `NeonCheck o`. The shared secret runs on
+BoringSSL's NEON ladder when the CPU has NEON and on curve25519-dalek's serial
+32-bit backend otherwise.
 The public key runs on dalek on every CPU. `dalekX25519_eq_rfcx25519`
 relates the spec of `dalek_mul_base_clamped_spec` and
 `dalek_mul_clamped_spec` to the common result.
 `ladder_neon_spec` uses the HOL Light definition equivalence.
 
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
-routines, in `Rind/X86_64/P256Agree.lean` and `Rind/X86_64/P256.lean`, which
+routines, in `Rind/X86_64/P256Agreement.lean`, which
 `admin/prove` also writes for aarch64. Key generation multiplies the
 generator as each target's `Rind/<Arch>/P256Base.lean` states it: aarch64 by
 s2n-bignum's `p256_scalarmulbase`, and x86_64 by rind's Booth driver, which
@@ -1901,8 +1907,8 @@ which rind proves in HOL Light:
   decodes it, below, and then unless the private key it holds, read
   big-endian at any length, is in [1, n) and the public key it may hold is
   the scalar's, X9.62 uncompressed, compressed, or hybrid (`ecLoadDer`, in
-  `Rind/X86_64/KeyLoad.lean`); otherwise the key's scalar is that private
-  key, and it holds its public key;
+  `Rind/X86_64/KeyLoad.lean`, applied in `Rind/X86_64/P256AgreementKeyLoad.lean`);
+  otherwise the key's scalar is that private key, and it holds its public key;
 - `p256_public_key`: the public key a key holds is the X9.62 uncompressed
   encoding of the scalar times G;
 - `p256_agree`: a peer key is refused unless it is a 65-byte uncompressed
@@ -2054,8 +2060,8 @@ encoding is the one the key's own build returns, so the store keeps the
 invariant (`key_check_keeps`).
 
 P-384 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
-s2n-bignum's routines, in `Rind/X86_64/P384.lean`, which `admin/prove` also
-writes for aarch64:
+s2n-bignum's routines, in `Rind/X86_64/P384Agreement.lean`, which
+`admin/prove` also writes for aarch64:
 
 - `p384_agree`: a peer key is refused unless it is a 97-byte uncompressed
   point whose coordinates are below p and on the curve, and otherwise the
@@ -2064,8 +2070,8 @@ writes for aarch64:
 - `p384_shared_secret`: the secret's bytes are those.
 
 P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
-s2n-bignum's routines, in `Rind/X86_64/P521.lean`, which `admin/prove` also
-writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
+s2n-bignum's routines, in `Rind/X86_64/P521Agreement.lean`, which
+`admin/prove` also writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
 `Rind/<Arch>/NistKeys.lean`'s conversion of its Jacobian result to affine
 coordinates:
 
@@ -2075,8 +2081,8 @@ coordinates:
   that point, or a fault unless that is a finite point on the curve;
 - `p521_shared_secret`: the secret's bytes are those.
 
-P-521's key generation on x86_64 and aarch64, in `Rind/X86_64/P521Keygen.lean`
-and, from PKCS#8 and SEC 1, `Rind/X86_64/P521KeyLoad.lean`, which
+P-521's key generation on x86_64 and aarch64, in `Rind/X86_64/P521Agreement.lean`
+and, from PKCS#8 and SEC 1, `Rind/X86_64/P521AgreementKeyLoad.lean`, which
 `admin/prove` also writes for aarch64:
 
 - `p521_generate`: the key's scalar is the leftmost 521 bits of the first of
@@ -2133,7 +2139,7 @@ sum is e/s·G + r/s·Q, and each term is added by `public_add_affine`, which
 `Drbg`, `Fills`, and `Held`, and keys whose caches own their builds, as at
 P-256.
 
-P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
+P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Agreement.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
 
 - `p384_generate`: the key's scalar is the first of up to 64 draws from the
@@ -4743,8 +4749,11 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   returns the reduced affine coordinates of a finite point and `(0, 0)` at
   infinity.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
-  `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
-  P-256 agreement and key generation proofs, on both targets.
+  `Rind/X86_64/P256.lean`: P-256's key-generation model, point and ECDH
+  proofs, and scalar parsing and public-key derivation.
+  `Rind/X86_64/P256Agreement.lean` applies them to the agreement API.
+  `Rind/X86_64/P256Decompress.lean` and `Rind/X86_64/P384Decompress.lean`
+  prove SEC 1 compressed point decoding for ECDSA and OPRF.
 - `Rind/VgNist.lean`: that pyca/verified-garbage's NIST curve specs are
   rind's for any curve that matches; `Rind/VgP256.lean` and
   `Rind/VgP384.lean`: that VG's P-256 and P-384 match, and

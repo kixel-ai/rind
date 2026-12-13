@@ -1,4 +1,7 @@
 module
+public import Rind.X86_64.P256AgreementKeyLoad
+public import Rind.X86_64.P384AgreementKeyLoad
+public import Rind.X86_64.P521AgreementKeyLoad
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
@@ -12,17 +15,17 @@ public import Rind.X86_64.NistSuites
 public import Rind.X86_64.NistScalars
 public import Rind.X86_64.RistrettoHash
 public import Rind.X86_64.Xmd
-public import Rind.X86_64.X25519
+public import Rind.X86_64.X25519Agreement
 public import Rind.X86_64.HashToCurve
 public import Rind.X86_64.Ristretto255
 public import Rind.Ristretto255
 public import Rind.X86_64.P256Agree
-public import Rind.X86_64.P256
+public import Rind.X86_64.P256Agreement
 public import Rind.X86_64.P256Base
 public import Rind.X86_64.P384
-public import Rind.X86_64.P384Keygen
+public import Rind.X86_64.P384Agreement
 public import Rind.X86_64.P521
-public import Rind.X86_64.P521Keygen
+public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.P521KeyLoad
 public import Rind.X86_64.Sha512
 public import Rind.X86_64.Pbkdf2

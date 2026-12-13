@@ -1,4 +1,7 @@
 module
+public import Rind.Aarch64.P256AgreementKeyLoad
+public import Rind.Aarch64.P384AgreementKeyLoad
+public import Rind.Aarch64.P521AgreementKeyLoad
 public import Rind.Aarch64.Md5
 public import Rind.Aarch64.PanicFree
 public import Rind.Aarch64.RistrettoMul
@@ -10,19 +13,19 @@ public import Rind.Aarch64.NistSuites
 public import Rind.Aarch64.NistScalars
 public import Rind.Aarch64.RistrettoHash
 public import Rind.Aarch64.Xmd
-public import Rind.Aarch64.X25519
+public import Rind.Aarch64.X25519Agreement
 public import Rind.Aarch64.HashToCurve
 public import Rind.Aarch64.Ristretto255
 public import Rind.Ristretto255
 public import Rind.Aarch64.P384
-public import Rind.Aarch64.P384Keygen
+public import Rind.Aarch64.P384Agreement
 public import Rind.Aarch64.P521
-public import Rind.Aarch64.P521Keygen
+public import Rind.Aarch64.P521Agreement
 public import Rind.Aarch64.P521KeyLoad
 public import Rind.Aarch64.Sha512
 public import Rind.Aarch64.Pbkdf2
 public import Rind.Aarch64.Pbkdf2Vg
-public import Rind.Aarch64.P256
+public import Rind.Aarch64.P256Agreement
 public import Rind.Aarch64.ChaCha20
 public import Rind.Aarch64.Ed25519
 public import Rind.Aarch64.Ed25519Verify
