@@ -26,7 +26,7 @@ mod x448_ecdh {
     }
 
     #[bench]
-    fn ed448_goldilocks() {
+    fn rustcrypto() {
         use ed448_goldilocks::{Scalar, curve::MontgomeryPoint};
         let mut bytes = [0; 56];
         getrandom::fill(&mut bytes).unwrap();

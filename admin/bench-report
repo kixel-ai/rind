@@ -281,7 +281,6 @@ LIBRARIES = {
     "p256-rustcrypto": "rustcrypto",
     "p384-rustcrypto": "rustcrypto",
     "dalek": "rustcrypto",
-    "ed448-goldilocks": "rustcrypto",
     "graviola": "graviola",
     "libcrux": "libcrux",
     "libcrux-kem": "libcrux",
@@ -1592,7 +1591,7 @@ TIERS = [
 ]
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
-# for Argon2id, SLH-DSA, the protocols, and X-Wing, which neither of the
+# for Argon2id, SLH-DSA, the protocols, X448 and X-Wing, which neither of the
 # others offers.
 BASELINES = ["aws-lc-rs", "ring", "rustcrypto"]
 
