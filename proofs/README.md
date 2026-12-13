@@ -229,6 +229,9 @@ those inputs, in any worktree, restores in under a second.
   Apple's `aws_lc/ChaCha20_ctr32_ssse3_4x.apple.s` lacks the entry's
   `.align 32`, so its branches can land at other offsets, and its two tables
   are separate statics, not one section, so no proof covers it.
+  `Rind/X86_64/ChaCha20Ssse3Tail.lean` proves the final byte loop's XOR
+  writes and its branch and address trace in Lean, assuming the preceding
+  code supplies the keystream on the stack and a positive tail length.
 - `x86_64/aes_hw_ctr32_encrypt_blocks.ml` and `x86_64/aes_hw_cbc_encrypt.ml`:
   `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`,
   `AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT`, and
