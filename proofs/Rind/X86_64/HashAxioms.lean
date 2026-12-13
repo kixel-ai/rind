@@ -1,5 +1,6 @@
 module
 import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.Generated.Sha256Shaext
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.DigestApi
 @[expose] public section
@@ -7,9 +8,9 @@ open rind.x86_64
 
 /-!
 The axioms the SHA-1, SHA-256, HMAC, and digest API theorems rest on, beyond
-Lean's own. The generated axioms for SHA extensions and AVX2 come
-from rind's HOL Light proofs, and `admin/apple-bytes` checks the AVX2
-routine's Apple copy. `Axioms` pins the theorems over every HMAC
+Lean's own. The SHA-NI compression wrapper contract comes from rind's Lean
+proof. The SHA-NI finish and AVX2 contracts come from HOL Light.
+`admin/apple-bytes` checks the AVX2 routine's Apple copy. `Axioms` pins the theorems over every HMAC
 algorithm, which rest on SHA-512's. A change here is a change to the trust base.
 -/
 
