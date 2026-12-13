@@ -7,7 +7,7 @@ whose crypto is less security-critical, can choose rind: through `rind-*`
 adapters (`rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, and MoQ's adapters),
 with whatever rind itself lacks for them planned here too (rind files no
 upstream PRs to get itself adopted). Non-Rust language bindings (`rind-dart`,
-`rind-python`, `rind-openssl`), `rind-fips`, `rind-openmls`, and the RustCrypto
+`rind-openssl`), `rind-fips`, `rind-openmls`, and the RustCrypto
 trait bridges are retired by [slim-down](/quest/m0/slim-down/README.md).
 
 ## Plan
@@ -78,8 +78,6 @@ don't ask again (✅ is the chosen option):
   - SSH (russh, ssh-key): no consumer has asked, and OpenSSH's
     ChaCha20-Poly1305 needs raw ChaCha20 and Poly1305, the API rustic was left
     out for above.
-  - X.509 and PKCS#12 for the Python package: `cryptography`'s largest
-    surface, and none of it is where rind is faster.
   - The primitives the most-downloaded crates would need next, in the order
     the audit read off crates.io that day: BLAKE3, BLAKE2, secp256k1, scrypt,
     AES-GCM-SIV, and AES-CCM. An algorithm outside the planned set gets a
