@@ -32,12 +32,15 @@ pub struct Kem {
     private_len: usize,
 }
 
+type Derive = fn(&'static Kem, &[u8], &mut [u8]) -> Result<PrivateKey, Error>;
+type Load = fn(&[u8]) -> Result<(Decap, Encap), Error>;
+
 // Only a KEM's static names its constructors. Once built, agreement keys
 // carry their curve's operations and boxed keys carry their KEM's.
 struct Ops {
     generate: fn() -> Result<(Decap, Encap), Error>,
-    derive: fn(&'static Kem, &[u8], &mut [u8]) -> Result<PrivateKey, Error>,
-    load: fn(&[u8]) -> Result<(Decap, Encap), Error>,
+    derive: Derive,
+    load: Load,
     parse: fn(&[u8]) -> Result<Encap, Error>,
 }
 
@@ -365,9 +368,12 @@ impl<T, F> Drop for Key<T, F> {
 }
 
 type Private<A> = Key<kem::DecapsulationKey<A>, PrivateOps<A>>;
+type Decapsulate<A> =
+    fn(&'static Kem, &kem::DecapsulationKey<A>, &[u8]) -> Result<SharedSecret, Error>;
+
 struct PrivateOps<A: kem::Algorithm> {
     serialize: fn(&kem::DecapsulationKey<A>) -> PrivateKeyBytes,
-    decapsulate: fn(&'static Kem, &kem::DecapsulationKey<A>, &[u8]) -> Result<SharedSecret, Error>,
+    decapsulate: Decapsulate<A>,
 }
 
 impl<A: kem::Algorithm> Private<A> {
@@ -402,9 +408,12 @@ impl<A: kem::Algorithm> Private<A> {
 }
 
 type Public<A> = Key<kem::EncapsulationKey<A>, PublicOps<A>>;
+type Encapsulate<A> =
+    fn(&'static Kem, &kem::EncapsulationKey<A>) -> Result<(Enc, SharedSecret), Error>;
+
 struct PublicOps<A: kem::Algorithm> {
     serialize: fn(&kem::EncapsulationKey<A>) -> &[u8],
-    encapsulate: fn(&'static Kem, &kem::EncapsulationKey<A>) -> Result<(Enc, SharedSecret), Error>,
+    encapsulate: Encapsulate<A>,
     clone: fn(&kem::EncapsulationKey<A>) -> Public<A>,
 }
 
