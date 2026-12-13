@@ -170,12 +170,12 @@ says how to run them. The ones an auditor will want:
 |---|---|---|
 | Unit tests, vectors, differential tests | `nix develop --command cargo nextest run --workspace` | Wycheproof, CAVP, ACVP, CCTV, and RFC vectors, and aws-lc-rs as a differential oracle. `SLOW_TESTS=1` adds the large sets. |
 | CI's whole gate | `nix develop --command just ci --all` | CI's gate over every crate, with the lints, structure, license, adapter-API, and constant-time scans among them. `just ci` and `just check` pick checks from the branch's diff, so on a clean checkout of a tag they can skip the ones a source change would trigger. |
-| Constant time under valgrind | `nix develop .#ctgrind --command admin/ctgrind` | Weekly in CI. Sees only the paths the tests take. |
-| Constant time, symbolically | `nix develop .#binsec --command admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
-| Constant time under SDE and qemu | `nix develop .#sde --command admin/ct-sde`; `nix develop .#ct-qemu --command admin/ct-qemu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run. |
-| Variable-time instructions | `nix develop .#ct-vartime --command admin/ct-vartime` | Scans release builds for divisions and floating point. |
-| HOL Light and Lean proofs | `nix develop .#prove --command admin/prove`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm and rind's x86 model instructions against the CPU, on x86_64 with AVX2) and `nix develop .#vg --command admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
-| Imported code matches its pin | `nix develop .#regenerate --command admin/regenerate` | Reruns every importer; fails on a difference. |
+| Constant time under valgrind | `sh/subshell.sh ctgrind -- admin/ctgrind` | Weekly in CI. Sees only the paths the tests take. |
+| Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
+| Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu -- admin/ct-qemu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run. |
+| Variable-time instructions | `sh/subshell.sh ct-vartime -- admin/ct-vartime` | Scans release builds for divisions and floating point. |
+| HOL Light and Lean proofs | `sh/subshell.sh prove -- admin/prove`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm and rind's x86 model instructions against the CPU, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
+| Imported code matches its pin | `sh/subshell.sh regenerate -- admin/regenerate` | Reruns every importer; fails on a difference. |
 | Zeroing and heap scratch | `nix develop --command cargo nextest run -p rind --test zeroing --test heap_scratch` | |
 
 The audit should name a commit, ideally a release tag, and the auditor should
@@ -238,9 +238,13 @@ restated as a work list:
 3. Imported assembly that runs without a proof: RSAZ, the exponentiation's
    `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
    armv7's but its NEON GHASH, its NEON AES's
-   `vpaes_set_encrypt_key`, `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
+   `vpaes_set_encrypt_key`,
+   `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
+   `vpaes_decrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_decrypt`,
    `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
-   `bsaes_ctr32_encrypt_blocks` from eight blocks on,
+   `bsaes_ctr32_encrypt_blocks` and `bsaes_cbc_encrypt` from eight blocks
+   on (CBC decryption with remainder 0, 6, or 7 modulo eight and a
+   writable IV),
    its SHA-256 (functional and constant-time proofs on every tier), its
    SHA-384/512 (functional proofs on every tier, and a constant-time proof of
    the integer routine), its AES and GHASH with the crypto extension (functional and

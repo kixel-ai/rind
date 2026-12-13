@@ -97,18 +97,4 @@ axiom bignum_demont_unchecked_spec_generated (z x m : Slice U64) :
       r.length = z.length ∧
       (((rind.spec.wordsNat m.val) % 2 = 1) → ((rind.spec.wordsNat r.val) = (((rind.spec.holInverseMod (rind.spec.wordsNat m.val) (2 ^ (64 * m.length))) * (rind.spec.wordsNat x.val)) % (rind.spec.wordsNat m.val)))) ⦄
 
-/-- `CT_COMPARE_BYTES_CORRECT`,
-proofs/hol-light/aarch64/ct_compare_bytes.ml#L73.
-Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom ct_compare_bytes_spec_generated (a b : Slice U8) :
-    low.aarch64.cpu.ct_compare_bytes a b ⦃ r =>
-      ∃ raw : Nat, r.val = raw % 256 ∧ ((raw < 256)) ∧ (((raw = (0 % (2 ^ 64))) ↔ ((rind.spec.leNat (a.val.take (min a.length b.length))) = (rind.spec.leNat (b.val.take (min a.length b.length)))))) ⦄
-
-/-- `CT_COMPARE_16_CORRECT`,
-proofs/hol-light/aarch64/ct_compare_16.ml#L30.
-Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom ct_compare_16_spec_generated (a b : Std.Array U8 16#usize) :
-    low.aarch64.cpu.ct_compare_16 a b ⦃ r =>
-      (r.val = (0 % (2 ^ 64))) ↔ (((rind.spec.leNat (a.val.take 8)) = (rind.spec.leNat (b.val.take 8))) ∧ ((rind.spec.leNat (a.val.drop 8)) = (rind.spec.leNat (b.val.drop 8)))) ⦄
-
 end rind.aarch64
