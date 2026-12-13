@@ -373,6 +373,10 @@ class Render(unittest.TestCase):
         self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
         self.assertIn("| X25519 | 30.00 µs ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
 
+    def test_handshake_allocations_follow_the_pinned_test(self):
+        md = br.report(hosts(), None, VERIFIED, [])[br.REPORT]
+        self.assertIn(f"makes {br.handshake_allocations()} heap allocations at the fewest, with", md)
+
     def test_reads_a_benchmark_name_as_its_report_row(self):
         for name, id in [
             ("rind-bench/benches/sha2.rs::sha256::rind[64B]", "sha256/rind/64B"),
@@ -525,6 +529,44 @@ class Verified(unittest.TestCase):
         ]:
             with self.subTest(fields=fields), self.assertRaises(SystemExit):
                 self.load(self.entry(**fields))
+
+    def test_composite_needs_concrete_acyclic_rows(self):
+        for needs in ['"x25519-ecdh"', '["x25519-*"]', '["unknown"]', '["x25519-ecdh"]', '["dit-per-call/x25519-ecdh"]']:
+            with self.subTest(needs=needs), self.assertRaises(SystemExit):
+                self.load(self.entry(needs=needs))
+        with self.assertRaises(SystemExit):
+            self.load(self.entry(needs='["xwing-encaps"]') + self.entry(operations='["xwing-*"]', needs='["x25519-ecdh"]'))
+
+    def test_composite_ranks_after_resolving_components(self):
+        table = self.load(
+            self.entry(operations='["xwing-encaps"]', needs='["xwing-decaps"]')
+            + self.entry(operations='["xwing-decaps"]', needs='["x25519-ecdh"]', status='"assumed"', note='"glue"')
+            + self.entry(status='"partial"', note='"ladder"', os='"linux"')
+            + self.entry(cpu='["adx"]', os='"linux"')
+        )
+        h = {"cpu": {"arch": "x86_64"}, "os": "Linux"}
+        self.assertIs(br.proof_for(table, "rind", "xwing-encaps", h), table[2])
+        self.assertIs(br.proof_for(table, "rind", "xwing-encaps", h | {"rind_cpu": {"cpuid": {"adx": 1}}}), table[1])
+        self.assertIsNone(br.proof_for(table, "rind", "xwing-encaps", h | {"os": "macOS"}))
+        table.append(dict(table[1], operations=["xwing-encaps"], needs=[]))
+        self.assertIs(br.proof_for(table, "rind", "xwing-encaps", h), table[-1])
+
+    def test_xwing_inherits_component_dates_and_notes(self):
+        table = br.load_verified()
+        cpu = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "avx512vl", "avx512ifma"], 1)
+        h = {"main": "c36bd9a8^", "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}}
+        for step in ["keygen", "decaps"]:
+            proof = br.proof_for(table, "rind", f"xwing-{step}", h)
+            self.assertIs(proof, br.proof_for(table, "rind", f"mlkem768-{step}", h))
+            self.assertEqual(br.status_of(proof), "assumed")
+            self.assertEqual(br.status_of(br.proof_for(table, "rind", f"xwing-{step}", h | {"main": "c36bd9a8"})), "full")
+        h["main"] = "8cea8464^"
+        cpu.update(avxifma=1, avx512ifma=0, avx512vl=0)
+        self.assertIsNotNone(br.proof_for(table, "rind", "xwing-keygen", h))
+        for step in ["encaps", "decaps"]:
+            self.assertIsNone(br.proof_for(table, "rind", f"xwing-{step}", h))
+        arm = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": 0}}}
+        self.assertIs(br.proof_for(table, "rind", "xwing-encaps", arm), br.proof_for(table, "rind", "mlkem768-encaps", arm))
 
     def test_checked_in_table_loads(self):
         br.load_verified()
