@@ -21,8 +21,8 @@ def emit(arch, source_dir, out_dir, source, name, rust_decl, parameters, hoist=N
             rust_decl=rust_decl,
             hoist=hoist,
         )
-        if source_dir == "x86" and source == "bignum_mul_p521":
-            peephole.multiply(input, d)
+        if source_dir == "x86" and source in peephole.BLOCKS:
+            peephole.emit(input, d, source)
         else:
             parse_file(input, d)
 
@@ -116,6 +116,7 @@ def emit_all(arch, source_dir, out_dir, alt, suffix="", only_mulx=False):
 
 
 if __name__ == "__main__":
+    peephole.emit_inventory()
     emit_all(Architecture_amd64, "x86", "x86_64", "")
     # For CPUs without BMI2 and ADX, chosen at run time.
     emit_all(Architecture_amd64, "x86", "x86_64", "_alt", suffix="_alt", only_mulx=True)

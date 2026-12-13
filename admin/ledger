@@ -28,6 +28,8 @@
 
 import collections, pathlib, re, shutil, subprocess, sys
 
+from p521_rewrites import BLOCKS
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "proofs" / "README.md"
 AUDIT = ROOT / "AUDIT.md"
@@ -48,13 +50,14 @@ GROUPS = [
     (
         r"X86_64/Generated/S2n[A-Za-z0-9]*\.lean",
         "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements",
-        "published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its vocabulary, dropped conjuncts, register checks, and the translations its `aes`, `sha` and `sampler` methods write for the AES modes, SHA-256's and SHA-512's block functions and the rejection samplers",
+        "published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 rewrites below and regenerates each axiom with `admin/hol-axioms`, trusting its vocabulary, dropped conjuncts, register checks, and the translations its `aes`, `sha` and `sampler` methods write for the AES modes, SHA-256's and SHA-512's block functions and the rejection samplers",
     ),
-    (
-        r"X86_64/MulP521\.lean",
-        "s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa",
+    *((
+        rf"X86_64/{re.escape(block.module)}\.lean",
+        f"s2n-bignum's {routine.upper()}_SUBROUTINE_CORRECT"
+        + (" and _SAFE" if block.safe else "") + ", and correspondence of HOL Light runs with RindIsa",
         "Trust the HOL execution projection and `Corresponds` for identical initial memory containing the original code including RET. The inline run has the same address events excluding RET, matching registers with RSP adjusted for RET, and matching final memory outside the released frame. Lean uses disjointness from the return slot to preserve the return address at HOL entry. Disjointness from the data and stack frame lets Lean restore the caller's bytes at the code image while preserving the run and its trace. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer",
-    ),
+    ) for routine, block in BLOCKS.items()),
     (
         r"Armv7/Generated/HolLight\.lean",
         "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
