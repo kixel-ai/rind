@@ -107,6 +107,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/Symmetric`: `TypesExternal`
 - `Argon2`: `FunsExternal`, `ScalarModel`
 - `Argon2Avx2`: `DriverModel`
+- `Argon2Avx512`: `DriverModel`
 - `Argon2Ssse3`: `DriverModel`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
@@ -2701,14 +2702,22 @@ The quote-checked `DriverModel.lean` groups the 32 registers as in Rust, calls
 the extracted rounds and models the aligned loads and stores. `Block.lean`
 proves the resulting G equals the scalar specification for Set and Xor.
 
+`Rind/Argon2Avx512/` extracts both AVX-512F rounds, including the
+checked indices into the 16-register array. `Mixing.lean` proves that
+the immediate shuffles keep each half of a register on its own line
+through four simultaneous permutations. `Shuffles.lean` and `Rounds.lean`
+prove how the half and quarter swaps gather and scatter each group of
+four rows or columns. `Block.lean` connects the extracted rounds and
+quote-checked load and store loops to G for Set and Xor.
+
 `Rind/Argon2Ssse3/` extracts the round including all eight indexed reads
 and writes. `Mixing.lean` proves the two-lane BlaMka, rotations and
 byte alignment. `Round.lean` proves the round permutes a line at any
 eight in-bounds register indices. `Block.lean` proves the row and column
 index maps cover all 64 registers exactly once per phase, and that the
-quote-checked driver implements G for both output modes. Both x86_64
-proofs share `Argon2/Permutation.lean`'s scalar schedule and
-`Argon2/Rotations.lean`'s rotate-by-63 identity.
+quote-checked driver implements G for both output modes. All three x86_64
+proofs share `Argon2/Permutation.lean`'s scalar schedule. SSSE3 and AVX2
+also share `Argon2/Rotations.lean`'s rotate-by-63 identity.
 Kernel dispatch is still opaque to traversal.
 
 `Compression.lean` proves BLAKE2b compression against `BlakeSpec.lean`,
@@ -4709,6 +4718,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   in `Mixing.lean`, `Rotations.lean` and `Rounds.lean`, and `Permutation.lean`
   and `Block.lean` linking the rounds and `DriverModel.lean` to the scalar
   specification. `Axioms.lean` checks their axiom dependencies.
+- `Rind/Argon2Avx512/`: the 512-bit operations, proofs of the extracted
+  rounds and quote-checked `DriverModel.lean`, and their axiom checks.
 - `Rind/Argon2Ssse3/`: the 128-bit operations and proofs of the extracted
   round and quote-checked `DriverModel.lean`, with their axiom checks.
 - `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,

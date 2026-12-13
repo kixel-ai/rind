@@ -2804,6 +2804,7 @@ argon2_items() {
 check_quote Argon2/FunsExternal argon2_items
 check_quote Argon2/ScalarModel items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
 check_quote Argon2Avx2/DriverModel items rind/src/low/x86_64/argon2.rs 'fn compress_avx2(' 'fn columns('
+check_quote Argon2Avx512/DriverModel items rind/src/low/x86_64/argon2_avx512.rs 'pub(crate) unsafe fn compress('
 check_quote Argon2Ssse3/DriverModel items rind/src/low/x86_64/argon2_ssse3.rs 'pub(crate) unsafe fn compress('
 check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
@@ -4260,7 +4261,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Ssse3 Armv7 Armv7.Nist Portable Portable.Rsa Portable.MlKem Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Armv7 Armv7.Nist Portable Portable.Rsa Portable.MlKem Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4637,6 +4638,9 @@ translating extract_argon2
 translating extract x86_64 Argon2Avx2 \
     --start-from crate::low::x86_64::argon2::round_rows \
     --start-from crate::low::x86_64::argon2::round_columns
+translating extract x86_64 Argon2Avx512 \
+    --start-from crate::low::x86_64::argon2_avx512::round1 \
+    --start-from crate::low::x86_64::argon2_avx512::round2
 translating extract x86_64 Argon2Ssse3 \
     --start-from crate::low::x86_64::argon2_ssse3::ssse3_round
 # The AEAD key's conversion from HKDF's output, which the portable backend,
