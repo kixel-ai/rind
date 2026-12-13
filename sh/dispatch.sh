@@ -114,13 +114,12 @@ module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\
 module scope '^(admin/test-scope(\.toml)?$|rind/tests/)' \
     tools='python3 cargo cargo-nextest clippy-driver' check
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
-module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' tools='cargo git python3 tar' check
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|external-kernels(-test)?|import-(hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
+module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|generic/fiat|x86_64)/)' \
     tools='python3 git flock' check fix
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
-module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
+module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
 module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' tools='python3' check
 module audit '^(docs/audit/overview\.md$|admin/(audit|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
@@ -234,13 +233,8 @@ names() {
     return 1
 }
 
-# Leaves out the crates depending on rind that a diff to its families'
-# private code does not reach (sh/select.sh --merge-base).
 rs_select() {
-    local select=()
-    [[ -n "$all" ]] || select=(--merge-base "$merge_base")
-    select+=(--no-dependents-on-low)
-    sh/select.sh "$changed" "$all" "${select[@]}"
+    sh/select.sh "$changed" "$all" --no-dependents-on-low
 }
 
 rs_scope() {
@@ -313,8 +307,8 @@ step() {
             # (admin/test-scope), leaving out the dependents then too; ci
             # runs every test.
             local rind='' rest=() scoped=() filter='' i out
-            # A plain assignment, so a stale admin/test-scope.toml fails the
-            # module rather than reading as no packages, the workspace.
+            # A plain assignment, so a failed selection fails the module
+            # rather than reading as no packages, the workspace.
             out=$(rs_select) || return 1
             mapfile -t packages < <(printf '%s' "$out")
             for ((i = 0; i < ${#packages[@]}; i++)); do
@@ -375,10 +369,6 @@ step() {
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             clippy_wrapper
-            # admin/test-scope.toml's [modules] against rind's root, and
-            # sh/select.sh's selections against the families derived for each
-            # crate depending on rind, which a crate edit can change.
-            run python3 admin/test-scope selections
             # A unit test admin/test-scope.toml names may have been renamed by
             # an edit that selects no `scope` task. Listed with the run's
             # package and target arguments, so the two share a build.
@@ -577,30 +567,18 @@ step() {
             # rind-ring with and without `alloc`, which gates RSA, and
             # rind-rustls without `std`, which gates what it gates in rustls,
             # with and without `tls12`; rind-aws-lc-rs has no `std` to turn
-            # off, nor have the RustCrypto trait adapters, whose features
-            # only turn on their trait crates' (rind-aead's `alloc` the
-            # allocating `Aead`). x86_64-unknown-none builds rind's portable
-            # backend, as check:cross explains, and is built as well as
-            # linted for the same reason. rind-signature builds without its
-            # `rsa` feature: rsa's sha2 dependency fails LLVM codegen for its
-            # x86 backend on a target without SSE unless built with
-            # `--cfg sha2_backend="soft"`, as its README says.
+            # off. Build and lint x86_64-unknown-none for the same reasons
+            # as check:cross.
             local nostd='--cfg getrandom_backend="custom" --cfg curve25519_dalek_backend="serial"' args
             for args in 'rind-ring --no-default-features' 'rind-ring --features=alloc' \
                 'rind-rustls --no-default-features' 'rind-rustls --no-default-features --features=tls12' \
-                rind-aws-lc-rs 'rind-aead --no-default-features' \
-                'rind-kem --no-default-features' \
-                'rind-digest -p rind-aead -p rind-kem -p rind-signature --all-features'; do
+                rind-aws-lc-rs; do
                 # shellcheck disable=SC2086 # each row is a package and its flags
                 RUSTFLAGS="$nostd" run cargo clippy --lib --locked --target x86_64-unknown-none -p $args -- --deny warnings
             done
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
                 -p rind-ring -p rind-rustls -p rind-aws-lc-rs --no-default-features \
                 --features=rind-ring/alloc,rind-rustls/tls12,rind-aws-lc-rs/ring-io,rind-aws-lc-rs/ring-sig-verify
-            RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
-                -p rind-digest -p rind-aead -p rind-kem --all-features
-            RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
-                -p rind-signature --no-default-features --features=ed25519,p256,p384,p521,ml-dsa
             ;;
         check:vartime)
             run sh/subshell.sh ct-vartime -- admin/ct-vartime-test
@@ -613,23 +591,20 @@ step() {
             ;;
         check:esp32s3-poly1305)
             # The scan of both ESP32-S3 targets at opt-level 3, s, and z, with
-            # the esp toolchain flake.nix pins. Skipped in check.yml's nightly
+            # the esp toolchain flake.nix pins. The shell exists only on x86_64
+            # Linux, so other hosts skip the scan. So does check.yml's nightly
             # `just ci --all`, a nightly run with no base: the weekly
             # esp32s3-sha256-layout workflow scans main in the same shell, so
             # the nightly would only repeat it, from a cold Nix store.
-            if [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
+            if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
+                echo "esp32s3-poly1305: skipped because the Nix shell requires x86_64 Linux; the x86_64 merge-queue Build job and the weekly esp32s3-sha256-layout workflow run the scan" >&2
+            elif [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
                 echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-sha256-layout workflow scans main" >&2
             else
                 run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
             fi
             ;;
         check:structure) run admin/structure ;;
-        check:prebuilt)
-            # The guard compares against the branch base even when --all selects it.
-            local prebuilt_base
-            prebuilt_base=${merge_base:-$(sh/changed.sh --merge-base)} || return
-            run python3 admin/prebuilt-deps "$prebuilt_base"
-            ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
@@ -709,7 +684,6 @@ step() {
             ;;
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
-        check:py) run sh/python.sh test ;;
         check:site) run sh/subshell.sh site -- sh/site.sh ;;
         check:gh)
             run actionlint

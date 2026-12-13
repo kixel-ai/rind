@@ -12,5 +12,5 @@ On macOS and on Linux with fork revisions the cache has yet to publish, entering
 
 ## Related
 
-- [Publish Linux shells](/quest/m0/nix-cache.md) - covers the published Linux revisions of the forks through the current `prove` closure
+- [Linux cache quest](https://github.com/kixel-ai/rind/blob/140744b69319031ceafe3b18d1491272238e602b/quest/m0/nix-cache.md) - [implemented by kixel-ai/rind#1940](https://github.com/kixel-ai/rind/pull/1940), covers the published Linux revisions of the forks through the current `prove` closure
 - [prove-lean-time-limit](/quest/m0/nightly-green/prove-lean-time-limit.md) - the self-hosted strict Lean job requires both kernels

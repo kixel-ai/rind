@@ -76,13 +76,6 @@ jobs:
       - name: Install cargo fuzz
         run: cargo install cargo-fuzz
 
-      # CPython, which the python target links, on the rows it builds for.
-      - name: Install Python
-        if: matrix.arch != 'armv7'
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-
       # For aws-lc's C and libFuzzer's C++.
       - name: Install the armhf toolchain
         if: matrix.arch == 'armv7'
@@ -147,21 +140,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # CPython, which the python target embeds.
-      - name: Install Python
-        if: matrix.target == 'python'
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-
-      # The python target finds libpython and its standard library here, as
-      # a patch release can change the path the build saw.
-      - name: Point the python target at Python
-        if: matrix.target == 'python'
-        run: |
-          echo "LD_LIBRARY_PATH=$pythonLocation/lib" >>"$GITHUB_ENV"
-          echo "PYTHONHOME=$pythonLocation" >>"$GITHUB_ENV"
 
       # Wycheproof's signatures seed `verify`.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -234,21 +212,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # CPython, which the python target embeds.
-      - name: Install Python
-        if: matrix.target == 'python'
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-
-      # The python target finds libpython and its standard library here, as
-      # a patch release can change the path the build saw.
-      - name: Point the python target at Python
-        if: matrix.target == 'python'
-        run: |
-          echo "LD_LIBRARY_PATH=$pythonLocation/lib" >>"$GITHUB_ENV"
-          echo "PYTHONHOME=$pythonLocation" >>"$GITHUB_ENV"
-
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: fuzz-targets-aarch64
@@ -288,9 +251,6 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.build.outputs.targets) }}
         tier: [x86_64-sde, x86_64-sde-vaes]
-        # Emulating CPython costs more than the binding's few CPU paths are worth.
-        exclude:
-          - target: python
     env:
       TARGET: ${{ matrix.target }}
       TIER: ${{ matrix.tier }}
@@ -355,9 +315,6 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(needs.build.outputs.targets) }}
-        # CPython does not build for armv7.
-        exclude:
-          - target: python
     env:
       TARGET: ${{ matrix.target }}
       CORPUS: fuzz/corpus/${{ matrix.target }}
@@ -417,9 +374,6 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(needs.build.outputs.targets) }}
-        # Python exercises the same backend as rind's own targets.
-        exclude:
-          - target: python
     env:
       TARGET: ${{ matrix.target }}
       NATIVE_CORPUS: fuzz/corpus/${{ matrix.target }}
