@@ -142,7 +142,8 @@ def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) 
     let bs := Rind.X86_64.jmp insnAddr (insnAddr + 32) ++ stub ++
       List.replicate (30 - stub.length) 0xCC ++ Rind.X86_64.jmp (insnAddr + 32) (insnAddr + 2)
     let img ← randomImg
-    return .ok [({ text := "jmp rel8 (backward)", kind := .branch,
+    return .ok [({
+      text := "jmp rel8 (backward)", kind := .branch,
       code := ⟨(bs.map (·.toUInt8)).toArray⟩, cases := #[caseBytes img img true 15] }, [])]
   return out.toList
 

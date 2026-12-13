@@ -1234,22 +1234,18 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
   | .block is, o =>
     is.foldlM (init := ([], [])) fun (bs, rs) i =>
       (i.encode (o + bs.length)).map fun b => (bs ++ b, rs ++ i.relocs (o + bs.length) b)
-  | .seq (.block [.vg (.alu .cmp r (.imm v))])
-      (b@(.ite (.vg .e) (.block [])
-        (.loop (.seq body (.block [.vg (.alu .cmp r' (.imm v'))])) (.vg .ne)))), o => do
-    let test ← Instr.encode o (.vg (.alu .cmp r (.imm v)))
+  | .seq (.block [.vg (.alu .cmp r (.imm ⟨⟨0, _⟩⟩))]) (.ite (.vg .e) (.block [])
+      (.loop (.seq body (.block [.vg (.alu .cmp r' (.imm ⟨⟨0, _⟩⟩))])) (.vg .ne))), o => do
+    guard (r == r')
+    let test ← Instr.encode o (.vg (.alu .cmp r (.imm 0)))
     let p := o + test.length
-    if r == r' && v == 0 && v' == 0 then
-      [2, 6].firstM fun jc => do
-        let (bb, rb) ← layout body (p + jc)
-        let q := p + jc + bb.length
-        let back := jmp q o
-        let exit ← jcc (.vg .e) p (q + back.length)
-        guard (exit.length == jc)
-        return (test ++ exit ++ bb ++ back, rb)
-    else
-      let (bb, rb) ← layout b p
-      return (test ++ bb, rb)
+    [2, 6].firstM fun jc => do
+      let (bb, rb) ← layout body (p + jc)
+      let q := p + jc + bb.length
+      let back := jmp q o
+      let exit ← jcc (.vg .e) p (q + back.length)
+      guard (exit.length == jc)
+      return (test ++ exit ++ bb ++ back, rb)
   | .seq a b, o => do
     let (ba, ra) ← layout a o
     let (bb, rb) ← layout b (o + ba.length)
@@ -1273,6 +1269,7 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       if j.length = jc ∧ k.length = jm then return (j ++ be ++ k ++ bt, re ++ rt) else none
   | .call name _, o => some ([0xE8, 0, 0, 0, 0], [⟨o + 1, "R_X86_64_PLT32", name, -4⟩])
   | _, _ => none
+termination_by structural c _ => c
 
 /-- `rep ret` (`F3 C3`), aws-lc's return. -/
 def repRet : List Nat := [0xF3, 0xC3]
