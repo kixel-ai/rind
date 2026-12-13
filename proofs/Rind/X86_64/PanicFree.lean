@@ -588,15 +588,16 @@ open rind.spec.slhdsa mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaCha
   SlhDsaGlue SlhDsaApi
 
 /-- Verification never panics for any public key bytes and signature, with
-the message within the hash's input bound less the prefix SLH-DSA hashes. -/
+the prefixed message within the hash's input bound for accepted contexts. -/
 theorem slhdsa_verify_panic_free (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK : Type} {mp : Usize} (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) SK)
     (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
     (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst)
-    (pk : Std.Array U8 mp) (message signature : Slice U8) (hmsg : message.length ≤ maxInput - 98) :
-    PanicFree (high.signature.slh_dsa.PublicKey.verify inst pk message signature) :=
-  .of_spec (api_verify_spec hb h512 h3 hent inst P hP hc hg hpk pk message signature hmsg)
+    (pk : Std.Array U8 mp) (ctx message signature : Slice U8)
+    (hmsg : ctx.length ≤ 255 → 2 + ctx.length + message.length ≤ maxInput - 96) :
+    PanicFree (high.signature.slh_dsa.PublicKey.verify inst pk ctx message signature) :=
+  .of_spec (api_verify_spec hb h512 h3 hent inst P hP hc hg hpk pk ctx message signature hmsg)
 
 end
 
