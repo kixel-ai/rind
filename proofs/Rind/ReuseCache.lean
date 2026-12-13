@@ -14,21 +14,18 @@ Each target's `TypesExternal` and `FunsExternal` name this model.
 The translation passes `&self` by value and returns nothing for it, so a
 use's writes are invisible to the next use of the same Lean value. A Lean
 cache therefore stands for the state some use loads, any state a run can
-reach, and `Owns` says which states those are: a cache is `ready` only with
-what its owner's build returns. A cache `new` makes owns every build
-(`new_spec`), a clone owns what its source does (`clone_spec`), and each use
-leaves its cache owning what it did when its build returns what the owner's
-does (`get_or_build_leaves_owns`, `get_or_build_now_leaves_owns`), whatever
-other threads run between its atomic steps, since every state between a
-use's exchange and its `READY` store is `building`. Every use in rind builds
-with its owner's build, given the key's other caches' invariant where a build
-reads one (the verifying keys' 17P..31P from their 1P..15P), so a key that
-owns its caches when it is made owns them at every use. This step is argued
-here, not proven per use; the one store of a value built elsewhere, x86_64's
-checked P-256 encoding, has its own proof (`P256KeyKeep.key_check_keeps`).
-`get_or_build_spec`, `get_or_build_dspec`, and `get_or_build_now_spec` give
-what a use returns from that alone. A theorem about a use takes `Owns` of its cache rather than
-computing with one state, which covers every interleaving.
+reach. `Owns c P` says that whenever the cache is ready, its value satisfies
+`P`. A new cache satisfies every such invariant, and a clone preserves it.
+Each use preserves it if its build produces only values satisfying `P`
+(`get_or_build_leaves_owns`, `get_or_build_now_leaves_owns`). Other threads
+can interleave because every state between a successful exchange and the
+`READY` store is `building`, and nothing writes a ready cache.
+
+The link between successive uses is argued here. Each build establishes
+the key's predicate, using the other cache's invariant when it reads one
+(17P..31P from 1P..15P). On x86_64, `P256.key_check_keeps` proves that
+storing a checked P-256 encoding also preserves the signing key's invariant.
+The return specifications cover every state satisfying the invariant.
 
 ```rust
 const UNUSED: u32 = 0;
@@ -212,13 +209,12 @@ def GetOrBuildNowLeaves (B : core.ops.function.FnOnce T1 Unit T) (c : ReuseCache
       ∃ value, B.call_once build () = ok value ∧ c' = { state := .ready, value }
   | _ => c' = c
 
-/-- The invariant tying a cache to its owner's build `b`: it holds a value
-only once `b` has returned it. -/
-def Owns (c : ReuseCache T) (b : Result T) : Prop :=
-  c.state = .ready → b = ok c.value
+/-- A ready cache holds a value satisfying `P`. -/
+def Owns (c : ReuseCache T) (P : T → Prop) : Prop :=
+  c.state = .ready → P c.value
 
-/-- A cache not yet `READY` owns every build. -/
-theorem owns_of_ne {c : ReuseCache T} (h : c.state ≠ .ready) (b : Result T) : Owns c b :=
+/-- A cache not yet `READY` satisfies every invariant. -/
+theorem owns_of_ne {c : ReuseCache T} (h : c.state ≠ .ready) (P : T → Prop) : Owns c P :=
   fun h' => absurd h' h
 
 /-- `new`'s cache, of the default value. -/
@@ -226,44 +222,42 @@ theorem new_ok (D : core.default.Default T) (v : T) (h : D.default = ok v) :
     new D = ok { state := .unused, value := v } := by
   simp [new, h]
 
-/-- A cache `new` makes owns every build. -/
-theorem new_spec (D : core.default.Default T) (v : T) (h : D.default = ok v) (b : Result T) :
-    new D ⦃ c => Owns c b ⦄ := by
+/-- A cache `new` makes satisfies every invariant. -/
+theorem new_spec (D : core.default.Default T) (v : T) (h : D.default = ok v) (P : T → Prop) :
+    new D ⦃ c => Owns c P ⦄ := by
   rw [new_ok D v h, WP.spec_ok]
-  exact owns_of_ne (by simp) b
+  exact owns_of_ne (by simp) P
 
-/-- `new` returns, when its default does, a cache owning every build. -/
+/-- `new` returns, when its default does, a cache satisfying every invariant. -/
 theorem new_exists (D : core.default.Default T) (v : T) (h : D.default = ok v) :
-    ∃ c, new D = ok c ∧ ∀ b, Owns c b :=
-  ⟨_, new_ok D v h, fun b => owns_of_ne (by simp) b⟩
+    ∃ c, new D = ok c ∧ ∀ P, Owns c P :=
+  ⟨_, new_ok D v h, fun P => owns_of_ne (by simp) P⟩
 
 /-- A clone owns what its source does. -/
 theorem clone_spec (D : core.default.Default T) (v : T) (h : D.default = ok v) (c : ReuseCache T)
-    (b : Result T) (hc : Owns c b) : clone D c ⦃ c' => Owns c' b ⦄ := by
+    (P : T → Prop) (hc : Owns c P) : clone D c ⦃ c' => Owns c' P ⦄ := by
   unfold clone get
   rcases hs : c.state
-  · exact new_spec D v h b
-  · exact new_spec D v h b
-  · exact new_spec D v h b
+  · exact new_spec D v h P
+  · exact new_spec D v h P
+  · exact new_spec D v h P
   · rw [WP.spec_ok]
     exact fun _ => hc hs
 
-/-- `get_or_build` returns nothing, or a value that either its build or its
-cache's owner's build `b` returns. -/
+/-- `get_or_build` returns nothing or a value satisfying `Q`. -/
 theorem get_or_build_spec (B : core.ops.function.FnOnce T1 Unit T) (c : ReuseCache T) (build : T1)
-    (b : Result T) (hc : Owns c b) (Q : T → Prop) (hb : b ⦃ Q ⦄) (hbuild : B.call_once build () ⦃ Q ⦄) :
+    (Q : T → Prop) (hc : Owns c Q) (hbuild : B.call_once build () ⦃ Q ⦄) :
     get_or_build B c build ⦃ r => r = none ∨ ∃ m, r = some m ∧ Q m ⦄ := by
   unfold get_or_build get
   rcases hs : c.state
   · simp [WP.spec_ok]
   · exact WP.spec_bind hbuild fun v hv => by simp [WP.spec_ok, hv]
   · simp [WP.spec_ok]
-  · rw [hc hs, WP.spec_ok] at hb
-    simp [WP.spec_ok, hb]
+  · simp [WP.spec_ok, hc hs]
 
 /-- `get_or_build_spec` for builds that may diverge. -/
 theorem get_or_build_dspec (B : core.ops.function.FnOnce T1 Unit T) (c : ReuseCache T) (build : T1)
-    (b : Result T) (hc : Owns c b) (Q : T → Prop) (hb : b ⦃ Q ⦄div)
+    (Q : T → Prop) (hc : Owns c Q)
     (hbuild : B.call_once build () ⦃ Q ⦄div) :
     get_or_build B c build ⦃ r => r = none ∨ ∃ m, r = some m ∧ Q m ⦄div := by
   unfold get_or_build get
@@ -271,18 +265,15 @@ theorem get_or_build_dspec (B : core.ops.function.FnOnce T1 Unit T) (c : ReuseCa
   · simp [WP.dspec_ok]
   · exact WP.dspec_bind hbuild fun v hv => by simp [WP.dspec_ok, hv]
   · simp [WP.dspec_ok]
-  · rw [hc hs, WP.dspec_ok] at hb
-    simp [WP.dspec_ok, hb]
+  · simp [WP.dspec_ok, hc hs]
 
-/-- `get_or_build_now` returns a value that either its build or its cache's
-owner's build `b` returns. -/
+/-- `get_or_build_now` returns a value satisfying `Q`. -/
 theorem get_or_build_now_spec (B : core.ops.function.FnOnce T1 Unit T) (c : ReuseCache T) (build : T1)
-    (b : Result T) (hc : Owns c b) (Q : T → Prop) (hb : b ⦃ Q ⦄) (hbuild : B.call_once build () ⦃ Q ⦄) :
+    (Q : T → Prop) (hc : Owns c Q) (hbuild : B.call_once build () ⦃ Q ⦄) :
     get_or_build_now B c build ⦃ Q ⦄ := by
   unfold get_or_build_now get
   rcases hs : c.state <;> try exact hbuild
-  rw [hc hs, WP.spec_ok] at hb
-  simpa [WP.spec_ok] using hb
+  exact (WP.spec_ok _).2 (hc hs)
 
 /-- `get_or_build_now` returns, whatever its build, if that build does. -/
 theorem get_or_build_now_returns (B : core.ops.function.FnOnce T1 Unit T) (c : ReuseCache T) (build : T1)
@@ -290,32 +281,30 @@ theorem get_or_build_now_returns (B : core.ops.function.FnOnce T1 Unit T) (c : R
   unfold get_or_build_now get
   rcases hs : c.state <;> first | exact hb | simp [WP.spec_ok]
 
-/-- Each state `get_or_build` leaves owns what its cache did, when its build
-returns only what the owner's does. -/
+/-- `get_or_build` preserves the invariant if its build establishes it. -/
 theorem get_or_build_leaves_owns (B : core.ops.function.FnOnce T1 Unit T) (c c' : ReuseCache T) (build : T1)
-    (b : Result T) (hc : Owns c b) (hb : ∀ v, B.call_once build () = ok v → b = ok v)
-    (h : GetOrBuildLeaves B c build c') : Owns c' b := by
+    (P : T → Prop) (hc : Owns c P) (hb : ∀ v, B.call_once build () = ok v → P v)
+    (h : GetOrBuildLeaves B c build c') : Owns c' P := by
   unfold GetOrBuildLeaves at h
   rcases hs : c.state <;> simp only [hs] at h
-  · subst h; exact owns_of_ne (by simp) b
+  · subst h; exact owns_of_ne (by simp) P
   · rcases h with rfl | ⟨v, hv, rfl⟩
-    · exact owns_of_ne (by simp) b
+    · exact owns_of_ne (by simp) P
     · exact fun _ => hb v hv
   · subst h; exact hc
   · subst h; exact hc
 
-/-- Each state `get_or_build_now` leaves owns what its cache did, when its
-build returns only what the owner's does. -/
+/-- `get_or_build_now` preserves the invariant if its build establishes it. -/
 theorem get_or_build_now_leaves_owns (B : core.ops.function.FnOnce T1 Unit T) (c c' : ReuseCache T)
-    (build : T1) (b : Result T) (hc : Owns c b) (hb : ∀ v, B.call_once build () = ok v → b = ok v)
-    (h : GetOrBuildNowLeaves B c build c') : Owns c' b := by
+    (build : T1) (P : T → Prop) (hc : Owns c P) (hb : ∀ v, B.call_once build () = ok v → P v)
+    (h : GetOrBuildNowLeaves B c build c') : Owns c' P := by
   unfold GetOrBuildNowLeaves at h
   rcases hs : c.state <;> simp only [hs] at h
   all_goals first
     | (subst h; exact hc)
     | (rcases h with rfl | rfl | ⟨v, hv, rfl⟩
        · exact hc
-       · exact owns_of_ne (by simp) b
+       · exact owns_of_ne (by simp) P
        · exact fun _ => hb v hv)
 
 end rind.reuseCache

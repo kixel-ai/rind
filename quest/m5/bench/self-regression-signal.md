@@ -10,12 +10,7 @@ The weekly bench reports, and after a second run fails on, any rind row that slo
 - Extend `admin/bench-report gate` to compare each rind row of the newest run and of the run before it against the same baseline, the run before both, judging a change against each run's own spread (as `swole bench`'s paired intervals do) rather than a fixed percentage. It reports a slowdown the newest run alone shows and fails only when both runs show it against that baseline, so a step that stays slow (10 → 14 → 14 ns) fails on its second week, while comparing adjacent runs would see it once and then never. The workflow downloads the two previous scheduled runs instead of one.
 - Rows whose code changed on purpose need an explicit acknowledgement, such as a `benchmarks/gaps.toml`-style entry naming the PR, so the gate stays one-way.
 
-## Waiting
-
-- Maintainer: should the weekly bench gate on rind's own run-to-run slowdowns, not only on gaps to other libraries? It catches a self-regression on the weekly Linux tiers within two weeks (kixel-ai/rind#1676 was Apple-only, so it would have needed an Apple host in the weekly run), but the weekly runners' noise may make it flag layout jitter (kixel-ai/rind#1913 saw ±7% swings in aws-lc-rs's own rows from layout alone).
-  - Add it, judged against each run's spread and failing on two consecutive runs (Recommended) - catches silent regressions while one noisy run cannot fail it
-  - Report only, never fail - visible in the summary, no gate
-  - Skip - keep catching these at report refreshes
+Decided 2026-12-13 (maintainer, /quest-run): ✅ gate weekly `bench.yml` on rind's own run-to-run slowdowns judged against each run's spread, failing on two consecutive runs (rejected: report-only; skipping).
 
 ## Related
 

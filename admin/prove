@@ -219,6 +219,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # The Lean and key checks verify the quotes without fetching upstream.
 # The bytes check also compares their source excerpts to the Git objects.
 if [[ -z $only || $only == lean || $only == quotes ]]; then
+    admin/import-fiat --check-proofs
     admin/import-proof-quotes --check hacl-star
     admin/import-proof-quotes --check aws-lc-verification
     admin/proof-quotes check
@@ -2394,6 +2395,8 @@ bytes() {
     local hacl aws_lc
     hacl=.tmp/upstream/hacl-star aws_lc=.tmp/upstream/aws-lc@$(admin/prove-bytes aws-lc-revision)
     admin/upstream hacl-star
+    admin/upstream fiat-crypto
+    admin/import-fiat --check .tmp/upstream/fiat-crypto
     admin/upstream aws-lc-verification
     admin/import-proof-quotes --check hacl-star "$hacl"
     admin/import-proof-quotes --check aws-lc-verification .tmp/upstream/aws-lc-verification
@@ -2731,7 +2734,7 @@ nist_funs_external_items() {
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P521 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
 }
-check_quote X86_64/Nist/FunsExternal nist_funs_external_items
+check_quote X86_64/DerLink nist_funs_external_items
 check_quote X86_64/Rsa/AssemblyExternal items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x('
 slhdsa_assembly_external_items() {
     items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
@@ -3182,32 +3185,19 @@ curve25519=(
     --start-from crate::mid::x25519::PublicKey::as_bytes
     --start-from crate::mid::x25519::PublicKey::try_from_slice
 )
-# P-256, P-384, and P-521 with ECDSA, each assembly target's family of its
-# own, down to the curves' wrappers each target adds.
-nist=(
+# The generic ECDSA entry points and their P-256 implementation, shared
+# by both assembly targets and armv7.
+ecdsa_p256=(
     --include crate::high::ecdsa
     --include crate::high::signature::ecdsa
     --include crate::high::curve
     --include crate::high::sec1
     --include crate::mid::p256
-    --include crate::mid::p384
-    --include crate::mid::p521
-    --include crate::mid::hash_to_curve::Curve
-    --include crate::mid::hash_to_curve::MAX_L
-    --include crate::mid::hash_to_curve::hash_to_curve
-    --include crate::mid::hash_to_curve::map_to_curve
-    --include crate::mid::hash_to_curve::sqrt_ratio
-    --include crate::mid::hash_to_curve::sum
-    --include crate::mid::hash_to_curve::affine_or_small_order
     --include crate::mid::util
     --include crate::low::generic::naf
     --include crate::mid::rng
-    --opaque crate::mid::hash_to_curve::expand_message_xmd
     --start-from crate::mid::p256::PrivateKey::from_bytes
     --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed
-    --start-from crate::mid::p256::PublicKey::decompress
-    --start-from crate::mid::p384::PublicKey::decompress
-    --start-from crate::mid::p521::PublicKey::decompress
     --start-from crate::high::sec1::hybrid
     --start-from crate::high::ecdsa::VerifyingKey::verify
     --start-from crate::high::ecdsa::VerifyingKey::verify_asn1
@@ -3220,6 +3210,7 @@ nist=(
     --start-from crate::high::ecdsa::SigningKey::from_pkcs8_der
     --start-from crate::high::ecdsa::SigningKey::from_sec1_der
     --start-from crate::high::ecdsa::SigningKey::public_key_uncompressed
+    --start-from crate::high::ecdsa::EncodedPoint::copy_from
     --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}'
     --start-from crate::high::ecdsa::SigningKey::sign
     --opaque crate::high::hmac_drbg::Rfc6979
@@ -3231,6 +3222,34 @@ nist=(
     --start-from '{impl crate::high::curve::PublicKey for crate::mid::p256::VerifyingKey}'
     --start-from '{impl crate::high::curve::Scalar for crate::mid::p256::Scalar}'
     --start-from crate::mid::p256::StaticPrivateKey::from_bytes
+    --opaque 'crate::high::curve::_::generate_random_key'
+    --opaque 'crate::mid::p256::_::generate'
+    --opaque 'crate::mid::p256::_::new_random'
+    --start-from '{impl core::convert::AsRef for crate::high::signature::ecdsa::Signature}'
+    --opaque crate::high::sec1::decode
+    --opaque crate::high::sec1::decode_pkcs8
+    --opaque crate::high::sec1::encode
+    --opaque crate::high::sec1::encode_pkcs8
+    --opaque 'crate::high::curve::_::oid'
+    --start-from crate::mid::p256::PublicKey::decompress
+    --start-from crate::mid::p256::PrivateKey::diffie_hellman
+    --start-from crate::mid::p256::PrivateKey::public_key_uncompressed
+)
+# The assembly targets also translate the other curves and their protocols.
+nist=(
+    "${ecdsa_p256[@]}"
+    --include crate::mid::p384
+    --include crate::mid::p521
+    --include crate::mid::hash_to_curve::Curve
+    --include crate::mid::hash_to_curve::MAX_L
+    --include crate::mid::hash_to_curve::hash_to_curve
+    --include crate::mid::hash_to_curve::map_to_curve
+    --include crate::mid::hash_to_curve::sqrt_ratio
+    --include crate::mid::hash_to_curve::sum
+    --include crate::mid::hash_to_curve::affine_or_small_order
+    --opaque crate::mid::hash_to_curve::expand_message_xmd
+    --start-from crate::mid::p384::PublicKey::decompress
+    --start-from crate::mid::p521::PublicKey::decompress
     --start-from '{impl core::clone::Clone for crate::mid::p384::VerifyingKey}'
     --start-from '{impl crate::high::curve::Curve for crate::high::curve::P384}'
     --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p384::StaticPrivateKey}'
@@ -3243,9 +3262,6 @@ nist=(
     --start-from '{impl crate::high::curve::PublicKey for crate::mid::p521::VerifyingKey}'
     --start-from '{impl crate::high::curve::Scalar for crate::mid::p521::Scalar}'
     --start-from crate::mid::p521::StaticPrivateKey::from_bytes
-    --opaque 'crate::high::curve::_::generate_random_key'
-    --opaque 'crate::mid::p256::_::generate'
-    --opaque 'crate::mid::p256::_::new_random'
     --opaque 'crate::mid::p521::_::random'
     --start-from crate::mid::p256::Point::public_mul_sum
     --start-from crate::mid::p384::Point::public_mul_sum
@@ -3257,14 +3273,7 @@ nist=(
     --start-from crate::mid::p384::hash_to_curve::hash_to_scalar
     --start-from crate::mid::p521::hash_to_curve::hash_to_curve
     --start-from crate::mid::p521::hash_to_curve::hash_to_scalar
-    --start-from crate::high::ecdsa::EncodedPoint::copy_from
-    --start-from '{impl core::convert::AsRef for crate::high::signature::ecdsa::Signature}'
-    --opaque crate::high::sec1::decode
-    --opaque crate::high::sec1::decode_pkcs8
-    --opaque crate::high::sec1::encode
-    --opaque crate::high::sec1::encode_pkcs8
     --opaque 'crate::mid::p384::_::generate'
-    --opaque 'crate::high::curve::_::oid'
     --opaque 'crate::mid::p384::_::new_random'
     --opaque 'crate::mid::p521::_::new_random'
     --start-from crate::mid::p521::PrivateKey::from_draw
@@ -3281,8 +3290,6 @@ nist=(
     --start-from crate::mid::p256::Point::mul_base
     --start-from crate::mid::p256::Point::public_mul_base_add
     --start-from crate::mid::p256::Point::to_compressed
-    --start-from crate::mid::p256::PrivateKey::diffie_hellman
-    --start-from crate::mid::p256::PrivateKey::public_key_uncompressed
     --start-from crate::mid::p256::Scalar::mul_add
     --start-from crate::mid::p256::Scalar::neg
     --start-from crate::mid::p256::Scalar::random
@@ -3641,7 +3648,7 @@ aeneas_lean() {
     # which only the NIST families hold: below that the translation still
     # builds, with the comb and its callers silently noncomputable, and
     # `OprfP384` fails.
-    case $name in x86_64-nist | aarch64-nist) recdepth=32768 ;; esac
+    case $name in *-nist) recdepth=32768 ;; esac
     aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" -backend lean -split-files -abort-on-error -filter-trait-methods \
         -no-progress-bar -max-recdepth "$recdepth" -subdir "$subdir" -namespace "$namespace"
 }
@@ -3876,8 +3883,8 @@ translated() {
 # every target. HMAC starts at `HmacKey` and `Hmac`,
 # below its own function-pointer dispatch, as every target's does, and with
 # `Digest::ct_equal`, which `verify` compares tags with.
-# Operations such as the NIST curves use assembly or Rust that this
-# translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
+# P-256's Agree impl lives in Armv7.Nist. The other NIST operations
+# stay opaque here. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
 extract_armv7() {
     translates Armv7 || return 0
@@ -3919,7 +3926,6 @@ extract_armv7() {
         --opaque crate::aead::Expanded \
         --opaque crate::aead::Ops \
         --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
-        --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
         --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
         --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P521}' \
         --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}' \
@@ -3930,6 +3936,7 @@ extract_armv7() {
         --start-from crate::high::digest::Context \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha256Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha256}' \
+        --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha256}' \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha1Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::LegacySha1}' \
         --start-from '{impl crate::high::digest::Variant for crate::high::digest::Md5Context}' \
@@ -3967,6 +3974,8 @@ extract_armv7() {
         --opaque crate::mid::p256 \
         --opaque crate::mid::p384 \
         --opaque crate::mid::p521 \
+        --include crate::mid::p256::Scalar \
+        --include crate::mid::p256::PrivateKey \
         --include crate::mid::p256::SharedSecret \
         --include crate::mid::p384::SharedSecret \
         --include crate::mid::p521::SharedSecret \
@@ -4245,7 +4254,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Armv7 Portable Portable.Rsa Portable.MlKem Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Armv7 Armv7.Nist Portable Portable.Rsa Portable.MlKem Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4642,6 +4651,40 @@ translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" "${hpke[@]}" --inc
     --include 'crate::mid::sha1::_::BLOCK_SZ' --include 'crate::mid::sha1::_::OUTPUT_SZ' \
     --include 'crate::mid::sha2::_::BLOCK_SZ' --include 'crate::mid::sha2::_::OUTPUT_SZ'
 translating extract_armv7
+# P-256 agreement and ECDSA through the 32-bit field, point and scalar operations.
+# Keep the key type in the shared agreement enum. Follow the order
+# dispatch through the n_256 branch only, down to fiat-crypto's generated
+# routines. Keep their Montgomery and ordinary residue types transparent.
+translating extract_family armv7 Armv7 Nist "${ecdsa_p256[@]}" \
+    --include crate::high::signature \
+    --start-from crate::high::signature::Buffer::new \
+    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
+    --include crate::low::generic::p256_vg \
+    --include crate::low::generic::bignum::bignum_cmp_lt \
+    --include crate::low::generic::bignum::word \
+    --include crate::low::generic::bignum::sub_borrow \
+    --include crate::high::agreement \
+    --opaque crate::high::agreement::Algorithm \
+    --opaque crate::high::agreement::Ops \
+    --opaque 'crate::high::agreement::_::encode_pkcs8' \
+    --opaque 'crate::high::agreement::_::encode_scalar' \
+    --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
+    --include crate::low::generic::limb32::fiat_p256::fiat_p256_montgomery_domain_field_element \
+    --include crate::low::generic::limb32::fiat_p256::fiat_p256_non_montgomery_domain_field_element \
+    --include crate::low::generic::limb32::fiat_p256_scalar::fiat_p256_scalar_montgomery_domain_field_element \
+    --include crate::low::generic::limb32::fiat_p256_scalar::fiat_p256_scalar_non_montgomery_domain_field_element \
+    --include crate::low::generic::limb32::p256 \
+    --include crate::low::generic::limb32::p256_mul \
+    --include crate::low::generic::limb32::p384::bignum_mux \
+    --include crate::low::generic::limb32::p384::mask_nonzero \
+    --include crate::low::generic::limb32::mont::sub_borrow \
+    --include crate::low::portable::bignum_eq \
+    --include crate::low::generic::order \
+    --start-from crate::low::generic::order \
+    --start-from crate::low::generic::limb32::p256
 
 # The portable backend, which builds only under the cfg CI's portable jobs
 # build with, here on x86_64: the hashes, down to the SHA-2 block functions in
@@ -4740,6 +4783,7 @@ family_lean X86_64 Curve25519
 family_lean Aarch64 Curve25519
 family_lean X86_64 Nist
 family_lean Aarch64 Nist
+family_lean Armv7 Nist
 family_lean X86_64 Curves Curve25519 Nist
 family_lean Aarch64 Curves Curve25519 Nist
 family_lean Portable MlKem
@@ -4800,7 +4844,7 @@ sed 's/P-256/P-384/g; s/P256/P384/g; s/p256/p384/g; s/257/385/g; s/ 256 / 384 /
     s/^`admin\/prove` writes P-384.s proof, `Rind.X86_64.P384Sum`, from this file by$/`admin\/prove` writes this file from `Rind.X86_64.P256Sum` by renaming the/
     s/^renaming the curve, and each aarch64 copy by renaming the target\.$/curve, and its aarch64 copy by renaming the target./' \
     proofs/Rind/X86_64/P256Sum.lean >proofs/Rind/X86_64/P384Sum.lean
-for file in Dispatch AesQuicDispatch QuicDispatch P256Dispatch P256Agree P384Dispatch P521Dispatch X25519Bytes X25519 P384 P384Table P384Keygen \
+for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch P256Field P256Agree P256Mont P256Decompress P384Dispatch P521Dispatch X25519Bytes X25519 P384 P384Table P384Keygen \
     P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
@@ -4989,24 +5033,65 @@ for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey SignatureBuffer R
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Portable/g; s/x86_64/portable/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
+# On armv7 the NIST family owns the NAF code, Buffer and the system
+# random source's trait implementation.
+for file in Naf Rng SignatureBuffer; do
+    sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
+        s/^public import Rind\.Armv7\.Funs$/public import Rind.Armv7.Nist.Funs/
+        /^namespace rind\.armv7$/a open rind.armv7.nist
+        ' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
 # armv7's header-protection, agreement, and AEAD models and its ChaCha20,
 # X25519, AEAD, and SHA-512 context proofs are x86_64's with the target
 # renamed. X25519's are over `Rind.Armv7.Curve25519`'s dispatch where
 # x86_64's are over s2n-bignum's: the CPU check that picks the routine is
 # NEON's. SHA-512's context is over `Rind/Armv7/Sha512Entry.lean`'s
 # block-function contract, as the portable backend's is. armv7's compares are
-# its own `CtEqual.lean`, over its generated axioms. armv7 translates no
-# family, so the copies read the target's translation alone.
-for file in QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
+# its own `CtEqual.lean`, over its generated axioms. The agreement model
+# calls P-256 through its Nist translation and the rest through Armv7.
+for file in DerLink DerDecode QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s/Rind\.Armv7\.Symmetric\./Rind.Armv7./g
-        s/Rind\.Armv7\.\(Curve25519\|Nist\|Curves\)\.Funs$/Rind.Armv7.Funs/
+        s/Rind\.Armv7\.\(Curve25519\|Curves\)\.Funs$/Rind.Armv7.Funs/
         /^open rind\.armv7\.symmetric/d
-        /^open /s/ rind\.armv7\.\(curve25519\|nist\|curves\)\>//g
+        /^open /s/ rind\.armv7\.\(curve25519\|curves\)\>//g
         s/rind\.armv7\.symmetric/rind.armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+# The generic backend never enters verified-garbage. Its field arithmetic
+# takes reduced operands and its variable-base multiplication uses the
+# same Rust affine conversion as x86_64's generator multiplication.
+for file in P256Field P256Affine P256Agree P256 EcdsaDispatch P256Ecdsa P256Signature KeyLoad P256Mont P256Decompress EcdsaPublicKey; do
+    sed '/^-- BEGIN vg$/,/^-- END vg$/d
+        /^-- BEGIN assembly$/,/^-- END assembly$/d
+        /^ *-- BEGIN other curves$/,/^ *-- END other curves$/d
+        /^-- BEGIN product bound$/,/^-- END product bound$/d
+        /^-- BEGIN square bound$/,/^-- END square bound$/d
+        s/^  -- armv7: /  /
+        s/ (hvg : RunsP256)//g; s/ hvg / /g
+        s/X86_64/Armv7/g; s/x86_64/armv7/g
+        s/Rind\.Armv7\.Curves\.Funs$/Rind.Armv7.Curve25519/
+        s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.Multiply\npublic import Rind.Armv7.Nist.Invert/
+        s/Rind\.Armv7\.VgP256$/Rind.Armv7.P256Multiply/
+        /^public import Rind\.Armv7\.EcdsaDispatch$/a public import Rind.Armv7.P256Scalar
+        s/Rind\.Armv7\.P384Signature$/Rind.Armv7.P256Signature/
+        /^theorem fe_negate_spec /s/feNat a ≤ p256/feNat a < p256/
+        /^    step with fe_negate_spec /s/exact hYl.le/exact hYl/
+        /^public import Rind\.Armv7\.P256Mont$/a public import Rind.Armv7.Nist.Mux
+        /^open /s/ rind\.armv7\.curves\>//g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
+# Both targets use the 43-row table. ARMv7's low proof requires the
+# scalar bound already available at the shared mid-level interface.
+sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g
+    /^public import Rind.Armv7.P256Table$/a public import Rind.Armv7.Nist.Base
+    s/(_hk : wordsNat/(hk : wordsNat/
+    s/^  step\*$/  step with p256_scalarmulbase_spec _ k _ tabulated hk as ⟨xy1, xy1_post⟩\n  step*/
+    s/xy1_post _ p256OnCurve_G tabulated/xy1_post/' \
+    proofs/Rind/Aarch64/P256Base.lean >proofs/Rind/Armv7/P256Base.lean
+sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g' \
+    proofs/Rind/Aarch64/P256KeyCheck.lean >proofs/Rind/Armv7/P256KeyCheck.lean
 # armv7 translates the SHA-1 and SHA-256 Hash impls and their contexts, and
 # MD5, whose proof is every target's.
 for file in Sha Md5; do
@@ -5291,7 +5376,7 @@ rind_isa
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/hol-axioms admin/test-assembly-axioms.lean admin/test-hol-axioms{,-aarch64}.lean \
-        admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
+        admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
 
