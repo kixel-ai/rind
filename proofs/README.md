@@ -56,7 +56,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the Vale, SAW, and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
-| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The models are tested independently |
+| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-ungrounded.txt) lists the constructor families still trusted. None has an Arm ASL refinement yet |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
 | The CPU | it implements its architecture manual | none |
 
@@ -843,6 +843,26 @@ for this CPU's target:
   A conditional branch is checked for whether it is taken, and a call or
   indirect call with the `ret` that returns from it. A table load is checked
   with random table words at the address it reads.
+
+On AArch64, `admin/prove vg` also compares the
+[ungrounded instruction inventory](verified-garbage/Cosim/aarch64-ungrounded.txt)
+with the constructor families actually in use. The first column names the
+source. The `rind` rows come from the functions and inline blocks in
+`RindIsa/Proven.lean` that the cosimulator traverses. The `vg` rows come
+from the AArch64 roots of `admin/import-vg` and the routines they reach.
+The cosimulation also exercises VG routines outside that set.
+
+`admin/vg-bytes` writes those roots' and callees' distinct instruction
+groups to `.tmp/prove/vg/imported.tsv` before redirecting branches for
+cosimulation. `vg-cosim aarch64 --inventory` checks the compiled words
+against every matching model encoder, including both interpretations of
+a load that can also read a static table. It re-encodes conditional branches
+at their original signed offsets. The bytes check independently compares
+their targets. Layout rows record jumps, calls, returns and relocations
+outside the straight-line model. The inventory groups all operand values
+of each constructor together. When a form appears or disappears, inspect
+the diff against `.tmp/prove/vg/ungrounded.txt` and update the list. This
+checks the scope of future proofs. Hardware comparison remains necessary.
 
 For each x86_64 straight-line instruction, including rind's extensions,
 `Cosim/X86_64.lean` also tries 1,456 fixed start images. Every pair of

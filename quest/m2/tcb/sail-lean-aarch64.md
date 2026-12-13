@@ -42,8 +42,10 @@ only how to produce and recheck the snapshot.
    `adrSym`, static-table loads (`ldrTbl`/`ldrqTbl` report offsets), alignment
    padding, calls, veneers, returns and barriers from ordinary instructions.
    State the linker, ABI, memory and ordering assumptions they still need.
-   Model failure on overlap, alignment, access outside `InRegions`, or
-   saturation in `sqdmulh`/`sqrdmulhS` implies nothing about hardware faults.
+   Require 16-byte SP alignment where VG assumes it. RindIsa checks it
+   on its own SP accesses. Failure on overlap, misalignment, access outside
+   `InRegions`, or saturation in `sqdmulh`/`sqrdmulhS` implies nothing
+   about hardware faults.
 4. Require theorem-backed coverage and negative checks for wrong words,
    state effects and address traces. Replay the complete slice with the
    independent kernels as well as Lean's, accounting for LRAT checker axioms

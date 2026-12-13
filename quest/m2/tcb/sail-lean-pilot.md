@@ -32,7 +32,8 @@ end-to-end slice first (rejected: generating all instructions at once).
   SP, NZCV, PSTATE.DIT, flat little-endian memory and the low 128 bits of
   each Z register. Account for AdvSIMD upper-zeroing and independence
   from upper lanes for `xarS`. State EL0 assumptions including ordinary
-  accessible memory, SCTLR_EL1.A=0, SA0=1, E0E=0, PSTATE.SM=0, enabled
+  accessible memory, aligned SP and PC, SCTLR_EL1.A=0, SA0=1, E0E=0,
+  PSTATE.SM=0, enabled
   FP/AdvSIMD and required features, and legal SVE vector lengths ≥128.
   Use simplification, algebra and extensionality for functions and Nat/Int
   arithmetic, and `bv_decide` for suitable finite goals.
@@ -50,13 +51,9 @@ end-to-end slice first (rejected: generating all instructions at once).
 
 ## Waiting
 
-- Maintainer: The available opencompl snapshot has empty instruction files at HEAD. Its [earlier ADD translation](https://github.com/opencompl/sail-arm-lean/blob/24d057376795b3d92f00962e2ad4025ff3385ff4/Armv9/Instrs64.lean#L494-L550) discards the computed sum and immediate in local bindings. How should the pilot regenerate a trustworthy slice while keeping proof runners free of Sail?
+- Maintainer: The [opencompl snapshot](https://github.com/opencompl/sail-arm-lean/tree/5654b38c3221311758140f8044708142c95bf9ee/Armv9) has empty instruction files. Its [earlier ADD translation](https://github.com/opencompl/sail-arm-lean/blob/24d057376795b3d92f00962e2ad4025ff3385ff4/Armv9/Instrs64.lean#L494-L550) discards the computed sum and immediate in local bindings. How should the pilot regenerate a trustworthy slice while keeping proof runners free of Sail?
   - Pin a separately generated snapshot and slice it in Python (Recommended) - produce the artifact reproducibly from pinned sources, audit its runtime licenses and check its digest and slice in the existing regeneration shell.
   - Build Sail in the regeneration shell - pin OCaml and Sail in `devShells.regenerate` only and measure generation against the workflow's 30-minute limit.
-
-## Required
-
-- [AArch64 instruction inventory](/quest/m2/tcb/sail-lean-inventory.md) - checks the inputs and records the ungrounded forms
 
 ## Related
 

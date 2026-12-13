@@ -1449,6 +1449,10 @@ vg() {
     rind_index "$arch" >/dev/null
     admin/vg-bytes "$upstream" "$arch" "$dir" "${progs[@]}" --smoke --rind "$out/asm/$arch-units"/*.rcgu.o
     release scratch
+    if [[ $arch == aarch64 ]]; then
+        "$cosim" aarch64 --inventory "$dir/imported.tsv" >"$dir/ungrounded.txt"
+        diff -u proofs/verified-garbage/Cosim/aarch64-ungrounded.txt "$dir/ungrounded.txt"
+    fi
     rustc --edition 2024 -O -o "$dir/runner" admin/vg-cosim-runner.rs
     # A case that faults must name its instruction and fail the run, on the
     # CPU and under the emulator.
