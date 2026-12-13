@@ -34,14 +34,14 @@ Out of scope:
 - The workspace's unpublished crates: rind-bench, rind-cpuid, rind-timing,
   and the fuzz targets.
 - What a wasm engine's compiler does to rind's constant-time code, which
-  [PLATFORMS.md](PLATFORMS.md) says is unchecked. A secret-dependent branch or
+  [docs/platforms.md](docs/platforms.md) says is unchecked. A secret-dependent branch or
   index in rind's own source is in scope.
 - A flaw in a crate an adapter plugs into, such as rustls: report it to that
   project.
 
 ## Reviewing rind
 
-[AUDIT.md](AUDIT.md) is where a security review of rind starts: its threat
+[docs/audit/overview.md](docs/audit/overview.md) is where a security review of rind starts: its threat
 model, where its code came from, what each check establishes, and where the
 checks are thinnest.
 
@@ -101,7 +101,7 @@ backports fixes to `rind-digest` 0.10, `rind-aead` 0.5, and `rind-signature` 2
 (the RustCrypto trait majors `main` has left). Otherwise a fix is not
 backported: a user on an earlier minor, such as 0.3 once 0.4 is out, takes the
 fix by moving to the latest minor, which its changelog and
-[MIGRATING.md](MIGRATING.md) describe.
+[docs/migrating/guide.md](docs/migrating/guide.md) describe.
 
 From 1.0, the last minor of the previous major also gets security fixes for 6
 months after the new major's first release, on a `release/<major>.<minor>`

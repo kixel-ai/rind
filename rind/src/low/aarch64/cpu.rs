@@ -3,10 +3,16 @@
 
 use core::sync::atomic::{AtomicU8, Ordering};
 
+/// Sets DIT if the core has it and it is clear, returning whether it did.
+/// Always inlined, as every secret entry runs it: out of line, its call and
+/// [`leave_cpu_state`]'s cost a 3 ns QUIC header mask 0.7 ns on Apple M5.
+#[inline(always)]
 pub(crate) fn enter_cpu_state() -> u32 {
     dit::maybe_enable()
 }
 
+/// Clears DIT if [`enter_cpu_state`] set it. Always inlined, as it is.
+#[inline(always)]
 pub(crate) fn leave_cpu_state(old: u32) {
     dit::maybe_disable(old);
 }
@@ -290,13 +296,14 @@ fn detect() -> u8 {
 }
 
 // Set on every core whose OS reports it, which a hypervisor, Windows, or a
-// BSD may not (PLATFORMS.md): Arm says some cores with DIT, such as
+// BSD may not (docs/platforms.md): Arm says some cores with DIT, such as
 // Neoverse V1, may run the instructions it covers in data-dependent time
 // without it, and strongly recommends that software set it (KA005181,
 // https://developer.arm.com/documentation/ka005181/1-0/). On
 // Apple's cores from the M3 it also turns off the data memory-dependent
 // prefetcher that GoFetch reads secrets through.
 mod dit {
+    #[inline(always)]
     pub(super) fn maybe_enable() -> u32 {
         if super::features() & super::DIT != 0 {
             // SAFETY: in this branch, we verified `dit` cpu feature is supported
@@ -315,6 +322,7 @@ mod dit {
         }
     }
 
+    #[inline(always)]
     pub(super) fn maybe_disable(we_enabled: u32) {
         if we_enabled > 0 {
             // SAFETY: `we_enabled > 0` implies `dit` cpu feature was supported earlier

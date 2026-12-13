@@ -33,12 +33,12 @@ fix $BASE="":
 
 # Build, lint, and test armv7 on each CPU tier, under qemu or natively on an aarch64 host that runs AArch32 code (Linux only).
 armv7:
-    nix develop .#armv7 --command sh/armv7.sh
+    sh/subshell.sh armv7 -- sh/armv7.sh
 
 # Build, lint, and test SHELL's target, such as s390x or powerpc, under qemu
 # unless the host runs it natively (Linux only).
 qemu SHELL:
-    nix develop .#{{SHELL}} --command sh/qemu.sh
+    sh/subshell.sh "{{SHELL}}" -- sh/qemu.sh
 
 # Lint and test the portable backend, forced on this x86_64 Linux host.
 portable:
@@ -51,11 +51,11 @@ powerset:
 # Test the portable backend on wasm32-wasip2 under wasmtime, and the adapters on
 # wasm32-unknown-unknown in Node (Linux or macOS).
 wasm:
-    nix develop .#wasm --command sh/wasm.sh
+    sh/subshell.sh wasm -- sh/wasm.sh
 
 # Test the portable backend under Miri for TARGET, such as s390x-unknown-linux-gnu or i686-unknown-linux-gnu (Linux only).
 miri TARGET="x86_64-unknown-linux-gnu":
-    nix develop .#miri --command sh/miri.sh {{TARGET}}
+    sh/subshell.sh miri -- sh/miri.sh {{TARGET}}
 
 # Run openmls's own test suite on rind-openmls, passing ARGS to cargo nextest run.
 openmls *ARGS:

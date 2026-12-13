@@ -1,6 +1,9 @@
 module
 public import Aeneas
 public import Rind.Core
+-- Load DER's discriminant instances first so Lean numbers the generated
+-- instances for identically named armv7 types instead of colliding at import.
+public import Rind.Der.Types
 public import Rind.Armv7.DigestAlgorithm
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -34,11 +37,7 @@ opaque low.arm.ghashv8_armx.GhashTable : Type
 /-- NEON's GHASH table. -/
 opaque low.arm.ghash_armv4.NeonTable : Type
 
-/-! The NIST curves' keys, whose fiat-crypto arithmetic no armv7 proof covers. -/
-
-opaque mid.p256.PrivateKey : Type
-
-opaque mid.p256.PublicKey : Type
+/-! The P-384 and P-521 keys, left opaque in the shared agreement enum. -/
 
 opaque mid.p384.PrivateKey : Type
 
@@ -58,13 +57,18 @@ the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
 
 /-- `&'static high::agreement::Algorithm`, as `Rind.Armv7.Dispatch` models it:
-which of the four statics, since `high::agreement` builds no other. -/
+which of the five statics, since `high::agreement` builds no other. -/
 inductive high.agreement.Algorithm where
   | X25519
+  | X448
   | ECDH_P256
   | ECDH_P384
   | ECDH_P521
 deriving DecidableEq
+
+/-- The X448 ladder lies outside the translated agreement proofs. -/
+opaque mid.x448.PrivateKey : Type
+opaque high.agreement.X448Curve : Type
 
 /-- A curve's key agreement functions, as `Rind.Armv7.Dispatch` models them:
 nothing, since `Keyed::private_key` builds each `Ops<K::Key>` from the curve

@@ -22,4 +22,4 @@ Planned 2026-12-12 (maintainer, `/quest-plan`): ✅ scope `admin/coverage armv7`
 ## Related
 
 - [Scope x86 coverage reruns to the code each CPU mask exercises](/quest/m0/nightly-green/x86-coverage-scope.md) - sibling x86_64 coverage scoping quest
-- [The nightly coverage gate passes, and stops failing on drift alone](/quest/m0/coverage-gate-baseline.md) - separate baseline-drift issue in the `gate` job
+- [kixel-ai/rind#1779](https://github.com/kixel-ai/rind/pull/1779) - addresses baseline drift in the `gate` job
