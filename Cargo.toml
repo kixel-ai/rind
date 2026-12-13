@@ -22,6 +22,7 @@ members = [
   "rind-python",
   "fuzz",
   "admin/spec-tests",
+  "admin/spec-fuzz",
   "admin/wasm-fixture"
 ]
 # Vendored upstream forks, which members take as path dependencies.

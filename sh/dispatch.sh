@@ -122,10 +122,6 @@ module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|docs/audit/
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
-# admin/spec-fuzz, a workspace of its own that only the weekly spec-fuzz.yml
-# fuzzes against Lean: its unit tests need neither Lean nor nightly, so a
-# change to the spec-tests API it imports fails here rather than in that run.
-module spec-fuzz '^(admin/spec-(tests|fuzz)/|(rind/)?Cargo\.toml$)' tools='cargo' check
 module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' tools='python3' check
 module audit '^(docs/audit/overview\.md$|admin/(audit|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
@@ -549,9 +545,6 @@ step() {
                 RUSTFLAGS="$rustflags --deny warnings" \
                     run cargo build -p rind --lib --locked --target "$target"
             done
-            ;;
-        check:spec-fuzz)
-            run cargo test --locked --manifest-path admin/spec-fuzz/Cargo.toml --lib
             ;;
         task:wasm-fixture | check:wasm)
             # Each published adapter, as sh/adapter-versions.sh finds them.

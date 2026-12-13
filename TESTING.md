@@ -495,10 +495,10 @@ and a non-zero exit, and every fuzzed operation once), then fuzzes for
 twenty minutes with one worker per core, starting from the corpus the last
 run saved. Each fuzz worker keeps one server open in binary mode. It reuses
 the vector driver's comparisons with rind and its reference implementations
-for operations rind exposes only through higher-level APIs. The target has
-its own Cargo workspace, outside the usual fuzz target list and replay
-matrix; `just ci` runs its unit tests, which need no Lean, on a change
-to it or to `admin/spec-tests`.
+for operations rind exposes only through higher-level APIs. The target is
+a root workspace member outside `fuzz/`, so it shares the vetted
+`Cargo.lock` but stays off the usual fuzz target list and replay matrix;
+`just ci` runs its unit tests, which need no Lean, with the other crates'.
 
 Every input the fuzzer checks comes from its bytes, so a saved crash
 reproduces: where rind draws from the system source, the fuzzer takes a

@@ -7,14 +7,9 @@ publish = false
 [package.metadata]
 cargo-fuzz = true
 
-[workspace]
-
 [dependencies]
 libfuzzer-sys = "0.4"
 spec-tests = { path = "../spec-tests" }
-
-[profile.release.package.spec-tests]
-overflow-checks = true
 
 [[bin]]
 name = "lean_oracle"

@@ -22,6 +22,7 @@ jobs:
       actions: read
     env:
       CORPUS: admin/spec-fuzz/corpus/lean_oracle
+      ARTIFACTS: admin/spec-fuzz/artifacts/lean_oracle
       SPEC_FUZZ_SERVER: ${{ github.workspace }}/proofs/.lake/build/bin/spec-server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,7 +42,7 @@ jobs:
       # 100,000 requests to one server with its memory bounded, the binary
       # framing's error paths, and every fuzzed operation once.
       - name: Test the oracle
-        run: cargo test --release --locked --manifest-path admin/spec-fuzz/Cargo.toml --lib -- --include-ignored
+        run: cargo test --release --locked -p spec-fuzz --lib -- --include-ignored
 
       - name: Install cargo fuzz
         run: cargo install cargo-fuzz --locked
@@ -51,13 +52,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      # One input per selector byte, which reaches every operation whatever
-      # their count (spec_tests::FUZZ_OPERATIONS).
+      # One input per operation (spec_tests::FUZZ_OPERATIONS), since the
+      # first byte picks one modulo their count: a seed per byte would run
+      # each operation several times, SLH-DSA's minutes-long signing too.
       - name: Seed the corpus
         run: |
           python3 - <<'PY'
-          import os
-          for i in range(256):
+          import os, re
+          with open("admin/spec-tests/src/cases.rs", encoding="utf-8") as f:
+              count = re.search(r"pub const FUZZ_OPERATIONS: u8 = (\d+);", f.read())
+          if not count:
+              raise SystemExit("admin/spec-tests/src/cases.rs no longer sets FUZZ_OPERATIONS")
+          for i in range(int(count[1])):
               with open(os.path.join(os.environ["CORPUS"], f"seed-{i}"), "wb") as f:
                   f.write(bytes([i]))
           PY
@@ -70,11 +76,19 @@ jobs:
             -fork="$(nproc)" -ignore_crashes=0 -ignore_timeouts=0 -ignore_ooms=0 \
             -rss_limit_mb=4096 -max_len=4096 -max_total_time=1200 -timeout=600
 
-      # Drops inputs that add no coverage, so the corpus stays small.
+      # Drops inputs that add no coverage, so the corpus stays small. The
+      # merge leaves out an input that crashes, such as a saved one that now
+      # disagrees, and still exits 0, having written it to the artifacts; the
+      # job fails on any there before it replaces the corpus.
       - name: Minimize the corpus
         run: |
           mkdir .tmp-minimized
           cargo fuzz run --fuzz-dir admin/spec-fuzz lean_oracle .tmp-minimized "$CORPUS" -- -merge=1
+          if [ -n "$(ls -A "$ARTIFACTS" 2>/dev/null)" ]; then
+            ls -l "$ARTIFACTS"
+            echo "error: an input crashed, timed out, or ran out of memory; see the reproducer artifact" >&2
+            exit 1
+          fi
           rm -r "$CORPUS"
           mv .tmp-minimized "$CORPUS"
 
@@ -91,4 +105,4 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lean-oracle-reproducer
-          path: admin/spec-fuzz/artifacts/lean_oracle/
+          path: ${{ env.ARTIFACTS }}/
