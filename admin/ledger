@@ -10,7 +10,7 @@
 # the hand models of Rust Aeneas cannot translate from the quotes `admin/prove` checks.
 #
 # It holds no counts: they change with most proofs, so a checked count would
-# go stale whenever another pull request lands first, as AUDIT-SCOPE.md's
+# go stale whenever another pull request lands first, as docs/audit/scope.md's
 # would. A file that gains or loses its first axiom or hand model changes it,
 # which the pull request doing so controls.
 #
@@ -20,21 +20,22 @@
 #   trusts, and a group that lists a file with none;
 # - a quoted axiom `admin/proof-quotes list` names that its file lacks or
 #   declares more than once, or a failing `admin/prove quotes`;
-# - AUDIT.md without a link to the ledger.
+# - docs/audit/overview.md without a link to the ledger.
 #
 # This is a scan of the text, with comments and strings removed. The axioms a
 # theorem rests on, through every definition it uses, are
 # `Rind/<Arch>/Axioms.lean`'s, which Lean checks when `admin/prove` builds.
 
-import collections, pathlib, re, shutil, subprocess, sys
+import collections, os, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "proofs" / "README.md"
-AUDIT = ROOT / "AUDIT.md"
+AUDIT = ROOT / "docs/audit/overview.md"
 BEGIN = "<!-- admin/ledger: begin -->"
 END = "<!-- admin/ledger: end -->"
 HEADING = "## TCB & Axiom Ledger"
-LINK = "proofs/README.md#tcb--axiom-ledger"
+# As the audit page links the ledger, relative to where it sits.
+LINK = f"{pathlib.Path(os.path.relpath(PAGE, AUDIT.parent)).as_posix()}#tcb--axiom-ledger"
 
 # Each source an axiom restates: what it is, and how far it is checked, over
 # the files that hold its axioms (a regex on the path under `proofs/Rind/`).
@@ -332,11 +333,11 @@ def main():
         case ["check"]:
             text = PAGE.read_text()
             if HEADING + "\n" not in text:
-                sys.exit(f"error: proofs/README.md lacks the heading {HEADING!r}, which AUDIT.md links")
+                sys.exit(f"error: proofs/README.md lacks the heading {HEADING!r}, which docs/audit/overview.md links")
             if replace(text, render()) != text:
                 sys.exit("error: proofs/README.md's TCB & Axiom Ledger is stale; run `admin/ledger fix`")
             if f"]({LINK})" not in AUDIT.read_text():
-                sys.exit(f"error: AUDIT.md does not link {LINK}")
+                sys.exit(f"error: docs/audit/overview.md does not link {LINK}")
             # Through bash, which Windows' Python cannot find from the shebang, and
             # by its PATH, which Windows otherwise searches after System32.
             subprocess.run([shutil.which("bash"), ROOT / "admin/prove", "quotes"], check=True)
