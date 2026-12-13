@@ -37,7 +37,6 @@ proof aarch64 bn_mul_mont.o rind::low::aarch64::mont::bn_mul_mont
 proof aarch64 mldsa_pointwise_acc_l7.bin rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7
 proof aarch64 mldsa_pointwise_acc_l5.bin rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5
 proof aarch64 mldsa_pointwise_acc_l4.bin rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4
-proof aarch64 bignum_eq.bin rind::low::aarch64::bignum_eq::bignum_eq
 
 proof x86_64 sha256_block_data_order_avx2.o rind::low::x86_64::sha256::sha256_block_data_order_avx2
 proof x86_64 p384_montjmixadd_alt.bin rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt

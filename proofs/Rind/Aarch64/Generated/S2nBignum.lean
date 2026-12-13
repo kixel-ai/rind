@@ -12,8 +12,8 @@ namespace rind.aarch64
 
 open Classical in
 /-- `BIGNUM_EQ_CORRECT`,
-proofs/hol-light/aarch64/bignum_eq.ml#L53.
-Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_eq.ml#L49.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_eq_spec_generated (x y : Slice U64) :
     low.aarch64.bignum_eq.bignum_eq x y ⦃ r =>
       r = decide (0 < (if ((rind.spec.wordsNat x.val) = (rind.spec.wordsNat y.val)) then 1 else 0)) ⦄
