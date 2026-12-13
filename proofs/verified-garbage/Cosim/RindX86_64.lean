@@ -134,6 +134,16 @@ def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) 
         let some (img, taken) ← branchOf c | return .error s!"{reprStr c}: the model's condition is undefined"
         cases := cases.push (caseBytes img img taken 15)
       return .ok [({ text := reprStr c, kind := .branch, code := jccOf c, cases }, [])]
+  -- Layout emits the unconditional back edge, so it is absent from the conditions.
+  -- Jump over an exit stub first, then take the same short backward displacement
+  -- as the compare loop. The stub joins the runner's usual taken path.
+  out := out.push do
+    let stub := Rind.X86_64.jmp (insnAddr + 2) targetAddr
+    let bs := Rind.X86_64.jmp insnAddr (insnAddr + 32) ++ stub ++
+      List.replicate (30 - stub.length) 0xCC ++ Rind.X86_64.jmp (insnAddr + 32) (insnAddr + 2)
+    let img ← randomImg
+    return .ok [({ text := "jmp rel8 (backward)", kind := .branch,
+      code := ⟨(bs.map (·.toUInt8)).toArray⟩, cases := #[caseBytes img img true 15] }, [])]
   return out.toList
 
 end Cosim.RindX86_64

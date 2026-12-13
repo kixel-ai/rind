@@ -1216,7 +1216,9 @@ def Instr.relocs (o : Nat) (bs : List Nat) : Instr → List Reloc
 /-- The machine code of a program from byte offset `o` on, and its
 relocations, as rind's build emits aws-lc's and BoringSSL's text and rind's
 own copies of aws-lc's: each instruction's bytes; a do-while loop as its
-body then the `Jcc` that branches back to its entry; `if c then t else e` as
+body then the `Jcc` that branches back to its entry; a loop that tests
+the same register against zero at entry and at its tail as a shared
+`cmp`/`je` header with a back `jmp`; `if c then t else e` as
 a `Jcc` to `t`'s entry, `e`, a `jmp` past `t`, then `t`;
 `if c then (nothing) else e` as a `Jcc` past `e`, then `e`; and a call of
 the function `name` as `call rel32` (`E8 cd`), whose displacement the
@@ -1232,6 +1234,22 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
   | .block is, o =>
     is.foldlM (init := ([], [])) fun (bs, rs) i =>
       (i.encode (o + bs.length)).map fun b => (bs ++ b, rs ++ i.relocs (o + bs.length) b)
+  | .seq (.block [.vg (.alu .cmp r (.imm v))])
+      (b@(.ite (.vg .e) (.block [])
+        (.loop (.seq body (.block [.vg (.alu .cmp r' (.imm v'))])) (.vg .ne)))), o => do
+    let test ← Instr.encode o (.vg (.alu .cmp r (.imm v)))
+    let p := o + test.length
+    if r == r' && v == 0 && v' == 0 then
+      [2, 6].firstM fun jc => do
+        let (bb, rb) ← layout body (p + jc)
+        let q := p + jc + bb.length
+        let back := jmp q o
+        let exit ← jcc (.vg .e) p (q + back.length)
+        guard (exit.length == jc)
+        return (test ++ exit ++ bb ++ back, rb)
+    else
+      let (bb, rb) ← layout b p
+      return (test ++ bb, rb)
   | .seq a b, o => do
     let (ba, ra) ← layout a o
     let (bb, rb) ← layout b (o + ba.length)

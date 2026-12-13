@@ -10,6 +10,7 @@ public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
+public import RindIsa.X86_64.Compare
 public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MlDsa
 public import RindIsa.X86_64.Mul4x
@@ -149,7 +150,9 @@ def rewrites : List Rewrite :=
 
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
-  [("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
+  [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
+   ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
    ("rind::low::x86_64::mldsa_reduce::mldsa_reduce", MlDsa.reduce),
    ("rind::low::x86_64::mldsa_pointwise::mldsa_pointwise", MlDsa.pointwise),
