@@ -1888,9 +1888,10 @@ relates the spec of `dalek_mul_base_clamped_spec` and
 `ladder_neon_spec` uses the HOL Light definition equivalence.
 
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
-routines, in `Rind/X86_64/P256Agreement.lean`, which
-`admin/prove` also writes for aarch64. Key generation multiplies the
-generator as each target's `Rind/<Arch>/P256Base.lean` states it: aarch64 by
+routines, in `Rind/X86_64/P256Agreement.lean` and
+`Rind/X86_64/P256AgreementKeyLoad.lean`, which `admin/prove` also writes for
+aarch64. Key generation multiplies the generator as each target's
+`Rind/<Arch>/P256Base.lean` states it: aarch64 by
 s2n-bignum's `p256_scalarmulbase`, and x86_64 by rind's Booth driver, which
 selects each table row's point by rind's Rust select and adds it by aws-lc's
 mixed addition, `ecp_nistz256_point_add_affine` or its BMI2 and ADX form,
@@ -2147,7 +2148,8 @@ which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
   refused if a draw fails first or none is;
 - `p384_from_scalar`: a scalar that is not 48 bytes is refused, so is one
   outside [1, n), and otherwise the key's scalar is the scalar;
-- `p384_from_pkcs8`, `p384_from_sec1`: P-256's, at P-384;
+- `p384_from_pkcs8`, `p384_from_sec1`: P-256's, at P-384, in
+  `Rind/X86_64/P384AgreementKeyLoad.lean`, also written for aarch64;
 - `p384_public_key`: a key's public key is the X9.62 uncompressed encoding of
   its scalar times G.
 

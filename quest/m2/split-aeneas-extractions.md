@@ -18,28 +18,32 @@ Landed:
   - Per-module build times on a 24-core host: `X86_64.Funs` went from 431 s to about 10 s, and `Aarch64.Funs` from 189 s to about 8 s.
   - A one-line comment in `rind/src/mid/p256.rs` now re-elaborates only the NIST and Curves translations on x86_64 and aarch64. armv7, still one translation, rebuilds whole ([split-armv7-translation](/quest/m0/proof-speed/split-armv7-translation.md)).
 - SHA-3's sponge, the hashes, HMAC, and the error types stay in the target's translation: ML-KEM, ML-DSA, SLH-DSA, and X-Wing all reach the sponge, and an item two families share must stay in the target's.
+- **Curve25519 and NIST agreement proofs.** Done in [kixel-ai/rind#1892](https://github.com/kixel-ai/rind/pull/1892). The `*Agreement` modules sit above `Curves.Funs` on x86_64 and aarch64. Armv7 copies `X25519Agreement` with its own NEON dispatch and still uses one translation. The shared byte and slice lemmas live below both curve families, and ECDSA uses SEC 1 decompression without importing OPRF.
 
-Implementation and measurements:
-1. **Curve25519 and NIST agreement proofs.** Done in [kixel-ai/rind#1892](https://github.com/kixel-ai/rind/pull/1892). The `*Agreement` modules sit above `Curves.Funs` on x86_64 and aarch64. Armv7 copies `X25519Agreement` with its own NEON dispatch and still uses one translation. The shared byte and slice lemmas live below both curve families, and ECDSA uses SEC 1 decompression without importing OPRF.
+Remaining:
 2. **Split AES and ChaCha20 below the Symmetric family.** Use three layers as with Curves. Keep `Symmetric` above `Aes` and `ChaCha20` with `family_lean <Arch> Symmetric Aes ChaCha20`. Keep `crate::aead`, `crate::cipher`, QUIC header protection, and AEAD dispatch in `Symmetric`. Put AES, CBC, CTR, KW, GCM, and GHASH in `Aes`, and ChaCha20, Poly1305, ChaCha20-Poly1305, and XChaCha20 in `ChaCha20`.
    - Move the helpers behind `ChaCha20Avx2 → AesGcmBy8` and `ChaCha20Poly1305Api → AesKey` below both families. Keep `QuicDispatch` above both since it models both masks.
    - Split `Symmetric/{Types,Funs}External.lean`, `Generated/S2nSymmetric.lean`, and the corresponding entries in `admin/hol-axioms-x86_64.toml` by family.
    - Extend the portable, MCU, and armv7 copy rewrites for the new namespaces that their translations lack. Update `admin/lean-translations` and its test, including Kdf's Symmetric imports.
    - Coordinate with [split-armv7-translation](/quest/m0/proof-speed/split-armv7-translation.md). If that lands first, use the family imports armv7 has gained. Otherwise extend the armv7 rewrites here and have the armv7 split remove them as it adds the families.
-3. **Measure impact.** For one line changed in each family's Rust, report `admin/prove lean`'s wall time, CPU seconds, and how many Lean modules re-elaborate. Repeat the NIST and Curve25519 edits after item 1 and the AES and ChaCha20 edits after item 2.
+3. **Measure impact.** For one line changed in each family's Rust, report `admin/prove lean`'s wall time, CPU seconds, and how many Lean modules re-elaborate. Repeat the NIST and Curve25519 edits with comparable cache state, and repeat the AES and ChaCha20 edits after item 2.
 
    The runs used a warmed Lake build, `nice -n 19`, and `CARGO_BUILD_JOBS=6` in the Nix proof shell. CPU time is user plus system time. The module count is the number of distinct `Rind` modules in Lake's `Built` or `Building` lines. The temporary edits changed the translated Lean and each stopped at an affected proof, so the counts cover the observed elaborations, including failed attempts.
 
-   | Phase | Rust edit | Wall | CPU seconds | Modules |
-   | --- | --- | ---: | ---: | ---: |
-   | Before | P-256 output tag XORed with a masked zero | 7:48.02 | 3843.10 | 71 |
-   | Before | X25519 public-key byte 0 XORed with 1 | 5:02.33 | 2494.89 | 113 |
-   | Before | AES QUIC mask byte 0 XORed with 0 | 6:04.94 | 2677.53 | 129 |
-   | Before | ChaCha20 QUIC mask byte 0 XORed with 0 | 9:22.67 | 3965.65 | 227 |
-   | After item 1 | P-256 output tag XORed with a masked zero | 1:53.60 | 386.69 | 18 |
-   | After item 1 | X25519 public-key byte 0 XORed with 1 | 3:03.81 | 700.16 | 62 |
+   | Baseline Rust edit | Wall | CPU seconds | Modules |
+   | --- | ---: | ---: | ---: |
+   | P-256 output tag XORed with a masked zero | 7:48.02 | 3843.10 | 71 |
+   | X25519 public-key byte 0 XORed with 1 | 5:02.33 | 2494.89 | 113 |
+   | AES QUIC mask byte 0 XORed with 0 | 6:04.94 | 2677.53 | 129 |
+   | ChaCha20 QUIC mask byte 0 XORed with 0 | 9:22.67 | 3965.65 | 227 |
 
-   Before the split, the P-256 edit rebuilt `X25519`, `Ed25519`, and `XWing` on both 64-bit targets. The X25519 edit rebuilt `P256Agree` and `P384` on both. Those cross-family rebuilds disappeared after the split. Armv7 still has one translation, so its X25519 edit also rebuilt proofs such as `HaclPoly1305Block`. The after runs could reuse translation and Lake artifacts from the earlier trials.
+   The after trials reused Lake artifacts for the edited family from the baseline trials. They skipped work such as `Nist.Funs` and the NIST tables in the P-256 trial and `Curve25519.Funs` in the X25519 trial. The after wall times, CPU times, and module counts cannot be compared with the baseline.
+
+   The import graph shows which previously observed rebuilds the split avoids:
+
+   - A P-256 edit no longer invalidates `X25519`, `Ed25519`, `Ed25519Msm`, `Ed25519Sum`, `Ed25519Verify`, `Edwards25519Point`, `Field25519`, `Ristretto255`, `RistrettoMul`, `RistrettoRadix`, `XWing`, or `XWingApi` on x86_64 or aarch64. It also leaves x86_64's `Ed25519Avx2Loop`, `Ed25519Avx2Msm`, `Ed25519Avx2Table`, `Ed25519Avx2Words`, `Ed25519AvxIfma`, `Ed25519Ifma`, and `Ed25519MsmDispatch` and aarch64's `XWingDispatch` outside the rebuild.
+   - An X25519 edit no longer invalidates `NistBytes`, `NistHash`, `NistScalars`, `P256`, `P256Agree`, `P256Base`, `P256Ecdsa`, `P256KeyCheck`, `P256Sum`, `P384`, `P384Ecdsa`, `P384KeyCheck`, `P384Keygen`, or `P384Sum` on either 64-bit target.
+   - Both edits still invalidate `Curves.Funs` and its consumers by design. These include `X25519Agreement`, `P256Agreement`, `P384Agreement`, `P521Agreement` and the three NIST `*AgreementKeyLoad` modules, plus `OprfGroup`, `FrostGroup`, and `RistrettoHash`. Armv7 still uses one translation, so its X25519 edit can also rebuild proofs such as `HaclPoly1305Block`.
 
 What the next family will meet, as the earlier ones did:
 - Move items only one family reaches into that family. Start shared dependencies that call neither sibling in the target's translation (`admin/prove`'s `assembly` array). Put callers of both siblings in a family above them.
