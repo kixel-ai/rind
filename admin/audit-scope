@@ -56,6 +56,8 @@ OUT = (
 LEAN_MODEL = re.compile(
     # Hand models and instruction models, in any directory.
     r"(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Avx512Vectors|Lanes512)\.lean$"
+    # Pilot trust boundary, including the step, relation and coverage predicate.
+    r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|EL0|Forward|Relation|Scope)\.lean$"
     # The NEON models by exact name, so a proof such as `ChaCha20Neon.lean` stays out.
     r"|/(Neon|NeonVectors)\.lean$"
     # The `ReuseCache` hand model, by exact name.
@@ -185,7 +187,7 @@ def classify(f):
 def generated(f):
     if f.endswith(".s"):
         return not f.startswith(HAND_ASM)
-    if not f.endswith(".rs"):
+    if not (f.endswith(".rs") or f.startswith("proofs/verified-garbage/ArmPilot/Generated/")):
         return False
     head = (ROOT / f).read_text(errors="replace").split("\n", 8)[:8]
     return any(GEN.search(line) for line in head)

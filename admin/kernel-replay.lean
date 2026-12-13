@@ -23,7 +23,7 @@ which `admin/prove` sizes by memory (`lean --run` ignores
 `LEAN_NUM_THREADS`); a chunk adds the declarations it imports from other
 chunks without checking them, since their own chunks check them.
 
-Given `--roots=<dir>` first, it also writes `<dir>/<n>.json` for the `n`th
+Given `--roots=<dir>` after any `--total`, it also writes `<dir>/<n>.json` for the `n`th
 group, for `admin/external-kernels`: the group's leaves, which import every
 module it replays, the declarations of those modules an external kernel must
 check, and the fewest of them as roots whose export holds the rest.
@@ -174,6 +174,10 @@ def dropOLeanCache : IO Unit := do
 
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
+  -- The standalone Arm slice admits no partial definitions, including
+  -- private helpers in the local models its proof statements depend on.
+  let total := args.head? == some "--total"
+  let args := if total then args.drop 1 else args
   -- The Lake workspace, `proofs/`, whose own builds are this repository's.
   let root := (← IO.FS.realPath (← IO.currentDir)).toString
   let (rootsDir, args) := match args with
@@ -189,10 +193,17 @@ unsafe def main (args : List String) : IO UInt32 := do
     else
       names := names.push arg.toName
   if names.isEmpty || names.any (·.isAnonymous) then
-    throw <| IO.userError "usage: kernel-replay [--roots=<dir>] (<module> | @<file of modules>)..."
+    throw <| IO.userError "usage: kernel-replay [--total] [--roots=<dir>] (<module> | @<file of modules>)..."
   let mut mods : Std.HashMap Name Replayed := {}
   for m in names do
-    mods := mods.insert m (← readModule m)
+    let data ← readModule m
+    if total then
+      -- A partial def has an opaque logical body. The compiler's
+      -- _unsafe_rec helper is marked partial even for total recursion.
+      for (name, ci) in data.constants do
+        if let .opaqueInfo _ := ci then
+          throw <| IO.userError s!"kernel-replay: opaque or partial definition {name} in {m}"
+    mods := mods.insert m data
   if mods.size != names.size then
     throw <| IO.userError "kernel-replay: a module is named twice"
   -- The modules nothing else imports, each of whose closures elaboration
