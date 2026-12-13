@@ -95,7 +95,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| rind's Lean proofs of AArch64 constant-time comparisons, both SHA-256 routines and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
+| rind's Lean proofs of AArch64 constant-time comparisons, ML-DSA pointwise accumulation, both SHA-256 routines and the x86_64 RSA scalar and 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
 
@@ -268,19 +268,6 @@ those inputs, in any worktree, restores in under a second.
   wrapper `low::aarch64::mont::mul_mont` and proves rind's `mont_mul` and
   `mont_sqr` return their products for inputs in `MontArgs`.
   The function has no relocations.
-- `x86_64/bn_mul_mont_nohw.ml`: `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT`, rind's
-  proof that the naked function `low::x86_64::mont::bn_mul_mont_nohw`,
-  aws-lc's word-serial Montgomery multiplication, writes the Montgomery
-  product `x * y / 2^(64k) mod m` of its `k`-word operands, from two words up,
-  as s2n-bignum's `bignum_montmul` states it, given `-m^-1 mod 2^64` and
-  `x * y <= 2^(64k) * m`. The theorem covers the whole function: its stack
-  frame of up to `8k + 1088` bytes below the stack pointer, aligned and probed
-  a page at a time, and the callee-saved registers it restores. The function
-  has no relocations, so its object is its section alone.
-  `Rind/X86_64/RsaMont.lean` derives `nohw_spec` from the generated axiom for the
-  Rust wrapper `low::x86_64::mont::nohw`, for widths below `2^32`, which the
-  routine's `mov r9d, r9d` needs. `admin/apple-bytes` checks Apple's copy
-  against the proven Linux object.
 - `x86_64/sha256_compress_blocks_shaext.ml` and
   `x86_64/sha256_finish_shaext.ml`: `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT`
   and `SHA256_FINISH_SHAEXT_CORRECT`, rind's proofs that the blocks in
@@ -337,30 +324,17 @@ those inputs, in any worktree, restores in under a second.
   `low::aarch64::p384_montjmixadd::p384_montjmixadd`, which is s2n-bignum's
   `p384_montjmixadd_alt`, which `p384_montjmixadd_spec` in
   `Rind/<Arch>/S2nNist.lean` restates.
-- `<arch>/mldsa_pointwise_acc_l4.ml`, `<arch>/mldsa_pointwise_acc_l5.ml`, and
-  `<arch>/mldsa_pointwise_acc_l7.ml`, on x86_64 and aarch64:
-  `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and
-  `MLDSA_POINTWISE_ACC_L7_CORRECT`, s2n-bignum's proofs that the blocks in
-  `low::<arch>::mldsa_pointwise_acc_l4`, `l5`, and `l7`, its AVX2 and NEON
-  ML-DSA routines, write each coefficient of their 4, 5, or 7 rows' summed
-  pointwise products times `2^-32` mod `q`, within `q - 1` in magnitude,
-  when the first input's coefficients are within `q - 1` and the second's
-  within `9q - 1`. They drop upstream's hypothesis
-  that the two inputs do not overlap: the Rust wrappers borrow both as
-  shared references, which may alias, and the routines only read them. Each
-  theorem ends where its block does, on aarch64 before the RET the block
-  lacks, and on x86_64, where it starts at the block's ENDBR64, after the
-  VZEROUPPER in the RET's place. The x86_64 ones also assume each pointer
-  32-byte aligned and the constant table s2n-bignum's. Their wrappers pass
-  the static `low::x86_64::mldsa::qdata::QDATA`, whose first 64 bytes, the
-  ones the blocks read, `admin/prove` extracts;
-  `x86_64/mldsa_pointwise_acc_qdata.ml` checks them against s2n-bignum's
-  table and proves, `MLDSA_POINTWISE_ACC_QDATA`, that they meet the
-  theorems' hypothesis on it. Each proof steps through one iteration of its
-  block's loop, `MLDSA_POINTWISE_ACC_L4_BODY` and so on, and carries it
-  around the loop's 16 by an invariant; `common/mldsa_pointwise_acc.ml` and
-  `<arch>/mldsa_pointwise_acc_lib.ml` hold what the six share.
-  `Rind/<Arch>/MlDsaRoutines.lean` derives the wrapper contracts from
+- `x86_64/mldsa_pointwise_acc_l4.ml`, `l5`, and `l7` prove the AVX2
+  multiply-accumulates on rind's inline blocks, from ENDBR64 through
+  VZEROUPPER. The two shared inputs may overlap. The proofs require
+  32-byte alignment and s2n-bignum's table. The wrappers pass
+  `low::x86_64::mldsa::qdata::QDATA`, whose first 64 bytes are the ones
+  the blocks read. `admin/prove` extracts them and
+  `x86_64/mldsa_pointwise_acc_qdata.ml` proves they meet the table
+  hypothesis. Each proof steps through one iteration and carries an
+  invariant around the loop's 16 iterations, using
+  `common/mldsa_pointwise_acc.ml` and `x86_64/mldsa_pointwise_acc_lib.ml`.
+  `Rind/X86_64/MlDsaRoutines.lean` derives the wrapper contracts from
   the generated axioms for those theorems.
 - `x86_64/mldsa_pointwise.ml`: `MLDSA_POINTWISE_CORRECT`, s2n-bignum's
   proof that the block in `low::x86_64::mldsa_pointwise::mldsa_pointwise`
@@ -973,10 +947,15 @@ lemmas also cover the integer rounding formula in key generation (Algorithm
 `pointwiseAcc_spec` there proves each multiply-accumulate dispatch, for
 the 4, 5, or 7 rows of each parameter set, writes the rows' summed pointwise
 products times `2^-32` mod `q`, within `q - 1` in magnitude, when the first
-input's coefficients are within `q - 1` and the second's within `9q - 1`,
-from rind's HOL Light theorems of its three
-blocks, which, unlike s2n-bignum's, let the two borrowed inputs overlap, as
-rind's theorem of x86_64's pointwise product does. The same file restates
+input's coefficients are within `q - 1` and the second's within `9q - 1`.
+Both targets allow the two borrowed inputs to overlap. On x86_64 the
+contracts come from rind's HOL Light proofs. On aarch64,
+`Rind/Aarch64/MlDsaAccAsm.lean` proves the three blocks with one induction
+over the rows inside a 16-iteration loop. Each iteration writes 16 coefficients
+and preserves the completed prefix, the memory outside the destination and
+every register outside the Rust clobbers. `Rind/S2nMlDsa.lean` proves the
+signed bound and Montgomery residue of the high word after reduction.
+`MlDsaRoutines.lean` also restates
 s2n-bignum's theorems for the NTTs, aarch64's pointwise product, `caddq`, the norm check, `z`'s unpacking, and the rejection sampling
 of `ExpandA`'s first 840 bytes and `ExpandS`'s first block, and on x86_64 for
 the reduction and `nttunpack`, whose order the AVX2 NTTs keep, with the
@@ -1471,6 +1450,14 @@ none, do not.
   mutable state and proves both rounds' stores miss it even as the state
   pointers swap. BINSEC checks the surrounding Rust in the three
   `ct_binsec_mlkem` parameter sets and `ct_binsec_digest`.
+- `Rind/X86_64/MontNohwProof.lean` proves `bn_mul_mont_nohw_correct`
+  for aws-lc's scalar Montgomery multiplication. It shares the 4x
+  multiplier's arithmetic, stack walk and register restoration. Its
+  first and inner loops jump into the middle of the body. RindIsa emits
+  one copy of the entry block and test after checking that the two
+  visits agree. The proof covers both the initial test and every back
+  edge, including the two-word case that skips the aligned head.
+
 - `Rind/X86_64/Mul4xProof.lean`: `bn_mul4x_mont_correct`, that
   `low::x86_64::mont::bn_mul4x_mont`, aws-lc's 4x Montgomery multiplication
   without BMI2 and ADX, run from a state its `Pre` holds of (a width `k`
@@ -4330,10 +4317,14 @@ return their results at the modulus's width of k words, and
 `Rind/X86_64/RsaMont.lean`'s `karatsuba_products` proves it at 16 and 32
 words with BMI2 and ADX from s2n-bignum's theorems. Given the result of
 `HaveBmi2Adx.check`, `mont_products` covers every width under `MontArgs`,
-assuming `LinuxBuild` only when that check finds both features. The fallback
-`nohw_spec` restates rind's HOL Light proof of `bn_mul_mont_nohw`. The
-four- and eight-way specs use wrapper axioms generated from the Lean
-theorems in `Mul4xProof.lean`, `Mulx4xProof.lean`, `Sqrx8xInternal.lean`,
+assuming `LinuxBuild` only when that check finds both features. The scalar
+fallback `bn_mul_mont_nohw` handles every width from two words to below
+`2^32` for a reduced first operand and the low-word Montgomery inverse.
+`MontNohwProof.lean` proves its product, the probed `8k + 1088` byte frame
+and register restoration. Its leakage trace depends only on the five
+pointers, width and stack pointer. The scalar, four- and eight-way specs
+use wrapper axioms generated from the Lean theorems in
+`MontNohwProof.lean`, `Mul4xProof.lean`, `Mulx4xProof.lean`, `Sqrx8xInternal.lean`,
 and `Sqr8xInternal.lean`. `admin/apple-bytes` verifies all these routines
 except `bn_mulx4x_mont`, whose Apple object carries an attribution string
 after the return that the Linux object lacks.
@@ -5321,8 +5312,7 @@ The x86_64 and AArch64 rules rely on the following.
   a checking wrapper's `<name>_unchecked` routine, below, whose wrapper
   asserts those lengths. Fixed reads also require the slice to have the
   stated length. Scratch space only needs to cover the range the frame
-  writes. The RSA Montgomery wrapper `nohw` likewise takes explicit slice
-  bounds. These hypotheses precede the theorem's own. Any other wrapper's
+  writes. These hypotheses precede the theorem's own. Any other wrapper's
   block reads each slice at its own length. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
   wrapper's result, which must return the block's `rax` output `ret`
   through one of `RESULTS`' expressions (`ret`, `ret as usize`, `ret == 0`,
