@@ -19,7 +19,7 @@ private theorem zeroCoeff (i : Nat) (hi : i < 256) : zeroCoeffs.val[i]! = 0#i16 
 private theorem holdsZero : Holds 0 3328 256 zeroCoeffs.val 0 := by
   intro i hi
   rw [zeroCoeff i hi]
-  simp [Vector.getElem!_replicate, hi]
+  simp [hi]
 
 theorem mlkemCompress4 : hypotheses_of% mlkem_compress_d4_spec :=
   ⟨Array.repeat 128#usize 0#u8, zeroCoeffs, 0, holdsZero, trivial⟩
@@ -29,7 +29,7 @@ theorem mlkemCompress10 : hypotheses_of% mlkem_compress_d10_spec :=
 
 private theorem zeroAt (k : Nat) : (0 : Polynomial)[k]! = 0 := by
   by_cases hk : k < 256
-  · simp [Vector.getElem!_replicate, hk]
+  · simp [hk]
   · simp [getElem!_neg, hk]
     rfl
 

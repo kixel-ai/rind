@@ -263,7 +263,7 @@ identity point in extended coordinates. -/
 namespace vrfEdwards
 
 open frost (emptyBytes)
-open curve25519
+open rind.x86_64.curve25519
 
 private noncomputable abbrev point : curve25519.edwards.Point := 0
 

@@ -2,6 +2,7 @@ module
 public import Rind.HypothesisWitness
 public import Rind.Der.EcdsaSig
 public import Rind.Der.Keys
+public import Rind.Der.PanicFree
 public import Rind.RistrettoCodec
 @[expose] public section
 
@@ -63,5 +64,19 @@ theorem derPkcs1Components : hypotheses_of% rind.der.pkcs1Components_der :=
 
 theorem derDecodeSec1 : hypotheses_of% rind.der.decodeSec1_der :=
   ⟨prime256v1Oid, ecPk, _, _, (Option.some_get ecPk_some).symm, trivial⟩
+
+private abbrev emptyInput := (Array.repeat 0#usize 0#u8).to_slice
+
+theorem derBytesInput : hypotheses_of% rind.der.decode_rsa_public_key_panic_free :=
+  ⟨emptyInput, trivial⟩
+
+theorem derWithOid : hypotheses_of% rind.der.sec1_decode_panic_free :=
+  ⟨emptyInput, prime256v1Oid, trivial⟩
+
+theorem derWithAlgorithms : hypotheses_of% rind.der.spki_decode_panic_free :=
+  ⟨emptyInput, (Array.repeat 1#usize prime256v1Oid).to_slice, none, trivial⟩
+
+theorem derFixedBuffer : hypotheses_of% rind.der.der_to_fixed_panic_free :=
+  ⟨emptyInput, (Array.repeat 64#usize 0#u8).to_slice, 32, by decide, trivial⟩
 
 end rind.witness

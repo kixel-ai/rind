@@ -2,6 +2,7 @@ module
 public import Rind.X86_64.CurveWitnesses
 public import Rind.X86_64.HashWitnesses
 public import Rind.X86_64.EcdsaPublicKey
+public import Rind.X86_64.KeyLoad
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -113,5 +114,22 @@ theorem p384EcdsaNew (h : Runs) (hv : RunsP384)
 theorem p384EcdsaNewAsn1 (h : Runs) (hv : RunsP384)
     (hs : RunsSha512) : hypotheses_of% p384_ecdsa_public_key_new_asn1 :=
   p384EcdsaNew h hv hs
+
+theorem p521FromScalar (h : Runs) : hypotheses_of% p521_from_scalar :=
+  ⟨h, emptyBytes, trivial⟩
+
+theorem p256EcdsaLoad (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held) :
+    hypotheses_of% p256_ecdsa_from_pkcs8 :=
+  ⟨h, hv, held, emptyBytes, trivial⟩
+
+theorem p384EcdsaLoad (h : Runs) (hv : RunsP384) (held : rind.x86_64.Held) :
+    hypotheses_of% p384_ecdsa_from_pkcs8 :=
+  ⟨h, hv, held, emptyBytes, trivial⟩
+
+theorem p521EcdsaLoad (h : Runs) (held : rind.x86_64.Held) : hypotheses_of% p521_ecdsa_from_pkcs8 :=
+  ⟨h, held, emptyBytes, trivial⟩
+
+theorem p521EcdsaNew (h : Runs) (hs : RunsSha512) : hypotheses_of% p521_ecdsa_public_key_new :=
+  ⟨h, hs.held, hs, emptyBytes, trivial⟩
 
 end rind.x86_64.witness

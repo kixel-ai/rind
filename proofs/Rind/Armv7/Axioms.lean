@@ -1,6 +1,7 @@
 module
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
+import all Rind.Armv7.AesHw
 public import Rind.Armv7.RngWitnesses
 public import Rind.Armv7.DigestWitnesses
 public import Rind.Armv7.ChaChaWitnesses
@@ -15,7 +16,7 @@ public import Rind.Armv7.XChaCha20Poly1305
 public import Rind.Armv7.HaclPoly1305Buffer
 public import Rind.Armv7.X25519
 public import Rind.Armv7.Ed25519
-public import Rind.Armv7.PanicFree
+public import Rind.Armv7.AeadWitnesses
 public import Rind.Armv7.AesNohwKey
 public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
@@ -784,14 +785,28 @@ HACL*'s Rust, proven with no axiom. -/
 #bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
+/-- info: rind.armv7.witness.x25519Agree witnesses rind.armv7.x25519_agree_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness x25519_agree_panic_free using witness.x25519Agree
+
 /-- info: 'rind.armv7.x25519_agree_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  dalek_mul_clamped_spec,
  ladder_neon_spec_generated] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms x25519_agree_panic_free
+
+/-- info: rind.armv7.witness.ed25519Parse witnesses rind.armv7.ed25519_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness ed25519_verify_panic_free using witness.ed25519Parse
 
 /-- info: 'rind.armv7.ed25519_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -805,8 +820,30 @@ set_option rind.requireWitness false in
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms ed25519_verify_panic_free
+
+/-- info: rind.armv7.witness.aesGcmOpen witnesses rind.armv7.aes_gcm_open_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok
+     ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
+ rind.armv7.aes_hw_encrypt_block_spec_generated,
+ rind.armv7.aes_hw_key_new_spec_generated,
+ rind.armv7.ghashv8_table_ghash_spec,
+ rind.armv7.ghashv8_table_new_spec,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness aes_gcm_open_panic_free using witness.aesGcmOpen
+  with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
+    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5,
+    rind.armv7.join_lo._native.bv_decide.ax_1_5]
 
 /-- info: 'rind.armv7.aes_gcm_open_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -815,8 +852,30 @@ set_option rind.requireWitness false in
  ct_compare_bytes_spec_generated,
  _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms aes_gcm_open_panic_free
+
+/-- info: rind.armv7.witness.aesGcmOpenTag witnesses rind.armv7.aes_gcm_open_separate_tag_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok
+     ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
+ rind.armv7.aes_hw_encrypt_block_spec_generated,
+ rind.armv7.aes_hw_key_new_spec_generated,
+ rind.armv7.ghashv8_table_ghash_spec,
+ rind.armv7.ghashv8_table_new_spec,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness aes_gcm_open_separate_tag_panic_free using witness.aesGcmOpenTag
+  with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
+    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5,
+    rind.armv7.join_lo._native.bv_decide.ax_1_5]
 
 /-- info: 'rind.armv7.aes_gcm_open_separate_tag_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -825,8 +884,30 @@ set_option rind.requireWitness false in
  ct_compare_bytes_spec_generated,
  _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms aes_gcm_open_separate_tag_panic_free
+
+/-- info: rind.armv7.witness.gcmOpen witnesses rind.armv7.gcm_key_open_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok
+     ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
+ rind.armv7.aes_hw_encrypt_block_spec_generated,
+ rind.armv7.aes_hw_key_new_spec_generated,
+ rind.armv7.ghashv8_table_ghash_spec,
+ rind.armv7.ghashv8_table_new_spec,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness gcm_key_open_panic_free using witness.gcmOpen
+  with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
+    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5,
+    rind.armv7.join_lo._native.bv_decide.ax_1_5]
 
 /-- info: 'rind.armv7.gcm_key_open_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -835,8 +916,30 @@ set_option rind.requireWitness false in
  ct_compare_bytes_spec_generated,
  _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms gcm_key_open_panic_free
+
+/-- info: rind.armv7.witness.gcmOpenTag witnesses rind.armv7.gcm_key_open_separate_tag_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok
+     ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
+ rind.armv7.aes_hw_encrypt_block_spec_generated,
+ rind.armv7.aes_hw_key_new_spec_generated,
+ rind.armv7.ghashv8_table_ghash_spec,
+ rind.armv7.ghashv8_table_new_spec,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness gcm_key_open_separate_tag_panic_free using witness.gcmOpenTag
+  with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
+    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5,
+    rind.armv7.join_lo._native.bv_decide.ax_1_5]
 
 /-- info: 'rind.armv7.gcm_key_open_separate_tag_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -845,8 +948,13 @@ set_option rind.requireWitness false in
  ct_compare_bytes_spec_generated,
  _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms gcm_key_open_separate_tag_panic_free
+
+/-- info: rind.armv7.witness.chachaOpen witnesses rind.armv7.chacha20_poly1305_open_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
 
 /-- info: 'rind.armv7.chacha20_poly1305_open_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -873,8 +981,13 @@ set_option rind.requireWitness false in
  _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_13,
  _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms chacha20_poly1305_open_panic_free
+
+/-- info: rind.armv7.witness.chachaOpenTag witnesses rind.armv7.chacha20_poly1305_open_separate_tag_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
 
 /-- info: 'rind.armv7.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -901,8 +1014,13 @@ set_option rind.requireWitness false in
  _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_13,
  _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms chacha20_poly1305_open_separate_tag_panic_free
+
+/-- info: rind.armv7.witness.randomNonceOpen witnesses rind.armv7.randomized_nonce_key_open_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness randomized_nonce_key_open_panic_free using witness.randomNonceOpen
 
 /-- info: 'rind.armv7.randomized_nonce_key_open_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -929,7 +1047,6 @@ set_option rind.requireWitness false in
  _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_13,
  _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms randomized_nonce_key_open_panic_free
 
 /-- info: rind.armv7.witness.md5Digest witnesses rind.armv7.md5_digest_api_spec; outside facts: [(∃ e,

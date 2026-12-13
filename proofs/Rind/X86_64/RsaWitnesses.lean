@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.X86_64.RsaDispatch
+public import Rind.X86_64.PanicFree
 -- BEGIN x86_64
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaPrivate
@@ -88,11 +88,20 @@ private def words (n value : Nat) : List U64 :=
 /-- The block holds the modulus's 32 words, then `R² mod n`'s. -/
 private def publicKey : mid.rsa_pub.RsaPublicKey :=
   ⟨Array.make 256#usize (words 32 modulus ++ words 32 (2 ^ 4096 % modulus) ++ List.replicate 192 0#u64)
-    (by simp [words]), 2048#usize, 3#u64, 6148914691236517205#u64⟩
+    (by simp only [words, List.length_append, List.length_ofFn, List.length_replicate]; rfl), 2048#usize, 3#u64, 6148914691236517205#u64⟩
 
 private theorem loaded : KeyLoaded publicKey modulus 3 := by
   unfold KeyLoaded PubKeyInv
   decide +kernel
+
+private def signatureKey : high.signature.rsa.PublicKey :=
+  ⟨publicKey⟩
+
+private abbrev emptyBytes := (Array.repeat 0#usize 0#u8).to_slice
+
+private theorem emptyBound : emptyBytes.length ≤ maxInput := by
+  unfold maxInput
+  scalar_tac
 
 -- BEGIN x86_64
 theorem mont (hl : LinuxBuild) (h : ∃ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o) :
@@ -118,12 +127,20 @@ theorem rsaPkcs1 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
   have runs : Runs := ⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩
   have blocks : Sha256Blocks := ⟨secret, held, .Shaext sha, hsha, trivial⟩
-  let key : high.signature.rsa.PublicKey :=
-    ⟨publicKey⟩
-  let empty := (Array.repeat 0#usize 0#u8).to_slice
-  have hEmpty : empty.length ≤ maxInput := by unfold maxInput; scalar_tac
-  exact ⟨runs, blocks, key, modulus, 3, loaded,
-    rsa2048_mont_products _ hadx rfl modulus (by decide +kernel), hi, empty, empty, hEmpty, trivial⟩
+  exact ⟨runs, blocks, signatureKey, modulus, 3, loaded,
+    rsa2048_mont_products _ hadx rfl modulus (by decide +kernel), hi, emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+theorem rsaVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : LinuxBuild) :
+    hypotheses_of% rsa_sha256_verify_panic_free := by
+  obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
+  exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, ⟨secret, held, .Shaext sha, hsha, trivial⟩,
+    some adx, hadx, fun _ => hl, hi, signatureKey, modulus, 3, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+theorem rsaLoadVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : LinuxBuild) :
+    hypotheses_of% rsa_spki_verify_panic_free := by
+  obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
+  exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, held, ⟨secret, held, .Shaext sha, hsha, trivial⟩,
+    some adx, hadx, fun _ => hl, hi, spki, trivial⟩
 
 theorem rsaPss (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa_pss_sha256_verify_spec := rsaPkcs1 hc hi
@@ -174,15 +191,6 @@ theorem rsaPrivateNew (hl : LinuxBuild) (h : Runs) (held : low.entry.Entry.asser
   · unfold PrivKey.Clean; decide +kernel
 -- END x86_64
 
--- portable: private def signatureKey : high.signature.rsa.PublicKey :=
--- portable:   ⟨publicKey⟩
-
--- portable: private abbrev emptyBytes := (Array.repeat 0#usize 0#u8).to_slice
-
--- portable: private theorem emptyBound : emptyBytes.length ≤ maxInput := by
--- portable:   unfold maxInput
--- portable:   scalar_tac
-
 -- portable: theorem rsa2048Mont : hypotheses_of% rsa2048_mont_products :=
 -- portable:   ⟨modulus, by decide +kernel, trivial⟩
 
@@ -193,5 +201,14 @@ theorem rsaPrivateNew (hl : LinuxBuild) (h : Runs) (held : low.entry.Entry.asser
 
 -- portable: theorem rsaPss (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 -- portable:     hypotheses_of% rsa_pss_sha256_verify_spec := rsaPkcs1 h held
+
+-- portable: theorem rsaVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- portable:     hypotheses_of% rsa_sha256_verify_panic_free :=
+-- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 3, loaded,
+-- portable:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+-- portable: theorem rsaLoadVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- portable:     hypotheses_of% rsa_spki_verify_panic_free :=
+-- portable:   ⟨h, held, ⟨h.1, held⟩, spki, trivial⟩
 
 end rind.x86_64.witness

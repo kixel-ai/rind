@@ -14,7 +14,7 @@ private abbrev zeroCoeffs := Array.repeat 256#usize 0#i16
 private theorem holdsZero : MlKemCoding.Holds 0 3328 256 zeroCoeffs.val 0 := by
   intro i hi
   rw [Array.repeat_val, List.getElem!_replicate _ (show i < (256#usize).val from hi)]
-  simp [Vector.getElem!_replicate, hi]
+  simp [hi]
 
 theorem mlkemDecompress : hypotheses_of% MlKemCoding.decompress_spec :=
   ⟨4#usize, 128#usize, by decide, by decide, Array.repeat 128#usize 0#u8, zeroCoeffs, trivial⟩
