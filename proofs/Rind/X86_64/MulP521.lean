@@ -62,6 +62,6 @@ axiom bignum_mul_p521_models : HolRewrite.Corresponds MulP521.spec bignum_mul_p5
 
 /-- The rewritten block meets the same ABI, arithmetic and leakage contract. -/
 theorem bignum_mul_p521_verified : MulP521.Contract rewritten :=
-  HolRewrite.transfer _ rfl bignum_mul_p521_hol bignum_mul_p521_models bignum_mul_p521_bisim
+  HolRewrite.transfer _ bignum_mul_p521_hol rfl bignum_mul_p521_models bignum_mul_p521_bisim
 
 end rind.x86_64
