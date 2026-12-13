@@ -14,10 +14,10 @@ use ghash::universal_hash::UniversalHash;
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
 use rind::aead::{Key, Nonce, gcm};
 
+mod aes_oracle;
 mod edit;
-mod rustcrypto;
 
-use rustcrypto::rustcrypto_aes;
+use aes_oracle::rustcrypto_aes;
 
 fuzz_target!(|input: (Operation, edit::Edit)| {
     let (op, edit) = input;
