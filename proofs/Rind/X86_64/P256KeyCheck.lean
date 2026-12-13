@@ -116,7 +116,7 @@ theorem key_check_build_spec (enc : Slice U8) (hl : enc.length = 65) :
   have hel : enc.val.length = 65 := hl
   refine ⟨by simpa [Slice.len_val] using hl, ?_⟩
   rw [s_post2, s1_post]
-  simp [List.setSlice!, Array.repeat, hel, List.take_append, List.take_of_length_le (show enc.val.length ≤ 65 from hel.le)]
+  simp [List.setSlice!, Array.repeat, hel, List.take_of_length_le (show enc.val.length ≤ 65 from hel.le)]
 
 /-- Storing a checked encoding preserves the signing key invariant. -/
 theorem key_check_keeps (key : P256SigningKey) (d : Nat)
@@ -130,8 +130,9 @@ theorem key_check_keeps (key : P256SigningKey) (d : Nat)
     refine rind.reuseCache.get_or_build_now_leaves_owns _ _ _ _ _ hs.2.2.2 ?_ hc'
     intro v hv
     have h := key_check_build_spec enc hl
-    rw [hv, WP.spec_ok] at h
-    exact ⟨h.1, h.2.symm ▸ (show p256PublicKey d enc.val from ⟨hl, h4, hq⟩)⟩⟩
+    erw [hv, WP.spec_ok] at h
+    rw [h.2]
+    exact ⟨h.1, hl, h4, hq⟩⟩
 
 theorem is_public_key_of (h : Runs) (key : P256SigningKey) (enc : Slice U8)
     (hk0 : 0 < scNat key.private_key.scalar) (hk : scNat key.private_key.scalar < n256) (Post : Bool → Prop)
