@@ -215,7 +215,6 @@ UNSAFE = [
         "`Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them",
         "`SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`",
     ),
-    ("rind-python/", "Python's buffer protocol", "`SAFETY:` comments"),
 ]
 
 # Test code and tooling, which the table leaves out: integration tests, and

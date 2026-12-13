@@ -21,7 +21,3 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ back `Pkcs8` and `Spki` with
 - Update callers matching on `rind::KeyPair` across the workspace (`rind-rustls`, `rind-rcgen`, `rind-jsonwebtoken`, `rind-dimpl`, `rind/tests/`, `fuzz`, `docs/migrating/guide.md`).
 - Update affected Lean proofs (`SignatureBuffer`, `MlDsaPkcs8`, `MlDsaSpki`, `RsaDispatch`, etc.) and verify with `admin/prove lean`, `admin/ctgrind`, `tests/zeroing.rs`, `tests/heap_scratch.rs`, and `just ci`.
 - Mark the PR as breaking (`feat!:`) per `docs/stability.md` because `rind::KeyPair`'s public variant field types change.
-
-## Required
-
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal
