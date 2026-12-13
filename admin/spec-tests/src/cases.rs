@@ -2576,7 +2576,7 @@ fn rsa(run: &mut Run) {
 }
 
 fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
-    use rind::rsa::{PssSaltLength, SigningAlgorithm, sign, verify};
+    use rind::rsa::{PssSaltLength, SigningAlgorithm, VerificationAlgorithm, sign, verify};
     let schemes: [(
         &str,
         &str,
@@ -2650,6 +2650,18 @@ fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
                     sig = unsalted;
                 }
             }
+            // That unsalted signature verifies with an empty salt.
+            let unsalted_verify;
+            let (verify, hlen) = if run.fuzzing() && scheme == "pss" {
+                unsalted_verify = match op {
+                    "sha256" => VerificationAlgorithm::pss_sha256(PssSaltLength::Custom(0)),
+                    "sha384" => VerificationAlgorithm::pss_sha384(PssSaltLength::Custom(0)),
+                    _ => VerificationAlgorithm::pss_sha512(PssSaltLength::Custom(0)),
+                };
+                (&unsalted_verify, 0)
+            } else {
+                (verify, hlen)
+            };
             let mut bad = sig.as_ref().to_vec();
             let at = run.rng.below(bad.len());
             bad[at] ^= 1 << run.rng.below(8);

@@ -125,7 +125,7 @@ module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|
 # admin/spec-fuzz, a workspace of its own that only the weekly spec-fuzz.yml
 # fuzzes against Lean: its unit tests need neither Lean nor nightly, so a
 # change to the spec-tests API it imports fails here rather than in that run.
-module spec-fuzz '^admin/spec-(tests|fuzz)/' tools='cargo' check
+module spec-fuzz '^(admin/spec-(tests|fuzz)/|(rind/)?Cargo\.toml$)' tools='cargo' check
 module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' tools='python3' check
 module audit '^(AUDIT\.md$|admin/(audit|import-[a-z-]+|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix

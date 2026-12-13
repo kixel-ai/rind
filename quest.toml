@@ -66,7 +66,10 @@ run = "sh/dispatch.sh task wasm-fixture"
 # fuzzes against Lean: its unit tests, which need neither Lean nor nightly.
 [tests.spec-fuzz]
 tier = "pr"
-paths = ["admin/spec-tests/", "admin/spec-fuzz/"]
+# Its own lockfile goes stale on a manifest change it does not list, so its
+# pass is not kept.
+paths = ["admin/spec-tests/", "admin/spec-fuzz/", "rind/Cargo.toml", "Cargo.toml"]
+cache = false
 run = "sh/dispatch.sh task spec-fuzz"
 
 # TESTING.md's table names every export, test, and vector file.
