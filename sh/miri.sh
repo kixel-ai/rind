@@ -31,8 +31,8 @@ slow=(
     high::agreement::tests::wycheproof_p256
     high::agreement::tests::wycheproof_p384
     high::agreement::tests::wycheproof_p521
-    high::agreement::tests::wycheproof_x25519
-    high::agreement::tests::wycheproof_x25519_pkcs8
+    high::agreement::tests::wycheproof_montgomery
+    high::agreement::tests::wycheproof_montgomery_pkcs8
     high::curve::tests::cavp_keypair
     high::digest::tests::cavp
     high::ecdsa::tests::aws_lc_sign
@@ -92,6 +92,7 @@ slow=(
     high::signature::tests::ecdsa_verifies_only_under_its_algorithm
     high::signature::tests::encodings_fit_the_largest_keys
     high::signature::tests::keys_shared_across_threads
+    high::signature::tests::ml_dsa_streams
     high::signature::tests::post_quantum_clones_verify
     high::signature::tests::rsa_public_key_components
     high::signature::tests::slh_dsa_rfc9909
@@ -111,9 +112,9 @@ slow=(
     mid::blake2b::tests::matches_rustcrypto
     mid::aes::tests::srtp_aes_cm
     mid::mldsa::tests::wycheproof
-    mid::p256::tests::base_point_precomp
-    mid::p256::tests::multiply_matches_double_and_add
-    mid::p256::tests::twin_multiply_exceptional
+    mid::p256::test::base_point_precomp
+    mid::p256::test::multiply_matches_double_and_add
+    mid::p256::test::twin_multiply_exceptional
     mid::p384::tests::base_point_precomp_comb
     mid::p384::tests::multiply_matches_double_and_add
     mid::p384::tests::twin_multiply_exceptional
@@ -129,6 +130,7 @@ slow=(
     mid::sha3::tests::cavp_shake
     mid::slhdsa::tests::sign_verify_round_trip
     mid::x25519::tests::rfc7748_3
+    mid::x448::test::iterations
 )
 filter=$(printf 'test(=%s) | ' "${slow[@]}")
 # NIST's ACVP sample vectors are vector sets too, each test too slow for Miri.

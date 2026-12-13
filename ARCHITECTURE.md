@@ -51,12 +51,11 @@ The modules:
 - `key_wrap`: AES key wrap (RFC 3394), for WebCrypto's AES-KW and JWE's
   `A128KW` and `A256KW`, and with padding (RFC 5649), for keys of any length:
   one KEK serves both, and each call names its mode.
-- `agreement`: X25519 and ECDH on P-256, P-384, and P-521, with keys that
-  load from a scalar, PKCS#8, or SEC1, and export as a scalar or PKCS#8, and
-  peer keys parsed from a point, compressed or not, or a
-  `SubjectPublicKeyInfo`.
+- `agreement`: X25519, X448, and ECDH on P-256, P-384, and P-521. All load
+  and export scalars and PKCS#8, and parse raw keys or `SubjectPublicKeyInfo`.
+  The NIST curves also load SEC1 and decompress peer points.
 - `kem`: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing.
-- `hpke`: RFC 9180's base mode and secret export, over DHKEM with X25519,
+- `hpke`: RFC 9180's base mode and secret export, over DHKEM with X25519, X448,
   P-256, P-384, and P-521, draft-ietf-hpke-pq's ML-KEM-512, ML-KEM-768,
   ML-KEM-1024, and MLKEM768-X25519 (X-Wing), HKDF, and the AEADs: a
   recipient's keys, and sender, recipient, and export-only contexts.

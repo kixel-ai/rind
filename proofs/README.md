@@ -6,7 +6,7 @@ computation is proven. [Charon](https://github.com/AeneasVerif/charon) and
 [Aeneas](https://github.com/AeneasVerif/aeneas) translate the Rust to Lean, and
 the theorems are about that translation.
 
-`nix develop .#prove --command admin/prove`, which needs x86_64 Linux with
+`sh/subshell.sh prove -- admin/prove`, which needs x86_64 Linux with
 AVX2 (aarch64 macOS and native x86_64 Windows run `admin/prove lean`, as
 [TESTING.md](../TESTING.md) describes), translates the Rust and checks
 every proof against the translation, after the HOL Light proofs below and
@@ -162,7 +162,7 @@ them, which `admin/prove` extracts as `hol-light/objects.txt` lists, so no
 transliteration is trusted: the proof lists the bytes and fails unless the
 build's are the same. An axiom in
 `Rind/<Arch>/` that restates one of these theorems names the file, whose
-revision is rind's commit. `nix develop .#hol-light --command admin/prove
+revision is rind's commit. `sh/subshell.sh hol-light -- admin/prove
 hol-light` checks them, and the s2n-bignum proofs the fork's `RIND.md` lists
 as changed, in nixpkgs' HOL Light, each target's base loaded once and its
 proofs in parallel, one per CPU. Each proof runs in a directory holding only
@@ -173,7 +173,7 @@ those proofs and the proofs that load them, and `admin/prove --fast hol-light
 below, holds every object file, so check a new read with `admin/prove
 hol-light` too.
 
-To develop one, `nix develop .#hol-light --command admin/prove session
+To develop one, `sh/subshell.sh hol-light -- admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
 loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
 `x86_64`, `aarch64`, or `armv7` (the AArch32 model's) loaded, on the same
@@ -828,7 +828,7 @@ own additions to it, which `x86/proofs/rind_cosim.ml` checks against the CPU
 with the pull request's, and `aarch32/`, an AArch32 model of the A32
 instructions armv7's assembly runs, which `aarch32/proofs/simulator.ml`
 checks against qemu-arm.
-`nix develop .#hol-light --command admin/prove cosim` runs both
+`sh/subshell.sh hol-light -- admin/prove cosim` runs both
 cosimulations, on an x86_64 CPU with AVX2.
 
 ## verified-garbage's models
@@ -843,7 +843,7 @@ both against hardware. `verified-garbage/` holds the models, which
 `admin/import-vg-models` copies byte for byte from VG at the commit
 `admin/import-vg` pins for VG's code,
 and the cosimulation over them, a Lake package of its own, since the models
-import only Lean core. `nix develop .#vg --command admin/prove vg` checks,
+import only Lean core. `sh/subshell.sh vg -- admin/prove vg` checks,
 for this CPU's target:
 
 - that every instruction of VG's compiled naked functions, and of each `vg_*`
@@ -1955,7 +1955,8 @@ which rind proves in HOL Light:
 
 Every P-256 theorem, ECDSA's below included, covers pyca/verified-garbage's
 P-256 too, which rind takes on x86_64 with BMI2, ADX, AVX, and AVX2 and on
-every aarch64 CPU: each assumes `RunsP256`, that VG's checks return, which
+every aarch64 CPU. Verification switches to rind's four-slice path once
+the key's table is ready. Each theorem assumes `RunsP256`, that VG's checks return, which
 read no input, and proves both what rind's own code and what VG's routine
 computes, the latter from `Rind/<Arch>/VgP256.lean`'s axioms, which restate
 VG's theorems, and `Rind/VgP256.lean`, which proves VG's spec of P-256 is
@@ -2065,8 +2066,9 @@ SEC 1's curve and public key are optional and PKCS#8 adds `attributes`.
 
 `ecdsaP256Sign` and `ecdsaP256Verifies` in `Rind/Spec.lean` are FIPS 186-5's,
 over `p256Pow` and `p256Add`. `Rind/P256Multiples.lean` proves, from
-`Rind/NistGroup.lean`'s group, the laws by which the twin multiplication's
-windowed sum is e/s·G + r/s·Q, and `Rind/N256Prime.lean` that n is prime, so
+`Rind/NistGroup.lean`'s group, the group laws used to prove that both the
+windowed twin multiplication and the four-slice sum compute e/s·G + r/s·Q,
+and `Rind/N256Prime.lean` that n is prime, so
 every nonzero scalar has an inverse. The sum also needs Q's order n. A key
 pair's Q is its scalar times G, whose order follows from G's. A parsed public
 key's is any point on the curve, whose order n is `p256_order`, HOL Light's
@@ -2085,8 +2087,8 @@ with 16 bytes from the system source. Randomness is outside the functional
 spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
 They also assume `Fills`, that the system source returns, and `Held`, that
-the entry guard holds. A verifying key's lock-free caches of P to 15P and 17P
-to 31P, and a signing key's of its encoded public key, are
+the entry guard holds. A verifying key's lock-free cache of four slices of Q,
+and a signing key's of its encoded public key, are
 `Rind/ReuseCache.lean`'s hand model, and the theorems over a key take that
 its caches own what the key's own builds return (`Caches`, in `VKey`, and
 `SigningKeyOf`), which each loader proves of the key it makes and a clone
@@ -2366,8 +2368,9 @@ pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
 target's generator table holds the multiples of G its generator
 multiplication reads, on aarch64 those s2n-bignum's proof of
 `p256_scalarmulbase` assumes, and `Rind/<Arch>/P256Base.lean` that its first
-row holds G to 32G, which ECDSA verification's twin multiplication reads, so
-no theorem assumes anything of the tables.
+row holds G to 32G for one-shot twin multiplication. Its `generator_row`
+proves the multiples in every row for four-slice verification. No theorem
+assumes anything of the tables.
 On x86_64, `Rind/X86_64/P256Base.lean` proves that `base_multiply`, rind's
 port of aws-lc's Booth-recoded generator multiplication, computes k·G for k
 below n (`base_multiply_spec`, and `jac_base_multiply_spec` before its affine
@@ -4642,9 +4645,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `edwards25519_msm`; `Rind/X86_64/Ed25519MsmDispatch.lean`: x86_64's
   dispatch between it and `Rind/X86_64/Ed25519Msm.lean`'s loop.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
-  writes a scalar's width-2, width-5, width-6, or width-8 non-adjacent form,
-  for any number of words, which P-256's and P-384's ECDSA verification and
-  Ed25519's multi-scalar multiplication read;
+  writes a scalar's width-2, width-4, width-5, width-6, or width-8 non-adjacent
+  form, for any number of words, which P-256's and P-384's ECDSA verification
+  and Ed25519's multi-scalar multiplication read;
   `Rind/X86_64/Ed25519Msm.lean`: that multiplication, its static tables
   included.
 - `Rind/X86_64/P521Msm.lean`, on both targets: P-521's point operations over

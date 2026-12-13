@@ -792,7 +792,7 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | Authenticated encryption | AES-128/192/256-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305 |
 | Ciphers and key wrapping | AES block, AES-CTR, AES-CBC, AES-KW, AES-KWP, ChaCha20, QUIC header protection |
 | Public-key encryption | HPKE, RSA-OAEP |
-| Key agreement | X25519, ECDH on P-256, P-384 and P-521 |
+| Key agreement | X25519, X448, ECDH on P-256, P-384 and P-521 |
 | Signatures | Ed25519, ECDSA on P-256, P-384 and P-521, RSA-PSS, RSA PKCS#1 v1.5 |
 | Post-quantum signatures | ML-DSA-44/65/87, SLH-DSA (all 12 parameter sets) |
 | Key encapsulation | ML-KEM-512/768/1024, X-Wing |

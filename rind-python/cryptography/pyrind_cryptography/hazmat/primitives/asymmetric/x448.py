@@ -1,4 +1,4 @@
-"""X448, which rind lacks: every way to make a key raises `UnsupportedAlgorithm`."""
+"""This adapter does not expose X448. Key creation raises `UnsupportedAlgorithm`."""
 
 import abc
 
@@ -6,7 +6,7 @@ from pyrind_cryptography.exceptions import _Reasons, unsupported
 
 
 class X448PublicKey(metaclass=abc.ABCMeta):
-    """An X448 public key, which rind cannot load."""
+    """An X448 public key, which this adapter cannot load."""
 
     @classmethod
     def from_public_bytes(cls, data):
@@ -14,7 +14,7 @@ class X448PublicKey(metaclass=abc.ABCMeta):
 
 
 class X448PrivateKey(metaclass=abc.ABCMeta):
-    """An X448 private key, which rind cannot make."""
+    """An X448 private key, which this adapter cannot make."""
 
     @classmethod
     def generate(cls):
