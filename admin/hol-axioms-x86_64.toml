@@ -431,13 +431,6 @@ theorem = "AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT"
 rind = true
 
 [[axiom]]
-name = "ct_compare_bytes_generated"
-wrapper = "rind::low::x86_64::cpu::ct_compare_bytes"
-file = "x86_64/ct_compare_bytes.ml"
-theorem = "CT_COMPARE_BYTES_CORRECT"
-rind = true
-
-[[axiom]]
 name = "hw_encrypt_generated"
 module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::aes_cbc::hw_encrypt"
@@ -505,13 +498,6 @@ name = "sha256_compress_blocks_shaext_generated"
 wrapper = "rind::low::x86_64::sha256::sha256_compress_blocks_shaext"
 file = "x86_64/sha256_compress_blocks_shaext.ml"
 theorem = "SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT"
-rind = true
-
-[[axiom]]
-name = "ct_compare_16_generated"
-wrapper = "rind::low::x86_64::cpu::ct_compare_16"
-file = "x86_64/ct_compare_16.ml"
-theorem = "CT_COMPARE_16_CORRECT"
 rind = true
 
 [[vocab]]

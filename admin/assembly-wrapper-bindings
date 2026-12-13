@@ -124,19 +124,26 @@ def declaration(folder, arch, stem, module, label, rust_path, source, call, outp
 '''
 
 
-def compares():
+def compares(arch):
     """Use the same inline operand and result reader as the HOL Light bindings."""
     hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+    fixed_writes, byte_writes = {
+        "aarch64": ({"X0", "X1"}, {f"X{i}" for i in range(6)}),
+        "x86_64": ({"RAX", "RCX"}, {"RAX", "RCX", "RDX", "RSI", "RDI", "R8"}),
+    }[arch]
+    fixed_options = {"pure", "nomem", "nostack"}
+    if arch == "aarch64":
+        fixed_options.add("preserves_flags")
     parsed = []
     for suffix, result, size, inputs, writes, options in [
         ("16", "usize", 16, ["a as u64", "(a >> 64) as u64", "b as u64", "(b >> 64) as u64"],
-         {"X0", "X1"}, {"pure", "nomem", "nostack", "preserves_flags"}),
-        ("bytes", "u8", None, ["a", "b", "len", "0u64"], {f"X{i}" for i in range(6)}, {"nostack", "readonly"}),
+         fixed_writes, fixed_options),
+        ("bytes", "u8", None, ["a", "b", "len", "0u64"], byte_writes, {"nostack", "readonly"}),
     ]:
         name = f"ct_compare_{suffix}"
-        path = f"rind::low::aarch64::cpu::{name}"
+        path = f"rind::low::{arch}::cpu::{name}"
         try:
-            block = hol["Wrapper"]("aarch64", path)
+            block = hol["Wrapper"](arch, path)
         except hol["Untranslatable"] as e:
             raise ValueError(str(e)) from e
         expect(name, block.order, ["a", "b"])
@@ -153,6 +160,21 @@ def compares():
     return parsed
 
 
+def compare_drivers(folder, arch, blocks):
+    module = f"Rind.{arch.capitalize()}.CompareBinding"
+    ns = f"rind.{arch}"
+    suffix = "spec_generated" if arch == "aarch64" else "generated"
+    drivers = [
+        declaration(
+            folder, arch.capitalize(), f"Compare{kind.capitalize()}", module, f"{ns}.{name}_{suffix}",
+            path, f"{ns}.compare.{name}_correct", f"{ns}.low.{arch}.cpu.{name}", "_",
+            f"{ns}.compare.{kind}Binding {roles}",
+        )
+        for name, path, kind, roles in blocks
+    ]
+    return f"import {module}\n", drivers
+
+
 def emit(folder, sha_call, rsa_calls, compare_blocks):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
@@ -166,16 +188,9 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
         f"rind::low::aarch64::sha256::{sha_symbol}", f"{sha_ns}.{sha_symbol}_correct", f"{sha_ns}.wrapperCall", "state",
         f"{sha_ns}.binding .{state} .{blocks} .{count} {block_bytes}",
     )
-    compare_module = "Rind.Aarch64.CompareBinding"
-    drivers = [sha_driver]
-    for name, path, kind, roles in compare_blocks:
-        drivers.append(declaration(
-            folder, "Aarch64", f"Compare{kind.capitalize()}", compare_module, f"rind.aarch64.{name}_spec_generated",
-            path, f"rind.aarch64.compare.{name}_correct", f"rind.aarch64.low.aarch64.cpu.{name}", "_",
-            f"rind.aarch64.compare.{kind}Binding {roles}",
-        ))
+    compare_import, drivers = compare_drivers(folder, "aarch64", compare_blocks["aarch64"])
     (folder / "generate-aarch64-axioms.lean").write_text(
-        f"import {sha_module}\nimport {compare_module}\n\n" + "\n".join(drivers))
+        f"import {sha_module}\n{compare_import}\n" + "\n".join([sha_driver, *drivers]))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
     rsa_drivers = []
@@ -195,7 +210,9 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
             f"rind.x86_64.{source_ns}.{symbol}_correct",
             f"{rsa_ns}.{name}Call", output.removesuffix(".as_mut_ptr()"), f"{rsa_ns}.{name}Binding ({operand_map})",
         ))
-    (folder / "generate-x86_64-axioms.lean").write_text(f"import {rsa_module}\n\n" + "\n".join(rsa_drivers))
+    compare_import, drivers = compare_drivers(folder, "x86_64", compare_blocks["x86_64"])
+    (folder / "generate-x86_64-axioms.lean").write_text(
+        f"import {rsa_module}\n{compare_import}\n" + "\n".join([*rsa_drivers, *drivers]))
 
 
 def main():
@@ -203,7 +220,7 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        sha_call, rsa_calls, compare_blocks = sha(), rsa(), compares()
+        sha_call, rsa_calls, compare_blocks = sha(), rsa(), {arch: compares(arch) for arch in ("aarch64", "x86_64")}
         if options.emit is not None:
             emit(options.emit, sha_call, rsa_calls, compare_blocks)
     except ValueError as error:

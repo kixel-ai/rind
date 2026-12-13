@@ -121,13 +121,6 @@ axiom sha512_block_data_order_avx2_generated (token : low.x86_64.cpu.HaveAvx2) (
     low.x86_64.sha512.compress_avx2 token state blocks ⦃ r =>
       r.val.map (·.bv) = ((List.range 8).map (fun i => (rind.spec.s2n.sha512.hashBlocks (fun i => (rind.spec.blockWords ((blocks.val.drop (128 * i)).take 128)).map (·.bv)) (state.val.map (·.bv)) (blocks.length / 128))[i]!)) ⦄
 
-/-- `CT_COMPARE_BYTES_CORRECT`,
-proofs/hol-light/x86_64/ct_compare_bytes.ml#L73.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom ct_compare_bytes_generated (a b : Slice U8) :
-    low.x86_64.cpu.ct_compare_bytes a b ⦃ r =>
-      ∃ raw : Nat, r.val = raw % 256 ∧ (raw < 256) ∧ ((raw = 0) ↔ ((rind.spec.leNat (a.val.take (min a.length b.length))) = (rind.spec.leNat (b.val.take (min a.length b.length))))) ⦄
-
 open Classical in
 /-- `SHA256_FINISH_SHAEXT_CORRECT`,
 proofs/hol-light/x86_64/sha256_finish_shaext.ml#L462.
@@ -147,12 +140,5 @@ axiom sha256_compress_blocks_shaext_generated (state : Std.Array U32 8#usize) (b
     (blocks.length / 64) < (2 ^ 64) →
     low.x86_64.sha256.sha256_compress_blocks_shaext state blocks token ⦃ r =>
       r.val.map (·.bv) = ((List.range 8).map (fun i => (rind.spec.s2n.hashBlocks (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64)) (state.val.map (·.bv)) (blocks.length / 64))[i]!)) ⦄
-
-/-- `CT_COMPARE_16_CORRECT`,
-proofs/hol-light/x86_64/ct_compare_16.ml#L30.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom ct_compare_16_generated (a b : Std.Array U8 16#usize) :
-    low.x86_64.cpu.ct_compare_16 a b ⦃ r =>
-      (r.val = 0) ↔ (((rind.spec.leNat (a.val.take 8)) = (rind.spec.leNat (b.val.take 8))) ∧ ((rind.spec.leNat (a.val.drop 8)) = (rind.spec.leNat (b.val.drop 8)))) ⦄
 
 end rind.x86_64

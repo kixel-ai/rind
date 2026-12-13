@@ -158,7 +158,7 @@ opaque low.x86_64.hmac_vg.sha512
   : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
-assembly `Rind.X86_64.CtEqual` states HOL Light's theorems about. -/
+assembly `Rind.X86_64.CompareAsm` proves in Lean. -/
 
 opaque low.x86_64.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize
