@@ -2,6 +2,8 @@ module
 public import Rind.Aarch64.Md5
 public import Rind.Aarch64.PanicFree
 public import Rind.Aarch64.RistrettoMul
+import Rind.Aarch64.Generated.CompareBytes
+import Rind.Aarch64.Generated.CompareFixed
 public import Rind.Aarch64.Generated.S2nBignum
 public import Rind.Aarch64.Generated.S2nCurve25519
 public import Rind.Aarch64.Generated.S2nNist
