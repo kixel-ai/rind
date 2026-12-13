@@ -95,7 +95,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| rind's Lean proofs of AArch64 constant-time comparisons, the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
+| rind's Lean proofs of AArch64 constant-time comparisons and SHA-256 crypto extensions, x86_64 scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA 4x multiplication and 8x squaring | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
 
@@ -2526,16 +2526,25 @@ against FIPS 180-4 and RFC 2104 as `Rind/HashSpec.lean` transliterates them:
   and SHA-1.
 
 Below rind's padding, these theorems take `Sha1Blocks` or `Sha256Blocks` as
-a hypothesis, in each target's own `Rind/<Arch>/ShaBlocks.lean`. No proof
-covers a SHA-1 block function rind runs outside armv7, or SHA-256's on x86_64 without the
-SHA extensions or AVX2, so there each states that every such routine computes
-FIPS 180-4's block function, x86_64's SHA extensions' routine for SHA-1's
-padded last blocks pads as FIPS 180-4 does, and that rind's checks pass.
+a hypothesis, in each target's own `Rind/<Arch>/ShaBlocks.lean`. `Sha1Blocks`
+requires that the unverified SHA-1 block functions outside armv7 implement
+FIPS 180-4, including the last-block padding on x86_64's SHA extensions.
+On x86_64, `Sha256Blocks` requires only that entry and dispatch succeed.
 `Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec`
 and `finish_padded_spec` from the generated SHA-extension axioms and proves that
 the finish's padding, `padded` and `ended`, gives FIPS 180-4's last blocks.
 `Rind/X86_64/ShaBlocks.lean` derives `sha256_compress_blocks_avx2_spec`
 from the generated axiom for OpenSSL's AVX2 routine.
+For aws-lc's AVX, SSSE3 and scalar SHA-256 and scalar SHA-512,
+`Rind/X86_64/Sha2Proof.lean` proves that each positive-count System V call
+computes the FIPS 180-4 fold, preserves the ABI and changes memory only in
+the state and stack scratch. Two calls with the same pointers, count,
+stack pointer and table address have identical address and branch traces.
+The proof reads the loop sentinels and shuffle masks from the registered
+tables. `admin/prove lean` compares those tables and instructions with the
+release objects and generates the four contracts using `Sha2Binding.lean`.
+The translated Rust checks the block lengths and skips the call on empty
+input.
 On aarch64, `Sha256Blocks` states only that the CPU has the crypto extension
 and rind's checks pass. `Rind/Aarch64/Sha256Hw.lean` proves
 `sha256_block_data_order_hw_spec` from the generated wrapper axiom, and
@@ -2884,11 +2893,10 @@ aarch64:
 The hash is cryptol-specs' FIPS 180-4 SHA-512, in `Rind/Sha2.lean`, with its
 block compression `processBlock_Common` transliterated from FIPS 180-4 and
 checked by `Rind/Sha2Test.lean` against its examples. Each theorem assumes
-`RunsSha512`: on x86_64 that rind picks aws-lc's AVX routine, on an Intel CPU
-with AVX but without the feature set below, or OpenSSL's AVX2 routine, on a
-CPU with AVX2, BMI1, BMI2, POPCNT, and SSSE3,
-whose proof is rind's HOL Light proof above. From its generated axiom
-`Rind/X86_64/AwsLc.lean` proves `sha512_block_data_order_avx2_spec`.
+`RunsSha512`. On x86_64 the entry checks and dispatch must succeed.
+`Rind/X86_64/AwsLc.lean` uses aws-lc-verification's SAW proof for Intel
+AVX, rind's HOL Light proof for OpenSSL's AVX2 routine, and the generated
+Lean contract for aws-lc's scalar routine on every other path.
 On aarch64 `RunsSha512` requires only that rind's checks pass,
 as both routines there have proofs: aws-lc-verification's of aws-lc's
 scalar routine, which assumes 8-byte-aligned input, so rind copies input

@@ -1,4 +1,8 @@
 module
+import Rind.X86_64.Generated.Sha256Avx
+import Rind.X86_64.Generated.Sha256Nohw
+import Rind.X86_64.Generated.Sha256Ssse3
+import Rind.X86_64.Generated.Sha512Nohw
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
@@ -102,10 +106,11 @@ private operation, and the Keccak-f of SHA-3 and ML-KEM's SHAKE; for the SHA-512
 family, for HMAC, HKDF,
 and PBKDF2, which cover SHA-384 and SHA-512, and for Ed25519's hashes, aws-lc's
 AVX routine's in `Rind.X86_64.AwsLc` and rind's HOL Light proof there of
-OpenSSL's AVX2 routine; for SHA-256, which the theorems over every HMAC algorithm cover,
+OpenSSL's AVX2 routine, and the scalar routine from `Rind.X86_64.Sha2Proof`; for SHA-256, which the theorems over every HMAC algorithm cover,
 rind's HOL Light proofs of its routines for the SHA extensions in
 `Rind.X86_64.Sha256Shaext` and of OpenSSL's AVX2 routine in
-`Rind.X86_64.ShaBlocks`; Vale's in
+`Rind.X86_64.ShaBlocks` and the AVX, SSSE3 and scalar routines from
+`Rind.X86_64.Sha2Proof`; Vale's in
 `Rind.X86_64.ValeAesGcm` for AES-GCM, with, on CPUs with VAES, rind's Lean
 proofs of its copies of BoringSSL's update kernels in `Rind.X86_64.VaesUpdate`
 and, on Zen 5, pyca/verified-garbage's of its routines in
@@ -220,10 +225,7 @@ SLH-DSA's key generation, signing, private key loading, and verification,
 for every parameter set, rest on SHA-256's, the SHA-512 family's, and SHA-3's
 axioms above and the eight-way SHA-256 compression's `bv_decide` axioms. They
 take as hypotheses, which no axiom states, that each hash's dispatch runs
-those routines (`Sha256Blocks`, `RunsSha512`, `RunsSha3`; on a CPU whose
-SHA-256 dispatch picks neither the SHA extensions' nor the AVX2 routine,
-`Sha256Blocks` assumes the SSSE3, AVX, or no-hardware routine it picks
-computes FIPS 180-4's block function, `Sha256Routine`), that the entry
+those routines (`Sha256Blocks`, `RunsSha512`, `RunsSha3`), that the entry
 guard returns, what the parameter set's `Params` impl is (`Consts`,
 `IsBytes`), since Aeneas cannot translate it, and that the multilane hash
 glue, which Aeneas cannot translate either, is its models in
@@ -277,7 +279,8 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.encode_to_curve_spec
 
@@ -293,7 +296,8 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.proof_to_hash_spec
 
@@ -310,7 +314,8 @@ change to the trust base.
  edwards25519_decode_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.from_seed_spec
 
@@ -349,7 +354,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.prove_spec
 
@@ -371,7 +377,8 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.verify_spec
 
@@ -390,6 +397,9 @@ change to the trust base.
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -399,6 +409,9 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -465,6 +478,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -497,6 +513,9 @@ change to the trust base.
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -531,7 +550,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_derive
 
@@ -564,7 +584,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_blind_evaluate
 
@@ -597,7 +618,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_evaluate
 
@@ -630,7 +652,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.blind_finalize
 
@@ -663,7 +686,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.blind_new
 
@@ -696,7 +720,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_derive
 
@@ -729,7 +754,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_blind_evaluate
 
@@ -762,7 +788,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_evaluate
 
@@ -795,7 +822,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.public_key_new
 
@@ -828,7 +856,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_new
 
@@ -861,7 +890,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_finalize_batch
 
@@ -894,7 +924,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_finalize
 
@@ -931,7 +962,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.server_derive
 
@@ -968,7 +1000,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.server_blind_evaluate
 
@@ -1005,7 +1038,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.server_evaluate
 
@@ -1042,7 +1076,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.blind_finalize
 
@@ -1079,7 +1114,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.blind_new
 
@@ -1116,7 +1152,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_derive
 
@@ -1153,7 +1190,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_blind_evaluate
 
@@ -1190,7 +1228,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_evaluate
 
@@ -1227,7 +1266,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.public_key_new
 
@@ -1264,7 +1304,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_new
 
@@ -1301,7 +1342,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_finalize_batch
 
@@ -1338,7 +1380,8 @@ change to the trust base.
  p384_montjmixadd_spec_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_finalize
 
@@ -1376,6 +1419,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1415,6 +1461,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1454,6 +1503,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1493,6 +1545,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1532,6 +1587,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1571,6 +1629,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1610,6 +1671,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1649,6 +1713,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1688,6 +1755,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1727,6 +1797,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1766,6 +1839,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1805,6 +1881,9 @@ change to the trust base.
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1842,6 +1921,9 @@ change to the trust base.
  p256_montjmixadd_spec_generated,
  p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1879,6 +1961,9 @@ change to the trust base.
  p256_montjmixadd_spec_generated,
  p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1916,6 +2001,9 @@ change to the trust base.
  p256_montjmixadd_spec_generated,
  p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1955,6 +2043,9 @@ change to the trust base.
  p256_montjmixadd_spec_generated,
  p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1992,6 +2083,9 @@ change to the trust base.
  p256_montjmixadd_spec_generated,
  p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -2029,6 +2123,9 @@ change to the trust base.
  p256_montjmixadd_spec_generated,
  p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -2066,6 +2163,9 @@ change to the trust base.
  p256_montjmixadd_spec_generated,
  p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -2206,7 +2306,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.deal_with
 
@@ -2239,7 +2340,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.commit_with
 
@@ -2272,7 +2374,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.package_new
 
@@ -2307,7 +2410,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.sign
 
@@ -2340,7 +2444,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.verify_share
 
@@ -2373,7 +2478,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.aggregate
 
@@ -2406,7 +2512,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.verify
 
@@ -2537,7 +2644,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.deal_with
 
@@ -2568,7 +2676,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.commit_with
 
@@ -2599,7 +2708,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.package_new
 
@@ -2632,7 +2742,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.sign
 
@@ -2663,7 +2774,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.verify_share
 
@@ -2694,7 +2806,8 @@ change to the trust base.
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.aggregate
 
@@ -2718,7 +2831,8 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.verify
 
@@ -3146,7 +3260,8 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha512_family_digest
 
@@ -3154,7 +3269,8 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha512_family_context
 
@@ -3162,6 +3278,9 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -3171,7 +3290,8 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha384
 
@@ -3179,7 +3299,8 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha512
 
@@ -3188,9 +3309,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3201,9 +3326,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sign_spec
 
@@ -3214,9 +3343,13 @@ change to the trust base.
  ct_compare_16_generated,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms verify_spec
 
@@ -3225,9 +3358,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_with_key_spec
 
@@ -3236,9 +3373,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_update_spec'
 
@@ -3247,9 +3388,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_sign_spec
 
@@ -3258,9 +3403,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3271,9 +3420,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.prk_fill_spec
 
@@ -3282,9 +3435,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3295,9 +3452,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3308,9 +3469,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_spec
 
@@ -3319,9 +3484,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_chacha20_poly1305_spec
 
@@ -3330,9 +3499,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.derive_spec
 
@@ -3343,9 +3516,13 @@ change to the trust base.
  ct_compare_16_generated,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
 
@@ -3354,9 +3531,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3371,9 +3552,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.exporter_export_spec
 
@@ -3382,9 +3567,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3395,9 +3584,13 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3655,7 +3848,8 @@ change to the trust base.
  compress_avx_spec,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -3665,7 +3859,8 @@ change to the trust base.
  compress_avx_spec,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
@@ -3678,7 +3873,8 @@ change to the trust base.
  compress_avx_spec,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
@@ -3705,7 +3901,8 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -3729,7 +3926,8 @@ change to the trust base.
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -3890,6 +4088,9 @@ change to the trust base.
  bignum_tomont_p256_spec_generated,
  p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_public_key_spec] -/
@@ -3927,6 +4128,9 @@ change to the trust base.
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -3962,6 +4166,9 @@ change to the trust base.
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -4025,6 +4232,9 @@ change to the trust base.
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -4168,6 +4378,7 @@ change to the trust base.
  p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_sign
@@ -4204,6 +4415,7 @@ change to the trust base.
  p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_key_pair_verify
@@ -4238,6 +4450,7 @@ change to the trust base.
  p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new
@@ -4272,6 +4485,7 @@ change to the trust base.
  p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
@@ -4405,7 +4619,8 @@ change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_sign
 
@@ -4437,7 +4652,8 @@ change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_key_pair_verify
 
@@ -4467,7 +4683,8 @@ change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new
 
@@ -4497,7 +4714,8 @@ change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new_asn1
 
@@ -4548,6 +4766,9 @@ change to the trust base.
  bignum_negmodinv_unchecked_spec_generated,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -4562,6 +4783,9 @@ change to the trust base.
  ct_compare_bytes_generated,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -4652,6 +4876,9 @@ change to the trust base.
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -4672,6 +4899,9 @@ change to the trust base.
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -4698,6 +4928,9 @@ change to the trust base.
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -4724,6 +4957,9 @@ change to the trust base.
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -5883,6 +6119,9 @@ change to the trust base.
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -5909,7 +6148,8 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P384.Swu.hash_to_key
 
@@ -5932,7 +6172,8 @@ change to the trust base.
  p521_jadd_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P521.Swu.hash_to_key
 
@@ -6133,7 +6374,8 @@ change to the trust base.
  Quot.sound,
  bignum_mod_n25519_spec_generated,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ristretto255_hash_to_scalar
 
@@ -6153,7 +6395,8 @@ change to the trust base.
  compress_avx_spec,
  edwards25519_epadd_alt_spec_generated,
  edwards25519_epadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ristretto255_hash_to_group
 
@@ -6177,6 +6420,9 @@ change to the trust base.
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -6189,6 +6435,9 @@ change to the trust base.
  bignum_modadd_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -6214,7 +6463,8 @@ change to the trust base.
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P384.Swu.hash_to_curve
 
@@ -6225,7 +6475,8 @@ change to the trust base.
  bignum_modadd_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P384.hash_to_scalar
 
@@ -6247,7 +6498,8 @@ change to the trust base.
  p521_jadd_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P521.Swu.hash_to_curve
 
@@ -6259,7 +6511,8 @@ change to the trust base.
  bignum_modadd_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P521.hash_to_scalar
 
@@ -7808,11 +8061,15 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -7829,11 +8086,15 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -7850,11 +8111,15 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -7871,11 +8136,15 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -8207,6 +8476,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -8242,6 +8514,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -8278,6 +8553,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_verify_panic_free
@@ -8312,6 +8588,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjmixadd_same_x_generated,
  p384_montjmixadd_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_verify_asn1_panic_free
@@ -8342,7 +8619,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_verify_panic_free
 
@@ -8372,7 +8650,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_verify_asn1_panic_free
 
@@ -8396,7 +8675,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_verify_panic_free
 
@@ -8572,6 +8852,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mulx4x_spec_generated,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sqr8x_spec_generated,
@@ -8598,6 +8881,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  rsa_ifma_public_spec,
  rsa_vg_precompute_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sqr8x_spec_generated,
@@ -8624,6 +8910,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  rsa_ifma_public_spec,
  rsa_vg_precompute_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sqr8x_spec_generated,
@@ -8942,11 +9231,15 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,

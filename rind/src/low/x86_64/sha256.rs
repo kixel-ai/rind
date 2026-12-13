@@ -528,6 +528,11 @@ pub(in crate::low) fn sha256_compress_blocks_avx(
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: The slice holds at least one whole block.
+    unsafe { compress_avx(state, blocks, _token) }
+}
+
+unsafe fn compress_avx(state: &mut [u32; 8], blocks: &[u8], _token: super::cpu::HaveAvx) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
     // proves AVX.
     unsafe {
@@ -547,6 +552,11 @@ pub(in crate::low) fn sha256_compress_blocks_ssse3(
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: The slice holds at least one whole block.
+    unsafe { compress_ssse3(state, blocks, _token) }
+}
+
+unsafe fn compress_ssse3(state: &mut [u32; 8], blocks: &[u8], _token: super::cpu::HaveSsse3) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
     // proves SSSE3.
     unsafe {
@@ -562,6 +572,11 @@ pub(in crate::low) fn sha256_compress_blocks_nohw(state: &mut [u32; 8], blocks: 
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: The slice holds at least one whole block.
+    unsafe { compress_nohw(state, blocks) }
+}
+
+unsafe fn compress_nohw(state: &mut [u32; 8], blocks: &[u8]) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks.
     unsafe {
         asm_call!(unsafe extern "sysv64" sha256_block_data_order_nohw(state, blocks.as_ptr(), blocks.len() / 64))

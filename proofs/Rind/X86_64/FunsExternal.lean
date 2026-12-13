@@ -427,17 +427,17 @@ opaque low.x86_64.sha256.finish_padded
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.sha256.Padded → low.x86_64.cpu.HaveSha256 →
     Result (Array Std.U8 32#usize)
 
-opaque low.x86_64.sha256.sha256_compress_blocks_avx
+opaque low.x86_64.sha256.compress_avx
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx → Result (Array Std.U32 8#usize)
 
 opaque low.x86_64.sha256.sha256_compress_blocks_avx2
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx2 → Result (Array Std.U32 8#usize)
 
-opaque low.x86_64.sha256.sha256_compress_blocks_ssse3
+opaque low.x86_64.sha256.compress_ssse3
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveSsse3 →
     Result (Array Std.U32 8#usize)
 
-opaque low.x86_64.sha256.sha256_compress_blocks_nohw
+opaque low.x86_64.sha256.compress_nohw
   : Array Std.U32 8#usize → Slice Std.U8 → Result (Array Std.U32 8#usize)
 
 /-! P-384's s2n-bignum routines and `bignum_mux`. -/
