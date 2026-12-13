@@ -89,6 +89,11 @@ macro_rules
          syms_reg, syms_flags, syms_arith, syms_mem, low_extend, BitVec.setWidth_eq, eq_self_iff_true, and_true, true_and, Nat.reduceAdd, Nat.reduceDiv]
       try rfl))
 
+theorem next_regs : ∀ i : Fin 16,
+    r (i.val+1) 1 = r i 0 ∧ r (i.val+1) 2 = r i 1 ∧ r (i.val+1) 3 = r i 2 ∧
+    r (i.val+1) 4 = r i 3 ∧ r (i.val+1) 5 = r i 4 ∧ r (i.val+1) 6 = r i 5 ∧
+    r (i.val+1) 7 = r i 6 := by decide +kernel
+
 theorem core256 (s : S) (i : Fin 16) (t : Nat) (W : List (BitVec 32))
     (ht : t < 64) (h : ready 32 s i) (hw : word 32 s .r12 = W[t]!)
     (hs : InRegions s.vg.wr (slot s 4 i) 4)
@@ -97,7 +102,7 @@ theorem core256 (s : S) (i : Fin 16) (t : Nat) (W : List (BitVec 32))
     ∃ u, execBlock I (scalarCore .scalar256 i) s =
         some (u, [.addr (slot s 4 i), .addr (s.vg.gpr .rbp)]) ∧
       pending 32 u i = sha256_rounds.sha256Round W (working 32 s i) t ∧
-      word 32 u (tmp (i.val+1)) = word 32 s (r i 0) ^^^ word 32 s (r i 1) ∧
+      word 32 u (tmp (i.val+1)) = word 32 u (r (i.val+1) 1) ^^^ word 32 u (r (i.val+1) 2) ∧
       u.vg.mem = s.vg.mem.writeW (slot s 4 i) W[t]! ∧
       u.vg.gpr .rsp = s.vg.gpr .rsp ∧ u.vg.gpr .rsi = s.vg.gpr .rsi ∧
       u.vg.gpr .rbp = s.vg.gpr .rbp + BitVec.ofInt 64 (if (i.val+1) % 4 = 0 then 20 else 4 : Nat) ∧
@@ -108,7 +113,7 @@ theorem core256 (s : S) (i : Fin 16) (t : Nat) (W : List (BitVec 32))
     (word 32 s (r i 3)) (word 32 s (r i 4)) (word 32 s (r i 5)) (word 32 s (r i 6)) (word 32 s (r i 7)) W t ht
   simp only [word, slot, BitVec.setWidth_eq] at he ha hx hw hc hs
   simp only [word, BitVec.setWidth_eq, big, choose, majority] at hr
-  sha_core i [slot, he, ha, hx, hw, hc, ← hr, big, choose, majority]
+  sha_core i [slot, next_regs i, he, ha, hx, hw, hc, ← hr, big, choose, majority]
 
 theorem core512 (s : S) (i : Fin 16) (t : Nat) (W : List (BitVec 64))
     (ht : t < 80) (h : ready 64 s i) (hw : word 64 s .r12 = W[t]!)
@@ -118,7 +123,7 @@ theorem core512 (s : S) (i : Fin 16) (t : Nat) (W : List (BitVec 64))
     ∃ u, execBlock I (scalarCore .scalar512 i) s =
         some (u, [.addr (slot s 8 i), .addr (s.vg.gpr .rbp)]) ∧
       pending 64 u i = sha512_rounds.sha512Round W (working 64 s i) t ∧
-      word 64 u (tmp (i.val+1)) = word 64 s (r i 0) ^^^ word 64 s (r i 1) ∧
+      word 64 u (tmp (i.val+1)) = word 64 u (r (i.val+1) 1) ^^^ word 64 u (r (i.val+1) 2) ∧
       u.vg.mem = s.vg.mem.writeW (slot s 8 i) W[t]! ∧
       u.vg.gpr .rsp = s.vg.gpr .rsp ∧ u.vg.gpr .rsi = s.vg.gpr .rsi ∧
       u.vg.gpr .rbp = s.vg.gpr .rbp + BitVec.ofInt 64 (if (i.val+1) % 2 = 0 then 24 else 8 : Nat) ∧
@@ -129,17 +134,12 @@ theorem core512 (s : S) (i : Fin 16) (t : Nat) (W : List (BitVec 64))
     (word 64 s (r i 3)) (word 64 s (r i 4)) (word 64 s (r i 5)) (word 64 s (r i 6)) (word 64 s (r i 7)) W t ht
   simp only [word, slot, BitVec.setWidth_eq] at he ha hx hw hc hs
   simp only [word, BitVec.setWidth_eq, big, choose, majority] at hr
-  sha_core i [slot, he, ha, hx, hw, hc, ← hr, big, choose, majority]
+  sha_core i [slot, next_regs i, he, ha, hx, hw, hc, ← hr, big, choose, majority]
 
 /-- While consuming the stack's W + K, the current a is in r14. -/
 def vectorWorking (s : S) (i : Nat) :=
   [word 32 s .r14, word 32 s (r i 1), word 32 s (r i 2), word 32 s (r i 3),
    word 32 s (r i 4), word 32 s (r i 5), word 32 s (r i 6), word 32 s (r i 7)]
-
-theorem next_regs : ∀ i : Fin 16,
-    r (i.val+1) 1 = r i 0 ∧ r (i.val+1) 2 = r i 1 ∧ r (i.val+1) 3 = r i 2 ∧
-    r (i.val+1) 4 = r i 3 ∧ r (i.val+1) 5 = r i 4 ∧ r (i.val+1) 6 = r i 5 ∧
-    r (i.val+1) 7 = r i 6 := by decide +kernel
 
 /-- Both rotate encodings implement the same round. The final sixteen
 rounds run these instructions alone. -/
