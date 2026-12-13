@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.PointSelect
-public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.S2nRsa
 public import Rind.RsaLemmas
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
@@ -15,6 +15,8 @@ whichever `HaveAvx2::check` picks.
 -/
 
 namespace rind.x86_64
+
+open rind.x86_64.rsa
 
 open rind.simd rind.select
 

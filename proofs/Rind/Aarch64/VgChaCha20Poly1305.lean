@@ -28,6 +28,7 @@ these.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 /-- `vg_chacha20_poly1305_seal_sve2`'s `sealContract`, whose ciphertext the
 wrapper leaves in `inout` and whose tag it returns: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Scrub.lean#L99

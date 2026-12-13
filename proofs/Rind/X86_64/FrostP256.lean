@@ -1,8 +1,9 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.FrostApi
 public import Rind.X86_64.OprfP256
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.frost rind.spec.xmd
+open Aeneas Aeneas.Std Result rind.spec rind.spec.frost rind.spec.xmd rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # RFC 9591's FROST(P-256, SHA-256) on x86_64

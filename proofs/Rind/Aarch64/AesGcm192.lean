@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.S2nBignum
+public import Rind.Aarch64.S2nAesGcm
 public import Rind.Aarch64.AesGcm8x192Ops
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -47,6 +47,7 @@ trusted.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 open rind.s2n rind.simd rind.aarch64.gcm8x192 in
 /-- `enc_correct`: from a state `KernelPre` holds of, `encProg` ends in one

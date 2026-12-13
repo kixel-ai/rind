@@ -13,7 +13,7 @@ encoding with that encoding's `tr` and a cache owning every build, which
 `MlDsaApi`'s `verify_*` theorems take.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaSpki
 

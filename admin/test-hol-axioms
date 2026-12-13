@@ -931,7 +931,7 @@ def main():
     s = stmts.copy()
     two_refs(s, "CURVE25519_X25519_SUBROUTINE_CORRECT")
     single = dict(base, axiom=[entry(base, "curve25519_x25519_spec_generated")])
-    contract = ha.generate(s, single)["X86_64/Generated/S2nBignum.lean"]
+    contract = ha.generate(s, single)["X86_64/Generated/S2nCurve25519.lean"]
     if "(scalar.val.map (·.bv)).all (fun x => !(point.val.map (·.bv)).contains x) = true →" not in contract:
         print("admin/test-hol-axioms: dropped nonoverlap between scalar and point", file=sys.stderr)
         failed = True
@@ -1006,7 +1006,13 @@ def main():
     # `check` makes, which reads the files back through `committed()`.
     files = ha.generate(stmts, base)
     for (arch, name), want in LENGTH_HYPOTHESES.items():
-        text = files[os.path.join(arch, "Generated", "S2nBignum.lean")]
+        prefix = os.path.join(arch, "Generated") + os.sep
+        matches = [t for rel, t in files.items() if rel.startswith(prefix) and f"axiom {name} " in t]
+        if len(matches) != 1:
+            print(f"admin/test-hol-axioms: {arch}'s {name} matched {len(matches)} generated files", file=sys.stderr)
+            failed = True
+            continue
+        text = matches[0]
         block = text[text.index(f"axiom {name} ") :]
         block = block[: block.index("\n\n")]
         hyps = [line.strip() for line in block.split("\n") if line.endswith("→") and ".length" in line]

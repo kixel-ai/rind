@@ -1,8 +1,9 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519Msm
 public import Rind.Ed25519Limbs
 @[expose] public section
-open Aeneas Aeneas.Std rind.spec rind.edwards
+open Aeneas Aeneas.Std rind.spec rind.edwards rind.x86_64.curve25519
 
 /-!
 # The AVX2 multiplication's tables of `B`'s and `[2^128]B`'s odd multiples

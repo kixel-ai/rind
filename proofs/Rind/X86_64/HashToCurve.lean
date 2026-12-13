@@ -1,11 +1,12 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.Funs
 public import Rind.SimpleSwu
 public import Mathlib.NumberTheory.LegendreSymbol.Basic
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 @[expose] public section
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result rind.x86_64.nist
 
 namespace rind.x86_64
 
