@@ -13,7 +13,7 @@ technical scope to attach.
 - The scope, with file and line counts and what is machine-checked versus
   human-reviewed: [docs/audit/scope.md](scope.md); the threat model, provenance,
   and checks: [docs/audit/overview.md](overview.md).
-- No C toolchain, memory-safe outside `low` and the bindings:
+- No C toolchain, memory-safe outside `low` and rind-aws-lc-rs's KEM keys:
   [docs/audit/overview.md's `unsafe` table](overview.md#unsafe), [docs/benchmarks.md's build cost](../benchmarks.md#build-cost).
 - Formal proofs, and the trust base they rest on:
   [docs/benchmarks.md's verified code](../benchmarks.md#verified-code),

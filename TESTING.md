@@ -325,36 +325,11 @@ secret, and the input length, modulus, and RNG request size checks.
 `tests/it/ctgrind.rs` covers key generation, cloning, equality, seed export,
 encapsulation, and decapsulation. `tests/it/zeroing.rs` checks both key types.
 
-## Bindings
-
-The binding fuzz targets keep pointers valid and handles live while varying
-input lengths, buffer shapes and key encodings, including empty inputs and
-tampered keys. A panic fails the run. AddressSanitizer checks for out-of-bounds
-accesses and LeakSanitizer for leaks.
-
-- `fuzz::python` embeds CPython and calls pyrind's native module, `_rind`,
-  as `fuzz/fuzzer/python.py` directs: every export it finds, with arguments
-  of every Python type and buffer shape, including the objects and bytes
-  earlier calls returned and objects of the wrong class. Only `pyrind.Error`
-  or Python's own conversion errors may come back. It checks no answer:
-  `rind-python/tests` checks them against Wycheproof and `hashlib`, buffers
-  of every shape included, since every bytes-like argument takes the same
-  conversion. It builds only under cargo fuzz, on 64-bit glibc Linux, and
-  needs CPython 3.11 or later with its shared library: `LD_LIBRARY_PATH`
-  and `PYTHONHOME` find one outside the loader's path.
-
-`cargo fuzz run python` runs it locally. `fuzz.yml` fuzzes it weekly with
-the rest. It skips `python` under SDE, on armv7, where it compiles to a stub,
-and on the portable backend, which rind's own targets already cover.
-
-Binding fuzz targets: `fuzz::python`.
-
 ## Coverage
 
 `sh/subshell.sh coverage -- admin/coverage [TIER]` measures how much of
 the published code its own tests run on one tier: the `rind` crate and its
-adapters under `cargo test`, and on the native tier also pyrind under
-`sh/python.sh test`, leaving out the tools
+adapters under `cargo test`, leaving out the tools
 (rind-bench, rind-cpuid, rind-timing, and the fuzzer). The native tier runs
 the suites as the nightly jobs do, with `SLOW_TESTS=1`, and again under each
 CPU tier `build.yml` tests (on x86_64, under Intel SDE too), so a plain
@@ -494,7 +469,7 @@ ESP32-S3 SHA-256 layout and Poly1305 checks on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `build`, `sanitizers`, `coverage`, `lints`, `prove`,
-`python` and `regenerate` run daily, and `Check` runs
+and `regenerate` run daily, and `Check` runs
 `just ci --all` on main's head daily as the backstop for the local `just ci`'s
 and the merge queue's diff-scoped gate, and the one run of the `quest.toml`
 tasks, `rs-extended` among them, that the merge queue leaves out. OpenSSF `Scorecard` scores main on Monday and whenever branch

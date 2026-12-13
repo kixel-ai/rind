@@ -25,7 +25,6 @@ on:
       - fuzz
       - miri
       - prove
-      - python
       - quality lints
       - regenerate
       - sanitizers

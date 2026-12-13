@@ -226,7 +226,6 @@ UNSAFE = [
         "a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper",
         "`SAFETY:` comment and `rind-kem/tests/it/zeroing.rs`",
     ),
-    ("rind-python/", "Python's buffer protocol", "`SAFETY:` comments"),
 ]
 
 # Test code and tooling, which the table leaves out: integration tests, and

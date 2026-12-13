@@ -18,4 +18,3 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ rename `rsa::PublicKey::new`
 ## Required
 
 - [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - avoids churning `rind-signature` before its removal
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal

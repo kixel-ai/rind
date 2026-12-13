@@ -114,7 +114,6 @@ module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\
 module scope '^(admin/test-scope(\.toml)?$|rind/tests/)' \
     tools='python3 cargo cargo-nextest clippy-driver' check
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
-module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' tools='cargo git python3 tar' check
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
 module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|import-(hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
@@ -618,12 +617,6 @@ step() {
             fi
             ;;
         check:structure) run admin/structure ;;
-        check:prebuilt)
-            # The guard compares against the branch base even when --all selects it.
-            local prebuilt_base
-            prebuilt_base=${merge_base:-$(sh/changed.sh --merge-base)} || return
-            run python3 admin/prebuilt-deps "$prebuilt_base"
-            ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
@@ -702,7 +695,6 @@ step() {
             ;;
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
-        check:py) run sh/python.sh test ;;
         check:site) run sh/subshell.sh site -- sh/site.sh ;;
         check:gh)
             run actionlint

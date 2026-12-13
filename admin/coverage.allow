@@ -33,7 +33,6 @@ rind/src/low/generic/fiat/ fiat_p521_addcarryx_u57 fiat_p521_addcarryx_u58 fiat_
 # that loaded, a message past a cipher's length limit or `isize::MAX`, and
 # rind-object-store's arm for an algorithm a later object_store adds.
 rind-object-store/src/lib.rs Rs256::sign unsupported
-rind-python/src/lib.rs bytes_with
 rind-rustls/src/sign.rs RsaSigner::sign Ecdsa::sign MlDsa::sign
 rind-str0m/src/srtp.rs Cm::apply Gcm::seal
 
