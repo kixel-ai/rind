@@ -133,11 +133,6 @@ files = [
 
 [[source]]
 license = "Apache-2.0"
-copyright = ["Copyright 2005-2016 The OpenSSL Project Authors. All Rights Reserved."]
-files = ["proofs/hol-light/x86_64/bn_mul_mont_nohw.ml"]
-
-[[source]]
-license = "Apache-2.0"
 copyright = [
   "Copyright (c) 2014, Intel Corporation. All Rights Reserved.",
   "Copyright (c) 2015 CloudFlare, Inc.",
@@ -261,6 +256,7 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2005-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/MontNohw.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Mul4x.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Mulx4x.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Sqr8xMont.lean",
