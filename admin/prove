@@ -52,7 +52,7 @@
 # an x86_64 CPU with AVX2 too, to test the intrinsic models. `vg`, which no
 # other run includes either, checks pyca/verified-garbage's code for this
 # CPU's target against VG's Lean models, as `vg` below describes, in the
-# flake's `vg` dev shell: `nix develop .#vg --command admin/prove vg`.
+# flake's `vg` dev shell: `sh/subshell.sh vg -- admin/prove vg`.
 # `dalek`, which `lean` and a run of everything include, checks that the
 # curve25519-dalek rind builds is the code Beneficial AI Foundation's proofs,
 # which armv7's restate, are about, as `dalek` below describes. After the
@@ -76,9 +76,9 @@
 # `dalek`. They compute no key. `session` checks
 # nothing: it starts a HOL Light session for developing the proofs of `arch`,
 # `x86_64`, `aarch64`, or `armv7`, which `session` below describes. Run it in the flake's
-# `prove` dev shell: `nix develop .#prove --command admin/prove`, or for the
-# HOL Light proofs, the cosimulation, the bytes alone, or a session, `nix
-# develop .#hol-light --command admin/prove hol-light`. A run keeps Aeneas's
+# `prove` dev shell: `sh/subshell.sh prove -- admin/prove`, or for the HOL
+# Light proofs, the cosimulation, the bytes alone, or a session,
+# `sh/subshell.sh hol-light -- admin/prove hol-light`. A run keeps Aeneas's
 # translations for the next in `~/.cache/rind/`, and shares them between
 # hosts through the artifact cache that `~/.config/artifact-cache/url` names,
 # as `cached` below describes; the Lean proofs' Lake outputs stay in Lake's
@@ -2482,7 +2482,7 @@ source admin/check-quote.sh
 check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
 admin/assembly-wrapper-bindings
 if [[ ${#modules[@]} -eq 0 ]]; then
-    items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \
+    items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' 'pub static X448:' \
         'pub static ECDH_P256:' 'pub static ECDH_P384:' 'pub static ECDH_P521:' 'pub struct PrivateKey {' \
         'impl PrivateKey {' 'struct Keyed<' 'struct Ops<' 'impl<K: Agree> Keyed<K> {' >"$out/agreement.rs"
     items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableRef<' 'impl<T> ZeroableRef<T> {' >"$out/zeroise.rs"
@@ -3374,6 +3374,10 @@ curves=(
     --start-from crate::high::agreement::AlgorithmId
     --opaque crate::high::agreement::Algorithm
     --opaque crate::high::agreement::Ops
+    --opaque crate::mid::x448
+    --include crate::mid::x448::SharedSecret
+    --opaque crate::high::agreement::X448Curve
+    --opaque '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}'
     --opaque crate::high::agreement::x25519_from_pkcs8
     --opaque crate::high::agreement::x25519_to_pkcs8
     --opaque 'crate::high::agreement::_::encode_pkcs8'
@@ -3920,6 +3924,10 @@ extract_armv7() {
         --opaque 'crate::high::digest::_::output_len' \
         --opaque crate::high::agreement::Algorithm \
         --opaque crate::high::agreement::Ops \
+        --opaque crate::mid::x448 \
+        --include crate::mid::x448::SharedSecret \
+        --opaque crate::high::agreement::X448Curve \
+        --opaque '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}' \
         --opaque crate::high::agreement::x25519_from_pkcs8 \
         --opaque crate::high::agreement::x25519_to_pkcs8 \
         --opaque crate::high::sec1::decode \

@@ -425,7 +425,7 @@ step() {
                 # script needs libclang: on Linux only the ctgrind shell has
                 # it, whose minimal toolchain has no clippy; macOS has Xcode's.
                 if [[ $(uname -s) == Linux ]]; then
-                    RUSTC_WORKSPACE_WRAPPER='' run nix develop .#ctgrind --command cargo check -p rind --features __ctgrind --lib --locked
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind --features __ctgrind --lib --locked
                 else
                     run cargo clippy -p rind --features __ctgrind --lib --locked --profile test-fast -- --deny warnings
                 fi
@@ -491,19 +491,19 @@ step() {
             while read -r name version; do
                 [[ -z "$name" ]] || args+=(--exclude "$name")
             done <<<"$own"
-            run nix develop .#msrv --command cargo check "${args[@]}" --locked
+            run sh/subshell.sh msrv -- cargo check "${args[@]}" --locked
             # One check per declared version. cargo keys its outputs by rustc
             # version, so these share target/ with the check above without
             # rebuilding each other's.
             mapfile -t versions < <(awk 'NF == 2 && $2 != "-" { print $2 }' <<<"$own" | sort -u)
             for version in "${versions[@]}"; do
                 mapfile -t args < <(awk -v version="$version" '$2 == version { print "-p"; print $1 }' <<<"$own")
-                run nix develop ".#msrv-${version//./_}" --command cargo check "${args[@]}" --locked
+                run sh/subshell.sh "msrv-${version//./_}" -- cargo check "${args[@]}" --locked
             done
             # rind and rind-rustls on each other backend. i686 has only the
             # portable one.
             for target in aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf i686-unknown-linux-gnu; do
-                run nix develop .#msrv --command cargo check -p rind -p rind-rustls --lib --locked --target "$target"
+                run sh/subshell.sh msrv -- cargo check -p rind -p rind-rustls --lib --locked --target "$target"
             done
             ;;
         check:cross)
@@ -513,9 +513,9 @@ step() {
             # sh/qemu.sh explains: nixpkgs' cross gcc fails aws-lc's -O0 probes.
             # Those shells are Linux-only, so elsewhere the library alone.
             if [[ $(uname -s) == Linux ]]; then
-                run nix develop .#aarch64 --command cargo clippy -p rind --all-targets --locked --release \
+                run sh/subshell.sh aarch64 -- cargo clippy -p rind --all-targets --locked --release \
                     --target aarch64-unknown-linux-gnu -- --deny warnings
-                run nix develop .#armv7 --command cargo clippy -p rind --all-targets --locked \
+                run sh/subshell.sh armv7 -- cargo clippy -p rind --all-targets --locked \
                     --target armv7-unknown-linux-gnueabihf -- --deny warnings
             else
                 run cargo clippy -p rind --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
@@ -603,13 +603,13 @@ step() {
                 -p rind-signature --no-default-features --features=ed25519,p256,p384,p521,ml-dsa
             ;;
         check:vartime)
-            run nix develop .#ct-vartime --command admin/ct-vartime-test
+            run sh/subshell.sh ct-vartime -- admin/ct-vartime-test
             # The ESP32-S3's scan needs the esp toolchain, which the
             # esp32s3-poly1305 task's shell holds; its proofs of the scan's
             # own logic need only Python.
-            run nix develop .#ct-vartime --command admin/esp32s3-poly1305 --self-test
+            run sh/subshell.sh ct-vartime -- admin/esp32s3-poly1305 --self-test
             # No target scans every one.
-            run nix develop .#ct-vartime --command admin/ct-vartime
+            run sh/subshell.sh ct-vartime -- admin/ct-vartime
             ;;
         check:esp32s3-poly1305)
             # The scan of both ESP32-S3 targets at opt-level 3, s, and z, with
@@ -620,7 +620,7 @@ step() {
             if [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
                 echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-sha256-layout workflow scans main" >&2
             else
-                run nix develop .#esp32s3 --command admin/esp32s3-poly1305
+                run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
             fi
             ;;
         check:structure) run admin/structure ;;
@@ -709,7 +709,7 @@ step() {
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
         check:py) run sh/python.sh test ;;
-        check:site) run nix develop .#site --command sh/site.sh ;;
+        check:site) run sh/subshell.sh site -- sh/site.sh ;;
         check:gh)
             run actionlint
             # See queue-build.yml: main's copy runs against every group's tree.
@@ -726,6 +726,7 @@ step() {
             files 'sh/*.sh'
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
+            run bash sh/test-subshell.sh
             ;;
         check:nix)
             files '*.nix'

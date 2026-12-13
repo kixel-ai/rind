@@ -149,7 +149,7 @@ protocols with their own integrity protection need. ring has none.
 | `UnparsedPublicKey::new(alg, point)`, `ParsedPublicKey` of a point | `PublicKey::new(&alg, point)?`, which decompresses a compressed or hybrid point, then `key.agree(peer.as_ref())`; `agree` alone takes an uncompressed point |
 | `ParsedPublicKey` of a `SubjectPublicKeyInfo` | `PublicKey::from_spki(&alg, der)?`, which also takes WebCrypto's `id-ecDH` |
 | `ParsedPublicKeyFormat` | none |
-| `PublicKey`'s bytes | `PublicKey`'s bytes: an uncompressed point, or X25519's 32 bytes |
+| `PublicKey`'s bytes | `PublicKey`'s bytes: an uncompressed point, X25519's 32 bytes, or X448's 56 bytes |
 | `X25519`, `ECDH_P256`, `ECDH_P384`, `ECDH_P521` | the same |
 | `PrivateKey::from_private_key(alg, bytes)` | `PrivateKey::from_scalar(&alg, bytes)` |
 | `PrivateKey::from_private_key_der(alg, der)` | `from_pkcs8(&alg, der)` or `from_sec1(&alg, der)`, whichever the caller holds |
@@ -166,6 +166,10 @@ bytes after it and curve parameters written out, and takes WebCrypto's
 `id-ecDH`, which aws-lc-rs refuses.
 X25519 keys load from and encode to PKCS#8 (RFC 8410), which aws-lc-rs's
 agreement keys refuse.
+For X448, which aws-lc-rs lacks, pass `&agreement::X448` to the same
+constructors. Scalars and peer keys are 56 bytes. PKCS#8 and SPKI use
+RFC 8410's id-X448 with absent parameters. For HPKE use
+`&hpke::DHKEM_X448_HKDF_SHA512` (KEM ID `0x0021`).
 
 ## kem
 

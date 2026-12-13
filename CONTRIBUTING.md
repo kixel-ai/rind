@@ -26,20 +26,24 @@ nix run .#swole -- bench main -- -p rind-bench --bench sha2
 
 On x86_64 Linux with ADX (Broadwell or later), count a change's instructions against main's under Valgrind, as the weekly bench does ([TESTING.md](TESTING.md#scheduled-workflows) says what it counts):
 ```shell
-nix develop .#bench --command swole sim main -- -p rind-bench --bench sha2
+sh/subshell.sh bench -- swole sim main -- -p rind-bench --bench sha2
 ```
 
 For paired `bench` and `sim` runs, both checkouts must use the harness version
 that matches the runner. If the pins differ, run `bench` in each checkout with
 its own `nix run .#swole -- bench -- -p rind-bench --bench sha2`. For instruction
 counts, run `sim` in each checkout with its own
-`nix develop .#bench --command swole sim -- -p rind-bench --bench sha2`.
+`sh/subshell.sh bench -- swole sim -- -p rind-bench --bench sha2`.
 Compare instruction counts only when their series labels match.
 
 [docs/benchmarks.md](docs/benchmarks.md#updating-this-report) says how to refresh the benchmark report.
 
 With [Nix](https://nixos.org), `nix develop` (or direnv) provides CI's
-toolchain. `just check` is the local loop over what the branch changed: it
+toolchain. `sh/subshell.sh <shell> -- <command>` runs a command in one of
+`flake.nix`'s named shells: through `dev-shell-exec`, which caches the shell
+per checkout, where the maintainers' hosts have it, and as
+`nix develop .#<shell> --command <command>` otherwise. `just check` is the
+local loop over what the branch changed: it
 checks formatting (`just fix` applies it), builds the tests of the changed
 crates and their dependents in one pass with clippy as the compiler wrapper,
 runs them, and runs the repository lints that take a second.
