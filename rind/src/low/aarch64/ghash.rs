@@ -404,6 +404,37 @@ impl<'a> Aggregate<'a> {
         (self.lo, self.mi, self.hi) = (lo, mi, hi);
     }
 
+    /// Specialize all four products at once. A group can end anywhere
+    /// inside the batch, depending on the AAD and the final lengths block.
+    /// A call here would spill the AES round keys across every group.
+    #[inline(always)]
+    pub(crate) fn add_four(&mut self, blocks: [uint8x16_t; 4]) {
+        // SAFETY: only a HaveCryptoExt token builds the PMULL table.
+        unsafe {
+            match self.power {
+                0 => self.four_at::<0>(blocks),
+                1 => self.four_at::<1>(blocks),
+                2 => self.four_at::<2>(blocks),
+                3 => self.four_at::<3>(blocks),
+                4 => self.four_at::<4>(blocks),
+                5 => self.four_at::<5>(blocks),
+                6 => self.four_at::<6>(blocks),
+                7 => self.four_at::<7>(blocks),
+                _ => self.four_at::<8>(blocks),
+            }
+        }
+    }
+
+    #[target_feature(enable = "neon,aes")]
+    #[inline]
+    fn four_at<const POWER: usize>(&mut self, [a, b, c, d]: [uint8x16_t; 4]) {
+        self.power = POWER;
+        self.add(a);
+        self.add(b);
+        self.add(c);
+        self.add(d);
+    }
+
     /// The hash, in memory order.
     #[target_feature(enable = "neon,aes")]
     #[inline]

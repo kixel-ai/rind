@@ -593,24 +593,25 @@ theorem loop_gctr (b : List U8) :
 /-- `short`'s loop over chunks of 1 to 16 bytes from counter `i`: the
 `chunkOut`s, and `Aggregate` stepped over the chunks it hashes, the
 ciphertext's. -/
-theorem short_loop_eq (ENC : Bool) (rk : List (BitVec 128)) (hrk : rk = keyToRoundKeys alg kw)
+theorem short_loop_eq (batch ENC : Bool) (rk : List (BitVec 128)) (hrk : rk = keyToRoundKeys alg kw)
     (hl : rk.length = nr alg + 1) (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0)
     (p : List (BitVec 128)) :
     ∀ (cs : List (List U8)) (i : Nat) (g : low.aarch64.ghash.Aggregate), (∀ c ∈ cs, 1 ≤ c.length ∧ c.length ≤ 16) →
-      g.table.htable.val = htableOf p → g.power ≤ 8 →
-      low.aarch64.aes_gcm.short_loop ENC rk ⟨y0.val[12]!.bv ++ y0.val[13]!.bv ++ y0.val[14]!.bv ++ y0.val[15]!.bv⟩
+      (batch → ∀ c ∈ cs, c.length = 16) → g.table.htable.val = htableOf p → g.power ≤ 8 →
+      low.aarch64.aes_gcm.short_loop batch ENC rk ⟨y0.val[12]!.bv ++ y0.val[13]!.bv ++ y0.val[14]!.bv ++ y0.val[15]!.bv⟩
         (loadBytes y0.val) cs i g =
       ok (((if ENC then loopOuts alg kw j0 cs i else cs).map blockBE).foldl (aggStep p) g,
         (loopOuts alg kw j0 cs i).flatten)
-  | [], i, g, _, _, _ => by cases ENC <;> rfl
-  | c :: cs, i, g, hc, ht, hpow => by
+  | [], i, g, _, _, _, _ => by cases ENC <;> rfl
+  | c :: cs, i, g, hc, hw, ht, hpow => by
     obtain ⟨h1, h16⟩ := hc c (by simp)
     have hcs : ∀ c ∈ cs, 1 ≤ c.length ∧ c.length ≤ 16 := fun c' h' => hc c' (by simp [h'])
     have h3 : (3#i32).bv.toNat % 4 = 3 := by decide
     have hctr := counter_eq j0 y0 hy i
     simp only at hctr
     have ih := fun g' (ht' : g'.table.htable.val = htableOf p) (hp' : g'.power ≤ 8) =>
-      short_loop_eq ENC rk hrk hl y0 hy p cs (i + 1) g' hcs ht' hp'
+      short_loop_eq batch ENC rk hrk hl y0 hy p cs (i + 1) g' hcs
+        (fun hb c' h' => hw hb c' (by simp [h'])) ht' hp'
     rw [low.aarch64.aes_gcm.short_loop]
     simp only [vsetq_lane_u32, h3, hctr, vreinterpretq_u8_u32, bind_ok, encrypt_eq alg kw rk hrk hl,
       load_eq c h16, veorq_u8, store_eq c _ h16]
@@ -623,12 +624,65 @@ theorem short_loop_eq (ENC : Bool) (rk : List (BitVec 128)) (hrk : rk = keyToRou
     · have e := ih (aggStep p g (reverseBytesQuad32 (loadBytes (chunkOut alg kw j0 c i))))
         (by rw [aggStep_table]; exact ht)
         (by have := aggStep_power p g (reverseBytesQuad32 (loadBytes (chunkOut alg kw j0 c i))) hpow; omega)
+      have whole (v : BitVec 128) :
+          (if batch then v else loadBytes ((storeBytes v).val.take c.length)) =
+          loadBytes ((storeBytes v).val.take c.length) := by
+        split
+        · rename_i hb
+          rw [hw hb c (by simp), List.take_of_length_le (by rw [length_storeBytes]), load_store]
+        · rfl
       simp only [Bool.not_true, Bool.false_eq_true, ite_false, ite_true, bind_ok, keep_eq c.length h1 h16,
         load_eq (List.replicate c.length 0xff#u8 ++ List.replicate (16 - c.length) 0#u8) (by simp; omega),
-        vandq_u8, mask_eq _ _ h16, add_eq p g ht hpow]
+        vandq_u8, mask_eq _ _ h16, whole, add_eq p g ht hpow]
       rw [show (storeBytes (loadBytes c ^^^ aesEncrypt alg kw (reverseBytesQuad32 (inc32 j0 i)))).val.take c.length =
         chunkOut alg kw j0 c i from rfl, e]
       simp [loopOuts, blockBE, uncurry_apply_pair]
+
+theorem fourPower_eq (q : Nat) (h : q ≤ 8) : low.aarch64.ghash.Aggregate.fourPower q = q := by
+  interval_cases q <;> rfl
+
+theorem aggFold_power (p : List (BitVec 128)) :
+    ∀ (bs : List (BitVec 128)) (s : low.aarch64.ghash.Aggregate), s.power ≤ 8 →
+      (bs.foldl (aggStep p) s).power ≤ 8
+  | [], _, h => h
+  | b :: bs, s, h => aggFold_power p bs _ (Nat.le_trans (aggStep_power p s b h) (by decide))
+
+/-- Four-lane groups preserve the counter sequence and the GHASH fold,
+including when one of their internal steps starts a fresh group of eight. -/
+theorem short_groups_eq (ENC : Bool) (rk : List (BitVec 128)) (hrk : rk = keyToRoundKeys alg kw)
+    (hl : rk.length = nr alg + 1) (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0)
+    (p : List (BitVec 128)) :
+    ∀ (n : Nat) (cs : List (List U8)) (i : Nat) (g : low.aarch64.ghash.Aggregate), 4 * n ≤ cs.length →
+      (∀ c ∈ cs.take (4 * n), c.length = 16) → (∀ c ∈ cs, 1 ≤ c.length ∧ c.length ≤ 16) → g.table.htable.val = htableOf p → g.power ≤ 8 →
+      low.aarch64.aes_gcm.short_groups ENC rk ⟨y0.val[12]!.bv ++ y0.val[13]!.bv ++ y0.val[14]!.bv ++ y0.val[15]!.bv⟩
+        (loadBytes y0.val) n cs i g =
+      ok (((if ENC then loopOuts alg kw j0 cs i else cs).map blockBE).foldl (aggStep p) g,
+        (loopOuts alg kw j0 cs i).flatten)
+  | 0, cs, i, g, _, _, hc, ht, hp =>
+    short_loop_eq alg kw j0 false ENC rk hrk hl y0 hy p cs i g hc (by simp) ht hp
+  | n + 1, cs, i, g, hn, hw, hc, ht, hp => by
+    have first : ∀ c ∈ cs.take 4, c.length = 16 := by
+      intro c h
+      apply hw
+      apply List.mem_of_mem_take (i := 4)
+      rwa [List.take_take, Nat.min_eq_left (by omega)]
+    have later : ∀ c ∈ (cs.drop 4).take (4 * n), c.length = 16 := by
+      intro c h
+      apply hw
+      apply List.mem_of_mem_drop (i := 4)
+      rwa [List.drop_take, show 4 * (n + 1) - 4 = 4 * n by omega]
+    have h4 : (cs.take 4).length = 4 := by rw [List.length_take]; omega
+    have ho := loopOuts_append alg kw j0 (cs.take 4) (cs.drop 4) i
+    rw [List.take_append_drop, h4] at ho
+    rw [low.aarch64.aes_gcm.short_groups, fourPower_eq _ hp]
+    simp only [short_loop_eq alg kw j0 true ENC rk hrk hl y0 hy p (cs.take 4) i g
+      (fun c h => hc c (List.mem_of_mem_take h)) (fun _ => first) ht hp, bind_ok, uncurry_apply_pair]
+    rw [short_groups_eq ENC rk hrk hl y0 hy p n (cs.drop 4) (i + 4) _
+      (by rw [List.length_drop]; omega) later (fun c h => hc c (List.mem_of_mem_drop h))
+      (by rw [aggFold_table]; exact ht) (aggFold_power p _ _ hp)]
+    cases ENC <;> simp only [bind_ok, uncurry_apply_pair, ho, List.flatten_append, Bool.false_eq_true, ite_false,
+      ite_true, List.map_append, List.foldl_append]
+    rw [← List.foldl_append, ← List.map_append, List.take_append_drop]
 
 /-- The loop's outputs chunk back to themselves. -/
 theorem loopOuts_chunks (b : List U8) :
@@ -738,7 +792,12 @@ theorem short_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {N : U
     simp only [load_eq c hc, bind_ok, add_eq p g ht hp]
     rfl
   simp only [bind_ok, padBlocks_chunks, vreinterpretq_u32_u8,
-    short_loop_eq alg kw j0 ENC rk.val hrk hl y0 hy p _ 1 _ (fun c h => chunksUpTo_mem h) ht1 hinv1.1,
+    short_groups_eq alg kw j0 ENC rk.val hrk hl y0 hy p (inout.length / 64) (chunksUpTo 16 inout.val) 1 _
+      (by rw [chunksUpTo, List.length_append, chunksOf_length]; simp only [Slice.length]; omega)
+      (by
+        rw [chunksUpTo, List.take_append_of_le_length (by rw [chunksOf_length]; simp only [Slice.length]; omega)]
+        exact fun c h => chunksOf_length_mem (List.mem_of_mem_take h))
+      (fun c h => chunksUpTo_mem h) ht1 hinv1.1,
     uncurry_apply_pair, hhash, load_eq (low.aarch64.aes_gcm.lengthsBytes aad.length inout.length)
       (by simp [low.aarch64.aes_gcm.lengthsBytes]), add_eq p _ ht2 hinv2.1,
     finish_eq, veorq_u8, store_eq _ _ (by simp : (List.replicate 16 0#u8).length ≤ 16)]

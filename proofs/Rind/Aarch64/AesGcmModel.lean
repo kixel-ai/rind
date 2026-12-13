@@ -259,6 +259,37 @@ impl<'a> Aggregate<'a> {
         (self.lo, self.mi, self.hi) = (lo, mi, hi);
     }
 
+    /// Specialize all four products at once. A group can end anywhere
+    /// inside the batch, depending on the AAD and the final lengths block.
+    /// A call here would spill the AES round keys across every group.
+    #[inline(always)]
+    pub(crate) fn add_four(&mut self, blocks: [uint8x16_t; 4]) {
+        // SAFETY: only a HaveCryptoExt token builds the PMULL table.
+        unsafe {
+            match self.power {
+                0 => self.four_at::<0>(blocks),
+                1 => self.four_at::<1>(blocks),
+                2 => self.four_at::<2>(blocks),
+                3 => self.four_at::<3>(blocks),
+                4 => self.four_at::<4>(blocks),
+                5 => self.four_at::<5>(blocks),
+                6 => self.four_at::<6>(blocks),
+                7 => self.four_at::<7>(blocks),
+                _ => self.four_at::<8>(blocks),
+            }
+        }
+    }
+
+    #[target_feature(enable = "neon,aes")]
+    #[inline]
+    fn four_at<const POWER: usize>(&mut self, [a, b, c, d]: [uint8x16_t; 4]) {
+        self.power = POWER;
+        self.add(a);
+        self.add(b);
+        self.add(c);
+        self.add(d);
+    }
+
     /// The hash, in memory order.
     #[target_feature(enable = "neon,aes")]
     #[inline]
@@ -310,7 +341,24 @@ const GF128_POLY_HI: uint64x2_t =
 const GF128_POLY_CARRY_MASK: uint64x2_t =
     unsafe { mem::transmute(0xc2000000_00000001_00000000_00000001u128) };
 
-fn short<const ENC: bool, const ROUND_KEYS: usize>(
+unsafe fn short<const ENC: bool, const ROUND_KEYS: usize>(
+    round_keys: &[uint8x16_t; ROUND_KEYS],
+    table: &PmullTable,
+    y0: [u8; 16],
+    aad: &[u8],
+    cipher_inout: &mut [u8],
+) -> [u8; 16] {
+    // Keep short opens on the scalar loop without the four-way frame.
+    if !ENC && cipher_inout.len() < 64 {
+        // SAFETY: the caller guarantees AES support.
+        unsafe { short_impl::<ENC, ROUND_KEYS, false>(round_keys, table, y0, aad, cipher_inout) }
+    } else {
+        // SAFETY: the caller guarantees AES support.
+        unsafe { short_impl::<ENC, ROUND_KEYS, true>(round_keys, table, y0, aad, cipher_inout) }
+    }
+}
+
+fn short_impl<const ENC: bool, const ROUND_KEYS: usize, const FOUR: bool>(
     round_keys: &[uint8x16_t; ROUND_KEYS],
     table: &PmullTable,
     y0: [u8; 16],
@@ -328,7 +376,8 @@ fn short<const ENC: bool, const ROUND_KEYS: usize>(
 
     let y0_ctr = u32::from_be_bytes([y0[12], y0[13], y0[14], y0[15]]);
     let y0_words = vreinterpretq_u32_u8(y0_block);
-    for (i, chunk) in (1u32..).zip(cipher_inout.chunks_mut(16)) {
+    let msg_len = cipher_inout.len();
+    let one = |ghash: &mut Aggregate<'_>, i, chunk: &mut [u8]| {
         let counter = vsetq_lane_u32::<3>(y0_ctr.wrapping_add(i).to_be(), y0_words);
         let keystream = encrypt(round_keys, vreinterpretq_u8_u32(counter));
         let input = load(chunk);
@@ -341,8 +390,43 @@ fn short<const ENC: bool, const ROUND_KEYS: usize>(
             // The keystream past a short chunk is no ciphertext.
             ghash.add(vandq_u8(output, load(&KEEP[16 - chunk.len()..][..16])));
         }
+    };
+    if FOUR {
+        // Keep partial loads, stores and masking off the whole-block path.
+        let (whole, partial) = cipher_inout.as_chunks_mut::<16>();
+        let (groups, tail) = whole.as_chunks_mut::<4>();
+        let mut i = 1u32;
+        for [a, b, c, d] in groups {
+            let input = [load(a), load(b), load(c), load(d)];
+            if !ENC {
+                ghash.add_four(input);
+            }
+            let streams = [i, i + 1, i + 2, i + 3].map(|j| {
+                let counter = vsetq_lane_u32::<3>(y0_ctr.wrapping_add(j).to_be(), y0_words);
+                encrypt(round_keys, vreinterpretq_u8_u32(counter))
+            });
+            let output = core::array::from_fn(|j| veorq_u8(input[j], streams[j]));
+            for (chunk, block) in [a, b, c, d].into_iter().zip(output) {
+                store(chunk, block);
+            }
+            if ENC {
+                ghash.add_four(output);
+            }
+            i += 4;
+        }
+        for chunk in tail {
+            one(&mut ghash, i, chunk);
+            i += 1;
+        }
+        if !partial.is_empty() {
+            one(&mut ghash, i, partial);
+        }
+    } else {
+        for (i, chunk) in (1u32..).zip(cipher_inout.chunks_mut(16)) {
+            one(&mut ghash, i, chunk);
+        }
     }
-    ghash.add(load(&lengths(aad.len(), cipher_inout.len())));
+    ghash.add(load(&lengths(aad.len(), msg_len)));
 
     let mut tag = [0u8; 16];
     store(&mut tag, veorq_u8(tag_mask, ghash.finish()));
@@ -746,11 +830,9 @@ def low.aarch64.aes_gcm.lengthsBytes (aad msg : Nat) : List U8 :=
     ⟨(BitVec.ofNat 128 (aad * 8) <<< 64) ||| BitVec.ofNat 128 (msg * 8)⟩).val
 
 /-- `short`'s loop over the message's chunks of up to 16 bytes, from the
-counter `i`: the hash and the output so far. `i` is a `Nat`, where Rust's
-`1u32..` panics on reaching `u32::MAX` with overflow checks and wraps
-without them; `short_spec`'s bound of at most 31 chunks from `i = 1` keeps
-both out of reach. -/
-def low.aarch64.aes_gcm.short_loop (ENC : Bool) (round_keys : List core.core_arch.arm_shared.neon.uint8x16_t)
+counter `i`: the four full lanes (`batch`) or the scalar tail. Rust's `u32`
+index stays in range by `short_spec`'s bound of 31 chunks from `i = 1`. -/
+def low.aarch64.aes_gcm.short_loop (batch ENC : Bool) (round_keys : List core.core_arch.arm_shared.neon.uint8x16_t)
     (y0_ctr : Std.U32) (y0_words : core.core_arch.arm_shared.neon.uint32x4_t) :
     List (List U8) → Nat → low.aarch64.ghash.Aggregate → Result (low.aarch64.ghash.Aggregate × List U8)
   | [], _, ghash => ok (ghash, [])
@@ -769,10 +851,30 @@ def low.aarch64.aes_gcm.short_loop (ENC : Bool) (round_keys : List core.core_arc
     let ghash ← if ENC then do
         let keep ← low.aarch64.aes_gcm.load ((low.aarch64.aes_gcm.KEEP.drop (16 - chunk.length)).take 16)
         let masked ← vandq_u8 output keep
-        ghash.add masked
+        ghash.add (if batch then output else masked)
       else ok ghash
-    let (ghash, rest) ← low.aarch64.aes_gcm.short_loop ENC round_keys y0_ctr y0_words chunks (i + 1) ghash
+    let (ghash, rest) ← low.aarch64.aes_gcm.short_loop batch ENC round_keys y0_ctr y0_words chunks (i + 1) ghash
     ok (ghash, out ++ rest)
+
+/-- The power passed to `four_at` by `add_four`. -/
+def low.aarch64.ghash.Aggregate.fourPower : Nat → Nat
+  | 0 => 0 | 1 => 1 | 2 => 2 | 3 => 3 | 4 => 4 | 5 => 5 | 6 => 6 | 7 => 7 | _ => 8
+
+/-- Grouping the whole blocks with `as_chunks_mut::<4>` yields one group
+per 64 bytes, then the scalar tail. For opens below 64 bytes, Rust
+specializes to `chunks_mut(16)` directly, exactly the zero-group case.
+Read the independent counter encryptions, XORs and stores lane by lane:
+each touches only its own 16 bytes. Only the tail uses the masked value.
+The four calls to `add` run in lane order from the selected power. -/
+def low.aarch64.aes_gcm.short_groups (ENC : Bool) (rk : List core.core_arch.arm_shared.neon.uint8x16_t)
+    (ctr : Std.U32) (words : core.core_arch.arm_shared.neon.uint32x4_t) :
+    Nat → List (List U8) → Nat → low.aarch64.ghash.Aggregate → Result (low.aarch64.ghash.Aggregate × List U8)
+  | 0, cs, i, g => low.aarch64.aes_gcm.short_loop false ENC rk ctr words cs i g
+  | n + 1, cs, i, g => do
+    let start := { g with power := low.aarch64.ghash.Aggregate.fourPower g.power }
+    let (g, out) ← low.aarch64.aes_gcm.short_loop true ENC rk ctr words (cs.take 4) i start
+    let (g, rest) ← low.aarch64.aes_gcm.short_groups ENC rk ctr words n (cs.drop 4) (i + 4) g
+    ok (g, out ++ rest)
 
 /-- `short`. Its block count is `usize` arithmetic in Rust, which cannot
 wrap for slices that fit in memory. -/
@@ -790,8 +892,8 @@ def low.aarch64.aes_gcm.short (ENC : Bool) {ROUND_KEYS : Std.Usize}
   -- `u32::from_be_bytes`: the first byte most significant.
   let y0_ctr : Std.U32 := ⟨y0.val[12]!.bv ++ y0.val[13]!.bv ++ y0.val[14]!.bv ++ y0.val[15]!.bv⟩
   let y0_words ← vreinterpretq_u32_u8 y0_block
-  let (ghash, out) ← low.aarch64.aes_gcm.short_loop ENC round_keys.val y0_ctr y0_words
-    (chunksUpTo 16 cipher_inout.val) 1 ghash
+  let (ghash, out) ← low.aarch64.aes_gcm.short_groups ENC round_keys.val y0_ctr y0_words
+    (cipher_inout.length / 64) (chunksUpTo 16 cipher_inout.val) 1 ghash
   let lb ← low.aarch64.aes_gcm.load (low.aarch64.aes_gcm.lengthsBytes aad.length cipher_inout.length)
   let ghash ← ghash.add lb
   let h ← ghash.finish

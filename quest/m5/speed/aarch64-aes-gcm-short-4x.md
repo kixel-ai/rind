@@ -12,15 +12,20 @@ Decided 2026-12-09 (maintainer, `/quest-plan`):
 - ✅ Unroll aarch64 `short()` four blocks at a time for 64 B-240 B seals and 64 B-496 B opens (rejected: Drop).
 - ✅ Keep Lean proofs green in the same PR so `aes{128,256}-gcm/*` never loses its `✓` in `docs/benchmarks.md` (rejected: land speed first and defer Lean proofs to m4).
 
-Why:
-- `short()` in `rind/src/low/aarch64/aes_gcm.rs` handles up to 15 blocks (240 B) sealed and 31 blocks (496 B) opened, but its loop encrypts one counter block per iteration and calls `Aggregate::add` per block with a runtime `if self.power == 0` reduction branch and `POWERS[self.power]` table lookup.
-- Apple M4/M5 and Neoverse N2/V2 have 2-4 AES/PMULL execution pipes that a 4-block interleaved loop can saturate without waiting on the out-of-order window across unknown-length loop iterations.
+Decided 2026-12-13 (afk, /quest-afk):
+- Specialize four GHASH steps at the current power after AAD. The lengths block stays in the count. With 13 B AAD, 64 B needs one reduction and 128 B starts a new group after one message block.
+- Keep the 15/31 limits pending measurements on Neoverse N2. The Apple M5 Pro and Neoverse V3 both favored the four-block path at the current limits in forced-path comparisons.
 
-Implementation:
-- The Apple silicon baseline is clean: [kixel-ai/rind#1913](https://github.com/kixel-ai/rind/pull/1913) pinned the inlining of `seal`/`open` and the DIT entry, which unrelated edits had moved. Check `AesGcm::seal`'s disassembly still holds one frame around `short()` after the change.
-- Add a 4-block interleaved loop inside `short()` that encrypts four counter blocks round-by-round (`vaeseq_u8`/`vaesmcq_u8`) and accumulates four PMULL Karatsuba products per step, updating `Aggregate` so group alignment handles the runtime starting power `(n - 1) % 8 + 1` across AAD, message, and length blocks (for example by realigning groups so 4-block message chunks start on a fixed power or indexing consecutive 4-power slices without the per-block `power == 0` branch). Fall into the existing per-block tail for the remaining 0-3 blocks, and preserve the <= 32 B path untouched if 4-way setup adds overhead there.
-- Re-check `SHORT_SEAL_BLOCKS` (currently 15) and `SHORT_OPEN_BLOCKS` (currently 31) crossovers against s2n-bignum's 8-way and 4-way stitched kernels on Apple silicon (`kixtop`/`mini`) and Neoverse N2.
-- Update `proofs/Rind/Aarch64/AesGcmShort.lean` and `proofs/Rind/Aarch64/AesGcmAead.lean` in the same PR, and verify with `admin/prove lean`, `admin/ct-qemu`, `kernels_match_composed`, `counter_wraps`, and paired `swole bench` runs across `32B`, `quic-32B`, `quic-64B`, `quic-128B`, `quic-256B`, `quic-512B`, and `1350B`.
+- Keep opens under 64 B on the scalar `chunks_mut` loop. The split tail alone regressed repeated 32 B opens. The scalar and four-way specializations share the block operation and call directly from the inlined dispatch.
+
+Remaining work in [the draft](https://github.com/kixel-ai/rind/pull/1971):
+- Judge Apple opens with independently restored batches, repeated copy plus open and alternating valid tags alongside the [sensitive per-call sampler](https://github.com/kixel-ai/swole/issues/376). The draft records paired M5 Pro and V3 results across the seven sizes.
+- Check both four-way and eight-way stitched crossovers on N2. Recheck the Apple crossovers if the limits change.
+- Run the full `admin/prove lean` suite and local CI before review.
+
+## Waiting
+
+- Hardware: a Neoverse N2 host for paired crossover measurements. The available Azure ARM host reports Neoverse V3 and the hosted benchmark workflow cannot pair forced thresholds on one runner.
 
 ## Related
 
