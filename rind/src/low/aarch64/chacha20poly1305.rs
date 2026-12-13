@@ -363,18 +363,18 @@ mod tests {
     // may tell apart. Its SVE2 routines need no trace: VG proves their
     // leakage (`proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean`), and
     // `test::binsec::ct_binsec_chacha20_poly1305_vg` checks the Rust around
-    // them. The routines branch on the lengths into size-specialized kernels
-    // and tails. These lengths reach every basic block, of both SVE2
-    // routines and their callees, that qemu's exec log saw in 3,471 sampled
-    // pairs of lengths (messages to 8 KiB, AAD to 600 bytes), sealed,
-    // opened, and forged; the NEON routines branch as the SVE2 ones do, but
-    // for one kernel the NEON open lacks, and call VG's NEON ChaCha20 where
-    // those call its SVE2 one. The NEON open takes one more route for a
-    // message of 192 bytes with 64 of AAD, and (63, 192) is its control. The
-    // last five lengths add the basic blocks of the NEON routines at VG's
-    // `7768cb5e` that the others miss: of the 704 that qemu's exec log saw
-    // in 3,717 sampled pairs (messages to 8 KiB, AAD to 600 bytes), 72 in
-    // `open_core_neon`, `xor_neon`, and `seal_neon`.
+    // them. The NEON routines branch on the lengths into size-specialized
+    // kernels and tails, as the SVE2 ones do, but for one kernel the NEON
+    // open lacks, and call VG's NEON ChaCha20 where those call its SVE2 one.
+    // These lengths were chosen to reach every basic block of both routines
+    // and their callees that qemu's exec log saw in 3,471 sampled pairs of
+    // lengths (messages to 8 KiB, AAD to 600 bytes), sealed, opened, and
+    // forged, and they carry over because the two branch alike. The NEON open
+    // takes one more route for a message of 192 bytes with 64 of AAD, and
+    // (63, 192) is its control. The last five lengths add the basic blocks of
+    // the NEON routines at VG's `7768cb5e` that the others miss: of the 704
+    // that qemu's exec log saw in 3,717 sampled pairs (messages to 8 KiB, AAD
+    // to 600 bytes), 72 in `open_core_neon`, `xor_neon`, and `seal_neon`.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_chacha20poly1305() {
