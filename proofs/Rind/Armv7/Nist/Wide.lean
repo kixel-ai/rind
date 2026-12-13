@@ -9,19 +9,6 @@ open Aeneas Aeneas.Std Result
 namespace rind.armv7.nist
 open low.generic.limb32
 
-/-- Interpret a partial or complete wide product in radix 2³². -/
-def limbsNat (s : List U32) : Nat := Nat.ofDigits (2 ^ 32) (s.map (·.val))
-
-theorem limbsNat_set (s : List U32) (k : Nat) (v : U32) (hk : k < s.length) :
-    limbsNat (s.set k v) + (2 ^ 32) ^ k * s[k].val = limbsNat s + (2 ^ 32) ^ k * v.val := by
-  have hs : s = s.take k ++ s[k] :: s.drop (k + 1) := by
-    conv_lhs => rw [← List.take_append_drop k s, List.drop_eq_getElem_cons hk]
-  conv_rhs => rw [hs]
-  rw [List.set_eq_take_append_cons_drop, ite_eq_left hk]
-  simp only [limbsNat, List.map_append, List.map_cons, Nat.ofDigits_append, Nat.ofDigits_cons,
-    List.length_map, List.length_take, Nat.min_eq_left hk.le]
-  ring
-
 /-- The inner loop shared by multiplication and Montgomery reduction adds
 eight products at word offset `i`. Its final carry belongs above the last
 word written, and the accumulator beyond it is untouched. -/

@@ -635,6 +635,11 @@ impl AffineMontPoint {
     }
 
     #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "i < 16, so the 18-word row ends at or before word 288"
+    )]
     fn public_precomp_w5(&self) -> JacobianMontPointTableW5 {
         let mut r = [JacobianMontPoint::zero(); 16];
 
@@ -667,9 +672,8 @@ impl AffineMontPoint {
 
         let mut t = [0; 288];
 
-        let (chunks, _) = t.as_chunks_mut::<18>();
-        for (out, rr) in chunks.iter_mut().zip(r) {
-            out.copy_from_slice(&rr.xyz);
+        for (i, rr) in r.iter().enumerate() {
+            t[18 * i..18 * (i + 1)].copy_from_slice(&rr.xyz);
         }
 
         t

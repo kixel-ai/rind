@@ -179,7 +179,7 @@ files = [
 [[source]]
 license = "MIT OR Apache-2.0 OR BSD-1-Clause"
 copyright = ["Copyright (c) 2015-2020 the fiat-crypto authors (see the AUTHORS file)."]
-files = ["proofs/Rind/Armv7/Nist/Fiat.lean"]
+files = ["proofs/Rind/Armv7/Nist/Fiat.lean", "proofs/Rind/Armv7/Nist/P384/Fiat.lean"]
 
 [[source]]
 license = "Apache-2.0"

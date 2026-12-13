@@ -63,6 +63,7 @@ proofs/Rind/Aarch64/P256Agree.lean
 proofs/Rind/Aarch64/DigestAlgorithm.lean
 proofs/Rind/Aarch64/DigestDispatch.lean
 proofs/Rind/Aarch64/Sha512Context.lean
+proofs/Rind/Aarch64/Sha512Hash.lean
 proofs/Rind/Aarch64/Sha512.lean
 proofs/Rind/Aarch64/ChaCha20.lean
 proofs/Rind/Aarch64/Blockwise.lean
@@ -176,6 +177,7 @@ proofs/Rind/Portable/QuicDispatch.lean
 proofs/Rind/Portable/DigestAlgorithm.lean
 proofs/Rind/Portable/DigestDispatch.lean
 proofs/Rind/Portable/Sha512Context.lean
+proofs/Rind/Portable/Sha512Hash.lean
 proofs/Rind/Portable/Sha512.lean
 proofs/Rind/Portable/ChaCha20.lean
 proofs/Rind/Portable/Blockwise.lean
@@ -204,6 +206,7 @@ proofs/Rind/Mcu/QuicDispatch.lean
 proofs/Rind/Mcu/DigestAlgorithm.lean
 proofs/Rind/Mcu/DigestDispatch.lean
 proofs/Rind/Mcu/Sha512Context.lean
+proofs/Rind/Mcu/Sha512Hash.lean
 proofs/Rind/Mcu/Sha512.lean
 proofs/Rind/Mcu/ChaCha20.lean
 proofs/Rind/Mcu/ChaCha20Generic.lean
@@ -259,6 +262,15 @@ proofs/Rind/Aarch64/Hpke.lean
 proofs/Rind/Aarch64/PanicFree.lean
 proofs/Rind/Armv7/QuicDispatch.lean
 proofs/Rind/Armv7/AesQuicDispatch.lean
+proofs/Rind/Armv7/Nist/P384/Wide.lean
+proofs/Rind/Armv7/Nist/P384/Square.lean
+proofs/Rind/Armv7/Nist/P384/Montgomery.lean
+proofs/Rind/Armv7/Nist/P384/Scalar.lean
+proofs/Rind/Armv7/Nist/P384/Encoded.lean
+proofs/Rind/Armv7/Nist/P384/OrderOps.lean
+proofs/Rind/Armv7/Nist/P384/Jacobian.lean
+proofs/Rind/Armv7/Nist/P384/Group.lean
+proofs/Rind/Armv7/Nist/P384/Coordinates.lean
 proofs/Rind/Armv7/Naf.lean
 proofs/Rind/Armv7/Rng.lean
 proofs/Rind/Armv7/SignatureBuffer.lean
@@ -267,6 +279,9 @@ proofs/Rind/Armv7/DerDecode.lean
 proofs/Rind/Armv7/Dispatch.lean
 proofs/Rind/Armv7/P256Dispatch.lean
 proofs/Rind/Armv7/P256Field.lean
+proofs/Rind/Armv7/P384Field.lean
+proofs/Rind/Armv7/P384Table.lean
+proofs/Rind/Armv7/P384Scalar.lean
 proofs/Rind/Armv7/P256Mont.lean
 proofs/Rind/Armv7/P256Decompress.lean
 proofs/Rind/Armv7/P256Affine.lean
@@ -293,6 +308,7 @@ proofs/Rind/Armv7/Hmac.lean
 proofs/Rind/Armv7/HmacDispatch.lean
 proofs/Rind/Armv7/HmacApi.lean
 proofs/Rind/Armv7/Sha512Context.lean
+proofs/Rind/Armv7/Sha512Hash.lean
 proofs/Rind/Armv7/AeadDispatch.lean
 proofs/Rind/Armv7/AeadVec.lean
 proofs/Rind/Armv7/AesGcmApi.lean
