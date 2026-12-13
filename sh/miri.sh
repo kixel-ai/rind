@@ -31,8 +31,8 @@ slow=(
     high::agreement::tests::wycheproof_p256
     high::agreement::tests::wycheproof_p384
     high::agreement::tests::wycheproof_p521
-    high::agreement::tests::wycheproof_x25519
-    high::agreement::tests::wycheproof_x25519_pkcs8
+    high::agreement::tests::wycheproof_montgomery
+    high::agreement::tests::wycheproof_montgomery_pkcs8
     high::blind_rsa::tests::finalize_refuses_bad_replies
     high::blind_rsa::tests::generated_keys_round_trip
     high::blind_rsa::tests::rfc9474_vectors
@@ -51,6 +51,7 @@ slow=(
     high::frost::tests::any_threshold_signs
     high::frost::tests::bad_shares_are_identified
     high::frost::tests::refuses_altered_signatures
+    high::frost::tests::suites_compare_apart
     high::hmac::tests::cavp
     high::hmac_drbg::tests::cavp
     high::hpke::tests::derives_from_any_length
@@ -74,6 +75,7 @@ slow=(
     high::oaep::tests::round_trip
     high::oaep::tests::stays_secret
     high::opaque::tests::context_mismatch_fails_both_sides
+    high::opaque::tests::every_draw_must_succeed
     high::opaque::tests::refuses_bad_sessions_and_passwords
     high::opaque::tests::refuses_other_suites
     high::opaque::tests::refuses_tampered_messages
@@ -85,8 +87,10 @@ slow=(
     high::opaque::tests::unknown_account_is_refused
     high::oprf::tests::rfc9497_oprf_vectors
     high::oprf::tests::stays_secret
+    high::oprf::voprf::tests::derive_refuses_a_long_info
     high::oprf::voprf::tests::refuses_altered_proofs
     high::oprf::voprf::tests::refuses_bad_batches
+    high::oprf::voprf::tests::refuses_batches_with_a_bad_element
     high::oprf::voprf::tests::rfc9497_voprf_vectors
     high::oprf::voprf::tests::stays_secret
     high::pbkdf2::tests::vg_matches_rind
@@ -117,6 +121,7 @@ slow=(
     high::signature::tests::ecdsa_verifies_only_under_its_algorithm
     high::signature::tests::encodings_fit_the_largest_keys
     high::signature::tests::keys_shared_across_threads
+    high::signature::tests::ml_dsa_streams
     high::signature::tests::post_quantum_clones_verify
     high::signature::tests::rsa_public_key_components
     high::signature::tests::slh_dsa_context
@@ -142,9 +147,9 @@ slow=(
     mid::blake2b::tests::matches_rustcrypto
     mid::aes::tests::srtp_aes_cm
     mid::mldsa::tests::wycheproof
-    mid::p256::tests::base_point_precomp
-    mid::p256::tests::multiply_matches_double_and_add
-    mid::p256::tests::twin_multiply_exceptional
+    mid::p256::test::base_point_precomp
+    mid::p256::test::multiply_matches_double_and_add
+    mid::p256::test::twin_multiply_exceptional
     mid::p384::tests::base_point_precomp_comb
     mid::p384::tests::multiply_matches_double_and_add
     mid::p384::tests::twin_multiply_exceptional
@@ -159,7 +164,9 @@ slow=(
     mid::rsa_priv::generate::tests::test_valid_primes
     mid::sha3::tests::cavp_shake
     mid::slhdsa::tests::sign_verify_round_trip
+    mid::tests::nist_sums_at_infinity
     mid::x25519::tests::rfc7748_3
+    mid::x448::test::iterations
 )
 filter=$(printf 'test(=%s) | ' "${slow[@]}")
 # NIST's ACVP sample vectors are vector sets too, each test too slow for Miri.

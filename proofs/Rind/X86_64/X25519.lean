@@ -1,9 +1,10 @@
 module
-public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.Curves.Funs
+public import Rind.X86_64.S2nCurve25519
 public import Rind.X86_64.Dispatch
 public import Rind.X86_64.X25519Bytes
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519 rind.x86_64.curves
 
 /-!
 # X25519, proven from rind's agreement API to its routines' contracts

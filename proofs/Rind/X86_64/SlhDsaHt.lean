@@ -11,6 +11,8 @@ open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
 namespace rind.x86_64.SlhDsaHt
 
+open rind.x86_64.slhdsa
+
 open mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaChains
 
 private theorem lift_eq_spec {α : Type} (x : α) : lift x ⦃ y => y = x ⦄ := by

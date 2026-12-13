@@ -20,6 +20,8 @@ open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
 namespace rind.x86_64.SlhDsaHash
 
+open rind.x86_64.slhdsa
+
 open mid.slhdsa SlhDsaAddress
 
 /-- FIPS 205's hash of `M` under `ADRS`: `F` of an `n`-byte message, which
