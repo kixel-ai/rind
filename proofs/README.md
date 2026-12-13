@@ -2573,6 +2573,11 @@ for any four in-bounds indices. The BlaMka proof truncates each operand to
 32 bits before multiplying and wraps the doubled product and sums at 64 bits.
 The 16-word permutation and BLAKE2b round use the same column and diagonal
 schedule, with any in-bounds message indices for BLAKE2b.
+`Rind/Argon2Avx2/` extracts the two AVX2 rounds separately from the raw
+pointer loads and stores. It proves four-lane BlaMka against the same
+scalar specification, GB's four word rotations including both byte
+shuffle masks, and the two rounds' diagonal and inverse shuffles in
+terms of the extracted GB. The kernel is still opaque to traversal.
 `Streaming.lean` proves that an update fitting the pending block appends
 its bytes without compressing, even on an exact fill or an empty update
 to a full buffer. `Api.lean` proves the length checks, both entry points'
@@ -4545,6 +4550,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Caller.lean` connects selection to the compression preconditions,
   `Traversal.lean` runs the translated traversal against the memory model,
   and `Axioms.lean` checks their axiom dependencies.
+- `Rind/Argon2Avx2/`: the x86_64 register operations, their lane proofs
+  in `Mixing.lean`, `Rotations.lean` and `Rounds.lean`, and their axiom checks in `Axioms.lean`.
 - `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
   `S2nNist`, `S2nRsa`, `S2nSha3`, ...), `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and

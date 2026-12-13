@@ -4222,7 +4222,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Armv7 Portable Portable.Rsa Portable.MlKem Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Armv7 Portable Portable.Rsa Portable.MlKem Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4596,6 +4596,9 @@ translating extract_family aarch64 Aarch64 Curves "${curves[@]}"
 
 translating extract_der
 translating extract_argon2
+translating extract x86_64 Argon2Avx2 \
+    --start-from crate::low::x86_64::argon2::round_rows \
+    --start-from crate::low::x86_64::argon2::round_columns
 # The AEAD key's conversion from HKDF's output, which the portable backend,
 # having no AEAD model, leaves out.
 aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
