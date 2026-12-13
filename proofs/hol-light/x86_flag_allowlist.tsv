@@ -1,1 +1,0 @@
-BTR	64	ZF	undefined	VG preserves ZF as in the Intel SDM.	Intel SDM Vol. 2 BTR Flags Affected; upstream x86/proofs/x86.ml x86_BTR

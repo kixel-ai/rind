@@ -17,7 +17,7 @@ let flag_undefined t =
   let t = if is_neg t then rand t else t in
   is_var t && String.starts_with ~prefix:"undefined_" (fst(dest_var t));;
 
-let flag_case allow line =
+let flag_case line =
   match String.split_on_char '\t' line with
   | [name;width;bytes;input;flags;output;mask;values] ->
     let bytes = flag_words bytes and mask = int_of_string mask in
@@ -70,10 +70,8 @@ let flag_case allow line =
         let kind =
           if result = `F` then "value"
           else if flag_undefined result then "undefined"
-          else failwith ("unresolved " ^ flag ^ ": " ^ string_of_term result) in
-        let key = String.concat "\t" [name;width;flag;kind] in
-        if List.mem key allow then print_endline ("Allowed mismatch\t" ^ key)
-        else failwith (flag ^ " " ^ kind ^ " residue: " ^ string_of_term result)
+          else "unresolved" in
+        failwith (flag ^ " " ^ kind ^ " residue: " ^ string_of_term result)
       end) flags
   | _ -> failwith "invalid fixture row";;
 
@@ -85,15 +83,11 @@ let flag_read_lines path =
     loop []);;
 
 let () =
-  let fixture,allow = match Array.to_list Sys.argv with
-    | [_;fixture;allow] -> fixture,allow
-    | _ -> failwith "expected fixture shard and allowlist" in
-  let allow = map (fun line -> match String.split_on_char '\t' line with
-      | [name;width;flag;kind;reason;source] when reason <> "" && source <> "" ->
-        String.concat "\t" [name;width;flag;kind]
-      | _ -> failwith "invalid allowlist row") (flag_read_lines allow) in
+  let fixture = match Array.to_list Sys.argv with
+    | [_;fixture] -> fixture
+    | _ -> failwith "expected a fixture shard" in
   let lines = flag_read_lines fixture in
   List.iteri (fun i line ->
-    try flag_case allow line with Failure reason ->
+    try flag_case line with Failure reason ->
       failwith (Printf.sprintf "case %d: %s: %s" (i+1) reason line)) lines;
   Printf.printf "Finished HOL flag comparison: %d cases\n%!" (length lines);;

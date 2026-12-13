@@ -48,7 +48,9 @@
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
 # qemu-arm and the instructions rind adds to s2n-bignum's x86 model against
-# this CPU, both in its fork in `thirdparty/s2n-bignum`. The Lean proofs need
+# this CPU, both in its fork in `thirdparty/s2n-bignum`, and replays fixed
+# Lean x86_64 register cases on upstream s2n-bignum's HOL Light x86 model,
+# which it checks out. The Lean proofs need
 # an x86_64 CPU with AVX2 too, to test the intrinsic models. `vg`, which no
 # other run includes either, checks pyca/verified-garbage's code for this
 # CPU's target against VG's Lean models, as `vg` below describes, in the
@@ -1266,11 +1268,15 @@ hol_light_objects() {
 # loads, directly or through another, in place of the `needs`, `loadt`, or
 # `loads` that loads it, as s2n-bignum's `tools/build-proof.sh` does, with
 # rind's HOL Light files, what the run generates in `dir/generated`, and
-# the selected s2n-bignum tree on the load path, in that order. A compiled
-# program can load nothing as it runs, so this holds all of its OCaml.
+# rind's fork of s2n-bignum on the load path, in that order. Given another
+# s2n-bignum tree, such as the pinned upstream checkout, that tree comes
+# first, so no file of rind's of the same name can shadow upstream's. A
+# compiled program can load nothing as it runs, so this holds all of its OCaml.
 hol_light_inline() {
-    local dir=$1 name=$2 root=$PWD model=${3:-$PWD/thirdparty/s2n-bignum}
-    (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/proofs/hol-light:$root/$dir/generated:$model" \
+    local dir=$1 name=$2 root=$PWD path
+    path="$root/proofs/hol-light:$root/$dir/generated:$root/thirdparty/s2n-bignum"
+    [[ -z ${3:-} ]] || path="$3:$root/proofs/hol-light:$root/$dir/generated"
+    (cd "$dir" && HOLLIGHT_LOAD_PATH=$path \
         ocaml "$HOLLIGHT_DIR/inline_load.ml" "$name.ml" "$name-inlined.ml" >&2)
 }
 
@@ -1298,9 +1304,12 @@ hol_light_compile() {
 # campaign that loading it runs is one of those it adds by hand. The SHA
 # extensions' instructions run only where the CPU has them.
 #
-# The two CPU campaigns each run in four single-threaded shards. The AArch32
-# directed cases run in its first shard. Four more shards replay the fixed
-# Lean cases on the pinned upstream x86 model, with a wall-clock cap.
+# First, four single-threaded shards replay the fixed Lean cases on the
+# pinned upstream x86 model, alone on the runner's CPUs, each capped at 10
+# minutes of CPU time (about 90 seconds each on an idle 24-CPU machine). Then
+# the two CPU campaigns each run in four single-threaded shards, all eight
+# sharing the runner's four CPUs. The AArch32 directed cases run in its first
+# shard.
 cosim() {
     local dir=$out/cosim root=$PWD sha=0 zmm=0 expect=${COSIM_EXPECT_FEATURES:-} cases=1500 shards=4
     local aarch32=thirdparty/s2n-bignum/aarch32/proofs
@@ -1339,7 +1348,7 @@ cosim() {
     fi
     echo "sha=$sha zmm=$zmm expect=${COSIM_EXPECT_FEATURES:-}" >"$dir/cpu"
     result_key cosim "$dir/aarch32-inlined.ml" "$dir/cosim-inlined.ml" "$dir/flags-inlined.ml" \
-        "${flags}_cases.tsv" "${flags}_coverage.tsv" "${flags}_allowlist.tsv" "$dir/generated" "$dir/cpu"
+        "${flags}_cases.tsv" "${flags}_coverage.tsv" "$dir/generated" "$dir/cpu"
     [[ -z $key_only ]] || return 0
     if [[ $(uname -m) != x86_64 ]] || ! grep -qw avx2 /proc/cpuinfo; then
         echo "admin/prove: cosim needs an x86_64 CPU with AVX2" >&2
@@ -1351,11 +1360,24 @@ cosim() {
     hol_light_compile "$dir" aarch32
     hol_light_compile "$dir" cosim
     hol_light_compile "$dir" flags
-    local shard
+    local shard failed=()
     cosim_running=()
     trap cosim_stop EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
+    for ((shard = 0; shard < shards; shard++)); do
+        awk -v shard="$shard" -v shards="$shards" '(NR - 1) % shards == shard' \
+            "${flags}_cases.tsv" >"$dir/flags.$shard.tsv"
+        # A CPU-time limit, unlike a wall-clock one, does not depend on what
+        # else the runner is doing. The shell execs, so its PID is the
+        # process `cosim_stop` stops.
+        (
+            ulimit -t 600
+            exec "$dir/flags.native" "$dir/flags.$shard.tsv" >"$dir/flags.$shard.log" 2>&1
+        ) &
+        cosim_running[$!]="HOL flags $shard"
+    done
+    cosim_wait
     for ((shard = 0; shard < shards; shard++)); do
         # Each shard execs, so its PID is the process `cosim_stop` stops.
         (
@@ -1375,26 +1397,8 @@ cosim() {
                 exec ./cosim.native >"x86.$shard.log"
         ) &
         cosim_running[$!]="x86 $shard"
-        awk -v shard="$shard" -v shards="$shards" '(NR - 1) % shards == shard' \
-            "${flags}_cases.tsv" >"$dir/flags.$shard.tsv"
-        timeout 8m "$dir/flags.native" "$dir/flags.$shard.tsv" "${flags}_allowlist.tsv" \
-            >"$dir/flags.$shard.log" 2>&1 &
-        cosim_running[$!]="HOL flags $shard"
     done
-    local pid status failed=() start=$SECONDS
-    while [[ ${#cosim_running[@]} -gt 0 ]]; do
-        status=0
-        wait -n -p pid || status=$?
-        if [[ -z ${pid:-} ]]; then
-            # wait -n can omit a shard that exited before the first wait.
-            for pid in "${!cosim_running[@]}"; do break; done
-            status=0
-            wait "$pid" || status=$?
-        fi
-        [[ $status -eq 0 ]] || failed+=("${cosim_running[$pid]}")
-        echo "cosim: ${cosim_running[$pid]} exited $status after $((SECONDS - start)) s" >>"$dir/times"
-        unset "cosim_running[$pid]"
-    done
+    cosim_wait
     # A campaign stops early at its time limit, so a shard that checked fewer
     # cases than it was given fails.
     for ((shard = 0; shard < shards; shard++)); do
@@ -1403,16 +1407,32 @@ cosim() {
         grep -qx "Finished HOL flag comparison: $(cosim_split "$cases_flags" "$shard") cases" \
             "$dir/flags.$shard.log" || failed+=("HOL flags $shard checked too few cases")
     done
-    cut -f1-4 "${flags}_allowlist.tsv" | LC_ALL=C sort >"$dir/flags.expected"
-    awk '/^Allowed mismatch\t/ { sub(/^[^\t]*\t/, ""); print }' "$dir"/flags.*.log |
-        LC_ALL=C sort -u >"$dir/flags.seen"
-    diff -u "$dir/flags.expected" "$dir/flags.seen" || failed+=("HOL flag allowlist changed")
     trap - EXIT INT TERM
     cosim_stop
     if [[ ${#failed[@]} -gt 0 ]]; then
         echo "admin/prove: cosim failed: ${failed[*]}" >&2
         return 1
     fi
+}
+
+# Waits for every shard in `cosim_running`, adding each that fails to the
+# caller's `failed` and its time to `times`.
+cosim_wait() {
+    local pid status start=$SECONDS
+    while [[ ${#cosim_running[@]} -gt 0 ]]; do
+        status=0
+        pid=
+        wait -n -p pid || status=$?
+        if [[ -z ${pid:-} ]]; then
+            # wait -n can omit a shard that exited before the first wait.
+            for pid in "${!cosim_running[@]}"; do break; done
+            status=0
+            wait "$pid" || status=$?
+        fi
+        [[ $status -eq 0 ]] || failed+=("${cosim_running[$pid]}")
+        echo "cosim: ${cosim_running[$pid]} exited $status after $((SECONDS - start)) s" >>"$out/cosim/times"
+        unset "cosim_running[$pid]"
+    done
 }
 
 # Prints shard `shard`'s share of `total`: the first shards take what does not
@@ -1492,8 +1512,11 @@ vg() {
     # standard axioms.
     (cd proofs/verified-garbage && lake build vg-cosim vg-print AvxIfma)
     if [[ $arch == x86_64 ]]; then
+        # A changed fixture fails the run after the CPU cosimulation, rather
+        # than before it. Copy `$dir/x86_flag_cases.tsv` to
+        # `proofs/hol-light/` once the models' change is meant.
         "$cosim" --hol-flags "$dir/x86_flag_cases.tsv"
-        diff -u proofs/hol-light/x86_flag_cases.tsv "$dir/x86_flag_cases.tsv"
+        diff -u proofs/hol-light/x86_flag_cases.tsv "$dir/x86_flag_cases.tsv" || vg_status=1
     fi
     local vgprint=proofs/verified-garbage/.lake/build/bin/vg-print
     if [[ ! -x $vgprint ]]; then

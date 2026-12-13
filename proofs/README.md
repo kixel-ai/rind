@@ -942,18 +942,19 @@ decimal code bytes, input GPRs, input flags, output GPRs, defined-flag mask
 and output flags. GPR order is RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI and
 R8 through R15. The flag bits from low to high are CF, ZF, SF and OF.
 `admin/prove cosim` replays the committed rows against the pinned
-`admin/upstream s2n-bignum` checkout in four shards with an eight-minute cap
-per shard. The cap has been timed only locally (about 90 seconds per shard
-on a 24-CPU machine). CI timing is still pending. The replay requires a single
+`admin/upstream s2n-bignum` checkout in four shards, before the CPU
+campaigns start, each capped at ten minutes of CPU time (about 90 seconds per
+shard on an idle 24-CPU machine). The replay requires a single
 upstream decode, one completed step, matching RIP and GPRs, and a residue of
-`T` for the equality of every Lean-defined flag.
-The fixture, coverage list, allowlist, driver, and inlined upstream model
+`T` for the equality of every Lean-defined flag. Any mismatch fails; none is
+allowlisted. The fixture, coverage list, driver, and inlined upstream model
 enter the cosim result key.
 
-The [allowlist](hol-light/x86_flag_allowlist.tsv) records the mnemonic, width,
-flag, mismatch kind, reason and source. A new mismatch fails, as does any
-entry that no longer matches an observed disagreement.
-For 64-bit BTR, HOL Light leaves ZF undefined while VG preserves ZF as in the Intel SDM.
+For 64-bit BTR, VG's model keeps ZF, as Intel's manual says, while HOL Light
+leaves it undefined, as AMD's manual does ("ZF is unaffected according to
+Intel but undefined according to AMD", upstream `x86/proofs/x86.ml`). rind
+runs on both, so the replay fails until VG's model leaves ZF undefined after
+`btr` and rind's VG pin moves to that model.
 
 ### Proofs using VG's specs and models
 
