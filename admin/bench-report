@@ -1758,6 +1758,14 @@ def load_verified(path=VERIFIED):
     rows.extend(["sha256-updates/1B", "sha256-updates/16B"])
     rows.extend(f"{hash}/{size}" for hash in ["sha1", "md5"] for size in ["32B", "64B", "1200B", "1350B", "8KB", "16KB"])
     rows.extend(f"hmac-sha1/{size}" for size in ["32B", "64B", "1200B", "1350B", "8KB", "16KB"])
+    # The weekly-only AES-192-GCM rows use ROWS in rind-bench/benches/aes_gcm.rs
+    # for seal and open, plus the seal module's key setup benchmark.
+    rows.append("aes192-gcm/key")
+    rows.extend(
+        f"aes192-gcm{suffix}/{size}"
+        for suffix in ["", "-open"]
+        for size in ["32B", "1200B", "1350B", "16KB", "quic-32B", "quic-64B", "quic-128B", "quic-256B", "quic-512B"]
+    )
     required = {"library", "operations", "proof", "link"}
     optional = {"arch", "cpu", "os", "since", "status", "note", "revision"}
     for i, e in enumerate(entries, 1):
