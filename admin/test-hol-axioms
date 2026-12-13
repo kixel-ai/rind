@@ -438,31 +438,30 @@ def arm_exits_late(stmts):
 def arm_exits_at_helper(stmts, manifest):
     """Make the shifted exit a local helper's actual ret."""
     arm_exits_late(stmts)
-    load = ha.load
+    module = ha.prove_bytes
+    proven = module.proven
+    injected = False
 
-    def patched(path, name):
-        module = load(path, name)
-        if name == "prove_bytes":
-            proven = module.proven
+    def with_helper(arch, source):
+        nonlocal injected
+        insns = proven(arch, source)
+        if arch == "aarch64" and source == "arm/curve25519/bignum_add_p25519":
+            # BL from the first instruction to the ret after the entry routine.
+            call = 0x94000000 | len(insns)
+            insns[0] = module.Insn(list(call.to_bytes(4, "little")))
+            insns.append(module.Insn(list(module.ARM_RET)))
+            injected = True
+        return insns
 
-            def with_helper(arch, source):
-                insns = proven(arch, source)
-                if arch == "aarch64" and source == "arm/curve25519/bignum_add_p25519":
-                    # BL from the first instruction to the ret after the entry routine.
-                    call = 0x94000000 | len(insns)
-                    insns[0] = module.Insn(list(call.to_bytes(4, "little")))
-                    insns.append(module.Insn(list(module.ARM_RET)))
-                return insns
-
-            module.proven = with_helper
-        return module
-
-    ha.load = patched
+    module.proven = with_helper
     try:
-        return expect_failure("a direct AArch64 theorem ending at a local ret", stmts, manifest,
-                              "is not a single exit condition at the stripped ret")
+        failed = expect_failure("a direct AArch64 theorem ending at a local ret", stmts, manifest,
+                                "is not a single exit condition at the stripped ret")
+        if not injected:
+            sys.exit("admin/test-hol-axioms: did not insert the AArch64 helper")
+        return failed
     finally:
-        ha.load = load
+        module.proven = proven
 
 
 def arm_core_starts_early(stmts):
