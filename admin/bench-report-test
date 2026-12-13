@@ -565,8 +565,9 @@ class Verified(unittest.TestCase):
         self.assertIsNotNone(br.proof_for(table, "rind", "xwing-keygen", h))
         for step in ["encaps", "decaps"]:
             self.assertIsNone(br.proof_for(table, "rind", f"xwing-{step}", h))
-        arm = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": 0}}}
+        arm = {"main": "61b07ab5^", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"sha3": 0}}}
         self.assertIs(br.proof_for(table, "rind", "xwing-encaps", arm), br.proof_for(table, "rind", "mlkem768-encaps", arm))
+        self.assertEqual(br.status_of(br.proof_for(table, "rind", "xwing-encaps", arm | {"main": "61b07ab5"})), "full")
 
     def test_checked_in_table_loads(self):
         br.load_verified()
