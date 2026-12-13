@@ -229,9 +229,6 @@ those inputs, in any worktree, restores in under a second.
   Apple's `aws_lc/ChaCha20_ctr32_ssse3_4x.apple.s` lacks the entry's
   `.align 32`, so its branches can land at other offsets, and its two tables
   are separate statics, not one section, so no proof covers it.
-  `Rind/X86_64/ChaCha20Ssse3Tail.lean` proves the final byte loop's XOR
-  writes and its branch and address trace in Lean, assuming the preceding
-  code supplies the keystream on the stack and a positive tail length.
 - `x86_64/aes_hw_ctr32_encrypt_blocks.ml` and `x86_64/aes_hw_cbc_encrypt.ml`:
   `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`,
   `AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT`, and
@@ -1768,6 +1765,16 @@ none, do not.
   which leave `innerBlock^[10]` of every block in its rows (`rows_*_iter`),
   and change no general-purpose register but `r10`, no static, and no memory
   but the slot (`frame_*_iter`).
+
+- `Rind/X86_64/ChaCha20Ssse3Tail.lean` proves the XOR writes and branch
+  and address trace of the final byte loop in the Linux four-way SSSE3
+  ChaCha20 routine. Correctness requires a positive remaining length in
+  `rdx`, the keystream already at `rsp + r10`, and `TailBounds`, which
+  permits each byte access and excludes overwriting input or keystream
+  bytes read in later iterations. Constant time requires both runs to
+  enter with the same input, output and stack pointers (`rsi`, `rdi`,
+  `rsp`), byte index (`r10`), and remaining length (`rdx`). Establishing
+  those premises from the enclosing routine remains open.
 
 ### The AVX-IFMA re-encoding
 

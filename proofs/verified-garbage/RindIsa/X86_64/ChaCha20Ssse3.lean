@@ -2,8 +2,7 @@ module
 public import RindIsa.X86_64
 @[expose] public section
 
-/-! The final partial-block loop of aws-lc's four-way SSSE3 ChaCha20.
-The preceding assembly places the keystream on the stack and zeros r10. -/
+/-! The final partial-block loop of aws-lc's four-way SSSE3 ChaCha20. -/
 
 namespace Rind.X86_64.ChaCha20Ssse3
 

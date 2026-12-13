@@ -4,6 +4,18 @@ public import Rind.X86_64.Taint
 public import RindIsa.X86_64.ChaCha20Ssse3
 @[expose] public section
 
+/-! Correctness and constant time for the final SSSE3 ChaCha20 byte loop.
+
+At loop entry, correctness assumes a positive remaining count in `rdx`,
+the keystream bytes already in memory starting at `rsp + r10`, and
+`TailBounds`: permission for every byte access and no overwrite of any
+input or keystream byte that a later iteration reads. The correctness
+theorem XORs with the bytes present at that stack address.
+
+Constant time assumes both entries agree on the input, output and stack
+pointers (`rsi`, `rdi`, `rsp`), byte index (`r10`), and remaining count
+(`rdx`). The preceding code must establish these entry conditions. -/
+
 open VG VG.X86_64 Rind.X86_64.ChaCha20Ssse3 rind.x86_64.taint rind.x86_64.asm
 
 namespace rind.x86_64.chacha20ssse3
