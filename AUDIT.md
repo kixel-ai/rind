@@ -88,8 +88,10 @@ Outside the model:
   to 0.86× aws-lc-rs's. Intel's MXCSR-dependent timing is in the model: rind
   loads `0x1FBF` around the x86_64 code that reaches an affected multiply, and
   around every call on 32-bit x86.
-- The operating system's random source, which rind trusts through
-  `getrandom`, and an attacker who reads the process's memory while it runs.
+- The random source rind trusts through `getrandom`: the operating
+  system's by default, or the one the application builds getrandom with
+  ([Supplying randomness](README.md#supplying-randomness)).
+- An attacker who reads the process's memory while it runs.
 - A caller's misuse the API permits, such as repeating a nonce it passes.
 
 ## Provenance
@@ -134,7 +136,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
 | curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519, Ed25519, ristretto255, and ECVRF's and FROST's edwards25519 arithmetic on armv7 and the portable backend |
-| getrandom | 0.4.3 | `Cargo.lock` | the operating system's random source |
+| getrandom | 0.4.3 | `Cargo.lock` | the random source: the operating system's by default |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
 | libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
@@ -291,9 +293,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   ✓, such as RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
   armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
-  `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
+  `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
+  `vpaes_decrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_decrypt`,
   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
-  `bsaes_ctr32_encrypt_blocks` from eight blocks on, its
+  `bsaes_ctr32_encrypt_blocks` and `bsaes_cbc_encrypt` from eight blocks
+  on (CBC decryption with remainder 0, 6, or 7 modulo eight and a
+  writable IV), its
   integer and NEON ChaCha20 (proven correct
   and constant-time for rind's in-place calls), its NEON Poly1305 (proven
   correct and constant-time), its SHA-256 (functional and constant-time

@@ -223,6 +223,7 @@ The model departs from the Rust in these ways, and adds no axiom:
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- `TagLength`. -/
 inductive aead.gcm.TagLength where

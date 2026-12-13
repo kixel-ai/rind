@@ -18,6 +18,7 @@ local notation "P" => Polynomial (ZMod 2)
 set_option maxRecDepth 20000
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- The 512-bit GHASH's powers for the key `H`: H^16 down to H, each shifted
 as Vale's `shift_key_1` does. -/

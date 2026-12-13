@@ -199,8 +199,9 @@ Outside it, as AUDIT.md lists: fault injection, power and electromagnetic
 analysis, speculative execution beyond the constant-time rule, a compromised
 toolchain or dependency, a compiler other than CI's, a CPU or operating system
 that breaks the constant-time assumptions [PLATFORMS.md](PLATFORMS.md)
-describes, the operating system's random source, and a caller's misuse the API
-permits. An auditor who finds the model wrong, or a promise with an
+describes, the random source rind trusts through `getrandom` (the operating
+system's by default, or the one the application builds getrandom with), and a
+caller's misuse the API permits. An auditor who finds the model wrong, or a promise with an
 unreasonable exception, should say so; the model is part of what is audited.
 
 ## What is machine-checked, and what needs a human
@@ -237,9 +238,13 @@ restated as a work list:
 3. Imported assembly that runs without a proof: RSAZ, the exponentiation's
    `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
    armv7's but its NEON GHASH, its NEON AES's
-   `vpaes_set_encrypt_key`, `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
+   `vpaes_set_encrypt_key`,
+   `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
+   `vpaes_decrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_decrypt`,
    `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
-   `bsaes_ctr32_encrypt_blocks` from eight blocks on,
+   `bsaes_ctr32_encrypt_blocks` and `bsaes_cbc_encrypt` from eight blocks
+   on (CBC decryption with remainder 0, 6, or 7 modulo eight and a
+   writable IV),
    its SHA-256 (functional and constant-time proofs on every tier), its
    SHA-384/512 (functional proofs on every tier, and a constant-time proof of
    the integer routine), its AES and GHASH with the crypto extension (functional and

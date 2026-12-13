@@ -1,11 +1,12 @@
 module
-public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.Curves.Funs
+public import Rind.X86_64.S2nNist
 public import Rind.X86_64.VgP256
 public import Rind.X86_64.Dispatch
 public import Rind.Bytes
 public import Mathlib.Tactic.LinearCombination
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # P-256 ECDH's agreement, proven from rind's agreement API to s2n-bignum's contracts

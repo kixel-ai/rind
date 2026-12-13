@@ -1,8 +1,9 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.P384Signature
 public import Rind.Der.Keys
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # P-256 and P-384 keys loaded from SEC 1 and PKCS#8

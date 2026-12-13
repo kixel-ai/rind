@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.P521
 public import Rind.P521Comb
 public import Rind.X86_64.P521Table
 public import Rind.X86_64.P521Select
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.comb521
+open Aeneas Aeneas.Std Result rind.spec rind.spec.comb521 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # P-521 key generation, proven from rind's comb to s2n-bignum's contracts
