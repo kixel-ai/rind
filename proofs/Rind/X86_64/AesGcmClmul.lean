@@ -53,7 +53,7 @@ theorem add_by_spec (H : P) (hash : BlockHash) (hh : HashesBlocks H hash)
     (g : low.x86_64.ghash.Ghash) (data : Slice U8) :
     g.add_by data.val hash ⦃ out => out.table = g.table ∧
       toPoly out.current = ghashPoly H (toPoly g.current) ((padBlocks data.val).map toPoly) ⦄ := by
-  simp only [low.x86_64.ghash.Ghash.add_by, dite_eq_left data.property, byte_reverse_eq, bind_ok]
+  simp only [low.x86_64.ghash.Ghash.add_by, dite_eq_left data.property, Slice.val_from, byte_reverse_eq, bind_ok]
   apply WP.spec_bind (ghash_chunks data)
   rintro ⟨blocks, tail⟩ ⟨hb, ht⟩
   simp only at hb ht
@@ -62,17 +62,17 @@ theorem add_by_spec (H : P) (hash : BlockHash) (hh : HashesBlocks H hash)
   have hbm : blocks.val.map (fun b => toPoly (blockBE b.val)) =
       (chunksOf 16 data.val).map (toPoly ∘ blockBE) := by
     simp only [← hb, List.map_map, Function.comp_def]
-  rw [blockBE, load_store, reverseBytesQuad32_involutive, hbm] at hx
+  have hxi : blockBE (storeBytes (reverseBytesQuad32 g.current)).val = g.current := by
+    rw [blockBE, load_store, reverseBytesQuad32_involutive]
+  rw [hxi, hbm] at hx
   by_cases he : tail.val = []
-  · simp only [he, ite_true, bind_ok, byte_reverse_eq, WP.spec_ok]
-    refine ⟨rfl, ?_⟩
-    rw [padBlocks, ← ht, he, ite_true, List.append_nil, List.map_map]
+  · simp only [he, ite_true, bind_ok, WP.spec_ok, true_and]
+    rw [padBlocks, ← ht, ite_eq_left he, List.append_nil, List.map_map]
     exact hx
   · simp only [he, ite_false]
     apply WP.spec_bind (hh xi _)
     intro last hl
-    simp only [byte_reverse_eq, bind_ok, WP.spec_ok]
-    refine ⟨rfl, ?_⟩
+    simp only [WP.spec_ok, true_and]
     have hlast : blockBE (storeBytes (low.x86_64.ghash.loadPadded tail.val)).val = tailBlock tail.val := by
       rw [blockBE, load_store]; rfl
     rw [padBlocks, ← ht, ite_eq_right he, List.map_append, List.map_map, List.map_singleton, ghashPoly_append]
@@ -92,18 +92,26 @@ def LengthsOf (H : P) (table : low.x86_64.ghash.GhashTable) : Prop :=
   (∃ t, table.clmul = ok (some t) ∧ TableFor H t) ∨
   (table.clmul = ok none ∧ GhashOnSlices H table)
 
+/-- Integer GHASH feeds IVs and length blocks to the same whole-block routine. -/
+theorem nohw_hashes (H : P) (t : low.x86_64.ghash_nohw.NohwTable) (ht : HashesBlocks H t.ghash) :
+    GhashOnSlices H (.Nohw t) ∧ LengthsOf H (.Nohw t) := by
+  have hg : GhashOnSlices H (.Nohw t) := fun c b => add_by_spec H t.ghash ht ⟨.Nohw t, c⟩ b
+  exact ⟨hg, .inr ⟨rfl, hg⟩⟩
+
 theorem lengthsOf_clmul {H : P} {table : low.x86_64.ghash.GhashTable} {t : low.x86_64.ghash.Clmul}
     (ht : TableFor H t) (hg : ClmulOf table t ∨ ∃ a, table = .Avx512 a ∧ a.vaes.lowPowers = t) :
     LengthsOf H table := by
   refine .inl ⟨t, ?_, ht⟩
-  rcases hg with (rfl | ⟨k, rfl⟩ | ⟨k1, k2, rfl, rfl⟩) | ⟨k, rfl, rfl⟩ <;> rfl
+  rcases hg with (rfl | ⟨k, rfl⟩ | ⟨k1, k2, rfl, rfl⟩) | ⟨k, rfl, rfl⟩ <;>
+    simp only [low.x86_64.ghash.GhashTable.clmul, low.x86_64.ghash.ClmulTable.clmul,
+      low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
 
 /-- Feeding a big-endian length field to `Ghash::add` hashes exactly one block. -/
 private theorem padLengths (u : U128) : padBlocks (core.num.U128.to_be_bytes u).val = [u.bv] := by
   have hlen : (core.num.U128.to_be_bytes u).val.length = 16 := by simp
   have hrest : chunksRest 16 (core.num.U128.to_be_bytes u).val = [] :=
     List.eq_nil_of_length_eq_zero (by rw [chunksRest_length, hlen])
-  rw [padBlocks, chunksOf_16 _ hlen, hrest, ite_true, List.append_nil, List.map_singleton, blockBE_to_be]
+  rw [padBlocks, chunksOf_16 _ hlen, ite_eq_left hrest, List.append_nil, List.map_singleton, blockBE_to_be]
 
 theorem add_lengths_spec (g : low.x86_64.ghash.Ghash) (H : P) (hH : Small H)
     (hg : LengthsOf H g.table) (a m : Usize)

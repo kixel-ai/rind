@@ -5,6 +5,7 @@ module
 public import Rind.X86_64.Simd
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd
+set_option linter.dupNamespace false
 
 /-!
 # The memory layout of bitsliced AES on x86_64

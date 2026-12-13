@@ -4432,8 +4432,8 @@ translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}" \
     --opaque crate::low::x86_64::aes_nohw::word::splat \
     --opaque crate::low::x86_64::aes_nohw::word::compact_block \
     --opaque crate::low::x86_64::aes_nohw::word::uncompact_block \
-    --opaque crate::low::x86_64::aes_nohw::Schedule::cbc_encrypt \
-    --opaque crate::low::x86_64::aes_nohw::Schedule::cbc_decrypt \
+    --opaque 'crate::low::x86_64::aes_nohw::_::cbc_encrypt' \
+    --opaque 'crate::low::x86_64::aes_nohw::_::cbc_decrypt' \
     --start-from crate::low::x86_64::aes::AesDecKey::new \
     --start-from crate::low::x86_64::aes::AesDecKey::decrypt_block \
     --include crate::low::x86_64::aes_ctr \

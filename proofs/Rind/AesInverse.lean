@@ -62,7 +62,6 @@ attribute [irreducible] invSbox
 theorem invSbox_eq_invAffine (b : BitVec 8) :
     invSbox b = invAffine (sbox (invAffine b)) := by
   rw [sbox_eq, invSbox_eq, fips197InvSbox, fips197Sbox, invAffine_affine]
-  rfl
 
 /-- FIPS 197's `InvMixColumns`, irreducible. `fips197InvMixColumns`
 is what Lean runs. -/

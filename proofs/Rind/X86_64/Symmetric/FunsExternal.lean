@@ -15,6 +15,28 @@ define. -/
 
 namespace rind.x86_64.symmetric
 
+namespace core.ops.range.RangeToInclusiveUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
+
+/-- `&keys[..=rounds]` in `Schedule::decrypt_batch` includes the last round
+key. Overflowing the exclusive end or indexing past the array fails. -/
+def index {T : Type _} (r : core.ops.range.RangeToInclusive Usize) (s : Slice T) :
+    Result (Slice T) := do
+  let n ← r.end + 1#usize
+  core.slice.index.SliceIndexRangeToUsizeSlice.index ⟨n⟩ s
+
+/- The generated trait instance also names these unused methods. -/
+opaque index_mut {T : Type _} : core.ops.range.RangeToInclusive Usize → Slice T →
+  Result (Slice T × (Slice T → Slice T))
+opaque get {T : Type _} : core.ops.range.RangeToInclusive Usize → Slice T → Result (Option (Slice T))
+opaque get_mut {T : Type _} : core.ops.range.RangeToInclusive Usize → Slice T →
+  Result (Option (Slice T) × (Option (Slice T) → Slice T))
+opaque get_unchecked {T : Type _} : core.ops.range.RangeToInclusive Usize → ConstRawPtr (Slice T) →
+  Result (ConstRawPtr (Slice T))
+opaque get_unchecked_mut {T : Type _} : core.ops.range.RangeToInclusive Usize → MutRawPtr (Slice T) →
+  Result (MutRawPtr (Slice T))
+
+end core.ops.range.RangeToInclusiveUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
+
 /-! Vale's AES-GCM routines, behind their Rust wrappers. -/
 
 opaque low.x86_64.aes_gcm_avx.counter_block
@@ -44,12 +66,12 @@ opaque low.x86_64.vpaes_x86_64.VpaesDecKey.new
 opaque low.x86_64.vpaes_x86_64.VpaesDecKey.decrypt_block
   : low.x86_64.vpaes_x86_64.VpaesDecKey → Std.Array Std.U8 16#usize → Result (Std.Array Std.U8 16#usize)
 
-opaque low.x86_64.aes_nohw.Schedule.cbc_encrypt
-  : low.x86_64.aes_nohw.Schedule → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
+opaque low.x86_64.aes_nohw.NohwKey.cbc_encrypt
+  : low.x86_64.aes_nohw.NohwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
-opaque low.x86_64.aes_nohw.Schedule.cbc_decrypt
-  : low.x86_64.aes_nohw.Schedule → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
+opaque low.x86_64.aes_nohw.NohwKey.cbc_decrypt
+  : low.x86_64.aes_nohw.NohwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
 opaque low.x86_64.vpaes_x86_64.VpaesKey.ctr32
