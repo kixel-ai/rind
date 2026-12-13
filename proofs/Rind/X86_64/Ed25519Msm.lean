@@ -1,8 +1,9 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Naf
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.edwards
+open Aeneas Aeneas.Std Result rind.spec rind.edwards rind.x86_64.curve25519
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec nafVal_append)
 
 /-!

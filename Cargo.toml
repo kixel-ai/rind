@@ -5,27 +5,23 @@ members = [
   "admin/wasm-fixture",
   "fuzz",
   "rind",
-  "rind-aead",
   "rind-aws-lc-rs",
   "rind-bench",
   "rind-cpuid",
-  "rind-digest",
   "rind-dimpl",
   "rind-jsonwebtoken",
-  "rind-kem",
   "rind-object-store",
-  "rind-openmls",
-  "rind-python",
-  "rind-rand-core",
   "rind-rcgen",
   "rind-ring",
   "rind-rustls",
-  "rind-signature",
   "rind-str0m",
   "rind-timing"
 ]
 # Vendored upstream forks, which members take as path dependencies.
 exclude = ["thirdparty/blind-rsa-signatures"]
+
+[workspace.dependencies]
+ed448-goldilocks = "0.9"
 
 [workspace.package]
 rust-version = "1.90"
@@ -69,14 +65,8 @@ debug = true
 # ladder also loops over the scalar's bits as an iterator of `bool`, testing
 # each secret bit against `None`'s niche, which a bit never equals, until
 # optimization folds the test away: `opt-level = 1` does not, so dalek takes
-# release's level. crypto-bigint's word arithmetic, which rind-signature's RSA
-# import runs to take `q⁻¹ mod p` out of Montgomery form, checks double-word
-# sums its comments prove cannot overflow. rind's copy of fiat-crypto wraps
-# instead (admin/import-fiat).
+# release's level.
 [profile.dev.package.base64ct]
-overflow-checks = false
-
-[profile.dev.package.crypto-bigint]
 overflow-checks = false
 
 [profile.dev.package.curve25519-dalek]

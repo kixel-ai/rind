@@ -27,6 +27,8 @@ its exponent. The CRT then uses the wider width, even for unequal primes.
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 namespace PrivKey
 
 /-! ## The `PosInt` helpers key loading runs -/

@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.MlKem.AssemblyExternal
 public import Rind.VgOutcome
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.MlKem

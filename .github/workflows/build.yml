@@ -111,10 +111,7 @@ jobs:
           tool: cargo-nextest@0.9.149
 
       - name: Run tests (debug)
-        run: sh/crates.sh --except rind-kem -- cargo nextest run
-      # Keep rind's dev-dependencies from enabling the array trait for rind-kem.
-      - name: Run rind-kem tests with zeroize (debug)
-        run: cargo nextest run -p rind-kem --features zeroize --locked
+        run: sh/crates.sh -- cargo nextest run
       - name: Run doc tests (debug)
         timeout-minutes: 5
         run: sh/crates.sh -- cargo test --doc
@@ -122,7 +119,7 @@ jobs:
         run: env SLOW_TESTS=1 sh/crates.sh -- cargo nextest run --release
 
   # 32-bit x86 Windows on the portable backend, which the x86_64 runner runs
-  # natively. The qemu job tests Linux's, and the android job Android's.
+  # natively. The android job tests Android's.
   i686-windows:
     runs-on: windows-latest
     env:
@@ -186,16 +183,16 @@ jobs:
       - name: Build and test
         run: nix develop .#wasm --command sh/wasm.sh
 
-  # Targets with no rind assembly, on the portable backend, under qemu-user
-  # where the runner cannot run them natively. Each entry names the flake dev
-  # shell that holds its target's toolchain. s390x, powerpc64, and powerpc are
-  # big-endian, the armv6 shells run on qemu's ARM1176, and the runner runs
-  # i686 natively.
+  # Targets with no rind assembly, on the portable backend, under qemu-user.
+  # Each entry names the flake dev shell that holds its target's toolchain:
+  # s390x for 64-bit big-endian, powerpc for 32-bit big-endian, and riscv64
+  # for 64-bit little-endian. 32-bit little-endian runs in the i686-windows
+  # and android jobs.
   qemu:
     strategy:
       fail-fast: false
       matrix:
-        shell: [s390x, riscv64, riscv64-musl, loongarch64, armv6, armv6-softfloat, powerpc64le, powerpc64, powerpc, i686]
+        shell: [s390x, powerpc, riscv64]
 
     runs-on: ubuntu-latest
     steps:
@@ -222,20 +219,6 @@ jobs:
 
       - name: Build, lint, and test
         run: nix develop --command sh/portable.sh
-
-  # openmls's own tests and vectors, run on rind-openmls in place of the
-  # openmls_rust_crypto it mirrors.
-  openmls:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-
-      - name: Test
-        run: nix develop --command sh/openmls.sh --release
 
   # The simulator runs the iOS tests natively on the Apple silicon runner;
   # devices' code is only built, since GitHub has no iOS device to run it.
@@ -278,9 +261,9 @@ jobs:
           SLOW_TESTS=1 sh/crates.sh -- cargo test --tests --target aarch64-apple-ios-sim --release
 
   # cross's images (see Cross.toml) hold an Android system for the tests, and
-  # run aarch64, armv7, and i686 under qemu-user. The aarch64 and armv7 CPUs
-  # have the crypto extension; i686's Atom N270 has none of x86's.
-  # armv7 Linux covers the paths without it. ARMv5TE runs the portable backend.
+  # run aarch64 and armv7 under qemu-user, whose CPUs have the crypto
+  # extension. armv7 Linux covers the paths without it. ARMv5TE and i686 run
+  # the portable backend, i686 natively, as x86_64 runs.
   android:
     strategy:
       matrix:
@@ -296,7 +279,7 @@ jobs:
             minutes: 25
           - target: i686-linux-android
             expect: ""
-            minutes: 270
+            minutes: 45
           - target: arm-linux-androideabi
             expect: ""
             minutes: 140
@@ -313,8 +296,16 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.target }}
 
+      # sh/cross-i686-seccomp.sh fetches cross's seccomp profile at this
+      # revision, so change them together.
       - name: Install cross
         run: cargo install cross --locked --git https://github.com/cross-rs/cross --rev a9301e91f72bba3850460512685f6b16062015ff
+
+      # See UPSTREAM.md, "cross's i686 Android image cannot run its binaries
+      # natively".
+      - name: Let i686 run natively
+        if: matrix.target == 'i686-linux-android'
+        run: sh/cross-i686-seccomp.sh
 
       # The CPU test reruns itself in a child process, which the kernel hands
       # to qemu-user only through binfmt_misc.

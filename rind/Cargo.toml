@@ -3,7 +3,7 @@ name = "rind"
 version = "0.6.0"
 edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
-homepage = "https://rind.kixel.ai"
+homepage = "https://rind.kixel.me"
 license = "(Apache-2.0 OR ISC OR MIT-0) AND (Apache-2.0 OR ISC OR MIT) AND Apache-2.0 AND ISC AND BSD-3-Clause AND MIT"
 readme = "README.md"
 description = "Fast, formally verified cryptography"
@@ -151,8 +151,6 @@ embassy-time-queue-utils = { version = "0.3.2", default-features = false, featur
 rand_core = { version = "0.10", default-features = false }
 # RSA blind signatures, which aws-lc-rs does not offer. rind's fork, by path:
 # UPSTREAM.md's Forks, "blind-rsa-signatures".
-# A `[patch.crates-io]` would break pyrind's sdist, which maturin builds
-# without the patched tree.
 blind-rsa-signatures = { path = "../thirdparty/blind-rsa-signatures", default-features = false }
 # ECVRF, which aws-lc-rs does not offer: key transparency's `akd` for
 # Edwards25519, and `vrf-rfc9381` for P-256.

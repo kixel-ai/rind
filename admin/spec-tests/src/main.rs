@@ -3,7 +3,8 @@
 //! `spec-server` answers, on its algorithm's published vectors from
 //! `thirdparty/vectors/` and, for ML-DSA, SLH-DSA, and X25519, `thirdparty/acvp/`, and
 //! on random inputs from a fixed seed compared with rind's output, and fails
-//! on any disagreement. `admin/prove spec-tests` runs it.
+//! on any disagreement. RFC 6979's nonces, which rind computes only hedged,
+//! are compared with RustCrypto's `rfc6979` instead. `admin/prove spec-tests` runs it.
 //!
 //! Usage: `spec-tests <spec-server> <vectors dir> <seed> <random cases per test> [full]`
 //!
@@ -99,6 +100,7 @@ const SPECS: &[&str] = &[
     "ec-base",
     "ecdsa-sign",
     "ecdsa-verify",
+    "rfc6979",
     "ed25519-public",
     "ed25519-sign",
     "ed25519-verify",

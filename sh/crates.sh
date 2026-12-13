@@ -12,10 +12,10 @@
 #   list=$(sh/crates.sh); read -ra packages <<<"$list"
 #
 # The roles are `core` (rind), `adapter` (a published crate that implements
-# another crate's API on rind), `binding` (rind-python, published to PyPI),
-# and `internal` (unpublished tools, tests, and benchmarks). It fails if a
-# member names no role, or if a crate's role disagrees with whether its
-# manifest publishes it, so a new crate cannot drop out of these lists.
+# another crate's API on rind), and `internal` (unpublished tools, tests, and
+# benchmarks). It fails if a member names no role, or if a crate's role
+# disagrees with whether its manifest publishes it, so a new crate cannot drop
+# out of these lists.
 set -euo pipefail
 
 except=()

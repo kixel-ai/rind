@@ -102,12 +102,6 @@ x-wing = { version = "0.1.1", default-features = false }
 [dependencies.rind]
 path = "../rind"
 
-# CPython, linked only under cargo fuzz, so a workspace build needs no
-# libpython.
-[target.'cfg(all(fuzzing, target_os = "linux", target_env = "gnu", target_pointer_width = "64"))'.dependencies]
-rind-python = { path = "../rind-python" }
-pyo3 = { version = "0.30", features = ["auto-initialize"] }
-
 [[bin]]
 name = "legacy"
 path = "fuzzer/legacy.rs"
@@ -146,6 +140,13 @@ bench = false
 [[bin]]
 name = "aead"
 path = "fuzzer/aead.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sealer"
+path = "fuzzer/sealer.rs"
 test = false
 doc = false
 bench = false
@@ -279,13 +280,6 @@ bench = false
 [[bin]]
 name = "str0m"
 path = "fuzzer/str0m.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "python"
-path = "fuzzer/python.rs"
 test = false
 doc = false
 bench = false

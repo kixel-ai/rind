@@ -322,6 +322,12 @@ const MODELS: &[Model] = &[
     ("core.num.I32.wrapping_neg", |i| {
         number((i.x as i32).wrapping_neg() as u32)
     }),
+    ("core.num.U8.wrapping_neg", |i| {
+        number((i.x as u8).wrapping_neg())
+    }),
+    ("core.num.U32.wrapping_neg", |i| {
+        number((i.x as u32).wrapping_neg())
+    }),
     ("core.num.U64.wrapping_neg", |i| number(i.x.wrapping_neg())),
     ("core.num.I8.unsigned_abs", |i| {
         number((i.x as i8).unsigned_abs())
@@ -452,9 +458,16 @@ const MODELS: &[Model] = &[
     ("I32.Insts.CoreConvertFromU8.from", |i| {
         number(i32::from(i.y as u8))
     }),
+    ("I64.Insts.CoreConvertFromU32.from", |i| {
+        number(i64::from(i.y as u32))
+    }),
     (
         "U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from",
         |i| opt(u8::try_from(i.y as usize).ok(), number),
+    ),
+    (
+        "U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from",
+        |i| opt(u16::try_from(i.y as usize).ok(), number),
     ),
     (
         "core.option.Option.Insts.CoreDefaultDefault.default",
@@ -596,6 +609,8 @@ pub fn run(run: &mut Run) {
         (usize::MAX as u64, 2),
         (255, 255),
         (255, 256),
+        (0, 65535),
+        (0, 65536),
         (3, 1),
         (3, 9),
     ];
