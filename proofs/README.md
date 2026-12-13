@@ -1935,10 +1935,12 @@ the order. Both use `Montgomery` for the last conditional subtraction.
 `Invert` and `ScalarInvert` check the two exponentiation chains, including
 every index into the scalar power table. `Jacobian` and `Group` prove
 the coordinate formulas against `nist.add`, including the zero Z that
-mixed addition returns on equal or opposite finite inputs. `Axioms`
-pins their dependencies and the separate checks of the generator table,
-NAF and DER decoders. These results alone do not establish the public
-ECDH and ECDSA theorems below on armv7.
+mixed addition returns on equal or opposite finite inputs. `Multiply`
+checks the signed Booth windows and variable-base multiplication.
+`Rind/Armv7/P256Multiply.lean` uses this proof and the shared affine
+conversion to prove the multiplication called by `p256_agree`.
+`Axioms` pins these dependencies and the separate checks of the generator
+table, NAF and DER decoders. Key generation and ECDSA are still open.
 
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
 routines, in `Rind/X86_64/P256Agree.lean` and `Rind/X86_64/P256.lean`, which

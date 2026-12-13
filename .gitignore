@@ -56,6 +56,7 @@ proofs/Rind/Aarch64/Dispatch.lean
 proofs/Rind/Aarch64/AesQuicDispatch.lean
 proofs/Rind/Aarch64/QuicDispatch.lean
 proofs/Rind/Aarch64/P256Dispatch.lean
+proofs/Rind/Aarch64/P256Field.lean
 proofs/Rind/Aarch64/P256Agree.lean
 proofs/Rind/Aarch64/DigestAlgorithm.lean
 proofs/Rind/Aarch64/DigestDispatch.lean
@@ -263,6 +264,9 @@ proofs/Rind/Armv7/DerLink.lean
 proofs/Rind/Armv7/DerDecode.lean
 proofs/Rind/Armv7/Dispatch.lean
 proofs/Rind/Armv7/P256Dispatch.lean
+proofs/Rind/Armv7/P256Field.lean
+proofs/Rind/Armv7/P256Affine.lean
+proofs/Rind/Armv7/P256Agree.lean
 proofs/Rind/Armv7/P384Dispatch.lean
 proofs/Rind/Armv7/P521Dispatch.lean
 proofs/Rind/Armv7/X25519Bytes.lean

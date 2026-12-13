@@ -1,5 +1,5 @@
 module
-public import Rind.Armv7.Nist.Multiply
+public import Rind.Armv7.P256Agree
 public import Rind.Armv7.Nist.OrderOps
 public import Rind.Armv7.DerDecode
 public import Rind.Armv7.P256Table
@@ -230,3 +230,20 @@ The field operations additionally use the specified fiat-crypto contracts. -/
  fiat_p256_sub_spec] -/
 #guard_msgs in
 #print axioms p256_montjscalarmul_spec
+
+/-- info: 'rind.armv7.p256_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_agree
+
+/-- info: 'rind.armv7.p256_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_shared_secret
