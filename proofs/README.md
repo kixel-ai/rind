@@ -1917,8 +1917,19 @@ none, do not.
 
 - `ChaCha20Poly1305WideFeed` connects both loop invariants to the
   ChaCha20 rows after ten double rounds. It identifies the common
-  feed-forward instructions on each backend and proves the SSE4.1
-  additions return four consecutive blocks given the saved rows.
+  feed-forward instructions on each backend. Given the saved rows, the
+  additions produce four consecutive blocks on SSE4.1 and eight on AVX2.
+  Each group of four packed additions updates two blocks and leaves the
+  other groups unchanged.
+
+- `ChaCha20Poly1305Small` proves the six smaller seal tails' nested
+  loops, using the same signed count tests as the 512-byte tail. The
+  register-only rounds leave the Poly1305 key and ciphertext intact.
+  `ChaCha20Poly1305Indexed` runs open's offset loops, including the two
+  optional hashes after the 192-byte rounds. `ChaCha20Poly1305Cursor`
+  proves the 256- and 384-byte AVX2 open loops, the restoration of the
+  input pointer and length, and the last whole-block hashes. These proofs
+  start with the counter and pointer setup as hypotheses.
 
 - `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
   Given the next keystream row, the accumulator for AAD and whole ciphertext
