@@ -172,16 +172,16 @@ theorem vector_loop (p : Path) (hp : p = .avx ∨ p = .ssse3)
 theorem drain_run (p : Path) (hp : p = .avx ∨ p = .ssse3) {W H : Words} {s : S}
     (h : Pass p W H 48 0 s) (hs : Stack s) :
     ∃ u, Runs ((List.range 16).flatMap (vectorRound p)) s u ∧
-      vectorWorking u 0 = rounds W H 64 ∧ context u = context s ∧ u.vg.mem = s.vg.mem := by
+      vectorWorking u 0 = rounds W H 64 ∧ context u = context s ∧ u.vg.mem = s.vg.mem ∧ MaskRegs p u := by
   have read (d : Nat) (hd : d < 16) : s.vg.mem.readW (slot s 4 d) 32 = wk W (48+d) := by
     have e := read_lane _ _ _ _ _ (h.ring (d/4) (by omega)) (d%4) (by omega)
     simp only [ite_eq_right (Nat.not_lt_zero _), Nat.add_zero,
       show 4*(d/4)+d%4 = d by omega, show 48+4*(d/4)+d%4 = 48+d by omega] at e
     simpa only [slot, atWord, BitVec.ofInt_natCast, Nat.reduceDiv] using e
-  obtain ⟨u, hu, hl, hc, hm, _⟩ := rounds_run p hp h.live 16 (by decide) (by decide)
+  obtain ⟨u, hu, hl, hc, hm, _, xmm⟩ := rounds_run p hp h.live 16 (by decide) (by decide)
     (by simpa using hs.read) (by simpa using read)
   simp only [Nat.mul_zero, Nat.zero_add] at hu
-  exact ⟨u, hu, hl.work, hc, hm⟩
+  exact ⟨u, hu, hl.work, hc, hm, by rw [MaskRegs, xmm]; exact h.masks⟩
 
 
 def vectorRounds (p : Path) : Prog I :=
@@ -198,10 +198,10 @@ theorem vector_rounds (p : Path) (hp : p = .avx ∨ p = .ssse3) {M H : Words} {s
     (h : VectorStart p M H s) :
     ∃ t u, Exec I (vectorRounds p) s t u ∧
       vectorWorking u 0 = rounds (sha256.schedule M) H 64 ∧ context u = context s ∧
-      VG.Frame [ringRegion (s.vg.gpr .rsp)] s.vg.mem u.vg.mem := by
+      VG.Frame [ringRegion (s.vg.gpr .rsp)] s.vg.mem u.vg.mem ∧ MaskRegs p u := by
   obtain ⟨a, _, ha, pa, ca, fa⟩ := vector_loop p hp h.len h.pass h.stack h.table rfl
-  obtain ⟨u, ⟨_, hu⟩, work, cu, mu⟩ := drain_run p hp pa (h.stack.of_context ca)
-  exact ⟨_, u, .seq ha.exec (.block hu), work, cu.trans ca, mu.symm ▸ fa⟩
+  obtain ⟨u, ⟨_, hu⟩, work, cu, mu, mask⟩ := drain_run p hp pa (h.stack.of_context ca)
+  exact ⟨_, u, .seq ha.exec (.block hu), work, cu.trans ca, mu.symm ▸ fa, mask⟩
 
 /-- Both back edges and the final exit are public, even for different input
 blocks and different chaining values. -/

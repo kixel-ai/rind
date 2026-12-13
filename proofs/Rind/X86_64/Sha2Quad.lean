@@ -31,7 +31,7 @@ private theorem put_load (s : State) (avx : Bool) (d : XReg) (x : BitVec 128) (a
 private theorem lane_zero (s : State) (d : XReg) : s.lane d 0 = s.xmm d := rfl
 private theorem mov_eval (a b : BitVec 128) : XBinOp.eval .movdqa a b = b := rfl
 private theorem xor_eval (a b : BitVec 128) : XBinOp.eval .pxor a b = a ^^^ b := rfl
-private theorem add_comm (a b : BitVec 128) : add4 a b = add4 b a := by
+theorem add_comm (a b : BitVec 128) : add4 a b = add4 b a := by
   simp only [XBinOp.eval, BitVec.add_comm]
 
 def nextQuad (p : Path) (s : S) (j : Nat) :=

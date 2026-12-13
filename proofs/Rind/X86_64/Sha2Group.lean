@@ -32,21 +32,21 @@ theorem rounds_run (p : Path) (hp : p = .avx ∨ p = .ssse3) {W H : Words} {t i 
     (hw : ∀ d < n, s.vg.mem.readW (slot s 4 (i+d)) 32 = wk W (t+d)) :
     ∃ u, Runs ((List.range n).flatMap fun d => vectorRound p (i+d)) s u ∧
       Live W H (t+n) (i+n) u ∧ context u = context s ∧ u.vg.mem = s.vg.mem ∧
-      u.vg.gpr .rbp = s.vg.gpr .rbp := by
+      u.vg.gpr .rbp = s.vg.gpr .rbp ∧ u.vg.xmm = s.vg.xmm := by
   induction n with
-  | zero => exact ⟨s, runs_nil.mpr rfl, h, rfl, rfl, rfl⟩
+  | zero => exact ⟨s, runs_nil.mpr rfl, h, rfl, rfl, rfl, rfl⟩
   | succ n ih =>
-    obtain ⟨u, hu, hl, hc, hm, hb⟩ := ih (by omega) (by omega)
+    obtain ⟨u, hu, hl, hc, hm, hb, xmm⟩ := ih (by omega) (by omega)
       (fun d hd => hs d (by omega)) (fun d hd => hw d (by omega))
     have hctx := hc
     simp only [context, Prod.mk.injEq] at hctx
     obtain ⟨sp, _, rd, wr, _⟩ := hctx
     have hslot : slot u 4 (i+n) = slot s 4 (i+n) := by rw [slot, sp]; rfl
-    obtain ⟨v, hv, hr, he, hx, mem, rsp, rsi, rbp, rrd, wwr, sym, lo⟩ :=
+    obtain ⟨v, hv, hr, he, hx, mem, rsp, rsi, rbp, rrd, wwr, sym, lo, vx⟩ :=
       coreVector p hp u ⟨i+n, by omega⟩ (t+n) W (by omega) hl.e hl.xor
         (by rw [hslot, rd, wr]; exact hs n (by omega)) (by rw [hm, hslot]; exact hw n (by omega))
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
-    refine ⟨v, hu.append ⟨_, hv⟩, ⟨?_, he, hx⟩, ?_, mem.trans hm, rbp.trans hb⟩
+    refine ⟨v, hu.append ⟨_, hv⟩, ⟨?_, he, hx⟩, ?_, mem.trans hm, rbp.trans hb, vx.trans xmm⟩
     · change vectorWorking v (i+n+1) = rounds W H (t+n+1)
       dsimp only at hr
       rw [hr, hl.work, rounds, rounds, List.range_succ, List.foldl_append]; rfl
@@ -145,7 +145,7 @@ theorem vectorGroup_run (p : Path) (hp : p = .avx ∨ p = .ssse3)
   let W := sha256.schedule M
   have old : s.vg.mem.readW (quadAddr (s.vg.gpr .rsp) j) 128 = pack (wk W) (t+4*j.val) := by
     simpa using h.ring j j.isLt
-  obtain ⟨a, ha, live, ctx, mem, bp⟩ := rounds_run p hp h.live 4 (by omega) (by omega)
+  obtain ⟨a, ha, live, ctx, mem, bp, _⟩ := rounds_run p hp h.live 4 (by omega) (by omega)
     (fun d hd => hs.read _ (by omega)) (fun d hd => read_lane _ _ _ _ _ old d hd)
   obtain ⟨b, hb, new, val, h₁, h₂, h₃, masks⟩ := vectorOps_run p hp j s _ h.masks hk hal
   have hn := nextQuad_eq p hm h.quads (by omega)

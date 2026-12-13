@@ -86,7 +86,8 @@ macro_rules
         [$xs,*, pending, working, word, written, different, gpr_setFlags, gpr_arithFlags, gpr_setMem,
          mem_setReg, mem_setMem, mem_arithFlags, mem_setFlags, wr_setReg, wr_arithFlags,
          wr_setFlags, wr_setMem, rd_setReg, rd_arithFlags, rd_setFlags, rd_setMem,
-         syms_reg, syms_flags, syms_arith, syms_mem, low_extend, BitVec.setWidth_eq, eq_self_iff_true, and_true, true_and, Nat.reduceAdd, Nat.reduceDiv]
+         syms_reg, syms_flags, syms_arith, syms_mem, xmm_setReg, xmm_setFlags, xmm_arithFlags,
+         low_extend, BitVec.setWidth_eq, eq_self_iff_true, and_true, true_and, Nat.reduceAdd, Nat.reduceDiv]
       try rfl))
 
 theorem next_regs : ∀ i : Fin 16,
@@ -154,7 +155,7 @@ theorem coreVector (p : Path) (hp : p = .avx ∨ p = .ssse3) (s : S) (i : Fin 16
       word 32 u (tmp (i.val+1)) = word 32 u (r (i.val+1) 1) ^^^ word 32 u (r (i.val+1) 2) ∧
       u.vg.mem = s.vg.mem ∧ u.vg.gpr .rsp = s.vg.gpr .rsp ∧ u.vg.gpr .rsi = s.vg.gpr .rsi ∧
       u.vg.gpr .rbp = s.vg.gpr .rbp ∧ u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr ∧
-      u.vg.syms = s.vg.syms ∧ u.lo = s.lo := by
+      u.vg.syms = s.vg.syms ∧ u.lo = s.lo ∧ u.vg.xmm = s.vg.xmm := by
   have hr := vector_round (word 32 s .r14) (word 32 s (r i 1)) (word 32 s (r i 2))
     (word 32 s (r i 3)) (word 32 s (r i 4)) (word 32 s (r i 5)) (word 32 s (r i 6)) (word 32 s (r i 7)) W t ht
   simp only [word, slot] at he hx hw hs
