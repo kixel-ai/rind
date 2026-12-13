@@ -21,6 +21,7 @@ declare -A skipped=(
     # Its gate compares one scheduled night on main with the one before, and
     # skips a dispatched run, which only measures.
     [bench]="measures speed; its gate runs only on main's schedule"
+    [nix-cache]="publishes shell closures only from main"
     # Scorecard publishes only from the default branch, and scores the
     # repository rather than the release.
     [scorecard]="scores main and the repository's settings, not the release"
