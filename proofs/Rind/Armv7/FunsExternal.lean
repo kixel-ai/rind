@@ -379,16 +379,6 @@ opaque low.arm.aesv8_armx.AesHwDecKey.cbc_decrypt
   : low.arm.aesv8_armx.AesHwDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Slice (Array Std.U8 16#usize))
 
-opaque low.arm.ghashv8_armx.GhashTable.Insts.CoreCloneClone.clone
-  : low.arm.ghashv8_armx.GhashTable → Result low.arm.ghashv8_armx.GhashTable
-
-opaque low.arm.ghashv8_armx.GhashTable.new
-  : Array Std.U8 16#usize → low.arm.cpu.HaveCryptoExt → Result low.arm.ghashv8_armx.GhashTable
-
-opaque low.arm.ghashv8_armx.GhashTable.ghash
-  : low.arm.ghashv8_armx.GhashTable → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Array Std.U8 16#usize)
-
 opaque low.arm.vpaes_armv7.NeonKey.Insts.CoreCloneClone.clone
   : low.arm.vpaes_armv7.NeonKey → Result low.arm.vpaes_armv7.NeonKey
 
@@ -432,17 +422,22 @@ opaque low.portable.aes_cbc.decrypt
   : low.portable.aes.AesDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Slice (Array Std.U8 16#usize))
 
-/-! aws-lc's GHASH for NEON, whose HOL Light proofs `Rind.Armv7.GhashNeon`
-restates. -/
+/-! Assembly leaves for the generated GHASH contracts. -/
 
-opaque low.arm.ghash_armv4.NeonTable.Insts.CoreCloneClone.clone
-  : low.arm.ghash_armv4.NeonTable → Result low.arm.ghash_armv4.NeonTable
+opaque low.arm.ghash_armv4.init :
+  low.arm.cpu.HaveNeon → low.arm.ghash_armv4.NeonTable → Array Std.U64 2#usize →
+    Result low.arm.ghash_armv4.NeonTable
 
-opaque low.arm.ghash_armv4.NeonTable.new
-  : Array Std.U8 16#usize → low.arm.cpu.HaveNeon → Result low.arm.ghash_armv4.NeonTable
+opaque low.arm.ghash_armv4.ghash_blocks :
+  Array Std.U8 16#usize → low.arm.ghash_armv4.NeonTable → Slice (Array Std.U8 16#usize) →
+    Result (Array Std.U8 16#usize)
 
-opaque low.arm.ghash_armv4.NeonTable.ghash
-  : low.arm.ghash_armv4.NeonTable → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
+opaque low.arm.ghashv8_armx.init :
+  low.arm.cpu.HaveCryptoExt → low.arm.ghashv8_armx.GhashTable → Array Std.U64 2#usize →
+    Result low.arm.ghashv8_armx.GhashTable
+
+opaque low.arm.ghashv8_armx.ghash_blocks :
+  Array Std.U8 16#usize → low.arm.ghashv8_armx.GhashTable → Slice (Array Std.U8 16#usize) →
     Result (Array Std.U8 16#usize)
 
 end rind.armv7

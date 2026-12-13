@@ -94,7 +94,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
 | the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
-| rind's own HOL Light proofs of its assembly | `Armv7/AesHw`, `Armv7/AesNeon`, `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly | `Armv7/AesHw`, `Armv7/AesNeon`, `Armv7/Poly1305Asm` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
@@ -394,7 +394,7 @@ those inputs, in any worktree, restores in under a second.
   `GCM_GHASH_NEON_SAFE` prove that each one's branch and memory-access trace
   depends only on its addresses, block count, and return address, and every
   access stays within H, the table, Xi, or the input.
-  `Rind/Armv7/GhashNeon.lean` restates the functional theorems about
+  `Rind/Armv7/GhashNeon.lean` uses the generated contracts to verify
   `NeonTable::new` and `NeonTable::ghash`, and `Rind/Armv7/AesGcm.lean`'s
   `neon_new_ghashFor` proves the table `new` builds hashes as `GhashFor`
   asks, which `Parts::tagged`'s proof takes.
@@ -686,9 +686,10 @@ those inputs, in any worktree, restores in under a second.
   two powers of the twisted GHASH key (`GCM_INIT_V8_SUBROUTINE_CORRECT`),
   and fold blocks into GHASH's state as `nist_ghash` does
   (`GCM_GHASH_V8_SUBROUTINE_CORRECT`), over `armv7/aesv8_spec.ml` and
-  `armv7/aes_ctr32_spec.ml`. `Rind/Armv7/AesHw.lean` and
-  `Rind/Armv7/GhashV8.lean` restate them about the Rust wrappers, and
-  `AesHw.lean` proves the cipher and key schedule they state Vale's.
+  `armv7/aes_ctr32_spec.ml`. `Rind/Armv7/AesHw.lean` restates the AES
+  contracts and proves the cipher and key schedule agree with Vale's.
+  `Rind/Armv7/GhashV8.lean` verifies the Rust wrappers from the generated
+  GHASH contracts.
   `AES_HW_SET_DECRYPT_KEY_SUBROUTINE_CORRECT` in `armv7/aes_hw_set_key.ml`,
   `armv7/aes_hw_decrypt.ml`, and `armv7/aes_hw_cbc_encrypt.ml` prove the
   decryption key schedule, block decryption, and CBC, encryption over the
@@ -761,8 +762,8 @@ those inputs, in any worktree, restores in under a second.
   proves the same entry-to-return trace contract as the scalar routine,
   including this handoff. Its bounds cover the 256-byte frame, 32 bytes of
   constants, and the caller's four-byte argument slot.
-  `Rind/Armv7/ChaCha20Cipher.lean` restates both correctness theorems and
-  proves the dispatch's result over them; its module doc names both
+  `Rind/Armv7/ChaCha20Cipher.lean` proves the dispatch from the two
+  generated correctness contracts. Its module doc names both
   `_SUBROUTINE_SAFE` theorems, which HOL Light checks on their own.
   It also proves counter advancement and the block-zero call that derives
   the one-time Poly1305 key. Without NEON, Poly1305 is HACL\*'s streaming
@@ -4935,6 +4936,16 @@ SHA-1 and SHA-256, the Rust-level proof uses the word-size premise of
 and nonempty requirements, bind message blocks by quantified big-endian
 word reads, and state what the routine writes to the state array once
 Lean proves the spec's output has the same length.
+
+The GHASH contracts bind aligned table storage as arrays of little-endian
+word pairs and require a nonempty block slice whose byte length fits in a
+32-bit word. Lean proves the key's big-endian split and the empty-input
+branch. The 32-bit length premise reaches the AES-GCM proofs for IV and
+associated data because Lean's slice model also represents 64-bit hosts.
+The ChaCha20 contracts bind the two in-place buffer operands to one
+address, the key to a subslice of the state, and the counter and nonce to
+the fifth AAPCS argument at incoming SP. The frame checks cover 64 bytes
+for crypto-extension GHASH and 176 and 256 bytes for ChaCha20.
 
 The x86_64 and AArch64 rules rely on the following.
 

@@ -48,24 +48,24 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.chacha.ctr32_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha.neon_spec,
- chacha.nohw_spec] -/
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms chacha.ctr32_spec
 
 /-- info: 'rind.armv7.chacha.cipher_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha.neon_spec,
- chacha.nohw_spec] -/
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms chacha.cipher_spec
 
 /-- info: 'rind.armv7.chacha.cipher_otk_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha.neon_spec,
- chacha.nohw_spec] -/
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms chacha.cipher_otk_spec
 
@@ -373,35 +373,34 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
 #bv_axioms encrypt_block_spec
 #bv_axioms new_schedule_spec
 #bv_axioms schedule_encrypt_block
-#bv_axioms aes_gcm_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
-  ghashv8_table_ghash_spec neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
-  neon_ctr32_vpaes_spec neon_table_new_spec neon_table_ghash_spec
+#bv_axioms aes_gcm_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec gcm_init_v8_spec_generated
+  gcm_ghash_v8_spec_generated neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
+  neon_ctr32_vpaes_spec gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 #bv_axioms aes_gcm_encrypt_spec
 #bv_axioms aes_gcm_decrypt_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 #bv_axioms aes_gcm_encrypt_any_spec
 #bv_axioms aes_gcm_decrypt_any_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
-#bv_axioms aes_gcm_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
-  ghashv8_table_ghash_spec neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
-  neon_ctr32_vpaes_spec neon_table_new_spec neon_table_ghash_spec
+#bv_axioms aes_gcm_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec gcm_init_v8_spec_generated
+  gcm_ghash_v8_spec_generated neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
+  neon_ctr32_vpaes_spec gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 #bv_axioms aes_gcm_seal
 #bv_axioms aes_gcm_seal_append_tag
 #bv_axioms aes_gcm_open_separate_tag ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 #bv_axioms aes_gcm_open ct_compare_16_spec_generated ct_compare_bytes_spec_generated
-#bv_axioms gcm_key_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
-  ghashv8_table_ghash_spec neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
-  neon_ctr32_vpaes_spec neon_table_new_spec neon_table_ghash_spec
+#bv_axioms gcm_key_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec gcm_init_v8_spec_generated
+  gcm_ghash_v8_spec_generated neon_key_new_spec neon_encrypt_block_spec neon_ctr32_bsaes_spec
+  neon_ctr32_vpaes_spec gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 #bv_axioms gcm_key_seal
 #bv_axioms gcm_key_seal_append_tag
 #bv_axioms gcm_key_open_separate_tag ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 #bv_axioms gcm_key_open ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-!
-NEON GHASH's theorems also rest on `Rind.Armv7.GhashNeon`'s restatements of
-rind's HOL Light proofs of `gcm_init_neon` and `gcm_ghash_neon`.
+NEON GHASH's theorems use the generated contracts for `gcm_init_neon` and `gcm_ghash_neon`.
 -/
 
-#bv_axioms neon_ghashFor neon_table_ghash_spec
-#bv_axioms neon_new_ghashFor neon_table_new_spec neon_table_ghash_spec
+#bv_axioms neon_ghashFor gcm_ghash_neon_spec_generated
+#bv_axioms neon_new_ghashFor gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 
 /-!
 NEON AES's theorems also rest on `Rind.Armv7.AesNeon`'s restatements of
@@ -420,12 +419,12 @@ proven Vale's with none.
 #bv_axioms bsaes_blocks_spec
 #bv_axioms vpaes_add32_spec
 #bv_axioms neon_ctr32_vale neon_ctr32_bsaes_spec neon_ctr32_vpaes_spec
-#bv_axioms neon_partsFor neon_encrypt_block_spec neon_ctr32_bsaes_spec neon_ctr32_vpaes_spec neon_table_ghash_spec
-#bv_axioms neon_new_spec neon_key_new_spec neon_encrypt_block_spec neon_table_new_spec neon_table_ghash_spec
+#bv_axioms neon_partsFor neon_encrypt_block_spec neon_ctr32_bsaes_spec neon_ctr32_vpaes_spec gcm_ghash_neon_spec_generated
+#bv_axioms neon_new_spec neon_key_new_spec neon_encrypt_block_spec gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 
 /-!
 The crypto extension's AES and GHASH theorems also rest on `Rind.Armv7.AesHw`'s
-and `Rind.Armv7.GhashV8`'s restatements of rind's HOL Light proofs of
+and the generated GHASH contracts for
 `aes_hw_set_encrypt_key`, `aes_hw_encrypt`, `aes_hw_ctr32_encrypt_blocks`,
 `gcm_init_v8`, and `gcm_ghash_v8`; the transliterations of their specs are
 proven Vale's with none.
@@ -441,9 +440,9 @@ proven Vale's with none.
 #bv_axioms aes_hw_encrypt_block_vale aes_hw_encrypt_block_spec
 #bv_axioms aes_hw_ctr32_vale aes_hw_ctr32_spec
 #bv_axioms arm_partsFor
-#bv_axioms hw_ghashFor ghashv8_table_ghash_spec
-#bv_axioms hw_partsFor aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_ghash_spec
-#bv_axioms hw_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec ghashv8_table_new_spec
+#bv_axioms hw_ghashFor gcm_ghash_v8_spec_generated
+#bv_axioms hw_partsFor aes_hw_encrypt_block_spec aes_hw_ctr32_spec gcm_ghash_v8_spec_generated
+#bv_axioms hw_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec gcm_init_v8_spec_generated
 
 /-! The AES block and modes APIs compose the same crypto-extension and NEON
 contracts with the crypto extension's decryption schedule, inverse block
@@ -479,26 +478,26 @@ the constant-time compares'. -/
 #bv_axioms hacl.add_bytes_spec
 #bv_axioms hacl.finish_spec
 #bv_axioms chacha20poly1305.chacha20_poly1305_new
-#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec
-#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec
-#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
-#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-! `cipher::ChaCha20` rests on the two ChaCha20 contracts alone, and
 XChaCha20-Poly1305's theorems on what ChaCha20-Poly1305's do: HChaCha20 is
 HACL*'s Rust, proven with no axiom. -/
-#bv_axioms chacha.apply_keystream_spec chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha.apply_keystream_spec chacha_nohw_spec_generated chacha_neon_spec_generated
 #bv_axioms chacha.hchacha20_spec
 #bv_axioms chacha20poly1305.randomized_nonce_key_new
-#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha_nohw_spec_generated chacha_neon_spec_generated
   poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
-#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha_nohw_spec_generated chacha_neon_spec_generated
   poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
-#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-- info: 'rind.armv7.x25519_agree_panic_free' depends on axioms: [propext,
@@ -562,10 +561,10 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.chacha20_poly1305_open_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- chacha.neon_spec,
- chacha.nohw_spec,
  poly1305.addmulmod_spec,
  poly1305.neon2_blocks_spec,
  poly1305.square_spec,
@@ -589,10 +588,10 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- chacha.neon_spec,
- chacha.nohw_spec,
  poly1305.addmulmod_spec,
  poly1305.neon2_blocks_spec,
  poly1305.square_spec,
@@ -616,10 +615,10 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.randomized_nonce_key_open_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- chacha.neon_spec,
- chacha.nohw_spec,
  poly1305.addmulmod_spec,
  poly1305.neon2_blocks_spec,
  poly1305.square_spec,

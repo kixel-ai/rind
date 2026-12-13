@@ -91,7 +91,7 @@ GROUPS = [
         "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",
     ),
     (
-        r"Armv7/(AesHw|AesNeon|ChaCha20Cipher|GhashNeon|GhashV8|Poly1305Asm)\.lean",
+        r"Armv7/(AesHw|AesNeon|Poly1305Asm)\.lean",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",
     ),

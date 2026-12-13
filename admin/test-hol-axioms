@@ -630,6 +630,20 @@ CASES = [
         "unsupported big-endian block observation",
     ),
     (
+        "a ChaCha20 stack access outside the declared frame",
+        lambda s, m: entry(m, "chacha_nohw_spec_generated").update(stack=172),
+        "stack access exceeds the callee's frame",
+    ),
+    (
+        "a GHASH block load using the wrong stride",
+        lambda s, m: armv7_widened("GCM_GHASH_NEON_SUBROUTINE_CORRECT",
+                                  lambda t: (a := ha.app(t, "word_add", 2))
+                                  and (w := ha.app(a[1], "word", 1))
+                                  and (m := ha.app(w[0], "*", 2))
+                                  and m[0] == ("N", 16), 16, 32)(s),
+        "block read does not address the corresponding slice element",
+    ),
+    (
         "a theorem citing the wrong routine",
         lambda s, m: m["axiom"][4].update(file="x86/proofs/bignum_montmul_p256_alt.ml", theorem="BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT"),
         "but `admin/prove bytes` checks",

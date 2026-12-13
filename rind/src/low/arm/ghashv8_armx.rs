@@ -42,13 +42,13 @@ pub(crate) struct GhashTable([[u64; 2]; 16]);
 
 impl GhashTable {
     /// Precomputes for the GHASH key `h`, AES's encryption of the zero block.
-    pub(crate) fn new(h: &[u8; 16], _: HaveCryptoExt) -> Self {
+    pub(crate) fn new(h: &[u8; 16], token: HaveCryptoExt) -> Self {
         let h = u128::from_be_bytes(*h);
         let h = [(h >> 64) as u64, h as u64];
         let mut r = Self([[0; 2]; 16]);
         // SAFETY: `r` is an `Htable` and `h` two words. The token proves the
         // CPU has PMULL.
-        unsafe { asm_call!(unsafe extern "C" gcm_init_v8(&mut r, &h)) };
+        unsafe { init(token, &mut r, &h) };
         r
     }
 
@@ -60,9 +60,21 @@ impl GhashTable {
         }
         // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple
         // of 16. Only a `HaveCryptoExt` token builds `self`.
-        unsafe {
-            asm_call!(unsafe extern "C" gcm_ghash_v8(xi, self, input.as_ptr().cast(), size_of_val(input)))
-        }
+        unsafe { ghash_blocks(xi, self, input) }
+    }
+}
+
+#[inline]
+unsafe fn init(_: HaveCryptoExt, table: &mut GhashTable, key: &[u64; 2]) {
+    // SAFETY: the token enables the instructions and the arrays match the C layout.
+    unsafe { asm_call!(unsafe extern "C" gcm_init_v8(table, key)) }
+}
+
+#[inline]
+unsafe fn ghash_blocks(xi: &mut [u8; 16], table: &GhashTable, input: &[[u8; 16]]) {
+    // SAFETY: the caller guarantees nonempty input and the table's CPU feature.
+    unsafe {
+        asm_call!(unsafe extern "C" gcm_ghash_v8(xi, table, input.as_ptr().cast(), size_of_val(input)))
     }
 }
 

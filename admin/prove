@@ -3858,6 +3858,12 @@ extract_armv7() {
         --include crate::low::arm::chacha_armv4 \
         --opaque crate::low::arm::chacha_armv4::cipher_nohw \
         --opaque crate::low::arm::chacha_armv4::cipher_neon \
+        --include crate::low::arm::ghashv8_armx \
+        --opaque crate::low::arm::ghashv8_armx::init \
+        --opaque crate::low::arm::ghashv8_armx::ghash_blocks \
+        --include crate::low::arm::ghash_armv4 \
+        --opaque crate::low::arm::ghash_armv4::init \
+        --opaque crate::low::arm::ghash_armv4::ghash_blocks \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}' \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::aes::Aes}' \
         --start-from crate::aead::quic::HeaderProtectionKey \
@@ -5023,6 +5029,29 @@ sed -i 's/^public import Rind\.Armv7\.AesGcmAead$/public import Rind.Armv7.AesGc
     s/^public import Rind\.Armv7\.AeadVec$/public import Rind.Armv7.AeadDispatch/
     /-- BEGIN vec seal/,/-- END vec seal/d' proofs/Rind/Armv7/AesGcmApi.lean
 sed -i 's/^public import Rind\.Armv7\.AesGcmAny$/public import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
+# Aeneas's generic slices also model 64-bit hosts. The AArch32 GHASH
+# contract needs a word-size bound on the IV and AAD passed in one call.
+sed -i 's/(aad in_out : Slice U8) :/(aad in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :/
+    s/(tag : aead.Tag) (in_out : Slice U8) :/(tag : aead.Tag) (in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :/
+    /^theorem aes_gcm_seal_append_tag /,/    {InOut : Type}/s/(aad : Slice U8)$/(aad : Slice U8) (haad32 : aad.length < 2 ^ 32)/
+    s/nonce.bytes aad in_out _)/nonce.bytes aad in_out _ haad32)/
+    s/nonce.bytes aad in_out tag.bytes)/nonce.bytes aad in_out tag.bytes haad32)/
+    s/k hk nonce aad view)/k hk nonce aad view haad32)/
+    s/k hk nonce aad _ _)/k hk nonce aad _ _ haad32)/' proofs/Rind/Armv7/AesGcmApi.lean
+sed -i '/^theorem gcm_key_seal /,$ {
+    s/iv.bytes.length < 2 \^ 61)/iv.bytes.length < 2 ^ 32)/
+    s/(aad in_out : Slice U8) :/(aad in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :/
+    s/(aad tag in_out : Slice U8) :/(aad tag in_out : Slice U8) (haad32 : aad.length < 2 ^ 32) :/
+    s/(aad : Slice U8)$/(aad : Slice U8) (haad32 : aad.length < 2 ^ 32)/
+    s/(htl : tag.length ≤ 16) :/(htl : tag.length ≤ 16) (haad32 : aad.length < 2 ^ 32) :/
+    s/⟨a⟩ aad in_out)/⟨a⟩ aad in_out haad32)/
+    s/exact hle))/exact hle) hiv.2 haad32)/
+    s/iv hiv aad view)/iv hiv aad view haad32)/
+    s/in_out tag htl)/in_out tag htl hiv.2 haad32)/
+    s/⟨a⟩ in_out)/⟨a⟩ in_out haad32)/
+    s/exact tag_len_le k))/exact tag_len_le k) haad32)/
+    s/hb) hwt)/hb) hwt haad32)/
+    }' proofs/Rind/Armv7/GcmKey.lean
 if translates Armv7; then
     if grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
         ! grep -qx 'public import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
