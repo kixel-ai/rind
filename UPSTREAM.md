@@ -207,13 +207,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no.
 - **Goes when:** memcheck maps that guest state offset on ppc32.
 
-### Valgrind's ARM port crashes under qemu-arm
+### Valgrind faults in nixpkgs' armhf dynamic loader
 
-- **Breaks:** memcheck for armhf run by qemu-arm on an x86_64 host faults in the program's dynamic loader, writing below its stack pointer, for any armv6 or armv7 program, so ARM cannot be checked under emulation as s390x and riscv64 are.
+- **Breaks:** armhf memcheck faults in nixpkgs’ glibc 2.44 loader before main, writing below the stack pointer. It happens under qemu-arm and [natively on arm64](https://github.com/kixel-ai/rind/actions/runs/49162821631).
 - **Reproduce:** memcheck from `pkgsCross.armv7l-hf-multiplatform.valgrind`, run as `flake.nix`'s `ctgrind-shell` runs s390x's, on any armhf C program.
-- **Workaround:** `ctgrind.yml`'s `armv6` and `armv7` jobs run armhf valgrind natively on the arm64 runner.
+- **Workaround:** `ctgrind.yml`'s `armv6` and `armv7` jobs run armhf valgrind natively on the arm64 runner and link the tests with Ubuntu’s armhf gcc and glibc.
 - **Reported:** no.
-- **Goes when:** the pair runs, if an ARM row is ever wanted off an ARM host.
+- **Goes when:** memcheck runs a dynamically linked armhf binary with nixpkgs’ loader.
 
 ### Valgrind rejects conditional ARMv6 memory barriers
 

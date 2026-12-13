@@ -391,9 +391,21 @@ jobs:
 
       - uses: ./.github/actions/nix
 
-      # The shell patches valgrind to decode ARMv6's conditional barriers.
+      # Nix's armhf loader faults in __tunables_init under memcheck. Keep
+      # the patched Valgrind but link the tests against Ubuntu's glibc.
+      - name: Install the armhf linker and runtime
+        run: |
+          sudo dpkg --add-architecture armhf
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6:armhf libc6-dbg:armhf
+
       - name: ctgrind tests
-        run: nix develop .#ctgrind-armv6 --command admin/ctgrind unit --target arm-unknown-linux-gnueabihf --release
+        run: |
+          nix develop .#ctgrind-armv6 --command env \
+            CARGO_TARGET_ARM_UNKNOWN_LINUX_GNUEABIHF_LINKER=/usr/bin/arm-linux-gnueabihf-gcc \
+            CC_arm_unknown_linux_gnueabihf=/usr/bin/arm-linux-gnueabihf-gcc \
+            CXX_arm_unknown_linux_gnueabihf=/usr/bin/arm-linux-gnueabihf-g++ \
+            admin/ctgrind unit --target arm-unknown-linux-gnueabihf --release
 
   # Valgrind hides armv7's crypto extension, so `admin/ct-qemu` compares
   # qemu-arm traces of its AES, GHASH, SHA-1, and SHA-256 for two secrets
