@@ -288,7 +288,8 @@ rind's own portable code compiles without a secret branch on `powerpc`,
 `riscv64gc`, and `s390x`, as ctgrind checked under qemu in release
 and debug builds, and `ctgrind.yml`'s `portable-targets` job checks it weekly on
 `powerpc`, `riscv64gc`, and `s390x` in release builds, with 32-bit
-`powerpc`'s curve25519-dalek reports suppressed (`admin/ctgrind-powerpc.supp`),
+`powerpc`'s conditional branches under curve25519-dalek suppressed
+(`admin/ctgrind-powerpc.supp`), including any new branches there,
 though only from Rust 1.95 on PowerPC, whose inline assembly
 rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
 which LLVM honors only as a hint.

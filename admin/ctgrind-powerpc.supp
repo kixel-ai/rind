@@ -5,26 +5,13 @@
 # target has no conditional move, so curve25519-dalek 5.1.0's
 # `LookupTable::select`, `sqrt_ratio_i`, and scalar and point equality branch
 # on secrets there. docs/platforms.md states that residual, and UPSTREAM.md,
-# "subtle's comparisons branch on 32-bit PowerPC", tracks it. Each report
-# below has a curve25519-dalek frame on its stack. dalek calls no rind code
-# (rind hashes before it hands dalek bytes), so a report in rind's own code
-# never matches, and the tests that reach dalek still check rind's code
-# around it.
+# "subtle's comparisons branch on 32-bit PowerPC", tracks it. Match only
+# conditional branches with a dalek frame. That includes callees (such as
+# subtle) and callbacks (currently public multiscalar iterators), so keep
+# secret processing out of callbacks. Always report secret memory addresses.
 {
    curve25519-dalek-ppc32-branch
    Memcheck:Cond
-   ...
-   fun:*curve25519_dalek*
-}
-{
-   curve25519-dalek-ppc32-index4
-   Memcheck:Value4
-   ...
-   fun:*curve25519_dalek*
-}
-{
-   curve25519-dalek-ppc32-index8
-   Memcheck:Value8
    ...
    fun:*curve25519_dalek*
 }

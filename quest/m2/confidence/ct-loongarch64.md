@@ -6,6 +6,8 @@ rind's portable backend built for `loongarch64-unknown-linux-gnu` gets a weekly 
 
 ## Plan
 
+The [maintainer kept this check](https://github.com/kixel-ai/rind/pull/859#issuecomment-7653460893) after trimming the QEMU release matrix. `low::ct::opaque` has a LoongArch assembly path. `admin/ct-vartime` scans the target for variable-time instructions but cannot detect a compiler turning a secret mask into a branch.
+
 Split from [kixel-ai/rind#859](https://github.com/kixel-ai/rind/pull/859), which checks the portable targets `build.yml`'s `qemu` job tests, i686, and ARMv6: valgrind (through 3.27) has no LoongArch port (UPSTREAM.md, "Valgrind has no LoongArch port").
 
 - Recommended: extend `admin/ct-qemu` with `qemu-loongarch64`, teaching its plugin (`admin/ct-qemu-plugin.c`, which takes only `arm` and `aarch64` and finds its marks by their `hint` encodings) a LoongArch mark instruction, and add `ct_qemu_*` tests for the portable backend, gated on `rind_backend = "portable"`. ct-qemu compares two seeds' traces, so it misses a branch both seeds steer the same way: each test picks secrets that drive every branch-prone idiom both ways, such as a carry or borrow set and clear, zero and nonzero coefficients, and a sign mask set and clear. Cover what the portable backend runs on a secret: the NIST field and scalar arithmetic, X25519 and Ed25519, `aes_nohw` and `ghash_nohw`, Poly1305, ML-KEM, ML-DSA, SLH-DSA, and RSA.
