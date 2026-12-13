@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 mod common;
-#[path = "x448/field.rs"]
-mod field;
 
 mod x448_ecdh {
     use std::hint::black_box;
