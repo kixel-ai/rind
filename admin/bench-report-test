@@ -1135,6 +1135,16 @@ class Comparison(unittest.TestCase):
     def test_cpu_gates_that_leave_out_a_cpu_read_some_cpus(self):
         self.assertIn("[x86_64: X25519 (some CPUs)]", self.ifma_split(self.IFMA_SPLIT[:2]))
 
+    def test_a_composite_adds_no_cpu_coverage(self):
+        verified = [
+            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": cpu, "proof": "p", "link": "l"}
+            for cpu in self.IFMA_SPLIT[:2]
+        ] + [
+            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": self.IFMA_SPLIT[2],
+             "needs": ["ed25519-sign"], "proof": "p", "link": "l"},
+        ]
+        self.assertIn("[x86_64: X25519 (some CPUs)]", br.comparison_table(hosts(), verified)[2])
+
     def test_cpu_gates_on_one_os_read_some_cpus_unless_the_other_is_covered(self):
         self.assertIn("[x86_64: X25519 (some CPUs)]", self.ifma_split(self.IFMA_SPLIT, os="linux"))
         verified = [
