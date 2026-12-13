@@ -197,6 +197,10 @@ def core.num.I16.wrapping_neg (x : Std.I16) : Result Std.I16 :=
 def core.num.I32.wrapping_neg (x : Std.I32) : Result Std.I32 :=
   Std.Result.ok ⟨-x.bv⟩
 
+/-- `u32::wrapping_neg` computes negation modulo 2^32. -/
+def core.num.U32.wrapping_neg (x : Std.U32) : Result Std.U32 :=
+  Std.Result.ok ⟨-x.bv⟩
+
 /-- `u64::wrapping_neg`: the negation modulo 2^64. -/
 def core.num.U64.wrapping_neg (x : Std.U64) : Result Std.U64 :=
   Std.Result.ok ⟨-x.bv⟩

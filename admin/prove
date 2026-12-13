@@ -217,6 +217,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # The Lean and key checks verify the quotes without fetching upstream.
 # The bytes check also compares their source excerpts to the Git objects.
 if [[ -z $only || $only == lean || $only == quotes ]]; then
+    admin/import-fiat --check-proofs
     admin/import-proof-quotes --check hacl-star
     admin/import-proof-quotes --check aws-lc-verification
     admin/proof-quotes check
@@ -2357,6 +2358,8 @@ bytes() {
     local hacl aws_lc
     hacl=.tmp/upstream/hacl-star aws_lc=.tmp/upstream/aws-lc@$(admin/prove-bytes aws-lc-revision)
     admin/upstream hacl-star
+    admin/upstream fiat-crypto
+    admin/import-fiat --check .tmp/upstream/fiat-crypto
     admin/upstream aws-lc-verification
     admin/import-proof-quotes --check hacl-star "$hacl"
     admin/import-proof-quotes --check aws-lc-verification .tmp/upstream/aws-lc-verification
@@ -3585,7 +3588,7 @@ aeneas_lean() {
     # which only the NIST families hold: below that the translation still
     # builds, with the comb and its callers silently noncomputable, and
     # `OprfP384` fails.
-    case $name in x86_64-nist | aarch64-nist) recdepth=32768 ;; esac
+    case $name in *-nist) recdepth=32768 ;; esac
     aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" -backend lean -split-files -abort-on-error -filter-trait-methods \
         -no-progress-bar -max-recdepth "$recdepth" -subdir "$subdir" -namespace "$namespace"
 }
@@ -4176,7 +4179,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Armv7 Portable Portable.Rsa Portable.MlKem Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Armv7 Armv7.Nist Portable Portable.Rsa Portable.MlKem Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4572,6 +4575,30 @@ translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" "${hpke[@]}" --inc
     --include 'crate::mid::sha1::_::BLOCK_SZ' --include 'crate::mid::sha1::_::OUTPUT_SZ' \
     --include 'crate::mid::sha2::_::BLOCK_SZ' --include 'crate::mid::sha2::_::OUTPUT_SZ'
 translating extract_armv7
+# Translate the 32-bit field and scalar arithmetic down to fiat-crypto's
+# generated routines. Keep their newtypes transparent, including the
+# distinction between Montgomery and ordinary residues.
+translating extract_family armv7 Armv7 Nist \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
+    --include crate::low::generic::limb32::fiat_p256::fiat_p256_montgomery_domain_field_element \
+    --include crate::low::generic::limb32::fiat_p256::fiat_p256_non_montgomery_domain_field_element \
+    --include crate::low::generic::limb32::fiat_p256_scalar::fiat_p256_scalar_montgomery_domain_field_element \
+    --include crate::low::generic::limb32::fiat_p256_scalar::fiat_p256_scalar_non_montgomery_domain_field_element \
+    --include crate::low::generic::limb32::p256 \
+    --include crate::low::generic::limb32::p256_mul \
+    --include crate::low::generic::limb32::mont::sub_borrow \
+    --start-from crate::low::generic::limb32::mont::sub_borrow \
+    --start-from crate::low::generic::limb32::p256_mul::mul_add \
+    --start-from crate::low::generic::limb32::p256_mul::add \
+    --start-from crate::low::generic::limb32::p256::fe_add \
+    --start-from crate::low::generic::limb32::p256::fe_sub \
+    --start-from crate::low::generic::limb32::p256::fe_opp \
+    --start-from crate::low::generic::limb32::p256::fe_to_mont \
+    --start-from crate::low::generic::limb32::p256::fe_from_mont \
+    --start-from crate::low::generic::limb32::p256::nonzero \
+    --start-from crate::low::generic::limb32::p256::select_words
 
 # The portable backend, which builds only under the cfg CI's portable jobs
 # build with, here on x86_64: the hashes, down to the SHA-2 block functions in
@@ -4670,6 +4697,7 @@ family_lean X86_64 Curve25519
 family_lean Aarch64 Curve25519
 family_lean X86_64 Nist
 family_lean Aarch64 Nist
+family_lean Armv7 Nist
 family_lean X86_64 Curves Curve25519 Nist
 family_lean Aarch64 Curves Curve25519 Nist
 family_lean Portable MlKem
@@ -5221,7 +5249,7 @@ rind_isa
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
-        admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
+        admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
 

@@ -192,6 +192,7 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun u => number u.bv.toNat) (core.num.I16.wrapping_neg ⟨BitVec.ofNat 16 x⟩)
   | "core.num.I32.wrapping_neg" =>
     encode (fun u => number u.bv.toNat) (core.num.I32.wrapping_neg ⟨BitVec.ofNat 32 x⟩)
+  | "core.num.U32.wrapping_neg" => encode (fun u => number u.val) (core.num.U32.wrapping_neg x32)
   | "core.num.U64.wrapping_neg" => encode (fun u => number u.val) (core.num.U64.wrapping_neg x64)
   | "core.num.I8.unsigned_abs" => encode u8n (core.num.I8.unsigned_abs ⟨BitVec.ofNat 8 x⟩)
   | "core.slice.Slice.as_chunks" => encode chunks (core.slice.Slice.as_chunks width a)

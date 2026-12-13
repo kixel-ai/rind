@@ -322,6 +322,9 @@ const MODELS: &[Model] = &[
     ("core.num.I32.wrapping_neg", |i| {
         number((i.x as i32).wrapping_neg() as u32)
     }),
+    ("core.num.U32.wrapping_neg", |i| {
+        number((i.x as u32).wrapping_neg())
+    }),
     ("core.num.U64.wrapping_neg", |i| number(i.x.wrapping_neg())),
     ("core.num.I8.unsigned_abs", |i| {
         number((i.x as i8).unsigned_abs())

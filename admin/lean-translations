@@ -85,6 +85,7 @@ while ((${#stack[@]} > 0)); do
         Aarch64.*) echo Aarch64 Der ;;
         Portable.Rsa.*) echo Portable.Rsa Portable Der ;;
         Portable.*) echo Portable Der ;;
+        Armv7.Nist.*) echo Armv7.Nist Armv7 ;;
         Armv7.*) echo Armv7 ;;
         Mcu.*) echo Mcu ;;
         Der.*) echo Der ;;

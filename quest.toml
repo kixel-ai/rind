@@ -188,6 +188,7 @@ inputs = [
   "admin/dalek-closure",
   "admin/dalek-test",
   "admin/import-dalek",
+  "admin/import-fiat",
   "admin/import-hacl",
   "admin/import-proof-quotes",
   "admin/lean-modules",
