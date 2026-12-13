@@ -16,7 +16,7 @@ theorem eval256_lt (x : Limbs) : eval256 x < 2 ^ 256 := by
       exact d.hBounds)
   simpa [eval256] using h
 
-private theorem extend_set (x : List U32) (i : Nat) (v : U32) (h : i < x.length) :
+theorem extend_set (x : List U32) (i : Nat) (v : U32) (h : i < x.length) :
     limbPrefix (x.set i v) (i + 1) = limbPrefix x i + (2 ^ 32) ^ i * v.val := by
   unfold limbPrefix
   rw [List.take_add_one, List.getElem?_set_self (by simpa using h), Option.toList_some,
@@ -60,18 +60,20 @@ private theorem sub_loop_spec (x y : Limbs) :
       exact ⟨hb, hp⟩
   · exact ⟨rfl, by decide, by decide, rfl⟩
 
+theorem limbs_eq : p256.LIMBS = ok 8#usize := by
+  unfold p256.LIMBS
+  rw [show 256#u32 / core.num.U32.BITS = ok 8#u32 from rfl, bind_ok]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  simp
+
 /-- The borrow bit restores one radix when the eight-limb difference wraps. -/
 @[step]
 theorem sub_spec (x y : Limbs) :
     p256.sub x y ⦃ r =>
       r.2.val ≤ 1 ∧ eval256 x + 2 ^ 256 * r.2.val = eval256 r.1 + eval256 y ⦄ := by
   unfold p256.sub
-  rw [show p256.LIMBS = ok 8#usize by
-    unfold p256.LIMBS
-    rw [show 256#u32 / core.num.U32.BITS = ok 8#u32 from rfl, bind_ok]
-    congr 1
-    apply UScalar.eq_of_val_eq
-    simp, bind_ok]
+  rw [limbs_eq, bind_ok]
   step with sub_loop_spec x y as ⟨d, b, hb, he⟩
   simp only [low.ct.opaque, U32.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok,
     WP.spec_ok, UScalar.cast_val_eq, UScalarTy.numBits]
