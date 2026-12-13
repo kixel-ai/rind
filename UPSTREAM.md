@@ -231,6 +231,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ## Proofs
 
+### Sail Lean output and tuple assignments
+
+- **Breaks:** Sail 0.20.3's split Lean output aborts with `Invalid_argument("List.combine")` on the pilot. In single-file output, assigning the pair from `AddWithCarry` to local variables translates to a nested `let _ : Unit`, leaving both the result and flags undefined. Reproduce with `admin/sail-snapshot` by omitting `--lean-single-file` or the tuple rewrite in `admin/import-sail`, respectively.
+- **Workaround:** generate a single file. Bind each pair with `let` at its sole assignment, removing the two unused initializers. The original Sail sources stay pinned and unmodified.
+- **Reported:** [split output](https://github.com/rems-project/sail/pull/1754) and [tuple assignments](https://github.com/rems-project/sail/pull/1772).
+- **Goes when:** the pinned binary release includes each fix and the regenerated slice passes replay.
+
 ### Aeneas cannot translate several kinds of Rust
 
 - **Breaks:** Aeneas's Lean iterator model lacks the ristretto255 table scan's `zip` of a mutable accumulator with a shared row. `Rind/RistrettoSelect.lean` models the elementwise update. Aeneas also cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.

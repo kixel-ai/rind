@@ -53,6 +53,8 @@
 # other run includes either, checks pyca/verified-garbage's code for this
 # CPU's target against VG's Lean models, as `vg` below describes, in the
 # flake's `vg` dev shell: `sh/subshell.sh vg -- admin/prove vg`.
+# That shell also suffices for `admin/prove lean ArmPilot`, the standalone
+# AArch64 refinement build and kernel replay.
 # `dalek`, which `lean` and a run of everything include, checks that the
 # curve25519-dalek rind builds is the code Beneficial AI Foundation's proofs,
 # which armv7's restate, are about, as `dalek` below describes. After the
@@ -1476,6 +1478,13 @@ vg() {
     rind_index "$arch" >/dev/null
     admin/vg-bytes "$upstream" "$arch" "$dir" "${progs[@]}" --smoke --rind "$out/asm/$arch-units"/*.rcgu.o
     release scratch
+    if [[ $arch == aarch64 ]]; then
+        hold lake
+        arm_pilot
+        release lake
+        "$cosim" aarch64 --inventory "$dir/imported.tsv" >"$dir/inventory.txt"
+        diff -u proofs/verified-garbage/Cosim/aarch64-inventory.txt "$dir/inventory.txt"
+    fi
     rustc --edition 2024 -O -o "$dir/runner" admin/vg-cosim-runner.rs
     # A case that faults must name its instruction and fail the run, on the
     # CPU and under the emulator.
@@ -2431,6 +2440,23 @@ bytes() {
     hol_axioms
     release hol-axioms
 }
+# The pilot lives outside the root Lake default. Replay its whole local
+# import closure, including the VG and RindIsa definitions it relates.
+arm_pilot() (
+    cd proofs/verified-garbage
+    lake build ArmPilot
+    local modules=../../$out/arm-pilot.modules
+    lake query --text +ArmPilot.Axioms:transImports >"$modules"
+    echo ArmPilot.Axioms >>"$modules"
+    lake env lean --run ../../admin/kernel-replay.lean --total "@$modules"
+)
+
+if [[ $only == lean && ${modules[*]} == ArmPilot && -z $key_only ]]; then
+    hold lake
+    arm_pilot
+    exit 0
+fi
+
 # `vg` and the Lean proofs import VG's generated P-256 tables. `key lean`
 # needs them too, so its proof input hash includes the same files as the build.
 case $only in
@@ -5271,6 +5297,7 @@ fi
 
 dalek
 hold lake
+arm_pilot
 cd proofs
 lean_deps
 ../admin/spec-tests/check-core-models imports

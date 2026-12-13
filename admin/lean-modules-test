@@ -49,6 +49,7 @@ with TemporaryDirectory(dir=scratch) as directory:
         "proofs/Rind/Subdir/Missing.lean": "import Lean\n",
         "proofs/Rind/CommentOnly.lean": "/- module\n",
         "proofs/Rind/Qualified.lean": "module.foo\n",
+        "proofs/verified-garbage/ArmPilot/Missing.lean": "import Lean\n",
         "proofs/verified-garbage/RindIsa/Prefix.lean": "module₁\n",
     }
     for path, source in bad_files.items():
