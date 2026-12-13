@@ -242,7 +242,7 @@ impl<'a> Clmul<'a> {
         reason = "bytes is under eight blocks, so n <= 8, the number of powers"
     )]
     #[target_feature(enable = "pclmulqdq,ssse3")]
-    fn add_tail(self, bytes: &[u8], current: __m128i) -> __m128i {
+    pub(super) fn add_tail(self, bytes: &[u8], current: __m128i) -> __m128i {
         if bytes.is_empty() {
             return current;
         }
