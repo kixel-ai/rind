@@ -138,7 +138,8 @@ into a side branch
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
-literal for Lean to elaborate; `ReuseCache` on atomics and `UnsafeCell`, and
+literal for Lean to elaborate; `ReuseCache` on atomics and `UnsafeCell`
+(its invariant `Owns c P` requires `P c.value` whenever `c` is ready), and
 the `Held` hypothesis on `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); `SumPasses` on
 iterator adapters and `FrostSort` on the standard library's sort, and
@@ -1019,7 +1020,7 @@ hints that decode and `‖z‖∞ < γ₁ - β`), which rind refuses before samp
 Each takes as hypotheses that the CPU runs the
 SHA-3 routines (`RunsSha3`) and that `Mcdt::enter`, which sets the
 MXCSR mitigation on x86_64 and does nothing on aarch64, returns. They take a
-key whose expansion cache owns what its build returns (`Owned`), which
+key whose ready cache holds the expansion of its encoded bytes (`Owned`), which
 `MlDsaApi.new_spec` and the key pair constructors give the key they make:
 from `Rind/ReuseCache.lean`'s hand model of `ReuseCache`, `MlDsaVerify.lean`
 proves that `get_or_build` returns nothing or what that build returns
@@ -1054,7 +1055,7 @@ argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
 macro and of the arrays' `ByteArray` impl, which the file quotes and
 `admin/prove` checks are unchanged; each also takes as a hypothesis that
 the entry guard returns. `verify_44`, `verify_65`, and `verify_87` take a
-key whose expansion cache owns its build (`Owned`), which `new_spec` and
+key whose cached expansion matches its encoding (`Owned`), which `new_spec` and
 the key pair constructors conclude. `verify_44_returns`, `verify_65_returns`,
 and `verify_87_returns` state the same with no bounds, as
 `verify_internal_*_returns` do.
@@ -2208,15 +2209,14 @@ with 16 bytes from the system source. Randomness is outside the functional
 spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
 They also assume `Fills`, that the system source returns, and `Held`, that
-the entry guard holds. A verifying key's lock-free cache of four slices of Q,
-and a signing key's of its encoded public key, are
-`Rind/ReuseCache.lean`'s hand model, and the theorems over a key take that
-its caches own what the key's own builds return (`Caches`, in `VKey`, and
-`SigningKeyOf`), which each loader proves of the key it makes and a clone
-keeps (`vk_clone_spec`). x86_64's key check stores the encoding it checked
-through another build, and `Rind/X86_64/P256KeyKeep.lean` proves that
-encoding is the one the key's own build returns, so the store keeps the
-invariant (`key_check_keeps`).
+the entry guard holds. `Rind/ReuseCache.lean` models the lock-free
+caches. A ready verifying key cache holds four slices of Q (`Caches` in
+`VKey`), and a ready signing key cache holds a 65-byte uncompressed encoding
+of the scalar times G (`SigningKeyOf`). Loaders establish these invariants
+and `vk_clone_spec` preserves the verifying key's. On x86_64,
+`Rind/X86_64/P256KeyCheck.lean` proves that storing a checked encoding
+preserves `SigningKeyOf` (`key_check_keeps`). Only the length and the bytes
+in use matter.
 
 P-384 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P384.lean`, which `admin/prove` also
@@ -2295,8 +2295,8 @@ proves every finite point on the curve has order n, so those multiples are
 distinct and finite. The proof works in Mathlib's group of points, where the
 sum is e/s·G + r/s·Q, and each term is added by `public_add_affine`, which
 `Rind/X86_64/P521Msm.lean` proves for any points. The theorems assume
-`Drbg`, `Fills`, and `Held`, and keys whose caches own their builds, as at
-P-256.
+`Drbg`, `Fills`, and `Held`, and correct cached odd multiples and public
+key encodings.
 
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
@@ -2335,8 +2335,8 @@ e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
 rind's HOL Light lemma above proves equal or opposite points leave, and the
-theorems assume `Drbg`, `Fills`, and `Held`, and keys whose caches own their
-builds, as at P-256.
+theorems assume `Drbg`, `Fills`, and `Held`, and correct cached odd
+multiples and public key encodings.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and

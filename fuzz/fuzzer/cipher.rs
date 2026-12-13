@@ -17,9 +17,9 @@ use aws_lc_rs::cipher::{EncryptingKey, EncryptionContext, UnboundCipherKey};
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
 use rind::cipher::{Aes, AesCtr, ChaCha20};
 
-mod rustcrypto;
+mod aes_oracle;
 
-use rustcrypto::rustcrypto_aes;
+use aes_oracle::rustcrypto_aes;
 
 #[derive(Arbitrary, Debug)]
 enum Input {
