@@ -296,8 +296,6 @@ paths = [
   "rind-str0m/Cargo.toml",
   "rind-object-store/README.md",
   "rind-object-store/Cargo.toml",
-  "rind-openmls/README.md",
-  "rind-openmls/Cargo.toml",
 ]
 run = "sh/dispatch.sh task site"
 
@@ -332,10 +330,6 @@ paths = [
   "rind-ring/src/",
   "rind-rustls/src/",
   "rind-aws-lc-rs/src/",
-  "rind-digest/src/",
-  "rind-aead/src/",
-  "rind-kem/src/",
-  "rind-signature/src/",
   "rind-*/Cargo.toml",
   "Cargo.toml",
   "Cargo.lock",
