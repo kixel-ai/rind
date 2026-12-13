@@ -5056,7 +5056,12 @@ if translates Armv7; then
     if grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
         ! grep -qx 'public import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
         ! grep -qx 'public import Rind.Armv7.AeadDispatch' proofs/Rind/Armv7/AesGcmApi.lean ||
-        ! grep -qx 'public import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
+        ! grep -Fxq 'public import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean ||
+        [[ $(grep -Fc '(haad32 : aad.length < 2 ^ 32)' proofs/Rind/Armv7/AesGcmApi.lean) != 4 ||
+           $(grep -Fc ' haad32)' proofs/Rind/Armv7/AesGcmApi.lean) != 4 ||
+           $(grep -Fc '(haad32 : aad.length < 2 ^ 32)' proofs/Rind/Armv7/GcmKey.lean) != 5 ||
+           $(grep -Fc ' haad32)' proofs/Rind/Armv7/GcmKey.lean) != 7 ||
+           $(grep -Fc 'iv.bytes.length < 2 ^ 32)' proofs/Rind/Armv7/GcmKey.lean) != 5 ]]; then
         echo "admin/prove: proofs/Rind/X86_64/{AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
         exit 1
     fi

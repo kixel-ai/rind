@@ -565,6 +565,73 @@ def armv7_unchecked_code_alignment(stmts):
     stmts[key] = replace(th, aligned, replace(aligned, stack, code))
 
 
+def armv7_ghash_chacha_failures(stmts, base):
+    """Mutate one call operand, memory observation, or binder at a time."""
+    chacha = entry(base, "chacha_nohw_spec_generated")
+    ghash = entry(base, "gcm_ghash_neon_spec_generated")
+    chacha_key = ha.statement_key("armv7", "theorem", chacha["theorem"])
+    ghash_key = ha.statement_key("armv7", "theorem", ghash["theorem"])
+    ct, gt = stmts[chacha_key], stmts[ghash_key]
+
+    args = ha.app(find(ct, lambda t: ha.app(t, "C_ARGUMENTS", 2)), "C_ARGUMENTS", 2)[0]
+    _, second = ha.app(args, "CONS", 2)
+    buf, _, _, keyp = ha.hol_list(args)
+    aliases = replace(ct, second, replace(second, buf, keyp))
+
+    # The 36-byte read fits in the full state, but exceeds the key subslice.
+    key_range = find(ct, lambda t: ha.app(t, "bytelist", 1) and range_of(t, "keyp"))
+    overrun = replace(ct, key_range, replace(key_range, ("N", 32), ("N", 36)))
+
+    slot = find(ct, lambda t: (a := ha.app(t, "bytes32", 1)) and a[0][:2] == ("V", "stackpointer"))
+    wrong_slot = replace(ct, slot, replace(slot, ha.app(slot, "bytes32", 1)[0], keyp))
+
+    # Add a second candidate for the implicit GHASH key.
+    variables, _ = ha.strip_forall(gt)
+    h = next(v for v in variables if v[1] == "h")
+    extra_key = ("A", gt[1], ("L", ("V", "extra_key", h[2]), gt))
+
+    def drop_conjunct(t, pred):
+        pair = find(t, lambda x: (a := ha.app(x, "/\\", 2)) and any(pred(c) for c in a))
+        a, b = ha.app(pair, "/\\", 2)
+        return replace(t, pair, b if pred(a) else a)
+
+    no_length = drop_conjunct(gt, lambda t: (a := ha.app(t, "=", 2)) and ha.app(a[0], "LENGTH", 1))
+    no_blocks = drop_conjunct(gt, lambda t: (vs := ha.strip_forall(t)[0]) and vs[0][1] == "i")
+
+    failed = False
+    for e, k, term, want in (
+        (chacha, chacha_key, overrun, "an access exceeds the Rust subslice"),
+        (chacha, chacha_key, aliases, "aliased call operands must bind the same HOL address"),
+        (chacha, chacha_key, wrong_slot, "expected the fifth C argument at incoming SP"),
+        (ghash, ghash_key, extra_key, "expected one unbound 128-bit GHASH key"),
+        (ghash, ghash_key, no_length, "the block-list length must equal the slice length"),
+        (ghash, ghash_key, no_blocks, "the block-list length is unbound"),
+    ):
+        failed |= expect_failure(f"{e['routine']}: {want}", stmts | {k: term},
+                                 dict(base, axiom=[e]), want)
+
+    # Match the actual Rust/C declarations with xi changed to a shared input.
+    translator = ha.load(os.path.join(ROOT, "admin", "hol-axioms-armv7"), "hol_axioms_armv7")
+    path = "rind/src/low/arm/ghash_armv4.rs"
+    with open(os.path.join(ROOT, path)) as f:
+        source = f.read().replace("xi: &mut [u8; 16]", "xi: &[u8; 16]").replace("xi: *mut", "xi: *const")
+    with tempfile.TemporaryDirectory() as tmp:
+        dest = os.path.join(tmp, path)
+        os.makedirs(os.path.dirname(dest))
+        with open(dest, "w") as f:
+            f.write(source)
+        try:
+            translator.Binding(SimpleNamespace(ROOT=tmp, split_top=ha.split_top, RESERVED=ha.RESERVED,
+                                               Untranslatable=ha.Untranslatable), ghash)
+        except ha.Untranslatable as e:
+            if "expected one mutable wrapper output" in str(e):
+                return failed
+            print(f"admin/test-hol-axioms: a GHASH leaf with no output failed, but with: {e}", file=sys.stderr)
+        else:
+            print("admin/test-hol-axioms: a GHASH leaf with no output passed", file=sys.stderr)
+    return True
+
+
 CASES = [
     (
         "an impossible nonoverlap on one of two P-256 dispatch targets",
@@ -985,6 +1052,7 @@ def main():
         m = copy.deepcopy(base)
         mutate(s, m)
         failed |= expect_failure(what, s, m, want)
+    failed |= armv7_ghash_chacha_failures(stmts, base)
     failed |= arm_exits_at_helper(stmts.copy(), base)
     failed |= arm_constant_span(stmts.copy())
     # The subroutine can keep a separation premise that the core cannot
