@@ -28,9 +28,9 @@ CPUs with AVX2 but without SHA-NI run [OpenSSL]'s verified ✓ AVX2 SHA-256, and
 SHA-2 sets [SPHINCS+]'s AVX2 eight-way SHA-256. CPUs with AVX2, BMI1, BMI2,
 POPCNT, and SSSE3 run [OpenSSL]'s verified ✓ AVX2 SHA-384 and SHA-512,
 including those with the SHA512 instructions, which rind does not run. Intel
-CPUs with AVX and SSSE3 but without AVX2 run [aws-lc]'s AVX SHA-1 and SHA-256,
+CPUs with AVX and SSSE3 but without AVX2 run [aws-lc]'s AVX SHA-1 and verified ✓ AVX SHA-256,
 and those without that whole set its verified ✓ AVX SHA-384 and SHA-512; other
-CPUs without it run aws-lc's scalar SHA-384 and SHA-512. CPUs with AVX2 but without AVX-512 run ML-KEM-768's key generation
+CPUs without it run aws-lc's verified ✓ scalar SHA-384 and SHA-512. CPUs with AVX2 but without AVX-512 run ML-KEM-768's key generation
 and decapsulation on s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓, rind's
 construction proven for ML-KEM-768, and only its encapsulation
 on [verified-garbage] (see [ML-KEM](#ml-kem)), as CPUs without AVX2 do over
@@ -54,8 +54,8 @@ verified-garbage's routines re-encoded for it ✓.
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ✓ + HACL* ✓ + aws-lc ⚡ (short messages) | aws-lc ⚡ |  | HACL* ✓ + aws-lc ✓ (x86_64-unknown-linux-gnu only) + Graviola ✓ | HACL* ✓ + Graviola ✓ |
 | MD5 | rind ✓ |  |  |  |  |
 | SHA-1 | rind | aws-lc |  |  |  |
-| SHA-256 | Graviola ⚡ + rind ⚡ | aws-lc ⚡ |  |  |  |
-| SHA-384, SHA-512, SHA-512/256 | OpenSSL ✓ | aws-lc ⚡ |  |  |  |
+| SHA-256 | Graviola ⚡ + rind ⚡ | aws-lc ✓ |  |  |  |
+| SHA-384, SHA-512, SHA-512/256 | OpenSSL ✓ | aws-lc ✓ |  |  |  |
 | SHA3-256, SHA3-384, SHA3-512 | s2n-bignum ✓ + Graviola |  |  |  |  |
 | HMAC | Graviola ⚡ |  |  |  |  |
 | HKDF | rind ⚡ |  |  |  |  |
