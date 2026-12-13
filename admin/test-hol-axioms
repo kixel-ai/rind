@@ -680,6 +680,12 @@ CASES = [
         "a read of a struct's padding",
     ),
     (
+        "an ARMv7 round key read into the round count and padding",
+        lambda s, m: armv7_widened("VPAES_SET_ENCRYPT_KEY_256_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "<", 2)) is not None and a[1] == ("N", 15), 15, 16)(s),
+        "a read exceeds the rd_key field",
+    ),
+    (
         "an ARMv7 pointer argument also passed as the length",
         lambda s, m: armv7_argument_reused("AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT", 2, 0)(s),
         "binds two arguments",

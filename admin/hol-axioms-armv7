@@ -736,6 +736,11 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 return (f"{root.name}.length", root.elem.size)
             return place.ty.size
 
+        def fits(self, off, size, start, extent):
+            """Every indexed access lies in [start, start + extent)."""
+            lo, hi = self.values(off), self.values(ladd(off, size))
+            return lo is not None and hi is not None and min(lo) >= start and max(hi) <= start + extent
+
         def region(self, addr, length, index=None):
             """The place, offset, and length of `(addr,length)`, checked to lie
             inside its place, the code, or the stack."""
@@ -773,8 +778,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     if ends is not None and self.values(off) is not None and min(self.values(off)) >= 0 and max(ends) <= min(lens):
                         return place, off, size
                 self.fail(f"an access exceeds {place.root.name}'s checked extent")
-            lo, hi = self.values(off), self.values(ladd(off, size))
-            if lo is None or hi is None or min(lo) < place.offset or max(hi) > place.offset + ext:
+            if not self.fits(off, size, place.offset, ext):
                 self.fail(f"an access exceeds {place.root.name}'s checked extent")
             return place, off, size
 
@@ -1214,6 +1218,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             while ty.kind == "struct":
                 for fname, fty, foff in ty.struct.fields:
                     if foff <= rel and rel < foff + fty.size:
+                        if not self.fits((rel, xs), size, foff, fty.size):
+                            self.fail(f"a read exceeds the {fname} field")
                         ty, rel = fty, rel - foff
                         path.append(fname)
                         break
