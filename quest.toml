@@ -8,6 +8,7 @@
 # cache = false. `just check` keeps sh/dispatch.sh's own narrower map.
 
 [repo]
+cache = ["devShells.default", "devShells.hol-light", "devShells.prove"]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh"]
 
