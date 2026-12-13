@@ -796,6 +796,13 @@ mod tests {
                     .is_err()
             );
             assert!(public_key.verify(&alpha, &proof[1..]).is_err());
+            for len in 0..proof.len() {
+                assert_eq!(
+                    public_key.verify(&alpha, &proof[..len]).unwrap_err(),
+                    Error::BadSignature,
+                    "{len} bytes"
+                );
+            }
             assert!(
                 public_key
                     .verify(&alpha, &[&proof[..], &[0]].concat())

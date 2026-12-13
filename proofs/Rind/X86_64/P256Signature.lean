@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P256KeyCheck
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Hmac
 public import Rind.Der.EcdsaSig
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # P-256 ECDSA through the signature API
@@ -22,13 +23,6 @@ namespace rind.x86_64
 
 open P256
 
-/-- A signing key whose private scalar is `d`, in [1, n). -/
-def SigningKeyOf (key : P256SigningKey) (d : Nat) : Prop :=
-  scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n256 ∧
-    rind.reuseCache.Owns key.public_key
-      (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-        P256C key ())
-
 namespace P256
 
 theorem static_public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.StaticPrivateKey)
@@ -40,11 +34,10 @@ theorem static_public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid
   rw [hq, hxy]
 
 /-- The build of a signing key's cached public key: X9.62's uncompressed
-encoding of its scalar times G, in the first 65 bytes, and zeros after. -/
+encoding of its scalar times G, in the first 65 bytes. -/
 theorem point_build_spec (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d : Nat) (hs : SigningKeyOf key d) :
     high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-      P256C key () ⦃ ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ∧
-        ep.bytes.val.drop 65 = List.replicate 68 0#u8 ⦄ := by
+      P256C key () ⦃ ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ := by
   obtain ⟨hsd, hd0, hd, -⟩ := hs
   unfold high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
     high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default
@@ -72,8 +65,7 @@ theorem point_build_spec (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d :
   have := take_setSlice! s.val a.val 0 (by omega)
   simp only [Nat.zero_add, List.take_zero, List.nil_append, ha65] at this
   rw [← hsd]
-  refine ⟨by simpa [this] using ha, ?_⟩
-  simp [List.setSlice!, s_post, Array.repeat, ha65]
+  simpa [this] using ha
 
 theorem signing_new_spec (k : mid.p256.StaticPrivateKey)
     (hk0 : 0 < scNat k.scalar) (hk : scNat k.scalar < n256) :
@@ -90,12 +82,9 @@ theorem public_key_bytes_spec (h : Runs) (hvg : RunsP256) (key : P256SigningKey)
     high.ecdsa.SigningKey.public_key_uncompressed P256C key ⦃ ep =>
       ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ := by
   unfold high.ecdsa.SigningKey.public_key_uncompressed
-  have hb : high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-      P256C key () ⦃ ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ :=
-    WP.spec_mono (point_build_spec h hvg key d hs) fun _ h => ⟨h.1, h.2.1⟩
   exact rind.reuseCache.get_or_build_now_spec
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P256C)
-    key.public_key key _ hs.2.2.2 _ hb hb
+    key.public_key key _ hs.2.2.2 (point_build_spec h hvg key d hs)
 
 /-- An encoded point's bytes. -/
 theorem encoded_point_as_ref_spec (ep : high.ecdsa.EncodedPoint) (h : ep.len.val ≤ 133) :

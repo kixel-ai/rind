@@ -1,5 +1,10 @@
 module
 import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.Generated.S2nMlDsa
+import Rind.X86_64.Generated.S2nMlKem
+import Rind.X86_64.Generated.S2nSha3
+import Rind.X86_64.Generated.S2nSymmetric
+public import Rind.X86_64.Md5
 public import Rind.X86_64.RistrettoMul
 public import Rind.X86_64.PanicFree
 public import Rind.X86_64.NistKeys
@@ -29,6 +34,7 @@ public import Rind.X86_64.ChaCha20Cipher
 public import Rind.X86_64.ChaCha20Poly1305Separate
 public import Rind.X86_64.GcmKey
 public import Rind.X86_64.HkdfAead
+public import Rind.X86_64.Hpke
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
@@ -89,9 +95,9 @@ open rind.x86_64
 
 /-!
 The HOL Light contracts below are theorems derived from the axioms in
-`Rind.X86_64.Generated.S2nBignum`. The dependency lists name the generated
+`Rind.X86_64.Generated`. The dependency lists name the generated
 axioms. They include s2n-bignum's contracts
-in `Rind.X86_64.S2nBignum` for X25519, P-256 key generation, ECDH, and
+in `Rind.X86_64.S2nBignum` and its family modules for X25519, P-256 key generation, ECDH, and
 ECDSA, P-384, Ed25519, RSA verification, signing, key loading, and the
 private operation, and the Keccak-f of SHA-3 and ML-KEM's SHAKE; for the SHA-512
 family, for HMAC, HKDF,
@@ -150,11 +156,12 @@ element decoding multiplies by a scalar to check the subgroup;
 FROST(ristretto255, SHA-512) takes `MsmRuns`.
 ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
 seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
-takes them on CPUs without IFMA, and on Zen 4 for short messages, and the AEAD API above it takes the one pass
+takes them on CPUs without IFMA, and below the family cutoffs
+`check_seal` and `check_open` select (see ALGORITHMS.md), and the AEAD API above it takes the one pass
 as the hypotheses `Seals` and `Opens`. The separate-pass theorems
 `seals_separate` and `opens_separate` take `RunsSeparateSeal` and
-`RunsSeparateOpen` respectively, and both take `Poly1305Mac` as a separate
-hypothesis. Both depend on the ChaCha20 cipher's axioms, and open also on
+`RunsSeparateOpen` respectively, and prove Graviola's scalar Poly1305 they
+run. Both depend on the ChaCha20 cipher's axioms, and open also on
 the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
@@ -201,8 +208,8 @@ on `Rind.ReuseCache`'s hand model of the expansion cache, and the `Params` impl'
 `Rind.X86_64.MlDsaApi` quotes writes. The random draw `KeyPair::generate`
 expands is a hypothesis, outside the functional spec. Verification rests
 also on SHA-3's axioms and on `Rind.ReuseCache`'s hand model of the key's
-expansion cache, takes a key whose cache owns its build (`Owned`), which
-loading the key establishes, and takes as hypotheses, which no axiom states,
+expansion cache, requires any cached expansion to match the key
+(`Owned`), which loading the key establishes, and takes as hypotheses, which no axiom states,
 that the entry guard and
 `Mcdt::enter`, which sets the MXCSR mitigation, return, and what the
 parameter set's `Params` impl is (`IsSet`, `IsImpl`), a hand model of the
@@ -224,6 +231,9 @@ glue, which Aeneas cannot translate either, is its models in
 `Rind.X86_64.SlhDsaGlue` (`Glue`), which `admin/prove` quote-checks against
 the Rust. The random draws `KeyPair::generate` and `KeyPair::sign` take are
 hypotheses, outside the functional spec.
+MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
+the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
+its entry checks.
 A change here is a
 change to the trust base.
 -/
@@ -2836,13 +2846,13 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_8] -/
 #guard_msgs in
 #print axioms rind.x86_64.sha256x8.compress_spec
 
@@ -3339,6 +3349,60 @@ change to the trust base.
  sha512_block_data_order_avx2_generated] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
+
+/-- info: 'rind.x86_64.kdf.shared_secret_dh_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms kdf.shared_secret_dh_spec
+
+/-- info: 'rind.x86_64.kdf.shared_secret_kem_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms kdf.shared_secret_kem_spec
+
+/-- info: 'rind.x86_64.kdf.exporter_export_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
+#guard_msgs in
+#print axioms kdf.exporter_export_spec
+
+/-- info: 'rind.x86_64.kdf.exporter_schedule_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms kdf.exporter_schedule_spec
+
+/-- info: 'rind.x86_64.kdf.schedule_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms kdf.schedule_spec
 
 /-- info: 'rind.x86_64.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4213,6 +4277,18 @@ change to the trust base.
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
 
+/-- info: 'rind.x86_64.bignum_mul_p521_bisim' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bignum_mul_p521_bisim
+
+/-- info: 'rind.x86_64.bignum_mul_p521_verified' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models] -/
+#guard_msgs in
+#print axioms bignum_mul_p521_verified
+
 /-- info: 'rind.x86_64.p521_ecdsa_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -4222,6 +4298,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4243,6 +4321,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4264,6 +4344,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4285,6 +4367,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4310,6 +4394,8 @@ change to the trust base.
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4339,6 +4425,8 @@ change to the trust base.
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_neg_p521_spec_generated,
  bignum_sqr_p521_alt_spec_generated,
@@ -4366,6 +4454,8 @@ change to the trust base.
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -4394,6 +4484,8 @@ change to the trust base.
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -5841,6 +5933,8 @@ change to the trust base.
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -5860,6 +5954,8 @@ change to the trust base.
  Quot.sound,
  bignum_inv_p521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_sqr_p521_alt_spec_generated,
  bignum_sqr_p521_spec_generated] -/
@@ -5873,6 +5969,8 @@ change to the trust base.
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_sqr_p521_alt_spec_generated,
  bignum_sqr_p521_spec_generated,
@@ -5894,6 +5992,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -5915,6 +6015,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -5936,6 +6038,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -5957,6 +6061,8 @@ change to the trust base.
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -6142,6 +6248,8 @@ change to the trust base.
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -7719,13 +7827,13 @@ change to the trust base.
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_8] -/
 #guard_msgs in
 #print axioms SlhDsaApi.api_verify_spec
 
@@ -7740,13 +7848,13 @@ change to the trust base.
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_8] -/
 #guard_msgs in
 #print axioms SlhDsaSign.api_sign_spec
 
@@ -7761,13 +7869,13 @@ change to the trust base.
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_8] -/
 #guard_msgs in
 #print axioms SlhDsaSign.api_generate_spec
 
@@ -7782,13 +7890,13 @@ change to the trust base.
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_8] -/
 #guard_msgs in
 #print axioms SlhDsaSign.from_secret_key_spec
 
@@ -7902,6 +8010,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -7923,6 +8033,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -8042,6 +8154,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -8063,6 +8177,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mod_n521_alt_spec_generated,
  bignum_mod_n521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -8225,6 +8341,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -8253,6 +8371,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_modinv_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p521_spec_generated,
@@ -8369,6 +8489,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
  bignum_mul_p521_spec_generated,
  bignum_sqr_p521_alt_spec_generated,
  bignum_sqr_p521_spec_generated,
@@ -8839,13 +8961,13 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
- _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_8] -/
 #guard_msgs in
 #print axioms slhdsa_verify_panic_free
 
@@ -8892,3 +9014,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.der.pkcs8_private_components_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.der.pkcs8_private_components_panic_free
+
+/-- info: 'rind.x86_64.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_digest_api_spec
+
+/-- info: 'rind.x86_64.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms md5_context_spec

@@ -15,6 +15,8 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 theorem os2ip_bv (l : List U8) : os2ip (bv l) = beNat l := by
   induction l using List.reverseRecOn with
   | nil => rfl
