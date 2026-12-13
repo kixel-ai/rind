@@ -278,7 +278,8 @@ theorem jacobian_bytes (x y z : mid.p521.FieldElement) :
   rw [setSlice!_at _ _ _ 18 (by simp) (by simp)]
   simp
 
-attribute [step] try_from_copy_ok
+-- Use the fixed-length copy spec here without exporting it to importers.
+attribute [local step] try_from_copy_ok
 
 theorem jac_x_spec (pt : mid.p521.JacobianPoint) :
     mid.p521.JacobianPoint.x pt ⦃ fe => fe.val = (pt.xyz.val.drop 0).take 9 ⦄ := by

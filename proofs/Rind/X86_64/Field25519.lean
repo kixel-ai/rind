@@ -7,6 +7,7 @@ public import Rind.LimbArray
 public import Rind.RistrettoCodec
 public import Proofs.Curve25519.Ristretto.SqrtRatio
 import all ForHumans.Specs.Constants -- Reduce curve25519.p in the limb checks and pow_p58.
+import Rind.Slice
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec curve25519 rind.x86_64.curve25519
 
@@ -272,6 +273,9 @@ theorem from_coordinates (x y z t : mid.edwards25519.Fe) :
   | ret q =>
     have hq : q.val = x.val ++ y.val ++ z.val ++ t.val := (WP.spec_ok q).mp (e ▸ run)
     exact congrArg ok (Std.Array.ext _ _ (by simpa only [pack, Std.Array.from_val] using hq))
+
+-- Use the fixed-length copy spec to read the coordinate blocks.
+attribute [local step] try_from_copy_ok
 
 /-- The inverse projection reads the same four blocks back from the extended point. -/
 theorem coordinates (x y z t : ZMod p) :

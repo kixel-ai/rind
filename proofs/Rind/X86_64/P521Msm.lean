@@ -5,6 +5,7 @@ public import Rind.X86_64.Naf
 public import Rind.X86_64.NistKeys
 public import Rind.RsaLemmas
 public import Rind.P521Group
+import Rind.Slice
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_bounded_spec)
@@ -23,6 +24,9 @@ points before it adds, so it is P-521's addition for any two points.
 namespace rind.x86_64.P521
 
 abbrev feNat (fe : mid.p521.FieldElement) := wordsNat fe.val
+
+-- Use the fixed-length copy spec to read affine coordinates.
+attribute [local step] try_from_copy_ok
 
 @[step]
 theorem point_x_spec (pt : mid.p521.AffinePoint) :

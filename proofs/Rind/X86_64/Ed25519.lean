@@ -343,7 +343,8 @@ theorem try_from_shared_spec {T : Type} (N : Usize) (s : Slice T) :
   · simp [h, mt hl.mpr h]
 
 -- The limb-conversion proof above uses Aeneas's general conversion spec.
-attribute [step] try_from_copy_ok
+-- Use the fixed-length copy spec here without exporting it to importers.
+attribute [local step] try_from_copy_ok
 
 /-- `<&[T; N]>::try_from(&[T])` of a slice of `N` elements. -/
 @[step]
