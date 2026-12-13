@@ -6,7 +6,7 @@ Find whether the six x86_64 P-521 `_alt` routines and `bignum_inv_p521` benefit 
 
 ## Required
 
-- [Scratch-free square fold proof](/quest/m5/speed/p521-shrd-free/square.md)
+- [P-521 square fold rewrite](/quest/m5/speed/p521-shrd-free/square.md)
 
 ## Plan
 
