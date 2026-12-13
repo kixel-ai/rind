@@ -4,7 +4,7 @@
 
 `rind-bench/benches/common/mod.rs` seals its TLS AEAD rows under TLS 1.3's actual 5-byte record AAD (`&[0; 5]`) instead of 32 bytes, and `admin/bench-report`'s handshake allocation figure stays verified against `rind-rustls/tests/allocations.rs` (no stale hardcoded `245`).
 
-Non-goals: running a full multi-host benchmark refresh now (owned by [bench-report-refresh](/quest/m5/bench-report-refresh.md)) or adding separate 32-byte AAD rows.
+Non-goals: running a full multi-host benchmark refresh now (owned by [bench-report-refresh](/quest/m1/bench-report-refresh.md), whose pre-0.6.0 successor requires this quest) or adding separate 32-byte AAD rows.
 
 ## Plan
 
@@ -16,5 +16,5 @@ Planned 2026-12-12 (maintainer, `/quest-plan`): ✅ change `AAD` from 32 B to 5 
 
 ## Related
 
-- [Benchmark report refresh, before rind 0.6.0 is released](/quest/m5/bench-report-refresh.md) - picks up the 5-byte AAD measurements on all hosts
+- [Benchmark report refresh, to earn the strict ✓ marks and unblock the announcements](/quest/m1/bench-report-refresh.md) - its pre-0.6.0 successor requires this quest and picks up the 5-byte AAD measurements on all hosts
 - [Borrow ML-KEM encapsulation key bytes in rind-rustls](/quest/m5/speed/rustls-mlkem-borrow-pub-key.md) - may reduce handshake allocations by 1
