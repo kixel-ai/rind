@@ -8,7 +8,7 @@ Enable `mbx` on `Build aarch64 Linux` in `.github/workflows/queue-build.yml` onc
 
 ## Plan
 
-The maintainer settled the order on 2026-12-10. Provision mbx and its cache configuration on `public-linux-arm64` in kixel-ai/dotfiles before enabling the ARM workflow steps. [kixel-ai/rind#1750](https://github.com/kixel-ai/rind/pull/1750)
+The maintainer settled the order on 2026-12-10 in [kixel-ai/rind#1750](https://github.com/kixel-ai/rind/pull/1750): provision mbx and its cache configuration on `public-linux-arm64` in kixel-ai/dotfiles before enabling the ARM workflow steps.
 
 Once the runner rollout is live, mirror the x86_64 `Build` steps in `linux-aarch64`. Keep the merge-queue guard, the mbx 1.31.0 floor, the version-stamped `mbx clean --under "$RUNNER_WORKSPACE"`, and the executable Cargo shim assertion after `mbx setup --yes`. The existing `mbx-shim` hook puts the shim ahead of each dev shell's toolchain (`flake.nix:626-647,656-657`).
 
