@@ -13,37 +13,35 @@ open Aeneas Aeneas.Std
 namespace rind.x86_64
 open rind.x86_64.symmetric
 
-/-- `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`,
-proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml#L1726.
+/-- `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT_WORDS`,
+proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml#L1749.
 Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom aes_hw_ctr32_encrypt_blocks_generated (key : low.x86_64.aes.HwKey) (ivec : Std.Array U8 16#usize) (inout : Slice (Std.Array U8 16#usize)) :
     HwSchedule (hwRoundKeys key) (hwRounds key) →
     (16 * inout.val.length) < (2 ^ 64) →
     low.x86_64.aes_ctr.hw_ctr32 key ivec inout ⦃ r =>
-      (r.length = inout.length) ∧
-      (∀ i < inout.length, rind.simd.loadBytes r.val[i]!.val = rind.simd.loadBytes inout.val[i]!.val ^^^ aesHwEncrypt (hwRoundKeys key) (aesCtr32Block (rind.simd.loadBytes ivec.val) i)) ⦄
+      (r.val.length = inout.val.length) ∧
+      (∀ i, ((i < inout.val.length) → ((rind.simd.loadBytes r.val[i]!.val) = ((rind.simd.loadBytes inout.val[i]!.val) ^^^ (aesHwEncrypt (hwRoundKeys key) (aesCtr32Block (rind.simd.loadBytes ivec.val) i)))))) ⦄
 
-open Classical in
-/-- `AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT`,
-proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml#L1310.
+/-- `AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT_WORDS`,
+proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml#L2260.
 Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom hw_encrypt_generated (key : low.x86_64.aes.HwKey) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
     HwSchedule (hwRoundKeys key) (hwRounds key) →
     (16 * blocks.val.length) < (2 ^ 64) →
     low.x86_64.aes_cbc.hw_encrypt key iv blocks ⦃ r =>
-      (r.length = blocks.length) ∧
-      (∀ i < blocks.length, rind.simd.loadBytes r.val[i]!.val = aesHwEncrypt (hwRoundKeys key) (rind.simd.loadBytes blocks.val[i]!.val ^^^ (if i = 0 then rind.simd.loadBytes iv.val else rind.simd.loadBytes r.val[i - 1]!.val))) ⦄
+      (r.val.length = blocks.val.length) ∧
+      (∀ i, ((i < blocks.val.length) → ((rind.simd.loadBytes r.val[i]!.val) = (cbcEnc (hwRoundKeys key) (rind.simd.loadBytes iv.val) (fun (i' : ℕ) => (rind.simd.loadBytes blocks.val[i']!.val)) i)))) ⦄
 
-open Classical in
-/-- `AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT`,
-proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml#L2233.
+/-- `AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT_WORDS`,
+proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml#L2263.
 Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
 axiom hw_decrypt_generated (key : low.x86_64.aes.HwDecKey) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
     HwSchedule (hwDecRoundKeys key) (hwDecRounds key) →
     (16 * blocks.val.length) < (2 ^ 64) →
     low.x86_64.aes_cbc.hw_decrypt key iv blocks ⦃ r =>
-      (r.length = blocks.length) ∧
-      (∀ i < blocks.length, rind.simd.loadBytes r.val[i]!.val = aesHwDecrypt (hwDecRoundKeys key) (rind.simd.loadBytes blocks.val[i]!.val) ^^^ (if i = 0 then rind.simd.loadBytes iv.val else rind.simd.loadBytes blocks.val[i - 1]!.val)) ⦄
+      (r.val.length = blocks.val.length) ∧
+      (∀ i, ((i < blocks.val.length) → ((rind.simd.loadBytes r.val[i]!.val) = (cbcDec (hwDecRoundKeys key) (rind.simd.loadBytes iv.val) (fun (i' : ℕ) => (rind.simd.loadBytes blocks.val[i']!.val)) i)))) ⦄
 
 /-- `CHACHA20_CTR32_SSSE3_4X_SUBROUTINE_CORRECT`,
 proofs/hol-light/x86_64/chacha20_ctr32_ssse3_4x.ml#L2481.
