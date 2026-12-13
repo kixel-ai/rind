@@ -383,7 +383,7 @@ release builds.
 | `bignum_digitsize` | `bignum_digitsize`: none | `bignum_digitsize`: none |
 | `bignum_emontredc_8n` | `bignum_emontredc_8n`: none | not imported |
 | `bignum_eq` | `bignum_eq`: none | `bignum_eq`: none |
-| `bignum_inv_p256` | `bignum_inv_p256`: none | not imported |
+| `bignum_inv_p256` | `bignum_inv_p256`: none | `bignum_inv_p256`: none |
 | `bignum_inv_p384` | `bignum_inv_p384`: none | `bignum_inv_p384`: none |
 | `bignum_inv_p521` | `bignum_inv_p521`: `BIGNUM_INV_P521_SUBROUTINE_SAFE` | `bignum_inv_p521`: `BIGNUM_INV_P521_SUBROUTINE_SAFE` |
 | `bignum_kmul_16_32` | `bignum_kmul_16_32`: none | not imported |
@@ -475,11 +475,11 @@ release builds.
 | `mlkem_tobytes` | `mlkem_tobytes`: none | `mlkem_tobytes`: `MLKEM_TOBYTES_SUBROUTINE_SAFE` |
 | `mlkem_tomont` | `mlkem_tomont`: none | `mlkem_tomont`: `MLKEM_TOMONT_SUBROUTINE_SAFE` |
 | `mlkem_unpack` | `mlkem_unpack`: none | not imported |
-| `p256_montjadd` | `p256_montjadd`: `P256_MONTJADD_SUBROUTINE_SAFE` | not imported |
+| `p256_montjadd` | `p256_montjadd`: `P256_MONTJADD_SUBROUTINE_SAFE` | `p256_montjadd_alt`: `P256_MONTJADD_ALT_SUBROUTINE_SAFE` |
 | `p256_montjadd_alt` | `p256_montjadd_alt`: `P256_MONTJADD_ALT_SUBROUTINE_SAFE` | not imported |
-| `p256_montjdouble` | `p256_montjdouble`: `P256_MONTJDOUBLE_SUBROUTINE_SAFE` | not imported |
+| `p256_montjdouble` | `p256_montjdouble`: `P256_MONTJDOUBLE_SUBROUTINE_SAFE` | `p256_montjdouble_alt`: `P256_MONTJDOUBLE_ALT_SUBROUTINE_SAFE` |
 | `p256_montjdouble_alt` | `p256_montjdouble_alt`: `P256_MONTJDOUBLE_ALT_SUBROUTINE_SAFE` | not imported |
-| `p256_montjmixadd` | `p256_montjmixadd`: none | not imported |
+| `p256_montjmixadd` | `p256_montjmixadd`: none | `p256_montjmixadd_alt`: none |
 | `p256_montjmixadd_alt` | `p256_montjmixadd_alt`: none | not imported |
 | `p256_scalarmul` | `p256_scalarmul`: none | not imported |
 | `p256_scalarmul_alt` | `p256_scalarmul_alt`: none | not imported |
