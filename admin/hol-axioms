@@ -1910,7 +1910,8 @@ class Axiom:
                 return f"({self.raw} = 0)"
             if (v := app(t, "val", 1)) and (r := app(v[0], "read", 2)) and is_const(r[0], "RAX") and r[1] == state:
                 return self.raw
-        if self.routine in {"bn_mul_mont_nohw", "bn_mul_mont"} and (w := app(t, "val", 1)) and env["values"].get(w[0]) == "n0.bv":
+        if self.arch in {"x86_64", "aarch64"} and self.routine in {"bn_mul_mont_nohw", "bn_mul_mont"} and \
+                (w := app(t, "val", 1)) and env["values"].get(w[0]) == "n0.bv":
             return "n0.val"
         if self.arch == "x86_64" and result and (i := app(t, "ival", 1)) and app(i[0], "C_RETURN", 1) == [state]:
             if self.wrapper.ret != "ret":

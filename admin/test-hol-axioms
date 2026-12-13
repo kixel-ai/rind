@@ -418,7 +418,8 @@ def arm_change(theorem, old, new):
             after = ("C", new, before[2])
         stmts[key] = replace(th, before, after)
         # Only this theorem's wrapper can observe the change.
-        manifest["axiom"] = [e for e in manifest["axiom"] if ha.entry_arch(e) == "aarch64" and e["theorem"] == theorem]
+        manifest["axiom"] = [e for e in manifest["axiom"] if ha.entry_arch(e) == "aarch64"
+                             and theorem in (e["theorem"], e.get("core"))]
     return mutate
 
 
