@@ -45,7 +45,7 @@ Decided with the maintainer on 2026-11-03: every operation rind exports, on ever
 - Randomness, including the HMAC-DRBG behind ECDSA's hedged nonces, is outside the functional spec: a proof shows the output is right for whatever was drawn.
 - Upstream code a proof needs changed, unmerged upstream pull requests included, goes into rind's vendored fork of that upstream, as [`CONTRIBUTING.md`](/CONTRIBUTING.md#upstream) says (the Plan's 2026-11-13 decision above).
 - AES-GCM on the Vale tier for AAD or messages of 2^32 bytes and more (2026-11-07, from [kixel-ai/rind#480](https://github.com/kixel-ai/rind/pull/480)): Vale's routines cannot resume a GHASH or counter across chunks, so these run by-8, which [kixel-ai/rind#633](https://github.com/kixel-ai/rind/pull/633) proved along with the tier's short seals.
-- The constant-time compare loops are inline asm, better proven in s2n-bignum's HOL Light than in Lean.
+- The inline constant-time comparisons have Lean proofs on AArch64. The [x86_64](/quest/m3/verified/hol-light-to-lean/x86-compare.md) and [armv7](/quest/m3/verified/hol-light-to-lean-armv7.md) ports replace their HOL Light proofs.
 
 #### Composition rule
 

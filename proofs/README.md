@@ -1281,16 +1281,19 @@ negative offsets for LDP of `q` registers. Its branches are VG's CBZ and CBNZ
 and B.cond on the flags, and it lays an `ite` out as a branch to the `then`
 code placed after the `else` code and a jump over it, or, with no `then`
 code, a branch past the `else` code, and a `loop` as its body and a branch
-back. Each routine is
-a `Code` program there, such as `RindIsa/AArch64/Sha256Hw.lean`'s, which
+back. The byte comparison shares the entry and loop-tail zero tests.
+Its `cmp; b.eq exit; body; b header` layout requires the same register in
+both tests. After the initial test, the emitted exit branch inverts the
+modeled continuation decision and the unconditional jump is fixed.
+Each routine is a `Code` program there, such as `RindIsa/AArch64/Sha256Hw.lean`'s, which
 `RindIsa/Proven.lean` lists with the Rust path of the naked function it is
 and the statics it reads. `admin/prove lean` builds `rind-asm`, which prints
 each program's machine code from the model's encoder, its `adrp` and `add`
 relocations, and each static's leading bytes, and fails unless rind's Linux
 release build emits the same: the function's `.text`, its relocations against
 the static's `.rodata`, and the static's bytes. `admin/prove vg` cosimulates
-each distinct instruction and branch condition of those programs
-(`Cosim/Rind.lean`, `--rind`) as it does VG's, comparing `x29` too, but for
+each distinct instruction and branch condition of those programs, including
+the unconditional `B` added by layout (`Cosim/Rind.lean`, `--rind`) as it does VG's, comparing `x29` too, but for
 the `adrp` and `add` the linker fills and the final `ret`, as VG's are not.
 On both targets, `rind-asm` also prints the bytes of each `provenBlocks` entry.
 The release check matches the whole relocation-free inline block, excluding
