@@ -124,6 +124,28 @@ def declaration(folder, arch, stem, module, label, rust_path, source, call, outp
 '''
 
 
+def mix_adds():
+    """Check the argument widths, register assignment and clobbers of the inline blocks."""
+    hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+    for words in (4, 6):
+        for suffix in ("", "_alt"):
+            name = f"p{64 * words}_montjmixadd{suffix}"
+            path = f"rind::low::x86_64::{name}::{name}"
+            try:
+                block = hol["Wrapper"]("x86_64", path)
+            except hol["Untranslatable"] as e:
+                raise ValueError(str(e)) from e
+            expect(name, block.order, ["p3", "p1", "p2"])
+            expect(name, block.args, {
+                "p3": ("mut", "u64", 3 * words),
+                "p1": ("ref", "u64", 3 * words),
+                "p2": ("ref", "u64", 2 * words),
+            })
+            expect(name, block.inputs, {"RDI": "p3.as_mut_ptr()", "RSI": "p1.as_ptr()", "RDX": "p2.as_ptr()"})
+            expect(name, block.written, {"RDI", "RSI", "RDX", "RAX", "RCX"} | {f"R{i}" for i in range(8, 16)})
+            expect(name, (block.output, block.return_type, block.prepared, block.options), (None, None, {}, set()))
+
+
 def compares():
     """Use the same inline operand and result reader as the HOL Light bindings."""
     hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
@@ -204,6 +226,7 @@ def main():
     options = parser.parse_args()
     try:
         sha_call, rsa_calls, compare_blocks = sha(), rsa(), compares()
+        mix_adds()
         if options.emit is not None:
             emit(options.emit, sha_call, rsa_calls, compare_blocks)
     except ValueError as error:

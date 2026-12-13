@@ -362,6 +362,8 @@ inductive Instr
   | pextrb (m : MemOp) (s : XReg) (i : Nat)
   /-- `pextrq r64, xmm, imm8` (`66 REX.W 0F 3A 16 /r ib`) -/
   | pextrq (d : Reg) (s : XReg) (i : Nat)
+  /-- `mul QWORD PTR m` (`REX.W F7 /4`), with the unsigned product in RDX:RAX. -/
+  | mulMem (m : MemOp)
   /-- `imul r64, QWORD PTR m` (`REX.W 0F AF /r`) -/
   | imulMem (d : Reg) (m : MemOp)
   /-- `mov r64, r64` (`REX.W 89 /r`) after `n` address-size prefixes (`67`),
@@ -769,6 +771,10 @@ def exec : Instr → State → Option State
     else none
   | .pextrq d r i, s =>
     if i < 2 then some { s with vg := s.vg.setReg d ((s.vg.xmm r).extractLsb' (64 * i) 64) } else none
+  | .mulMem m, s => (s.vg.load64 (s.vg.ea m)).map fun b =>
+    -- SDM Vol. 2, MUL r/m64. Compute the address before borrowing RDX,
+    -- which VG's register MUL overwrites with the high half in every case.
+    { s with vg := execMul .rdx (s.vg.setReg .rdx b) }
   | .imulMem d m, s => (s.vg.load64 (s.vg.ea m)).map fun b =>
     let t := (s.vg.gpr d).toInt * b.toInt
     let r : BitVec 64 := BitVec.ofInt 64 t
@@ -821,7 +827,7 @@ def exec : Instr → State → Option State
 others the quadword a push stores, a pop loads or a `not` complements,
 the bytes a `movdqa`, `vmovdqa`, `vmovdqu8`, `vmovq`, `vmovhpd`, `vpshufd`,
 `pinsrb`, or `pextrb` moves, the memory operand an
-`imul`, a `mulx`, or an SSE, AVX, or AVX-512 instruction reads, or the byte a
+`imul`, a `mul`, a `mulx`, or an SSE, AVX, or AVX-512 instruction reads, or the byte a
 `prefetcht0` names, each at its start, as
 VG's, and with a masked access its mask, as VG's `kLoad8` leaks; and a `rip` static's offset, 0, as VG's table instructions leak: the
 static's address does not depend on the data. -/
@@ -837,7 +843,7 @@ def addrs : Instr → State → List Addr
   | .vmovdStore m _, s | .vpextrw m _ _, s => [s.vg.ea m]
   | .vmovd .., _ | .vpackuswb .., _ | .vpmaddubsw .., _ | .vpblendvb .., _ => []
   | .movdqaLoad _ m, s | .movdqaStore m _, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
-  | .mulxD32 _ _ m, s | .vmovdqaStore _ m _, s | .pinsrb _ m _, s | .pextrb m _ _, s
+  | .mulMem m, s | .mulxD32 _ _ m, s | .vmovdqaStore _ m _, s | .pinsrb _ m _, s | .pextrb m _ _, s
   | .vmovdqu8Store m _, s | .prefetcht0 m, s | .zbinLoad _ _ _ m, s | .vmovdqu8Load _ m, s => [s.vg.ea m]
   | .vmovdqu8LoadZ _ k m, s | .vmovdqu8StoreK m k _, s => [s.vg.ea m, s.k k]
   | .xload _ _ m, s | .vmovdqaLoad _ _ m, s => [m.ea s.vg]
@@ -1148,6 +1154,7 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .kmovq k r => Enc.vex 3 1 true 0 0 0x92 k.idx (.reg (Enc.reg r))
   | .bzhi d r n => Enc.vex 0 2 true 0 (Enc.reg n) 0xF5 (Enc.reg d) (.reg (Enc.reg r))
   | .vpxordX d a b => Enc.evex 1 1 false 0 (Enc.xreg a) 0xEF (Enc.xreg d) (.reg (Enc.xreg b))
+  | .mulMem m => Enc.legacy [] true [0xF7] 4 (Enc.RM.mem m)
   | .imulMem d m => Enc.legacy [] true [0x0F, 0xAF] (Enc.reg d) (Enc.RM.mem m)
   | .movPad n d r => (Enc.legacy [] true [0x89] (Enc.reg r) (Enc.RM.reg (Enc.reg d))).map (List.replicate n 0x67 ++ ·)
   | .mulxD32 hi lo m => mulxD32Bytes hi lo m
