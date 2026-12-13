@@ -187,6 +187,9 @@ def selectWord : List Instr :=
 def midLoop (before enter : List Instr) : Prog isa :=
   .seq (.block enter) (.ite (.vg .ne) (.loop (.seq (.block before) (.block enter)) (.vg .ne)) (.block []))
 
+-- An enclosing branch targets the jump, before the shared block's padding.
+example : entry (midLoop [.dec .rdx] [.align 16, .dec .rax]) 14 = 0 := by decide +kernel
+
 -- Neither the entry nor its branch condition can differ between visits.
 example : layout (.seq (.block [.dec .rax]) (.ite (.vg .ne)
     (.loop (.seq (.block [.dec .rdx]) (.block [.dec .rcx])) (.vg .ne)) (.block []))) 0 = none := by decide +kernel

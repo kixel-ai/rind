@@ -1188,6 +1188,8 @@ def Instr.sym : Instr → Option SymOp
 padding it begins with, as the assembler puts a label after its `.align`. -/
 def entry : Prog isa → Nat → Nat
   | .block (.align n :: _), o => padLen n o
+  -- A mid-loop entry starts with the fixed jump, even when its destination is aligned.
+  | .seq (.block _) (.ite _ (.loop (.seq (.block _) (.block _)) _) (.block [])), _ => 0
   | .seq a _, o => entry a o
   | .loop b _, o => entry b o
   | _, _ => 0
