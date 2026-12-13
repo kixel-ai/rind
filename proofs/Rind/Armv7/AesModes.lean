@@ -14,11 +14,11 @@ The translated AES block and QUIC header-protection operations compute FIPS
 197's cipher on a CPU with the crypto extension, whose routines
 `Rind.Armv7.AesHw` restates, and on one with NEON but not the crypto
 extension, whose vpaes and bsaes routines `Rind.Armv7.AesNeon` restates. The
-backend's CTR dispatcher and CBC encryption compose either tier's routines
+backend's CTR dispatcher and both CBC directions compose either tier's routines
 with the SP 800-38A byte specifications, NEON's CTR through the split
 `Rind.Armv7.AesGcm`'s `neon_ctr32_vale` proves, and NEON's CBC encryption
-through its translated loop over `vpaes_encrypt`. The NEON decryption proof
-takes the assembly contracts as explicit hypotheses.
+through its translated loop over `vpaes_encrypt`. NEON decryption chains the
+bitsliced prefix and the single-block tail through the updated IV.
 -/
 
 namespace rind.armv7
@@ -31,7 +31,7 @@ def ModeKeyIs (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey) : Prop :=
   (∃ hw, k = .Hw hw ∧ hwRoundKeys hw = keyToRoundKeys alg (seqNat8ToSeqNat32LE key)) ∨
     ∃ nk, k = .Neon nk ∧ NeonKeyed alg (seqNat8ToSeqNat32LE key) nk
 
-/-- The key holds the equivalent inverse schedule or meets NEON’s two decryption contracts. -/
+/-- The key holds the equivalent inverse schedule in the selected backend’s representation. -/
 def ModeDecKeyIs (alg : Algorithm) (key : List (BitVec 8)) (k : AesDecKey) : Prop :=
   (∃ hw, k = .Hw hw ∧ (hwDecRoundKeys hw).reverse =
     eqInvRoundKeys alg (keyToRoundKeys alg (seqNat8ToSeqNat32LE key))) ∨
@@ -64,7 +64,7 @@ theorem mode_key_new (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.len
 
 /-- A valid raw key expands to FIPS 197's equivalent inverse schedule. -/
 theorem mode_dec_key_new (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.length)
-    (hc : CpuAsm) (hn : low.arm.cpu.HaveCryptoExt.check = ok none → NeonDecSetup) :
+    (hc : CpuAsm) :
     AesDecKey.new key ⦃ k => ModeDecKeyIs alg (bvs key.val) k ⦄ := by
   rcases hc with ⟨t, ht⟩ | ⟨he, t, ht⟩
   · simp only [AesDecKey.new, ht, bind_ok]
@@ -72,7 +72,7 @@ theorem mode_dec_key_new (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key
     intro hw h
     exact (WP.spec_ok _).2 (.inl ⟨hw, rfl, h⟩)
   · simp only [AesDecKey.new, he, ht, bind_ok]
-    apply WP.spec_bind (neon_dec_key_new_vale (hn he) alg key hk t)
+    apply WP.spec_bind (neon_dec_key_new_vale alg key hk t)
     intro nk h
     exact (WP.spec_ok _).2 (.inr ⟨nk, rfl, h⟩)
 
@@ -132,10 +132,10 @@ private theorem expand_dec_key_eq (alg : Algorithm) (key : Slice U8) (hk : key.l
 
 /-- The mid-level constructor expands the original key bytes on either assembly tier. -/
 theorem expand_dec_key_spec (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg)
-    (hc : CpuAsm) (hn : low.arm.cpu.HaveCryptoExt.check = ok none → NeonDecSetup) :
+    (hc : CpuAsm) :
     mid.aes.expand_dec_key key ⦃ k => ModeDecKeyIs alg (bvs key.val) k ⦄ := by
   rw [expand_dec_key_eq alg key hk]
-  exact mode_dec_key_new alg key (keyLen_of_length alg _ hk) hc hn
+  exact mode_dec_key_new alg key (keyLen_of_length alg _ hk) hc
 
 /-- A block key has a valid length and holds the schedule for its bytes. -/
 def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) : Prop :=
@@ -260,7 +260,7 @@ theorem mode_decrypt_block (alg : Algorithm) (key : List (BitVec 8)) (k : AesDec
     rfl
   rcases hk with ⟨hw, rfl, h⟩ | ⟨nk, rfl, h⟩
   · exact aes_hw_decrypt_block_vale alg _ hw h b
-  · exact h.block b
+  · exact neon_decrypt_block_vale alg _ nk h b
 
 /-! ## NEON's CBC encryption -/
 
@@ -414,7 +414,7 @@ theorem neon_cbc_decrypt_loop_spec (alg : Algorithm) (kw : List (BitVec 32)) (k 
   | some x =>
     obtain ⟨hlt, rfl, hi1, hback⟩ := ho
     subst hs
-    apply WP.spec_bind (hk.block _)
+    apply WP.spec_bind (neon_decrypt_block_vale alg kw k hk _)
     intro y hy
     apply WP.spec_bind (xor16_spec y chain)
     intro c hc
@@ -456,7 +456,7 @@ theorem neon_cbc_decrypt_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low
   · cases b
     · simp only [Bool.false_eq_true, ↓reduceIte]
       have hnz : bulk.length ≠ 0 := by rw [Ne, ← hb]; simp
-      apply WP.spec_bind (hk.bulk iv bulk (by omega) (by omega) (by rw [hbl]; exact ht))
+      apply WP.spec_bind (neon_cbc_decrypt_bsaes_vale alg kw k hk iv bulk (by omega) (by omega) (by rw [hbl]; exact ht))
       rintro ⟨chain, bulk1⟩ ⟨hl, hc, hp⟩
       simp only [uncurry, WP.spec_ok]
       exact ⟨hl, by simpa only [cbcPrev, ite_eq_right hnz] using hc, hp⟩

@@ -622,15 +622,29 @@ those inputs, in any worktree, restores in under a second.
   decryption order. The routine undoes the byte transform and the row
   permutations, then writes `bsaes_schedule` and the round count plus one.
   `VPAES_DECRYPT_KEY_TO_BSAES_SAFE` proves the trace and memory bounds.
-- `VPAES_DECRYPT_SAFE` in `armv7/vpaes_decrypt.ml` proves that the round
-  count and public addresses determine the single-block decryption trace.
-  It bounds the reads and writes even when the input and output alias.
+- `armv7/vpaes_set_decrypt_key.ml` proves the three
+  `VPAES_SET_DECRYPT_KEY_*_SUBROUTINE_CORRECT` theorems for AES-128,
+  AES-192, and AES-256. They reuse the encryption expansion, writing the
+  keys in reverse order with InvMixColumns applied to the middle keys.
+  The expansion loop leaves zero in R0. `VPAES_SET_DECRYPT_KEY_SAFE`
+  proves the trace and memory bounds.
+- `VPAES_DECRYPT_FIPS197_SUBROUTINE_CORRECT` in `armv7/vpaes_decrypt.ml`
+  proves the single-block inverse cipher under that schedule. The four
+  lookup pairs contribute the coefficients of InvMixColumns.
+  `VPAES_DECRYPT_SAFE` proves the trace and memory bounds. Both theorems
+  allow the input and output to alias.
 - `BSAES_DECRYPT8_ALT_CORRECT` in `armv7/bsaes_cbc_encrypt.ml` proves the
   eight parallel inverse ciphers after the first key and shuffle loads.
   The inverse S-box proof checks each bit of the circuit against its
   truth table. `BSAES_DECRYPT8_CORE_SAFE` covers the trace from entry.
   `AES_EQ_INV_CIPHER` in `armv7/neon_aes_inverse.ml` relates their round
   order to `aesv8_decrypt` for each AES key size.
+- `BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT` in the same CBC file proves
+  in-place CBC decryption for eight or more blocks with remainder 0, 6,
+  or 7 modulo eight. The caller supplies a byte count and a writable IV.
+  The routine returns the last original ciphertext in the IV.
+  `BSAES_CBC_ENCRYPT_SAFE` proves that every access stays in bounds and
+  the public counts and addresses determine the trace through return.
 - `BSAES_CTR32_SUBROUTINE_CORRECT` in `armv7/bsaes_ctr32.ml` proves that
   aws-lc's `bsaes_ctr32_encrypt_blocks` xors each block in place with FIPS
   197's cipher of its `aes_ctr32_block` counter, from eight blocks on,
@@ -659,11 +673,12 @@ those inputs, in any worktree, restores in under a second.
   `bsaes_ctr32_encrypt_blocks`, since `bsaes_cbc_encrypt` between them
   calls `_bsaes_decrypt8`. `BSAES_KEY_CONVERT_CORRECT` proves the
   conversion from `bsaes_schedule` to that frame.
-- `Rind/Armv7/AesNeon.lean` restates the FIPS 197 theorems of the five routines above about
-  `NeonKey::new`, `encrypt_block`, and the opaque wrappers `ctr32_bsaes` and
-  `ctr32_vpaes`, over its transliterations of `aes_fips_cipher`,
-  `aes192_key_expansion`, and `bsaes_schedule`, leaving `vpaes_schedule`
-  opaque, since it only links key setup to the ciphers. It proves the
+- `Rind/Armv7/AesNeon.lean` restates these theorems for the constructors
+  and single-block operations of `NeonKey` and `NeonDecKey` and the opaque
+  wrappers `ctr32_bsaes`, `ctr32_vpaes`, and `cbc_decrypt_bsaes`. It
+  transliterates `aes_fips_cipher`, `aes192_key_expansion`,
+  `aes_fips_dec_keys`, and `bsaes_schedule`. The two vpaes schedules stay
+  opaque since they only link key setup to the ciphers. It proves the
   cipher and the key schedules Vale's, and `Rind/Armv7/AesGcm.lean` that the
   translated `NeonKey::ctr32`, bsaes over the run `bsaes_blocks` picks and
   vpaes from the counter `add32` steps past it, XORs in GCTR's keystream.
@@ -2260,13 +2275,12 @@ translated loop over `vpaes_encrypt` (`neon_cbc_encrypt_vale`).
 On decryption, `expand_dec_key_spec` connects the key copy in `mid::aes` to
 the backend constructor. The crypto extension's proof uses `AesHwDecKey::new`.
 On NEON, `neon_cbc_decrypt_vale` proves the translated split and tail loop.
-The bitsliced prefix has at least eight blocks and its length modulo eight
+Each nonempty bitsliced prefix has at least eight blocks and its length modulo eight
 is 0, 6, or 7. The routine writes its last input block back to the IV, which
 chains the first single-block decryption. The empty prefix preserves the IV.
-The NEON result is conditional on `NeonDecSetup`, including the single-block
-and bulk contracts. HOL Light proves the conversion from vpaes's inverse
-schedule to bsaes's in `vpaes_decrypt_key_to_bsaes.ml`. Key setup,
-single-block decryption and the bitsliced CBC routine remain to be proved.
+`neon_dec_key_new_vale` relates both stored schedules to Vale's equivalent
+inverse schedule. The block and bulk proofs use the corresponding
+restatements of the HOL Light theorems in `Rind/Armv7/AesNeon.lean`.
 The encryption-key constructor theorems assume `RunsAesAsm`, that the entry
 guard passes and the CPU checks find the crypto extension or NEON. The
 CBC theorems require the buffer's byte length to fit in the target's

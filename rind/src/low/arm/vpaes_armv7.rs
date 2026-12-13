@@ -28,10 +28,11 @@
 //! computes CTR and composes them into AES-GCM, and
 //! `proofs/Rind/Armv7/AesModes.lean` that `cbc_encrypt` computes CBC and
 //! composes the block, CTR, and CBC encryption into `low::arm`'s modes.
-//! For decryption, `vpaes_decrypt_key_to_bsaes.ml` proves conversion of the
-//! equivalent inverse schedule and its secret-independent trace. The Lean
-//! proof of the CBC split and chaining assumes the remaining assembly
-//! contracts. Tests compare decryption with portable code and aws-lc-rs.
+//! For decryption, `vpaes_set_decrypt_key.ml`, `vpaes_decrypt_key_to_bsaes.ml`,
+//! `vpaes_decrypt.ml`, and `bsaes_cbc_encrypt.ml` prove the equivalent
+//! inverse schedules, both in-place ciphers, and their secret-independent
+//! traces. `AesModes.lean` proves the CBC split and chaining across the two
+//! ciphers. Tests compare decryption with portable code and aws-lc-rs.
 
 use super::cpu::HaveNeon;
 use crate::low;
