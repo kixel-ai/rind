@@ -18,7 +18,8 @@ namespace rind.x86_64.symmetric
 namespace core.ops.range.RangeToInclusiveUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
 
 /-- `&keys[..=rounds]` in `Schedule::decrypt_batch` includes the last round
-key. Overflowing the exclusive end or indexing past the array fails. -/
+key. Overflowing the exclusive end or indexing past the array fails.
+See `UPSTREAM.md`, “Aeneas cannot translate several kinds of Rust”. -/
 def index {T : Type _} (r : core.ops.range.RangeToInclusive Usize) (s : Slice T) :
     Result (Slice T) := do
   let n ← r.end + 1#usize

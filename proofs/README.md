@@ -112,7 +112,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `Hide`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesQuicDispatch`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwModel`, `AesQuicDispatch`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `X86_64/Nist`: `FunsExternal`
 - `X86_64/Rsa`: `AssemblyExternal`
@@ -132,7 +132,7 @@ retires stay until Aeneas translates the Rust they quote: the dispatch models,
 slice of borrowed slices
 ([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
-issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
+issue reports; `X86_64`'s `AesGcmModel` and `AesNohwModel`, `Portable`'s `Compare`, and `X86_64`'s
 `FunsExternal`'s Keccak and ML-KEM sampler loads and stores, `zeroise`, and
 Ed25519's AVX2 `v` and `lanes` on raw pointers, whose model is merged only
 into a side branch
@@ -3457,6 +3457,17 @@ unwraps with, against FIPS 197's equivalent inverse cipher, which
 - `dec_key_new_mode_spec`: a key of the algorithm's length holds `KeyExpansionEIC`'s
   round keys, reversed, which `invert_round_keys` computes from the cipher's;
 - `hw_decrypt_block_spec`: the block becomes `EqInvCipher` of it under them.
+
+On x86_64 CPUs without SSSE3, the [SSE2 proof](/quest/m3/verified/x86-no-aesni/sse2.md)
+is partial. `Rind/X86_64/AesNohwBatch.lean` proves that the three masked
+swaps transpose eight blocks into bit planes and back. `AesNohw.lean` and
+`AesNohwRound.lean` prove SubBytes and ShiftRows in both directions and
+AddRoundKey on every block. `Rind/Aes.lean` relates the reverse traversal
+of the encryption keys to FIPS 197's equivalent inverse cipher.
+`Rind/X86_64/AesGcmClmul.lean` proves the GHASH callback's padding and
+byte order and the fallback length block, conditional on a correct
+whole-block hash. The SSE2 cipher and integer multiplier still need
+end-to-end proofs.
 
 `aesBlock`, `aesHeaderMask`, and `aesBlockDecrypt` are those specs on bytes,
 which `#guard`s check against FIPS 197's and RFC 9001's vectors. The theorems

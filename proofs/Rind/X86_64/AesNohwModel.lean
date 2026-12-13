@@ -11,7 +11,8 @@ set_option linter.dupNamespace false
 # The memory layout of bitsliced AES on x86_64
 
 The transmute and unaligned loads and stores preserve the bits, with the
-first lane or byte lowest. `admin/prove` checks the Rust quotes.
+first lane or byte lowest. `admin/prove` checks the Rust quotes. See
+`UPSTREAM.md`, “Aeneas cannot translate several kinds of Rust”.
 
 ```rust
     const fn splat(mask: [u32; 4]) -> Word {

@@ -40,3 +40,13 @@ Land the tier's strict ✓ with its proofs.
   preserve the shared HKDF and HPKE proofs. Build the generated aarch64
   copies too, including `HkdfAead`'s rewritten import, and preserve Armv7's
   generated `AesGcmApi` and `GcmKey`. Check each target's `Axioms.lean`.
+
+## Waiting
+
+- Maintainer: How should CBC and composed GCM call AES across the proof
+  modules? [The translation failures](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust)
+  leave both loops opaque. Their quote-checked models would need to call
+  the schedule and CTR functions from the translation that imports those
+  models, creating an import cycle.
+  - Extract AES and CTR separately (Recommended) - Put those functions below the symmetric pass, as for integer GHASH. Model only the blocked loops and keep the Rust unchanged.
+  - Rewrite the Rust loops - Use indexing and split slices to avoid the failing iterator translations. Keep the change only if benchmarks show no regression at any size.
