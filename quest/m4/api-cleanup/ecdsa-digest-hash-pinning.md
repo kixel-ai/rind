@@ -24,7 +24,3 @@ Decided 2026-12-12 (maintainer, `/quest-plan` + review):
 - Add unit tests confirming that `verify_digest` and `sign_digest` return `Error::Unsupported` for every mismatched SHA-2 digest pair across SHA-256, SHA-384, and SHA-512.
 - Update ECDSA Lean dispatch proofs (`proofs/Rind/{X86_64,Aarch64}/EcdsaDispatch.lean` and related files) and verify with `admin/prove lean`, `admin/ctgrind`, and `just ci`.
 - Mark the PR as breaking (`feat!:`) per `docs/stability.md` since rejecting mismatched hashes changes runtime behavior for existing callers.
-
-## Required
-
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal

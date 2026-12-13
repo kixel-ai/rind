@@ -169,15 +169,6 @@ paths = ["**/Cargo.toml", "**/Cargo.lock", "supply-chain/"]
 cache = false
 run = "sh/dispatch.sh task vet"
 
-# Prebuilt artifacts need fresh versions when their resolved dependencies
-# change (UPSTREAM.md, "release-plz misses lockfile-only library updates"). It
-# reads the Git base and release tags.
-[tests.prebuilt]
-tier = "pr"
-paths = ["Cargo.lock", "admin/prebuilt-deps", "sh/changed.sh"]
-cache = false
-run = "sh/dispatch.sh task prebuilt"
-
 # The axiom ledger, each quoted upstream statement and wrapper binding, and
 # the scripts' self-tests.
 [tests.ledger]
@@ -224,7 +215,6 @@ paths = [
   "proofs/",
   "rind*/Cargo.toml",
   "rind*/LICENSE",
-  "rind*/cryptography/LICENSE",
   "rind/src/",
   "admin/import-sail",
   "admin/sail-snapshot",
@@ -396,14 +386,6 @@ paths = [
 ]
 cache = false
 run = "sh/dispatch.sh task esp32s3-poly1305"
-
-# pyrind's Python tests and type stubs, against its built wheel, and
-# pyrind-cryptography's, with pyjwt's and joserfc's suites. rind's own changes
-# reach them in the nightly wheels workflow instead.
-[tests.py]
-tier = "nightly"
-paths = ["rind-python/", "sh/python.sh", "flake.lock"]
-run = "sh/dispatch.sh task py"
 
 # The fixture builds this checkout's adapters under the rind-patch shims.
 [tests.patch]
