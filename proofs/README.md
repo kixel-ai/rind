@@ -1913,7 +1913,8 @@ which rind proves in HOL Light:
 
 Every P-256 theorem, ECDSA's below included, covers pyca/verified-garbage's
 P-256 too, which rind takes on x86_64 with BMI2, ADX, AVX, and AVX2 and on
-every aarch64 CPU: each assumes `RunsP256`, that VG's checks return, which
+every aarch64 CPU. Verification switches to rind's four-slice path once
+the key's table is ready. Each theorem assumes `RunsP256`, that VG's checks return, which
 read no input, and proves both what rind's own code and what VG's routine
 computes, the latter from `Rind/<Arch>/VgP256.lean`'s axioms, which restate
 VG's theorems, and `Rind/VgP256.lean`, which proves VG's spec of P-256 is
@@ -2023,8 +2024,9 @@ SEC 1's curve and public key are optional and PKCS#8 adds `attributes`.
 
 `ecdsaP256Sign` and `ecdsaP256Verifies` in `Rind/Spec.lean` are FIPS 186-5's,
 over `p256Pow` and `p256Add`. `Rind/P256Multiples.lean` proves, from
-`Rind/NistGroup.lean`'s group, the laws by which the twin multiplication's
-windowed sum is e/s·G + r/s·Q, and `Rind/N256Prime.lean` that n is prime, so
+`Rind/NistGroup.lean`'s group, the group laws used to prove that both the
+windowed twin multiplication and the four-slice sum compute e/s·G + r/s·Q,
+and `Rind/N256Prime.lean` that n is prime, so
 every nonzero scalar has an inverse. The sum also needs Q's order n. A key
 pair's Q is its scalar times G, whose order follows from G's. A parsed public
 key's is any point on the curve, whose order n is `p256_order`, HOL Light's
@@ -2319,8 +2321,9 @@ pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
 target's generator table holds the multiples of G its generator
 multiplication reads, on aarch64 those s2n-bignum's proof of
 `p256_scalarmulbase` assumes, and `Rind/<Arch>/P256Base.lean` that its first
-row holds G to 32G, which ECDSA verification's twin multiplication reads, so
-no theorem assumes anything of the tables.
+row holds G to 32G for one-shot twin multiplication. Its `generator_row`
+proves the multiples in every row for four-slice verification. No theorem
+assumes anything of the tables.
 On x86_64, `Rind/X86_64/P256Base.lean` proves that `base_multiply`, rind's
 port of aws-lc's Booth-recoded generator multiplication, computes k·G for k
 below n (`base_multiply_spec`, and `jac_base_multiply_spec` before its affine

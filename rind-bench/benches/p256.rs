@@ -467,7 +467,7 @@ mod p256_ecdsa_verify_parsed {
 
     use super::*;
 
-    fn aws_key() -> aws_lc_rs::signature::ParsedPublicKey {
+    pub(super) fn aws_key() -> aws_lc_rs::signature::ParsedPublicKey {
         use aws_lc_rs::signature;
         let key = signature::ParsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, VERIFY_KEY)
             .unwrap();
@@ -481,7 +481,7 @@ mod p256_ecdsa_verify_parsed {
         public_key.verify_sig(MESSAGE, SIGNATURE).unwrap();
     }
 
-    fn rind_key() -> Dit<rind::ecdsa::PublicKey> {
+    pub(super) fn rind_key() -> Dit<rind::ecdsa::PublicKey> {
         use rind::ecdsa::{PublicKey, verify};
         let key = Dit::hold(PublicKey::new(&verify::P256_SHA256_FIXED, VERIFY_KEY).unwrap());
         key.verify(MESSAGE, SIGNATURE).unwrap();
@@ -505,11 +505,11 @@ mod p256_ecdsa_verify_digest {
         aws_lc_rs::signature::ParsedPublicKey,
         aws_lc_rs::digest::Digest,
     ) {
-        use aws_lc_rs::{digest, signature};
-        let public_key =
-            signature::ParsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, VERIFY_KEY)
-                .unwrap();
-        (public_key, digest::digest(&digest::SHA256, MESSAGE))
+        use aws_lc_rs::digest;
+        (
+            p256_ecdsa_verify_parsed::aws_key(),
+            digest::digest(&digest::SHA256, MESSAGE),
+        )
     }
 
     #[bench(setup = aws_input)]
@@ -522,15 +522,12 @@ mod p256_ecdsa_verify_digest {
         public_key.verify_digest_sig(digest, SIGNATURE).unwrap();
     }
 
-    fn rind_input() -> Dit<(rind::ecdsa::PublicKey, rind::digest::Digest)> {
-        use rind::ecdsa::{PublicKey, verify};
-        let public_key = PublicKey::new(&verify::P256_SHA256_FIXED, VERIFY_KEY).unwrap();
-        Dit::hold((public_key, rind_digest()))
+    fn rind_input() -> (Dit<rind::ecdsa::PublicKey>, rind::digest::Digest) {
+        (p256_ecdsa_verify_parsed::rind_key(), rind_digest())
     }
 
     #[bench(setup = rind_input)]
-    fn rind(input: &Dit<(rind::ecdsa::PublicKey, rind::digest::Digest)>) {
-        let (public_key, digest) = &**input;
+    fn rind((public_key, digest): &(Dit<rind::ecdsa::PublicKey>, rind::digest::Digest)) {
         public_key.verify_digest(digest, SIGNATURE).unwrap();
     }
 
