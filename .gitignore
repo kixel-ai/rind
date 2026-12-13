@@ -282,11 +282,13 @@ proofs/Rind/Armv7/P256Affine.lean
 proofs/Rind/Armv7/P256Agree.lean
 proofs/Rind/Armv7/P256Base.lean
 proofs/Rind/Armv7/P256.lean
+proofs/Rind/Armv7/P256Agreement.lean
 proofs/Rind/Armv7/EcdsaDispatch.lean
 proofs/Rind/Armv7/P256Ecdsa.lean
 proofs/Rind/Armv7/P256Signature.lean
 proofs/Rind/Armv7/P256KeyCheck.lean
 proofs/Rind/Armv7/KeyLoad.lean
+proofs/Rind/Armv7/P256AgreementKeyLoad.lean
 proofs/Rind/Armv7/EcdsaPublicKey.lean
 proofs/Rind/Armv7/P384Dispatch.lean
 proofs/Rind/Armv7/P521Dispatch.lean
