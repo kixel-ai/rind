@@ -1,7 +1,7 @@
 module
 public import Aeneas
 public import Rind.Hide
-public import Rind.Armv7.Types
+public import Rind.Armv7.DerLink
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -188,18 +188,12 @@ opaque low.arm.curve25519.ladder_neon
   : low.arm.cpu.HaveNeon → Array Std.U8 32#usize → Array Std.U8 32#usize →
     Result (Array Std.U8 32#usize)
 
-/-! Agreement key encodings, and the NIST curves, whose fiat-crypto
-arithmetic and DER no armv7 proof covers. -/
+/-! Agreement key encodings and operations outside the P-256 translation.
+The P-256 dispatch models key generation above the translated scalar decoder. -/
 
 opaque high.agreement.x25519_from_pkcs8
   : high.agreement.Algorithm → Slice Std.U8 →
     Result (core.result.Result (mid.x25519.PrivateKey × high.agreement.PublicKey) error.Error)
-
-opaque high.sec1.decode
-  : Slice Std.U8 → high.asn1.ObjectId → Result (core.result.Result high.sec1.Decoded error.Error)
-
-opaque high.sec1.decode_pkcs8
-  : Slice Std.U8 → high.asn1.ObjectId → Result (core.result.Result high.sec1.Decoded error.Error)
 
 opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
@@ -237,26 +231,7 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.load
   : high.agreement.Algorithm → high.agreement.Source →
     Result (core.result.Result (mid.p521.PrivateKey × high.agreement.PublicKey) error.Error)
 
-opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
-  : Result high.asn1.ObjectId
-
-opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
-  : Result high.asn1.ObjectId
-
-opaque mid.p256.Scalar.BYTES : Result Std.Usize
-
-opaque mid.p256.PrivateKey.from_bytes
-  : Slice Std.U8 → Result (core.result.Result mid.p256.PrivateKey error.Error)
-
 opaque mid.p256.PrivateKey.new_random : Result (core.result.Result mid.p256.PrivateKey error.Error)
-
-opaque mid.p256.PrivateKey.public_key_uncompressed : mid.p256.PrivateKey → Result (Array Std.U8 65#usize)
-
-opaque mid.p256.PublicKey.from_x962_uncompressed
-  : Slice Std.U8 → Result (core.result.Result mid.p256.PublicKey error.Error)
-
-opaque mid.p256.PrivateKey.diffie_hellman
-  : mid.p256.PrivateKey → mid.p256.PublicKey → Result (core.result.Result mid.p256.SharedSecret error.Error)
 
 opaque mid.p384.Scalar.BYTES : Result Std.Usize
 
@@ -311,9 +286,11 @@ opaque low.arm.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result S
 
 /-! aws-lc's AES and GHASH assembly for the crypto extension, whose HOL Light
 proofs `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate, and its AES for
-NEON, whose HOL Light proofs `Rind.Armv7.AesNeon` restates; `NeonKey::ctr32`,
-which splits the blocks between bsaes and vpaes, and `NeonKey::cbc_encrypt`,
-which chains `encrypt_block`, are translated. -/
+NEON, whose HOL Light proofs `Rind.Armv7.AesNeon` restates; `NeonKey::new`
+and `NeonDecKey::new`, which each run a vpaes key setup and its conversion
+for bsaes, are translated. So are `NeonKey::ctr32` and `NeonDecKey::cbc_decrypt`,
+which split the blocks between bsaes and vpaes, and `NeonKey::cbc_encrypt`,
+which chains `encrypt_block`. -/
 
 opaque low.arm.aesv8_armx.AesHwKey.Insts.CoreCloneClone.clone
   : low.arm.aesv8_armx.AesHwKey → Result low.arm.aesv8_armx.AesHwKey
@@ -327,43 +304,6 @@ opaque low.arm.aesv8_armx.AesHwKey.encrypt_block
 opaque low.arm.aesv8_armx.AesHwKey.ctr32
   : low.arm.aesv8_armx.AesHwKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Slice (Array Std.U8 16#usize))
-
-/-! CBC passes the same buffer as input and output and a copy of the IV.
-The assembly's next-IV writeback goes to that copy, which dies at return.
-`admin/prove` checks the wrapper and both direction selectors:
-
-```rust
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        // SAFETY: only a `HaveCryptoExt` token builds `self`.
-        unsafe { cbc(blocks, (self as *const Self).cast(), iv, 1) }
-    }
-
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        // SAFETY: only a `HaveCryptoExt` token builds `self`.
-        unsafe { cbc(blocks, (self as *const Self).cast(), iv, 0) }
-    }
-
-unsafe fn cbc(blocks: &mut [[u8; 16]], key: *const u8, iv: &[u8; 16], enc: i32) {
-    // The routine leaves the next IV here; CBC callers here start afresh.
-    let mut ivec = *iv;
-    let io = blocks.as_mut_ptr().cast::<u8>();
-    // SAFETY: `io` is `size_of_val(blocks)` readable and writable bytes,
-    // which aws-lc allows to alias, and the caller vouches for `key`. The
-    // routine returns at once for fewer than 16 bytes.
-    unsafe {
-        asm_call!(unsafe extern "C" aes_hw_cbc_encrypt(
-            io,
-            io,
-            size_of_val(blocks),
-            key,
-            &mut ivec,
-            enc,
-        ))
-    }
-}
-
-```
--/
 
 opaque low.arm.aesv8_armx.AesHwKey.cbc_encrypt
   : low.arm.aesv8_armx.AesHwKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
@@ -392,8 +332,11 @@ opaque low.arm.ghashv8_armx.GhashTable.ghash
 opaque low.arm.vpaes_armv7.NeonKey.Insts.CoreCloneClone.clone
   : low.arm.vpaes_armv7.NeonKey → Result low.arm.vpaes_armv7.NeonKey
 
-opaque low.arm.vpaes_armv7.NeonKey.new
-  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.NeonKey
+opaque low.arm.vpaes_armv7.Schedule.vpaes
+  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
+
+opaque low.arm.vpaes_armv7.Schedule.to_bsaes
+  : low.arm.vpaes_armv7.Schedule → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
 
 opaque low.arm.vpaes_armv7.NeonKey.encrypt_block
   : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
@@ -406,15 +349,18 @@ opaque low.arm.vpaes_armv7.NeonKey.ctr32_vpaes
   : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Slice (Array Std.U8 16#usize))
 
-opaque low.arm.vpaes_armv7.NeonDecKey.new
-  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.NeonDecKey
+opaque low.arm.vpaes_armv7.Schedule.vpaes_dec
+  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
+
+opaque low.arm.vpaes_armv7.Schedule.to_bsaes_dec
+  : low.arm.vpaes_armv7.Schedule → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
 
 opaque low.arm.vpaes_armv7.NeonDecKey.decrypt_block
   : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
 
-opaque low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt
+opaque low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt_bsaes
   : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
+    Result (Array Std.U8 16#usize × Slice (Array Std.U8 16#usize))
 
 /-! The modes of the portable tier reached by the backend dispatch. -/
 

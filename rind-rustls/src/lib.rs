@@ -1,5 +1,5 @@
 //! <h1 align="center">rind-rustls</h1>
-//! <img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
+//! <img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 //!
 //! This crate provides an integration between [rustls](https://github.com/rustls/rustls) and [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
 //!
@@ -14,6 +14,7 @@
 //! Its API is rustls's `crypto::aws_lc_rs` provider's, item for item.
 
 #![no_std]
+#![cfg_attr(coverage_nightly, feature(coverage_attribute))]
 // Library code never panics by accident: what can fail returns an error, and
 // what cannot states why it holds. Tests may panic (clippy.toml).
 #![warn(

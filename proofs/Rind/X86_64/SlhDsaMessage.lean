@@ -14,6 +14,8 @@ open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
 namespace rind.x86_64.SlhDsaMessage
 
+open rind.x86_64.slhdsa
+
 open mid.slhdsa SlhDsaHash SlhDsaDigits
 
 /-! ## SHA-2 of parts -/

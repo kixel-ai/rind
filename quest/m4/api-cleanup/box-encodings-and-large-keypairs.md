@@ -18,11 +18,10 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ back `Pkcs8` and `Spki` with
 - In `rind/src/high/signature/any.rs`:
   - Box `Rsa` and `MlDsa*` variants in `rind::KeyPair` (`Rsa(Box<rsa::KeyPair>)`, `MlDsa*(Box<ml_dsa::KeyPair<...>>)`), keeping `Ecdsa*`, `Ed25519`, and `SlhDsa*` inline.
   - Add a `const` size assertion bounding `size_of::<rind::KeyPair>()` tightly to the inline `ecdsa::KeyPair` footprint (verified on 64-bit targets, e.g., `size_of::<rind::KeyPair>() <= size_of::<ecdsa::KeyPair>() + 32`).
-- Update callers matching on `rind::KeyPair` across the workspace (`rind-rustls`, `rind-rcgen`, `rind-jsonwebtoken`, `rind-dimpl`, `rind/tests/`, `fuzz`, `MIGRATING.md`).
+- Update callers matching on `rind::KeyPair` across the workspace (`rind-rustls`, `rind-rcgen`, `rind-jsonwebtoken`, `rind-dimpl`, `rind/tests/`, `fuzz`, `docs/migrating/guide.md`).
 - Update affected Lean proofs (`SignatureBuffer`, `MlDsaPkcs8`, `MlDsaSpki`, `RsaDispatch`, etc.) and verify with `admin/prove lean`, `admin/ctgrind`, `tests/zeroing.rs`, `tests/heap_scratch.rs`, and `just ci`.
-- Mark the PR as breaking (`feat!:`) per `STABILITY.md` because `rind::KeyPair`'s public variant field types change.
+- Mark the PR as breaking (`feat!:`) per `docs/stability.md` because `rind::KeyPair`'s public variant field types change.
 
 ## Required
 
-- [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - avoids churning removed adapters
 - [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal

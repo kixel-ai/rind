@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P384Keygen
 public import Rind.X86_64.P256Ecdsa
 public import Rind.P384Multiples
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
 
 /-!
@@ -561,9 +562,7 @@ theorem twin_loop_spec (_hr : Runs) (Q : nist.Point) (hQ : p384OnCurve Q)
             simp [this] at hpne
           have hdig := hp it1.iter.end.val hi
           rw [← hpd'] at hdig
-          have hA' : (if more = none then (16 : Int) else 32) = 16 ∨ (if more = none then (16 : Int) else 32) = 32 := by
-            split <;> simp
-          obtain ⟨hodd', hlt'⟩ := P256.i8_natAbs pd _ hA' hdig hpv
+          obtain ⟨hodd', hlt'⟩ := P256.i8_natAbs pd _ hdig hpv
           step as ⟨i1, hi1⟩
           step as ⟨i2, hi2⟩
           simp only [lift, bind_ok]
@@ -627,7 +626,7 @@ theorem twin_loop_spec (_hr : Runs) (Q : nist.Point) (hQ : p384OnCurve Q)
           simp [this] at hgne
         have hdig := hg it1.iter.end.val hi
         rw [← hgd'] at hdig
-        obtain ⟨hodd', hlt'⟩ := P256.i8_natAbs gd 16 (by simp) hdig hgv
+        obtain ⟨hodd', hlt'⟩ := P256.i8_natAbs gd 16 hdig hgv
         step as ⟨i1, hi1⟩
         step with lookup_spec gm i1 (by rw [hi1]; omega) (by rw [hi1]; simp at hlt'; omega) as ⟨tmp, htmp⟩
         have htab0 := hgm i1.val (by rw [hi1]; omega) (by rw [hi1]; simp at hlt'; omega)

@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.Funs
 public import Rind.Oprf
 public import Rind.Core
@@ -8,7 +9,7 @@ public import Rind.AesKw
 public import Rind.Iter
 import all Aeneas.Std.Core.Cmp -- Unfold PartialEq.ne.default in finalize_batch_spec and its helper.
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf
+open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf rind.x86_64.curves
 
 /-!
 # RFC 9497 over any group rind's OPRF runs
