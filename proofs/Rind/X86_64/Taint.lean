@@ -501,7 +501,7 @@ value from memory or a vector register is taken to differ. -/
 def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
   | .movImm64 d _, a => some (a.set d true)
   | .mov d src, a | .mov32 d src, a => if srcAddr a src then some (a.set d (srcVal a src)) else none
-  | .store m _, a | .store32 m _, a => if memPub a m then some a else none
+  | .store m _, a | .store32 m _, a | .store8 m _, a => if memPub a m then some a else none
   | .bswap _, a | .bswap32 _, a => some a
   | .alu op d src, a => aluStep op d src a
   | .alu32 op d src, a =>
@@ -771,6 +771,10 @@ theorem vg_sound {a' : Taint} {j : VG.X86_64.Instr} {g₁' g₂' : VG.X86_64.Sta
     simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
     simp only [VG.X86_64.exec] at h₁ h₂
     exact ⟨by simp only [VG.X86_64.addrs, hA.ea hm], hA.same (same_store64 h₁) (same_store64 h₂)⟩
+  case store8 m r =>
+    simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    simp only [VG.X86_64.exec] at h₁ h₂
+    exact ⟨by simp only [VG.X86_64.addrs, hA.ea hm], hA.same (same_store8 h₁) (same_store8 h₂)⟩
   case alu op d src =>
     simp only [vgStep] at h
     simp only [VG.X86_64.exec] at h₁ h₂
