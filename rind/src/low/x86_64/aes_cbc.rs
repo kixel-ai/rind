@@ -42,12 +42,12 @@ fn hw_encrypt(key: &HwKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     reason = "blocks is in memory, so its 16 * len bytes fit in usize"
 )]
 unsafe fn hw_encrypt_unchecked(key: &HwKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    let io = blocks.as_mut_ptr().cast::<u8>();
     // SAFETY: the routine permits exact aliasing, including zero blocks.
     // The key proves AES-NI and SSSE3. The updated IV is discarded.
     unsafe {
         asm_call!(unsafe extern "sysv64" aes_hw_cbc_encrypt(
-            blocks.as_mut_ptr().cast::<u8>(),
-            blocks.as_mut_ptr().cast::<u8>(),
+            io, io,
             16 * blocks.len(),
             key.as_aes_key(),
             &mut { *iv },
@@ -72,12 +72,12 @@ fn hw_decrypt(key: &HwDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     reason = "blocks is in memory, so its 16 * len bytes fit in usize"
 )]
 unsafe fn hw_decrypt_unchecked(key: &HwDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    let io = blocks.as_mut_ptr().cast::<u8>();
     // SAFETY: the routine permits exact aliasing, including zero blocks.
     // The key proves AES-NI and SSSE3. The updated IV is discarded.
     unsafe {
         asm_call!(unsafe extern "sysv64" aes_hw_cbc_encrypt(
-            blocks.as_mut_ptr().cast::<u8>(),
-            blocks.as_mut_ptr().cast::<u8>(),
+            io, io,
             16 * blocks.len(),
             key.as_aes_key(),
             &mut { *iv },

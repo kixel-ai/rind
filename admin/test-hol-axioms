@@ -654,12 +654,12 @@ CASES = [
         "which no argument binds",
     ),
     (
-        "round keys read past the schedule",
+        "a misplaced round count in the key schedule",
         change("x86_64", "AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT_WORDS", 240, 244),
         "is of words no array",
     ),
     (
-        "a prefix longer than the return array",
+        "a prefix length outside the approved vocabulary",
         change("x86_64", "MLDSA_REJ_UNIFORM_PREFIX", 256, 257),
         "not in",
     ),

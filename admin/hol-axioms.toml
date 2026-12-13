@@ -41,6 +41,8 @@
 # - `import`: the Lean module that defines the Lean, if not `Rind.Spec`.
 # - `packed`: the input digit width for a prefix computed from a byte
 #   buffer. `signed` distinguishes signed results from nonnegative ones.
+# - `bytes`: the exact size of a checked lookup table.
+# - `schedules`: each Rust schedule type and its Lean word and count projections.
 # - `static`: a checked static supplying the table instead of a parameter.
 # - `store`: the byte order of the words a vector store serializes.
 # - `why`: why the Lean means what the HOL Light means.

@@ -5035,12 +5035,7 @@ Beyond Lean's kernel:
   upstream proof file with `prove` admitting each goal prints the statement
   upstream proves. For rind's own proofs, the real proof run checks the
   printed statements. Both rely on the TOML vocabulary, the conjuncts
-  `DROPPED` lists, the Rust binding and the frame check. x86_64's also relies
-  on the hand translations in `admin/hol-axioms`' `aes`, `sha` and `sampler`
-  methods: `cbc_enc`, `cbc_dec`, `aes_hw_encrypt`, `aes_ctr32_block`,
-  `sha256_hash_blocks`, `sha256_shaext_finish_blocks`, `sha512_hash_blocks`
-  and the `REJ_SAMPLE` functions map to their Lean counterparts there, not in
-  the vocabulary.
+  `DROPPED` lists, the Rust binding and the frame check.
 - For the axioms in `Rind/Armv7/Generated/HolLight.lean`, the AArch32
   binding, `DROPPED` and frame rules and the vocabulary of
   `admin/hol-axioms-armv7`, over the statements `admin/prove hol-light armv7`

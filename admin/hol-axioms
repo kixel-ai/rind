@@ -39,8 +39,9 @@ vocabulary lacks, a binding form, or a frame the wrapper does not declare.
   `bignum_from_memory (p,val k)`, reads all of `p` under the hypothesis
   `p.val.length = q.val.length`, and a range `(p,c * val k)` lies inside `p`
   under `c * q.val.length ≤ p.val.length`, only when the block sits in a
-  checking wrapper's `unsafe fn <name>_unchecked`, whose wrapper asserts
-  those lengths, so a proof about the wrapper discharges them, or discharges them at the call site. On x86_64 a
+  checking wrapper's `unsafe fn <name>_unchecked` or the wrapper forwards
+  its arguments to a naked call. The proof discharges these hypotheses
+  at the wrapper's assertions or at its call site. On x86_64 a
   read of a whole slice at a length taken from another argument gives the
   exact hypothesis `p.val.length = <length>` instead of the bound. They come first
   among the axiom's hypotheses, each once, a `≤` that an equality implies
@@ -139,6 +140,9 @@ def load(path, name):
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
     return module
+
+
+prove_bytes = load(os.path.join(ROOT, "admin", "prove-bytes"), "prove_bytes")
 
 
 # --- Terms, as `admin/hol-axioms.ml` prints them.
@@ -722,10 +726,19 @@ class Wrapper:
             self.inputs[reg] = x.removesuffix(".cast::<u8>()")
 
     def call(self, body):
-        call = re.fullmatch(r'\s*unsafe\s*\{\s*asm_call!\(unsafe extern "sysv64" (\w+)\((.*?)\)\)\s*\}\s*;?\s*', body, re.S)
-        if not call or len(args := split_top(call[2])) > len(ARGUMENTS["x86_64"]):
+        call = prove_bytes.SYSV_CALL.fullmatch(body)
+        if not call or len(args := split_top(call["args"])) > len(ARGUMENTS["x86_64"]):
             raise Untranslatable(f"{self.path} is not one naked System V call")
-        return call[1], args
+        # Form an in-place raw pointer once. A second mutable slice borrow
+        # can invalidate the first pointer before assembly reads through it.
+        if alias := call["alias"]:
+            if alias in self.args or alias not in args:
+                raise Untranslatable(f"{self.path} needs a fresh pointer binding")
+            args = [call["pointer"] if x == alias else x for x in args]
+        borrows = re.findall(r"\b(\w+)\.as_mut_ptr\(\)", body)
+        if len(set(borrows)) != len(borrows):
+            raise Untranslatable(f"{self.path} reborrows a buffer for an in-place call")
+        return call["callee"], args
 
     def vector_stores(self, body):
         """Two adjacent 128-bit stores return the register bytes in address order."""
@@ -1314,6 +1327,8 @@ class Axiom:
             self.symbol = os.path.basename(file).removesuffix(".ml")
             if "table" in self.entry:
                 self.table = self.table_layout()
+                if len(self.entry["statics"]) != 1:
+                    self.fail("expected one inline table static")
                 static, = self.entry["statics"]
                 path = self.wrapper.path.rsplit("::", 1)[0] + "::" + static
                 if f"data x86_64 {self.table[0]}.bin {path}" not in open(catalog).read().splitlines():
@@ -1331,6 +1346,8 @@ class Axiom:
         return proof, insns
 
     def table_layout(self):
+        if not self.entry.get("table") or not self.entry.get("statics"):
+            self.fail("missing checked table or its statics")
         rust = open(self.wrapper.file).read()
         size, align = 0, None
         for static in self.entry["statics"]:
@@ -2831,27 +2848,7 @@ class Axiom:
                 self.arguments(a[0], env)
             elif (eq := app(c, "=", 2)) and (r := app(eq[0], "read", 2)) and r[1] == pre[1] and \
                     r[0][0] == "C" and self.wrapper.prepared:
-                reg, value = r[0][1], eq[1]
-                expr = self.wrapper.inputs.get(reg)
-                word = app(value, "word", 1)
-                if expr in self.wrapper.fields:
-                    kind, lean = self.wrapper.fields[expr]
-                    var = word[0] if word and kind == "nat" else value if kind == "word" else None
-                    if var not in vs or var in env["values"]:
-                        self.fail(f"invalid record field {expr}")
-                    env["values"][var] = lean
-                elif self.table and expr == self.entry["statics"][0] + ".0.as_ptr()" and word and word[0] in vs:
-                    if "table_arg" in env:
-                        self.fail("repeated table argument")
-                    env["table_arg"] = word[0]
-                elif word and expr and ".len()" in expr:
-                    self.count_argument(expr, word[0], env)
-                elif self.wrapper.prepared or expr == "0u64":
-                    self.prepared_argument(reg, value, env, vs)
-                elif value in vs and value not in env["args"] and isinstance(arg := self.wrapper.argument(reg), str):
-                    env["args"][value] = arg
-                else:
-                    self.fail(f"cannot bind {show(c)}")
+                self.prepared_argument(r[0][1], eq[1], env, vs)
             else:
                 rest.append(c)
         if "entry" not in env:
@@ -3851,7 +3848,6 @@ def generate(stmts, m=None):
     """Each generated file's path under `proofs/Rind/` and its text."""
     m = m or manifest()
     unchecked = load(os.path.join(ROOT, "admin", "apple-bytes"), "apple_bytes").UNCHECKED
-    prove_bytes = load(os.path.join(ROOT, "admin", "prove-bytes"), "prove_bytes")
     changed, base = changed_files()
     files = {}
     for arch, (lean_dir, _) in ARCH.items():

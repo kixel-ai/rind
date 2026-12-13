@@ -60,14 +60,14 @@ fn hw_ctr32(key: &HwKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
 }
 
 unsafe fn hw_ctr32_unchecked(key: &HwKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
+    let io = inout.as_mut_ptr().cast::<u8>();
     // SAFETY: `inout` is `inout.len()` readable and writable blocks, which
     // aws-lc allows to alias, and `key` an `AES_KEY`. Only a `HaveAesHardware`
     // token builds `key`, proving the AES-NI and SSE4.1 the routine uses. It
     // returns at once for zero blocks.
     unsafe {
         asm_call!(unsafe extern "sysv64" aes_hw_ctr32_encrypt_blocks(
-            inout.as_mut_ptr().cast::<u8>(),
-            inout.as_mut_ptr().cast::<u8>(),
+            io, io,
             inout.len(),
             key.as_aes_key(),
             ivec,

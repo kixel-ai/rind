@@ -194,15 +194,21 @@ def routines():
                         source, inline, wrapper = None, True, None
 
 
+SYSV_CALL = re.compile(
+    r'\s*(?:let (?P<alias>\w+) = (?P<pointer>\w+\.as_mut_ptr\(\)(?:\.cast::<u8>\(\))?);\s*)?'
+    r'unsafe\s*\{\s*asm_call!\(unsafe extern "sysv64" (?P<callee>\w+)\((?P<args>.*?)\)\)\s*\}\s*;?\s*', re.S)
+
+
 def naked_call(text, line, arch, module):
     """A single call to a catalogued naked routine, checked by hol-axioms."""
     body = text[text.index(line):].split("\n}", 1)[0]
     body = re.sub(r"//[^\n]*", "", body)
-    call = re.fullmatch(r'[^{}]*\{\s*unsafe\s*\{\s*asm_call!\(unsafe extern "sysv64" (\w+)\(.*\)\)\s*\}\s*;?\s*', body, re.S)
+    call = SYSV_CALL.fullmatch(body.partition("{")[2])
     if not call:
         return False
     catalog = Path(ROOT, "proofs/hol-light/objects.txt").read_text().splitlines()
-    return f"proof {arch} {call[1]}.o rind::low::{arch}::{module}::{call[1]}" in catalog
+    callee = call["callee"]
+    return f"proof {arch} {callee}.o rind::low::{arch}::{module}::{callee}" in catalog
 
 
 def checking(text, line):

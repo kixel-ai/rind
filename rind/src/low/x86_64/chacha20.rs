@@ -208,6 +208,7 @@ unsafe fn cipher_ssse3_4x(
     counter_nonce: &[u32; 4],
     buffer: &mut [u8],
 ) {
+    let io = buffer.as_mut_ptr();
     // SAFETY: `buffer` is `buffer.len()` readable and writable bytes, at least one as
     // the caller ensures, which the routine allows to alias exactly, and
     // `key` and `counter_nonce` are 8 and 4 words. The token proves the
@@ -218,7 +219,7 @@ unsafe fn cipher_ssse3_4x(
     // output, not the ones computed: the routine's fourth lane may wrap past
     // the last block, whose keystream nothing reads.
     unsafe {
-        asm_call!(unsafe extern "sysv64" chacha20_ctr32_ssse3_4x(buffer.as_mut_ptr(), buffer.as_mut_ptr(), buffer.len(), key, counter_nonce))
+        asm_call!(unsafe extern "sysv64" chacha20_ctr32_ssse3_4x(io, io, buffer.len(), key, counter_nonce))
     }
 }
 
