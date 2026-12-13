@@ -114,8 +114,9 @@ and, on Zen 5, pyca/verified-garbage's of its routines in
 the widths aws-lc's 4x and 8x routines do not take, and the generated
 axioms in `Rind.X86_64.Generated` from rind's Lean proofs of
 `bn_mul4x_mont` and `bn_mulx4x_mont` for the 4x products and of
-`bn_sqrx8x_mont` and `bn_sqr8x_mont` for the 8x squares, rind's HOL Light proofs
-of its constant-time compares in `Rind.X86_64.CtEqual` for HMAC's and PBKDF2's
+`bn_sqrx8x_mont` and `bn_sqr8x_mont` for the 8x squares, the generated contracts
+of the Lean comparison proofs in `Rind.X86_64.CompareAsm`, used by
+`Rind.X86_64.CtEqual` for HMAC's and PBKDF2's
 `verify`, AES-GCM's tag check, ChaCha20-Poly1305's one-pass tag check,
 RSASSA-PSS's hash compare, and key wrap's `unwrap` and
 `unwrap_padded` checks, and its HOL Light proofs of aws-lc's AES-NI routines
