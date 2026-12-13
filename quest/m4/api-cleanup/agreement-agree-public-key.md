@@ -18,7 +18,3 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ change `agreement::PrivateKe
 - Add unit tests verifying algorithm mismatch returns `Error::Unsupported`, compressed and hybrid NIST points agree cleanly through `PublicKey::new` -> `agree`, and `tests/zeroing.rs` + `admin/ctgrind` pass.
 - Update affected Lean agreement/HPKE proofs and verify with `admin/prove lean`, `admin/ctgrind`, and `just ci`.
 - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
-
-## Required
-
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal

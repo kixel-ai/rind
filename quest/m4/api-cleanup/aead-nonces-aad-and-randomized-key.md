@@ -35,7 +35,6 @@ Implementation steps:
 
 ## Required
 
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal
 - [Make hkdf::Salt::extract and Prk::expand infallible and remove Okm](/quest/m4/api-cleanup/hkdf-infallible-and-no-okm.md) - lands `hkdf::KeyType::Output` first so `RandomizedNonceKey` implements it once without a throwaway `From<Okm>`
 
 ## Related

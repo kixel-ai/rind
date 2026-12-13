@@ -56,10 +56,6 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
-[policy.rind-python]
-criteria = []
-dev-criteria = []
-
 [policy.rind-rcgen]
 audit-as-crates-io = false
 criteria = []
