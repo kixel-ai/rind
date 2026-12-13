@@ -2420,8 +2420,10 @@ class Axiom:
                         break
         else:
             return False
+        # Without a length premise the input stays universally quantified.
+        # A length guard in the conclusion cannot justify this binding.
         if not length or arg[1] != "u8":
-            self.fail("cannot establish packed input length")
+            return False
         env.setdefault("packing", set()).add(length)
         env.setdefault("digits", {})[xs] = (bits, name)
         return True
@@ -2896,7 +2898,7 @@ class Axiom:
         elif code:
             self.fail("the block's byte list is parameterized without a checked table relocation")
         self.distinct([env[k] for k in ("pc", "stackpointer", "returnaddress") if k in env] +
-                      [*env["args"], *env.get("tabulation", ())[1:], *env["counts"], *env["lengths"], *env["prefix_lengths"], *env["counts"], *env["tables"], *env["scalars"],
+                      [*env["args"], *env.get("tabulation", ())[1:], *env["counts"], *env["lengths"], *env["prefix_lengths"], *env["tables"], *env["scalars"],
                        *env.get("funs", {}), *(v for v in env["values"] if v not in env["scalars"])], "")
         return env, hyps
 
@@ -3232,7 +3234,7 @@ class Axiom:
                 env["scalars"].add(v)
                 env["values"][v] = "6"
                 continue
-            if self.arch == "x86_64" and (zx := app(v, "word_zx", 1)):
+            if zx := app(v, "word_zx", 1):
                 operand = self.wrapper.argument(reg)
                 if not isinstance(operand, tuple) or operand[0] != "word" or zx[0][0] != "V" or zx[0] in env["values"]:
                     self.fail(f"unsupported extension of {show(v)}")
