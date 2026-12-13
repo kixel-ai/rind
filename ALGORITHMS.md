@@ -171,7 +171,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ✓ + HACL* ✓ | verified-garbage ✓ + aws-lc ✓ + HACL* ✓ | aws-lc ✓ + HACL* ✓ | HACL* ✓ + Graviola, except the ESP32-S3, where rind's Poly1305 ✓ runs |
 | MD5 | rind ✓ |  |  |  |
-| SHA-1 | rind | aws-lc | aws-lc ✓ | rind |
+| SHA-1 | rind | aws-lc | aws-lc ✓ | rind ✓ |
 | SHA-256 | aws-lc ⚡ | aws-lc | aws-lc ✓ | aws-lc ✓, except ESP-IDF Xtensa, where rind's 16-round body ✓ runs from IRAM |
 | SHA-384, SHA-512, SHA-512/256 | verified-garbage ✓ | aws-lc ✓ | aws-lc ✓ | aws-lc ✓, except rind's rolled loop ✓ on 32-bit microcontrollers |
 | SHA3-256, SHA3-384, SHA3-512 | s2n-bignum ✓ + Graviola |  | OpenSSL ⚡ + Graviola | rind + Graviola |

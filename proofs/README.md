@@ -2527,7 +2527,7 @@ against FIPS 180-4 and RFC 2104 as `Rind/HashSpec.lean` transliterates them:
 
 Below rind's padding, these theorems take `Sha1Blocks` or `Sha256Blocks` as
 a hypothesis, in each target's own `Rind/<Arch>/ShaBlocks.lean`. No proof
-covers a SHA-1 block function rind runs outside armv7, or SHA-256's on x86_64 without the
+covers a SHA-1 block function rind runs on x86_64 or aarch64, or SHA-256's on x86_64 without the
 SHA extensions or AVX2, so there each states that every such routine computes
 FIPS 180-4's block function, x86_64's SHA extensions' routine for SHA-1's
 padded last blocks pads as FIPS 180-4 does, and that rind's checks pass.
@@ -4486,12 +4486,17 @@ portable backend's in their place:
   function the unrolled passes call with the working variables renamed, so
   one lemma covers every round, and `Window` says which pass's word each slot
   of the sixteen-word schedule window holds.
+- `Rind/Portable/Sha1Compress.lean`: SHA-1's block function,
+  `low::generic::sha1`, computes FIPS 180-4's compression of each whole block
+  in turn, through `Rind/HolSha1.lean`'s round-by-round fold. Each round is a
+  function the four twenty-round loops call five times an iteration with the
+  working variables renamed, and `Window` says which schedule word each slot
+  of the sixteen-word window holds.
 - `Rind/Portable/Sha512Entry.lean`: `RunsSha512`, which assumes only the
   entry checks, as no dispatch picks a routine, and states SHA-512's block
   function's theorem in the form the SHA-512 proof takes it.
 - `Rind/Portable/ShaBlocks.lean`: `Sha256Blocks` and `Sha1Blocks`, the entry
-  checks, and for SHA-1 the contract of its block function,
-  `low::generic::sha1`, which no proof covers here.
+  checks alone.
 - `Rind/Portable/Compare.lean` and `Rind/Portable/CtEqual.lean`: the
   constant-time compares behind ML-KEM implicit rejection, `hmac::verify`,
   and `pbkdf2::Secret::verify`,
@@ -4539,9 +4544,7 @@ operations and the code they share with other targets.
   fiat-crypto's 64-bit field and scalar arithmetic;
 - RSA: [signing](/quest/m1/rsa-sign.md), over the products
   verification's proof runs on here, and
-  [verification on 32-bit limbs](/quest/m3/verified/rsa-portable-limb32.md);
-- SHA-1: `low::generic::sha1`, the block function `Sha1Blocks` stands for
-  here, in [SHA-1's quest](/quest/m3/verified/sha1.md).
+  [verification on 32-bit limbs](/quest/m3/verified/rsa-portable-limb32.md).
 
 [The re-audit](/quest/m2/verified/re-audit.md) plans whatever still lacks a
 proof after those.
