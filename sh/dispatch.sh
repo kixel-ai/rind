@@ -117,16 +117,16 @@ module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\
 module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' tools='cargo git python3 tar' check
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|import-(hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
+module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|import-(hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
     tools='python3 git flock' check fix
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
 module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' tools='python3' check
-module audit '^(AUDIT\.md$|admin/(audit|import-[a-z-]+|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
+module audit '^(docs/audit/overview\.md$|admin/(audit|import-[a-z-]+|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
-module compat '^(COMPATIBILITY\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
-module bench '^(BENCHMARKS\.md$|README\.md$|benchmarks/|admin/(bench-report|apple-bytes(-test)?$)|quest/|flake\.nix$)' \
+module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
+module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|admin/(bench-report|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
     tools='python3' check
 module quest '^(quest/|flake\.lock$)' tools='quest' check
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
@@ -375,11 +375,10 @@ step() {
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             clippy_wrapper
-            # admin/test-scope.toml's [adapters] and [modules] against the
-            # crates depending on rind, which a crate edit can outdate and
-            # `just check` leans on to skip adapters. No diff, so it checks the
-            # map alone.
-            run python3 admin/test-scope adapters /dev/null ''
+            # admin/test-scope.toml's [modules] against rind's root, and
+            # sh/select.sh's selections against the families derived for each
+            # crate depending on rind, which a crate edit can change.
+            run python3 admin/test-scope selections
             # A unit test admin/test-scope.toml names may have been renamed by
             # an edit that selects no `scope` task. Listed with the run's
             # package and target arguments, so the two share a build.
@@ -426,7 +425,7 @@ step() {
                 # script needs libclang: on Linux only the ctgrind shell has
                 # it, whose minimal toolchain has no clippy; macOS has Xcode's.
                 if [[ $(uname -s) == Linux ]]; then
-                    RUSTC_WORKSPACE_WRAPPER='' run nix develop .#ctgrind --command cargo check -p rind --features __ctgrind --lib --locked
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind --features __ctgrind --lib --locked
                 else
                     run cargo clippy -p rind --features __ctgrind --lib --locked --profile test-fast -- --deny warnings
                 fi
@@ -492,19 +491,19 @@ step() {
             while read -r name version; do
                 [[ -z "$name" ]] || args+=(--exclude "$name")
             done <<<"$own"
-            run nix develop .#msrv --command cargo check "${args[@]}" --locked
+            run sh/subshell.sh msrv -- cargo check "${args[@]}" --locked
             # One check per declared version. cargo keys its outputs by rustc
             # version, so these share target/ with the check above without
             # rebuilding each other's.
             mapfile -t versions < <(awk 'NF == 2 && $2 != "-" { print $2 }' <<<"$own" | sort -u)
             for version in "${versions[@]}"; do
                 mapfile -t args < <(awk -v version="$version" '$2 == version { print "-p"; print $1 }' <<<"$own")
-                run nix develop ".#msrv-${version//./_}" --command cargo check "${args[@]}" --locked
+                run sh/subshell.sh "msrv-${version//./_}" -- cargo check "${args[@]}" --locked
             done
             # rind and rind-rustls on each other backend. i686 has only the
             # portable one.
             for target in aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf i686-unknown-linux-gnu; do
-                run nix develop .#msrv --command cargo check -p rind -p rind-rustls --lib --locked --target "$target"
+                run sh/subshell.sh msrv -- cargo check -p rind -p rind-rustls --lib --locked --target "$target"
             done
             ;;
         check:cross)
@@ -514,9 +513,9 @@ step() {
             # sh/qemu.sh explains: nixpkgs' cross gcc fails aws-lc's -O0 probes.
             # Those shells are Linux-only, so elsewhere the library alone.
             if [[ $(uname -s) == Linux ]]; then
-                run nix develop .#aarch64 --command cargo clippy -p rind --all-targets --locked --release \
+                run sh/subshell.sh aarch64 -- cargo clippy -p rind --all-targets --locked --release \
                     --target aarch64-unknown-linux-gnu -- --deny warnings
-                run nix develop .#armv7 --command cargo clippy -p rind --all-targets --locked \
+                run sh/subshell.sh armv7 -- cargo clippy -p rind --all-targets --locked \
                     --target armv7-unknown-linux-gnueabihf -- --deny warnings
             else
                 run cargo clippy -p rind --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
@@ -604,12 +603,25 @@ step() {
                 -p rind-signature --no-default-features --features=ed25519,p256,p384,p521,ml-dsa
             ;;
         check:vartime)
-            run nix develop .#ct-vartime --command admin/ct-vartime-test
-            # The ESP32-S3's scan needs the esp toolchain, which its weekly
-            # workflow installs; its branch proof needs only Python.
-            run nix develop .#ct-vartime --command admin/esp32s3-poly1305 --self-test
+            run sh/subshell.sh ct-vartime -- admin/ct-vartime-test
+            # The ESP32-S3's scan needs the esp toolchain, which the
+            # esp32s3-poly1305 task's shell holds; its proofs of the scan's
+            # own logic need only Python.
+            run sh/subshell.sh ct-vartime -- admin/esp32s3-poly1305 --self-test
             # No target scans every one.
-            run nix develop .#ct-vartime --command admin/ct-vartime
+            run sh/subshell.sh ct-vartime -- admin/ct-vartime
+            ;;
+        check:esp32s3-poly1305)
+            # The scan of both ESP32-S3 targets at opt-level 3, s, and z, with
+            # the esp toolchain flake.nix pins. Skipped in check.yml's nightly
+            # `just ci --all`, a nightly run with no base: the weekly
+            # esp32s3-sha256-layout workflow scans main in the same shell, so
+            # the nightly would only repeat it, from a cold Nix store.
+            if [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
+                echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-sha256-layout workflow scans main" >&2
+            else
+                run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
+            fi
             ;;
         check:structure) run admin/structure ;;
         check:prebuilt)
@@ -680,9 +692,9 @@ step() {
         fix:ledger) run python3 admin/ledger fix ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
-            run diff -u COMPATIBILITY.md "$logs/compat.md"
+            run diff -u docs/compatibility.md "$logs/compat.md"
             ;;
-        fix:compat) run python3 admin/x86-cpu markdown-table >COMPATIBILITY.md ;;
+        fix:compat) run python3 admin/x86-cpu markdown-table >docs/compatibility.md ;;
         check:bench)
             run python3 admin/bench-report-test
             run python3 admin/apple-bytes-test
@@ -697,7 +709,7 @@ step() {
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
         check:py) run sh/python.sh test ;;
-        check:site) run nix develop .#site --command sh/site.sh ;;
+        check:site) run sh/subshell.sh site -- sh/site.sh ;;
         check:gh)
             run actionlint
             # See queue-build.yml: main's copy runs against every group's tree.
@@ -714,6 +726,7 @@ step() {
             files 'sh/*.sh'
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
+            run bash sh/test-subshell.sh
             ;;
         check:nix)
             files '*.nix'

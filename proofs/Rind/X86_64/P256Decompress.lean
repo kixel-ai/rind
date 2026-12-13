@@ -5,7 +5,7 @@ public import Rind.X86_64.P256Agree
 public import Rind.X86_64.P256Base
 public import Mathlib.Tactic.NormNum.LegendreSymbol
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # P-256 point decompression

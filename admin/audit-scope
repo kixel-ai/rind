@@ -2,12 +2,12 @@
 
 # Usage: admin/audit-scope table | files [PHASE]
 #
-# `table` prints the file and line inventory AUDIT-SCOPE.md quotes, at the
+# `table` prints the file and line inventory docs/audit/scope.md quotes, at the
 # commit it names, and `files` prints every file in scope, one per line with
 # its phase, area, lines, and whether it is generated, tab-separated, for an
 # auditor's own spreadsheet. PHASE is `1` or `2`.
 #
-# The page's table is a dated snapshot, as AUDIT.md's `unsafe` count is, not a
+# The page's table is a dated snapshot, as docs/audit/overview.md's `unsafe` count is, not a
 # checked one: lines move with every change to the code, and a gate on them
 # would fail each pull request that touches it.
 #
@@ -17,7 +17,7 @@
 # `admin/regenerate` fails if it differs from what the importer writes. The
 # `.s` files under `HAND_ASM` are rind's own, so an auditor reads them.
 
-import pathlib, re, subprocess, sys
+import importlib.machinery, importlib.util, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -62,7 +62,7 @@ LEAN_MODEL = re.compile(
     r"|^proofs/Rind/ReuseCache\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"
     # The specs `proofs/Rind` states its theorems against, at its top level.
-    r"|^proofs/Rind/(Core|Spec|Bytes|HashSpec|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Keccak|Sha2|AesInverse|Aes|AesModes"
+    r"|^proofs/Rind/(Core|Spec|Bytes|HashSpec|HpkeSpec|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Keccak|Sha2|AesInverse|Aes|AesModes"
     r"|AesModesBytes|AesKw|Rsa|Ed25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|S2nMlKem|S2nSha256|S2nSha512"
     r"|HolSha1)\.lean$"
     r"|/(SignatureBuffer|GcmKey|HkdfExpand|AesGcmModel)\.lean$"
@@ -211,15 +211,21 @@ def scan():
 
 
 def lean_trust():
-    """The Lean `axiom` and `sorry` counts, which the ledger in proofs/README.md must list."""
+    """The Lean `axiom` and `sorry` counts, which the ledger in proofs/README.md must list.
+
+    Both scan the text with comments and strings masked, as `admin/ledger` does,
+    so a doc comment that names `sorry` counts as none."""
+    loader = importlib.machinery.SourceFileLoader("ledger", str(ROOT / "admin" / "ledger"))
+    ledger = importlib.util.module_from_spec(importlib.util.spec_from_loader("ledger", loader))
+    loader.exec_module(ledger)
     axioms = files_with = sorries = 0
     for f in tracked():
         if f.startswith("proofs/") and f.endswith(".lean"):
-            text = (ROOT / f).read_text()
+            text = ledger.strip((ROOT / f).read_text())
             n = len(AXIOM.findall(text))
             axioms += n
             files_with += bool(n)
-            sorries += len(re.findall(r"^[^-\n]*\bsorry\b", text, re.M))
+            sorries += len(re.findall(r"\bsorry\b", text))
     return f"Lean `axiom` declarations: {axioms} in {files_with} files. `sorry`: {sorries}."
 
 

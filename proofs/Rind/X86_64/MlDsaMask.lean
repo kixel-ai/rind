@@ -15,9 +15,11 @@ open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaMask
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaExpandS
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaExpandS
 
 /-- `IntegerToBytes(x, 2)` of a `u16`, as `to_le_bytes` writes it. -/
 theorem le16_u16 (x : U16) :

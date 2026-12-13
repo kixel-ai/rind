@@ -126,7 +126,6 @@ impl<H: Hash> State<H> {
     #[cfg(test)]
     #[expect(
         clippy::arithmetic_side_effects,
-        clippy::indexing_slicing,
         reason = "filled < out.len(), and each block takes at most hashlen = v.len() bytes of out"
     )]
     pub(crate) fn generate(&mut self, out: &mut [u8], additional_input: &[u8]) {

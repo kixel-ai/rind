@@ -509,3 +509,42 @@ impl Edwards {
         Some((x, y))
     }
 }
+
+/// RFC 7748 X448 over integers, branching on each scalar bit. Use the
+/// expanded Montgomery doubling formula and differential addition with
+/// known difference u, independent of the production ladder's a24.
+pub(crate) fn x448(scalar: &[u8; 56], peer: &[u8; 56]) -> [u8; 56] {
+    let one = BigUint::from(1u32);
+    let f = Field {
+        p: (&one << 448) - (&one << 224) - &one,
+    };
+    let u = f.reduce(&BigUint::from_bytes_le(peer));
+    let mut k = BigUint::from_bytes_le(scalar);
+    k.set_bit(447, true);
+    k.set_bit(1, false);
+    k.set_bit(0, false);
+    let square = |x: BigUint| f.mul(&x, &x);
+    let mut p = (one.clone(), BigUint::ZERO);
+    let mut q = (u.clone(), one);
+    for i in (0..448).rev() {
+        let ((x, z), (y, w)) = (&p, &q);
+        let sum = (
+            square(f.sub(&(x * y), &(z * w))),
+            f.mul(&u, &square(f.sub(&(x * w), &(y * z)))),
+        );
+        let (x, z) = if k.bit(i) { &q } else { &p };
+        let double = (
+            square(f.sub(&(x * x), &(z * z))),
+            f.mul(&(4u32 * x * z), &(x * x + 156326u32 * x * z + z * z)),
+        );
+        (p, q) = if k.bit(i) {
+            (sum, double)
+        } else {
+            (double, sum)
+        };
+    }
+    let bytes = f.div(&p.0, &p.1).to_bytes_le();
+    let mut out = [0; 56];
+    out[..bytes.len()].copy_from_slice(&bytes);
+    out
+}

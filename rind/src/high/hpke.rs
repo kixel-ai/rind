@@ -39,12 +39,12 @@ enum KemKind {
 struct DhKem {
     agreement: &'static agreement::Algorithm,
     kdf: &'static hkdf::Algorithm,
-    /// Npk and Nenc: an uncompressed point, or X25519's 32 bytes.
+    /// Npk and Nenc: an uncompressed point, or X25519's 32 bytes or X448's 56.
     public_len: usize,
     /// Nsk: a serialized private key.
     scalar_len: usize,
     /// How `DeriveKeyPair` makes a key from its pseudorandom key: X25519
-    /// takes any bytes, and a NIST curve rejection-samples candidates with
+    /// and X448 take any bytes, and a NIST curve rejection-samples candidates with
     /// their first byte masked by this.
     candidate_mask: Option<u8>,
 }
@@ -75,6 +75,19 @@ pub static DHKEM_X25519_HKDF_SHA256: Kem = Kem {
         kdf: &hkdf::HKDF_SHA256,
         public_len: 32,
         scalar_len: 32,
+        candidate_mask: None,
+    }),
+};
+
+/// DHKEM(X448, HKDF-SHA512).
+pub static DHKEM_X448_HKDF_SHA512: Kem = Kem {
+    id: 0x0021,
+    name: "DHKEM(X448, HKDF-SHA512)",
+    kind: KemKind::Dh(DhKem {
+        agreement: &agreement::X448,
+        kdf: &hkdf::HKDF_SHA512,
+        public_len: 56,
+        scalar_len: 56,
         candidate_mask: None,
     }),
 };
@@ -308,7 +321,7 @@ impl PrivateKey {
         let labels = Labels::kem(kem, dh.kdf);
         let dkp_prk = labels.extract_prk(b"", b"dkp_prk", ikm);
         let Some(mask) = dh.candidate_mask else {
-            labels.expand(&dkp_prk, b"sk", &[], bytes)?;
+            labels.expand(&dkp_prk, b"sk", b"", b"", bytes)?;
             return Self::from_bytes(kem, bytes);
         };
 
@@ -316,7 +329,7 @@ impl PrivateKey {
         // ECDSA nonce: a rejected one says nothing of the one kept.
         let mut result: Result<Self, Error> = Err(KeyFormatError::ScalarOutOfRange.into());
         for counter in 0..=255u8 {
-            labels.expand(&dkp_prk, b"candidate", &[&[counter]], bytes)?;
+            labels.expand(&dkp_prk, b"candidate", &[counter], b"", bytes)?;
             if let Some(first) = bytes.first_mut() {
                 *first &= mask;
             }
@@ -329,7 +342,7 @@ impl PrivateKey {
     }
 
     /// Loads a key for `kem` from its serialization (RFC 9180 section
-    /// 7.1.2, and draft-ietf-hpke-pq's): X25519's 32 bytes, any value; a
+    /// 7.1.2, and draft-ietf-hpke-pq's): X25519's 32 bytes or X448's 56, any value; a
     /// NIST curve's big-endian scalar, exactly the curve's length and refused
     /// unless it is from 1 to n - 1; ML-KEM's 64-byte seed, `d || z`; or
     /// MLKEM768-X25519's 32-byte seed.
@@ -358,7 +371,7 @@ impl PrivateKey {
 
     /// Serializes the key as [`Self::from_bytes`] loads it.
     ///
-    /// An X25519 key's bytes are those it was loaded or derived from,
+    /// An X25519 or X448 key's bytes are those it was loaded or derived from,
     /// unclamped, as RFC 9180's test vectors, its erratum 7121, and its
     /// revision serialize them.
     pub fn to_bytes(&self) -> PrivateKeyBytes {
@@ -542,7 +555,7 @@ impl Encap {
 
 impl PublicKey {
     /// Parses a public key for `kem` from its serialization (RFC 9180
-    /// section 7.1.1, and draft-ietf-hpke-pq's): X25519's 32 bytes, any
+    /// section 7.1.1, and draft-ietf-hpke-pq's): X25519's 32 bytes or X448's 56, any
     /// value; a NIST curve's uncompressed point, refused off the curve; or a
     /// post-quantum encapsulation key, refused unless its ML-KEM key passes
     /// FIPS 203's modulus check.
@@ -701,7 +714,7 @@ impl Sender {
     /// from it for `suite` and `info`, as RFC 9180's `SetupBaseS` does.
     ///
     /// Returns the encapsulated key the recipient needs. Fails with
-    /// [`Error::KeyRejected`] when X25519 agreement with `public_key` gives
+    /// [`Error::KeyRejected`] when X25519 or X448 agreement with `public_key` gives
     /// all zeroes, as it does for a small-order point.
     pub fn new(
         suite: Suite,
@@ -783,7 +796,7 @@ impl Recipient {
     /// from it for `suite` and `info`, as RFC 9180's `SetupBaseR` does.
     ///
     /// For a DHKEM, fails with [`Error::KeyRejected`] when `enc` is not a
-    /// public key of the key's KEM, or X25519 agreement with it gives all
+    /// public key of the key's KEM, or X25519 or X448 agreement with it gives all
     /// zeroes. Beside what [`PublicKey::new`] parses, `enc` may be a
     /// compressed or hybrid NIST point, as aws-lc-rs takes one, which the key
     /// schedule hashes as sent. For a post-quantum KEM, `enc` is a ciphertext,
@@ -899,7 +912,8 @@ impl Exporter {
             &self.suite_id,
             &self.secret,
             b"sec",
-            &[exporter_context],
+            exporter_context,
+            b"",
             out,
         )
     }
@@ -979,7 +993,7 @@ impl SharedSecret {
         )]
         let secret = &mut bytes[..len];
         labels
-            .expand(&eae_prk, b"shared_secret", &[enc, pk_rm], secret)
+            .expand(&eae_prk, b"shared_secret", enc, pk_rm, secret)
             .expect("Nsecret is one hash output");
         Self { kem, bytes, len }
     }
@@ -1026,13 +1040,15 @@ impl KeySchedule {
     fn new(labels: &Labels, shared_secret: &SharedSecret, info: &[u8]) -> Self {
         const MODE_BASE: u8 = 0x00;
         let psk_id_hash = labels.extract(b"", b"psk_id_hash", b"");
+        let psk_id_hash = psk_id_hash.as_ref();
         let info_hash = labels.extract(b"", b"info_hash", info);
+        let info_hash = info_hash.as_ref();
         let mut context = [0u8; 1 + 2 * MAX_HASH_LEN];
-        let mut context_len = 0;
-        for part in [&[MODE_BASE][..], psk_id_hash.as_ref(), info_hash.as_ref()] {
-            context[context_len..context_len + part.len()].copy_from_slice(part);
-            context_len += part.len();
-        }
+        context[0] = MODE_BASE;
+        let info_start = 1 + psk_id_hash.len();
+        let context_len = info_start + info_hash.len();
+        context[1..info_start].copy_from_slice(psk_id_hash);
+        context[info_start..context_len].copy_from_slice(info_hash);
         Self {
             secret: labels.extract_prk(shared_secret.as_ref(), b"secret", b""),
             context,
@@ -1056,7 +1072,7 @@ impl KeySchedule {
         )]
         let secret = &mut secret[..labels.kdf.hash_len()];
         labels
-            .expand(&self.secret, b"exp", &[self.context()], secret)
+            .expand(&self.secret, b"exp", self.context(), b"", secret)
             .expect("Nh is one hash output");
         Exporter {
             secret: Prk::new(labels.kdf, secret),
@@ -1078,16 +1094,17 @@ fn schedule(suite: Suite, secret: &SharedSecret, info: &[u8]) -> (Sealing, Expor
     let key = &mut key[..algorithm.key_len()];
     let mut base_nonce = [0u8; NONCE_LEN];
     labels
-        .expand(&schedule.secret, b"key", &[schedule.context()], key)
-        .and_then(|()| {
-            labels.expand(
-                &schedule.secret,
-                b"base_nonce",
-                &[schedule.context()],
-                &mut base_nonce,
-            )
-        })
-        .expect("a key and nonce are shorter than one hash output");
+        .expand(&schedule.secret, b"key", schedule.context(), b"", key)
+        .expect("an AEAD key fits in one hash output");
+    labels
+        .expand(
+            &schedule.secret,
+            b"base_nonce",
+            schedule.context(),
+            b"",
+            &mut base_nonce,
+        )
+        .expect("a nonce is shorter than one hash output");
     let sealing = Sealing {
         key: aead::Key::new(algorithm, key).expect("the AEAD's key length"),
         base_nonce,
@@ -1145,9 +1162,10 @@ impl Labels {
     fn extract(&self, salt: &[u8], label: &[u8], ikm: &[u8]) -> Digest {
         let key = hmac::Key::new(self.kdf.hmac(), salt);
         let mut ctx = key.start();
-        for part in [VERSION, self.suite_id(), label, ikm] {
-            ctx.update(part);
-        }
+        ctx.update(VERSION);
+        ctx.update(self.suite_id());
+        ctx.update(label);
+        ctx.update(ikm);
         ctx.finish()
     }
 
@@ -1156,40 +1174,39 @@ impl Labels {
         Prk::new(self.kdf, self.extract(salt, label, ikm).as_ref())
     }
 
-    /// `LabeledExpand(prk, label, info, len(out))`, as [`labeled_expand`].
-    fn expand<const I: usize>(
+    /// `LabeledExpand(prk, label, info || info_tail, len(out))`, as
+    /// [`labeled_expand`].
+    fn expand(
         &self,
         prk: &Prk,
         label: &[u8],
-        info: &[&[u8]; I],
+        info: &[u8],
+        info_tail: &[u8],
         out: &mut [u8],
     ) -> Result<(), Error> {
-        labeled_expand(self.suite_id(), prk, label, info, out)
+        labeled_expand(self.suite_id(), prk, label, info, info_tail, out)
     }
 }
 
-/// `LabeledExpand(prk, label, info, len(out))` into `out`, `info` given as
-/// the parts it concatenates, at most two.
+/// `LabeledExpand(prk, label, info || info_tail, len(out))` into `out`: the
+/// info is given in two parts, as a DHKEM's `kem_context` is `enc || pk_rm`,
+/// and a caller with one passes an empty tail, which adds nothing.
 ///
 /// Fails with [`Error::WrongLength`], leaving `out` unchanged, past 255 hash
 /// outputs.
-fn labeled_expand<const I: usize>(
+fn labeled_expand(
     suite_id: &[u8],
     prk: &Prk,
     label: &[u8],
-    info: &[&[u8]; I],
+    info: &[u8],
+    info_tail: &[u8],
     out: &mut [u8],
 ) -> Result<(), Error> {
-    let len = u16::try_from(out.len())
-        .map_err(|_| Error::WrongLength)?
-        .to_be_bytes();
-    // An unused part is empty, which adds nothing to the concatenation.
-    const { assert!(I <= 2) };
-    let mut parts: [&[u8]; 6] = [&len, VERSION, suite_id, label, &[], &[]];
-    for (slot, part) in parts.iter_mut().skip(4).zip(info) {
-        *slot = part;
-    }
-    prk.fill(&parts, out)
+    let len = match u16::try_from(out.len()) {
+        Ok(len) => len.to_be_bytes(),
+        Err(_) => return Err(Error::WrongLength),
+    };
+    prk.fill(&[&len, VERSION, suite_id, label, info, info_tail], out)
 }
 
 /// draft-ietf-hpke-pq's `DeriveKeyPair` seed: `SHAKE256.LabeledDerive(ikm,
@@ -1229,8 +1246,9 @@ mod tests {
     use super::*;
     use crate::test::Expected;
 
-    const KEMS: [&Kem; 8] = [
+    const KEMS: [&Kem; 9] = [
         &DHKEM_X25519_HKDF_SHA256,
+        &DHKEM_X448_HKDF_SHA512,
         &DHKEM_P256_HKDF_SHA256,
         &DHKEM_P384_HKDF_SHA384,
         &DHKEM_P521_HKDF_SHA512,
@@ -1469,9 +1487,9 @@ mod tests {
             exports(&|c, out| sender.export(c, out));
             exports(&|c, out| recipient.export(c, out));
         }
-        // X25519, P-256, and P-521, each with SHA-256 and SHA-512 and four
+        // X25519, X448, P-256, and P-521, each with SHA-256 and SHA-512 and four
         // AEADs.
-        assert_eq!(count, 24);
+        assert_eq!(count, 4 * 2 * 4);
     }
 
     #[derive(Deserialize)]
@@ -1851,7 +1869,7 @@ mod tests {
             ),
         ] {
             labels
-                .expand(&dkp_prk, b"candidate", &[&[counter]], &mut candidate)
+                .expand(&dkp_prk, b"candidate", &[counter], b"", &mut candidate)
                 .unwrap();
             candidate[0] &= dh.candidate_mask.unwrap();
             assert_eq!(public(&candidate), hex::decode(wanted).unwrap());
@@ -2232,7 +2250,7 @@ mod tests {
                 rejected(PrivateKey::from_bytes(kem, &vec![0xff; kem.private_len()]).map(|_| ()));
             } else if candidate_mask.is_some() {
                 // A small-order point gives an all-zero shared secret.
-                let small_order = [0u8; 32];
+                let small_order = vec![0; public_len(kem)];
                 let public_key = PublicKey::new(kem, &small_order).unwrap();
                 rejected(Sender::new(suite, &public_key, b"").map(|_| ()));
                 rejected(Exporter::sender(&HKDF_SHA256, &public_key, b"").map(|_| ()));
@@ -2423,6 +2441,7 @@ mod tests {
             format!("{key:?}"),
             "PrivateKey { kem: DHKEM(P-384, HKDF-SHA384), .. }"
         );
+        assert_eq!(format!("{:?}", key.to_bytes()), "PrivateKeyBytes(..)");
         let suite = Suite {
             kdf: &HKDF_SHA384,
             aead: &AES_256_GCM,

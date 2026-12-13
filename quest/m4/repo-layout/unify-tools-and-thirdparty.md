@@ -27,6 +27,7 @@ Implementation guidance:
    - Move `benchmarks/verified.toml` → `proofs/verified.toml`, updating `tools/prove/apple-bytes`, `tools/bench/bench-report`, `.github/workflows/prove.yml`, and `quest.toml` / `tools/ci/dispatch.sh`. Exclude `proofs/verified.toml` from `tools/prove/prove`'s Lean `rooted_hash` so status-only edits do not re-trigger Lean builds while retaining workflow triggers and Apple byte checks.
 3. **Move the 3 proof-coupled root docs and update all `proofs/` + `prove.yml` references together:**
    - Move `ALGORITHMS.md` → `docs/algorithms.md`, `TESTING.md` → `docs/testing.md`, and `UPSTREAM.md` → `docs/upstream.md`.
+   - Rebase their own relative links for `docs/`, including the ones still naming the root paths that [kixel-ai/rind#1902](https://github.com/kixel-ai/rind/pull/1902) moved (`ALGORITHMS.md`'s `PLATFORMS.md` and `BENCHMARKS.md#cpu-tiers`, `UPSTREAM.md`'s `PLATFORMS.md`, now `docs/platforms.md` and `docs/benchmarks.md`), which that PR left broken so it touched no proof-keyed file.
    - Update every reference in `proofs/` (`proofs/README.md:11` `../TESTING.md` → `../docs/testing.md`, `proofs/Rind/**/*.lean` and `proofs/hol-light/**/*.ml` `UPSTREAM.md` notes, `proofs/verified-garbage/RindIsa/**/*.lean` `ALGORITHMS.md` notes), `tools/prove/prove-bytes`, `tools/ci/testing`, `tools/prove/prove`, `.github/workflows/prove.yml` (`docs/algorithms.md`, `docs/upstream.md`, `tools/crates/spec-tests/`, `tools/prove/`, `thirdparty/forks/s2n-bignum/`, `proofs/verified.toml`), `site/`, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/`, and `quest/`.
 4. **Standardize tests & `shellcheck`:**
    - Make standalone Python tool tests `pytest`-collectable (`test_*.py`) while keeping dispatch path-scoped and shell-specific (e.g., `ct-vartime` tests stay in `nix develop .#ct-vartime`, and **`test-hol-axioms` stays invoked by `tools/prove/prove bytes`** where `<statements.json>` is generated — never run inside plain `just check`).
@@ -40,4 +41,3 @@ Implementation guidance:
 ## Required
 
 - [Group workspace crates into adapters/, bindings/, and tools/crates/](/quest/m4/repo-layout/group-workspace-crates.md) - removes non-proof workspace crates and fixtures from `admin/` and finishes `m0/dev-speed` (`rind-tests`/`rind-oracles`) first
-- [Consolidate non-proof documentation into docs/ and preserve published brand and prompt URLs](/quest/m4/repo-layout/docs-and-brand.md) - establishes `docs/` before moving the 3 proof-coupled docs alongside the proof-key updates

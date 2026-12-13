@@ -416,11 +416,11 @@ jobs:
           fi
           filter="(^|/)($libs)(/|\$)"
           # RustCrypto, where aws-lc-rs and ring offer nothing to time rind
-          # against: Argon2id, SLH-DSA, and X-Wing. All but X-Wing, whose bench
-          # target also times rind, are the operations of the bench targets in
-          # RUSTCRYPTO_ONLY: change both.
+          # against: Argon2id, SLH-DSA, X448 and X-Wing. All but X448 and X-Wing,
+          # whose bench targets also time rind, are the operations of the bench
+          # targets in RUSTCRYPTO_ONLY: change both.
           if [ "${{ matrix.portable }}" != true ]; then
-            filter+='|^(argon2id|slhdsa|xwing)-[^/]+/rustcrypto$'
+            filter+='|^(argon2id|slhdsa|x448|xwing)-[^/]+/rustcrypto$'
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})
@@ -434,7 +434,7 @@ jobs:
           ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_LIB_DIR: /usr/lib/arm-linux-gnueabihf
 
       # Every benchmark's time by ID, which the gate job checks and
-      # `admin/bench-report weekly` saves for BENCHMARKS.md's CPU-tier table.
+      # `admin/bench-report weekly` saves for docs/benchmarks.md's CPU-tier table.
       - name: Save results
         if: steps.select.outputs.skip != 'true'
         shell: bash

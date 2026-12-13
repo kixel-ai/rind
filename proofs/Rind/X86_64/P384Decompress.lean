@@ -4,7 +4,7 @@ public import Rind.X86_64.P384Ecdsa
 public import Rind.X86_64.P384Keygen
 public import Mathlib.Tactic.NormNum.LegendreSymbol
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # P-384 point decompression

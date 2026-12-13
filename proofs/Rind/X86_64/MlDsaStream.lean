@@ -11,11 +11,11 @@ state. The list of updates has no length bound, even in bytes. Only each
 individual slice has to fit in a usize.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaStream
 
-open MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
+open rind.Loop MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaSignApi MlDsaLoad high.signature.ml_dsa
 
 variable {X : Type} {n m s : Usize}

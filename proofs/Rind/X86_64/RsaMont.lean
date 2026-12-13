@@ -3,8 +3,7 @@ public import Rind.X86_64.Generated.Mul4x
 public import Rind.X86_64.Generated.Mulx4x
 public import Rind.X86_64.Generated.Sqr8x
 public import Rind.X86_64.Generated.Sqrx8x
-public import Rind.X86_64.S2nBignum
-import Rind.X86_64.Generated.S2nBignum
+public import Rind.X86_64.S2nRsa
 import Rind.HolInverseMod
 public import Rind.RsaLemmas
 @[expose] public section
@@ -44,6 +43,8 @@ and width against the wrapper.
 -/
 
 namespace rind.x86_64
+
+open rind.x86_64.rsa
 
 /-- What a Montgomery product of `x` and `y` modulo `m` returns: a value
 below `m`, as wide, that times `2^(64k)` is `x·y` modulo `m`. -/

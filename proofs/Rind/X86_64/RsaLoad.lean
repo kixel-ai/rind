@@ -32,6 +32,8 @@ the reduced exponents and inverse fit their respective primes.
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 open PrivKey
 
 /-! ## Reading the integers -/

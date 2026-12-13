@@ -25,6 +25,9 @@ members = [
   "admin/wasm-fixture"
 ]
 
+[workspace.dependencies]
+ed448-goldilocks = "0.9"
+
 [workspace.package]
 rust-version = "1.90"
 
