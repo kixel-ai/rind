@@ -85,7 +85,7 @@ def printForms (path : System.FilePath) : IO Unit := do
     match importedForms line with
     | .error msg => throw (IO.userError msg)
     | .ok forms => for form in forms do rows := rows.insert s!"vg {form}"
-  -- Layout introduces B (imm26) and function returns without an Instr.
+  -- Layout introduces B and BL (imm26) and function returns without an Instr.
   -- Check all words, including the actual branch displacements, before
   -- the cosimulator or the inline block printer can truncate them.
   for (name, prog) in Rind.programs do
@@ -94,6 +94,7 @@ def printForms (path : System.FilePath) : IO Unit := do
     for w in words do
       if w ≥ 2^32 then throw (IO.userError s!"{name}: word exceeds 32 bits: {w}")
       if w >>> 26 == 0b000101 then rows := rows.insert "rind layout.jump"
+      if w >>> 26 == 0b100101 then rows := rows.insert "rind layout.call"
   if !Rind.AArch64.proven.isEmpty then rows := rows.insert "rind layout.ret"
   let (is, cs) := Rind.inputs
   for i in is do rows := rows.insert s!"rind {rindForm i}"
