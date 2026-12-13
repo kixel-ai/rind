@@ -127,16 +127,11 @@ fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>)
 fn nohw(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
     let k = m.len();
     assert!(k >= 2 && z.len() == k && x.len() == k && y.len() == k);
-    // SAFETY: the assertion checks the routine's minimum and all four lengths.
-    unsafe { nohw_unchecked(z, x, y, m, n0) }
-}
-
-unsafe fn nohw_unchecked(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
     // SAFETY: `z`, `x`, `y`, and `m` are each `m.len()` words, as
     // `bn_mul_mont_nohw` reads and writes for such a `k`, and it reads `n0`
     // as one word.
     unsafe {
-        asm_call!(unsafe extern "sysv64" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, m.len()))
+        asm_call!(unsafe extern "sysv64" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, k))
     };
 }
 

@@ -1,10 +1,10 @@
 module
 public import Rind.X86_64.Generated.Mul4x
 public import Rind.X86_64.Generated.Mulx4x
+public import Rind.X86_64.Generated.Nohw
 public import Rind.X86_64.Generated.Sqr8x
 public import Rind.X86_64.Generated.Sqrx8x
 public import Rind.X86_64.S2nRsa
-import Rind.HolInverseMod
 public import Rind.RsaLemmas
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
@@ -19,19 +19,17 @@ proves from s2n-bignum's theorems. From eight words at a multiple of four
 they run aws-lc's `bn_mul4x_mont`, or with BMI2 and ADX its
 `bn_mulx4x_mont`. Squaring at a multiple of eight runs rind's copy of
 `bn_sqr8x_mont`, with `bn_sqrx8x_internal` when BMI2 and ADX are present
-and `bn_sqr8x_internal` otherwise. The specs of these four wrappers use
-axioms generated from rind's Lean proofs. Every other width runs aws-lc's
-`bn_mul_mont_nohw`, whose HOL Light proof `nohw_spec` restates.
+and `bn_sqr8x_internal` otherwise. Every other width runs aws-lc's
+`bn_mul_mont_nohw`. The specs of these five wrappers use axioms generated
+from rind's Lean proofs.
 `admin/apple-bytes` checks Apple's copies against the Linux build for all
 but `bn_mulx4x_mont`, whose Apple object carries extra bytes after its return.
 `mont_products` therefore requires `LinuxBuild` only when `HaveBmi2Adx.check`
 returns a token. `MontArgs` bounds every width below `2^29` words, the most
 `bn_mulx4x_mont` takes.
 
-rind's HOL Light proof `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/bn_mul_mont_nohw.ml` at rind's commit, is of the
-naked function as rind's Linux release build emits it, which `admin/prove`
-checks. Its hypotheses hold for every call `nohw` makes: `z`, `x`, `y`, and
+`MontNohwProof.lean` proves the scalar routine on the bytes rind emits.
+Its hypotheses hold for every call `nohw` makes: `z`, `x`, `y`, and
 `m` are `k` words, at least two; `z` is a `&mut` slice, so disjoint from the
 others, the code, and the frame of up to `8k + 1088` bytes below the stack
 pointer that the routine owns, which the stack holds, as Aeneas's model takes
@@ -68,87 +66,18 @@ def MontProducts (k : Nat) : Prop :=
   (∀ z x m : Slice U64, ∀ n0 : U64, m.length = k → z.length = k → MontArgs x.val x.val m.val n0 →
     low.x86_64.mont.mont_sqr z x m n0 ⦃ r => MontResult x.val x.val m.val r.val ⦄)
 
-/-! ## aws-lc's `bn_mul_mont_nohw` -/
-
-/-- `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT`: for `k`-word `x`, `y`, and `m`,
-from two words and fewer than `2^32`, with `n0` the `-m⁻¹ mod 2^64` of `m`,
-and `x·y ≤ 2^(64k)·m`, the result is `x·y/2^(64k)` modulo `m`: every `i`
-with `2^(64k)·i ≡ 1 (mod m)` gives `i·x·y mod m`,
-`proofs/hol-light/x86_64/bn_mul_mont_nohw.ml`. -/
-@[step]
-theorem nohw_spec (z x y m : Slice U64) (n0 : U64) (hx : x.length = z.length)
-    (hy : y.length = z.length) (hm : m.length = z.length) (hk : 2 ≤ z.length)
-    (hbig : z.length < 2 ^ 32) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) :
-    low.x86_64.mont.nohw z x y m n0 ⦃ r =>
-      r.length = z.length ∧
-        (wordsNat x.val * wordsNat y.val ≤ 2 ^ (64 * z.length) * wordsNat m.val →
-          ∀ i, 2 ^ (64 * z.length) * i % wordsNat m.val = 1 % wordsNat m.val →
-            wordsNat r.val = i * wordsNat x.val * wordsNat y.val % wordsNat m.val) ⦄ := by
-  have ho : wordsNat m.val % 2 = 1 := by
-    have h := congrArg (· % 2) hn0
-    rw [Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2 ^ 64), Nat.add_mod, Nat.mul_mod] at h
-    by_contra hne
-    rw [show wordsNat m.val % 2 = 0 by omega] at h
-    simp at h
-  have hc : Nat.Coprime (2 ^ (64 * z.length)) (wordsNat m.val) :=
-    Nat.Coprime.pow_left _ (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr ho))
-  refine WP.spec_mono (bn_mul_mont_nohw_generated z x y m n0 hm.symm (hx.trans hm.symm)
-    (hy.trans hm.symm) (by change 2 ≤ m.length; omega)
-    (by change m.length < 2 ^ 32; omega) hn0) ?_
-  intro r h
-  refine ⟨h.1, fun hs i hi => ?_⟩
-  rw [show m.val.length = z.length from hm] at h
-  rw [h.2 hs, holInverseMod_mul_mod (by omega) hc hi, Nat.mul_assoc]
-
-/-- A result `i·x·y mod m` for every inverse `i` of `2^(64k)`, as
-`nohw_spec` and s2n-bignum's `bignum_montmul` state it, is `MontResult`
-for the arguments of a Montgomery product. -/
-theorem MontResult.of_inverse {x y m r : List U64} {n0 : U64} (hargs : MontArgs x y m n0)
-    (hrl : r.length = m.length)
-    (hr : wordsNat x * wordsNat y ≤ 2 ^ (64 * m.length) * wordsNat m →
-      ∀ i, 2 ^ (64 * m.length) * i % wordsNat m = 1 % wordsNat m →
-        wordsNat r = i * wordsNat x * wordsNat y % wordsNat m) :
-    MontResult x y m r := by
-  obtain ⟨-, -, -, -, hodd, -, hxm, hym⟩ := hargs
-  have hmpos : 0 < wordsNat m := by omega
-  have hle : wordsNat x * wordsNat y ≤ 2 ^ (64 * m.length) * wordsNat m :=
-    calc wordsNat x * wordsNat y ≤ wordsNat m * wordsNat m := Nat.mul_le_mul hxm.le hym.le
-      _ ≤ 2 ^ (64 * m.length) * wordsNat m := Nat.mul_le_mul_right _ (wordsNat_lt' m).le
-  obtain ⟨i, hi⟩ : ∃ i, 2 ^ (64 * m.length) * i % wordsNat m = 1 % wordsNat m := by
-    by_cases h1 : wordsNat m = 1
-    · exact ⟨0, by simp [h1]⟩
-    · obtain ⟨i, -, hi⟩ :=
-        Nat.exists_mul_mod_eq_one_of_coprime (coprime_two_pow_odd hodd _) (by omega)
-      exact ⟨i, by rw [hi, Nat.mod_eq_of_lt (by omega)]⟩
-  have hrv := hr hle i hi
-  refine ⟨hrl, by rw [hrv]; exact Nat.mod_lt _ hmpos, ?_⟩
-  rw [hrv]
-  show _ ≡ _ [MOD _]
-  have h1 : 2 ^ (64 * m.length) * i ≡ 1 [MOD wordsNat m] := hi
-  calc i * wordsNat x * wordsNat y % wordsNat m * 2 ^ (64 * m.length)
-      ≡ i * wordsNat x * wordsNat y * 2 ^ (64 * m.length) [MOD wordsNat m] :=
-        Nat.ModEq.mul_right _ (Nat.mod_modEq _ _)
-    _ = (2 ^ (64 * m.length) * i) * (wordsNat x * wordsNat y) := by ring
-    _ ≡ 1 * (wordsNat x * wordsNat y) [MOD wordsNat m] := Nat.ModEq.mul_right _ h1
-    _ = wordsNat x * wordsNat y := one_mul _
-
-/-- `bn_mul_mont_nohw` returns the Montgomery product of its arguments. -/
-theorem nohw_result (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length)
-    (hargs : MontArgs x.val y.val m.val n0) :
-    low.x86_64.mont.nohw z x y m n0 ⦃ r => MontResult x.val y.val m.val r.val ⦄ := by
-  obtain ⟨hx, hy, hk2, hk32, -, hn0, -⟩ := id hargs
-  have hm : m.length = z.length := hz.symm
-  have hzl : z.length = m.val.length := hz
-  apply WP.spec_mono (nohw_spec z x y m n0 (by simp only [Slice.length] at *; omega)
-    (by simp only [Slice.length] at *; omega) hm (by omega) (by omega) hn0)
-  rintro r ⟨hrl, hr⟩
-  rw [hz] at hrl hr
-  exact MontResult.of_inverse hargs hrl hr
-
 private theorem lowWordInverse {n w : Nat} (h : (n * w + 1) % 2 ^ 64 = 0) :
     ((n % 2 ^ 64) * w + 1) % 2 ^ 64 = 0 := by
   rw [← h]
   exact (Nat.mod_modEq n (2 ^ 64)).mul_right w |>.add_right 1
+
+/-- The scalar fallback handles every supported width, including two words. -/
+theorem nohw_spec (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length)
+    (hargs : MontArgs x.val y.val m.val n0) :
+    low.x86_64.mont.nohw z x y m n0 ⦃ r => MontResult x.val y.val m.val r.val ⦄ := by
+  obtain ⟨hx, hy, hk2, hbig, -, hn0, hxm, -⟩ := hargs
+  simpa [low.x86_64.mont.nohw, MontResult, hz, hx, hy, hk2, Slice.length] using
+    nohw_spec_generated z x y m n0 hz hx hy hk2 (lt_trans hbig (by norm_num)) (lowWordInverse hn0) hxm
 
 /-! ## aws-lc's `bn_mul4x_mont` -/
 
@@ -395,7 +324,7 @@ set_option hygiene false in
 macro_rules
   | `(tactic| mont_awslc) => `(tactic| first
     | exact mul4x_result _ _ _ _ _ _ hlinux hz (by scalar_tac) (of_multiple hlen ‹_› ‹_›) hargs
-    | exact nohw_result _ _ _ _ _ hz hargs
+    | exact nohw_spec _ _ _ _ _ hz hargs
     | (split <;> mont_awslc)
     | (step with core.num.Usize.is_multiple_of.spec; mont_awslc)
     | (exfalso; scalar_tac))
@@ -405,7 +334,7 @@ macro_rules
   | `(tactic| mont_awslc_sqr) => `(tactic| first
     | exact sqr8x_result _ _ _ _ _ hz (by scalar_tac) (of_multiple hlen ‹_› ‹_›) hargs
     | exact mul4x_result _ _ _ _ _ _ hlinux hz (by scalar_tac) (of_multiple hlen ‹_› ‹_›) hargs
-    | exact nohw_result _ _ _ _ _ hz hargs
+    | exact nohw_spec _ _ _ _ _ hz hargs
     | (split <;> mont_awslc_sqr)
     | (step with core.num.Usize.is_multiple_of.spec; mont_awslc_sqr)
     | (exfalso; scalar_tac))
