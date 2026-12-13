@@ -11,9 +11,5 @@ Non-goals: eliminating `Hybrid`'s `combined_pub_key: Vec<u8>` concatenation buff
 Planned 2026-12-12 (maintainer, `/quest-plan`): ✅ remove the redundant `encaps_key_bytes: Vec<u8>` allocation in `rind-rustls` (rejected: dropping).
 
 - Drop `encaps_key_bytes: Vec<u8>` from `Active<A>` in `rind-rustls/src/kx_group/mlkem.rs:46-52,85` and return `self.decaps_key.public_key().as_ref()` from `Active::pub_key(&self)`.
-- Run `rind-rustls`'s `allocations` test (`cargo nextest run --cargo-profile test-fast -p rind-rustls --test allocations`) and update `EXPECTED` in `rind-rustls/tests/allocations.rs` (and any synced count in `admin/bench-report`) if the handshake allocation count drops by 1.
+- Run `rind-rustls`'s `allocations` test (`cargo nextest run --cargo-profile test-fast -p rind-rustls --test allocations`) and update `EXPECTED` in `rind-rustls/tests/allocations.rs` if the handshake allocation count drops by 1.
 - Run `just ci` on `rind-rustls`.
-
-## Related
-
-- [Use 5-byte TLS 1.3 AAD in benchmarks and keep handshake allocation prose in sync](/quest/m5/bench/tls-aad-and-allocations.md) - keeps `admin/bench-report`'s allocation prose synced with `allocations.rs`
