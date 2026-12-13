@@ -27,7 +27,8 @@ structure Input (d : Width) (s : S) (st : Block) (i : Nat) : Prop where
   rows : Blocks d s.vg st i id
   slots : Slots d s.vg st i
 
-private theorem slots_at (saved : Slots d s.vg st i) (bp : t.vg.gpr .rbp = s.vg.gpr .rbp)
+/-- Vector and scalar writes that leave memory and RBP intact preserve the saved rows. -/
+theorem slots_at (saved : Slots d s.vg st i) (bp : t.vg.gpr .rbp = s.vg.gpr .rbp)
     (eq : novec t.vg = novec (mix t s).vg) : Slots d t.vg st i := by
   intro r live
   have h := saved r live

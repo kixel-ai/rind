@@ -1939,6 +1939,15 @@ none, do not.
   key, masks, accessible input and seal's pending hash count, the loops
   return the accumulator and consecutive keystream blocks ready for XOR.
 
+- `ChaCha20Poly1305TailInit` and `ChaCha20Poly1305TailSave` prove the
+  smaller tails' shared vector setup, from the preceding counter or pair
+  to the saved rows for every live block. `ChaCha20Poly1305TailStart`
+  carries the key, mask and ciphertext reads through those writes.
+  `ChaCha20Poly1305SmallPath` composes setup, hashing, rounds and
+  feed-forward. It takes the length range, preceding batch's registers,
+  readable data, static and disjoint frame slots from dispatch and stops
+  before XOR.
+
 - `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
   Given the next keystream row, the accumulator for AAD and whole ciphertext
   blocks, the frame contents and memory bounds, `Finish.correct` proves
