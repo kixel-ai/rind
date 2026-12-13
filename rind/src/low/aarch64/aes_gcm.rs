@@ -19,6 +19,12 @@ use crate::low::ghash::{Ghash, GhashTable};
 use crate::low::{AesKey, aes_ctr, ct_equal};
 
 /// Encrypts `cipher_inout` in place under `nonce`, and returns its tag.
+///
+/// Always inlined into `mid::aes_gcm`'s one caller, so a short message pays
+/// one stack frame: left to the inliner, the choice moves with unrelated
+/// edits elsewhere in the crate, and a second frame makes 32-byte seals 40%
+/// slower on Apple M5.
+#[inline(always)]
 pub(crate) fn seal(
     key: &AesKey,
     table: &GhashTable,
@@ -34,7 +40,8 @@ pub(crate) fn seal(
 
 /// Decrypts `cipher_inout` in place under `nonce`, and returns whether `tag`
 /// is its tag, a secret. When it is not, `cipher_inout` holds either the
-/// ciphertext or the plaintext.
+/// ciphertext or the plaintext. Always inlined, as [`seal`] is.
+#[inline(always)]
 pub(crate) fn open(
     key: &AesKey,
     table: &GhashTable,
