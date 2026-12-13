@@ -6,10 +6,13 @@ Port `ecp_nistz256_point_add_affine` and `ecp_nistz256_point_add_affinex` to Lea
 
 ## Plan
 
-- Extend RindIsa layout, function and `Proven` representations, `rind-asm` and the byte checker to model local subroutines in a naked function, with resolved rel32 calls, alignment padding and a return for each helper. Preserve aws-lc's bytes and the Apple section layout. Prove the four local helpers per variant, then compose them with the routine bodies.
-- Derive a curve-generic mixed Jacobian-addition lemma from Mathlib's group law for `nist.add p` on unequal points, including inverse points whose sum has Jacobian `z = 0`. Use it for both routines. Keep the current postcondition covering affine infinity, Jacobian infinity and unequal points.
-- Split the Rust dispatch into per-routine `*_call` wrappers, carrying `HaveBmi2Adx` on the accelerated path. Bind the 16-byte stack and `POLY` alignment as entry assumptions and register the 200-byte `POLY` static in `Proven.statics`. Make both pointers, `rsp` and the `POLY` address public in the new constant-time theorems.
+Decided 2026-12-13 (afk, /quest-afk): Apply the pre-start contract refinements within the approved split.
+
+- Extend RindIsa layout, `Proven` and `rind-asm` for local subroutines. Preserve aws-lc's bytes, aligned helper returns, rel32 calls, static relocations and Apple section layout. Check every helper in Cosim, update `AssemblyAxiom.registeredProgram` for the new arity, and register the new transcriptions in `admin/upstream-licenses.toml`.
+- Share Armv7's `sum_point` and `mix_point` over `nist.add_val` using Mathlib field arithmetic. Preserve the unequal-points hypothesis including inverse points without requiring curve membership. Preserve both infinity cases.
+- Prove each routine with its four helpers. Keep the in-place System V ABI with `rdi = rsi`, 16-byte stack and `POLY` alignment and the 200-byte static in `Proven.statics` and Mach-O checks. Derive the explicit public trace from `rdi`, `rsi`, `rdx`, `rsp` and the `POLY` address through the XMM0 spill and local calls.
+- Split Rust dispatch into per-routine `*_call` wrappers carrying `HaveBmi2Adx` on the accelerated path. Check wrapper generation and the x86-only dispatch model, and thread `Runs` through the mixed-addition, base multiplication and key-check proofs.
 - Once both Lean bindings check, retire the HOL Light artefacts together.
-  - Remove the P-256 dispatch case in `admin/hol-axioms` (around line 3790) that merges the two proofs into `p256_point_add_affine_generated`, and remove both entries in `admin/hol-axioms-x86_64.toml` (lines 392–406).
+  - Remove the P-256 dispatch case and unused `choice` and `self.dispatch` parser in `admin/hol-axioms`, both TOML entries and the `repeated_pointer` negative test. Regenerate `Generated/S2nNist.lean`.
   - Remove both routines' entries from `proofs/hol-light/objects.txt` and `proofs/hol-light/x86_64/statements.json`, and delete `ecp_nistz256_point_add_affine.ml` and `ecp_nistz256_point_add_affinex.ml` from `proofs/hol-light/x86_64/` with their proof-source records in `admin/upstream-licenses.toml`.
   - Replace the mixed-addition HOL Light attribution in `benchmarks/verified.toml` with Lean attribution for the affected x86_64 P-256 ECDH, ECDSA and VRF entries, then regenerate the benchmark report.
