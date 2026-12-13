@@ -116,8 +116,8 @@ Lean `axiom` declarations: 173 in 25 files. `sorry`: 0.
 | `low/x86_64`: ML-DSA signing and verifying, and Argon2, kernels | 8 | 225 | 2,272 |
 | `mid`: KDF, hash-to-curve, and ristretto255 | 10 | 2,978 | 0 |
 | `rind-python`: Python bindings and the `cryptography` drop-in | 48 | 5,382 | 0 |
-| other `rind-<consumer>` adapters | 60 | 13,092 | 0 |
-| **Total** | **146** | **31,599** | **3,313** |
+| other `rind-<consumer>` adapters | 57 | 12,543 | 0 |
+| **Total** | **143** | **31,050** | **3,313** |
 
 ### Phase 1 in more detail
 
@@ -232,9 +232,9 @@ restated as a work list:
 1. rind's own hand-written arithmetic with no proof, the ⚡ and "rind" cells of
    ALGORITHMS.md, such as parts of P-384 and P-521, x86_64 SHA-256, and the
    portable RSA multiplication but its Montgomery products on 64-bit limbs.
-2. Code ported by hand from C or from another Rust backend: aws-lc's
-   constant-time SSE2 AES and integer GHASH, and curve25519-dalek's AVX2
-   backend, ported to intrinsics.
+2. Hand ports of aws-lc's SSE2 AES and integer GHASH and curve25519-dalek's
+   AVX2 backend. For SSE2 AES and integer GHASH, focus on constant time.
+   Lean covers their functional correctness on x86_64.
 3. Imported assembly that runs without a proof: RSAZ, the exponentiation's
    `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
    armv7's but its NEON GHASH, its NEON AES's

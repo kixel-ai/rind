@@ -9,7 +9,8 @@ each tier. Earn the strict ✓ for each tier as its proofs land.
 
 ## Plan
 
-Decided 2026-12-12 (maintainer, /quest-run): adopt quest advise's revisions
+[Decision recorded on the SSE2 PR](https://github.com/kixel-ai/rind/pull/1911)
+(2026-12-12, maintainer, /quest-run): adopt quest advise's revisions
 (split the Rust and assembly proofs by SSSE3, prove the actual word widths
 and inverse cipher, share dispatch contracts across consumers, and check
 assembly leakage and Mach-O layout). Rejected keeping both tiers in one PR,

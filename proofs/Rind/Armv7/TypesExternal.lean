@@ -1,6 +1,9 @@
 module
 public import Aeneas
 public import Rind.Core
+-- Load DER's discriminant instances first so Lean numbers the generated
+-- instances for identically named armv7 types instead of colliding at import.
+public import Rind.Der.Types
 public import Rind.Armv7.DigestAlgorithm
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -34,11 +37,7 @@ opaque low.arm.ghashv8_armx.GhashTable : Type
 /-- NEON's GHASH table. -/
 opaque low.arm.ghash_armv4.NeonTable : Type
 
-/-! The NIST curves' keys, whose fiat-crypto arithmetic no armv7 proof covers. -/
-
-opaque mid.p256.PrivateKey : Type
-
-opaque mid.p256.PublicKey : Type
+/-! The P-384 and P-521 keys, left opaque in the shared agreement enum. -/
 
 opaque mid.p384.PrivateKey : Type
 

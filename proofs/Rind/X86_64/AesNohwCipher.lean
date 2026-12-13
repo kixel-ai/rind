@@ -118,21 +118,6 @@ theorem decrypt_batch_loop_spec (mid : Slice Batch) (b : Batch) :
       simpa [he] using hst
   · exact ⟨rfl, fun _ _ => rfl⟩
 
-/-- Inclusive indexing selects the first round key through the last. -/
-private theorem selected_keys (s : Schedule) (hr : s.rounds.val ≤ 14) :
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.ops.range.RangeToInclusiveUsize.Insts.CoreSliceIndexSliceIndexSliceSlice Batch))
-      s.keys { «end» := s.rounds } ⦃ keys => keys.val = s.keys.val.take (s.rounds.val + 1) ⦄ := by
-  change core.ops.range.RangeToInclusiveUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.index
-    ⟨s.rounds⟩ s.keys.to_slice ⦃ _ ⦄
-  unfold core.ops.range.RangeToInclusiveUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.index
-  step as ⟨n, hn⟩
-  apply WP.spec_mono (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec _ _
-    (by simp [Std.Array.to_slice, Slice.length]; omega))
-  rintro keys ⟨hk, -⟩
-  rw [hk]
-  simp [List.slice, hn]
-
 /-- Peeling the endpoints leaves the middle round keys in forward order. -/
 private theorem split_keys (ks : Slice Batch) (hl : 2 ≤ ks.val.length) :
     ∃ (first last : Batch) (rest mid : Slice Batch),
@@ -163,8 +148,14 @@ theorem decrypt_batch_spec (s : Schedule) (b : Batch) (alg : Algorithm) (hn : s.
   have h1 : 1 ≤ nr alg := by cases alg <;> decide
   have hr : nr alg ≤ 14 := by cases alg <;> decide
   unfold Schedule.decrypt_batch
-  apply WP.spec_bind (selected_keys s (by omega))
-  intro ks hks
+  step as ⟨n, hn'⟩
+  rw [Array.index_SliceIndexRangeToUsizeSlice]
+  apply WP.spec_bind (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec _ _
+    (by simp [Std.Array.to_slice, Slice.length]; omega))
+  rintro ks ⟨hk, -⟩
+  have hks : ks.val = s.keys.val.take (s.rounds.val + 1) := by
+    rw [hk]
+    simp [List.slice, hn']
   have hl : ks.val.length = nr alg + 1 := by rw [hks, hn]; simp; omega
   obtain ⟨first, last, rest, mid, hf, ht, hsplit⟩ := split_keys ks (by omega)
   simp only [hf, ht, core.option.Option.unwrap, ofOption, bind_ok, uncurry_apply_pair]

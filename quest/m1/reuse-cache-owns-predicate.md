@@ -19,6 +19,4 @@ Why (from [kixel-ai/rind#1741](https://github.com/kixel-ai/rind/pull/1741)'s rev
 - **ML-DSA.** `Owned` instantiates `P := fun v => verify_internal.closure.call_once P pk () = ok v`.
 - Update `proofs/README.md`'s ReuseCache, ECDSA, and ML-DSA paragraphs and both `Axioms.lean` prose blocks. Keep the `admin/prove lean` pins unchanged.
 
-## Waiting
-
-- Maintainer: adopt the predicate form? Recommendation: yes. It deletes `P256KeyKeep.lean` and the per-curve build equalities, and the build form is a special case of it. Rejected alternative: keep `Owns` over the owner's build, which [kixel-ai/rind#1741](https://github.com/kixel-ai/rind/pull/1741) landed with. It proves the one foreign store (`key_check_keeps`) by build equality; per-use preservation stays argued in the model's doc in either form.
+Decided 2026-12-13 (maintainer, /quest-run): ✅ adopt the predicate form (`Owns c P`), deleting `P256KeyKeep.lean` and the per-curve build equalities (rejected: keeping `Owns c b` over the owner's build).

@@ -1182,12 +1182,14 @@ impl Schedule {
 
     #[inline(always)]
     #[expect(
+        clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
         clippy::unwrap_used,
         reason = "rounds <= 14 < 15 = keys.len(), so the rounds + 1 >= 11 keys have a first and a last"
     )]
     fn decrypt_batch(&self, batch: &mut Batch) {
-        let keys = &self.keys[..=self.rounds];
+        // Use the same exclusive end as schedule(), which Aeneas models.
+        let keys = &self.keys[..self.rounds + 1];
         let (first, rest) = keys.split_first().unwrap();
         let (last, middle) = rest.split_last().unwrap();
         add_round_key(batch, last);

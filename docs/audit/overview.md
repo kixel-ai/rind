@@ -336,8 +336,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   multiplication on x86_64 without ADX and on Zen 3 (`proofs/` proves the
   port's multi-scalar multiplication, which Ed25519 verification runs there
   and on Coffee Lake U0); and aws-lc's
-  constant-time SSE2 AES and integer GHASH. armv7's no-NEON ports of the
-  integer AES and GHASH have functional proofs in Lean but still lack a
+  constant-time SSE2 AES and integer GHASH. Both these x86_64 ports and
+  armv7's no-NEON ports have functional proofs in Lean. Neither has a
   constant-time proof.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
@@ -408,8 +408,6 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/high/opaque` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind/src/test.rs` | a test helper | `SAFETY:` comments |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
-| `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/it/zeroing.rs` |
-| `rind-kem/src` | a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper | `SAFETY:` comment and `rind-kem/tests/it/zeroing.rs` |
 | `rind-python` | Python's buffer protocol | `SAFETY:` comments |
 <!-- admin/audit unsafe: end -->
 
