@@ -594,11 +594,23 @@ class Verified(unittest.TestCase):
             h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "macOS", "rind_cpu": {"cpuid": cpu}}
             for row in ["sha512/16KB", "p256-ecdh", "aes128-gcm-open/32B", "sha256/16KB"]:
                 with self.subTest(avx2=avx2, row=row):
-                    # Without AVX2 or SHA-NI, SHA-256 still runs an unproven block function.
-                    status = "partial" if not avx2 and row == "sha256/16KB" else "full"
                     entry = br.proof_for(table, "rind", row, h)
                     self.assertIsNotNone(entry)
-                    self.assertEqual(br.status_of(entry), status)
+                    self.assertEqual(br.status_of(entry), "full")
+                    if row == "sha256/16KB":
+                        self.assertTrue(entry["link"].endswith("ShaBlocks.lean" if avx2 else "Sha2Proof.lean"))
+
+    def test_x86_sha2_without_avx2(self):
+        table = br.load_verified()
+        for features in [[], ["ssse3"], ["ssse3", "avx"], ["intel", "ssse3", "avx"]]:
+            cpu = dict.fromkeys(features, 1) | {"avx2": 0, "sha": 0}
+            h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}}
+            for row in ["sha256", "sha512", "hmac-sha256", "hmac-sha384", "hmac-sha512",
+                        "hkdf-sha256", "hkdf-sha384", "hkdf-sha512"]:
+                with self.subTest(features=features, row=row):
+                    entry = br.proof_for(table, "rind", f"{row}/1350B", h)
+                    self.assertIsNotNone(entry)
+                    self.assertEqual(br.status_of(entry), "full")
 
     def test_aarch64_sha512_with_and_without_sha3_is_full(self):
         table = br.load_verified()

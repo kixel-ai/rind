@@ -92,4 +92,15 @@ def scalar512Binding (a b n : Reg) (stride : Nat) (state : Std.Array U64 8#usize
   abi .scalar512 a b n stride read512 (state.val.map (·.bv)) (r.val.map (·.bv)) blocks
     (fun bytes => (rind.spec.blockWords bytes).map (·.bv)) s u
 
+/-- Bind the table read by `TableAt` to the one checked against the object. -/
+private def registered (p : Path) (moduleName symbol : String) : Prop :=
+  let root := "rind::low::x86_64::" ++ moduleName ++ "::"
+  (Rind.X86_64.proven.filter (·.path == root ++ symbol)).map (·.statics) =
+    [[(p.name, root ++ p.name, constants p)]]
+
+example : registered .scalar256 "sha256" "sha256_block_data_order_nohw" := by rfl
+example : registered .ssse3 "sha256" "sha256_block_data_order_ssse3" := by rfl
+example : registered .avx "sha256" "sha256_block_data_order_avx" := by rfl
+example : registered .scalar512 "sha512" "sha512_block_data_order_nohw" := by rfl
+
 end rind.x86_64.sha2Binding
