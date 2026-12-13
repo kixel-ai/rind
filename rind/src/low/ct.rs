@@ -227,11 +227,9 @@ impl Opaque for usize {
     }
 }
 
-// fiat-crypto's arithmetic, which only armv7 and the portable backend run.
-#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
+// All backends use fiat-crypto for p448.
 pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
 mod wrapping {
     /// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for
     /// arithmetic proven never to overflow, such as fiat-crypto's: a debug

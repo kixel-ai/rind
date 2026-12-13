@@ -31,8 +31,8 @@ slow=(
     high::agreement::tests::wycheproof_p256
     high::agreement::tests::wycheproof_p384
     high::agreement::tests::wycheproof_p521
-    high::agreement::tests::wycheproof_x25519
-    high::agreement::tests::wycheproof_x25519_pkcs8
+    high::agreement::tests::wycheproof_montgomery
+    high::agreement::tests::wycheproof_montgomery_pkcs8
     high::blind_rsa::tests::finalize_refuses_bad_replies
     high::blind_rsa::tests::generated_keys_round_trip
     high::blind_rsa::tests::rfc9474_vectors
@@ -141,9 +141,9 @@ slow=(
     mid::blake2b::tests::matches_rustcrypto
     mid::aes::tests::srtp_aes_cm
     mid::mldsa::tests::wycheproof
-    mid::p256::tests::base_point_precomp
-    mid::p256::tests::multiply_matches_double_and_add
-    mid::p256::tests::twin_multiply_exceptional
+    mid::p256::test::base_point_precomp
+    mid::p256::test::multiply_matches_double_and_add
+    mid::p256::test::twin_multiply_exceptional
     mid::p384::tests::base_point_precomp_comb
     mid::p384::tests::multiply_matches_double_and_add
     mid::p384::tests::twin_multiply_exceptional
@@ -159,6 +159,7 @@ slow=(
     mid::sha3::tests::cavp_shake
     mid::slhdsa::tests::sign_verify_round_trip
     mid::x25519::tests::rfc7748_3
+    mid::x448::test::iterations
 )
 filter=$(printf 'test(=%s) | ' "${slow[@]}")
 # NIST's ACVP sample vectors are vector sets too, each test too slow for Miri.

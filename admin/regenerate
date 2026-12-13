@@ -9,7 +9,7 @@
 #
 # Fetches each upstream shallowly into .tmp/upstream. Run it in the flake's
 # `regenerate` dev shell, which pins the cross tools admin/parse-asm calls and
-# the perl OpenSSL's perlasm runs on: `nix develop .#regenerate --command
+# the perl OpenSSL's perlasm runs on: `sh/subshell.sh regenerate --
 # admin/regenerate`.
 set -euo pipefail
 
