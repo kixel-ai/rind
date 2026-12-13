@@ -992,7 +992,7 @@ theorem secret_key_len_set {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Si
 /-- What `KeyPair::from_secret_key` returns of `sk`: `WrongLength` unless it is
 `m` bytes; then, if it passes the checks `V`, a key pair without a seed that
 holds `sk` and expanded polynomials satisfying `Q`, whose public key holds
-`pk` and the `tr` `sk` stores, its expansion cache owning its build, and otherwise `MlDsaSecretKey`. -/
+`pk` and the `tr` `sk` stores, a fresh expansion cache, and otherwise `MlDsaSecretKey`. -/
 def Loaded {X Sig : Type} {n m : Usize} (sk : Slice U8) (pkS : List Byte) (V : Prop) (Q : Slice Coeffs → Prop)
     (res : core.result.Result (mid.mldsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) Sig ×
       mid.mldsa.PublicKey X (Std.Array U8 n) (Std.Array U8 m) Sig) error.Error) : Prop :=
