@@ -1774,7 +1774,10 @@ none, do not.
   bytes read in later iterations. Constant time requires both runs to
   enter with the same input, output and stack pointers (`rsi`, `rdi`,
   `rsp`), byte index (`r10`), and remaining length (`rdx`). Establishing
-  those premises from the enclosing routine remains open.
+  those premises from the enclosing routine remains open. The loop has no
+  symbol of its own, so `RindIsa/Proven.lean` does not check its 26 bytes
+  against the release object yet; they were compared by hand, and the
+  check comes with registering the whole routine.
 
 ### The AVX-IFMA re-encoding
 
