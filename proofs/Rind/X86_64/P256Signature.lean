@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P256KeyCheck
-public import Rind.X86_64.Ed25519
+public import Rind.Slice
 public import Rind.X86_64.Hmac
 public import Rind.Der.EcdsaSig
 @[expose] public section

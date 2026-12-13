@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.NistHash
 public import Rind.X86_64.P384Ecdsa
-public import Rind.X86_64.Ed25519
+public import Rind.Slice
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
@@ -277,6 +277,8 @@ theorem jacobian_bytes (x y z : mid.p521.FieldElement) :
   rw [setSlice!_at _ _ _ 9 (by simp) (by simp)]
   rw [setSlice!_at _ _ _ 18 (by simp) (by simp)]
   simp
+
+attribute [step] try_from_copy_ok
 
 theorem jac_x_spec (pt : mid.p521.JacobianPoint) :
     mid.p521.JacobianPoint.x pt ⦃ fe => fe.val = (pt.xyz.val.drop 0).take 9 ⦄ := by

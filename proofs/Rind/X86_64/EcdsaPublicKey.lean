@@ -1,8 +1,8 @@
 module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P384Signature
-public import Rind.X86_64.OprfP256
-public import Rind.X86_64.OprfP384
+public import Rind.X86_64.P256Decompress
+public import Rind.X86_64.P384Decompress
 public import Rind.X86_64.P521Signature
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
