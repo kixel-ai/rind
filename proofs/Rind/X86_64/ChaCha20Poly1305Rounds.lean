@@ -380,7 +380,7 @@ def rounds2Trace (g : VG.X86_64.State) : List Leak := maskTrace g ++ maskTrace g
 theorem upTo128Rounds_eq (s : S) (hm : Masks s.vg) :
     execBlock I Rind.X86_64.ChaCha20Poly1305.SealSse.upTo128Rounds s =
       some ({ s with vg := upTo128RoundsOut s.vg }, rounds3Trace s.vg) := by
-  simp only [Rind.X86_64.ChaCha20Poly1305.SealSse.upTo128Rounds, execBlock_append, colSse_eq, diagSse_eq,
+  simp only [Rind.X86_64.ChaCha20Poly1305.SealSse.upTo128Rounds, execBlock_append (M := I), colSse_eq, diagSse_eq,
     ne_eq, reduceCtorEq, not_false_eq_true, masks_halfOut, hm, Option.bind_some, Option.map_some,
     maskTrace_halfOut]
   rw [dec_eq]
@@ -389,7 +389,7 @@ theorem upTo128Rounds_eq (s : S) (hm : Masks s.vg) :
 theorem upTo192Rounds_eq (s : S) (hm : MasksY s.vg) :
     execBlock I Rind.X86_64.ChaCha20Poly1305.SealAvx2.upTo192Rounds s =
       some ({ s with vg := upTo192RoundsOut s.vg }, rounds2Trace s.vg) := by
-  simp only [Rind.X86_64.ChaCha20Poly1305.SealAvx2.upTo192Rounds, execBlock_append, colAvx2_eq, diagAvx2_eq,
+  simp only [Rind.X86_64.ChaCha20Poly1305.SealAvx2.upTo192Rounds, execBlock_append (M := I), colAvx2_eq, diagAvx2_eq,
     ne_eq, reduceCtorEq, not_false_eq_true, masksY_halfOutY, hm, Option.bind_some, Option.map_some,
     maskTrace_halfOutY]
   rw [dec_eq]
@@ -398,7 +398,7 @@ theorem upTo192Rounds_eq (s : S) (hm : MasksY s.vg) :
 theorem upTo320Rounds_eq (s : S) (hm : MasksY s.vg) :
     execBlock I Rind.X86_64.ChaCha20Poly1305.SealAvx2.upTo320Rounds s =
       some ({ s with vg := upTo320RoundsOut s.vg }, rounds3Trace s.vg) := by
-  simp only [Rind.X86_64.ChaCha20Poly1305.SealAvx2.upTo320Rounds, execBlock_append, colAvx2_eq, diagAvx2_eq,
+  simp only [Rind.X86_64.ChaCha20Poly1305.SealAvx2.upTo320Rounds, execBlock_append (M := I), colAvx2_eq, diagAvx2_eq,
     ne_eq, reduceCtorEq, not_false_eq_true, masksY_halfOutY, hm, Option.bind_some, Option.map_some,
     maskTrace_halfOutY]
   rw [dec_eq]
