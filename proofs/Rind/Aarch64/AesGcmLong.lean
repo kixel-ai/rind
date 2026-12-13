@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.AesGcmComposed
-public import Rind.Aarch64.S2nBignum
+public import Rind.Aarch64.S2nAesGcm
 public import Rind.Aarch64.AesModesLow
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
@@ -29,6 +29,7 @@ local notation "P" => Polynomial (ZMod 2)
 local notation "V" => core.core_arch.arm_shared.neon.uint64x2_t
 
 namespace rind.aarch64.long
+open rind.aarch64.symmetric
 
 open rind.aarch64 rind.aarch64.pmull rind.s2n
 

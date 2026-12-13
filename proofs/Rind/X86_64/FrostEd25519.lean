@@ -1,8 +1,9 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.FrostRistretto
 public import Rind.X86_64.Ed25519Verify
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.frost
+open Aeneas Aeneas.Std Result rind.spec rind.spec.frost rind.x86_64.curve25519 rind.x86_64.curves
 
 /-!
 # FROST(Ed25519, SHA-512) on x86_64

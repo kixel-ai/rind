@@ -1,8 +1,9 @@
 module
+public import Rind.Aarch64.Nist.Funs
 public import Rind.Aarch64.P256Agree
 public import Rind.Aarch64.P256Table
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.aarch64.nist
 
 /-!
 # aarch64's P-256 generator multiplication

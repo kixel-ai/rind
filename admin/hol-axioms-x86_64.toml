@@ -1,5 +1,6 @@
 [[axiom]]
 name = "p521_jscalarmul_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p521_jscalarmul::p521_jscalarmul"
 file = "x86/proofs/p521_jscalarmul.ml"
 theorem = "P521_JSCALARMUL_SUBROUTINE_CORRECT"
@@ -7,6 +8,7 @@ core = "P521_JSCALARMUL_CORRECT"
 
 [[axiom]]
 name = "p521_jscalarmul_alt_spec_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p521_jscalarmul_alt::p521_jscalarmul_alt"
 file = "x86/proofs/p521_jscalarmul_alt.ml"
 theorem = "P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT"
@@ -14,6 +16,7 @@ core = "P521_JSCALARMUL_ALT_CORRECT"
 
 [[axiom]]
 name = "edwards25519_scalarmulbase_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::edwards25519_scalarmulbase::edwards25519_scalarmulbase"
 file = "x86/proofs/edwards25519_scalarmulbase.ml"
 theorem = "EDWARDS25519_SCALARMULBASE_SUBROUTINE_CORRECT"
@@ -22,6 +25,7 @@ session = "isolated"
 
 [[axiom]]
 name = "edwards25519_scalarmulbase_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::edwards25519_scalarmulbase_alt::edwards25519_scalarmulbase_alt"
 file = "x86/proofs/edwards25519_scalarmulbase_alt.ml"
 theorem = "EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_CORRECT"
@@ -31,6 +35,7 @@ session = "isolated"
 # Both ML-DSA and ML-KEM define REJ_SAMPLE, at different word widths.
 [[axiom]]
 name = "mlkem_rej_uniform_vartime_unchecked_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime_unchecked"
 file = "x86/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml"
 theorem = "MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT"
@@ -42,6 +47,7 @@ session = "isolated"
 # real".
 [[axiom]]
 name = "bignum_invsqrt_p25519_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_invsqrt_p25519::bignum_invsqrt_p25519"
 file = "x86/proofs/bignum_invsqrt_p25519.ml"
 theorem = "BIGNUM_INVSQRT_P25519_SUBROUTINE_CORRECT"
@@ -50,6 +56,7 @@ session = "isolated"
 
 [[axiom]]
 name = "bignum_invsqrt_p25519_alt_spec_generated"
+module = "S2nCurve25519"
 wrapper = "rind::low::x86_64::bignum_invsqrt_p25519_alt::bignum_invsqrt_p25519_alt"
 file = "x86/proofs/bignum_invsqrt_p25519_alt.ml"
 theorem = "BIGNUM_INVSQRT_P25519_ALT_SUBROUTINE_CORRECT"
@@ -58,6 +65,7 @@ session = "isolated"
 
 [[axiom]]
 name = "mlkem_tobytes_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_tobytes::mlkem_tobytes"
 file = "x86/proofs/mlkem_tobytes.ml"
 theorem = "MLKEM_TOBYTES_SUBROUTINE_CORRECT"
@@ -91,6 +99,7 @@ theorem = "BIGNUM_MODINV_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "bignum_kmul_16_32_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_kmul_16_32::bignum_kmul_16_32_unchecked"
 file = "x86/proofs/bignum_kmul_16_32.ml"
 theorem = "BIGNUM_KMUL_16_32_SUBROUTINE_CORRECT"
@@ -98,12 +107,14 @@ core = "BIGNUM_KMUL_16_32_CORRECT"
 
 [[axiom]]
 name = "bignum_kmul_32_64_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_kmul_32_64::bignum_kmul_32_64_unchecked"
 file = "x86/proofs/bignum_kmul_32_64.ml"
 theorem = "BIGNUM_KMUL_32_64_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "bignum_ksqr_16_32_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_ksqr_16_32::bignum_ksqr_16_32_unchecked"
 file = "x86/proofs/bignum_ksqr_16_32.ml"
 theorem = "BIGNUM_KSQR_16_32_SUBROUTINE_CORRECT"
@@ -111,18 +122,21 @@ core = "BIGNUM_KSQR_16_32_CORRECT"
 
 [[axiom]]
 name = "bignum_ksqr_32_64_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_ksqr_32_64::bignum_ksqr_32_64_unchecked"
 file = "x86/proofs/bignum_ksqr_32_64.ml"
 theorem = "BIGNUM_KSQR_32_64_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "bignum_emontredc_8n_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_emontredc_8n::bignum_emontredc_8n_unchecked"
 file = "x86/proofs/bignum_emontredc_8n.ml"
 theorem = "BIGNUM_EMONTREDC_8N_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "bignum_optsub_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_optsub::bignum_optsub_unchecked"
 file = "x86/proofs/bignum_optsub.ml"
 theorem = "BIGNUM_OPTSUB_SUBROUTINE_CORRECT"
@@ -130,6 +144,7 @@ core = "BIGNUM_OPTSUB_CORRECT"
 
 [[axiom]]
 name = "bignum_negmodinv_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_negmodinv::bignum_negmodinv_unchecked"
 file = "x86/proofs/bignum_negmodinv.ml"
 theorem = "BIGNUM_NEGMODINV_SUBROUTINE_CORRECT"
@@ -137,6 +152,7 @@ core = "BIGNUM_NEGMODINV_CORRECT"
 
 [[axiom]]
 name = "bignum_montifier_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_montifier::bignum_montifier_unchecked"
 file = "x86/proofs/bignum_montifier.ml"
 theorem = "BIGNUM_MONTIFIER_SUBROUTINE_CORRECT"
@@ -144,6 +160,7 @@ core = "BIGNUM_MONTIFIER_CORRECT"
 
 [[axiom]]
 name = "bignum_montredc_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_montredc::bignum_montredc_unchecked"
 file = "x86/proofs/bignum_montredc.ml"
 theorem = "BIGNUM_MONTREDC_SUBROUTINE_CORRECT"
@@ -156,6 +173,7 @@ theorem = "BIGNUM_MODSUB_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "bignum_mul_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_mul::bignum_mul_unchecked"
 file = "x86/proofs/bignum_mul.ml"
 theorem = "BIGNUM_MUL_SUBROUTINE_CORRECT"
@@ -163,12 +181,14 @@ core = "BIGNUM_MUL_CORRECT"
 
 [[axiom]]
 name = "bignum_copy_row_from_table_unchecked_spec_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::bignum_copy_row_from_table::bignum_copy_row_from_table_unchecked"
 file = "x86/proofs/bignum_copy_row_from_table.ml"
 theorem = "BIGNUM_COPY_ROW_FROM_TABLE_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "mldsa_reduce_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_reduce::mldsa_reduce"
 file = "x86/proofs/mldsa_reduce.ml"
 theorem = "MLDSA_REDUCE_SUBROUTINE_CORRECT"
@@ -176,6 +196,7 @@ core = "MLDSA_REDUCE_BARRED"
 
 [[axiom]]
 name = "mldsa_caddq_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_caddq::mldsa_caddq"
 file = "x86/proofs/mldsa_caddq.ml"
 theorem = "MLDSA_CADDQ_SUBROUTINE_CORRECT"
@@ -183,6 +204,7 @@ core = "MLDSA_CADDQ_SAFE"
 
 [[axiom]]
 name = "mldsa_chknorm_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_chknorm::mldsa_chknorm"
 file = "x86/proofs/mldsa_chknorm.ml"
 theorem = "MLDSA_CHKNORM_SUBROUTINE_CORRECT"
@@ -190,6 +212,7 @@ core = "MLDSA_CHKNORM_SAFE"
 
 [[axiom]]
 name = "mldsa_decompose_32_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_decompose_32::mldsa_decompose_32"
 file = "x86/proofs/mldsa_decompose_32.ml"
 theorem = "MLDSA_DECOMPOSE_32_SUBROUTINE_CORRECT"
@@ -197,6 +220,7 @@ core = "MLDSA_DECOMPOSE_32_SAFE"
 
 [[axiom]]
 name = "mldsa_decompose_88_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_decompose_88::mldsa_decompose_88"
 file = "x86/proofs/mldsa_decompose_88.ml"
 theorem = "MLDSA_DECOMPOSE_88_SUBROUTINE_CORRECT"
@@ -204,6 +228,7 @@ core = "MLDSA_DECOMPOSE_88_SAFE"
 
 [[axiom]]
 name = "mldsa_poly_use_hint_32_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_poly_use_hint_32::mldsa_poly_use_hint_32"
 file = "x86/proofs/mldsa_poly_use_hint_32.ml"
 theorem = "MLDSA_POLY_USE_HINT_32_SUBROUTINE_CORRECT"
@@ -211,6 +236,7 @@ core = "MLDSA_POLY_USE_HINT_32_SAFE"
 
 [[axiom]]
 name = "mldsa_poly_use_hint_88_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_poly_use_hint_88::mldsa_poly_use_hint_88"
 file = "x86/proofs/mldsa_poly_use_hint_88.ml"
 theorem = "MLDSA_POLY_USE_HINT_88_SUBROUTINE_CORRECT"
@@ -218,48 +244,56 @@ core = "MLDSA_POLY_USE_HINT_88_SAFE"
 
 [[axiom]]
 name = "mlkem_ntt_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_ntt::mlkem_ntt"
 file = "x86/proofs/mlkem_ntt.ml"
 theorem = "MLKEM_NTT_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "mlkem_intt_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_intt::mlkem_intt"
 file = "x86/proofs/mlkem_intt.ml"
 theorem = "MLKEM_INTT_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "mlkem_mulcache_compute_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_mulcache_compute::mlkem_mulcache_compute"
 file = "x86/proofs/mlkem_mulcache_compute.ml"
 theorem = "MLKEM_MULCACHE_COMPUTE_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "mldsa_ntt_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_ntt::mldsa_ntt"
 file = "x86/proofs/mldsa_ntt.ml"
 theorem = "MLDSA_NTT_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "mldsa_intt_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_intt::mldsa_intt"
 file = "x86/proofs/mldsa_intt.ml"
 theorem = "MLDSA_INTT_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "mldsa_rej_uniform_vartime_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_rej_uniform_vartime::mldsa_rej_uniform_vartime"
 file = "x86/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml"
 theorem = "MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "sha3_keccak_f1600_spec_generated"
+module = "S2nSha3"
 wrapper = "rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600"
 file = "x86/proofs/sha3_keccak_f1600.ml"
 theorem = "SHA3_KECCAK_F1600_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "sha3_keccak4_f1600_spec_generated"
+module = "S2nSha3"
 wrapper = "rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600"
 file = "x86/proofs/sha3_keccak4_f1600_alt.ml"
 theorem = "SHA3_KECCAK4_F1600_ALT_SUBROUTINE_CORRECT"
@@ -270,18 +304,21 @@ theorem = "SHA3_KECCAK4_F1600_ALT_SUBROUTINE_CORRECT"
 # `type_invention_error` enabled".
 [[axiom]]
 name = "mldsa_rej_uniform_eta2_vartime_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_rej_uniform_eta2_vartime::mldsa_rej_uniform_eta2_vartime"
 file = "x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml"
 theorem = "MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "mldsa_rej_uniform_eta4_vartime_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_rej_uniform_eta4_vartime::mldsa_rej_uniform_eta4_vartime"
 file = "x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml"
 theorem = "MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT"
 
 [[axiom]]
 name = "mlkem_compress_d4_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_compress::mlkem_compress_d4"
 file = "mlkem_native/x86_64/proofs/mlkem_poly_compress_d4_avx2_asm.ml"
 theorem = "MLKEM_POLY_COMPRESS_D4_SUBROUTINE_CORRECT"
@@ -289,6 +326,7 @@ session = "mlkem_native"
 
 [[axiom]]
 name = "mlkem_compress_d5_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_compress::mlkem_compress_d5"
 file = "mlkem_native/x86_64/proofs/mlkem_poly_compress_d5_avx2_asm.ml"
 theorem = "MLKEM_POLY_COMPRESS_D5_SUBROUTINE_CORRECT"
@@ -296,6 +334,7 @@ session = "mlkem_native"
 
 [[axiom]]
 name = "mlkem_compress_d10_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_compress::mlkem_compress_d10"
 file = "mlkem_native/x86_64/proofs/mlkem_poly_compress_d10_avx2_asm.ml"
 theorem = "MLKEM_POLY_COMPRESS_D10_SUBROUTINE_CORRECT"
@@ -303,6 +342,7 @@ session = "mlkem_native"
 
 [[axiom]]
 name = "mlkem_compress_d11_generated"
+module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_compress::mlkem_compress_d11"
 file = "mlkem_native/x86_64/proofs/mlkem_poly_compress_d11_avx2_asm.ml"
 theorem = "MLKEM_POLY_COMPRESS_D11_SUBROUTINE_CORRECT"
@@ -317,6 +357,7 @@ rind = true
 
 [[axiom]]
 name = "p384_montjmixadd_alt_same_x_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt"
 file = "x86_64/p384_montjmixadd_alt.ml"
 theorem = "P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
@@ -325,6 +366,7 @@ rind = true
 
 [[axiom]]
 name = "p384_montjmixadd_same_x_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p384_montjmixadd::p384_montjmixadd"
 file = "x86_64/p384_montjmixadd.ml"
 theorem = "P384_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT"
@@ -340,6 +382,7 @@ rind = true
 
 [[axiom]]
 name = "p256_montjmixadd_alt_same_x_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt"
 file = "x86_64/p256_montjmixadd_alt.ml"
 theorem = "P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
@@ -348,6 +391,7 @@ rind = true
 
 [[axiom]]
 name = "ecp_nistz256_point_add_affinex_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::ecp_nistz256::p256_point_add_affine"
 file = "x86_64/ecp_nistz256_point_add_affinex.ml"
 theorem = "ECP_NISTZ256_POINT_ADD_AFFINEX_SUBROUTINE_CORRECT"
@@ -355,6 +399,7 @@ rind = true
 
 [[axiom]]
 name = "ecp_nistz256_point_add_affine_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::ecp_nistz256::p256_point_add_affine"
 file = "x86_64/ecp_nistz256_point_add_affine.ml"
 theorem = "ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT"
@@ -362,6 +407,7 @@ rind = true
 
 [[axiom]]
 name = "p256_montjmixadd_same_x_generated"
+module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd"
 file = "x86_64/p256_montjmixadd.ml"
 theorem = "P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT"
@@ -370,6 +416,7 @@ rind = true
 
 [[axiom]]
 name = "mldsa_pointwise_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_pointwise::mldsa_pointwise"
 file = "x86_64/mldsa_pointwise.ml"
 theorem = "MLDSA_POINTWISE_CORRECT"
@@ -377,6 +424,7 @@ rind = true
 
 [[axiom]]
 name = "aes_hw_ctr32_encrypt_blocks_generated"
+module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::aes_ctr::hw_ctr32"
 file = "x86_64/aes_hw_ctr32_encrypt_blocks.ml"
 theorem = "AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT"
@@ -391,6 +439,7 @@ rind = true
 
 [[axiom]]
 name = "hw_encrypt_generated"
+module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::aes_cbc::hw_encrypt"
 file = "x86_64/aes_hw_cbc_encrypt.ml"
 theorem = "AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT"
@@ -398,6 +447,7 @@ rind = true
 
 [[axiom]]
 name = "hw_decrypt_generated"
+module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::aes_cbc::hw_decrypt"
 file = "x86_64/aes_hw_cbc_encrypt.ml"
 theorem = "AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT"
@@ -405,6 +455,7 @@ rind = true
 
 [[axiom]]
 name = "bn_mul_mont_nohw_generated"
+module = "S2nRsa"
 wrapper = "rind::low::x86_64::mont::nohw"
 file = "x86_64/bn_mul_mont_nohw.ml"
 theorem = "BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT"
@@ -412,6 +463,7 @@ rind = true
 
 [[axiom]]
 name = "chacha20_ctr32_ssse3_4x_generated"
+module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::chacha20::cipher_ssse3_4x"
 file = "x86_64/chacha20_ctr32_ssse3_4x.ml"
 theorem = "CHACHA20_CTR32_SSSE3_4X_SUBROUTINE_CORRECT"
@@ -419,6 +471,7 @@ rind = true
 
 [[axiom]]
 name = "mldsa_pointwise_acc_l7_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
 file = "x86_64/mldsa_pointwise_acc_l7.ml"
 theorem = "MLDSA_POINTWISE_ACC_L7_CORRECT"
@@ -426,6 +479,7 @@ rind = true
 
 [[axiom]]
 name = "mldsa_pointwise_acc_l5_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5"
 file = "x86_64/mldsa_pointwise_acc_l5.ml"
 theorem = "MLDSA_POINTWISE_ACC_L5_CORRECT"
@@ -433,6 +487,7 @@ rind = true
 
 [[axiom]]
 name = "mldsa_pointwise_acc_l4_generated"
+module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
 file = "x86_64/mldsa_pointwise_acc_l4.ml"
 theorem = "MLDSA_POINTWISE_ACC_L4_CORRECT"

@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.S2nSha3
 public import Rind.X86_64.Keccak8Avx512
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec

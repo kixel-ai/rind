@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.Aarch64.Types
+public import Rind.Aarch64.Symmetric.Types
 public import Rind.Aarch64.Neon
 public import Rind.GhashSpec
 @[expose] public section
@@ -480,7 +480,7 @@ fn stitched<const ENC: bool>(
 ```
 -/
 
-namespace rind.aarch64
+namespace rind.aarch64.symmetric
 
 open rind.vale rind.simd core.core_arch.arm_shared.neon.generated core.core_arch.aarch64.neon.generated
 
@@ -893,4 +893,4 @@ def low.aarch64.aes_gcm.stitched (ENC : Bool) (key : low.aarch64.aes.HwKey) (tab
       | .Aes192 _, _, none, _ => fail .panic
     ok (r.2.1, r.2.2, r.1)
 
-end rind.aarch64
+end rind.aarch64.symmetric

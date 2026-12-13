@@ -1,7 +1,7 @@
 module
 public import Rind.Slice
 public import Rind.X86_64.AesKey
-public import Rind.X86_64.Dispatch
+public import Rind.X86_64.AesQuicDispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
@@ -20,6 +20,7 @@ this file, as it does `QuicDispatch`'s.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 theorem store_bytes (q : BitVec 128) : bvs (storeBytes q).val = leQuad32ToBytes q := by
   simp [storeBytes, Std.Array.from_val, Function.comp_def, bvs]

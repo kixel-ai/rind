@@ -1,11 +1,12 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519Msm
 -- BEGIN mux
 public import Rind.X86_64.Ed25519MsmDispatch
 -- END mux
 public import Rind.X86_64.Ristretto255
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec curve25519 rind.spec.ristretto255
+open Aeneas Aeneas.Std Result rind.spec curve25519 rind.spec.ristretto255 rind.x86_64.curve25519
 
 /-!
 # Edwards25519's and ristretto255's public sums

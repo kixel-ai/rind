@@ -18,6 +18,7 @@ s2n-bignum kernels, or for AES-192 on cores without SHA3, `composed`.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 theorem counter_block_val (nonce : Std.Array U8 12#usize) :
     low.aarch64.aes_gcm.counter_block nonce ⦃ y0 => y0.val = nonce.val ++ [0#u8, 0#u8, 0#u8, 1#u8] ⦄ := by
