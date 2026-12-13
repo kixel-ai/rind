@@ -71,7 +71,7 @@ private def save (s : S) : Mem :=
   m
 
 private theorem saved (s : S) : Saved s (save s) := by
-  constructor <;> simp (disch := decide) only [save, spills, other_read, sha256hw.read_write8]
+  constructor <;> simp (disch := decide) only [save, spills, other_read, rind.asm.read_write8]
 
 private theorem save_other (s : S) (x : Addr) (hx : ¬(x - fp s).toNat < 128) : save s x = s.vg.mem x := by
   have diff (i : Addr) (hi : i.toNat ≤ 104) : ¬(x - (fp s + i)).toNat < 8 := by bv_omega

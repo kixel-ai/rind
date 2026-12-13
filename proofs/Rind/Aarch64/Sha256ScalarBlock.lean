@@ -282,7 +282,7 @@ theorem block_correct {s : S} {p last inp base : Addr} (a : BlockPre s p last in
     (by rw [wr, fp]; exact a.frame) (by rw [wr]; exact a.state)
     (by rw [fp, saved _ (by decide), mv, other_read (by decide) (by decide) (by decide) (by decide), a.savedP])
     (by rw [fp, saved _ (by decide), mv, other_read (by decide) (by decide) (by decide) (by decide), a.savedEnd])
-    (by rw [fp, saved _ (by decide), mv, sha256hw.read_write8]) kw
+    (by rw [fp, saved _ (by decide), mv, rind.asm.read_write8]) kw
   rw [fp] at hu
   refine ⟨u, ?_, ⟨?_, ?_, nu, ku, bu, ?_, fu.trans fp, su.trans (sw.trans a.ctx.stack.symm),
     vu.trans (pw.v.trans (funext fun r => fv.v r (by simp))), ou.trans rest⟩⟩
