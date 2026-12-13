@@ -82,9 +82,9 @@ is authoritative.
 | HOL Light: rind's proofs of its own assembly | 77 | 92,950 | 0 |
 | HOL Light: rind-authored models and specs in its s2n-bignum fork | 11 | 6,474 | 0 |
 | Lean TCB: files that state axioms | 67 | 11,104 | 0 |
-| Lean TCB: hand models, ISA models, and transliterated specs | 665 | 170,648 | 340 |
-| Lean: proofs and Aeneas glue (machine-checked) | 733 | 260,946 | 0 |
-| `high`: HPKE, for `rind-rustls`'s Encrypted ClientHello | 1 | 2,486 | 0 |
+| Lean TCB: hand models, ISA models, and transliterated specs | 666 | 170,675 | 340 |
+| Lean: proofs and Aeneas glue (machine-checked) | 735 | 261,139 | 0 |
+| `high`: HPKE, for `rind-rustls`'s Encrypted ClientHello | 1 | 2,545 | 0 |
 | `high`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 688 | 0 |
 | `high`: keys, signatures, encodings, and hashing | 26 | 17,800 | 0 |
 | `low/aarch64` | 303 | 14,409 | 192,691 |
@@ -101,7 +101,7 @@ is authoritative.
 | `rind-rustls`: the TLS provider | 14 | 4,449 | 0 |
 | `rind` build script: backend and limb-width selection | 1 | 277 | 0 |
 | `rind` crate root: public API and errors | 7 | 2,580 | 0 |
-| **Total** | **2,597** | **655,152** | **725,400** |
+| **Total** | **2,600** | **655,431** | **725,400** |
 
 Lean `axiom` declarations: 407 in 65 files. `sorry`: 0.
 
