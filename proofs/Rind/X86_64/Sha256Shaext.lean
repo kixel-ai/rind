@@ -11,8 +11,8 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # SHA-256 on x86_64's SHA extensions
 
-rind's HOL Light proofs `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT` and
-`SHA256_FINISH_SHAEXT_CORRECT`, in `proofs/hol-light/x86_64/sha256_compress_blocks_shaext.ml`
+rind's HOL Light proofs `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT_WORDS` and
+`SHA256_FINISH_SHAEXT_CORRECT_WORDS`, in `proofs/hol-light/x86_64/sha256_compress_blocks_shaext.ml`
 and `proofs/hol-light/x86_64/sha256_finish_shaext.ml` at rind's commit, that the `asm!` blocks
 in `sha256_compress_blocks_shaext` and `finish_padded`, as rind's build emits them, compute
 s2n-bignum's `sha256_hash_blocks`, from which `admin/hol-axioms` generates a contract
@@ -440,7 +440,7 @@ end rind.x86_64.shaext
 namespace rind.x86_64
 open shaext
 
-/-- `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT`: for `n` blocks, none included, whose `i`th block's
+/-- `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT_WORDS`: for `n` blocks, none included, whose `i`th block's
 `j`th word, read big-endian, is the `j`th word of `m i`, the state's eight words, read
 little-endian, become `sha256_hash_blocks m state n`. -/
 theorem sha256_compress_blocks_shaext_spec (t : low.x86_64.cpu.HaveSha256)
@@ -454,7 +454,7 @@ theorem sha256_compress_blocks_shaext_spec (t : low.x86_64.cpu.HaveSha256)
   rw [shaStateWords _ (s2n.length_hashBlocks _ _ (by simp) _)] at h
   exact h
 
-/-- `SHA256_FINISH_SHAEXT_CORRECT`: for the message's `n` whole blocks, a lane count `r` of at
+/-- `SHA256_FINISH_SHAEXT_CORRECT_WORDS`: for the message's `n` whole blocks, a lane count `r` of at
 most 4 whose lanes the message holds after them, the end lane's words `x` and `y`, and the
 length's word `l`, xmm2 and xmm1 hold the big-endian bytes of `sha256_hash_blocks` of
 `sha256_shaext_finish_blocks`, over `n + 1` blocks, or `n + 2` when `r` is 4. -/
