@@ -42,7 +42,8 @@ private theorem read_rounds {s u : S} {t : List Leak}
 
 def checkedCore (p : Prog I) : Prop :=
   ∃ tail, p = .seq (.block loadRounds) tail ∧
-    check [consts] tail ⟨0x300, false⟩ = some ⟨0xf00, false⟩
+    ∀ keep : Bool, check [consts] tail ⟨if keep then 0x302 else 0x300, false⟩ =
+      some ⟨if keep then 0xf02 else 0xf00, false⟩
 
 /-- The public pointer and round count suffice for the one-block and
 two-block forms in both directions. -/
@@ -51,27 +52,36 @@ theorem cores_checked :
   intro p hp
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl | rfl | rfl | rfl <;> unfold checkedCore <;>
-    refine ⟨_, rfl, ?_⟩ <;> decide +kernel
+    refine ⟨_, rfl, ?_⟩ <;> intro keep <;> cases keep <;> decide +kernel
 
-theorem core_constant_time (p : Prog I) (hp : checkedCore p) :
-    ConstantTime I (fun _ => True) CorePublic p := by
+/-- If the caller also has a public output pointer, it stays public. -/
+theorem core_agree {p : Prog I} (hp : checkedCore p) {s u s' u' : S} {t t' : List Leak}
+    (h : CorePublic s u) (e : Exec I p s t s') (f : Exec I p u t' u')
+    (keep : Bool) (out : keep → s.vg.gpr .x1 = u.vg.gpr .x1) :
+    t = t' ∧ s'.vg.sp = u'.vg.sp ∧ (keep → s'.vg.gpr .x1 = u'.vg.gpr .x1) := by
   obtain ⟨tail, rfl, hc⟩ := hp
-  intro s u t t' s' u' _ _ h e f
   cases e with | @seq _ _ _ a _ _ _ e₀ e₁ =>
   cases f with | @seq _ _ _ b _ _ _ f₀ f₁ =>
-  obtain ⟨et, e8, e9, es, ey, _⟩ := read_rounds e₀
-  obtain ⟨ft, f8, f9, fs, fy, _⟩ := read_rounds f₀
-  have hA : Agree [consts] ⟨0x300, false⟩ a b := by
+  obtain ⟨et, e8, e9, es, ey, er⟩ := read_rounds e₀
+  obtain ⟨ft, f8, f9, fs, fy, fr⟩ := read_rounds f₀
+  have hA : Agree [consts] ⟨if keep then 0x302 else 0x300, false⟩ a b := by
     refine ⟨?_, by simp, by rw [es, fs, h.stack], ?_⟩
     · intro r hr
-      have hr' : r = .x8 ∨ r = .x9 := by cases r <;> first | decide | contradiction
-      rcases hr' with rfl | rfl
+      have hr' : r = .x8 ∨ r = .x9 ∨ (r = .x1 ∧ keep) := by
+        cases keep <;> cases r <;> first | decide | contradiction
+      rcases hr' with rfl | rfl | ⟨rfl, hk⟩
       · rw [e8, f8, h.rounds]
       · rw [e9, f9, h.key]
+      · rw [er _ (by decide) (by decide), fr .x1 (by decide) (by decide), out hk]
     · intro n hn
       obtain rfl : n = consts := by simpa using hn
       rw [ey, fy, h.table]
-  rw [et, ft, h.key, (check_sound hc hA e₁ f₁).1]
+  obtain ⟨ht, ha⟩ := check_sound (hc keep) hA e₁ f₁
+  exact ⟨by rw [et, ft, h.key, ht], ha.2.2.1, fun hk => ha.1 .x1 (by rw [hk]; decide)⟩
+
+theorem core_constant_time (p : Prog I) (hp : checkedCore p) :
+    ConstantTime I (fun _ => True) CorePublic p :=
+  fun _ _ _ _ _ _ _ _ h e f => (core_agree hp h e f false (by simp)).1
 
 end rind.aarch64.vpaes
 
