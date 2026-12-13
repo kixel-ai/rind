@@ -3977,8 +3977,9 @@ at the other lengths, which `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
 generates the axioms `chacha20_poly1305_seal_spec_generated` and
 `chacha20_poly1305_open_spec_generated` about its wrappers from the first
 two, through `Rind/Aarch64/ChaCha20Poly1305Binding.lean`, and
-`seal_aws_lc_spec` and `open_aws_lc_spec` are proven from them. From those, `chacha20_poly1305_seal_aws_lc_spec` and
-`chacha20_poly1305_open_aws_lc_spec` prove the one pass there, the open
+`seal_aws_lc_spec` and `open_aws_lc_spec` are proven from them. From those,
+`chacha20_poly1305_seal_aws_lc_spec` and `chacha20_poly1305_open_aws_lc_spec`
+prove the one pass there, the open
 comparing the tag in constant time. `seals` and `opens` are `Seals` and
 `Opens` at every length, assuming `RunsChaCha20Poly1305`: the entry guard
 admits the call and the SVE2 check returns. The copy's axioms are of the bytes
@@ -4915,8 +4916,8 @@ Beyond Lean's kernel:
   `Data` block the wrappers build on their stack, and the binding reads the
   key, nonce and returned tag from it. Only
   `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the other RSA routines,
-  AArch64 SHA-256 and ChaCha20-Poly1305, `admin/apple-bytes` checks the Apple assembly against
-  the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
+  AArch64 SHA-256 and ChaCha20-Poly1305, `admin/apple-bytes` checks the Apple
+  assembly against the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
   on the shared Linux assembly and AAPCS64 convention. The proof run
   compares both generated directories against the committed files owned by
   the Lean assembly generator, including when Lake reused the proof.

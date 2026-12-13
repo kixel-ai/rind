@@ -4191,23 +4191,23 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.chacha20_poly1305_seal_aws_lc_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- seal_aws_lc_spec] -/
+ chacha20_poly1305_seal_spec_generated] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_seal_aws_lc_spec
 
 /-- info: 'rind.aarch64.chacha20_poly1305_open_aws_lc_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha20_poly1305_open_spec_generated,
  ct_compare_16_spec_generated,
- ct_compare_bytes_spec_generated,
- open_aws_lc_spec] -/
+ ct_compare_bytes_spec_generated] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open_aws_lc_spec
 
 /-- info: 'rind.aarch64.seals' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- seal_aws_lc_spec,
+ chacha20_poly1305_seal_spec_generated,
  vg_chacha20_poly1305_seal_neon_spec,
  vg_chacha20_poly1305_seal_sve2_spec] -/
 #guard_msgs in
@@ -4216,9 +4216,9 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.opens' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha20_poly1305_open_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- open_aws_lc_spec,
  vg_chacha20_poly1305_open_neon_spec,
  vg_chacha20_poly1305_open_sve2_spec] -/
 #guard_msgs in
