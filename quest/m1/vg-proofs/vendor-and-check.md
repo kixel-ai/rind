@@ -22,5 +22,6 @@ Decided 2026-12-04 (maintainer, `/quest-plan`): ✅ vendor VG's transitive Lean 
 
 ## Related
 
+- [Move VG imports past the December entry changes](/quest/m1/verified-garbage-import-aes-gcm.md) - coordinate the VG re-pin and replacement AES-GCM and P-384 verify bindings.
 - [Bridge VG claims directly from checked vendored theorems](/quest/m1/vg-proofs/bridge-from-checked.md) - consumes the vendored checked VG artifacts to retire hand-restated VG axioms
 - [The interim VG binding checks](/admin/vg-binding) verify printer `Prog` terms, citations, and direct roots until the bridge replaces them.
