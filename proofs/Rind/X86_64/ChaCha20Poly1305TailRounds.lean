@@ -100,7 +100,7 @@ theorem openAvx2_tail256_eq (s : S) (hm : MasksY s.vg) :
 
 /-! ## The SSE open's four-block tail -/
 
-private theorem masks_write {g : State} (hm : Masks g) (hs : Spill g) (x : BitVec 128) :
+theorem masks_write {g : State} (hm : Masks g) (hs : Spill g) (x : BitVec 128) :
     Masks (g.withMem (g.mem.writeW (spillAt g 80) x)) := by
   obtain ⟨i8, r8⟩ := load128_some hm.ld8
   obtain ⟨i16, r16⟩ := load128_some hm.ld16

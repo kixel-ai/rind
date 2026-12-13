@@ -22,9 +22,9 @@ structure Input (g : State) (p : Addr) : Prop where
   lo : Safe .avx2 g p
   hi : Safe .avx2 g (p + 8#64)
 
-private def trace (p kp : Addr) : List Leak := [.addr p, .addr (p + 8#64)] ++ mulxTrace kp
+def trace (p kp : Addr) : List Leak := [.addr p, .addr (p + 8#64)] ++ mulxTrace kp
 
-private theorem Input.clear {g : State} {p kp : Addr} (h : Input g p) (hb : g.gpr .rbp = kp) :
+theorem Input.clear {g : State} {p kp : Addr} (h : Input g p) (hb : g.gpr .rbp = kp) :
     Clear .avx2 g (trace p kp) := by
   subst kp
   intro x hx
@@ -34,12 +34,12 @@ private theorem Input.clear {g : State} {p kp : Addr} (h : Input g p) (hb : g.gp
   · exact h.hi
   all_goals simp only [Safe, spillAt, show BitVec.ofInt 64 128 = 128#64 from rfl]; bv_omega
 
-private theorem Clear.append {g : State} {a b : List Leak} {slot : Slot} (ha : Clear slot g a)
+theorem Clear.append {g : State} {a b : List Leak} {slot : Slot} (ha : Clear slot g a)
     (hb : Clear slot g b) : Clear slot g (a ++ b) := by
   intro p hp
   exact (List.mem_append.mp hp).elim (ha p) (hb p)
 
-private theorem Input.loads {s u : S} {p : Addr} (h : Input s.vg p) (f : Frame s u hashClobbers)
+theorem Input.loads {s u : S} {p : Addr} (h : Input s.vg p) (f : Frame s u hashClobbers)
     {o : MemOp} (e : u.vg.ea o = p) :
     InRegions (u.vg.rd ++ u.vg.wr) (u.vg.ea o) 8 ∧
     InRegions (u.vg.rd ++ u.vg.wr) (u.vg.ea o + 8#64) 8 := by

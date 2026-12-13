@@ -21,7 +21,7 @@ namespace rind.x86_64.chacha20poly1305asm.Interleave
 def hashed (s : S) (src r0 r1 : Addr) (a n : Nat) : Nat :=
   padBlocks (r0.toNat + 2 ^ 64 * r1.toNat) a (bytesAt s.vg.mem src (16 * n))
 
-private theorem hashed_succ (s : S) (src r0 r1 : Addr) (a n : Nat) :
+theorem hashed_succ (s : S) (src r0 r1 : Addr) (a n : Nat) :
     hashed s src r0 r1 a (n + 1) =
     step s (src + BitVec.ofNat 64 (16 * n)) r0 r1 (hashed s src r0 r1 a n) % p := by
   have ne : bytesAt s.vg.mem (src + BitVec.ofNat 64 (16 * n)) 16 ≠ [] := by
@@ -174,6 +174,12 @@ private theorem open_step (s : S) (kp r0 r1 : Addr) (k : Key s kp r0 r1)
   · exact fun r hr => (fv.gpr r hr).trans (h.keep r hr)
   · rw [Nat.mul_succ]
     exact ⟨ac.lt, ac.mod⟩
+
+/-- Loops immediately nested in an outer loop, in program order. -/
+def innerLoops (inside : Bool) : Prog I → List (Prog I)
+  | .seq a b | .ite _ a b => innerLoops inside a ++ innerLoops inside b
+  | .loop body c => if inside then [.loop body c] else innerLoops true body
+  | _ => []
 
 /-- Run a positive number of iterations when the functional proof need
 not prescribe the trace. The separate leakage theorem covers the trace. -/

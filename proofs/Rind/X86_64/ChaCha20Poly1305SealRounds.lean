@@ -22,11 +22,6 @@ def sealLoop : Prog I :=
   .loop (seqs [.block align32, .block mainLoopRoundsEntry,
     .ite (.vg .e) (.block []) (seqs [.block mainLoopRounds, .block testqRcxRcx])]) (.vg .ne)
 
-private def innerLoops (inside : Bool) : Prog I → List (Prog I)
-  | .seq a b | .ite _ a b => innerLoops inside a ++ innerLoops inside b
-  | .loop body c => if inside then [.loop body c] else innerLoops true body
-  | _ => []
-
 /-- Check the loop control as well as the blocks against the two generated programs. -/
 example : (innerLoops false sealAvx2).head? = some sealLoop ∧
     (innerLoops false openAvx2).head? = some (.loop (.block OpenAvx2.mainLoopRounds) (.vg .ne)) := ⟨rfl, rfl⟩

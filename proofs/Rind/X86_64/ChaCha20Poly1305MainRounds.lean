@@ -95,7 +95,7 @@ private theorem sse_hash (isSeal : Bool) (s : S) (kp r0 r1 : Addr) (k : Key s kp
       simpa only [v, gpr_setReg, show r ≠ .rdi from hr.1, ↓reduceIte] using f.gpr r hr.2
 
 /-- The two key loads are below the spill slot, even on the modular address space. -/
-private theorem clear_sse (g : State) (p : Addr) (hp : Safe .sse g p) (hp' : Safe .sse g (p + 8#64)) :
+theorem clear_sse (g : State) (p : Addr) (hp : Safe .sse g p) (hp' : Safe .sse g (p + 8#64)) :
     Clear .sse g ([.addr p, .addr (p + 8#64)] ++ mulTrace (g.gpr .rbp)) := by
   intro x hx
   simp only [mulTrace, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, Leak.addr.injEq] at hx
