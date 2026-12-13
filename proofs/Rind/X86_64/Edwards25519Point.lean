@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519Sum
 public import Rind.X86_64.RistrettoMul
 public import Rind.Vrf
 import all ForHumans.Specs.Constants -- Reduce curve25519.p in pow_sub_two and one_repr.
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec curve25519
+open Aeneas Aeneas.Std Result rind.spec curve25519 rind.x86_64.curve25519
 
 /-!
 # `mid::edwards25519`'s points and scalars on x86_64

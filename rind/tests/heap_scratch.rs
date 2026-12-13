@@ -509,8 +509,8 @@ fn pbkdf2() {
 
 #[test]
 fn ecdh() {
-    use rind::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey, X25519};
-    for algorithm in [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521] {
+    use rind::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey, X448, X25519};
+    for algorithm in [&X25519, &X448, &ECDH_P256, &ECDH_P384, &ECDH_P521] {
         assert_zeroed("ECDH key generation", || {
             PrivateKey::generate(algorithm).unwrap()
         });
@@ -611,12 +611,13 @@ fn mlkem() {
 fn hpke() {
     use rind::hpke::{
         AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305, DHKEM_P256_HKDF_SHA256,
-        DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512, DHKEM_X25519_HKDF_SHA256, Exporter,
-        HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, ML_KEM_512, ML_KEM_768, ML_KEM_1024,
-        MLKEM768_X25519, PrivateKey, Recipient, Sender, Suite,
+        DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512, DHKEM_X448_HKDF_SHA512,
+        DHKEM_X25519_HKDF_SHA256, Exporter, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, ML_KEM_512,
+        ML_KEM_768, ML_KEM_1024, MLKEM768_X25519, PrivateKey, Recipient, Sender, Suite,
     };
     for kem in [
         &DHKEM_X25519_HKDF_SHA256,
+        &DHKEM_X448_HKDF_SHA512,
         &DHKEM_P256_HKDF_SHA256,
         &DHKEM_P384_HKDF_SHA384,
         &DHKEM_P521_HKDF_SHA512,

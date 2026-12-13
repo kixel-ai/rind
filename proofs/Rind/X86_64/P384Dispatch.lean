@@ -1,7 +1,8 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.Funs
 @[expose] public section
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result rind.x86_64.nist
 
 /-!
 # P-384's key generation, modelled by hand
