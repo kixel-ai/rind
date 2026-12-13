@@ -707,4 +707,39 @@ mod tests {
             assert_eq!(nibbles.to_vec(), want);
         }
     }
+    /// A draw that reduces to zero is drawn again, up to 64 draws, and a
+    /// source that fails one fails the scalar.
+    #[test]
+    fn random_scalars_retry_zero() {
+        use crate::mid::rng::SliceRandomSource;
+
+        let (zero, one) = ([0u8; 64], {
+            let mut one = [0u8; 64];
+            one[0] = 1;
+            one
+        });
+        let drawn = Scalar::random_from(&mut SliceRandomSource(&[zero, zero, one].concat()));
+        assert_eq!(low::ct::into_public(drawn.unwrap().to_bytes()), one[..32]);
+        for short in [
+            &[][..],
+            &zero,
+            &[[zero; 64].concat(), one.to_vec()].concat(),
+        ] {
+            let failed = Scalar::random_from(&mut SliceRandomSource(short));
+            assert_eq!(failed.err(), Some(Error::RngFailed));
+        }
+    }
+
+    /// No terms sum to the identity, as a term and its negative do.
+    #[test]
+    fn empty_sum_is_the_identity() {
+        let _entry = low::Entry::new_public();
+        let identity = Point::IDENTITY.to_bytes();
+        let base = Point::mul_base(&Scalar::ONE);
+        let terms = [(&base, &Scalar::ONE), (&base, &Scalar::ONE.neg())];
+        for terms in [&[][..], &terms] {
+            let sum = Point::public_mul_sum(terms.iter().copied());
+            assert_eq!(sum.to_bytes(), identity);
+        }
+    }
 }

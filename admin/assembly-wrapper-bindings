@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import runpy
 import sys
 
 
@@ -160,7 +161,36 @@ def declaration(folder, arch, stem, module, label, rust_path, source, call, outp
 '''
 
 
-def emit(folder, sha_call, rsa_calls, chacha_calls):
+def compares():
+    """Use the same inline operand and result reader as the HOL Light bindings."""
+    hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+    parsed = []
+    for suffix, result, size, inputs, writes, options in [
+        ("16", "usize", 16, ["a as u64", "(a >> 64) as u64", "b as u64", "(b >> 64) as u64"],
+         {"X0", "X1"}, {"pure", "nomem", "nostack", "preserves_flags"}),
+        ("bytes", "u8", None, ["a", "b", "len", "0u64"], {f"X{i}" for i in range(6)}, {"nostack", "readonly"}),
+    ]:
+        name = f"ct_compare_{suffix}"
+        path = f"rind::low::aarch64::cpu::{name}"
+        try:
+            block = hol["Wrapper"]("aarch64", path)
+        except hol["Untranslatable"] as e:
+            raise ValueError(str(e)) from e
+        expect(name, block.order, ["a", "b"])
+        expect(name, block.args, {arg: ("ref", "u8", size) for arg in block.order})
+        expect(name, (block.return_type, block.written, block.options), (result, writes, options))
+        if size:
+            expect(name, set(block.prepared), set(inputs))
+        else:
+            expect(name, block.prepared, {"a": ("address", "a"), "b": ("address", "b"), "len": ("length", ("a", "b"))})
+        expect(name, sorted(block.inputs.values()), sorted(inputs))
+        registers = {expr: reg for reg, expr in block.inputs.items()}
+        roles = " ".join("." + reg.lower() for reg in [*(registers[arg] for arg in inputs), block.output])
+        parsed.append((name, path, "fixed" if size else "bytes", roles))
+    return parsed
+
+
+def emit(folder, sha_call, rsa_calls, chacha_calls, compare_blocks):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
     block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -185,8 +215,16 @@ def emit(folder, sha_call, rsa_calls, chacha_calls):
             f"rind.aarch64.chacha20poly1305asm.{direction}_correct", f"{chacha_ns}.{direction}Call", "inout",
             f"{chacha_ns}.binding " + " ".join("." + reg for reg in regs) + f" {counter_at} {nonce_at}",
         ))
+    compare_module = "Rind.Aarch64.CompareBinding"
+    drivers = [sha_driver, *chacha_drivers]
+    for name, path, kind, roles in compare_blocks:
+        drivers.append(declaration(
+            folder, "Aarch64", f"Compare{kind.capitalize()}", compare_module, f"rind.aarch64.{name}_spec_generated",
+            path, f"rind.aarch64.compare.{name}_correct", f"rind.aarch64.low.aarch64.cpu.{name}", "_",
+            f"rind.aarch64.compare.{kind}Binding {roles}",
+        ))
     (folder / "generate-aarch64-axioms.lean").write_text(
-        f"import {sha_module}\nimport {chacha_module}\n\n{sha_driver}\n" + "\n".join(chacha_drivers))
+        f"import {sha_module}\nimport {chacha_module}\nimport {compare_module}\n\n" + "\n".join(drivers))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
     rsa_drivers = []
@@ -214,9 +252,9 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        sha_call, rsa_calls, chacha_calls = sha(), rsa(), chacha()
+        sha_call, rsa_calls, chacha_calls, compare_blocks = sha(), rsa(), chacha(), compares()
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls, chacha_calls)
+            emit(options.emit, sha_call, rsa_calls, chacha_calls, compare_blocks)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

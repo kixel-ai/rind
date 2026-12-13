@@ -2,7 +2,7 @@
 #
 # Writes rind/src/mid/p256/precomp.rs, the P-256 generator tables, from
 # Python's integers rather than rind's arithmetic, which the
-# `p256::tests::base_point_precomp` test then checks them against.
+# `p256::test::base_point_precomp` test then checks them against.
 #
 # Row j of a table with window w holds i * 2^(w * j) * G for i in
 # 1..=2^(w - 1), as affine points with Montgomery coordinates below P, each 4

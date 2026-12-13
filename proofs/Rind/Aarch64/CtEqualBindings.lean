@@ -1,7 +1,8 @@
 module
 public import Rind.Aarch64.Funs
 import Rind.Ed25519
-import Rind.Aarch64.Generated.S2nBignum
+import Rind.Aarch64.Generated.CompareFixed
+import Rind.Aarch64.Generated.CompareBytes
 @[expose] public section
 open Aeneas Aeneas.Std rind.spec
 
@@ -13,7 +14,6 @@ theorem ct_compare_16_spec (a b : Std.Array U8 16#usize) :
     low.aarch64.cpu.ct_compare_16 a b ⦃ r => (r.val = 0 ↔ a.val = b.val) ⦄ := by
   apply WP.spec_mono (ct_compare_16_spec_generated a b)
   intro r hr
-  simp only [Nat.zero_mod] at hr
   rw [hr]
   constructor
   · intro ⟨hlo, hhi⟩
@@ -25,19 +25,15 @@ theorem ct_compare_16_spec (a b : Std.Array U8 16#usize) :
   · intro h
     simp [h]
 
-/-- The accumulator fits in the low byte, and its input spans have equal length. -/
+/-- Bit-vector equality of the two prefixes is equality of the Rust bytes. -/
 @[step]
 theorem ct_compare_bytes_spec (a b : Slice U8) :
     low.aarch64.cpu.ct_compare_bytes a b ⦃ r =>
       (r.val = 0 ↔ a.val.take (min a.length b.length) = b.val.take (min a.length b.length)) ⦄ := by
   apply WP.spec_mono (ct_compare_bytes_spec_generated a b)
-  intro r ⟨raw, hval, hbound, hcmp⟩
-  have hab : (a.val.take (min a.length b.length)).length =
-      (b.val.take (min a.length b.length)).length := by
-    rw [List.length_take, List.length_take]
-    exact (Nat.min_eq_left (Nat.min_le_left _ _)).trans (Nat.min_eq_left (Nat.min_le_right _ _)).symm
-  simp only [Nat.zero_mod] at hcmp
-  rw [hval, Nat.mod_eq_of_lt hbound, hcmp]
-  exact ⟨leNat_inj _ _ hab, congrArg leNat⟩
+  intro r hr
+  rw [hr]
+  exact (show Function.Injective (List.map (fun x : U8 => x.bv)) from
+    List.map_injective_iff.mpr fun x y h => (UScalar.eq_equiv_bv_eq x y).mpr h).eq_iff
 
 end rind.aarch64

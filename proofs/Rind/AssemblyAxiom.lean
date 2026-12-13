@@ -72,7 +72,8 @@ private meta partial def conjuncts (p : Expr) : MetaM (List Expr) := do
       let prop ← inferType field
       unless ← isProp prop do
         throwError "expected a proof field, got {prop}"
-      if (prop.getAppFn.constName?.bind (getStructureInfo? (← getEnv))).isSome then
+      -- Keep equivalences as single conditions instead of duplicating both sides.
+      if !prop.isAppOf ``Iff && (prop.getAppFn.constName?.bind (getStructureInfo? (← getEnv))).isSome then
         leaves := leaves ++ (← conjuncts prop)
       else
         leaves := leaves ++ [prop]
@@ -134,17 +135,20 @@ private meta def registeredProgram (path : String) : MetaM (Expr × Expr) := do
   let mut matching := []
   for (registry, ctor, arity, isa) in
       [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, ``Rind.AArch64.isa),
+       (``Rind.AArch64.provenBlocks, ``Prod.mk, 4, ``Rind.AArch64.isa),
        (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 4, ``Rind.X86_64.isa)] do
     for entry in ← elems (mkConst registry) do
       let fields ← app (← withTransparency .default <| whnf entry) ctor arity
-      if ← same fields[0]! (mkStrLit path) then
-        matching := (mkConst isa, fields[1]!) :: matching
+      let first := if ctor == ``Prod.mk then 2 else 0
+      if ← same fields[first]! (mkStrLit path) then
+        matching := (mkConst isa, fields[first + 1]!) :: matching
   match matching with
   | [program] => return program
   | [] => throwError "no byte-checked program registered for {path}"
   | _ => throwError "multiple byte-checked programs registered for {path}"
 
-private meta def proposition (source call outputName : Name) (path : String) (binding : Expr) : MetaM Expr := do
+private meta def proposition (source call : Name) (outputName : Option Name) (path : String)
+    (binding : Expr) : MetaM Expr := do
   let (isa, program) ← registeredProgram path
   let .thmInfo info ← getConstInfo source | throwError "expected a checked theorem, got {source}"
   unless (← collectAxioms source).all (#[``propext, ``Classical.choice, ``Quot.sound].contains ·) do
@@ -178,15 +182,22 @@ private meta def proposition (source call outputName : Name) (path : String) (bi
         let post ← conjuncts post
         forallTelescope (← getConstInfo call).type fun args result => do
           let resultType := (← app result ``Aeneas.Std.Result 1)[0]!
-          let some output ← args.findM? (fun arg => do
-            return (← arg.fvarId!.getDecl).userName == outputName)
-            | throwError "missing mutable output {outputName} for {source}"
-          let outputType ← inferType output
-          -- A wrapper that also returns a value of its own returns it first,
-          -- paired with the mutable output.
-          let paired ← if ← same outputType resultType then pure false
-            else if resultType.isAppOfArity ``Prod 2 && (← same outputType resultType.appArg!) then pure true
-            else throwError "mutable output {outputName} has a different type than the result for {source}"
+          let (output, paired) ← match outputName with
+            | some name => do
+              let some arg ← args.findM? (fun arg => do return (← arg.fvarId!.getDecl).userName == name)
+                | throwError "missing mutable output {name} for {source}"
+              let outputType ← inferType arg
+              -- A wrapper that also returns a value of its own returns it first,
+              -- paired with the mutable output.
+              let paired ← if ← same outputType resultType then pure false
+                else if resultType.isAppOfArity ``Prod 2 && (← same outputType resultType.appArg!) then pure true
+                else throwError "mutable output {name} has a different type than the result for {source}"
+              pure (some arg, paired)
+            | none => do
+              unless (← same resultType (mkConst ``Aeneas.Std.U8)) ||
+                  (← same resultType (mkConst ``Aeneas.Std.Usize)) do
+                throwError "expected a scalar return for {source}"
+              pure (none, false)
           withLocalDeclD `r resultType fun r => do
             let returned ← if paired then mkAppM ``Prod.snd #[r] else pure r
             let mapping ← withTransparency .default <| whnf
@@ -213,7 +224,11 @@ private meta def proposition (source call outputName : Name) (path : String) (bi
             let post ← translate #[s, s'] reads (← elems frame) post
             let premises ← elems premises
             -- Arrays carry their length in the result type.
-            let post : List Expr ← if outputType.isAppOf ``Aeneas.Std.Slice then do
+            let slice ← match output with
+              | some output => do
+                pure (if (← inferType output).isAppOf ``Aeneas.Std.Slice then some output else none)
+              | none => pure none
+            let post : List Expr ← if let some output := slice then do
               let length ← mkAppM ``Aeneas.Std.Slice.length #[output]
               let resultLength ← mkAppM ``Aeneas.Std.Slice.length #[returned]
               pure ((← mkEq resultLength length) :: post)
@@ -230,11 +245,16 @@ private meta def proposition (source call outputName : Name) (path : String) (bi
 /-- Render the generated declaration. `admin/prove` compares its bytes with
 the checked-in file after the proof build, including after a cache hit. -/
 elab "#assembly_axiom" out:str imports:str declared:str path:str source:ident call:ident
-    output:ident binding:term : command => do
+    output:binderIdent binding:term : command => do
+  -- A named mutable output supplies the result length. A scalar return
+  -- comes directly from the block's output register.
+  let outputName := match output with
+    | `(binderIdent| $id:ident) => some id.getId
+    | _ => none
   let type ← liftTermElabM do
     let layout ← Term.elabTerm binding none
     Term.synthesizeSyntheticMVarsNoPostponing
-    proposition source.getId call.getId output.getId path.getString (← instantiateMVars layout)
+    proposition source.getId call.getId outputName path.getString (← instantiateMVars layout)
   unless !type.hasFVar && !type.hasMVar do
     throwError "unbound locals in generated proposition for {source}"
   let rendered ← liftTermElabM <| withOptions
