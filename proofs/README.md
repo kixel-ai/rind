@@ -56,7 +56,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the Vale, SAW, and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
-| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The models are tested independently |
+| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. For the listed x86_64 register-only GPR forms, `admin/prove cosim` also cross-checks flags and registers between Lean (VG and rind) and upstream HOL Light's model, with BTR's ZF allowlisted. See [x86_64 flag definedness](#x86_64-flag-definedness). |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
 | The CPU | it implements its architecture manual | none |
 
@@ -878,6 +878,8 @@ model has scalar bit scans. The pinned mnemonic and width pairs in
 [`x86_flag_coverage.tsv`](hol-light/x86_flag_coverage.tsv) record the shared
 forms using upstream's model names where they distinguish forms. The list
 uses `MUL2` for MUL, `MULX4` for MULX and `IMUL3` for three-operand IMUL.
+The cross-check covers only flags and registers on those listed forms.
+It does not establish general equivalence between the Lean and HOL Light models.
 
 On x86_64, `admin/prove vg` regenerates
 [`x86_flag_cases.tsv`](hol-light/x86_flag_cases.tsv) and rejects drift. Its
@@ -887,18 +889,17 @@ and output flags. GPR order is RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI and
 R8 through R15. The flag bits from low to high are CF, ZF, SF and OF.
 `admin/prove cosim` replays the committed rows against the pinned
 `admin/upstream s2n-bignum` checkout in four shards with an eight-minute cap
-per shard. It requires a single upstream decode, one completed step, matching
-RIP and GPRs, and a residue of `T` for the equality of every Lean-defined flag.
+per shard. The cap has been timed only locally (about 90 seconds per shard
+on a 24-CPU machine). CI timing is still pending. The replay requires a single
+upstream decode, one completed step, matching RIP and GPRs, and a residue of
+`T` for the equality of every Lean-defined flag.
 The fixture, coverage list, allowlist, driver, and inlined upstream model
 enter the cosim result key.
 
 The [allowlist](hol-light/x86_flag_allowlist.tsv) records the mnemonic, width,
 flag, mismatch kind, reason and source. A new mismatch fails, as does any
 entry that no longer matches an observed disagreement.
-
-| Mnemonic | Width | Flag | Reason | Source |
-| --- | --- | --- | --- | --- |
-| BTR | 64 | ZF | VG preserves ZF while HOL makes it undefined. | Intel SDM Vol. 2 BTR Flags Affected and upstream `x86_BTR` in `x86/proofs/x86.ml`. |
+For 64-bit BTR, HOL Light leaves ZF undefined while VG preserves ZF as in the Intel SDM.
 
 ### Proofs using VG's specs and models
 
