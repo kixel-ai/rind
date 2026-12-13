@@ -4346,8 +4346,8 @@ operations and the code they share with other targets.
 
 - [X-Wing](/quest/m3/verified/xwing-portable.md) over ML-KEM-768 and X25519.
 - AES and AES-GCM: rind's `aes_nohw.c` and `gcm_nohw.c` ports, in
-  [x86_64 without AES-NI](/quest/m3/verified/x86-no-aesni.md), whose source
-  `Rind/Armv7/` proves in 32-bit words;
+  [x86_64 without SSSE3](/quest/m3/verified/x86-no-aesni/sse2.md).
+  `Rind/Armv7/` proves the 32-bit AES key schedule, encryption, CTR and GHASH;
 - X25519: [its own quest](/quest/m3/verified/x25519-portable.md), over armv7's
   proof and its dalek axioms;
 - Ed25519: armv7's proof, `Rind/Armv7/Ed25519.lean`, over the same dalek
