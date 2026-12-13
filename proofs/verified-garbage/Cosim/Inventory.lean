@@ -1,14 +1,15 @@
 import Cosim.Rind
+import ArmPilot.Scope
 import Lean.Elab.Term
 import Std.Data.TreeSet
 
 /-!
-# AArch64 forms still relying on the instruction models
+# AArch64 forms and the subset covered by ArmPilot
 
 Keep constructor identities, including different interpretations of the same
 machine word (a regular load and a static-table load, for instance). A row
-covers all operands of the constructor. It says nothing about whether a
-particular operand has a proof.
+covers all operands of the constructor. Only rows satisfying the premise
+of `ArmPilot.pilot` carry the suffix `sail`.
 -/
 
 namespace Cosim.Inventory
@@ -22,9 +23,11 @@ elab "constructors% " type:ident : term => do
   let info ← getConstInfoInduct (← realizeGlobalConstNoOverload type)
   return toExpr (info.ctors.map (·.toString)).toArray
 
-private def vgForm : Instr → String
-  | .vop op => (constructors% VOp)[op.ctorIdx]!
-  | i => (constructors% Instr)[i.ctorIdx]!
+private def vgForm (i : Instr) : String :=
+  let name := match i with
+    | .vop op => (constructors% VOp)[op.ctorIdx]!
+    | _ => (constructors% Instr)[i.ctorIdx]!
+  if ArmPilot.covered i then name ++ " sail" else name
 
 private def rindForm : Rind.AArch64.Instr → String
   | .vg i => vgForm i
@@ -68,14 +71,14 @@ private def importedForms (line : String) : Except String (List String) := do
 -- The same LDR bytes have two model interpretations. Swapping Rt and Rn
 -- or flipping the opcode to STR must fail even if the printed text stays.
 #guard (importedForms "insn\tldr x0, [x1, #8]\t200440f9").toOption ==
-  some ["VG.AArch64.Instr.ldr", "VG.AArch64.Instr.ldrTbl"]
+  some ["VG.AArch64.Instr.ldr sail", "VG.AArch64.Instr.ldrTbl"]
 #guard !(importedForms "insn\tldr x0, [x1, #8]\t010440f9").isOk
 #guard !(importedForms "insn\tldr x0, [x1, #8]\t200400f9").isOk
 -- CBNZ x3 back one instruction, then the same word with the CBZ opcode.
 #guard (importedForms "branch\tcbnz x3, 1b\te3ffffb5").isOk
 #guard !(importedForms "branch\tcbnz x3, 1b\te3ffffb4").isOk
 
-/-- Print the exact set of ungrounded constructor families, by source. -/
+/-- Print the exact set of constructor families and their coverage, by source. -/
 def printForms (path : System.FilePath) : IO Unit := do
   let mut rows : Std.TreeSet String := {}
   for line in ← IO.FS.lines path do

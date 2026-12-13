@@ -21,8 +21,14 @@ pilot before expansion, separate regeneration and Lean-core replay).
 Rejected AST-only equality, assuming every fault and upper vector bit
 agrees, relying solely on `bv_decide`, treating the axiom ledger as coverage,
 and assuming the default Lake build, hosted Lean job or external kernels
-already check the slice. The regeneration decision in the pilot concerns
-only how to produce and recheck the snapshot.
+already check the slice.
+
+Decided 2026-12-13 (maintainer, /quest-run): pin a separately generated
+snapshot and slice it with deterministic Python (rejected: adding OCaml
+and Sail to the regeneration shell). The [pilot](/proofs/README.md#the-aarch64-sail-pilot)
+covers unshifted ADD immediate and SUBS, unsigned scaled LDR, AESE and
+SVE2 XAR on 32-bit elements. Keep its generation checks, axiom pins and
+Lean kernel replay as coverage grows.
 
 1. Start with the forms exercised by `RindIsa/Proven.lean` (functions and
    inline blocks) and the AArch64 `admin/import-vg` roots and their callees.
@@ -54,7 +60,6 @@ only how to produce and recheck the snapshot.
 
 ## Required
 
-- [Five-instruction pilot](/quest/m2/tcb/sail-lean-pilot.md) - establishes the pinned slice, relation and replay
 - [Independent Lean kernels](/quest/m1/external-lean-kernels.md) - adds strict replay with `nanoda_bin` and `con-ron`
 
 ## Related
