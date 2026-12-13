@@ -691,8 +691,9 @@ mod tests {
     // kernels; `admin/ct-qemu` traces them here instead, under qemu-aarch64's
     // `max` CPU: key and GHASH table setup, then each key size both ways with
     // a secret key, nonce or IV, AAD, and message, at lengths that take the
-    // one-pass short path, and the kernels' eight-block loop with tails of
-    // seven blocks and a partial one, five blocks, and eight.
+    // one-pass short path, and the kernels' eight-block loop with a tail of
+    // seven blocks and a partial one, and with each whole tail of one to
+    // eight blocks, long enough that `open` runs the kernels too.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_aes_gcm() {
@@ -714,12 +715,11 @@ mod tests {
 
             let nonce = bytes(12).try_into().unwrap();
             let iv = bytes(17);
-            for (aad_len, msg_len) in [
-                (13, 100),
-                (300, 128 * 3 + 16 * 7 + 5),
-                (0, 128 * 2 + 16 * 5),
-                (13, 1024),
-            ] {
+            let tails = (1..=8).map(|tail| (0, 16 * (SHORT_OPEN_BLOCKS + tail)));
+            for (aad_len, msg_len) in [(13, 100), (300, 128 * 3 + 16 * 7 + 5)]
+                .into_iter()
+                .chain(tails)
+            {
                 let aad = bytes(aad_len);
                 let mut msg = bytes(msg_len);
                 let tag = ct_qemu::traced(|| seal(&key, &table, &nonce, &aad, &mut msg));
