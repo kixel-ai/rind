@@ -1,24 +1,12 @@
 module
-public import Rind.X86_64.NistField
+public import Rind.X86_64.P256Mont
 public import Rind.X86_64.P256Ecdsa
-public import Rind.X86_64.P256Agree
-public import Rind.X86_64.P256Base
-public import Mathlib.Tactic.NormNum.LegendreSymbol
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
-/-!
-# P-256 point decompression
-
-`from_x962_compressed_spec` proves that `mid::p256`'s `from_x962_compressed`
-returns the point SEC 1's decompression, `decompress`, names in Mathlib's
-group of the curve's points, or an error when there is none.
-`Rind.X86_64.EcdsaPublicKey` builds compressed ECDSA public keys on it.
-`admin/prove` writes the aarch64 copy by renaming the target.
--/
+/-! P-256 compressed point decoding for SEC 1. -/
 
 namespace rind.x86_64.P256Decompress
-
 open P256
 
 /-- The curve's points, Mathlib's group. -/
@@ -32,8 +20,15 @@ noncomputable def toM (P : nist.Point) : C :=
 
 theorem fromM_toM {P : nist.Point} (h : p256OnCurve P) : nist.fromM (toM P) = P := by
   have he := nist.exists_fromM b256_ne_two.1 b256_ne_two.2 h
-  rw [toM, dif_pos he]
+  rw [toM, dite_eq_left he]
   exact Classical.choose_spec he
+
+theorem fromM_inj (X Y : C) (h : nist.fromM X = nist.fromM Y) : X = Y := by
+  cases X <;> cases Y <;> simp [nist.fromM] at h ⊢
+  exact ⟨ZMod.val_injective _ h.1, ZMod.val_injective _ h.2⟩
+
+theorem toM_fromM (X : C) : toM (nist.fromM X) = X :=
+  fromM_inj _ _ (fromM_toM (nist.onCurve_fromM X))
 
 /-- A solution of the curve's equation in the field is a point on it. -/
 theorem onCurve_of_eq (x y : ZMod p256) (h : y ^ 2 = x ^ 3 - 3 * x + b256) :
@@ -70,9 +65,10 @@ def ERep (X : C) (e : mid.p256.AffineMontPoint) : Prop :=
 theorem limb0 (n : Nat) :
     Std.Array.index_usize (limbArray 4#usize n) 0#usize = ok (⟨BitVec.ofNat 64 n⟩ : U64) := by rfl
 
-/-- The inverse of the Montgomery factor R. -/
 theorem rinv_R : (p256RInv : ZMod p256) * Swu.R = 1 := by
   decide +kernel
+
+/-! ## Decoding -/
 
 theorem a_mont : mid.p256.CURVE_A_MONT = Swu.repr (-3) := by
   apply eq_limbArray
@@ -82,7 +78,7 @@ theorem b_mont : mid.p256.CURVE_B_MONT = Swu.repr b256 := by
   apply eq_limbArray
   decide +kernel
 
-theorem as_mont_repr (h : Runs) (w : mid.p256.FieldElement) (hw : feNat w < p256) :
+theorem as_mont_repr (h : Runs) (w : mid.p256.FieldElement) (_hw : feNat w < p256) :
     mid.p256.FieldElement.as_mont w = ok (Swu.repr (feNat w : ZMod p256)) := by
   apply result_limbArray
   apply WP.spec_mono (as_mont_spec h w)
@@ -187,7 +183,7 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
       have hl' : ¬xs.length = 32 := by rw [← hxv]; exact hl
       simp [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, Decoded, decompress, hl', core.convert.IntoFrom.into,
+        Decoded, decompress, hl',
         error.Error.Insts.CoreConvertFromKeyFormatError.from]
     simp only [hl, ↓reduceIte] at ho1
     obtain ⟨w, rfl, hw⟩ := ho1
@@ -200,7 +196,7 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     swap
     · have : bp = false := by simpa [hlt] using hbp
       subst this
-      simp [Decoded, decompress, hlt, core.convert.IntoFrom.into,
+      simp [Decoded, decompress, hlt,
         error.Error.Insts.CoreConvertFromKeyFormatError.from]
     have : bp = true := by simpa [hlt] using hbp
     subst this
@@ -220,13 +216,13 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     swap
     · have : b1 = false := by simpa [hsq] using hb1
       subst this
-      rw [if_neg hsq]
+      rw [ite_eq_right hsq]
       simp only [Bool.false_eq_true, ↓reduceIte, error.Error.Insts.CoreConvertFromKeyFormatError.from,
         bind_ok, WP.spec_ok, Decoded]
       exact ⟨_, rfl⟩
     have : b1 = true := by simpa [hsq] using hb1
     subst this
-    rw [if_pos hsq]
+    rw [ite_eq_left hsq]
     simp only [↓reduceIte]
     have hYl : Y.val < p256 := ZMod.val_lt Y
     have hy1 : feNat (limbArray 4#usize Y.val) = Y.val := limbArray_value (lt_trans hYl p256_lt)
@@ -244,8 +240,8 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     have hys : feNat y2 = (if Y.val % 2 = t.val % 2 then Y else -Y).val := by
       rw [feNat, hv, hs3]
       by_cases hp : Y.val % 2 = t.val % 2
-      · rw [if_neg (by omega), if_pos hp]; exact hy1
-      · rw [if_pos (by omega), if_neg hp]; exact hng
+      · rw [ite_eq_right (by omega), ite_eq_left hp]; exact hy1
+      · rw [ite_eq_left (by omega), ite_eq_right hp]; exact hng
     have hsq' : (if Y.val % 2 = t.val % 2 then Y else -Y) ^ 2 = X ^ 3 - 3 * X + b256 := by
       split_ifs <;> simp only [neg_sq, hsq]
     generalize (if Y.val % 2 = t.val % 2 then Y else -Y) = ys at hys hsq' ⊢

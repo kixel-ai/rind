@@ -8,8 +8,13 @@
 # cache = false. `just check` keeps sh/dispatch.sh's own narrower map.
 
 [repo]
+cache = ["devShells.default", "devShells.hol-light", "devShells.prove"]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh"]
+# The files flake.nix reads to evaluate the dev shells: the workspace's
+# Cargo.toml and each member's, for msrv-shells' names, which the default
+# shell's attribute set merges in.
+shell = ["Cargo.toml", "*/Cargo.toml", "admin/*/Cargo.toml"]
 
 [tests.format]
 tier = "pr"
@@ -17,13 +22,12 @@ paths = ["**/*.rs", "**/Cargo.toml", ".rustfmt.toml", ".rustfmt.unstable.toml"]
 run = "sh/dispatch.sh task format"
 
 # The host's tests of the crates a change reaches and their dependents, linted
-# by clippy as they build, and sh/select.sh's selections against the families
-# derived for the crates depending on rind. A change to the map itself runs
-# scope, which checks it whole, so the map is no input that would rerun every
-# crate. Its paths name every member crate's directory, which selects the
-# task, and the files outside them its tests read. Quest keeps each batch's
-# pass on this host only, since it keys a pass on the CPU architecture, not on
-# the runtime-dispatched features (AVX-512, VAES, IFMA) the tests exercise.
+# by clippy as they build. A change to the map itself runs scope, which checks
+# it whole, so the map is no input that would rerun every crate. Its paths
+# name every member crate's directory, which selects the task, and the files
+# outside them its tests read. Quest keeps each batch's pass on this host
+# only, since it keys a pass on the CPU architecture, not on the
+# runtime-dispatched features (AVX-512, VAES, IFMA) the tests exercise.
 [tests.rs]
 tier = "pr"
 workspace = "cargo"
@@ -41,15 +45,14 @@ paths = [
 junit = "target/quest/rs-junit.xml"
 run = "sh/dispatch.sh task rs"
 
-# admin/test-scope.toml's map against the tests nextest lists, and
-# sh/select.sh's selections against the workspace: on a change to the map, its
-# script, or a test, and (sh/ci.sh) one adding or deleting a file under
-# rind/src/{low,mid,high}/, but not an edit there, which changes no mapping
-# (rs checks the unit tests the map names). It builds rind's tests, so the
-# pass is not kept.
+# admin/test-scope.toml's map against the tests nextest lists: on a change to
+# the map, its script, or a test, and (sh/ci.sh) one adding or deleting a file
+# under rind/src/{low,mid,high}/, but not an edit there, which changes no
+# mapping (rs checks the unit tests the map names). It builds rind's tests, so
+# the pass is not kept.
 [tests.scope]
 tier = "pr"
-paths = ["admin/test-scope", "admin/test-scope.toml", "rind/tests/", "sh/select.sh"]
+paths = ["admin/test-scope", "admin/test-scope.toml", "rind/tests/"]
 cache = false
 run = "sh/dispatch.sh task scope"
 
@@ -109,6 +112,7 @@ inputs = [
   "**/.gitignore",
   "admin/audit",
   "admin/import-*",
+  "admin/sail-snapshot",
   "admin/prove-bytes",
   "admin/sync-acvp",
   "admin/sync-vectors",
@@ -165,15 +169,6 @@ paths = ["**/Cargo.toml", "**/Cargo.lock", "supply-chain/"]
 cache = false
 run = "sh/dispatch.sh task vet"
 
-# Prebuilt artifacts need fresh versions when their resolved dependencies
-# change (UPSTREAM.md, "release-plz misses lockfile-only library updates"). It
-# reads the Git base and release tags.
-[tests.prebuilt]
-tier = "pr"
-paths = ["Cargo.lock", "admin/prebuilt-deps", "sh/changed.sh"]
-cache = false
-run = "sh/dispatch.sh task prebuilt"
-
 # The axiom ledger, each quoted upstream statement and wrapper binding, and
 # the scripts' self-tests.
 [tests.ledger]
@@ -188,6 +183,7 @@ inputs = [
   "admin/dalek-closure",
   "admin/dalek-test",
   "admin/import-dalek",
+  "admin/import-fiat",
   "admin/import-hacl",
   "admin/import-proof-quotes",
   "admin/lean-modules",
@@ -219,8 +215,10 @@ paths = [
   "proofs/",
   "rind*/Cargo.toml",
   "rind*/LICENSE",
-  "rind*/cryptography/LICENSE",
   "rind/src/",
+  "admin/import-sail",
+  "admin/sail-snapshot",
+  "admin/sail/",
   "admin/aes-gcm-x86/",
   "admin/chacha20poly1305-x86/",
 ]
@@ -292,8 +290,6 @@ paths = [
   "rind-str0m/Cargo.toml",
   "rind-object-store/README.md",
   "rind-object-store/Cargo.toml",
-  "rind-openmls/README.md",
-  "rind-openmls/Cargo.toml",
 ]
 run = "sh/dispatch.sh task site"
 
@@ -328,10 +324,6 @@ paths = [
   "rind-ring/src/",
   "rind-rustls/src/",
   "rind-aws-lc-rs/src/",
-  "rind-digest/src/",
-  "rind-aead/src/",
-  "rind-kem/src/",
-  "rind-signature/src/",
   "rind-*/Cargo.toml",
   "Cargo.toml",
   "Cargo.lock",
@@ -368,12 +360,13 @@ run = "sh/dispatch.sh task vartime"
 # The ESP32-S3's 26-bit Poly1305 for variable-time instructions, routines, and
 # branches on secrets, on both of its targets (`vartime` runs only the scan's
 # self-test, as the esp toolchain is no part of its dev shell). It builds rind
-# with the esp toolchain flake.nix pins, in `nix develop .#esp32s3`, a shell
-# other than the default, so the pass is not kept. The paths are what Xtensa
-# compiles into the scanned functions (the Poly1305 and the helpers it
-# inlines), the planted fixtures, the cfg that selects it, and the scan. A
-# change to them runs it in the merge queue; the weekly esp32s3-sha256-layout
-# workflow runs it on main, so check.yml's nightly skips it (sh/dispatch.sh).
+# with the esp toolchain flake.nix pins, in `nix develop .#esp32s3`. The pass
+# is not kept because this shell is separate from the default. The shell is
+# x86_64 Linux only. The dispatcher reports other hosts' skips. The paths cover
+# what Xtensa compiles into the scanned functions (Poly1305 and its inlined
+# helpers), the planted fixtures, the target cfg, and the scan. Changes to
+# those inputs trigger the scan in the x86_64 merge-queue Build job. The weekly
+# esp32s3-sha256-layout workflow scans main, so check.yml's nightly skips it.
 [tests.esp32s3-poly1305]
 tier = "pr"
 os = ["linux"]
@@ -393,14 +386,6 @@ paths = [
 ]
 cache = false
 run = "sh/dispatch.sh task esp32s3-poly1305"
-
-# pyrind's Python tests and type stubs, against its built wheel, and
-# pyrind-cryptography's, with pyjwt's and joserfc's suites. rind's own changes
-# reach them in the nightly wheels workflow instead.
-[tests.py]
-tier = "nightly"
-paths = ["rind-python/", "sh/python.sh", "flake.lock"]
-run = "sh/dispatch.sh task py"
 
 # The fixture builds this checkout's adapters under the rind-patch shims.
 [tests.patch]

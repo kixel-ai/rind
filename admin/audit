@@ -35,6 +35,8 @@ PINS = [
     ("OpenSSL", "copied code", "admin/import-openssl", REV),
     ("HACL\\*", "Vale's x86_64 AES-GCM and its proof excerpts", "admin/import-hacl", REV),
     ("pyca/verified-garbage", "copied code and the Lean ISA models its proofs rest on", "admin/import-vg", REV),
+    ("sail-arm", "Armv9.4-A, translated from Arm ASL 2023-03", "admin/import-sail", REV),
+    ("Sail", "Lean backend for the AArch64 pilot", "admin/sail-snapshot", REV),
     ("fiat-crypto", "the NIST curves' field arithmetic on armv7 and the portable backend", "admin/import-fiat", REV),
     ("mlkem-native", "aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's", "admin/import-mlkem-native", REV),
     (
@@ -211,18 +213,6 @@ UNSAFE = [
         "`Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them",
         "`SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`",
     ),
-    (
-        "rind-signature/src/",
-        "a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper "
-        "`VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop",
-        "`SAFETY:` comments, and `rind-signature/tests/it/zeroing.rs`",
-    ),
-    (
-        "rind-kem/src/",
-        "a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper",
-        "`SAFETY:` comment and `rind-kem/tests/it/zeroing.rs`",
-    ),
-    ("rind-python/", "Python's buffer protocol", "`SAFETY:` comments"),
 ]
 
 # Test code and tooling, which the table leaves out: integration tests, and

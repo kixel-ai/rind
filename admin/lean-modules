@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROOF_TREES = ("proofs/Rind", "proofs/verified-garbage/RindIsa")
+PROOF_TREES = ("proofs/Rind", "proofs/verified-garbage/ArmPilot", "proofs/verified-garbage/RindIsa")
 TRIVIA = re.compile(r"\s+|--[^\n]*|/-")
 BLOCK_MARKER = re.compile(r"/-|-/")
 

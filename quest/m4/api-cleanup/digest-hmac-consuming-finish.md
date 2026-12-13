@@ -19,8 +19,3 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ make `digest::Context::finis
 - Update callers across the workspace (`rind/src/lib.rs`, `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, `rind-dimpl`, `rind-str0m`, `rind-object-store`, `rind-jsonwebtoken`, `rind-bench`, `fuzz`, `rind/tests/`, `docs/migrating/guide.md`), using `finish_reset` / `sign_reset` where contexts are intentionally reused in place.
 - Update Lean proofs (`DigestDispatch`, `HmacDispatch`, `HmacApi`, and related files) and verify with `admin/prove lean`, `admin/ctgrind`, and `just ci`.
 - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
-
-## Required
-
-- [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - avoids churning `rind-digest` and `rind-openmls` before their removal
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal

@@ -18,8 +18,3 @@ Decided 2026-12-12 (maintainer, `/quest-plan`, replacing `quest/m4/hkdf-extract-
 - Update callers across the workspace (`rind/src/high/hpke.rs`, `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, `rind-dimpl`, `rind-str0m`, `rind-bench`, `fuzz`, `rind/tests/`, `docs/migrating/guide.md`).
 - Update Lean proofs (`proofs/Rind/{X86_64,Aarch64}/Hkdf.lean`, `HkdfAead.lean`, `HkdfAes.lean`, and `proofs/README.md`) to prove `Prk::expand` directly for each `KeyType` instead of `From<Okm>`, and verify with `admin/prove lean`, `admin/ctgrind`, `tests/zeroing.rs`, and `just ci`.
 - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
-
-## Required
-
-- [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - avoids churning removed adapters
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal

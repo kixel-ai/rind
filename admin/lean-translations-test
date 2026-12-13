@@ -107,6 +107,21 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "Aarch64/X25519Check.lean", "module\npublic import Rind.Aarch64.Curve25519.Funs\n")
     assert select("Rind.X86_64.Agreement") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Curve25519", "X86_64.Curves", "X86_64.Nist"]
     assert select("Rind.X86_64.EcdsaKeys") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Nist"]
+    write(rind / "Armv7/Nist/Field.lean", "module\npublic import Rind.Armv7.Nist.Funs\n")
+    assert select("Rind.Armv7.Nist.Field") == ["Armv7", "Armv7.Nist", "Der"]
+    # P256 is a generated copy. Both cold and warm checkouts walk the
+    # shared key generation proof through its generator multiplication.
+    write(rind / "X86_64/P256.lean", "module\npublic import Rind.X86_64.P256Base\n")
+    write(rind / "X86_64/P256Base.lean", "module\npublic import Rind.X86_64.Nist.Funs\n")
+    assert select("Rind.Armv7.P256") == ["Armv7", "Armv7.Nist", "Der"]
+    write(rind / "Armv7/P256.lean", "module\n")
+    assert select("Rind.Armv7.P256") == ["Armv7", "Armv7.Nist", "Der"]
+    # The generated agreement dispatch imports the P-256 family too.
+    write(rind / "X86_64/P256Dispatch.lean", "module\npublic import Rind.X86_64.Nist.Funs\n")
+    assert select("Rind.Armv7.P256Dispatch") == ["Armv7", "Armv7.Nist", "Der"]
+    for module in ("Naf", "Rng", "SignatureBuffer"):
+        assert select(f"Rind.Armv7.{module}") == ["Armv7", "Armv7.Nist", "Der"]
+    assert select("Rind.Armv7.Funs") == ["Armv7", "Der"]
     assert select("Rind.Aarch64.X25519Check") == ["Aarch64", "Aarch64.Curve25519", "Der"]
     # Both targets' P-384 sums are generated from P-256's, whose imports they
     # follow with the curve renamed.

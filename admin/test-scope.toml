@@ -1,5 +1,4 @@
-# The map admin/test-scope scopes `just check`'s rind tests, and the
-# adapters sh/select.sh tests, with.
+# The map admin/test-scope scopes `just check`'s rind tests with.
 #
 # [families]: each family's names. A file under rind/src/{low,mid,high}/
 # belongs to every family one of its names matches: its directories below
@@ -7,17 +6,6 @@
 # file no family names is shared, and a diff that changes one runs every test.
 # A unit test belongs to the families its module path names the same way, and
 # one in a module no family names runs on every scoped run.
-#
-# [modules]: each name rind's root exports, and every family a call into it
-# can run, the hashes a scheme fixes internally included, so a crate calling
-# it is tested whenever one of them changes; `*` for every family. Each must
-# list at least the families of the files it re-exports from.
-#
-# Each workspace crate depending on rind and not `broad` is tested for the
-# families the [modules] its Rust files' rind paths name reach, which
-# admin/test-scope derives: sh/select.sh leaves it out when a diff changes
-# only other families' private code, and one reaching no family runs only for
-# a change no family scopes.
 #
 # [units]: unit tests that run a family's primitive from another family's
 # module, and so belong to it too, as HPKE's suites run its AEADs.
@@ -34,12 +22,6 @@
 # module path and all, is checked against rind's unit tests on every run of
 # them, since renaming a unit test or its module changes no file this map's
 # self-test watches.
-
-# The crates depending on rind tested on every change to it, since they reach
-# rind other than through the paths their Rust files name: the benches and
-# fuzz targets, which include rind's key files and sources, and the spec tests,
-# which compare rind with the Lean specs.
-broad = ["rind-bench", "rind-fuzz", "spec-tests"]
 
 [families]
 aes = ['aes[\w-]*', 'vpaes[\w-]*', 'bsaes[\w-]*', 'ghash[\w-]*', 'gcm\w*', 'compute_iv_stdcall', 'ctr', 'quic']
@@ -72,32 +54,6 @@ slhdsa = [
 ]
 argon2 = ['argon2\w*', 'blake2b']
 hpke = ['hpke']
-
-[modules]
-Error = []
-KeyRejected = []
-KeyPair = ["p256", "p384", "p521", "curve25519", "rsa", "mldsa", "slhdsa", "hash", "sha3"]
-doc = []
-agreement = ["p256", "p384", "p521", "curve25519", "curve448"]
-kem = ["mlkem", "curve25519", "sha3"]
-hpke = ["hpke", "aes", "chacha", "hash", "curve25519", "curve448", "p256", "p384", "p521", "mlkem", "sha3"]
-rsa = ["rsa", "hash"]
-ecdsa = ["p256", "p384", "p521", "hash"]
-ed25519 = ["curve25519", "hash"]
-ml_dsa = ["mldsa", "sha3"]
-slh_dsa = ["slhdsa", "hash", "sha3"]
-digest = ["hash", "sha3"]
-hmac = ["hash", "sha3"]
-constant_time = []
-hkdf = ["hash", "sha3", "aes", "chacha"]
-pbkdf2 = ["hash", "sha3"]
-argon2 = ["argon2"]
-aead = ["aes", "chacha"]
-encoding = []
-cipher = ["aes", "chacha"]
-key_wrap = ["aes"]
-cpu = []
-rand = []
 
 [units]
 "high::hpke::tests::every_suite_round_trips" = ["aes", "chacha", "hash", "curve25519", "curve448", "p256", "p384", "p521", "mlkem", "sha3"]

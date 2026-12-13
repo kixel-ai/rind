@@ -16,9 +16,11 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 upstream=.tmp/upstream
 
-for name in aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage fiat-crypto mlkem-native s2n-bignum; do
+for name in aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm; do
     admin/upstream "$name"
 done
+
+admin/import-sail
 
 # The files of the fork or upstream that differ between them, or that one
 # lacks, and those the fork's `RIND.md` lists under "Changed files", one path

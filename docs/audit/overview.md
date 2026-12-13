@@ -23,7 +23,6 @@ what counts as a vulnerability. The code under review:
 - The `rind-<consumer>` adapter crates, each offering exactly the API of the
   provider its upstream ships. Each README lists what rind cannot back, and
   `admin/adapter-api` fails on a public item that differs from upstream's.
-- `rind-python` (pyrind), the Python bindings built with PyO3.
 
 [ALGORITHMS.md](../../ALGORITHMS.md) says whose code runs each algorithm on each
 CPU tier, and [docs/platforms.md](../platforms.md) which CPU features each tier
@@ -72,10 +71,8 @@ Outside the model:
   rind sets DIT on other aarch64 cores too, where Arm asks for no barrier.
 - A compromised toolchain, build machine, or dependency. `cargo deny`
   checks crates against RustSec's advisories, licenses, and sources, and
-  `cargo vet` holds the published crate's dependencies to audits; a release's
-  prebuilt libraries and wheels are built twice and must match, but on one
-  runner with one toolchain, which a compromise would reach both times
-  (see [SECURITY.md](../../SECURITY.md#supply-chain)).
+  `cargo vet` holds the published crate's dependencies to audits.
+  See [SECURITY.md](../../SECURITY.md#supply-chain).
 - A compiler or flags other than CI's: constant time is checked on the
   builds CI makes for Linux, so a user's own toolchain, a non-Linux target,
   or a wasm engine may emit code no check has seen.
@@ -116,6 +113,8 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
 | pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
+| sail-arm | `329d5009fe33` | `admin/import-sail` | Armv9.4-A, translated from Arm ASL 2023-03 |
+| Sail | `60695b1ea377` | `admin/sail-snapshot` | Lean backend for the AArch64 pilot |
 | fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' field arithmetic on armv7 and the portable backend |
 | mlkem-native | `4d69d6b0358e` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
 | s2n-bignum | `ff331f43baab` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
@@ -263,7 +262,7 @@ establishes, and what it does not:
   failing on an out-of-bounds or freed access or a data race in Rust code.
 - **Coverage** (`admin/coverage`, nightly on x86_64 and aarch64 Linux,
   macOS, the portable backend, and armv7) fails on a published function no
-  test runs on any tier, under `cargo test` and pyrind's tests,
+  test runs on any tier, under `cargo test`,
   unless `admin/coverage.allow` says why, and on a file whose uncovered
   regions, branches, or monomorphization gaps rise past
   `admin/coverage.baseline`, which leaves out the regions and branches of
@@ -364,8 +363,7 @@ builder for a rustls without `std`, which no test builds.
 
 ## `unsafe`
 
-`unsafe` appears only in `low`, rind-aws-lc-rs's KEM keys, the Python
-bindings, and test code. Every block in `rind` carries a `SAFETY:` comment,
+Every `unsafe` block in `rind` carries a `SAFETY:` comment,
 which clippy's `undocumented_unsafe_blocks` lint enforces in CI.
 CI's `admin/audit check` fails when `unsafe` (outside comments and literals)
 appears in an area the table does not name, or an area it names holds none.
@@ -383,9 +381,6 @@ counts out, since nearly every change to `low` moves them:
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
-| `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/it/zeroing.rs` |
-| `rind-kem/src` | a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper | `SAFETY:` comment and `rind-kem/tests/it/zeroing.rs` |
-| `rind-python` | Python's buffer protocol | `SAFETY:` comments |
 <!-- admin/audit unsafe: end -->
 
 The rest, in each crate's `tests`, the fuzz targets, `admin`, and the
