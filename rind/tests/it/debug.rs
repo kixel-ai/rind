@@ -17,6 +17,42 @@ fn errors_describe_the_failure() {
     ] {
         assert!(error.to_string().contains(reason), "{error:?}: {error}");
     }
+
+    use rind::agreement::{PrivateKey, X448, X25519};
+    for (algorithm, name) in [(&X25519, "X25519"), (&X448, "X448")] {
+        let key = PrivateKey::generate(algorithm).unwrap();
+        let error = rind::KeyPair::from_pkcs8(key.to_pkcs8().as_ref()).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("{name} key, which cannot sign"))
+        );
+    }
+}
+
+#[test]
+fn p256_rejections_describe_the_encoding() {
+    use rind::agreement::{ECDH_P256, PrivateKey, PublicKey};
+    use rind::hpke::{self, DHKEM_P256_HKDF_SHA256};
+
+    use crate::common::der;
+
+    // ECPrivateKey version 1 with a correctly sized, zero scalar.
+    let sec1 = der(0x30, &[&[2, 1, 1][..], &der(4, &[0; 32])].concat());
+    let error = PrivateKey::from_sec1(&ECDH_P256, &sec1).unwrap_err();
+    assert!(error.to_string().contains("private scalar of zero"));
+
+    // A valid hybrid point for ECDH is not an RFC 9180 public key.
+    let key = PrivateKey::generate(&ECDH_P256).unwrap();
+    let mut hybrid = key.public_key().as_ref().to_vec();
+    hybrid[0] = 0x06 | (hybrid[64] & 1);
+    PublicKey::new(&ECDH_P256, &hybrid).unwrap();
+    let error = hpke::PublicKey::new(&DHKEM_P256_HKDF_SHA256, &hybrid).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("neither compressed nor uncompressed")
+    );
 }
 
 /// Formats `value`, whose secret bytes are all 0xff, failing if they show.

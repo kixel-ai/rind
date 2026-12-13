@@ -141,5 +141,6 @@
 3 2 6 rind/src/mid/slhdsa.rs
 0 0 3 rind/src/mid/util.rs
 1 0 0 rind/src/mid/x25519.rs
+1 0 0 rind/src/mid/x448.rs
 2 0 0 rind/src/mid/xchacha20poly1305.rs
 2 0 0 rind/src/mid/xwing.rs
