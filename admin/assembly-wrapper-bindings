@@ -163,6 +163,7 @@ def compares(arch):
 def compare_drivers(folder, arch, blocks):
     module = f"Rind.{arch.capitalize()}.CompareBinding"
     ns = f"rind.{arch}"
+    # Unlike aarch64, x86_64 keeps its existing names to preserve the 128 allow-list entries pinned in Axioms.lean.
     suffix = "spec_generated" if arch == "aarch64" else "generated"
     drivers = [
         declaration(

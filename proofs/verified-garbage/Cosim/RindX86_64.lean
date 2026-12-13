@@ -137,6 +137,7 @@ def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) 
   -- Layout emits the unconditional back edge, so it is absent from the conditions.
   -- Jump over an exit stub first, then take the same short backward displacement
   -- as the compare loop. The stub joins the runner's usual taken path.
+  -- All current loop back edges fit in rel8, so only the two-byte jmp is exercised.
   out := out.push do
     let stub := Rind.X86_64.jmp (insnAddr + 2) targetAddr
     let bs := Rind.X86_64.jmp insnAddr (insnAddr + 32) ++ stub ++
