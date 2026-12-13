@@ -107,3 +107,9 @@ function = "<u64>::_fmt_inner"
 why = "Formats a number for Debug or Display output, which never holds a secret. Only 32-bit PowerPC reaches it, through the `.got2` table of addresses its position-independent code loads from, which the scan follows whole."
 [public.holds]
 "powerpc-unknown-linux-gnu" = "calls __udivdi3"
+
+[[public]]
+function = "memset"
+why = "compiler-builtins' memset, which a `none` target links in place of the C library's, broadcasts its fill byte to a word with one multiply by 0x01010101, so its time depends only on the fill byte and the length. `Poly1305::finish` reaches it to zero the padded last block past its bytes: the fill is the constant 0 and the length is 16 less the message's public length mod 16. On RV32I, which the `+soft` row stands for, the same broadcast is a call to `__mulsi3` on those operands."
+[public.holds]
+"riscv32imac-unknown-none-elf+soft" = "mul"
