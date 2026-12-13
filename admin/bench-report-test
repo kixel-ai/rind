@@ -373,6 +373,10 @@ class Render(unittest.TestCase):
         self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
         self.assertIn("| X25519 | 30.00 µs ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
 
+    def test_handshake_allocations_follow_the_pinned_test(self):
+        md = br.report(hosts(), None, VERIFIED, [])[br.REPORT]
+        self.assertIn(f"makes {br.handshake_allocations()} heap allocations at the fewest, with", md)
+
     def test_reads_a_benchmark_name_as_its_report_row(self):
         for name, id in [
             ("rind-bench/benches/sha2.rs::sha256::rind[64B]", "sha256/rind/64B"),
