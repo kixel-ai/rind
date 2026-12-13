@@ -24,8 +24,8 @@ on:
       - ctgrind
       - fuzz
       - miri
+      - nix-cache
       - prove
-      - python
       - quality lints
       - regenerate
       - sanitizers

@@ -16,6 +16,14 @@ def high.digest.Digest.Insts.CoreCloneClone.clone (d : high.digest.Digest) :
     Result high.digest.Digest :=
   ok d
 
+-- BEGIN aead (requires the target's HPKE translation, which needs its AEAD model)
+/-- Wiping a value, which no proof observes: the translation ignores drops.
+HPKE's `Exporter` drops through it, under this translation's own copy of the
+`Zeroable` trait. -/
+opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
+  T → Result T
+-- END aead
+
 -- BEGIN vg (x86_64 and portable only: aarch64 translates `mid::pbkdf2_vg`)
 /-! PBKDF2 on pyca/verified-garbage's routine (`mid::pbkdf2_vg`), which no CPU
 of this target runs, left opaque. -/
@@ -45,12 +53,12 @@ impls call them, so each From impl panics exactly where it does. -/
 
 /-- `quic::Algorithm::key_len`. -/
 def aead.quic.Algorithm.key_len (self : aead.quic.Algorithm) : Result Usize :=
-  ok (rind.x86_64.aead.quic.Algorithm.key_len self)
+  ok (rind.x86_64.symmetric.aead.quic.Algorithm.key_len self)
 
 /-- `HeaderProtectionKey::new`, refusing as `expect` panics. -/
 def aead.quic.HeaderProtectionKey.new (algorithm : aead.quic.Algorithm) (key : Slice Std.U8) :
     Result (core.result.Result aead.quic.HeaderProtectionKey error.Error) := do
-  let r ← rind.x86_64.aead.quic.HeaderProtectionKey.new algorithm key
+  let r ← rind.x86_64.symmetric.aead.quic.HeaderProtectionKey.new algorithm key
   match r with
   | .Ok k => ok (.Ok k)
   | .Err _ => fail .panic
@@ -58,12 +66,12 @@ def aead.quic.HeaderProtectionKey.new (algorithm : aead.quic.Algorithm) (key : S
 -- BEGIN aead (requires the target's AEAD model)
 /-- `Algorithm::key_len`. -/
 def aead.Algorithm.key_len (self : aead.Algorithm) : Result Usize :=
-  ok (rind.x86_64.aead.Algorithm.key_len self)
+  ok (rind.x86_64.symmetric.aead.Algorithm.key_len self)
 
 /-- `Key::new`, refusing as `expect` panics. -/
 def aead.Key.new (algorithm : aead.Algorithm) (key : Slice Std.U8) :
     Result (core.result.Result aead.Key error.Error) := do
-  let r ← rind.x86_64.aead.Key.new algorithm key
+  let r ← rind.x86_64.symmetric.aead.Key.new algorithm key
   match r with
   | .Ok k => ok (.Ok k)
   | .Err _ => fail .panic

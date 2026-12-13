@@ -129,13 +129,13 @@ impl fmt::Display for Aead {
     }
 }
 
-/// A TLS record's AAD length, which the sized rows seal under.
-pub const AAD: &[u8] = &[0; 32];
+/// A TLS 1.3 record's AAD length, which the sized rows seal under.
+pub const AAD: &[u8] = &[0; 5];
 
 /// QUIC's short-header AAD length.
 pub const QUIC_AAD: &[u8] = &[0; 13];
 
-/// The AEAD benches' rows: each of [`SIZES`] under a 32 B AAD, then lengths
+/// The AEAD benches' rows: each of [`SIZES`] under a 5 B AAD, then lengths
 /// between the 64 B and 1200 B the other rows time, where rind's AEADs switch
 /// kernels, under QUIC's 13 B short-header AAD, so a threshold set wrong for
 /// a CPU shows only here.

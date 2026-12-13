@@ -1,10 +1,10 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.SlhDsa.Funs
 public import Rind.Keccak
 public import Rind.ValeBytes
 import all Aeneas.Std.Scalar.Ops.Add -- Reduce the rotations' i32 offset sums by rfl.
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale
+open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale rind.x86_64.slhdsa
 
 /-!
 # SLH-DSA's four-way AVX2 SHAKE256, proven to compute SHAKE256

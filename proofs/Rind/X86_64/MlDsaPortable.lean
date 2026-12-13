@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.MlDsa.Funs
 public import Rind.X86_64.MlKemCoding
 public import Rind.MlDsaRounding
 public import Rind.Spec

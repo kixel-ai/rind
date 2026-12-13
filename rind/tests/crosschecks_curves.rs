@@ -1,11 +1,10 @@
-//! Differential tests of ECDSA, ECDH, Ed25519, X25519, and PKCS#8 key
+//! Differential tests of ECDSA, ECDH, Ed25519, X25519, X448, and PKCS#8 key
 //! encodings against aws-lc and independent oracles, which Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]
 
 mod common;
 use common::der;
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 #[path = "../src/test/reference.rs"]
 mod reference;
 
@@ -974,6 +973,30 @@ mod ecdh_scalars {
             prop_assert_eq!(&oracle.public_key(&private)[..], public.as_ref());
             let secret = ours.agree(&oracle.public_key(&peer_scalar)).unwrap();
             prop_assert_eq!(Some(secret.as_ref().to_vec()), oracle.agree(&peer_scalar, public.as_ref()));
+        }
+
+        #[test]
+        fn x448(private in any::<[u8; 56]>(), peer in any::<[u8; 56]>()) {
+            let key = ours::PrivateKey::from_scalar(&ours::X448, &private).unwrap();
+            let scalar = key.to_scalar();
+            prop_assert_eq!(scalar.as_ref(), &private[..]);
+            let mut base = [0; 56];
+            base[0] = 5;
+            let public = crate::reference::x448(&private, &base);
+            prop_assert_eq!(key.public_key().as_ref(), &public[..]);
+            let expected = crate::reference::x448(&private, &peer);
+            let shared = key.agree(&peer);
+            if expected == [0; 56] {
+                prop_assert!(shared.is_err());
+            } else {
+                let shared = shared.unwrap();
+                prop_assert_eq!(shared.as_ref(), &expected[..]);
+            }
+
+            let spki = key.public_key().to_spki();
+            prop_assert_eq!(crate::rustcrypto_spki(spki.as_ref()), ("1.3.101.111".into(), public.to_vec()));
+            let wrapped = [&[4, 56][..], &private].concat();
+            prop_assert_eq!(crate::rustcrypto_pkcs8(key.to_pkcs8().as_ref()), ("1.3.101.111".into(), wrapped));
         }
 
         #[test]

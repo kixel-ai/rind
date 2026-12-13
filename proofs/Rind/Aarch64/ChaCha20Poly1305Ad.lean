@@ -1,9 +1,11 @@
 module
+public import Rind.ChaCha20Stream
 public import Rind.Aarch64.ChaCha20Poly1305Poly
 public import RindIsa.AArch64.ChaCha20Poly1305
 @[expose] public section
 
 open VG VG.AArch64 rind.aarch64.asm rind.spec.poly1305 Rind.AArch64.ChaCha20Poly1305
+open rind.spec.chacha20stream (halves_toNat)
 open VG.Spec.Poly1305 (bytesAt)
 
 set_option linter.unusedSimpArgs false
@@ -168,13 +170,6 @@ theorem compose_toNat (v : BitVec 128) (b : BitVec 8) (h : v.toNat < 2 ^ 120) :
     BitVec.toNat_setWidth, Nat.shiftLeft_eq]
   have := b.isLt
   rw [Nat.mod_eq_of_lt (a := b.toNat) (by omega)]
-  omega
-
-theorem halves_toNat (v : BitVec 128) :
-    (v.extractLsb' 0 64).toNat + 2 ^ 64 * (v.extractLsb' 64 64).toNat = v.toNat := by
-  rw [BitVec.extractLsb'_toNat, BitVec.extractLsb'_toNat]
-  simp only [Nat.shiftRight_zero, Nat.shiftRight_eq_div_pow]
-  have := v.isLt
   omega
 
 /-! ## The blocks on rind's model -/

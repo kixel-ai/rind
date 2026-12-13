@@ -1,8 +1,8 @@
 module
-public import Rind.X86_64.Funs
-import Rind.X86_64.Generated.S2nBignum
+public import Rind.X86_64.MlDsa.Funs
+import Rind.X86_64.Generated.S2nMlDsa
 public import Rind.X86_64.Rejection
-public import Rind.X86_64.MlKemCoding
+public import Rind.Loop
 public import Rind.X86_64.MlDsaTables
 public import Rind.MlDsaRounding
 public import Rind.MlKemPacking
@@ -46,7 +46,7 @@ proven here; no spec here uses those theorems yet: each takes AVX2 as a
 hypothesis.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa
+open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaRoutines
 

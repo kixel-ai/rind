@@ -16,9 +16,11 @@ open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaBall
 
-open MlKemCoding MlDsaRoutines MlDsaPack
+open rind.Loop MlDsaRoutines MlDsaPack
 
 /-- A loop runs to its end when each turn that continues lowers `B - n` for a
 ghost count `n` the invariant ties to its state. -/

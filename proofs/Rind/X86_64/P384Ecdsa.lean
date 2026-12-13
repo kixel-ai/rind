@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P384Keygen
 public import Rind.X86_64.P256Ecdsa
 public import Rind.P384Multiples
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
 
 /-!
@@ -561,9 +562,7 @@ theorem twin_loop_spec (_hr : Runs) (Q : nist.Point) (hQ : p384OnCurve Q)
             simp [this] at hpne
           have hdig := hp it1.iter.end.val hi
           rw [← hpd'] at hdig
-          have hA' : (if more = none then (16 : Int) else 32) = 16 ∨ (if more = none then (16 : Int) else 32) = 32 := by
-            split <;> simp
-          obtain ⟨hodd', hlt'⟩ := P256.i8_natAbs pd _ hA' hdig hpv
+          obtain ⟨hodd', hlt'⟩ := P256.i8_natAbs pd _ hdig hpv
           step as ⟨i1, hi1⟩
           step as ⟨i2, hi2⟩
           simp only [lift, bind_ok]
@@ -627,7 +626,7 @@ theorem twin_loop_spec (_hr : Runs) (Q : nist.Point) (hQ : p384OnCurve Q)
           simp [this] at hgne
         have hdig := hg it1.iter.end.val hi
         rw [← hgd'] at hdig
-        obtain ⟨hodd', hlt'⟩ := P256.i8_natAbs gd 16 (by simp) hdig hgv
+        obtain ⟨hodd', hlt'⟩ := P256.i8_natAbs gd 16 hdig hgv
         step as ⟨i1, hi1⟩
         step with lookup_spec gm i1 (by rw [hi1]; omega) (by rw [hi1]; simp at hlt'; omega) as ⟨tmp, htmp⟩
         have htab0 := hgm i1.val (by rw [hi1]; omega) (by rw [hi1]; simp at hlt'; omega)
@@ -1213,14 +1212,10 @@ theorem more_odd_spec (_hr : Runs) (Q : nist.Point) (hQ : p384OnCurve Q) (hQo : 
 
 /-! ## Raw verification, `VerifyingKey::raw_ecdsa_verify` -/
 
-/-- A verifying key's caches of P, ..., 15P and 17P, ..., 31P own what
-builds from the key's point, which never changes after the key is made,
-return: `Rind.ReuseCache`'s invariant. -/
-def Caches (key : mid.p384.VerifyingKey) : Prop :=
-  rind.reuseCache.Owns key.odd_multiples (mid.p384.AffineMontPoint.public_odd_multiples key.point) ∧
-    rind.reuseCache.Owns key.more_odd_multiples (do
-      let o ← mid.p384.AffineMontPoint.public_odd_multiples key.point
-      mid.p384.AffineMontPoint.public_more_odd_multiples o)
+/-- Ready caches hold the odd multiples of `Q` from 1 to 15 and 17 to 31. -/
+def Caches (key : mid.p384.VerifyingKey) (Q : nist.Point) : Prop :=
+  rind.reuseCache.Owns key.odd_multiples (OddMultiples Q 1) ∧
+    rind.reuseCache.Owns key.more_odd_multiples (OddMultiples Q 17)
 
 /-- The default multiples a verifying key's caches start from. -/
 theorem multiples_default : ∃ v, (core.default.DefaultArray 8#usize
@@ -1230,7 +1225,7 @@ theorem multiples_default : ∃ v, (core.default.DefaultArray 8#usize
     rfl⟩
 
 /-- `ReuseCache::new` of a verifying key's multiples returns a cache that
-owns every build. -/
+satisfies every invariant. -/
 theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
     (core.default.DefaultArray 8#usize mid.p384.AffineMontPoint.Insts.CoreDefaultDefault) = ok c ∧
     ∀ b, rind.reuseCache.Owns c b :=
@@ -1238,9 +1233,9 @@ theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
   rind.reuseCache.new_exists _ v hv
 
 /-- A clone of a verifying key owns its caches as the key does. -/
-theorem vk_clone_spec (key : mid.p384.VerifyingKey) (hc : Caches key) :
+theorem vk_clone_spec (key : mid.p384.VerifyingKey) (Q : nist.Point) (hc : Caches key Q) :
     mid.p384.VerifyingKey.Insts.CoreCloneClone.clone key ⦃ key' =>
-      key'.point = key.point ∧ Caches key' ⦄ := by
+      key'.point = key.point ∧ Caches key' Q ⦄ := by
   obtain ⟨v, hv⟩ := multiples_default
   unfold mid.p384.VerifyingKey.Insts.CoreCloneClone.clone
   simp only [mid.p384.AffineMontPoint.Insts.CoreCloneClone.clone, bind_ok]
@@ -1250,8 +1245,8 @@ theorem vk_clone_spec (key : mid.p384.VerifyingKey) (hc : Caches key) :
 
 /-- `VerifyingKey::rind_ecdsa_verify`: rind's twin multiplication's ECDSA
 verification of `r`, `s`, and `e` under the key's point `Q`. -/
-theorem rind_verify_spec (_hr : Runs) (key : mid.p384.VerifyingKey) (hc : Caches key)
-    (Q : nist.Point) (hQ : p384OnCurve Q) (hQo : P384OrderOf Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
+theorem rind_verify_spec (_hr : Runs) (key : mid.p384.VerifyingKey) (Q : nist.Point)
+    (hc : Caches key Q) (hQ : p384OnCurve Q) (hQo : P384OrderOf Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
     (r s e : mid.p384.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n384) (hs0 : 0 < scNat s)
     (hs : scNat s < n384) (he : scNat e < n384) :
     mid.p384.VerifyingKey.rind_ecdsa_verify key r s e ⦃ res =>
@@ -1271,10 +1266,10 @@ theorem rind_verify_spec (_hr : Runs) (key : mid.p384.VerifyingKey) (hc : Caches
   have hodd_spec := odd_multiples_spec _hr key.point Q hQ hQo hpt
   step with rind.reuseCache.get_or_build_now_spec
     mid.p384.VerifyingKey.rind_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint8
-    key.odd_multiples key _ hc.1 _ hodd_spec hodd_spec as ⟨odd, hodd⟩
+    key.odd_multiples key _ hc.1 hodd_spec as ⟨odd, hodd⟩
   step with rind.reuseCache.get_or_build_spec
     mid.p384.VerifyingKey.rind_ecdsa_verify.closure_1.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint8
-    key.more_odd_multiples odd _ hc.2 _ (WP.spec_bind hodd_spec fun o ho => more_odd_spec _hr Q hQ hQo o ho)
+    key.more_odd_multiples odd _ hc.2
     (more_odd_spec _hr Q hQ hQo odd hodd) as ⟨more, hmore⟩
   have hs' : (scNat s : ZMod n384) ≠ 0 := by
     rw [Ne, ZMod.natCast_eq_zero_iff]; exact Nat.not_dvd_of_pos_of_lt hs0 hs
@@ -1383,8 +1378,8 @@ theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p3
 
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's: VG's or rind's, which agree. -/
-theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingKey) (hc : Caches key)
-    (Q : nist.Point) (hQ : p384OnCurve Q) (hQo : P384OrderOf Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
+theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingKey) (Q : nist.Point)
+    (hc : Caches key Q) (hQ : p384OnCurve Q) (hQo : P384OrderOf Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
     (r s e : mid.p384.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n384) (hs0 : 0 < scNat s)
     (hs : scNat s < n384) (he : scNat e < n384) :
     mid.p384.VerifyingKey.raw_ecdsa_verify key r s e ⦃ res =>
@@ -1394,7 +1389,7 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingK
   unfold mid.p384.VerifyingKey.raw_ecdsa_verify
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
-  have hrind := rind_verify_spec _hr key hc Q hQ hQo hpt r s e hr0 hr hs0 hs he
+  have hrind := rind_verify_spec _hr key Q hc hQ hQo hpt r s e hr0 hr hs0 hs he
   rcases t with _ | vg
   · exact hrind
   have hvgv := vg_verify_spec _hr vg key Q hQ hpt r s e
@@ -1404,8 +1399,7 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingK
     | exact hvgv
     | (step with rind.reuseCache.get_or_build_spec
          mid.p384.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint8
-         key.odd_multiples key _ hc.1 (fun _ => True) (WP.spec_mono (odd_multiples_spec _hr key.point Q hQ hQo hpt)
-         fun _ _ => trivial) (WP.spec_mono (odd_multiples_spec _hr key.point Q hQ hQo hpt) fun _ _ => trivial)
+         key.odd_multiples key _ hc.1 (odd_multiples_spec _hr key.point Q hQ hQo hpt)
        rcases res with _ | _
        · exact hvgv
        · exact hrind)
@@ -1428,7 +1422,7 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 
 /-- A verifying key for the point `Q`. -/
 def VKey (Q : nist.Point) (key : mid.p384.VerifyingKey) : Prop :=
-  p384OnCurve Q ∧ Q ≠ none ∧ p384Represents2 Q (pairNat6 key.point.xy.val) ∧ Caches key
+  p384OnCurve Q ∧ Q ≠ none ∧ p384Represents2 Q (pairNat6 key.point.xy.val) ∧ Caches key Q
 
 theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p384.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
@@ -1551,7 +1545,7 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
         subst hr4
         simp only [bind_ok, mid.p384.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.raw_ecdsa_verify]
         obtain ⟨hQ, -, hpt, hc⟩ := hk
-        apply WP.spec_mono (raw_verify_spec h hvg key.public_key hc Q hQ hQo hpt scr scs e
+        apply WP.spec_mono (raw_verify_spec h hvg key.public_key Q hc hQ hQo hpt scr scs e
           (by unfold scNat; rw [hscr]; exact hra.1) (by unfold scNat; rw [hscr]; exact hra.2)
           (by unfold scNat; rw [hscs]; exact hsa.1) (by unfold scNat; rw [hscs]; exact hsa.2)
           (by rw [he]; exact Nat.mod_lt _ n384_pos))

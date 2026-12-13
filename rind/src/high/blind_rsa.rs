@@ -766,6 +766,60 @@ mod tests {
         );
     }
 
+    /// A random source that fails at the prefix, the salt, or the blind
+    /// fails the blinding.
+    #[test]
+    fn blinding_needs_every_draw() {
+        let key_pair = KeyPair::from_pkcs8(&RSABSSA_SHA384_PSS_RANDOMIZED, KEYS[0]).unwrap();
+        let random = [&[3; PREFIX_LEN][..], &[3; HASH_LEN], &[1; 256]].concat();
+        let blind = |len: usize| {
+            key_pair
+                .public_key()
+                .blind_with(b"hello", &mut SliceRandomSource(&random[..len]))
+        };
+        for len in [0, PREFIX_LEN, PREFIX_LEN + HASH_LEN] {
+            assert_eq!(blind(len).err(), Some(Error::RngFailed), "{len}");
+        }
+        blind(random.len()).unwrap();
+    }
+
+    /// A public key whose encoding is cut short, whose `RSAPublicKey` is not
+    /// one, or whose components make no key.
+    #[test]
+    fn refuses_malformed_public_keys() {
+        let algorithm = &RSABSSA_SHA384_PSS_RANDOMIZED;
+        let key_pair = KeyPair::from_pkcs8(algorithm, KEYS[0]).unwrap();
+        let spki = key_pair.public_key().to_spki();
+        let spki = spki.as_ref();
+        for len in [0, 1, spki.len() - 1] {
+            assert!(matches!(
+                PublicKey::from_spki(algorithm, &spki[..len]).err(),
+                Some(Error::KeyRejected(_))
+            ));
+        }
+        // The exponent's tag, five bytes from the end: 65537 takes three.
+        let mut no_exponent = spki.to_vec();
+        let tag = spki.len() - 5;
+        assert_eq!(no_exponent[tag..], [0x02, 0x03, 0x01, 0x00, 0x01]);
+        no_exponent[tag] = 0x04;
+        assert!(matches!(
+            PublicKey::from_spki(algorithm, &no_exponent).err(),
+            Some(Error::KeyRejected(_))
+        ));
+        // An even modulus.
+        assert_eq!(
+            PublicKey::from_components(
+                algorithm,
+                &PublicKeyComponents {
+                    n: &[0xfe; 256][..],
+                    e: &[1, 0, 1][..],
+                },
+            )
+            .err(),
+            Some(KeyFormatError::RsaModulus.into())
+        );
+    }
+
     #[test]
     fn refuses_other_keys() {
         let key_pair = KeyPair::from_pkcs8(&RSABSSA_SHA384_PSS_RANDOMIZED, KEYS[0]).unwrap();

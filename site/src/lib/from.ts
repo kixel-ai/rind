@@ -1,6 +1,6 @@
 // A page per library rind stands in for, at /from/<slug>, each its adapter's
 // README as src/lib/readme.ts chooses it, and /from, which lists them with
-// MIGRATING.md's survey of the crates that pick a crypto backend for you.
+// docs/migrating/guide.md's survey of the crates that pick a crypto backend for you.
 import { type Token, type Tokens, walkTokens } from "marked";
 import * as landing from "./landing";
 import { blocks, definitions, lex, link, rebase, section, slugger } from "./markdown";
@@ -9,6 +9,24 @@ import { choose, parse } from "./readme";
 import { newest } from "./registry";
 import { commit, read, repoUrl } from "./repo";
 import { type Route, routes } from "./routes";
+
+// Documents a published README links on `main` that have since moved there.
+// Drop an entry once every adapter's newest release links the new path.
+const moved: Record<string, string> = {
+	"PLATFORMS.md": "docs/platforms.md",
+	"MIGRATING.md": "docs/migrating/guide.md",
+};
+
+// A release README with its links to moved documents, and the documents'
+// names those links show, as `main`'s README now writes them, so a release
+// differing from `main` only there still reads as current.
+function relink(readme: string): string {
+	const blob = `${repoUrl}/blob/main/`;
+	return Object.entries(moved).reduce(
+		(text, [old, now]) => text.replaceAll(`[${old}](${blob}${old}`, `[${now}](${blob}${now}`).replaceAll(`${blob}${old}`, `${blob}${now}`),
+		readme,
+	);
+}
 
 // A README with its relative links pointing at its directory on GitHub at
 // `ref`, since the page is not there; a link within the README stays.
@@ -22,7 +40,8 @@ async function source(route: Route) {
 	const { crate } = route;
 	const manifest = Bun.TOML.parse(read(`${crate}/Cargo.toml`)) as { package: { version: string } };
 	const main = { readme: read(`${crate}/README.md`), version: manifest.package.version, commit, repo: repoUrl };
-	const chosen = choose(crate, main, await newest(crate));
+	const release = await newest(crate);
+	const chosen = choose(crate, main, release && { ...release, readme: relink(release.readme) });
 	const readme = parse(absolute(chosen.readme.text, crate, chosen.ref), crate);
 	// `choose` accepted this README, and only link destinations have changed.
 	if (typeof readme === "string") throw new Error(`${crate}'s README lost its structure when its links were resolved: ${readme}`);
@@ -59,13 +78,15 @@ async function page(route: Route): Promise<Page> {
 	};
 }
 
-// MIGRATING.md's survey, with each link to one of its own headings kept where
+// docs/migrating/guide.md's survey, with each link to one of its own headings kept where
 // the survey has that heading, sent to the site's page where the heading is an
 // adapter's, such as `#rind-ring`, and to GitHub otherwise, as are its
 // relative paths.
 const survey = "Crates with their own crypto backend";
+const guidePath = "docs/migrating/guide.md";
+const guideUrl = `${repoUrl}/blob/main/${guidePath}`;
 function guide(): string {
-	const text = read("MIGRATING.md");
+	const text = read(guidePath);
 	const doc = lex(text);
 	const slug = slugger();
 	const anchors = new Map<Token, string>();
@@ -75,10 +96,10 @@ function guide(): string {
 	const tokens = lex(
 		rebase(text, (href) => {
 			if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("/")) return href;
-			if (!href.startsWith("#")) return `${repoUrl}/blob/main/${href}`;
+			if (!href.startsWith("#")) return new URL(href, guideUrl).href;
 			const route = routes.find((r) => `#${r.crate}` === href);
 			if (route) return `/from/${route.slug}`;
-			return kept.has(href.slice(1)) ? href : `${repoUrl}/blob/main/MIGRATING.md${href}`;
+			return kept.has(href.slice(1)) ? href : `${guideUrl}${href}`;
 		}),
 	);
 	const quoted = section(tokens, survey);
@@ -96,7 +117,7 @@ const index: Page = {
 			"# Move to rind from the library you use",
 			"Each page gives the change for one library: the `Cargo.toml` lines, the code that changes, and what rind cannot back.",
 			routes.map((r) => `- ${pageLink(r)}`).join("\n"),
-			`This survey is ${link("MIGRATING.md", `${repoUrl}/blob/main/MIGRATING.md`)}'s, as \`main\` has it.`,
+			`This survey is ${link("the migration guide", guideUrl)}'s, as \`main\` has it.`,
 			guide(),
 			agent,
 		].join("\n\n")}\n`,
