@@ -451,21 +451,23 @@ proven Vale's with none.
 
 /-! The AES block and modes APIs compose the same crypto-extension and NEON
 contracts with the crypto extension's decryption schedule, inverse block
-cipher, and CBC contracts. NEON's CBC encryption is its translated loop over
-the block contract, and `ctr_blocks_spec` takes the key's counter mode as a
-premise. -/
+cipher, and CBC contracts. NEON's CBC encryption uses the block contract.
+The NEON decryption contracts are explicit hypotheses, as is the key's
+counter mode in `ctr_blocks_spec`. -/
 #bv_axioms aes_new aes_hw_key_new_spec neon_key_new_spec
 #bv_axioms aes_encrypt_block aes_hw_encrypt_block_spec neon_encrypt_block_spec
 #bv_axioms aes_header_new aes_hw_key_new_spec neon_key_new_spec
 #bv_axioms aes_header_mask aes_hw_encrypt_block_spec neon_encrypt_block_spec
 #bv_axioms mode_key_new aes_hw_key_new_spec neon_key_new_spec
 #bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec
+#bv_axioms expand_dec_key_spec aes_hw_dec_key_new_spec
 #bv_axioms mode_decrypt_block aes_hw_decrypt_block_spec
 #bv_axioms aes_hw_dec_key_new_vale aes_hw_dec_key_new_spec
 #bv_axioms aes_hw_decrypt_block_vale aes_hw_decrypt_block_spec
 #bv_axioms ctr_blocks_spec
 #bv_axioms aes_ctr_apply_spec aes_hw_ctr32_spec neon_ctr32_bsaes_spec neon_ctr32_vpaes_spec
 #bv_axioms neon_cbc_encrypt_vale neon_encrypt_block_spec
+#bv_axioms neon_cbc_decrypt_vale
 #bv_axioms aes_cbc_encrypt_spec aes_hw_cbc_encrypt_spec neon_encrypt_block_spec
 #bv_axioms aes_cbc_decrypt_spec aes_hw_cbc_decrypt_spec
 

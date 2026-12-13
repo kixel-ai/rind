@@ -17,8 +17,8 @@ extension, whose vpaes and bsaes routines `Rind.Armv7.AesNeon` restates. The
 backend's CTR dispatcher and CBC encryption compose either tier's routines
 with the SP 800-38A byte specifications, NEON's CTR through the split
 `Rind.Armv7.AesGcm`'s `neon_ctr32_vale` proves, and NEON's CBC encryption
-through its translated loop over `vpaes_encrypt`. CBC decryption is the
-crypto extension's: NEON's decryption key and routines have no proof yet.
+through its translated loop over `vpaes_encrypt`. The NEON decryption proof
+takes the assembly contracts as explicit hypotheses.
 -/
 
 namespace rind.armv7
@@ -31,10 +31,11 @@ def ModeKeyIs (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey) : Prop :=
   (∃ hw, k = .Hw hw ∧ hwRoundKeys hw = keyToRoundKeys alg (seqNat8ToSeqNat32LE key)) ∨
     ∃ nk, k = .Neon nk ∧ NeonKeyed alg (seqNat8ToSeqNat32LE key) nk
 
-/-- The decryption key is the crypto extension's equivalent inverse schedule. -/
+/-- The key holds the equivalent inverse schedule or meets NEON’s two decryption contracts. -/
 def ModeDecKeyIs (alg : Algorithm) (key : List (BitVec 8)) (k : AesDecKey) : Prop :=
-  ∃ hw, k = .Hw hw ∧ (hwDecRoundKeys hw).reverse =
-    eqInvRoundKeys alg (keyToRoundKeys alg (seqNat8ToSeqNat32LE key))
+  (∃ hw, k = .Hw hw ∧ (hwDecRoundKeys hw).reverse =
+    eqInvRoundKeys alg (keyToRoundKeys alg (seqNat8ToSeqNat32LE key))) ∨
+    ∃ nk, k = .Neon nk ∧ NeonDecKeyed alg (seqNat8ToSeqNat32LE key) nk
 
 /-- The CPU checks find the crypto extension, or else NEON: the tiers whose
 AES runs aws-lc's assembly. -/
@@ -63,12 +64,17 @@ theorem mode_key_new (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.len
 
 /-- A valid raw key expands to FIPS 197's equivalent inverse schedule. -/
 theorem mode_dec_key_new (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.length)
-    (t : low.arm.cpu.HaveCryptoExt) (ht : low.arm.cpu.HaveCryptoExt.check = ok (some t)) :
+    (hc : CpuAsm) (hn : low.arm.cpu.HaveCryptoExt.check = ok none → NeonDecSetup) :
     AesDecKey.new key ⦃ k => ModeDecKeyIs alg (bvs key.val) k ⦄ := by
-  simp only [AesDecKey.new, ht, bind_ok]
-  apply WP.spec_bind (aes_hw_dec_key_new_vale alg key hk t)
-  intro hw h
-  exact (WP.spec_ok _).2 ⟨hw, rfl, h⟩
+  rcases hc with ⟨t, ht⟩ | ⟨he, t, ht⟩
+  · simp only [AesDecKey.new, ht, bind_ok]
+    apply WP.spec_bind (aes_hw_dec_key_new_vale alg key hk t)
+    intro hw h
+    exact (WP.spec_ok _).2 (.inl ⟨hw, rfl, h⟩)
+  · simp only [AesDecKey.new, he, ht, bind_ok]
+    apply WP.spec_bind (hn he alg key hk t)
+    intro nk h
+    exact (WP.spec_ok _).2 (.inr ⟨nk, rfl, h⟩)
 
 private theorem expand_copy_eq (n : Usize) (key : Slice U8) (hn : n.val ≤ 32) (hk : key.length = n.val) :
     mid.aes.expand_copy n key = AesKey.new key := by
@@ -96,6 +102,40 @@ private theorem expand_key_eq (alg : Algorithm) (key : Slice U8) (hk : key.lengt
   · have h : key.len = 32#usize := by simp [nk] at hlen; scalar_tac
     unfold mid.aes.expand_key
     simp (config := { decide := true }) [h, expand_copy_eq 32#usize key (by decide) (by simpa [nk] using hk)]
+
+private theorem expand_dec_copy_eq (n : Usize) (key : Slice U8) (hn : n.val ≤ 32) (hk : key.length = n.val) :
+    mid.aes.expand_dec_copy n key = AesDecKey.new key := by
+  have h1 : n.val ≤ (Std.Array.repeat 32#usize 0#u8).to_slice.length := by simpa using hn
+  simp only [mid.aes.expand_dec_copy, core.array.Array.index_mut, core.ops.index.IndexMutSlice,
+    core.slice.index.Slice.index_mut, core.slice.index.SliceIndexRangeToUsizeSlice,
+    core.slice.index.SliceIndexRangeToUsizeSlice.index_mut, h1, ite_true, bind_ok,
+    core.slice.Slice.copy_from_slice, low.ct.secret_slice]
+  simp
+  split
+  · simp only [bind_ok]
+  · rename_i hne
+    exact absurd (by apply UScalar.eq_of_val_eq; simpa [List.slice, hn] using hk.symm) hne
+
+private theorem expand_dec_key_eq (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
+    mid.aes.expand_dec_key key = AesDecKey.new key := by
+  have hlen : key.len.val = 4 * nk alg := hk
+  cases alg
+  · have h : key.len = 16#usize := by simp [nk] at hlen; scalar_tac
+    unfold mid.aes.expand_dec_key
+    simp (config := { decide := true }) [h, expand_dec_copy_eq 16#usize key (by decide) (by simpa [nk] using hk)]
+  · have h : key.len = 24#usize := by simp [nk] at hlen; scalar_tac
+    unfold mid.aes.expand_dec_key
+    simp (config := { decide := true }) [h, expand_dec_copy_eq 24#usize key (by decide) (by simpa [nk] using hk)]
+  · have h : key.len = 32#usize := by simp [nk] at hlen; scalar_tac
+    unfold mid.aes.expand_dec_key
+    simp (config := { decide := true }) [h, expand_dec_copy_eq 32#usize key (by decide) (by simpa [nk] using hk)]
+
+/-- The mid-level constructor expands the original key bytes on either assembly tier. -/
+theorem expand_dec_key_spec (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg)
+    (hc : CpuAsm) (hn : low.arm.cpu.HaveCryptoExt.check = ok none → NeonDecSetup) :
+    mid.aes.expand_dec_key key ⦃ k => ModeDecKeyIs alg (bvs key.val) k ⦄ := by
+  rw [expand_dec_key_eq alg key hk]
+  exact mode_dec_key_new alg key (keyLen_of_length alg _ hk) hc hn
 
 /-- A block key has a valid length and holds the schedule for its bytes. -/
 def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) : Prop :=
@@ -212,12 +252,15 @@ theorem aes_header_mask (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : A
 theorem mode_decrypt_block (alg : Algorithm) (key : List (BitVec 8)) (k : AesDecKey)
     (hk : ModeDecKeyIs alg key k) (b : Std.Array U8 16#usize) :
     AesDecKey.decrypt_block k b ⦃ r => bvs r.val = aesBlockDecrypt alg key (bvs b.val) ⦄ := by
-  obtain ⟨hw, rfl, h⟩ := hk
-  simp only [AesDecKey.decrypt_block]
-  apply WP.spec_mono (aes_hw_decrypt_block_vale alg _ hw h b)
-  intro r hr
-  rw [← bytes_of_load r, hr, aesBlockDecrypt]
-  rfl
+  suffices h : AesDecKey.decrypt_block k b ⦃ r =>
+      loadBytes r.val = aesDecrypt alg (seqNat8ToSeqNat32LE key) (loadBytes b.val) ⦄ by
+    apply WP.spec_mono h
+    intro r hr
+    rw [← bytes_of_load r, hr, aesBlockDecrypt]
+    rfl
+  rcases hk with ⟨hw, rfl, h⟩ | ⟨nk, rfl, h⟩
+  · exact aes_hw_decrypt_block_vale alg _ hw h b
+  · exact h.block b
 
 /-! ## NEON's CBC encryption -/
 
@@ -237,32 +280,33 @@ def cbcOut (E : Quad32 → Quad32) (V : Quad32) (bs : List (Std.Array U8 16#usiz
   | 0 => E (loadBytes bs[0]!.val ^^^ V)
   | j + 1 => E (loadBytes bs[j + 1]!.val ^^^ cbcOut E V bs j)
 
-/-- The invariant of `cbc_encrypt`'s loop over `a`: the iterator ranges over
-`a`, the chain is the IV or the last block written, and the back function
-writes CBC's ciphertext to the blocks already visited and leaves the others
-as they are. -/
-def CbcEncInv (E : Quad32 → Quad32) (V : Quad32) (a : Slice (Std.Array U8 16#usize))
+/-- Both CBC loops return an iterator whose back function writes the
+processed prefix and preserves the untouched suffix. The chain is the
+previous output on encryption and the previous input on decryption. -/
+def CbcInv (out prev : Nat → Quad32) (a : Slice (Std.Array U8 16#usize))
     (it : core.slice.iter.IterMut (Std.Array U8 16#usize))
     (back : core.slice.iter.IterMut (Std.Array U8 16#usize) → core.slice.iter.IterMut (Std.Array U8 16#usize))
     (chain : Std.Array U8 16#usize) : Prop :=
   it.slice = a ∧ it.i ≤ a.length ∧
-  loadBytes chain.val = (if it.i = 0 then V else cbcOut E V a.val (it.i - 1)) ∧
+  loadBytes chain.val = prev it.i ∧
   ∀ it' : core.slice.iter.IterMut (Std.Array U8 16#usize), it'.slice.length = a.length →
     (back it').slice.length = a.length ∧
-    (∀ j < it.i, loadBytes (back it').slice.val[j]!.val = cbcOut E V a.val j) ∧
+    (∀ j < it.i, loadBytes (back it').slice.val[j]!.val = out j) ∧
     (∀ j, it.i ≤ j → j < a.length → (back it').slice.val[j]! = it'.slice.val[j]!)
 
 theorem neon_cbc_encrypt_loop_spec (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.vpaes_armv7.NeonKey)
     (hk : NeonKeyed alg kw k) (V : Quad32) (a : Slice (Std.Array U8 16#usize))
     (it : core.slice.iter.IterMut (Std.Array U8 16#usize))
     (back : core.slice.iter.IterMut (Std.Array U8 16#usize) → core.slice.iter.IterMut (Std.Array U8 16#usize))
-    (chain : Std.Array U8 16#usize) (hinv : CbcEncInv (aesEncrypt alg kw) V a it back chain) :
+    (chain : Std.Array U8 16#usize) (hinv : CbcInv (cbcOut (aesEncrypt alg kw) V a.val)
+      (fun i => if i = 0 then V else cbcOut (aesEncrypt alg kw) V a.val (i - 1)) a it back chain) :
     low.arm.vpaes_armv7.NeonKey.cbc_encrypt_loop it back k chain ⦃ res =>
       res.slice.length = a.length ∧
         ∀ j < a.length, loadBytes res.slice.val[j]!.val = cbcOut (aesEncrypt alg kw) V a.val j ⦄ := by
   unfold low.arm.vpaes_armv7.NeonKey.cbc_encrypt_loop
   apply loop.spec_decr_nat (fun p => a.length - p.1.i)
-    (fun p => CbcEncInv (aesEncrypt alg kw) V a p.1 p.2.1 p.2.2) _ _ _ ?_ hinv
+    (fun p => CbcInv (cbcOut (aesEncrypt alg kw) V a.val)
+      (fun i => if i = 0 then V else cbcOut (aesEncrypt alg kw) V a.val (i - 1)) a p.1 p.2.1 p.2.2) _ _ _ ?_ hinv
   rintro ⟨it, back, chain⟩ ⟨hs, hi, hch, hb⟩
   dsimp only at hs hi hch hb
   unfold low.arm.vpaes_armv7.NeonKey.cbc_encrypt_loop.body
@@ -338,21 +382,134 @@ theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesK
     rintro r ⟨hl, hr⟩
     exact cbc_encrypt_chain alg key _ (fun _ => rfl) blocks.val r.val (loadBytes iv.val) hl hr
 
+/-! ## NEON's CBC decryption -/
+
+/-- One plaintext block, chained from the original ciphertext. -/
+def cbcPlain (D : Quad32 → Quad32) (V : Quad32) (bs : List (Std.Array U8 16#usize)) (i : Nat) : Quad32 :=
+  D (loadBytes bs[i]!.val) ^^^ cbcPrev V bs i
+
+theorem neon_cbc_decrypt_loop_spec (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.vpaes_armv7.NeonDecKey)
+    (hk : NeonDecKeyed alg kw k) (V : Quad32) (a : Slice (Std.Array U8 16#usize))
+    (it : core.slice.iter.IterMut (Std.Array U8 16#usize))
+    (back : core.slice.iter.IterMut (Std.Array U8 16#usize) → core.slice.iter.IterMut (Std.Array U8 16#usize))
+    (chain : Std.Array U8 16#usize) (hinv : CbcInv (cbcPlain (aesDecrypt alg kw) V a.val) (cbcPrev V a.val) a it back chain) :
+    low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt_loop it back k chain ⦃ res =>
+      res.slice.length = a.length ∧
+        ∀ j < a.length, loadBytes res.slice.val[j]!.val = cbcPlain (aesDecrypt alg kw) V a.val j ⦄ := by
+  unfold low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt_loop
+  apply loop.spec_decr_nat (fun p => a.length - p.1.i)
+    (fun p => CbcInv (cbcPlain (aesDecrypt alg kw) V a.val) (cbcPrev V a.val) a p.1 p.2.1 p.2.2) _ _ _ ?_ hinv
+  rintro ⟨it, back, chain⟩ ⟨hs, hi, hch, hb⟩
+  dsimp only at hs hi hch hb
+  unfold low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt_loop.body
+  apply WP.spec_bind (core.slice.iter.IteratorIterMut.next.spec it)
+  rintro ⟨o, it1, next_back⟩ ⟨hsl, hnone, ho⟩
+  simp only [uncurry]
+  cases o with
+  | none =>
+    obtain ⟨hle, -⟩ := ho
+    obtain ⟨h1, h2, -⟩ := hb it1 (by rw [hsl, hs])
+    simp only [WP.spec_ok, hnone]
+    exact ⟨h1, fun j hj => h2 j (by rw [hs] at hle; omega)⟩
+  | some x =>
+    obtain ⟨hlt, rfl, hi1, hback⟩ := ho
+    subst hs
+    apply WP.spec_bind (hk.block _)
+    intro y hy
+    apply WP.spec_bind (xor16_spec y chain)
+    intro c hc
+    simp only [WP.spec_ok, hback]
+    have hcj : loadBytes c.val = cbcPlain (aesDecrypt alg kw) V it.slice.val it.i := by
+      rw [hc, hy, hch, cbcPlain]
+    refine ⟨⟨hsl, by omega, by rw [hi1]; simp [cbcPrev], fun it' hl => ?_⟩, by omega⟩
+    obtain ⟨h1, h2, h3⟩ := hb { slice := it'.slice.setAtNat it.i c, i := it'.i } (by simp [hl])
+    have hset := fun j => Slice.getElem!_Nat_setAtNat it'.slice it.i j c (by simpa [hl] using hlt)
+    refine ⟨h1, fun j hj => ?_, fun j hj hj' => ?_⟩
+    · by_cases hji : j = it.i
+      · subst hji
+        rw [h3 _ le_rfl hlt, hset, ite_eq_left rfl, hcj]
+      · exact h2 j (by omega)
+    · rw [h3 j (by omega) hj', hset, ite_eq_right (by omega)]
+
+/-- The returned IV joins the bitsliced prefix to the single-block tail.
+When the prefix is empty the loop starts from the caller's IV. -/
+theorem neon_cbc_decrypt_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.vpaes_armv7.NeonDecKey)
+    (hk : NeonDecKeyed alg kw k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+    (hn : 16 * blocks.length < 2 ^ 32) :
+    k.cbc_decrypt iv blocks ⦃ r => r.length = blocks.length ∧
+      ∀ i < blocks.length, loadBytes r.val[i]!.val =
+        cbcPlain (aesDecrypt alg kw) (loadBytes iv.val) blocks.val i ⦄ := by
+  unfold low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt
+  dsimp only
+  apply WP.spec_bind (bsaes_blocks_spec _)
+  rintro m ⟨hmn, hm8, ht⟩
+  rw [Slice.len_val] at hmn
+  apply WP.spec_bind (core.slice.Slice.split_at_mut.spec blocks m hmn)
+  rintro ⟨⟨bulk, rest⟩, back⟩ ⟨hbl, hrl, hbv, hrv, hback⟩
+  dsimp only at hbl hrl hbv hrv hback ⊢
+  apply WP.spec_bind (core.slice.Slice.is_empty_spec bulk)
+  rintro b hb
+  refine WP.spec_bind (Pₘ := fun r => r.1.length = bulk.length ∧
+    loadBytes r.2.val = cbcPrev (loadBytes iv.val) bulk.val bulk.length ∧
+    ∀ i < bulk.length, loadBytes r.1.val[i]!.val =
+      cbcPlain (aesDecrypt alg kw) (loadBytes iv.val) bulk.val i) ?_ ?_
+  · cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      have hnz : bulk.length ≠ 0 := by rw [Ne, ← hb]; simp
+      apply WP.spec_bind (hk.bulk iv bulk (by omega) (by omega) (by rw [hbl]; exact ht))
+      rintro ⟨chain, bulk1⟩ ⟨hl, hc, hp⟩
+      simp only [uncurry, WP.spec_ok]
+      exact ⟨hl, by simpa only [cbcPrev, ite_eq_right hnz] using hc, hp⟩
+    · simp only [↓reduceIte, WP.spec_ok]
+      have he : bulk.length = 0 := by rw [← hb]
+      exact ⟨trivial, by simp [cbcPrev, he], fun i hi => by omega⟩
+  rintro ⟨bulk1, chain⟩ ⟨hb1, hch, hp⟩
+  dsimp only at hb1 hch hp
+  simp only [core.slice.Slice.iter_mut, bind_ok]
+  apply WP.spec_bind (neon_cbc_decrypt_loop_spec alg kw k hk (loadBytes chain.val) rest _ _ chain
+    ⟨rfl, by simp, by simp [cbcPrev], fun it' hl => ⟨hl, fun j hj => absurd hj (by simp), fun j _ _ => rfl⟩⟩)
+  rintro res ⟨hl, hv⟩
+  obtain ⟨hout, hlen⟩ := hback bulk1 res.slice (by rw [hb1, hbl]) (by rw [hl, hrl])
+  simp only [WP.spec_ok]
+  refine ⟨hlen, fun i hi => ?_⟩
+  have hlen1 : bulk1.val.length = m.val := hb1.trans hbl
+  rw [hout]
+  by_cases him : i < m.val
+  · rw [getElem!_append_of_lt _ _ (by omega), hp i (by omega), hbv, cbcPlain, cbcPlain,
+      getElem!_take_lt _ him]
+    by_cases h0 : i = 0
+    · simp [cbcPrev, h0]
+    · simp only [cbcPrev, ite_eq_right h0, getElem!_take_lt _ (show i - 1 < m.val by omega)]
+  · rw [getElem!_append_of_ge _ _ (by omega), hlen1, hv (i - m.val) (by omega), hrv,
+      cbcPlain, cbcPlain, List.getElem!_drop, show m.val + (i - m.val) = i by omega]
+    by_cases he : i = m.val
+    · subst i
+      rw [Nat.sub_self, cbcPrev, ite_eq_left rfl, hch, hbl, hbv]
+      by_cases hm : m.val = 0
+      · simp [cbcPrev, hm]
+      · simp only [cbcPrev, ite_eq_right hm, getElem!_take_lt _ (show m.val - 1 < m.val by omega)]
+    · simp only [cbcPrev, ite_eq_right (show i - m.val ≠ 0 by omega), ite_eq_right (show i ≠ 0 by omega),
+        List.getElem!_drop, show m.val + (i - m.val - 1) = i - 1 by omega]
+
 /-- Backend CBC decryption implements SP 800-38A on whole blocks, in place. -/
 theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesDecKey)
     (hk : ModeDecKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
     (hn : 16 * blocks.length < 2 ^ 32) :
     low.arm.aes_cbc.decrypt k iv blocks ⦃ r => bvs (r.val.flatMap (·.val)) =
       cbcDecrypt alg key (bvs iv.val) (bvs (blocks.val.flatMap (·.val))) ⦄ := by
-  obtain ⟨hw, rfl, h⟩ := hk
-  simp only [low.arm.aes_cbc.decrypt]
-  apply WP.spec_mono (aes_hw_cbc_decrypt_spec hw iv blocks hn (hw_dec_rounds alg _ hw h))
-  rintro r ⟨hl, hr⟩
-  have hd : ∀ b, aesv8Decrypt (hwDecRoundKeys hw) b = aesDecrypt alg (seqNat8ToSeqNat32LE key) b := by
-    intro b
-    rw [aesv8Decrypt_eq alg _ (hw_dec_length alg _ hw h), h, aesDecrypt]
   rw [← bytes_of_load iv]
-  exact cbc_decrypt_chain alg key _ hd blocks.val r.val (loadBytes iv.val) hl hr
+  rcases hk with ⟨hw, rfl, h⟩ | ⟨nk, rfl, h⟩
+  · simp only [low.arm.aes_cbc.decrypt]
+    apply WP.spec_mono (aes_hw_cbc_decrypt_spec hw iv blocks hn (hw_dec_rounds alg _ hw h))
+    rintro r ⟨hl, hr⟩
+    have hd : ∀ b, aesv8Decrypt (hwDecRoundKeys hw) b = aesDecrypt alg (seqNat8ToSeqNat32LE key) b := by
+      intro b
+      rw [aesv8Decrypt_eq alg _ (hw_dec_length alg _ hw h), h, aesDecrypt]
+    exact cbc_decrypt_chain alg key _ hd blocks.val r.val (loadBytes iv.val) hl hr
+  · simp only [low.arm.aes_cbc.decrypt]
+    apply WP.spec_mono (neon_cbc_decrypt_vale alg _ nk h iv blocks hn)
+    rintro r ⟨hl, hr⟩
+    exact cbc_decrypt_chain alg key _ (fun _ => rfl) blocks.val r.val (loadBytes iv.val) hl hr
 
 private theorem nonce_counter_rev (n : List (BitVec 8)) (hn : n.length = 12) (c : Nat) :
     reverseBytesQuad32 (leBytesToQuad32 (n ++ be32 c)) =

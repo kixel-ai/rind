@@ -11,7 +11,7 @@
 //! with logic alone, so neither indexes memory by the key or data. Each key
 //! holds its vpaes schedule and that schedule converted to the plain one bsaes
 //! reads, converted once at setup rather than per call, as aws-lc's CTR does.
-//! The HOL Light proofs in `proofs/hol-light/armv7/` cover four vpaes routines
+//! The HOL Light proofs in `proofs/hol-light/armv7/` cover the vpaes encryption routines
 //! and bsaes's in-place CTR32 entry point.
 //! `vpaes_set_encrypt_key.ml` proves that encryption key setup writes the FIPS
 //! 197 schedule in vpaes form for 128-, 192-, and 256-bit keys, and
@@ -28,8 +28,10 @@
 //! computes CTR and composes them into AES-GCM, and
 //! `proofs/Rind/Armv7/AesModes.lean` that `cbc_encrypt` computes CBC and
 //! composes the block, CTR, and CBC encryption into `low::arm`'s modes.
-//! Decryption relies on upstream testing and rind's tests against portable
-//! code, Wycheproof, and aws-lc-rs.
+//! For decryption, `vpaes_decrypt_key_to_bsaes.ml` proves conversion of the
+//! equivalent inverse schedule and its secret-independent trace. The Lean
+//! proof of the CBC split and chaining assumes the remaining assembly
+//! contracts. Tests compare decryption with portable code and aws-lc-rs.
 
 use super::cpu::HaveNeon;
 use crate::low;
@@ -284,28 +286,36 @@ impl NeonDecKey {
         // The routine leaves the next IV here: the last ciphertext block.
         let mut chain = *iv;
         if !bulk.is_empty() {
-            let io = bulk.as_mut_ptr().cast::<u8>();
-            // SAFETY: `io` is `size_of_val(bulk)` readable and writable
-            // bytes, which aws-lc allows to alias, and `enc` 0, as the
-            // routine requires. Only a `HaveNeon` token builds `self`.
-            unsafe {
-                asm_call!(unsafe extern "C" bsaes_cbc_encrypt(
-                    io,
-                    io,
-                    size_of_val(bulk),
-                    &self.bsaes,
-                    &mut chain,
-                    0,
-                ))
-            }
+            // SAFETY: `bsaes_blocks` takes whole batches and tails of six or seven.
+            unsafe { self.cbc_decrypt_bsaes(&mut chain, bulk) };
         }
-        for block in rest {
+        for block in rest.iter_mut() {
             let next = *block;
             self.decrypt_block(block);
-            for (b, c) in block.iter_mut().zip(chain) {
-                *b ^= c;
-            }
+            *block = xor16(block, &chain);
             chain = next;
+        }
+    }
+
+    /// Decrypts in place and leaves the last ciphertext block in `chain`.
+    ///
+    /// # Safety
+    ///
+    /// `blocks` has at least eight blocks and its length modulo eight is 0, 6 or 7.
+    unsafe fn cbc_decrypt_bsaes(&self, chain: &mut [u8; 16], blocks: &mut [[u8; 16]]) {
+        let io = blocks.as_mut_ptr().cast::<u8>();
+        // SAFETY: `io` is `size_of_val(blocks)` readable and writable bytes,
+        // which aws-lc allows to alias, and `enc` is 0, as required. Only a
+        // `HaveNeon` token builds `self`.
+        unsafe {
+            asm_call!(unsafe extern "C" bsaes_cbc_encrypt(
+                io,
+                io,
+                size_of_val(blocks),
+                &self.bsaes,
+                chain,
+                0,
+            ))
         }
     }
 }

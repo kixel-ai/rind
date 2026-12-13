@@ -25,6 +25,10 @@ the opaque Rust wrapper around the routine. `NeonKey::ctr32` is translated:
 run `bsaes_blocks` picks and vpaes from the counter `add32` steps past it,
 XORs in GCTR's keystream.
 
+The translated CBC decryption path in `AesModes` takes `NeonDecSetup` as a
+hypothesis. It includes both the in-place decryption of one block and the
+bulk routine's write-back of the last input block as the new IV.
+
 The key setup stores the round keys in the forms the ciphers read,
 `vpaes_schedule` and `bsaes_schedule` of the FIPS 197 round keys. The first
 is a composition of vpaes's byte transforms that only links the key setup's
@@ -338,5 +342,30 @@ theorem neon_ctr32_vpaes_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : Neo
   rintro r ⟨hl, hr⟩
   refine ⟨hl, fun i hi => ?_⟩
   rw [hr i hi, hiv, aesCtr32Block_rev, reverseBytesQuad32_involutive, aesFipsCipher_eq, hks, aesEncrypt]
+
+/-! ## NEON decryption -/
+
+/-- The chaining value before block `i`, read from the original ciphertext. -/
+def cbcPrev (iv : Quad32) (bs : List (Std.Array U8 16#usize)) (i : Nat) : Quad32 :=
+  if i = 0 then iv else loadBytes bs[i - 1]!.val
+
+/-- The two assembly contracts the translated decryption code needs. The
+bulk routine takes only full batches and six- or seven-block tails. The
+last input block becomes the next IV, even though the data is overwritten. -/
+structure NeonDecKeyed (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.vpaes_armv7.NeonDecKey) : Prop where
+  block : ∀ b, k.decrypt_block b ⦃ r => loadBytes r.val = aesDecrypt alg kw (loadBytes b.val) ⦄
+  bulk : ∀ (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)),
+    16 * blocks.length < 2 ^ 32 → 8 ≤ blocks.length →
+    (blocks.length % 8 = 0 ∨ blocks.length % 8 = 6 ∨ blocks.length % 8 = 7) →
+    k.cbc_decrypt_bsaes iv blocks ⦃ r => r.2.length = blocks.length ∧
+      loadBytes r.1.val = loadBytes blocks.val[blocks.length - 1]!.val ∧
+      ∀ i < blocks.length, loadBytes r.2.val[i]!.val =
+        aesDecrypt alg kw (loadBytes blocks.val[i]!.val) ^^^ cbcPrev (loadBytes iv.val) blocks.val i ⦄
+
+/-- The obligation on NEON key setup and the routines consuming its two
+schedules, kept explicit until their assembly theorems are available. -/
+def NeonDecSetup : Prop :=
+  ∀ (alg : Algorithm) (key : Slice U8), KeyLen alg key.length → ∀ t,
+    low.arm.vpaes_armv7.NeonDecKey.new key t ⦃ k => NeonDecKeyed alg (seqNat8ToSeqNat32LE (bvs key.val)) k ⦄
 
 end rind.armv7

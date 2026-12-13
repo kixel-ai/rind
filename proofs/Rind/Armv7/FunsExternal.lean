@@ -412,9 +412,9 @@ opaque low.arm.vpaes_armv7.NeonDecKey.new
 opaque low.arm.vpaes_armv7.NeonDecKey.decrypt_block
   : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
 
-opaque low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt
+opaque low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt_bsaes
   : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
+    Result (Array Std.U8 16#usize × Slice (Array Std.U8 16#usize))
 
 /-! The modes of the portable tier reached by the backend dispatch. -/
 

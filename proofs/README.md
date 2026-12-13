@@ -616,6 +616,12 @@ those inputs, in any worktree, restores in under a second.
   `VPAES_ENCRYPT_KEY_TO_BSAES_SAFE` proves that the round count and
   public addresses determine the trace and all memory accesses stay in
   bounds.
+- `VPAES_DECRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT` in
+  `armv7/vpaes_decrypt_key_to_bsaes.ml` proves the matching conversion for
+  `NeonDecKey::new`. The source contains equivalent inverse keys in
+  decryption order. The routine undoes the byte transform and the row
+  permutations, then writes `bsaes_schedule` and the round count plus one.
+  `VPAES_DECRYPT_KEY_TO_BSAES_SAFE` proves the trace and memory bounds.
 - `BSAES_CTR32_SUBROUTINE_CORRECT` in `armv7/bsaes_ctr32.ml` proves that
   aws-lc's `bsaes_ctr32_encrypt_blocks` xors each block in place with FIPS
   197's cipher of its `aes_ctr32_block` counter, from eight blocks on,
@@ -2241,14 +2247,20 @@ including wrap and a partial final block, over either tier's counter mode
 (`ctr_blocks_spec` takes it as `Ctr32Is`, NEON's from `Rind/Armv7/AesGcm.lean`'s
 `neon_ctr32_vale`), and that `low::arm::aes_cbc` encrypts whole blocks in
 place using SP 800-38A's chaining, NEON's through `NeonKey::cbc_encrypt`'s
-translated loop over `vpaes_encrypt` (`neon_cbc_encrypt_vale`). CBC
-decryption is proven on the crypto extension alone, whose schedule comes
-from `AesHwDecKey::new`: NEON's `vpaes_set_decrypt_key`,
-`vpaes_decrypt_key_to_bsaes`, `vpaes_decrypt`, and `bsaes_cbc_encrypt` have
-no proof yet. The encryption-key constructor theorems assume `RunsAesAsm`,
-that the entry guard passes and the CPU checks find the crypto extension, or
-else NEON, while `mode_dec_key_new` still assumes the crypto extension, and
-the CBC theorems require the buffer's byte length to fit in the target's
+translated loop over `vpaes_encrypt` (`neon_cbc_encrypt_vale`).
+On decryption, `expand_dec_key_spec` connects the key copy in `mid::aes` to
+the backend constructor. The crypto extension's proof uses `AesHwDecKey::new`.
+On NEON, `neon_cbc_decrypt_vale` proves the translated split and tail loop.
+The bitsliced prefix has at least eight blocks and its length modulo eight
+is 0, 6, or 7. The routine writes its last input block back to the IV, which
+chains the first single-block decryption. The empty prefix preserves the IV.
+The NEON result is conditional on `NeonDecSetup`, including the single-block
+and bulk contracts. HOL Light proves the conversion from vpaes's inverse
+schedule to bsaes's in `vpaes_decrypt_key_to_bsaes.ml`. Key setup,
+single-block decryption and the bitsliced CBC routine remain to be proved.
+The encryption-key constructor theorems assume `RunsAesAsm`, that the entry
+guard passes and the CPU checks find the crypto extension or NEON. The
+CBC theorems require the buffer's byte length to fit in the target's
 32-bit address space.
 
 The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
