@@ -195,7 +195,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             insns = prove_bytes.listed(list(prove_bytes.tokens(words)), "armv7")
             size = sum(len(i.data) for i in insns)
             if spec == routine:
-                return name, size, 0, 4
+                return name, size, 0, 1  # No ELF alignment assertion for a single symbol.
             if not re.fullmatch(r"[\w-]+\.\.[\w]+", spec):
                 self.fail(f"{binary} is not extracted from {routine} or a symbol range")
             symbols = re.findall(
@@ -316,7 +316,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     hyp = f"{self.wrapper.length} ≠ 0"
                 elif self.scaled_count(a[0]) and (a[1] == ("N", 2 ** 32)
                         or hol.app(a[1], "EXP", 2) == [("N", 2), ("N", 32)]):
-                    return True  # The C count's 32-bit representation already requires this bound.
+                    # Exact division makes the scaled count the slice length.
+                    hyp = f"{self.wrapper.length} < 2 ^ 32"
                 else:
                     return False
                 self.hyps.append(hyp)
@@ -520,7 +521,11 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 if not self.machine(c):
                     self.fail(f"unsupported premise {hol.show(c)}")
             if self.count is not None:
-                self.hyps.append(f"{self.wrapper.length} < 2 ^ 32")
+                # The length also bounds the count passed in a word, even for
+                # a theorem with no explicit length premise.
+                bound = f"{self.wrapper.length} < 2 ^ 32"
+                if bound not in self.hyps:
+                    self.hyps.append(bound)
             for c in pre:
                 if bound := self.message(c, initial):
                     var, value = bound

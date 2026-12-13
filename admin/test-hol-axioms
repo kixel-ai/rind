@@ -553,6 +553,17 @@ def armv7_widened(theorem, pred, old, new):
     return mutate
 
 
+def armv7_unchecked_code_alignment(stmts):
+    """A single-symbol extraction whose theorem asks for 4-byte code alignment."""
+    key = ha.statement_key("armv7", "theorem", "CT_COMPARE_BYTES_CORRECT")
+    th = stmts[key]
+    aligned = find(th, lambda t: ha.app(t, "aligned", 2) is not None)
+    stack = ha.app(aligned, "aligned", 2)[1]
+    loaded = find(th, lambda t: ha.app(t, "aligned_bytes_loaded", 3) is not None)
+    code = ha.app(loaded, "aligned_bytes_loaded", 3)[1]
+    stmts[key] = replace(th, aligned, replace(aligned, stack, code))
+
+
 CASES = [
     (
         "an impossible nonoverlap on one of two P-256 dispatch targets",
@@ -597,6 +608,11 @@ CASES = [
                                    lambda t: ha.app(t, "word", 1) and ha.app(t[2], "+", 2) is not None,
                                    0xf10, 0xf14)(s),
         "PC does not equal the asserted symbol offset",
+    ),
+    (
+        "an ARMv7 routine requiring code alignment without an ELF assertion",
+        lambda s, m: armv7_unchecked_code_alignment(s),
+        "the call does not establish (aligned 4",
     ),
     (
         "an ARMv7 SHA code alignment stronger than its ELF alignment",
