@@ -10,8 +10,8 @@
 # place a group is skipped.
 set -euo pipefail
 
-# v1.1.0.43
-ACVP_SERVER=975de31eb83d87039ec88934fdc47d8c312b892d
+# v1.1.0.44
+ACVP_SERVER=c719d09ba78c58c8a2083f0967c23fafb2e088bc
 
 prime_curves='(.curve | IN("P-256", "P-384", "P-521"))'
 sha2='IN("SHA2-256", "SHA2-384", "SHA2-512")'

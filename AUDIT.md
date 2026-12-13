@@ -110,26 +110,26 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 <!-- admin/audit pins: begin -->
 | Upstream | Pin | Pinned in | What rind takes at it |
 |---|---|---|---|
-| aws-lc | `d313cb9ce001` | `admin/import-aws-lc` | copied and ported code |
+| aws-lc | `aadfbaa4c5d9` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
-| BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
-| OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
+| BoringSSL | `a6b31b98e6b8` | `admin/import-boringssl` | copied code |
+| OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
 | pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' field arithmetic on armv7 and the portable backend |
 | mlkem-native | `4d69d6b0358e` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
 | s2n-bignum | `ff331f43baab` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
-| ACVP-Server | `975de31eb83d` | `admin/sync-acvp` | test vectors |
-| aws-lc | `d313cb9ce001` | `admin/sync-vectors` | test vectors |
-| BoringSSL | `a003590712db` | `admin/sync-vectors` | test vectors |
-| Wycheproof | `65ca494727a5` | `admin/sync-vectors` | test vectors |
+| ACVP-Server | `c719d09ba78c` | `admin/sync-acvp` | test vectors |
+| aws-lc | `aadfbaa4c5d9` | `admin/sync-vectors` | test vectors |
+| BoringSSL | `a6b31b98e6b8` | `admin/sync-vectors` | test vectors |
+| Wycheproof | `c0cfeee06548` | `admin/sync-vectors` | test vectors |
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
 | RFC 9380 | `664b13592116` | `admin/sync-vectors` | hash-to-curve test vectors |
 | blind-rsa-signatures | `910a4d905ba2` | `admin/sync-vectors` | RFC 9474 test vectors |
-| RFC 9497 | `5d7d94c8dc75` | `admin/sync-vectors` | OPRF test vectors |
+| RFC 9497 | `43da59f797c9` | `admin/sync-vectors` | OPRF test vectors |
 | RFC 9591 | `127452b93acb` | `admin/sync-vectors` | FROST test vectors |
 | RFC 9807 | `78597fc81b79` | `admin/sync-vectors` | OPAQUE test vectors |
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |

@@ -10,8 +10,8 @@
 # file a test newly reads goes in its list here.
 set -euo pipefail
 
-AWS_LC=d313cb9ce0014174205d54dce2fbd70b694afb8f
-BORINGSSL=a003590712db258f80de823b660ee788589c98cf
+AWS_LC=aadfbaa4c5d9ca44715cba9848157354c56c21bb
+BORINGSSL=a6b31b98e6b8b0760021cfbfc6a4518965346ee8
 # RFC 9180's repository. hpkewg/hpke's revision of it repeats these vectors
 # unchanged; its edge-case appendix, Markdown only, is copied by hand into
 # rind/src/high/hpke.rs's tests.
@@ -21,12 +21,12 @@ HASH_TO_CURVE=664b13592116cecc9e52fb192dcde0ade36f904e
 # blind-rsa-signatures 0.19.0, whose JSON holds all four of RFC 9474's
 # vectors; the CFRG draft's repository holds stale ones.
 BLIND_RSA=910a4d905ba27267e7b6be96022fac830ea532a2
-WYCHEPROOF=65ca494727a52944c204441c860b039e6786b99b
+WYCHEPROOF=c0cfeee0654850a5f407628a00381e6e685227cd
 # ctz/cavp mirrors NIST's CAVP sample responses.
 CAVP=0220357e399badc6e9b87e237c428463a00d0992
 CCTV=b88c4b206254ac543df240097e0f1fcc6a664821
 # RFC 9497's repository, whose `poc/vectors/allVectors.json` is its Appendix A.
-VOPRF=5d7d94c8dc7589dc3baa116c1b9c169a7c33ac4e
+VOPRF=43da59f797c92248c0362e4c74cc10a8bd2b7b7d
 # RFC 9591's repository, whose `poc/frost-*.json` are its Appendix E.
 FROST=127452b93acb3094a6f659d059550df5618c2714
 # RFC 9807's repository, whose `poc/vectors/vectors.json` is its Appendix C.
