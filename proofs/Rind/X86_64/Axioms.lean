@@ -1,4 +1,6 @@
 module
+import Rind.X86_64.Generated.CompareFixed
+import Rind.X86_64.Generated.CompareBytes
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
