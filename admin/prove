@@ -5220,7 +5220,7 @@ rind_isa
 # A host that skipped the vectors, or Windows, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
+        admin/check-quote.sh admin/assembly-wrapper-bindings admin/hol-axioms admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -5248,6 +5248,8 @@ if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/te
     ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||
+    ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/test.log" ||
+    ! grep -qF 'machine observation changed:' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'has no separate constant-time proof and entry-state witness' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'does not witness its functional precondition' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'constant-time claim uses a different machine execution or precondition' "../$out/assembly-axioms/test.log" ||

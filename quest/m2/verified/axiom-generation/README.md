@@ -2,7 +2,7 @@
 
 ## Goal
 
-`admin/prove` fails when an axiom in `proofs/Rind/<Arch>/` that restates a theorem from another proof, other than VG's and BAIF's, says more than that theorem at its pinned revision. Each such axiom is generated from the theorem's own statement, and the statement a proof uses is a Lean theorem derived from the generated axiom. Only the generator, its vocabulary table, and its list of dropped machine preconditions are trusted in place of about 230 hand restatements. Vale's, SAW's, and NSym's 7 axioms are quoted and pinned instead. Out of scope: re-proving established upstream theorems in Lean ([the m4 rules](/quest/m2/verified/README.md#rules) settle that), VG's proofs and axioms ([the binding checks](/admin/vg-binding) check the current imports, and [vg-proofs](/quest/m1/vg-proofs/README.md) vendors and checks VG's proofs and bridges its axioms directly), BAIF's 12 `curve25519-dalek` axioms ([baif-dalek-proofs](/quest/m3/verified-armv7/baif-dalek-proofs.md) vendors and checks BAIF's proofs directly), and porting rind's HOL Light proofs to Lean ([m5](/quest/m3/verified/hol-light-to-lean.md)).
+`admin/prove` fails when an axiom in `proofs/Rind/<Arch>/` that restates a theorem from another proof, other than VG's and BAIF's, says more than that theorem at its pinned revision. Each such axiom is generated from the theorem's own statement, and the statement a proof uses is a Lean theorem derived from the generated axiom. Only the generator, its vocabulary table, and its list of dropped machine preconditions are trusted in place of about 230 hand restatements. Vale's, SAW's, and NSym's 7 axioms are quoted and pinned instead. Out of scope: re-proving established upstream theorems in Lean ([the m4 rules](/quest/m2/verified/README.md#rules) settle that), VG's proofs and axioms ([the binding checks](/admin/vg-binding) check the current imports, and [vg-proofs](/quest/m1/vg-proofs/README.md) vendors and checks VG's proofs and bridges its axioms directly), BAIF's 12 `curve25519-dalek` axioms ([baif-dalek-proofs](/quest/m3/verified-armv7/baif-dalek-proofs.md) vendors and checks BAIF's proofs directly), and porting rind's HOL Light proofs to Lean ([m5](/quest/m3/verified/hol-light-to-lean/README.md)).
 
 ## Plan
 
@@ -22,7 +22,7 @@ The epic's own work, once every child lands:
 
 ## Related
 
-- [rind's HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean.md) - moves rind's own HOL Light axioms to this epic's Lean generator when it ports them
+- [rind's HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean/README.md) - moves rind's own HOL Light axioms to this epic's Lean generator when it ports them
 - [No pinned theorem rests on hypotheses that cannot hold together](/quest/m1/hypothesis-witnesses.md) - checks that the generated axioms' hypotheses can hold together
 - [pyca/verified-garbage's proofs are vendored and checked by rind](/quest/m1/vg-proofs/README.md) - vendors VG's Lean proofs and replaces VG's hand-restated axioms with direct theorems and generated FFI bridges
 - [BAIF's curve25519-dalek Lean proofs are vendored and checked](/quest/m3/verified-armv7/baif-dalek-proofs.md) - vendors and checks BAIF's `curve25519-dalek` Lean proofs on cold tiers
