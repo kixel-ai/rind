@@ -2800,6 +2800,12 @@ argon2_items() {
     items rind/src/low/generic/argon2.rs 'impl Argon2Kernel {' 'pub(crate) struct Argon2Memory {' \
         '    pub(crate) fn new(lanes:' '    pub(crate) fn push(' '    pub(crate) fn block(' \
         '    pub(crate) fn prefetch(' '    pub(crate) fn compress('
+    items rind/src/low/entry.rs '    pub(crate) fn new_secret(' '    pub(crate) fn assert_held('
+    items rind/src/low/x86_64/cpu.rs 'pub(crate) fn enter_cpu_state('
+    items rind/src/low/aarch64/cpu.rs 'pub(crate) fn enter_cpu_state('
+    items rind/src/low/mcdt.rs '    pub(crate) fn enter(' 'fn enter('
+    items rind/src/low/mcdt_none.rs '    pub(crate) fn enter('
+    items rind/src/low/ct.rs '        fn opaque_u64(mut v:'
 }
 check_quote Argon2/FunsExternal argon2_items
 argon2_wipe_items() {
@@ -2808,7 +2814,7 @@ argon2_wipe_items() {
     items rind/src/low/aarch64/cpu.rs 'pub(in crate::low) unsafe fn zero_bytes('
 }
 check_quote Argon2/Wipe argon2_wipe_items
-check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs '    pub(in crate::low) fn compress('
+check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs     'use super::super::generic::argon2::' '    pub(in crate::low) fn compress('
 check_quote Aarch64/Argon2 items rind/src/low/aarch64/argon2.rs '    pub(in crate::low) fn compress('
 check_quote Argon2/ScalarModel items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
 check_quote Argon2Avx2/DriverModel items rind/src/low/x86_64/argon2.rs 'fn compress_avx2(' 'fn columns('
@@ -2816,7 +2822,7 @@ check_quote Argon2Avx512/DriverModel items rind/src/low/x86_64/argon2_avx512.rs 
 check_quote Argon2Ssse3/DriverModel items rind/src/low/x86_64/argon2_ssse3.rs 'pub(crate) unsafe fn compress('
 check_quote Argon2Neon/DriverModel items rind/src/low/aarch64/argon2.rs \
     'macro_rules! round {' 'macro_rules! round_with_scalar {' 'macro_rules! fill {' \
-    '    use super::blamka2_umull as blamka2;' '    fill!("neon",' '    use super::blamka2_umlal as blamka2;' '    fill!("neon,sha3",'
+    'mod neon {' 'mod sha3 {'
 check_quote Argon2Neon/FunsExternal items rind/src/low/aarch64/argon2.rs 'fn blamka2_umlal(' '    fn xor_rotr24(' '    fn xor_rotr16('
 check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
@@ -4248,7 +4254,12 @@ extract_argon2() {
         # Abstract just the external functions that vary by target. Lean adds
         # the argument only to definitions which use one, transitively.
         if [[ $file == Funs ]]; then
-            sed -i '/^namespace rind.argon2$/a variable {target : Target} [Backend target]' "$out/argon2-x86_64-$file.lean"
+            # Select the shared-borrow signature (no write-back) and pass
+            # the opaque allocator decision to the executable Vec model.
+            sed -i -e '/^namespace rind.argon2$/a variable {target : Target} [Backend target]' \
+                -e 's/core\.option\.Option\.unwrap_or_default /core.option.Option.unwrap_or_default_shared /g' \
+                -e 's/alloc\.vec\.Vec\.try_reserve_exact /alloc.vec.Vec.try_reserve_exact reserveSucceeds /g' \
+                "$out/argon2-x86_64-$file.lean"
         else
             # Only pattern matches use the error enums. Drop unused global
             # discriminant instances whose names also occur in Rind.Der.

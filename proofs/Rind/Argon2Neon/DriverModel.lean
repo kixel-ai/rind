@@ -213,13 +213,64 @@ macro_rules! fill {
     };
 }
 
+mod neon {
     use super::blamka2_umull as blamka2;
 
     fill!("neon", true);
 
+    #[target_feature(enable = "neon")]
+    fn xor_rotr32(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
+        vreinterpretq_u64_u32(vrev64q_u32(vreinterpretq_u32_u64(veorq_u64(x, y))))
+    }
+
+    #[target_feature(enable = "neon")]
+    fn xor_rotr24(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
+        const TABLE: [u8; 16] = [3, 4, 5, 6, 7, 0, 1, 2, 11, 12, 13, 14, 15, 8, 9, 10];
+        // SAFETY: `TABLE` is 16 bytes.
+        let table = unsafe { vld1q_u8(TABLE.as_ptr()) };
+        vreinterpretq_u64_u8(vqtbl1q_u8(vreinterpretq_u8_u64(veorq_u64(x, y)), table))
+    }
+
+    #[target_feature(enable = "neon")]
+    fn xor_rotr16(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
+        const TABLE: [u8; 16] = [2, 3, 4, 5, 6, 7, 0, 1, 10, 11, 12, 13, 14, 15, 8, 9];
+        // SAFETY: `TABLE` is 16 bytes.
+        let table = unsafe { vld1q_u8(TABLE.as_ptr()) };
+        vreinterpretq_u64_u8(vqtbl1q_u8(vreinterpretq_u8_u64(veorq_u64(x, y)), table))
+    }
+
+    #[target_feature(enable = "neon")]
+    fn xor_rotr63(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
+        let z = veorq_u64(x, y);
+        veorq_u64(vshrq_n_u64::<63>(z), vaddq_u64(z, z))
+    }
+}
+
+mod sha3 {
     use super::blamka2_umlal as blamka2;
 
     fill!("neon,sha3", false);
+
+    #[target_feature(enable = "neon,sha3")]
+    fn xor_rotr32(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
+        vxarq_u64::<32>(x, y)
+    }
+
+    #[target_feature(enable = "neon,sha3")]
+    fn xor_rotr24(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
+        vxarq_u64::<24>(x, y)
+    }
+
+    #[target_feature(enable = "neon,sha3")]
+    fn xor_rotr16(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
+        vxarq_u64::<16>(x, y)
+    }
+
+    #[target_feature(enable = "neon,sha3")]
+    fn xor_rotr63(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
+        vxarq_u64::<63>(x, y)
+    }
+}
 
 ```
 -/

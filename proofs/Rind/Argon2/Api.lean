@@ -8,8 +8,8 @@ namespace Rind.Argon2
 open rind.argon2
 
 theorem password_eq (p : Slice U8) : high.argon2.Secret.password (some p) = ok p := by
-  simp [high.argon2.Secret.password, rind.argon2.core.option.Option.as_deref,
-    rind.argon2.core.option.Option.unwrap_or_default, core.ops.deref.DerefBoxInst,
+  simp [high.argon2.Secret.password, core.option.Option.as_deref,
+    core.option.Option.unwrap_or_default_shared, core.ops.deref.DerefBoxInst,
     alloc.boxed.Box.deref]
 
 /-- RFC 9106 §3.1 bounds the password, salt and tag lengths separately.

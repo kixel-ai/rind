@@ -14,6 +14,8 @@ The constructor is extracted. Its dispatch over the borrowed MaybeUninit
 output is modeled here, with a proof for every arm.
 
 ```rust
+use super::super::generic::argon2::{Argon2Block, Argon2Out, argon2_compress as portable};
+
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
         match self {
             // SAFETY: the token proves AVX-512F

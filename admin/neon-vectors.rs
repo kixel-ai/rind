@@ -4,7 +4,7 @@
 //! lanes, and random inputs from a fixed seed. Its output is committed as
 //! `proofs/Rind/Aarch64/NeonVectors.lean`, which `admin/prove` checks on any
 //! host, and the `prove` workflow's `neon` job reruns this on an aarch64 CPU
-//! and fails if the output differs.
+//! and fails if the output differs. Regeneration requires AES, SHA2 and SHA3.
 //!
 //! Usage: rustc --edition 2024 -O admin/neon-vectors.rs && ./neon-vectors
 

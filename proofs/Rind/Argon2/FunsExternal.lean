@@ -17,7 +17,7 @@ a traversal that succeeds met every assertion `compress`, `block`, and `push`
 make. `prefetch` only hints at a read, so it is a no-op. Every selected kernel supplies its proof of both stores.
 The target proofs identify its G with the RFC compression function. The traversal uses the extracted
 seed hash proved in `Hash.lean`. `admin/prove` checks the
-memory and dispatch quote against the source.
+memory, guard, barrier and dispatch quotes against the source.
 
 ```rust
 impl Argon2Kernel {
@@ -140,6 +140,64 @@ pub(crate) struct Argon2Memory {
         }
     }
 
+    pub(crate) fn new_secret() -> Self {
+        let cpu_state = enter_cpu_state();
+        #[cfg(all(test, debug_assertions))]
+        SECRET_HELD.set(SECRET_HELD.get() + 1);
+        #[cfg(all(debug_assertions, not(test), rind_std))]
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "one count per live Entry, which the stack bounds far below usize::MAX"
+        )]
+        HELD.set(HELD.get() + 1);
+
+        Self {
+            secret: true,
+            cpu_state,
+            #[cfg(all(
+                rind_backend = "portable",
+                any(target_arch = "x86", target_arch = "x86_64")
+            ))]
+            _mcdt: super::Mcdt::enter(),
+        }
+    }
+
+    pub(crate) fn assert_held() {
+        #[cfg(all(debug_assertions, not(test), rind_std))]
+        assert!(HELD.get() > 0, "computing outside an `Entry`");
+    }
+
+pub(crate) fn enter_cpu_state() -> u32 {
+    // DOIT: "Data Operand Independent Timing" -- turning this on
+    // is under kernel control, because MSRs are privileged.
+    // <https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/best-practices/data-operand-independent-timing-isa-guidance.html>
+    0
+}
+
+pub(crate) fn enter_cpu_state() -> u32 {
+    dit::maybe_enable()
+}
+
+    pub(crate) fn enter() -> Self {
+        Self(enter())
+    }
+
+fn enter() -> Option<u32> {
+    if needed() { load() } else { None }
+}
+
+    pub(crate) fn enter() -> Self {
+        Self
+    }
+
+        fn opaque_u64(mut v: u64) -> u64 {
+            // SAFETY: as in `opaque_u32`.
+            unsafe {
+                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+            }
+            v
+        }
+
 ```
 -/
 
@@ -147,34 +205,11 @@ namespace rind.argon2
 
 open low.generic.argon2
 
-/-- Shared-borrow variants of the mutable option operations in Rind.Core. -/
-def core.option.Option.as_deref {T U : Type _} (inst : core.ops.deref.Deref T U) :
-    Option T → Result (Option U)
-  | none => ok none
-  | some x => do
-    let y ← inst.deref x
-    ok (some y)
-
-def core.option.Option.unwrap_or_default {T : Type _} (inst : core.default.Default T) :
-    Option T → Result T
-  | some x => ok x
-  | none => inst.default
-
-def Shared0Slice.Insts.CoreDefaultDefault.default (T : Type _) : Result (Slice T) :=
-  ok (Slice.new T)
-
-def core.result.Result.is_err {T E : Type _} : core.result.Result T E → Result Bool
-  | .Err _ => ok true
-  | .Ok _ => ok false
-
-/-- Reserving capacity leaves the vector's elements unchanged, even on failure. -/
+/-- The allocator's decision is opaque even for lengths that fit. -/
 opaque reserveSucceeds : Nat → Nat → Bool
 
-def alloc.vec.Vec.try_reserve_exact {T : Type _} (_A : Type _) (v : alloc.vec.Vec T)
-    (n : Usize) : Result (core.result.Result Unit alloc.collections.TryReserveError × alloc.vec.Vec T) :=
-  ok (if reserveSucceeds v.val.length n.val then .Ok () else .Err (), v)
-
-/-- CPU guards have no output in the functional model. -/
+/-- In release builds the debug-only entry checks are absent. CPU guards
+and the value barrier have no output effect in the functional model. -/
 def low.entry.Entry.new_secret : Result low.entry.Entry := ok ()
 def low.entry.Entry.assert_held : Result Unit := ok ()
 def low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt := ok ()

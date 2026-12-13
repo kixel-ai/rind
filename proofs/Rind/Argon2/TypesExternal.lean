@@ -20,6 +20,5 @@ structure low.generic.argon2.Argon2Memory where
 
 abbrev low.entry.Entry := Unit
 abbrev low.mcdt.Mcdt := Unit
-abbrev alloc.collections.TryReserveError := Unit
 
 end rind.argon2

@@ -303,6 +303,13 @@ fn main() {
             // SAFETY: the runner checked AVX-512F above.
             let r = unsafe { f(v(x)) };
             guard(format!("{F}.{name} ⟨{imm}#32⟩ x"), q(r));
+            // Include zero and all-ones lanes at the word boundaries.
+            if matches!(imm, 0 | 1 | 31 | 32 | 63 | 64 | 255) {
+                let edge = v([0, u128::MAX, u128::MAX, 0]);
+                // SAFETY: the runner checked AVX-512F above.
+                let r = unsafe { f(edge) };
+                guard(format!("{F}.{name} ⟨{imm}#32⟩ {}", q(edge)), q(r));
+            }
         }
     }
     let binary: [(&str, Binary); 4] = [
