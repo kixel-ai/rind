@@ -4,7 +4,8 @@
 //!
 //! Each routine is a whole operation on encoded keys: a public key's
 //! derivation, ECDH with the peer's key validated, and ECDSA verification of
-//! a hash. ECDH and verification measured faster than rind's on CPUs with
+//! a hash. Verification switches to rind's four-slice path once the key's
+//! table is ready. ECDH and one-shot verification measured faster on CPUs with
 //! BMI2 and ADX, and faster still with AVX-512 IFMA, so those are what rind
 //! takes; without ADX, rind's own measured faster. The public key's
 //! derivation, which has no IFMA variant, measured faster on Intel and on

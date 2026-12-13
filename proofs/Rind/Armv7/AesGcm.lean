@@ -828,9 +828,11 @@ theorem neon_new_ghashFor (h : Std.Array U8 16#usize) (token : low.arm.cpu.HaveN
       GhashFor (toPoly (blockBE h.val)) low.arm.ghash_armv4.NeonTable.Insts.RindMidAes_gcmGhash t ⦄ :=
   WP.spec_mono (neon_table_new_spec h token) fun t ht => neon_ghashFor _ t ht
 
-/-- `bsaes_blocks` picks no blocks or at least eight, and at most `n`. -/
+/-- bsaes takes at least one full batch or nothing. Only six- and
+seven-block tails stay with bsaes. -/
 theorem bsaes_blocks_spec (n : Usize) :
-    low.arm.vpaes_armv7.bsaes_blocks n ⦃ r => r.val ≤ n.val ∧ (r.val = 0 ∨ 8 ≤ r.val) ⦄ := by
+    low.arm.vpaes_armv7.bsaes_blocks n ⦃ r => r.val ≤ n.val ∧ (r.val = 0 ∨ 8 ≤ r.val) ∧
+      (r.val % 8 = 0 ∨ r.val % 8 = 6 ∨ r.val % 8 = 7) ⦄ := by
   unfold low.arm.vpaes_armv7.bsaes_blocks
   step as ⟨t, ht⟩
   split
@@ -863,7 +865,7 @@ theorem neon_ctr32_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.v
   unfold low.arm.vpaes_armv7.NeonKey.ctr32
   dsimp only
   apply WP.spec_bind (bsaes_blocks_spec _)
-  rintro m ⟨hmn, hm8⟩
+  rintro m ⟨hmn, hm8, -⟩
   rw [Slice.len_val] at hmn
   apply WP.spec_bind (core.slice.Slice.split_at_mut.spec blocks m hmn)
   rintro ⟨⟨bulk, rest⟩, back⟩ ⟨hbl, hrl, hbv, hrv, hback⟩

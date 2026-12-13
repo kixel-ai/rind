@@ -43,6 +43,7 @@ rind Rind.AArch64.Instr.subsImm
 rind Rind.AArch64.Instr.umovB
 rind VG.AArch64.Cond.nonzero
 rind VG.AArch64.Cond.zero
+rind VG.AArch64.CondCode.eq
 rind VG.AArch64.CondCode.ge
 rind VG.AArch64.CondCode.gt
 rind VG.AArch64.CondCode.hi
@@ -54,6 +55,7 @@ rind VG.AArch64.CondCode.ne
 rind VG.AArch64.Instr.adc
 rind VG.AArch64.Instr.adcs
 rind VG.AArch64.Instr.add
+rind VG.AArch64.Instr.addImm sail
 rind VG.AArch64.Instr.addSp
 rind VG.AArch64.Instr.adds
 rind VG.AArch64.Instr.adrSym
@@ -61,7 +63,9 @@ rind VG.AArch64.Instr.align
 rind VG.AArch64.Instr.csel
 rind VG.AArch64.Instr.cselc
 rind VG.AArch64.Instr.extr
+rind VG.AArch64.Instr.ldrb
 rind VG.AArch64.Instr.ldrq
+rind VG.AArch64.Instr.logic
 rind VG.AArch64.Instr.lsr
 rind VG.AArch64.Instr.movk
 rind VG.AArch64.Instr.movz

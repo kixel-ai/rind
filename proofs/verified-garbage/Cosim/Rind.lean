@@ -124,6 +124,11 @@ def blocks (n : Nat) : Gen (Except String (List (Block × List String))) := do
       let some (img, taken) ← condCase c | return .error s!"{reprStr c}: the model's condition is undefined"
       cases := cases.push (caseBytes img img taken)
     out := out ++ [({ text := reprStr c, kind := .branch, code := word w, cases }, [])]
+  -- The unconditional jump back to a shared loop header is emitted by
+  -- layout, so it does not appear among the program's branch conditions.
+  let some w := jumpWord ((targetAddr - insnAddr) / 4) | return .error "B does not encode"
+  let img ← randomImg
+  out := out ++ [({ text := "B", kind := .branch, code := word w, cases := #[caseBytes img img true] }, [])]
   return .ok out
 
 end Cosim.Rind

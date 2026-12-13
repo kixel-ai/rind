@@ -24,7 +24,7 @@
 # around it on a CPU without that routine's features, though not without
 # those of the code the region runs natively, such as P-256's ADX.
 #
-# Run it in `nix develop .#binsec`.
+# Run it as `sh/subshell.sh binsec -- admin/ct-binsec`.
 
 import argparse, functools, json, os, re, struct, subprocess, sys, tempfile, time
 

@@ -288,6 +288,11 @@ OpenSSL <https://github.com/openssl/openssl>
   crypto/sha/asm/sha512-x86_64.pl, written by Andy Polyakov;
   for 32-bit ARM, Keccak-f[1600] in integer code and on NEON, generated from
   crypto/sha/asm/keccak1600-armv4.pl, written by Andy Polyakov.
+  Also rind/src/low/p448/openssl.rs, a Rust port of Mike Hamburg's field
+  multiplication and squaring in OpenSSL 3.5.9's
+  crypto/ec/curve448/arch_64/f_impl64.c with extra carries for fiat bounds.
+  Copyright 2014 Cryptography Research, Inc.
+  Copyright 2017-2024 The OpenSSL Project Authors. All Rights Reserved.
   Copyright 2005-2026 The OpenSSL Project Authors. All Rights Reserved.
   Copyright 2017-2026 The OpenSSL Project Authors. All Rights Reserved.
   License: Apache-2.0. OpenSSL has no NOTICE file.
@@ -312,8 +317,8 @@ fiat-crypto <https://github.com/mit-plv/fiat-crypto>
   What: the files under rind/src/low/generic/fiat, which admin/import-fiat
   takes from fiat-crypto's generated Rust at commit
   67316f05d771f7f2db62beede59e9b56406a9efd, its fiat-crypto crate's 0.3.0
-  release: the P-256, P-384, and P-521 field arithmetic and the P-256 and
-  P-384 scalar arithmetic, on 64-bit and 32-bit words.
+  release: field arithmetic for P-256, P-384, P-521 and Curve448, and
+  P-256 and P-384 scalar arithmetic, on 64-bit and 32-bit words.
   Copyright (c) 2015-2020 the fiat-crypto authors.
   License: MIT OR Apache-2.0 OR BSD-1-Clause, which the files keep, taken
   under Apache-2.0. fiat-crypto has no NOTICE file.

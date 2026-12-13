@@ -2,12 +2,12 @@
 
 # Usage: admin/audit-scope table | files [PHASE]
 #
-# `table` prints the file and line inventory AUDIT-SCOPE.md quotes, at the
+# `table` prints the file and line inventory docs/audit/scope.md quotes, at the
 # commit it names, and `files` prints every file in scope, one per line with
 # its phase, area, lines, and whether it is generated, tab-separated, for an
 # auditor's own spreadsheet. PHASE is `1` or `2`.
 #
-# The page's table is a dated snapshot, as AUDIT.md's `unsafe` count is, not a
+# The page's table is a dated snapshot, as docs/audit/overview.md's `unsafe` count is, not a
 # checked one: lines move with every change to the code, and a gate on them
 # would fail each pull request that touches it.
 #

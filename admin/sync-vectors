@@ -194,6 +194,8 @@ wycheproof_files=(
     testvectors_v1/rsa_signature_8192_sha512_test.json
     testvectors_v1/x25519_asn_test.json
     testvectors_v1/x25519_test.json
+    testvectors_v1/x448_asn_test.json
+    testvectors_v1/x448_test.json
     testvectors_v1/xchacha20_poly1305_test.json
 )
 cavp_files=(
@@ -305,11 +307,11 @@ fetch ctz/cavp "$CAVP" cavp "${cavp_files[@]}"
 fetch C2SP/CCTV "$CCTV" cctv "${cctv_files[@]}"
 
 # The 5.9 MB file holds every mode; rind keeps base mode, one vector per
-# line, short of X448 (KEM 0x0021), which it does not offer.
+# line.
 stage rfc9180
 curl --fail --silent --show-error --location \
     "https://raw.githubusercontent.com/cfrg/draft-irtf-cfrg-hpke/$HPKE/test-vectors.json" |
-    jq -c '.[] | select(.mode == 0 and .kem_id != 33)' >rfc9180.new/test-vectors.json
+    jq -c '.[] | select(.mode == 0)' >rfc9180.new/test-vectors.json
 swap rfc9180
 
 # The suites rind offers and the expand_message_xmd vectors, renamed without

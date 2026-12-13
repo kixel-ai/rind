@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/wordmark.svg">
-    <img width="160" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/wordmark-light.svg" alt="rind">
+    <source media="(prefers-color-scheme: dark)" srcset="https://rind.kixel.me/wordmark.svg">
+    <img width="160" src="https://rind.kixel.me/wordmark-light.svg" alt="rind">
   </picture>
 </p>
 
@@ -429,7 +429,7 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ChaCha20-Poly1305 seal, 32 B | **144 ns** ◐ | 151 ns | 290 ns | 148 ns | 292 ns | 1.05 µs | 159 ns ✓ |
 | ChaCha20-Poly1305 seal, 1350 B | **417 ns** ✓ | 526 ns | 657 ns | 518 ns | 1.19 µs | 1.98 µs | 1.68 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | 2.87 µs ✓ | 4.77 µs | **2.73 µs** | 4.75 µs | 9.39 µs | 11.32 µs | 18.54 µs ✓ |
-| X25519 | **12.08 µs** ✓ | 16.92 µs ◐ | 34.18 µs | 33.02 µs | 16.57 µs ◐ | 36.58 µs | 45.38 µs ✓ |
+| X25519 | **12.08 µs** | 16.92 µs ◐ | 34.18 µs | 33.02 µs | 16.57 µs ◐ | 36.58 µs | 45.38 µs ✓ |
 | P-256 ECDH | **24.58 µs** ✓ | 29.26 µs | 48.70 µs | 30.60 µs | 33.80 µs | 145.10 µs | 182.08 µs ✓ |
 | P-384 ECDH | **90.81 µs** ✓ | 107.03 µs | 340.08 µs | 396.45 µs | 161.85 µs | 453.48 µs | - |
 | P-521 ECDH | **172.08 µs** | 180.71 µs | 279.86 µs | - | - | 440.07 µs | - |
@@ -868,11 +868,11 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 
 | Library | Build tools beyond rustc | Lacks, of the 24 algorithms benchmarked | Formally verified |
 |---|---|---|---|
-| rind | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, ML-KEM (some CPUs, some operations), X-Wing (some CPUs), ML-DSA, OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs); armv7: AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, HMAC (some operations), X25519, Ed25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF, ML-KEM; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519 (some CPUs), Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some CPUs), ML-KEM (some CPUs, some operations), X-Wing, ML-DSA (some CPUs), OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
-| [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305 (aws-lc has it, through aws-lc-sys), X-Wing, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
-| [OpenSSL](https://github.com/sfackler/rust-openssl) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (OpenSSL has it, but the openssl crate does not), Blind RSA, OPRF, VRF, SPAKE2+ | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
-| [ring](https://github.com/briansmith/ring) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, SHA-3, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
-| [RustCrypto + dalek](https://github.com/RustCrypto) | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
+| rind | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, ML-KEM (some CPUs), X-Wing (some CPUs), ML-DSA, OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs); armv7: AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, HMAC (some operations), X25519, Ed25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF, ML-KEM; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519 (some CPUs), Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some CPUs), ML-KEM (some CPUs), X-Wing (some CPUs), ML-DSA (some CPUs), OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
+| [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [cc](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305 (aws-lc has it, through aws-lc-sys), X-Wing, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
+| [OpenSSL](https://github.com/sfackler/rust-openssl) | [cc](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (OpenSSL has it, but the openssl crate does not), Blind RSA, OPRF, VRF, SPAKE2+ | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
+| [ring](https://github.com/briansmith/ring) | [cc](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, SHA-3, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
+| [RustCrypto + dalek](https://github.com/RustCrypto) | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 
 </details>
 <!-- end comparison -->
@@ -886,7 +886,7 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | Authenticated encryption | AES-128/192/256-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305 |
 | Ciphers and key wrapping | AES block, AES-CTR, AES-CBC, AES-KW, AES-KWP, ChaCha20, QUIC header protection |
 | Public-key encryption | HPKE, RSA-OAEP |
-| Key agreement | X25519, ECDH on P-256, P-384 and P-521 |
+| Key agreement | X25519, X448, ECDH on P-256, P-384 and P-521 |
 | Signatures | Ed25519, ECDSA on P-256, P-384 and P-521, RSA-PSS, RSA PKCS#1 v1.5 |
 | Post-quantum signatures | ML-DSA-44/65/87, SLH-DSA (all 12 parameter sets) |
 | Key encapsulation | ML-KEM-512/768/1024, X-Wing |
@@ -970,7 +970,7 @@ Paste this into your coding agent in the repository you want to migrate.
 
 ```text
 Move this repository from ring or aws-lc-rs to rind, following
-https://raw.githubusercontent.com/kixel-ai/rind/main/MIGRATE.md
+https://raw.githubusercontent.com/kixel-ai/rind/main/docs/migrating/agent-playbook.md
 ```
 
 The agent compares builds, benchmarks and tests on a local branch.
@@ -1087,8 +1087,8 @@ caller, since a reused or biased ECDSA nonce leaks the key.
 
 Rind requires Rust 1.90 or later. Before 1.0, minor releases can break the
 API. Patch releases preserve it. Each adapter tracks the version of the
-library it supports. See [stability][stability], [supported releases][supported-versions]
-and [platforms][platforms].
+library it supports. See [stability][stability], [supported releases][supported-versions],
+[platforms][platforms] and [x86-64 CPU compatibility][compatibility].
 
 ## Contributing
 
@@ -1114,7 +1114,7 @@ code retains its original licenses, listed in [LICENSE].
 [wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Ct.lean
 [coverage]: https://rind.kixel.me/verified
 [times]: https://rind.kixel.me/benchmarks
-[method]: https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#methodology
+[method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
 [trust]: https://github.com/kixel-ai/rind/blob/main/proofs/README.md#trust-base
 [switch]: https://rind.kixel.me/from
 [Graviola]: https://github.com/ctz/graviola
@@ -1140,14 +1140,15 @@ code retains its original licenses, listed in [LICENSE].
 [contributing]: https://github.com/kixel-ai/rind/blob/main/CONTRIBUTING.md
 [supported-versions]: https://github.com/kixel-ai/rind/blob/main/SECURITY.md#supported-versions
 [security]: https://github.com/kixel-ai/rind/blob/main/SECURITY.md
-[migrating]: https://github.com/kixel-ai/rind/blob/main/MIGRATING.md
-[gaps]: https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#known-gaps
-[build-cost]: https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost
+[migrating]: https://github.com/kixel-ai/rind/blob/main/docs/migrating/guide.md
+[gaps]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#known-gaps
+[build-cost]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost
 [testing]: https://github.com/kixel-ai/rind/blob/main/TESTING.md#primitives
 [proofs]: https://github.com/kixel-ai/rind/blob/main/proofs/README.md
 [algorithms]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md
 [sources]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md#sources
-[platforms]: https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md
-[architecture]: https://github.com/kixel-ai/rind/blob/main/ARCHITECTURE.md
-[audit]: https://github.com/kixel-ai/rind/blob/main/AUDIT.md
-[stability]: https://github.com/kixel-ai/rind/blob/main/STABILITY.md
+[platforms]: https://github.com/kixel-ai/rind/blob/main/docs/platforms.md
+[compatibility]: https://github.com/kixel-ai/rind/blob/main/docs/compatibility.md
+[architecture]: https://github.com/kixel-ai/rind/blob/main/docs/architecture.md
+[audit]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md
+[stability]: https://github.com/kixel-ai/rind/blob/main/docs/stability.md

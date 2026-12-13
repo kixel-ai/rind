@@ -26,7 +26,7 @@ Closing verification steps once all children land:
 
 ## Related
 
-- [Inherit runner remote mbx cache and add mbx to aarch64 in queue-build.yml](/quest/m1/queue-mbx-remote-cache.md) - companion compile-cache rollout on ARM64
+- [Enable the remote mbx cache for the aarch64 merge queue build](/quest/m1/queue-mbx-remote-cache.md) - companion compile-cache rollout on ARM64
 - [Measure CI and the thinner merge gate after ci-speed's changes](/quest/m1/ci-speed.md) - merge-queue measurement baseline
 - [kixel-ai/dotfiles#861](https://github.com/kixel-ai/dotfiles/issues/861) - content-addressed Nix dev-shell env cache (`nix-env-snap`)
 - [kixel-ai/quest#1788](https://github.com/kixel-ai/quest/issues/1788) - Linux PSI memory-pressure backpressure and gating heavy Nix/proof commands in `quest gate`
