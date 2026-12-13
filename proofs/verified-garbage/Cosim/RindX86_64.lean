@@ -114,7 +114,7 @@ def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
 to fit in memory. -/
 def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) := Id.run do
   let progs := Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
-    Rind.X86_64.rewrites.map (·.original)
+    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.ChaCha20Ssse3.pieces
   let (is, cs) := progs.foldl
     (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out : Array (Gen (Except String (List (Block × List String)))) := #[]

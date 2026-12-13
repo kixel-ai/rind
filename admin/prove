@@ -577,7 +577,7 @@ asm_routine() {
 # it. `admin/hol-axioms-armv7` reads that directive to establish a theorem's
 # code alignment, such as vpaes's `.align 7` before `_vpaes_consts`.
 source_aligned() {
-    local arch=$1 label=$2 sym=$3 align obj section value sections
+    local arch=$1 label=$2 sym=$3 align obj
     align=$(find rind/src/low/arm -name '*.s' -print0 | LC_ALL=C sort -z | xargs -0 awk -v l="$label:" '
         FNR == 1 { prev = "" }
         { sub(/@.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
@@ -586,10 +586,16 @@ source_aligned() {
         { prev = $0 }')
     [[ -n $align ]] || return 0
     read -r obj _ <<<"$(rind_symbol "$arch" "$sym")"
+    symbol_aligned "$obj" "$sym" "$align"
+}
+
+# ELF preserves an alignment only if both the section and symbol offset do.
+symbol_aligned() {
+    local obj=$1 sym=$2 align=$3 section value sections
     read -r section value _ < <(symbol_bounds "$obj" "$sym")
     sections=$("$tools/llvm-readobj" -S "$obj" | awk -v s="$section" '$1 == "Name:" { name = $2 } $1 == "AddressAlignment:" && name == s { print $2 }')
-    if [[ $(wc -l <<<"$sections") != 1 ]] || ((sections % align || 16#$value % align)); then
-        echo "admin/prove: $sym is not at a multiple of $align, which the .align before $label gives" >&2
+    if [[ ! $sections =~ ^[1-9][0-9]*$ ]] || ((sections % align || 16#$value % align)); then
+        echo "admin/prove: $sym is not at a multiple of $align" >&2
         return 1
     fi
 }
@@ -1913,13 +1919,14 @@ rind_text() {
 # `rind_static` writes, and fails unless the two are the same. Every
 # relocation must reach a static the program names: on aarch64 the start of
 # the one read-only section `asm_function` keeps, and on x86_64 a read-only
-# section of the function's object, with the addend the program gives,
-# that the static starts, or a call (`R_X86_64_PLT32`) of a function rind
+# section of the function's object, with the addend relative to the
+# named static's offset in it, or a call (`R_X86_64_PLT32`) of a function rind
 # defines, printed by its Rust path, which `rind-asm` checks is one it
 # proves, of the same program as the call names.
 rind_isa() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
-    local -A statics=()
+    local func table offset addend
+    local -A statics=() targets=()
     hold scratch
     rm -rf "$dir"
     mkdir -p "$dir"
@@ -1934,14 +1941,19 @@ rind_isa() {
     diff -u "$dir/original" "$dir/modeled"
     build_asm aarch64
     build_asm x86_64
-    # Each static's Rust symbol, to the program's name for it, in the build
-    # of the function it follows.
-    while read -r kind a b _; do
+    # x86_64 ELF relocations can name a section shared by multiple
+    # statics. Look up the symbol each instruction expects in that section.
+    while read -r kind a b c; do
         case $kind in
-        function) arch=${a#rind::low::} arch=${arch%%::*} ;;
+        function) func=$a arch=${a#rind::low::} arch=${arch%%::*} ;;
+        reloc) targets[$func,$a]=${c%%[-+]0x*} ;;
         static)
             read -r _ sym <<<"$(rind_symbol "$arch" "$b")"
-            statics[$(stable_name <<<"$sym")]=$a
+            if [[ $arch == x86_64 ]]; then
+                statics[$func,$a]=$sym
+            else
+                statics[$(stable_name <<<"$sym")]=$a
+            fi
             ;;
         esac
     done <"$dir/want"
@@ -1978,13 +1990,20 @@ rind_isa() {
                         echo "reloc $((16#$off)) $type $callee${target#"$base"}"
                         continue
                     fi
-                    [[ $base != .rodata.* ]] ||
-                        rodata=$("$tools/llvm-objdump" -t "$obj" | awk -v s="$base" '$1 ~ /^0+$/ && $3 == "O" && $4 == s { print $NF }')
-                    if [[ -z $rodata || -z ${statics[$(stable_name <<<"$rodata")]:-} ]]; then
-                        echo "admin/prove: $a relocates against $target, which starts no static its program names" >&2
+                    table=${targets[$a,$((16#$off))]:-}
+                    sym=${statics[$a,$table]:-}
+                    offset=$("$tools/llvm-objdump" -t "$obj" | awk -v s="$base" -v t="$sym" '$3 == "O" && $4 == s && $NF == t { print $1 }')
+                    if [[ $base != .rodata.* || ! $offset =~ ^[0-9a-f]+$ ]]; then
+                        echo "admin/prove: $a relocates against $target, which does not contain $table" >&2
                         exit 1
                     fi
-                    echo "reloc $((16#$off)) $type ${statics[$(stable_name <<<"$rodata")]}${target#"$base"}"
+                    addend=${target#"$base"}
+                    [[ $addend =~ ^([+-]0x[0-9a-f]+)?$ ]] || exit 1
+                    addend=$((${addend:-0} - 16#$offset))
+                    printf 'reloc %d %s %s' "$((16#$off))" "$type" "$table"
+                    if ((addend < 0)); then printf -- '-0x%x' "$((-addend))"; fi
+                    if ((addend > 0)); then printf '+0x%x' "$addend"; fi
+                    echo
                 done
                 continue
             fi
@@ -1999,6 +2018,11 @@ rind_isa() {
                 fi
                 echo "reloc $((16#$off)) $type ${statics[$rodata]}"
             done
+            ;;
+        align)
+            read -r obj sym <<<"$(rind_symbol "$arch" "$a")"
+            symbol_aligned "$obj" "$sym" "$b"
+            echo "align $a $b"
             ;;
         static)
             rind_static "$arch" "$b" "$dir/static"

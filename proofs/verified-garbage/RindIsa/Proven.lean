@@ -10,6 +10,7 @@ public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
+public import RindIsa.X86_64.ChaCha20Ssse3
 public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MlDsa
 public import RindIsa.X86_64.Mul4x
@@ -135,6 +136,24 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqrx8x_mont", prog := Sqrx8xMont.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] }]
+
+namespace ChaCha20Ssse3
+
+def path := "rind::low::x86_64::chacha20::chacha20_ctr32_ssse3_4x"
+
+def tables : List (String × String × List (BitVec 64)) :=
+  [(rotName, "rind::low::x86_64::chacha20::ROT16", rot16),
+   (zeroName, "rind::low::x86_64::chacha20::ZERO", zero)]
+
+/-- Cosimulate the pieces and the conditional branches between them. -/
+def pieces : List (VG.Prog isa) :=
+  order.map fun l =>
+    let (body, exit) := piece l
+    match exit with
+    | .branch c .. => .seq body (.ite c (.block []) (.block []))
+    | _ => body
+
+end ChaCha20Ssse3
 
 /-- Inline assembly blocks with a proven rewrite. The HOL Light object
 ends in a return, which the Rust wrapper supplies separately. -/

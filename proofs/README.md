@@ -1884,18 +1884,24 @@ none, do not.
   and change no general-purpose register but `r10`, no static, and no memory
   but the slot (`frame_*_iter`).
 
-- `Rind/X86_64/ChaCha20Ssse3Tail.lean` proves the XOR writes and branch
-  and address trace of the final byte loop in the Linux four-way SSSE3
-  ChaCha20 routine. Correctness requires a positive remaining length in
-  `rdx`, the keystream already at `rsp + r10`, and `TailBounds`, which
-  permits each byte access and excludes overwriting input or keystream
-  bytes read in later iterations. Constant time requires both runs to
-  enter with the same input, output and stack pointers (`rsi`, `rdi`,
-  `rsp`), byte index (`r10`), and remaining length (`rdx`). Establishing
-  those premises from the enclosing routine remains open. The loop has no
-  symbol of its own, so `RindIsa/Proven.lean` does not check its 26 bytes
-  against the release object yet; they were compared by hand, and the
-  check comes with registering the whole routine.
+- `Rind/X86_64/ChaCha20Ssse3.lean` proves equal branch and address traces
+  for the Linux four-way SSSE3 ChaCha20 routine, including the byte loop
+  and REP RET's stack read. The public inputs are the five argument
+  registers, stack pointer, and two table addresses. The model uses VG
+  loops inside a graph because the first group skips the reload and all
+  partial-block paths share a byte loop. `RindIsa/Proven.lean` registers
+  the graph for the release-object check and instruction cosimulation.
+  The object check covers the 2,516 bytes of code, five relocations, and
+  the alignment and used bytes of ZERO and ROT16.
+
+  `ChaCha20Ssse3Core.lean` proves the common path from four initial
+  states through the ten double rounds, feed-forward, transpose, and
+  length comparison. `ChaCha20Ssse3Bytes.lean` applies
+  `ChaCha20Ssse3Tail.lean` to an in-place fragment of 1 to 63 bytes with
+  index zero and a disjoint stack block. The full functional contract
+  still comes from HOL Light. Establishing the initial states, complete
+  block stores, and tail setup, then composing the paths through stack
+  restoration, remains open.
 
 ### The AVX-IFMA re-encoding
 
