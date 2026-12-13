@@ -24,6 +24,7 @@ public import RindIsa.X86_64.Sqr8xMont
 public import RindIsa.X86_64.S2nKeccak
 public import RindIsa.X86_64.S2nKeccak4
 public import RindIsa.X86_64.S2nMlKem
+public import RindIsa.X86_64.Sha256Shaext
 @[expose] public section
 
 /-! The functions rind proves in its models of AArch64 and x86_64, which
@@ -149,7 +150,8 @@ def rewrites : List Rewrite :=
 
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
-  [("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
+  [("rind::low::x86_64::sha256::sha256_compress_blocks_shaext", Sha256Shaext.compress),
+   ("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
    ("rind::low::x86_64::mldsa_reduce::mldsa_reduce", MlDsa.reduce),
    ("rind::low::x86_64::mldsa_pointwise::mldsa_pointwise", MlDsa.pointwise),
