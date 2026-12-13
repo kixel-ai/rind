@@ -1,6 +1,12 @@
 
 # cargo-vet audits file
 
+[[audits.cpufeatures]]
+who = "Claude Sonnet 5.5 <noreply@anthropic.com>"
+criteria = "safe-to-deploy"
+delta = "0.3.1 -> 0.3.2"
+notes = "Reviewed the unsafe additions and the new build.rs. getauxval and the read-only sysctlbyname take no caller pointers; __system_property_get reads into a PROP_VALUE_MAX-sized buffer; CPUID and XGETBV are guarded by the CPU flags they read. build.rs only runs `rustc --print target-features` and writes a macro file to OUT_DIR. No network, filesystem, or process access beyond that."
+
 [[audits.curve25519-dalek]]
 who = "Claude Opus 5.5 <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
