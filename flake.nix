@@ -1125,6 +1125,8 @@
             # use this shell for the pinned toolchain and Python.
             esp32s3 = mkDevShell {
               packages = [ pkgs.python3 ];
+              # admin/esp32s3-poly1305 and admin/esp32s3-sha256-layout find
+              # the toolchain by these variables.
               env = {
                 RIND_ESP_RUSTC = "${esp-rust}/bin/rustc";
                 RIND_ESP_CARGO = "${esp-rust}/bin/cargo";
