@@ -501,13 +501,6 @@ theorem = "SHA256_FINISH_SHAEXT_CORRECT"
 rind = true
 
 [[axiom]]
-name = "sha256_compress_blocks_shaext_generated"
-wrapper = "rind::low::x86_64::sha256::sha256_compress_blocks_shaext"
-file = "x86_64/sha256_compress_blocks_shaext.ml"
-theorem = "SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT"
-rind = true
-
-[[axiom]]
 name = "ct_compare_16_generated"
 wrapper = "rind::low::x86_64::cpu::ct_compare_16"
 file = "x86_64/ct_compare_16.ml"

@@ -1,5 +1,6 @@
 module
 import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.Generated.Sha256Shaext
 import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
 import Rind.X86_64.Generated.S2nSha3

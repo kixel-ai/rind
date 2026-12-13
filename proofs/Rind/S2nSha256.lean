@@ -106,6 +106,22 @@ theorem msgSchedule_add16 (m : List (BitVec 32)) (t : Nat) :
     show t + 16 - 7 = t + 9 by omega, show t + 16 - 15 = t + 1 by omega,
     show t + 16 - 16 = t by omega, msgSigma0_eq, msgSigma1_eq, BitVec.add_assoc]
 
+theorem W_add16 (M : List (BitVec 32)) (t : Nat) :
+    s2n.msgSchedule M (t + 16) = sha256.smallSigma1 (s2n.msgSchedule M (t + 14)) +
+      (sha256.smallSigma0 (s2n.msgSchedule M (t + 1)) + s2n.msgSchedule M t) +
+      s2n.msgSchedule M (t + 9) := by
+  rw [s2n.msgSchedule_add16]; ac_rfl
+
+theorem hashBlocks_congr {m m' : Nat → List (BitVec 32)} (H : List (BitVec 32)) {n : Nat}
+    (h : ∀ i < n, m' i = m i) : s2n.hashBlocks m' H n = s2n.hashBlocks m H n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [s2n.hashBlocks, h n (by omega), ih fun i hi => h i (by omega)]
+
+theorem list8 : ∀ l : List (BitVec 32), l.length = 8 →
+    [l[0]!, l[1]!, l[2]!, l[3]!, l[4]!, l[5]!, l[6]!, l[7]!] = l
+  | [_, _, _, _, _, _, _, _], _ => rfl
+
 /-- The first `16 + k` words of `Rind.HashSpec`'s schedule, after `k` of its
 steps, are `msgSchedule`'s. -/
 theorem schedule_prefix (M : List (BitVec 32)) (hM : M.length = 16) (k : Nat) (hk : k ≤ 48) :
