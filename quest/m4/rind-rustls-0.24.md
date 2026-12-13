@@ -18,11 +18,7 @@ rustls-graviola, which rind-rustls began as, has a port to rustls
 (`349fa152` to `a3f8fa33`, 2026-11-13 to 11-16) that also seals AES-GCM
 out of place, avoiding a copy and a memset; read it first.
 
-## Waiting
-
-- Maintainer: once rustls 0.24.0 ships, should `rind-rustls` also keep a 0.23.x maintenance branch alongside 0.24.x on `main`?
-  - Keep a `rustls-0.23` maintenance branch like `rustcrypto-prev` (Recommended) - avoids stranding rustls 0.23 consumers on security or rind fixes while `main` tracks 0.24
-  - Move `main` to 0.24 only and drop 0.23 maintenance - avoids maintaining a second release branch and ruleset
+Decided 2026-12-13 (maintainer, /quest-run): ✅ keep a `rustls-0.23` maintenance branch like `rustcrypto-prev` once rustls 0.24.0 ships (rejected: moving `main` to 0.24 only).
 
 ## Required
 
