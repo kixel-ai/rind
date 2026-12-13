@@ -237,7 +237,6 @@ theorem halves_toNat (v : BitVec 128) :
   have := v.isLt
   omega
 
-
 /-- The clamp mask as a natural number. -/
 theorem clampW_toNat : clampW.toNat = 0x0ffffffc0ffffffc0ffffffc0fffffff := by decide
 
