@@ -6,7 +6,7 @@ computation is proven. [Charon](https://github.com/AeneasVerif/charon) and
 [Aeneas](https://github.com/AeneasVerif/aeneas) translate the Rust to Lean, and
 the theorems are about that translation.
 
-`nix develop .#prove --command admin/prove`, which needs x86_64 Linux with
+`sh/subshell.sh prove -- admin/prove`, which needs x86_64 Linux with
 AVX2 (aarch64 macOS and native x86_64 Windows run `admin/prove lean`, as
 [TESTING.md](../TESTING.md) describes), translates the Rust and checks
 every proof against the translation, after the HOL Light proofs below and
@@ -167,7 +167,7 @@ them, which `admin/prove` extracts as `hol-light/objects.txt` lists, so no
 transliteration is trusted: the proof lists the bytes and fails unless the
 build's are the same. An axiom in
 `Rind/<Arch>/` that restates one of these theorems names the file, whose
-revision is rind's commit. `nix develop .#hol-light --command admin/prove
+revision is rind's commit. `sh/subshell.sh hol-light -- admin/prove
 hol-light` checks them, and the s2n-bignum proofs the fork's `RIND.md` lists
 as changed, in nixpkgs' HOL Light, each target's base loaded once and its
 proofs in parallel, one per CPU. Each proof runs in a directory holding only
@@ -178,7 +178,7 @@ those proofs and the proofs that load them, and `admin/prove --fast hol-light
 below, holds every object file, so check a new read with `admin/prove
 hol-light` too.
 
-To develop one, `nix develop .#hol-light --command admin/prove session
+To develop one, `sh/subshell.sh hol-light -- admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
 loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
 `x86_64`, `aarch64`, or `armv7` (the AArch32 model's) loaded, on the same
@@ -799,7 +799,7 @@ own additions to it, which `x86/proofs/rind_cosim.ml` checks against the CPU
 with the pull request's, and `aarch32/`, an AArch32 model of the A32
 instructions armv7's assembly runs, which `aarch32/proofs/simulator.ml`
 checks against qemu-arm.
-`nix develop .#hol-light --command admin/prove cosim` runs both
+`sh/subshell.sh hol-light -- admin/prove cosim` runs both
 cosimulations, on an x86_64 CPU with AVX2.
 
 ## verified-garbage's models
@@ -814,7 +814,7 @@ both against hardware. `verified-garbage/` holds the models, which
 `admin/import-vg-models` copies byte for byte from VG at the commit
 `admin/import-vg` pins for VG's code,
 and the cosimulation over them, a Lake package of its own, since the models
-import only Lean core. `nix develop .#vg --command admin/prove vg` checks,
+import only Lean core. `sh/subshell.sh vg -- admin/prove vg` checks,
 for this CPU's target:
 
 - that every instruction of VG's compiled naked functions, and of each `vg_*`
