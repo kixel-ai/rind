@@ -4921,8 +4921,8 @@ armv7's cited theorems are all rind's own, on the fork's AArch32 model, which
 armv7` checks against the proven ones in `proofs/hol-light/armv7/statements.json`.
 The translator checks the Rust wrapper's C call against the theorem's
 AAPCS arguments, and the entry PC against the asserted bytes and symbol
-offset. For the SHA ranges, it checks code alignment against the proof's
-ELF section alignment and range-start residue assertion. The Rust array's
+offset. For the SHA and ChaCha20 ranges, it checks code alignment against
+the proof's ELF section alignment and range-start residue assertion. The Rust array's
 element type establishes its alignment. The translator checks memory against
 the argument and callee stack regions and the register frame against the
 AAPCS. When a wrapper narrows the return word, its theorem must bound the

@@ -102,7 +102,7 @@ theorem lengths_spec (aad msg : Usize) (ha : 8 * aad.val < 2 ^ 64) (hm : 8 * msg
 
 /-! ## GHASH over bytes -/
 
-/-- A `Ghash` instance and table that hash as GHASH does under the key `H`. -/
+/-- A `Ghash` instance and table that hash under `H` for a 32-bit byte length. -/
 def GhashFor (H : P) {T : Type} (G : mid.aes_gcm.Ghash T) (t : T) : Prop :=
   ∀ xi input, 16 * input.length < 2 ^ 32 → G.ghash t xi input ⦃ r =>
     toPoly (blockBE r.val) = ghashPoly H (toPoly (blockBE xi.val)) (input.val.map fun b => toPoly (blockBE b.val)) ⦄
@@ -194,7 +194,7 @@ theorem load_counter (hLE : Quad32) (l : List U8) (hl : l.length = 12) :
       List.getElem?_append_right (by omega : (l.map (·.bv)).length ≤ k / 8), hl']
     interval_cases k <;> decide
 
-/-- `initial_counter` is `compute_iv_BE`'s counter block for an IV under 2^61
+/-- `initial_counter` is `compute_iv_BE`'s counter block for an IV under 2^32
 bytes, on a table that hashes as GHASH does under the key `hLE`. -/
 theorem initial_counter_spec (hLE : Quad32) {T : Type} (G : mid.aes_gcm.Ghash T) (t : T)
     (hG : GhashFor (polyLE hLE) G t) (iv : Slice U8) (hiv : iv.length < 2 ^ 32) :
