@@ -18,6 +18,9 @@ abbrev aead.quic.Algorithm := rind.x86_64.symmetric.aead.quic.Algorithm
 abbrev aead.quic.HeaderProtectionKey := rind.x86_64.symmetric.aead.quic.HeaderProtectionKey
 abbrev aead.Algorithm := rind.x86_64.symmetric.aead.Algorithm
 abbrev aead.Key := rind.x86_64.symmetric.aead.Key
+
+/-- The schedule reads the KEM identifier without calling its constructors. -/
+opaque high.hpke.Ops : Type
 -- END symmetric
 
 -- BEGIN vg (x86_64 and portable only: aarch64 translates `mid::pbkdf2_vg`)
