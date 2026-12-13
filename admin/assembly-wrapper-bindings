@@ -124,9 +124,9 @@ def declaration(folder, arch, stem, module, label, rust_path, source, call, outp
 '''
 
 
-def mix_adds():
+def mix_adds(hol):
     """Check the argument widths, register assignment and clobbers of the inline blocks."""
-    hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+    parsed = []
     for words in (4, 6):
         for suffix in ("", "_alt"):
             name = f"p{64 * words}_montjmixadd{suffix}"
@@ -144,11 +144,16 @@ def mix_adds():
             expect(name, block.inputs, {"RDI": "p3.as_mut_ptr()", "RSI": "p1.as_ptr()", "RDX": "p2.as_ptr()"})
             expect(name, block.written, {"RDI", "RSI", "RDX", "RAX", "RCX"} | {f"R{i}" for i in range(8, 16)})
             expect(name, (block.output, block.return_type, block.prepared, block.options), (None, None, {}, set()))
+            registers = {expr: reg.lower() for reg, expr in block.inputs.items()}
+            roles = " ".join("." + registers[expr] for expr in ("p3.as_mut_ptr()", "p1.as_ptr()", "p2.as_ptr()"))
+            order = ("RAX", "RCX", "RDX", "RDI", "RSI", *(f"R{i}" for i in range(8, 16)))
+            writes = ", ".join("." + reg.lower() for reg in order if reg in block.written)
+            parsed.append((name, path, words, suffix, roles, writes))
+    return parsed
 
 
-def compares():
+def compares(hol):
     """Use the same inline operand and result reader as the HOL Light bindings."""
-    hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
     parsed = []
     for suffix, result, size, inputs, writes, options in [
         ("16", "usize", 16, ["a as u64", "(a >> 64) as u64", "b as u64", "(b >> 64) as u64"],
@@ -175,7 +180,7 @@ def compares():
     return parsed
 
 
-def emit(folder, sha_call, rsa_calls, compare_blocks):
+def emit(folder, sha_call, rsa_calls, compare_blocks, mix_blocks):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
     block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -200,7 +205,7 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
         f"import {sha_module}\nimport {compare_module}\n\n" + "\n".join(drivers))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
-    rsa_drivers = []
+    x86_drivers = []
     for symbol, args, parameters in rsa_calls:
         name = symbol.removeprefix("bn_").removesuffix("_mont")
         origins = {arg: reg for reg, arg in zip(SYSV64, args, strict=True)}
@@ -211,13 +216,24 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
         roles = ", ".join("." + origins[arg] for arg in (output, "m.as_ptr()", "&n0", "m.len()"))
         operand_map = f"fun {params} => ⟨{roles}, [{slices}]⟩"
         source_ns = name + "mont" if name.startswith("sqr") else name
-        rsa_drivers.append(declaration(
+        x86_drivers.append(declaration(
             folder, "X86_64", name[0].upper() + name[1:], rsa_module,
             f"rind.x86_64.{name}_spec_generated", f"rind::low::x86_64::mont::{symbol}",
             f"rind.x86_64.{source_ns}.{symbol}_correct",
             f"{rsa_ns}.{name}Call", output.removesuffix(".as_mut_ptr()"), f"{rsa_ns}.{name}Binding ({operand_map})",
         ))
-    (folder / "generate-x86_64-axioms.lean").write_text(f"import {rsa_module}\n\n" + "\n".join(rsa_drivers))
+    mix_module = "Rind.X86_64.MixAddBinding"
+    mix_ns = "rind.x86_64.mixAdd"
+    for name, path, words, suffix, roles, writes in mix_blocks:
+        curve = f"p{words * 64}{suffix}"
+        stem = f"MixAddP{words * 64}" + ("Alt" if suffix else "")
+        x86_drivers.append(declaration(
+            folder, "X86_64", stem, mix_module, f"rind.x86_64.{name}_z_generated",
+            path, f"{mix_ns}.{curve}_correct", f"{mix_ns}.{curve}Call", "p3",
+            f"{mix_ns}.binding {str(words == 6).lower()} {3*words}#usize {2*words}#usize {roles} [{writes}]",
+        ))
+    (folder / "generate-x86_64-axioms.lean").write_text(
+        f"import {rsa_module}\nimport {mix_module}\n\n" + "\n".join(x86_drivers))
 
 
 def main():
@@ -225,10 +241,11 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        sha_call, rsa_calls, compare_blocks = sha(), rsa(), compares()
-        mix_adds()
+        hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+        sha_call, rsa_calls, compare_blocks = sha(), rsa(), compares(hol)
+        mix_blocks = mix_adds(hol)
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls, compare_blocks)
+            emit(options.emit, sha_call, rsa_calls, compare_blocks, mix_blocks)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 
