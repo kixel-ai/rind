@@ -1877,9 +1877,9 @@ PY
 # its fixtures check that both kernels reject
 # `proofs/KernelReplayFixture.lean`'s theorem, refuse an axiom they were not
 # allowed, accept a proof from an allowed one and reject an ill-typed theorem
-# over it. Both kernels then check every group, each allowed exactly the
-# pinned axioms the export holds. `admin/windows-shell` provides neither
-# fork, so Windows says it skips them. From `proofs/`, after `kernel_replay`
+# over it. Both kernels then check every group, allowing exported axioms
+# by pin or by the bv_decide name pattern. `admin/windows-shell` provides
+# neither fork, so Windows says it skips them. From `proofs/`, after `kernel_replay`
 # wrote the groups.
 external_kernels() {
     local dir=$1
@@ -5338,6 +5338,9 @@ fi
 
 dalek
 hold lake
+# A cold dependency build cleans verified-garbage too. Keep the pilot's
+# modules available for the external kernels after replay.
+(cd proofs && lean_deps)
 if [[ -n $fast || -n ${RIND_WINDOWS_SHELL:-} ]]; then
     arm_pilot
 else
@@ -5346,7 +5349,6 @@ else
     arm_pilot "--roots=$PWD/$out/arm-pilot-export"
 fi
 cd proofs
-lean_deps
 ../admin/spec-tests/check-core-models imports
 echo "admin/prove: building Lean proofs" >&2
 lake_build
