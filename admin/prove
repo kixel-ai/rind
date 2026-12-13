@@ -2530,11 +2530,11 @@ vg_aes_gcm_items() {
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
 aes_gcm_items() {
     items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' '    fn power(self' \
-        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    fn add_tail(' \
+        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    pub(super) fn add_tail(' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
         'fn byte_reverse(' 'fn load_be(' 'const BYTESWAP:'
     items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys(&self)'
-    items rind/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
+    items rind/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn short<' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
         'const BYTESWAP:' 'const BYTESWAP_EPI64:'
     items rind/src/low/x86_64/ghash.rs 'impl GhashTableAvx512 {' 'pub(crate) fn _mul16(' 'pub(crate) fn _mul_tail(' \
         'const TERNARY_XOR:' 'const GF128_POLY_LO:'
@@ -4450,6 +4450,7 @@ translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}" \
     --include crate::low::x86_64::aes_gcm \
     --opaque crate::low::x86_64::aes_gcm::counter_block \
     --opaque crate::low::x86_64::aes_gcm::composed \
+    --opaque crate::low::x86_64::aes_gcm::short \
     --opaque crate::low::x86_64::aes_gcm::by8 \
     --opaque crate::low::x86_64::aes_gcm::_cipher_avx512 \
     --opaque crate::low::x86_64::aes_gcm::Counter \

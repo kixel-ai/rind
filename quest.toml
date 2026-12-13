@@ -127,7 +127,7 @@ run = "sh/dispatch.sh task compat"
 # close them. Its reproduction command names flake.nix's pinned toolchain.
 [tests.bench]
 tier = "pr"
-paths = ["docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "flake.nix"]
+paths = ["docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "flake.nix", "rind-rustls/tests/allocations.rs"]
 inputs = ["admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test"]
 run = "sh/dispatch.sh task bench"
 
