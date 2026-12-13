@@ -4,8 +4,8 @@ import RindIsa.Proven
 /-!
 # Cosimulating rind's extension of VG's x86_64 model
 
-Each distinct instruction and branch of the x86_64 functions and inline
-blocks in `RindIsa/Proven.lean`, as its machine code
+Each distinct instruction and branch of the x86_64 functions, inline
+blocks, and parts of functions in `RindIsa/Proven.lean`, as its machine code
 (`Instr.encode`), run in the model from random and directed states and on the CPU from
 the same ones, as `Cosim/X86_64.lean` runs VG's: VG's own instructions
 through its cases, the others through `extCase`. A RIP-relative operand,
@@ -105,7 +105,7 @@ def branchOf (c : Rind.X86_64.Cond) : Gen (Option (Img × Bool)) := do
 def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
     Gen (Option (Img × Img × Nat)) := do
   match i with
-  | .vg j =>
+  | .vg j | .ps j =>
     let some (img, o, mask) ← insnCase j img offset | return none
     return some (img, { o with k := img.k }, mask ||| 16)
   | _ => extCase i img offset
@@ -114,7 +114,7 @@ def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
 to fit in memory. -/
 def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) := Id.run do
   let progs := Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
-    Rind.X86_64.rewrites.map (·.original)
+    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.provenParts.map (·.2)
   let (is, cs) := progs.foldl
     (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out : Array (Gen (Except String (List (Block × List String)))) := #[]

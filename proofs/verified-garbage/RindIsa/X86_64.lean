@@ -37,6 +37,8 @@ loads, stores, and moves under it. mlkem-native's AVX2 compression uses
 `vmovd`, `vpextrw`, `vpackuswb`, `vpmaddubsw`, and `vpblendvb`.
 ML-DSA adds ENDBR64, MOVD, the AVX2 integer products VPMULDQ and VPMULLD,
 VMOVSHDUP and VMOVSLDUP, and the memory forms of VPBROADCASTD and VPERMQ.
+aws-lc's AES-NI CBC and CTR routines write VG's MOVDQU and PXOR in their
+packed-single forms, MOVUPS and XORPS (`ps`).
 This model adds those instructions to VG's. Its state extends VG's with the
 lowest address the stack may reach and the opmask registers. It uses VG's
 semantics for VG's instructions. The additions below transcribe the
@@ -300,6 +302,12 @@ inductive Instr
   | vstoreQ (high : Bool) (m : MemOp) (r : XReg)
   /-- An instruction of VG's model, with VG's semantics. -/
   | vg (i : VG.X86_64.Instr)
+  /-- VG's instruction `i`, with VG's semantics, in the packed-single form
+  aws-lc writes for it: `movups xmm, m128` (`0F 10 /r`) for VG's
+  `movdquLoad`, `movups m128, xmm` (`0F 11 /r`) for `movdquStore`, and
+  `xorps xmm1, xmm2` (`0F 57 /r`) for `xop (.bin .pxor ..)`. It encodes no
+  other instruction (`Instr.encode`). -/
+  | ps (i : VG.X86_64.Instr)
   /-- Set or complement the carry flag. -/
   | stc
   | cmc
@@ -523,6 +531,13 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   flag is set if a sign change occurred; otherwise, it is cleared. For shifts
   greater than 1 bit, the OF flag is undefined"; "The SF, ZF, and PF flags are
   set according to the value of the result", as VG's `shld`.
+* "MOVUPS" (`0F 10 /r`, `0F 11 /r`) and "XORPS" (`0F 57 /r`), `ps`: as
+  VG's MOVDQU and PXOR, which the SDM gives the same operation: "MOVUPS"
+  `DEST[127:0] := SRC[127:0]`, 16 bytes with no alignment required, the
+  legacy SSE load leaving `DEST[MAXVL-1:128]` unchanged, and "XORPS"
+  `DEST[127:0] := DEST[127:0] BITWISE XOR SRC[127:0]`, `DEST[MAXVL-1:128]`
+  unchanged. They differ from MOVDQU and PXOR only in the execution domain,
+  which no state here holds.
 * "MOVDQA" (`66 0F 6F /r`, `66 0F 7F /r`): `DEST := SRC`, 16 bytes,
   little-endian; "When the source or destination operand is a memory
   operand, the operand must be aligned on a 16-byte boundary or a
@@ -668,6 +683,7 @@ def exec : Instr → State → Option State
       let v := permQwords x order
       { s with vg := s.vg.setV .l256 d (v.extractLsb' 0 128) (v.extractLsb' 128 128) }
   | .vg i, s => (VG.X86_64.exec i s.vg).map fun g => { s with vg := g }
+  | .ps i, s => (VG.X86_64.exec i s.vg).map fun g => { s with vg := g }
   | .stc, s => some { s with vg := { s.vg with cf := some true } }
   | .cmc, s => s.vg.cf.map fun c => { s with vg := { s.vg with cf := some (!c) } }
   | .push r, s =>
@@ -829,7 +845,7 @@ def addrs : Instr → State → List Addr
   | .notMem m, s | .vload _ _ m, s | .vstoreQ _ m _, s => [s.vg.ea m]
   | .movRsp _, _ | .notReg _, _ | .xchg .., _ | .rol .., _
   | .vmovdqu .., _ => []
-  | .vg i, s => VG.X86_64.addrs i s.vg
+  | .vg i, s | .ps i, s => VG.X86_64.addrs i s.vg
   | .endbr64, _ | .movd .., _ | .mulD .., _ | .vmovsdup .., _ => []
   | .vpbroadcastdLoad _ m, s | .vpermqLoad _ m _, s => [s.vg.ea m]
   | .push _, s => [s.vg.gpr .rsp - 8]
@@ -863,7 +879,7 @@ other forms of `vmovdqu8` and for `kmovq` (SDM Vol. 2, "KMOVW/KMOVB/KMOVQ/KMOVD"
 model says), BMI2 for `bzhi`, and none for the others, which are
 x86-64 and SSE baseline instructions. -/
 def Instr.requires : Instr → List String
-  | .vg i => i.requires
+  | .vg i | .ps i => i.requires
   | .vload .vpbroadcastq .. | .vload (.vpermd _) .. => ["avx2"]
   | .vmovdqu .. | .vload .. | .vstoreQ .. => ["avx"]
   | .vpshufdLoad .. | .vmovsdup .. | .vmovd .. | .vmovdStore .. | .vpextrw .. | .vpblendvb .. => ["avx"]
@@ -1057,6 +1073,7 @@ displacement scaled by 64; `kmovq`, `bzhi`, and the masked forms of
 `Enc.evex`'s `aaa` and `z` for a write mask); `rip`'s
 `vbroadcasti32x4H` and `zbin` forms as VG's `vbroadcasti32x4H` and `zbinLoad`
 with a RIP-relative operand; and the
+`ps` as `Enc.sse` with no prefix and the packed-single opcode; and the
 padding, `none` unless `n` is a power of two up to 64 and the jump's reach
 (`EB cb`, at most 127) covers it. -/
 def Instr.encode (o : Nat) : Instr → Option (List Nat)
@@ -1076,6 +1093,10 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .vload (.vpermd i) d m => Enc.vex 1 2 false 1 (Enc.xreg i) 0x36 (Enc.xreg d) (.mem m)
   | .vstoreQ high m r => Enc.vex 1 1 false 0 0 (if high then 0x17 else 0xd6) (Enc.xreg r) (.mem m)
   | .vg i => i.encode.map List.flatten
+  | .ps (.movdquLoad d m) => Enc.sse 0 1 0x10 (Enc.xreg d) (.mem m)
+  | .ps (.movdquStore m r) => Enc.sse 0 1 0x11 (Enc.xreg r) (.mem m)
+  | .ps (.xop (.bin .pxor d r)) => Enc.sse 0 1 0x57 (Enc.xreg d) (.reg (Enc.xreg r))
+  | .ps _ => none
   | .stc => some [0xf9]
   | .cmc => some [0xf5]
   | .push r => some (Enc.plusReg false [] 0x50 (Enc.reg r))

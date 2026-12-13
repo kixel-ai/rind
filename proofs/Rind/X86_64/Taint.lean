@@ -527,7 +527,7 @@ def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
 /-- What an instruction leaves the runs agreeing on, from `a`; `none` if
 its addresses may differ, or for an instruction `step` does not know. -/
 def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
-  | .vg i, a => vgStep names i a
+  | .vg i, a | .ps i, a => vgStep names i a
   | .endbr64, a | .movd .., a | .mulD .., a | .vmovsdup .., a => some a
   | .vpbroadcastdLoad _ m, a | .vpermqLoad _ m _, a => if memPub a m then some a else none
   | .notReg _, a => some a
@@ -541,7 +541,7 @@ def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
   | .lea d m, a => some (a.set d (memPub a m))
   | .leaSym d m, a => some (a.set d (names.contains m.name))
   | .neg d, a => some ((a.flags (a.pub d) (a.pub d)).set d (a.pub d))
-  | .dec d, a | .inc d, a => some (a.flags a.cf (a.pub d))
+  | .dec d, a | .inc d, a | .dec32 d, a => some (a.flags a.cf (a.pub d))
   | .shrd d r _, a =>
     let p := a.pub d && a.pub r
     some ((a.flags p p).set d p)
@@ -908,7 +908,7 @@ theorem vg_sound {a' : Taint} {j : VG.X86_64.Instr} {g₁' g₂' : VG.X86_64.Sta
 end
 
 /-- `dec` and `inc` keep CF. -/
-theorem decIncFlags (g : VG.X86_64.State) (r : BitVec 64) (o : Bool) :
+theorem decIncFlags {w : Nat} (g : VG.X86_64.State) (r : BitVec w) (o : Bool) :
     ({ VG.X86_64.arithFlags g r false o with cf := g.cf } : VG.X86_64.State) =
       g.setFlags g.cf (some o) (some (r == 0)) (some r.msb) := rfl
 
@@ -929,7 +929,7 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     (h₁ : Rind.X86_64.exec i s₁ = some s₁') (h₂ : Rind.X86_64.exec i s₂ = some s₂') :
     Rind.X86_64.addrs i s₁ = Rind.X86_64.addrs i s₂ ∧ AgreeV names a' s₁'.vg s₂'.vg := by
   cases i
-  case vg j =>
+  case vg j | ps j =>
     simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
     obtain ⟨g₁, hg₁, rfl⟩ := h₁; obtain ⟨g₂, hg₂, rfl⟩ := h₂
     exact vg_sound h hA hg₁ hg₂
@@ -1016,6 +1016,14 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
   case dec d =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    refine ⟨rfl, ?_⟩
+    dsimp only
+    rw [decIncFlags, decIncFlags, ← Taint.set_self (a := a.flags a.cf (a.pub d)) (r := d) rfl]
+    exact hA.flagsReg d (fun hc => hA.cf hc) (fun hp => by rw [hA.gpr hp]; exact ⟨rfl, rfl, rfl⟩)
+      (fun hp => by rw [hA.gpr hp])
+  case dec32 d =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.X86_64.exec, Option.some.injEq, VG.X86_64.State.setReg32] at h₁ h₂; subst h₁ h₂
     refine ⟨rfl, ?_⟩
     dsimp only
     rw [decIncFlags, decIncFlags, ← Taint.set_self (a := a.flags a.cf (a.pub d)) (r := d) rfl]
@@ -1263,16 +1271,17 @@ theorem step_ks {names : List String} {i : Rind.X86_64.Instr} {a a' : Taint}
     (h : step names i a = some a') (hi : ∀ k r, i ≠ .kmovq k r) : a'.ks = a.ks := by
   unfold step at h
   split at h
-  · unfold vgStep at h
-    split at h
-    all_goals first
-      | (split at h
-         · simp only [Option.some.injEq] at h; subst h; simp
-         · obtain ⟨-, rfl⟩ := ite_some h; split <;> simp)
-      | (obtain ⟨-, rfl⟩ := ite_some h; (try split) <;> simp <;> done)
-      | (simp only [Option.some.injEq] at h; subst h; simp <;> done)
-      | simp at h
   all_goals first
+    | (unfold vgStep at h
+       split at h
+       all_goals first
+         | (split at h
+            · simp only [Option.some.injEq] at h; subst h; simp
+            · obtain ⟨-, rfl⟩ := ite_some h; split <;> simp)
+         | (obtain ⟨-, rfl⟩ := ite_some h; (try split) <;> simp <;> done)
+         | (simp only [Option.some.injEq] at h; subst h; simp <;> done)
+         | simp at h
+       done)
     | exact absurd rfl (hi _ _)
     | (obtain ⟨-, rfl⟩ := ite_some h; simp <;> done)
     | (simp only [Option.some.injEq] at h; subst h; simp <;> done)

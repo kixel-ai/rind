@@ -471,7 +471,7 @@ private theorem instruction (h : Outside p s) (hl : lo.toNat ≤ s.lo.toNat) (i 
   case pop => exact pop h hl _
   case aluRsp => exact alu h hl _ _
   case notMem => exact complement h _
-  case vg | vpxordX | vpxordY | vshufi64x2 | vmovdqu8Store | movPad | mulxD32 =>
+  case vg | ps | vpxordX | vpxordY | vshufi64x2 | vmovdqu8Store | movPad | mulxD32 =>
     simp only [exec, view]
     exact liftVG h (vgStep h.clear _)
   case lea | leaSym =>
@@ -512,7 +512,7 @@ private theorem instruction (h : Outside p s) (hl : lo.toNat ≤ s.lo.toNat) (i 
 private theorem addresses (p : Patch) (lo : Addr) (s : State) (i : Instr) :
     addrs i (runAt p lo s) = addrs i s := by
   cases i <;> try rfl
-  case vg i =>
+  case vg i | ps i =>
     cases i <;> first | rfl | (rename_i r; cases r <;> rfl)
   all_goals simp only [addrs, view, addr]
 
