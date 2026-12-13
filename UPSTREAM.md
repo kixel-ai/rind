@@ -215,6 +215,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no.
 - **Goes when:** memcheck runs a dynamically linked armhf binary with nixpkgs’ loader.
 
+### Memcheck flags its own armhf stack probes
+
+- **Breaks:** GCC 16's `-fstack-clash-protection` writes below the ARM stack pointer before moving it, even for small frames. Memcheck reports invalid writes in its own preloaded allocators and exit handler during [test discovery](https://github.com/kixel-ai/rind/actions/runs/49164073625/job/151239482313).
+- **Reproduce:** build `ctgrind-armv6` with nixpkgs' default stack clash protection and run an armhf program that calls `malloc` and `free` under its memcheck with Ubuntu's armhf glibc.
+- **Workaround:** `flake.nix` disables `stackclashprotection` only when building armhf Valgrind. The tests keep their compiler flags and all memcheck diagnostics.
+- **Reported:** no.
+- **Goes when:** the armhf build with stack probes passes test discovery under memcheck.
+
 ### Valgrind rejects conditional ARMv6 memory barriers
 
 - **Breaks:** Rust's ARMv6 compare-exchange emits a conditional data memory barrier. Valgrind 3.22 and 3.27.1 decode only the unconditional encoding, so even libtest's channel send raises SIGILL.

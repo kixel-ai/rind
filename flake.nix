@@ -216,6 +216,7 @@
               arm = cross.stdenv.hostPlatform.isAarch32;
               native = arm || pkgs.stdenv.hostPlatform.canExecute cross.stdenv.hostPlatform;
               built = (cross.valgrind.override { gdb = null; }).overrideAttrs (
+                prev:
                 {
                   buildInputs = [ ];
                   doCheck = false;
@@ -224,6 +225,10 @@
                   postInstall = "";
                 }
                 // pkgs.lib.optionalAttrs arm {
+                  # GCC probes below SP before allocating even small frames.
+                  # See UPSTREAM.md, "Memcheck flags its own armhf stack probes".
+                  hardeningDisable = prev.hardeningDisable ++ [ "stackclashprotection" ];
+
                   # Rust's ARMv6 compare_exchange emits a predicated DMB.
                   # Keep its predicate visible to memcheck, as for a load.
                   postPatch = ''
