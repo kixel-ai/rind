@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+use core::mem::ManuallyDrop;
+
 use super::*;
 use crate::low::ct;
 
@@ -63,4 +65,19 @@ fn refuses_past_limit() {
     sealer.update(&mut piece[..65]).unwrap();
     sealer.update(&mut []).unwrap();
     assert_eq!(sealer.update(&mut [0]), Err(Error::WrongLength));
+}
+
+/// [`crate::aead::Key`] wipes its whole value instead of dropping the
+/// cipher in it, so no public key reaches this type's own wipe.
+#[test]
+#[expect(unsafe_code, reason = "reads the dropped key's bytes in place")]
+fn drop_wipes_the_key() {
+    let mut key = ManuallyDrop::new(ChaCha20Poly1305::new([0xa5; 32]));
+    // SAFETY: dropped once, and the bytes it leaves in place are plain
+    // integers, still owned by `key`.
+    let wiped = unsafe {
+        ManuallyDrop::drop(&mut key);
+        (&raw const *key).cast::<[u8; 32]>().read()
+    };
+    assert_eq!(wiped, [0; 32]);
 }

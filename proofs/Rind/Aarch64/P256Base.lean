@@ -8,12 +8,11 @@ open Aeneas Aeneas.Std Result rind.spec rind.aarch64.nist
 /-!
 # aarch64's P-256 generator multiplication
 
-What the shared key generation and ECDSA proofs, `Rind.Aarch64.P256` and
-those above it, take of each target's generator multiplication and table:
-`base_multiply_spec`, the generator times a scalar below n, and `first_row`,
-that the table's first row holds G to 32G. aarch64 multiplies by s2n-bignum's
-`p256_scalarmulbase` over the table `Rind.Aarch64.P256Table` checks, which
-holds every multiple that routine's proof assumes, for any scalar.
+The shared key generation and ECDSA proofs use `base_multiply_spec`
+for scalars below n and `first_row` for G through 32G. The low-level
+`p256_scalarmulbase` operates on the generator table checked by
+`Rind.Aarch64.P256Table`. Its specification comes from s2n-bignum on
+AArch64 and the translated Rust comb on ARMv7.
 -/
 
 namespace rind.aarch64
@@ -56,6 +55,16 @@ of every row's multiples. -/
 theorem first_row : ∀ j, 1 ≤ j → j ≤ 32 →
     p256Represents2 (p256Pow p256G j) (pairNat ((mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]!).val.drop (8 * (j - 1)))) :=
   fun j hj1 hj => by simpa using tabulated 0 (by norm_num) j hj1 hj
+
+/-- Public verification reads every row at this target's window width. -/
+abbrev rowBits : Nat := 6
+abbrev rowCount : Nat := 43
+abbrev rowWords : Nat := 256
+
+theorem generator_row (i : Nat) (hi : i < rowCount) (d : Nat) (hd : 1 ≤ d) (hb : d ≤ 2^rowBits / 2) :
+    p256Represents2 (p256Pow p256G (2 ^ (rowBits * i) * d))
+      (pairNat ((mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).val.drop (8 * (d - 1)))) :=
+  tabulated i hi d hd hb
 
 end P256
 

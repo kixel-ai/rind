@@ -88,9 +88,11 @@ def from_upstream(name, pin, clone):
             raise ValueError(f"{pin}'s src submodule is not the revision admin/prove-bytes checks")
         # admin/proof-quotes reads one binding of each flag that makes SAW
         # prove the x86 routine rather than assume it; a rebinding elsewhere
-        # in the scripts could override it.
+        # in the scripts could override it. POSIX classes, not `\s` or `\b`,
+        # which macOS's regex library, behind `git grep -E` there, lacks.
         for flag in ("do_prove", "asm_switch"):
-            found = git(clone, "grep", "-c", "-E", rf"^\s*let {flag}\b", pin, "--", "SAW").decode().splitlines()
+            pattern = rf"^[[:space:]]*let {flag}([^[:alnum:]_]|$)"
+            found = git(clone, "grep", "-c", "-E", pattern, pin, "--", "SAW").decode().splitlines()
             if sum(int(row.rsplit(":", 1)[1]) for row in found) != 1:
                 raise ValueError(f"{pin}'s SAW scripts do not bind {flag} exactly once")
     files = {}
