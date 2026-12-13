@@ -100,3 +100,4 @@ reads x86_64 sha256_finish_shaext.ml sha256_shaext_k.bin
 reads armv7 sha1_armv4.ml sha1_armv4.alignment
 reads armv7 sha256_armv4.ml sha256_armv4.alignment
 reads armv7 sha512_armv4.ml sha512_armv4.alignment
+reads armv7 chacha_armv4.ml chacha_armv4.alignment
