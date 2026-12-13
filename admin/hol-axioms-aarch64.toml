@@ -546,20 +546,6 @@ rind = true
 theorem = "P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
 core = "P384_MONTJMIXADD_ALT_SAME_X_CORRECT"
 
-[[axiom]]
-name = "ct_compare_bytes_spec_generated"
-wrapper = "rind::low::aarch64::cpu::ct_compare_bytes"
-file = "aarch64/ct_compare_bytes.ml"
-rind = true
-theorem = "CT_COMPARE_BYTES_CORRECT"
-
-[[axiom]]
-name = "ct_compare_16_spec_generated"
-wrapper = "rind::low::aarch64::cpu::ct_compare_16"
-file = "aarch64/ct_compare_16.ml"
-rind = true
-theorem = "CT_COMPARE_16_CORRECT"
-
 [[vocab]]
 hol = "val"
 type = "(64)word->num"

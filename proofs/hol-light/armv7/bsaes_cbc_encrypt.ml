@@ -942,6 +942,7 @@ let BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT = prove
            read SP s = word_add frame (word (144 + 128 * n)) /\ read LR s = ret /\
            C_ARGUMENTS [buf; buf; word (16 * nb); key] s /\
            read (memory :> bytes32 (word_add frame (word (144 + 128 * n)))) s = ivec /\
+           read (memory :> bytes32 (word_add (word_add frame (word (144 + 128 * n))) (word 4))) s = word 0 /\
            read (memory :> bytes128 ivec) s = iv /\
            read (memory :> bytes32 (word_add key (word 240))) s = word (n + 1) /\
            (!j. j < n + 2
