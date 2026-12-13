@@ -102,10 +102,6 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | XChaCha20-Poly1305 | 1.00× ◐ | 1.16× | - | - | 1.82× | 2.82× | 2.56× ◐ |
 | SHA-3 | 1.00× ✓ | 1.05× | 1.26× | - | - | 1.06× | 1.13× |
 | X-Wing | 1.00× ◐ | - | - | - | - | 4.77× | 3.34× |
-| Blind RSA | 1.00× | - | - | - | - | 5.24× | - |
-| OPRF / VOPRF | 1.00× ◐ | - | - | - | - | 2.65× | - |
-| ECVRF | 1.00× ◐ | - | - | - | - | 2.94× | - |
-| SPAKE2+ | 1.00× | - | - | - | - | 5.36× | - |
 | Argon2id | 1.00× | - | 1.90× | - | - | 1.55× | - |
 | DIT per call | 1.00× ◐ | - | - | - | - | - | - |
 
@@ -238,24 +234,6 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | X-Wing key generation | **13.56 µs** ✓ | - | - | - | - | 76.40 µs | 52.23 µs |
 | X-Wing encapsulate | **32.07 µs** ✓ | - | - | - | - | 126.40 µs | 86.76 µs |
 | X-Wing decapsulate | **26.17 µs** ✓ | - | - | - | - | 207.16 µs | 102.94 µs |
-| Blind RSA-2048 blind | **58.40 µs** | - | - | - | - | 436.51 µs | - |
-| Blind RSA-2048 sign | **432.73 µs** | - | - | - | - | 1.90 ms | - |
-| Blind RSA-2048 finalize | **12.12 µs** | - | - | - | - | 59.42 µs | - |
-| Blind RSA-2048 verify | **11.72 µs** | - | - | - | - | 52.75 µs | - |
-| OPRF ristretto255 blind | 38.37 µs | - | - | - | - | **37.33 µs** | - |
-| OPRF ristretto255 evaluate | **25.92 µs** | - | - | - | - | 30.90 µs | - |
-| OPRF ristretto255 finalize | **28.53 µs** | - | - | - | - | 43.24 µs | - |
-| VOPRF P-384 blind | **140.93 µs** ✓ | - | - | - | - | 782.56 µs | - |
-| VOPRF P-384 evaluate | **503.92 µs** ✓ | - | - | - | - | 3.40 ms | - |
-| VOPRF P-384 finalize | **665.21 µs** ✓ | - | - | - | - | 4.80 ms | - |
-| ECVRF edwards25519 prove | **80.46 µs** | - | - | - | - | 111.42 µs | - |
-| ECVRF edwards25519 verify | **68.85 µs** | - | - | - | - | 116.10 µs | - |
-| ECVRF P-256 prove | **91.10 µs** ✓ | - | - | - | - | 585.42 µs | - |
-| ECVRF P-256 verify | **98.09 µs** ✓ | - | - | - | - | 756.64 µs | - |
-| SPAKE2+ P-256 prover share | **24.39 µs** | - | - | - | - | 434.31 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | **113.11 µs** | - | - | - | - | 1.09 ms | - |
-| SPAKE2+ P-256 prover confirmation and key | **88.95 µs** | - | - | - | - | 655.95 µs | - |
-| SPAKE2+ P-256 verifier key | **64 ns** | - | - | - | - | 90 ns | - |
 | Argon2id 16 MiB t=1 p=1 | **3.43 ms** | - | 6.57 ms | - | - | 4.90 ms | - |
 | Argon2id 64 MiB t=3 p=4 | **94.66 ms** | - | 140.53 ms | - | - | 120.69 ms | - |
 
@@ -386,24 +364,6 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | X-Wing key generation | **10.11 µs** ✓ | - | - | - | - | 50.61 µs | 37.18 µs |
 | X-Wing encapsulate | **21.39 µs** | - | - | - | - | 77.38 µs | 57.33 µs |
 | X-Wing decapsulate | **17.32 µs** | - | - | - | - | 131.10 µs | 74.10 µs |
-| Blind RSA-2048 blind | **41.11 µs** | - | - | - | - | 243.40 µs | - |
-| Blind RSA-2048 sign | **347.71 µs** | - | - | - | - | 1.04 ms | - |
-| Blind RSA-2048 finalize | **8.98 µs** | - | - | - | - | 34.06 µs | - |
-| Blind RSA-2048 verify | **8.72 µs** | - | - | - | - | 29.47 µs | - |
-| OPRF ristretto255 blind | **29.84 µs** ✓ | - | - | - | - | 30.90 µs | - |
-| OPRF ristretto255 evaluate | **21.52 µs** ✓ | - | - | - | - | 26.07 µs | - |
-| OPRF ristretto255 finalize | **22.64 µs** ✓ | - | - | - | - | 36.19 µs | - |
-| VOPRF P-384 blind | **103.91 µs** ✓ | - | - | - | - | 402.10 µs | - |
-| VOPRF P-384 evaluate | **370.14 µs** ✓ | - | - | - | - | 1.71 ms | - |
-| VOPRF P-384 finalize | **507.24 µs** ✓ | - | - | - | - | 2.38 ms | - |
-| ECVRF edwards25519 prove | **60.88 µs** ✓ | - | - | - | - | 83.71 µs | - |
-| ECVRF edwards25519 verify | **50.49 µs** ✓ | - | - | - | - | 95.00 µs | - |
-| ECVRF P-256 prove | **67.10 µs** ✓ | - | - | - | - | 267.01 µs | - |
-| ECVRF P-256 verify | **73.58 µs** ✓ | - | - | - | - | 344.34 µs | - |
-| SPAKE2+ P-256 prover share | **18.03 µs** | - | - | - | - | 195.30 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | **81.35 µs** | - | - | - | - | 490.83 µs | - |
-| SPAKE2+ P-256 prover confirmation and key | **62.95 µs** | - | - | - | - | 292.30 µs | - |
-| SPAKE2+ P-256 verifier key | **37 ns** | - | - | - | - | 62 ns | - |
 | Argon2id 16 MiB t=1 p=1 | **4.56 ms** | - | 9.48 ms | - | - | 5.82 ms | - |
 | Argon2id 64 MiB t=3 p=4 | **95.88 ms** | - | 145.58 ms | - | - | 127.30 ms | - |
 
@@ -522,24 +482,6 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | X-Wing key generation | **7.22 µs** | - | - | - | - | 50.88 µs | 36.42 µs |
 | X-Wing encapsulate | **16.09 µs** | - | - | - | - | 79.57 µs | 58.59 µs |
 | X-Wing decapsulate | **14.09 µs** | - | - | - | - | 131.37 µs | 70.99 µs |
-| Blind RSA-2048 blind | **38.16 µs** | - | - | - | - | 269.89 µs | - |
-| Blind RSA-2048 sign | **144.82 µs** | - | - | - | - | 1.25 ms | - |
-| Blind RSA-2048 finalize | **6.05 µs** | - | - | - | - | 40.46 µs | - |
-| Blind RSA-2048 verify | **5.72 µs** | - | - | - | - | 33.84 µs | - |
-| OPRF ristretto255 blind | **28.15 µs** ✓ | - | - | - | - | 30.40 µs | - |
-| OPRF ristretto255 evaluate | **20.04 µs** ✓ | - | - | - | - | 24.66 µs | - |
-| OPRF ristretto255 finalize | **20.87 µs** ✓ | - | - | - | - | 32.22 µs | - |
-| VOPRF P-384 blind | **96.47 µs** ✓ | - | - | - | - | 436.23 µs | - |
-| VOPRF P-384 evaluate | **333.97 µs** ✓ | - | - | - | - | 1.87 ms | - |
-| VOPRF P-384 finalize | **482.98 µs** ✓ | - | - | - | - | 2.61 ms | - |
-| ECVRF edwards25519 prove | **55.49 µs** ✓ | - | - | - | - | 78.23 µs | - |
-| ECVRF edwards25519 verify | **69.78 µs** ✓ | - | - | - | - | 88.75 µs | - |
-| ECVRF P-256 prove | **59.26 µs** ✓ | - | - | - | - | 291.29 µs | - |
-| ECVRF P-256 verify | **81.26 µs** ✓ | - | - | - | - | 373.60 µs | - |
-| SPAKE2+ P-256 prover share | **28.58 µs** | - | - | - | - | 215.50 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | **96.92 µs** | - | - | - | - | 541.21 µs | - |
-| SPAKE2+ P-256 prover confirmation and key | **70.39 µs** | - | - | - | - | 326.98 µs | - |
-| SPAKE2+ P-256 verifier key | **44 ns** | - | - | - | - | 72 ns | - |
 | Argon2id 16 MiB t=1 p=1 | **1.45 ms** | - | 4.54 ms | - | - | 3.56 ms | - |
 | Argon2id 64 MiB t=3 p=4 | **47.49 ms** | - | 82.10 ms | - | - | 71.85 ms | - |
 
@@ -672,24 +614,6 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | X-Wing key generation | **10.42 µs** ✓ | - | - | - | - | 34.11 µs | 30.96 µs |
 | X-Wing encapsulate | **21.20 µs** ✓ | - | - | - | - | 55.09 µs | 48.22 µs |
 | X-Wing decapsulate | **16.54 µs** ✓ | - | - | - | - | 84.16 µs | 55.33 µs |
-| Blind RSA-2048 blind | **34.44 µs** | - | - | - | - | 326.49 µs | - |
-| Blind RSA-2048 sign | **272.62 µs** | - | - | - | - | 1.12 ms | - |
-| Blind RSA-2048 finalize | **7.95 µs** | - | - | - | - | 38.48 µs | - |
-| Blind RSA-2048 verify | **7.25 µs** | - | - | - | - | 32.40 µs | - |
-| OPRF ristretto255 blind | **27.00 µs** ✓ | - | - | - | - | 37.03 µs | - |
-| OPRF ristretto255 evaluate | **18.96 µs** ✓ | - | - | - | - | 23.28 µs | - |
-| OPRF ristretto255 finalize | **20.13 µs** ✓ | - | - | - | - | 31.06 µs | - |
-| VOPRF P-384 blind | **93.89 µs** ✓ | - | - | - | - | 463.44 µs | - |
-| VOPRF P-384 evaluate | **321.74 µs** ✓ | - | - | - | - | 1.99 ms | - |
-| VOPRF P-384 finalize | **416.04 µs** ✓ | - | - | - | - | 2.76 ms | - |
-| ECVRF edwards25519 prove | **54.74 µs** ✓ | - | - | - | - | 72.11 µs | - |
-| ECVRF edwards25519 verify | **44.58 µs** ✓ | - | - | - | - | 81.95 µs | - |
-| ECVRF P-256 prove | **55.12 µs** ✓ | - | - | - | - | 379.11 µs | - |
-| ECVRF P-256 verify | **61.56 µs** ✓ | - | - | - | - | 493.78 µs | - |
-| SPAKE2+ P-256 prover share | **16.84 µs** | - | - | - | - | 289.09 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | **70.20 µs** | - | - | - | - | 725.02 µs | - |
-| SPAKE2+ P-256 prover confirmation and key | **54.28 µs** | - | - | - | - | 441.85 µs | - |
-| SPAKE2+ P-256 verifier key | **33 ns** | - | - | - | - | 43 ns | - |
 | Argon2id 16 MiB t=1 p=1 | **2.41 ms** | - | 5.16 ms | - | - | 4.22 ms | - |
 | Argon2id 64 MiB t=3 p=4 | **44.91 ms** | - | 76.11 ms | - | - | 65.83 ms | - |
 | AES-128-GCM seal, 32 B, DIT set per call | 56 ns ✓ | - | - | - | - | - | - |
@@ -830,24 +754,6 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | X-Wing key generation | **10.28 µs** ✓ | - | - | - | - | 32.78 µs | 28.63 µs |
 | X-Wing encapsulate | **20.26 µs** ✓ | - | - | - | - | 53.61 µs | 44.10 µs |
 | X-Wing decapsulate | **15.52 µs** ✓ | - | - | - | - | 80.65 µs | 50.32 µs |
-| Blind RSA-2048 blind | **32.72 µs** | - | - | - | - | 294.61 µs | - |
-| Blind RSA-2048 sign | **255.44 µs** | - | - | - | - | 995.44 µs | - |
-| Blind RSA-2048 finalize | **7.56 µs** | - | - | - | - | 34.97 µs | - |
-| Blind RSA-2048 verify | **6.79 µs** | - | - | - | - | 30.05 µs | - |
-| OPRF ristretto255 blind | **24.47 µs** ✓ | - | - | - | - | 37.89 µs | - |
-| OPRF ristretto255 evaluate | **17.01 µs** ✓ | - | - | - | - | 20.61 µs | - |
-| OPRF ristretto255 finalize | **17.79 µs** ✓ | - | - | - | - | 27.87 µs | - |
-| VOPRF P-384 blind | **86.87 µs** ✓ | - | - | - | - | 393.51 µs | - |
-| VOPRF P-384 evaluate | **300.88 µs** ✓ | - | - | - | - | 1.69 ms | - |
-| VOPRF P-384 finalize | **387.75 µs** ✓ | - | - | - | - | 2.33 ms | - |
-| ECVRF edwards25519 prove | **49.07 µs** ✓ | - | - | - | - | 65.95 µs | - |
-| ECVRF edwards25519 verify | **39.96 µs** ✓ | - | - | - | - | 74.75 µs | - |
-| ECVRF P-256 prove | **51.29 µs** ✓ | - | - | - | - | 261.17 µs | - |
-| ECVRF P-256 verify | **55.26 µs** ✓ | - | - | - | - | 336.49 µs | - |
-| SPAKE2+ P-256 prover share | **15.49 µs** | - | - | - | - | 188.96 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | **64.93 µs** | - | - | - | - | 474.66 µs | - |
-| SPAKE2+ P-256 prover confirmation and key | **49.58 µs** | - | - | - | - | 284.22 µs | - |
-| SPAKE2+ P-256 verifier key | **27 ns** | - | - | - | - | 38 ns | - |
 | Argon2id 16 MiB t=1 p=1 | **2.22 ms** | - | 4.66 ms | - | - | 4.02 ms | - |
 | Argon2id 64 MiB t=3 p=4 | **41.13 ms** | - | 67.95 ms | - | - | 61.35 ms | - |
 | AES-128-GCM seal, 32 B, DIT set per call | 53 ns ✓ | - | - | - | - | - | - |
@@ -866,12 +772,12 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 <details>
 <summary>Compare build tools, algorithms and proof coverage</summary>
 
-| Library | Build tools beyond rustc | Lacks, of the 24 algorithms benchmarked | Formally verified |
+| Library | Build tools beyond rustc | Lacks, of the 20 algorithms benchmarked | Formally verified |
 |---|---|---|---|
-| rind | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, ML-KEM (some CPUs, some operations), X-Wing (some CPUs), ML-DSA, OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs); armv7: AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, HMAC (some operations), X25519, Ed25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF, ML-KEM; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519 (some CPUs), Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some CPUs), ML-KEM (some CPUs, some operations), X-Wing, ML-DSA (some CPUs), OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
-| [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305 (aws-lc has it, through aws-lc-sys), X-Wing, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
-| [OpenSSL](https://github.com/sfackler/rust-openssl) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (OpenSSL has it, but the openssl crate does not), Blind RSA, OPRF, VRF, SPAKE2+ | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
-| [ring](https://github.com/briansmith/ring) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, SHA-3, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
+| rind | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, ML-KEM (some CPUs, some operations), X-Wing (some CPUs), ML-DSA, SLH-DSA (some CPUs); armv7: AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, HMAC (some operations), X25519, Ed25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF, ML-KEM; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519 (some CPUs), Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some CPUs), ML-KEM (some CPUs, some operations), X-Wing, ML-DSA (some CPUs), SLH-DSA (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
+| [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305 (aws-lc has it, through aws-lc-sys), X-Wing, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
+| [OpenSSL](https://github.com/sfackler/rust-openssl) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (OpenSSL has it, but the openssl crate does not) | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
+| [ring](https://github.com/briansmith/ring) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, SHA-3, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
 | [RustCrypto + dalek](https://github.com/RustCrypto) | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) |
 
 </details>
@@ -893,7 +799,6 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | Hybrid TLS groups in rustls | X25519MLKEM768, secp256r1MLKEM768 |
 | Hashes and MACs | SHA-256, SHA-384, SHA-512, SHA-512/256, SHA3-256/384/512, HMAC |
 | Key derivation and passwords | HKDF, PBKDF2, Argon2id |
-| Protocols | Blind RSA, FROST, OPRF, VOPRF, ECVRF, SPAKE2+, OPAQUE |
 | Legacy compatibility | MD5, SHA-1 |
 
 ## Use Rind
@@ -1072,7 +977,7 @@ own.
 Keys can also come from bytes the application supplies, with no draw at
 all, through constructors such as `ed25519::KeyPair::from_seed`,
 `ml_dsa::KeyPair::from_seed`, `kem::DecapsulationKey::from_seed` (ML-KEM
-and X-Wing), `vrf::KeyPair::from_seed`, `hpke::PrivateKey::derive`,
+and X-Wing), `hpke::PrivateKey::derive`,
 `agreement::PrivateKey::from_scalar`, and
 `ecdsa::KeyPair::from_scalar_and_public_key`. ML-KEM can also
 encapsulate from 32 fresh random bytes the caller draws, with

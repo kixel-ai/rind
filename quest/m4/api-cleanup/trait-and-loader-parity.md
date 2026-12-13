@@ -24,5 +24,4 @@ Implementation:
 
 ## Required
 
-- [Remove the six unused niche protocols and dead group internals from rind](/quest/m0/slim-down/remove-niche-protocols.md) - scopes descriptor parity cleanly to the kept modules
 - [Enforce hash pinning in ECDSA verify_digest and sign_digest](/quest/m4/api-cleanup/ecdsa-digest-hash-pinning.md) - moves `ecdsa::PublicKey::{new, from_spki}` to `&'static VerificationAlgorithm` and stores `ZeroableRef<VerificationAlgorithm>` directly
