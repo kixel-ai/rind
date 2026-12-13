@@ -320,8 +320,10 @@ The model departs from the Rust in four ways, and adds no axiom:
 - `Expanded<C>` is its key, and `Expanded`'s `seal` and `open` call `C`'s
   directly: `Expanded` and `Ops` are private to `aead`, where only
   `Expanded::expand` builds a table with `C::seal`, `C::open`, and the
-  cipher's streaming sealer operations. `admin/prove` checks that the
-  quote holds every mention of `Ops` there, and every `Algorithm` it builds.
+  cipher's streaming sealer operations. The model omits sealing in pieces
+  and quotes `SealerState` only to capture how it holds `Ops`.
+  `admin/prove` checks that the quote holds every mention of `Ops` there,
+  and every `Algorithm` it builds.
 - `ManuallyDrop<C>` and `ZeroableRef<T>` are their `T`: drops are not
   modelled, as everywhere in the translation.
 - `?` is a `match`, since each error it passes on is already an `Error`.

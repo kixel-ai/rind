@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Usage: admin/measure-sealer-linkage [baseline-worktree]
+if [[ $# != 1 || ! -f $1/rind/Cargo.toml || ! -f $1/Cargo.lock ]]; then
+    echo "Usage: admin/measure-sealer-linkage <baseline-worktree>" >&2
+    exit 2
+fi
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-base=$(realpath "${1:-/tmp/rind-sealer-base}")
+base=$(realpath "$1")
 fixture=$(mktemp -d /tmp/rind-sealer-fixture.XXXXXX)
 trap 'rm -rf "$fixture"' EXIT
-export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_BUILD_JOBS=6
+export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$fixture/target}"
+CARGO_TARGET_DIR=$(realpath -m "$CARGO_TARGET_DIR")
+cd "$root"
 
 mkdir -p "$fixture/src/bin"
 for cipher in chacha aes; do
@@ -26,14 +32,13 @@ fn main() {
     black_box((data, tag));
 }
 RUST
-done
 
-cat > "$fixture/src/bin/chacha_stream.rs" <<'RUST'
-use rind::aead::{Key, Nonce, Sealer, CHACHA20_POLY1305};
+    cat > "$fixture/src/bin/${cipher}_stream.rs" <<RUST
+use rind::aead::{Key, Nonce, Sealer, $algorithm};
 use std::hint::black_box;
 
 fn main() {
-    let key = Key::new(&CHACHA20_POLY1305, &black_box([7; 32])).unwrap();
+    let key = Key::new(&$algorithm, &black_box([7; 32])).unwrap();
     let nonce = Nonce::assume_unique_for_key(black_box([3; 12]));
     let mut data = black_box([0; 128]);
     let mut sealer = Sealer::new(&key, nonce, b"header").unwrap();
@@ -43,10 +48,10 @@ fn main() {
     black_box((data, sealer.finish()));
 }
 RUST
+done
 
 measure() {
     local checkout=$1
-    export CARGO_TARGET_DIR=$2
     cat > "$fixture/Cargo.toml" <<TOML
 [package]
 name = "rind-sealer-fixtures"
@@ -57,20 +62,32 @@ edition = "2024"
 rind = { path = "$checkout/rind" }
 TOML
     cp "$checkout/Cargo.lock" "$fixture/Cargo.lock"
-    nice -n 19 quest gate cargo build --release --manifest-path "$fixture/Cargo.toml" --bins
+    quest gate cargo build --release --manifest-path "$fixture/Cargo.toml" --bins
     git -C "$checkout" log -1 --format='%h %s'
-    for bin in chacha_stream chacha_one_shot aes_one_shot; do
+    for bin in chacha_stream aes_stream chacha_one_shot aes_one_shot; do
         nm --defined-only -S -C "$CARGO_TARGET_DIR/release/$bin" |
-            gawk -v bin="$bin" '
-                /rind::/ { rind += strtonum("0x" $2) }
-                /[Aa][Ee][Ss]|[Gg][Hh][Aa][Ss][Hh]|[Gg]cmSealer/ {
-                    if ($3 ~ /^[TtWw]$/) aes += strtonum("0x" $2)
+            awk -v bin="$bin" '
+                function hex(s,    value, i) {
+                    for (i = 1; i <= length(s); i++)
+                        value = 16 * value + index("0123456789abcdef", substr(s, i, 1)) - 1
+                    return value
                 }
-                END { printf "%-18s rind:: %8d B   AES/GHASH text %8d B\n", bin, rind, aes }
+                $2 ~ /^[[:xdigit:]]+$/ {
+                    bytes = hex(tolower($2))
+                    if ($0 ~ /rind::/) rind += bytes
+                    if ($3 ~ /^[TtWw]$/ && index($4, bin "::") != 1) {
+                        symbol = tolower($0)
+                        if (symbol ~ /aes|ghash|gcmsealer/) aes += bytes
+                        if (symbol ~ /chacha20|poly1305/) chacha += bytes
+                    }
+                }
+                END {
+                    printf "%-18s rind:: %8d B   AES/GHASH text %8d B   ChaCha20/Poly1305 text %8d B\n", bin, rind, aes, chacha
+                }
             '
     done
 }
 
 rustc --version
-measure "$base" /tmp/rind-sealer-base-target
-measure "$root" /tmp/rind-sealer-target
+measure "$base"
+measure "$root"

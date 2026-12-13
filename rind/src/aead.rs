@@ -235,7 +235,7 @@ impl Key {
 /// one nonce, and it wipes its state on drop. Nothing opens in pieces: that
 /// would hand out plaintext before its tag is checked. Like [`Key`]'s
 /// one-shot calls, a sealer reaches cipher code through its key's operation
-/// table, so using it links only the ciphers selected by the program's keys.
+/// table, so a program links only the code of the algorithms it names.
 ///
 /// ```
 /// use rind::aead::*;
@@ -354,7 +354,8 @@ enum Inner {
 }
 
 /// An expanded key with its cipher's operation table, shared by one-shot
-/// calls and [`Sealer`].
+/// calls and [`Sealer`]. Every [`Key`] links its cipher's streaming sealer
+/// through this table.
 #[derive(Clone)]
 struct Expanded<C: Cipher> {
     key: ManuallyDrop<C>,
@@ -385,12 +386,16 @@ struct Ops<C: Cipher> {
 /// A clone copies the expanded key, and makes its own copy of anything the
 /// key keeps on the heap, which [`Self::release`] wipes and frees.
 trait Cipher: Clone + 'static {
+    /// The streaming sealer state borrowing the key.
     type Sealer<'a>;
 
+    /// Starts sealing with the given nonce and associated data.
     fn start<'a>(&'a self, nonce: &[u8; NONCE_LEN], aad: &[u8]) -> Result<Self::Sealer<'a>, Error>;
 
+    /// Seals the next piece in place.
     fn update(sealer: &mut Self::Sealer<'_>, in_out: &mut [u8]) -> Result<(), Error>;
 
+    /// Finishes sealing and returns the authentication tag.
     fn finish(sealer: &mut Self::Sealer<'_>) -> [u8; TAG_LEN];
 
     /// Expands `key`, which the caller has checked is the algorithm's length.
