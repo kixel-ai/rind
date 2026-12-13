@@ -139,15 +139,6 @@ axiom sha256_finish_shaext_generated (state : Std.Array U32 8#usize) (message : 
     low.x86_64.sha256.finish_padded state message padded token ⦃ r =>
       r.val.map (·.bv) = ((List.range 8).map (fun i => (rind.spec.s2n.hashBlocks (rind.x86_64.shaext.shaextFinishBlocks (fun i => rind.spec.words (((message.val.map (·.bv)).drop (64 * i)).take 64)) (message.length / 64) padded.lanes.val padded.«end».val[0]!.bv padded.«end».val[1]!.bv padded.length.bv) (state.val.map (·.bv)) (if padded.lanes.val = 4 then (message.length / 64) + 2 else (message.length / 64) + 1))[i]!)).flatMap BitVec.toBEBytes ⦄
 
-/-- `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT`,
-proofs/hol-light/x86_64/sha256_compress_blocks_shaext.ml#L90.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom sha256_compress_blocks_shaext_generated (state : Std.Array U32 8#usize) (blocks : Slice U8) (token : low.x86_64.cpu.HaveSha256) :
-    blocks.length % 64 = 0 →
-    (blocks.length / 64) < (2 ^ 64) →
-    low.x86_64.sha256.sha256_compress_blocks_shaext state blocks token ⦃ r =>
-      r.val.map (·.bv) = ((List.range 8).map (fun i => (rind.spec.s2n.hashBlocks (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64)) (state.val.map (·.bv)) (blocks.length / 64))[i]!)) ⦄
-
 /-- `CT_COMPARE_16_CORRECT`,
 proofs/hol-light/x86_64/ct_compare_16.ml#L30.
 Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/

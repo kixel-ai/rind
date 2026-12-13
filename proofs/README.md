@@ -94,7 +94,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| rind's Lean proofs of AArch64 constant-time comparisons, the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
+| rind's Lean proofs of AArch64 constant-time comparisons, the AArch64 and x86_64 SHA-256 compression routines and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sha256Shaext`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
 
@@ -280,23 +280,17 @@ those inputs, in any worktree, restores in under a second.
   Rust wrapper `low::x86_64::mont::nohw`, for widths below `2^32`, which the
   routine's `mov r9d, r9d` needs. `admin/apple-bytes` checks Apple's copy
   against the proven Linux object.
-- `x86_64/sha256_compress_blocks_shaext.ml` and
-  `x86_64/sha256_finish_shaext.ml`: `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT`
-  and `SHA256_FINISH_SHAEXT_CORRECT`, rind's proofs that the blocks in
-  `low::x86_64::sha256::sha256_compress_blocks_shaext` and
-  `sha256_finish_shaext`, its routines for the SHA extensions, compute
-  s2n-bignum's FIPS 180-4 spec, `sha256_hash_blocks`. The first stores it to
-  the state over its blocks, any number of them. The second leaves the
-  digest's bytes in xmm2 and xmm1, over its blocks and then the padded block,
-  or two, that it builds from the tail's whole 16-byte lanes in memory, the
-  lane where the message ends as r10 and r11, and the length's word in r8.
-  Both run one round body, which `x86_64/sha256_shaext_rounds.ml` proves
-  once, `SHA256_SHAEXT_ROUNDS_CORRECT`. They read the round constants and
-  the byte-swap mask through rcx from the static `low::x86_64::sha256::K`,
-  whose bytes `admin/prove` extracts and the proof checks against FIPS
-  180-4's. `Rind/X86_64/Sha256Shaext.lean` derives both wrapper contracts and
-  proves that the finish's padding, plain Rust above its block, builds the
-  block, or two, that FIPS 180-4 pads.
+- `x86_64/sha256_finish_shaext.ml` proves that SHA-NI finalization leaves
+  the digest in xmm2 and xmm1. It builds the padded block from the tail's
+  whole lanes in memory, the end lane in r10 and r11, and the length in r8.
+  It imports `x86_64/sha256_shaext_rounds.ml`, which proves the shared rounds
+  against s2n-bignum's FIPS 180-4 spec and checks the constants and byte-swap
+  mask at `low::x86_64::sha256::K`. The compression block uses the same
+  round instructions and table. `Rind/X86_64/Sha256ShaextAsm.lean` proves its
+  round body, counted loop, register and memory frame, and branch and address
+  trace on VG's x86 model. The Lean byte check covers the compression block
+  and the static it receives in RCX. `Rind/X86_64/Sha256Shaext.lean` derives
+  both wrapper contracts and proves that the Rust padding matches FIPS 180-4.
 - `<arch>/ct_compare_16.ml` and `<arch>/ct_compare_bytes.ml`, on x86_64
   and armv7: `CT_COMPARE_16_CORRECT` and `CT_COMPARE_BYTES_CORRECT`,
   that the blocks in `low::<arch>::cpu::ct_compare_16` and `ct_compare_bytes`,

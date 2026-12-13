@@ -153,7 +153,30 @@ def compares():
     return parsed
 
 
-def emit(folder, sha_call, rsa_calls, compare_blocks):
+def shaext():
+    name = "sha256_compress_blocks_shaext"
+    path = f"rind::low::x86_64::sha256::{name}"
+    hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+    try:
+        block = hol["Wrapper"]("x86_64", path)
+    except hol["Untranslatable"] as e:
+        raise ValueError(str(e)) from e
+    expect(name, block.order, ["state", "blocks", "token"])
+    expect(name, block.assertions, ["(blocks.length % 64 = 0)"])
+    expect(name, block.args, {"state": ("mut", "u32", 8), "blocks": ("ref", "u8", None),
+                             "token": ("token", None, None)})
+    expect(name, (block.return_type, block.written, block.options),
+           (None, {"RSI", "RDX"} | {f"ZMM{i}" for i in range(16)}, {"att_syntax", "nostack"}))
+    source = Path(block.file).read_text()
+    if not re.search(r"#\[repr\(C, align\(16\)\)\]\nstruct Aligned\(\[u32; 68\]\);\n\nstatic K: Aligned =", source):
+        raise ValueError(f"{name}: expected K to be a 16-byte-aligned 68-word static")
+    inputs = ["state.as_mut_ptr()", "blocks.as_ptr()", "blocks.len() / 64", "K.0.as_ptr()"]
+    expect(name, sorted(block.inputs.values()), sorted(inputs))
+    regs = {expr: reg.lower() for reg, expr in block.inputs.items()}
+    return name, path, [regs[arg] for arg in inputs]
+
+
+def emit(folder, sha_call, rsa_calls, compare_blocks, shaext_block):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
     block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -195,7 +218,17 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
             f"rind.x86_64.{source_ns}.{symbol}_correct",
             f"{rsa_ns}.{name}Call", output.removesuffix(".as_mut_ptr()"), f"{rsa_ns}.{name}Binding ({operand_map})",
         ))
-    (folder / "generate-x86_64-axioms.lean").write_text(f"import {rsa_module}\n\n" + "\n".join(rsa_drivers))
+    name, path, regs = shaext_block
+    shaext_module = "Rind.X86_64.Sha256ShaextBinding"
+    shaext_ns = "rind.x86_64.sha256shaext"
+    operand_map = " ".join("." + reg for reg in regs)
+    rsa_drivers.append(declaration(
+        folder, "X86_64", "Sha256Shaext", shaext_module, f"rind.x86_64.{name}_generated", path,
+        f"{shaext_ns}.{name}_correct", f"{shaext_ns}.wrapperCall",
+        "state", f"{shaext_ns}.binding {operand_map} 64",
+    ))
+    (folder / "generate-x86_64-axioms.lean").write_text(
+        f"import {rsa_module}\nimport {shaext_module}\n\n" + "\n".join(rsa_drivers))
 
 
 def main():
@@ -203,9 +236,9 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        sha_call, rsa_calls, compare_blocks = sha(), rsa(), compares()
+        sha_call, rsa_calls, compare_blocks, shaext_block = sha(), rsa(), compares(), shaext()
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls, compare_blocks)
+            emit(options.emit, sha_call, rsa_calls, compare_blocks, shaext_block)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

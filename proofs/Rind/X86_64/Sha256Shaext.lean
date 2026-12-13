@@ -3,6 +3,7 @@ public import Rind.X86_64.Funs
 public import Rind.X86_64.Blockwise
 public import Rind.X86_64.Sha256Padding
 import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.Generated.Sha256Shaext
 public import Mathlib.Tactic.IntervalCases
 import Rind.X86_64.HolBindings
 @[expose] public section
@@ -11,13 +12,12 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # SHA-256 on x86_64's SHA extensions
 
-rind's HOL Light proofs `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT` and
-`SHA256_FINISH_SHAEXT_CORRECT`, in `proofs/hol-light/x86_64/sha256_compress_blocks_shaext.ml`
-and `proofs/hol-light/x86_64/sha256_finish_shaext.ml` at rind's commit, that the `asm!` blocks
-in `sha256_compress_blocks_shaext` and `finish_padded`, as rind's build emits them, compute
-s2n-bignum's `sha256_hash_blocks`, from which `admin/hol-axioms` generates a contract
-for each Rust wrapper. `admin/prove` checks the HOL Light proofs against the bytes rind's release build
-emits and the `K` table they read.
+The SHA-NI compression wrapper contract comes from `Sha256ShaextAsm.lean`,
+which proves the emitted block on the vendored VG x86 model. The finish
+wrapper contract comes from `SHA256_FINISH_SHAEXT_CORRECT` in
+`proofs/hol-light/x86_64/sha256_finish_shaext.ml`. Both compute s2n-bignum's
+`sha256_hash_blocks`. The byte checks cover the inline blocks and the
+constants and shuffle mask they load through RCX.
 
 The theorems' hypotheses hold for every call the functions allow: `K`'s type aligns it to
 16 bytes; the state is an allocation of its own, apart from the code; a slice's fewer than

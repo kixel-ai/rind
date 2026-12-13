@@ -57,7 +57,6 @@ proof x86_64 mldsa_pointwise_acc_l7.bin rind::low::x86_64::mldsa_pointwise_acc_l
 proof x86_64 mldsa_pointwise_acc_l5.bin rind::low::x86_64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5
 proof x86_64 mldsa_pointwise_acc_l4.bin rind::low::x86_64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4
 proof x86_64 sha256_finish_shaext.bin rind::low::x86_64::sha256::sha256_finish_shaext
-proof x86_64 sha256_compress_blocks_shaext.bin rind::low::x86_64::sha256::sha256_compress_blocks_shaext
 proof x86_64 ct_compare_16.bin rind::low::x86_64::cpu::ct_compare_16
 
 proof armv7 x25519_neon.bin x25519_NEON
@@ -101,5 +100,4 @@ reads x86_64 mldsa_pointwise.ml mldsa_pointwise_qdata.bin
 reads x86_64 mldsa_pointwise_acc_l4.ml mldsa_pointwise_acc_qdata.bin
 reads x86_64 mldsa_pointwise_acc_l5.ml mldsa_pointwise_acc_qdata.bin
 reads x86_64 mldsa_pointwise_acc_l7.ml mldsa_pointwise_acc_qdata.bin
-reads x86_64 sha256_compress_blocks_shaext.ml sha256_shaext_k.bin
 reads x86_64 sha256_finish_shaext.ml sha256_shaext_k.bin

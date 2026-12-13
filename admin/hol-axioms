@@ -1052,7 +1052,7 @@ class Axiom:
         self.arch = arch
         self.vocab = vocab
         self.wrapper = Wrapper(arch, entry["wrapper"])
-        self.width = {"sha256_compress_blocks_avx2": 64, "sha256_compress_blocks_shaext": 64,
+        self.width = {"sha256_compress_blocks_avx2": 64,
                       "finish_padded": 64, "compress_avx2": 128}.get(self.wrapper.name) if arch == "x86_64" else None
         # The result's binder, which no argument's name may capture.
         self.result = "r"
@@ -1250,7 +1250,7 @@ class Axiom:
         insns = prove_bytes.listed(list(prove_bytes.tokens(literal)), self.arch)
         if self.arch == "x86_64":
             self.symbol = os.path.basename(file).removesuffix(".ml")
-            if self.wrapper.name in {"finish_padded", "sha256_compress_blocks_shaext"}:
+            if self.wrapper.name == "finish_padded":
                 if self.wrapper.inputs.get("RCX") != "K.0.as_ptr()" or "data x86_64 sha256_shaext_k.bin rind::low::x86_64::sha256::K" not in open(catalog).read().splitlines():
                     self.fail("SHA-256 does not pass the checked K table")
                 self.table = ("sha256_shaext_k", 272, 16)
