@@ -1,6 +1,18 @@
 
 # cargo-vet audits file
 
+[[audits.cpufeatures]]
+who = "GPT 6.2 Astra <noreply@openai.com>"
+criteria = "safe-to-deploy"
+delta = "0.3.1 -> 0.3.2"
+notes = """
+Agent review for kixel-ai/rind#1882. The delta expands AArch64 and x86 feature detection. On AArch64 Linux and Android, grouped checks now require every bit in each capability mask. This prevents keccak's SHA3 dispatch from succeeding on a partial match. The Linux and Android queries use getauxval for integer capability words. The Android Exynos workaround reads the fixed ro.arch property with a NUL-terminated name and a PROP_VALUE_MAX-sized buffer. The read-only Apple sysctl helper checks the return status and output size before using the initialized value.
+
+On x86, the delta bounds CPUID leaves and subleaves, masks misreported features on affected CPUs, and checks CPU and OS register support before enabling vector features. XGETBV is guarded by XSAVE and OSXSAVE from actual CPUID results in the safe detection path. The helper requires an unsafe context when callers supply those results. The LoongArch64 change moves the existing CPUCFG assembly from std to core for no_std consumers.
+
+The new build script reads CARGO_CFG_TARGET_ARCH, RUSTC, and OUT_DIR, invokes Cargo's compiler directly with fixed target-feature query arguments, and writes only OUT_DIR/feature_cfg.rs. Compiler output only selects which fixed feature names receive fallback rules. There are no new dependencies or network access.
+"""
+
 [[audits.curve25519-dalek]]
 who = "Claude Opus 5.5 <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
