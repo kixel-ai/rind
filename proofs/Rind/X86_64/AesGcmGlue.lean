@@ -7,6 +7,7 @@ public import Rind.Bytes
 open Aeneas Aeneas.Std Result rind.vale
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 theorem take12_nonce (nonce : List U8) (h : nonce.length = 12) :
     (bvs ((List.replicate 16 0#u8).setSlice! 0 nonce)).take 12 = bvs nonce := by

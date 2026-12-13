@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P521KeyCheck
 public import Rind.X86_64.P521KeyLoad
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.Sha512
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # P-521 ECDSA through the signature API
@@ -30,8 +31,7 @@ open P521
 def SigningKeyOf521 (key : P521SigningKey) (d : Nat) : Prop :=
   scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n521 ∧
     rind.reuseCache.Owns key.public_key
-      (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-        P521C key ())
+      (fun ep => ep.len.val = 133 ∧ p521PublicKey d (ep.bytes.val.take 133))
 
 namespace P521
 
@@ -94,10 +94,9 @@ theorem public_key_bytes_spec (h : Runs) (key : P521SigningKey) (d : Nat)
     high.ecdsa.SigningKey.public_key_uncompressed P521C key ⦃ ep =>
       ep.len.val = 133 ∧ p521PublicKey d (ep.bytes.val.take 133) ⦄ := by
   unfold high.ecdsa.SigningKey.public_key_uncompressed
-  have hb := point_build_spec h key d hs
   exact rind.reuseCache.get_or_build_now_spec
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P521C)
-    key.public_key key _ hs.2.2.2 _ hb hb
+    key.public_key key _ hs.2.2.2 (point_build_spec h key d hs)
 
 theorem signing_generate_spec (h : Runs) (hfill : Fills) :
     high.ecdsa.SigningKey.generate P521C ⦃ r =>

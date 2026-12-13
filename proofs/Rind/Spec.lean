@@ -31,6 +31,11 @@ def beNat (bytes : List U8) : Nat :=
 def wordsNat (words : List U64) : Nat :=
   Nat.ofDigits (2 ^ 64) (words.map (·.val))
 
+/-- The number that little-endian 32-bit words encode, as a 32-bit target
+reads a run of them. -/
+def words32Nat (words : List U32) : Nat :=
+  Nat.ofDigits (2 ^ 32) (words.map (·.val))
+
 /-- The two coordinates at `xy` as HOL Light's `bignum_pair_from_memory (xy,4)`
 reads them. -/
 def pairNat (xy : List U64) : Nat × Nat :=

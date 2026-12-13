@@ -21,6 +21,7 @@ the first vector carrying the GHASH accumulator in.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
+open rind.x86_64.symmetric
 
 /-- A register's 512 bits are its four lanes. -/
 theorem zmm_ofLanes (g : G) (r : XReg) : g.zmm r = ofLanes128 (g.zlane r) := by

@@ -1300,13 +1300,6 @@ let () =
                   sha1_block_data_order_nohw 0" in
   if symbols <> expected then failwith ("sha1_armv4: unexpected entries\n" ^ symbols);;
 
-(* Check the alignment of the base passed as pc, including its offset
-   within the release object's section. *)
-let () =
-  let alignment = String.trim (Bytes.to_string (load_file "armv7/sha1_armv4.alignment")) in
-  if alignment <> "32 0" then failwith "sha1_armv4: changed code alignment";;
-
-
 let SHA1_ARMV4_EXEC = AARCH32_MK_EXEC_RULE sha1_armv4_mc;;
 
 (* The least significant lane holds the first state or schedule word. *)

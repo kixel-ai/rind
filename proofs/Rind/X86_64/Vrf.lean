@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.Ed25519Msm
 public import Rind.X86_64.P256Ecdsa
 public import Rind.Core
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
 
 namespace rind.x86_64
 

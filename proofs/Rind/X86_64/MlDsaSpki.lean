@@ -9,11 +9,11 @@ public import Rind.X86_64.MlDsaPkcs8
 decoder, which requires the parameter set's OID and absent parameters, then
 hands the key's octets to `PublicKey::new`. `MlDsaPkcs8.HasOid` ties the
 parameter set to its OID constant. A key it returns is the DER's FIPS 204
-encoding with that encoding's `tr` and a cache owning every build, which
+encoding with that encoding's `tr` and a fresh expansion cache, which
 `MlDsaApi`'s `verify_*` theorems take.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaSpki
 
@@ -24,8 +24,7 @@ variable {X : Type} {n m s : Usize}
 abbrev Key (X : Type) (n m s : Usize) :=
   mid.mldsa.PublicKey X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)
 
-/-- A loaded key keeps the bytes `k`, their hash `tr`, and a cache that owns
-every build. -/
+/-- A loaded key keeps the bytes `k`, their hash `tr`, and a fresh expansion cache. -/
 def Holds (k : List U8) (key : Key X n m s) : Prop :=
   key.bytes.val = k ∧ bv key.key.tr.val = pkTr (bv k) ∧ ∀ b, rind.reuseCache.Owns key.key.expanded b
 
