@@ -464,6 +464,22 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signat
 
 [[verified]]
 library = "rind"
+operations = ["p256-ecdh"]
+arch = "armv7"
+since = "084f8ae842121fef88561440f4b923cda7624254"
+proof = "rind's Lean proof of its agreement API's P-256 key generation, loading from a 32-byte scalar, PKCS#8, or SEC 1 through the DER decoders, public key, and agreement, down to rind's backend on eight 32-bit limbs, its products and reductions, field and scalar inversions, point formulas proven against nist.add, with the zero Z mixed addition returns on equal or opposite finite inputs, signed Booth windows for variable-base multiplication, constant-time scan of each of the 43 generator rows, and signed radix-64 fixed-base multiplication, composed with fiat-crypto's Coq synthesis lemmas for the 32-bit-limb arithmetic rind imports, trusting fiat-crypto's Rust printer and rind's importer edits"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/Axioms.lean"
+
+[[verified]]
+library = "rind"
+operations = ["p256-ecdsa-load-pkcs8", "p256-ecdsa-load-sec1", "p256-ecdsa-sign", "p256-ecdsa-verify", "p256-ecdsa-verify-der"]
+arch = "armv7"
+since = "084f8ae842121fef88561440f4b923cda7624254"
+proof = "rind's Lean proof of its signature API's P-256 ECDSA with SHA-256 and fixed-length signatures, key generation and loading, from PKCS#8 and SEC 1 too, signing, and verification, and verification of DER signatures, over the DER decoders and armv7's SHA-256 proof, down to rind's backend on eight 32-bit limbs, its products and reductions, field and scalar inversions, point formulas proven against nist.add, with the zero Z mixed addition returns on equal or opposite finite inputs, signed Booth windows for variable-base multiplication, constant-time scan of each of the 43 generator rows, and signed radix-64 fixed-base multiplication, composed with fiat-crypto's Coq synthesis lemmas for the 32-bit-limb arithmetic rind imports, trusting fiat-crypto's Rust printer and rind's importer edits"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/Axioms.lean"
+
+[[verified]]
+library = "rind"
 operations = ["p384-ecdh"]
 arch = "x86_64"
 proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of key generation's draws through a dyn RandomSource, and of the AVX2 and SSE2 comb table select, whose intrinsics' models rind tests against the CPU, which Aeneas cannot translate, of its agreement API's P-384 key generation, loading from a 48-byte scalar, PKCS#8, or SEC 1, whose DER decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, PKCS#8's attributes, which rind skips as aws-lc does, aside, public key, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul, p384_montjdouble, p384_montjmixadd, bignum_tomont_p384, bignum_demont_p384, bignum_montmul_p384, bignum_montsqr_p384, and their _alt forms without BMI2 and ADX, bignum_add_p384, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_mux, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with the generator's order n proven by Pratt certificates, and pyca/verified-garbage's vg_ec_p384_public_key and its _adx form, which key generation runs on every x86_64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 specs are HOL Light's"

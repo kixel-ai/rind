@@ -149,7 +149,6 @@ theorem decrypt_batch_spec (s : Schedule) (b : Batch) (alg : Algorithm) (hn : s.
   have hr : nr alg ≤ 14 := by cases alg <;> decide
   unfold Schedule.decrypt_batch
   step as ⟨n, hn'⟩
-  rw [Array.index_SliceIndexRangeToUsizeSlice]
   apply WP.spec_bind (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec _ _
     (by simp [Std.Array.to_slice, Slice.length]; omega))
   rintro ks ⟨hk, -⟩
