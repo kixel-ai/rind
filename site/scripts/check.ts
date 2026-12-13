@@ -47,6 +47,7 @@ const listed = new Set(pages.map((p) => p.path));
 for (const page of built) if (!listed.has(page)) fail(`${page} is built but missing from src/lib/pages.ts`);
 const llms = text("/llms.txt");
 const sitemap = text("/sitemap.xml");
+if (!text("/robots.txt").includes(`Sitemap: ${origin}/sitemap.xml`)) fail("robots.txt must point at the canonical sitemap");
 for (const page of pages) {
 	if (!built.includes(page.path)) fail(`${page.path} is listed in src/lib/pages.ts but not built`);
 	if (!files.includes(twinPath(page))) fail(`${page.path} has no Markdown twin at ${twinPath(page)}`);
