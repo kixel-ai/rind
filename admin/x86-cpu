@@ -2,8 +2,8 @@
 
 import subprocess, json, os, signal, sys, glob, tarfile
 
-# Run it at the workspace root in `nix develop .#sde`, which has the Intel SDE
-# build x86-cpu.yml runs.
+# Run it at the workspace root in the flake's `sde` shell, which has the Intel
+# SDE build x86-cpu.yml runs: `sh/subshell.sh sde -- admin/x86-cpu sde-scan`.
 #
 # Usage:
 #   admin/x86-cpu sde-scan

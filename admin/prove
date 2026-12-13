@@ -52,7 +52,7 @@
 # an x86_64 CPU with AVX2 too, to test the intrinsic models. `vg`, which no
 # other run includes either, checks pyca/verified-garbage's code for this
 # CPU's target against VG's Lean models, as `vg` below describes, in the
-# flake's `vg` dev shell: `nix develop .#vg --command admin/prove vg`.
+# flake's `vg` dev shell: `sh/subshell.sh vg -- admin/prove vg`.
 # `dalek`, which `lean` and a run of everything include, checks that the
 # curve25519-dalek rind builds is the code Beneficial AI Foundation's proofs,
 # which armv7's restate, are about, as `dalek` below describes. After the
@@ -76,9 +76,9 @@
 # `dalek`. They compute no key. `session` checks
 # nothing: it starts a HOL Light session for developing the proofs of `arch`,
 # `x86_64`, `aarch64`, or `armv7`, which `session` below describes. Run it in the flake's
-# `prove` dev shell: `nix develop .#prove --command admin/prove`, or for the
-# HOL Light proofs, the cosimulation, the bytes alone, or a session, `nix
-# develop .#hol-light --command admin/prove hol-light`. A run keeps Aeneas's
+# `prove` dev shell: `sh/subshell.sh prove -- admin/prove`, or for the HOL
+# Light proofs, the cosimulation, the bytes alone, or a session,
+# `sh/subshell.sh hol-light -- admin/prove hol-light`. A run keeps Aeneas's
 # translations for the next in `~/.cache/rind/`, and shares them between
 # hosts through the artifact cache that `~/.config/artifact-cache/url` names,
 # as `cached` below describes; the Lean proofs' Lake outputs stay in Lake's
