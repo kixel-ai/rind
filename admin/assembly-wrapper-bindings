@@ -183,7 +183,34 @@ def compares(hol):
     return parsed
 
 
-def emit(folder, sha_call, rsa_calls, compare_blocks, mix_blocks):
+def accumulations():
+    """The row arrays are read-only and the destination is the sole mutable operand."""
+    hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+    parsed = []
+    for rows in (4, 5, 7):
+        name = f"mldsa_pointwise_acc_l{rows}"
+        path = f"rind::low::aarch64::{name}::{name}"
+        try:
+            block = hol["Wrapper"]("aarch64", path)
+        except hol["Untranslatable"] as e:
+            raise ValueError(str(e)) from e
+        expect(name, block.order, ["c", "a", "b"])
+        row_array = ("ref", "i32", 256 * rows)
+        expect(name, block.args, {"c": ("mut", "i32", 256), "a": row_array, "b": row_array})
+        expect(name, block.rows, {"a": 256, "b": 256})
+        expect(name, (block.return_type, block.options, block.prepared), (None, set(), {}))
+        inputs = ["c.as_mut_ptr()", "a.as_ptr()", "b.as_ptr()"]
+        expect(name, sorted(block.inputs.values()), sorted(inputs))
+        registers = {expr: reg for reg, expr in block.inputs.items()}
+        roles = " ".join("." + registers[arg].lower() for arg in inputs)
+        vectors = [0, 1, *range(16, 32)]
+        expect(name, block.written, {"X0", "X1", "X2", "X3"} | {f"Q{i}" for i in vectors})
+        clobbers = ", ".join(f".v{i}" for i in vectors)
+        parsed.append((name, path, rows, f"{roles} [{clobbers}]"))
+    return parsed
+
+
+def emit(folder, sha_call, rsa_calls, compare_blocks, acc_blocks, mix_blocks):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
     block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -204,8 +231,15 @@ def emit(folder, sha_call, rsa_calls, compare_blocks, mix_blocks):
             path, f"rind.aarch64.compare.{name}_correct", f"rind.aarch64.low.aarch64.cpu.{name}", "_",
             f"rind.aarch64.compare.{kind}Binding {roles}",
         ))
+    acc_module = "Rind.Aarch64.MlDsaAccBinding"
+    for name, path, rows, roles in acc_blocks:
+        drivers.append(declaration(
+            folder, "Aarch64", f"MlDsaAccL{rows}", acc_module, f"rind.aarch64.{name}_generated",
+            path, f"rind.aarch64.acc.l{rows}_correct", f"rind.aarch64.acc.call{rows}", "c",
+            f"rind.aarch64.acc.binding {roles} {rows}#usize",
+        ))
     (folder / "generate-aarch64-axioms.lean").write_text(
-        f"import {sha_module}\nimport {compare_module}\n\n" + "\n".join(drivers))
+        f"import {sha_module}\nimport {compare_module}\nimport {acc_module}\n\n" + "\n".join(drivers))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
     x86_drivers = []
@@ -248,9 +282,9 @@ def main():
     try:
         hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
         sha_call, rsa_calls, compare_blocks = sha(), rsa(), compares(hol)
-        mix_blocks = mix_adds(hol)
+        acc_blocks, mix_blocks = accumulations(), mix_adds(hol)
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls, compare_blocks, mix_blocks)
+            emit(options.emit, sha_call, rsa_calls, compare_blocks, acc_blocks, mix_blocks)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 
