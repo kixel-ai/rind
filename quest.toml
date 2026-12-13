@@ -8,8 +8,13 @@
 # cache = false. `just check` keeps sh/dispatch.sh's own narrower map.
 
 [repo]
+cache = ["devShells.default", "devShells.hol-light", "devShells.prove"]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh"]
+# The files flake.nix reads to evaluate the dev shells: the workspace's
+# Cargo.toml and each member's, for msrv-shells' names, which the default
+# shell's attribute set merges in.
+shell = ["Cargo.toml", "*/Cargo.toml", "admin/*/Cargo.toml"]
 
 [tests.format]
 tier = "pr"
@@ -187,6 +192,7 @@ inputs = [
   "admin/dalek-closure",
   "admin/dalek-test",
   "admin/import-dalek",
+  "admin/import-fiat",
   "admin/import-hacl",
   "admin/import-proof-quotes",
   "admin/lean-modules",
@@ -294,8 +300,6 @@ paths = [
   "rind-str0m/Cargo.toml",
   "rind-object-store/README.md",
   "rind-object-store/Cargo.toml",
-  "rind-openmls/README.md",
-  "rind-openmls/Cargo.toml",
 ]
 run = "sh/dispatch.sh task site"
 
@@ -330,10 +334,6 @@ paths = [
   "rind-ring/src/",
   "rind-rustls/src/",
   "rind-aws-lc-rs/src/",
-  "rind-digest/src/",
-  "rind-aead/src/",
-  "rind-kem/src/",
-  "rind-signature/src/",
   "rind-*/Cargo.toml",
   "Cargo.toml",
   "Cargo.lock",

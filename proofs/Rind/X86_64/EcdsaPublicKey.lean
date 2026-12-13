@@ -1,9 +1,11 @@
 module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P384Signature
-public import Rind.X86_64.OprfP256
+public import Rind.X86_64.P256Decompress
+-- BEGIN other curves
 public import Rind.X86_64.OprfP384
 public import Rind.X86_64.P521Signature
+-- END other curves
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
@@ -305,6 +307,7 @@ theorem p256_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held
           ecdsaDerVerdict Q (sha256E msg.val) sig.val v ⦄) r ⦄ :=
   P256.public_key_new_of h hheld _ rfl (p256_ecdsa_from_uncompressed_asn1 h hvg hheld hsha) bytes
 
+-- BEGIN other curves
 namespace P384
 
 open OprfP384 in
@@ -882,4 +885,5 @@ theorem p521_ecdsa_public_key_new_asn1 (h : Runs) (hheld : Held)
           ecdsaDerVerdict521 Q (sha512E msg.val) sig.val v ⦄) r ⦄ :=
   P521.public_key_new_of h _ rfl (p521_ecdsa_from_uncompressed_asn1 h hheld hsha) bytes
 
+-- END other curves
 end rind.x86_64

@@ -4,7 +4,7 @@ public import Rind.Hide
 public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
-public import Rind.Aarch64.Types
+public import Rind.Aarch64.DerLink
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
 @[expose] public section
@@ -542,79 +542,6 @@ opaque low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.ed25519_verify
 
 opaque low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.Insts.CoreCloneClone.clone : low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma → Result low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma
 
-/-! DER key containers' decoding, which every target runs as the same Rust
-and so translates once, in `Rind.Der`, where `Rind.Der.Keys` proves it, as
-`der_to_fixed` is. Its types are that translation's of the same Rust:
-an `ObjectId` and a `Decoded` hold the same fields, and its errors are the
-same enums, mapped variant to variant. `C::oid()` clones the curve's OID,
-which `Rind.Der.Oid` evaluates, as x86_64's `FunsExternal.lean` quotes. -/
-
-/-- A `high::asn1::Error` of `Rind.Der`'s, as this translation's. -/
-def asn1ErrOfDer : rind.der.high.asn1.Error → high.asn1.Error
-  | .UnexpectedTag => .UnexpectedTag
-  | .UnexpectedEof => .UnexpectedEof
-  | .UnexpectedTrailingData => .UnexpectedTrailingData
-  | .NonCanonicalEncoding => .NonCanonicalEncoding
-  | .UnhandledEnumValue => .UnhandledEnumValue
-  | .IntegerOutOfRange => .IntegerOutOfRange
-  | .IllegalNull => .IllegalNull
-  | .UnsupportedLargeObjectId => .UnsupportedLargeObjectId
-  | .UnsupportedLargeObjectLength => .UnsupportedLargeObjectLength
-  | .UnhandledBitString => .UnhandledBitString
-
-/-- A `KeyFormatError` of `Rind.Der`'s, as this translation's. -/
-def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
-  | .Asn1 e => .Asn1 (asn1ErrOfDer e)
-  | .WrongLength => .WrongLength
-  | .LeadingZero => .LeadingZero
-  | .Compressed => .Compressed
-  | .PointEncoding => .PointEncoding
-  | .NotOnCurve => .NotOnCurve
-  | .SmallOrder => .SmallOrder
-  | .ScalarOutOfRange => .ScalarOutOfRange
-  | .RsaModulus => .RsaModulus
-  | .RsaExponent => .RsaExponent
-  | .RsaPrimes => .RsaPrimes
-  | .MultiPrimeRsa => .MultiPrimeRsa
-  | .MlKemModulus => .MlKemModulus
-  | .MlDsaSecretKey => .MlDsaSecretKey
-  | .MismatchedMlDsaSeed => .MismatchedMlDsaSeed
-  | .UnsupportedPkcs8Version => .UnsupportedPkcs8Version
-  | .MismatchedPkcs8Algorithm => .MismatchedPkcs8Algorithm
-  | .MismatchedPkcs8Parameters => .MismatchedPkcs8Parameters
-  | .MismatchedPkcs8PublicKey => .MismatchedPkcs8PublicKey
-  | .MismatchedPublicKey => .MismatchedPublicKey
-  | .MismatchedRsaComponents => .MismatchedRsaComponents
-  | .MismatchedSec1Curve => .MismatchedSec1Curve
-  | .MismatchedSec1PublicKey => .MismatchedSec1PublicKey
-  | .MismatchedSpkiAlgorithm => .MismatchedSpkiAlgorithm
-  | .DuplicateIdentifier => .DuplicateIdentifier
-  | .UnknownIdentifier => .UnknownIdentifier
-  | .MismatchedCommitments => .MismatchedCommitments
-  | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
-  | .UnsupportedCurve => .UnsupportedCurve
-  | .X25519CannotSign => .X25519CannotSign
-  | .X448CannotSign => .X448CannotSign
-
-/-- An `Error` of `Rind.Der`'s, as this translation's. -/
-def errOfDer : rind.der.error.Error → error.Error
-  | .WrongLength => .WrongLength
-  | .KeyRejected e => .KeyRejected (keyErrOfDer e)
-  | .BadSignature => .BadSignature
-  | .DecryptFailed => .DecryptFailed
-  | .RngFailed => .RngFailed
-  | .NotEqual => .NotEqual
-  | .Fault => .Fault
-  | .MessageLimitReached => .MessageLimitReached
-  | .Unsupported => .Unsupported
-  | .OutOfMemory => .OutOfMemory
-
-/-- An `ObjectId` of `Rind.Der`'s, as this translation's. -/
-def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf, o.used⟩
-
-/-- An `ObjectId`, as `Rind.Der`'s. -/
-def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
-
 /-- Map the same RFC 9881 CHOICE between the two translations, preserving
 the slices borrowed from the document. -/
 def mlDsaOfDer : rind.der.high.asn1.pkix.MlDsaPrivateKey → high.asn1.pkix.MlDsaPrivateKey
@@ -637,13 +564,6 @@ def high.signature.ml_dsa.decode_pkcs8 (der : Slice Std.U8) (oid : high.asn1.Obj
   match r with
   | .Ok (k, pub) => ok (.Ok (mlDsaOfDer k, pub))
   | .Err e => ok (.Err (errOfDer e))
-
-/-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
-translation's. -/
-def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.Error →
-    core.result.Result high.sec1.Decoded error.Error
-  | .Ok d => .Ok ⟨d.private_key, d.public_key⟩
-  | .Err e => .Err (errOfDer e)
 
 opaque low.aarch64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
