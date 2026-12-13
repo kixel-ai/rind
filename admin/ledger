@@ -58,7 +58,7 @@ GROUPS = [
     (
         r"Armv7/Generated/HolLight\.lean",
         "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
-        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, Rust bindings, and frame check are trusted, and fails on any difference",
+        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
     ),
     (
         r"Aarch64/(S2n[A-Za-z0-9]*|MlDsaRoutines)\.lean",
@@ -91,7 +91,7 @@ GROUPS = [
         "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",
     ),
     (
-        r"Armv7/(AesHw|AesNeon|ChaCha20Cipher|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry)\.lean",
+        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry)\.lean",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",
     ),
