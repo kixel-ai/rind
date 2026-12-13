@@ -4715,7 +4715,10 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   the SHA-256 instructions, and `Rind/Aarch64/Sha256HwAsm.lean`, its Lean
   proof; `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
-  padding; and `Rind/S2nSha256.lean`, s2n-bignum's SHA-256
+  padding; `Rind/X86_64/Sha256ShaextAsm.lean`, the Lean proof of SHA-NI
+  compression and its branch and address trace;
+  `Rind/X86_64/Sha256ShaextBinding.lean`, the binding from that proof to
+  the generated Rust wrapper contract; and `Rind/S2nSha256.lean`, s2n-bignum's SHA-256
   spec, transliterated, and its proof that it is `Rind/HashSpec.lean`'s;
   `Rind/HolSha1.lean`, the same of rind's HOL Light SHA-1 spec,
   `sha1_spec.ml`, which armv7's SHA-1 proofs state;

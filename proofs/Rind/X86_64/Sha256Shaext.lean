@@ -440,7 +440,7 @@ end rind.x86_64.shaext
 namespace rind.x86_64
 open shaext
 
-/-- `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT`: for `n` blocks, none included, whose `i`th block's
+/-- For `n` blocks, including zero, whose `i`th block's
 `j`th word, read big-endian, is the `j`th word of `m i`, the state's eight words, read
 little-endian, become `sha256_hash_blocks m state n`. -/
 theorem sha256_compress_blocks_shaext_spec (t : low.x86_64.cpu.HaveSha256)

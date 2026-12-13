@@ -10,7 +10,7 @@ Check the tables, padding paths, relocations and block counts against the build.
 
 **Landed**
 
-- SHA-NI compression and its shared rounds are proven in Lean against the
+- [PR #1925](https://github.com/kixel-ai/rind/pull/1925). SHA-NI compression and its shared rounds are proven in Lean against the
   existing assembly bytes. The proof covers the register and memory frame and
   the branch and address trace. The Rust contract comes from the Lean theorem.
   The Lean byte check covers the compression block and the table at RCX.
