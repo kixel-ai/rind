@@ -1928,8 +1928,16 @@ none, do not.
   `ChaCha20Poly1305Indexed` runs open's offset loops, including the two
   optional hashes after the 192-byte rounds. `ChaCha20Poly1305Cursor`
   proves the 256- and 384-byte AVX2 open loops, the restoration of the
-  input pointer and length, and the last whole-block hashes. These proofs
-  start with the counter and pointer setup as hypotheses.
+  input pointer and length, and the last whole-block hashes.
+
+- `ChaCha20Poly1305TailCount` proves the six open hash counts and the
+  pointer swaps from the byte length. `ChaCha20Poly1305TailRows` projects
+  each live group onto RFC 8439's rows, including the reversed AVX2 sweep.
+  `ChaCha20Poly1305TailFeed` adds the saved rows back, reading only the
+  counter slots used by that width. `ChaCha20Poly1305SmallLoops` combines
+  these results for seal and open. Given the initial rows, saved slots,
+  key, masks, accessible input and seal's pending hash count, the loops
+  return the accumulator and consecutive keystream blocks ready for XOR.
 
 - `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
   Given the next keystream row, the accumulator for AAD and whole ciphertext

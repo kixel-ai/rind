@@ -275,7 +275,7 @@ private def next (g : State) :=
   let y := g.gpr .rbx
   arithFlags (g.setReg .rcx x) (x - y) (x.toNat < y.toNat) (subOverflow x y (x - y))
 
-private theorem signed (x y : Addr) (hx : x.toNat ≤ 400) (hy : y.toNat ≤ 384) :
+theorem signed (x y : Addr) (hx : x.toNat ≤ 400) (hy : y.toNat ≤ 384) :
     (!(x - y == 0) && (x - y).msb == subOverflow x y (x - y)) = decide (y.toNat < x.toNat) ∧
     ((x - y == 0) || (x - y).msb != subOverflow x y (x - y)) = decide (x.toNat ≤ y.toNat) := by
   have mx : x.msb = false := by rw [BitVec.msb_eq_false_iff_two_mul_lt]; omega

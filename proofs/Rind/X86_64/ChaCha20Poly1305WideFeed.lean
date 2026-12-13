@@ -40,7 +40,7 @@ def eight (g : State) (st : Block) (i : Nat) (f : Block → Block) :=
 private theorem size {st : Block} (h : st.length = 16) (i : Nat) : (bump st i).length = 16 :=
   (bump_length st i).trans h
 
-private theorem feed {st : Block} (h : st.length = 16) (n j : Nat) (hj : j < 3) :
+theorem feed {st : Block} (h : st.length = 16) (n j : Nat) (hj : j < 3) :
     XBinOp.eval .paddd (row (chacha20.innerBlock^[10] (bump st n)) j) (row st j) =
       row (keyBlock (bump st n)) j := by
   have eq : row (bump st n) j = row st j := by
@@ -48,7 +48,7 @@ private theorem feed {st : Block} (h : st.length = 16) (n j : Nat) (hj : j < 3) 
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
   rw [← eq, paddd_keyBlock _ (size h n) j (by omega)]
 
-private theorem last {st : Block} (h : st.length = 16) (n : Nat) :
+theorem last {st : Block} (h : st.length = 16) (n : Nat) :
     XBinOp.eval .paddd (row (chacha20.innerBlock^[10] (bump st n)) 3) (row (bump st n) 3) =
       row (keyBlock (bump st n)) 3 := paddd_keyBlock _ (size h n) _ (by decide)
 
@@ -104,13 +104,13 @@ structure AvxSlots (g : State) (st : Block) (i : Nat) : Prop where
   ctr3 : g.load256 (spillAt g 192) = some (row (bump st (i + 6)) 3 ++ row (bump st (i + 5)) 3)
   ctr4 : g.load256 (spillAt g 160) = some (row (bump st (i + 8)) 3 ++ row (bump st (i + 7)) 3)
 
-private def packed (a b c d : XReg) (off : Int) : List Ins :=
+def packed (a b c d : XReg) (off : Int) : List Ins :=
   [.vbinSym .vpaddd .l256 a a (k 0),
    .vg (.vbinLoad .vpaddd .l256 b b (m .rbp 64)),
    .vg (.vbinLoad .vpaddd .l256 c c (m .rbp 96)),
    .vg (.vbinLoad .vpaddd .l256 d d (m .rbp off))]
 
-private structure Keeps (s t : S) (rs : List XReg) : Prop where
+structure Keeps (s t : S) (rs : List XReg) : Prop where
   scalar : novec t.vg = novec s.vg
   lo : t.lo = s.lo
   k : t.k = s.k
@@ -125,7 +125,7 @@ private theorem Keeps.rows {s t : S} {rs : List XReg} (f : Keeps s t rs)
   exact r
 
 /-- Feed forward one pair without exposing the nested register writes to the next pair. -/
-private theorem packed_eq {s : S} {g : State} {st : Block} {i j : Nat} {a b c d : XReg} (off : Int)
+theorem packed_eq {s : S} {g : State} {st : Block} {i j : Nat} {a b c d : XReg} (off : Int)
     (ne : a ≠ b ∧ a ≠ c ∧ a ≠ d ∧ b ≠ c ∧ b ≠ d ∧ c ≠ d)
     (h : st.length = 16) (frame : novec s.vg = novec g)
     (sigma : g.load256 (kAt g.syms 0) = some (row st 0 ++ row st 0))
