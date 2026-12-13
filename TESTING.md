@@ -514,11 +514,14 @@ SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them
 for Kixel Quest, which bisects a count that moved by dispatching the workflow
 with `benchmarks`, the names to count. Its other jobs time the CPU tiers with
 `swole bench`. SwoleSim shows the guest the host's CPUID less RDRAND, RDSEED,
-AVX-512, AVX10, AMX, and APX, so the counts take the paths the host CPU picks
-short of AVX-512, such as the SHA extensions and ADX, and counts compare only
-under one `swole` fingerprint, which the host CPU is part of. SwoleSim pins
-`getrandom`, `rdrand`, `rdseed`, `rdtsc`, `rdtscp`, and the clock, so each
-count repeats exactly on one commit, RSA key generation's included. The job
+AVX-512, AVX10, AMX, and APX ([swole's
+reference](https://github.com/kixel-ai/swole/blob/efa189299e969b3c496200b85cccf0fae8de3dcd/docs/reference.md#cpu-features-swolesim-hides)),
+so the counts take the paths the host CPU picks short of AVX-512, such as the
+SHA extensions and ADX, and counts compare only under one `swole`
+fingerprint, which the host CPU is part of. SwoleSim pins `getrandom`,
+`rdrand`, `rdseed`, `rdtsc`, `rdtscp`, and the clock ([swole's
+reference](https://github.com/kixel-ai/swole/blob/efa189299e969b3c496200b85cccf0fae8de3dcd/docs/reference.md#randomness-and-the-clock)),
+so each count repeats exactly on one commit, RSA key generation's included. The job
 leaves out by name the rows a count would get wrong: the threaded handshakes,
 which count what the scheduler runs. A dispatched
 `ctgrind` runs every job unless `-f jobs='x86_64-sde:rsa4096 armv7:no-neon'`
