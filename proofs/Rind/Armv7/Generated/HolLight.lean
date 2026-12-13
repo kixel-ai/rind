@@ -3,6 +3,9 @@ module
 -- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.
 
 public import Rind.Armv7.Funs
+public import Rind.HolSha1
+public import Rind.S2nSha256
+public import Rind.S2nSha512
 public import Rind.Spec
 @[expose] public section
 open Aeneas Aeneas.Std
@@ -24,5 +27,93 @@ axiom ct_compare_bytes_spec_generated (a b : Slice U8) :
 axiom ladder_neon_spec_generated (neon : low.arm.cpu.HaveNeon) (scalar point : Std.Array U8 32#usize) :
     low.arm.curve25519.ladder_neon neon scalar point ⦃ r =>
       (rind.spec.leNat r.val) = (rind.spec.rfcx25519 (rind.spec.leNat scalar.val) (rind.spec.leNat point.val)) ⦄
+
+/-- `SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/sha1_armv4.ml:3037`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom sha1_block_data_order_hw_spec_generated (token : low.arm.cpu.HaveCryptoExt) (state : Std.Array U32 5#usize) (blocks : Slice U8) :
+    blocks.length % 64 = 0 →
+    blocks.length ≠ 0 →
+    blocks.length < 2 ^ 32 →
+    low.arm.sha_armv4.sha1_compress_hw token state blocks ⦃ r =>
+      let h := (rind.spec.holSha1.hashBlocks
+        (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64))
+        (state.val.map (·.bv)) (blocks.length / 64))
+      h.length = 5 → r.val.map (·.bv) = h ⦄
+
+/-- `SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/sha1_armv4.ml:3059`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom sha1_block_data_order_neon_spec_generated (token : low.arm.cpu.HaveNeon) (state : Std.Array U32 5#usize) (blocks : Slice U8) :
+    blocks.length % 64 = 0 →
+    blocks.length ≠ 0 →
+    blocks.length < 2 ^ 32 →
+    low.arm.sha_armv4.sha1_compress_neon token state blocks ⦃ r =>
+      let h := (rind.spec.holSha1.hashBlocks
+        (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64))
+        (state.val.map (·.bv)) (blocks.length / 64))
+      h.length = 5 → r.val.map (·.bv) = h ⦄
+
+/-- `SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/sha1_armv4.ml:3062`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom sha1_block_data_order_nohw_spec_generated (state : Std.Array U32 5#usize) (blocks : Slice U8) :
+    blocks.length % 64 = 0 →
+    blocks.length ≠ 0 →
+    blocks.length < 2 ^ 32 →
+    low.arm.sha_armv4.sha1_compress_nohw state blocks ⦃ r =>
+      let h := (rind.spec.holSha1.hashBlocks
+        (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64))
+        (state.val.map (·.bv)) (blocks.length / 64))
+      h.length = 5 → r.val.map (·.bv) = h ⦄
+
+/-- `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/sha256_armv4.ml:2473`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom sha256_block_data_order_hw_spec_generated (token : low.arm.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize) (blocks : Slice U8) :
+    blocks.length % 64 = 0 →
+    blocks.length ≠ 0 →
+    blocks.length < 2 ^ 32 →
+    low.arm.sha_armv4.sha256_compress_hw token state blocks ⦃ r =>
+      let h := (rind.spec.s2n.hashBlocks
+        (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64))
+        (state.val.map (·.bv)) (blocks.length / 64))
+      h.length = 8 → r.val.map (·.bv) = h ⦄
+
+/-- `SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/sha256_armv4.ml:3850`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom sha256_block_data_order_neon_spec_generated (token : low.arm.cpu.HaveNeon) (state : Std.Array U32 8#usize) (blocks : Slice U8) :
+    blocks.length % 64 = 0 →
+    blocks.length ≠ 0 →
+    blocks.length < 2 ^ 32 →
+    low.arm.sha_armv4.sha256_compress_neon token state blocks ⦃ r =>
+      let h := (rind.spec.s2n.hashBlocks
+        (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64))
+        (state.val.map (·.bv)) (blocks.length / 64))
+      h.length = 8 → r.val.map (·.bv) = h ⦄
+
+/-- `SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/sha256_armv4.ml:3231`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom sha256_block_data_order_nohw_spec_generated (state : Std.Array U32 8#usize) (blocks : Slice U8) :
+    blocks.length % 64 = 0 →
+    blocks.length ≠ 0 →
+    blocks.length < 2 ^ 32 →
+    low.arm.sha_armv4.sha256_compress_nohw state blocks ⦃ r =>
+      let h := (rind.spec.s2n.hashBlocks
+        (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64))
+        (state.val.map (·.bv)) (blocks.length / 64))
+      h.length = 8 → r.val.map (·.bv) = h ⦄
+
+/-- `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/sha512_armv4.ml:2559`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom sha512_block_data_order_neon_spec_generated (token : low.arm.cpu.HaveNeon) (state : Std.Array U64 8#usize) (blocks : Slice U8) :
+    blocks.length % 128 = 0 →
+    blocks.length ≠ 0 →
+    blocks.length < 2 ^ 32 →
+    low.arm.sha_armv4.compress_neon token state blocks ⦃ r =>
+      let h := (rind.spec.s2n.sha512.hashBlocks
+        (fun i => (rind.spec.blockWords ((blocks.val.drop (128 * i)).take 128)).map (·.bv))
+        (state.val.map (·.bv)) (blocks.length / 128))
+      h.length = 8 → r.val.map (·.bv) = h ⦄
+
+/-- `SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/sha512_armv4.ml:2864`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom sha512_block_data_order_nohw_spec_generated (state : Std.Array U64 8#usize) (blocks : Slice U8) :
+    blocks.length % 128 = 0 →
+    blocks.length ≠ 0 →
+    blocks.length < 2 ^ 32 →
+    low.arm.sha_armv4.compress_nohw state blocks ⦃ r =>
+      let h := (rind.spec.s2n.sha512.hashBlocks
+        (fun i => (rind.spec.blockWords ((blocks.val.drop (128 * i)).take 128)).map (·.bv))
+        (state.val.map (·.bv)) (blocks.length / 128))
+      h.length = 8 → r.val.map (·.bv) = h ⦄
 
 end rind.armv7
