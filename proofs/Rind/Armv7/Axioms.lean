@@ -21,18 +21,14 @@ public import Rind.Armv7.Poly1305Mac
 open rind.armv7
 
 /-!
-The axioms each theorem rests on, beyond Lean's own. X25519's and
-Ed25519's rest on `Rind.Armv7.Dalek`'s restatements of Beneficial AI
-Foundation's theorems about the curve25519-dalek functions they call,
-X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
-proof of BoringSSL's NEON ladder too, and Ed25519's on
-`Rind.Armv7.Sha512Entry`'s of aws-lc's integer and NEON SHA-512 routines. The SHA-1
-dispatch rests on `Rind.Armv7.Sha1Entry`'s restatements of
-`SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`, and the
-SHA-256 dispatch on `Rind.Armv7.Sha256Entry`'s of
-`SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`.
-The public digest proofs use the same restatements, and HMAC's over SHA-1
-and SHA-256 use both hashes', its `verify` the constant-time compares' too.
+The axioms each theorem rests on, beyond Lean's own. X25519 and Ed25519
+use `Rind.Armv7.Dalek`'s axioms for Beneficial AI Foundation's proofs of
+the curve25519-dalek functions they call. X25519 agreement also uses the
+generated axiom for BoringSSL's NEON ladder, and Ed25519 uses the two for
+aws-lc's integer and NEON SHA-512 routines. SHA-1 and SHA-256 dispatch and
+the public digest proofs use the corresponding generated SHA axioms.
+HMAC uses both hashes' axioms and verification also uses the generated
+constant-time compare axioms.
 The AES and GHASH
 axioms are below.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
