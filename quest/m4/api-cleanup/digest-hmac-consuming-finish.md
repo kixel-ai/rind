@@ -23,4 +23,3 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ make `digest::Context::finis
 ## Required
 
 - [Remove the six unused niche protocols and dead group internals from rind](/quest/m0/slim-down/remove-niche-protocols.md) - avoids churning niche-protocol callers
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal
