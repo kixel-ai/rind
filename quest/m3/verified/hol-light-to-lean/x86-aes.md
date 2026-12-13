@@ -2,8 +2,18 @@
 
 ## Goal
 
-Port `aes_hw_cbc_encrypt.ml` and `aes_hw_ctr32_encrypt_blocks.ml` with their shared `aes_hw_lib.ml` and `aes_hw_spec.ml` to Lean.
+Port `aes_hw_cbc_encrypt.ml` and `aes_hw_ctr32_encrypt_blocks.ml` with their shared `aes_hw_lib.ml` and `aes_hw_spec.ml` to Lean, retiring the `hw_encrypt_generated`, `hw_decrypt_generated` and `aes_hw_ctr32_encrypt_blocks_generated` axioms' HOL Light theorems.
 
 ## Plan
 
-Use one AES round specification for both directions of CBC and CTR. Keep the key schedules, IV and counter conventions, permitted aliasing, frame and leakage contract of each route.
+- `layout` lays out only bottom-tested loops, forward `ite`s and one final `ret`, so neither aws-lc routine lays out whole without changing bytes: CBC's `enc_tail` is entered before the loop and jumps back to its head, CBC decrypt calls helpers placed after the `ret` and enters loops mid-body, and CTR's tail calls into the middle of `_aesni_encrypt8`'s round loop. Two pieces lay out byte-identically: CBC encryption's serial loop and CTR's 8-block loop.
+- Done: CBC encryption's serial loop (`.Laesni_cbc_enc_loop`, bytes `0x30`–`0x70`, HOL Light's `ENC_LOOP`) is `RindIsa/X86_64/AesHwCbc.lean`'s `encLoop`, layout-checked against those bytes and cosimulated through `provenParts`; `proofs/Rind/X86_64/AesHwCbcEnc.lean` proves `ENC_LOOP`'s contract against `AesModesSpec.aesHwEncrypt` (`encLoop_run`) and a first leakage contract (`encLoop_constant_time`: pointers, length and round count public). The model gained MOVUPS and XORPS (`ps`).
+- Next, by the decision below: retire `hw_encrypt_generated`, then CTR's `.Laesni_ctr32_loop8` (nested empty-then `ite`s for the round-count exits and `jmpAlign 16`; its precondition carries the aligned 128-byte frame the prologue builds), then CBC decrypt, reusing `AesCbcVaesRounds`' `aesdec` lemmas rather than a new round specification.
+- Add a leakage contract (the HOL Light proofs state none); keep the frame, the in-place aliasing (`in == out`), the IV and counter conventions, and the `AES_KEY` layout (round count at byte 240, `r ∈ {9, 11, 13}`, `r + 2` round keys). State results against `AesModesSpec.lean`'s existing `aesHwEncrypt`, `aesHwDecrypt` and `aesCtr32Block`, not a re-port of `aes_hw_spec.ml`.
+
+## Waiting
+
+- Maintainer: How should CBC encryption's whole wrapper be proven, now that its serial loop is? aws-lc's `aes_hw_cbc_encrypt` does not lay out whole, and a byte-range proof cannot replace the per-wrapper axiom `hw_encrypt_generated`, so nothing on the HOL Light side retires until one of these lands.
+  - Rind-owned copy (Recommended) - a rind-owned `aes_cbc_encrypt_aesni.s` holding only the whole-block in-place path rind calls (zero-length test, key and IV load, the proven loop, IV store, `ret`; no `enc` flag or `enc_tail`), registered in `Proven.lean`, as `Sqr8x` and ChaCha20-Poly1305 already do; `hw_encrypt` calls it and `hw_encrypt_generated` becomes the Lean theorem. Keeps the loop's instructions; needs a benchmark against aws-lc and an `ALGORITHMS.md` note.
+  - Keep aws-lc's bytes - prove the remaining pieces as byte-range parts too, and leave the HOL Light theorems and axioms until `layout` gains entry-mid-loop and after-`ret` helpers, which no quest yet plans.
+  - Switch to VG's routine - call VG's already-proven `vg_aes_cbc_encrypt_aesni` if it benchmarks equal, dropping aws-lc's encrypt path.
