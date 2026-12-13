@@ -279,9 +279,14 @@ proofs/Rind/Armv7/DerDecode.lean
 proofs/Rind/Armv7/Dispatch.lean
 proofs/Rind/Armv7/P256Dispatch.lean
 proofs/Rind/Armv7/P256Field.lean
+proofs/Rind/Armv7/P384.lean
 proofs/Rind/Armv7/P384Field.lean
 proofs/Rind/Armv7/P384Table.lean
+proofs/Rind/Armv7/P384Keygen.lean
 proofs/Rind/Armv7/P384Scalar.lean
+proofs/Rind/Armv7/P384Ecdsa.lean
+proofs/Rind/Armv7/P384KeyCheck.lean
+proofs/Rind/Armv7/P384Signature.lean
 proofs/Rind/Armv7/P256Mont.lean
 proofs/Rind/Armv7/P256Decompress.lean
 proofs/Rind/Armv7/P256Affine.lean

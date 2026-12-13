@@ -2,11 +2,11 @@ module
 public import Rind.Armv7.Nist.P384.OrderOps
 public import Rind.Armv7.Nist.P384.Coordinates
 public import Rind.Armv7.Nist.P384.Row
-public import Rind.Armv7.Sha512Hash
+public import Rind.Armv7.KeyLoad
 @[expose] public section
 open rind.armv7.nist.P384
 
-/-! Pin the dependencies of the ARMv7 P-384 arithmetic and SHA-384. -/
+/-! Pin the dependencies of the ARMv7 P-384 arithmetic, SHA-384 and public APIs. -/
 
 /-- info: 'rind.armv7.nist.P384.order_n384' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -179,3 +179,277 @@ open rind.armv7.nist.P384
  rind.armv7.sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms rind.armv7.sha384_hashSpec
+
+/-- info: 'rind.armv7.P384.tabulated' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.P384.tabulated
+
+/-- info: 'rind.armv7.P384.precomp_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_sub_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.P384.precomp_spec
+
+/-- info: 'rind.armv7.P384.multiply_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_sub_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.P384.multiply_spec
+
+/-- info: 'rind.armv7.P384.base_multiply_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.P384.base_multiply_spec
+
+/-- info: 'rind.armv7.P384.twin_multiply_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.P384.twin_multiply_spec
+
+/-- info: 'rind.armv7.P384.scalar_demont_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_scalar_from_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.P384.scalar_demont_spec
+
+/-- info: 'rind.armv7.p384_oid_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_oid_spec
+
+/-- info: 'rind.armv7.p384_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_agree
+
+/-- info: 'rind.armv7.p384_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_shared_secret
+
+/-- info: 'rind.armv7.p384_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_generate
+
+/-- info: 'rind.armv7.p384_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_from_scalar
+
+/-- info: 'rind.armv7.p384_from_pkcs8' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_from_pkcs8
+
+/-- info: 'rind.armv7.p384_from_sec1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_from_sec1
+
+/-- info: 'rind.armv7.p384_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_public_key
+
+/-- info: 'rind.armv7.p384_ecdsa_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_generate
+
+/-- info: 'rind.armv7.p384_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_from_scalar_and_public_key
+
+/-- info: 'rind.armv7.p384_ecdsa_from_pkcs8' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_from_pkcs8
+
+/-- info: 'rind.armv7.p384_ecdsa_from_sec1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_from_sec1
+
+/-- info: 'rind.armv7.p384_ecdsa_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec,
+ rind.armv7.sha512_block_data_order_nohw_spec,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_scalar_add_spec,
+ fiat_p384_scalar_from_montgomery_spec,
+ fiat_p384_scalar_set_one_spec,
+ fiat_p384_scalar_to_montgomery_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_sign
+
+/-- info: 'rind.armv7.p384_ecdsa_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_key_pair_public_key
+
+/-- info: 'rind.armv7.p384_ecdsa_key_pair_verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec,
+ rind.armv7.sha512_block_data_order_nohw_spec,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_scalar_from_montgomery_spec,
+ fiat_p384_scalar_set_one_spec,
+ fiat_p384_scalar_to_montgomery_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_key_pair_verify
+
+/-- info: 'rind.armv7.p384_ecdsa_from_uncompressed' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec,
+ rind.armv7.sha512_block_data_order_nohw_spec,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_scalar_from_montgomery_spec,
+ fiat_p384_scalar_set_one_spec,
+ fiat_p384_scalar_to_montgomery_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_from_uncompressed
+
+/-- info: 'rind.armv7.p384_ecdsa_from_uncompressed_asn1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec,
+ rind.armv7.sha512_block_data_order_nohw_spec,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_scalar_from_montgomery_spec,
+ fiat_p384_scalar_set_one_spec,
+ fiat_p384_scalar_to_montgomery_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_from_uncompressed_asn1

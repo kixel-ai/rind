@@ -8,18 +8,20 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
 
 /-!
-# P-384 ECDSA, proven from rind's signature API to s2n-bignum's contracts
+# P-384 ECDSA through the signature API
 
 The proof follows `Rind.X86_64.P256Ecdsa`'s, over P-384's field and point
 lemmas in `Rind.X86_64.P384` and `Rind.X86_64.P384Keygen`. The twin
 multiplication of verification looks the generator's multiples up in the
-first comb table, which `Rind.X86_64.P384Table` checks holds G to 16G; key
-generation and each signature's k·G run pyca/verified-garbage's `d·G` where
-`MulBase::check` passes, and otherwise the comb `Rind.X86_64.P384Keygen`
-proves; verification runs VG's routine where `Verify::check` passes, on
-aarch64 only until a key's multiples are ready, and otherwise rind's own.
-`Rind.X86_64.VgP384` states VG's routines' contracts. `admin/prove` writes
-the aarch64 proof from this file by renaming the target.
+first comb table, which `Rind.X86_64.P384Table` checks holds G to 16G.
+On ARMv7, `admin/prove` replays the proof over the translated 32-bit
+arithmetic and the checks for both VG routines return `None`.
+-- BEGIN vg
+On the assembly targets key generation and each signature's k·G use
+pyca/verified-garbage's `d·G` where `MulBase::check` passes. Verification
+takes VG's routine where `Verify::check` passes, on aarch64 only until
+a key's multiples are ready. `Rind.X86_64.VgP384` states their contracts.
+-- END vg
 -/
 
 set_option exponentiation.threshold 400
@@ -30,6 +32,7 @@ namespace P384
 
 /-! ## Scalars mod n, `mid::p384::Scalar` -/
 
+-- BEGIN assembly
 /-- HOL Light's `inverse_mod n_384 (2 EXP 384)`. -/
 def n384RInv : Nat :=
   8213155180316830564023772752902517460134849974600554980379995049303147060140144611822562736815346652390458105321745
@@ -132,6 +135,7 @@ theorem scalar_inv_spec (a : mid.p384.Scalar) (ha0 : 0 < scNat a) (ha : scNat a 
   exact s4_post1 ((n384_prime.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha0 ha)).symm)
     n384_odd (by unfold n384; decide)
 
+-- END assembly
 theorem n384_pos : 0 < n384 := n384_prime.pos
 
 /-- A number below n is the value of its residue. -/
@@ -197,9 +201,6 @@ theorem fe_public_eq_spec (a b : mid.p384.FieldElement) :
   rw [hr]
   exact ⟨fun h => by simp [feNat, h], fun h => wordsNat_inj _ _ (by rw [a.property, b.property]) h⟩
 
-/-- A number's value as a field element in Montgomery form: it times 2⁻³⁸⁴. -/
-abbrev dec (x : Nat) : ZMod p384 := (p384RInv : ZMod p384) * x
-
 theorem RInv_ne_zero : (p384RInv : ZMod p384) ≠ 0 := fun h => by
   have := rinv_cast; rw [h, mul_zero] at this; exact zero_ne_one this
 
@@ -219,16 +220,6 @@ theorem dec_mont_mul (a b : Nat) : dec (p384RInv * a * b % p384) = dec a * dec b
 
 theorem dec_mont_sqr (a : Nat) : dec (p384RInv * a ^ 2 % p384) = dec a ^ 2 := by
   simp only [dec, cast_mod_p, Nat.cast_mul, Nat.cast_pow]; ring
-
-theorem val_dec (x : Nat) : p384RInv * x % p384 = (dec x).val := by
-  rw [dec, ← Nat.cast_mul, ZMod.val_natCast]
-
-theorem ofJacobian_dec (x y z : Nat) :
-    nist.ofJacobian p384 (p384RInv * x % p384) (p384RInv * y % p384) (p384RInv * z % p384) =
-      if dec z = 0 then none
-      else some ((dec x * (dec z ^ 2)⁻¹).val, (dec y * (dec z ^ 3)⁻¹).val) := by
-  unfold nist.ofJacobian
-  simp only [val_dec, ZMod.natCast_val, ZMod.cast_id', id, ZMod.val_eq_zero]
 
 @[step]
 theorem is_infinity_spec (pt : mid.p384.JacobianMontPoint) (P : nist.Point) (h : jrep P pt) :
@@ -273,8 +264,13 @@ theorem from_affine_jrep_spec (p : mid.p384.AffineMontPoint) (P : nist.Point)
 theorem double_spec (_hr : Runs) (pt : mid.p384.JacobianMontPoint) (P : nist.Point) (h : jrep P pt) :
     mid.p384.JacobianMontPoint.double pt ⦃ r => jrep (p384Add P P) r ⦄ := by
   unfold mid.p384.JacobianMontPoint.double mid.p384.JacobianMontPoint.zero
+-- BEGIN assembly
   step*
   exact a_post P h
+-- END assembly
+  -- armv7: simp only [bind_ok]
+  -- armv7: step with nist.P384.p384_montjdouble_spec _ _ h as ⟨r, hr⟩
+  -- armv7: exact hr
 
 /-- `p384_montjmixadd` adds unequal points, and leaves z zero for equal or
 opposite ones. -/
@@ -285,8 +281,12 @@ theorem add_affine_full_spec (_hr : Runs) (pt : mid.p384.JacobianMontPoint) (p :
       (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.xyz.val).2.2 = 0) ⦄ := by
   unfold mid.p384.JacobianMontPoint.add_affine
   step as ⟨inf, hinf⟩
+-- BEGIN assembly
   step as ⟨a, ha⟩
   exact ha P1 P2 h1 h2
+-- END assembly
+  -- armv7: step with nist.P384.p384_montjmixadd_spec inf.xyz _ _ h1 h2 as ⟨s, hs, hz⟩
+  -- armv7: exact ⟨hs, hz⟩
 
 theorem add_affine_ne_spec (_hr : Runs) (pt : mid.p384.JacobianMontPoint) (p : mid.p384.AffineMontPoint)
     (P1 P2 : nist.Point) (h1 : jrep P1 pt) (h2 : p384Represents2 P2 (pairNat6 p.xy.val)) (hne : P1 ≠ P2) :
@@ -300,8 +300,13 @@ theorem jac_add_spec (_hr : Runs) (pt q : mid.p384.JacobianMontPoint) (P1 P2 : n
     (h2 : jrep P2 q) (hne : P1 = P2 → P2 = none) :
     mid.p384.JacobianMontPoint.add pt q ⦃ r => jrep (p384Add P1 P2) r ⦄ := by
   unfold mid.p384.JacobianMontPoint.add
+-- BEGIN assembly
   step*
   exact a_post P1 P2 h1 h2 hne
+-- END assembly
+  -- armv7: step as ⟨r, _⟩
+  -- armv7: step with nist.P384.p384_montjadd_spec r.xyz _ _ h1 h2 as ⟨s, hs⟩
+  -- armv7: exact hs hne
 
 /-- Two points of the curve that sum to infinity are opposite. -/
 theorem eq_neg_of_add_none (P Q : nist.Point) (hP : p384OnCurve P) (hQ : p384OnCurve Q)
@@ -417,16 +422,6 @@ theorem scalar_naf_spec (W : U32) (hW : W.val = 5 ∨ W.val = 6) (s : mid.p384.S
     rw [hback]; exact Array.from_slice_val _ _ (by simpa [Slice.length] using hl2)
   rw [hv, hsl] at *
   exact ⟨by simpa [Array.val_to_slice] using hv2, hd2⟩
-
-theorem neg_val (v : ZMod p384) : (p384 - v.val % p384) % p384 = (-v).val := by
-  have h := nist.natCast_neg_mod (p := p384) v.val
-  rw [ZMod.natCast_val, ZMod.cast_id', id] at h
-  rw [← h, ZMod.val_natCast, Nat.mod_eq_of_lt (Nat.mod_lt _ p384_pos)]
-
-theorem dec_neg (y : Nat) (hy : y < p384) : dec ((p384 - y) % p384) = -(dec y) := by
-  have := nist.natCast_neg_mod (p := p384) y
-  rw [Nat.mod_eq_of_lt hy] at this
-  simp only [dec]; rw [this]; ring
 
 /-- `negate_y`: the point's opposite, `p384Neg`. -/
 @[step]
@@ -864,7 +859,6 @@ theorem x_is_spec (_hr : Runs) (pt : mid.p384.JacobianMontPoint) (x y : Nat) (h 
         · simp only [scNat] at h hrpn ⊢
           exact absurd (hb1.mpr (by omega)) hb1f
 
-
 /-! ## Affine conversion, `JacobianMontPoint::public_batch_as_affine` -/
 
 /-- A finite point's Jacobian coordinates, as their values: z is nonzero and
@@ -1018,7 +1012,7 @@ theorem batch_loop1_spec (_hr : Runs) (pts : Std.Array mid.p384.JacobianMontPoin
         have hp : ∏ t ∈ Finset.range i, zv pts t ≠ 0 :=
           Finset.prod_ne_zero_iff.mpr fun t ht => zv_ne_zero pts Ps h t (by simp at ht; omega)
         field_simp
-        try exact div_self this
+        exact div_self this
       have hfin : ∀ j, i ≤ j → j < 8 → p384Represents2 (Ps j) (pairNat6 (a.val[j]!).xy.val) := by
         have hav : a.val = rr.val.set i amp := by rw [ha, Std.Array.set_val_eq]
         intro j hj1' hj8
@@ -1182,30 +1176,28 @@ theorem more_odd_spec (_hr : Runs) (Q : nist.Point) (hQ : p384OnCurve Q) (hQo : 
   step with add_affine_ne_spec _hr p16 a0 _ _ hp16 h0
     (p384Laws.zpow_ne Q hQ hQo _ _ (by norm_num) (by norm_num; omega)) as ⟨p161, hp161⟩
   rw [p384Laws.mul_zpow Q hQ] at hp161
-  have hadd : ∀ x, mid.p384.JacobianMontPoint.add_affine p161 x ⦃ r =>
-      ∀ k : Nat, 1 ≤ k → k ≤ 15 → p384Represents2 (p384ZPow Q k) (pairNat6 x.xy.val) →
-        jrep (p384ZPow Q (16 + k)) r ⦄ := by
-    intro x
-    unfold mid.p384.JacobianMontPoint.add_affine
-    step as ⟨inf, hinf⟩
-    step as ⟨a, ha⟩
-    intro k hk1 hk15 hrep
-    have := (ha _ _ hp161 hrep).1 (p384Laws.zpow_ne Q hQ hQo _ _ (by omega) (by omega))
-    rw [p384Laws.mul_zpow Q hQ] at this
-    exact this
+  -- The 32-bit addition requires reduced inputs even before the
+  -- result is inspected. Read that invariant from the source row.
   step with P256.map_spec
     mid.p384.AffineMontPoint.public_more_odd_multiples.closure.Insts.CoreOpsFunctionFnMutTupleAffineMontPointJacobianMontPoint
-    odd p161 (fun x r => ∀ k : Nat, 1 ≤ k → k ≤ 15 → p384Represents2 (p384ZPow Q k) (pairNat6 x.xy.val) →
-      jrep (p384ZPow Q (16 + k)) r) (fun x _ => by
-    simp only [mid.p384.AffineMontPoint.public_more_odd_multiples.closure.Insts.CoreOpsFunctionFnMutTupleAffineMontPointJacobianMontPoint.call_mut]
-    step with hadd x as ⟨r, hr⟩
-    exact hr) as ⟨l, hl⟩
+    odd p161 (fun x r => ∀ j : Nat, j < 8 → odd.val[j]! = x → jrep (p384ZPow Q (16 + (2 * j + 1))) r)
+    (fun x hx => by
+      simp only [mid.p384.AffineMontPoint.public_more_odd_multiples.closure.Insts.CoreOpsFunctionFnMutTupleAffineMontPointJacobianMontPoint.call_mut]
+      obtain ⟨i, hi, hix⟩ := List.getElem_of_mem hx
+      rw [← getElem!_pos] at hix
+      have hrow := hodd i (by omega)
+      rw [hix, hz] at hrow
+      step with add_affine_ne_spec _hr p161 x _ _ hp161 hrow
+        (p384Laws.zpow_ne Q hQ hQo _ _ (by omega) (by omega)) as ⟨r, hr⟩
+      intro j hj hjx
+      have hj' := hodd j hj
+      rw [hjx, hz] at hj'
+      rw [← hrow.2.2, hj'.2.2, p384Laws.mul_zpow Q hQ] at hr
+      push_cast at hr
+      exact hr) as ⟨l, hl⟩
   apply WP.spec_mono (batch_spec _hr l (fun j => p384ZPow Q (16 + (2 * j + 1))) (by
     intro j hj
-    refine ⟨?_, p384Laws.zpow_ne_none Q hQ hQo _ (by omega) (by omega)⟩
-    have hj' := hodd j hj
-    rw [hz] at hj'
-    exact hl j (by simpa using hj) (2 * j + 1) (by omega) (by omega) (by push_cast at hj' ⊢; exact hj')))
+    exact ⟨hl j (by simpa using hj) j hj rfl, p384Laws.zpow_ne_none Q hQ hQo _ (by omega) (by omega)⟩))
   intro r hr j hj
   have := hr j hj
   rwa [show (16 + (2 * (j : Int) + 1)) = ((2 * j + 17 : Nat) : Int) by push_cast; ring, ← hz] at this
@@ -1329,6 +1321,7 @@ theorem rind_verify_spec (_hr : Runs) (key : mid.p384.VerifyingKey) (Q : nist.Po
       right
       exact ⟨fun h => h1 (hb1.mpr h.2.2.2.2), rfl⟩
 
+-- BEGIN vg
 /-- `VerifyingKey::vg_ecdsa_verify`: pyca/verified-garbage's ECDSA
 verification of `r`, `s`, and `e` under the key's point `Q`. -/
 theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p384.VerifyingKey)
@@ -1376,6 +1369,7 @@ theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p3
       simpa using mt hiff.mp hv
     simp [this, hv]
 
+-- END vg
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's: VG's or rind's, which agree. -/
 theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingKey) (Q : nist.Point)
@@ -1387,6 +1381,7 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingK
         (¬ ecdsaP384Verifies Q (scNat e) (scNat r) (scNat s) ∧
           res = core.result.Result.Err error.Error.BadSignature) ⦄ := by
   unfold mid.p384.VerifyingKey.raw_ecdsa_verify
+-- BEGIN vg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   have hrind := rind_verify_spec _hr key Q hc hQ hQo hpt r s e hr0 hr hs0 hs he
@@ -1403,6 +1398,10 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingK
        rcases res with _ | _
        · exact hvgv
        · exact hrind)
+
+-- END vg
+  -- armv7: simp only [low.generic.p384_vg.Verify.check, bind_ok]
+  -- armv7: exact rind_verify_spec _hr key Q hc hQ hQo hpt r s e hr0 hr hs0 hs he
 
 /-! ## Verifying keys, `mid::p384::VerifyingKey` -/
 
@@ -1598,6 +1597,7 @@ theorem x_scalar_spec (k : mid.p384.StaticPrivateKey) (h : Runs) (hvg : RunsP384
     mid.p384.StaticPrivateKey.public_key_x_scalar k ⦃ r => scNat r = x % n384 ⦄ := by
   unfold mid.p384.StaticPrivateKey.public_key_x_scalar mid.p384.AffineMontPoint.x_scalar
   step
+-- BEGIN vg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
@@ -1617,6 +1617,8 @@ theorem x_scalar_spec (k : mid.p384.StaticPrivateKey) (h : Runs) (hvg : RunsP384
     intro r hr
     rw [hr, hslv]
   simp only
+-- END vg
+  -- armv7: simp only [low.generic.p384_vg.MulBase.check, bind_ok]
   step with public_point_spec h k x y hk hq hc as ⟨pt, hpx, hpy, hpx', hpy'⟩
   step with as_bytes_uncompressed_spec h pt hpx hpy as ⟨b, hb4, hbc0⟩
   have hbc : p384Coords b.val = (x, y) := by rw [hbc0, hpx', hpy']
@@ -1644,7 +1646,6 @@ theorem is_zero_spec (a : mid.p384.Scalar) :
     simp [wordsNat, Array.repeat, Nat.ofDigits, core.default.DefaultU64.default]
   rw [hb, this]
   simp [scNat]
-
 
 /-- A generated key is in [1, n), and generation refuses only with `RngFailed`. -/
 def Keygen (res : core.result.Result mid.p384.PrivateKey error.Error) : Prop :=
@@ -1760,7 +1761,6 @@ theorem encode_spec (k : mid.p384.StaticPrivateKey) (out : Slice U8) (hl : 48 �
     mid.p384.Scalar.as_bytes]
   step*
 
-
 /-- An ECDSA signature's outcome, for private key `d` and the hash's integer
 `e`: 96 bytes at the start of the output, the big-endian r and s of some
 nonce in [1, n), neither zero; refused if the output is short, a nonce draw
@@ -1871,7 +1871,6 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP384) (hdrbg : Drbg) {H Ctx St : Type
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, WP.dspec_ok, ecdsaSignOutcome]
     refine ⟨(fun out h => nomatch h), fun e2 h => ?_⟩
     cases h; right; exact hr2err _ rfl
-
 
 /-- `ecdsa::SigningKey::sign` at P-384. -/
 theorem ecdsa_sign_spec (h : Runs) (hvg : RunsP384) (hdrbg : Drbg) (hfill : Fills)

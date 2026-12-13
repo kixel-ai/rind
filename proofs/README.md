@@ -2044,7 +2044,15 @@ field addition chain. `ScalarInvert` checks all 96 digits of n − 2 against
 the Rust exponent, including the use of the Montgomery encoding of one for
 zero digits. The order dispatch proves its inputs reduced before calling
 fiat-crypto. `Row` proves the scan of both 16-entry tables, with 12 words
-per affine point and 18 per Jacobian point.
+per affine point and 18 per Jacobian point. `Precomp` verifies the chain
+that builds P through 16P and its packing into the scan table. `Multiply`
+proves all 77 Booth windows of variable-base multiplication for a scalar
+below n. At a nonzero digit the shifted prefix cannot equal that digit
+modulo n, so the incomplete addition formula never has to double.
+`P384Keygen` checks the 3,840-word generator table and the comb. The
+agreement and signature proofs include PKCS#8 and SEC 1 key loading,
+uncompressed verification keys, and fixed-length and DER signatures.
+`Nist/P384/Axioms` pins these dependencies.
 `Rind/Armv7/Sha512Hash.lean` proves SHA-384 through the `Hash` trait under
 `RunsSha512`, over the same block and context proofs as Ed25519.
 

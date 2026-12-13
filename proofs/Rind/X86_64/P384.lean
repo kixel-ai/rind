@@ -8,15 +8,16 @@ public import Mathlib.Tactic.LinearCombination
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
 /-!
-# P-384 ECDH, proven from rind's agreement to s2n-bignum's contracts
+# P-384 ECDH through the agreement API
 
 `p384_agree` states what the agreement API returns for `ECDH_P384`, in terms
 of `p384Pow`, HOL Light's `group_pow p384_group`, through the dispatch
 `Rind.X86_64.Dispatch` models. rind keeps points in Montgomery form,
-which `mont_on_curve` relates to the curve equation, and runs s2n-bignum's
-`p384_montjscalarmul` on Jacobian coordinates, which `as_affine_spec`
-converts back. `admin/prove` writes the aarch64 proof from this file by
-renaming the target.
+which `mont_on_curve` relates to the curve equation. `as_affine_spec`
+converts the result of Jacobian multiplication back to affine coordinates.
+The assembly targets use s2n-bignum's `p384_montjscalarmul`. On ARMv7,
+`admin/prove` splits this file around the Rust Booth multiplier and
+threads the scalar bound through agreement.
 -/
 
 set_option exponentiation.threshold 400

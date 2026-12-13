@@ -338,7 +338,6 @@ theorem from_sec1_der_spec (h : Runs) (hvg : RunsP256) (der : Slice U8) :
 
 end P256
 
--- BEGIN other curves
 namespace P384
 
 /-- `sec1::is_public_key` of a key's own uncompressed public key. -/
@@ -547,7 +546,6 @@ theorem from_sec1_der_spec (h : Runs) (hvg : RunsP384) (der : Slice U8) :
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end P384
--- END other curves
 
 /-! ## P-256 -/
 
@@ -645,7 +643,6 @@ theorem p256_ecdsa_from_sec1 (h : Runs) (hvg : RunsP256) (hheld : Held) (der : S
 
 /-! ## P-384 -/
 
--- BEGIN other curves
 /-- A P-384 agreement key loaded from PKCS#8: refused unless its DER decodes,
 as `decodeSec1Pkcs8` states, to a key on P-384 whose private key, read
 big-endian, is in [1, n), with no public key or its own, and otherwise that
@@ -738,5 +735,4 @@ theorem p384_ecdsa_from_sec1 (h : Runs) (hvg : RunsP384) (hheld : Held) (der : S
   · simp only [WP.spec_ok]
     exact ecLoadDer_err_map hr
 
--- END other curves
 end rind.x86_64
