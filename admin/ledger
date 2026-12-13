@@ -43,7 +43,7 @@ GROUPS = [
     (
         r"Aarch64/Generated/(S2n[A-Za-z0-9]*|MlKemRoutines|MlDsaRoutines|RsaMont)\.lean",
         "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements",
-        "published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks and the GCM and sampler translations. `admin/prove lean` checks the lattice tables",
+        "published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables",
     ),
     (
         r"X86_64/Generated/S2n[A-Za-z0-9]*\.lean",
