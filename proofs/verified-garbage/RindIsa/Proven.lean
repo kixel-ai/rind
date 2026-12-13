@@ -1,6 +1,7 @@
 module
 public import RindIsa.AArch64.AesGcm8x192
 public import RindIsa.AArch64.ChaCha20Poly1305
+public import RindIsa.AArch64.Compare
 public import RindIsa.AArch64.GhashNeon
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
@@ -58,19 +59,15 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_open",
      prog := ChaCha20Poly1305.openProg,
      statics := [(ChaCha20Poly1305.constsName, "rind::low::aarch64::chacha20poly1305::CHACHA20_CONSTS",
-       ChaCha20Poly1305.consts)] }]
-
-/-- Loops rind proves ahead of their functions, paired with the function's
-Rust path. `rind-asm` prints each body and back branch for `admin/prove lean`
-to match in the build. `vg-cosim --rind` checks their instructions and
-branch conditions. -/
-def provenLoops : List (String × VG.Prog isa) :=
-  [("rind::low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192", AesGcm8x192.encMainLoop),
-   ("rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", AesGcm8x192.decMainLoop)]
+       ChaCha20Poly1305.consts)] },
+   { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192", prog := AesGcm8x192.encProg, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", prog := AesGcm8x192.decProg, statics := [] }]
 
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
-  [("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
+  [("rind::low::aarch64::cpu::ct_compare_16", Compare.fixed),
+   ("rind::low::aarch64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
    ("rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5", MlDsa.pointwiseAcc 5),
    ("rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7)]
 

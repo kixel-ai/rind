@@ -15,10 +15,6 @@ The x86_64 native coverage job finishes well within its GitHub Actions timeout w
 
 - linux - x86_64 coverage and Intel SDE runs require x86_64 Linux
 
-## Related
-
-- [The nightly coverage gate passes, and stops failing on drift alone](/quest/m0/coverage-gate-baseline.md) - separate baseline-drift issue in the `gate` job
-
 ## Closes
 
 - [#1335](https://github.com/kixel-ai/rind/issues/1335)

@@ -53,6 +53,7 @@ on:
       - admin/translation-cache.sh
       - admin/proof-quotes
       - admin/import-proof-quotes
+      - admin/import-fiat
       - admin/import-hacl
       - 'admin/*-axioms.lean'
       - admin/assembly-wrapper-bindings

@@ -2,7 +2,7 @@ module
 public import Rind.Aarch64.S2nBignum
 import Rind.Aarch64.Generated.S2nNist
 public import Rind.Nist
-import Rind.P256Group
+public import Rind.P256Table
 import Rind.P384Group
 import Rind.P521Group
 @[expose] public section
@@ -86,25 +86,18 @@ theorem p521_jdouble_spec (z x : Std.Array U64 27#usize) :
 /-- `P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jscalarmul_alt.ml#L5704 -/
 @[step]
-axiom p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
+theorem p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
     (point : Std.Array U64 27#usize) :
     low.aarch64.p521_jscalarmul.p521_jscalarmul res scalar point ⦃ r =>
       ∀ P, p521OnCurve P → p521Represents P point.val →
-        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄
+        p521Represents (p521Pow P (wordsNat scalar.val)) r.val ⦄ :=
+  WP.spec_mono (p521_jscalarmul_spec_generated res scalar point) fun _ h P hp hx => h P ⟨hp, hx⟩
 
 /-! ### P-256
 
 rind's aarch64 P-256 runs the `_alt` scalar multiplications and Montgomery
 multiplication and squaring under the plain names, and the plain sources of
 the other routines, which have no `_alt`. -/
-
-/-- `p256_tabulates P 6 tab len tabulation`, for the table rind passes: entry
-`j` of row `i`, counting entries from 1, represents `P` times 2⁶ⁱ·j. Its length
-condition, (256 / 6 + 1) · 2⁵ · 64 ≤ len, is the type's 43 rows of 256 words,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmulbase_alt.ml#L3063 -/
-def p256Tabulates (P : P256Point) (table : Std.Array (Std.Array U64 256#usize) 43#usize) : Prop :=
-  ∀ i < 43, ∀ j, 1 ≤ j → j ≤ 32 →
-    p256Represents2 (p256Pow P (2 ^ (6 * i) * j)) (pairNat ((table.val[i]!).val.drop (8 * (j - 1))))
 
 /-- `BIGNUM_TOMONT_P256_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_tomont_p256.ml#L415 -/
@@ -343,11 +336,12 @@ theorem p256_scalarmul_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U6
 wrapper passes and a table it reads but cannot overlap,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmulbase_alt.ml#L4059 -/
 @[step]
-axiom p256_scalarmulbase_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize)
+theorem p256_scalarmulbase_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize)
     (table : Std.Array (Std.Array U64 256#usize) 43#usize) :
     low.aarch64.p256_scalarmulbase.p256_scalarmulbase res scalar table ⦃ r =>
       ∀ P, p256OnCurve P → p256Tabulates P table →
-        p256AffineZ (pairNat r.val) (p256Pow P (wordsNat scalar.val)) ⦄
+        p256AffineZ (pairNat r.val) (p256Pow P (wordsNat scalar.val)) ⦄ :=
+  WP.spec_mono (p256_scalarmulbase_spec_generated res scalar table) fun _ h P hp hx => h P ⟨hp, hx⟩
 
 /-- `P521_JMIXADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jmixadd_alt.ml#L4838 -/

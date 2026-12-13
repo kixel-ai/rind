@@ -1,3 +1,4 @@
+import Rind.Aarch64.CompareBinding
 import Rind.Aarch64.Sha256HwBinding
 
 open VG VG.AArch64 Rind.AArch64.Sha256Hw rind.spec
@@ -94,3 +95,15 @@ theorem vacuousPublic :
   "rind::low::aarch64::sha256::sha256_block_data_order_hw"
   vacuousPublic rind.aarch64.sha256hw.wrapperCall state
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
+
+#assembly_axiom "../.tmp/prove/assembly-axioms/nonscalar.lean"
+  "Rind.Aarch64.Sha256HwBinding" "rejected"
+  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  rind.aarch64.sha256hw.sha256_block_data_order_hw_correct rind.aarch64.sha256hw.wrapperCall _
+  (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
+
+#assembly_axiom "../.tmp/prove/assembly-axioms/wrong-register.lean"
+  "Rind.Aarch64.CompareBinding" "rejected"
+  "rind::low::aarch64::cpu::ct_compare_16"
+  rind.aarch64.compare.ct_compare_16_correct rind.aarch64.low.aarch64.cpu.ct_compare_16 _
+  (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x1)

@@ -13,7 +13,7 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ raise `argon2::Secret::verif
 - In `rind/src/high/argon2.rs`:
   - Replace `Params::new(memory_kib, passes, lanes)` with a named-field `Config` (or `Params::builder().memory_kib(...).passes(...).lanes(...).build()` / `Params::new(Config { memory_kib, passes, lanes })` with `const fn` support so `const SMALL: Params = ...` stays ergonomic and validated at construction). Prefer `Params::new(Config { memory_kib, passes, lanes })` (or `ParamsConfig`) as a `const fn` taking one named-field struct, keeping `Params` itself validated-on-construction with private fields.
   - In `Secret::verify`, enforce `previously_derived.len() >= 16` before running Argon2id (returning `Error::WrongLength`), matching `pbkdf2::Secret::verify`'s refusal of truncated password hashes. Update rustdoc on `Secret::verify` and `Secret::derive`.
-- Update callers and tests (`rind/src/high/argon2.rs`, `rind/tests/`, `rind-bench`, `fuzz`, `MIGRATING.md`).
+- Update callers and tests (`rind/src/high/argon2.rs`, `rind/tests/`, `rind-bench`, `fuzz`, `docs/migrating/guide.md`).
 - Add unit tests confirming `Secret::verify` rejects 4..=15-byte hashes with `Error::WrongLength` and accepts 16-byte hashes, while `Secret::derive` still accepts 4-byte outputs.
 - Verify with `just ci` and `admin/ctgrind`.
-- Mark the PR as breaking (`feat!:`) per `STABILITY.md`.
+- Mark the PR as breaking (`feat!:`) per `docs/stability.md`.

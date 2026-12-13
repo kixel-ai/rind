@@ -786,8 +786,8 @@ impl Explicit {
         }
     }
 
-    /// A `SubjectPublicKeyInfo` for `point` with these parameters.
-    fn spki(&self, point: &[u8]) -> Vec<u8> {
+    /// The parameters' DER.
+    fn der(&self) -> Vec<u8> {
         let mut curve = [tlv(0x04, &self.a), tlv(0x04, &self.b)].concat();
         curve.extend(self.seed.iter().flat_map(|seed| tlv(0x03, seed)));
         let mut domain = [
@@ -807,10 +807,21 @@ impl Explicit {
                 .flat_map(|cofactor| tlv(0x02, cofactor)),
         );
         domain.extend_from_slice(&self.after);
-        let algorithm = [tlv(0x06, &unhex("2a8648ce3d0201")), tlv(0x30, &domain)].concat();
-        let key = tlv(0x03, &[&[0][..], point].concat());
-        tlv(0x30, &[tlv(0x30, &algorithm), key].concat())
+        tlv(0x30, &domain)
     }
+
+    /// A `SubjectPublicKeyInfo` for `point` with these parameters.
+    fn spki(&self, point: &[u8]) -> Vec<u8> {
+        ec_spki(&self.der(), point)
+    }
+}
+
+/// A `SubjectPublicKeyInfo` for `point`, an `id-ecPublicKey` with
+/// `parameters`.
+fn ec_spki(parameters: &[u8], point: &[u8]) -> Vec<u8> {
+    let algorithm = [&tlv(0x06, &unhex("2a8648ce3d0201"))[..], parameters].concat();
+    let key = tlv(0x03, &[&[0][..], point].concat());
+    tlv(0x30, &[tlv(0x30, &algorithm), key].concat())
 }
 
 /// A NIST share in a `SubjectPublicKeyInfo` whose curve is written out as
@@ -921,7 +932,69 @@ fn explicit_parameters_match_aws_lc() {
                 "{group:?} {spki:02x?}"
             );
         }
+
+        // Every flip of a low bit, which turns each tag into another, and
+        // every truncation, of parameters with each optional field.
+        let parameters = edit(&|e| {
+            e.seed = Some(vec![0, 0xc4, 0x9d]);
+            e.cofactor = Some(vec![1]);
+        })
+        .der();
+        for i in 0..parameters.len() {
+            let mut flipped = parameters.clone();
+            flipped[i] ^= 1;
+            for altered in [&flipped[..], &parameters[..i]] {
+                let spki = ec_spki(altered, &point);
+                assert_eq!(
+                    accepts(&rind, group, &spki),
+                    accepts(&aws, group, &spki),
+                    "{group:?} byte {i} {spki:02x?}"
+                );
+            }
+        }
+        // Bytes after the last element each `SEQUENCE` holds, and after the
+        // parameters themselves.
+        let null = tlv(0x05, &[]);
+        let e = ours;
+        let field = [tlv(0x06, &e.field_type), tlv(0x02, &e.prime)].concat();
+        let coefficients = [tlv(0x04, &e.a), tlv(0x04, &e.b), tlv(0x03, &[0])].concat();
+        let domain = |field: &[u8], coefficients: &[u8]| {
+            let rest = [tlv(0x04, &e.base), tlv(0x02, &e.order)].concat();
+            let before = [tlv(0x02, &[1]), tlv(0x30, field), tlv(0x30, coefficients)].concat();
+            tlv(0x30, &[before, rest].concat())
+        };
+        for (parameters, accepted) in [
+            (domain(&field, &coefficients), true),
+            (domain(&[&field[..], &null].concat(), &coefficients), false),
+            (domain(&field, &[&coefficients[..], &null].concat()), false),
+            (
+                [domain(&field, &coefficients), null.clone()].concat(),
+                false,
+            ),
+        ] {
+            let spki = ec_spki(&parameters, &point);
+            for provider in [&aws, &rind] {
+                let verdict = accepts(provider, group, &spki);
+                assert_eq!(verdict, accepted, "{group:?} {spki:02x?}");
+            }
+        }
     }
+}
+
+#[test]
+fn random_source_fills_the_whole_buffer() {
+    let provider = rind();
+    // Each byte takes a nonzero value in one of 32 draws, but for a chance
+    // under 2^-250 a byte.
+    let mut seen = [0u8; 33];
+    for _ in 0..32 {
+        let mut drawn = [0u8; 33];
+        provider.secure_random.fill(&mut drawn).unwrap();
+        for (seen, drawn) in seen.iter_mut().zip(drawn) {
+            *seen |= drawn;
+        }
+    }
+    assert!(seen.iter().all(|&byte| byte != 0), "{seen:02x?}");
 }
 
 #[test]

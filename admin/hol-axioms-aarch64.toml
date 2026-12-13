@@ -218,6 +218,382 @@ file = "arm/proofs/p384_montjscalarmul_alt.ml"
 theorem = "P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT"
 core = "P384_MONTJSCALARMUL_ALT_CORRECT"
 
+[[axiom]]
+name = "mul_mont_spec_generated"
+module = "RsaMont"
+wrapper = "rind::low::aarch64::mont::mul_mont"
+file = "aarch64/bn_mul_mont.ml"
+theorem = "BN_MUL_MONT_SUBROUTINE_CORRECT"
+rind = true
+
+[[axiom]]
+name = "mldsa_pointwise_acc_l4_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
+file = "aarch64/mldsa_pointwise_acc_l4.ml"
+theorem = "MLDSA_POINTWISE_ACC_L4_CORRECT"
+rind = true
+
+[[axiom]]
+name = "mldsa_pointwise_acc_l5_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5"
+file = "aarch64/mldsa_pointwise_acc_l5.ml"
+theorem = "MLDSA_POINTWISE_ACC_L5_CORRECT"
+rind = true
+
+[[axiom]]
+name = "mldsa_pointwise_acc_l7_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
+file = "aarch64/mldsa_pointwise_acc_l7.ml"
+theorem = "MLDSA_POINTWISE_ACC_L7_CORRECT"
+rind = true
+
+[[axiom]]
+name = "p521_jscalarmul_spec_generated"
+module = "S2nNist"
+wrapper = "rind::low::aarch64::p521_jscalarmul::p521_jscalarmul"
+file = "arm/proofs/p521_jscalarmul_alt.ml"
+theorem = "P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT"
+core = "P521_JSCALARMUL_ALT_CORRECT"
+
+[[axiom]]
+name = "p256_scalarmulbase_spec_generated"
+module = "S2nNist"
+wrapper = "rind::low::aarch64::p256_scalarmulbase::p256_scalarmulbase"
+file = "arm/proofs/p256_scalarmulbase_alt.ml"
+theorem = "P256_SCALARMULBASE_ALT_SUBROUTINE_CORRECT"
+core = "P256_SCALARMULBASE_ALT_CORRECT"
+
+[[axiom]]
+name = "sha3_keccak_f1600_spec_generated"
+module = "S2nSha3"
+wrapper = "rind::low::aarch64::sha3_keccak_f1600::sha3_keccak_f1600"
+file = "arm/proofs/sha3_keccak_f1600.ml"
+theorem = "SHA3_KECCAK_F1600_SUBROUTINE_CORRECT"
+session = "keccak"
+
+[[axiom]]
+name = "sha3_keccak_f1600_alt_spec_generated"
+module = "S2nSha3"
+wrapper = "rind::low::aarch64::sha3_keccak_f1600_alt::sha3_keccak_f1600"
+file = "arm/proofs/sha3_keccak_f1600_alt.ml"
+theorem = "SHA3_KECCAK_F1600_ALT_SUBROUTINE_CORRECT"
+session = "keccak"
+
+[[axiom]]
+name = "sha3_keccak2_f1600_spec_generated"
+module = "S2nSha3"
+wrapper = "rind::low::aarch64::sha3_keccak2_f1600::sha3_keccak2_f1600"
+file = "arm/proofs/sha3_keccak2_f1600.ml"
+theorem = "SHA3_KECCAK2_F1600_SUBROUTINE_CORRECT"
+session = "keccak"
+
+[[axiom]]
+name = "sha3_keccak4_f1600_spec_generated"
+module = "S2nSha3"
+wrapper = "rind::low::aarch64::sha3_keccak4_f1600::sha3_keccak4_f1600"
+file = "arm/proofs/sha3_keccak4_f1600.ml"
+theorem = "SHA3_KECCAK4_F1600_SUBROUTINE_CORRECT"
+session = "keccak"
+
+[[axiom]]
+name = "sha3_keccak4_f1600_alt_spec_generated"
+module = "S2nSha3"
+wrapper = "rind::low::aarch64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600"
+file = "arm/proofs/sha3_keccak4_f1600_alt.ml"
+theorem = "SHA3_KECCAK4_F1600_ALT_SUBROUTINE_CORRECT"
+session = "keccak"
+
+[[axiom]]
+name = "mlkem_ntt_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem_ntt::mlkem_ntt"
+file = "arm/proofs/mlkem_ntt.ml"
+theorem = "MLKEM_NTT_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mlkem_intt_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem_intt::mlkem_intt"
+file = "arm/proofs/mlkem_intt.ml"
+theorem = "MLKEM_INTT_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mlkem_mulcache_compute_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem_mulcache_compute::mlkem_mulcache_compute"
+file = "arm/proofs/mlkem_mulcache_compute.ml"
+theorem = "MLKEM_MULCACHE_COMPUTE_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mlkem_basemul_k3_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem_basemul_k3::mlkem_basemul_k3"
+file = "arm/proofs/mlkem_basemul_k3.ml"
+theorem = "MLKEM_BASEMUL_K3_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mlkem_basemul_k2_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem_basemul_k2::mlkem_basemul_k2"
+file = "arm/proofs/mlkem_basemul_k2.ml"
+theorem = "MLKEM_BASEMUL_K2_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mlkem_basemul_k4_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem_basemul_k4::mlkem_basemul_k4"
+file = "arm/proofs/mlkem_basemul_k4.ml"
+theorem = "MLKEM_BASEMUL_K4_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mlkem_reduce_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem_reduce::mlkem_reduce"
+file = "arm/proofs/mlkem_reduce.ml"
+theorem = "MLKEM_REDUCE_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mlkem_tomont_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem_tomont::mlkem_tomont"
+file = "arm/proofs/mlkem_tomont.ml"
+theorem = "MLKEM_TOMONT_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mlkem_tobytes_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem_tobytes::mlkem_tobytes"
+file = "arm/proofs/mlkem_tobytes.ml"
+theorem = "MLKEM_TOBYTES_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mlkem_rej_uniform_vartime_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime"
+file = "arm/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml"
+theorem = "MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mlkem_compress_d4_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem::mlkem_compress_d4"
+file = "mlkem_native/aarch64/proofs/mlkem_poly_compress_d4_aarch64_asm.ml"
+theorem = "MLKEM_POLY_COMPRESS_D4_SUBROUTINE_CORRECT"
+session = "mlkem_native"
+
+[[axiom]]
+name = "mlkem_compress_d5_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem::mlkem_compress_d5"
+file = "mlkem_native/aarch64/proofs/mlkem_poly_compress_d5_aarch64_asm.ml"
+theorem = "MLKEM_POLY_COMPRESS_D5_SUBROUTINE_CORRECT"
+session = "mlkem_native"
+
+[[axiom]]
+name = "mlkem_compress_d10_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem::mlkem_compress_d10"
+file = "mlkem_native/aarch64/proofs/mlkem_poly_compress_d10_aarch64_asm.ml"
+theorem = "MLKEM_POLY_COMPRESS_D10_SUBROUTINE_CORRECT"
+session = "mlkem_native"
+
+[[axiom]]
+name = "mlkem_compress_d11_generated"
+module = "MlKemRoutines"
+wrapper = "rind::low::aarch64::mlkem::mlkem_compress_d11"
+file = "mlkem_native/aarch64/proofs/mlkem_poly_compress_d11_aarch64_asm.ml"
+theorem = "MLKEM_POLY_COMPRESS_D11_SUBROUTINE_CORRECT"
+session = "mlkem_native"
+
+[[axiom]]
+name = "mldsa_decompose_32_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_decompose_32::mldsa_decompose_32"
+file = "arm/proofs/mldsa_decompose_32.ml"
+theorem = "MLDSA_DECOMPOSE_32_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_decompose_88_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_decompose_88::mldsa_decompose_88"
+file = "arm/proofs/mldsa_decompose_88.ml"
+theorem = "MLDSA_DECOMPOSE_88_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_poly_use_hint_32_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_poly_use_hint_32::mldsa_poly_use_hint_32"
+file = "arm/proofs/mldsa_poly_use_hint_32.ml"
+theorem = "MLDSA_USE_HINT_32_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_poly_use_hint_88_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_poly_use_hint_88::mldsa_poly_use_hint_88"
+file = "arm/proofs/mldsa_poly_use_hint_88.ml"
+theorem = "MLDSA_USE_HINT_88_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_ntt_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_ntt::mldsa_ntt"
+file = "arm/proofs/mldsa_ntt.ml"
+theorem = "MLDSA_NTT_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_intt_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_intt::mldsa_intt"
+file = "arm/proofs/mldsa_intt.ml"
+theorem = "MLDSA_INTT_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_pointwise_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_pointwise::mldsa_pointwise"
+file = "arm/proofs/mldsa_pointwise.ml"
+theorem = "MLDSA_POINTWISE_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_caddq_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_caddq::mldsa_caddq"
+file = "arm/proofs/mldsa_caddq.ml"
+theorem = "MLDSA_CADDQ_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_chknorm_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_chknorm::mldsa_chknorm"
+file = "arm/proofs/mldsa_chknorm.ml"
+theorem = "MLDSA_CHKNORM_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_polyz_unpack_17_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_polyz_unpack_17::mldsa_polyz_unpack_17"
+file = "arm/proofs/mldsa_polyz_unpack_17.ml"
+theorem = "MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_polyz_unpack_19_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_polyz_unpack_19::mldsa_polyz_unpack_19"
+file = "arm/proofs/mldsa_polyz_unpack_19.ml"
+theorem = "MLDSA_POLYZ_UNPACK_19_SUBROUTINE_CORRECT"
+session = "lattice"
+
+[[axiom]]
+name = "mldsa_rej_uniform_vartime_unchecked_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_rej_uniform_vartime::mldsa_rej_uniform_vartime_unchecked"
+file = "arm/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml"
+theorem = "MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT"
+session = "mldsa_rej"
+
+[[axiom]]
+name = "mldsa_rej_uniform_eta2_vartime_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_rej_uniform_eta2_vartime::mldsa_rej_uniform_eta2_vartime"
+file = "arm/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml"
+theorem = "MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT"
+session = "mldsa_rej"
+
+[[axiom]]
+name = "mldsa_rej_uniform_eta4_vartime_generated"
+module = "MlDsaRoutines"
+wrapper = "rind::low::aarch64::mldsa_rej_uniform_eta4_vartime::mldsa_rej_uniform_eta4_vartime"
+file = "arm/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml"
+theorem = "MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT"
+session = "mldsa_rej"
+
+[[axiom]]
+name = "aes128_gcm_enc_spec_generated"
+module = "S2nAesGcm"
+wrapper = "rind::low::aarch64::aes128_gcm_enc::aes128_gcm_enc"
+file = "arm/proofs/aes128_gcm_enc.ml"
+theorem = "AES128_GCM_ENC_NOIBT_SUBROUTINE_CORRECT"
+session = "aes_gcm"
+
+[[axiom]]
+name = "aes128_gcm_dec_spec_generated"
+module = "S2nAesGcm"
+wrapper = "rind::low::aarch64::aes128_gcm_dec::aes128_gcm_dec"
+file = "arm/proofs/aes128_gcm_dec.ml"
+theorem = "AES128_GCM_DEC_NOIBT_SUBROUTINE_CORRECT"
+session = "aes_gcm"
+
+[[axiom]]
+name = "aes128_gcm_enc_alt_spec_generated"
+module = "S2nAesGcm"
+wrapper = "rind::low::aarch64::aes128_gcm_enc_alt::aes128_gcm_enc_alt"
+file = "arm/proofs/aes128_gcm_enc_alt.ml"
+theorem = "AES128_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT"
+session = "aes_gcm"
+
+[[axiom]]
+name = "aes128_gcm_dec_alt_spec_generated"
+module = "S2nAesGcm"
+wrapper = "rind::low::aarch64::aes128_gcm_dec_alt::aes128_gcm_dec_alt"
+file = "arm/proofs/aes128_gcm_dec_alt.ml"
+theorem = "AES128_GCM_DEC_ALT_NOIBT_SUBROUTINE_CORRECT"
+session = "aes_gcm"
+
+[[axiom]]
+name = "aes256_gcm_enc_spec_generated"
+module = "S2nAesGcm"
+wrapper = "rind::low::aarch64::aes256_gcm_enc::aes256_gcm_enc"
+file = "arm/proofs/aes256_gcm_enc.ml"
+theorem = "AES256_GCM_ENC_NOIBT_SUBROUTINE_CORRECT"
+session = "aes_gcm"
+
+[[axiom]]
+name = "aes256_gcm_dec_spec_generated"
+module = "S2nAesGcm"
+wrapper = "rind::low::aarch64::aes256_gcm_dec::aes256_gcm_dec"
+file = "arm/proofs/aes256_gcm_dec.ml"
+theorem = "AES256_GCM_DEC_NOIBT_SUBROUTINE_CORRECT"
+session = "aes_gcm"
+
+[[axiom]]
+name = "aes256_gcm_enc_alt_spec_generated"
+module = "S2nAesGcm"
+wrapper = "rind::low::aarch64::aes256_gcm_enc_alt::aes256_gcm_enc_alt"
+file = "arm/proofs/aes256_gcm_enc_alt.ml"
+theorem = "AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT"
+session = "aes_gcm"
+
+[[axiom]]
+name = "aes256_gcm_dec_alt_spec_generated"
+module = "S2nAesGcm"
+wrapper = "rind::low::aarch64::aes256_gcm_dec_alt::aes256_gcm_dec_alt"
+file = "arm/proofs/aes256_gcm_dec_alt.ml"
+theorem = "AES256_GCM_DEC_ALT_NOIBT_SUBROUTINE_CORRECT"
+session = "aes_gcm"
+
 [[vocab]]
 hol = "p_25519"
 type = "num"
@@ -546,20 +922,6 @@ rind = true
 theorem = "P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
 core = "P384_MONTJMIXADD_ALT_SAME_X_CORRECT"
 
-[[axiom]]
-name = "ct_compare_bytes_spec_generated"
-wrapper = "rind::low::aarch64::cpu::ct_compare_bytes"
-file = "aarch64/ct_compare_bytes.ml"
-rind = true
-theorem = "CT_COMPARE_BYTES_CORRECT"
-
-[[axiom]]
-name = "ct_compare_16_spec_generated"
-wrapper = "rind::low::aarch64::cpu::ct_compare_16"
-file = "aarch64/ct_compare_16.ml"
-rind = true
-theorem = "CT_COMPARE_16_CORRECT"
-
 [[vocab]]
 hol = "val"
 type = "(64)word->num"
@@ -703,3 +1065,169 @@ hol = "affinepointz_p256"
 type = "num#num->(int#int)option->bool"
 lean = "(rind.spec.p256AffineZ {0} {1})"
 why = "`p256AffineZ` in `Rind/Spec.lean` transliterates p256_scalarmul_alt.ml's definition: (0, 0) is the point at infinity, and otherwise as `affinepoint_p256`"
+
+[[vocab]]
+hol = "ntt_zetas_layer01234"
+type = "(int)list"
+lean = "rind.aarch64.MlKemTables.nttZetasLayer01234"
+import = "Rind.Aarch64.MlKemTables"
+why = "`admin/prove` extracts `ntt_zetas_layer01234` from the pinned HOL Light definition"
+
+[[vocab]]
+hol = "ntt_zetas_layer56"
+type = "(int)list"
+lean = "rind.aarch64.MlKemTables.nttZetasLayer56"
+import = "Rind.Aarch64.MlKemTables"
+why = "`admin/prove` extracts `ntt_zetas_layer56` from the pinned HOL Light definition"
+
+[[vocab]]
+hol = "intt_zetas_layer01234"
+type = "(int)list"
+lean = "rind.aarch64.MlKemTables.inttZetasLayer01234"
+import = "Rind.Aarch64.MlKemTables"
+why = "`admin/prove` extracts `intt_zetas_layer01234` from the pinned HOL Light definition"
+
+[[vocab]]
+hol = "intt_zetas_layer56"
+type = "(int)list"
+lean = "rind.aarch64.MlKemTables.inttZetasLayer56"
+import = "Rind.Aarch64.MlKemTables"
+why = "`admin/prove` extracts `intt_zetas_layer56` from the pinned HOL Light definition"
+
+[[vocab]]
+hol = "ntt_zetas_layer012345"
+type = "(int)list"
+lean = "rind.aarch64.MlDsaTables.nttZetasLayer012345"
+import = "Rind.Aarch64.MlDsaTables"
+why = "`admin/prove` extracts `ntt_zetas_layer012345` from the pinned HOL Light definition"
+
+[[vocab]]
+hol = "ntt_zetas_layer67"
+type = "(int)list"
+lean = "rind.aarch64.MlDsaTables.nttZetasLayer67"
+import = "Rind.Aarch64.MlDsaTables"
+why = "`admin/prove` extracts `ntt_zetas_layer67` from the pinned HOL Light definition"
+
+[[vocab]]
+hol = "zetas_layer78"
+type = "(int)list"
+lean = "rind.aarch64.MlDsaTables.zetasLayer78"
+import = "Rind.Aarch64.MlDsaTables"
+why = "`admin/prove` extracts `zetas_layer78` from the pinned HOL Light definition"
+
+[[vocab]]
+hol = "zetas_layer123456"
+type = "(int)list"
+lean = "rind.aarch64.MlDsaTables.zetasLayer123456"
+import = "Rind.Aarch64.MlDsaTables"
+why = "`admin/prove` extracts `zetas_layer123456` from the pinned HOL Light definition"
+
+[[vocab]]
+hol = "mldsa_polyz_unpack_17_indices"
+type = "((8)word)list"
+lean = "(rind.aarch64.MlDsaTables.polyzUnpack17Indices.map (BitVec.ofNat 8))"
+import = "Rind.Aarch64.MlDsaTables"
+why = "`admin/prove` extracts `mldsa_polyz_unpack_17_indices` from the pinned HOL Light definition"
+
+[[vocab]]
+hol = "mldsa_polyz_unpack_19_indices"
+type = "((8)word)list"
+lean = "(rind.aarch64.MlDsaTables.polyzUnpack19Indices.map (BitVec.ofNat 8))"
+import = "Rind.Aarch64.MlDsaTables"
+why = "`admin/prove` extracts `mldsa_polyz_unpack_19_indices` from the pinned HOL Light definition"
+
+[[vocab]]
+hol = "arm_mldsa_forward_ntt"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.mldsa.armForwardNtt {0} {1})"
+import = "Rind.S2nMlDsa"
+why = "`mldsa.armForwardNtt` transliterates `arm_mldsa_forward_ntt` in the same coefficient order"
+
+[[vocab]]
+hol = "arm_mldsa_inverse_ntt"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.mldsa.armInverseNtt {0} {1})"
+import = "Rind.S2nMlDsa"
+why = "`mldsa.armInverseNtt` transliterates `arm_mldsa_inverse_ntt` in the same coefficient order"
+
+[[vocab]]
+hol = "forward_ntt"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.forwardNtt {0} {1})"
+import = "Rind.S2nMlKem"
+why = "`forwardNtt` transliterates `forward_ntt` in the same coefficient order"
+
+[[vocab]]
+hol = "inverse_ntt"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.inverseNtt {0} {1})"
+import = "Rind.S2nMlKem"
+why = "`inverseNtt` transliterates `inverse_ntt` in the same coefficient order"
+
+[[vocab]]
+hol = "mulcache"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.mulcache {0} {1})"
+import = "Rind.S2nMlKem"
+why = "`mulcache` transliterates `mulcache` in the same coefficient order"
+
+[[vocab]]
+hol = "basemul2_even"
+type = "(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->num->int"
+lean = "(rind.spec.s2n.basemul2Even {0} {1} {2} {3} {4} {5} {6})"
+import = "Rind.S2nMlKem"
+why = "`basemul2Even` transliterates `basemul2_even` in the same coefficient order"
+
+[[vocab]]
+hol = "basemul2_odd"
+type = "(num->int)->(num->int)->(num->int)->(num->int)->num->int"
+lean = "(rind.spec.s2n.basemul2Odd {0} {1} {2} {3} {4})"
+import = "Rind.S2nMlKem"
+why = "`basemul2Odd` transliterates `basemul2_odd` in the same coefficient order"
+
+[[vocab]]
+hol = "basemul3_even"
+type = "(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->num->int"
+lean = "(rind.spec.s2n.basemul3Even {0} {1} {2} {3} {4} {5} {6} {7} {8} {9})"
+import = "Rind.S2nMlKem"
+why = "`basemul3Even` transliterates `basemul3_even` in the same coefficient order"
+
+[[vocab]]
+hol = "basemul3_odd"
+type = "(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->num->int"
+lean = "(rind.spec.s2n.basemul3Odd {0} {1} {2} {3} {4} {5} {6})"
+import = "Rind.S2nMlKem"
+why = "`basemul3Odd` transliterates `basemul3_odd` in the same coefficient order"
+
+[[vocab]]
+hol = "basemul4_even"
+type = "(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->num->int"
+lean = "(rind.spec.s2n.basemul4Even {0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10} {11} {12})"
+import = "Rind.S2nMlKem"
+why = "`basemul4Even` transliterates `basemul4_even` in the same coefficient order"
+
+[[vocab]]
+hol = "basemul4_odd"
+type = "(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->(num->int)->num->int"
+lean = "(rind.spec.s2n.basemul4Odd {0} {1} {2} {3} {4} {5} {6} {7} {8})"
+import = "Rind.S2nMlKem"
+why = "`basemul4Odd` transliterates `basemul4_odd` in the same coefficient order"
+
+[[vocab]]
+hol = "int_ge"
+type = "int->int->bool"
+lean = "({1} ≤ {0})"
+why = "integer greater than or equal, with the operands reversed"
+
+[[vocab]]
+shape = "(MAP word_zx ?0)"
+type = "((12)word)list"
+lean = "({0}.map (BitVec.setWidth 12))"
+why = "Both conversions keep the low 12 bits of each coefficient"
+
+[[vocab]]
+hol = "num_of_wordlist"
+type = "((8)word)list->num"
+lean = "(rind.spec.s2n.numOfWords 8 ({0}.map (·.toNat)))"
+import = "Rind.MlKemPacking"
+why = "Both pack the byte values least significant first"

@@ -9,16 +9,18 @@
 #
 # Fetches each upstream shallowly into .tmp/upstream. Run it in the flake's
 # `regenerate` dev shell, which pins the cross tools admin/parse-asm calls and
-# the perl OpenSSL's perlasm runs on: `nix develop .#regenerate --command
+# the perl OpenSSL's perlasm runs on: `sh/subshell.sh regenerate --
 # admin/regenerate`.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 upstream=.tmp/upstream
 
-for name in aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage fiat-crypto mlkem-native s2n-bignum; do
+for name in aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm; do
     admin/upstream "$name"
 done
+
+admin/import-sail
 
 # The files of the fork or upstream that differ between them, or that one
 # lacks, and those the fork's `RIND.md` lists under "Changed files", one path
