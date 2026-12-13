@@ -429,7 +429,7 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ChaCha20-Poly1305 seal, 32 B | **144 ns** ◐ | 151 ns | 290 ns | 148 ns | 292 ns | 1.05 µs | 159 ns ✓ |
 | ChaCha20-Poly1305 seal, 1350 B | **417 ns** ✓ | 526 ns | 657 ns | 518 ns | 1.19 µs | 1.98 µs | 1.68 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | 2.87 µs ✓ | 4.77 µs | **2.73 µs** | 4.75 µs | 9.39 µs | 11.32 µs | 18.54 µs ✓ |
-| X25519 | **12.08 µs** ✓ | 16.92 µs ◐ | 34.18 µs | 33.02 µs | 16.57 µs ◐ | 36.58 µs | 45.38 µs ✓ |
+| X25519 | **12.08 µs** | 16.92 µs ◐ | 34.18 µs | 33.02 µs | 16.57 µs ◐ | 36.58 µs | 45.38 µs ✓ |
 | P-256 ECDH | **24.58 µs** ✓ | 29.26 µs | 48.70 µs | 30.60 µs | 33.80 µs | 145.10 µs | 182.08 µs ✓ |
 | P-384 ECDH | **90.81 µs** ✓ | 107.03 µs | 340.08 µs | 396.45 µs | 161.85 µs | 453.48 µs | - |
 | P-521 ECDH | **172.08 µs** | 180.71 µs | 279.86 µs | - | - | 440.07 µs | - |
@@ -520,8 +520,8 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | SHA3-512, 1350 B | 3.55 µs ✓ | **3.41 µs** | 3.51 µs | - | - | 3.92 µs | 3.72 µs |
 | SHA3-512, 16 KB | 41.05 µs ✓ | 40.21 µs | **39.88 µs** | - | - | 48.65 µs | 44.27 µs |
 | X-Wing key generation | **7.22 µs** | - | - | - | - | 50.88 µs | 36.42 µs |
-| X-Wing encapsulate | **16.09 µs** ? | - | - | - | - | 79.57 µs | 58.59 µs |
-| X-Wing decapsulate | **14.09 µs** ? | - | - | - | - | 131.37 µs | 70.99 µs |
+| X-Wing encapsulate | **16.09 µs** | - | - | - | - | 79.57 µs | 58.59 µs |
+| X-Wing decapsulate | **14.09 µs** | - | - | - | - | 131.37 µs | 70.99 µs |
 | Blind RSA-2048 blind | **38.16 µs** | - | - | - | - | 269.89 µs | - |
 | Blind RSA-2048 sign | **144.82 µs** | - | - | - | - | 1.25 ms | - |
 | Blind RSA-2048 finalize | **6.05 µs** | - | - | - | - | 40.46 µs | - |
