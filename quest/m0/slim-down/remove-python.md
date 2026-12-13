@@ -4,11 +4,11 @@
 
 `rind-python` (including `rind-python/cryptography`) and all Python wheel/sdist/PyPI CI, release, fuzzing, script, and Nix packaging infrastructure are completely removed from the repository, with `just ci` and `quest check` passing cleanly.
 
-Non-goals: removing Python itself from Nix devShells where `admin/` scripts still use `python3`, or archiving the published PyPI projects and publishing the no-fix security advisory for `pyrind-cryptography`'s cipher input validation bugs (handled by [deprecate-registries](/quest/m0/slim-down/deprecate-registries.md)).
+Non-goals: removing Python itself from Nix devShells where `admin/` scripts still use `python3`, or archiving the published PyPI projects (handled by [deprecate-registries](/quest/m0/slim-down/deprecate-registries.md)).
 
 ## Plan
 
-Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ remove `rind-python`, `pyrind`, and `pyrind-cryptography` along with the other non-Rust bindings (rejected: keeping `pyrind` or shipping a fixed `pyrind-cryptography` release; the unpatched published versions receive a "no patched version" security advisory in [deprecate-registries](/quest/m0/slim-down/deprecate-registries.md)).
+Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ remove `rind-python`, `pyrind`, and `pyrind-cryptography` along with the other non-Rust bindings (rejected: keeping `pyrind` or shipping a fixed `pyrind-cryptography` release).
 
 Delete and clean up every `rind-python` / `pyrind` touchpoint:
 
@@ -21,4 +21,4 @@ Delete and clean up every `rind-python` / `pyrind` touchpoint:
 
 ## Required
 
-- [Mark sunsetted packages deprecated on pub.dev, PyPI, crates.io, and GitHub Releases, and publish no-fix advisories](/quest/m0/slim-down/deprecate-registries.md) - archives both projects, removes their trusted publishers and publishes the Python advisory without a PyPI release
+- [Retire registry access and notify users of discontinued packages](/quest/m0/slim-down/deprecate-registries.md) - archives both projects and removes their trusted publishers without a PyPI release

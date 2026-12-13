@@ -20,7 +20,7 @@ Steps:
 
 ## Required
 
-- [Mark sunsetted packages deprecated on pub.dev, PyPI, crates.io, and GitHub Releases, and publish no-fix advisories](/quest/m0/slim-down/deprecate-registries.md) - retires the six trusted publishers and records unmaintained crates through RustSec without a crates.io release
+- [Retire registry access and notify users of discontinued packages](/quest/m0/slim-down/deprecate-registries.md) - retires the six trusted publishers and records unmaintained crates through RustSec without a crates.io release
 
 ## Closes
 
