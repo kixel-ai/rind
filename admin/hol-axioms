@@ -118,7 +118,6 @@ DROPPED = {
     "riprel": "`riprel32_within_bounds tables (pc + n)`: the table is within reach of the block's RIP-relative reference, which the linker's resolution of that 32-bit PC-relative relocation guarantees, or the build fails",
     "df": "Rust’s inline assembly contract clears the direction flag on entry and requires it clear on exit",
     "sysv_stack": "`aligned 16 (word_add stackpointer (word 8))` at a System V call: the caller aligns the stack to 16 before CALL pushes its 8-byte return address",
-    "sysv_frame": "the call's frame fits below RSP, which Aeneas assumes for every call, and user stacks on Linux and macOS start above page zero",
     "user": "a live slice and at most one additional SHA block fit below 2^64 in the low canonical half of x86_64's user address space on Linux and macOS",
     "arm_pc": "`read PC s = word pc` on entry and `read PC s = word (pc + n)` at the end of the block: the assembler places the block at the entry and its final return is the surrounding Rust function's",
     "arm_arguments": "`C_ARGUMENTS` maps its eight argument positions to X0–X7, whose operands the wrapper declares",
@@ -1546,12 +1545,6 @@ class Axiom:
                 self.fail("unexpected AArch64 Montgomery stack range")
             # k < 2^58, so even the largest frame is shorter than 2^63.
             return "stack", -(1 << 63), 1 << 63
-        if (below := app(a[0], "word_sub", 2)) and below[0] == env.get("stackpointer") and (w := app(below[1], "word", 1)) and w[0] in env.get("frames", {}):
-            offset, terms = self.linear(a[1])
-            size, expected = env["frames"][w[0]]
-            if terms != expected or offset - size not in (0, 8):
-                self.fail(f"unexpected stack range {show(t)}")
-            return "stack", -(1 << 62), (1 << 62) + offset - size
         alloc, off = self.resolve(a[0], env)
         if alloc == "code" and (l := app(a[1], "LENGTH", 1)) is not None:
             name, n = env["code"]
@@ -2159,9 +2152,7 @@ class Axiom:
             return False
         a = app(c, "<=", 2)
         if a and app(a[1], "val", 1) == [env.get("stackpointer")]:
-            if (n := numeral(a[0])) is not None:
-                return n <= 4096
-            return a[0] in env.get("frames", {})
+            return (n := numeral(a[0])) is not None and n <= 4096
         neg = app(c, "~", 1)
         eq = app(neg[0] if neg else c, "=", 2)
         val = eq and app(eq[0], "val", 1)
@@ -2282,14 +2273,6 @@ class Axiom:
             self.fail("unpaired schedule length")
         if self.inline and self.table and env["tables"] != {env.get("table_arg")}:
             self.fail("the checked table is not passed at the loaded address")
-        # A dynamic stack allocation needs the corresponding length bound.
-        for c in ant:
-            a = app(c, "<=", 2)
-            if a and app(a[1], "val", 1) == [env.get("stackpointer")] and self.wrapper.naked:
-                extra, terms = self.linear(a[0])
-                if len(terms) == 1 and terms[0][0] == 8 and terms[0][1] in env["counts"] and extra <= 4096:
-                    if any(matches(h, parse_shape("(< ?0 (EXP 2 32))"), {0: terms[0][1]}) for h in ant):
-                        env.setdefault("frames", {})[a[0]] = extra, terms
         if self.inline:
             if "stackpointer" in env:
                 self.fail("the inline block must not depend on RSP")

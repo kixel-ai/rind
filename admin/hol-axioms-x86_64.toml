@@ -434,14 +434,6 @@ theorem = "AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
-name = "bn_mul_mont_nohw_generated"
-module = "S2nRsa"
-wrapper = "rind::low::x86_64::mont::nohw"
-file = "x86_64/bn_mul_mont_nohw.ml"
-theorem = "BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
 name = "chacha20_ctr32_ssse3_4x_generated"
 module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::chacha20::cipher_ssse3_4x"

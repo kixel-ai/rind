@@ -13,6 +13,7 @@ public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MlDsa
+public import RindIsa.X86_64.MontNohw
 public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
@@ -94,6 +95,7 @@ def proven : List Proven :=
      prog := MlKemCompress.d10, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d11_avx2_asm",
      prog := MlKemCompress.d11, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::mont::bn_mul_mont_nohw", prog := MontNohw.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_mul4x_mont", prog := Mul4x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_mulx4x_mont", prog := Mulx4x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes", prog := AesCbcVaes.prog,
