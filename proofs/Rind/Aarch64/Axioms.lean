@@ -164,8 +164,8 @@ routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
 quotes writes. The random draw `KeyPair::generate` expands is a hypothesis,
 outside the functional spec.
 ML-DSA's verification rests also on SHA-3's axioms and on `Rind.ReuseCache`'s
-hand model of the key's expansion cache, takes a key whose cache owns its
-build (`Owned`), which loading the key establishes, and takes as hypotheses,
+hand model of the key's expansion cache, requires any cached expansion
+to match the key (`Owned`), which loading the key establishes, and takes as hypotheses,
 which no axiom states, that the entry guard and
 `Mcdt::enter`, which does nothing on aarch64, return, and, since Aeneas cannot
 translate a parameter set's `Params` impl, what the impl is (`IsSet`,

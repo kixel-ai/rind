@@ -112,9 +112,8 @@ fi
 
 # Each adapter's `ctgrind` module of `tests/it` marks the secrets it hands
 # rind, while rind's hooks mark the keys rind generates or parses; the filter
-# leaves out the binary's other modules. Python's tests run through its
-# extension, not a Rust lib test binary, which would need libpython.
+# leaves out the binary's other modules.
 if [ "$suite" = all ] || [ "$suite" = adapters ]; then
-    cargo nextest run --workspace --exclude rind --exclude rind-python --lib --test it --features rind/__ctgrind \
+    cargo nextest run --workspace --exclude rind --lib --test it --features rind/__ctgrind \
         -E 'kind(lib) | (binary(=it) & test(/^ctgrind::/))' "$@"
 fi
