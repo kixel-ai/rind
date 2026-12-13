@@ -102,4 +102,4 @@ reason = "The AES-128 mask took 4.73 and 4.74 ns against aws-lc-rs's 4.28 ns in 
 [[gap]]
 operations = ["x448-ecdh"]
 on = ["desktop E-cores", "mini"]
-reason = "This row includes key generation. With keys prepared, agreement alone took 57.0 µs against OpenSSL’s 62.3 µs on the M5 Pro and 182.0 against 203.1 µs on E-cores after fusing the ladder’s constant product. On the M5 Pro the full exchange still took 114.8 against 82.7 µs. The remaining gap is in public-key derivation."
+quest = "/quest/m5/speed/x448-public-key.md"

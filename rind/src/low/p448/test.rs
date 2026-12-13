@@ -64,6 +64,7 @@ fn ladder_sum_matches_fiat() {
         for e in [
             Loose([0; LIMBS]),
             Loose([3 * radix; LIMBS]),
+            Loose([3 * radix - 1; LIMBS]),
             Loose(core::array::from_fn(|i| {
                 if i % 2 == 0 { radix - 1 } else { 3 * radix }
             })),
