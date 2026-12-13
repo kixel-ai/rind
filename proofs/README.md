@@ -856,38 +856,6 @@ toward the reported total. If the model accepts a misaligned access and
 the CPU faults, the check fails. Every block still requires its random
 cases to run. This tests the encodings in use, including their masking modes.
 
-### x86_64 flag definedness
-
-`Cosim/HolFlags.lean` builds register-only GPR cases from VG and rind
-`Instr` values using their encoders. The matrix uses zero and nonzero inputs,
-multiply with and without overflow, and shift counts zero, one and two where
-the Lean model accepts them. Faulting Lean inputs are omitted. Neither Lean
-model has scalar bit scans. The pinned mnemonic and width pairs in
-[`x86_flag_coverage.tsv`](hol-light/x86_flag_coverage.tsv) record the shared
-forms using upstream's model names where they distinguish forms, including `MUL2` for MUL, `MULX4` for MULX, and `IMUL3` for
-the three-operand IMUL.
-
-On x86_64, `admin/prove vg` regenerates
-[`x86_flag_cases.tsv`](hol-light/x86_flag_cases.tsv) and rejects drift. Its
-columns are the decoder name, GPR width (zero for operandless instructions),
-decimal code bytes, input GPRs, input flags, output GPRs, defined-flag mask
-and output flags. GPR order is RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI and
-R8 through R15. The flag bits from low to high are CF, ZF, SF and OF.
-`admin/prove cosim` replays the committed rows against the pinned
-`admin/upstream s2n-bignum` checkout in four shards with an eight-minute cap
-per shard. It requires a single upstream decode, one completed step, matching
-RIP and GPRs, and a residue of `T` for the equality of every Lean-defined flag.
-Cases, coverage, allowlist and the inlined upstream driver enter the cosim
-result key.
-
-The [allowlist](hol-light/x86_flag_allowlist.tsv) records the mnemonic, width,
-flag, mismatch kind, reason and source. A new mismatch fails, as does any
-entry that no longer matches an observed disagreement.
-
-| Mnemonic | Width | Flag | Reason | Source |
-| --- | --- | --- | --- | --- |
-| BTR | 64 | ZF | VG preserves ZF while HOL makes it undefined. | Intel SDM Vol. 2 BTR Flags Affected and upstream `x86_BTR` in `x86/proofs/x86.ml`. |
-
 Not cosimulated: the `jmp`/`b` and the address of a static (`lea`, or
 `adrp` and `add`), which the assembler and linker resolve and the bytes
 check covers, and `ret` alone, which each call's case runs. The `prove`
@@ -899,6 +867,40 @@ freed frame's bytes kept their values in the models, so a proof could read
 back a value a signal handler may have overwritten on hardware
 ([pyca/verified-garbage#5321](https://github.com/pyca/verified-garbage/issues/5321)).
 VG fixed it in both models before the commit `admin/import-vg` pins.
+
+### x86_64 flag definedness
+
+`Cosim/HolFlags.lean` builds register-only GPR cases from VG and rind
+`Instr` values using their encoders. The matrix uses zero and nonzero inputs,
+multiply with and without overflow, and shift counts zero, one and two where
+the Lean model accepts them. Faulting Lean inputs are omitted. Neither Lean
+model has scalar bit scans. The pinned mnemonic and width pairs in
+[`x86_flag_coverage.tsv`](hol-light/x86_flag_coverage.tsv) record the shared
+forms using upstream's model names where they distinguish forms. The list
+uses `MUL2` for MUL, `MULX4` for MULX and `IMUL3` for three-operand IMUL.
+
+On x86_64, `admin/prove vg` regenerates
+[`x86_flag_cases.tsv`](hol-light/x86_flag_cases.tsv) and rejects drift. Its
+columns are the shared form name, GPR width (zero for operandless instructions),
+decimal code bytes, input GPRs, input flags, output GPRs, defined-flag mask
+and output flags. GPR order is RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI and
+R8 through R15. The flag bits from low to high are CF, ZF, SF and OF.
+`admin/prove cosim` replays the committed rows against the pinned
+`admin/upstream s2n-bignum` checkout in four shards with an eight-minute cap
+per shard. It requires a single upstream decode, one completed step, matching
+RIP and GPRs, and a residue of `T` for the equality of every Lean-defined flag.
+The fixture, coverage list, allowlist, driver, and inlined upstream model
+enter the cosim result key.
+
+The [allowlist](hol-light/x86_flag_allowlist.tsv) records the mnemonic, width,
+flag, mismatch kind, reason and source. A new mismatch fails, as does any
+entry that no longer matches an observed disagreement.
+
+| Mnemonic | Width | Flag | Reason | Source |
+| --- | --- | --- | --- | --- |
+| BTR | 64 | ZF | VG preserves ZF while HOL makes it undefined. | Intel SDM Vol. 2 BTR Flags Affected and upstream `x86_BTR` in `x86/proofs/x86.ml`. |
+
+### Proofs using VG's specs and models
 
 `Rind/VgChaCha20.lean` proves the keystream of VG's RFC 8439 spec,
 `VerifiedGarbage.Spec.ChaCha20`, is `Rind/Spec.lean`'s, and that the spec's
