@@ -373,6 +373,13 @@ class Render(unittest.TestCase):
         self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
         self.assertIn("| X25519 | 30.00 µs ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
 
+    def test_handshake_allocations_follow_the_pinned_test(self):
+        with open(os.path.join(br.ROOT, "rind-rustls", "tests", "allocations.rs"), encoding="utf-8") as f:
+            pinned = re.search(r'\("ecdsa-p256", (\d+)\)', f.read())[1]
+        self.assertEqual(br.handshake_allocations(), int(pinned))
+        md = br.report(hosts(), None, VERIFIED, [])[br.REPORT]
+        self.assertIn(f"makes {pinned} heap allocations with an ECDSA P-256 certificate on x86_64, not counting", md)
+
     def test_reads_a_benchmark_name_as_its_report_row(self):
         for name, id in [
             ("rind-bench/benches/sha2.rs::sha256::rind[64B]", "sha256/rind/64B"),

@@ -3041,6 +3041,16 @@ def public_host(host):
     return out
 
 
+def handshake_allocations():
+    """The allocations one full handshake makes with an ECDSA P-256 certificate, as
+    `rind-rustls/tests/allocations.rs` pins them, so the report cannot drift from the test."""
+    with open(os.path.join(ROOT, "rind-rustls", "tests", "allocations.rs"), encoding="utf-8") as f:
+        pinned = re.search(r'\("ecdsa-p256", (\d+)\)', f.read())
+    if not pinned:
+        fail("rind-rustls/tests/allocations.rs no longer pins an ecdsa-p256 allocation count")
+    return int(pinned[1])
+
+
 def report(hosts, tiers, verified, gaps):
     """BENCHMARKS.md, the overview SVGs, the site's data, and the README with its
     comparison, by path."""
@@ -3113,8 +3123,9 @@ def report(hosts, tiers, verified, gaps):
             "thread on all of a dedicated host's logical CPUs at once, each thread with its own client and server, "
             "and give the "
             "machine's time per handshake; each host's text gives rind-rustls's throughput there over its "
-            "one-thread rate. A full handshake over rind-rustls's default provider, both peers, makes 245 heap "
-            "allocations with an ECDSA P-256 certificate on x86_64, which `rind-rustls/tests/allocations.rs` pins. "
+            "one-thread rate. A full handshake over rind-rustls's default provider, both peers, makes "
+            f"{handshake_allocations()} heap allocations with an ECDSA P-256 certificate on x86_64, not counting "
+            "ML-KEM-768's own, which vary with the CPU; `rind-rustls/tests/allocations.rs` pins the count. "
             "Over rustls's aws-lc-rs provider it makes 214 through Rust's allocator and about 90 more in AWS-LC's C "
             "code, which only a process-wide count such as valgrind's sees (2026-11-13).",
             "",

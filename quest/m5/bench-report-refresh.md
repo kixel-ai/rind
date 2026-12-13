@@ -16,7 +16,3 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 - Recheck `README.md`'s opening performance claims against the new results.
 - One-off for this refresh: add the `since`-gated full `benchmarks/verified.toml` entries that [kixel-ai/rind#1740](https://github.com/kixel-ai/rind/pull/1740)'s notes promise, with `since` naming its squash commit on `main`, for ML-KEM-512 and ML-KEM-1024 encapsulation (x86_64 AVX2 and `!avx2`, aarch64) and aarch64 `!sha3` ML-KEM-768 and X-Wing encapsulation, keeping the `assumed` entries for older results; drop this bullet from the rewritten file.
 - Recurrence: when this PR finishes, rewrite this file for the next minor release at this same path (`quest/m5/bench-report-refresh.md`), carrying forward this Plan, recurring before every minor release while `rind` ships minor versions.
-
-## Required
-
-- [Use 5-byte TLS 1.3 AAD in benchmarks and keep handshake allocation prose in sync](/quest/m5/bench/tls-aad-and-allocations.md) - updates the TLS AEAD rows to 5-byte AAD and syncs handshake allocation prose before remeasuring
