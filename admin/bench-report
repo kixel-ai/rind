@@ -108,8 +108,8 @@ HOSTS = {
         "jobs": 8,
         "reserve": True,
         "note": "The maintainer's Mac mini, the report's Apple silicon host. "
-        "Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` across calls, as MoQ does, so "
-        "rustls also runs with DIT on. The Mac runs the "
+        "Except in rows marked DIT set per call, rind holds `rind::cpu::Dit::hold()` across calls, as MoQ does. "
+        "The Mac runs the "
         "merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is "
         "timed.",
     },
@@ -3150,11 +3150,8 @@ def report(hosts, tiers, verified, gaps):
             "the tables below each host give them all. A library with no square doesn't offer the operation, or "
             "the host didn't time it, as its section says.",
             "",
-            "The rustls rows run both peers in one process. The every-logical-CPU rows run one handshake per "
-            "thread on all of a dedicated host's logical CPUs at once, each thread with its own client and server, "
-            "and give the "
-            "machine's time per handshake; each host's text gives rind-rustls's throughput there over its "
-            "one-thread rate. A full handshake over rind-rustls's default provider, both peers, makes "
+            "The rustls rows run both peers in one process. Only dedicated hosts time simultaneous handshakes "
+            "on every logical CPU. A full handshake over rind-rustls's default provider, both peers, makes "
             f"{handshake_allocations()} heap allocations at the fewest, with an ECDSA P-256 certificate on x86_64, not "
             "counting ML-KEM-768's own, which vary with the CPU; `rind-rustls/tests/allocations.rs` pins the count. "
             "The next figure is not directly comparable: over rustls's aws-lc-rs provider a handshake makes 214 through Rust's allocator and about 90 more in AWS-LC's C "

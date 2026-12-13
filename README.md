@@ -806,7 +806,7 @@ rind-rcgen = "0.14"
 ```
 
 [ring compatibility][rind-ring] · [aws-lc-rs compatibility][rind-aws-lc-rs] ·
-[rustls][rind-rustls] · [rcgen][rind-rcgen] · [All migration guides][switch] · [Build times and binary sizes][build-cost]
+[rustls][rind-rustls] · [rcgen][rind-rcgen] · [All migration guides][switch]
 
 ### Rust API
 
@@ -1008,7 +1008,6 @@ code retains its original licenses, listed in [LICENSE].
 [security]: https://github.com/kixel-ai/rind/blob/main/SECURITY.md
 [migrating]: https://github.com/kixel-ai/rind/blob/main/docs/migrating/guide.md
 [gaps]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#known-gaps
-[build-cost]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost
 [testing]: https://github.com/kixel-ai/rind/blob/main/TESTING.md#primitives
 [proofs]: https://github.com/kixel-ai/rind/blob/main/proofs/README.md
 [algorithms]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md

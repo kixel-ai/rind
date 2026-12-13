@@ -1,12 +1,12 @@
-# [S] Refresh the benchmark report before rind 0.6.0
+# [S] Refresh the benchmark report before rind 0.7.0
 
 ## Goal
 
-Before the rind 0.6.0 release, regenerate [the report](/docs/benchmarks.md) and the README heatmap from the code about to ship on every host in `admin/bench-report`'s `HOSTS`. Triage every new gap.
+Before the rind 0.7.0 release, regenerate [the report](/docs/benchmarks.md) and the README heatmap from the code about to ship on every host in `admin/bench-report`'s `HOSTS`. Triage every new gap.
 
 ## Plan
 
-Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once before each minor release (rejected: at the end of each milestone; leaving it stale). `CONTRIBUTING.md`'s Releases section holds the `rind` 0.6.0 minor-version release PR until this refresh lands. Carried forward from the 0.5.0 refresh ([kixel-ai/rind#1480](https://github.com/kixel-ai/rind/pull/1480)).
+Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once before each minor release (rejected: at the end of each milestone; leaving it stale). `CONTRIBUTING.md`'s Releases section holds the `rind` 0.7.0 minor-version release PR until this refresh lands. Carried forward from the 0.5.0 refresh ([kixel-ai/rind#1480](https://github.com/kixel-ai/rind/pull/1480)).
 
 - Run `admin/bench-report collect` for every host in `admin/bench-report`'s `HOSTS`, including both core types on `desktop`, then `admin/bench-report render --from DIR`. Review the diff for regressions and triage gaps above 10% into follow-up issues or recorded reasons in `benchmarks/gaps.toml`, which `render` requires.
 - Before triaging a gap or regression on a shared host (`fedora`, `nixos`, `desktop`, `mini`), compare it with a second collection of the same commit: in the 0.5.0 refresh, `fedora`'s first run, with 16 other CPUs busy, showed VRF-P256 1.5 to 1.6× slower and three gaps that its quieter second run did not.

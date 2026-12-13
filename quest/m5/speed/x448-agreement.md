@@ -2,7 +2,7 @@
 
 ## Goal
 
-Bring X448 agreement within 10% of OpenSSL on the M5 Pro and Arrow Lake E-cores without slowing the other report hosts, or document the measured trade-off that prevents it.
+Bring X448 agreement, used by HPKE’s `DHKEM_X448_HKDF_SHA512`, within 10% of OpenSSL on the M5 Pro and Arrow Lake E-cores without slowing the other report hosts, or document the measured trade-off that prevents it.
 
 ## Plan
 
