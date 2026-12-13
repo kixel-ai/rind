@@ -41,12 +41,12 @@ LINK = "proofs/README.md#tcb--axiom-ledger"
 # The first group that matches a file takes it.
 GROUPS = [
     (
-        r"Aarch64/Generated/S2nBignum\.lean",
+        r"Aarch64/Generated/S2n[A-Za-z0-9]*\.lean",
         "s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements",
         "published proofs, and rind's in `proofs/hol-light/`, whose committed statements `admin/prove hol-light` checks against the proven theorems; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about",
     ),
     (
-        r"X86_64/Generated/S2nBignum\.lean",
+        r"X86_64/Generated/S2n[A-Za-z0-9]*\.lean",
         "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements",
         "published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its vocabulary, dropped conjuncts, register checks, and the translations its `aes`, `sha` and `sampler` methods write for the AES modes, SHA-256's and SHA-512's block functions and the rejection samplers",
     ),
@@ -61,7 +61,7 @@ GROUPS = [
         "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, Rust bindings, and frame check are trusted, and fails on any difference",
     ),
     (
-        r"Aarch64/(S2nBignum|MlDsaRoutines)\.lean",
+        r"Aarch64/(S2n[A-Za-z0-9]*|MlDsaRoutines)\.lean",
         "s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs",
         "published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about",
     ),
@@ -109,6 +109,11 @@ GROUPS = [
         r"Aarch64/ChaCha20Poly1305\.lean",
         "rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64)",
         "rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits",
+    ),
+    (
+        r"Aarch64/AesGcm192\.lean",
+        "rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64)",
+        "rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits",
     ),
     (
         r"Aarch64/RsaMont\.lean",

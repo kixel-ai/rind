@@ -21,6 +21,8 @@ the lines marked as the portable backend's in their place.
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 theorem word_below_spec (x : Slice U64) (i : Usize) (hi : 1 ≤ i.val) :
     low.posint.word_below x i ⦃ r =>
       r = if i.val ≤ x.length then x.val[x.length - i.val]! else 0#u64 ⦄ := by

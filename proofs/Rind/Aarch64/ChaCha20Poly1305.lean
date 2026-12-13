@@ -51,6 +51,7 @@ tag from `Data`'s first 16 bytes, are trusted.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 /-- `seal_correct`: from a state `Pre` holds of, `sealProg` ends in one
 `SealPost` relates it to, where the message in place becomes RFC 8439's

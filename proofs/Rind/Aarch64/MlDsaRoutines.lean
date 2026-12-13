@@ -1,6 +1,6 @@
 module
-public import Rind.Aarch64.Funs
-public import Rind.Aarch64.MlKemCoding
+public import Rind.Aarch64.MlDsa.Funs
+public import Rind.Loop
 public import Rind.Aarch64.MlDsaTables
 public import Rind.MlDsaRounding
 public import Rind.MlKemPacking
@@ -22,7 +22,7 @@ polynomial beside the destination. Aeneas gives both the same initial value.
 `admin/prove bytes` checks each rounding block against its HOL Light object.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa
+open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa rind.aarch64.mldsa
 
 namespace rind.aarch64.MlDsaRoutines
 
@@ -602,7 +602,7 @@ private theorem reduce_spec (a : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| �
   unfold low.generic.mldsa_poly.mldsa_reduce low.generic.mldsa_poly.mldsa_reduce_loop
   have hal : a.val.length = 256 := a.property
   simp only [lift, bind_ok, Std.bind_pure]
-  apply MlKemCoding.range_loop' (σ := Coeffs) 256
+  apply rind.Loop.range_loop' (σ := Coeffs) 256
     (fun t (g : Coeffs) =>
       (∀ i < t, (g.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(g.val[i]!).val| ≤ 4210686) ∧
       ∀ i, t ≤ i → g.val[i]! = a.val[i]!) _ _ _
