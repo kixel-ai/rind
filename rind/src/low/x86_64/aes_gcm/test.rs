@@ -90,11 +90,13 @@ fn paths_match(key_len: usize, seals: &[usize], opens: &[usize]) {
 
     // Around where the AVX and VAES-AVX2 tiers hand over between
     // Vale's AES-GCM and their own paths, and the AVX-512 tier
-    // between by-16, rind's copies of BoringSSL's 512-bit kernels, and VG's.
+    // between by-8 and by-16's masked tail on Zen 5, by-16, rind's copies
+    // of BoringSSL's 512-bit kernels, and VG's.
     let crossovers = [
         AVX_VALE_SEAL_FROM,
         VAES_AVX2_VALE_OPEN_BELOW,
         VAES_AVX2_VALE_SEAL_BELOW,
+        AVX512_ZEN5_MINIMUM_CIPHER_LEN,
         AVX512_KERNEL_MINIMUM_CIPHER_LEN,
         VG_FROM,
     ]
@@ -273,6 +275,8 @@ fn trace_avx512(key_len: usize) {
         panic!("AVX-512 VAES");
     };
     avx512.zen5 = true;
+    // By-16's masked tail alone, which Zen 5 runs from 81 bytes.
+    traced_seal_open(&mut rng, &key, &table, AVX512_ZEN5_MINIMUM_CIPHER_LEN + 100);
     traced_seal_open(&mut rng, &key, &table, 512 + 73);
     traced_seal_open(&mut rng, &key, &table, VG_FROM + 200);
     // A clone seals and opens with its copy of VG's context.

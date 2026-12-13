@@ -258,7 +258,10 @@ fn cipher<const ENC: bool>(
             ghash.add(aad);
             return vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
         }
-        GhashTable::Avx512(GhashTableAvx512 { token, .. }) if len >= AVX512_MINIMUM_CIPHER_LEN => {
+        GhashTable::Avx512(GhashTableAvx512 { token, zen5, .. })
+            if len >= AVX512_MINIMUM_CIPHER_LEN
+                || (*zen5 && len >= AVX512_ZEN5_MINIMUM_CIPHER_LEN) =>
+        {
             // SAFETY: only a `HaveAesHardware` token builds `hw_key`, and
             // `token` proves the remaining features were dynamically checked
             return unsafe {
@@ -627,6 +630,17 @@ fn _cipher_avx512<const ENC: bool>(
 ///
 /// `cipher_avx512` _works_ for shorter lengths, but is not worth it.
 const AVX512_MINIMUM_CIPHER_LEN: usize = 16 * 16;
+
+/// From how many message bytes `_cipher_avx512` beats by-8 on Zen 5: its
+/// masked tail runs a message of up to 255 bytes as one pass of four 512-bit
+/// lanes, where by-8 runs 128-bit blocks. On a Ryzen AI 9 HX 470's Zen 5c
+/// cores, through `aead::Key`, with AES-128, -192 and -256, AAD of 0, 13, 16
+/// and 32 bytes, both directions, at every block boundary and its neighbours,
+/// it took 0.57-1.00x by-8's time from 81 to 255 bytes. From 65 to 79 bytes it
+/// won by at most a tenth, and at 80 it took 0.94-1.11x, so by-8 keeps those.
+/// Other AVX-512 CPUs keep by-8 below `AVX512_MINIMUM_CIPHER_LEN` until
+/// measured.
+const AVX512_ZEN5_MINIMUM_CIPHER_LEN: usize = 81;
 
 /// From here the VAES kernel wins on every AVX-512 CPU.
 const AVX512_KERNEL_MINIMUM_CIPHER_LEN: usize = 2048;
