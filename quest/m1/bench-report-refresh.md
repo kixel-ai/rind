@@ -2,7 +2,7 @@
 
 ## Goal
 
-`BENCHMARKS.md`, and with it the README's heatmap, is regenerated on every host in `admin/bench-report`'s `HOSTS` from a commit containing [kixel-ai/rind#1740](https://github.com/kixel-ai/rind/pull/1740), and every new gap is triaged, so the post-quantum rows render the strict ✓ that [the CNSA 2.0 announcement](/quest/m1/cnsa2-announce.md) and [the correctness announcement](/quest/m2/correctness-announcement.md) wait on.
+`docs/benchmarks.md`, and with it the README's heatmap, is regenerated on every host in `admin/bench-report`'s `HOSTS` from a commit containing [kixel-ai/rind#1740](https://github.com/kixel-ai/rind/pull/1740), and every new gap is triaged, so the post-quantum rows render the strict ✓ that [the CNSA 2.0 announcement](/quest/m1/cnsa2-announce.md) and [the correctness announcement](/quest/m2/correctness-announcement.md) wait on.
 
 ## Plan
 

@@ -8,8 +8,4 @@
 
 - Confirm first with `CHECK_MODULES=rs just check` on a private ML-KEM edit, with and without `--merge-base` in `rs_select`, that the same crates are tested.
 
-Decided 2026-12-13 (maintainer, /quest-run): ✅ delete the adapter skip, removing `[modules]`, `broad`, `SELECTIONS`, the `adapters` and `selections` commands, and `--merge-base` (rejected: feeding it to `quest test` once [kixel-ai/quest#1787](https://github.com/kixel-ai/quest/issues/1787) lands).
-
-## Related
-
-- [Move sh/select.sh's end-to-end selections into sh/test-dispatch.sh](/quest/m0/dev-speed/select-selections-in-test-dispatch.md) - moot if this deletes them
+Decided 2026-12-13 (maintainer, /quest-run): ✅ delete the adapter skip, removing `[modules]`, `broad`, `SELECTIONS`, the `adapters` and `selections` commands, and `sh/select.sh`'s `--merge-base` (rejected: feeding it to `quest test` once [kixel-ai/quest#1787](https://github.com/kixel-ai/quest/issues/1787) lands).
