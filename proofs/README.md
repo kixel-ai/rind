@@ -87,14 +87,14 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs, generated from their statements | `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist` | published proofs, and rind's in `proofs/hol-light/`, whose committed statements `admin/prove hol-light` checks against the proven theorems; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3`, `X86_64/Generated/S2nSymmetric` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its vocabulary, dropped conjuncts, register checks, and the translations its `aes`, `sha` and `sampler` methods write for the AES modes, SHA-256's and SHA-512's block functions and the rejection samplers |
 | s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa | `X86_64/MulP521` | Trust the HOL execution projection and the cross-model axiom `Corresponds`. HOL starts with the original code including RET overlaid on RindIsa memory, disjoint from both inputs, the output, the frame and the return slot. RindIsa runs on the unmodified memory with the same address events excluding RET. Outside the released frame its final memory agrees with HOL after restoring the overlaid bytes. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer |
-| rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, Rust bindings, and frame check are trusted, and fails on any difference |
+| rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, Rust bindings, memory observations, and frame check are trusted, and fails on any difference |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nAesGcm`, `Aarch64/S2nNist`, `Aarch64/S2nSha3` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP256Ct`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
 | the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
-| rind's own HOL Light proofs of its assembly | `Armv7/AesHw`, `Armv7/AesNeon`, `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly | `Armv7/AesHw`, `Armv7/AesNeon`, `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
@@ -438,9 +438,10 @@ those inputs, in any worktree, restores in under a second.
   including its 64-byte stack frame.
   `SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` and
   `SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` cover the NEON and
-  integer routines from entry through return, over the message as one
-  memory region, with the 120 and 360 bytes below the stack pointer that
-  their frames use. The NEON routine aligns its frame down to 16 bytes, so
+  integer routines from entry through return with the 120 and 360 bytes
+  below the stack pointer that their frames use. The three functional
+  theorems express the message as big-endian word reads and the state as
+  little-endian word reads. The NEON routine aligns its frame down to 16 bytes, so
   its proof names the frame by an offset of at most 16 from the region's
   base. Its last block reloads that block's words, which the proof steps
   through. For each routine a `_TRACE` theorem also proves that the code,
@@ -456,8 +457,8 @@ those inputs, in any worktree, restores in under a second.
   specification, `sha1_spec.ml`, checks the padded `abc` block against its
   known digest. The proof reads the four round constants from the same
   release object as the instruction bytes.
-  `Rind/Armv7/Sha1Entry.lean` restates the three about `sha1_compress_hw`,
-  `sha1_compress_neon`, and `sha1_compress_nohw`, over `Rind/HolSha1.lean`'s
+  `Rind/Armv7/Sha1Entry.lean` derives the three wrapper contracts from
+  `Rind/Armv7/Generated/HolLight.lean`, over `Rind/HolSha1.lean`'s
   transliteration of `sha1_spec.ml`, and proves that the Rust block
   dispatch computes the FIPS 180-4 block function on every armv7 CPU,
   including its empty-input return. As for SHA-256 below,
@@ -509,9 +510,8 @@ those inputs, in any worktree, restores in under a second.
   the NEON routine's literal, and every store inside the stack region or
   the state. The crypto extension routine has no conditional access, and
   its trace carries no such bound.
-  `Rind/Armv7/Sha256Entry.lean` restates the three about
-  `sha256_compress_hw`, `sha256_compress_neon`, and `sha256_compress_nohw`,
-  and proves that the Rust block dispatch computes the FIPS 180-4 block
+  `Rind/Armv7/Sha256Entry.lean` derives the three wrapper contracts from
+  the generated axioms and proves that the Rust block dispatch computes the FIPS 180-4 block
   function on every armv7 CPU, including its empty-input return.
   `Rind/Armv7/ShaBlocks.lean` composes the dispatch with the padded tail.
   The generated `Rind/Armv7/Sha.lean` then proves the SHA-256 `Hash` impl,
@@ -523,7 +523,7 @@ those inputs, in any worktree, restores in under a second.
   through `Digest::as_ref`. It also shows `finish` resets the context for
   reuse. `admin/prove` derives its dispatch model from the x86_64 model whose
   Rust quotes it checks. `Rind/Armv7/Axioms.lean` checks the new theorems use
-  only the existing SHA-256 assembly restatements beyond Lean's axioms.
+  only the generated SHA-256 assembly axioms beyond Lean's axioms.
   HMAC over SHA-1 and SHA-256 composes both `Hash` impls' proofs: the
   generated `Rind/Armv7/Hmac.lean`, `HmacDispatch.lean`, and `HmacApi.lean`
   are x86_64's with the target renamed and with only the SHA-1 and SHA-256
@@ -532,7 +532,7 @@ those inputs, in any worktree, restores in under a second.
   length, `sign`, `verify`, `Context`'s updates and signing, and cloning the
   streaming state under a `Context` on every armv7 CPU, and
   `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1 and SHA-256
-  restatements above and, for `verify`, the constant-time compares'.
+  generated axioms above and, for `verify`, the constant-time compares'.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
@@ -549,8 +549,8 @@ those inputs, in any worktree, restores in under a second.
   K512 through the routine's end, `K512..sha512_block_data_order_neon`,
   with `sha512_block_data_order_nohw` between. The theorem covers the
   routine from entry to return for a caller in A32 or T32, so every armv7
-  target, and `Rind/Armv7/Sha512Entry.lean` restates it about
-  `compress_neon`. For the integer routine,
+  target. `Rind/Armv7/Sha512Entry.lean` derives the contract of
+  `compress_neon` from its generated axiom. For the integer routine,
   `SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` proves the same result
   for `compress_nohw`. A round invariant tracks the eight working words and
   the last sixteen schedule words as SP moves down eight bytes per round.
@@ -3347,16 +3347,16 @@ backend, in the same six theorems, in `Rind/Armv7/Ed25519.lean`, which
 follows x86_64's above `mid::ed25519`, whose portable code calls dalek. It
 hashes through `Rind/X86_64/Sha512Context.lean`'s proof of SHA-512's
 context, which `admin/prove` writes for armv7. `RunsSha512` assumes the
-entry checks pass and CPU feature detection returns. Either result of
-the NEON check selects a routine whose FIPS 180-4 contract
-`Rind/Armv7/Sha512Entry.lean` restates from `armv7/sha512_armv4.ml`.
+entry checks pass, CPU feature detection returns, and `Usize.max < 2 ^ 32`.
+The SHA-512 dispatch uses that bound to establish the length premise of
+the two generated axioms for `armv7/sha512_armv4.ml`.
 `Point::from_bytes`
 decodes with dalek's lenient `decompress` after refusing a y at or above p
 and an x of zero with the sign bit set, and the theorems prove those checks
 make it `edDecode`. They rest on the axioms `Rind/Armv7/Dalek.lean` restates
 for the dalek functions each calls, which
 [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes, and those
-that hash on `Rind/Armv7/Sha512Entry.lean`'s restatements of the two SHA-512 theorems.
+that hash on the generated axioms for the two SHA-512 theorems.
 
 Ed25519 on x86_64 CPUs with AVX-512 IFMA, from the same API to
 pyca/verified-garbage's key-pair derivation, signing, and verification, in
@@ -4505,7 +4505,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   them; `Rind/Armv7/Ed25519.lean`, armv7's Ed25519, over the same axioms and
   `Rind/DalekEdwards.lean`, BAIF's Edwards points and encodings in
   `Rind/Ed25519.lean`'s terms, with `Rind/Armv7/Sha512Entry.lean`, armv7's
-  `RunsSha512` and the axioms restating `armv7/sha512_armv4.ml`'s subroutine theorems, and `Rind/Armv7/Sha512Context.lean`, which `admin/prove`
+  `RunsSha512` and the contracts derived from the generated axioms for
+  `armv7/sha512_armv4.ml`, and `Rind/Armv7/Sha512Context.lean`, which `admin/prove`
   writes from x86_64's `Rind/X86_64/Sha512Context.lean`.
 - `Rind/X86_64/{X25519,Sha512,ChaCha20,Ed25519}.lean`: the X25519, SHA-512,
   ChaCha20, and Ed25519 proofs, with `Rind/X86_64/Sha512Context.lean`,
@@ -4860,8 +4861,9 @@ Beyond Lean's kernel:
   and the `REJ_SAMPLE` functions map to their Lean counterparts there, not in
   the vocabulary.
 - For the axioms in `Rind/Armv7/Generated/HolLight.lean`, the AArch32
-  binding and frame rules in `admin/hol-axioms-armv7`, over the statements
-  `admin/prove hol-light armv7` checks it proved against the emitted code.
+  binding, vocabulary, memory-read and frame rules in `admin/hol-axioms-armv7`.
+  `admin/prove hol-light armv7` checks the statements, code bytes, SHA symbol
+  offsets and SHA code alignment against the release build.
 - For the Lean proofs of rind's assembly, VG's models, which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
@@ -4914,20 +4916,25 @@ axiom, so a hand-written statement stronger than its theorem fails to build,
 as `admin/test-hol-axioms.lean` checks.
 
 armv7's cited theorems are all rind's own, on the fork's AArch32 model, which
-`Axiom`'s readers do not cover, so `admin/hol-axioms-armv7` translates them,
-from the statements `admin/prove hol-light armv7` checks are the proven ones
-in `proofs/hol-light/armv7/statements.json`. It matches each Rust wrapper,
-exactly, to one of a few call shapes, its C call to the modeled AAPCS argument
-registers, and its routine to the byte list the proof asserts its object
-holds, which also gives the code's length. It checks memory against
-the declared argument and callee stack regions and checks the register frame
-against the AAPCS. When a wrapper narrows the return word, the theorem must
-bound the word before the narrowing. The prefix comparison's axiom keeps
-the theorem's premise that the length fits the 32-bit argument register,
-since Lean's `usize` is 64 bits wide; `Rind/Armv7/CtEqual.lean` states it
-as a hypothesis of `ct_compare_bytes_spec`, `ct_equal_word_spec`, and
-`ct_equal_spec`, which each caller discharges from its tag's length of at most 16 bytes, or HMAC's
-`verify` from its digest's of at most 64.
+`admin/hol-axioms-armv7` translates from the statements `admin/prove hol-light
+armv7` checks against the proven ones in `proofs/hol-light/armv7/statements.json`.
+The translator checks the Rust wrapper's C call against the theorem's
+AAPCS arguments, and the entry PC against the asserted bytes and symbol
+offset. For the SHA ranges, it checks code alignment against the proof's
+ELF section alignment and range-start residue assertion. The Rust array's
+element type establishes its alignment. The translator checks memory against
+the argument and callee stack regions and the register frame against the
+AAPCS. When a wrapper narrows the return word, its theorem must bound the
+word before narrowing.
+
+The prefix comparison and SHA axioms carry the theorems' 32-bit length
+bounds. For comparisons, the caller uses the tag or digest length. For
+SHA-1 and SHA-256, the Rust-level proof uses the word-size premise of
+`Sha1Blocks` or `Sha256Blocks`. For SHA-512, the block dispatch uses
+`RunsSha512`'s word-size premise. The SHA axioms carry the whole-block
+and nonempty requirements, bind message blocks by quantified big-endian
+word reads, and state what the routine writes to the state array once
+Lean proves the spec's output has the same length.
 
 The x86_64 and AArch64 rules rely on the following.
 

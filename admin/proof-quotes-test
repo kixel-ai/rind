@@ -144,7 +144,7 @@ class QuoteTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, r"names `Aarch64/AwsLc\.lean:compress_aligned_spec`, which more than one axiom"):
                 render()
         # A file the ledger groups by path may repeat a short name.
-        grouped = "proofs/Rind/Armv7/Sha256Entry.lean"
+        grouped = "proofs/Rind/Armv7/Generated/HolLight.lean"
         with patch.dict(render.__globals__, {"lean_files": lambda: files}):
             plain = render()
         with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(grouped, "extra_spec", copies=2)}):

@@ -554,6 +554,17 @@ def armv7_widened(theorem, pred, old, new):
     return mutate
 
 
+def armv7_unchecked_code_alignment(stmts):
+    """A single-symbol extraction whose theorem asks for 4-byte code alignment."""
+    key = ha.statement_key("armv7", "theorem", "CT_COMPARE_BYTES_CORRECT")
+    th = stmts[key]
+    aligned = find(th, lambda t: ha.app(t, "aligned", 2) is not None)
+    stack = ha.app(aligned, "aligned", 2)[1]
+    loaded = find(th, lambda t: ha.app(t, "aligned_bytes_loaded", 3) is not None)
+    code = ha.app(loaded, "aligned_bytes_loaded", 3)[1]
+    stmts[key] = replace(th, aligned, replace(aligned, stack, code))
+
+
 CASES = [
     (
         "an impossible nonoverlap on one of two P-256 dispatch targets",
@@ -591,6 +602,32 @@ CASES = [
         lambda s, m: armv7_widened("X25519_NEON_SUBROUTINE_CORRECT",
                                    lambda t: ha.app(t, "word_sub", 2) is not None, 832, 836)(s),
         "stack access exceeds the callee's frame",
+    ),
+    (
+        "an ARMv7 SHA entry that disagrees with its asserted symbol",
+        lambda s, m: armv7_widened("SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: ha.app(t, "word", 1) and ha.app(t[2], "+", 2) is not None,
+                                   0xf10, 0xf14)(s),
+        "PC does not equal the asserted symbol offset",
+    ),
+    (
+        "an ARMv7 routine requiring code alignment without an ELF assertion",
+        lambda s, m: armv7_unchecked_code_alignment(s),
+        "the call does not establish (aligned 4",
+    ),
+    (
+        "an ARMv7 SHA code alignment stronger than its ELF alignment",
+        lambda s, m: armv7_widened("SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "aligned", 2)) and a[0] == ("N", 16),
+                                   16, 64)(s),
+        "the call does not establish (aligned 64",
+    ),
+    (
+        "an ARMv7 SHA message read with seventeen words per block",
+        lambda s, m: armv7_widened("SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "<", 2)) and a[1] == ("N", 16),
+                                   16, 17)(s),
+        "unsupported big-endian block observation",
     ),
     (
         "a theorem citing the wrong routine",
@@ -818,6 +855,16 @@ LENGTH_HYPOTHESES = {
         "3 * b.length ≤ t.length →",
         "z.length = b.length →",
         "b.length < (2 ^ 57) →",
+    ],
+    ("Armv7", "sha512_block_data_order_neon_spec_generated"): [
+        "blocks.length % 128 = 0 →",
+        "blocks.length ≠ 0 →",
+        "blocks.length < 2 ^ 32 →",
+    ],
+    ("Armv7", "sha512_block_data_order_nohw_spec_generated"): [
+        "blocks.length % 128 = 0 →",
+        "blocks.length ≠ 0 →",
+        "blocks.length < 2 ^ 32 →",
     ],
 }
 

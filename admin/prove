@@ -447,7 +447,8 @@ symbol_bounds() {
 # Given `last`, it writes `last`'s offset in them, in decimal, to `dest` with
 # `.offset` for its extension, and every symbol in them with rind's version
 # prefix, which `aws_lc_symbol!` gives routines, and its offset, a line each,
-# with `.symbols`, which the proof checks are the
+# with `.symbols`, and (on armv7) the ELF section alignment and the
+# start offset modulo it with `.alignment`. The proof checks the entries are the
 # entries its theorems take, since moving a symbol within unchanged bytes
 # would leave them about other code. Given `before`, the bytes start that
 # many before `path`, in the same section, so `path` sits at offset `before`
@@ -483,6 +484,17 @@ rind_static() {
             { n = split($1, a, " "); m = split($2, b, " ") }
             a[n] == s && b[m] ~ /^rind_[0-9]+_[0-9]+_[0-9]+_/ { print a[1], b[m] }') |
             LC_ALL=C sort >"${dest%.*}.symbols"
+        if [[ $arch == armv7 ]]; then
+            local alignment
+            alignment=$("$tools/llvm-readobj" --sections "$obj" | awk -v s="$section" '
+                $1 == "Name:" { section = $2 }
+                section == s && $1 == "AddressAlignment:" { print $2 }')
+            if [[ ! $alignment =~ ^[1-9][0-9]*$ ]] || ((alignment & (alignment - 1))); then
+                echo "admin/prove: missing or invalid ELF alignment for $section in $obj" >&2
+                return 1
+            fi
+            echo "$alignment $((16#$value % alignment))" >"${dest%.*}.alignment"
+        fi
     fi
     local calls=() type target tsection tvalue
     while read -r off type target; do
@@ -787,7 +799,7 @@ while IFS= read -r line || [[ -n $line ]]; do
         hol_light_proofs+=("${BASH_REMATCH[1]}")
     elif [[ $line =~ ^data\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.bin\ [A-Za-z0-9_:.-]+(\ [1-9][0-9]*)?)$ ]]; then
         hol_light_data+=("${BASH_REMATCH[1]}")
-    elif [[ $line =~ ^reads\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.ml(\ [A-Za-z0-9_]+\.(bin|o|offset|symbols))+)$ ]]; then
+    elif [[ $line =~ ^reads\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.ml(\ [A-Za-z0-9_]+\.(bin|o|offset|symbols|alignment))+)$ ]]; then
         hol_light_reads+=("${BASH_REMATCH[1]}")
     elif [[ -n $line && $line != '#'* ]]; then
         echo "admin/prove: proofs/hol-light/objects.txt: cannot parse: $line" >&2
