@@ -175,6 +175,10 @@ def routines():
                     if m:
                         name = m.group(1) or m.group(2)
                         if m.group(2):
+                            # Naked calls also use checked wrappers. Their
+                            # objects are listed in hol-light/objects.txt.
+                            if not sourced and naked_call(text, line, arch, module):
+                                continue
                             # Only the routine a checking wrapper just above calls.
                             assert source and wrapper == name[: -len("_unchecked")], (file, line)
                         elif not source and (c := checking(text, line)):
@@ -188,6 +192,17 @@ def routines():
                         if source:
                             yield arch, f"rind::low::{arch}::{module}::{name}", source, inline
                         source, inline, wrapper = None, True, None
+
+
+def naked_call(text, line, arch, module):
+    """A single call to a catalogued naked routine, checked by hol-axioms."""
+    body = text[text.index(line):].split("\n}", 1)[0]
+    body = re.sub(r"//[^\n]*", "", body)
+    call = re.fullmatch(r'[^{}]*\{\s*unsafe\s*\{\s*asm_call!\(unsafe extern "sysv64" (\w+)\(.*\)\)\s*\}\s*;?\s*', body, re.S)
+    if not call:
+        return False
+    catalog = Path(ROOT, "proofs/hol-light/objects.txt").read_text().splitlines()
+    return f"proof {arch} {call[1]}.o rind::low::{arch}::{module}::{call[1]}" in catalog
 
 
 def checking(text, line):
