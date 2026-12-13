@@ -4,7 +4,7 @@
 
 `rind-python` (including `rind-python/cryptography`) and all Python wheel/sdist/PyPI CI, release, fuzzing, script, and Nix packaging infrastructure are completely removed from the repository, with `just ci` and `quest check` passing cleanly.
 
-Non-goals: removing Python itself from Nix devShells where `admin/` scripts still use `python3`, or archiving the published PyPI projects (handled by [deprecate-registries](/quest/m0/slim-down/deprecate-registries.md)).
+Keep Python in Nix dev shells where scripts in `admin/` use `python3`. Both PyPI projects are already archived.
 
 ## Plan
 
@@ -18,7 +18,3 @@ Delete and clean up every `rind-python` / `pyrind` touchpoint:
 - Remove `fuzz/fuzzer/python.rs` and `fuzz/fuzzer/python.py`, their `fuzz/Cargo.toml` entries, and references in `.github/workflows/fuzz.yml`, `sh/fuzz-seed.sh`, `sh/fuzz-replay.sh`, and `admin/ctgrind`.
 - Remove `rind-python` / `pyrind` entries in `supply-chain/config.toml`, `deny.toml`, `admin/structure`, `admin/audit-scope`, `admin/test-scope`, `admin/coverage`, `README.md`, `MIGRATING.md`, `TESTING.md`, `AUDIT-SCOPE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `UPSTREAM.md`, `rind/Cargo.toml` comment on `pyrind`'s sdist, and `site/`.
 - Verify with `just ci` and `quest check`.
-
-## Required
-
-- [Retire registry access and notify users of discontinued packages](/quest/m0/slim-down/deprecate-registries.md) - archives both projects and removes their trusted publishers without a PyPI release

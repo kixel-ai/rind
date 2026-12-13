@@ -4,7 +4,7 @@
 
 `rind-openmls` and the five RustCrypto trait bridge crates (`rind-digest`, `rind-aead`, `rind-kem`, `rind-signature`, `rind-rand-core`), along with `patch/RUSTCRYPTO.md`, `fuzz/fuzzer/rustcrypto.rs`, and `build.yml`'s `openmls` job, are removed from the workspace, `rustcrypto-prev` is archived at an annotated git tag `archive/rustcrypto-prev` before branch deletion, and `SECURITY.md` drops the `rustcrypto-prev` backport promise, leaving only `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, and MoQ's adapters (`rind-dimpl`, `rind-str0m`, `rind-rcgen`, `rind-jsonwebtoken`, `rind-object-store`).
 
-Non-goals: removing `rind`'s `hpke` module (still required by `rind-rustls` ECH) or retiring trusted publishers and submitting RustSec advisories (handled by [deprecate-registries](/quest/m0/slim-down/deprecate-registries.md)).
+Keep `rind`’s `hpke` module for `rind-rustls` ECH. The six crates already have trusted publishing enforced with no publishers configured.
 
 ## Plan
 
@@ -17,10 +17,6 @@ Steps:
 - Clean up all references in `sh/dispatch.sh`, `sh/armv7.sh`, `sh/portable.sh`, `sh/qemu.sh`, `sh/select.sh`, `sh/select-jobs.sh`, `admin/ctgrind`, `admin/adapter-api`, `admin/structure`, `admin/audit-scope`, `admin/test-scope`, `admin/coverage`, `supply-chain/config.toml`, `deny.toml`, `.release-plz.toml`, `justfile`, `README.md`, `SECURITY.md` (drop the `rustcrypto-prev` backport promise), `MIGRATING.md`, `MIGRATE.md`, `TESTING.md`, `AUDIT-SCOPE.md`, and `site/`.
 - Archive and retire `rustcrypto-prev`: fetch `origin/rustcrypto-prev`, create and push an annotated tag `archive/rustcrypto-prev` pointing to it (preserving `#1240`, `#1383`, `#1509`, and permalinks), then delete the remote `rustcrypto-prev` branch and close [kixel-ai/dotfiles#553](https://github.com/kixel-ai/dotfiles/issues/553) with a comment explaining that the RustCrypto trait adapters were retired.
 - Verify with `just ci` and `quest check`.
-
-## Required
-
-- [Retire registry access and notify users of discontinued packages](/quest/m0/slim-down/deprecate-registries.md) - retires the six trusted publishers and records unmaintained crates through RustSec without a crates.io release
 
 ## Closes
 
