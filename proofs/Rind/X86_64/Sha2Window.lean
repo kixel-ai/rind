@@ -2,6 +2,7 @@ module
 public import Rind.X86_64.Sha2NoAvx2
 public import Rind.X86_64.Asm
 public import VerifiedGarbage.Proof.Framework.Mem
+import VerifiedGarbage.Proof.Framework.AddrArith
 @[expose] public section
 
 /-!
@@ -42,9 +43,8 @@ theorem Window.write {n : Nat} {W : List (BitVec n)} {t j : Nat} {sp : Addr} {me
     · exact Mem.readW_writeW_self64 ..
   have disj : n / 8 ≤ (atWord sp n k - atWord sp n j).toNat ∧
       n / 8 ≤ (atWord sp n j - atWord sp n k).toNat := by
-    have cancel (x y : Addr) : sp + x - (sp + y) = x - y := by bv_decide
     rcases hn with rfl | rfl <;>
-      simp only [atWord, cancel, BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.reduceDiv] <;> omega
+      simp only [atWord, Offset.add_sub_add_left, BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.reduceDiv] <;> omega
   rw [readW_writeW_disj _ _ _ _ _ disj, h k hk]
   congr 1
   split_ifs <;> omega

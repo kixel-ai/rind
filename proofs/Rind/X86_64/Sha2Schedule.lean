@@ -34,8 +34,9 @@ theorem masks : table256[65]! ++ table256[64]! = swapMask ∧
 
 theorem swap_words (a b c d : BitVec 32) :
     XBinOp.eval .pshufb (Q a b c d) swapMask = Q (bswap32 a) (bswap32 b) (bswap32 c) (bswap32 d) := by
-  simp only [XBinOp.eval, ofBytes, byte, swapMask, ofDwords, bswap32]
-  bv_decide
+  have h := pshufb_bswap (Q a b c d)
+  simp at h
+  exact h
 
 def sigma0 (x : BitVec 128) : BitVec 128 :=
   let a := shr x 7
@@ -106,7 +107,20 @@ theorem sigma0_eq (a b c d : BitVec 32) :
       Q (sha256.smallSigma0 a) (sha256.smallSigma0 b) (sha256.smallSigma0 c) (sha256.smallSigma0 d) := by
   have lane (w : BitVec 32) : w >>> 3 ^^^ w >>> 7 ^^^ w <<< 14 ^^^ w >>> 7 >>> 11 ^^^ w <<< 14 <<< 11 =
       sha256.smallSigma0 w := by
-    unfold sha256.smallSigma0; bv_decide
+    have rot (k : Nat) (hk : k < 32) : w.rotateRight k = w >>> k ^^^ w <<< (32-k) := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      rw [BitVec.getLsbD_rotateRight_of_lt hk, BitVec.getLsbD_xor,
+        BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft]
+      split
+      · rename_i lt; simp [lt]
+      · rename_i ge; simp [ge, hi, BitVec.getLsbD_of_ge w _ (show 32 ≤ k+i by omega)]
+    rw [sha256.smallSigma0, rot 7 (by decide), rot 18 (by decide),
+      ← BitVec.shiftRight_add, ← BitVec.shiftLeft_add]
+    simp only [Nat.reduceAdd, Nat.reduceSub]
+    have order (a b c d e : BitVec 32) : a ^^^ b ^^^ c ^^^ d ^^^ e =
+        (b ^^^ e) ^^^ (d ^^^ c) ^^^ a := by ac_rfl
+    exact order _ _ _ _ _
   have h {i : Nat} (hi : i < 4) : dword (sigma0 (Q a b c d)) i =
       sha256.smallSigma0 (dword (Q a b c d) i) := by
     rw [← lane]
@@ -154,44 +168,78 @@ theorem pair_sigma (a b : BitVec 32) : dword (sigma1 (Q a a b b)) 0 = sha256.sma
   rw [qword_ofDwords_1, Nat.mul_one, dword_ofDwords_2, smallSigma1_dup] at h1
   exact ⟨h0, h1⟩
 
-/-- The low words of the two qword shifts are the only parts used.
-Split off the shuffles before expanding the bitwise expressions. -/
+/-- The masks select whole doublewords, or zero all four bytes of a lane. -/
+private def selectBytes (x : BitVec 128) (f : Nat → Option Nat) (j : Nat) : BitVec 8 :=
+  match f (j/4) with
+  | none => 0
+  | some i => byte x (4*i+j%4)
+
+private theorem select_lane (x : BitVec 128) (f : Nat → Option Nat) {i : Nat} (hi : i < 4) :
+    dword (ofBytes (selectBytes x f)) i = ((f i).map (dword x)).getD 0 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  rw [getLsbD_dword_ofBytes _ hi hj, selectBytes, show (4*i+j/8)/4 = i by omega]
+  cases f i with
+  | none => simp
+  | some k =>
+    simp only [Option.map_some, Option.getD_some, getLsbD_dword, byte, BitVec.getLsbD_extractLsb',
+      decide_eq_true hj, decide_eq_true (show j%8 < 8 by omega), Bool.true_and]
+    congr 1; omega
+
+private def pick (i : Nat) := if i < 2 then some (2*i) else none
+
 theorem low_pair (avx : Bool) (x : BitVec 128) :
     lowPair avx x = Q (dword x 0) (dword x 2) 0 0 := by
   cases avx
-  · change shufDwords x 128 >>> 64 = _
-    simp only [shufDwords, ofDwords, dword]
-    bv_decide
-  · simp only [lowPair, ↓reduceIte, XBinOp.eval, ofBytes, byte, loMask, ofDwords, dword]
-    bv_decide
+  · change Q _ _ (dword x 0) (dword x 2) >>> 64 = _
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    by_cases h : 64 ≤ i
+    · rw [BitVec.getLsbD_ushiftRight, BitVec.getLsbD_of_ge _ (64+i) (by omega)]
+      simp [getLsbD_ofDwords, show ¬ i < 32 by omega, show ¬ i-32 < 32 by omega]
+    simp only [BitVec.getLsbD_ushiftRight, getLsbD_ofDwords]
+    split_ifs <;> first | omega | exact congrArg _ (by omega)
+  · have eq : lowPair true x = ofBytes (selectBytes x pick) := by
+      simp only [lowPair, ↓reduceIte, XBinOp.eval, ofBytes]; rfl
+    rw [eq]
+    apply ext_dword <;> rw [select_lane _ _ (by decide)] <;> simp <;> rfl
 
 theorem high_pair (avx : Bool) (x : BitVec 128) :
     highPair avx x = Q 0 0 (dword x 0) (dword x 2) := by
   cases avx
-  · change shufDwords x 8 <<< 64 = _
-    simp only [shufDwords, ofDwords, dword]
-    bv_decide
-  · simp only [highPair, ↓reduceIte, XBinOp.eval, ofBytes, byte, hiMask, ofDwords, dword]
-    bv_decide
+  · change Q (dword x 0) (dword x 2) _ _ <<< 64 = _
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [BitVec.getLsbD_shiftLeft, getLsbD_ofDwords, hi, decide_true, Bool.true_and]
+    by_cases h : i < 64
+    · simp [h, show i-32 < 32 by omega]
+    simp only [h, decide_false, Bool.not_false, Bool.true_and]
+    split_ifs <;> first | omega | exact congrArg _ (by omega)
+  · let f := fun i => if i < 2 then none else pick (i-2)
+    have eq : highPair true x = ofBytes (selectBytes x f) := by
+      simp only [highPair, ↓reduceIte, XBinOp.eval, ofBytes]; rfl
+    rw [eq]
+    apply ext_dword <;> rw [select_lane _ _ (by decide)] <;> simp <;> rfl
 
 theorem low_eq (avx : Bool) (a b c d : BitVec 32) :
     lowPair avx (sigma1 (shufDwords (Q a b c d) 250)) =
       Q (sha256.smallSigma1 c) (sha256.smallSigma1 d) 0 0 := by
   rw [low_pair, show shufDwords (Q a b c d) 250 = Q c c d d by
-    simp only [shufDwords, ofDwords, dword]; bv_decide,
+    change Q (dword _ 2) (dword _ 2) (dword _ 3) (dword _ 3) = _
+    simp,
     (pair_sigma c d).1, (pair_sigma c d).2]
 
 theorem high_eq (avx : Bool) (a b c d : BitVec 32) :
     highPair avx (sigma1 (shufDwords (Q a b c d) 80)) =
       Q 0 0 (sha256.smallSigma1 a) (sha256.smallSigma1 b) := by
   rw [high_pair, show shufDwords (Q a b c d) 80 = Q a a b b by
-    simp only [shufDwords, ofDwords, dword]; bv_decide,
+    change Q (dword _ 0) (dword _ 0) (dword _ 1) (dword _ 1) = _
+    simp,
     (pair_sigma a b).1, (pair_sigma a b).2]
 
 theorem align_eq (a b c d e f g h : BitVec 32) :
     alignRight (Q e f g h) (Q a b c d) 4 = Q b c d e := by
-  simp only [alignRight, ofDwords]
-  bv_decide
+  rw [alignRight_4]; simp
 
 /-- The four lanes in the update of xmm0, before adding the constants. -/
 def update (avx : Bool) (a b c d : BitVec 128) : BitVec 128 :=

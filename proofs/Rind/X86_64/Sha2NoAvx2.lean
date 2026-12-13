@@ -49,21 +49,42 @@ theorem more512 : ∀ i : Fin 4, ((k512 (32 + 16*i.val)).extractLsb' 56 8 != 0) 
 def big {n : Nat} (x : BitVec n) (i j k : Nat) : BitVec n :=
   ((((x.rotateRight i) ^^^ x).rotateRight j) ^^^ x).rotateRight k
 
+private theorem rotate_xor {n : Nat} (x y : BitVec n) (k : Nat) :
+    (x ^^^ y).rotateRight k = x.rotateRight k ^^^ y.rotateRight k := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_rotateRight, BitVec.getLsbD_xor, hi, decide_true, Bool.true_and]
+  split <;> rfl
+
+private theorem rotate_twice {n : Nat} (x : BitVec n) (j k : Nat) (h : j+k < n) :
+    (x.rotateRight j).rotateRight k = x.rotateRight (j+k) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_rotateRight_of_lt (show k < n by omega),
+    BitVec.getLsbD_rotateRight_of_lt (show j < n by omega), BitVec.getLsbD_rotateRight_of_lt h,
+    hi, decide_true, Bool.true_and]
+  split_ifs <;> (try simp (disch := omega) only [decide_eq_true, Bool.true_and]) <;>
+    first | omega | exact congrArg _ (by omega)
+
 theorem big0_256 (x : BitVec 32) : big x 9 11 2 = sha256.bigSigma0 x := by
   unfold big sha256.bigSigma0
-  bv_decide
+  simp (disch := decide) only [rotate_xor, rotate_twice, Nat.reduceAdd]
+  ac_rfl
 
 theorem big1_256 (x : BitVec 32) : big x 14 5 6 = sha256.bigSigma1 x := by
   unfold big sha256.bigSigma1
-  bv_decide
+  simp (disch := decide) only [rotate_xor, rotate_twice, Nat.reduceAdd]
+  ac_rfl
 
 theorem big0_512 (x : BitVec 64) : big x 5 6 28 = fips512.bigSigma0 x := by
   unfold big fips512.bigSigma0
-  bv_decide
+  simp (disch := decide) only [rotate_xor, rotate_twice, Nat.reduceAdd]
+  ac_rfl
 
 theorem big1_512 (x : BitVec 64) : big x 23 4 14 = fips512.bigSigma1 x := by
   unfold big fips512.bigSigma1
-  bv_decide
+  simp (disch := decide) only [rotate_xor, rotate_twice, Nat.reduceAdd]
+  ac_rfl
 
 def expand256 (a b c d : BitVec 32) : BitVec 32 :=
   let s0 := b >>> 3 ^^^ (b.rotateRight 11 ^^^ b).rotateRight 7
@@ -80,9 +101,15 @@ theorem schedule256 (M : List (BitVec 32)) (hM : M.length = 16) (t : Nat) (ht : 
     expand256 W[t]! W[t+1]! W[t+9]! W[t+14]! = W[t+16]! := by
   intro W
   have s0 (x : BitVec 32) : x >>> 3 ^^^ (x.rotateRight 11 ^^^ x).rotateRight 7 =
-      sha256.smallSigma0 x := by unfold sha256.smallSigma0; bv_decide
+      sha256.smallSigma0 x := by
+    unfold sha256.smallSigma0
+    simp (disch := decide) only [rotate_xor, rotate_twice, Nat.reduceAdd]
+    ac_rfl
   have s1 (x : BitVec 32) : (x.rotateRight 2 ^^^ x).rotateRight 17 ^^^ x >>> 10 =
-      sha256.smallSigma1 x := by unfold sha256.smallSigma1; bv_decide
+      sha256.smallSigma1 x := by
+    unfold sha256.smallSigma1
+    simp (disch := decide) only [rotate_xor, rotate_twice, Nat.reduceAdd]
+    ac_rfl
   dsimp only [W, expand256]
   have order (a b c d : BitVec 32) : b + c + a + d = d + c + b + a := by ac_rfl
   rw [s0, s1, order, sha256_rounds.schedule_succ M hM t ht]
@@ -92,9 +119,15 @@ theorem schedule512 (M : List (BitVec 64)) (hM : M.length = 16) (t : Nat) (ht : 
     expand512 W[t]! W[t+1]! W[t+9]! W[t+14]! = W[t+16]! := by
   intro W
   have s0 (x : BitVec 64) : x >>> 7 ^^^ (x.rotateRight 7 ^^^ x).rotateRight 1 =
-      fips512.smallSigma0 x := by unfold fips512.smallSigma0; bv_decide
+      fips512.smallSigma0 x := by
+    unfold fips512.smallSigma0
+    simp (disch := decide) only [rotate_xor, rotate_twice, Nat.reduceAdd]
+    ac_rfl
   have s1 (x : BitVec 64) : (x.rotateRight 42 ^^^ x).rotateRight 19 ^^^ x >>> 6 =
-      fips512.smallSigma1 x := by unfold fips512.smallSigma1; bv_decide
+      fips512.smallSigma1 x := by
+    unfold fips512.smallSigma1
+    simp (disch := decide) only [rotate_xor, rotate_twice, Nat.reduceAdd]
+    ac_rfl
   dsimp only [W, expand512]
   have order (a b c d : BitVec 64) : b + c + a + d = d + c + b + a := by ac_rfl
   rw [s0, s1, order, sha512_rounds.schedule_succ M hM t ht]
@@ -106,12 +139,10 @@ def choose {n : Nat} (e f g : BitVec n) := ((f ^^^ g) &&& e) ^^^ g
 def majority {n : Nat} (a b c : BitVec n) := b ^^^ ((b ^^^ c) &&& (a ^^^ b))
 
 theorem majority256 (a b c : BitVec 32) : majority a b c = maj a b c := by
-  unfold majority maj
-  bv_decide
+  rw [majority, BitVec.and_comm, BitVec.xor_comm b, sha256_rounds.maj_eq]
 
 theorem majority512 (a b c : BitVec 64) : majority a b c = fips512.maj a b c := by
-  unfold majority fips512.maj
-  bv_decide
+  rw [majority, BitVec.and_comm, BitVec.xor_comm b, sha512_rounds.maj_eq]
 
 open sha256_rounds in
 theorem scalar256_round (a b c d e f g h : BitVec 32) (W : List (BitVec 32)) (t : Nat) :
