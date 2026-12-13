@@ -4,6 +4,7 @@
 import argparse
 from pathlib import Path
 import random
+import re
 import statistics
 import subprocess
 import tempfile
@@ -33,13 +34,97 @@ int main(int argc, char **argv) {
     printf("%.6f\n", (double)(end - start) / (ITERATIONS * WINDOWS));
 }
 """
+SQUARE_TIMER = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <x86intrin.h>
+
+typedef void square(uint64_t *, const uint64_t *);
+extern square square0, square1, square2;
+
+int main(int argc, char **argv) {
+    square *const run[] = {square0, square1, square2};
+    square *const chosen = run[atoi(argv[1])];
+    uint64_t x[9] = {0x123456789abcdef0ULL, 23, 77, 0xabcdef1234567890ULL,
+                     44, 3, 2, 1, 0x1fe};
+    uint64_t ref[9], out[9];
+    for (int i = 0; i < 2000; ++i) {
+        square0(ref, x);
+        chosen(out, x);
+        if (memcmp(ref, out, sizeof out)) {
+            fprintf(stderr, "Square variant %s differs from SHRD at warmup call %d\n",
+                    argv[1], i);
+            return 1;
+        }
+        memcpy(x, out, sizeof x);
+    }
+    unsigned aux;
+    _mm_lfence();
+    unsigned long long start = __rdtsc();
+    for (int i = 0; i < ITERATIONS; ++i) chosen(out, x);
+    unsigned long long end = __rdtscp(&aux);
+    printf("%.6f\n", (double)(end - start) / ITERATIONS);
+}
+"""
+
+
+def measure(binary, cpus, labels, trials, unit, rng):
+    print(f"TSC ticks/{unit}, median [min, max]")
+    for cpu in cpus:
+        times = [[] for _ in labels]
+        for _ in range(trials):
+            for i in rng.sample(range(len(labels)), len(labels)):
+                tick = subprocess.check_output(["taskset", "-c", str(cpu), binary, str(i)])
+                times[i].append(float(tick))
+        for label, row in zip(labels, times):
+            print(f"CPU {cpu}  {label:34}  "
+                  f"{statistics.median(row):.3f} [{min(row):.3f}, {max(row):.3f}]")
+
+
+def measure_square(cpus, smoke):
+    vendor = Path(__file__).resolve().parents[2] / "thirdparty/s2n-bignum"
+    symbol = "bignum_sqr_p521"
+    source = (vendor / "x86/p521" / f"{symbol}.S").read_text()
+    shift = re.compile(r"(?m)^[ \t]*shrd[ \t]+(\w+),[ \t]*(\w+),[ \t]*9[ \t]*$")
+    operands = shift.findall(source)
+    if len(operands) != 8 or any(d == s or "rcx" in (d, s) for d, s in operands):
+        raise SystemExit("Expected eight shift-by-9 folds with distinct operands and RCX free")
+
+    with tempfile.TemporaryDirectory(prefix="p521-square-") as tmp:
+        root = Path(tmp)
+        files = []
+        for i, form in enumerate(FORMS.values()):
+            variant = f"square{i}"
+            # RCX is dead across the fold. R11 holds one of the square's limbs.
+            body = shift.sub(lambda m: "        " + form.replace("r11", "rcx").format(
+                d=m[1], s=m[2]), source)
+            assembly = root / f"{variant}.S"
+            assembly.write_text(body.replace(symbol, variant))
+            files.append(assembly)
+        timer, binary = root / "timer.c", root / "bench"
+        timer.write_text(SQUARE_TIMER)
+        iterations = 1000 if smoke else ITERATIONS
+        subprocess.run(["cc", "-O2", f"-DITERATIONS={iterations}", f"-I{vendor / 'include'}",
+                        timer, *files, "-o", binary], check=True)
+        measure(binary, cpus, list(FORMS), 1 if smoke else 9, "call", random.Random(521))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cpus", metavar="CPU", nargs="+", type=int,
                         help="logical CPUs to pin to, e.g. 2 12 on desktop")
+    parser.add_argument("--square", action="store_true",
+                        help="time the full SysV P-521 square (requires ADX and BMI2)")
+    parser.add_argument("--smoke", action="store_true",
+                        help="with --square, run one short trial per variant and CPU")
     args = parser.parse_args()
+    if args.square:
+        measure_square(args.cpus, args.smoke)
+        return
+    if args.smoke:
+        parser.error("--smoke requires --square")
     asm = [".intel_syntax noprefix", ".text"]
     probes = []
     for probe, regs in (
@@ -74,16 +159,8 @@ def main():
         timer.write_text("\n".join(decls) + TIMER.replace("BENCHES", names))
         subprocess.run(["cc", "-O2", f"-DITERATIONS={ITERATIONS}", f"-DWINDOWS={WINDOWS}",
                         timer, assembly, "-o", binary], check=True)
-        print("TSC ticks/window, median [min, max]")
-        for cpu in args.cpus:
-            times = [[] for _ in probes]
-            for _ in range(9):
-                for i in rng.sample(range(len(probes)), len(probes)):
-                    tick = subprocess.check_output(["taskset", "-c", str(cpu), binary, str(i)])
-                    times[i].append(float(tick))
-            for (_, probe, name), row in zip(probes, times):
-                print(f"CPU {cpu}  {probe:18}  {name:15}  "
-                      f"{statistics.median(row):.3f} [{min(row):.3f}, {max(row):.3f}]")
+        labels = [f"{probe:18}  {name:15}" for _, probe, name in probes]
+        measure(binary, args.cpus, labels, 9, "window", rng)
 
     mask = (1 << 64) - 1
     for count in range(1, 64):

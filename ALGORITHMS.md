@@ -811,20 +811,20 @@ moves both fields into place. The rule preserves all registers other than the
 destination and needs a dead-flags check for exact block equivalence. Counts
 above 31 need a mask outside the sign-extended AND imm32 encoding.
 
-A separate spot check timed the pinned s2n-bignum SysV square in scratch copies,
-with its eight shifts replaced and RCX used as the temporary for the scratch
-form. It used the same cores and nine shuffled trials of 400,000 calls after
-warmup. These figures are TSC ticks per full call, including loop and call
-overhead.
+The [full-square spot check](admin/bench/shrd-lowering-spike), run as
+`admin/bench/shrd-lowering-spike --square 2 12`, timed temporary copies of the
+pinned s2n-bignum SysV square with its eight shifts replaced. The scratch form
+uses RCX as its temporary. The script checks each variant against SHRD during
+warmup, then runs nine shuffled trials of 400,000 calls per core. These figures
+are TSC ticks per full call, including loop and call overhead.
 
 | Core | SHRD | MOV/SHL/SHR/OR | XOR/AND/XOR/ROL |
 | --- | ---: | ---: | ---: |
 | Lion Cove (2) | 41.950 [41.721, 57.680] | 43.356 [43.038, 43.445] | 45.974 [45.336, 46.620] |
 | Skymont (12) | 130.096 [127.927, 131.814] | 84.537 [84.445, 84.606] | 85.739 [85.620, 85.920] |
 
-The remaining ADX folds target the scratch-free rule. The isolated square's
-Lion Cove cost still requires caller measurements before shipping.
-
+The [remaining ADX folds](quest/m5/speed/p521-shrd-free/README.md#waiting)
+await the maintainer's lowering decision and caller measurements on both cores.
 
 Outside VG and P-256's four-slice path, ECDSA verification computes
 `u1 G + u2 Q` in one chain of doublings. It reads a width-5 NAF of `u2`
