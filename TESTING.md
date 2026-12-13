@@ -508,22 +508,20 @@ and no release publishes until then. Each runs on demand with
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
 and each CPU-tier row then times only those of them it covers.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
-`swole` that `flake.nix` pins with Valgrind counts and times.
+`swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
-Valgrind with `swole sim`, and uploads them for Kixel Quest, which bisects a
-count that moved by dispatching the workflow with `benchmarks`, the names to
-count. Its other jobs time the CPU tiers with `swole bench`. Valgrind
-hides AVX-512, VAES, VPCLMULQDQ, and the SHA extensions, and the `bench` shell
-sets `VALGRIND_BUG_494162`, so the counts measure the x86_64 tier with AVX2
-and ADX, Broadwell's to Cooper Lake's, on any host CPU that has them, and counts
-compare only under one `swole` fingerprint. swole fixes the randomness glibc
-hands out, and, for aws-lc's hardware entropy, replaces `rdtsc`, `rdtscp`,
-`rdrand`, and `rdseed` in a per-job copy of the executable and masks RDRAND
-under Valgrind (so `swole sim` refuses a set `OPENSSL_ia32cap`), so each count
-repeats exactly on one commit, RSA key generation's included. The job lists the benchmarks natively and counts them
-under Valgrind, so it leaves out by name the rows a count would get wrong:
-the Graviola handshakes, which assert ADX, and the threaded handshakes,
-which count what the scheduler runs. A dispatched
+SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them
+for Kixel Quest, which bisects a count that moved by dispatching the workflow
+with `benchmarks`, the names to count. Its other jobs time the CPU tiers with
+`swole bench`. SwoleSim shows the guest the host's CPUID less RDRAND, RDSEED,
+AVX-512, AVX10, AMX, and APX, so the counts take the paths the host CPU picks
+short of AVX-512, such as the SHA extensions and ADX, and counts compare only
+under one `swole` fingerprint, which the host CPU is part of. SwoleSim pins
+`getrandom`, `rdrand`, `rdseed`, `rdtsc`, `rdtscp`, and the clock, so each
+count repeats exactly on one commit, RSA key generation's included. The job
+leaves out by name the rows a count would get wrong: the threaded handshakes,
+which count what the scheduler runs, and, until a SwoleSim run shows they
+count cleanly, the Graviola handshakes. A dispatched
 `ctgrind` runs every job unless `-f jobs='x86_64-sde:rsa4096 armv7:no-neon'`
 names some, each whole or narrowed to the rows with the named matrix values,
 as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless
