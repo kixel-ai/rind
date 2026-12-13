@@ -93,8 +93,8 @@ Libraries measured with rustls come first. Within each group, libraries with tim
 The rustls rows run both peers in one process. The every-logical-CPU rows run one handshake per thread on all of a dedicated host's logical CPUs at once, each thread with its own client and server, and give the machine's time per handshake; each host's text gives rind-rustls's throughput there over its one-thread rate. A full handshake over rind-rustls's default provider, both peers, makes 207 heap allocations at the fewest, with an ECDSA P-256 certificate on x86_64, not counting ML-KEM-768's own, which vary with the CPU; `rind-rustls/tests/allocations.rs` pins the count. The next figure is not directly comparable: over rustls's aws-lc-rs provider a handshake makes 214 through Rust's allocator and about 90 more in AWS-LC's C code, which only a process-wide count such as valgrind's sees (2026-11-13).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/overview-dark.svg">
-  <img alt="Time over the fastest library's, by operation, library, and host, with each proof's mark: ✓ fully proven, ? proven under an assumption, ◐ partly proven" src="benchmarks/overview.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/overview-dark.svg">
+  <img alt="Time over the fastest library's, by operation, library, and host, with each proof's mark: ✓ fully proven, ? proven under an assumption, ◐ partly proven" src="../benchmarks/overview.svg">
 </picture>
 
 ### `nixos`: AMD Ryzen 9 5900XT 16-Core Processor
@@ -103,7 +103,7 @@ Measured 2026-12-07 at [`f5a6f478`](https://github.com/kixel-ai/rind/commit/f5a6
 
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
-Not timed on `nixos`: RSA-2048 public key load, SPKI, RSA-2048 key pair load, PKCS#8, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `nixos`: X448, RSA-2048 public key load, SPKI, RSA-2048 key pair load, PKCS#8, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
 
 <details>
 <summary>Times on nixos</summary>
@@ -126,6 +126,7 @@ Not timed on `nixos`: RSA-2048 public key load, SPKI, RSA-2048 key pair load, PK
 | ChaCha20-Poly1305 seal, 1350 B | 569 ns ◐ | 575 ns | 797 ns | 573 ns | 1.16 µs | 2.11 µs | 2.56 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | 4.94 µs ◐ | 4.94 µs | 5.48 µs | 4.92 µs | 10.66 µs | 10.35 µs | 28.03 µs ✓ |
 | X25519 | 25.63 µs ✓ | 25.97 µs ◐ | 51.66 µs | 48.22 µs | 25.51 µs ◐ | 52.74 µs | 66.66 µs ✓ |
+| X448 | - | - | - | - | - | - | - |
 | P-256 ECDH | 39.48 µs ✓ | 44.85 µs | 74.31 µs | 45.28 µs | 45.07 µs | 282.88 µs | 264.86 µs ✓ |
 | P-384 ECDH | 132.96 µs ✓ | 157.14 µs | 492.64 µs | 604.35 µs | 222.03 µs | 847.74 µs | - |
 | P-521 ECDH | 236.21 µs | 253.12 µs | 421.00 µs | - | - | 600.15 µs | - |
@@ -263,7 +264,7 @@ Measured 2026-12-05 at [`208eab19`](https://github.com/kixel-ai/rind/commit/208e
 
 Timed twice, each pass on two whole cores reserved for it: CPUs 6,7, performance cores (P-cores), for the first table below, and CPUs 22,23, efficiency cores (E-cores), for the second table. A thread runs on either type, and a gap can reverse between them, so Known gaps names the core type of each.
 
-Not timed on `desktop`: RSA-2048 public key load, SPKI, RSA-2048 key pair load, PKCS#8, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `desktop`: X448, RSA-2048 public key load, SPKI, RSA-2048 key pair load, PKCS#8, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
 
 <details>
 <summary>Times on desktop</summary>
@@ -286,6 +287,7 @@ Not timed on `desktop`: RSA-2048 public key load, SPKI, RSA-2048 key pair load, 
 | ChaCha20-Poly1305 seal, 1350 B | 451 ns ◐ | 453 ns | 596 ns | 447 ns | 909 ns | 1.69 µs | 1.77 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | 4.10 µs ◐ | 4.19 µs | 4.43 µs | 4.19 µs | 15.98 µs | 8.13 µs | 19.60 µs ✓ |
 | X25519 | 16.44 µs | 19.73 µs ◐ | 34.15 µs | 35.70 µs | 18.46 µs ◐ | 35.52 µs | 43.26 µs ✓ |
+| X448 | - | - | - | - | - | - | - |
 | P-256 ECDH | 27.99 µs ✓ | 32.61 µs | 53.29 µs | 34.32 µs | 33.89 µs | 126.46 µs | 171.51 µs ✓ |
 | P-384 ECDH | 94.17 µs ✓ | 111.48 µs | 265.90 µs | 371.15 µs | 171.17 µs | 431.92 µs | - |
 | P-521 ECDH | 161.13 µs | 171.97 µs | 278.21 µs | - | - | 399.64 µs | - |
@@ -438,6 +440,7 @@ Not timed on `desktop`: RSA-2048 public key load, SPKI, RSA-2048 key pair load, 
 | ChaCha20-Poly1305 seal, 1350 B | 720 ns ◐ | 722 ns | 1.03 µs | 714 ns | 1.23 µs | 1.63 µs | 2.43 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | 6.27 µs ◐ | 6.04 µs | 8.80 µs | 6.05 µs | 12.50 µs | 12.06 µs | 27.12 µs ✓ |
 | X25519 | 25.67 µs | 36.74 µs ◐ | 55.84 µs | 56.34 µs | 35.15 µs ◐ | 87.94 µs | 103.69 µs ✓ |
+| X448 | - | - | - | - | - | - | - |
 | P-256 ECDH | 45.71 µs ✓ | 59.47 µs | 81.79 µs | 55.88 µs | 60.35 µs | 169.89 µs | 217.07 µs ✓ |
 | P-384 ECDH | 166.27 µs ✓ | 187.79 µs | 1.49 ms | 471.74 µs | 289.09 µs | 580.93 µs | - |
 | P-521 ECDH | 431.25 µs | 444.18 µs | 335.88 µs | - | - | 591.08 µs | - |
@@ -577,7 +580,7 @@ The maintainer's Fedora workstation and the report's only AVX-512 host, so the o
 
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
-Not timed on `fedora`: P-256 ECDSA key load, PKCS#8, P-256 ECDSA key load, SEC 1, P-384 ECDSA key load, PKCS#8, P-384 ECDSA key load, SEC 1, RSA-2048 public key load, SPKI, RSA-2048 key pair load, PKCS#8, ML-DSA-44 key generation, ML-DSA-44 sign, ML-DSA-44 verify, ML-DSA-44 load and verify, ML-DSA-87 key generation, ML-DSA-87 sign, ML-DSA-87 verify, ML-DSA-87 load and verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `fedora`: X448, P-256 ECDSA key load, PKCS#8, P-256 ECDSA key load, SEC 1, P-384 ECDSA key load, PKCS#8, P-384 ECDSA key load, SEC 1, RSA-2048 public key load, SPKI, RSA-2048 key pair load, PKCS#8, ML-DSA-44 key generation, ML-DSA-44 sign, ML-DSA-44 verify, ML-DSA-44 load and verify, ML-DSA-87 key generation, ML-DSA-87 sign, ML-DSA-87 verify, ML-DSA-87 load and verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
 
 <details>
 <summary>Times on fedora</summary>
@@ -600,6 +603,7 @@ Not timed on `fedora`: P-256 ECDSA key load, PKCS#8, P-256 ECDSA key load, SEC 1
 | ChaCha20-Poly1305 seal, 1350 B | 417 ns ✓ | 526 ns | 657 ns | 518 ns | 1.19 µs | 1.98 µs | 1.68 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | 2.87 µs ✓ | 4.77 µs | 2.73 µs | 4.75 µs | 9.39 µs | 11.32 µs | 18.54 µs ✓ |
 | X25519 | 12.08 µs | 16.92 µs ◐ | 34.18 µs | 33.02 µs | 16.57 µs ◐ | 36.58 µs | 45.38 µs ✓ |
+| X448 | - | - | - | - | - | - | - |
 | P-256 ECDH | 24.58 µs ✓ | 29.26 µs | 48.70 µs | 30.60 µs | 33.80 µs | 145.10 µs | 182.08 µs ✓ |
 | P-384 ECDH | 90.81 µs ✓ | 107.03 µs | 340.08 µs | 396.45 µs | 161.85 µs | 453.48 µs | - |
 | P-521 ECDH | 172.08 µs | 180.71 µs | 279.86 µs | - | - | 440.07 µs | - |
@@ -737,7 +741,7 @@ Measured 2026-12-07 at [`f5a6f478`](https://github.com/kixel-ai/rind/commit/f5a6
 
 The maintainer's MacBook Air, in daily use. Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` across calls, as MoQ does, so the rustls rows run rustls' own code with DIT on too. On every logical CPU, rind-rustls's handshakes gain less than aws-lc-rs's from the 6 efficiency cores: more of their time is multiplication-heavy assembly, which those cores run at 34-45% of a performance core's speed. The Air has no fan, so its performance cores slow within a minute there, giving those cores a larger share.
 
-Not timed on `kixtop`: RSA-2048 public key load, SPKI, RSA-2048 key pair load, PKCS#8.
+Not timed on `kixtop`: X448, RSA-2048 public key load, SPKI, RSA-2048 key pair load, PKCS#8.
 
 rind-rustls on all 10 logical CPUs runs full handshakes at 4.5 times and resumed handshakes at 4.3 times its one-thread rate.
 
@@ -764,6 +768,7 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ChaCha20-Poly1305 seal, 1350 B | 729 ns ✓ | 767 ns | 828 ns | 749 ns | 1.31 µs | 1.75 µs | 1.96 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | 5.44 µs ✓ | 7.66 µs | 7.37 µs | 7.56 µs | 13.75 µs | 14.58 µs | 21.89 µs ✓ |
 | X25519 | 16.39 µs ✓ | 17.66 µs ◐ | 36.00 µs | 24.28 µs | 16.47 µs ◐ | 28.21 µs | 36.99 µs ✓ |
+| X448 | - | - | - | - | - | - | - |
 | P-256 ECDH | 25.23 µs ✓ | 28.44 µs | 49.70 µs | 32.08 µs | 30.95 µs | 186.15 µs | 182.64 µs ✓ |
 | P-384 ECDH | 85.62 µs ✓ | 103.81 µs | 278.20 µs | 409.05 µs | 153.19 µs | 502.49 µs | - |
 | P-521 ECDH | 129.54 µs | 141.46 µs | 245.06 µs | - | - | 367.90 µs | - |
@@ -913,7 +918,7 @@ The maintainer's Mac mini, the report's desktop Apple-silicon host beside `kixto
 
 Timed on CPUs 10,11,12,13,14, the fastest cores, while every other process of its user ran in macOS's background band, which keeps them off those cores: 2427 processes over the run.
 
-Not timed on `mini`: RSA-2048 public key load, SPKI, RSA-2048 key pair load, PKCS#8, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `mini`: X448, RSA-2048 public key load, SPKI, RSA-2048 key pair load, PKCS#8, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
 
 Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 40 ns to 87 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
 
@@ -938,6 +943,7 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ChaCha20-Poly1305 seal, 1350 B | 680 ns ✓ | 729 ns | 782 ns | 716 ns | 1.23 µs | 1.72 µs | 1.89 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | 5.13 µs ✓ | 7.23 µs | 6.96 µs | 7.22 µs | 12.74 µs | 14.04 µs | 20.89 µs ✓ |
 | X25519 | 15.67 µs ✓ | 17.02 µs ◐ | 28.87 µs | 23.38 µs | 15.62 µs ◐ | 26.71 µs | 33.64 µs ✓ |
+| X448 | - | - | - | - | - | - | - |
 | P-256 ECDH | 23.61 µs ✓ | 26.92 µs | 45.88 µs | 29.99 µs | 27.41 µs | 129.15 µs | 165.68 µs ✓ |
 | P-384 ECDH | 80.25 µs ✓ | 96.85 µs | 743.75 µs | 350.69 µs | 139.68 µs | 420.67 µs | - |
 | P-521 ECDH | 124.53 µs | 135.14 µs | 1.64 ms | - | - | 368.22 µs | - |
@@ -1538,7 +1544,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 | `chacha20poly1305/*/16KB`, `chacha20poly1305-open/*/16KB`, `xchacha20poly1305/*/16KB` | no AES-NI tier, SSE2 tier | 1.11× to 1.13× (aws-lc-rs) | Without SSE4.1 rind runs Graviola's scalar Poly1305 rather than port BoringSSL's SSE2 `poly1305_vec.c` for CPUs older than Westmere, as ALGORITHMS.md records. |
 | `sha1/*`, `hmac-sha1/*` | portable tier | 1.15× to 1.30× (aws-lc-rs) | rind's portable SHA-1 trails aws-lc's C by 1.15 to 1.30× from 1200 B up in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689). SHA-1 survives only for legacy signatures and HMAC-SHA-1, which are rare on targets without assembly, so it stays rather than take aws-lc's integer `sha1_block_data_order_nohw`, which armv7 without NEON already runs, as a speed quest. |
 | `aes*-kw-unwrap/*/16B`, `aes*-kwp-unwrap/*/16B`, `aes*-kw-unwrap/*/32B` | x86_64 tier, no AVX2 tier | 1.10× to 1.19× (aws-lc-rs) | Unwrapping a short key takes a fixed 30 to 55 ns more than aws-lc-rs on AMD runners: in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689) the x86_64 tier's EPYC 7763 unwrapped a 16-byte AES-128 key in 365 ns against aws-lc-rs's 321 (1.14×), and the no AVX2 tier's EPYC 9V45 took 1.11 to 1.19× at 16 B and 1.10 to 1.11× at 32 B. The Xeon 6975P-C of the run before unwrapped in 0.94 to 1.00× aws-lc-rs's time, every longer key and every wrap are within 10%, and aarch64 unwraps in 0.71 to 0.76×. Key wrap is rare and runs once per stored key, so the fixed cost stays without a quest; the next refresh rechecks it. |
-| AES-128 header protection, AES-256 header protection | `kixtop`, `mini` | 1.16× to 1.22× (aws-lc-rs) | [AES header protection on Apple silicon matches aws-lc-rs](quest/m5/speed/aarch64-quic-header-protection.md) |
+| AES-128 header protection, AES-256 header protection | `kixtop`, `mini` | 1.16× to 1.22× (aws-lc-rs) | [AES header protection on Apple silicon matches aws-lc-rs](../quest/m5/speed/aarch64-quic-header-protection.md) |
 | AES-256-GCM seal, 1350 B, AES-256-GCM open, 1350 B, AES-128-GCM seal, 16 KB, AES-128-GCM open, 16 KB, AES-256-GCM seal, 16 KB, AES-256-GCM open, 16 KB, 1 MB transfer, AES-128-GCM, 1 MB transfer, AES-256-GCM | `desktop` E-cores | 1.12× to 1.36× (aws-lc-rs) | AES-256-GCM at 1350 B takes 1.12 to 1.15× aws-lc-rs's time, and the AES-128/256 seals and opens at 16 KB take 1.23 to 1.36×. The rustls bulk rows, which seal and open full 16 KB records, take 1.22 to 1.23×. The lead comes from aws-lc's 128-bit six-block stitched kernel: under rind's glue it took 0.73 to 0.82× the time of rind's BoringSSL VAES AVX2 kernel on the E-cores but 1.38 to 1.71× on the P-cores, and rind's HACL* Vale kernel of the same design behaved alike. A thread can run on either core type, so rind keeps BoringSSL's kernel. [kixel-ai/rind#1520](https://github.com/kixel-ai/rind/pull/1520) |
 | P-521 ECDH, P-521 ECDSA verify, DER signature | `desktop` E-cores | 1.21× to 1.28× (OpenSSL) | Skymont E-cores run `shrd r64, r64, imm8` from microcode, at about 15 cycles each against 1 on a P-core, and s2n-bignum folds every P-521 product with it (88 sites). That is 25 to 27% of P-521's time on the E-cores. Replacing it with `shr`, `shl`, and `or` took 0.73 to 0.75 of the time on E-cores and 1.00 to 1.02 on P-cores, but voids the routines' HOL Light proofs, so the `shrd`-free fold is proposed upstream in [awslabs/s2n-bignum#527](https://github.com/awslabs/s2n-bignum/issues/527). ALGORITHMS.md and [kixel-ai/rind#1507](https://github.com/kixel-ai/rind/pull/1507) have the measurements. |
 | RSA-2048 PKCS#1 sign, RSA-2048 PSS sign | `desktop` E-cores | 1.42× to 1.43× (OpenSSL) | Rind takes 1.42 to 1.43× OpenSSL 3.5.9's time on the E-cores and 0.83 to 0.91× on the P-cores. OpenSSL's lead comes from its AVX-IFMA dual CRT path: with AVX-IFMA masked, OpenSSL took about 1.34× rind's time on the E-cores, and on the P-cores the masked build signed 10 to 13% faster than the native one. That P-core cost rules out an AVX-IFMA tier for rind. [kixel-ai/rind#1508](https://github.com/kixel-ai/rind/pull/1508) |
@@ -1711,5 +1717,5 @@ It skips any other host that is still busy, and writes their results and the hos
 `bench` run's results, and `admin/bench-report render --from DIR` imports a
 collection's measured hosts into `benchmarks/data/`, recording in each the newest commit on a freshly
 fetched `origin/main` its timed commit contains, which `verified.toml`'s `since` dates by, and writes
-`BENCHMARKS.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).
+`docs/benchmarks.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).
 It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.

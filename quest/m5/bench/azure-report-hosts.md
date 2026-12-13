@@ -2,7 +2,7 @@
 
 ## Goal
 
-`azure-ci` (64-vCPU `Standard_D64ds_v7`, Intel Xeon 6973P-C / Granite Rapids, AVX-512) and `azure-arm` (64-vCPU `Standard_D64pds_v7`, Microsoft Cobalt 200 ARM64, NixOS `aarch64-linux`) are added to `admin/bench-report`'s `HOSTS` (both with `reserve: True`), measured cleanly on reserved cores, and rendered into `BENCHMARKS.md`, `benchmarks/overview*.svg`, `benchmarks/report.json`, and `README.md`, with any gaps over 10% triaged into `benchmarks/gaps.toml` or follow-up quests. `admin/bench-report`'s `cpu_model()` reports the real CPU model on Linux `aarch64` hosts whose `/proc/cpuinfo` lacks `model name`.
+`azure-ci` (64-vCPU `Standard_D64ds_v7`, Intel Xeon 6973P-C / Granite Rapids, AVX-512) and `azure-arm` (64-vCPU `Standard_D64pds_v7`, Microsoft Cobalt 200 ARM64, NixOS `aarch64-linux`) are added to `admin/bench-report`'s `HOSTS` (both with `reserve: True`), measured cleanly on reserved cores, and rendered into `docs/benchmarks.md`, `benchmarks/overview*.svg`, `benchmarks/report.json`, and `README.md`, with any gaps over 10% triaged into `benchmarks/gaps.toml` or follow-up quests. `admin/bench-report`'s `cpu_model()` reports the real CPU model on Linux `aarch64` hosts whose `/proc/cpuinfo` lacks `model name`.
 
 Non-goals: adding `azure-dev` (retired in [kixel-ai/dotfiles#1019](https://github.com/kixel-ai/dotfiles/pull/1019) on the same Intel Xeon 6973P-C hardware); refreshing the existing five hosts (owned by [bench-report-refresh](/quest/m1/bench-report-refresh.md)); moving `.github/workflows/bench.yml` onto the Azure runners (owned by [azure-bench-workflow](/quest/m5/bench/azure-bench-workflow.md)).
 

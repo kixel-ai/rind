@@ -32,7 +32,7 @@ Decided with the maintainer on 2026-11-07, planning m4's long-term work with no 
 
 Moved here when the m3 verification epic was retired (maintainer, 2026-11-17, from [kixel-ai/rind#865](https://github.com/kixel-ai/rind/pull/865); rejected: `proofs/README.md`, leaving the move for later). Its goal, every operation verified on every path, is this epic's, and its audit (2026-11-03, listing what each path ran, what was proven, and the cheapest route to a proof for each gap) is superseded by the audit above and [the recurring re-audit](/quest/m2/verified/re-audit.md); git history keeps its list.
 
-Decided with the maintainer on 2026-11-03: every operation rind exports, on every path, runs code whose whole computation is covered by a published formal proof, so the benchmark report's strict ✓ appears on every rind cell. A ✓ needs the whole computation proven, padding and protocol glue included (after `BENCHMARKS.md` adopted its strict rule). A gap that can't be closed is recorded with its reason.
+Decided with the maintainer on 2026-11-03: every operation rind exports, on every path, runs code whose whole computation is covered by a published formal proof, so the benchmark report's strict ✓ appears on every rind cell. A ✓ needs the whole computation proven, padding and protocol glue included (after `docs/benchmarks.md` adopted its strict rule). A gap that can't be closed is recorded with its reason.
 
 #### Settled choices
 

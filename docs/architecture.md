@@ -1,7 +1,7 @@
 # Architecture
 
 rind's API is its own, shaped so that misuse fails to compile rather than at
-run time. [MIGRATING.md][migrating] maps each ring and aws-lc-rs item to it.
+run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item to it.
 
 - Each module takes an algorithm as a `&'static` constant, such as
   `aead::AES_128_GCM` or `ecdsa::verify::P256_SHA256_ASN1`, and has one key
@@ -35,7 +35,7 @@ run time. [MIGRATING.md][migrating] maps each ring and aws-lc-rs item to it.
   it needs one, and `rand::fill` gives callers the same. Every draw goes through
   `mid::rng`, which calls getrandom, so an application supplies its own
   source through getrandom's backends, as the README's
-  [Supplying randomness](README.md#supplying-randomness) shows.
+  [Supplying randomness](../README.md#supplying-randomness) shows.
 - Fallible calls return `rind::Error`, whose variant says which kind of call
   failed, such as `KeyRejected` or `BadSignature`.
 
@@ -51,12 +51,11 @@ The modules:
 - `key_wrap`: AES key wrap (RFC 3394), for WebCrypto's AES-KW and JWE's
   `A128KW` and `A256KW`, and with padding (RFC 5649), for keys of any length:
   one KEK serves both, and each call names its mode.
-- `agreement`: X25519 and ECDH on P-256, P-384, and P-521, with keys that
-  load from a scalar, PKCS#8, or SEC1, and export as a scalar or PKCS#8, and
-  peer keys parsed from a point, compressed or not, or a
-  `SubjectPublicKeyInfo`.
+- `agreement`: X25519, X448, and ECDH on P-256, P-384, and P-521. All load
+  and export scalars and PKCS#8, and parse raw keys or `SubjectPublicKeyInfo`.
+  The NIST curves also load SEC1 and decompress peer points.
 - `kem`: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing.
-- `hpke`: RFC 9180's base mode and secret export, over DHKEM with X25519,
+- `hpke`: RFC 9180's base mode and secret export, over DHKEM with X25519, X448,
   P-256, P-384, and P-521, draft-ietf-hpke-pq's ML-KEM-512, ML-KEM-768,
   ML-KEM-1024, and MLKEM768-X25519 (X-Wing), HKDF, and the AEADs: a
   recipient's keys, and sender, recipient, and export-only contexts.
@@ -141,4 +140,4 @@ rind_portable` forces it. Code outside `low` gates on `rind_backend`, never
 `arm` backend wraps its types with the crypto extension's, NEON's, and
 aws-lc's assembly.
 
-[migrating]: MIGRATING.md
+[migrating]: migrating/guide.md
