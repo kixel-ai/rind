@@ -636,7 +636,7 @@ impl<'a> Integer<'a> {
             && let Some(&second) = rest.first()
         {
             let extended = 0u8.wrapping_sub(second >> 7);
-            if ct::into_public(first == extended) {
+            if ct::into_public(ct::is_zero(u64::from(first ^ extended))) == 1 {
                 return Err(Error::IntegerOutOfRange);
             }
         }
@@ -1030,6 +1030,7 @@ impl Tag {
         matches!(self.0, Self::SEQUENCE) || self.0 & Self::CONSTRUCTED == Self::CONSTRUCTED
     }
 
+    #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
     const fn context(id: u8, constructed: bool) -> Self {
         let constructed = match constructed {
             true => Self::CONSTRUCTED,

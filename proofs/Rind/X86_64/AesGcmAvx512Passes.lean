@@ -19,6 +19,7 @@ the next pass.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
+open rind.x86_64.symmetric
 
 theorem ea_vec (g : G) (r : Reg) (buf : Addr) (o v : Nat) (h : g.gpr r = buf + BitVec.ofNat 64 o) :
     g.ea (m r (vectorOffset v)) = buf + BitVec.ofNat 64 (o + 64 * v) := by

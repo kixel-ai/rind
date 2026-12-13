@@ -39,18 +39,13 @@
 
 extern crate alloc;
 
-// Only where a build needs an operating system: the FIPS module, aarch64's
-// run-time CPU detection, and the `RIND_CPU_DISABLE_*` switches of debug
-// builds. `rind_std` (build.rs) marks the targets that have it.
+// Only where a build needs an operating system: aarch64's run-time CPU
+// detection and the `RIND_CPU_DISABLE_*` switches of debug builds.
+// `rind_std` (build.rs) marks the targets that have it.
 #[cfg(all(
     not(test),
-    any(
-        rind_fips,
-        all(
-            rind_std,
-            any(debug_assertions, rind_cpu_disable, rind_backend = "aarch64")
-        )
-    )
+    rind_std,
+    any(debug_assertions, rind_cpu_disable, rind_backend = "aarch64")
 ))]
 extern crate std;
 
@@ -78,21 +73,6 @@ mod error;
 #[cfg(feature = "zeroize")]
 mod zeroize_on_drop;
 
-/// The FIPS module's random generator, which [`mid::rng`] draws from in the
-/// module's build.
-#[cfg(all(any(test, rind_fips), feature = "ml-dsa", feature = "slh-dsa"))]
-mod fips_rng;
-
-/// What the FIPS module (`rind-fips`) needs beyond the public API: its
-/// self-tests, its error state, and its errors' codes. Only the module's own
-/// build compiles it, with every algorithm.
-#[cfg(all(any(test, rind_fips), feature = "ml-dsa", feature = "slh-dsa"))]
-#[doc(hidden)]
-pub mod fips;
-
-#[cfg(all(rind_fips, not(all(feature = "ml-dsa", feature = "slh-dsa"))))]
-compile_error!("the FIPS module builds rind with its default features");
-
 /// Test infrastructure.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -108,7 +88,7 @@ pub mod doc {
     pub use super::low::inline_assembly_safety;
 }
 
-/// Key agreement: X25519, and ECDH on P-256, P-384, and P-521.
+/// Key agreement: X25519, X448, and ECDH on P-256, P-384, and P-521.
 ///
 /// A shared secret is not uniformly random, so derive keys from it with a KDF
 /// such as [`hkdf`] rather than using its bytes directly.
@@ -145,7 +125,7 @@ pub mod doc {
 pub mod agreement {
     pub use crate::high::agreement::{
         Algorithm, ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey, PublicKey, Scalar, SharedSecret,
-        X25519,
+        X448, X25519,
     };
 }
 
@@ -202,7 +182,7 @@ pub mod kem {
 }
 
 /// Hybrid public key encryption: [RFC 9180]'s base mode and secret export,
-/// over DHKEM with X25519, P-256, P-384, and P-521, and [draft-ietf-hpke-pq]'s
+/// over DHKEM with X25519, X448, P-256, P-384, and P-521, and [draft-ietf-hpke-pq]'s
 /// ML-KEM-512, ML-KEM-768, ML-KEM-1024, and MLKEM768-X25519 (X-Wing).
 ///
 /// A [`hpke::Sender`] encapsulates a fresh secret to a recipient's public
@@ -247,10 +227,10 @@ pub mod kem {
 pub mod hpke {
     pub use crate::high::hpke::{
         AES_128_GCM, AES_256_GCM, Aead, CHACHA20_POLY1305, DHKEM_P256_HKDF_SHA256,
-        DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512, DHKEM_X25519_HKDF_SHA256, EncapsulatedKey,
-        Exporter, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, Kdf, Kem, ML_KEM_512, ML_KEM_768,
-        ML_KEM_1024, MLKEM768_X25519, PrivateKey, PrivateKeyBytes, PublicKey, Recipient, Sender,
-        Suite,
+        DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512, DHKEM_X448_HKDF_SHA512,
+        DHKEM_X25519_HKDF_SHA256, EncapsulatedKey, Exporter, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512,
+        Kdf, Kem, ML_KEM_512, ML_KEM_768, ML_KEM_1024, MLKEM768_X25519, PrivateKey,
+        PrivateKeyBytes, PublicKey, Recipient, Sender, Suite,
     };
 }
 
@@ -1008,10 +988,12 @@ pub mod cpu {
     pub use crate::low::cpu::{Dit, has_aes_hardware};
 }
 
-/// Random bytes from the system's secure random source.
+/// Random bytes from getrandom's source, the system's by default.
 ///
 /// No rind API takes a random source, so [`rand::fill`] is all a caller
-/// needs.
+/// needs. It and every draw rind makes itself go through `getrandom::fill`,
+/// so an application supplies rind's randomness through getrandom's backends,
+/// as [Supplying randomness](crate#supplying-randomness) shows.
 ///
 /// ```
 /// let mut nonce = [0u8; 16];

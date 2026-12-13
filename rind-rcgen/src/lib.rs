@@ -1,5 +1,5 @@
 //! <h1 align="center">rind-rcgen</h1>
-//! <img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
+//! <img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 //!
 //! This crate provides rcgen's [`KeyPair`](https://docs.rs/rcgen/0.14/rcgen/struct.KeyPair.html)
 //! for [rcgen](https://github.com/rustls/rcgen), backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
@@ -69,9 +69,9 @@ enum Key {
 }
 
 impl KeyPair {
-    /// Generates a random ECDSA P-256 key pair.
+    /// Generates a random ECDSA P-384 key pair.
     pub fn generate() -> Result<Self, Error> {
-        Self::generate_for(&PKCS_ECDSA_P256_SHA256)
+        Self::generate_for(&PKCS_ECDSA_P384_SHA384)
     }
 
     /// Generates a random key pair for `alg`: ECDSA P-256 or P-384, Ed25519,

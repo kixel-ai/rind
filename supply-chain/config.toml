@@ -24,14 +24,6 @@ audit-as-crates-io = false
 criteria = "safe-to-deploy"
 dev-criteria = []
 
-[policy.rind-acvp]
-criteria = []
-dev-criteria = []
-
-[policy.rind-aead]
-criteria = []
-dev-criteria = []
-
 [policy.rind-aws-lc-rs]
 audit-as-crates-io = false
 criteria = []
@@ -45,20 +37,8 @@ dev-criteria = []
 criteria = []
 dev-criteria = []
 
-[policy.rind-digest]
-criteria = []
-dev-criteria = []
-
 [policy.rind-dimpl]
 audit-as-crates-io = false
-criteria = []
-dev-criteria = []
-
-[policy.rind-fips]
-criteria = []
-dev-criteria = []
-
-[policy.rind-fips-module]
 criteria = []
 dev-criteria = []
 
@@ -71,29 +51,7 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
-[policy.rind-kem]
-criteria = []
-dev-criteria = []
-
 [policy.rind-object-store]
-audit-as-crates-io = false
-criteria = []
-dev-criteria = []
-
-[policy.rind-openmls]
-audit-as-crates-io = false
-criteria = []
-dev-criteria = []
-
-[policy.rind-openssl]
-criteria = []
-dev-criteria = []
-
-[policy.rind-python]
-criteria = []
-dev-criteria = []
-
-[policy.rind-rand-core]
 audit-as-crates-io = false
 criteria = []
 dev-criteria = []
@@ -110,10 +68,6 @@ dev-criteria = []
 
 [policy.rind-rustls]
 audit-as-crates-io = false
-criteria = []
-dev-criteria = []
-
-[policy.rind-signature]
 criteria = []
 dev-criteria = []
 

@@ -15,6 +15,8 @@ pyca/verified-garbage's AVX-512 IFMA public operation instead, which
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 abbrev RsaInt := low.posint.PosInt 128#usize
 
 /-- The words of `p` below `k`. -/
@@ -288,17 +290,14 @@ theorem public_op_loop_spec (n : RsaInt) (e n0 : U64) (c cm : RsaInt)
 
 theorem less_than_spec {N : Usize} (x y : low.posint.PosInt N) (hx : x.used.val ≤ N.val) (hy : y.used.val ≤ N.val) :
     low.posint.PosInt.less_than x y ⦃ b =>
-      b = decide (wordsNat (lowWords x x.used) < wordsNat (lowWords y y.used)) ⦄ := by
+      b.val = if wordsNat (lowWords x x.used) < wordsNat (lowWords y y.used) then 1 else 0 ⦄ := by
   unfold low.posint.PosInt.less_than low.posint.PosInt.as_words
+  simp only [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
   step*
   have hs : s.val = lowWords x x.used := by simp [lowWords, s_post]
   have hs1 : s1.val = lowWords y y.used := by simp [lowWords, s1_post]
   rw [hs, hs1] at i_post
-  by_cases h : wordsNat (lowWords x x.used) < wordsNat (lowWords y y.used)
-  · simp only [h, ↓reduceIte] at i_post
-    simp only [h, decide_true, decide_eq_true_eq]; scalar_tac
-  · simp only [h, ↓reduceIte] at i_post
-    simp only [h, decide_false, decide_eq_false_iff_not]; scalar_tac
+  exact i_post
 
 @[step]
 theorem clone_spec {N : Usize} (x : low.posint.PosInt N) :
@@ -345,7 +344,7 @@ theorem mont_neg_inverse_spec {N : Usize} (n : low.posint.PosInt N) (hk : 1 ≤ 
 
 /-- The words `RsaPublicKey::words` gives each of a key's two numbers, from
 its bit length. -/
-def mid.rsa_pub.RsaPublicKey.wU (key : mid.rsa_pub.RsaPublicKey) : Usize :=
+def rsa.mid.rsa_pub.RsaPublicKey.wU (key : mid.rsa_pub.RsaPublicKey) : Usize :=
   UScalar.ofNatCore ((key.bits.val + 63) / 64) (by
     have := key.bits.hBounds
     generalize (2 : Nat) ^ UScalarTy.Usize.numBits = M at this ⊢
@@ -353,18 +352,18 @@ def mid.rsa_pub.RsaPublicKey.wU (key : mid.rsa_pub.RsaPublicKey) : Usize :=
 
 /-- The `PosInt` `PosInt::from_words` makes of the `wU` words at word `i` of
 a key's block. -/
-def mid.rsa_pub.RsaPublicKey.blockInt (key : mid.rsa_pub.RsaPublicKey) (i : Nat) : RsaInt :=
+def rsa.mid.rsa_pub.RsaPublicKey.blockInt (key : mid.rsa_pub.RsaPublicKey) (i : Nat) : RsaInt :=
   { words := Array.make 128#usize ((List.replicate 128 0#u64).setSlice! 0 ((key.pre.val.drop i).take key.wU.val))
       (by simp),
     used := key.wU }
 
 /-- The modulus, which a key's block holds first and `RsaPublicKey::modulus`
 copies out. -/
-abbrev mid.rsa_pub.RsaPublicKey.nInt (key : mid.rsa_pub.RsaPublicKey) : RsaInt := key.blockInt 0
+abbrev rsa.mid.rsa_pub.RsaPublicKey.nInt (key : mid.rsa_pub.RsaPublicKey) : RsaInt := key.blockInt 0
 
 /-- `R^2 mod n`, which a key's block holds after `n` and
 `RsaPublicKey::montifier` copies out. -/
-abbrev mid.rsa_pub.RsaPublicKey.mInt (key : mid.rsa_pub.RsaPublicKey) : RsaInt := key.blockInt key.wU.val
+abbrev rsa.mid.rsa_pub.RsaPublicKey.mInt (key : mid.rsa_pub.RsaPublicKey) : RsaInt := key.blockInt key.wU.val
 
 /-- What `RsaPublicKey::new` establishes about a key: the modulus `n` of
 `k` words is odd, `n0` is `-n⁻¹ mod 2^64`, the next `k` words of the block

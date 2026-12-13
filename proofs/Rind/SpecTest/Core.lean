@@ -192,6 +192,8 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun u => number u.bv.toNat) (core.num.I16.wrapping_neg ⟨BitVec.ofNat 16 x⟩)
   | "core.num.I32.wrapping_neg" =>
     encode (fun u => number u.bv.toNat) (core.num.I32.wrapping_neg ⟨BitVec.ofNat 32 x⟩)
+  | "core.num.U8.wrapping_neg" => encode u8n (core.num.U8.wrapping_neg (byte x))
+  | "core.num.U32.wrapping_neg" => encode (fun u => number u.val) (core.num.U32.wrapping_neg x32)
   | "core.num.U64.wrapping_neg" => encode (fun u => number u.val) (core.num.U64.wrapping_neg x64)
   | "core.num.I8.unsigned_abs" => encode u8n (core.num.I8.unsigned_abs ⟨BitVec.ofNat 8 x⟩)
   | "core.slice.Slice.as_chunks" => encode chunks (core.slice.Slice.as_chunks width a)
@@ -275,10 +277,16 @@ def answer (hex : List (BitVec 8) → String)
     encode u8n (core.convert.FromU8Bool.«from» bit)
   | "I32.Insts.CoreConvertFromU8.from" =>
     encode (fun u => toString u.val) (I32.Insts.CoreConvertFromU8.from y8)
+  | "I64.Insts.CoreConvertFromU32.from" =>
+    encode (fun u => toString u.val) (I64.Insts.CoreConvertFromU32.from y32)
   | "U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from" =>
     encode (fun
       | .Ok u => u8n u
       | .Err _ => "none") (U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from sy)
+  | "U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from" =>
+    encode (fun
+      | .Ok u => number u.val
+      | .Err _ => "none") (U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from sy)
   | "core.option.Option.Insts.CoreDefaultDefault.default" =>
     encode (optional u8n) (core.option.Option.Insts.CoreDefaultDefault.default U8)
   | "alloc.vec.Vec.into_boxed_slice" =>

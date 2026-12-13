@@ -3,10 +3,16 @@
 
 use core::sync::atomic::{AtomicU8, Ordering};
 
+/// Sets DIT if the core has it and it is clear, returning whether it did.
+/// Always inlined, as every secret entry runs it: out of line, its call and
+/// [`leave_cpu_state`]'s cost a 3 ns QUIC header mask 0.7 ns on Apple M5.
+#[inline(always)]
 pub(crate) fn enter_cpu_state() -> u32 {
     dit::maybe_enable()
 }
 
+/// Clears DIT if [`enter_cpu_state`] set it. Always inlined, as it is.
+#[inline(always)]
 pub(crate) fn leave_cpu_state(old: u32) {
     dit::maybe_disable(old);
 }
@@ -60,7 +66,7 @@ pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
     let acc: u64;
     // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
     // Its registers are fixed, and it is never inlined, so its proof in
-    // `proofs/hol-light/aarch64/ct_compare_bytes.ml` is of one copy.
+    // `proofs/Rind/Aarch64/CompareAsm.lean` is of one copy.
     unsafe {
         core::arch::asm!(
             "   2: cmp  x2, 0",
@@ -95,7 +101,7 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
     let (a, b) = (u128::from_ne_bytes(*a), u128::from_ne_bytes(*b));
     let diff: u64;
     // SAFETY: register-only arithmetic, proven in
-    // `proofs/hol-light/aarch64/ct_compare_16.ml`.
+    // `proofs/Rind/Aarch64/CompareAsm.lean`.
     unsafe {
         core::arch::asm!(
             "eor x0, x0, x2",
@@ -290,13 +296,14 @@ fn detect() -> u8 {
 }
 
 // Set on every core whose OS reports it, which a hypervisor, Windows, or a
-// BSD may not (PLATFORMS.md): Arm says some cores with DIT, such as
+// BSD may not (docs/platforms.md): Arm says some cores with DIT, such as
 // Neoverse V1, may run the instructions it covers in data-dependent time
 // without it, and strongly recommends that software set it (KA005181,
 // https://developer.arm.com/documentation/ka005181/1-0/). On
 // Apple's cores from the M3 it also turns off the data memory-dependent
 // prefetcher that GoFetch reads secrets through.
 mod dit {
+    #[inline(always)]
     pub(super) fn maybe_enable() -> u32 {
         if super::features() & super::DIT != 0 {
             // SAFETY: in this branch, we verified `dit` cpu feature is supported
@@ -315,6 +322,7 @@ mod dit {
         }
     }
 
+    #[inline(always)]
     pub(super) fn maybe_disable(we_enabled: u32) {
         if we_enabled > 0 {
             // SAFETY: `we_enabled > 0` implies `dit` cpu feature was supported earlier
@@ -384,16 +392,6 @@ pub(in crate::low) fn prefetch_ro<T>(ptr: *const T) {
             options(readonly, nostack)
         );
     }
-}
-
-/// The first CPU feature the FIPS module requires that this CPU lacks.
-///
-/// The module requires the crypto extension, which every core it is tested
-/// on has, so its vpaes and NEON GHASH paths, which no tested core runs,
-/// need no ACVP run of their own.
-#[cfg(rind_fips)]
-pub(crate) fn missing_cpu_feature() -> Option<&'static str> {
-    (features() & CRYPTO_EXT == 0).then_some("aes, pmull, and sha2")
 }
 
 #[cfg(test)]

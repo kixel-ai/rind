@@ -53,15 +53,40 @@ while ((${#stack[@]} > 0)); do
             stack+=("${dep/#Rind.X86_64./Rind.$target.}")
         done
     fi
+    # Both targets' P-384 sums are P-256's with the curve renamed.
+    if [[ ${module#Rind.*.} == P384Sum ]]; then
+        for dep in $(imports proofs/Rind/X86_64/P256Sum.lean); do
+            dep=${dep//P256/P384}
+            stack+=("${dep/#Rind.X86_64./Rind.$target.}")
+        done
+    fi
     # Add a family here when a namespace's translation gains an import of
     # another's. A target's ML-KEM family imports the target's translation.
     case "${module#Rind.}" in
         X86_64.MlKem.*) echo X86_64.MlKem Sha256x8Ops X86_64 Der ;;
         Aarch64.MlKem.*) echo Aarch64.MlKem Aarch64 Der ;;
+        X86_64.MlDsa.*) echo X86_64.MlDsa Sha256x8Ops X86_64 Der ;;
+        Aarch64.MlDsa.*) echo Aarch64.MlDsa Aarch64 Der ;;
+        X86_64.SlhDsa.*) echo X86_64.SlhDsa Sha256x8Ops X86_64 Der ;;
+        Aarch64.SlhDsa.*) echo Aarch64.SlhDsa Aarch64 Der ;;
+        X86_64.Rsa.*) echo X86_64.Rsa Sha256x8Ops X86_64 Der ;;
+        X86_64.Symmetric.*) echo X86_64.Symmetric Sha256x8Ops X86_64 Der ;;
+        Aarch64.Symmetric.*) echo Aarch64.Symmetric Aarch64 Der ;;
+        X86_64.Curve25519.*) echo X86_64.Curve25519 Sha256x8Ops X86_64 Der ;;
+        Aarch64.Curve25519.*) echo Aarch64.Curve25519 Aarch64 Der ;;
+        X86_64.Nist.*) echo X86_64.Nist Sha256x8Ops X86_64 Der ;;
+        Aarch64.Nist.*) echo Aarch64.Nist Aarch64 Der ;;
+        X86_64.Curves.*) echo X86_64.Curves X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
+        Aarch64.Curves.*) echo Aarch64.Curves Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
+        X86_64.Kdf.*) echo X86_64.Symmetric Sha256x8Ops X86_64 Der ;;
+        Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64 Der ;;
+        Portable.MlKem.*) echo Portable.MlKem Portable Der ;;
         X86_64.*) echo Sha256x8Ops X86_64 Der ;;
         Aarch64.*) echo Aarch64 Der ;;
+        Portable.Rsa.*) echo Portable.Rsa Portable Der ;;
         Portable.*) echo Portable Der ;;
-        Armv7.*) echo Armv7 ;;
+        Armv7.Nist.*|Armv7.Naf|Armv7.Rng|Armv7.SignatureBuffer) echo Armv7.Nist Armv7 Der ;;
+        Armv7.*) echo Armv7 Der ;;
         Mcu.*) echo Mcu ;;
         Der.*) echo Der ;;
         Argon2.*) echo Argon2 ;;

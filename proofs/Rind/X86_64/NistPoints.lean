@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.NistHash
 public import Rind.X86_64.P384Ecdsa
 public import Rind.X86_64.Ed25519
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 set_option exponentiation.threshold 576
 
