@@ -352,12 +352,14 @@ fn refuses_bad_batches() {
         server.blind_evaluate(&too_many).unwrap_err(),
         Error::WrongLength
     );
+    // Decoded once: the batch is refused by its length before any element.
+    let element = decode::<Ristretto255>(blinded.as_ref()).unwrap();
     let state = || VerifiableState::<Ristretto255> {
         state: ClientState {
             blind: scalar_from_key::<Ristretto255>(&[1; 32]).unwrap(),
             hash: <Ristretto255 as Group>::Hash::new(),
         },
-        blinded: decode::<Ristretto255>(blinded.as_ref()).unwrap(),
+        blinded: element,
         encoded: blinded.0.clone(),
     };
     let blinds = (0..=MAX_BATCH).map(|_| Blind(state().into())).collect();
