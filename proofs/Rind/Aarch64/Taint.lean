@@ -289,10 +289,11 @@ def step (names : List String) : Rind.AArch64.Instr → Taint → Option Taint
   | .vg (.adc .x d n m), a | .vg (.csel .x d n m), a =>
     some (a.set d (a.pub n && a.pub m && a.flags))
   | .vg (.cselc .x d n m _), a => some (a.set d (a.pub n && a.pub m && a.flags))
-  | .vg (.subImm .x d n _), a | .vg (.lsr .x d n _), a => some (a.set d (a.pub n))
+  | .vg (.subImm _ d n _), a | .vg (.addImm _ d n _), a
+  | .vg (.lsl _ d n _), a | .vg (.lsr _ d n _), a => some (a.set d (a.pub n))
   | .vg (.movz _ d _ _), a => some (a.set d true)
   | .vg (.movk _ d _ _), a => some (a.set d (a.pub d))
-  | .vg (.adrSym d name), a => some (a.set d (names.contains name))
+  | .vg (.adrSym d name), a | .adrOffset d name _, a => some (a.set d (names.contains name))
   | .vg (.umov .x d _ _), a => some (a.set d false)
   | .vg (.stp _ _ n _), a | .vg (.ldrq _ n _), a | .vg (.strq _ n _), a => if a.pub n then some a else none
   | .eor8 .., a | .ext8 .., a | .smulLong .., a | .moviB .., a | .sqrdmulhS .., a => some a
@@ -301,7 +302,7 @@ def step (names : List String) : Rind.AArch64.Instr → Taint → Option Taint
   | .ld1D _ n _, a | .ld1 _ _ _ n _, a | .st1 _ _ _ n _, a | .ld4r _ n _, a => if a.pub n then some a else none
   | .cmpImm n _, a => some { a with flags := a.pub n }
   | .subsImm d n _, a | .addsImm d n _, a => some { a.set d (a.pub n) with flags := a.pub n }
-  | .andImm d n _ _, a => some (a.set d (a.pub n))
+  | .andImm d n _ _, a | .eorImm d n _ _, a => some (a.set d (a.pub n))
   | .neg d n, a | .movReg d n, a => some (a.set d (a.pub n))
   | .adcZr d n, a => some (a.set d (a.pub n && a.flags))
   | .ldpPost t1 t2 n _, a => if a.pub n then some ((a.set t1 false).set t2 false) else none
@@ -453,13 +454,8 @@ theorem vg_sound {names : List String} {a a' : Taint} {j : VG.AArch64.Instr}
     simp only [VG.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA.write d fun hp => by
       rw [hA.read (and3_pub hp).1, hA.read (and3_pub hp).2.1, hA.holds (and3_pub hp).2.2]⟩
-  case subImm sz d n imm =>
-    cases sz <;> simp only [step, Option.some.injEq, reduceCtorEq] at h; subst h
-    simp only [VG.AArch64.exec] at h₁ h₂
-    obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
-    exact ⟨rfl, hA.write d fun hp => by rw [hA.read hp]⟩
-  case lsr sz d n sh =>
-    cases sz <;> simp only [step, Option.some.injEq, reduceCtorEq] at h; subst h
+  case subImm sz d n imm | addImm sz d n imm | lsl sz d n imm | lsr sz d n imm =>
+    simp only [step, Option.some.injEq] at h; subst h
     simp only [VG.AArch64.exec] at h₁ h₂
     obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
     exact ⟨rfl, hA.write d fun hp => by rw [hA.read hp]⟩
@@ -515,6 +511,10 @@ theorem step_sound {names : List String} {a a' : Taint} {i : Rind.AArch64.Instr}
     simp only [Rind.AArch64.exec, Option.map_eq_some_iff] at h₁ h₂
     obtain ⟨g₁, hg₁, rfl⟩ := h₁; obtain ⟨g₂, hg₂, rfl⟩ := h₂
     exact vg_sound h hA hg₁ hg₂
+  case adrOffset d name off =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.write d fun hp => by rw [hA.2.2.2 name (by simpa using hp)]⟩
   case eor8 | ext8 | smulLong | moviB =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
@@ -593,7 +593,7 @@ theorem step_sound {names : List String} {a a' : Taint} {i : Rind.AArch64.Instr}
     simp only [Rind.AArch64.exec] at h₁ h₂
     obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
     exact ⟨rfl, hA.addWithCarry d fun hp => ⟨hA.gpr hp, rfl, rfl⟩⟩
-  case andImm d n ones rot =>
+  case andImm d n ones rot | eorImm d n ones rot =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec] at h₁ h₂
     obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂

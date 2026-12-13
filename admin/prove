@@ -1836,19 +1836,17 @@ rind_text() {
 # the machine code its theorem is about: `rind-asm` prints each function's
 # words and relocations on aarch64, and its bytes on x86_64, from the program
 # the theorem names, and the words each static it reads begins with; this
-# prints the same of rind's release build, from the object `asm_function`
-# writes, or on x86_64 the function's own section, inline assembly blocks
+# prints the same of rind's release build, from the function's own section,
+# inline assembly blocks
 # from `asm_block` (including every byte, rejecting relocations), and the statics
 # `rind_static` writes, and fails unless the two are the same. Each aarch64
 # loop rind proves ahead of its function (`provenLoops`), including its
 # closing branch, must be words in a row of that function's, which must have
 # no relocations, since a relocated word's immediate is zero until link
-# time. Every
-# relocation must reach a static the program names: on aarch64 the start of
-# the one read-only section `asm_function` keeps, and on x86_64 a read-only
-# section of the function's object, with the addend the program gives,
-# that the static starts, or a call (`R_X86_64_PLT32`) of a function rind
-# defines, printed by its Rust path, which `rind-asm` checks is one it
+# time. Every data relocation must reach a read-only section of the
+# function's object starting with a static the program names, with the
+# addend the program gives. A call names a function rind defines by its
+# Rust path, which `rind-asm` checks is one it
 # proves, of the same program as the call names.
 rind_isa() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee words
@@ -1884,48 +1882,38 @@ rind_isa() {
                 rind_text "$dir/$n.text"
                 continue
             fi
+            read -r obj sym <<<"$(rind_symbol "$arch" "$a")"
+            read -r section _ size < <(symbol_bounds "$obj" "$sym")
+            secsize=$("$tools/llvm-objdump" -h "$obj" | awk -v s="$section" '$2 == s { print $3 }')
+            if [[ $section != ".text.$sym" || $((16#$size)) != $((16#${secsize:-0})) ]]; then
+                echo "admin/prove: $a is not the whole of its own section" >&2
+                return 1
+            fi
+            "$tools/llvm-objcopy" --dump-section="$section=$dir/$n.text" "$obj" "$dir/$n.o"
             if [[ $arch == x86_64 ]]; then
-                read -r obj sym <<<"$(rind_symbol x86_64 "$a")"
-                read -r section _ size < <(symbol_bounds "$obj" "$sym")
-                secsize=$("$tools/llvm-objdump" -h "$obj" | awk -v s="$section" '$2 == s { print $3 }')
-                if [[ $section != ".text.$sym" || $((16#$size)) != $((16#${secsize:-0})) ]]; then
-                    echo "admin/prove: $a is not the whole of its own section" >&2
-                    return 1
-                fi
-                "$tools/llvm-objcopy" --dump-section="$section=$dir/$n.text" "$obj" "$dir/$n.o"
                 rind_text "$dir/$n.text"
-                relocations "$obj" "$section" | while read -r off type target; do
-                    base=${target%%[-+]0x*} rodata=
-                    if [[ $type == R_X86_64_PLT32 ]]; then
-                        # A call of a local function may name its section, which holds it alone.
-                        callee=$(awk -F '\t' -v s="${base#.text.}" '$2 == s { print $3 }' "$(rind_index x86_64)")
-                        if [[ -z $callee || $(wc -l <<<"$callee") != 1 ]]; then
-                            echo "admin/prove: $a calls $target, which is not one function rind defines" >&2
-                            exit 1
-                        fi
-                        echo "reloc $((16#$off)) $type $callee${target#"$base"}"
-                        continue
-                    fi
-                    [[ $base != .rodata.* ]] ||
-                        rodata=$("$tools/llvm-objdump" -t "$obj" | awk -v s="$base" '$1 ~ /^0+$/ && $3 == "O" && $4 == s { print $NF }')
-                    if [[ -z $rodata || -z ${statics[$(stable_name <<<"$rodata")]:-} ]]; then
-                        echo "admin/prove: $a relocates against $target, which starts no static its program names" >&2
+            else
+                od -An -v -tx4 -w4 "$dir/$n.text" | awk '{ print "insn " $1 }'
+            fi
+            relocations "$obj" "$section" | while read -r off type target; do
+                base=${target%%[-+]0x*} rodata=
+                if [[ $type == R_X86_64_PLT32 || $type == R_AARCH64_CALL26 ]]; then
+                    # A call of a local function may name its section, which holds it alone.
+                    callee=$(awk -F '\t' -v s="${base#.text.}" '$2 == s { print $3 }' "$(rind_index "$arch")")
+                    if [[ -z $callee || $(wc -l <<<"$callee") != 1 ]]; then
+                        echo "admin/prove: $a calls $target, which is not one function rind defines" >&2
                         exit 1
                     fi
-                    echo "reloc $((16#$off)) $type ${statics[$(stable_name <<<"$rodata")]}${target#"$base"}"
-                done
-                continue
-            fi
-            asm_function aarch64 "$a" "$dir/$n.o"
-            "$tools/llvm-objcopy" -O binary --only-section=.text "$dir/$n.o" "$dir/$n.text"
-            od -An -v -tx4 -w4 "$dir/$n.text" | awk '{ print "insn " $1 }'
-            rodata=$("$tools/llvm-objdump" -t "$dir/$n.o" | awk '$1 ~ /^0+$/ && $3 == "O" && $4 == ".rodata" { print $NF }')
-            relocations "$dir/$n.o" .text | while read -r off type target; do
-                if [[ $target != .rodata || -z $rodata || -z ${statics[$rodata]:-} ]]; then
+                    echo "reloc $((16#$off)) $type $callee${target#"$base"}"
+                    continue
+                fi
+                [[ $base != .rodata.* ]] ||
+                    rodata=$("$tools/llvm-objdump" -t "$obj" | awk -v s="$base" '$1 ~ /^0+$/ && $3 == "O" && $4 == s { print $NF }')
+                if [[ -z $rodata || -z ${statics[$(stable_name <<<"$rodata")]:-} ]]; then
                     echo "admin/prove: $a relocates against $target, which starts no static its program names" >&2
                     exit 1
                 fi
-                echo "reloc $((16#$off)) $type ${statics[$rodata]}"
+                echo "reloc $((16#$off)) $type ${statics[$(stable_name <<<"$rodata")]}${target#"$base"}"
             done
             ;;
         static)

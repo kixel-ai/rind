@@ -1457,7 +1457,14 @@ none, do not.
 - `Rind/Aarch64/Vpaes.lean` proves the register-only schedule transform,
   AES-192 smear, low round and full round. It checks the change of basis
   and substitution on all 256 byte values and proves that the helpers have
-  empty branch and address traces. This covers only those four helpers.
+  empty branch and address traces. `VpaesPreheat.lean` proves the three
+  sets of table loads, reading rows of VPAES_CONSTS at the addends in
+  the checked relocations. `VpaesCt.lean` proves that both directions'
+  one- and two-block cores leak only public information. The address of
+  the schedule, its four-byte round count, the stack pointer and the
+  address of VPAES_CONSTS may be public. The cores share a loop entry
+  and tail, which the encoder checks are identical before emitting the
+  jump to the shared code.
 
 - `Rind/Aarch64/Taint.lean`: `constantTime_of_check`, that a program of
   rind's AArch64 model that `check` accepts is constant-time (VG's

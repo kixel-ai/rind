@@ -10,7 +10,7 @@ loops in `RindIsa/Proven.lean`, as its machine code
 run in the model from
 random states and on the CPU from the same ones, as `Cosim/AArch64.lean`
 runs VG's: VG's own instructions through its cases, the others through
-`extCase`, which also compares `x29`. `adrSym`'s `adrp` and `add`, which the
+`extCase`, which also compares `x29`. The `adrp` and `add` pairs, which the
 linker fills, and `align`'s NOPs, which `layout` places, are not cosimulated,
 as VG's are not.
 -/
@@ -71,7 +71,7 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase + imm) (windowBase + windowLen)) }
     | .stpD _ _ off | .ldpD _ _ off =>
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
-    | .ldpDPost .. =>
+    | .ldpDPost .. | .restoreFrame16 =>
       img := { img with sp := BitVec.ofNat 64 (← spIn windowBase (windowBase + windowLen - 16)) }
     | .ldpQ _ _ n off =>
       let addr := windowBase + (← below (windowLen - 32 + 1))
@@ -101,6 +101,7 @@ def blocks (n : Nat) : Gen (Except String (List (Block × List String))) := do
   let (is, cs) := progs.foldl (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out := []
   for i in is.eraseDups do
+    if let .adrOffset .. := i then continue
     if let .vg (.adrSym ..) := i then continue
     if let .vg (.align _) := i then continue
     let text := reprStr i

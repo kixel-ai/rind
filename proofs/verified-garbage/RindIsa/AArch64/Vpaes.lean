@@ -5,7 +5,7 @@ module
 public import RindIsa.AArch64
 @[expose] public section
 
-/-! Register-only helpers from aws-lc's vpaes-armv8.pl. The key preheat
+/-! Helpers from aws-lc's vpaes-armv8.pl. The key preheat
 loads the tables once, before any of these calls. Each row is one NEON
 register, least significant byte first in memory. -/
 
@@ -44,6 +44,24 @@ def rows : List (BitVec 128) :=
 def table : List (BitVec 32) :=
   rows.flatMap fun x => [vword x 0, vword x 1, vword x 2, vword x 3]
 
+def consts := "VPAES_CONSTS"
+
+/-- The preheats use fixed public addresses for the lookup tables. -/
+def keyPreheat : List Instr :=
+  [.adrOffset .x10 consts 192, .moviB .v16 0x5b, .adrOffset .x11 consts 288, .moviB .v17 15,
+   .ld1 4 .d2 .v18 .x10 false, .adrOffset .x10 consts 544, .ld1 2 .d2 .v22 .x11 false,
+   .vg (.adrSym .x11 consts), .ld1 4 .d2 .v24 .x10 true, .ld1 4 .d2 .v28 .x10 true,
+   .ld1 1 .d2 .v8 .x10 false, .ld1 1 .d2 .v9 .x11 false]
+
+def encryptPreheat : List Instr :=
+  [.adrOffset .x10 consts 192, .moviB .v17 15, .ld1 2 .d2 .v18 .x10 true,
+   .ld1 4 .d2 .v20 .x10 true, .ld1 4 .d2 .v24 .x10 false]
+
+def decryptPreheat : List Instr :=
+  [.adrOffset .x10 consts 192, .moviB .v17 15, .adrOffset .x11 consts 352,
+   .ld1 2 .d2 .v18 .x10 true, .ld1 4 .d2 .v20 .x11 true, .ld1 4 .d2 .v24 .x11 true,
+   .ld1 4 .d2 .v28 .x11 false]
+
 def vop (op : VOp) : Instr := .vg (.vop op)
 
 /-- Apply a change of basis using a table for each nibble. -/
@@ -79,5 +97,164 @@ def startRound : List Instr :=
    vop (.ext .v0 .v0 .v0 1)]
 
 def scheduleRound := startRound ++ lowRound
+
+/-- Only the public round count is loaded before entering the core. -/
+def loadRounds : List Instr := [.movReg .x9 .x2, .vg (.ldr .w .x8 .x2 240)]
+
+/-- B jumps directly to the substitution before the first loop test.
+The byte check shares this block with the tail of the loop. -/
+def coreRounds (body entry : List Instr) : Prog isa :=
+  let more : Rind.AArch64.Cond := .vg (.nonzero .w .x8)
+  .seq (.block entry) (.ite more (.loop (.seq (.block body) (.block entry)) more) (.block []))
+
+def core (init body entry last : List Instr) : Prog isa :=
+  .seq (.block loadRounds) (.seq (.block init) (.seq (coreRounds body entry) (.block last)))
+
+def encryptOneInit : List Instr :=
+  [.adrOffset .x11 consts 16, .ld1 1 .d2 .v16 .x9 true, vop (.logic .and .v1 .v7 .v17),
+   vop (.shift .ushr .b16 .v0 .v7 4), vop (.tbl .v1 .v20 .v1), vop (.tbl .v2 .v21 .v0),
+   vop (.logic .eor .v0 .v1 .v16), vop (.logic .eor .v0 .v0 .v2)]
+
+def encryptOneBody : List Instr :=
+  [.vg (.addImm .x .x10 .x11 64), vop (.tbl .v4 .v25 .v2), .ld1 1 .d2 .v1 .x11 true,
+   vop (.tbl .v0 .v24 .v3), vop (.logic .eor .v4 .v4 .v16), vop (.tbl .v5 .v27 .v2),
+   vop (.logic .eor .v0 .v0 .v4), vop (.tbl .v2 .v26 .v3), .ld1 1 .d2 .v4 .x10 false,
+   vop (.tbl .v3 .v0 .v1), vop (.logic .eor .v2 .v2 .v5), vop (.tbl .v0 .v0 .v4),
+   vop (.logic .eor .v3 .v3 .v2), vop (.tbl .v4 .v3 .v1), vop (.logic .eor .v0 .v0 .v3),
+   .andImm .x11 .x11 63 57, vop (.logic .eor .v0 .v0 .v4), .vg (.subImm .w .x8 .x8 1)]
+
+def encryptOneEntry : List Instr :=
+  [vop (.logic .and .v1 .v0 .v17), vop (.shift .ushr .b16 .v0 .v0 4), vop (.tbl .v5 .v19 .v1),
+   vop (.logic .eor .v1 .v1 .v0), vop (.tbl .v3 .v18 .v0), vop (.tbl .v4 .v18 .v1),
+   vop (.logic .eor .v3 .v3 .v5), vop (.logic .eor .v4 .v4 .v5), vop (.tbl .v2 .v18 .v3),
+   vop (.tbl .v3 .v18 .v4), vop (.logic .eor .v2 .v2 .v1), vop (.logic .eor .v3 .v3 .v0),
+   .ld1 1 .d2 .v16 .x9 true]
+
+def encryptOneLast : List Instr :=
+  [.vg (.addImm .x .x10 .x11 128), vop (.tbl .v4 .v22 .v2), .ld1 1 .d2 .v1 .x10 false,
+   vop (.tbl .v0 .v23 .v3), vop (.logic .eor .v4 .v4 .v16), vop (.logic .eor .v0 .v0 .v4),
+   vop (.tbl .v0 .v0 .v1)]
+
+def encryptOne := core encryptOneInit encryptOneBody encryptOneEntry encryptOneLast
+
+def encryptPairInit : List Instr :=
+  [.adrOffset .x11 consts 16, .ld1 1 .d2 .v16 .x9 true, vop (.logic .and .v1 .v14 .v17),
+   vop (.shift .ushr .b16 .v0 .v14 4), vop (.logic .and .v9 .v15 .v17),
+   vop (.shift .ushr .b16 .v8 .v15 4), vop (.tbl .v1 .v20 .v1), vop (.tbl .v9 .v20 .v9),
+   vop (.tbl .v2 .v21 .v0), vop (.tbl .v10 .v21 .v8), vop (.logic .eor .v0 .v1 .v16),
+   vop (.logic .eor .v8 .v9 .v16), vop (.logic .eor .v0 .v0 .v2), vop (.logic .eor .v8 .v8 .v10)]
+
+def encryptPairBody : List Instr :=
+  [.vg (.addImm .x .x10 .x11 64), vop (.tbl .v4 .v25 .v2), vop (.tbl .v12 .v25 .v10),
+   .ld1 1 .d2 .v1 .x11 true, vop (.tbl .v0 .v24 .v3), vop (.tbl .v8 .v24 .v11),
+   vop (.logic .eor .v4 .v4 .v16), vop (.logic .eor .v12 .v12 .v16), vop (.tbl .v5 .v27 .v2),
+   vop (.tbl .v13 .v27 .v10), vop (.logic .eor .v0 .v0 .v4), vop (.logic .eor .v8 .v8 .v12),
+   vop (.tbl .v2 .v26 .v3), vop (.tbl .v10 .v26 .v11), .ld1 1 .d2 .v4 .x10 false,
+   vop (.tbl .v3 .v0 .v1), vop (.tbl .v11 .v8 .v1), vop (.logic .eor .v2 .v2 .v5),
+   vop (.logic .eor .v10 .v10 .v13), vop (.tbl .v0 .v0 .v4), vop (.tbl .v8 .v8 .v4),
+   vop (.logic .eor .v3 .v3 .v2), vop (.logic .eor .v11 .v11 .v10), vop (.tbl .v4 .v3 .v1),
+   vop (.tbl .v12 .v11 .v1), vop (.logic .eor .v0 .v0 .v3), vop (.logic .eor .v8 .v8 .v11),
+   .andImm .x11 .x11 63 57, vop (.logic .eor .v0 .v0 .v4), vop (.logic .eor .v8 .v8 .v12),
+   .vg (.subImm .w .x8 .x8 1)]
+
+def encryptPairEntry : List Instr :=
+  [vop (.logic .and .v1 .v0 .v17), vop (.shift .ushr .b16 .v0 .v0 4), vop (.logic .and .v9 .v8 .v17),
+   vop (.shift .ushr .b16 .v8 .v8 4), vop (.tbl .v5 .v19 .v1), vop (.tbl .v13 .v19 .v9),
+   vop (.logic .eor .v1 .v1 .v0), vop (.logic .eor .v9 .v9 .v8), vop (.tbl .v3 .v18 .v0),
+   vop (.tbl .v11 .v18 .v8), vop (.tbl .v4 .v18 .v1), vop (.tbl .v12 .v18 .v9),
+   vop (.logic .eor .v3 .v3 .v5), vop (.logic .eor .v11 .v11 .v13), vop (.logic .eor .v4 .v4 .v5),
+   vop (.logic .eor .v12 .v12 .v13), vop (.tbl .v2 .v18 .v3), vop (.tbl .v10 .v18 .v11),
+   vop (.tbl .v3 .v18 .v4), vop (.tbl .v11 .v18 .v12), vop (.logic .eor .v2 .v2 .v1),
+   vop (.logic .eor .v10 .v10 .v9), vop (.logic .eor .v3 .v3 .v0), vop (.logic .eor .v11 .v11 .v8),
+   .ld1 1 .d2 .v16 .x9 true]
+
+def encryptPairLast : List Instr :=
+  [.vg (.addImm .x .x10 .x11 128), vop (.tbl .v4 .v22 .v2), vop (.tbl .v12 .v22 .v10),
+   .ld1 1 .d2 .v1 .x10 false, vop (.tbl .v0 .v23 .v3), vop (.tbl .v8 .v23 .v11),
+   vop (.logic .eor .v4 .v4 .v16), vop (.logic .eor .v12 .v12 .v16), vop (.logic .eor .v0 .v0 .v4),
+   vop (.logic .eor .v8 .v8 .v12), vop (.tbl .v0 .v0 .v1), vop (.tbl .v1 .v8 .v1)]
+
+def encryptPair := core encryptPairInit encryptPairBody encryptPairEntry encryptPairLast
+
+def decryptOneInit : List Instr :=
+  [.vg (.lsl .x .x11 .x8 4), .eorImm .x11 .x11 2 60, .adrOffset .x10 consts 128,
+   .andImm .x11 .x11 2 60, .vg (.add .x .x11 .x11 .x10), .adrOffset .x10 consts 48,
+   .ld1 1 .d2 .v16 .x9 true, vop (.logic .and .v1 .v7 .v17), vop (.shift .ushr .b16 .v0 .v7 4),
+   vop (.tbl .v2 .v20 .v1), .ld1 1 .d2 .v5 .x10 false, vop (.tbl .v0 .v21 .v0),
+   vop (.logic .eor .v2 .v2 .v16), vop (.logic .eor .v0 .v0 .v2)]
+
+def decryptOneBody : List Instr :=
+  [vop (.tbl .v4 .v24 .v2), vop (.tbl .v1 .v25 .v3), vop (.logic .eor .v0 .v4 .v16),
+   vop (.logic .eor .v0 .v0 .v1), vop (.tbl .v4 .v26 .v2), vop (.tbl .v0 .v0 .v5),
+   vop (.tbl .v1 .v27 .v3), vop (.logic .eor .v0 .v0 .v4), vop (.logic .eor .v0 .v0 .v1),
+   vop (.tbl .v4 .v28 .v2), vop (.tbl .v0 .v0 .v5), vop (.tbl .v1 .v29 .v3),
+   vop (.logic .eor .v0 .v0 .v4), vop (.logic .eor .v0 .v0 .v1), vop (.tbl .v4 .v30 .v2),
+   vop (.tbl .v0 .v0 .v5), vop (.tbl .v1 .v31 .v3), vop (.logic .eor .v0 .v0 .v4),
+   vop (.ext .v5 .v5 .v5 12), vop (.logic .eor .v0 .v0 .v1), .vg (.subImm .w .x8 .x8 1)]
+
+def decryptOneEntry : List Instr :=
+  [vop (.logic .and .v1 .v0 .v17), vop (.shift .ushr .b16 .v0 .v0 4), vop (.tbl .v2 .v19 .v1),
+   vop (.logic .eor .v1 .v1 .v0), vop (.tbl .v3 .v18 .v0), vop (.tbl .v4 .v18 .v1),
+   vop (.logic .eor .v3 .v3 .v2), vop (.logic .eor .v4 .v4 .v2), vop (.tbl .v2 .v18 .v3),
+   vop (.tbl .v3 .v18 .v4), vop (.logic .eor .v2 .v2 .v1), vop (.logic .eor .v3 .v3 .v0),
+   .ld1 1 .d2 .v16 .x9 true]
+
+def decryptOneLast : List Instr :=
+  [vop (.tbl .v4 .v22 .v2), .ld1 1 .d2 .v2 .x11 false, vop (.tbl .v1 .v23 .v3),
+   vop (.logic .eor .v4 .v4 .v16), vop (.logic .eor .v0 .v1 .v4), vop (.tbl .v0 .v0 .v2)]
+
+def decryptOne := core decryptOneInit decryptOneBody decryptOneEntry decryptOneLast
+
+def decryptPairInit : List Instr :=
+  [.vg (.lsl .x .x11 .x8 4), .eorImm .x11 .x11 2 60, .adrOffset .x10 consts 128,
+   .andImm .x11 .x11 2 60, .vg (.add .x .x11 .x11 .x10), .adrOffset .x10 consts 48,
+   .ld1 1 .d2 .v16 .x9 true, vop (.logic .and .v1 .v14 .v17), vop (.shift .ushr .b16 .v0 .v14 4),
+   vop (.logic .and .v9 .v15 .v17), vop (.shift .ushr .b16 .v8 .v15 4), vop (.tbl .v2 .v20 .v1),
+   vop (.tbl .v10 .v20 .v9), .ld1 1 .d2 .v5 .x10 false, vop (.tbl .v0 .v21 .v0),
+   vop (.tbl .v8 .v21 .v8), vop (.logic .eor .v2 .v2 .v16), vop (.logic .eor .v10 .v10 .v16),
+   vop (.logic .eor .v0 .v0 .v2), vop (.logic .eor .v8 .v8 .v10)]
+
+def decryptPairBody : List Instr :=
+  [vop (.tbl .v4 .v24 .v2), vop (.tbl .v12 .v24 .v10), vop (.tbl .v1 .v25 .v3),
+   vop (.tbl .v9 .v25 .v11), vop (.logic .eor .v0 .v4 .v16), vop (.logic .eor .v8 .v12 .v16),
+   vop (.logic .eor .v0 .v0 .v1), vop (.logic .eor .v8 .v8 .v9), vop (.tbl .v4 .v26 .v2),
+   vop (.tbl .v12 .v26 .v10), vop (.tbl .v0 .v0 .v5), vop (.tbl .v8 .v8 .v5),
+   vop (.tbl .v1 .v27 .v3), vop (.tbl .v9 .v27 .v11), vop (.logic .eor .v0 .v0 .v4),
+   vop (.logic .eor .v8 .v8 .v12), vop (.logic .eor .v0 .v0 .v1), vop (.logic .eor .v8 .v8 .v9),
+   vop (.tbl .v4 .v28 .v2), vop (.tbl .v12 .v28 .v10), vop (.tbl .v0 .v0 .v5),
+   vop (.tbl .v8 .v8 .v5), vop (.tbl .v1 .v29 .v3), vop (.tbl .v9 .v29 .v11),
+   vop (.logic .eor .v0 .v0 .v4), vop (.logic .eor .v8 .v8 .v12), vop (.logic .eor .v0 .v0 .v1),
+   vop (.logic .eor .v8 .v8 .v9), vop (.tbl .v4 .v30 .v2), vop (.tbl .v12 .v30 .v10),
+   vop (.tbl .v0 .v0 .v5), vop (.tbl .v8 .v8 .v5), vop (.tbl .v1 .v31 .v3), vop (.tbl .v9 .v31 .v11),
+   vop (.logic .eor .v0 .v0 .v4), vop (.logic .eor .v8 .v8 .v12), vop (.ext .v5 .v5 .v5 12),
+   vop (.logic .eor .v0 .v0 .v1), vop (.logic .eor .v8 .v8 .v9), .vg (.subImm .w .x8 .x8 1)]
+
+def decryptPairEntry : List Instr :=
+  [vop (.logic .and .v1 .v0 .v17), vop (.shift .ushr .b16 .v0 .v0 4), vop (.logic .and .v9 .v8 .v17),
+   vop (.shift .ushr .b16 .v8 .v8 4), vop (.tbl .v2 .v19 .v1), vop (.tbl .v10 .v19 .v9),
+   vop (.logic .eor .v1 .v1 .v0), vop (.logic .eor .v9 .v9 .v8), vop (.tbl .v3 .v18 .v0),
+   vop (.tbl .v11 .v18 .v8), vop (.tbl .v4 .v18 .v1), vop (.tbl .v12 .v18 .v9),
+   vop (.logic .eor .v3 .v3 .v2), vop (.logic .eor .v11 .v11 .v10), vop (.logic .eor .v4 .v4 .v2),
+   vop (.logic .eor .v12 .v12 .v10), vop (.tbl .v2 .v18 .v3), vop (.tbl .v10 .v18 .v11),
+   vop (.tbl .v3 .v18 .v4), vop (.tbl .v11 .v18 .v12), vop (.logic .eor .v2 .v2 .v1),
+   vop (.logic .eor .v10 .v10 .v9), vop (.logic .eor .v3 .v3 .v0), vop (.logic .eor .v11 .v11 .v8),
+   .ld1 1 .d2 .v16 .x9 true]
+
+def decryptPairLast : List Instr :=
+  [vop (.tbl .v4 .v22 .v2), vop (.tbl .v12 .v22 .v10), vop (.tbl .v1 .v23 .v3),
+   vop (.tbl .v9 .v23 .v11), .ld1 1 .d2 .v2 .x11 false, vop (.logic .eor .v4 .v4 .v16),
+   vop (.logic .eor .v12 .v12 .v16), vop (.logic .eor .v0 .v1 .v4), vop (.logic .eor .v8 .v9 .v12),
+   vop (.tbl .v0 .v0 .v2), vop (.tbl .v1 .v8 .v2)]
+
+def decryptPair := core decryptPairInit decryptPairBody decryptPairEntry decryptPairLast
+
+def oneBlock (dir : String) (preheat : List Instr) (cipher : Prog isa) : Prog isa :=
+  let base := "rind::low::aarch64::vpaes_armv8::vpaes_" ++ dir
+  .seq (.block [.stpFrame, .movFp, .ld1 1 .b16 .v7 .x0 false])
+    (.seq (.call (base ++ "_preheat") (.block preheat))
+      (.seq (.call (base ++ "_core") cipher) (.block [.st1 1 .b16 .v0 .x1 false, .restoreFrame16])))
+
+def encrypt := oneBlock "encrypt" encryptPreheat encryptOne
+def decrypt := oneBlock "decrypt" decryptPreheat decryptOne
 
 end Rind.AArch64.Vpaes
