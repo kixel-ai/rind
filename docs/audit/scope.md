@@ -79,11 +79,11 @@ is authoritative.
 
 | Area | Files | Hand-written lines | Generated lines |
 |---|---:|---:|---:|
-| HOL Light: rind's proofs of its own assembly | 77 | 92,950 | 0 |
+| HOL Light: rind's proofs of its own assembly | 78 | 93,034 | 0 |
 | HOL Light: rind-authored models and specs in its s2n-bignum fork | 11 | 6,474 | 0 |
-| Lean TCB: files that state axioms | 67 | 11,104 | 0 |
+| Lean TCB: files that state axioms | 67 | 11,102 | 0 |
 | Lean TCB: hand models, ISA models, and transliterated specs | 666 | 170,675 | 340 |
-| Lean: proofs and Aeneas glue (machine-checked) | 735 | 261,139 | 0 |
+| Lean: proofs and Aeneas glue (machine-checked) | 735 | 261,157 | 0 |
 | `high`: HPKE, for `rind-rustls`'s Encrypted ClientHello | 1 | 2,545 | 0 |
 | `high`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 688 | 0 |
 | `high`: keys, signatures, encodings, and hashing | 26 | 17,800 | 0 |
@@ -93,7 +93,7 @@ is authoritative.
 | `low/generic` | 63 | 14,165 | 48,525 |
 | `low/generic`: ML-DSA kernels key loading reaches | 1 | 692 | 0 |
 | `low/portable` | 13 | 1,961 | 0 |
-| `low/x86_64` | 496 | 20,768 | 413,285 |
+| `low/x86_64` | 496 | 20,810 | 413,285 |
 | `low/x86_64`: ML-DSA kernels key loading reaches | 14 | 841 | 9,613 |
 | `low` shared files | 19 | 6,932 | 0 |
 | `mid`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 3,824 | 0 |
@@ -101,7 +101,7 @@ is authoritative.
 | `rind-rustls`: the TLS provider | 14 | 4,449 | 0 |
 | `rind` build script: backend and limb-width selection | 1 | 277 | 0 |
 | `rind` crate root: public API and errors | 7 | 2,580 | 0 |
-| **Total** | **2,600** | **655,431** | **725,400** |
+| **Total** | **2,601** | **655,573** | **725,400** |
 
 Lean `axiom` declarations: 407 in 65 files. `sorry`: 0.
 

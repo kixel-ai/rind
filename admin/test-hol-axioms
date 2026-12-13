@@ -407,10 +407,10 @@ def frees_register(path, reg):
     return init
 
 
-def arm_change(theorem, old, new):
-    """Replace a single numeral or named constant throughout one ARM statement."""
+def change(arch, theorem, old, new):
+    """Replace a single numeral or named constant throughout one statement."""
     def mutate(stmts, manifest):
-        key = ha.statement_key("aarch64", "theorem", theorem)
+        key = ha.statement_key(arch, "theorem", theorem)
         th = stmts[key]
         if isinstance(old, int):
             before, after = ("N", old), ("N", new)
@@ -419,9 +419,13 @@ def arm_change(theorem, old, new):
             after = ("C", new, before[2])
         stmts[key] = replace(th, before, after)
         # Only this theorem's wrapper can observe the change.
-        manifest["axiom"] = [e for e in manifest["axiom"] if ha.entry_arch(e) == "aarch64"
+        manifest["axiom"] = [e for e in manifest["axiom"] if ha.entry_arch(e) == arch
                              and theorem in (e["theorem"], e.get("core"))]
     return mutate
+
+
+def arm_change(theorem, old, new):
+    return change("aarch64", theorem, old, new)
 
 
 def arm_exits_late(stmts):
@@ -434,31 +438,30 @@ def arm_exits_late(stmts):
 def arm_exits_at_helper(stmts, manifest):
     """Make the shifted exit a local helper's actual ret."""
     arm_exits_late(stmts)
-    load = ha.load
+    module = ha.prove_bytes
+    proven = module.proven
+    injected = False
 
-    def patched(path, name):
-        module = load(path, name)
-        if name == "prove_bytes":
-            proven = module.proven
+    def with_helper(arch, source):
+        nonlocal injected
+        insns = proven(arch, source)
+        if arch == "aarch64" and source == "arm/p256/bignum_add_p256":
+            # BL from the first instruction to the ret after the entry routine.
+            call = 0x94000000 | len(insns)
+            insns[0] = module.Insn(list(call.to_bytes(4, "little")))
+            insns.append(module.Insn(list(module.ARM_RET)))
+            injected = True
+        return insns
 
-            def with_helper(arch, source):
-                insns = proven(arch, source)
-                if arch == "aarch64" and source == "arm/p256/bignum_add_p256":
-                    # BL from the first instruction to the ret after the entry routine.
-                    call = 0x94000000 | len(insns)
-                    insns[0] = module.Insn(list(call.to_bytes(4, "little")))
-                    insns.append(module.Insn(list(module.ARM_RET)))
-                return insns
-
-            module.proven = with_helper
-        return module
-
-    ha.load = patched
+    module.proven = with_helper
     try:
-        return expect_failure("a direct AArch64 theorem ending at a local ret", stmts, manifest,
-                              "is not a single exit condition at the stripped ret")
+        failed = expect_failure("a direct AArch64 theorem ending at a local ret", stmts, manifest,
+                                "is not a single exit condition at the stripped ret")
+        if not injected:
+            sys.exit("admin/test-hol-axioms: did not insert the AArch64 helper")
+        return failed
     finally:
-        ha.load = load
+        module.proven = proven
 
 
 def arm_core_starts_early(stmts):
@@ -640,9 +643,29 @@ ARMV7_WRAPPERS = [
 
 CASES = [
     (
+        "a state result omitting the last word",
+        change("x86_64", "SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT_WORDS", 7, 6),
+        "expected consecutive projections",
+    ),
+    (
+        "a block stride different from the operand divisor",
+        change("x86_64", "SHA512_AVX2_SUBROUTINE_CORRECT_WORDS", 128, 129),
+        "which no argument binds",
+    ),
+    (
+        "a misplaced round count in the key schedule",
+        change("x86_64", "AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT_WORDS", 240, 244),
+        "is of words no array",
+    ),
+    (
+        "a prefix length outside the approved vocabulary",
+        change("x86_64", "MLDSA_REJ_UNIFORM_PREFIX", 256, 257),
+        "not in",
+    ),
+    (
         "an impossible nonoverlap on one of two P-256 dispatch targets",
         lambda s, m: repeated_pointer(s),
-        "the two P-256 dispatch targets have different contracts",
+        "the dispatch targets have different contracts",
     ),
     (
         "a loose return-slot frame without a core confined to the output",

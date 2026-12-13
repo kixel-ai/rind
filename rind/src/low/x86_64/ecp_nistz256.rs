@@ -24,7 +24,6 @@ use super::cpu::HaveBmi2Adx;
 /// Either may be infinity: `p1` with a zero `z`, `p2` as all zeros. They must
 /// not be the same point, which this does not double.
 pub(crate) fn p256_point_add_affine(p1: &mut [u64; 12], p2: &[u64; 8]) {
-    let p1 = core::ptr::from_mut(p1);
     // SAFETY: `p1` is one readable and writable Jacobian point, which the
     // routines read in full before writing, as aws-lc's in-place calls rely
     // on, and `p2` one readable affine point; the routines load them
@@ -32,9 +31,23 @@ pub(crate) fn p256_point_add_affine(p1: &mut [u64; 12], p2: &[u64; 8]) {
     // both, and the other needs only SSE2.
     unsafe {
         match HaveBmi2Adx::check() {
-            Some(_) => asm_call!(unsafe extern "sysv64" ecp_nistz256_point_add_affinex(p1, p1, p2)),
-            None => asm_call!(unsafe extern "sysv64" ecp_nistz256_point_add_affine(p1, p1, p2)),
+            Some(_) => p256_point_add_affinex_unchecked(p1, p2),
+            None => p256_point_add_affine_unchecked(p1, p2),
         }
+    }
+}
+
+unsafe fn p256_point_add_affinex_unchecked(p1: &mut [u64; 12], p2: &[u64; 8]) {
+    // SAFETY: the caller checked BMI2 and ADX. The routine permits exact aliasing.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" ecp_nistz256_point_add_affinex(&raw mut *p1, &raw mut *p1, p2))
+    }
+}
+
+unsafe fn p256_point_add_affine_unchecked(p1: &mut [u64; 12], p2: &[u64; 8]) {
+    // SAFETY: SSE2 is baseline and the routine permits exact aliasing.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" ecp_nistz256_point_add_affine(&raw mut *p1, &raw mut *p1, p2))
     }
 }
 

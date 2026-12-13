@@ -38,7 +38,9 @@ name = "mlkem_rej_uniform_vartime_unchecked_generated"
 module = "S2nMlKem"
 wrapper = "rind::low::x86_64::mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime_unchecked"
 file = "x86/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml"
-theorem = "MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT"
+theorem = "MLKEM_REJ_UNIFORM_PREFIX"
+frame = "MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT"
+fold = ["REJ_SAMPLE"]
 session = "isolated"
 
 [[axiom]]
@@ -260,7 +262,9 @@ name = "mldsa_rej_uniform_vartime_generated"
 module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_rej_uniform_vartime::mldsa_rej_uniform_vartime"
 file = "x86/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml"
-theorem = "MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT"
+theorem = "MLDSA_REJ_UNIFORM_PREFIX"
+frame = "MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT"
+fold = []
 
 [[axiom]]
 name = "sha3_keccak_f1600_spec_generated"
@@ -285,14 +289,18 @@ name = "mldsa_rej_uniform_eta2_vartime_generated"
 module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_rej_uniform_eta2_vartime::mldsa_rej_uniform_eta2_vartime"
 file = "x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml"
-theorem = "MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT"
+theorem = "MLDSA_REJ_UNIFORM_ETA2_PREFIX"
+frame = "MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT"
+fold = []
 
 [[axiom]]
 name = "mldsa_rej_uniform_eta4_vartime_generated"
 module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_rej_uniform_eta4_vartime::mldsa_rej_uniform_eta4_vartime"
 file = "x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml"
-theorem = "MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT"
+theorem = "MLDSA_REJ_UNIFORM_ETA4_PREFIX"
+frame = "MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT"
+fold = []
 
 [[axiom]]
 name = "mlkem_compress_d4_generated"
@@ -330,7 +338,9 @@ session = "mlkem_native"
 name = "sha256_block_data_order_avx2_generated"
 wrapper = "rind::low::x86_64::sha256::sha256_compress_blocks_avx2"
 file = "x86_64/sha256_block_data_order_avx2.ml"
-theorem = "SHA256_AVX2_SUBROUTINE_CORRECT"
+table = "sha256_avx2_k256"
+statics = ["K256"]
+theorem = "SHA256_AVX2_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
@@ -355,7 +365,9 @@ rind = true
 name = "sha512_block_data_order_avx2_generated"
 wrapper = "rind::low::x86_64::sha512::compress_avx2"
 file = "x86_64/sha512_block_data_order_avx2.ml"
-theorem = "SHA512_AVX2_SUBROUTINE_CORRECT"
+table = "sha512_avx2_k512"
+statics = ["K512"]
+theorem = "SHA512_AVX2_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
@@ -372,6 +384,8 @@ name = "ecp_nistz256_point_add_affinex_generated"
 module = "S2nNist"
 wrapper = "rind::low::x86_64::ecp_nistz256::p256_point_add_affine"
 file = "x86_64/ecp_nistz256_point_add_affinex.ml"
+table = "ecp_nistz256_point_add_affinex_poly"
+statics = ["POLY"]
 theorem = "ECP_NISTZ256_POINT_ADD_AFFINEX_SUBROUTINE_CORRECT"
 rind = true
 
@@ -380,6 +394,8 @@ name = "ecp_nistz256_point_add_affine_generated"
 module = "S2nNist"
 wrapper = "rind::low::x86_64::ecp_nistz256::p256_point_add_affine"
 file = "x86_64/ecp_nistz256_point_add_affine.ml"
+table = "ecp_nistz256_point_add_affine_poly"
+statics = ["POLY"]
 theorem = "ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT"
 rind = true
 
@@ -405,7 +421,7 @@ name = "aes_hw_ctr32_encrypt_blocks_generated"
 module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::aes_ctr::hw_ctr32"
 file = "x86_64/aes_hw_ctr32_encrypt_blocks.ml"
-theorem = "AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT"
+theorem = "AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
@@ -420,7 +436,7 @@ name = "hw_encrypt_generated"
 module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::aes_cbc::hw_encrypt"
 file = "x86_64/aes_hw_cbc_encrypt.ml"
-theorem = "AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT"
+theorem = "AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
@@ -428,7 +444,7 @@ name = "hw_decrypt_generated"
 module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::aes_cbc::hw_decrypt"
 file = "x86_64/aes_hw_cbc_encrypt.ml"
-theorem = "AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT"
+theorem = "AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
@@ -444,6 +460,8 @@ name = "chacha20_ctr32_ssse3_4x_generated"
 module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::chacha20::cipher_ssse3_4x"
 file = "x86_64/chacha20_ctr32_ssse3_4x.ml"
+table = "chacha20_ssse3_4x_data"
+statics = ["ZERO", "ROT16"]
 theorem = "CHACHA20_CTR32_SSSE3_4X_SUBROUTINE_CORRECT"
 rind = true
 
@@ -475,14 +493,20 @@ rind = true
 name = "sha256_finish_shaext_generated"
 wrapper = "rind::low::x86_64::sha256::finish_padded"
 file = "x86_64/sha256_finish_shaext.ml"
-theorem = "SHA256_FINISH_SHAEXT_CORRECT"
+table = "sha256_shaext_k"
+statics = ["K"]
+shared = "sha256_shaext_rounds"
+theorem = "SHA256_FINISH_SHAEXT_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
 name = "sha256_compress_blocks_shaext_generated"
 wrapper = "rind::low::x86_64::sha256::sha256_compress_blocks_shaext"
 file = "x86_64/sha256_compress_blocks_shaext.ml"
-theorem = "SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT"
+table = "sha256_shaext_k"
+statics = ["K"]
+shared = "sha256_shaext_rounds"
+theorem = "SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
@@ -563,3 +587,134 @@ hol = "chacha20_encrypt"
 type = "((8)word)list->(32)word->((8)word)list->((8)word)list->((8)word)list"
 lean = "(rind.spec.chacha20.encrypt {0} {1} {2} {3})"
 why = "`Rind.Spec` transliterates the same ChaCha20 stream XOR with the counter in word 12"
+
+[[vocab]]
+hol = "sha256_hash_blocks"
+type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
+lean = "(rind.spec.s2n.hashBlocks {0} {1} {2})"
+import = "Rind.S2nSha256"
+why = "hashBlocks iterates the same SHA-256 compression from the input state over the first n message blocks"
+
+[[vocab]]
+hol = "sha512_hash_blocks"
+type = "(num->((64)word)list)->((64)word)list->num->((64)word)list"
+lean = "(rind.spec.s2n.sha512.hashBlocks {0} {1} {2})"
+import = "Rind.S2nSha512"
+why = "sha512.hashBlocks iterates the 64-bit SHA-512 compression in the same block order"
+
+[[vocab]]
+hol = "sha256_shaext_finish_blocks"
+type = "(num->((32)word)list)->num->num->(64)word->(64)word->(64)word->num->((32)word)list"
+lean = "(rind.x86_64.shaext.shaextFinishBlocks {0} {1} {2} {3} {4} {5})"
+import = "Rind.X86_64.Sha256Padding"
+why = "shaextFinishBlocks selects the message, partial block and optional length block using the same lane count and register halves"
+
+[[vocab]]
+hol = "aes_hw_schedule"
+# The Rust schedule fields that the predicate constrains. Each as_aes_key
+# arm points at a checked C layout with the count after 15 vectors.
+schedules = [
+  { type = "low.x86_64.aes.HwKey", words = "hwRoundKeys", count = "hwRounds" },
+  { type = "low.x86_64.aes.HwDecKey", words = "hwDecRoundKeys", count = "hwDecRounds" },
+]
+type = "((128)word)list->num->bool"
+lean = "(HwSchedule {0} {1})"
+import = "Rind.X86_64.AesModesSpec"
+why = "the schedule contains r + 2 keys, with r one of 9, 11, 13"
+
+[[vocab]]
+hol = "aes_hw_encrypt"
+type = "((128)word)list->(128)word->(128)word"
+lean = "(aesHwEncrypt {0} {1})"
+import = "Rind.X86_64.AesModesSpec"
+why = "aesHwEncrypt uses the same initial XOR, AESENC rounds and final AESENCLAST"
+
+[[vocab]]
+hol = "aes_ctr32_block"
+type = "(128)word->num->(128)word"
+lean = "(aesCtr32Block {0} {1})"
+import = "Rind.X86_64.AesModesSpec"
+why = "add the block index to the final big-endian 32-bit word modulo 2^32"
+
+[[vocab]]
+hol = "cbc_enc"
+type = "((128)word)list->(128)word->(num->(128)word)->num->(128)word"
+lean = "(cbcEnc {0} {1} {2} {3})"
+import = "Rind.X86_64.AesModesSpec"
+why = "cbcEnc recurses from the IV, XORing each plaintext with the previous ciphertext before encryption"
+
+[[vocab]]
+hol = "cbc_dec"
+type = "((128)word)list->(128)word->(num->(128)word)->num->(128)word"
+lean = "(cbcDec {0} {1} {2} {3})"
+import = "Rind.X86_64.AesModesSpec"
+why = "cbcDec XORs each decrypted block with the IV or the previous input"
+
+[[vocab]]
+hol = "word_xor"
+type = "(128)word->(128)word->(128)word"
+lean = "({0} ^^^ {1})"
+why = "bitwise exclusive or on 128-bit words"
+
+[[vocab]]
+hol = "="
+type = "(128)word->(128)word->bool"
+lean = "({0} = {1})"
+why = "128-bit word equality"
+
+[[vocab]]
+shape = "(sha256_quad (word_bytereverse ?0) (word_bytereverse ?1) (word_bytereverse ?2) (word_bytereverse ?3))"
+type = "(128)word"
+store = "big-endian"
+why = "sha256_quad packs four 32-bit lanes low first, so a little-endian store of the reversed lanes writes each word big-endian"
+
+[[vocab]]
+shape = "(SUB_LIST (, 0 256) (REJ_SAMPLE ?0))"
+type = "((16)word)list"
+packed = 12
+signed = false
+lean = "(MlKemRoutines.rejOut {0})"
+import = "Rind.X86_64.Rejection"
+why = "zero-extend the 12-bit digits, keep those below 3329, then take the first 256"
+
+[[vocab]]
+shape = "(SUB_LIST (, 0 256) (REJ_SAMPLE ?0))"
+type = "((32)word)list"
+packed = 24
+signed = false
+lean = "(MlDsaRoutines.rejOut {0})"
+import = "Rind.X86_64.Rejection"
+why = "mask the high bit of each 24-bit digit, keep those below 8380417, then take the first 256"
+
+[[vocab]]
+shape = "(SUB_LIST (, 0 256) (REJ_SAMPLE_ETA2 ?0))"
+type = "((32)word)list"
+packed = 4
+signed = true
+lean = "(MlDsaRoutines.rejEta2Out {0})"
+import = "Rind.X86_64.Rejection"
+why = "take the first 256 nibbles below 15, returning 2 minus the residue modulo 5 as a signed word"
+
+[[vocab]]
+shape = "(SUB_LIST (, 0 256) (REJ_SAMPLE_ETA4 ?0))"
+type = "((32)word)list"
+packed = 4
+signed = true
+lean = "(MlDsaRoutines.rejEta4Out {0})"
+import = "Rind.X86_64.Rejection"
+why = "take the first 256 nibbles below 9, returning 4 minus the nibble as a signed word"
+
+[[vocab]]
+hol = "mldsa_rej_uniform_table"
+type = "((8)word)list"
+bytes = 2048
+lean = "rind.x86_64.MlDsaTables.rejUniformTable"
+import = "Rind.X86_64.MlDsaTables"
+why = "admin/prove lean checks the 2048 little-endian lookup bytes against the HOL table"
+
+[[vocab]]
+hol = "mlkem_rej_uniform_table"
+type = "((8)word)list"
+bytes = 4096
+static = "low.x86_64.mlkem.MLKEM_REJ_UNIFORM_TABLE"
+why = "admin/prove lean checks every byte of the signed 4096-byte Rust table against the HOL table"

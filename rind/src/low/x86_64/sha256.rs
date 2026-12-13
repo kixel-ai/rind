@@ -498,6 +498,15 @@ pub(in crate::low) fn sha256_compress_blocks_avx2(
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: the slice holds at least one whole block.
+    unsafe { sha256_compress_blocks_avx2_unchecked(state, blocks, _token) }
+}
+
+unsafe fn sha256_compress_blocks_avx2_unchecked(
+    state: &mut [u32; 8],
+    blocks: &[u8],
+    _token: super::cpu::HaveAvx2,
+) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
     // proves AVX2, BMI1, and BMI2.
     unsafe {
