@@ -254,14 +254,16 @@ fn wrappers_refuse_mismatched_slices() {
             ("coprime", || {
                 bignum_coprime::bignum_coprime(&[1; 4], &[1; 4], &mut [0; 7]);
             }),
-            ("rej_uniform", || {
-                mldsa_rej_uniform_vartime::mldsa_rej_uniform_vartime(
-                    &mut [0; 256],
-                    &[0; 23],
-                    &[0; 256],
-                );
-            }),
         ]);
+        // As its module, only with ML-DSA.
+        #[cfg(feature = "ml-dsa")]
+        cases.push(("rej_uniform", || {
+            mldsa_rej_uniform_vartime::mldsa_rej_uniform_vartime(
+                &mut [0; 256],
+                &[0; 23],
+                &[0; 256],
+            );
+        }));
     }
 
     let accepted: Vec<_> = cases
