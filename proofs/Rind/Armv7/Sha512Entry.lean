@@ -33,6 +33,7 @@ A nonempty input contains at least one whole block, and the slice length
 fits in 32 bits from `RunsSha512`'s bound on `Usize.max`.
 `SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_SAFE` also proves that the integer
 routine's trace depends only on public values.
+The NEON routine's trace is unproven.
 -/
 
 namespace rind.armv7
