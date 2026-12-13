@@ -4084,7 +4084,7 @@ extract_der() {
     done
 }
 
-# Argon2id's parameter validation, indexing, and memory traversal have one
+# Argon2id's scalar mixing, parameter validation, indexing, and traversal have one
 # proof, over `Rind/Argon2/FunsExternal.lean`'s models of the memory, the
 # compression kernel, and the seed hash. Each target names its kernel type
 # after its own module, so both translations call it `low.Argon2Kernel`, as
@@ -4121,6 +4121,8 @@ extract_argon2() {
             --start-from crate::mid::argon2::Geometry::new \
             --start-from crate::mid::argon2::Geometry::reference \
             --start-from crate::mid::argon2::Geometry::fill \
+            --start-from crate::low::generic::argon2::gb \
+            --start-from crate::mid::blake2b::g \
             --start-from crate::high::argon2::Params::FIRST_RECOMMENDED \
             --start-from crate::high::argon2::Params::SECOND_RECOMMENDED \
             --opaque "crate::low::$arch::argon2::_" \

@@ -2509,11 +2509,17 @@ included, and the SHA-384 and SHA-512 cases use only SHA-512's.
 which `Rind/X86_64/CtEqual.lean` proves returns whether its inputs are equal,
 from axioms restating the HOL Light proofs of the `asm!` compares below it.
 
-Argon2id's reference selection and memory traversal on x86_64 and aarch64
+Argon2id's scalar mixing, reference selection and memory traversal on x86_64 and aarch64
 are in `Rind/Argon2/`. `admin/prove` checks that both targets give the same
-extraction of the cost constructor, index arithmetic, and `Geometry::fill`,
+extraction of the mixing functions, cost constructor, index arithmetic, and `Geometry::fill`,
 byte for byte but for the wrapping of `def` headers, once each target's
 kernel type takes the one name `low.Argon2Kernel`.
+`Mixing.lean` proves that the extracted scalar GB (RFC 9106 §3.6) and
+BLAKE2b G (RFC 7693 §3.1) perform `MixingSpec.lean`'s eight word updates
+for any four in-bounds indices. The BlaMka proof truncates each operand to
+32 bits before multiplying and wraps the doubled product and sums at 64 bits.
+These are the inner mixing functions. The full block permutations, SIMD
+kernels and streaming hash remain outside the proof.
 `Indexing.lean` proves the rounded lane geometry, the reciprocal lane
 reduction for every 32-bit word, and the reference column for the rank in
 RFC 9106 §3.4.2. `Caller.lean` proves that the extracted selection returns
@@ -4469,7 +4475,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the hand models of the memory wrapper, kernel, and
   seed hash in `{Types,Funs}External.lean`, the trusted RFC reference-area
-  spec in `Spec.lean`, the trusted `Holds` and `Legal` that `traversal_spec`
+  spec in `Spec.lean`, the mixing specification in `MixingSpec.lean`, the trusted `Holds` and `Legal` that `traversal_spec`
   states its claim with, in `TraversalSpec.lean`, and the initialized prefixes and their
   lemmas in `Memory.lean`. `Indexing.lean` proves the extracted arithmetic,
   `Caller.lean` connects selection to the compression preconditions,
