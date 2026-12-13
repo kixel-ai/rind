@@ -520,8 +520,7 @@ under one `swole` fingerprint, which the host CPU is part of. SwoleSim pins
 `getrandom`, `rdrand`, `rdseed`, `rdtsc`, `rdtscp`, and the clock, so each
 count repeats exactly on one commit, RSA key generation's included. The job
 leaves out by name the rows a count would get wrong: the threaded handshakes,
-which count what the scheduler runs, and, until a SwoleSim run shows they
-count cleanly, the Graviola handshakes. A dispatched
+which count what the scheduler runs. A dispatched
 `ctgrind` runs every job unless `-f jobs='x86_64-sde:rsa4096 armv7:no-neon'`
 names some, each whole or narrowed to the rows with the named matrix values,
 as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless
