@@ -40,8 +40,8 @@ theorem basis_xor (x y : BitVec 8) : basis (x ^^^ y) = basis x ^^^ basis y := by
 def change (lo hi : BitVec 128) (x : BitVec 8) : BitVec 8 :=
   lookupByte hi (x >>> 4) ^^^ lookupByte lo (x &&& 15)
 
-/-- One byte of the schedule S-box, including the affine offset. -/
-def substitute (x : BitVec 8) : BitVec 8 :=
+/-- The two indices used by every substitution, before applying the output tables. -/
+def byteIndices (x : BitVec 8) : BitVec 8 × BitVec 8 :=
   let k := x &&& 15
   let i := x >>> 4
   let j := k ^^^ i
@@ -49,6 +49,10 @@ def substitute (x : BitVec 8) : BitVec 8 :=
   let a := lookupByte rows[13]! k
   let u := inv (inv i ^^^ a) ^^^ j
   let t := inv (inv j ^^^ a) ^^^ i
+  (u, t)
+
+def substitute (x : BitVec 8) : BitVec 8 :=
+  let (u, t) := byteIndices x
   lookupByte rows[18]! t ^^^ lookupByte rows[19]! u ^^^ 0x5b
 
 private def agrees (n : Nat) : Bool :=
@@ -78,21 +82,21 @@ theorem encode_xor (x y : BitVec 128) : encode (x ^^^ y) = encode x ^^^ encode y
   intro i hi
   simp only [encode, byte_xor, byte_ofVBytes _ hi, basis_xor]
 
-private theorem byte_and (x y : BitVec 128) (i : Nat) :
+theorem byte_and (x y : BitVec 128) (i : Nat) :
     byte (x &&& y) i = byte x i &&& byte y i := by
   apply BitVec.eq_of_getLsbD_eq; intro j hj; simp [byte, hj]
 
 def splat (x : BitVec 8) := ofVBytes fun _ => x
 
-private def tbl (t x : BitVec 128) := ofVBytes fun i => lookupByte t (byte x i)
+def tbl (t x : BitVec 128) := ofVBytes fun i => lookupByte t (byte x i)
 
 -- Keep each TBL folded during symbolic execution. Unfolding the sixteen
 -- byte indices at every lookup duplicates the entire inversion circuit.
-private theorem fold_tbl (t x : BitVec 128) :
+theorem fold_tbl (t x : BitVec 128) :
     (ofVBytes fun i => if (vbyte x i).toNat < 16 then vbyte t (vbyte x i).toNat else 0) =
       tbl t x := rfl
 
-private def upper (x : BitVec 128) := ofVBytes fun i => byte x i >>> 4
+def upper (x : BitVec 128) := ofVBytes fun i => byte x i >>> 4
 
 /-- The schedule transform works for the input, output and decryption
 tables, which its caller selects in v20 and v21. -/
@@ -125,7 +129,7 @@ theorem constant_time :
   rcases hc with rfl | rfl | rfl | rfl <;>
     apply constantTime_of_check (a' := ⟨0, false⟩) <;> decide +kernel
 
-private def inner (x : BitVec 128) : BitVec 128 :=
+def indices (x : BitVec 128) : BitVec 128 × BitVec 128 :=
   let k := x &&& splat 15
   let i := upper x
   let j := k ^^^ i
@@ -133,13 +137,17 @@ private def inner (x : BitVec 128) : BitVec 128 :=
   let a := tbl rows[13]! k
   let u := inv (inv i ^^^ a) ^^^ j
   let t := inv (inv j ^^^ a) ^^^ i
+  (u, t)
+
+def inner (x : BitVec 128) : BitVec 128 :=
+  let (u, t) := indices x
   tbl rows[18]! t ^^^ tbl rows[19]! u
 
-private theorem inner_correct (x : BitVec 128) :
+theorem inner_correct (x : BitVec 128) :
     inner (encode x) ^^^ splat 0x5b = encode (subBytes x) := by
   apply eq_of_byte_eq
   intro i hi
-  simp only [inner, encode, tbl, splat, upper, byte_xor, byte_and, byte_ofVBytes _ hi, byte_subBytes _ hi]
+  simp only [inner, indices, encode, tbl, splat, upper, byte_xor, byte_and, byte_ofVBytes _ hi, byte_subBytes _ hi]
   exact (byte_correct (byte x i)).2.1
 
 private theorem ext_zero (x : BitVec 128) :
