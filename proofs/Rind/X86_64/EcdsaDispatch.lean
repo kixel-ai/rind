@@ -1198,7 +1198,7 @@ inductive high.signature.ecdsa.EcdsaSource where
   | Sec1 (der : Slice Std.U8)
   | Scalar (scalar public_key : Slice Std.U8)
 
-/-- `SigningAlgorithm`: its `load`, applied to its `Ecdsa`. -/
+/-- `SigningAlgorithm`: its `load`, applied to its verification descriptor. -/
 structure high.signature.ecdsa.SigningAlgorithm where
   load : high.signature.ecdsa.EcdsaSource →
     Result (core.result.Result high.signature.ecdsa.KeyPair error.Error)

@@ -1131,6 +1131,10 @@ mod ecdsa_digest {
                 digest.as_ref(),
                 signature.as_ref()
             ));
+            let independent = oracle.sign(key.to_scalar().as_ref(), digest.as_ref());
+            key.public_key()
+                .verify_digest(&digest, &independent)
+                .unwrap();
         }
     }
 

@@ -27,16 +27,6 @@ const ECDSA_SIGNING: [&ecdsa::SigningAlgorithm; 6] = [
     &ecdsa::sign::P521_SHA512_FIXED,
 ];
 
-/// The verification algorithm of each of [`ECDSA_SIGNING`]'s names.
-const ECDSA_VERIFICATION: [&ecdsa::VerificationAlgorithm; 6] = [
-    &ecdsa::verify::P256_SHA256_ASN1,
-    &ecdsa::verify::P256_SHA256_FIXED,
-    &ecdsa::verify::P384_SHA384_ASN1,
-    &ecdsa::verify::P384_SHA384_FIXED,
-    &ecdsa::verify::P521_SHA512_ASN1,
-    &ecdsa::verify::P521_SHA512_FIXED,
-];
-
 fn rejected(result: Result<impl fmt::Debug, Error>) -> Error {
     result.expect_err("accepted")
 }
@@ -106,13 +96,48 @@ fn keys_shared_across_threads() {
     });
 }
 
+fn ecdsa_algorithms() -> [(
+    &'static ecdsa::SigningAlgorithm,
+    &'static ecdsa::VerificationAlgorithm,
+    &'static crate::digest::Algorithm,
+); 18] {
+    use crate::digest::{SHA256, SHA384, SHA512};
+    use crate::ecdsa::{sign, verify};
+
+    macro_rules! case {
+        ($name:ident, $hash:ident) => {
+            (&sign::$name, &verify::$name, &$hash)
+        };
+    }
+    [
+        case!(P256_SHA256_ASN1, SHA256),
+        case!(P256_SHA256_FIXED, SHA256),
+        case!(P256_SHA384_ASN1, SHA384),
+        case!(P256_SHA384_FIXED, SHA384),
+        case!(P256_SHA512_ASN1, SHA512),
+        case!(P256_SHA512_FIXED, SHA512),
+        case!(P384_SHA256_ASN1, SHA256),
+        case!(P384_SHA256_FIXED, SHA256),
+        case!(P384_SHA384_ASN1, SHA384),
+        case!(P384_SHA384_FIXED, SHA384),
+        case!(P384_SHA512_ASN1, SHA512),
+        case!(P384_SHA512_FIXED, SHA512),
+        case!(P521_SHA256_ASN1, SHA256),
+        case!(P521_SHA256_FIXED, SHA256),
+        case!(P521_SHA384_ASN1, SHA384),
+        case!(P521_SHA384_FIXED, SHA384),
+        case!(P521_SHA512_ASN1, SHA512),
+        case!(P521_SHA512_FIXED, SHA512),
+    ]
+}
+
 #[test]
 fn ecdsa_verifies_only_under_its_algorithm() {
-    for (i, signing) in ECDSA_SIGNING.into_iter().enumerate() {
+    for (i, (signing, _, _)) in ecdsa_algorithms().into_iter().enumerate() {
         let pair = ecdsa::KeyPair::generate(signing).unwrap();
         let signature = pair.sign(b"message").unwrap();
         let encoded = pair.public_key();
-        for (j, algorithm) in ECDSA_VERIFICATION.into_iter().enumerate() {
+        for (j, (_, algorithm, _)) in ecdsa_algorithms().into_iter().enumerate() {
             let result = ecdsa::PublicKey::new(algorithm, encoded.as_ref())
                 .and_then(|key| key.verify(b"message", signature.as_ref()));
             assert_eq!(result.is_ok(), i == j, "{signing:?} {algorithm:?}");
@@ -165,37 +190,12 @@ fn ecdsa_verification_matches_aws_lc_rs() {
 
 #[test]
 fn ecdsa_pins_the_digest_hash() {
-    use crate::ecdsa::{sign, verify};
     use crate::high::digest::{
         self, SHA1, SHA3_256, SHA3_384, SHA3_512, SHA256, SHA384, SHA512, SHA512_256,
     };
     use crate::low::ct;
 
-    macro_rules! case {
-        ($name:ident, $hash:ident) => {
-            (&sign::$name, &verify::$name, &$hash)
-        };
-    }
-    for (signing, verification, hash) in [
-        case!(P256_SHA256_ASN1, SHA256),
-        case!(P256_SHA256_FIXED, SHA256),
-        case!(P256_SHA384_ASN1, SHA384),
-        case!(P256_SHA384_FIXED, SHA384),
-        case!(P256_SHA512_ASN1, SHA512),
-        case!(P256_SHA512_FIXED, SHA512),
-        case!(P384_SHA256_ASN1, SHA256),
-        case!(P384_SHA256_FIXED, SHA256),
-        case!(P384_SHA384_ASN1, SHA384),
-        case!(P384_SHA384_FIXED, SHA384),
-        case!(P384_SHA512_ASN1, SHA512),
-        case!(P384_SHA512_FIXED, SHA512),
-        case!(P521_SHA256_ASN1, SHA256),
-        case!(P521_SHA256_FIXED, SHA256),
-        case!(P521_SHA384_ASN1, SHA384),
-        case!(P521_SHA384_FIXED, SHA384),
-        case!(P521_SHA512_ASN1, SHA512),
-        case!(P521_SHA512_FIXED, SHA512),
-    ] {
+    for (signing, verification, hash) in ecdsa_algorithms() {
         let pair = ecdsa::KeyPair::generate(signing).unwrap();
         let parsed = ecdsa::PublicKey::new(verification, pair.public_key().as_ref()).unwrap();
         // ctgrind marks the key secret too. Only the hash identifier is public.
@@ -987,12 +987,12 @@ fn public_keys_round_trip_through_spki() {
 
 #[test]
 fn ecdsa_spki_decompresses() {
-    use crate::ecdsa::{KeyPair, PublicKey};
+    use crate::ecdsa::{KeyPair, PublicKey, sign, verify};
 
     for (signing, verification) in [
-        (ECDSA_SIGNING[0], ECDSA_VERIFICATION[0]),
-        (ECDSA_SIGNING[2], ECDSA_VERIFICATION[2]),
-        (ECDSA_SIGNING[4], ECDSA_VERIFICATION[4]),
+        (&sign::P256_SHA256_ASN1, &verify::P256_SHA256_ASN1),
+        (&sign::P384_SHA384_ASN1, &verify::P384_SHA384_ASN1),
+        (&sign::P521_SHA512_ASN1, &verify::P521_SHA512_ASN1),
     ] {
         let pair = KeyPair::generate(signing).unwrap();
         let point = pair.public_key().as_ref();

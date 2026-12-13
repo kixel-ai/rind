@@ -331,47 +331,76 @@ fn pbkdf2_tests() {
     }
 }
 
-#[test]
-fn test_verify_ecdsa() {
-    // Each file whose curve, hash, and encoding has a constant.
-    for (file, algorithm) in [
+fn ecdsa_vectors() -> [(
+    &'static str,
+    &'static ecdsa::VerificationAlgorithm,
+    &'static rind::digest::Algorithm,
+); 11] {
+    use rind::digest::{SHA256, SHA384, SHA512};
+
+    // Bind each key to the file's curve, hash, and encoding.
+    [
         (
             "ecdsa_secp256r1_sha256_p1363_test.json",
             &ecdsa::verify::P256_SHA256_FIXED,
+            &SHA256,
         ),
         (
             "ecdsa_secp256r1_sha256_test.json",
             &ecdsa::verify::P256_SHA256_ASN1,
+            &SHA256,
+        ),
+        (
+            "ecdsa_secp256r1_sha512_p1363_test.json",
+            &ecdsa::verify::P256_SHA512_FIXED,
+            &SHA512,
         ),
         (
             "ecdsa_secp256r1_sha512_test.json",
             &ecdsa::verify::P256_SHA512_ASN1,
+            &SHA512,
         ),
         (
             "ecdsa_secp384r1_sha256_test.json",
             &ecdsa::verify::P384_SHA256_ASN1,
+            &SHA256,
         ),
         (
             "ecdsa_secp384r1_sha384_p1363_test.json",
             &ecdsa::verify::P384_SHA384_FIXED,
+            &SHA384,
         ),
         (
             "ecdsa_secp384r1_sha384_test.json",
             &ecdsa::verify::P384_SHA384_ASN1,
+            &SHA384,
+        ),
+        (
+            "ecdsa_secp384r1_sha512_p1363_test.json",
+            &ecdsa::verify::P384_SHA512_FIXED,
+            &SHA512,
         ),
         (
             "ecdsa_secp384r1_sha512_test.json",
             &ecdsa::verify::P384_SHA512_ASN1,
+            &SHA512,
         ),
         (
             "ecdsa_secp521r1_sha512_p1363_test.json",
             &ecdsa::verify::P521_SHA512_FIXED,
+            &SHA512,
         ),
         (
             "ecdsa_secp521r1_sha512_test.json",
             &ecdsa::verify::P521_SHA512_ASN1,
+            &SHA512,
         ),
-    ] {
+    ]
+}
+
+#[test]
+fn test_verify_ecdsa() {
+    for (file, algorithm, _) in ecdsa_vectors() {
         let data_file = File::open(vectors(file))
             .unwrap_or_else(|_| panic!("failed to open data file {}", file));
 
@@ -439,66 +468,7 @@ fn algorithm_identifier(spki: &[u8]) -> &[u8] {
 
 #[test]
 fn test_verify_ecdsa_digest() {
-    use rind::digest::{self, SHA256, SHA384, SHA512};
-
-    // Bind each key to the file's curve, hash, and encoding.
-    for (file, algorithm, hash) in [
-        (
-            "ecdsa_secp256r1_sha256_p1363_test.json",
-            &ecdsa::verify::P256_SHA256_FIXED,
-            &SHA256,
-        ),
-        (
-            "ecdsa_secp256r1_sha256_test.json",
-            &ecdsa::verify::P256_SHA256_ASN1,
-            &SHA256,
-        ),
-        (
-            "ecdsa_secp256r1_sha512_p1363_test.json",
-            &ecdsa::verify::P256_SHA512_FIXED,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp256r1_sha512_test.json",
-            &ecdsa::verify::P256_SHA512_ASN1,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp384r1_sha256_test.json",
-            &ecdsa::verify::P384_SHA256_ASN1,
-            &SHA256,
-        ),
-        (
-            "ecdsa_secp384r1_sha384_p1363_test.json",
-            &ecdsa::verify::P384_SHA384_FIXED,
-            &SHA384,
-        ),
-        (
-            "ecdsa_secp384r1_sha384_test.json",
-            &ecdsa::verify::P384_SHA384_ASN1,
-            &SHA384,
-        ),
-        (
-            "ecdsa_secp384r1_sha512_p1363_test.json",
-            &ecdsa::verify::P384_SHA512_FIXED,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp384r1_sha512_test.json",
-            &ecdsa::verify::P384_SHA512_ASN1,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp521r1_sha512_p1363_test.json",
-            &ecdsa::verify::P521_SHA512_FIXED,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp521r1_sha512_test.json",
-            &ecdsa::verify::P521_SHA512_ASN1,
-            &SHA512,
-        ),
-    ] {
+    for (file, algorithm, hash) in ecdsa_vectors() {
         let data_file = File::open(vectors(file))
             .unwrap_or_else(|_| panic!("failed to open data file {}", file));
 
@@ -515,7 +485,7 @@ fn test_verify_ecdsa_digest() {
             for test in group.tests {
                 summary.start(&test);
 
-                let digest = digest::digest(hash, &test.msg);
+                let digest = rind::digest::digest(hash, &test.msg);
                 let result = public_key.verify_digest(&digest, &test.sig);
                 match (test.result, result) {
                     (ExpectedResult::Valid, Ok(())) => {}
