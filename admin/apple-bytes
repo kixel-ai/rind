@@ -131,7 +131,12 @@ def routines():
     for path, arch in paths:
         found.setdefault((arch, path), (arch, "naked", path, path.rsplit("::", 1)[1]))
     # Inline rewrites must already be in prove-bytes' s2n block inventory.
-    for path, arch in re.findall(r'\bblockPath := "(rind::low::(\w+)::[\w:]+)"', proven):
+    inventory = "proofs/verified-garbage/RindIsa/X86_64/P521Rewrites.lean"
+    with open(os.path.join(ROOT, inventory)) as f:
+        rewrites = re.findall(r'\bblockPath := "(rind::low::(\w+)::[\w:]+)"', f.read())
+    if not rewrites:
+        sys.exit(f"admin/apple-bytes: {inventory} names no inline rewrite")
+    for path, arch in rewrites:
         if (arch, path) not in found or found[arch, path][1] != "block":
             sys.exit(f"admin/apple-bytes: {path} missing from the asm! block inventory")
     # Lean's inline block proofs can also be the only registration of a block.

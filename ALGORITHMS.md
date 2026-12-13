@@ -343,7 +343,8 @@ register-only shifts and ORs. `admin/prove lean` matches both encodings to
 [the programs](proofs/verified-garbage/RindIsa/X86_64/MulP521.lean) and
 [checks](proofs/Rind/X86_64/MulP521.lean) that the replacement preserves
 the entire final state and address trace. The [axiom ledger](proofs/README.md#tcb--axiom-ledger)
-records the correspondence assumed between the two x86 models.
+records the correspondence assumed between the two x86 models in
+[`HolRewrite.lean`](proofs/Rind/X86_64/HolRewrite.lean).
 
 On x86_64 rind also proves the branch and address traces of the AVX2
 ML-KEM transforms, base products, multiplication cache, Montgomery conversion,
@@ -780,11 +781,11 @@ On Arrow Lake's E-cores (Skymont) rind's P-521 takes 2.3 to 2.8 times its
 P-core time, against 1.2 for all of OpenSSL's and 1.8 for
 verified-garbage's fixed-base and verification paths. verified-garbage's
 variable-base ECDH folds with `shld` and is as slow as rind's there. The cause
-is `shrd r64, r64, imm8`, which folds every product modulo p_521 (88 sites in
-the upstream routines, eight now replaced in `bignum_mul_p521`). Skymont runs it
+is `shrd r64, r64, imm8`, which folds every product modulo p_521 (88 measured ADX fold
+sites, eight now replaced in `bignum_mul_p521`). Skymont runs it
 from microcode, at about 15 cycles each against 1 on a P-core, so it takes 25
 to 27 percent of P-521's time there. Replacing it with `shr`, `shl`, and `or`
-through a free register at all 88 sites took
+through a free register at all 88 measured ADX sites took
 0.73 to 0.75 of the time on E-cores and 1.003 to 1.016 on P-cores
 ([kixel-ai/rind#1507](https://github.com/kixel-ai/rind/pull/1507)). The
 `_alt` routines, which use `mul` and `adc` without ADX, have the same fold:
@@ -792,6 +793,45 @@ with ADX denied, rind took 1.02 to 1.06 of the ADX routines' time on E-cores
 and 1.16 to 1.24 on P-cores, so they offer no dispatch win. The `shrd`-free
 fold is proposed upstream, with its proof, in
 [awslabs/s2n-bignum#527](https://github.com/awslabs/s2n-bignum/issues/527).
+
+The [shift-by-9 probe](admin/bench/shrd-lowering-spike) on an Intel Core Ultra
+9 275HX pins nine shuffled trials per core with `admin/bench/shrd-lowering-spike 2 12`.
+Each trial times 400,000 iterations of 64 windows. The eight-way probe reads
+each next limb before overwriting it, as the square's fold does. Values are
+median [min, max] TSC ticks per window, including loop overhead.
+
+| Core | Probe | SHRD | MOV/SHL/SHR/OR | XOR/AND/XOR/ROL |
+| --- | --- | ---: | ---: | ---: |
+| Lion Cove (2) | Chain | 2.349 [2.341, 2.357] | 1.176 [1.168, 1.183] | 2.343 [2.337, 2.360] |
+| Lion Cove (2) | Four destinations | 0.665 [0.660, 0.683] | 0.460 [0.456, 0.465] | 0.710 [0.708, 0.720] |
+| Lion Cove (2) | Eight destinations | 0.617 [0.614, 0.625] | 0.503 [0.500, 0.511] | 0.516 [0.513, 0.526] |
+| Skymont (12) | Chain | 10.076 [10.045, 10.097] | 1.343 [1.341, 1.345] | 2.686 [2.682, 2.696] |
+| Skymont (12) | Four destinations | 10.073 [10.065, 10.109] | 0.564 [0.560, 0.569] | 0.964 [0.963, 0.965] |
+| Skymont (12) | Eight destinations | 10.066 [10.045, 10.101] | 0.542 [0.542, 0.941] | 0.668 [0.667, 0.689] |
+
+At eight destinations the scratch-free sequence beats SHRD on both cores and
+recovers 98.7% of the scratch sequence's Skymont gain. XOR/AND/XOR keeps the
+upper 55 bits of the destination and the low 9 bits of the source, then ROL 55
+moves both fields into place. The rule preserves all registers other than the
+destination and needs a dead-flags check for exact block equivalence. Counts
+above 31 need a mask outside the sign-extended AND imm32 encoding.
+
+The full-square figures came from the same harness before it was committed as
+[`admin/bench/shrd-lowering-spike --square`](admin/bench/shrd-lowering-spike).
+It timed temporary copies of the pinned s2n-bignum SysV square with its eight
+shifts replaced. Rerun the check on the same cores with
+`admin/bench/shrd-lowering-spike --square 2 12`. The scratch form
+uses RCX as its temporary. The script checks each variant against SHRD during
+warmup, then runs nine shuffled trials of 400,000 calls per core. These figures
+are TSC ticks per full call, including loop and call overhead.
+
+| Core | SHRD | MOV/SHL/SHR/OR | XOR/AND/XOR/ROL |
+| --- | ---: | ---: | ---: |
+| Lion Cove (2) | 41.950 [41.721, 57.680] | 43.356 [43.038, 43.445] | 45.974 [45.336, 46.620] |
+| Skymont (12) | 130.096 [127.927, 131.814] | 84.537 [84.445, 84.606] | 85.739 [85.620, 85.920] |
+
+The [remaining ADX folds](quest/m5/speed/p521-shrd-free/README.md#waiting)
+await the maintainer's lowering decision and caller measurements on both cores.
 
 Outside VG and P-256's four-slice path, ECDSA verification computes
 `u1 G + u2 Q` in one chain of doublings. It reads a width-5 NAF of `u2`

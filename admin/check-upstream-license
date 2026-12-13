@@ -7,6 +7,8 @@ import re
 import sys
 import tomllib
 
+from p521_rewrites import models
+
 ROOT = Path(__file__).resolve().parent.parent
 SPDX = "SPDX-License-Identifier: "
 COMMENT = re.compile(r"^\s*(?://|--|#|@|\*)\s*")
@@ -20,7 +22,10 @@ def main():
     checked = set()
     for source in manifest["source"]:
         expected = SPDX + source["license"]
-        for pattern in source["files"]:
+        patterns = source.get("files", [])
+        if source.get("p521_rewrites"):
+            patterns = [*patterns, *models()]
+        for pattern in patterns:
             paths = sorted(ROOT.glob(pattern))
             if not paths:
                 errors.append(f"{pattern}: no file matches the manifest")
