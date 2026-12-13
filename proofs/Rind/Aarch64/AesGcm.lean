@@ -14,10 +14,13 @@ the message's blocks, each rounded up, number at most 15 sealing or 31
 opening, is Vale's GCTR and `gcm_hash` from the counter block it is given,
 so `tagged` with a 96-bit nonce is `gcm_encrypt_LE` and `gcm_decrypt_LE`.
 `Rind.Aarch64.AesGcmLong` covers longer messages, which run `cipher`'s
-s2n-bignum kernels, or for AES-192 on cores without SHA3, `composed`.
+stitched kernels, s2n-bignum's or for AES-192 on cores with SHA3 rind's
+copies of aws-lc's eight-way ones, or for AES-192 on cores without SHA3,
+`composed`.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 theorem counter_block_val (nonce : Std.Array U8 12#usize) :
     low.aarch64.aes_gcm.counter_block nonce ⦃ y0 => y0.val = nonce.val ++ [0#u8, 0#u8, 0#u8, 1#u8] ⦄ := by

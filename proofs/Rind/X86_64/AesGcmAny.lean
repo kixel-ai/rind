@@ -19,6 +19,7 @@ IV's padded blocks and its bit length unless the IV is 96 bits, the rest is
 local notation "P" => Polynomial (ZMod 2)
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-! ## The refusals -/
 

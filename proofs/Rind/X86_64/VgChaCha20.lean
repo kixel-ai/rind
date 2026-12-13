@@ -41,6 +41,7 @@ copies are VG's text covers; and on VG's own Lean kernel check, at the commit
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 open low.x86_64.chacha20 (VgState)
 

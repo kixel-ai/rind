@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.NistBytes
 public import Rind.X86_64.NistPoints
 public import Rind.X86_64.Xmd
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.xmd
+open Aeneas Aeneas.Std Result rind.spec rind.spec.xmd rind.x86_64.nist
 
 namespace rind.x86_64
 

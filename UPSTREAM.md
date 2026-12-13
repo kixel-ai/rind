@@ -144,14 +144,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** the aarch64 SHA3 half is [KDE bug 529084](https://bugs.kde.org/show_bug.cgi?id=529084); valgrind decodes EOR3 since 3.28.0 but not RAX1, XAR, or BCAX. None found for `AT_HWCAP2` on 32-bit ARM or for DIT.
 - **Goes when:** valgrind passes `AT_HWCAP2` on ARM and runs SHA3 on aarch64.
 
-### cpufeatures reports SHA3 from SHA-512 alone
-
-- **Breaks:** on Linux, cpufeatures (through 0.3.1) reports the `sha3` target feature when `AT_HWCAP` has either `HWCAP_SHA3` or `HWCAP_SHA512`, where Rust's `sha3` needs both. Valgrind passes `HWCAP_SHA512` alone on aarch64, so RustCrypto's Keccak 0.2 runs its EOR3 kernel there, and valgrind stops the oracle's ML-KEM with SIGILL: `high::kem::tests::crosscheck` failed both aarch64 release ctgrind jobs ([run 44919091128](https://github.com/kixel-ai/rind/actions/runs/44919091128)).
-- **Reproduce:** at main's 011392a6, on an arm64 Linux host, `admin/ctgrind unit --release -- high::kem::tests::crosscheck` without the workaround.
-- **Workaround:** `admin/ctgrind` builds with `--cfg keccak_backend="soft"`, which only the oracle's Keccak reads.
-- **Reported:** [RustCrypto/utils#1627](https://github.com/RustCrypto/utils/issues/1627), fixed on master by [RustCrypto/utils#1565](https://github.com/RustCrypto/utils/pull/1565), which no release has yet.
-- **Goes when:** a cpufeatures release after 0.3.1 ships #1565 and the oracle's Keccak takes it ([cpufeatures-sha3](/quest/m4/cpufeatures-sha3.md)).
-
 ### Memcheck blames a public flag on a secret carry
 
 - **Breaks:** on armv7, memcheck flags a branch or predicated instruction that reads only the Z flag of a logical op on public values, such as a `tst` or `ands`, when that op keeps the carry of a secret `adds` before it and a superblock boundary falls between them, which code layout decides. It flags the `beq` at `sha512_block_data_order_nohw+460` in aws-lc's integer SHA-512 without NEON, which tests the public round-constant pointer. It flagged the portable P-384 scalar inverse's `step_by(4).rev()` loop, whose `ands r0, r0, #3` follows the inlined reduction of the secret, and whose `movweq` then poisons the loop counter and the table index. On x86_64, VEX builds `stc`'s flags from the previous op's, so s2n-bignum's `bignum_add_p521`, which begins `stc` then `adc`, returned an undefined sum of two defined inputs right after the generic backend's secret arithmetic in `low::generic::limb64::p521::tests::field_ops`.
@@ -231,10 +223,17 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ## Proofs
 
+### Sail Lean output and tuple assignments
+
+- **Breaks:** Sail 0.20.3's split Lean output aborts with `Invalid_argument("List.combine")` on the pilot. In single-file output, assigning the pair from `AddWithCarry` to local variables translates to a nested `let _ : Unit`, leaving both the result and flags undefined. Reproduce with `admin/sail-snapshot` by omitting `--lean-single-file` or the tuple rewrite in `admin/import-sail`, respectively.
+- **Workaround:** generate a single file. Bind each pair with `let` at its sole assignment, removing the two unused initializers. The original Sail sources stay pinned and unmodified.
+- **Reported:** [split output](https://github.com/rems-project/sail/pull/1754) and [tuple assignments](https://github.com/rems-project/sail/pull/1772).
+- **Goes when:** the pinned binary release includes each fix and the regenerated slice passes replay.
+
 ### Aeneas cannot translate several kinds of Rust
 
 - **Breaks:** Aeneas's Lean iterator model lacks the ristretto255 table scan's `zip` of a mutable accumulator with a shared row. `Rind/RistrettoSelect.lean` models the elementwise update. Aeneas also cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
-- **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead: `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each.
+- **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In `low/generic/p256.rs` and `p256_mul32.rs`, fixed loops avoid zipped borrows, and the product and order reduction share an eight-word multiply-add loop so the translator sees the same carry step at every word.
 - **Reported:** per limitation, in that quest.
 - **Goes when:** each limitation lifts, model by model.
 
@@ -397,9 +396,9 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### cross's i686 Android image cannot run its binaries natively
 
 - **Breaks:** run natively in cross's `i686-linux-android` container, rind's test binaries die of `SIGSYS` before the first test: cross's seccomp profile for 32-bit Android names no architectures, so it admits only the host's x86_64 system calls.
-- **Workaround:** `Cross.toml` leaves that target on cross's qemu runner, whose Atom N270 model serves the portable backend.
+- **Workaround:** cross writes its profile only where none is, so `sh/cross-i686-seccomp.sh`, which `build.yml`'s `android` job runs before the tests, writes `target/i686-linux-android/seccomp.json` first: cross's profile at the revision the job installs, with `SCMP_ARCH_X86_64`, `SCMP_ARCH_X86`, and `SCMP_ARCH_X32` named. `Cross.toml` then runs that target's binaries natively, as x86_64's. A local `cross test --target i686-linux-android` runs the script first.
 - **Reported:** [cross-rs/cross#1826](https://github.com/cross-rs/cross/issues/1826).
-- **Goes when:** the image runs i686 binaries natively, as its x86_64 one does. Pre-seeding cross's profile with the 32-bit architectures already does, which [android-i686-native](/quest/m0/release-checks/android-i686-native.md) takes, as [release-checks-speed](/quest/m1/release-checks-speed.md)'s native i686 leg.
+- **Goes when:** cross's profile names the 32-bit architectures itself, so a native run passes without the script.
 
 ### LeakSanitizer deadlocks under Intel SDE
 

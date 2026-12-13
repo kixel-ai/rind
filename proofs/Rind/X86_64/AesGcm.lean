@@ -8,6 +8,7 @@ public import Rind.X86_64.AeadDispatch
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- Vale's routines are never selected with an AVX-512 table. -/
 theorem vale_avx512_none (enc : Bool) (hk : low.x86_64.aes.HwKey)

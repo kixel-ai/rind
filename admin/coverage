@@ -89,7 +89,7 @@ cargo llvm-cov clean --workspace
 # workspace under SDE, 61 minutes on an ubuntu-latest runner.
 tests=(--workspace --exclude rind-bench --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
 # The adapters sh/portable.sh and sh/armv7.sh test on those backends.
-portable=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-kem -p rind-signature -p rind-dimpl -p rind-openmls)
+portable=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-dimpl)
 armv7=("${portable[@]}" -p rind-aws-lc-rs -p rind-str0m)
 
 case $tier in
@@ -108,6 +108,9 @@ case $tier in
                 env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 timeout 2h cargo test --locked "${tests[@]}"
                 env RIND_CPU_DISABLE_ssse3=1 timeout 2h cargo test --locked "${tests[@]}"
                 env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" timeout 2h cargo test --locked "${tests[@]}"
+                # Ice Lake has IFMA without FP16, so RSA-2048 checks for
+                # desktop Zen 5 even when the host and Diamond Rapids skip it.
+                env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -icx --" timeout 2h cargo test --locked -p rind --lib rsa_signs_as_long_as_the_modulus
                 env RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_avx512bw=1 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --" timeout 2h cargo test --locked -p rind --lib
                 ;;
             arm|arm64|aarch64)

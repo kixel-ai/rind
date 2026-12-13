@@ -16,6 +16,10 @@ name = "RindIsa"
 globs = ["RindIsa.+"]
 
 [[lean_lib]]
+name = "ArmPilot"
+globs = ["ArmPilot.+"]
+
+[[lean_lib]]
 name = "Cosim"
 globs = ["Cosim.+"]
 

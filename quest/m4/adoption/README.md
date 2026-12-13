@@ -24,9 +24,9 @@ don't ask again (✅ is the chosen option):
 - opendal needs no quest: it already ships
   `http-transport-reqwest-rustls-no-provider`
   ([apache/opendal#7582](https://github.com/apache/opendal/pull/7582)), which
-  the [migration prompt](/MIGRATE.md) can turn on.
+  the [migration prompt](/docs/migrating/agent-playbook.md) can turn on.
 - Big names on RustCrypto are marketing wins, since rind is several times
-  faster ([BENCHMARKS.md](/BENCHMARKS.md)'s `nixos`, a Zen 3: RSA-2048
+  faster ([docs/benchmarks.md](/docs/benchmarks.md)'s `nixos`, a Zen 3: RSA-2048
   verify about 4.4x, P-256 sign and ECDH about 7x, ChaCha20-Poly1305 per
   packet about 3.6x, AES-GCM about 2.7x). Decided 2026-11-09 (maintainer,
   /quest-unblock): Deno and snow are dropped, Deno because it is
@@ -62,7 +62,7 @@ don't ask again (✅ is the chosen option):
 - Whatever these consumers need from rind itself is planned now: the
   WebCrypto set (AES-192, MD5, RSA-OAEP key labels and SPKI export, AES key
   wrap with padding, all landed) and platform coverage. RSA-2048 signing, which JWT's RS256 needs, is level with the
-  fastest library on x86_64 in [BENCHMARKS.md](/BENCHMARKS.md).
+  fastest library on x86_64 in [docs/benchmarks.md](/docs/benchmarks.md).
 - Decided 2026-11-12 (maintainer, /quest-audit), after an audit of what keeps
   a project from choosing rind. The maintainer picked four bets ✅: RustCrypto's
   traits and a `[patch]` spike, which are

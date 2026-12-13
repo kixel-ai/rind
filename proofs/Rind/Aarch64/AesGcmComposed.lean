@@ -20,6 +20,7 @@ local notation "P" => Polynomial (ZMod 2)
 local notation "V" => core.core_arch.arm_shared.neon.uint64x2_t
 
 namespace rind.aarch64.composed
+open rind.aarch64.symmetric
 
 open rind.aarch64 rind.aarch64.pmull
 
