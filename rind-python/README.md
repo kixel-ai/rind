@@ -104,7 +104,7 @@ The modules are `aead`, `agreement` (X25519 and ECDH), `cipher`
 (unauthenticated AES-CBC), `cpu`, `digest`, `ecdsa`, `ed25519`, `hkdf`,
 `hmac`, `kem` (ML-KEM-768), `key_wrap` (AES-KW and AES-KWP, each call naming
 its `Mode`), `pbkdf2`, and `rsa` (RSA signatures and RSA-OAEP). They follow
-rind's own modules, so [rind's MIGRATING.md](https://github.com/kixel-ai/rind/blob/main/MIGRATING.md) maps aws-lc-rs
+rind's own modules, so [rind's migration guide](https://github.com/kixel-ai/rind/blob/main/docs/migrating/guide.md) maps aws-lc-rs
 names to both, and [CHANGELOG.md](https://github.com/kixel-ai/rind/blob/main/rind-python/CHANGELOG.md) maps pyrind 0.1's names to
 0.2's. Algorithms only legacy protocols
 should use, such as SHA-1 and MD5, live in each module's `legacy` submodule.
@@ -137,7 +137,7 @@ CPython, and other platforms build the sdist, which needs a Rust toolchain.
 Intel Macs build from the sdist as well. CI no longer tests them. On an
 architecture rind has no assembly for, such as
 riscv64 or s390x, that build runs rind's portable Rust backend
-([PLATFORMS.md](https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md));
+([docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md));
 there is no pure-Python fallback.
 
 ## License
