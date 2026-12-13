@@ -16,4 +16,4 @@ Compare the slot's `target.root` (`<home>/mbx-targets/targets/v1/`) and `mbx sta
 
 ## Related
 
-- [Inherit runner remote mbx cache and add mbx to aarch64 in queue-build.yml](/quest/m1/queue-mbx-remote-cache.md) - remote hits cut compile time but not the target's rewrite
+- [Enable the remote mbx cache for the aarch64 merge queue build](/quest/m1/queue-mbx-remote-cache.md) - remote hits cut compile time but not the target's rewrite

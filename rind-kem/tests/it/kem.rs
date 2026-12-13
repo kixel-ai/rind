@@ -61,6 +61,29 @@ impl TryRng for FailingRng {
 
 impl TryCryptoRng for FailingRng {}
 
+/// A random source that fails after this many draws.
+struct FailingAfter(u32);
+
+impl TryRng for FailingAfter {
+    type Error = Error;
+
+    fn try_next_u32(&mut self) -> Result<u32, Error> {
+        Err(ErrorKind::Other.into())
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Error> {
+        Err(ErrorKind::Other.into())
+    }
+
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Error> {
+        dst.fill(7);
+        self.0 = self.0.checked_sub(1).ok_or(ErrorKind::Other)?;
+        Ok(())
+    }
+}
+
+impl TryCryptoRng for FailingAfter {}
+
 fn compare<Ours, Theirs>(seed: u64)
 where
     Ours: Kem,
@@ -154,6 +177,13 @@ where
         Ours::DecapsulationKey::try_generate_from_rng(&mut FailingRng),
         Err(err) if err.kind() == ErrorKind::Other
     ));
+    // `d` drawn but not `z`.
+    for (draws, generates) in [(1, false), (2, true)] {
+        let ours = Ours::DecapsulationKey::try_generate_from_rng(&mut FailingAfter(draws));
+        let theirs = Theirs::DecapsulationKey::try_generate_from_rng(&mut FailingAfter(draws));
+        assert_eq!(ours.is_ok(), generates);
+        assert_eq!(theirs.is_ok(), generates);
+    }
     let rng = Xorshift(99);
     let generated = Ours::DecapsulationKey::generate_from_rng(&mut rng.clone());
     let upstream = Theirs::DecapsulationKey::generate_from_rng(&mut rng.clone());
@@ -172,7 +202,9 @@ where
 fn compare_decapsulation_keys<Ours: Kem, Theirs: Kem>()
 where
     Ours::DecapsulationKey: KeyInit + PartialEq,
+    Ours::EncapsulationKey: PartialEq,
     Theirs::DecapsulationKey: KeyInit + PartialEq,
+    Theirs::EncapsulationKey: PartialEq,
 {
     let seed = [7; 64];
     let ours = Ours::DecapsulationKey::new_from_slice(&seed).unwrap();
@@ -188,7 +220,16 @@ where
         let upstream_equal = theirs == theirs_peer;
         assert_eq!(upstream_equal, equal);
         assert_eq!(ours == ours_peer, upstream_equal);
+        // `z` is no part of the encapsulation key.
+        assert_eq!(
+            ours.encapsulation_key() == ours_peer.encapsulation_key(),
+            theirs.encapsulation_key() == theirs_peer.encapsulation_key()
+        );
     }
+    let other = Ours::DecapsulationKey::new_from_slice(&other_d).unwrap();
+    assert!(ours.encapsulation_key() != other.encapsulation_key());
+    let same = Ours::DecapsulationKey::new_from_slice(&other_z).unwrap();
+    assert!(ours.encapsulation_key() == same.encapsulation_key());
 }
 
 fn compare_system_random<Ours: Kem, Theirs: Kem>()
