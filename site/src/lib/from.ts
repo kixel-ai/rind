@@ -10,11 +10,22 @@ import { newest } from "./registry";
 import { commit, read, repoUrl } from "./repo";
 import { type Route, routes } from "./routes";
 
+// Documents a published README links on `main` that have since moved there.
+// Drop an entry once every adapter's newest release links the new path.
+const moved: Record<string, string> = {
+	"PLATFORMS.md": "docs/platforms.md",
+	"MIGRATING.md": "docs/migrating/guide.md",
+};
+const movedLink = new RegExp(`^${repoUrl}/blob/main/(${Object.keys(moved).join("|").replaceAll(".", "\\.")})(?=#|$)`);
+
 // A README with its relative links pointing at its directory on GitHub at
-// `ref`, since the page is not there; a link within the README stays.
+// `ref`, since the page is not there, and its links to moved documents on
+// `main` at where they are now; a link within the README stays.
 const absolute = (readme: string, crate: string, ref: string) =>
 	rebase(readme, (href) =>
-		/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("#") ? href : new URL(href, `${repoUrl}/blob/${ref}/${crate}/`).href,
+		/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("#")
+			? href.replace(movedLink, (_, old: string) => `${repoUrl}/blob/main/${moved[old]}`)
+			: new URL(href, `${repoUrl}/blob/${ref}/${crate}/`).href,
 	);
 
 // What one route's page quotes, and the note that opens it.
