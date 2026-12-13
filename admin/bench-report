@@ -5,7 +5,7 @@ Usage:
   admin/bench-report collect [--commit REV] [--host NAME]... [--out DIR] [--match REGEX]
   admin/bench-report weekly
   admin/bench-report render [--from DIR] [--check]
-  admin/bench-report gate DIR [--previous DIR]
+  admin/bench-report gate DIR [--previous DIR [--baseline DIR]]
   admin/bench-report summary DIR
   admin/bench-report names [--match REGEX] [CARGO_ARGS...]
   admin/bench-report results METRICS
@@ -42,7 +42,9 @@ date instead.
 
 `gate` fails on a gap over 10% in a weekly run's downloaded artifacts that
 benchmarks/gaps.toml holds no decision for, counting only a gap the previous
-run, given by `--previous`, showed too. The weekly bench runs it.
+run, given by `--previous`, showed too. With `--baseline` it also fails when
+both runs' rind timing intervals lie wholly above the run before them on
+the same CPU tier, unless benchmarks/gaps.toml acknowledges that change.
 
 `summary` prints a Markdown table of a collection: rind's time per operation
 and host, against the fastest other library's.
@@ -394,7 +396,7 @@ def bench_names(swole_bin, env, args, match=None):
     return [n for n in out.splitlines() if match is None or match(bench_id(n))]
 
 
-def swole_times(path):
+def swole_times(path, *, weekly=False):
     """Each benchmark's ID and nanoseconds a call in a `swole bench --out` file."""
     with open(path, encoding="utf-8") as f:
         samples = json.load(f)["samples"]
@@ -404,7 +406,15 @@ def swole_times(path):
         # swole names a row that returns its own duration, as the threaded
         # handshakes do, `own time`.
         (measure,) = [m for m in measures if m.startswith(("time (", "own time ("))]
-        times.append({"id": bench_id(name), "ns": measures[measure]["value"]})
+        point = measures[measure]
+        row = {"id": bench_id(name), "ns": point["value"]}
+        if weekly and "rind" in row["id"].split("/"):
+            if "lower_value" not in point or "upper_value" not in point:
+                fail(f"{row['id']}: swole did not report a timing interval")
+            if not 0 <= point["lower_value"] <= point["value"] <= point["upper_value"]:
+                fail(f"{row['id']}: invalid timing interval")
+            row.update(lower=point["lower_value"], upper=point["upper_value"])
+        times.append(row)
     return times
 
 
@@ -3436,7 +3446,7 @@ def significant(ns):
     return float(f"{ns:.4g}")
 
 
-def load_run(paths):
+def load_run(paths, intervals=None):
     """A weekly run's tiers from its `bench-*/bench-results.json` artifacts,
     each benchmark's times by library under its ID with `*` in the library's
     place."""
@@ -3450,6 +3460,8 @@ def load_run(paths):
             lib = next((p for p in parts if p == "rind" or p in BASELINES or p in TIMED), None)
             if lib is None:
                 continue
+            if intervals is not None and lib == "rind" and "lower" in r:
+                intervals[r["id"], tier_column(saved)] = (r, saved["commit"])
             key = "/".join("*" if p == lib else p for p in parts)
             benchmarks.setdefault(key, {})[lib] = significant(r["ns"])
         tiers.append({k: saved[k] for k in ("target", "portable", "tier", "cpu", "avx512") if k in saved} | {"benchmarks": benchmarks})
@@ -3460,15 +3472,56 @@ def run_tiers(directory):
     paths = sorted(glob.glob(os.path.join(directory, "*", "bench-results.json")))
     if not paths:
         fail(f"no bench-*/bench-results.json in {directory}")
-    return {"tiers": load_run(paths)}
+    intervals = {}
+    return {"tiers": load_run(paths, intervals)}, intervals
+
+
+def slowdowns(current, previous, baseline):
+    """Compare both weeks to the same pre-change interval, at full precision."""
+    with open(GAPS, "rb") as f:
+        decisions = tomllib.load(f).get("slowdown", [])
+    acknowledged = set()
+    for entry in decisions:
+        if not re.fullmatch(r"https://github.com/kixel-ai/rind/pull/[1-9][0-9]*", entry["pr"]):
+            fail(f"invalid slowdown PR in benchmarks/gaps.toml: {entry['pr']}")
+        acknowledged.add((entry["id"], entry["on"], entry["baseline"]))
+
+    confirmed = 0
+    for key in sorted(current):
+        name, column = key
+        now, _ = current[key]
+        # An adjacent comparison also reports the first week when the older
+        # artifact lacks this row or predates the collection of intervals.
+        for history in (baseline, previous):
+            if key not in history:
+                continue
+            before, commit = history[key]
+            if now["lower"] <= before["upper"]:
+                continue
+            if (name, column, commit) in acknowledged:
+                break
+            twice = history is baseline and key in previous and previous[key][0]["lower"] > before["upper"]
+            confirmed += twice
+            status = "two runs" if twice else "one run"
+            print(f"- Rind slowdown ({status}): `{name}` on {column} from {before['ns']:.4g} to {now['ns']:.4g} ns "
+                  f"(baseline `{commit}`).")
+            break
+    return confirmed
 
 
 def gate(args):
-    """Fails on a gap over SLOWER that benchmarks/gaps.toml holds no decision
-    for and that the previous run, if given, showed too, since GitHub draws a
-    different CPU each night. Prints a Markdown summary."""
-    tiers = run_tiers(args.dir)
-    previous = gaps_of({}, run_tiers(args.previous)) if args.previous else None
+    """Print the weekly Markdown summary before failing either gate."""
+    tiers, current = run_tiers(args.dir)
+    previous = None
+    confirmed = 0
+    if args.baseline and not args.previous:
+        fail("--baseline requires --previous")
+    if args.previous:
+        prior, intervals = run_tiers(args.previous)
+        previous = gaps_of({}, prior)
+        if args.baseline:
+            _, baseline = run_tiers(args.baseline)
+            confirmed = slowdowns(current, intervals, baseline)
     entries = gap_entries(GAPS)
     # A benchmark only TIMED libraries rival, such as ChaCha20 without
     # Poly1305, has a measurement but no public comparison to gate on.
@@ -3495,7 +3548,9 @@ def gate(args):
         print(f"Over {SLOWER}× without a decision, but not in the previous run: {', '.join(once)}.\n")
     if undecided:
         print(f"Over {SLOWER}× without a decision in benchmarks/gaps.toml: {', '.join(undecided)}.")
-        fail(f"{len(undecided)} gaps over {SLOWER}× without a decision in benchmarks/gaps.toml")
+    if undecided or confirmed:
+        fail(f"{len(undecided)} gaps over {SLOWER}× and {confirmed} confirmed rind slowdowns "
+             "without a decision in benchmarks/gaps.toml")
     print(f"Every gap over {SLOWER}× has a decision in benchmarks/gaps.toml.")
 
 
@@ -3571,7 +3626,7 @@ def names(args):
 
 
 def results(args):
-    json.dump(swole_times(args.metrics), sys.stdout, indent=1)
+    json.dump(swole_times(args.metrics, weekly=True), sys.stdout, indent=1)
     print()
 
 
@@ -3601,6 +3656,7 @@ def main():
     p = sub.add_parser("gate", help="fail on a weekly run's gap without a decision")
     p.add_argument("dir", help="the run's downloaded bench-* artifacts")
     p.add_argument("--previous", metavar="DIR", help="the previous run's, to fail only on a gap both show")
+    p.add_argument("--baseline", metavar="DIR", help="the run before --previous, to check rind against itself")
     p.set_defaults(func=gate)
 
     p = sub.add_parser("names", help="list the benchmarks cargo bench arguments select")

@@ -20,6 +20,15 @@
 #   quest       the quest that closes it, or
 #   reason      why it stays
 
+# A deliberate rind slowdown is independent of gaps against other libraries.
+# Copy the exact row, tier and pre-change commit from the gate summary so the
+# decision cannot excuse another slowdown after the baseline moves.
+# [[slowdown]]
+# id = "aes128-gcm/rind/32B"
+# on = "x86_64 AVX-512"
+# baseline = "<full commit SHA>"
+# pr = "https://github.com/kixel-ai/rind/pull/<number>"
+
 [[gap]]
 operations = ["chacha20poly1305/*/16KB", "chacha20poly1305-open/*/16KB", "xchacha20poly1305/*/16KB"]
 on = ["no AES-NI", "SSE2"]

@@ -12,6 +12,10 @@ The weekly bench reports, and after a second run fails on, any rind row that slo
 
 Decided 2026-12-13 (maintainer, /quest-run): ✅ gate weekly `bench.yml` on rind's own run-to-run slowdowns judged against each run's spread, failing on two consecutive runs (rejected: report-only; skipping).
 
+## Waiting
+
+- kixel-ai/swole: [Timing intervals](https://github.com/kixel-ai/swole/issues/375) must reach the pinned `swole bench --out`. Verify both timers emit `lower_value` and `upper_value` with their medians, then update the runner and harness pins together and exercise the weekly artifact path.
+
 ## Related
 
 - [Benchmarks say what load they ran under](/quest/m5/bench/load-aware-benchmarking.md) - measures the noise this gate would judge against
