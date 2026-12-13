@@ -2,7 +2,7 @@
 
 ## Goal
 
-Port `ecp_nistz256_point_add_affine` and `ecp_nistz256_point_add_affinex` to Lean after the [scalar Montgomery port](/quest/m3/verified/hol-light-to-lean/x86-bignum.md). Prove functional correctness and constant time for both emitted routines.
+Port `ecp_nistz256_point_add_affine` and `ecp_nistz256_point_add_affinex` to Lean after the [scalar Montgomery port](https://github.com/kixel-ai/rind/pull/1967). Prove functional correctness and constant time for both emitted routines.
 
 ## Plan
 
