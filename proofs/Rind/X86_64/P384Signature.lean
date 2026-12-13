@@ -26,8 +26,7 @@ open P384
 def SigningKeyOf384 (key : P384SigningKey) (d : Nat) : Prop :=
   scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n384 ∧
     rind.reuseCache.Owns key.public_key
-      (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-        P384C key ())
+      (fun ep => ep.len.val = 97 ∧ p384PublicKey d (ep.bytes.val.take 97))
 
 namespace P384
 
@@ -98,10 +97,9 @@ theorem public_key_bytes_spec (h : Runs) (hvg : RunsP384) (key : P384SigningKey)
     high.ecdsa.SigningKey.public_key_uncompressed P384C key ⦃ ep =>
       ep.len.val = 97 ∧ p384PublicKey d (ep.bytes.val.take 97) ⦄ := by
   unfold high.ecdsa.SigningKey.public_key_uncompressed
-  have hb := point_build_spec h hvg key d hs
   exact rind.reuseCache.get_or_build_now_spec
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P384C)
-    key.public_key key _ hs.2.2.2 _ hb hb
+    key.public_key key _ hs.2.2.2 (point_build_spec h hvg key d hs)
 
 theorem signing_generate_spec (h : Runs) (hfill : Fills) :
     high.ecdsa.SigningKey.generate P384C ⦃ r =>
