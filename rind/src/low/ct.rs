@@ -46,21 +46,25 @@ cfg_if::cfg_if! {
     } else if #[cfg(test)] {
         // `admin/ct-binsec` replaces these markers with fresh secret or
         // public values, so BINSEC checks the policy valgrind does.
+        // A copy of one tells only which types reach a marker, as below.
         use super::ct_binsec::{classify, declassify};
         use core::mem::size_of_val;
 
         #[inline]
+        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn secret_slice<T>(v: &mut [T]) {
             classify(v.as_mut_ptr().cast(), size_of_val(v));
         }
 
         #[inline]
+        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn public_slice<T>(v: &mut [T]) {
             declassify(v.as_mut_ptr().cast(), size_of_val(v));
         }
 
         #[inline]
         #[must_use]
+        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn into_secret<T>(mut v: T) -> T {
             classify((&raw mut v).cast(), size_of_val(&v));
             v
@@ -68,6 +72,7 @@ cfg_if::cfg_if! {
 
         #[inline]
         #[must_use]
+        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn into_public<T>(mut v: T) -> T {
             declassify((&raw mut v).cast(), size_of_val(&v));
             v
@@ -78,7 +83,7 @@ cfg_if::cfg_if! {
         // build the `cfg(test)` markers above), and that changes with every
         // caller.
         #[inline]
-#[cfg_attr(coverage_nightly, coverage(off))]
+        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn secret_slice<T>(_v: &mut [T]) {}
 
         #[inline]
@@ -230,6 +235,10 @@ impl Opaque for usize {
 // All backends use fiat-crypto for p448.
 pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 
+// These aliases for integer methods count every arithmetic operation
+// twice in generated field code, including billions under armv7 emulation.
+// The callers measure the field operations that actually use them.
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod wrapping {
     /// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for
     /// arithmetic proven never to overflow, such as fiat-crypto's: a debug
@@ -317,3 +326,6 @@ fn marks_follow_copies() {
     assert_eq!(shadow(bytes), [0; 8]);
     assert_eq!(shadow(secret), [0xff; 8]);
 }
+
+#[cfg(test)]
+mod test;

@@ -1,5 +1,5 @@
 //! <h1 align="center">rind-rcgen</h1>
-//! <img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
+//! <img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 //!
 //! This crate provides rcgen's [`KeyPair`](https://docs.rs/rcgen/0.14/rcgen/struct.KeyPair.html)
 //! for [rcgen](https://github.com/rustls/rcgen), backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
