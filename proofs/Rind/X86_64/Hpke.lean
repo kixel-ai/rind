@@ -16,7 +16,7 @@ mode's `KeySchedule` (`KeySchedule::new` and `KeySchedule::exporter`, and
 second Aeneas pass, with HKDF; the KEMs' agreement and the AEAD are the first
 pass's, opaque there. Every input the caller passes is taken to be at most
 2^56 bytes, far below the hashes' 2^61-byte limit. `admin/prove` writes the
-aarch64 proof from this file, specializing `RunsAesGcm` to the AES variant.
+aarch64 proof from this file with the target renamed.
 -/
 
 namespace rind.x86_64.kdf

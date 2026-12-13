@@ -14,9 +14,8 @@ length of HKDF-Expand into a buffer, then keys the algorithm with it through
 holds AES-GCM for the HKDF bytes, and with `chacha20_poly1305_new`, so it
 holds ChaCha20-Poly1305 for them. It lives apart from `Hkdf` because the
 portable backend, which takes `Hkdf`, has no AEAD model. `admin/prove` writes
-aarch64's copy, whose `RunsAesGcm` takes the key's algorithm, since AES-192 on
-cores with SHA3 runs kernels nothing proves; `HkdfAes` holds the conversion to
-an AES header-protection key.
+aarch64's copy; `HkdfAes` holds the conversion to an AES header-protection
+key.
 -/
 
 namespace rind.x86_64.kdf

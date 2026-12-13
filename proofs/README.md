@@ -98,6 +98,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
+| rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
 | rind's combined HOL Light theorem for the aarch64 Montgomery product | `Aarch64/RsaMont` | `BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and `admin/apple-bytes` compares Apple's copy. Lean trusts the address bounds on both |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
@@ -1270,9 +1271,11 @@ one to four registers, aws-lc's frame of `x29` and `x30`, and the rest of
 what aws-lc's NEON ChaCha20-Poly1305 uses (LD4R, CMP, SUBS, and ADDS of an
 immediate, AND of a bit mask, ADC of the zero register, NEG, MOV between
 registers, post-index LDP, byte loads and stores, UMOV of a byte, and STP
-and LDP of `d` registers through `sp`), and what the main loops of aws-lc's
-eight-way AES-192-GCM kernels use (LDP and STP of `q` registers, LDR of a
-`d` register, and CMP of two registers). For mlkem-native it also models
+and LDP of `d` registers through `sp`), and what aws-lc's eight-way
+AES-192-GCM kernels use (LDP and STP of `q` registers, LDR of a `d` register,
+post-indexed LDR of a `q` register, CMP of two registers, MOVI of zero to
+eight or sixteen bytes, EOR of eight bytes, LSRV, ADD with LSR, and MVN,
+STP through `sp` and CSEL with `xzr`). For mlkem-native it also models
 LD2, 8-byte ST1, MOVI of a byte and SQRDMULH of 32-bit lanes, and accepts
 negative offsets for LDP of `q` registers. Its branches are VG's CBZ and CBNZ
 and B.cond on the flags, and it lays an `ite` out as a branch to the `then`
@@ -1289,11 +1292,6 @@ the static's `.rodata`, and the static's bytes. `admin/prove vg` cosimulates
 each distinct instruction and branch condition of those programs
 (`Cosim/Rind.lean`, `--rind`) as it does VG's, comparing `x29` too, but for
 the `adrp` and `add` the linker fills and the final `ret`, as VG's are not.
-A loop rind proves ahead of its function is in `provenLoops` with that
-function's Rust path. `rind-asm` lays out its body and closing branch.
-`admin/prove lean` fails unless the function's `.text` holds those words in
-a row and has no relocations, since a relocated word's immediate is zero until
-link time, and `admin/prove vg` cosimulates its instructions and branch condition.
 On both targets, `rind-asm` also prints the bytes of each `provenBlocks` entry.
 The release check matches the whole relocation-free inline block, excluding
 the compiler's prologue, epilogue and return. The cosimulation includes the
@@ -1599,9 +1597,8 @@ none, do not.
 - `Rind/Aarch64/AesGcm8x192Loop.lean`: `encLoop_ok` and `decLoop_ok`, one
   iteration of the main loops of aws-lc's eight-way AES-192-GCM kernels,
   `low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192` and `aesv8_gcm_8x_dec_192`,
-  whose bodies `RindIsa/AArch64/AesGcm8x192.lean` transcribes and
-  `provenLoops` lists with their closing branches. From a state `LoopPre`
-  holds of (the thirteen lane round keys at `x11`, s2n-bignum's `htable8` of the twisted GHASH key at
+  whose programs `RindIsa/AArch64/AesGcm8x192.lean` transcribes. From a state
+  `LoopPre` holds of (the thirteen lane round keys at `x11`, s2n-bignum's `htable8` of the twisted GHASH key at
   `x6`, the reduction constant at `x10`, counter blocks `c` to `c + 4` in
   `v0` to `v4` and `c + 5` in `v30` reversed by words, the counter's step in
   `v31`, the eight blocks at `x0` readable and the eight at `x2` writable),
@@ -1634,10 +1631,48 @@ none, do not.
   `2^64`): the buffer's first `m + 1` groups hold their AES-192 CTR outputs
   (`memAfter`), `v19` the GHASH of every group it hashed (`accAfter`),
   and `v8`–`v15` hold the last group's ciphertext for the next GHASH step.
-  `LoopInv` holds at iteration `m + 1`. The
-  kernels' entry, prepretail, and tails are not yet proven, nor are the
-  whole functions programs of the model: [the
-  quest](/quest/m2/verified/aes-gcm-aarch64-192.md) says what remains.
+  `LoopInv` holds at iteration `m + 1`. The comparison is unsigned so a
+  non-wrapping buffer may span address `2^63`.
+
+- `Rind/Aarch64/AesGcm8x192Frame.lean` proves the save and restore of
+  the 80-byte frame. `AesGcm8x192Prologue.lean` proves the initial counter
+  streams and the address of the first tail byte for both directions.
+  `AesGcm8x192First.lean` and `AesGcm8x192Delayed.lean` prove the first
+  eight stores, how many groups the main loop runs and how its delayed
+  GHASH consumes ciphertext. `AesGcm8x192Memory.lean` relates those stores
+  to the blockwise output. `AesGcm8x192Vector.lean` and
+  `AesGcm8x192Slices.lean` split the vector registers into the lanes each
+  instruction reads, so `AesGcm8x192PrepretailEnc.lean` and
+  `AesGcm8x192PrepretailDec.lean` prove the prepretail, which hashes the
+  last full group while it computes the tail's eight streams, and
+  `AesGcm8x192Full.lean` composes the first group, the main loop, and the
+  prepretail (`full_ok`). `AesGcm8x192Entry.lean` proves the tail's first
+  block (`tail_ok`); `AesGcm8x192Tail.lean` states the tail's invariant
+  (`TailInv`), which `AesGcm8x192Steps.lean` and `AesGcm8x192Shifts.lean`
+  carry through each step of the one-to-eight-block chain and
+  `AesGcm8x192Chain.lean` composes (`chain_ok`); `AesGcm8x192Last.lean` and
+  `AesGcm8x192TailEnd.lean` prove the final block from the accumulated
+  products, including the counter and tag stores, and that its hash is SP
+  800-38D's GHASH (`tailEnd_ok`).
+
+- `Rind/Aarch64/AesGcm8x192Asm.lean` checks both complete programs for
+  constant time. The public inputs are the pointers and bit count in
+  `x0`–`x6` and the stack pointer.
+
+- `Rind/Aarch64/AesGcm8x192Kernel.lean`: `enc_correct` and `dec_correct`.
+  From a state `KernelPre` holds of (`0 < n < 2^57` whole blocks in place
+  at `x0` and `x2`, `x1` their length in bits, the tag at `x3`, the counter
+  block at `x4`, the 13 lane round keys at `x5` and the table of the twisted
+  hash key's powers at `x6` readable, the blocks, tag, counter block, and
+  the 80 bytes below the 16-byte aligned stack pointer writable, and the
+  regions apart as distinct Rust objects and the free stack are),
+  `encProg` and `decProg` end in a state `KernelPost` relates it to: each
+  block XORed with AES-192 of its counter block, the tag SP 800-38D's GHASH
+  of the ciphertext from the tag it held, the counter block advanced by
+  `n`, the rest of memory unchanged, and the registers AAPCS64 makes the
+  callee keep, with `x29`, as they were. Each also states the program's
+  constant time and a state `KernelPre` holds of (`witness_pre`), and
+  `Rind/Aarch64/AesGcm192.lean` restates them as axioms of the wrappers.
 
 - `Rind/X86_64/Taint.lean`: `constantTime_of_check`, the same check for
   rind's x86_64 model. It tracks CF apart from ZF, SF, and OF, since `dec`
@@ -2415,10 +2450,7 @@ into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
   HKDF-Expand, through `header_new_spec` over `chacha20_new`;
 - `aead_key_from_spec`: an AES-128-GCM, AES-192-GCM, or AES-256-GCM key holds AES-GCM for
   the `4 * nk` bytes of HKDF-Expand, under `RunsAesGcm`, through
-  `aead_key_new_spec` over `aes_gcm_new`; aarch64's `RunsAesGcm` takes the
-  key's algorithm and holds for AES-192 only on cores without SHA3, since
-  cores with it run aws-lc's eight-way kernels, of which only the main loops
-  are proven;
+  `aead_key_new_spec` over `aes_gcm_new`;
 - `aead_key_from_chacha20_poly1305_spec`: a ChaCha20-Poly1305 key holds the
   32 bytes of HKDF-Expand, through `aead_key_new_chacha20_poly1305_spec` over
   `chacha20_poly1305_new`;
@@ -3583,12 +3615,10 @@ which is generic over its buffer.
 
 On aarch64, AES-GCM is proven from the AEAD API down on CPUs with the
 crypto extension, for the AAD below 2^61 bytes and the message lengths the
-API takes (up to 2^36 - 32 bytes), with AES-128 and AES-256 keys, and with
-AES-192 keys on cores without SHA3. `tagged_from` and `tagged` below it are
-proven at every length below 2^61 bytes with the same keys, and on cores with
-SHA3 with AES-192 keys only for short messages, which no AEAD theorem states,
-since `RunsAesGcm` excludes AES-192 there. Its GHASH key setup and hashing
-are proven at every length. `Rind/Aarch64/GhashPmull.lean` proves
+API takes (up to 2^36 - 32 bytes), with AES-128, AES-192, and AES-256 keys.
+`tagged_from` and `tagged` below it are proven at every length below 2^61
+bytes with the same keys. Its GHASH key setup and hashing are proven at every
+length. `Rind/Aarch64/GhashPmull.lean` proves
 that `GhashTable::new` builds the PMULL table of H to H^8, each shifted as
 Vale's `shift_key_1` does (`ghash_table_new_spec`), and that `Ghash::add` on
 it is the Horner rule on the padded blocks, Vale's `ghash_LE`
@@ -3634,10 +3664,14 @@ with SHA3, `stitched` runs the `_alt` kernels only after comparing the
 blocks' address plus their length with 2^63, as their theorems require, which
 the hand model leaves opaque as `KernelBuffersLow`; a pointer tag that sets
 bit 63, as Android's heap tags do, runs the four-way kernels, so the proofs
-cover either branch. AES-192 past the
-short path runs aws-lc's eight-way kernels on cores with SHA3, whose main
-loops `Rind/Aarch64/AesGcm8x192Loop.lean` and `AesGcm8x192MainLoop.lean`
-prove but whose entry, prepretail, and tails nothing proves yet, and otherwise pyca/verified-garbage's (VG's)
+cover either branch. With an AES-192 key, `stitched` runs rind's copies of
+aws-lc's eight-way kernels on cores with SHA3, whose tables have
+`eight_way`, and `Rind/Aarch64/AesGcm192.lean` restates rind's Lean
+theorems of them, `Rind/Aarch64/AesGcm8x192Kernel.lean`'s `enc_correct`
+and `dec_correct`, over the same
+vocabulary, AES-192 stated as s2n-bignum states the others
+(`aes192Cipher_eq`). AES-192 past the short path on cores without SHA3 runs
+pyca/verified-garbage's (VG's)
 `vg_aes_gcm_{seal,open}_with_powers_aes` behind `seal` and `open`, whose
 contracts `Rind/Aarch64/VgAesGcm.lean` restates as three axioms over VG's
 own spec (`seal_spec`, `open_spec` in `Rind/Aarch64/AesGcmAead.lean` compose
@@ -3667,19 +3701,18 @@ no more past the short path, stays proven:
 `Rind/Aarch64/AesGcmComposed.lean` proves it GCTR and GHASH
 (`composed_spec`) from `Rind/Aarch64/AesModesLow.lean`'s CTR proof and
 `ghash_add_spec`, so `cipher_spec` and the theorems above it take AES-192 on a
-table without `eight_way`. `Rind/Aarch64/AesGcmAead.lean` and
+table without `eight_way` as on one with it. `Rind/Aarch64/AesGcmAead.lean` and
 `Rind/Aarch64/AesGcmAny.lean` state `AesGcm`'s key setup, `encrypt`,
 `decrypt`, `encrypt_any`, and `decrypt_any`, and the AEAD API above them,
 refusals included, as x86_64's `AesGcmAead`, `AesGcmApi`, and `AesGcmAny`
-do, under `RunsAesGcm alg`: the entry guard
-passes, the CPU-feature checks find the crypto extension, and, where they find
-SHA3, the key is not AES-192.
+do, under `RunsAesGcm`: the entry guard
+passes, the CPU-feature checks find the crypto extension, and the check for
+SHA3 returns, for every key size.
 
 `aead::gcm::Key`, which takes an IV of any length and tags of any
 `TagLength`, is proven on the same tiers, in `Rind/X86_64/GcmKey.lean`, a
 hand model over `AeadDispatch` that quotes `rind/src/aead/gcm.rs`, and on
-aarch64 in the copy `admin/prove` makes of it, which passes `RunsAesGcm` the
-key's algorithm. Its `new`
+aarch64 in the copy `admin/prove` makes of it. Its `new`
 for AES-128, AES-192, or AES-256 holds the `aead::Key` for the algorithm,
 which refuses a key of another length (`gcm_key_new`). For an IV of 1 to
 2^61 - 1 bytes, its `seal_in_place_separate_tag` refuses AAD and messages

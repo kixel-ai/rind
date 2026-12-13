@@ -1873,11 +1873,7 @@ rind_text() {
 # prints the same of rind's release build, from the object `asm_function`
 # writes, or on x86_64 the function's own section, inline assembly blocks
 # from `asm_block` (including every byte, rejecting relocations), and the statics
-# `rind_static` writes, and fails unless the two are the same. Each aarch64
-# loop rind proves ahead of its function (`provenLoops`), including its
-# closing branch, must be words in a row of that function's, which must have
-# no relocations, since a relocated word's immediate is zero until link
-# time. Every
+# `rind_static` writes, and fails unless the two are the same. Every
 # relocation must reach a static the program names: on aarch64 the start of
 # the one read-only section `asm_function` keeps, and on x86_64 a read-only
 # section of the function's object, with the addend the program gives,
@@ -1885,7 +1881,7 @@ rind_text() {
 # defines, printed by its Rust path, which `rind-asm` checks is one it
 # proves, of the same program as the call names.
 rind_isa() {
-    local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee words
+    local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
     local -A statics=()
     hold scratch
     rm -rf "$dir"
@@ -1970,16 +1966,6 @@ rind_isa() {
         static)
             rind_static "$arch" "$b" "$dir/static"
             echo "static $a $b $(od -An -v -tx1 "$dir/static" | tr -d ' \n' | head -c ${#c})"
-            ;;
-        loop)
-            n=$((n + 1))
-            asm_function aarch64 "$a" "$dir/$n.o"
-            "$tools/llvm-objcopy" -O binary --only-section=.text "$dir/$n.o" "$dir/$n.text"
-            words=$(od -An -v -tx4 -w4 "$dir/$n.text" | tr -d ' ' | paste -sd, -)
-            # A relocated word holds a zero immediate until link time, so a
-            # loop only counts as matched in a function with no relocations.
-            if [[ -n $(relocations "$dir/$n.o" .text) ]]; then echo "loop $a relocated"
-            elif [[ ,$words, == *,$b,* ]]; then echo "loop $a $b"; else echo "loop $a absent"; fi
             ;;
         esac
     done <"$dir/want" >"$dir/got"
@@ -4750,7 +4736,7 @@ for file in Dispatch AesQuicDispatch QuicDispatch P256Dispatch P256Agree P384Dis
     Blockwise Sha Md5 Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng EcdsaDispatch Naf P256Ecdsa P256Signature \
     P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # AArch64 derives the assembly contracts from its own theorems and shares
@@ -4858,34 +4844,13 @@ fi
 # aarch64 translates `mid::pbkdf2_vg`, which the other targets leave opaque.
 sed -i '/-- BEGIN vg/,/-- END vg/d' proofs/Rind/Aarch64/Kdf/TypesExternal.lean proofs/Rind/Aarch64/Kdf/FunsExternal.lean
 sed -i 's/^public import Rind.Aarch64.HkdfExpand$/&\npublic import Rind.Aarch64.Kdf.VgExternal/' proofs/Rind/Aarch64/Kdf/FunsExternal.lean
-# aarch64's `RunsAesGcm` takes the key's algorithm, since AES-192 with SHA3
-# runs kernels nothing proves, so `GcmKey` passes it on.
+# `HkdfAead`'s AES-GCM proofs are over aarch64's `AesGcmAead`.
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
-    s/^theorem gcm_key_new (h : RunsAesGcm) (algorithm : cipher.Algorithm) (alg : Algorithm)$/theorem gcm_key_new (algorithm : cipher.Algorithm) (alg : Algorithm) (h : RunsAesGcm alg)/
-    s/(aes_gcm_new h alg A hAlg key)/(aes_gcm_new alg h A hAlg key)/' \
-    proofs/Rind/X86_64/GcmKey.lean >proofs/Rind/Aarch64/GcmKey.lean
-if translates Aarch64.Symmetric; then
-    if ! grep -qF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/GcmKey.lean ||
-        ! grep -qF '(aes_gcm_new alg h A hAlg key)' proofs/Rind/Aarch64/GcmKey.lean; then
-        echo "admin/prove: proofs/Rind/X86_64/GcmKey.lean no longer has the lines aarch64's copy rewrites" >&2
-        exit 1
-    fi
-fi
-# Both key schedules use aarch64's algorithm-specific AES-GCM precondition.
-for file in HkdfAead Hpke; do
-    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
-        s/^public import Rind\.Aarch64\.AesGcmApi$/public import Rind.Aarch64.AesGcmAead/
-        s/(h : RunsAesGcm)/(h : RunsAesGcm alg)/
-        s/(rind\.aarch64\.aes_gcm_new h alg /(rind.aarch64.aes_gcm_new alg h /' \
-        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
-done
-if translates Aarch64.Symmetric; then
-    if [[ $(grep -cF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/HkdfAead.lean) != 2 ]] ||
-        ! grep -qx 'public import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
-        ! grep -qF '(rind.aarch64.aes_gcm_new alg h ' proofs/Rind/Aarch64/HkdfAead.lean; then
-        echo "admin/prove: proofs/Rind/X86_64/HkdfAead.lean no longer has the lines aarch64's copy rewrites" >&2
-        exit 1
-    fi
+    s/^public import Rind\.Aarch64\.AesGcmApi$/public import Rind.Aarch64.AesGcmAead/' \
+    proofs/Rind/X86_64/HkdfAead.lean >proofs/Rind/Aarch64/HkdfAead.lean
+if translates Aarch64.Symmetric && ! grep -qx 'public import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean; then
+    echo "admin/prove: proofs/Rind/X86_64/HkdfAead.lean no longer has the import aarch64's copy rewrites" >&2
+    exit 1
 fi
 # Hostile-input panic freedom is x86_64's corollaries with the target renamed,
 # without the sections marked as x86_64's alone, RSA's and the AVX-512 IFMA
