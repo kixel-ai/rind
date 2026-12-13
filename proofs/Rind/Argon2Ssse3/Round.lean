@@ -7,6 +7,7 @@ open Aeneas Aeneas.Std Result
 open rind.argon2ssse3.low.x86_64.argon2_ssse3
 
 namespace Rind.Argon2.Ssse3
+open Pairs
 
 abbrev Vectors := Std.Array (BitVec 128) 64#usize
 

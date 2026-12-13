@@ -10,10 +10,6 @@ quotes the Rust they model. -/
 
 namespace rind.argon2
 
-/-- The compression kernel each 64-bit target picks once per call. The kernels'
-agreement on G is left to a proof of G. -/
-opaque low.Argon2Kernel : Type
-
 /-- `Argon2Memory`: the length of every lane, how many blocks from the start
 of each lane are set, one count per lane, and every block's contents, of which
 only the set ones are ever read. -/

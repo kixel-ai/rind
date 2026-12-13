@@ -213,3 +213,7 @@ public import Rind.Argon2.Derive
 /-- info: 'Rind.Argon2.fill_seed_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rind.Argon2.fill_seed_spec
+
+/-- info: 'Rind.Argon2.zeroise_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.zeroise_spec

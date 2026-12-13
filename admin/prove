@@ -2802,10 +2802,22 @@ argon2_items() {
         '    pub(crate) fn prefetch(' '    pub(crate) fn compress('
 }
 check_quote Argon2/FunsExternal argon2_items
+argon2_wipe_items() {
+    items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
+    items rind/src/low/x86_64/cpu.rs 'pub(in crate::low) unsafe fn zero_bytes(' 'unsafe fn zero_bytes_avx2(' 'unsafe fn zero_bytes_sse2('
+    items rind/src/low/aarch64/cpu.rs 'pub(in crate::low) unsafe fn zero_bytes('
+}
+check_quote Argon2/Wipe argon2_wipe_items
+check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs '    pub(in crate::low) fn compress('
+check_quote Aarch64/Argon2 items rind/src/low/aarch64/argon2.rs '    pub(in crate::low) fn compress('
 check_quote Argon2/ScalarModel items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
 check_quote Argon2Avx2/DriverModel items rind/src/low/x86_64/argon2.rs 'fn compress_avx2(' 'fn columns('
 check_quote Argon2Avx512/DriverModel items rind/src/low/x86_64/argon2_avx512.rs 'pub(crate) unsafe fn compress('
 check_quote Argon2Ssse3/DriverModel items rind/src/low/x86_64/argon2_ssse3.rs 'pub(crate) unsafe fn compress('
+check_quote Argon2Neon/DriverModel items rind/src/low/aarch64/argon2.rs \
+    'macro_rules! round {' 'macro_rules! round_with_scalar {' 'macro_rules! fill {' \
+    '    use super::blamka2_umull as blamka2;' '    fill!("neon",' '    use super::blamka2_umlal as blamka2;' '    fill!("neon,sha3",'
+check_quote Argon2Neon/FunsExternal items rind/src/low/aarch64/argon2.rs 'fn blamka2_umlal(' '    fn xor_rotr24(' '    fn xor_rotr16('
 check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
@@ -4233,6 +4245,15 @@ extract_argon2() {
             argon2_canonical "$out/argon2-$arch-$file.lean" >"$out/argon2-$arch-$file.canonical"
         done
         diff -u "$out/argon2-x86_64-$file.canonical" "$out/argon2-aarch64-$file.canonical"
+        # Abstract just the external functions that vary by target. Lean adds
+        # the argument only to definitions which use one, transitively.
+        if [[ $file == Funs ]]; then
+            sed -i '/^namespace rind.argon2$/a variable {target : Target} [Backend target]' "$out/argon2-x86_64-$file.lean"
+        else
+            # Only pattern matches use the error enums. Drop unused global
+            # discriminant instances whose names also occur in Rind.Der.
+            sed -i '/^@\[discriminant isize\]$/d' "$out/argon2-x86_64-$file.lean"
+        fi
         install_lean "$out/argon2-x86_64-$file.lean" "proofs/Rind/Argon2/$file.lean"
     done
 }
@@ -4261,7 +4282,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Armv7 Armv7.Nist Portable Portable.Rsa Portable.MlKem Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Portable Portable.Rsa Portable.MlKem Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4636,11 +4657,28 @@ translating extract_family aarch64 Aarch64 Curves "${curves[@]}"
 translating extract_der
 translating extract_argon2
 translating extract x86_64 Argon2Avx2 \
+    --start-from crate::low::x86_64::argon2::Argon2Kernel::new \
+    --opaque crate::low::x86_64::cpu::_ \
     --start-from crate::low::x86_64::argon2::round_rows \
     --start-from crate::low::x86_64::argon2::round_columns
 translating extract x86_64 Argon2Avx512 \
     --start-from crate::low::x86_64::argon2_avx512::round1 \
     --start-from crate::low::x86_64::argon2_avx512::round2
+translating extract aarch64 Argon2Neon \
+    --start-from crate::low::aarch64::argon2::Argon2Kernel::new \
+    --opaque crate::low::aarch64::cpu::_ \
+    --start-from crate::low::aarch64::argon2::neon::g1 \
+    --start-from crate::low::aarch64::argon2::neon::g2 \
+    --start-from crate::low::aarch64::argon2::sha3::g1 \
+    --start-from crate::low::aarch64::argon2::sha3::g2 \
+    --start-from crate::low::aarch64::argon2::diagonalize \
+    --start-from crate::low::aarch64::argon2::undiagonalize \
+    --start-from crate::low::aarch64::argon2::scalar::half \
+    --start-from crate::low::aarch64::argon2::scalar::COLUMNS \
+    --start-from crate::low::aarch64::argon2::scalar::DIAGONALS \
+    --opaque crate::low::aarch64::argon2::blamka2_umlal \
+    --opaque crate::low::aarch64::argon2::neon::xor_rotr16 \
+    --opaque crate::low::aarch64::argon2::neon::xor_rotr24
 translating extract x86_64 Argon2Ssse3 \
     --start-from crate::low::x86_64::argon2_ssse3::ssse3_round
 # The AEAD key's conversion from HKDF's output, which the portable backend,
@@ -4880,6 +4918,14 @@ if ! grep -q '^theorem is_zero_spec ' proofs/Rind/Aarch64/CtEqual.lean ||
     echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
     exit 1
 fi
+# The shared Argon2 translation also extracts ct_equal. Replay the same
+# proof over its backend parameters and its own entry guard.
+{
+    printf '%s\n' 'module' 'public import Rind.Argon2.Compare' \
+        '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.argon2' ''
+    sed -n '/^\/-- The flag `low::ct::is_zero` folds/,$p' proofs/Rind/X86_64/CtEqual.lean |
+        sed 's/x86_64/argon2/g; /^\/-- `ct_equal_word` returns/i variable {target : Target} [Backend target] [cmp : Comparisons target]\ninclude cmp'
+} >proofs/Rind/Argon2/CtEqual.lean
 # aarch64 calls the s2n-bignum multiplier directly.
 sed -i '/-- BEGIN mux/,/-- END mux/d' proofs/Rind/Aarch64/RistrettoMul.lean
 # The aarch64 field routines have no x86_64 ADX dispatch.

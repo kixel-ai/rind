@@ -6,6 +6,7 @@ public import Rind.Argon2.Lines
 open Aeneas Aeneas.Std Result rind.Loop rind.simd
 
 namespace Rind.Argon2.Ssse3
+open Pairs
 open rind.argon2 rind.argon2.low.generic.argon2
 open rind.argon2ssse3.low.x86_64.argon2_ssse3
 

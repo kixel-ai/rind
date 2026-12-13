@@ -59,7 +59,7 @@ theorem compress_spec {geometry : mid.argon2.Geometry} {memory : Argon2Memory} {
   have hholds := h
   obtain ⟨hlane_len, _, _⟩ := h
   unfold Argon2Memory.compress
-  simp only
+  simp only [g.correct, bind_ok]
   apply WP.spec_bind (Pₘ := fun previous : Usize =>
     previous.val = previousColumn geometry.segment_len.val column.val)
   · split

@@ -4,6 +4,7 @@ import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
 import Rind.X86_64.Generated.S2nSha3
 import Rind.X86_64.Generated.S2nSymmetric
+public import Rind.X86_64.Argon2
 public import Rind.X86_64.Md5
 public import Rind.X86_64.RistrettoMul
 public import Rind.X86_64.PanicFree
@@ -9009,3 +9010,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms md5_context_spec
+
+/-- info: 'Rind.Argon2.X86_64.dispatch_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.X86_64.dispatch_spec
+
+/-- info: 'Rind.Argon2.X86_64.derive_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.X86_64.derive_spec
+
+/-- info: 'Rind.Argon2.X86_64.verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated] -/
+#guard_msgs in
+#print axioms Rind.Argon2.X86_64.verify_spec

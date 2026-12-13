@@ -1,7 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Core
-public import Rind.Argon2.Types
+public import Rind.Argon2.Wipe
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -14,8 +14,8 @@ the translation runs. The memory's `MaybeUninit` reservations and raw-pointer
 reads become a count of set blocks per lane and a function from lane and
 column to contents. Each assertion fails the model as it panics the Rust, so
 a traversal that succeeds met every assertion `compress`, `block`, and `push`
-make. `prefetch` only hints at a read, so it is a no-op. The compression G
-is assumed total and its value is opaque. The traversal uses the extracted
+make. `prefetch` only hints at a read, so it is a no-op. Every selected kernel supplies its proof of both stores.
+The target proofs identify its G with the RFC compression function. The traversal uses the extracted
 seed hash proved in `Hash.lean`. `admin/prove` checks the
 memory and dispatch quote against the source.
 
@@ -180,15 +180,43 @@ def low.entry.Entry.assert_held : Result Unit := ok ()
 def low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt := ok ()
 def low.ct.opaque_u64 (x : U64) : Result U64 := ok x
 
-/-- Target-specific contracts still required by verification and dispatch. -/
-opaque low.cpu.ct_compare_16 : Std.Array U8 16#usize → Std.Array U8 16#usize → Result Usize
-opaque low.cpu.ct_compare_bytes : Slice U8 → Slice U8 → Result U8
-opaque low.Argon2Kernel.new : Result low.Argon2Kernel
-opaque low.generic.zeroise.zeroise {T : Type _} :
-  low.generic.zeroise.Zeroable T → Slice T → Result (Slice T)
+/-- The word-by-word xor `Argon2Out::Xor` writes. -/
+def low.argon2Xor (x y : Argon2Block) : Argon2Block :=
+  Std.Array.make 128#usize (List.zipWith (· ^^^ ·) x.val y.val) (by simp)
 
-/-- G(`x`, `y`), whose value the proofs leave unspecified. -/
-opaque low.argon2G : low.Argon2Kernel → Argon2Block → Argon2Block → Argon2Block
+/-- The selected driver and its contract for both Set and Xor. -/
+structure low.Argon2Kernel where
+  compress : Argon2Block → Argon2Block → Option Argon2Block → Result Argon2Block
+  G : Argon2Block → Argon2Block → Argon2Block
+  correct : ∀ x y out, compress x y out = ok (match out with
+    | none => G x y
+    | some old => low.argon2Xor old (G x y))
+
+abbrev low.argon2G (g : low.Argon2Kernel) := g.G
+
+inductive Target where
+  | x86_64
+  | aarch64
+
+/-- Each target instantiates the shared translation with its own dispatch,
+assembly comparisons, and store width. -/
+class Backend (target : outParam Target) where
+  new : Result low.Argon2Kernel
+  compare16 : Std.Array U8 16#usize → Std.Array U8 16#usize → Result Usize
+  compareBytes : Slice U8 → Slice U8 → Result U8
+  width : Width
+
+variable {target : Target} [b : Backend target]
+
+def low.Argon2Kernel.new := Backend.new
+def low.cpu.ct_compare_16 := Backend.compare16
+def low.cpu.ct_compare_bytes := Backend.compareBytes
+
+def low.generic.zeroise.zeroise (_ : low.generic.zeroise.Zeroable U8)
+    (s : Slice U8) : Result (Slice U8) := do
+  -- Both targets compare the remaining length as a signed 64-bit integer.
+  massert (s.length < 2 ^ 63)
+  ok (Slice.from (wipe b.width s.length) (by rw [wipe_eq, List.length_replicate]; exact s.property))
 
 /-- Whether the allocator grants every reservation `Argon2Memory::new` asks for. -/
 opaque low.argon2Allocates : Usize → Usize → Bool
@@ -198,11 +226,7 @@ opaque low.argon2Unset : Nat → Nat → Argon2Block
 
 def low.generic.argon2.Argon2Kernel.g (g : low.Argon2Kernel) (x y : Argon2Block) :
     Result Argon2Block :=
-  ok (low.argon2G g x y)
-
-/-- The word-by-word xor `Argon2Out::Xor` writes. -/
-def low.argon2Xor (x y : Argon2Block) : Argon2Block :=
-  Std.Array.make 128#usize (List.zipWith (· ^^^ ·) x.val y.val) (by simp)
+  g.compress x y none
 
 /-- `self.set[lane]`, which panics past the last lane. -/
 def low.generic.argon2.Argon2Memory.count (memory : Argon2Memory) (lane : Usize) : Result Usize :=
@@ -245,12 +269,14 @@ def low.generic.argon2.Argon2Memory.compress (memory : Argon2Memory) (g : low.Ar
   let referenceSet ← memory.count reference_lane
   massert (reference_column < referenceSet)
   massert (previous ≠ column ∧ (reference_lane, reference_column) ≠ (lane, column))
-  let out := low.argon2G g (memory.blocks lane.val previous.val)
-    (memory.blocks reference_lane.val reference_column.val)
+  let x := memory.blocks lane.val previous.val
+  let y := memory.blocks reference_lane.val reference_column.val
   if column = set then
+    let out ← g.compress x y none
     let next ← set + 1#usize
     ok { memory.write lane.val column.val out with set := memory.set.set lane.val next }
   else
-    ok (memory.write lane.val column.val (low.argon2Xor (memory.blocks lane.val column.val) out))
+    let out ← g.compress x y (some (memory.blocks lane.val column.val))
+    ok (memory.write lane.val column.val out)
 
 end rind.argon2

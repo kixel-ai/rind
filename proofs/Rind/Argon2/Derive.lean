@@ -8,7 +8,7 @@ open Aeneas Aeneas.Std Result
 namespace Rind.Argon2
 open rind.argon2 rind.argon2.low.generic.argon2
 
-private theorem returned {α : Type} {m : Result α} {P : α → Prop} (h : WP.spec m P) :
+theorem returned {α : Type} {m : Result α} {P : α → Prop} (h : WP.spec m P) :
     ∃ x, m = ok x ∧ P x := by
   cases m with
   | ret x => exact ⟨x, rfl, (WP.spec_ok x).mp h⟩
@@ -35,6 +35,8 @@ theorem layout_spec (hp : Legal params) :
       UScalar.BitVec_ofNat_val, U64.BitVec_ofNat_val]
   rw [heq]
   exact ⟨hg, hv⟩
+
+variable {target : Target} [Backend target]
 
 /-- Follow the Rust driver on a successful allocation, from the requested
 cost in H₀ through the rounded geometry to the tag from the last column. -/
@@ -118,13 +120,16 @@ theorem derive_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
   · rw [(wrong_length_spec params password salt out h).1]
     simp [h]
 
+theorem zeroise_spec (s : Slice U8) (bound : s.length < 2 ^ 63) :
+    low.generic.zeroise.zeroise U8.Insts.RindLowGenericZeroiseZeroable s
+      ⦃ result => result.val = List.replicate s.length 0#u8 ⦄ := by
+  simp only [low.generic.zeroise.zeroise, massert, bound, ite_true, bind_ok, WP.spec_ok, Slice.from_val, wipe_eq]
+
 /-- Verification reports length and allocation failures, then compares the
 complete tag. It calls the wipe even on matrix allocation failure. -/
 theorem verify_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
     (hk : low.Argon2Kernel.new = ok g) (password salt expected : Slice U8)
-    (hcmp : ∀ x y : Slice U8, low.generic.ct_equal.ct_equal x y ⦃ b => b = decide (x.val = y.val) ⦄)
-    (hwipe : ∀ s : Slice U8, low.generic.zeroise.zeroise U8.Insts.RindLowGenericZeroiseZeroable s
-      ⦃ _ => True ⦄) :
+    (hcmp : ∀ x y : Slice U8, low.generic.ct_equal.ct_equal x y ⦃ b => b = decide (x.val = y.val) ⦄) :
     high.argon2.Secret.verify (some password) params salt expected ⦃ status =>
       status = if ¬ ValidLengths password salt expected.length then .Err .WrongLength
         else if reserveSucceeds 0 expected.length = false ∨ ¬ Allocates params then .Err .OutOfMemory
@@ -149,22 +154,25 @@ theorem verify_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
   have hl : buf.slice.length = expected.length := by
     change buf.val.length = expected.length
     simp [hb]
+  have hbound : buf.slice.length < 2 ^ 63 := by
+    rw [hl]
+    exact lt_of_le_of_lt h.2.2.1 (by simp [U32.max, U32.numBits])
   by_cases ha : Allocates params
   case neg =>
     rw [allocation_failure_spec _ _ _ _ _ _ _ (layout_spec hp).1 (Bool.eq_false_iff.mpr ha)]
     simp only [bind_ok]
-    step with hwipe _
+    step with zeroise_spec _ hbound
     simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, ha]
   unfold Allocates at ha
   simp only [ha, Bool.true_eq_false, ite_false]
   step with argon2id_spec hp h64 ha hk password salt (Std.Array.empty U8).to_slice
-    (Std.Array.empty U8).to_slice buf.slice (by have := h.2.2.2.2; omega) as ⟨status, key, hs, _, ht⟩
+    (Std.Array.empty U8).to_slice buf.slice (by have := h.2.2.2.2; omega) as ⟨status, key, hs, hkey, ht⟩
   rw [hl] at ht
   subst status
   simp only [low.ct.into_public, bind_ok]
   step with hcmp _ _ as ⟨b, hcmp'⟩
-  step with hwipe _
+  step with zeroise_spec _ (hkey ▸ hbound : key.length < 2 ^ 63)
   simp only [alloc.vec.Vec.deref, Slice.from_val, alloc.vec.Vec.val] at hcmp'
   simp only [hcmp', decide_eq_true_eq]
   change key.val = tag (low.argon2G g) params password.val salt.val [] [] expected.val.length at ht

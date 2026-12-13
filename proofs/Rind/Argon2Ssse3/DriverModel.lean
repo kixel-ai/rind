@@ -54,6 +54,7 @@ pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'
 -/
 
 namespace Rind.Argon2.Ssse3
+open Pairs
 open rind.argon2.low.generic.argon2
 
 def load (b : Argon2Block) : Vectors :=

@@ -28,6 +28,8 @@ theorem check_lengths_spec (password salt : Slice U8) (n : Usize) :
     UScalar.le_equiv, Slice.len_val, hcast]
   split_ifs <;> simp_all
 
+variable {target : Target} [Backend target]
+
 /-- A refused matrix allocation propagates before the first output write. -/
 theorem allocation_failure_spec (cost : mid.argon2.Cost) (geometry : mid.argon2.Geometry)
     (password salt secret data out : Slice U8)

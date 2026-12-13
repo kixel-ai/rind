@@ -20,7 +20,7 @@ theorem next_addresses_spec (g : low.Argon2Kernel) (input : Argon2Block) :
   step as ⟨word, hw⟩
   simp only [lift, bind_ok]
   step as ⟨updated, hu⟩
-  simp only [low.generic.argon2.Argon2Kernel.g, Argon2Block.ZERO, bind_ok, WP.spec_ok]
+  simp only [low.generic.argon2.Argon2Kernel.g, g.correct, low.argon2G, Argon2Block.ZERO, bind_ok, WP.spec_ok]
   rw [hu, hw, ← getElem!_pos input.val]
   exact ⟨rfl, rfl⟩
 

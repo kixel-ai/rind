@@ -52,7 +52,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
-| Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
+| Intrinsic models, `Rind/X86_64/{Simd,Argon2Simd}.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
@@ -101,19 +101,20 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256HwBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256HwBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
 - `Aarch64/Symmetric`: `TypesExternal`
-- `Argon2`: `FunsExternal`, `ScalarModel`
+- `Argon2`: `FunsExternal`, `ScalarModel`, `Wipe`
 - `Argon2Avx2`: `DriverModel`
 - `Argon2Avx512`: `DriverModel`
+- `Argon2Neon`: `DriverModel`, `FunsExternal`
 - `Argon2Ssse3`: `DriverModel`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `Hide`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesQuicDispatch`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesQuicDispatch`, `Argon2`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `X86_64/Rsa`: `AssemblyExternal`
 - `X86_64/SlhDsa`: `AssemblyExternal`
@@ -2718,7 +2719,25 @@ index maps cover all 64 registers exactly once per phase, and that the
 quote-checked driver implements G for both output modes. All three x86_64
 proofs share `Argon2/Permutation.lean`'s scalar schedule. SSSE3 and AVX2
 also share `Argon2/Rotations.lean`'s rotate-by-63 identity.
-Kernel dispatch is still opaque to traversal.
+
+`Rind/Argon2Neon/` extracts the two halves of each NEON and SHA3 vector
+round, both diagonal shuffles and the scalar loop. `Mixing.lean` proves
+the unsigned widening products, including the two pairs of multiply-adds
+in the quoted UMLAL assembly, and the byte-table and SHA3 rotations.
+`Round.lean` proves that both variants permute two lines in parallel.
+Plain NEON interleaves two independent scalar lines with the first two
+vector pairs. `Scalar.lean` shows that the four calls on each scalar line
+compute the same permutation. SHA3 uses a fourth vector pair instead.
+`Block.lean` proves the contiguous and strided accesses in the quoted
+driver cover the whole block and implement G for both output modes.
+
+The AVX2 and NEON translations also extract each target's kernel
+constructor. `Rind/<Arch>/Argon2.lean` proves that every combination of
+feature checks selects a driver that implements G. Each arm of the quoted
+dispatch on the borrowed output carries its own proof of Set and Xor.
+`admin/prove` supplies the shared translation with a backend parameter
+after comparing the two targets. It omits unused discriminant instances
+on error enums whose generated names collide with the DER translation.
 
 `Compression.lean` proves BLAKE2b compression against `BlakeSpec.lean`,
 including little-endian decoding, all twelve schedules, the 128-bit
@@ -2741,8 +2760,8 @@ lane and the reciprocal that wraps to zero for one lane.
 `FunsExternal.lean` models the memory wrapper, whose `MaybeUninit`
 reservations and raw-pointer reads Aeneas cannot translate, as a count of
 set blocks per lane, with each assertion failing the model as it panics the
-Rust. `admin/prove` checks its quote. Prefetch is a no-op. The memory
-model assumes the selected kernel is total and leaves its output opaque.
+Rust. `admin/prove` checks its quote. Prefetch is a no-op. Both addressing and
+matrix writes call the selected driver and use its proof of the result.
 `fill_seed_spec` proves the first two blocks of every lane equal the specified
 seeds. `compress_spec` proves that each write sets the destination in the
 first pass and xors into it in later passes, preserving all other blocks.
@@ -2772,8 +2791,15 @@ memory cost, the rounded matrix, the final xor and H′. Both public routines
 use empty secret and associated data. The proofs include wrong lengths and
 refused allocations, with unchanged output on derive failure. Verify calls
 the wipe even when matrix allocation fails after reserving the key.
-Dispatch still supplies an opaque G. Verify assumes that comparison
-returns equality and that wiping returns successfully.
+`Backend.lean` specializes both contracts to `blockG`. The target proofs
+require only a legal cost and a 64-bit platform. Derivation uses only
+Lean's standard axioms. Verification reuses the `CtEqual.lean` proof over
+this translation and the two generated assembly comparison contracts on
+each target. `Wipe.lean` models the quoted vector, eight-byte and single-byte
+stores and proves that either vector width zeroes the full scratch slice.
+The 32-bit tag limit keeps the signed loop counts in range on both paths.
+This functional model does not cover physical memory effects or Rust
+destructors. The heap wipe tests check the allocations at deallocation.
 
 `SpecTest.lean` checks the complete tag with scalar G against RFC 9106
 §5.3 and a five-lane OpenSSL vector with a partial group and rounded memory.
@@ -4709,7 +4735,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
   allocator and standard library in `{Types,Funs}External.lean`, and the
-  scalar output writes in `ScalarModel.lean`. The trusted specifications
+  scalar output writes in `ScalarModel.lean`. `Wipe.lean` models the scratch
+  wipe. `Backend.lean` ties the API to the target implementations in
+  `Rind/<Arch>/Argon2.lean`. The trusted specifications
   are `Spec.lean` for the reference area, `MixingSpec.lean` and `BlockSpec.lean`
   for compression, `BlakeSpec.lean` and `HashSpec.lean` for the hashes, and
   `TraversalSpec.lean` for the matrix and tag. `Axioms.lean`
@@ -4722,6 +4750,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   rounds and quote-checked `DriverModel.lean`, and their axiom checks.
 - `Rind/Argon2Ssse3/`: the 128-bit operations and proofs of the extracted
   round and quote-checked `DriverModel.lean`, with their axiom checks.
+- `Rind/Argon2Neon/`: the NEON and SHA3 rounds, scalar loop and block
+  proofs over the extracted operations and the quoted driver, inline
+  assembly and table loads, with their axiom checks.
 - `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
   `S2nNist`, `S2nRsa`, `S2nSha3`, ...), `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
