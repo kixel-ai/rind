@@ -64,7 +64,7 @@ impl Entry {
     /// Secret functions have secret data in their arguments or return values
     /// (directly, or transitively).
     #[must_use]
-    #[inline]
+    #[inline(always)]
     pub(crate) fn new_secret() -> Self {
         let cpu_state = enter_cpu_state();
         #[cfg(all(test, debug_assertions))]
@@ -106,7 +106,7 @@ impl Entry {
 }
 
 impl Drop for Entry {
-    #[inline]
+    #[inline(always)]
     fn drop(&mut self) {
         #[cfg(all(debug_assertions, not(test), rind_std))]
         #[expect(

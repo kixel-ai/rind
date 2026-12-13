@@ -20,10 +20,10 @@ use crate::low::{AesKey, aes_ctr, ct_equal};
 
 /// Encrypts `cipher_inout` in place under `nonce`, and returns its tag.
 ///
-/// Always inlined into `mid::aes_gcm`'s one caller, so a short message pays
-/// one stack frame: left to the inliner, the choice moves with unrelated
-/// edits elsewhere in the crate, and a second frame makes 32-byte seals 40%
-/// slower on Apple M5.
+/// Always inlined, with [`tagged`], into `mid::aes_gcm`'s one caller, so a
+/// short message pays one stack frame: left to the inliner, the choice moves
+/// with unrelated edits elsewhere in the crate, and on Apple M5 a second frame
+/// plus out-of-line DIT entry and exit cost a 32-byte seal about 4 ns.
 #[inline(always)]
 pub(crate) fn seal(
     key: &AesKey,
@@ -59,10 +59,9 @@ pub(crate) fn open(
 /// Whether `key` is an AES-192 one on the AES instructions, the only kind
 /// [`vg`] may take, and the message may be past a short path's blocks. The
 /// length goes first: it is the one compare a short message of any key takes,
-/// so `seal` and `open` stay a tail call into [`tagged`]; the short messages
-/// of AES-128 and AES-256 keys, which QUIC seals most, measured 2 to 3 ns
-/// slower once `seal` and `open` held VG's call themselves. `vg` makes the
-/// exact test.
+/// so the short path of AES-128 and AES-256 keys, which QUIC seals most, stays
+/// clear of VG's call; it measured 2 to 3 ns slower once VG's call sat on it.
+/// `vg` makes the exact test.
 #[inline(always)]
 fn long_aes192(key: &AesKey, aad_len: usize, len: usize) -> bool {
     // Each of `aad` and the message rounds up to a block, so more than
@@ -130,6 +129,7 @@ fn vg<'a>(
     }
 }
 
+#[inline(always)]
 fn tagged<const ENC: bool>(
     key: &AesKey,
     table: &GhashTable,
