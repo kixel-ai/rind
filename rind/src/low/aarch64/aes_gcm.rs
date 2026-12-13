@@ -222,8 +222,8 @@ const _: () = assert!(2 <= SHORT_SEAL_BLOCKS && SHORT_SEAL_BLOCKS <= SHORT_OPEN_
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "callers cap aad below 2^61 and the message at 2^36 - 32 bytes, so blocks fits in usize; a chunk of \
-              chunks_mut(16) is 1 to 16 bytes, so 16 - chunk.len() is 0 to 15 and 16 more bytes fit in KEEP's 32"
+    reason = "at most 31 blocks, so blocks and i fit; from_fn indexes four lanes and each \
+              chunk is 1 to 16 bytes, so 16 - chunk.len() is 0 to 15 and 16 more bytes fit in KEEP's 32"
 )]
 #[target_feature(enable = "aes")]
 fn short<const ENC: bool, const ROUND_KEYS: usize>(
@@ -244,7 +244,30 @@ fn short<const ENC: bool, const ROUND_KEYS: usize>(
 
     let y0_ctr = u32::from_be_bytes([y0[12], y0[13], y0[14], y0[15]]);
     let y0_words = vreinterpretq_u32_u8(y0_block);
-    for (i, chunk) in (1u32..).zip(cipher_inout.chunks_mut(16)) {
+    let msg_len = cipher_inout.len();
+    let (whole, partial) = cipher_inout.as_chunks_mut::<16>();
+    let (groups, tail) = whole.as_chunks_mut::<4>();
+    let mut i = 1u32;
+    for [a, b, c, d] in groups {
+        let input = [load(a), load(b), load(c), load(d)];
+        if !ENC {
+            ghash.add_four(input);
+        }
+        let streams = [i, i + 1, i + 2, i + 3].map(|j| {
+            let counter = vsetq_lane_u32::<3>(y0_ctr.wrapping_add(j).to_be(), y0_words);
+            encrypt(round_keys, vreinterpretq_u8_u32(counter))
+        });
+        let output = core::array::from_fn(|j| veorq_u8(input[j], streams[j]));
+        for (chunk, block) in [a, b, c, d].into_iter().zip(output) {
+            store(chunk, block);
+        }
+        if ENC {
+            ghash.add_four(output);
+        }
+        i += 4;
+    }
+    // Keep the partial load, store and mask off the whole-block path.
+    let mut one = |i, chunk: &mut [u8]| {
         let counter = vsetq_lane_u32::<3>(y0_ctr.wrapping_add(i).to_be(), y0_words);
         let keystream = encrypt(round_keys, vreinterpretq_u8_u32(counter));
         let input = load(chunk);
@@ -257,8 +280,15 @@ fn short<const ENC: bool, const ROUND_KEYS: usize>(
             // The keystream past a short chunk is no ciphertext.
             ghash.add(vandq_u8(output, load(&KEEP[16 - chunk.len()..][..16])));
         }
+    };
+    for chunk in tail {
+        one(i, chunk);
+        i += 1;
     }
-    ghash.add(load(&lengths(aad.len(), cipher_inout.len())));
+    if !partial.is_empty() {
+        one(i, partial);
+    }
+    ghash.add(load(&lengths(aad.len(), msg_len)));
 
     let mut tag = [0u8; 16];
     store(&mut tag, veorq_u8(tag_mask, ghash.finish()));
@@ -723,7 +753,7 @@ mod tests {
             let nonce = bytes(12).try_into().unwrap();
             let iv = bytes(17);
             let tails = (1..=8).map(|tail| (0, 16 * (SHORT_OPEN_BLOCKS + tail)));
-            for (aad_len, msg_len) in [(13, 100), (300, 128 * 3 + 16 * 7 + 5)]
+            for (aad_len, msg_len) in [(13, 64), (13, 100), (13, 128), (300, 128 * 3 + 16 * 7 + 5)]
                 .into_iter()
                 .chain(tails)
             {
