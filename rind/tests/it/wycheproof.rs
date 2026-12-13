@@ -441,8 +441,7 @@ fn algorithm_identifier(spki: &[u8]) -> &[u8] {
 fn test_verify_ecdsa_digest() {
     use rind::digest::{self, SHA256, SHA384, SHA512};
 
-    // Each file whose curve rind has and whose hash its signatures take,
-    // with an algorithm for its curve and encoding: the digest names the hash.
+    // Bind each key to the file's curve, hash, and encoding.
     for (file, algorithm, hash) in [
         (
             "ecdsa_secp256r1_sha256_p1363_test.json",
@@ -456,17 +455,17 @@ fn test_verify_ecdsa_digest() {
         ),
         (
             "ecdsa_secp256r1_sha512_p1363_test.json",
-            &ecdsa::verify::P256_SHA256_FIXED,
+            &ecdsa::verify::P256_SHA512_FIXED,
             &SHA512,
         ),
         (
             "ecdsa_secp256r1_sha512_test.json",
-            &ecdsa::verify::P256_SHA256_ASN1,
+            &ecdsa::verify::P256_SHA512_ASN1,
             &SHA512,
         ),
         (
             "ecdsa_secp384r1_sha256_test.json",
-            &ecdsa::verify::P384_SHA384_ASN1,
+            &ecdsa::verify::P384_SHA256_ASN1,
             &SHA256,
         ),
         (
@@ -481,12 +480,12 @@ fn test_verify_ecdsa_digest() {
         ),
         (
             "ecdsa_secp384r1_sha512_p1363_test.json",
-            &ecdsa::verify::P384_SHA384_FIXED,
+            &ecdsa::verify::P384_SHA512_FIXED,
             &SHA512,
         ),
         (
             "ecdsa_secp384r1_sha512_test.json",
-            &ecdsa::verify::P384_SHA384_ASN1,
+            &ecdsa::verify::P384_SHA512_ASN1,
             &SHA512,
         ),
         (

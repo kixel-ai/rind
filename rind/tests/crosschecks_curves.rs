@@ -1101,8 +1101,7 @@ mod ecdh_scalars {
 
 /// ECDSA over a digest: aws-lc-rs verifies what rind signs over each curve,
 /// hash, and encoding it has an algorithm for, and rind verifies what
-/// aws-lc-rs signs over a digest, with an algorithm whose hash is not the
-/// digest's, since the digest names its hash.
+/// aws-lc-rs signs over a digest with the same algorithm.
 mod ecdsa_digest {
     use aws_lc_rs::digest as theirs_digest;
     use aws_lc_rs::rand::SystemRandom;
@@ -1111,6 +1110,29 @@ mod ecdsa_digest {
     use proptest::prelude::*;
     use rind::digest::{self, SHA256, SHA384, SHA512};
     use rind::ecdsa::{self, sign, verify};
+
+    // aws-lc-rs has no fixed-width algorithms for these pairs.
+    #[test]
+    fn fixed_cross_hash() {
+        let p256 = crate::oracle::p256();
+        let p384 = crate::oracle::p384();
+        let cases: [(_, _, &dyn crate::oracle::Nist); 4] = [
+            (&sign::P256_SHA384_FIXED, &SHA384, &p256),
+            (&sign::P256_SHA512_FIXED, &SHA512, &p256),
+            (&sign::P384_SHA256_FIXED, &SHA256, &p384),
+            (&sign::P384_SHA512_FIXED, &SHA512, &p384),
+        ];
+        for (signing, hash, oracle) in cases {
+            let key = ecdsa::KeyPair::generate(signing).unwrap();
+            let digest = digest::digest(hash, b"message");
+            let signature = key.sign_digest(&digest).unwrap();
+            assert!(oracle.verify(
+                key.public_key().as_ref(),
+                digest.as_ref(),
+                signature.as_ref()
+            ));
+        }
+    }
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(8))]
@@ -1123,18 +1145,18 @@ mod ecdsa_digest {
             let p521: Oracle = Some(|| Box::new(crate::oracle::p521()));
             let cases: [(_, _, &'static theirs::EcdsaVerificationAlgorithm, Oracle); 14] = [
                 (&sign::P256_SHA256_ASN1, &SHA256, &theirs::ECDSA_P256_SHA256_ASN1, None),
-                (&sign::P256_SHA256_ASN1, &SHA384, &theirs::ECDSA_P256_SHA384_ASN1, None),
-                (&sign::P256_SHA256_ASN1, &SHA512, &theirs::ECDSA_P256_SHA512_ASN1, None),
+                (&sign::P256_SHA384_ASN1, &SHA384, &theirs::ECDSA_P256_SHA384_ASN1, None),
+                (&sign::P256_SHA512_ASN1, &SHA512, &theirs::ECDSA_P256_SHA512_ASN1, None),
                 (&sign::P256_SHA256_FIXED, &SHA256, &theirs::ECDSA_P256_SHA256_FIXED, p256),
-                (&sign::P384_SHA384_ASN1, &SHA256, &theirs::ECDSA_P384_SHA256_ASN1, None),
+                (&sign::P384_SHA256_ASN1, &SHA256, &theirs::ECDSA_P384_SHA256_ASN1, None),
                 (&sign::P384_SHA384_ASN1, &SHA384, &theirs::ECDSA_P384_SHA384_ASN1, None),
-                (&sign::P384_SHA384_ASN1, &SHA512, &theirs::ECDSA_P384_SHA512_ASN1, None),
+                (&sign::P384_SHA512_ASN1, &SHA512, &theirs::ECDSA_P384_SHA512_ASN1, None),
                 (&sign::P384_SHA384_FIXED, &SHA384, &theirs::ECDSA_P384_SHA384_FIXED, p384),
-                (&sign::P521_SHA512_ASN1, &SHA256, &theirs::ECDSA_P521_SHA256_ASN1, None),
-                (&sign::P521_SHA512_ASN1, &SHA384, &theirs::ECDSA_P521_SHA384_ASN1, None),
+                (&sign::P521_SHA256_ASN1, &SHA256, &theirs::ECDSA_P521_SHA256_ASN1, None),
+                (&sign::P521_SHA384_ASN1, &SHA384, &theirs::ECDSA_P521_SHA384_ASN1, None),
                 (&sign::P521_SHA512_ASN1, &SHA512, &theirs::ECDSA_P521_SHA512_ASN1, None),
-                (&sign::P521_SHA512_FIXED, &SHA256, &theirs::ECDSA_P521_SHA256_FIXED, p521),
-                (&sign::P521_SHA512_FIXED, &SHA384, &theirs::ECDSA_P521_SHA384_FIXED, p521),
+                (&sign::P521_SHA256_FIXED, &SHA256, &theirs::ECDSA_P521_SHA256_FIXED, p521),
+                (&sign::P521_SHA384_FIXED, &SHA384, &theirs::ECDSA_P521_SHA384_FIXED, p521),
                 (&sign::P521_SHA512_FIXED, &SHA512, &theirs::ECDSA_P521_SHA512_FIXED, p521),
             ];
             for (signing, hash, theirs, oracle) in cases {
@@ -1165,10 +1187,10 @@ mod ecdsa_digest {
                 (&theirs::ECDSA_P256_SHA256_FIXED_SIGNING, &theirs_digest::SHA256, &SHA256, &verify::P256_SHA256_FIXED),
                 (&theirs::ECDSA_P384_SHA384_ASN1_SIGNING, &theirs_digest::SHA384, &SHA384, &verify::P384_SHA384_ASN1),
                 (&theirs::ECDSA_P384_SHA384_FIXED_SIGNING, &theirs_digest::SHA384, &SHA384, &verify::P384_SHA384_FIXED),
-                (&theirs::ECDSA_P521_SHA256_ASN1_SIGNING, &theirs_digest::SHA256, &SHA256, &verify::P521_SHA512_ASN1),
-                (&theirs::ECDSA_P521_SHA256_FIXED_SIGNING, &theirs_digest::SHA256, &SHA256, &verify::P521_SHA512_FIXED),
-                (&theirs::ECDSA_P521_SHA384_ASN1_SIGNING, &theirs_digest::SHA384, &SHA384, &verify::P521_SHA512_ASN1),
-                (&theirs::ECDSA_P521_SHA384_FIXED_SIGNING, &theirs_digest::SHA384, &SHA384, &verify::P521_SHA512_FIXED),
+                (&theirs::ECDSA_P521_SHA256_ASN1_SIGNING, &theirs_digest::SHA256, &SHA256, &verify::P521_SHA256_ASN1),
+                (&theirs::ECDSA_P521_SHA256_FIXED_SIGNING, &theirs_digest::SHA256, &SHA256, &verify::P521_SHA256_FIXED),
+                (&theirs::ECDSA_P521_SHA384_ASN1_SIGNING, &theirs_digest::SHA384, &SHA384, &verify::P521_SHA384_ASN1),
+                (&theirs::ECDSA_P521_SHA384_FIXED_SIGNING, &theirs_digest::SHA384, &SHA384, &verify::P521_SHA384_FIXED),
                 (&theirs::ECDSA_P521_SHA512_ASN1_SIGNING, &theirs_digest::SHA512, &SHA512, &verify::P521_SHA512_ASN1),
                 (&theirs::ECDSA_P521_SHA512_FIXED_SIGNING, &theirs_digest::SHA512, &SHA512, &verify::P521_SHA512_FIXED),
             ];

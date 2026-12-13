@@ -125,111 +125,111 @@ fn ecdsa_verifies_only_under_its_algorithm() {
     }
 }
 
-// Signing as a verify-only constant, such as a cross-hash pair, needs crate
-// access, so this differential test lives here rather than in
-// `tests/crosschecks_curves.rs`. Wycheproof has no P-256 with SHA-384
-// vectors, nor P-521 with SHA-256 or SHA-384.
+// Wycheproof lacks P-256/SHA-384 and P-521/SHA-256 or SHA-384 vectors.
 #[test]
 #[cfg(not(any(miri, target_family = "wasm")))]
 fn ecdsa_verification_matches_aws_lc_rs() {
     use aws_lc_rs::signature as theirs;
 
-    use crate::ecdsa::verify;
+    use crate::ecdsa::sign;
 
     let algorithms: [(_, &'static theirs::EcdsaVerificationAlgorithm); 12] = [
-        (&verify::P256_SHA256_ASN1, &theirs::ECDSA_P256_SHA256_ASN1),
-        (&verify::P256_SHA384_ASN1, &theirs::ECDSA_P256_SHA384_ASN1),
-        (&verify::P256_SHA512_ASN1, &theirs::ECDSA_P256_SHA512_ASN1),
-        (&verify::P384_SHA256_ASN1, &theirs::ECDSA_P384_SHA256_ASN1),
-        (&verify::P384_SHA384_ASN1, &theirs::ECDSA_P384_SHA384_ASN1),
-        (&verify::P384_SHA512_ASN1, &theirs::ECDSA_P384_SHA512_ASN1),
-        (&verify::P521_SHA256_ASN1, &theirs::ECDSA_P521_SHA256_ASN1),
-        (&verify::P521_SHA384_ASN1, &theirs::ECDSA_P521_SHA384_ASN1),
-        (&verify::P521_SHA512_ASN1, &theirs::ECDSA_P521_SHA512_ASN1),
-        (&verify::P256_SHA256_FIXED, &theirs::ECDSA_P256_SHA256_FIXED),
-        (&verify::P384_SHA384_FIXED, &theirs::ECDSA_P384_SHA384_FIXED),
-        (&verify::P521_SHA512_FIXED, &theirs::ECDSA_P521_SHA512_FIXED),
+        (&sign::P256_SHA256_ASN1, &theirs::ECDSA_P256_SHA256_ASN1),
+        (&sign::P256_SHA384_ASN1, &theirs::ECDSA_P256_SHA384_ASN1),
+        (&sign::P256_SHA512_ASN1, &theirs::ECDSA_P256_SHA512_ASN1),
+        (&sign::P384_SHA256_ASN1, &theirs::ECDSA_P384_SHA256_ASN1),
+        (&sign::P384_SHA384_ASN1, &theirs::ECDSA_P384_SHA384_ASN1),
+        (&sign::P384_SHA512_ASN1, &theirs::ECDSA_P384_SHA512_ASN1),
+        (&sign::P521_SHA256_ASN1, &theirs::ECDSA_P521_SHA256_ASN1),
+        (&sign::P521_SHA384_ASN1, &theirs::ECDSA_P521_SHA384_ASN1),
+        (&sign::P521_SHA512_ASN1, &theirs::ECDSA_P521_SHA512_ASN1),
+        (&sign::P256_SHA256_FIXED, &theirs::ECDSA_P256_SHA256_FIXED),
+        (&sign::P384_SHA384_FIXED, &theirs::ECDSA_P384_SHA384_FIXED),
+        (&sign::P521_SHA512_FIXED, &theirs::ECDSA_P521_SHA512_FIXED),
     ];
-    for (ours, theirs) in algorithms {
-        let signing = Box::leak(Box::new(ecdsa::SigningAlgorithm::signing(ours)));
+    for (signing, theirs) in algorithms {
         let pair = ecdsa::KeyPair::generate(signing).unwrap();
         let signature = pair.sign(b"message").unwrap();
         let encoded = pair.public_key();
         theirs::UnparsedPublicKey::new(theirs, encoded.as_ref())
             .verify(b"message", signature.as_ref())
-            .unwrap_or_else(|_| panic!("aws-lc-rs refused {ours:?}"));
+            .unwrap_or_else(|_| panic!("aws-lc-rs refused {signing:?}"));
 
-        let verifier = ecdsa::PublicKey::new(ours, encoded.as_ref()).unwrap();
-        verifier.verify(b"message", signature.as_ref()).unwrap();
+        encoded.verify(b"message", signature.as_ref()).unwrap();
         assert_eq!(
-            verifier.verify(b"other", signature.as_ref()),
+            encoded.verify(b"other", signature.as_ref()),
             Err(Error::BadSignature)
         );
     }
 }
 
 #[test]
-fn ecdsa_signs_and_verifies_any_digest() {
-    use crate::high::digest::{self, SHA256, SHA384, SHA512};
+fn ecdsa_pins_the_digest_hash() {
+    use crate::ecdsa::{sign, verify};
+    use crate::high::digest::{
+        self, SHA1, SHA3_256, SHA3_384, SHA3_512, SHA256, SHA384, SHA512, SHA512_256,
+    };
     use crate::low::ct;
 
-    for signing in ECDSA_SIGNING {
-        let pair = ecdsa::KeyPair::generate(signing).unwrap();
-        let encoded = pair.public_key();
-        for algorithm in [&SHA256, &SHA384, &SHA512] {
-            // Under `admin/ctgrind`, nothing may branch on or index by the
-            // digest, nor the key, which its hooks mark secret.
-            let mut message = [0xa5; 100];
-            ct::secret_slice(&mut message);
-            let digest = digest::digest(algorithm, &message);
-            let signature = ct::into_public(pair.sign_digest(&digest).unwrap());
-            let digest = ct::into_public(digest);
-
-            encoded
-                .verify_digest(&digest, signature.as_ref())
-                .unwrap_or_else(|_| panic!("{signing:?} {algorithm:?}"));
-            let other = digest::digest(algorithm, b"other");
-            assert_eq!(
-                encoded.verify_digest(&other, signature.as_ref()),
-                Err(Error::BadSignature)
-            );
-
-            // The key pair's own hash verifies a message only if the digest
-            // was of that hash.
-            let message = ct::into_public(message);
-            assert_eq!(
-                encoded.verify(&message, signature.as_ref()).is_ok(),
-                core::ptr::eq(algorithm, signing.hash()),
-                "{signing:?} {algorithm:?}"
-            );
-        }
-
-        // A signature over a message verifies over its digest.
-        let signature = pair.sign(b"message").unwrap();
-        encoded
-            .verify_digest(
-                &digest::digest(signing.hash(), b"message"),
-                signature.as_ref(),
-            )
-            .unwrap();
+    macro_rules! case {
+        ($name:ident, $hash:ident) => {
+            (&sign::$name, &verify::$name, &$hash)
+        };
     }
-}
-
-#[test]
-fn ecdsa_digests_refused_as_unsupported() {
-    use crate::high::digest::{self, SHA1, SHA3_256, SHA3_384, SHA3_512, SHA256, SHA512_256};
-
-    let sha256 = digest::digest(&SHA256, b"message");
-    for signing in ECDSA_SIGNING {
+    for (signing, verification, hash) in [
+        case!(P256_SHA256_ASN1, SHA256),
+        case!(P256_SHA256_FIXED, SHA256),
+        case!(P256_SHA384_ASN1, SHA384),
+        case!(P256_SHA384_FIXED, SHA384),
+        case!(P256_SHA512_ASN1, SHA512),
+        case!(P256_SHA512_FIXED, SHA512),
+        case!(P384_SHA256_ASN1, SHA256),
+        case!(P384_SHA256_FIXED, SHA256),
+        case!(P384_SHA384_ASN1, SHA384),
+        case!(P384_SHA384_FIXED, SHA384),
+        case!(P384_SHA512_ASN1, SHA512),
+        case!(P384_SHA512_FIXED, SHA512),
+        case!(P521_SHA256_ASN1, SHA256),
+        case!(P521_SHA256_FIXED, SHA256),
+        case!(P521_SHA384_ASN1, SHA384),
+        case!(P521_SHA384_FIXED, SHA384),
+        case!(P521_SHA512_ASN1, SHA512),
+        case!(P521_SHA512_FIXED, SHA512),
+    ] {
         let pair = ecdsa::KeyPair::generate(signing).unwrap();
-        let signature = pair.sign_digest(&sha256).unwrap();
-        for algorithm in [&SHA1, &SHA512_256, &SHA3_256, &SHA3_384, &SHA3_512] {
-            let digest = digest::digest(algorithm, b"message");
-            assert_eq!(rejected(pair.sign_digest(&digest)), Error::Unsupported);
-            assert_eq!(
-                pair.public_key().verify_digest(&digest, signature.as_ref()),
-                Err(Error::Unsupported)
-            );
+        let parsed = ecdsa::PublicKey::new(verification, pair.public_key().as_ref()).unwrap();
+        // ctgrind marks the key secret too. Only the hash identifier is public.
+        let mut message = [0xa5; 100];
+        ct::secret_slice(&mut message);
+        let digest = digest::digest(hash, &message);
+        let signature = ct::into_public(pair.sign_digest(&digest).unwrap());
+        let digest = ct::into_public(digest);
+        let message = ct::into_public(message);
+        parsed.verify(&message, signature.as_ref()).unwrap();
+        let signed_message = pair.sign(&message).unwrap();
+        parsed
+            .verify_digest(&digest, signed_message.as_ref())
+            .unwrap();
+        for algorithm in [
+            &SHA1,
+            &SHA512_256,
+            &SHA3_256,
+            &SHA3_384,
+            &SHA3_512,
+            &SHA256,
+            &SHA384,
+            &SHA512,
+        ] {
+            let other = digest::digest(algorithm, b"other");
+            let error = if core::ptr::eq(algorithm, hash) {
+                Error::BadSignature
+            } else {
+                assert_eq!(rejected(pair.sign_digest(&other)), Error::Unsupported);
+                Error::Unsupported
+            };
+            for key in [&parsed, pair.public_key()] {
+                assert_eq!(key.verify_digest(&other, signature.as_ref()), Err(error));
+            }
         }
     }
 }
