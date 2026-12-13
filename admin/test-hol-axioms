@@ -407,6 +407,23 @@ def frees_register(path, reg):
     return init
 
 
+def arm_change(theorem, old, new):
+    """Replace a single numeral or named constant throughout one ARM statement."""
+    def mutate(stmts, manifest):
+        key = ha.statement_key("aarch64", "theorem", theorem)
+        th = stmts[key]
+        if isinstance(old, int):
+            before, after = ("N", old), ("N", new)
+        else:
+            before = find(th, lambda t: ha.is_const(t, old))
+            after = ("C", new, before[2])
+        stmts[key] = replace(th, before, after)
+        # Only this theorem's wrapper can observe the change.
+        manifest["axiom"] = [e for e in manifest["axiom"] if ha.entry_arch(e) == "aarch64"
+                             and theorem in (e["theorem"], e.get("core"))]
+    return mutate
+
+
 def arm_exits_late(stmts):
     key = ha.statement_key("aarch64", "theorem", "BIGNUM_ADD_P25519_CORRECT")
     th = stmts[key]
@@ -811,6 +828,51 @@ CASES = [
         "which is not a `&mut` argument's",
     ),
     (
+        "an AArch64 Keccak state straddling rows",
+        arm_change("SHA3_KECCAK4_F1600_SUBROUTINE_CORRECT", 200, 208),
+        "is not of one row of a",
+    ),
+    (
+        "a P-256 table window that excludes six",
+        arm_change("P256_SCALARMULBASE_ALT_CORRECT", 31, 5),
+        "may not hold of every run",
+    ),
+    (
+        "a Montgomery theorem needing more than the 32 bytes of address headroom",
+        arm_change("BN_MUL_MONT_SUBROUTINE_CORRECT", 32, 64),
+        "unexpected Montgomery address bounds",
+    ),
+    (
+        "a Montgomery theorem omitting the wrapper's lower bound",
+        arm_change("BN_MUL_MONT_SUBROUTINE_CORRECT", 2, 1),
+        "the Montgomery wrapper and stack require",
+    ),
+    (
+        "a d5 compressor loading another table",
+        arm_change("MLKEM_POLY_COMPRESS_D5_SUBROUTINE_CORRECT", "mlkem_compress_d5_table", "other_table"),
+        "does not read its checked d5 table",
+    ),
+    (
+        "a 12-bit sampler taking a different input width",
+        arm_change("MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT", 12, 13),
+        "unexpected rejection sampler condition",
+    ),
+    (
+        "an eta sampler using another acceptance predicate",
+        arm_change("MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT", "REJ_SAMPLE_ETA2", "REJ_SAMPLE_ETA4"),
+        "unexpected rejection sampler condition",
+    ),
+    (
+        "GCM decryption hashing the wrong blocks",
+        arm_change("AES128_GCM_DEC_ALT_NOIBT_SUBROUTINE_CORRECT", "nist_input_block", "other_block"),
+        "missing GCM condition",
+    ),
+    (
+        "a GCM address check at a different limit",
+        arm_change("AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT", 63, 62),
+        "unexpected GCM premise",
+    ),
+    (
         "an AArch64 block whose theorem stops after the stripped ret",
         lambda s, m: arm_exits_late(s),
         "is not a single exit condition at the stripped ret",
@@ -942,6 +1004,18 @@ WRAPPERS = [
 
 def register_effects():
     """Exercise writes that a scan of explicit assembly operands misses."""
+    # BL writes X30 implicitly. LD1 {V0.16B-V3.16B},[X1] writes
+    # every register in the range, including both unnamed middle ones.
+    arm = ha.arm_registers(bytes.fromhex("00000094 2020404c"))
+    if not {"X30", "Q0", "Q1", "Q2", "Q3"} <= arm:
+        sys.exit("admin/test-hol-axioms: missed implicit AArch64 register writes")
+    try:
+        ha.arm_registers(bytes.fromhex("ffffffff"))
+    except ha.Untranslatable:
+        pass
+    else:
+        sys.exit("admin/test-hol-axioms: accepted undecoded AArch64 bytes")
+
     def application(name, *args):
         t = ["C", name, ["U", "test"]]
         for x in args:

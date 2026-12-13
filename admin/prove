@@ -2343,12 +2343,13 @@ hol_axioms() {
 hol_axioms_print() {
     local dir=$1 name=$2 obj abi arch='x86|arm' start compiled
     # Some proof comments quote another project's object paths.
-    [[ $name != *_mlkem_native ]] || arch=x86_64
+    [[ $name != *_mlkem_native ]] || arch=${name#axioms_}
+    arch=${arch%_mlkem_native}
     for obj in $(grep -oE '"('"$arch"')/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
         mkdir -p "$dir/$(dirname "$obj")"
-        if [[ $obj == x86_64/* ]]; then
-            x86_64-linux-gnu-cpp ".tmp/upstream/mlkem-native/proofs/hol_light/${obj%.*}.S" |
-                x86_64-linux-gnu-as -o "$dir/$obj" || return
+        if [[ $obj == x86_64/* || $obj == aarch64/* ]]; then
+            "$arch-linux-gnu-cpp" ".tmp/upstream/mlkem-native/proofs/hol_light/${obj%.*}.S" |
+                "$arch-linux-gnu-as" -o "$dir/$obj" || return
         elif [[ $obj == arm/* ]]; then
             aarch64-linux-gnu-cpp -I thirdparty/s2n-bignum/include "thirdparty/s2n-bignum/${obj%.*}.S" |
                 aarch64-linux-gnu-as -march=armv8.2-a+sha3 -o "$dir/$obj" || return
@@ -5252,7 +5253,7 @@ rind_isa
 # A host that skipped the vectors, or Windows, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/assembly-wrapper-bindings admin/hol-axioms admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
+        admin/check-quote.sh admin/assembly-wrapper-bindings admin/hol-axioms admin/test-assembly-axioms.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -5305,7 +5306,9 @@ for axiom_arch in Aarch64 X86_64; do
     diff -ru "$axiom_snapshot" "../$out/assembly-axioms/$axiom_arch"
 done
 echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
+# Aeneas emits same-named instances in both targets' Types modules.
 lake env lean ../admin/test-hol-axioms.lean
+lake env lean ../admin/test-hol-axioms-aarch64.lean
 if [[ ${#skipped[@]} -eq 0 ]]; then
     echo "admin/prove: checking x86_64 SIMD vectors" >&2
     lake env lean "../$out/SimdVectors.lean"
