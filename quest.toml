@@ -127,7 +127,7 @@ run = "sh/dispatch.sh task compat"
 # close them. Its reproduction command names flake.nix's pinned toolchain.
 [tests.bench]
 tier = "pr"
-paths = ["BENCHMARKS.md", "README.md", "benchmarks/", "quest/", "flake.nix"]
+paths = ["BENCHMARKS.md", "README.md", "benchmarks/", "quest/", "flake.nix", "rind-rustls/tests/allocations.rs"]
 inputs = ["admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test"]
 run = "sh/dispatch.sh task bench"
 
@@ -142,7 +142,7 @@ run = "sh/dispatch.sh task quest"
 tier = "pr"
 # Cargo.toml's members, which sh/test-dispatch.sh checks the Cargo tasks'
 # paths against.
-paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".shellcheckrc", "Cargo.toml"]
+paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".shellcheckrc", "Cargo.toml", "flake.nix"]
 inputs = [".gitignore", "**/.gitignore"]
 run = "sh/dispatch.sh task shell"
 

@@ -59,13 +59,16 @@ vocabulary lacks, a binding form, or a frame the wrapper does not declare.
   register, read from the Rust; one variable for two arguments fails.
 """
 
+import functools
 import glob
 import importlib.machinery
 import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import tomllib
 
 sys.dont_write_bytecode = True
@@ -120,6 +123,8 @@ DROPPED = {
     "arm_arguments": "`C_ARGUMENTS` maps its eight argument positions to X0–X7, whose operands the wrapper declares",
     "arm_bytes": "`aligned_bytes_loaded` includes the alignment AArch64 requires of all instructions, and the compared block is the proof's code through the instruction before its final ret",
     "arm_return": "`read X30 s = returnaddress` and `read PC s = returnaddress` at exit: the link register may take any value at entry, and the Rust function supplies its own return after the block",
+    "arm_user": "Linux and macOS user-space addresses leave room to add 32 to the Montgomery input and modulus pointers",
+    "arm_inplace": "GCM passes the same pointer in X0 and X2, so the alias disjunction holds by equality",
     "arm_stack": "`read SP s = stackpointer` names the stack at the block's entry, and inline assembly without nostack starts with the 16-byte alignment AAPCS64 requires",
 }
 
@@ -364,7 +369,13 @@ class Wrapper:
         self.types = {}
         self.dispatch = False
         self.assertions = []
-        if naked or shaext:
+        mont = arch == "aarch64" and (module[-1], name) == ("mont", "mul_mont")
+        self.gcm = arch == "aarch64" and module[-1] == name and re.fullmatch(r"aes(128|256)_gcm_(enc|dec)(_alt)?", name)
+        if mont:
+            visibility = ""
+        elif self.gcm or (arch == "aarch64" and module[-1] == "sha3_keccak_f1600_alt"):
+            visibility = "pub\\(crate\\) unsafe "
+        elif naked or shaext:
             visibility = r"(?:(?:pub\(in crate::low\)|pub\(crate\)|unsafe) )?"
         else:
             visibility = ("unsafe" if unchecked else visibility) + " "
@@ -373,15 +384,27 @@ class Wrapper:
         if not m:
             raise Untranslatable(f"no `{'unsafe' if unchecked else 'pub(crate)'} fn {name}(...)` in {self.file}")
         self.naked = None
-        compression = arch == "x86_64" and module[-1] == "mlkem_compress"
-        if not (compression or naked or name == "finish_padded") and "#[inline(never)]" not in m.group(1).split("\n"):
+        compression = (arch == "x86_64" and module[-1] == "mlkem_compress") or (
+            arch == "aarch64" and module[-1] == "mlkem" and name.startswith("mlkem_compress_d"))
+        if not (compression or naked or mont or name == "finish_padded") and "#[inline(never)]" not in m.group(1).split("\n"):
             raise Untranslatable(f"{path} is not #[inline(never)], which the stripped `ret` rule needs")
         self.args = {}
         self.rows = {}
         self.align = {}
         self.structs = set()
         self.order = []
-        for arg in filter(None, (a.strip() for a in m.group(2).split(","))):
+        signature = " ".join(m[2].split()).rstrip(",")
+        if self.gcm:
+            keys = 11 if self.gcm[1] == "128" else 15
+            powers = 12 if self.gcm[3] else 6
+            if signature != ("inout: *mut [u8; 16], blocks: usize, tag: &mut [u8; 16], ivec: &mut [u8; 16], "
+                             f"key: &[core::arch::aarch64::uint8x16_t; {keys}], htable: &[core::arch::aarch64::uint64x2_t; {powers}]"):
+                raise Untranslatable(f"{path} has an unexpected GCM buffer layout")
+            # AesGcmModel.stitched passes the pointer and length of one block slice.
+            signature = f"blocks: &mut [[u8; 16]], tag: &mut [u8; 16], ivec: &mut [u8; 16], key: &[u8; {16*keys}], htable: &[u8; {16*powers}]"
+            self.types.update(key=f"Std.Array core.core_arch.arm_shared.neon.uint8x16_t {keys}#usize",
+                              htable=f"Std.Array core.core_arch.arm_shared.neon.uint64x2_t {powers}#usize")
+        for arg in filter(None, (a.strip() for a in signature.split(","))):
             if (naked or shaext) and (token := re.fullmatch(r"(_token|_): (super::cpu::)?(HaveSsse3|HaveSha256|HaveAvx2)", arg)):
                 if not token[2] and not re.search(r"^use super::cpu::\{[^}]*\b" + token[3] + r"\b[^}]*\};$", text, re.M):
                     raise Untranslatable(f"{path} takes an unrecognized CPU token")
@@ -412,13 +435,13 @@ class Wrapper:
                 self.types[name] = f"low.x86_64.aes.{ty}"
                 self.align[name] = 16
                 continue
-            if naked and ty == "[[u8; 16]]" and a[2]:
+            if (naked or self.gcm) and ty == "[[u8; 16]]" and a[2]:
                 self.types[name] = "Slice (Std.Array U8 16#usize)"
                 self.args[name] = ("mut", "u8", None)
                 self.rows[name] = 16
                 self.align[name] = 1
                 continue
-            if compression and ty == "MlkemPoly" and "\nuse crate::low::generic::mlkem::MlkemPoly;\n" in text:
+            if compression and ty == "MlkemPoly" and re.search(r"^use crate::low::generic::mlkem::(MlkemPoly|\{MlkemMulCache, MlkemPoly\});$", text, re.M):
                 ty = "crate::low::generic::mlkem::MlkemPoly"
             elem, n, align, row = self.layout(ty, module)
             self.args[name] = ("mut" if a.group(2) else "ref", elem, n)
@@ -438,6 +461,11 @@ class Wrapper:
         if arch == "aarch64" or compare:
             body = self.prepare(body)
         self.output = None
+        if mont or (compression and arch == "aarch64"):
+            if m[3]:
+                raise Untranslatable(f"{path} returns an unexpected value")
+            self.aapcs(text, " ".join(body.split()), signature, mont)
+            return
         if naked:
             if m[3]:
                 raise Untranslatable(f"{path} returns a value outside its mutable borrows")
@@ -527,6 +555,39 @@ class Wrapper:
             self.output = "digest"
         if result and self.output is None:
             raise Untranslatable(f"{path} does not return an assembly output")
+
+    def aapcs(self, text, body, signature, mont):
+        """Read the C calls and their naked functions' matching signatures."""
+        self.options, self.syms = set(), {}
+        # AAPCS64 preserves D8-D15. Their high halves may change.
+        self.written = {*(f"X{i}" for i in range(18)), *(f"Q{i}" for i in range(32) if not 8 <= i <= 15)}
+        if mont:
+            self.naked = "bn_mul_mont"
+            if (signature != "z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64" or
+                body != ('let k = m.len(); assert!(k >= 2 && z.len() == k && x.len() == k && y.len() == k); '
+                         'unsafe { asm_call!(unsafe extern "C" bn_mul_mont(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, k)) };') or
+                'unsafe extern "C" fn bn_mul_mont( rp: *mut u64, ap: *const u64, bp: *const u64, np: *const u64, n0: *const u64, num: usize, ) -> i32 {' not in " ".join(text.split())):
+                raise Untranslatable("unexpected bn_mul_mont wrapper or width check")
+            self.inputs = dict(zip(ARGUMENTS["aarch64"], ["z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()", "m.as_ptr()", "&n0", "m.len()"]))
+            return
+        self.naked = self.name.replace("mlkem_", "mlkem_poly_") + "_aarch64_asm"
+        size = self.args["r"][2]
+        self.inputs = {"X0": "r.as_mut_ptr()", "X1": "a.0.as_ptr()"}
+        self.table = None
+        extra, arg = "", ""
+        if self.name == "mlkem_compress_d5":
+            self.table = "COMPRESS_D5_TABLE"
+            if ("#[repr(C, align(16))]\nstruct Table<const N: usize>([u8; N]);" not in text or
+                "static COMPRESS_D5_TABLE: Table<32> = Table(" not in text):
+                raise Untranslatable("unexpected d5 table layout")
+            self.args["table"] = ("ref", "u8", 32)
+            self.inputs["X2"] = "table.as_ptr()"
+            extra, arg = ", &COMPRESS_D5_TABLE", ", table: *const Table<32>"
+        if (self.order != ["r", "a"] or self.args["r"][:2] != ("mut", "u8") or self.args["a"] != ("ref", "i16", 256)
+                or body != f'unsafe {{ asm_call!(unsafe extern "C" {self.naked}(r, a{extra})) }}'
+                or f"routine!({self.naked}(r: *mut [u8; {size}], a: *const MlkemPoly{arg}));" not in text
+                or '#[unsafe(naked)] unsafe extern "C" fn $name($($arg: $ty),*) {' not in " ".join(text.split())):
+            raise Untranslatable(f"unexpected compressor call or signature for {self.path}")
 
     def key_layout(self, text, ty):
         """Check every enum arm passes its AES_KEY at offset zero, with
@@ -946,6 +1007,44 @@ def block_writes(block, insns, local_ret):
     return writes
 
 
+@functools.lru_cache(maxsize=None)
+def arm_registers(code):
+    """Conservatively bound the register writes of a leaf block whose
+    theorem grants the whole ABI frame. Every admitted opcode names all
+    its register writes explicitly (including writeback addresses). Count
+    reads too, and expand objdump's SIMD register ranges."""
+    explicit = set("""
+        adc adcs adds bl ccmp csinc csinv csneg lslv lsrv madd msub orn sbc sbcs sbfm umulh
+        abs add aese aesmc and ands b b.cc b.cs b.eq b.ge b.gt b.le b.lt b.ne bcax bic cbnz cbz
+        cmge cmgt cmhi cmle cnt csel dup eor eor3 ext extr fmov ins ld1 ld1r ld3 ldp ldr ldur
+        mla mls movi movk movn movz mul orr pmull pmull2 rax1 ret rev rev32 rev64 shl shrn sli
+        smlal smlal2 smlsl smlsl2 smull smull2 sqdmulh sqrdmulh sri srshr sshll sshll2 sshr
+        st1 st3 stp str stur sub subs tbl trn1 trn2 uaddlv ubfm umaxv umin ushl ushll ushll2
+        ushr uzp1 uzp2 xar xtn zip1 zip2
+    """.split())
+    with tempfile.NamedTemporaryFile() as f:
+        f.write(code)
+        f.flush()
+        out = subprocess.check_output(["aarch64-linux-gnu-objdump", "-D", "-z", "-b", "binary",
+                                       "-m", "aarch64", "-M", "no-aliases", f.name], text=True)
+    regs, offset = set(), 0
+    for line in out.splitlines():
+        if not (m := re.fullmatch(r"\s*([0-9a-f]+):\s+([0-9a-f]{8})\s+(\S+)\s*(.*)", line)):
+            continue
+        if int(m[1], 16) != offset or int(m[2], 16).to_bytes(4, "little") != code[offset:offset + 4] or m[3] not in explicit:
+            raise Untranslatable(f"unrecognized AArch64 instruction {line}")
+        offset += 4
+        if m[3] == "bl":
+            regs.add("X30")
+        for kind, n in re.findall(r"\b([xwvbhsdq])(\d+)\b", m[4]):
+            regs.add(("X" if kind in "xw" else "Q") + n)
+        for lo, hi in re.findall(r"v(\d+)\.\w+\s*-\s*v(\d+)", m[4]):
+            regs.update(f"Q{i}" for i in range(int(lo) + 1, int(hi)))
+    if offset != len(code):
+        raise Untranslatable("incomplete disassembly of AArch64 block")
+    return regs
+
+
 class Axiom:
     def __init__(self, entry, stmts, vocab, arch, unchecked, changed, base, prove_bytes):
         self.entry = entry
@@ -974,6 +1073,8 @@ class Axiom:
         self.native = entry.get("session") == "mlkem_native"
         if self.native:
             self.routine = self.wrapper.naked
+            if arch == "aarch64":
+                self.arm_mc = self.routine.removesuffix("_aarch64_asm") + "_mc"
             proof_path, insns = self.native_block(file, prove_bytes)
         elif self.rind:
             self.routine = self.wrapper.naked or self.wrapper.name
@@ -996,6 +1097,11 @@ class Axiom:
             self.arm_mc = f"{symbol(self.routine)}_mc"
         if not hasattr(self, "symbol"):
             self.symbol = symbol(self.routine).removesuffix("_avx2_asm") if self.native else symbol(self.routine)
+        if self.wrapper.gcm:
+            if bytes(insns[0].data) != prove_bytes.ARM_BTI_C:
+                self.fail("GCM's trimmed theorem requires a leading BTI")
+            insns = insns[1:]
+            self.arm_mc = self.routine + "_tmc"
         self.mc = sum(len(i.data) for i in insns)
         if arch == "aarch64":
             returns = [4 * i for i, insn in enumerate(insns) if insn.data == list(prove_bytes.ARM_RET)]
@@ -1041,12 +1147,15 @@ class Axiom:
             body = insns[1:] if self.mc != self.tmc else insns
             self.writes = block_writes(block["instructions"], body, self.wrapper.local_ret)
         if arch == "aarch64":
+            if not self.wrapper.naked and (self.wrapper.gcm or self.routine.startswith(
+                    ("sha3_", "mlkem_", "mldsa_", "p521_jscalarmul", "p256_scalarmulbase"))):
+                self.writes = arm_registers(bytes(b for insn in insns for b in insn.data))
             self.translate_arm_block(th, core, insns)
         else:
             self.translate(th, core, outside)
-            # Bounds can come from the instruction frame as well as from
-            # the theorem. Keep them even on specialized translation paths.
-            self.hyps = list(dict.fromkeys(self.cross + self.hyps))
+        # Bounds can come from the instruction frame as well as from
+        # the theorem. Keep them even on specialized translation paths.
+        self.hyps = list(dict.fromkeys(self.cross + self.hyps))
 
     def native_block(self, file, prove_bytes):
         """Use exactly the proof, object and static that prove-bytes compares
@@ -1054,13 +1163,16 @@ class Axiom:
         module = self.wrapper.path.rsplit("::", 1)[0]
         for arch, path, proof, obj, table in prove_bytes.MLKEM_COMPRESS:
             if arch == self.arch and file == "mlkem_native/" + proof and path == f"{module}::{self.routine}":
-                static, constants, self.constant = table
-                if static != f"{module}::{self.wrapper.table}" or self.size("table") != len(prove_bytes.mlkem_native_constant(constants, self.constant)):
-                    self.fail(f"{path} passes another table than {static}")
+                if table:
+                    static, constants, self.constant = table
+                    if static != f"{module}::{self.wrapper.table}" or self.size("table") != len(prove_bytes.mlkem_native_constant(constants, self.constant)):
+                        self.fail(f"{path} passes another table than {static}")
+                elif self.wrapper.table:
+                    self.fail(f"{path} passes an unchecked table")
                 importer = load(os.path.join(ROOT, "admin", "import-mlkem-native"), "import_mlkem_native")
                 self.url = f"https://github.com/pq-code-package/mlkem-native/blob/{importer.REV}/proofs/hol_light/{proof}"
                 source = os.path.join(prove_bytes.MLKEM_NATIVE, proof)
-                return source, prove_bytes.asserted(arch, source, obj)
+                return source, prove_bytes.asserted(arch, source, obj, label=self.arm_mc if arch == "aarch64" else None)
         self.fail(f"{file} is not the proof checked for {self.wrapper.path}")
 
     def native_binding(self, c, vs, env, state):
@@ -1078,6 +1190,10 @@ class Axiom:
         if off or alloc not in {"a", "table"} or count != self.size(alloc):
             self.fail("the compressor must read precisely its whole input and table")
         if alloc == "table":
+            if self.arch == "aarch64":
+                if not is_const(n[0], self.constant) or result_type(n[0]) != "((8)word)list":
+                    self.fail("the compressor does not read its checked d5 table")
+                return True
             words = app(n[0], "MAP", 2)
             if not words or not is_const(words[0], "iword") or not is_const(words[1], self.constant) or result_type(n[0]) != "((8)word)list":
                 self.fail(f"the compressor does not load {self.constant}'s bytes")
@@ -1096,6 +1212,13 @@ class Axiom:
         if self.wrapper.naked or self.wrapper.dispatch:
             obj = file.removesuffix(".ml") + ".o"
             path = self.wrapper.path.rsplit("::", 1)[0] + "::" + self.routine
+            if self.arch == "aarch64":
+                if (self.routine != "bn_mul_mont" or obj != "aarch64/bn_mul_mont.o" or
+                        f"proof aarch64 bn_mul_mont.o {path}" not in open(catalog).read().splitlines()):
+                    self.fail("unexpected AArch64 object")
+                self.arm_mc = "bn_mul_mont_mc"
+                proof = os.path.join(ROOT, "proofs", "hol-light", file)
+                return proof, prove_bytes.asserted(self.arch, proof, obj, label=self.arm_mc)
             if f"proof x86_64 {self.routine}.o {path}" not in open(catalog).read().splitlines() or obj != f"x86_64/{self.routine}.o":
                 self.fail(f"{obj} is not the naked routine {path} in proofs/hol-light/objects.txt")
             proof = os.path.join(ROOT, "proofs", "hol-light", file)
@@ -1314,8 +1437,13 @@ class Axiom:
         if (n := numeral(t)) is not None:
             return None, n
         if self.arch == "aarch64":
+            if t in env["counts"]:
+                return env["counts"][t].split(".")[0], 1
             if (v := app(t, "val", 1)) and v[0] in env["lengths"]:
-                return env["lengths"][v[0]], 1
+                name = env["lengths"][v[0]]
+                if self.wrapper.args[name][2] is not None:
+                    return None, self.wrapper.args[name][2]
+                return name, 1
             if (a := app(t, "*", 2)) and (k := numeral(a[0])) is not None:
                 name, n = self.extent(a[1], env)
                 return name, k * n
@@ -1328,7 +1456,7 @@ class Axiom:
             return
         if alloc == name:
             self.fail(f"a span of {alloc} at {factor} times its own length, which holds only of an empty slice")
-        if name is not None and not self.wrapper.name.endswith("_unchecked"):
+        if name is not None and not self.wrapper.name.endswith("_unchecked") and self.routine != "bn_mul_mont":
             self.fail(f"a span of {alloc} at {name}'s length, which only a checking wrapper's `<name>_unchecked` routine may take")
         length = str(factor) if name is None else f"{name}.length" if factor == 1 else f"{factor} * {name}.length"
         key = alloc, length
@@ -1343,6 +1471,14 @@ class Axiom:
         a = app(t, ",", 2)
         if a is None:
             self.fail(f"not a range: {show(t)}")
+        if self.routine == "bn_mul_mont" and (below := app(a[0], "word_sub", 2)) and below[0] == env.get("stackpointer"):
+            size = app(below[1], "word", 1)
+            terms = app(a[1], "+", 2)
+            k = terms and app(terms[0], "*", 2)
+            if not (size == [a[1]] and k and numeral(k[0]) == 16 and env["counts"].get(k[1]) == "m.val.length" and numeral(terms[1]) == 128):
+                self.fail("unexpected AArch64 Montgomery stack range")
+            # k < 2^58, so even the largest frame is shorter than 2^63.
+            return "stack", -(1 << 63), 1 << 63
         if self.routine == "bn_mul_mont_nohw" and (below := app(a[0], "word_sub", 2)) and below[0] == env.get("stackpointer"):
             # The SysV call owns a frame of 8*k + 1088 bytes. Both the
             # frame and the nonoverlap including its return slot are checked.
@@ -1358,6 +1494,14 @@ class Axiom:
             name, n = env["code"]
             if not is_const(strip_comb(l[0])[0], self.arm_mc if self.arch == "aarch64" else f"{self.symbol}{name}"):
                 self.fail(f"the code range {show(t)} is not the length of {self.routine}{name}")
+        elif self.routine == "bn_mul_mont" and alloc == "n0" and off == 0 and numeral(a[1]) == 8:
+            return alloc, off, 8
+        elif alloc == "blocks" and "gcm" in env and off == 0:
+            if not matches(a[1], parse_shape(f"(* 16 {self.gcm_count()})"), {1: env["gcm"][1]}):
+                self.fail(f"unexpected GCM span {show(t)}")
+            return alloc, off, None
+        elif alloc == "table" and "tabulation" in env and a[1] == env["tabulation"][1]:
+            n = self.size(alloc)
         elif self.arch == "aarch64":
             name, n = self.extent(a[1], env)
             if alloc in self.wrapper.args and self.wrapper.args[alloc][2] is None:
@@ -1389,7 +1533,7 @@ class Axiom:
             self.fail(f"the range {show(t)} reaches outside {alloc}")
         if alloc == "table" and self.table and (off < 0 or off + n > self.table[1]):
             self.fail("range extends beyond the checked read-only section")
-        if alloc == "table" and self.arch == "aarch64" and (off < 0 or off + n > self.arm_table_size):
+        if alloc == "table" and self.arch == "aarch64" and alloc not in self.wrapper.args and (off < 0 or off + n > self.arm_table_size):
             self.fail(f"the range {show(t)} reaches outside the checked table")
         if alloc == "stack":
             if self.arch == "aarch64" and (off < -env["stack_size"] or off + n > 0):
@@ -1704,7 +1848,7 @@ class Axiom:
             x = self.to_lean(x, env)
             parts.append(x if k == width else f"{k // width} * {x}")
         row = self.wrapper.rows.get(alloc, n)
-        if base + hi < n and (base % row) + hi >= row and self.arch == "x86_64" and alloc in self.wrapper.rows:
+        if base + hi < n and (base % row) + hi >= row and alloc in self.wrapper.rows:
             i = " + ".join([*parts, str(base)] if base else parts)
             name = self.post_arg(alloc) if result else alloc
             return f"(({name}.val[({i}) / {row}]!).val[({i}) % {row}]!).bv"
@@ -1744,6 +1888,17 @@ class Axiom:
     # Vocabulary.
 
     def to_lean(self, t, env, state=None, result=False):
+        if (a := app(t, "p256_tabulates", 5)) and tuple(a[2:]) == env.get("tabulation") and self.six(a[1], env):
+            # (256 DIV 6 + 1) * 2^5 * 64 bytes. Each affine point is eight limbs.
+            point = self.to_lean(a[0], env, state, result)
+            return (f"(∀ i < 43, ∀ j, 1 ≤ j → j ≤ 32 → rind.spec.p256Represents2 (rind.spec.p256Pow {point} "
+                    "(2 ^ (6 * i) * j)) (rind.spec.pairNat ((table.val[i]!).val.drop (8 * (j - 1)))))")
+        if (a := app(t, "have_mulcache_zetas", 3)) and a[2] == state and not result:
+            if any(self.wrapper.args.get(env["args"].get(v)) != ("ref", "i16", 128) for v in a[:2]):
+                self.fail("unexpected mulcache table layout")
+            self.imports.add("Rind.Aarch64.MlKemTables")
+            return "(" + " ∧ ".join(f"({env['args'][v]}.val.map (·.bv) = MlKemTables.{name}.map (BitVec.ofInt 16))"
+                                   for v, name in zip(a, ["mulcacheZetas", "mulcacheZetasTwisted"])) + ")"
         if state is not None and (r := self.read(t, env, state, result)) is not None:
             return r
         if t[0] == "N":
@@ -1755,7 +1910,8 @@ class Axiom:
                 return f"({self.raw} = 0)"
             if (v := app(t, "val", 1)) and (r := app(v[0], "read", 2)) and is_const(r[0], "RAX") and r[1] == state:
                 return self.raw
-        if self.arch == "x86_64" and self.routine == "bn_mul_mont_nohw" and (w := app(t, "val", 1)) and env["values"].get(w[0]) == "n0.bv":
+        if self.arch in {"x86_64", "aarch64"} and self.routine in {"bn_mul_mont_nohw", "bn_mul_mont"} and \
+                (w := app(t, "val", 1)) and env["values"].get(w[0]) == "n0.bv":
             return "n0.val"
         if self.arch == "x86_64" and result and (i := app(t, "ival", 1)) and app(i[0], "C_RETURN", 1) == [state]:
             if self.wrapper.ret != "ret":
@@ -2013,34 +2169,7 @@ class Axiom:
         if "returnaddress" not in env:
             self.fail("the precondition reads no return address: the theorem is not a subroutine's")
         self.distinct([env["pc"], env["stackpointer"], env["returnaddress"], *env["args"], *env.get("lens", {}), *env["tables"], *env["values"], *env["counts"], *env.get("funs", {})], "")
-        # The theorem's variables no role binds, which the axiom quantifies
-        # inside its result, over the hypotheses that name them: the
-        # theorem holds of each value of them.
-        bound = {env["pc"], env["stackpointer"], env["returnaddress"], *env["args"], *env.get("lens", {}),
-                 *env["tables"], *env["values"], *env.get("funs", {})}
-        bound.update(env["counts"])
-        if "mode" in env:
-            bound.add(env["mode"])
-        free = [v for v in vs if v not in bound and any(occurs(v, c) for c in [*ant, *hyps, post[2]])]
-        # The theorem says nothing of a run, not even that it returns, unless
-        # some value of each meets its premises: at most one word-list read,
-        # and at most one `LENGTH` whose words hold the read's bits.
-        premises = [d for c in ant for d in expand_all(c)] + hyps
-        for v in free:
-            reads, lengths = [], []
-            for p in premises:
-                if not occurs(v, p):
-                    continue
-                if (wl := self.wordlist_read(p, vs, env, pre[1])) is not None and wl[0] == v:
-                    reads.append(wl[1])
-                elif (ln := length_of(p)) is not None and ln[0] == v:
-                    lengths.append(ln[1])
-                else:
-                    self.fail(f"`{show(p)}` may hold of no `{show(v)}`, which no argument binds")
-            if len(reads) > 1 or len(lengths) > 1 or (reads and lengths and (reads[0] is None or reads[0][0] > lengths[0] * reads[0][1])):
-                self.fail(f"no `{show(v)}` may meet its premises, and it is bound by no argument")
-        for v in free:
-            env["values"][v] = self.fresh(v[1], env)
+        free = self.free_lists(vs, env, ant, hyps, pre, post)
         lean_hyps = ["rind.x86_64.LinuxBuild"] if self.linux else []
         inner = []
         for c in ant:
@@ -2113,18 +2242,55 @@ class Axiom:
         kem = self.routine.startswith("mlkem_")
         inp = "input" if kem else "buf"
         ptr = {v: k for k, v in env["args"].items()}
-        if set(ptr) != {"r", inp, "table"} or len(env["args"]) != 3 or self.wrapper.ret != "ret":
+        arm = self.arch == "aarch64"
+        eta = "_eta" in self.routine
+        valid_return = (self.wrapper.output == "X0" and self.wrapper.return_type == "u64") if arm else self.wrapper.ret == "ret"
+        if set(ptr) != {"r", inp, "table"} or len(env["args"]) != 3 or not valid_return:
             self.fail("unexpected rejection sampler arguments or return")
         args = self.wrapper.args
         if args["r"] != ("mut", "i16" if kem else "i32", 256) or args["table"] != (
-                ("ref", "i8", 4096) if kem else ("ref", "u8", 2048)):
+                ("ref", "i8", 4096) if kem or (arm and eta) else ("ref", "u8", 256 if arm else 2048)):
             self.fail("unexpected sample or table dimensions")
         roles = [env["pc"], env["stackpointer"], env["returnaddress"], *env["args"]]
         holes = {0: ptr["r"], 1: ptr[inp], 2: ptr["table"], 3: pre[1], 4: post[1]}
         def require(c, shape):
             if not matches(c, parse_shape(shape), holes):
                 self.fail(f"unexpected rejection sampler condition {show(c)}")
-        if kem:
+        if arm:
+            if len(hyps) != 2 or len(ant) < (3 if eta else 2):
+                self.fail("unexpected AArch64 sampler precondition")
+            width, offset = (4, 3) if eta else (12 if kem else 24, 2)
+            self.hyps = []
+            if kem:
+                require(hyps[0], "(= (wordlist_from_memory (, ?2 4096) ?3) mlkem_rej_uniform_table)")
+                require(hyps[1], "(= (wordlist_from_memory (, ?1 (LENGTH ?5)) ?3) ?5)")
+                # admin/prove checks the outer wrapper's static table.
+                if self.wrapper.order != ["r", "input", "table"]:
+                    self.fail("unexpected ML-KEM sampler wrapper")
+                self.wrapper.lean = "low.aarch64.mlkem.mlkem_rej_uniform_vartime"
+                self.wrapper.order.pop()
+            else:
+                table = "mldsa_rej_uniform_eta_table" if eta else "mldsa_rej_uniform_table"
+                require(hyps[0], f"(= (read (:> memory (bytes (, ?2 {args['table'][2]}))) ?3) (num_of_wordlist {table}))")
+                require(hyps[1], "(= (read (:> memory (bytes (, ?1 (val ?6)))) ?3) (num_of_wordlist ?5))")
+                if not eta:
+                    self.imports.add("Rind.Aarch64.MlDsaTables")
+                    self.hyps.append("(table.val.map (·.val) = MlDsaTables.rejUniformTable)")
+            if eta:
+                require(ant[0], "(num_divides 8 (val ?6))")
+                require(ant[1], "(<= 8 (val ?6))")
+                require(ant[2], "(= (LENGTH ?5) (* 2 (val ?6)))")
+                size = args[inp][2]
+                if not size or size % 8:
+                    self.fail("the ETA sampler needs a positive multiple of eight bytes")
+            else:
+                require(ant[0], "(num_divides 24 (val ?6))")
+                require(ant[1], f"(= (* 8 (val ?6)) (* {width} (LENGTH ?5)))")
+                self.hyps.append(f"({inp}.length % 24 = 0)")
+            if env["lengths"] != {holes[6]: inp} or args[inp][:2] != ("ref", "u8") or bool(args[inp][2]) != eta:
+                self.fail("the sampler does not pass the input length")
+            roles.append(holes[6])
+        elif kem:
             if len(hyps) != 3 or len(ant) < 2 or args[inp] != ("ref", "u8", None):
                 self.fail("unexpected ML-KEM sampler precondition")
             require(hyps[0], "(= (read DF ?3) F)")
@@ -2159,11 +2325,14 @@ class Axiom:
                 if not self.nonoverlapping(d, env, "") and not self.aligned(d, env):
                     self.fail(f"unhandled sampler hypothesis {show(d)}")
         if self.linux:
-            self.hyps.append("rind.x86_64.LinuxBuild")
+            self.hyps.append(f"rind.{self.arch}.LinuxBuild")
         cs = conjuncts(post[2])
         holes.update({8: env["returnaddress"], 9: env["stackpointer"]})
-        require(cs[0], "(= (read RIP ?4) ?8)")
-        require(cs[1], "(= (read RSP ?4) (word_add ?9 (word 8)))")
+        if arm:
+            require(cs[0], "(= (read PC ?4) ?8)")
+        else:
+            require(cs[0], "(= (read RIP ?4) ?8)")
+            require(cs[1], "(= (read RSP ?4) (word_add ?9 (word 8)))")
         def binding(c, key):
             a = app(c, "LET", 2)
             body = a and a[0][0] == "L" and app(a[0][2], "LET_END", 1)
@@ -2171,7 +2340,7 @@ class Axiom:
                 self.fail("missing or shadowed sampler binding")
             holes[key] = a[0][1]
             return a[1], body[0]
-        body = cs[2]
+        body = cs[1 if arm else 2]
         if kem:
             wide, body = binding(body, 10)
             require(wide, "(MAP word_zx ?5)")
@@ -2202,15 +2371,86 @@ class Axiom:
             require(facts[1], "(= (read (:> memory (bytes (, ?0 (* 4 ?12)))) ?4) (num_of_wordlist ?11))")
             if show_type(holes[11][2]) != "((32)word)list":
                 self.fail("the sampler does not pack 32-bit words")
-        self.check_frame(frame, env, None, None, self.writes)
-        self.imports.add("Rind.X86_64.Rejection")
-        self.static_table = kem
+        self.check_frame(frame, env, None, None, None if arm else self.writes)
+        self.imports.add(f"Rind.{ARCH[self.arch][0]}.Rejection")
+        self.static_table = eta if arm else kem
         xs = f"({spec} {inp}.val)"
         # The unsigned samplers keep values below q, hence below the
         # signed word's positive limit. ETA returns signed coefficients.
         ith = f"{xs}[i]!" if "_eta" in self.routine else f"({xs}[i]! : ℤ)"
         self.results = [f"({self.result}.1.val = {xs}.length)",
                         f"(∀ i < {xs}.length, ({self.result}.2.val[i]!).val = {ith})"]
+
+    def gcm_count(self):
+        return "(gcm_wb_blocks ?1)" if self.wrapper.gcm[3] else "(DIV (val ?1) 128)"
+
+    def gcm(self, vs, ant, hyps, pre, post, frame, env):
+        """Bind the in-place model's byte order, block count and GHASH source.
+        The input and output theorems quantify over block indices separately."""
+        bits, direction, alt = self.wrapper.gcm.groups()
+        cipher = f"aes{bits}_cipher"
+        count = self.gcm_count()
+        keys, powers = (11 if bits == "128" else 15), (8 if alt else 4)
+        if "gcm" not in env or "stackpointer" not in env:
+            self.fail("GCM requires its argument registers and stack pointer")
+        holes = dict(enumerate(env["gcm"]))
+        holes.update({7: pre[1], 8: post[1], 9: env["returnaddress"]})
+        self.hyps = ([f"rind.{self.arch}.LinuxBuild"] if self.linux else []) + ["(blocks.length < 2 ^ 57)"]
+        for c in ant:
+            if matches(c, parse_shape("(< (+ (val ?0) (* 16 (gcm_wb_blocks ?1))) (EXP 2 63))"), holes):
+                self.hyps.append("low.aarch64.aes_gcm.KernelBuffersLow blocks")
+            elif (a := app(c, "\\/", 2)) and app(a[0], "=", 2) == [holes[0], holes[2]]:
+                continue
+            else:
+                for d in expand_all(c):
+                    if not self.arm_aligned(d, env) and not self.nonoverlapping(d, env, ""):
+                        self.fail(f"unexpected GCM premise {show(d)}")
+        def take(cs, pattern, indexed=False):
+            shape = parse_shape(pattern)
+            for i, c in enumerate(cs):
+                local = holes.copy()
+                if indexed:
+                    indices, c = strip_forall(c)
+                    if len(indices) != 1 or indices[0] in local.values():
+                        continue
+                    local[15] = indices[0]
+                if matches(c, shape, local):
+                    local.pop(15, None)
+                    holes.update(local)
+                    cs.pop(i)
+                    return
+            self.fail(f"missing GCM condition {pattern}")
+        take(hyps, "(= (read (:> memory (bytes128 ?3)) ?7) (word_reversefields 8 ?10))")
+        take(hyps, "(= (read (:> memory (bytes128 ?4)) ?7) (word_reversefields 8 (ctr_block ?11 ?12)))")
+        take(hyps, f"(= (wordlist_from_memory (, ?5 {keys}) ?7) (MAP (word_reversefields 8) ?13))")
+        take(hyps, f"(htable_mem_{powers} (ghash_twist ({cipher} (word 0) ?13)) ?6 ?7)")
+        take(hyps, f"(==> (< ?15 {count}) (= (read (:> memory (bytes128 (word_add ?0 (word (* 16 ?15))))) ?7) (?14 ?15)))", True)
+        roles = [env["pc"], env["stackpointer"], *(v for k, v in holes.items() if k not in (7, 8))]
+        self.distinct(roles, "GCM ")
+        if hyps or not all(v in vs for v in roles):
+            self.fail("GCM requires fresh input parameters and no further preconditions")
+        cs = conjuncts(post[2])
+        take(cs, "(= (read PC ?8) ?9)")
+        take(cs, f"(==> (< ?15 {count}) (= (read (:> memory (bytes128 (word_add ?2 (word (* 16 ?15))))) ?8) "
+                 f"(word_xor (aes_ctr_block {cipher} ?12 ?11 ?13 ?15) (?14 ?15))))", True)
+        hashed = f"(nist_cipher_block {cipher} ?12 ?11 ?13 ?14)" if direction == "enc" else "(nist_input_block ?14)"
+        take(cs, f"(= (read (:> memory (bytes128 ?3)) ?8) (word_reversefields 8 "
+                 f"(nist_ghash ({cipher} (word 0) ?13) ?10 (list_of_seq {hashed} {count}))))")
+        take(cs, f"(= (read (:> memory (bytes128 ?4)) ?8) (word_reversefields 8 (ctr_block ?11 (+ {count} ?12))))")
+        # The remaining output word and stack wipe aren't part of KernelOut.
+        self.check_frame(frame, env, None, None)
+        self.imports.update(["Rind.Aarch64.AesGcmModel", "Rind.S2nGcm"])
+        enc = f"aes{bits}Cipher"
+        seq = f"(nistCipherBlock {enc} c nonce rk inblock)" if direction == "enc" else "(nistInputBlock inblock)"
+        self.hyps.extend(["(loadBytes tag.val = wordReversefields 8 tag0)",
+                          "(loadBytes ivec.val = wordReversefields 8 (ctrBlock nonce c))",
+                          "(key.val = rk.map (wordReversefields 8))",
+                          "(∀ i < blocks.length, loadBytes blocks.val[i]!.val = inblock i)",
+                          f"(htable.val = htable{powers} (ghashTwist ({enc} 0#128 rk)))"])
+        self.results = ["r.1.length = blocks.length",
+                        f"(∀ i < blocks.length, loadBytes r.1.val[i]!.val = aesCtrBlock {enc} c nonce rk i ^^^ inblock i)",
+                        f"loadBytes r.2.1.val = wordReversefields 8 (nistGhash ({enc} 0#128 rk) tag0 (listOfSeq {seq} blocks.length))",
+                        "loadBytes r.2.2.val = wordReversefields 8 (ctrBlock nonce (blocks.length + c))"]
 
     def aes(self, vs, ant, hyps, pre, post, frame, env):
         """Recognize AES_KEY and the per-block read/write relation. CBC
@@ -2486,7 +2726,7 @@ class Axiom:
     def arm_conditions(self, vs, pre, depth, stack_size, subroutine):
         """Bind the machine state of an AArch64 block or its core."""
         env = {"args": {}, "lengths": {}, "prefix_lengths": {}, "scalars": set(), "values": {}, "tables": set(), "code": ("_mc", self.mc),
-               "slice_bounds": {},
+               "slice_bounds": {}, "counts": {},
                "depth": -depth, "stack_size": stack_size}
         rest = []
         for c in conjuncts(pre[2]):
@@ -2494,7 +2734,7 @@ class Axiom:
                 if "entry" in env:
                     self.fail("the precondition reads PC twice")
                 env["entry"] = x
-            elif (x := read_of(c, "SP", pre[1])) is not None and stack_size:
+            elif (x := read_of(c, "SP", pre[1])) is not None and (stack_size or self.routine == "bn_mul_mont"):
                 # A core whose local subroutines push below its entry stack
                 # pointer names their stack's base, `k` bytes further down.
                 if not subroutine and (a := app(x, "word_add", 2)) and (w := app(a[1], "word", 1)) and \
@@ -2532,6 +2772,23 @@ class Axiom:
                         or env["tables"] or not is_const(app(c, "bytes_loaded", 3)[2], l[1])):
                     self.fail(f"`{show(c)}` does not load the block's checked table")
                 env["tables"].add(l[0])
+            elif self.routine == "bn_mul_mont" and (a := app(c, "=", 2)) and a[1] in vs and a[1] not in env["values"] and \
+                    (r := app(a[0], "read", 2)) and r[1] == pre[1] and (m := app(r[0], ":>", 2)) and is_const(m[0], "memory") and \
+                    (p := app(m[1], "bytes64", 1)) and env["args"].get(p[0]) == "n0":
+                env["values"][a[1]] = "n0.bv"
+            elif "_rej_uniform" in self.routine or self.wrapper.gcm:
+                hyps.append(c)
+            elif self.routine == "p256_scalarmulbase_alt" and (a := app(c, "=", 2)) and a[1] in vs and (
+                    r := app(a[0], "read", 2)) and r[1] == pre[1] and (m := app(r[0], ":>", 2)) and is_const(m[0], "memory") and (
+                    b := app(m[1], "bytes", 1)) and (t := app(b[0], ",", 2)) and env["args"].get(t[0]) == "table":
+                if ("tabulation" in env or t[1] not in vs or self.wrapper.rows.get("table") != 256
+                        or self.wrapper.args["table"] != ("ref", "u64", 43 * 256)):
+                    self.fail("expected the 43 rows of P-256's six-bit table")
+                env["tabulation"] = (t[0], t[1], a[1])
+            elif self.native and self.native_binding(c, vs, env, pre[1]):
+                continue
+            elif (x := self.pointwise(c, vs, env, pre[1])) is not None:
+                env.setdefault("funs", {})[x[0]] = x[1:]
             elif (a := app(c, "=", 2)) is not None and a[1] in vs and a[1] not in env["values"] and \
                     (r := self.read(a[0], env, pre[1], False)) is not None:
                 env["values"][a[1]] = r
@@ -2545,8 +2802,8 @@ class Axiom:
         elif code:
             self.fail("the block's byte list is parameterized without a checked table relocation")
         self.distinct([env[k] for k in ("pc", "stackpointer", "returnaddress") if k in env] +
-                      [*env["args"], *env["lengths"], *env["prefix_lengths"], *env["tables"], *env["scalars"],
-                       *(v for v in env["values"] if v not in env["scalars"])], "")
+                      [*env["args"], *env.get("tabulation", ())[1:], *env["counts"], *env["lengths"], *env["prefix_lengths"], *env["tables"], *env["scalars"],
+                       *env.get("funs", {}), *(v for v in env["values"] if v not in env["scalars"])], "")
         return env, hyps
 
     def prepared_argument(self, reg, term, env, vs):
@@ -2616,7 +2873,20 @@ class Axiom:
 
     def translate_arm_block(self, th, core, insns):
         vs, ant, pre, post, frame = ensures(th, "arm")
-        env, hyps = self.arm_conditions(vs, pre, 0, 0, core is not None)
+        subroutine = self.entry["theorem"].endswith("_SUBROUTINE_CORRECT")
+        depth = 0
+        if subroutine and core is None and not self.wrapper.naked and any(
+                read_of(c, "SP", pre[1]) is not None for c in conjuncts(pre[2])):
+            # Leaf kernels allocate their whole frame with SUB SP,SP,#n.
+            # Eight-way GCM first checks for empty or partial blocks.
+            alloc = [int.from_bytes(i.data, "little") for i in insns
+                     if int.from_bytes(i.data, "little") & 0xffc003ff == 0xd10003ff]
+            # Eight-way decryption folds the allocation into STP D8,D9,[SP,#-80]!.
+            if not alloc and self.wrapper.gcm and sum(int.from_bytes(i.data, "little") == 0x6dbb27e8 for i in insns) == 1:
+                depth = 80
+            elif len(alloc) != 1 or (depth := (alloc[0] >> 10) & 0xfff) % 16:
+                self.fail("expected a single aligned leaf stack allocation")
+        env, hyps = self.arm_conditions(vs, pre, 0, depth, subroutine)
         start = self.arm_pc_offset(env["entry"], env)
         regs, bounds, exits = None, {}, self.arm_exits
         if core is not None:
@@ -2624,6 +2894,9 @@ class Axiom:
                 self.fail("the subroutine theorem does not start at the inline block's entry")
             regs, depth, _, _, bounds = self.arm_core_frame(core, insns)
             env, hyps = self.arm_conditions(vs, pre, 0, depth, True)
+        elif subroutine:
+            if start or "returnaddress" not in env or (depth and "stackpointer" not in env):
+                self.fail("the subroutine must bind SP when used, X30 and the block entry")
         elif start != 0:
             regs, depth, exit_offset, saved, bounds = self.arm_core_frame(th, insns, main=True)
             exits = {exit_offset}
@@ -2635,15 +2908,50 @@ class Axiom:
             self.fail("the wrapper is nostack but its theorem uses a stack frame")
         if self.wrapper.return_type == "u8":
             self.raw = self.fresh("raw", env)
-        self.hyps = self.hypotheses(ant, hyps, env, pre[1])
+        if self.routine == "bn_mul_mont":
+            # Linux and Apple user-space addresses leave room to add 32.
+            ptr = {v: k for k, v in env["args"].items()}
+            if set(ptr) != {"z", "x", "y", "m", "n0"} or list(env["counts"].values()) != ["m.val.length"]:
+                self.fail("unexpected Montgomery pointers or width")
+            holes = {0: next(iter(env["counts"])), 1: ptr["x"], 2: ptr["m"]}
+            if len(ant) < 3 or not matches(ant[0], parse_shape("(<= 2 ?0)"), holes) or not matches(
+                    ant[1], parse_shape("(< ?0 (EXP 2 58))"), holes):
+                self.fail("the Montgomery wrapper and stack require 2 ≤ k < 2^58")
+            if not matches(ant[2], parse_shape(
+                    "(==> (= (MOD ?0 4) 0) (/\\ (< (+ (val ?1) 32) (EXP 2 64)) (< (+ (val ?2) 32) (EXP 2 64))))"), holes):
+                self.fail("unexpected Montgomery address bounds")
+            del ant[2]
+            for a in ("z", "x", "y"):
+                self.slice_bound(env, a, "m", 1, True)
+        if self.wrapper.gcm:
+            self.gcm(vs, ant, hyps, pre, post, frame, env)
+            return
+        if "_rej_uniform" in self.routine:
+            self.sampler(vs, ant, hyps, pre, post, frame, env)
+            return
+        free = self.free_lists(vs, env, ant, hyps, pre, post)
+        inner, quantified = [], []
+        def outer(cs, state=None):
+            rest = []
+            for c in cs:
+                if any(occurs(v, c) for v in free):
+                    inner.append(self.to_lean(c, env, state))
+                else:
+                    rest.append(c)
+            return rest
+        self.hyps = self.hypotheses(outer(ant), outer(hyps, pre[1]), env, pre[1])
         results, exit_pc = [], False
         for c in conjuncts(post[2]):
-            if pcs := self.arm_exit_pcs(c, post[1]):
-                returns = (all(pc == env["returnaddress"] for pc in pcs) if core is not None
+            if any(occurs(v, c) for v in free):
+                quantified.append(self.to_lean(c, env, post[1], True))
+            elif pcs := self.arm_exit_pcs(c, post[1]):
+                returns = (all(pc == env["returnaddress"] for pc in pcs) if subroutine
                            else all(self.arm_pc_offset(pc, env) in exits for pc in pcs))
                 if exit_pc or not returns:
                     self.fail(f"`{show(c)}` is not a single exit condition at the stripped ret")
                 exit_pc = True
+            elif self.routine == "bn_mul_mont" and (ret := read_of(c, "X0", post[1])) and app(ret, "word", 1) == [("N", 1)]:
+                continue
             elif value := self.arm_return_value(c, env, post[1]):
                 results.append(value)
             else:
@@ -2662,6 +2970,10 @@ class Axiom:
         if self.wrapper.return_type == "u8":
             predicates = " ∧ ".join(f"({result})" for result in results)
             results = [f"∃ {self.raw} : Nat, {self.arm_output_word()}.val = {self.raw} % 256 ∧ {predicates}"]
+        if free:
+            binders = " ".join(f"({env['values'][v]} : {lean_type(v[2])})" for v in free)
+            body = " ∧ ".join(quantified) or "True"
+            results.append(f"(∀ {binders}, " + "".join(f"{premise(h)} → " for h in inner) + f"{body})")
         self.results = lengths + results or ["True"]
 
     def arm_core_frame(self, th, insns, main=False):
@@ -2734,7 +3046,13 @@ class Axiom:
         return (regs, depth if main else env["stack_size"], end,
                 set().union(*(regs for _, _, regs in saved)), env["slice_bounds"])
 
+    def six(self, t, env):
+        a = app(t, "val", 1)
+        return a and a[0] in env["scalars"] and env["values"][a[0]] == "6"
+
     def arm_aligned(self, c, env):
+        if self.routine == "p256_scalarmulbase_alt" and (a := app(c, "<=", 2)):
+            return (numeral(a[0]) == 2 and self.six(a[1], env)) or (numeral(a[1]) == 31 and self.six(a[0], env))
         return self.arch == "aarch64" and "stackpointer" in env and \
             app(c, "aligned", 2) == [("N", 16), env["stackpointer"]]
 
@@ -2746,6 +3064,7 @@ class Axiom:
                 if not (self.nonoverlapping(d, env, "") or reach(d, env) or self.arm_aligned(d, env) or self.either(d, env)):
                     lean.append(self.to_lean(d, env))
         return lean + [self.to_lean(c, env, state) for c in pre]
+
     def reads_return(self, t, state):
         """Whether `t` is `read <RETURN> state`, which `C_RETURN` is defined as."""
         r = app(t, "read", 2)
@@ -2792,14 +3111,31 @@ class Axiom:
     def arguments(self, t, env):
         regs = hol_list(t)
         registers = ARGUMENTS[self.arch]
+        if self.wrapper.gcm:
+            inputs = ["inout", "blocks * 128", "inout", "tag.as_mut_ptr()", "ivec.as_mut_ptr()", "key.as_ptr()", "htable.as_ptr()"]
+            if self.wrapper.inputs != dict(zip(registers, inputs)) or len(regs) != 7 or any(v[0] != "V" for v in regs):
+                self.fail("unexpected in-place GCM call")
+            self.distinct(regs, "GCM ")
+            env["gcm"] = regs
+            env["args"] = dict(zip(regs, ["blocks", None, "blocks", "tag", "ivec", "key", "htable"]))
+            del env["args"][regs[1]]
+            env["scalars"].add(regs[1])
+            return
         if len(regs) > len(registers):
             self.fail(f"more than {len(registers)} arguments")
         for v, reg in zip(regs, registers):
             expr = self.wrapper.inputs.get(reg)
+            if self.routine.startswith("mldsa_rej_uniform_eta") and expr == "buf.len()" and v[0] == "V":
+                env["lengths"][v] = "buf"
+                continue
+            if self.routine == "p256_scalarmulbase_alt" and expr == "6u64" and v[0] == "V":
+                env["scalars"].add(v)
+                env["values"][v] = "6"
+                continue
             if self.routine == "mldsa_chknorm" and (zx := app(v, "word_zx", 1)):
-                # The theorem takes a zero-extended 32-bit word in RSI.
+                # The second argument is a zero-extended 32-bit word.
                 # The wrapper passes the whole u64, including its top half.
-                if reg != "RSI" or self.wrapper.argument(reg) != ("word", "bound") or \
+                if reg != registers[1] or self.wrapper.argument(reg) != ("word", "bound") or \
                         zx[0][0] != "V" or show_type(zx[0][2]) != "(32)word" or zx[0] in env["values"]:
                     self.fail(f"unsupported extension of {show(v)}")
                 # A core frame can rely only on the same operand already
@@ -2823,7 +3159,7 @@ class Axiom:
                     self.fail(f"invalid length argument {show(v)}")
                 env["counts"][count] = value
                 continue
-            if self.routine == "bn_mul_mont_nohw" and expr == "&n0" and v[0] == "V":
+            if self.routine in {"bn_mul_mont_nohw", "bn_mul_mont"} and expr == "&n0" and v[0] == "V":
                 env["args"][v] = "n0"
                 continue
             if expr == "i32::from(encrypt)" and v[0] == "V":
@@ -2875,7 +3211,8 @@ class Axiom:
                 # `bignum (p,k)` is `bytes (p,8 * k)`.
                 mem.append(("A", ("A", strip_comb(b[0])[0], r[0]), ("A", ("A", ("C", "*", None), ("N", 8)), r[1])))
             elif self.arch == "aarch64" and m and m[0][0] == "C" and re.fullmatch(r"Q\d+", m[0][1]) and is_const(m[1], "tophalf"):
-                regs.add(m[0][1])
+                if not self.wrapper.naked or not 8 <= int(m[0][1][1:]) <= 15:
+                    regs.add(m[0][1])
             else:
                 self.fail(f"cannot read the frame component `{show(x)}`")
         return regs, mem
@@ -2903,6 +3240,8 @@ class Axiom:
             regs &= self.check_core(core, env, outside, return_slot)
         if core_regs is not None:
             regs &= core_regs
+        if self.arch == "aarch64" and self.writes is not None:
+            regs = {r for r in regs if not re.fullmatch(r"[XQ]\d+", r) or r in self.writes}
         for reg in sorted(regs - self.wrapper.written):
             self.fail(f"the routine may change {reg}, which its block does not declare")
 
@@ -2990,6 +3329,38 @@ class Axiom:
                 self.fail("the core and prologue do not protect the return address")
         self.core_plain = "RSP" not in regs and not outside["prologue"] and all(len(e) == 1 for e in outside["epilogues"])
         return (regs - FLAGS - {"events"}) | outer
+
+    def free_lists(self, vs, env, ant, hyps, pre, post):
+        # The theorem's variables no role binds, which the axiom quantifies
+        # inside its result, over the hypotheses that name them: the
+        # theorem holds of each value of them.
+        bound = {env["pc"], env.get("stackpointer"), env.get("returnaddress"), *env["args"],
+                 *env.get("lens", {}), *env.get("lengths", {}), *env.get("prefix_lengths", {}),
+                 *env.get("tabulation", ()), *env["tables"], *env["values"], *env.get("funs", {})}
+        bound.update(env["counts"])
+        if "mode" in env:
+            bound.add(env["mode"])
+        free = [v for v in vs if v not in bound and any(occurs(v, c) for c in [*ant, *hyps, post[2]])]
+        # The theorem says nothing of a run, not even that it returns, unless
+        # some value of each meets its premises: at most one word-list read,
+        # and at most one `LENGTH` whose words hold the read's bits.
+        premises = [d for c in ant for d in expand_all(c)] + hyps
+        for v in free:
+            reads, lengths = [], []
+            for p in premises:
+                if not occurs(v, p):
+                    continue
+                if (wl := self.wordlist_read(p, vs, env, pre[1])) is not None and wl[0] == v:
+                    reads.append(wl[1])
+                elif (ln := length_of(p)) is not None and ln[0] == v:
+                    lengths.append(ln[1])
+                else:
+                    self.fail(f"`{show(p)}` may hold of no `{show(v)}`, which no argument binds")
+            if len(reads) > 1 or len(lengths) > 1 or (reads and lengths and (reads[0] is None or reads[0][0] > lengths[0] * reads[0][1])):
+                self.fail(f"no `{show(v)}` may meet its premises, and it is bound by no argument")
+        for v in free:
+            env["values"][v] = self.fresh(v[1], env)
+        return free
 
     def wordlist_read(self, c, vs, env, state):
         """`(l, (bits, width))` if `c` is `read (memory :> bytes(p,k)) s =
@@ -3110,6 +3481,9 @@ class Axiom:
                 binders[-1][0].append(a)
             else:
                 binders.append(([a], ty))
+        if w.gcm:
+            binders.extend([(["tag0"], "BitVec 128"), (["nonce"], "BitVec 96"), (["c"], "Nat"),
+                            (["rk"], "List (BitVec 128)"), (["inblock"], "Nat → BitVec 128")])
         cites = [f"`{self.citations[0][0]}`,\n{self.url}#L{self.citations[0][1]}"]
         if w.dispatch:
             thm, line, url = self.alternative
@@ -3129,6 +3503,8 @@ class Axiom:
             self.imports.add("Rind.X86_64.MulP521")
         # A proposition the routine's result depends on need not be decidable.
         lines = ["open Classical in"] if any("(if " in x for x in self.hyps + self.results) else []
+        if w.gcm:
+            lines.append("open rind.aarch64.symmetric rind.s2n rind.simd in")
         fork = "\nrind's fork changes the proof or its routine, as its `RIND.md` lists, and `admin/prove hol-light` checks it." \
             if self.fork else ""
         binding = ("The rewritten block takes its RindIsa contract. `admin/prove lean` checks both encodings "
@@ -3140,7 +3516,7 @@ class Axiom:
         lines += [f"    {premise(h)} →" for h in self.hyps]
         call = f"{w.lean} {' '.join(w.order)}"
         if self.static_table:
-            call = f"(do let table ← low.x86_64.mlkem.MLKEM_REJ_UNIFORM_TABLE\n        {call})"
+            call = f"(do let table ← low.{self.arch}.mlkem.MLKEM_REJ_UNIFORM_TABLE\n        {call})"
         lines.append(f"    {call} ⦃ {self.result} =>")
         if len(self.results) == 1:
             lines.append(f"      {strip_parens(self.results[0])} ⦄")
@@ -3458,7 +3834,7 @@ def generate(stmts, m=None):
         entries = [e for e in m["axiom"] if entry_arch(e) == arch]
         if entries:
             translator = load(os.path.join(ROOT, "admin", f"hol-axioms-{arch}"), f"hol_axioms_{arch}")
-            files.update(translator.generate(sys.modules[__name__], entries, stmts, vocabulary(m, arch)))
+            files.update(translator.generate(sys.modules[__name__], entries, stmts, vocabulary(m, arch), prove_bytes))
     return files
 
 

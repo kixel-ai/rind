@@ -510,7 +510,7 @@ opaque low.aarch64.pbkdf2_vg.Pbkdf2.derive
 abbrev low.generic.hide.hide := rind.hide
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
-assembly `Rind.Aarch64.CtEqualBindings` states HOL Light's theorems about. -/
+assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/
 
 opaque low.aarch64.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize
@@ -594,6 +594,7 @@ def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
   | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
   | .UnsupportedCurve => .UnsupportedCurve
   | .X25519CannotSign => .X25519CannotSign
+  | .X448CannotSign => .X448CannotSign
 
 /-- An `Error` of `Rind.Der`'s, as this translation's. -/
 def errOfDer : rind.der.error.Error → error.Error

@@ -26,20 +26,24 @@ nix run .#swole -- bench main -- -p rind-bench --bench sha2
 
 On x86_64 Linux with ADX (Broadwell or later), count a change's instructions against main's under Valgrind, as the weekly bench does ([TESTING.md](TESTING.md#scheduled-workflows) says what it counts):
 ```shell
-nix develop .#bench --command swole sim main -- -p rind-bench --bench sha2
+sh/subshell.sh bench -- swole sim main -- -p rind-bench --bench sha2
 ```
 
 For paired `bench` and `sim` runs, both checkouts must use the harness version
 that matches the runner. If the pins differ, run `bench` in each checkout with
 its own `nix run .#swole -- bench -- -p rind-bench --bench sha2`. For instruction
 counts, run `sim` in each checkout with its own
-`nix develop .#bench --command swole sim -- -p rind-bench --bench sha2`.
+`sh/subshell.sh bench -- swole sim -- -p rind-bench --bench sha2`.
 Compare instruction counts only when their series labels match.
 
 [BENCHMARKS.md](BENCHMARKS.md#updating-this-report) says how to refresh the benchmark report.
 
 With [Nix](https://nixos.org), `nix develop` (or direnv) provides CI's
-toolchain. `just check` is the local loop over what the branch changed: it
+toolchain. `sh/subshell.sh <shell> -- <command>` runs a command in one of
+`flake.nix`'s named shells: through `dev-shell-exec`, which caches the shell
+per checkout, where the maintainers' hosts have it, and as
+`nix develop .#<shell> --command <command>` otherwise. `just check` is the
+local loop over what the branch changed: it
 checks formatting (`just fix` applies it), builds the tests of the changed
 crates and their dependents in one pass with clippy as the compiler wrapper,
 runs them, and runs the repository lints that take a second.
@@ -219,7 +223,7 @@ A release PR merges only after `just release-check` passes at its head, so nothi
 It dispatches every scheduled workflow but `bench` and `Scorecard` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
 An agent merging a release PR, as `/quest-merge` does, runs it first.
 It records the result as the `release-check` status on the head the runs tested, so a release-plz update to the PR needs a new run.
-A release PR that raises rind's minor version also waits for a refresh of the benchmark report (maintainer, 2026-11-09), planned as a quest from `quest/m5/bench-report-refresh.md`'s last version in git history and run as [Updating this report](BENCHMARKS.md#updating-this-report) describes, so the report measures what ships.
+A release PR that raises rind's minor version also waits for a refresh of the benchmark report (maintainer, 2026-11-09), planned as a quest from the `bench-report-refresh` quest's last version in git history and run as [Updating this report](BENCHMARKS.md#updating-this-report) describes, so the report measures what ships.
 `just ci` fails a scheduled workflow that a dispatch would not run whole.
 Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `prove` run on `main` with the commit's inputs to pass (`sh/release-proved.sh`): that run checked the bytes, the cosimulation, and every HOL Light proof of the released code that main had not passed on the same inputs. It checks no Lean proof (see [TESTING.md](TESTING.md#scheduled-workflows)), so until `prove.yml` has a strict Lean job again, on a self-hosted runner, `sh/release-proved.sh` fails every release instead of publishing it unchecked ([quest](quest/m0/nightly-green/prove-lean-time-limit.md)). A failure there stops the release and alerts. After a flake, rerun that `prove` run's failed jobs, then the failed `Release` run; a real failure needs a fix on main and a new release PR.
 

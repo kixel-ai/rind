@@ -139,64 +139,6 @@ theorem select_w7_spec (hc : RunsSelect) (pt : mid.p256.AffineMontPoint) (row : 
 
 /-! ## Booth recoding -/
 
-theorem bv_window_hi (a b : BitVec 64) (s : Nat) (hs : s < 64) :
-    ((a >>> s ||| b <<< (64 - s)) &&& 255#64).toNat = (a.toNat + 2 ^ 64 * b.toNat) / 2 ^ s % 256 := by
-  have h : (a >>> s ||| b <<< (64 - s)) &&& 255#64 = ((b ++ a) >>> s).setWidth 64 &&& 255#64 := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    have h255 : (255#64).getLsbD i = decide (i < 8) := by
-      rw [show (255#64) = BitVec.ofNat 64 (2 ^ 8 - 1) from rfl, BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
-      simp [hi]
-    simp only [BitVec.getLsbD_and, BitVec.getLsbD_or, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft,
-      BitVec.getLsbD_setWidth, BitVec.getLsbD_append, h255]
-    by_cases h8 : i < 8
-    · simp only [h8, decide_true, Bool.and_true, hi]
-      by_cases ht : i < 64 - s
-      · have : s + i < 64 := by omega
-        simp [ht, this]
-      · simp only [ht, show ¬ s + i < 64 by omega, decide_false, Bool.not_false, Bool.true_and]
-        simp [BitVec.getLsbD_of_ge a (s + i) (by omega), show i - (64 - s) = s + i - 64 by omega]
-    · simp [h8]
-  rw [h, BitVec.toNat_and, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, BitVec.toNat_append,
-    ← Nat.shiftLeft_add_eq_or_of_lt a.isLt, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow,
-    show (255#64).toNat = 2 ^ 8 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod,
-    Nat.mod_mod_of_dvd _ (by norm_num : 2 ^ 8 ∣ 2 ^ 64)]
-  ring_nf
-
-theorem bv_window_lo (a : BitVec 64) (s : Nat) :
-    ((a >>> s) &&& 255#64).toNat = a.toNat / 2 ^ s % 256 := by
-  rw [BitVec.toNat_and, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
-    show (255#64).toNat = 2 ^ 8 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
-
-theorem wordsNat_chunk (l : List U64) (hl : l.length = 4) (i : Nat) (hi : i < 4) :
-    wordsNat l / 2 ^ (64 * i) % 2 ^ 128 =
-      (l[i]!).val + 2 ^ 64 * (if i + 1 < 4 then (l[i + 1]!).val else 0) := by
-  match l, hl with
-  | [a0, a1, a2, a3], _ =>
-    have h0 := a0.hBounds; have h1 := a1.hBounds; have h2 := a2.hBounds; have h3 := a3.hBounds
-    simp only [UScalarTy.numBits] at h0 h1 h2 h3
-    simp only [wordsNat, List.map_cons, List.map_nil, Nat.ofDigits_cons, Nat.ofDigits_nil]
-    interval_cases i <;> simp <;> omega
-
-theorem window_bits (k w A B : Nat) (hAB : k / 2 ^ (64 * ((7 * w - 1) / 64)) % 2 ^ 128 = A + 2 ^ 64 * B) :
-    k / 2 ^ (7 * w - 1) % 256 = (A + 2 ^ 64 * B) / 2 ^ ((7 * w - 1) % 64) % 256 := by
-  set bit := 7 * w - 1
-  have hs : bit % 64 < 64 := Nat.mod_lt _ (by norm_num)
-  have hb : 2 ^ bit = 2 ^ (64 * (bit / 64)) * 2 ^ (bit % 64) := by
-    rw [← pow_add, Nat.div_add_mod]
-  have hd : 2 ^ (bit % 64) * 256 ∣ 2 ^ 128 := by
-    rw [show (256 : Nat) = 2 ^ 8 by norm_num, ← pow_add]
-    exact Nat.pow_dvd_pow 2 (by omega)
-  rw [hb, ← Nat.div_div_eq_div_mul, ← Nat.mod_mul_right_div_self, ← Nat.mod_mod_of_dvd _ hd, hAB,
-    Nat.mod_mul_right_div_self]
-
-theorem window_lo (A B s : Nat) (hs : s ≤ 56) : (A + 2 ^ 64 * B) / 2 ^ s % 256 = A / 2 ^ s % 256 := by
-  have hd : 2 ^ s * 256 ∣ 2 ^ 64 := by
-    rw [show (256 : Nat) = 2 ^ 8 by norm_num, ← pow_add]
-    exact Nat.pow_dvd_pow 2 (by omega)
-  rw [← Nat.mod_mul_right_div_self, ← Nat.mod_mul_right_div_self A, Nat.add_mod,
-    Nat.mod_eq_zero_of_dvd (dvd_mul_of_dvd_left hd B), add_zero, Nat.mod_mod]
-
 /-- `booth_recode_w7`'s digit, on bit vectors. -/
 def recodeD (x : BitVec 8) : BitVec 8 :=
   let sign := ~~~((x >>> 7) - 1)
@@ -271,7 +213,7 @@ theorem booth_w7_loop_spec (a : Std.Array U64 4#usize) (iter : core.ops.range.Ra
       have hchunk := wordsNat_chunk a.val hl word.val hwd
       have hwv : word.val = (7 * it.start.val - 1) / 64 := by omega
       have hsv : shift.val = (7 * it.start.val - 1) % 64 := by omega
-      have hbits := window_bits (wordsNat a.val) it.start.val _ _ (by rw [← hwv]; exact hchunk)
+      have hbits := window_bits (wordsNat a.val) (7 * it.start.val - 1) _ _ (by rw [← hwv]; exact hchunk)
       have hwin : window (wordsNat a.val) it.start.val = wordsNat a.val / 2 ^ (7 * it.start.val - 1) % 256 := by
         unfold window; simp [show it.start.val ≠ 0 by omega]
       have hA : i1 = a.val[word.val]! := by rw [hi1]; exact (getElem!_pos _ _ (by omega)).symm
@@ -884,6 +826,16 @@ theorem base_multiply_spec (_hr : Runs) (k : mid.p256.Scalar) (hk : wordsNat k.v
 theorem first_row : ∀ j, 1 ≤ j → j ≤ 32 →
     p256Represents2 (p256Pow p256G j) (pairNat ((mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]!).val.drop (8 * (j - 1)))) :=
   P256Base.first_row
+
+/-- Public verification reads every row at this target's window width. -/
+abbrev rowBits : Nat := 7
+abbrev rowCount : Nat := 37
+abbrev rowWords : Nat := 512
+
+theorem generator_row (i : Nat) (hi : i < rowCount) (d : Nat) (hd : 1 ≤ d) (hb : d ≤ 2^rowBits / 2) :
+    p256Represents2 (p256Pow p256G (2 ^ (rowBits * i) * d))
+      (pairNat ((mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).val.drop (8 * (d - 1)))) :=
+  P256Base.tabulated i hi d hd hb
 
 end P256
 

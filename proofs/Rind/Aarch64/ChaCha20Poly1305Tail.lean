@@ -3,6 +3,7 @@ public import Rind.Aarch64.ChaCha20Poly1305Finish
 @[expose] public section
 
 open VG VG.AArch64 rind.aarch64.asm rind.spec.poly1305 Rind.AArch64.ChaCha20Poly1305
+open rind.spec.chacha20stream (halves_toNat)
 open VG.Spec.Poly1305 (bytesAt)
 
 set_option linter.unusedSimpArgs false
@@ -21,17 +22,6 @@ block and `finish` follow in `Rind.Aarch64.ChaCha20Poly1305Partial`.
 namespace rind.aarch64.chacha20poly1305asm
 
 /-! ## Bytes -/
-
-/-- Equal lengths and equal little-endian numbers make equal byte lists. -/
-theorem bytes_ext {l l' : List (BitVec 8)} (hl : l.length = l'.length) (h : leNum l = leNum l') : l = l' := by
-  have e := Nat.ofDigits_inj_of_len_eq (b := 256) (by norm_num) (L1 := l.map BitVec.toNat)
-    (L2 := l'.map BitVec.toNat) (by simp [hl])
-    (by simp only [List.mem_map]; rintro _ ⟨x, -, rfl⟩; exact x.isLt)
-    (by simp only [List.mem_map]; rintro _ ⟨x, -, rfl⟩; exact x.isLt) h
-  exact (List.map_injective_iff.mpr (fun a b h => BitVec.eq_of_toNat_eq h)) e
-
-theorem leNum_toLEBytes {w : Nat} (v : BitVec w) : leNum v.toLEBytes = v.toNat :=
-  rind.spec.ofDigits_toLEBytes v
 
 theorem toLEBytes_length' {n : Nat} (v : BitVec (8 * n)) : v.toLEBytes.length = n := by
   rw [BitVec.toLEBytes_length]; omega
