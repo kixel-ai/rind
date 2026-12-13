@@ -10,6 +10,17 @@ use crate::Error;
 use crate::low::{Entry, Zeroable, ct, ct_equal, zeroise, zeroise_value};
 use crate::mid::argon2::{Cost, argon2id};
 
+/// Memory, passes, and lanes to validate with [`Params::new`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Config {
+    /// Memory to use, in KiB.
+    pub memory_kib: u32,
+    /// Number of passes over the memory.
+    pub passes: u32,
+    /// Number of lanes into which the memory is divided.
+    pub lanes: u32,
+}
+
 /// How much memory and time Argon2id spends: RFC 9106's `m`, `t`, and `p`.
 ///
 /// Derive and verify take these from the caller, never from the value they
@@ -43,7 +54,12 @@ impl Params {
     /// Fails with [`Error::Unsupported`] below RFC 9106's minimums: one pass,
     /// one lane, and 8 KiB per lane, or with 2^24 lanes or more. The memory
     /// is used in whole multiples of 4 KiB per lane, rounding down.
-    pub const fn new(memory_kib: u32, passes: u32, lanes: u32) -> Result<Self, Error> {
+    pub const fn new(config: Config) -> Result<Self, Error> {
+        let Config {
+            memory_kib,
+            passes,
+            lanes,
+        } = config;
         if passes == 0 || lanes == 0 || lanes >= 1 << 24 || (memory_kib as u64) < 8 * lanes as u64 {
             return Err(Error::Unsupported);
         }
@@ -96,7 +112,8 @@ impl Secret {
     /// RFC 9106 allows, `salt` is shorter than 8 bytes, or `out`, the
     /// password, or `salt` is 2^32 bytes or longer, and with
     /// [`Error::OutOfMemory`] if the memory `params` asks for cannot be
-    /// allocated. `out` is unchanged on failure.
+    /// allocated. `out` is unchanged on failure. Use at least 16 bytes for
+    /// stored password hashes checked by [`Secret::verify`].
     pub fn derive(&self, params: Params, salt: &[u8], out: &mut [u8]) -> Result<(), Error> {
         let _entry = Entry::new_secret();
         self.check_lengths(salt, out.len())?;
@@ -108,8 +125,10 @@ impl Secret {
     /// [`Secret::derive`] makes for `params` and `salt`.
     ///
     /// The key derived is as long as `previously_derived`. Fails with
+    /// [`Error::WrongLength`] if that is shorter than 16 bytes, with
     /// [`Error::BadSignature`] if the keys differ, and otherwise as
-    /// [`Secret::derive`] does.
+    /// [`Secret::derive`] does. A shorter stored value is refused because it
+    /// is easier to match.
     pub fn verify(
         &self,
         params: Params,
@@ -117,6 +136,9 @@ impl Secret {
         previously_derived: &[u8],
     ) -> Result<(), Error> {
         let _entry = Entry::new_secret();
+        if previously_derived.len() < 16 {
+            return Err(Error::WrongLength);
+        }
         self.check_lengths(salt, previously_derived.len())?;
         // On the heap, since the key may be far larger than a thread's stack.
         let mut key = Vec::new();
@@ -167,7 +189,11 @@ mod tests {
     use super::*;
 
     // The least memory each lane may have, to keep the tests fast.
-    const SMALL: Params = match Params::new(16, 2, 2) {
+    const SMALL: Params = match Params::new(Config {
+        memory_kib: 16,
+        passes: 2,
+        lanes: 2,
+    }) {
         Ok(params) => params,
         Err(_) => panic!(),
     };
@@ -179,31 +205,70 @@ mod tests {
 
     #[test]
     fn params() {
+        let single_lane = Config {
+            memory_kib: 8,
+            passes: 1,
+            lanes: 1,
+        };
+        let three_lanes = Config {
+            memory_kib: 8 * 3,
+            lanes: 3,
+            ..single_lane
+        };
+        let max_lanes = Config {
+            memory_kib: u32::MAX,
+            lanes: (1 << 24) - 1,
+            ..single_lane
+        };
         assert_eq!(
-            Params::new(8, 1, 1),
+            Params::new(single_lane),
             Ok(Params {
                 memory_kib: 8,
                 passes: 1,
-                lanes: 1
+                lanes: 1,
             })
         );
-        assert_eq!(Params::new(7, 1, 1), Err(Error::Unsupported));
-        assert_eq!(Params::new(8, 0, 1), Err(Error::Unsupported));
-        assert_eq!(Params::new(8, 1, 0), Err(Error::Unsupported));
-        assert_eq!(Params::new(8 * 3, 1, 3).map(|p| p.lanes), Ok(3));
-        assert_eq!(Params::new(8 * 3 - 1, 1, 3), Err(Error::Unsupported));
-        assert_eq!(
-            Params::new(u32::MAX, 1, (1 << 24) - 1).map(|p| p.lanes),
-            Ok((1 << 24) - 1)
-        );
-        assert_eq!(Params::new(u32::MAX, 1, 1 << 24), Err(Error::Unsupported));
+        assert_eq!(Params::new(three_lanes).map(|p| p.lanes), Ok(3));
+        assert_eq!(Params::new(max_lanes).map(|p| p.lanes), Ok((1 << 24) - 1));
+
+        for invalid in [
+            Config {
+                memory_kib: 7,
+                ..single_lane
+            },
+            Config {
+                passes: 0,
+                ..single_lane
+            },
+            Config {
+                lanes: 0,
+                ..single_lane
+            },
+            Config {
+                memory_kib: 8 * 3 - 1,
+                ..three_lanes
+            },
+            Config {
+                lanes: 1 << 24,
+                ..max_lanes
+            },
+        ] {
+            assert_eq!(Params::new(invalid), Err(Error::Unsupported));
+        }
         for recommended in [Params::FIRST_RECOMMENDED, Params::SECOND_RECOMMENDED] {
             let Params {
                 memory_kib,
                 passes,
                 lanes,
             } = recommended;
-            assert_eq!(Params::new(memory_kib, passes, lanes), Ok(recommended));
+            assert_eq!(
+                Params::new(Config {
+                    memory_kib,
+                    passes,
+                    lanes
+                }),
+                Ok(recommended)
+            );
         }
     }
 
@@ -215,7 +280,10 @@ mod tests {
             secret.derive(SMALL, &[0; 7], &mut out),
             Err(Error::WrongLength)
         );
-        assert_eq!(secret.verify(SMALL, &[0; 7], &out), Err(Error::WrongLength));
+        assert_eq!(
+            secret.verify(SMALL, &[0; 7], &[0; 16]),
+            Err(Error::WrongLength)
+        );
         assert_eq!(out, [0; 4]);
         // RFC 9106's shortest tag is 4 bytes.
         let mut short = [0u8; 3];
@@ -228,8 +296,29 @@ mod tests {
             Err(Error::WrongLength)
         );
         let empty = Secret::new(b"");
-        empty.derive(SMALL, &[0; 8], &mut out).unwrap();
-        assert_eq!(empty.verify(SMALL, &[0; 8], &out), Ok(()));
+        let mut key = [0; 16];
+        empty.derive(SMALL, &[0; 8], &mut key).unwrap();
+        assert_eq!(empty.verify(SMALL, &[0; 8], &key), Ok(()));
+    }
+
+    #[test]
+    fn verify_requires_at_least_16_bytes() {
+        let secret = Secret::new(b"password");
+        let salt = b"saltsalt";
+
+        for len in 4..16 {
+            let mut key = vec![0; len];
+            secret.derive(SMALL, salt, &mut key).unwrap();
+            assert_eq!(
+                secret.verify(SMALL, salt, &key),
+                Err(Error::WrongLength),
+                "{len} bytes"
+            );
+        }
+
+        let mut key = [0; 16];
+        secret.derive(SMALL, salt, &mut key).unwrap();
+        assert_eq!(secret.verify(SMALL, salt, &key), Ok(()));
     }
 
     // Only a 32-bit address space is too small for Argon2's largest memory,
@@ -239,7 +328,12 @@ mod tests {
     #[test]
     fn unallocatable() {
         let mut out = [0u8; 4];
-        let huge = Params::new(u32::MAX, 1, 1).unwrap();
+        let huge = Params::new(Config {
+            memory_kib: u32::MAX,
+            passes: 1,
+            lanes: 1,
+        })
+        .unwrap();
         assert_eq!(
             Secret::new(b"password").derive(huge, &[0; 8], &mut out),
             Err(Error::OutOfMemory)
@@ -267,7 +361,12 @@ mod tests {
             secret.verify(SMALL, b"saltsalu", &key),
             Err(Error::BadSignature)
         );
-        let more = Params::new(16, 3, 2).unwrap();
+        let more = Params::new(Config {
+            memory_kib: 16,
+            passes: 3,
+            lanes: 2,
+        })
+        .unwrap();
         assert_eq!(secret.verify(more, salt, &key), Err(Error::BadSignature));
         // The tag length is hashed in, so a prefix of a longer key differs.
         let mut longer = [0u8; 21];

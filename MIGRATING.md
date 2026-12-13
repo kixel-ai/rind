@@ -82,6 +82,15 @@ A `Secret` keys HMAC once, so deriving or verifying with several salts
 reuses it. `verify` refuses a stored value shorter than the HMAC output with
 `Error::WrongLength`, where ring and aws-lc-rs compare any prefix.
 
+## argon2
+
+| Earlier rind | rind |
+|---|---|
+| `Params::new(memory_kib, passes, lanes)` | `Params::new(Config { memory_kib, passes, lanes })` |
+| `Secret::verify` accepted stored hashes of 4 bytes or more | `Secret::verify` returns `Error::WrongLength` for stored hashes shorter than 16 bytes. Re-derive and store a hash of at least 16 bytes from the original password, or reset the password. |
+
+`Secret::derive` still accepts output buffers as short as 4 bytes for key derivation.
+
 ## aead
 
 | aws-lc-rs | rind |
