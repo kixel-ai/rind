@@ -232,11 +232,9 @@ impl Opaque for usize {
     }
 }
 
-// fiat-crypto's arithmetic, which only armv7 and the portable backend run.
-#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
+// All backends use fiat-crypto for p448.
 pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 
-#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
 // These aliases for integer methods count every arithmetic operation
 // twice in generated field code, including billions under armv7 emulation.
 // The callers measure the field operations that actually use them.

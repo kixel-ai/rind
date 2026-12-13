@@ -31,8 +31,8 @@ slow=(
     high::agreement::tests::wycheproof_p256
     high::agreement::tests::wycheproof_p384
     high::agreement::tests::wycheproof_p521
-    high::agreement::tests::wycheproof_x25519
-    high::agreement::tests::wycheproof_x25519_pkcs8
+    high::agreement::tests::wycheproof_montgomery
+    high::agreement::tests::wycheproof_montgomery_pkcs8
     high::blind_rsa::tests::finalize_refuses_bad_replies
     high::blind_rsa::tests::generated_keys_round_trip
     high::blind_rsa::tests::rfc9474_vectors
@@ -165,6 +165,7 @@ slow=(
     mid::slhdsa::tests::sign_verify_round_trip
     mid::tests::nist_sums_at_infinity
     mid::x25519::tests::rfc7748_3
+    mid::x448::test::iterations
 )
 filter=$(printf 'test(=%s) | ' "${slow[@]}")
 # NIST's ACVP sample vectors are vector sets too, each test too slow for Miri.
