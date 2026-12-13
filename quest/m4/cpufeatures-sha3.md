@@ -6,8 +6,8 @@
 
 ## Plan
 
-cpufeatures reports `sha3` on aarch64 Linux from `HWCAP_SHA512` alone through 0.3.1 ([RustCrypto/utils#1627](https://github.com/RustCrypto/utils/issues/1627)); [RustCrypto/utils#1565](https://github.com/RustCrypto/utils/pull/1565) fixed it on master. Once a release carries it and `Cargo.lock` takes it (through Dependabot or a `cargo update -p cpufeatures`), drop the flag and its comment, and run the entry's reproduction on an arm64 Linux host.
+cpufeatures reports `sha3` on aarch64 Linux from `HWCAP_SHA512` alone through 0.3.1 ([RustCrypto/utils#1627](https://github.com/RustCrypto/utils/issues/1627)); [RustCrypto/utils#1565](https://github.com/RustCrypto/utils/pull/1565) fixed it on master. [cpufeatures 0.3.2](https://github.com/RustCrypto/utils/pull/1633) carries the fix. Once Dependabot updates `Cargo.lock`, drop the flag and its comment, and run the entry's reproduction on an arm64 Linux host.
 
 ## Waiting
 
-- RustCrypto/utils: a cpufeatures release after 0.3.1 that contains [#1565](https://github.com/RustCrypto/utils/pull/1565) (check: `cargo search cpufeatures --limit 1` shows a newer version, and its `src/aarch64.rs` requires both `HWCAP_SHA3` and `HWCAP_SHA512` for `sha3`).
+- Dependabot: take cpufeatures 0.3.2 or later in `Cargo.lock` (check: every locked cpufeatures 0.3.x is at least 0.3.2).
