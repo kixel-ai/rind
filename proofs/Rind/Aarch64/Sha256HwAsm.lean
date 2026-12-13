@@ -98,12 +98,6 @@ theorem rounds_eq (M H : List (BitVec 32)) (i : Nat) (b : Bool) :
   simp only [show 4 * (i + 1) = 4 * i + 3 + 1 by omega, s2n.compressRounds,
     show table = s2n.constants from rfl]
 
-theorem W_add16 (M : List (BitVec 32)) (t : Nat) :
-    s2n.msgSchedule M (t + 16) = sha256.smallSigma1 (s2n.msgSchedule M (t + 14)) +
-      (sha256.smallSigma0 (s2n.msgSchedule M (t + 1)) + s2n.msgSchedule M t) +
-      s2n.msgSchedule M (t + 9) := by
-  rw [s2n.msgSchedule_add16]; ac_rfl
-
 /-- SHA256SU0 and SHA256SU1 schedule four words. -/
 theorem schedule_eq (M : List (BitVec 32)) (i : Nat) :
     sha256Su1 (sha256Su0 (quad (s2n.msgSchedule M) i) (quad (s2n.msgSchedule M) (i + 1)))
@@ -111,10 +105,10 @@ theorem schedule_eq (M : List (BitVec 32)) (i : Nat) :
       quad (s2n.msgSchedule M) (i + 4) := by
   simp only [sha256Su1, sha256Su0, quad, vword_ofVWords_0, vword_ofVWords_1, vword_ofVWords_2,
     vword_ofVWords_3]
-  have w0 := W_add16 M (4 * i)
-  have w1 := W_add16 M (4 * i + 1)
-  have w2 := W_add16 M (4 * i + 2)
-  have w3 := W_add16 M (4 * i + 3)
+  have w0 := s2n.W_add16 M (4 * i)
+  have w1 := s2n.W_add16 M (4 * i + 1)
+  have w2 := s2n.W_add16 M (4 * i + 2)
+  have w3 := s2n.W_add16 M (4 * i + 3)
   simp only [sha256.smallSigma0, sha256.smallSigma1] at w0 w1 w2 w3
   simp only [show 4 * (i + 4) = 4 * i + 16 by omega, w0, w1, w2, w3]
   simp only [show 4 * i + 14 = 4 * (i + 3) + 2 by omega, show 4 * i + 1 + 14 = 4 * (i + 3) + 3 by omega,
@@ -560,12 +554,6 @@ theorem state_other (m : Mem) (p a : Addr) (v w : BitVec 128) (h : ¬ Region.Con
   have := outside h
   rw [write_other _ _ _ _ _ (by bv_omega), write_other _ _ _ _ _ (by omega)]
 
-theorem hashBlocks_congr {m m' : Nat → List (BitVec 32)} (H : List (BitVec 32)) {n : Nat}
-    (h : ∀ i < n, m' i = m i) : s2n.hashBlocks m' H n = s2n.hashBlocks m H n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp only [s2n.hashBlocks, h n (by omega), ih fun i hi => h i (by omega)]
-
 /-! ## The routine -/
 
 /-- A caller's blocks up to its declared count. No memory represents later blocks. -/
@@ -664,10 +652,6 @@ theorem be_congr {m m' : Mem} {a : Addr}
   have h3 : m' (a + 3) = m (a + 3) := h 3 (by omega)
   simp only [be, h0, h1, h2, h3]
 
-theorem list8 : ∀ l : List (BitVec 32), l.length = 8 →
-    [l[0]!, l[1]!, l[2]!, l[3]!, l[4]!, l[5]!, l[6]!, l[7]!] = l
-  | [_, _, _, _, _, _, _, _], _ => rfl
-
 theorem correct (s : Rind.AArch64.State) (h : Pre s) :
     ∃ s', Exec Rind.AArch64.isa prog s (trace s) s' ∧ Post s s' := by
   have hfr : frameR s ∈ s.vg.wr := by simp [h.wr]
@@ -713,7 +697,7 @@ theorem correct (s : Rind.AArch64.State) (h : Pre s) :
     (by rw [hv0₁, read_in hst0 (hout _ (by simp)), hH.1]; rfl)
     (by rw [hv1₁, read_in hst1 (hout _ (by simp)), hH.2]; rfl)
     (by simp) (by rw [hx2₁]; addr) rfl
-  rw [hashBlocks_congr _ (by rw [hx1₁]; exact hdata)] at hv0₂ hv1₂
+  rw [s2n.hashBlocks_congr _ (by rw [hx1₁]; exact hdata)] at hv0₂ hv1₂
   have hx0₂ : s₂.vg.gpr .x0 = s.vg.gpr .x0 := (f₂.gpr _ (by decide)).trans hx0₁
   have hsp₂ : s₂.vg.sp = s.vg.sp - 16 := f₂.sp.trans hsp₁
   obtain ⟨s₃, e₃, hm₃, hsp₃, hx29₃, hg₃, hv₃⟩ := epilogue_ok s₂
@@ -727,10 +711,10 @@ theorem correct (s : Rind.AArch64.State) (h : Pre s) :
     rwa [hx0₂, hsp₂, hx1₁, hx3₁] at this
   · have bounded : s2n.hashBlocks (inputBlocks s) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat =
         s2n.hashBlocks (msgs s.vg.mem (s.vg.gpr .x1)) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat :=
-      hashBlocks_congr _ (by intro i hi; simp [inputBlocks, hi])
+      s2n.hashBlocks_congr _ (by intro i hi; simp [inputBlocks, hi])
     rw [bounded, hm₃, hx0₂, f₂.mem, words8_write, hv0₂, hv1₂]
     simp only [abcd, efgh, vword_ofVWords_0, vword_ofVWords_1, vword_ofVWords_2, vword_ofVWords_3]
-    exact list8 _ (s2n.length_hashBlocks _ _ (by simp [words8]) _)
+    exact s2n.list8 _ (s2n.length_hashBlocks _ _ (by simp [words8]) _)
   · rw [hm₃, hx0₂, state_other _ _ _ _ _ ha, f₂.mem, hm₁, frame_other _ _ _ _ _ hf]
   · rw [hg₃, f₂.gpr _ (by revert r hr; decide), hg₁ _ (by revert r hr; decide)]
   · rw [hsp₃, hsp₂, BitVec.sub_add_cancel]
