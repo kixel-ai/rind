@@ -72,7 +72,7 @@ theorem mode_dec_key_new (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key
     intro hw h
     exact (WP.spec_ok _).2 (.inl ⟨hw, rfl, h⟩)
   · simp only [AesDecKey.new, he, ht, bind_ok]
-    apply WP.spec_bind (hn he alg key hk t)
+    apply WP.spec_bind (neon_dec_key_new_vale (hn he) alg key hk t)
     intro nk h
     exact (WP.spec_ok _).2 (.inr ⟨nk, rfl, h⟩)
 

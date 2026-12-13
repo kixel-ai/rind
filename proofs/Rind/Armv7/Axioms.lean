@@ -459,6 +459,8 @@ counter mode in `ctr_blocks_spec`. -/
 #bv_axioms aes_header_new aes_hw_key_new_spec neon_key_new_spec
 #bv_axioms aes_header_mask aes_hw_encrypt_block_spec neon_encrypt_block_spec
 #bv_axioms mode_key_new aes_hw_key_new_spec neon_key_new_spec
+#bv_axioms aesFipsDecKeys_eq
+#bv_axioms neon_dec_key_new_vale
 #bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec
 #bv_axioms expand_dec_key_spec aes_hw_dec_key_new_spec
 #bv_axioms mode_decrypt_block aes_hw_decrypt_block_spec
